@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import eu.aregoland.app.dashboard.DashboardTiles
@@ -22,9 +23,13 @@ import eu.aregoland.app.help.SecurityStatus
 import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.people.MyCode
 import eu.aregoland.app.people.PeopleList
+import eu.aregoland.app.people.ShortCodeRedeem
+import eu.aregoland.app.settings.SettingsFacts
 import eu.aregoland.app.ui.help.HelpHost
 import eu.aregoland.app.ui.people.PeopleHost
+import eu.aregoland.app.ui.people.AddContactScreen
 import eu.aregoland.app.ui.people.QrHost
+import eu.aregoland.app.ui.settings.SettingsHost
 
 /*
  * The app's places after the first run (card 3, cover 4477f): the start page
@@ -35,7 +40,9 @@ import eu.aregoland.app.ui.people.QrHost
  *
  * Until a module's screen is native its place shows the placeholder page
  * (designer order 4477i); a native screen goes into [PlaceView] without
- * touching the stack — Menschen since 4477s, Hilfe since 6097b.
+ * touching the stack — Menschen since 4477s, Hilfe since 6097b, Einstellungen
+ * since 4477el. Each place keeps its own saved state while a place above it
+ * stands (a settings page under the QR screen), and drops it when it is left.
  */
 
 /** One place above the start page, as a saveable text: `module:<tile id>`, `menu:<entry>`, `weather`. */
@@ -100,8 +107,11 @@ fun AppHome(
     diagnostics: Diagnostics? = null,
     security: SecurityStatus? = null,
     myCode: MyCode? = null,
+    settings: SettingsFacts? = null,
+    redeem: ShortCodeRedeem? = null,
 ) {
     var saved by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val held = rememberSaveableStateHolder()
     val stack = remember { PlaceStack(saved) }
     fun keep() {
         saved = stack.keys
@@ -130,11 +140,13 @@ fun AppHome(
         LoadTimes.standing(topKey ?: "dashboard")
     }
 
-    BackHandler(enabled = saved.isNotEmpty()) {
+    val back = {
         LoadTimes.asked()
+        stack.top?.let { held.removeState(it.key) }
         stack.back()
         keep()
     }
+    BackHandler(enabled = saved.isNotEmpty(), onBack = back)
     val open = { place: Place ->
         LoadTimes.asked()
         stack.open(place)
@@ -149,11 +161,13 @@ fun AppHome(
             onMenu = onMenu,
             onWeather = { open(Place.Weather) },
         )
-        else -> PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, onBack = { LoadTimes.asked(); stack.back(); keep() }, onMenu = onMenu)
+        else -> held.SaveableStateProvider(top.key) {
+            PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, onBack = back, onMenu = onMenu)
+        }
     }
 }
 
-/** What stands on a place: Menschen's native screen (4477s), Hilfe (6097b), the QR screen (4477dm), else the placeholder page. */
+/** What stands on a place: Menschen's native screen (4477s), Hilfe (6097b), the QR screen (4477dm), Einstellungen (4477el), else the placeholder page. */
 @Composable
 private fun PlaceView(
     place: Place,
@@ -166,6 +180,8 @@ private fun PlaceView(
     diagnostics: Diagnostics?,
     security: SecurityStatus?,
     myCode: MyCode?,
+    settings: SettingsFacts?,
+    redeem: ShortCodeRedeem?,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
 ) {
@@ -176,6 +192,13 @@ private fun PlaceView(
     }
     if (place == Place.Module("menschen") && people != null) {
         PeopleHost(people, onBack, onMenu)
+        return
+    }
+    if (place == Place.Menu(MenuEntry.SETTINGS) && settings != null) {
+        SettingsHost(settings, onBack, onMenu) { back ->
+            // 4477eb: „Kontakt hinzufügen"; its scan button opens the QR screen (the scanner comes with 4477dj).
+            if (redeem != null) AddContactScreen(redeem, myCode, back, onMenu, onScan = { onMenu(MenuEntry.QR_CODE) })
+        }
         return
     }
     if (place == Place.Menu(MenuEntry.HELP)) {

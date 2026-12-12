@@ -114,15 +114,28 @@ import kotlinx.coroutines.withContext
  * choice without a choice).
  */
 
-private sealed interface CodeState {
+internal sealed interface CodeState {
     data object Loading : CodeState
     data class Ready(val code: OwnContactCode.Code, val qr: Array<BooleanArray>) : CodeState
     data class Failed(val retryLater: Boolean) : CodeState
 }
 
-/** The QR screen with its data: the code registers off the main thread when it opens. */
+/** What the own-code card shows and does: the registration, my facts, renew, share and save. */
+internal class OwnCodeUi(
+    val state: CodeState,
+    val facts: Triple<String, String?, Boolean>?,
+    val onRenew: () -> Unit,
+    val onShare: () -> Unit,
+    val onSave: () -> Unit,
+)
+
+/**
+ * My own code with its data, for the QR screen and the page „Kontakt
+ * hinzufügen" (4477eb, the web's `useOwnContactCode` + OwnQrCodeCard): the
+ * code registers off the main thread when the card first stands.
+ */
 @Composable
-fun QrHost(my: MyCode, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+internal fun rememberOwnCode(my: MyCode): OwnCodeUi {
     var state by remember { mutableStateOf<CodeState>(CodeState.Loading) }
     var round by remember { mutableStateOf(0) }
     var facts by remember { mutableStateOf<Triple<String, String?, Boolean>?>(null) }
@@ -155,7 +168,7 @@ fun QrHost(my: MyCode, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
             runCatching { context.contentResolver.openOutputStream(uri)?.use { qrPng(matrix).compress(Bitmap.CompressFormat.PNG, 100, it) } }
         }
     }
-    QrScreen(
+    return OwnCodeUi(
         state, facts,
         onRenew = { round++ },
         onShare = {
@@ -175,9 +188,13 @@ fun QrHost(my: MyCode, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
                 runCatching { save.launch("Aregoland-QR-${facts?.second ?: "code"}.png") }
             }
         },
-        onBack = onBack,
-        onMenu = onMenu,
     )
+}
+
+/** The QR screen with its data: the code registers off the main thread when it opens. */
+@Composable
+fun QrHost(my: MyCode, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+    QrScreen(rememberOwnCode(my), onBack, onMenu)
 }
 
 /** `SHARE_LINK_BASE` (share-link.ts): the share link always points at the live app. */
@@ -202,24 +219,13 @@ private const val MARGIN_PX = 24
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QrScreen(
-    state: CodeState,
-    facts: Triple<String, String?, Boolean>?,
-    onRenew: () -> Unit,
-    onShare: () -> Unit,
-    onSave: () -> Unit,
+    ui: OwnCodeUi,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
 ) {
     var open by remember { mutableStateOf<String?>("qr") }
-    // The seconds left, counted down from the code's end.
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(state) {
-        while (true) {
-            now = System.currentTimeMillis()
-            delay(1_000)
-        }
-    }
-    val left = (state as? CodeState.Ready)?.let { maxOf(0L, it.code.until - now) } ?: 0L
+    val state = ui.state
+    val left = rememberLeft(state)
     val expired = state is CodeState.Ready && left <= 0L
     Scaffold(
         topBar = {
@@ -240,15 +246,8 @@ private fun QrScreen(
                 Modifier.widthIn(max = 576.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                FoldCard(
-                    title = label(R.string.qrScreen__qrBoxTitle),
-                    subtitle = label(R.string.qrScreen__qrBoxDesc),
-                    glyph = R.drawable.ic_qr_code,
-                    tone = Aregoland.colors.iconBlue to Aregoland.colors.iconBlueSoft,
-                    open = open == "qr",
-                    onToggle = { open = if (open == "qr") null else "qr" },
-                ) { QrCard(state, left, expired, facts, onRenew, onShare, onSave) }
-                if (facts?.third == true) {
+                OwnQrFold(ui, open == "qr") { open = if (open == "qr") null else "qr" }
+                if (ui.facts?.third == true) {
                     FoldCard(
                         title = label(R.string.qrScreen__shortCodeBoxTitle),
                         subtitle = label(R.string.qrScreen__shortCodeBoxDesc),
@@ -256,18 +255,46 @@ private fun QrScreen(
                         tone = Aregoland.colors.iconCyan to Aregoland.colors.iconCyanSoft,
                         open = open == "short",
                         onToggle = { open = if (open == "short") null else "short" },
-                    ) { ShortCodeCard(state, left, expired, onRenew) }
+                    ) { ShortCodeCard(state, left, expired, ui.onRenew) }
                 }
             }
         }
     }
 }
 
+/** The milliseconds left of a ready code, counted down each second; 0 otherwise. */
+@Composable
+private fun rememberLeft(state: CodeState): Long {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(state) {
+        while (true) {
+            now = System.currentTimeMillis()
+            delay(1_000)
+        }
+    }
+    return (state as? CodeState.Ready)?.let { maxOf(0L, it.code.until - now) } ?: 0L
+}
+
+/** The card „QR-Code zum Scannen" (OwnQrCodeCard): on the QR screen and on „Kontakt hinzufügen". */
+@Composable
+internal fun OwnQrFold(ui: OwnCodeUi, open: Boolean, onToggle: () -> Unit) {
+    val left = rememberLeft(ui.state)
+    val expired = ui.state is CodeState.Ready && left <= 0L
+    FoldCard(
+        title = label(R.string.qrScreen__qrBoxTitle),
+        subtitle = label(R.string.qrScreen__qrBoxDesc),
+        glyph = R.drawable.ic_qr_code,
+        tone = Aregoland.colors.iconBlue to Aregoland.colors.iconBlueSoft,
+        open = open,
+        onToggle = onToggle,
+    ) { QrCard(ui.state, left, expired, ui.facts, ui.onRenew, ui.onShare, ui.onSave) }
+}
+
 /** 0.1.5 CollapsibleSection as a card: the leading tile, title and line, the chevron; the row toggles. */
 @Composable
-private fun FoldCard(
+internal fun FoldCard(
     title: String,
-    subtitle: String,
+    subtitle: String?,
     glyph: Int,
     tone: Pair<Color, Color>,
     open: Boolean,
@@ -288,7 +315,7 @@ private fun FoldCard(
             }
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleMedium, color = c.text)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = c.textMuted) }
             }
             Glyph(if (open) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, contentDescription = null, tint = c.textMuted)
         }

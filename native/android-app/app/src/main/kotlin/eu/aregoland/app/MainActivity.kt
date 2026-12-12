@@ -60,6 +60,9 @@ import eu.aregoland.app.people.ContactBans
 import eu.aregoland.app.people.PairingSend
 import eu.aregoland.app.people.PeopleList
 import eu.aregoland.app.people.ReportSend
+import eu.aregoland.app.people.RequestAnswer
+import eu.aregoland.app.people.ShortCodeRedeem
+import eu.aregoland.app.settings.SettingsFacts
 import eu.aregoland.app.system.HardwareKeyStore
 import eu.aregoland.app.ui.onboarding.FirstRun
 import eu.aregoland.app.ui.onboarding.LevelStep
@@ -264,6 +267,9 @@ class MainActivity : ComponentActivity() {
                 remember(core) { SecurityStatus.of(context, keys) },
                 // 4477dm: my own contact code registers over the same session (route code-create).
                 remember(core) { MyCode(core, OwnContactCode(core, keys) { route, body -> session.call(route, emptyList(), "[]", body, requestId = null) }) },
+                remember(core) { SettingsFacts(core) },
+                // 4477eb: a typed short code redeemed over the same session (route code-redeem, GET /code/<code>).
+                remember(core) { ShortCodeRedeem(core, RequestAnswer(core, bans, pairing)) { route, path -> session.call(route, path, "[]", "[]") } },
             )
             return
         }

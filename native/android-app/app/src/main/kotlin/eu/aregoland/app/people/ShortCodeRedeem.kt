@@ -63,6 +63,17 @@ class ShortCodeRedeem(
     /** The locked child's page shows the pink card and adds nothing. */
     fun childLocked(): Boolean = own.childLocked()
 
+    /** `isAccountUnverified`: the page shows the verify wall's notice (1056n). */
+    fun unverified(): Boolean = own.fsk("unverified") == true
+
+    /** What the person names us at the wall: the AL-ID, else the device id (`loadAlId() ?? deviceId`). */
+    fun wallId(): String? =
+        (own.identity("alId").orNull() as? String)?.takeIf { it.isNotEmpty() }
+            ?: runCatching {
+                (JSONTokener(core.act(CARD_ACCOUNT, JSONObject().put("identity", JSONObject().put("op", "load")).toString())).nextValue() as? String)
+                    ?.let { JSONObject(it).optString("deviceId").ifEmpty { null } }
+            }.getOrNull()
+
     /** `redeemAndProcess(code)`: [code] as typed; [unknown] names a nameless person. */
     fun redeem(code: String, unknown: String, now: Long = System.currentTimeMillis()): Outcome {
         if (inPersonOnly()) return Outcome.Refused(QR_ONLY)
