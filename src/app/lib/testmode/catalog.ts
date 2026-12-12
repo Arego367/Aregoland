@@ -4715,9 +4715,35 @@ const alltagSettingsPages = scenarioOf({
  * `relic` (4.55): a made-up call whose name is a bare device id stands in the
  * list under the resolved name, never the device id (the list's rules only).
  */
+/**
+ * 6332: the contact card (ContactDetailModal) sits in the chat's code piece,
+ * fetched over the network on a fresh test-app page. On firefox-laptop the
+ * first scenario after a reload for new code spent the whole 20 s on that
+ * fetch and stood red in step `card` with a bare „timed out". The load is now
+ * bounded and named with a plain health GET, and the scenarios that load it
+ * carry room for a cold piece on top of their own work.
+ */
+const CONTACT_CARD_WAIT_MS = 30_000;
+const CONTACT_CARD_SCENARIO_MS = CONTACT_CARD_WAIT_MS + 20_000;
+async function loadContactCard(): Promise<typeof import('@/app/components/ContactDetailModal')> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      import('@/app/components/ContactDetailModal'),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          void httpProbe(VIRTUAL_SERVER, 3_000).then((probe) => reject(new Error(`the contact card piece (ContactDetailModal) did not load (${CONTACT_CARD_WAIT_MS / 1000} s waited); ${probe}`)));
+        }, CONTACT_CARD_WAIT_MS);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const menschenPages = scenarioOf({
   id: 'connection.menschen-pages',
-  timeoutMs: 20_000,
+  timeoutMs: CONTACT_CARD_SCENARIO_MS,
   async run(ctx) {
     await whenCards();
     const { default: MenschenSettingsTab } = await import('@/app/components/settings/MenschenSettingsTab');
@@ -4806,7 +4832,7 @@ const menschenPages = scenarioOf({
       } finally { done(); }
     });
     await ctx.step('delete', async () => {
-      const { ContactDetailModal } = await import('@/app/components/ContactDetailModal');
+      const { ContactDetailModal } = await loadContactCard();
       // A made-up contact (device-id shaped, in no store); the remove is a stand-in.
       const id = 'a5812b0de1e7';
       const removed: string[] = [];
@@ -8929,7 +8955,7 @@ const peopleList = scenarioOf({
  */
 const contactTabs = scenarioOf({
   id: 'connection.contact-tabs',
-  timeoutMs: 20_000,
+  timeoutMs: CONTACT_CARD_SCENARIO_MS,
   async run(ctx) {
     await whenCards();
     const n = newNonce();
@@ -9000,7 +9026,7 @@ const contactTabs = scenarioOf({
       if (categoryLabel('friends', [], t) !== i18n.t('menschen.categories.friends')) throw new Error('„friends" does not show translated');
     });
     await ctx.step('page', async () => {
-      const { ContactDetailModal } = await import('@/app/components/ContactDetailModal');
+      const { ContactDetailModal } = await loadContactCard();
       const noop = () => {};
       const css = 'position:fixed;left:-10000px;top:0;width:390px;height:844px;visibility:hidden';
       const contact = { id: who, name: 'Testkontakt Reiter', type: 'individual' as const, categories: [], avatar: '' };
@@ -9040,7 +9066,7 @@ const contactTabs = scenarioOf({
  */
 const aboutCard = scenarioOf({
   id: 'connection.about-card',
-  timeoutMs: 20_000,
+  timeoutMs: CONTACT_CARD_SCENARIO_MS,
   async run(ctx) {
     await whenCards();
     const { PROFILE_KEY: OWN_PROFILE_KEY } = await import('@/app/lib/own-profile-sync');
@@ -9117,7 +9143,7 @@ const aboutCard = scenarioOf({
       if (VISIBILITY_FIELDS_SENT.includes('social')) throw new Error('the social row shows though social links are never sent');
     });
     await ctx.step('card', async () => {
-      const { ContactDetailModal } = await import('@/app/components/ContactDetailModal');
+      const { ContactDetailModal } = await loadContactCard();
       const noop = () => {};
       const css = 'position:fixed;left:-10000px;top:0;width:390px;height:844px;visibility:hidden';
       const shared = JSON.stringify({ [who]: { firstName: 'Karin', displayName: 'Karin Test', nickname: 'Kari', phone: '0176 1111111', email: 'b@example.com', address, updatedAt: new Date().toISOString() } });
