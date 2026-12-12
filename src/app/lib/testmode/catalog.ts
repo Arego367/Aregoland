@@ -324,6 +324,7 @@ import { admitSpaceSync } from '@/app/lib/space-sync-admission';
 import { syncLeavesGatedFieldsOpen } from '@/app/lib/space-sync-gated-hold';
 import { askHouseStateOnOpen, askHouseStateOnReturn, fetchJoinRequests, initSpaceSubscription, noteHouseStateArrived, RETURN_ANSWER_WAIT_MS, RETURN_ASK_GAP_MS, setSpaceFskLevels, type JoinRequest, type SpaceReport, type SpaceSyncPayload } from '@/app/lib/spaces-api';
 import { deletedBySender } from '@/app/lib/space-list-known-by';
+import { listEntriesNewToDevice, noteListUnseen, splitSyncRemovals } from '@/app/lib/space-list-deleted';
 import { approveJoinRequestFromStore } from '@/app/lib/space-join-approve';
 import { decideMomentMediaReceive, loadVideoOnCellular, loadOriginalAlways, loadTakeTags, loadKeepSmallDefault, loadGiveTags, loadSendPlaceDefault } from '@/app/lib/moment-media-receive';
 import { loadMomentKeepRule, MOMENT_KEEP_AGES, MOMENT_KEEP_FREE_GB, MOMENT_KEEP_GROUP_CHOICES } from '@/app/lib/moment-keep';
@@ -15413,6 +15414,46 @@ const houseListDelete = scenarioOf({
 });
 
 /**
+ * 6306 (card 6.50): a chat a guest lost sight of comes back when it is made
+ * visible again. On this device: what an authoritative sync removed without
+ * the sender naming it deleted is lost sight, not a deletion (it stays out of
+ * the deletion record); the lost-sight record lets the chat back once a sync
+ * shows it again; a stale copy that still carries the chat does not bring it
+ * back while the sight is lost.
+ *
+ * In memory, on one device: made-up chat ids, nothing stored or sent.
+ * Between devices the chat made visible again runs in checklist point P323.
+ */
+const houseListSightBack = scenarioOf({
+  id: 'house.list-sight-back',
+  timeoutMs: 30_000,
+  async run(ctx) {
+    await ctx.step('split', async () => {
+      const removed = { channelIds: ['ch-test-unsichtbar', 'ch-test-weg'], roomIds: [] as string[] };
+      const named = { channelIds: ['ch-test-weg'], roomIds: [] as string[] };
+      const { deleted, unseen } = splitSyncRemovals(removed, named);
+      if (deleted.includes('ch-test-unsichtbar')) throw new Error('ein nur nicht mehr sichtbarer Chat wurde als gelöscht vermerkt');
+      if (!unseen.includes('ch-test-unsichtbar')) throw new Error('ein nicht mehr sichtbarer Chat fehlt im Vermerk „nicht sichtbar“');
+      if (!deleted.includes('ch-test-weg') || unseen.includes('ch-test-weg')) throw new Error('ein vom Gründer gelöschter Chat zählt nicht als gelöscht');
+    });
+    await ctx.step('back', async () => {
+      const lost = noteListUnseen(undefined, ['ch-test-unsichtbar'], ['ch-test-bleibt']);
+      if (!lost?.includes('ch-test-unsichtbar')) throw new Error('der Sichtverlust wurde nicht vermerkt');
+      const again = noteListUnseen(lost, [], ['ch-test-bleibt', 'ch-test-unsichtbar']);
+      if (again?.includes('ch-test-unsichtbar')) throw new Error('ein wieder gezeigter Chat bleibt als nicht sichtbar vermerkt');
+    });
+    await ctx.step('stale', async () => {
+      const held = [{ id: 'ch-test-bleibt' }];
+      const incoming = [{ id: 'ch-test-bleibt' }, { id: 'ch-test-unsichtbar' }];
+      const stale = listEntriesNewToDevice({ localChannels: held, localRooms: [], incomingChannels: incoming, incomingRooms: [], deleted: new Set(['ch-test-unsichtbar']) });
+      if (stale.channels.some(c => c.id === 'ch-test-unsichtbar')) throw new Error('eine alte Kopie bringt einen nicht mehr sichtbaren Chat zurück');
+      const fresh = listEntriesNewToDevice({ localChannels: held, localRooms: [], incomingChannels: incoming, incomingRooms: [], deleted: new Set() });
+      if (!fresh.channels.some(c => c.id === 'ch-test-unsichtbar')) throw new Error('ein neuer sichtbarer Chat kommt nicht an');
+    });
+  },
+});
+
+/**
  * 5686e (card 6.65): the soft block on this device's core — which block holds
  * for a house and a scope, that nobody blocks himself, that the moderator's
  * device keeps the blocks it set from reports (and only the running ones),
@@ -18185,6 +18226,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseMlsRemove,
   houseVersionSync,
   houseListDelete,
+  houseListSightBack,
   houseSoftBlock,
   houseReports,
   houseChildCareTimes,

@@ -313,6 +313,8 @@ pub const SCENARIOS: &[Row] = &[
     row("house.version-sync", "house", &[], &["6.23"], &["order", "bounded", "cut", "removal"], None),
     // 5922c: a deleted chat reaches a member that was away (6.50) — named deletion by the list right only, the ask again on coming back; made-up chats and houses in memory, nothing sent.
     row("house.list-delete", "house", &[], &["6.50"], &["named", "return"], None),
+    // 6306b: a chat a guest lost sight of is not deleted and comes back when shown again (6.50); made-up chat ids in memory, nothing sent.
+    row("house.list-sight-back", "house", &[], &["6.50"], &["split", "back", "stale"], None),
     // 5686e: the soft block on this device's core (6.65) — which block holds, no self block, the moderator's kept blocks, the report mark; made-up blocks in memory, nothing sent.
     row("house.soft-block", "house", &[], &["6.65"], &["active", "self", "kept", "mark"], None),
     // 5726c: the reporting system on this device's core (6.63) — kept by the target role, the reporter's own copy too; the per-recipient cut; the report message's mark. A made-up house in memory, nothing sent.

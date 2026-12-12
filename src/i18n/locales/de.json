@@ -11065,6 +11065,14 @@
             "return": "Wieder online fragt das offene Haus sofort nach dem Hausstand; eine Frage, die offline nicht hinausging, sperrt nichts"
           }
         },
+        "list-sight-back": {
+          "title": "Haus: Chat wieder sichtbar für Gäste",
+          "steps": {
+            "split": "Ein Chat, den der Gast nur nicht mehr sehen darf, gilt nicht als gelöscht; ein vom Gründer gelöschter schon",
+            "back": "Wird der Chat wieder gezeigt, fällt der Vermerk „nicht sichtbar“ weg",
+            "stale": "Eine alte Kopie bringt einen nicht mehr sichtbaren Chat nicht zurück"
+          }
+        },
         "mls-remove": {
           "title": "Großes Haus: Gerät entfernen",
           "steps": {
