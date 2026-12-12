@@ -5085,7 +5085,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       if (unmounted) return;
       const delay = RECONNECT_DELAYS_MS[Math.min(reconnectAttempt, RECONNECT_DELAYS_MS.length - 1)];
       reconnectAttempt++;
-      reconnectTimer = setTimeout(connect, delay);
+      reconnectTimer = setTimeout(() => connect('backoff'), delay);
     };
 
     const stopBeat = () => {
@@ -5099,7 +5099,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       if (unmounted || currentWs !== ws) return;
       logDiag('sync', 'inbox line dead, reconnect', why);
       reconnectAttempt = 0;
-      connect();
+      connect('watchdog');
     };
     const startBeat = (ws: WebSocket) => {
       stopBeat();
@@ -5119,7 +5119,10 @@ export function useInboxListener(args: InboxListenerArgs) {
       if (pongTimer !== null) { clearTimeout(pongTimer); pongTimer = null; }
     };
 
-    const connect = () => {
+    // 6322: every path that replaces the line names itself in the `sync`
+    // probe — a line replaced by another cause than the watchdog was silent,
+    // and the watchdog's own line then looked missing.
+    const connect = (why: string) => {
       if (unmounted) return;
       stopBeat();
       if (reconnectTimer !== null) {
@@ -5137,6 +5140,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       if (currentWs) {
         const stale = currentWs;
         currentWs = null;
+        logDiag('sync', 'inbox line replaced', `why=${why} state=${stale.readyState}`);
         try {
           stale.onopen = null;
           stale.onmessage = null;
@@ -5186,6 +5190,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         // darf beim Schließen KEINEN Reconnect planen — sonst kaskadieren die
         // Verbindungen und es entstehen doppelte Inbox-Sockets.
         if (currentWs === ws) {
+          logDiag('sync', 'inbox line closed', `code=${typeof ev?.code === 'number' ? ev.code : '?'}`);
           stopBeat();
           currentWs = null;
           (window as any).__aregolandWs = null;
@@ -5204,7 +5209,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Only the same line, and only while it still runs without a proof.
         if (unmounted || currentWs !== ws || !proofRetryDueOnForeground()) return;
         reconnectAttempt = 0;
-        connect();
+        connect('unproven relogin');
       }, delay);
     };
 
@@ -5230,7 +5235,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       // locked phone, nothing could sign) logs in again here, now that the
       // human holds the phone — the same occasion the shared line uses (3536e).
       reconnectAttempt = 0;
-      connect();
+      connect('visible');
     };
     if (typeof document !== 'undefined') {
       listenEarly(document, 'visibilitychange', onVisibilityChange, 'use-inbox-listener');
@@ -5245,7 +5250,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       if (currentWs && (currentWs.readyState === WebSocket.OPEN || currentWs.readyState === WebSocket.CONNECTING)) return;
       if (reconnectTimer !== null) { clearTimeout(reconnectTimer); reconnectTimer = null; }
       reconnectAttempt = 0;
-      connect();
+      connect('online');
     };
     window.addEventListener('online', onOnline);
 
@@ -5261,7 +5266,7 @@ export function useInboxListener(args: InboxListenerArgs) {
     // weckt (es hängt eine ungelesene Nachrichten-Meldung) — also selten, kein Akku-Dauerlauf.
     const onUserUnlocked = () => {
       reconnectAttempt = 0;
-      connect();
+      connect('unlocked');
     };
     listenEarly(window, 'aregolandnative:user-unlocked', onUserUnlocked, 'use-inbox-listener');
 
@@ -5275,7 +5280,7 @@ export function useInboxListener(args: InboxListenerArgs) {
     const onReprove = () => {
       resetOwnershipProof();
       reconnectAttempt = 0;
-      connect();
+      connect('reprove');
     };
     listenEarly(window, IDENTITY_REPROVE_EVENT, onReprove, 'use-inbox-listener');
 
@@ -5288,7 +5293,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       if (Date.now() - lastTokenRelogin < TOKEN_RELOGIN_GAP_MS) return;
       lastTokenRelogin = Date.now();
       reconnectAttempt = 0;
-      connect();
+      connect('token refused');
     };
     listenEarly(window, SESSION_TOKEN_REFUSED_EVENT, onTokenRefused, 'use-inbox-listener');
 
@@ -5378,7 +5383,7 @@ export function useInboxListener(args: InboxListenerArgs) {
     };
     listenEarly(window, CONTACT_OUTBOX_DROPPED, onOutboxDropped, 'use-inbox-listener');
 
-    connect();
+    connect('start');
 
     return () => {
       unmounted = true;

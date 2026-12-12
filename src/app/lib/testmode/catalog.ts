@@ -12925,9 +12925,16 @@ function authOn(ws: WebSocket, proof: Record<string, unknown>): Promise<boolean>
  * a partner sent in that window is lost.
  */
 const INBOX_LINE_HEAL_MS = 40_000;
+/**
+ * 6322: another cause (the line closed, a relogin, the window shown) may
+ * replace the held line before the watchdog does — then the watchdog was not
+ * tested at all. Each replacement names itself in the `sync` probe (`why=`);
+ * one held line replaced by a foreign cause is held once more on the fresh one.
+ */
+const INBOX_LINE_TRIES = 2;
 const inboxLine = scenarioOf({
   id: 'connection.inbox-line',
-  timeoutMs: 75_000,
+  timeoutMs: 15_000 + 10_000 + INBOX_LINE_TRIES * INBOX_LINE_HEAL_MS + 10_000,
   async run(ctx) {
     const line = () => (window as unknown as { __aregolandWs?: WebSocket | null }).__aregolandWs ?? null;
     const waitOpen = async (ms: number, not?: WebSocket) => {
@@ -12960,27 +12967,41 @@ const inboxLine = scenarioOf({
     const since = Date.now();
     if (!probeWasOn) setProbeEnabled('sync', true);
     try {
-      const fresh = await ctx.step('dead', async () => {
-        const hear = ws.onmessage;
+      const holdOnce = async (cur: WebSocket) => {
+        const hear = cur.onmessage;
         const held: MessageEvent[] = [];
-        ws.onmessage = (e) => { held.push(e); };
+        cur.onmessage = (e) => { held.push(e); };
         try {
-          const next = await waitOpen(INBOX_LINE_HEAL_MS, ws);
+          const next = await waitOpen(INBOX_LINE_HEAL_MS, cur);
           if (!next) throw new Error(`die stumme Eingangs-Leitung wurde nicht ersetzt (${INBOX_LINE_HEAL_MS / 1000} s gewartet)`);
           return next;
         } finally {
           // The watchdog detached the old socket's handlers; a line that stayed
           // gets its own back. Either way the held frames are handed on.
-          if (line() === ws) ws.onmessage = hear;
-          for (const e of held) { try { hear?.call(ws, e); } catch { /* one frame */ } }
+          if (line() === cur) cur.onmessage = hear;
+          for (const e of held) { try { hear?.call(cur, e); } catch { /* one frame */ } }
+        }
+      };
+      const fresh = await ctx.step('dead', async () => {
+        let cur = ws;
+        for (let i = 1; ; i++) {
+          const from = Date.now();
+          cur = await holdOnce(cur);
+          const text = getProbeText('sync', 'sync', from);
+          if (text.includes('why=watchdog') || i >= INBOX_LINE_TRIES) return cur;
+          // Replaced by another cause first: the watchdog's turn comes on the fresh line.
+          if (!(await waitOpen(5_000))) return cur;
+          cur = line()!;
         }
       });
       await ctx.step('back', async () => {
         if (fresh.readyState !== WebSocket.OPEN) throw new Error('die neue Eingangs-Leitung ist nicht offen');
       });
       await ctx.step('said', async () => {
-        if (!getProbeText('sync', 'sync', since).includes('inbox line dead, reconnect')) {
-          throw new Error('die Diagnose „sync" sagt das Ersetzen der Leitung nicht');
+        const text = getProbeText('sync', 'sync', since);
+        if (!text.includes('inbox line dead, reconnect')) {
+          const seen = text.split('\n').filter((l) => l.includes('inbox line')).map((l) => l.trim()).slice(-4).join(' | ');
+          throw new Error(`die Diagnose „sync" sagt das Ersetzen der Leitung nicht${seen ? ` (ersetzt stattdessen: ${seen})` : ' (keine Zeile über die Leitung)'}`);
         }
       });
     } finally {
