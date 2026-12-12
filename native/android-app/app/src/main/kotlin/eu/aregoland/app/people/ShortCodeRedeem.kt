@@ -74,33 +74,57 @@ class ShortCodeRedeem(
                     ?.let { JSONObject(it).optString("deviceId").ifEmpty { null } }
             }.getOrNull()
 
+    /** A code fetched from the server: its payload (opened, with whether it was scanned in person), or why not. */
+    sealed class Fetched {
+        data class Payload(val payload: JSONObject, val inPerson: Boolean) : Fetched()
+        data class Refused(val text: String) : Fetched()
+    }
+
     /**
      * `redeemAndProcess(code)`: [code] as typed, or scanned with its
      * [presence] proof (1349e: then the in-person gate holds, not the typed
      * one, and the outcome says `inPerson`); [unknown] names a nameless person.
      */
-    fun redeem(code: String, unknown: String, now: Long = System.currentTimeMillis(), presence: String? = null): Outcome {
+    fun redeem(code: String, unknown: String, now: Long = System.currentTimeMillis(), presence: String? = null): Outcome =
+        when (val f = fetch(code, now, presence)) {
+            is Fetched.Payload -> add(f.payload, unknown, now, f.inPerson)
+            is Fetched.Refused -> Outcome.Refused(f.text)
+        }
+
+    /**
+     * `redeemShortCode(code, presence)` alone (share.ts): the server's payload
+     * with its sealed part opened, nothing added yet — the scanner shows the
+     * person first and adds at the tap ([add]).
+     */
+    fun fetch(code: String, now: Long = System.currentTimeMillis(), presence: String? = null): Fetched {
         val proof = presence?.takeIf { PRESENCE.matches(it) }
-        if (proof == null && inPersonOnly()) return Outcome.Refused(QR_ONLY)
+        if (proof == null && inPersonOnly()) return Fetched.Refused(QR_ONLY)
         val normalized = code.uppercase().replace(Regex("\\s"), "")
-        if (normalized.length != CODE_LENGTH) return Outcome.Refused(NOT_FOUND)
-        val res = runCatching { call(normalized, proof) }.getOrElse { return Outcome.Refused(OFFLINE) }
+        if (normalized.length != CODE_LENGTH) return Fetched.Refused(NOT_FOUND)
+        val res = runCatching { call(normalized, proof) }.getOrElse { return Fetched.Refused(OFFLINE) }
         val status = res.status.toInt()
-        if (status == 0) return Outcome.Refused(OFFLINE)
-        if (status == 404) return Outcome.Refused(NOT_FOUND)
+        if (status == 0) return Fetched.Refused(OFFLINE)
+        if (status == 404) return Fetched.Refused(NOT_FOUND)
         if (status == 403) {
             val feature = runCatching { (JSONTokener(res.body).nextValue() as? JSONObject)?.optString("feature") }.getOrNull().orEmpty()
-            return Outcome.Refused(if (feature == "contact:code-redeem") QR_ONLY else BLOCKED)
+            return Fetched.Refused(if (feature == "contact:code-redeem") QR_ONLY else BLOCKED)
         }
-        if (status !in 200..299) return Outcome.Refused(RETRY_LATER)
-        val body = runCatching { JSONTokener(res.body).nextValue() as? JSONObject }.getOrNull() ?: return Outcome.Refused(NOT_FOUND)
-        val p = decode(body.optString("payload")) ?: return Outcome.Refused(NOT_FOUND)
+        if (status !in 200..299) return Fetched.Refused(RETRY_LATER)
+        val body = runCatching { JSONTokener(res.body).nextValue() as? JSONObject }.getOrNull() ?: return Fetched.Refused(NOT_FOUND)
+        val p = decode(body.optString("payload")) ?: return Fetched.Refused(NOT_FOUND)
         (body.opt("sealed").orNull() as? String)?.takeIf { it.isNotEmpty() }?.let { open(normalized, it, p, now) }
-        return when (val out = process(p, unknown, now)) {
-            is Outcome.Added -> out.copy(inPerson = proof != null)
+        return Fetched.Payload(p, proof != null)
+    }
+
+    /** `acceptContactPayload` after the checks: a fetched (or fully written) payload added mutually. */
+    fun add(payload: JSONObject, unknown: String, now: Long = System.currentTimeMillis(), inPerson: Boolean = false): Outcome =
+        when (val out = process(payload, unknown, now)) {
+            is Outcome.Added -> out.copy(inPerson = inPerson)
             else -> out
         }
-    }
+
+    /** `decodePayload`: a fully written share payload (an older app's QR, a share link); null when it is none. */
+    fun decodeShared(encoded: String): JSONObject? = decode(encoded)
 
     /** `processPayloadNow`: the checks, then the mutual add. */
     private fun process(p: JSONObject, unknown: String, now: Long): Outcome = try {
