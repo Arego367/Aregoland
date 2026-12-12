@@ -321,7 +321,7 @@ class AregolandFcmService : FirebaseMessagingService() {
         if (data["_t"] == "wakeup") {
             val notice = when {
                 kind == null -> "ohne-art"
-                kind == "sync" || kind == "deliver" || kind == "seen" -> "still-art"
+                !WakeupNotifier.hasNotice(kind) -> "still-art"
                 mutedOnly -> "stummer-chat"
                 AppVisibility.visible.get() -> "app-vorn"
                 !NotifPrefsStore.pushEnabled(applicationContext) -> "aus-gesamt"
@@ -332,7 +332,7 @@ class AregolandFcmService : FirebaseMessagingService() {
             }
             CallDiagStore.log(applicationContext, "wake:notice", "kind=${kind ?: "-"} meldung=$notice leise=${data["quiet"] == "1"}")
         }
-        if (kind != null && kind != "sync" && kind != "deliver" && kind != "seen"
+        if (WakeupNotifier.hasNotice(kind)
             && !mutedOnly
             && !AppVisibility.visible.get()
             && NotifPrefsStore.pushEnabled(applicationContext)

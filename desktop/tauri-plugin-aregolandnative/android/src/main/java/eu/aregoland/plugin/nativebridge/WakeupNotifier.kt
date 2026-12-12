@@ -168,6 +168,15 @@ object WakeupNotifier {
     }
 
     /**
+     * 6307: whether a wake-up of this kind posts a notice at all. The one
+     * source for every caller that has to tell a silent kind from a shown one
+     * — the FCM service kept its own list (sync/deliver/seen) and missed
+     * `revoke`, so a revoke knock on a device with notices off read
+     * „meldung=android-aus" as if a notice had been held back (diag #395).
+     */
+    fun hasNotice(kind: String?): Boolean = resolve(kind) != null
+
+    /**
      * Generische, inhaltsfreie Meldung für den Weck-Typ posten. No-Op bei
      * stillem/unbekanntem `kind`. `withSound` steuert laut/leise (Töne-Schalter).
      */
