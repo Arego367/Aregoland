@@ -45,9 +45,8 @@
  * Ausbaus: die zwei entfallenen Wege waren die einzigen, die einen Wechsel OHNE
  * Unterschrift des Abgebenden durchließen.
  *
- * ABGRENZUNG: Der `founderLastSeen`-Heartbeat ist nicht signiert. Er entscheidet
- * seit 1617 auch nichts mehr — er wird nur noch monoton gehalten
- * ({@link monotonicFounderLastSeen}) und trägt den Roster.
+ * The `founderLastSeen` heartbeat is gone (6189): it decided nothing since 1617
+ * and told every member when the founder was last here.
  *
  * EINE EBENE TIEFER (898): Die raum-gebundenen Wolke-Rechte nutzen dieselbe
  * Vollmacht ({@link RoleDelegation} mit {@link CAP_ASSIGN_ROOM_RIGHTS}) und
@@ -736,15 +735,3 @@ export function applyRosterRoles(
   return out.map((m) => (m.roleGrant ? { ...m, roleGrant: ownRecord(m.roleGrant, grants) } : m));
 }
 
-/**
- * Empfangsseitige Monotonie des `founderLastSeen`: der SPÄTERE der beiden Stempel
- * gewinnt. Verhindert, dass ein Angreifer den Zeitanker zurückdreht und eine
- * Früh-Nachfolge auslöst; echte Gründer-Heartbeats halten ihn frisch. (Ein
- * Zukunfts-Stempel bliebe „Haus einfrieren" — bewusst offen, siehe Kopf-Doku.)
- */
-export function monotonicFounderLastSeen(
-  local: string | undefined,
-  incoming: string | undefined,
-): string | undefined {
-  return houseRoles('monotonicFounderLastSeen', { local: T(local), incoming: T(incoming) });
-}

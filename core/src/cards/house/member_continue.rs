@@ -734,8 +734,9 @@ fn seat_move_start(space: Option<&Jv>, me: Option<&Jv>, founder_device: bool) ->
     Ok(Jv::Obj(o))
 }
 
-/// `founderSeatNext(space, rekeyed, newFounderId, handOver, at)`.
-fn founder_seat_next(space: Option<&Jv>, rekeyed: &Jv, to: Option<Jv>, hand: Option<Jv>, at: Option<Jv>) -> S<Jv> {
+/// `founderSeatNext(space, rekeyed, newFounderId, handOver)`. No last-seen
+/// stamp since 6189.
+fn founder_seat_next(space: Option<&Jv>, rekeyed: &Jv, to: Option<Jv>, hand: Option<Jv>) -> S<Jv> {
     let chain = dot(space, "founderTransferChain")?;
     let links = vec![dot(space, "founderTransfer")?, hand.clone()];
     let joined = super::roles::append_chain(chain.as_ref(), &links, dot(space, "id")?.as_ref())?;
@@ -743,7 +744,6 @@ fn founder_seat_next(space: Option<&Jv>, rekeyed: &Jv, to: Option<Jv>, hand: Opt
     put(&mut o, "founderId", to);
     put(&mut o, "founderTransfer", hand);
     o.set("founderTransferChain", Jv::Arr(joined));
-    put(&mut o, "founderLastSeen", at);
     let mut members = Vec::new();
     for m in mapped(&dot(Some(rekeyed), "members")?.unwrap_or(Jv::Null))? {
         let mut e = m.spread();
@@ -898,8 +898,8 @@ pub(super) fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
             seat_move_start(s.as_ref(), me.as_ref(), truthy(fd.as_ref()))?
         }
         "founderSeatNext" => {
-            let (s, re, to, hand, at) = (js::arg(m, "space")?, js::arg(m, "rekeyed")?, js::arg(m, "newFounderId")?, js::arg(m, "handOver")?, js::arg(m, "at")?);
-            founder_seat_next(s.as_ref(), &re.unwrap_or(Jv::Null), to, hand, at)?
+            let (s, re, to, hand) = (js::arg(m, "space")?, js::arg(m, "rekeyed")?, js::arg(m, "newFounderId")?, js::arg(m, "handOver")?);
+            founder_seat_next(s.as_ref(), &re.unwrap_or(Jv::Null), to, hand)?
         }
         "seatSpaceIds" => {
             let (s, l) = (js::arg(m, "spaces")?, js::arg(m, "leavingId")?);

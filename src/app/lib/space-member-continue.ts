@@ -505,11 +505,11 @@ export function seatMoveStart(space: Space | null | undefined, meId: string | nu
 
 /**
  * The house after the founder's seat moved to `newFounderId`: the re-keyed
- * roster, founder id, hand-over and its chain, the last-seen stamp; the old
+ * roster, founder id, hand-over and its chain; the old
  * founder's role grants name him and are signed anew afterwards.
  */
-export function founderSeatNext(space: Space, rekeyed: Space, newFounderId: string, handOver: NonNullable<Space['founderTransfer']>, at: string): Space {
-  return houseRoles<Space>('founderSeatNext', { space: T(space), rekeyed: T(rekeyed), newFounderId: T(newFounderId), handOver: T(handOver), at: T(at) });
+export function founderSeatNext(space: Space, rekeyed: Space, newFounderId: string, handOver: NonNullable<Space['founderTransfer']>): Space {
+  return houseRoles<Space>('founderSeatNext', { space: T(space), rekeyed: T(rekeyed), newFounderId: T(newFounderId), handOver: T(handOver) });
 }
 
 /** The houses whose seat `leavingId` holds and that are alive (3510bh). */
@@ -653,7 +653,7 @@ export async function startFounderContinuation(spaceId: string, toIdentityId: st
   if (toIdentityId) bindIdentity(toIdentityId, HAUS_KIND, spaceId);
 
   // The old founder's role grants name him — they are signed anew below.
-  let next: Space = founderSeatNext(space, rekeyed, to.deviceId, handOver, at);
+  let next: Space = founderSeatNext(space, rekeyed, to.deviceId, handOver);
   if (!writeSpace(next)) return rollBack();
   await resignAsFounder(next, to);
   next = readRawSpaces().find((s) => s?.id === spaceId) ?? next;
@@ -724,7 +724,7 @@ export async function moveFounderSeatHere(spaceId: string): Promise<FounderConti
     console.warn('[space-continue] seat move approved but the hand-over does not verify', spaceId);
     return 'refused';
   }
-  let next: Space = founderSeatNext(space, rekeyed, me.deviceId, handOver, at);
+  let next: Space = founderSeatNext(space, rekeyed, me.deviceId, handOver);
   if (!writeSpace(next)) return seatNot('refused', spaceId, 'house not stored');
   await resignAsFounder(next, me);
   next = readRawSpaces().find((s) => s?.id === spaceId) ?? next;

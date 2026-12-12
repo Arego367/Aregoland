@@ -20,7 +20,8 @@
 //! * the join requirement `displayName` where none is stored (415);
 //! * the pay state as the switched-off payment reads it (`ensureSpacePayState`
 //!   with `PAY_ENFORCEMENT_ENABLED` false: active, no end, `autoRenew` kept);
-//! * the succession fields of 1617 dropped.
+//! * the succession fields of 1617 dropped, and the founder's last-seen
+//!   stamp (6189: no device keeps when somebody was in a house).
 //!
 //! As in JavaScript, one stored house the lifts cannot read (a `null`, a
 //! member list that is no list) makes the whole answer an empty list — the web
@@ -76,6 +77,9 @@ const RIGHTS: [&str; 13] = [
 
 /// `ERBFOLGE_ALTFELDER` (1617).
 pub const SUCCESSION_FIELDS: [&str; 4] = ["heirOrder", "heirEligibility", "inactivitySuccessionDays", "founderDeletion"];
+
+/// The founder's last-seen stamp, dropped on every load since 6189.
+const FOUNDER_STAMP: &str = "founderLastSeen";
 
 fn spaces_text(cx: &Context) -> Option<String> {
     pjs::committed(cx, &keys::AREGOLAND_SPACES)
@@ -251,6 +255,7 @@ fn lift(h: &Jv) -> R<Jv> {
     for k in SUCCESSION_FIELDS {
         o.remove(k);
     }
+    o.remove(FOUNDER_STAMP);
     Ok(Jv::Obj(o))
 }
 

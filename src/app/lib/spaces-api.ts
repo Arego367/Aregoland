@@ -1221,10 +1221,6 @@ export interface SpaceSyncPayload {
   // Aufgabe 415: Beitritts-Anforderung des Gründers (none/displayName/fullName),
   // LWW über versionMeta wie andere Space-Felder. Fehlend = 'displayName'.
   joinIdentityRequirement?: import('./spaces-domain').JoinIdentityRequirement;
-  // Heartbeat des Gründers (alle 6h). Er trägt den Roster mit; empfangsseitig
-  // wird er monoton gehalten. Seit 1617 löst er nichts mehr aus — die
-  // Inaktivitäts-Nachfolge, die ihn als Zähler las, ist ausgebaut.
-  founderLastSeen?: string;
   // Die Wahl „weitergeben oder auflösen". Reist mit, damit sie auf allen Geräten
   // des Gründers gleich steht; angewendet wird sie auf dem Server.
   // `heirOrder`, `heirEligibility` und `inactivitySuccessionDays` standen hier

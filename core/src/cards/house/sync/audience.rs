@@ -666,8 +666,8 @@ fn entries(v: &Jv) -> Vec<(String, Jv)> {
 
 /// `spaceSyncSenderMay(auth, field)`: founder, admin and my own devices
 /// change everything — but no one but founder and own devices the
-/// founder's choice for his account's end, and only an admin besides them
-/// the founder's last-seen stamp; anyone else what a custom role grants.
+/// founder's choice for his account's end; anyone else what a custom role
+/// grants. (The founder's last-seen stamp is gone, 6189.)
 pub fn sender_may(auth: &Jv, field: &str) -> bool {
     let flag = |k: &str| truthy(auth.get(k));
     let in_list = |k: &str, x: &str| matches!(auth.get(k), Some(Jv::Arr(a)) if a.iter().any(|v| v.is_str(x)));
@@ -676,9 +676,6 @@ pub fn sender_may(auth: &Jv, field: &str) -> bool {
     }
     if field == "founderGoneAction" {
         return false;
-    }
-    if field == "founderLastSeen" {
-        return flag("admin");
     }
     if flag("admin") {
         return true;

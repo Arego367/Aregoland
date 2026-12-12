@@ -303,9 +303,6 @@ export async function build() {
     ] as Array<[string, unknown, unknown[]]>) {
       await rule(`append chain: ${label}`, 'appendFounderTransferChain', { chain, links, spaceId: S }, () => roles.appendFounderTransferChain(chain, links as never, S));
     }
-    for (const [label, l, i] of [['later wins', '2026-10-01T00:00:00.000Z', '2026-10-02T00:00:00.000Z'], ['earlier loses', '2026-10-02T00:00:00.000Z', '2026-10-01T00:00:00.000Z'], ['no incoming', 'x', undefined], ['no local', undefined, 'y'], ['incoming unreadable', '2026-10-01T00:00:00.000Z', 'gestern'], ['local unreadable', 'gestern', '2026-10-01T00:00:00.000Z'], ['same', '2026-10-01', '2026-10-01']] as Array<[string, string | undefined, string | undefined]>) {
-      await rule(`founder last seen: ${label}`, 'monotonicFounderLastSeen', { local: l, incoming: i }, () => roles.monotonicFounderLastSeen(l, i));
-    }
 
     // ── checks ───────────────────────────────────────────────────────────────
     const forged = (r: Record<string, unknown>, k: string, v: unknown) => ({ ...r, [k]: v });

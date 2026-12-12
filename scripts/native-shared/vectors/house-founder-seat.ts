@@ -78,7 +78,7 @@ export async function build() {
     const rekeyed = cont.continueMemberInSpace(house() as never, F, F2, { displayName: 'Fritz', at: AT })!;
     const hand = transfer(F, F2, FIXED_NOW, 'sig-new');
     const next = (label: string, space: unknown, re: unknown, to: string, handOver: unknown) =>
-      add(`seat next: ${label}`, 'founderSeatNext', { space, rekeyed: re, newFounderId: to, handOver, at: AT }, () => cont.founderSeatNext(space as never, re as never, to, handOver as never, AT));
+      add(`seat next: ${label}`, 'founderSeatNext', { space, rekeyed: re, newFounderId: to, handOver }, () => cont.founderSeatNext(space as never, re as never, to, handOver as never));
     await next('a first hand-over', house(), rekeyed, F2, hand);
     const before = transfer('9'.repeat(24), F, FIXED_NOW - 86_400_000, 'sig-old');
     await next('the hand-over before it joins the chain', house({ founderTransfer: before }), rekeyed, F2, hand);
@@ -106,7 +106,7 @@ export async function build() {
     }
 
     // ── what the new founder signs anew ────────────────────────────────────
-    const moved = cont.founderSeatNext(house() as never, rekeyed, F2, hand as never, AT);
+    const moved = cont.founderSeatNext(house() as never, rekeyed, F2, hand as never);
     add('resign: the members with a role', 'resignTargets', { space: moved, meId: F2 }, () => cont.resignTargets(moved, F2));
     add('resign: the old role field only', 'resignTargets', { space: { ...moved, members: [row(F2, 'founder'), { deviceId: N, role: 'admin', joinedAt: T0 }, { deviceId: G, roles: [], joinedAt: T0 }] }, meId: F2 },
       () => cont.resignTargets({ ...moved, members: [row(F2, 'founder'), { deviceId: N, role: 'admin', joinedAt: T0 }, { deviceId: G, roles: [], joinedAt: T0 }] } as never, F2));

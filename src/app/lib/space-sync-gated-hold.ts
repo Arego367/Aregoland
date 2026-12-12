@@ -14,8 +14,7 @@
  *
  * Only the plain fields the listener compares 1:1 are read (identity, tags,
  * visibility, features, reactions, join identity, founder-gone action) — not
- * the recipient-filtered lists, and not `founderLastSeen` (a monotonic stamp
- * that differs between any two devices). A field missing from the payload
+ * the recipient-filtered lists. A field missing from the payload
  * (guest payload) says nothing.
  */
 

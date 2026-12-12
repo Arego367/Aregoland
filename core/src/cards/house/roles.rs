@@ -352,10 +352,6 @@ fn run(r: &mut Run, op: &str, m: &mut Members) -> S<Option<Jv>> {
             };
             Jv::Arr(append_chain(chain.as_ref(), &links.into_iter().map(Some).collect::<Vec<_>>(), space.as_ref())?)
         }
-        "monotonicFounderLastSeen" => {
-            let (l, i) = (a("local")?, a("incoming")?);
-            return last_seen(r, l, i);
-        }
         "applyRosterRoles" => {
             let (mm, args) = (a("members")?, a("args")?);
             roster_roles(mm.as_ref(), args.as_ref())?
@@ -1261,32 +1257,6 @@ fn roster_roles(list: Option<&Jv>, args: Option<&Jv>) -> S<Jv> {
         out.push(with_roles(&m, primary, Jv::Arr(eff), None));
     }
     Ok(Jv::Arr(out))
-}
-
-/// `monotonicFounderLastSeen(local, incoming)`: the later stamp wins.
-fn last_seen(r: &mut Run, local: Option<Jv>, incoming: Option<Jv>) -> S<Option<Jv>> {
-    if !truthy(incoming.as_ref()) {
-        return Ok(local);
-    }
-    if !truthy(local.as_ref()) {
-        return Ok(incoming);
-    }
-    let ti = r.ask.parse_of(incoming.as_ref());
-    let tl = r.ask.parse_of(local.as_ref());
-    if r.ask.needs() {
-        return Err(Stop::Wait);
-    }
-    Ok(match (ti, tl) {
-        (None, _) => local,
-        (_, None) => incoming,
-        (Some(i), Some(l)) => {
-            if i >= l {
-                incoming
-            } else {
-                local
-            }
-        }
-    })
 }
 
 // ── hand-overs ──────────────────────────────────────────────────────────────

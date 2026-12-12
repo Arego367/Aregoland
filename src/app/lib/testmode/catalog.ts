@@ -14574,7 +14574,9 @@ const houseAttachmentStorage = scenarioOf({
  * made-up members only, nothing stored or sent: `merge` — a roster merge drops
  * the sign of life `lastSeen` of the incoming AND the local entries, also from
  * an old sender's full replacement; `payload` — a house's state as it travels
- * carries no `lastSeen` on any member; `words` — the texts of the line and of
+ * carries no `lastSeen` on any member, and (6189, card 6.26) no founder's
+ * last-seen stamp `founderLastSeen` even if an old house still holds one;
+ * `words` — the texts of the line and of
  * „Inaktive aufräumen" are gone.
  */
 const houseNoLastSeen = scenarioOf({
@@ -14596,12 +14598,13 @@ const houseNoLastSeen = scenarioOf({
       if (oldLeft.length) throw new Error(`ein alter Absender hinterließ „zuletzt hier" bei ${oldLeft.join(',')}`);
     });
     await ctx.step('payload', async () => {
-      const house = { id: `tm-ls-house-${newNonce()}`, name: 'Prüfhaus', founderId: A, members: [m(A, 'founder'), m(B, 'guest')], channels: [], rooms: [], customRoles: [] } as unknown as Space;
+      const house = { id: `tm-ls-house-${newNonce()}`, name: 'Prüfhaus', founderId: A, members: [m(A, 'founder'), m(B, 'guest')], channels: [], rooms: [], customRoles: [], founderLastSeen: new Date(Date.now() - 60 * 60_000).toISOString() } as unknown as Space;
       // A state goes out only to a named recipient (no recipient = nothing goes out, null).
       const out = buildSyncPayload(house, B);
       if (!out) throw new Error('kein Hausstand gebaut');
       const sent = seen(out.members);
       if (sent.length) throw new Error(`„zuletzt hier" reist mit bei ${sent.join(',')}`);
+      if ('founderLastSeen' in (out as object)) throw new Error('der Gründer-Stempel „zuletzt hier" reist mit');
     });
     await ctx.step('words', async () => {
       for (const key of ['spaces.lastSeen', 'spaces.lastSeenToday', 'spaces.cleanupInactive', 'spaces.cleanupTitle']) {

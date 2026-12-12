@@ -211,7 +211,7 @@ const CUSTOM = [
   null,
   'roh',
 ];
-const FIELDS = ['identity', 'tags', 'visibility', 'joinIdentity', 'features', 'restrictReactions', 'channels', 'rooms', 'taskTemplates', 'schedule', 'founderGoneAction', 'founderLastSeen', 'attachmentCloudFolder'];
+const FIELDS = ['identity', 'tags', 'visibility', 'joinIdentity', 'features', 'restrictReactions', 'channels', 'rooms', 'taskTemplates', 'schedule', 'founderGoneAction', 'attachmentCloudFolder'];
 const auth = (input: Record<string, unknown>) => step('authority', { input });
 
 const SENDER: Scenario = {

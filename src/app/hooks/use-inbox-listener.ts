@@ -154,7 +154,7 @@ import { ensureSpaceImagesLoaded } from "@/app/lib/space-image-transfer";
 import { computeAccessChangeNotices, accessNoticeHeadline } from "@/app/lib/space-access-notify";
 import { normalizeFounderGoneAction } from "@/app/lib/space-founder-gone";
 // Aufgabe 863: Rollen-/Gründer-Signatur — Empfangs-Autorisierung.
-import { resolveIncomingFounderId, computeBestGrants, applyRosterRoles, monotonicFounderLastSeen, mergeRoleDelegations, appendFounderTransferChain } from "@/app/lib/space-role-signature";
+import { resolveIncomingFounderId, computeBestGrants, applyRosterRoles, mergeRoleDelegations, appendFounderTransferChain } from "@/app/lib/space-role-signature";
 import { verifyIncomingFolderSharePolicies, combineFolderSharePolicies } from "@/app/lib/space-cloud-folder-share-policy";
 import { verifyIncomingNodeGrants, combineNodeGrants } from "@/app/lib/node-grant";
 import { computeBestMemberDevices, applyMemberDevices } from "@/app/lib/space-member-devices";
@@ -4063,11 +4063,6 @@ export function useInboxListener(args: InboxListenerArgs) {
               // 238b/187j: union, then only what my roles may see — the helper
               // (`mergeIncomingReports`). Its `added` is announced below.
               reports: reportMerge2961.reports,
-              // 863: `founderLastSeen` MONOTON (späterer Stempel gewinnt) — ein
-              // Angreifer kann ihn so nicht zurückdrehen und keine Früh-Nachfolge
-              // auslösen; echte Gründer-Heartbeats halten ihn frisch.
-              // 2945: and only from founder/admin/own device (`spaceSyncSenderMay`).
-              founderLastSeen: monotonicFounderLastSeen(existing[idx]?.founderLastSeen, may2945('founderLastSeen') ? msg.founderLastSeen : undefined),
               // Die Wahl „weitergeben oder auflösen": was mitkommt gewinnt, sonst
               // der lokale Stand. Ein unbekannter Wert fällt in der Normalisierung
               // auf den Standard — ein Alt-Client ohne das Feld ändert nichts.

@@ -4229,58 +4229,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     return () => { if (view === "scanInvite") stopInviteScanner(); };
   }, [view]);
 
-  // Heartbeat des Gründers — alle 6 Stunden.
+  // Founder's mirror tick — every 5 minutes.
   //
-  // Für jedes Haus, in dem ich Gründer bin, wird `founderLastSeen` auf jetzt
-  // gesetzt; `updateSpace` zählt die Version hoch und der Sync geht an die
-  // Mitglieder. Der Stempel selbst entscheidet seit 1617 NICHTS mehr — die
-  // Inaktivitäts-Nachfolge, die ihn als Zähler las, ist ersatzlos ausgebaut
-  // (Aras, 1617c). The members' own sign of life (`lastSeen`) it used to carry
-  // around is gone too (6177, Aras: no „zuletzt hier" anywhere).
+  // The founder's choice „what happens when I am gone" must be known to the
+  // server: it decides by it at the moment the account is deleted and does not
+  // know the P2P house data. The tick mirrors it again so that a failed call
+  // from the screen is made up; it is mirrored only when it differs.
   //
-  // WEG IST damit die Schonfrist von 203b, die eine ÜBERNAHME beim App-Start
-  // verhinderte — sie schützte die Nachfolge davor, auf einem noch nicht
-  // synchronisierten Stempel loszulaufen. Ohne Nachfolge schützt sie nichts.
+  // 6189: the tick no longer stamps `founderLastSeen`. That stamp decided
+  // nothing since 1617 and still told every member every 6 h when the founder
+  // was last here (Aras Q1550: no device stores or sends when somebody was in a
+  // house). Stored stamps are dropped when a house is loaded (core `store.rs`).
   //
-  // DIE VERZÖGERUNG DES HEARTBEATS BLEIBT — mit einem anderen, eigenen Grund,
-  // und der ist gemessen: der Heartbeat schreibt `founderLastSeen`, das zählt
-  // die Haus-Version hoch und funkt einen Voll-Sync an ALLE Mitglieder. Liefe er
-  // im Mount-Takt, löste JEDER App-Start eines Gründers sofort diesen Fan-Out
-  // aus (der Stempel ist beim Start fast immer älter als 6 h). Das ist genau die
-  // Fan-Out-Grenze aus Card 6.23.
-  //
-  // Der Preis ist nichts: der Takt läuft alle 5 Minuten weiter, der Heartbeat
-  // ohnehin nur alle 6 Stunden. Es verschiebt die erste Auffrischung um <= 2 min.
+  // The try/catch is on purpose: `getSigningKey` throws for an incomplete
+  // identity; that must not stop the tick.
   useEffect(() => {
     if (!pageIdentity) return;
-    // 3301 (H1): „me" per Haus — the founder there may be one of my profiles.
-    const myIdIn = (spaceId: string) => meIn(spaceId)?.deviceId ?? "";
-    const HEARTBEAT_STARTUP_DELAY_MS = 2 * 60 * 1000;
-    const mountedAt = Date.now();
     const tick = () => {
-      const HEARTBEAT_REFRESH_MS = 6 * 60 * 60 * 1000; // Heartbeat-Refresh nur, wenn >6h alt — vermeidet Sync-Spam.
-      const now = Date.now();
       const current = (() => { try { return JSON.parse(localStorage.getItem(SPACES_KEY) ?? "[]") as Space[]; } catch { return []; } })();
-      let mutated = false;
-      const startklar = now - mountedAt >= HEARTBEAT_STARTUP_DELAY_MS;
-      const next: Space[] = current.map(space => {
-        if (!actsForFounder(space, meIn(space.id))) return space; // 3510ab: the acting founder device beats
-        if (!startklar) return space;
-        const lastTs = space.founderLastSeen ? new Date(space.founderLastSeen).getTime() : 0;
-        if (now - lastTs < HEARTBEAT_REFRESH_MS) return space;
-        mutated = true;
-        return { ...space, founderLastSeen: new Date(now).toISOString() };
-      });
-      // Die Einstellung „was passiert, wenn ich weg bin" muss der Server kennen —
-      // er entscheidet danach im Moment der Konto-Löschung und kennt die
-      // P2P-Haus-Daten nicht. Der Abgleich läuft hier mit, damit auch ein
-      // fehlgeschlagener Aufruf aus der Oberfläche nachgeholt wird; gespiegelt
-      // wird nur bei Abweichung.
-      //
-      // Der try/catch ist Absicht: `getSigningKey` wirft bei einer unvollständigen
-      // Identität. Das darf den Takt NICHT abbrechen — sonst risse der Abgleich
-      // den Gründer-Heartbeat gleich mit.
-      for (const sp of next) {
+      for (const sp of current) {
         const identity = meIn(sp.id);
         if (!identity || !actsForFounder(sp, identity)) continue; // 3510ab
         try {
@@ -4288,26 +4255,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           maybeMirrorFounderGoneAction(
             sp.id, identity.deviceId, normalizeFounderGoneAction(sp.founderGoneAction), anchorAuth,
           ).catch(() => {});
-        } catch { /* ohne Signier-Schlüssel kein Abgleich — der Takt läuft weiter */ }
-      }
-      if (!mutated) return;
-      saveSpaces(next);
-      setSpaces(next);
-      // Sync-Broadcast für jeden mutierten Space anstoßen.
-      for (let i = 0; i < next.length; i++) {
-        if (next[i] !== current[i]) {
-          const sp = next[i];
-          const myId = myIdIn(sp.id);
-          const newMeta = SpaceVersionStore.increment(sp.id, myId, sp.members.find(m => memberHasDevice(m, myId))?.role ?? "guest");
-          if (metaWsRef.current?.readyState === WebSocket.OPEN) {
-            try { metaWsRef.current.send(JSON.stringify({ type: "space-version-probe", spaceId: sp.id, ...newMeta, responderId: myId })); } catch { /* ignore */ }
-          }
-          for (const m of sp.members) {
-            if (m.deviceId !== myId) {
-              void sendSpaceSyncTo(m.deviceId, sp);
-            }
-          }
-        }
+        } catch { /* no signing key, no mirror — the tick goes on */ }
       }
     };
     tick();
@@ -4524,6 +4472,16 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSpaces(after);
   };
 
+  // 6189: a freshly signed house proof (AL-ID 1150, FSK 1151) bumps no
+  // version, so it used to ride on the founder's 6 h heartbeat sync. That sync
+  // is gone; the proof goes out to the members at once instead, only when it
+  // changed.
+  const sendProofToMembers = (sp: Space, myId: string) => {
+    for (const m of sp.members) {
+      if (m.deviceId !== myId) void sendSpaceSyncTo(m.deviceId, sp);
+    }
+  };
+
   // 1107: BEGLAUBIGUNG DER HAUS-KENNUNG (nur Gründer-Gerät). Die AL-H-ID kommt
   // aus der Anker-Antwort und lag bis dahin nur hier — kein Mitglied konnte das
   // Haus benennen, wenn es das Haus bei uns melden wollte. Der Gründer
@@ -4575,6 +4533,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     after[idx] = { ...after[idx], alIdGrant: grant };
     saveSpaces(after);
     setSpaces(after);
+    sendProofToMembers(after[idx], identity.deviceId);
   };
 
   // 1151: Den Stufen-Nachweis des Hauses auf Stand halten — das Gegenstück zum
@@ -4627,6 +4586,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     after[idx] = { ...after[idx], fskGrant: grant };
     saveSpaces(after);
     setSpaces(after);
+    sendProofToMembers(after[idx], identity.deviceId);
   };
 
   // 814: Haus-Bilder auf den Ref-Stand bringen. (a) Nachladen: liegt im
@@ -8957,10 +8917,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           [selectedSpace.founderTransfer, urkunde],
           selectedSpace.id,
         ),
-        // Frischer Lebenszeichen-Stempel wie im Erstell- und Übergabe-Pfad —
-        // sonst erbt der neue Gründer den alten Stand und gilt bis zum nächsten
-        // Heartbeat als inaktiv.
-        founderLastSeen: stempel,
         members: applyFounderHandover(selectedSpace.members, {
           newFounderId: identity.deviceId,
           oldFounderId: urkunde.old_founder_id,

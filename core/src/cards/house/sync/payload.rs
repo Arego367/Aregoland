@@ -579,7 +579,6 @@ fn build(ask: &mut Ask, space: Option<&Jv>, rec: Option<&Jv>, st: Stores) -> Run
     put(&mut full, "timetableEntries", st.timetable);
     put(&mut full, "schoolHolidays", st.holidays);
     full.set("childScheduleConfigs", audience::child_configs(ask, st.configs.as_ref(), rec, mem, me)?);
-    put(&mut full, "founderLastSeen", g("founderLastSeen")?);
     let gone = g("founderGoneAction")?.is_some_and(|v| v.is_str("dissolve"));
     full.set("founderGoneAction", Jv::s(if gone { "dissolve" } else { "transfer" }));
     full.set("attachmentCloudFolder", hjs::or(g("attachmentCloudFolder")?.as_ref(), Jv::Null));

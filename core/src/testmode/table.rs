@@ -340,7 +340,7 @@ pub const SCENARIOS: &[Row] = &[
     // 5924c: the house attachment storage as read on this device (6.34c) — the set folder named by the synced index, never its id; a house not here has none. Nothing set or sent.
     row("house.attachment-storage", "house", &[], &["6.34c"], &["name", "missing", "words"], None),
     // 6177: no „zuletzt hier" (6.81) — a roster merge drops `lastSeen` (also an old sender's), the travelling state carries none, the texts are gone. Made-up members, nothing stored or sent.
-    row("house.no-last-seen", "house", &[], &["6.81"], &["merge", "payload", "words"], None),
+    row("house.no-last-seen", "house", &[], &["6.81", "6.26"], &["merge", "payload", "words"], None),
     // 6039: a list row's two-stage trash says what it does — „Entfernen" for a house member (6.46), „Löschen" where the entry is destroyed (5.43); a made-up row off-screen, nothing stored or sent.
     row("house.member-remove-label", "house", &[], &["6.46", "5.43"], &["remove", "delete", "missing"], None),
     row("house.delete-stages", "house", &[], &["0.1.8", "6.2", "4.23"], &["emoji", "template", "house", "contact"], None),

@@ -833,13 +833,6 @@ export interface Space {
   // Aufgabe 1171b: Melde-Inbox des Raums. Sync wie andere Space-Felder.
   // „Gesehen"-Status pro Empfänger ist lokal (siehe REPORT_SEEN_KEY).
   reports?: SpaceReport[];
-  // ISO-Stempel des letzten Gründer-Heartbeats. Der Gründer frischt ihn alle 6h
-  // auf (das Lebenszeichen der Mitglieder, `lastSeen`, ist seit 6177 weg). Der
-  // Stempel selbst löst seit 1617 NICHTS mehr aus — die Inaktivitäts-Nachfolge,
-  // die ihn als Zähler benutzte, ist ersatzlos ausgebaut. Er bleibt, weil er den
-  // 6h-Takt drosselt (nur auffrischen, wenn älter) und weil er beim Empfang
-  // MONOTON gehalten wird (`monotonicFounderLastSeen`).
-  founderLastSeen?: string;
   // Was passiert, wenn der Gründer weg ist — vom Gründer gesetzt, Sync wie
   // andere Space-Felder (LWW über versionMeta). `transfer` (Standard, auch für
   // Bestands-Häuser): das Haus bleibt nach dem Wegfall des Gründer-Kontos die
@@ -1855,7 +1848,6 @@ export type SpaceSyncGatedField =
   | "taskTemplates"
   | "schedule" // timetable entries, school holidays, child schedule configs
   | "founderGoneAction"
-  | "founderLastSeen"
   | "attachmentCloudFolder"
   // 5947: tombstones on OTHER members in the roster merge (`removeMembers`).
   | "removals"

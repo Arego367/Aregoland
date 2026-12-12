@@ -116,7 +116,7 @@ fn found(r: &mut Run, m: &mut Members) -> R<Value> {
     if let Some(v) = field("tags") {
         h.set("tags", v);
     }
-    h.set("createdAt", now.clone());
+    h.set("createdAt", now);
     h.set("visibility", s("private"));
     // 1258d: every new house is FSK 18; lowering goes only through the request (6.49).
     h.set("fsk", Jv::Num(18.0));
@@ -128,7 +128,6 @@ fn found(r: &mut Run, m: &mut Members) -> R<Value> {
     if let Some(v) = field("features") {
         h.set("features", v);
     }
-    h.set("founderLastSeen", now);
     h.set("founderGoneAction", s(DEFAULT_FOUNDER_GONE_ACTION));
     ret(Some(Jv::Obj(h)))
 }
