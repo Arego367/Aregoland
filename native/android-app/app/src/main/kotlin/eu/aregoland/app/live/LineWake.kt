@@ -33,15 +33,21 @@ class LineWake(
     private val thread = Executors.newSingleThreadScheduledExecutor { Thread(it, "aregoland-wake").apply { isDaemon = true } }
     private var catchUp: ScheduledFuture<*>? = null
 
-    /** `sendWakeup`: one wake-up of [kind] to [target], naming [chats] (null = untagged). */
-    fun wake(target: String, kind: String, chats: List<String>?): Boolean {
+    /**
+     * `sendWakeup`: one wake-up of [kind] to [target], naming [chats] (null =
+     * untagged). [answered] hears the web's result word: the server's status
+     * (`200` …), `Netzfehler` without an answer, `pausiert` / `gedrosselt` when
+     * the series held it (4477ef: the guardians' queue judges it, `wakeOutcome`).
+     */
+    fun wake(target: String, kind: String, chats: List<String>?, answered: ((String) -> Unit)? = null): Boolean {
         val d = book.ask(target, kind, chats, false, now())
         if (!d.send) {
             log(target, "wake $kind ${d.why}")
             arm()
+            answered?.let { a -> runCatching { a(if (d.why == "paused") "pausiert" else "gedrosselt") } }
             return false
         }
-        thread.execute { post(target, kind, chats, d.chatNonce, d.chatTags) }
+        thread.execute { post(target, kind, chats, d.chatNonce, d.chatTags, answered) }
         return true
     }
 
@@ -61,7 +67,7 @@ class LineWake(
         if (d.send) thread.execute { post(c.target, c.kind, c.chats, d.chatNonce, d.chatTags) }
     }
 
-    private fun post(target: String, kind: String, chats: List<String>?, nonce: String?, tags: List<String>) {
+    private fun post(target: String, kind: String, chats: List<String>?, nonce: String?, tags: List<String>, answered: ((String) -> Unit)? = null) {
         val status: Int? = try {
             val identity = keys.current()
             if (identity == null) null else {
@@ -77,6 +83,7 @@ class LineWake(
         log(target, "wake $kind → ${status ?: "none"}")
         book.answered(target, kind, chats, status?.toUShort(), now())
         arm()
+        answered?.let { a -> runCatching { a(status?.toString() ?: "Netzfehler") } }
     }
 
     /** Arms the next catch-up the series hold. */

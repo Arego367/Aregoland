@@ -159,14 +159,19 @@ class MainActivity : ComponentActivity() {
             val lineTransfers = remember(core) { LineTransfers(core, nestLine, lineSelf) }
             // 6147bg: the 1:1 text through the core's delivery door and queue.
             // 6147df: without a ready line a text goes to the recipient's Nest as well.
-            val lineOutbox = remember(core) { LineOutbox(core, lineSelf, peerLinks, LineWake(line, keys), NestMailRoute(core, pairLine, lineSelf, nestLine, lineTransfers)) }
+            // One wake series for the texts and the guardians' queue (4477ef).
+            val lineWake = remember(core) { LineWake(line, keys) }
+            val lineOutbox = remember(core) { LineOutbox(core, lineSelf, peerLinks, lineWake, NestMailRoute(core, pairLine, lineSelf, nestLine, lineTransfers)) }
             // 6147k: what comes in on the line — the 1:1 text and the receipts.
             // 4477cr/cs/dx: the guardians' queue of a child account and its send over the server line —
             // a run after each queueing and at every presence (`auth_ok`, `presence_update`); 4477ct: the receipts.
             val guardianRelay = remember(core) { GuardianRelay(core) { lineSelf.me() } }
             val relaySend = remember(core) {
                 GuardianRelaySend(core, guardianRelay, session, { lineSelf.me() }, lineSelf::sign, lineSelf::publicJwk)
-                    .also { s -> guardianRelay.onQueued = { s.flush() } }
+                    .also { s ->
+                        guardianRelay.onQueued = { s.flush() }
+                        s.wake = { target, answered -> lineWake.wake(target, "family", null, answered) }
+                    }
             }
             remember(core) {
                 ServerFrames(session).also { f ->

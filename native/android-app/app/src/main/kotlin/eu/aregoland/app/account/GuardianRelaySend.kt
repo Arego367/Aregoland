@@ -2,6 +2,9 @@ package eu.aregoland.app.account
 
 import android.util.Log
 import eu.aregoland.app.core.CARD_ACCOUNT
+import eu.aregoland.app.core.CARD_APP
+import eu.aregoland.app.core.CARD_PEOPLE
+import eu.aregoland.app.core.orNull
 import eu.aregoland.app.core.ask
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.PairSend
@@ -37,8 +40,16 @@ import java.util.concurrent.TimeUnit
  * with the key the message was sealed for, the signature, the account size —
  * then op `ackDone` and `settle`).
  *
- * Not here: waking guardians who are away (`itemWake`, and the devices an
- * unanswered receipt names — handed to [onWake]), the pull at connect
+ * Guardians who are away are woken without content (873s, cover 4477ef,
+ * the web's `wakeGuardianDevices`): per run the devices the core names per
+ * entry (op `itemWake`, collected once per device), and the devices whose
+ * receipt did not come in time (op `ackExpired`) — only when the account's
+ * tier wakes (q `wakes` over card 4 `family` `tier`), per device only for the
+ * entries not woken for yet (q `unwoken`), a `family` wake-up through [wake];
+ * its answer judged by q `wakeOutcome` (op `markWoken`, or once again after
+ * the wake throttle).
+ *
+ * Not here: the pull at connect
  * (`pullFrames`), answering the guardian's pull itself
  * (`handleGuardianPullChildState`) and the child's own record that a guardian
  * has it (`noteGuardianBitteReached`).
@@ -56,9 +67,9 @@ class GuardianRelaySend(
 ) {
     private val runner = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "guardian-relay").apply { isDaemon = true } }
 
-    /** The guardian devices whose receipt did not come in time (4477ct wakes them). */
+    /** A content-free `family` wake-up to a device; the callback hears the web's result word (`LineWake.wake`). */
     @Volatile
-    var onWake: ((List<String>) -> Unit)? = null
+    var wake: ((target: String, answered: (String) -> Unit) -> Unit)? = null
 
     /**
      * One run after the ones before it. [anyBack]: a guardian device has just
@@ -176,6 +187,8 @@ class GuardianRelaySend(
         if (relay.ask(JSONObject().put("q", "flushes").put("live", recipients.length())) != true) return
 
         val items = relay.items()
+        // 2912x: who is woken, collected over ALL entries — once per device and run.
+        val toWake = LinkedHashSet<String>()
         for (i in 0 until items.length()) {
             val item = items.optJSONObject(i) ?: continue
             val relayId = item.optString("relayId")
@@ -185,8 +198,47 @@ class GuardianRelaySend(
             ) as? JSONObject ?: continue
             val reachable = plan.optJSONArray("reachable") ?: JSONArray()
             if (reachable.length() > 0) send(item, relayId, child, recipients, reachable)
+            // After the send: whoever just got an envelope is not woken here (awaitAck does, if no receipt comes).
+            val missing = plan.optJSONArray("missing") ?: JSONArray()
+            (relay.act(JSONObject().put("op", "itemWake").put("relayId", relayId).put("missing", missing)) as? JSONArray)?.let { w ->
+                for (n in 0 until w.length()) toWake.add(w.getString(n))
+            }
             settle(relayId, live)
         }
+        wakeDevices(toWake.toList(), catchUp = true)
+    }
+
+    /** `wakeGuardianDevices`: each device woken once for its unwoken entries, when the tier wakes. */
+    private fun wakeDevices(ids: List<String>, catchUp: Boolean) {
+        val wake = wake ?: return
+        if (ids.isEmpty() || me() == null) return
+        if (relay.ask(JSONObject().put("q", "wakes").put("tier", tier())) != true) return
+        for (id in ids) {
+            relay.items()
+            val unwoken = relay.ask(JSONObject().put("q", "unwoken").put("device", id)) as? JSONArray ?: continue
+            if (unwoken.length() == 0) continue
+            runCatching {
+                wake(id) { result ->
+                    later {
+                        val verdict = relay.ask(JSONObject().put("q", "wakeOutcome").put("result", result).put("catchUp", catchUp))
+                        when (verdict) {
+                            "woken" -> {
+                                relay.items()
+                                relay.act(JSONObject().put("op", "markWoken").put("relayIds", unwoken).put("device", id))
+                            }
+                            "again" -> runner.schedule({ later { wakeDevices(listOf(id), catchUp = false) } }, WAKE_THROTTLE_MS, TimeUnit.MILLISECONDS)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** `guardianNotifyTier`: card 4 `family` `tier` over the local and the server's level. */
+    private fun tier(): String {
+        val local = core.ask(CARD_APP, "fsk", JSONObject().put("q", "localLevel")).orNull()
+        val server = (core.ask(CARD_APP, "fsk", JSONObject().put("q", "serverAccount")).orNull() as? JSONObject)?.opt("level").orNull()
+        return core.ask(CARD_PEOPLE, "family", JSONObject().put("q", "tier").put("local", local ?: JSONObject.NULL).put("server", server ?: JSONObject.NULL)) as? String ?: ""
     }
 
     /** One entry to the reachable devices: its own envelopes, or sealed now for every guardian device. */
@@ -216,7 +268,7 @@ class GuardianRelaySend(
         }
     }
 
-    /** `awaitAck`: the core notes the send; after its wait, the devices without a receipt are handed to [onWake]. */
+    /** `awaitAck`: the core notes the send; after its wait, the devices without a receipt are woken. */
     private fun awaitAck(relayId: String, devices: JSONArray) {
         val sentAt = relay.act(JSONObject().put("op", "sent").put("relayId", relayId).put("devices", devices)) ?: return
         val wait = (relay.ask(JSONObject().put("q", "ackWait")) as? Number)?.toLong() ?: return
@@ -225,7 +277,7 @@ class GuardianRelaySend(
                 relay.items()
                 val expired = relay.act(JSONObject().put("op", "ackExpired").put("relayId", relayId).put("devices", devices).put("sentAt", sentAt)) as? JSONArray
                 val ids = (0 until (expired?.length() ?: 0)).map { expired!!.getString(it) }
-                if (ids.isNotEmpty() && me() != null) onWake?.invoke(ids)
+                wakeDevices(ids, catchUp = true)
             } catch (e: Exception) {
                 Log.w(TAG, "ack wait failed: ${e.javaClass.simpleName}")
             }
@@ -286,5 +338,8 @@ class GuardianRelaySend(
 
     private companion object {
         const val TAG = "GuardianRelaySend"
+
+        /** `MESSAGE_WAKEUP_THROTTLE_MS`: the catch-up of a throttled wake. */
+        const val WAKE_THROTTLE_MS = 20_000L
     }
 }
