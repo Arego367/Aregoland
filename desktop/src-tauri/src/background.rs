@@ -56,6 +56,20 @@ use tauri::{AppHandle, Manager, Runtime};
 const SINGLE_PORT: u16 = 47907;
 #[cfg(all(desktop, test_app))]
 const SINGLE_PORT: u16 = 47908;
+/// 5375j: the second test app on the Linux VM (`--check-instance`) has a place
+/// of its own — on kind2's it was told „already running" and ended.
+#[cfg(all(desktop, test_app))]
+const CHECK_SINGLE_PORT: u16 = 47909;
+
+/// This start's single-instance place.
+#[cfg(desktop)]
+fn single_port() -> u16 {
+    #[cfg(test_app)]
+    if crate::test_app::check_instance() {
+        return CHECK_SINGLE_PORT;
+    }
+    SINGLE_PORT
+}
 
 /// Was die neue Instanz ruft, und was die laufende zurückruft. Die Kennung des
 /// Nutzers hängt mit dran: Auf einem Familien-PC mit zwei Windows-Konten läuft
@@ -180,7 +194,7 @@ pub fn claim_single_instance() -> SingleInstance {
     use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
     use std::time::{Duration, Instant};
 
-    let addr = SocketAddrV4::new(Ipv4Addr::LOCALHOST, SINGLE_PORT);
+    let addr = SocketAddrV4::new(Ipv4Addr::LOCALHOST, single_port());
     let deadline = Instant::now() + Duration::from_millis(ASK_FOR_MS);
     loop {
         match TcpListener::bind(addr) {

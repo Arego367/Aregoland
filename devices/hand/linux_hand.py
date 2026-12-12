@@ -7,7 +7,10 @@ No server: every command runs at once in the door's call.
   the window   the app in front, or the one --app names: `aregoland` (the REAL
                app, ~/Applications/aregoland-check.AppImage, found by its
                process) or `aregoland-test` (the test app, window „Aregoland
-               Test“, role kind2). Pictures, frames and points are in pixels
+               Test“, role kind2) or `aregoland-checkapp` (5375j: the second,
+               free dev app for checks, ~/Applications/aregoland-checkapp.AppImage,
+               window „Aregoland Check“, found by its process; started by
+               devices/start-check-app.sh, never kind2's). Pictures, frames and points are in pixels
                of that window, its top left corner 0,0.
   the elements the window's accessibility tree over AT-SPI (gir1.2-atspi-2.0):
                WebKitGTK hands the page's buttons, fields and texts there.
@@ -46,6 +49,7 @@ HAND = os.path.expanduser("~/kz/hand")
 REAL = os.path.expanduser("~/Applications/aregoland-check.AppImage")
 TEST_APP = os.path.expanduser("~/Applications/aregoland-test.AppImage")
 TEST_LOG = os.path.expanduser("~/Applications/aregoland-test.log")
+CHECK_APP = os.path.expanduser("~/Applications/aregoland-checkapp.AppImage")
 PAUSE_FILE = os.path.join(HAND, "test-pause.json")
 PAUSE_MAX_MIN = 15
 # a pause this long past its end is resumed by the next hand command (lost timer)
@@ -281,6 +285,10 @@ def real_pids():
     return app_pids(REAL)
 
 
+def check_pids():
+    return app_pids(CHECK_APP)
+
+
 def geometry(win):
     """The client area on the screen. xwininfo, not xdotool: on the VM (mutter's
     frames) `xdotool getwindowgeometry` put the window 37 px too low — the
@@ -316,9 +324,16 @@ def app_window(app):
         for p in real_pids():
             wins += xdo("search", "--pid", p, check=False).split()
         return biggest(wins)
+    if app == "aregoland-checkapp":
+        wins = []
+        for p in check_pids():
+            wins += xdo("search", "--pid", p, check=False).split()
+        return biggest(wins)
     if app == "aregoland-test":
-        return biggest(xdo("search", "--name", TEST_TITLE, check=False).split())
-    raise HandError(f"app '{app}' on linux: aregoland (the real app) or aregoland-test")
+        pids = set(check_pids())
+        return biggest([w for w in xdo("search", "--name", TEST_TITLE, check=False).split()
+                        if int(xdo("getwindowpid", w, check=False).strip() or 0) not in pids])
+    raise HandError(f"app '{app}' on linux: aregoland (the real app), aregoland-test or aregoland-checkapp")
 
 
 def active():
@@ -337,6 +352,8 @@ def app_of(win):
     pid = xdo("getwindowpid", win, check=False).strip()
     if pid.isdigit() and int(pid) in real_pids():
         return "aregoland"
+    if pid.isdigit() and int(pid) in check_pids():
+        return "aregoland-checkapp"
     title = name_of(win)
     return "aregoland-test" if TEST_TITLE in title else title or f"window {win}"
 
@@ -666,12 +683,13 @@ def run(command):
             return {"ok": False, "error": "no linux hand log yet"}
     if cmd == "ping":
         tools = [t for t in ("xdotool", "xwininfo") if subprocess.run(["which", t], capture_output=True).returncode]
-        real, test = app_window("aregoland"), app_window("aregoland-test")
+        real, test, check = app_window("aregoland"), app_window("aregoland-test"), app_window("aregoland-checkapp")
         st = pause_state()
         paused = f" — PAUSED by pause-test until {hhmm(st['until'])}" if st else ""
         return {"ok": not tools, "app": app_of(active()),
                 "note": f"display {os.environ['DISPLAY']}; AT-SPI {'yes' if atspi() else 'NO (gir1.2-atspi-2.0)'}; "
-                        f"real app {'window ' + real if real else 'no window'}; test app {'window ' + test if test else 'no window'}{paused}",
+                        f"real app {'window ' + real if real else 'no window'}; test app {'window ' + test if test else 'no window'}; "
+                        f"check app {'window ' + check if check else 'no window'}{paused}",
                 **({"error": "missing on the VM: " + " ".join(tools)} if tools else {})}
     if cmd == "launch":
         app = command["app"]
@@ -685,16 +703,25 @@ def run(command):
             if command.get("fresh"):
                 raise HandError("the test app is not started anew by a hand — it is kind2's app")
             note = clip("back")
+        elif app == "aregoland-checkapp":
+            if command.get("fresh"):
+                raise HandError("the check app is started anew by the job start-check-app [fresh], not by a hand")
+            win = app_window(app)
+            if not win:
+                raise HandError("the check app shows no window — kz-device linux start <folder> start-check-app")
+            xdo("windowactivate", "--sync", win, check=False)
+            xdo("windowraise", win, check=False)
+            note = "check app in front"
         else:
-            raise HandError(f"app '{app}' on linux: aregoland or aregoland-test")
+            raise HandError(f"app '{app}' on linux: aregoland, aregoland-test or aregoland-checkapp")
         time.sleep(1)
         win = active()
         return look({"ok": True, "app": app_of(win), "note": note.splitlines()[-1]}, win, window_rect(win))
     if cmd == "close":
         app = command["app"]
-        if app != "aregoland":
+        if app not in ("aregoland", "aregoland-checkapp"):
             raise HandError("only the real app is ended by a hand (close aregoland); the test app is kind2's — for a bounded end: pause-test <minutes>")
-        pids = real_pids()
+        pids = real_pids() if app == "aregoland" else check_pids()
         for p in pids:
             try:
                 os.kill(p, 15)
@@ -702,7 +729,7 @@ def run(command):
                 pass
         time.sleep(3)
         note = clip("back") if xdo("search", "--name", TEST_TITLE, check=False).strip() else "no test app window to give back"
-        return {"ok": True, "note": f"real app ended ({len(pids)} processes); {note.splitlines()[-1]}"}
+        return {"ok": True, "note": f"{'real' if app == 'aregoland' else 'check'} app ended ({len(pids)} processes); {note.splitlines()[-1]}"}
 
     touch = cmd in ("tap", "hold", "swipe", "type", "key") or (cmd == "alert" and command.get("button"))
     win, app = target(command, touch)

@@ -898,6 +898,16 @@ pub fn run() {
     // derselben Geräte-Identität.
     #[cfg(test_app)]
     test_app::log(&format!("started, build {}", env!("CONTENT_BASELINE_COMMIT")));
+    // 5375j: the second test app for checks never runs on kind2's profile.
+    #[cfg(test_app)]
+    if test_app::check_instance() {
+        let (data, home) = (std::env::var("XDG_DATA_HOME").ok(), std::env::var("HOME").ok());
+        if let Some(why) = test_app::check_instance_refusal(data.as_deref(), home.as_deref()) {
+            test_app::log(&format!("{why} - this start ends"));
+            return;
+        }
+        test_app::log(&format!("check instance on {}", data.unwrap_or_default()));
+    }
     #[cfg(desktop)]
     let single = match background::claim_single_instance() {
         background::SingleInstance::AlreadyRunning => {
@@ -1018,6 +1028,12 @@ pub fn run() {
             {
                 // 3653ar: `--einrichten <role>` sets the test app up for that role by itself.
                 test_app::log(&format!("start page {}", test_app::start_page()));
+                // 5375j: the check instance's window is told apart from kind2's by its title.
+                if test_app::check_instance() {
+                    if let Some(window) = app.get_webview_window("main") {
+                        test_app::log(&format!("title {}: {:?}", test_app::CHECK_TITLE, window.set_title(test_app::CHECK_TITLE)));
+                    }
+                }
                 match (app.get_webview_window("main"), test_app::start_page().parse()) {
                     (Some(window), Ok(url)) => test_app::log(&format!("navigate: {:?}", window.navigate(url))),
                     (window, url) => test_app::log(&format!("no navigate: window {}, url {:?}", window.is_some(), url.err())),

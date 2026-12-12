@@ -34,7 +34,9 @@ linux (the Ubuntu VM's desktop: the real app and the test app, 5929)
 
 Linux (5929): one window — the app in front, or `--app aregoland` (the
 REAL app, the AppImage paired to the first Nest) / `--app aregoland-test` (the
-test app, kind2); a tap/type/key needs that app in front: `launch aregoland`
+test app, kind2) / `--app aregoland-checkapp` (5375j: the second, free dev app
+for checks under a fresh account, devices/start-check-app.sh; `launch` brings it to the
+front, `close` ends it); a tap/type/key needs that app in front: `launch aregoland`
 puts the real app there (linux-clip front start; --fresh: front restart) over
 the test app, which is never minimised (6140: kind2's calls went red) —
 `launch aregoland-test` brings it to the front. `close aregoland` ends the real app; the test app
@@ -107,7 +109,7 @@ ALIASES = {
             # 4238n: macOS's privacy questions (TCC) — `alert` sees them too
             "questions": "com.apple.UserNotificationCenter"},
     # 5929: the Ubuntu VM — the real app (AppImage) and the test app (kind2)
-    "linux": {"aregoland": "aregoland", "aregoland-test": "aregoland-test"},
+    "linux": {"aregoland": "aregoland", "aregoland-test": "aregoland-test", "aregoland-checkapp": "aregoland-checkapp"},
     "android": {"aregoland": "eu.aregoland.app", "aregoland-kotlin": "eu.aregoland.app.kotlin",
                 # 3653d: the test apps (page = dev), beside the real ones
                 "aregoland-test": "eu.aregoland.app.test", "aregoland-kotlin-test": "eu.aregoland.app.kotlin.test",

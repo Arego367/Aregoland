@@ -40,6 +40,42 @@ pub fn start_url<I: IntoIterator<Item = String>>(args: I) -> String {
     TEST_START_URL.to_string()
 }
 
+/// 5375j: `--check-instance` starts a SECOND test app beside kind2's on the
+/// Linux VM — a free dev app for a check under a fresh check account (card 4
+/// P86), started by devices/start-check-app.sh. It takes its own single-instance
+/// place (else kind2's app answered „already running" and this start ended), its
+/// own window title (the hand tells the two apart) and must run on a profile of
+/// its own: the start script points XDG_DATA_HOME, XDG_CONFIG_HOME and
+/// XDG_CACHE_HOME at ~/checkapp.
+pub fn is_check_instance<I: IntoIterator<Item = String>>(args: I) -> bool {
+    args.into_iter().any(|a| a == "--check-instance")
+}
+
+/// This start's answer to `is_check_instance`, read once.
+pub fn check_instance() -> bool {
+    static CHECK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *CHECK.get_or_init(|| is_check_instance(std::env::args()))
+}
+
+/// The check instance's window title (5375j) — never „Aregoland Test", which is kind2's.
+pub const CHECK_TITLE: &str = "Aregoland Check";
+
+/// 5375j: why a check instance must not start — it would share kind2's profile
+/// (two WebKit processes over one storage, kind2's account and role taken over).
+/// `data_home` is XDG_DATA_HOME, `home` is HOME. `None` = it may start.
+pub fn check_instance_refusal(data_home: Option<&str>, home: Option<&str>) -> Option<String> {
+    let data = data_home.map(|d| d.trim_end_matches('/')).filter(|d| !d.is_empty());
+    let Some(data) = data else {
+        return Some("--check-instance without XDG_DATA_HOME: it would share kind2's profile".into());
+    };
+    if let Some(home) = home {
+        if data == format!("{}/.local/share", home.trim_end_matches('/')) {
+            return Some(format!("--check-instance on the default profile {data}: it would share kind2's"));
+        }
+    }
+    None
+}
+
 /// Is this the test server's page? https, dev.aregoland.eu, the default port.
 pub fn is_test_url(scheme: &str, host: Option<&str>, port: Option<u16>) -> bool {
     scheme == "https" && host == Some("dev.aregoland.eu") && matches!(port, None | Some(443))
@@ -214,5 +250,24 @@ fn windows_figures(m: &mut serde_json::Map<String, serde_json::Value>) {
             m.insert("battery".into(), (power.BatteryLifePercent as u64).into());
             m.insert("charging".into(), (power.ACLineStatus == 1).into());
         }
+    }
+}
+
+#[cfg(test)]
+mod check_instance_tests {
+    use super::*;
+
+    #[test]
+    fn check_instance_is_named_on_the_command_line() {
+        assert!(is_check_instance(["app".to_string(), "--check-instance".to_string()]));
+        assert!(!is_check_instance(["app".to_string(), "--einrichten".to_string(), "kind2".to_string()]));
+    }
+
+    #[test]
+    fn check_instance_refuses_kind2_profile() {
+        assert!(check_instance_refusal(None, Some("/home/t")).is_some());
+        assert!(check_instance_refusal(Some(""), Some("/home/t")).is_some());
+        assert!(check_instance_refusal(Some("/home/t/.local/share/"), Some("/home/t")).is_some());
+        assert_eq!(check_instance_refusal(Some("/home/t/checkapp/data"), Some("/home/t")), None);
     }
 }
