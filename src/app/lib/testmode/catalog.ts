@@ -12412,6 +12412,12 @@ const nativeTrailLive = scenarioOf({
  * dir", the report in „Meine Meldungen") and nothing goes to /support/report;
  * the fingerprint's confirmation is answered here with a stand-in, so nothing
  * reaches the server at all. The saved report is deleted again.
+ * `list` (6251at, card 0 P38): the real „Meine Meldungen" (SavedReportsTab)
+ * shows the row „Meldung: <name>" without a sent badge; opened: the reported
+ * message with name and time to the second, „Ergänzen", „Als Datei teilen",
+ * no „Jetzt an Aregoland senden"; „Löschen" asks twice and only „Ja,
+ * löschen" deletes it, and its row is gone. The list is drawn off-screen and
+ * read only for this run's row; the person's own reports stay untouched.
  * `door`: signaling refuses a chat report (410 report_stays_on_device) and any
  * change to one, and still takes a house report — sent with a reason that does
  * not exist, so it is refused for that (400) and no ticket is made.
@@ -12420,7 +12426,7 @@ const nativeTrailLive = scenarioOf({
  */
 const reportStaysOnDevice = scenarioOf({
   id: 'connection.report-stays',
-  timeoutMs: 45_000,
+  timeoutMs: 75_000,
   async run(ctx) {
     await whenCards();
     await Promise.race([reportsReady(), new Promise((r) => setTimeout(r, 30_000))]);
@@ -12484,6 +12490,67 @@ const reportStaysOnDevice = scenarioOf({
         const mine = (await listSavedReports()).filter((r) => !before.has(r.id));
         if (mine.length !== 1 || mine[0].target.name !== name) throw new Error(`gespeichert: ${mine.length} neue Meldungen statt einer für „${name}“`);
         if (mine[0].messages.length < 1) throw new Error('die gespeicherte Meldung trägt keine Nachricht');
+      });
+      // 6251at (card 0 P38): „Meine Meldungen" as the person sees it — the real
+      // SavedReportsTab in the same off-screen root, while the saved report stands.
+      await ctx.step('list', async () => {
+        const { default: SavedReportsTab } = await import('@/app/components/SavedReportsTab');
+        const noop = () => {};
+        flushSync(() => root.render(createElement(SavedReportsTab, {
+          onBack: noop, onOpenProfile: noop, onOpenQRCode: noop, onOpenSettings: noop,
+        })));
+        const rowLabel = t('help.reportRowTitle', { name });
+        const ours = (): HTMLElement | undefined => [...host.querySelectorAll<HTMLElement>('button,[role="button"]')]
+          .find((b) => (b.textContent ?? '').includes(rowLabel));
+        const until = Date.now() + 10_000;
+        while (!ours() && Date.now() < until) await settle();
+        const row = ours();
+        if (!row) throw new Error(`keine Zeile „${rowLabel}“ unter „Meine Meldungen“`);
+        const rowText = row.textContent ?? '';
+        for (const badge of [t('help.reportSent'), t('help.reportNotSent')]) {
+          if (rowText.includes(badge)) throw new Error(`die Zeile trägt „${badge}“`);
+        }
+        flushSync(() => row.click());
+        await settle();
+        const view = host.textContent ?? '';
+        if (view.includes(t('help.reportSendLater'))) throw new Error(`„${t('help.reportSendLater')}“ steht in der Meldung`);
+        if (!view.includes(reported.text)) throw new Error('die gemeldete Nachricht steht nicht in der Meldung');
+        if (!view.includes(name)) throw new Error(`der Name „${name}“ steht nicht in der Meldung`);
+        if (!/\d{1,2}[:.]\d{2}[:.]\d{2}/.test(view)) throw new Error('die Zeit der Nachricht steht nicht auf die Sekunde da');
+        const viewButton = (label: string) => [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => (b.textContent ?? '').trim() === label);
+        if (!viewButton(t('help.reportAmend'))) throw new Error(`kein „${t('help.reportAmend')}“`);
+        if (!viewButton(t('help.reportShare'))) throw new Error(`kein „${t('help.reportShare')}“`);
+        const del = viewButton(t('help.reportDelete'));
+        if (!del) throw new Error(`kein „${t('help.reportDelete')}“`);
+        const dialogButton = (label: string): HTMLButtonElement | undefined => {
+          for (const d of openDialogs()) {
+            const hit = [...d.querySelectorAll<HTMLButtonElement>('button')].find((b) => (b.textContent ?? '').trim() === label);
+            if (hit) return hit;
+          }
+          return undefined;
+        };
+        const dialogText = () => openDialogs().map((d) => d.textContent ?? '').join(' ');
+        flushSync(() => del.click());
+        await settle();
+        if (!dialogText().includes(t('help.reportDeleteTitle'))) throw new Error(`Stufe 1 fragt nicht „${t('help.reportDeleteTitle')}“`);
+        const first = dialogButton(t('help.reportDelete'));
+        if (!first) throw new Error(`Stufe 1 hat kein „${t('help.reportDelete')}“`);
+        first.click();
+        await settle();
+        if ((await listSavedReports()).some((r) => !before.has(r.id)) === false) throw new Error('schon Stufe 1 hat gelöscht');
+        if (!dialogText().includes(t('common.confirmSureTitle'))) throw new Error('Stufe 2 fragt nicht „Bist du sicher?“');
+        const label = t('help.reportDelete').trim();
+        const yes = t('common.confirmYes', { action: /\s/.test(label) ? label : label.charAt(0).toLocaleLowerCase() + label.slice(1) });
+        const second = dialogButton(yes);
+        if (!second) throw new Error(`Stufe 2 hat kein „${yes}“`);
+        second.click();
+        const gone = Date.now() + 10_000;
+        while ((await listSavedReports()).some((r) => !before.has(r.id)) && Date.now() < gone) await settle();
+        if ((await listSavedReports()).some((r) => !before.has(r.id))) throw new Error(`„${yes}“ hat die Meldung nicht gelöscht`);
+        const back = Date.now() + 5_000;
+        while (ours() && Date.now() < back) await settle();
+        if (ours()) throw new Error('die Zeile steht nach dem Löschen noch in der Liste');
+        if (before.size === 0 && !(host.textContent ?? '').includes(t('help.moreRequestsEmpty'))) throw new Error(`die leere Liste sagt nicht „${t('help.moreRequestsEmpty')}“`);
       });
     } finally {
       window.fetch = realFetch;

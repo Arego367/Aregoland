@@ -10547,6 +10547,7 @@
           "steps": {
             "window": "Melde-Seite zeigt „Bearbeiten“ und „Meldung speichern“, kein „Meldung senden“",
             "save": "„Meldung speichern“ legt sie nur auf diesem Gerät ab, nichts geht an Aregoland",
+            "list": "„Meine Meldungen“ zeigt sie ohne „Gesendet“, mit „Ergänzen“ und „Als Datei teilen“; „Löschen“ fragt zweimal",
             "door": "Server lehnt Chat-Meldungen ab und nimmt Haus-Meldungen weiter an"
           }
         }
