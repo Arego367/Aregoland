@@ -37017,6 +37017,7 @@
       "steps": [
         "window",
         "save",
+        "list",
         "door"
       ]
     },
