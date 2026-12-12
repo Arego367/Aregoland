@@ -4,7 +4,13 @@
 # rebuild. Only with wipe=yes on the command line, so nobody runs it by
 # accident. Free the role on the KZ first, then run this, then the restore:
 #   kz-host action app dev-testrolle freigeben kind
-#   adb-steps devices/steps/wipe-test-app.txt a=RZGL618P50X pkg=eu.aregoland.app.test wipe=yes
+#   adb-steps devices/steps/wipe-test-app.txt a=RZGL618P50X pkg=eu.aregoland.app.test wipe=yes holds=Kind
+# 6326: holds= names what the app holds now, as its band „Testumgebung · <role>"
+# shows it (none for an app on the role pick, the first start or „Dein Konto
+# gibt es nicht mehr"). The step looks before it wipes and stops when the app
+# holds anything else: 12.12 the Galaxy was wiped for a new role while it still
+# held kind, and kind had no device (rule 148). A role you wipe away gets a
+# device of its own in the same go.
 #   adb-steps devices/steps/restore-test-world.txt a=RZGL618P50X role=Kind level=Ab 12 pkg=eu.aregoland.app.test
 # Only the test app: pkg= must name it (eu.aregoland.app.test or
 # eu.aregoland.app.kotlin.test), never the store app; the verb set cannot check
@@ -12,4 +18,7 @@
 on {a}
 pkg {pkg}
 require wipe yes
+launch
+sleep 8
+holds {holds}
 wipe-app

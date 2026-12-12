@@ -60,6 +60,9 @@
 #   world [test|live]      say which world the app in front is in (dashboard banner
 #                          "Testumgebung"); with a value, stop on a mismatch
 #   require <name> <value> stop unless name=value was given (guard for wipe-app)
+#   holds <role>|none      stop unless the test app holds that role (its band
+#                          "Testumgebung - <role>"); none = role pick, first
+#                          start or ended account (guard for wipe-app, 6326)
 #   tap-last <text>        the last node with the label (a title repeating its button)
 #   read <regex> into <x>  the first screen text matching <regex> (group 1 if any),
 #                          spaces removed, becomes {x} for the following lines -
@@ -1548,6 +1551,34 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			if (-not $val) { Fail "no text matching '$pat' on the screen" }
 			$vars[$name] = ($val -replace '\s', '')
 			Say "  {$name} = $($vars[$name])"
+		}
+		'holds' {
+			# holds <role name>|none (6326): what the test app in front holds,
+			# read from its band "Testumgebung - <role>" (testmode.banner.titleRole).
+			# The guard before a wipe: 12.12 the Galaxy's test app was wiped for a
+			# new role while it still held kind - a stale note said kind lived on
+			# the emulator, and kind was left without a device (rule 148). Fails
+			# closed: what it cannot see, it does not take as "none".
+			Need-Dev
+			$want = $rest.Trim()
+			if (-not $want -or $want -match '^\{') { Fail 'holds wants: holds=<the role name its band shows, e.g. Kind>|none on the command line' }
+			$roleless = 'Testrolle w?hlen|Dein Konto gibt es nicht mehr|Neues Konto anlegen|Ich habe die Datenschutzerkl?rung'
+			$held = $null
+			$until = (Get-Date).AddSeconds(20)
+			while ((Get-Date) -lt $until) {
+				$band = Find-Node 'Testumgebung ? ' $true
+				if ($band) {
+					$v = @($band.text, $band.desc) | Where-Object { $_ -like '*Testumgebung ? *' } | Select-Object -First 1
+					$held = ($v -replace '^.*Testumgebung . ', '').Trim()
+					break
+				}
+				if (Find-Node $roleless $true) { $held = 'none'; break }
+				if (Pass-Anr) { continue }
+				Start-Sleep -Seconds 1
+			}
+			if (-not $held) { Shot 'holds'; Fail 'holds: neither a role band nor a role-less screen in 20 s - bring the test app to its start page and run again' }
+			Say "  holds: $held"
+			if ($held -ne $want) { Shot 'holds'; Fail "the test app holds $held, the command line says holds=$want - free that role and give it a device of its own first (rule 148)" }
 		}
 		'wipe-app' {
 			# DESTROYS the app's data on this device - its account is gone

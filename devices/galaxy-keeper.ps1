@@ -1,6 +1,8 @@
 # Keeps the Galaxy's test app in front (cover sheet 5704, card 0.130), like
-# iphone-keeper on the Mac. The Galaxy A17 (RZGL618P50X) holds the role `kind`
-# in the seat test app eu.aregoland.app.test. A hand walk in the REAL app
+# iphone-keeper on the Mac. The Galaxy A17 (RZGL618P50X) holds the role
+# `android-erwachsen` in the seat test app eu.aregoland.app.test (since
+# 12.12.2026, 3202cr; `kind` moved to emulator-5554 then, 6326 - until then the
+# Galaxy held kind, the dates below are kind's). A hand walk in the REAL app
 # (kz-hand galaxy launch eu.aregoland.app, a P-check in the live world) leaves
 # that app or the home screen in front; the test app sits in the background,
 # sends nothing, and every partner's red naming kind is held back. 2.12.2026:
@@ -13,7 +15,7 @@
 # One round (the task KZ-Galaxy-Keeper, every 5 minutes): nothing while a job
 # runs (C:\kz\runner.lock\current) or a hand touched a laptop device in the
 # last $HandQuietMin minutes (C:\kz\hand\galaxy.log) - a walk in progress, maybe
-# with the real app in front on purpose. Otherwise, when kind has sent no
+# with the real app in front on purpose. Otherwise, when $Role has sent no
 # result for $SilentMin minutes (GET dev.aregoland.eu/testgeraete/rollen, its
 # lastAt) and the app in front is not the test app, the screen is woken
 # (keycode WAKEUP, never POWER) and the test app launched - at most once in
@@ -46,7 +48,7 @@ $ErrorActionPreference = 'Continue'
 $Base = 'C:\kz'
 $Serial = 'RZGL618P50X'
 $Package = 'eu.aregoland.app.test'
-$Role = 'kind'
+$Role = 'android-erwachsen'   # the role the Galaxy's test app holds (6326)
 $SilentMin = 20       # the longest scenario waits about 6 min on its partner
 $HandQuietMin = 20    # a hand walk waits on the phone between its commands
 $BoundMin = 30
