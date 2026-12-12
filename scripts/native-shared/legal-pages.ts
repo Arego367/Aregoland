@@ -30,6 +30,8 @@ import {
   type TermsBlock,
 } from '../../src/app/lib/terms-of-service';
 
+import { glyphNames } from './glyphs';
+
 export const LEGAL_OUT = 'content/legal-pages.json';
 export const PRIVACY_COMPONENT = 'src/app/components/PrivacyPolicy.tsx';
 export const TERMS_COMPONENT = 'src/app/components/TermsOfService.tsx';
@@ -188,6 +190,7 @@ export function checkLegalPages(root: string): string[] {
   const read = (p: string) => readFileSync(path.join(root, p), 'utf-8');
   const de = JSON.parse(read('src/i18n/locales/de.json'));
   const has = (key: string) => typeof key.split('.').reduce<any>((o, k) => o?.[k], de) === 'string';
+  const glyphs = glyphNames(root);
 
   const privacySrc = read(PRIVACY_COMPONENT);
   const webKeys = (privacySrc.match(/officialPrivacy\w+/g) ?? []).filter((k, i, all) => all.indexOf(k) === i);
@@ -216,12 +219,7 @@ export function checkLegalPages(root: string): string[] {
   for (const page of [PRIVACY_PAGE, TERMS_PAGE]) {
     for (const key of [...pageKeys(page), page.emailKey]) if (!has(key)) bad.push(`legal pages: ${key} is not in de.json`);
     for (const sec of page.sections) {
-      const glyph = `native/shared/generated/glyphs/android/ic_${glyphName(sec.icon)}.xml`;
-      try {
-        readFileSync(path.join(root, glyph));
-      } catch {
-        bad.push(`legal pages: section ${sec.id} wants the glyph ${glyph}, which the glyph part does not export`);
-      }
+      if (!glyphs.has(glyphName(sec.icon))) bad.push(`legal pages: section ${sec.id} wants the glyph ic_${glyphName(sec.icon)}, which the glyph part does not export`);
     }
   }
   return bad;

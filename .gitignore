@@ -75,9 +75,12 @@ server-child-shots/
 # Native string resources (cover 3500, Vision 1B.2A.3L N3): generated from
 # src/i18n/locales by `pnpm native:gen` and by each platform build, never
 # committed — a committed copy of what every second sheet edits only goes stale
-# (the same reason as src/i18n/locales.generated.ts, cover 2458). Tokens,
-# glyphs and vectors next to it ARE committed; `pnpm build` checks them.
+# (the same reason as src/i18n/locales.generated.ts, cover 2458).
 native/shared/generated/strings/
+# The glyphs (cover 6217): written by the Android build from the Lucide icons
+# `src` imports, never committed. The committed copy drifted (6136, 6290 added
+# icons, others went) once `pnpm build` stopped checking it (6091p, Rule 73).
+native/shared/generated/glyphs/
 # The native manual (cover 6097g, scripts/native-shared/manual.ts): written by
 # the Android build from public/bedienung, never committed, so it cannot lag.
 native/shared/generated/manual/

@@ -15,8 +15,9 @@ import org.w3c.dom.Element
 // What it takes from the shared generator (`pnpm native:gen`, card 0.131), never
 // a copy of its own:
 //   * the theme   native/shared/generated/tokens/android/*.kt  (package eu.aregoland.tokens)
-//   * the glyphs  native/shared/generated/glyphs/android/ic_*.xml (copied into a
-//                 res folder `drawable/` at build time — the generator writes them flat)
+//   * the glyphs  native/shared/generated/glyphs/android/ic_*.xml (gitignored since
+//                 6217; build-app.sh writes them first; copied into a res folder
+//                 `drawable/` at build time — the generator writes them flat)
 //   * the logo    icon/02_Android.zip 03_Web/android-chrome-512.png (0.1.66, copied
 //                 into `drawable-nodpi/aregoland_logo.png` at build time)
 //   * the words   native/shared/generated/strings/android/values*/strings.xml

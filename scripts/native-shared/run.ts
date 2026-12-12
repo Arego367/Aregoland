@@ -4,8 +4,10 @@
  *   tsx scripts/native-shared/run.ts --write [part…]   regenerate the outputs
  *   tsx scripts/native-shared/run.ts --check [part…]   fail on any difference
  *
- * `pnpm native:gen` writes, `pnpm build` checks (so the land gate is red when a
- * committed output no longer matches its source). Parts: tokens, glyphs,
+ * `pnpm native:gen` writes. `pnpm build` no longer checks (6091p, Rule 73: no
+ * check scripts on the land path), so a committed output can drift from its
+ * source; parts that change with ordinary sheets are therefore not committed
+ * and written by the platform build (strings, manual, glyphs). Parts: tokens, glyphs,
  * strings, vectors, doors, content. With strings and glyphs both run, every
  * R.string/plurals/array/drawable reference of the Android app must name a
  * generated resource (android-refs.ts, cover 5904).

@@ -13,6 +13,13 @@
  * `src` (the Kreis tile's circle-of-people) are exported the same way. The
  * logo is not a glyph and stays its own SVG (0.1.66) — not here.
  *
+ * NOT committed (gitignored, cover 6217), like the strings and the manual: the
+ * icon set follows every sheet that imports or drops a Lucide icon, and once
+ * `pnpm build` no longer compared the committed copy (6091p) it drifted —
+ * 6136 and 6290 landed new icons without their glyphs. The Android build writes
+ * them before it compiles (native/android-app/build-app.sh), so what ships is
+ * always the icon set of the same commit; each later platform build does the same.
+ *
  * The package is read as data, never run: the export list of
  * `dist/esm/lucide-react.js` maps every exported name (incl. `XIcon`,
  * `LucideX` and the legacy aliases) to its icon file, and the `__iconNode`
@@ -737,6 +744,9 @@ function resolve(root: string): Resolved {
   return { icons: [...icons.values()].sort((a, b) => (a.name < b.name ? -1 : 1)), problems };
 }
 
+/** The exported glyph names in the Android form (`message_circle`), read from the source — not from the uncommitted folder (6217). */
+export const glyphNames = (root: string): Set<string> => new Set(resolve(root).icons.map((g) => g.name.replace(/-/g, '_')));
+
 export const outputsFor = (icon: string) => [
   `glyphs/android/ic_${icon.replace(/-/g, '_')}.xml`,
   `glyphs/apple/${icon}.pdf`,
@@ -747,7 +757,7 @@ export const outputsFor = (icon: string) => [
 export const part: Part = {
   name: 'glyphs',
   dir: 'glyphs',
-  committed: true,
+  committed: false,
   async generate(root) {
     const { icons } = resolve(root);
     const out: Output[] = [];
