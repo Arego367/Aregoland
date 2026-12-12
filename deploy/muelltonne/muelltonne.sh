@@ -52,6 +52,15 @@ MAX_ORDNER_PRO_LAUF="${AREGOLAND_TONNE_MAX:-1}"
 # Rotierte nginx-Zugriffsprotokolle erst ab diesem Alter einsammeln, damit für
 # eine echte Fehlersuche ein Fenster bleibt.
 NGINX_MIN_ALTER_TAGE="${AREGOLAND_TONNE_NGINX_TAGE:-7}"
+# Archived journald files stay in /var/log/journal for this many days before
+# they are collected (6262): the journal must reach back the two weeks
+# journald-aregoland.conf promises. journald's own MaxRetentionSec stands one
+# day further, so it never hard-deletes a file before this run moved it.
+JOURNAL_MIN_ALTER_TAGE="${AREGOLAND_TONNE_JOURNAL_TAGE:-14}"
+# Below journald's SystemMaxUse (200M): when the journal grows past this, the
+# oldest archives are collected early — otherwise journald would hard-delete
+# them itself on reaching its limit.
+JOURNAL_GRENZE_MB="${AREGOLAND_TONNE_JOURNAL_MB:-180}"
 # Machine-specific further bin roots, one per line (see the head).
 WURZELN_DATEI="${AREGOLAND_TONNE_WURZELN:-/etc/aregoland/muelltonne-wurzeln}"
 
@@ -178,10 +187,31 @@ sammeln_nginx() {
 # files an archive it would not continue after an unclean end. Without them
 # exactly those stayed behind — and journald itself would hard-delete them at
 # the restart with limits (build server, 1585).
+#
+# 6262: only archives older than JOURNAL_MIN_ALTER_TAGE. Before, the daily run
+# took EVERY archive, so `journalctl` reached back only to the last run (app
+# server 12.12: from 23:27 of the day before) although the config promises two
+# weeks — a field report about „yesterday" found its server lines already in
+# the bin. Younger archives go only when the journal passes JOURNAL_GRENZE_MB,
+# oldest first, until it is below again.
 sammeln_journal() {
   local journale
-  mapfile -t journale < <(find /var/log/journal -type f \( -name '*@*.journal' -o -name '*@*.journal~' \) 2>/dev/null)
+  mapfile -t journale < <(find /var/log/journal -type f \( -name '*@*.journal' -o -name '*@*.journal~' \) \
+    -mmin "+$((JOURNAL_MIN_ALTER_TAGE * 1440))" 2>/dev/null)
   [ "${#journale[@]}" -gt 0 ] && cmd_rein "${journale[@]}"
+  local grenze summe zeile f
+  grenze=$((JOURNAL_GRENZE_MB * 1024 * 1024))
+  summe="$(du -sb /var/log/journal 2>/dev/null | cut -f1)"
+  [ -n "$summe" ] && [ "$summe" -gt "$grenze" ] || return 0
+  # Oldest first by mtime (the last write = the newest entry in the file).
+  while IFS= read -r zeile; do
+    [ "$summe" -gt "$grenze" ] || break
+    f="${zeile#* }"
+    local groesse
+    groesse="$(stat -c %s "$f" 2>/dev/null || echo 0)"
+    cmd_rein "$f" && summe=$((summe - groesse))
+  done < <(find /var/log/journal -type f \( -name '*@*.journal' -o -name '*@*.journal~' \) -printf '%T@ %p\n' 2>/dev/null | sort -n)
+  log "Journal über ${JOURNAL_GRENZE_MB} MB: älteste Archive vorzeitig eingesammelt"
   return 0
 }
 
