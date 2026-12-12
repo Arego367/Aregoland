@@ -170,11 +170,15 @@ fn chat_sign(m: &Maps, recipients: &[String], held: &[String], sent_at: Option<f
         }
     }
     let total = persons.len();
+    // A record that reached everyone is folded to `done` at the start sweep —
+    // its parked targets are gone then, so `done` is asked before the persons
+    // (6290p: older own messages lost their two ticks after a restart).
+    if m.done {
+        let all = total.max(1);
+        return (Some(ChatSign::Delivered { n: all, total: all }), None);
+    }
     if total == 0 {
         return (None, None);
-    }
-    if m.done {
-        return (Some(ChatSign::Delivered { n: total, total }), None);
     }
     let belongs = |g: &[String], d: &str| g.iter().any(|x| x == d || same(x, d));
     let reached = |g: &[String]| m.reached.iter().any(|(d, r)| get(&m.parked, d) == Some(r.as_str()) && belongs(g, d));
