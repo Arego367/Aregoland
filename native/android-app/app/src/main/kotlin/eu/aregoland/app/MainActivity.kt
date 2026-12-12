@@ -24,6 +24,7 @@ import eu.aregoland.app.account.DeviceKeys
 import eu.aregoland.app.account.GuardianRelay
 import eu.aregoland.app.account.GuardianRelaySend
 import eu.aregoland.app.account.OwnSession
+import eu.aregoland.app.account.ChildRevoke
 import eu.aregoland.app.account.ServerFrames
 import eu.aregoland.app.people.MyCode
 import eu.aregoland.app.people.OwnContactCode
@@ -177,9 +178,12 @@ class MainActivity : ComponentActivity() {
                         s.wake = { target, answered -> lineWake.wake(target, "family", null, answered) }
                     }
             }
+            // 4478k: a guardian's contact revoke on a child account, through the own inbox room.
+            val childRevoke = remember(core) { ChildRevoke(core, session, { lineSelf.me() }, lineSelf::sign, lineSelf::publicJwk) }
             remember(core) {
                 ServerFrames(session).also { f ->
                     f.listen(relaySend::onFrame)
+                    f.listen(childRevoke::onFrame)
                     f.start()
                 }
             }

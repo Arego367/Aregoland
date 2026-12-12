@@ -22,6 +22,7 @@ use serde_json::{json, Value};
 
 use crate::cards::circle::ask::{Ask, Run};
 use crate::doors::keys;
+use crate::formats::account::{key_self_certifies, public_from_jwk, verify_any_identity_signature};
 use crate::jsv::jv::Jv;
 use crate::jsv::wire::Members;
 use crate::viewmodel::{Context, CoreError};
@@ -45,6 +46,14 @@ pub enum Query {
     Ack { msg: Value },
     /// TS `ApprovalRateLimited`: the seconds from the answer, and the minutes.
     RateLimit { body: Value, header: Option<String> },
+    /// The child side of a guardian's revoke (TS `handleChildContactRevoked`,
+    /// use-child-actions.ts; native 4478k) up to the store: the fields, this
+    /// child, one of my guardians (`myGuardian`, the caller's
+    /// `isMyGuardianDevice`), the key (`known`: the contact's or the learned
+    /// one; else the frame's own when it certifies itself to the guardian's
+    /// id, named back as `learn`) and the signature. `{drop: why}` or
+    /// `{ok, contact, parent, timestamp, deliveryAt, learn}`.
+    ChildRevoke { msg: Value, me: String, my_guardian: bool, known: Option<Value> },
 }
 
 #[derive(Debug, Clone)]
@@ -85,6 +94,12 @@ impl Query {
             "revokePairs" => Query::RevokePairs { grants: m.required("grants")? },
             "ack" => Query::Ack { msg: m.opt_value("msg")?.unwrap_or(Value::Null) },
             "rateLimit" => Query::RateLimit { body: m.opt_value("body")?.unwrap_or(Value::Null), header: m.opt_string("header")? },
+            "childRevoke" => Query::ChildRevoke {
+                msg: m.opt_value("msg")?.unwrap_or(Value::Null),
+                me: m.string("me")?,
+                my_guardian: m.bool("myGuardian")?,
+                known: m.opt_value("known")?.filter(|k| !k.is_null()),
+            },
             other => return Err(format!("contact grants question: unknown variant `{other}`")),
         };
         m.done()?;
@@ -321,6 +336,46 @@ fn ack(cx: &Context, msg: &Value) -> Result<Value, CoreError> {
     Ok(json!({ "child": child, "contact": contact, "jwk": jwk, "signature": signature, "timestamp": timestamp, "deliveryAt": at, "outcome": out, "data": data }))
 }
 
+/// TS `handleChildContactRevoked` before the store: every check that drops
+/// the revoke unanswered. The order is the web's: the contact, this child,
+/// the signature fields, one of my guardians, the key, the signature.
+fn child_revoke(msg: &Value, me: &str, my_guardian: bool, known: Option<&Value>) -> Result<Value, CoreError> {
+    let s = |k: &str| msg.get(k).and_then(Value::as_str).filter(|x| !x.is_empty()).map(String::from);
+    let drop = |why: &str| Ok(json!({ "drop": why }));
+    let Some(contact) = s("contact_device_id") else { return drop("fields") };
+    if me.is_empty() || contact == me {
+        return drop("self");
+    }
+    if let Some(child) = msg.get("child_id").and_then(Value::as_str) {
+        if child != me {
+            return drop("other_child");
+        }
+    }
+    let (Some(parent), Some(signature), Some(timestamp)) = (s("parent_id"), s("signature"), s("timestamp")) else {
+        return drop("unsigned");
+    };
+    if !my_guardian {
+        return drop("not_guardian");
+    }
+    // `resolveGuardianPublicKey`: the known key first; the frame's own only
+    // when it certifies itself to the guardian's id.
+    let (key, learn) = match known.and_then(public_from_jwk) {
+        Some(k) => (k, Value::Null),
+        None => {
+            let fallback = msg.get("parent_public_key_jwk").filter(|j| j.is_object()).cloned();
+            match fallback.as_ref().and_then(public_from_jwk) {
+                Some(k) if key_self_certifies(&parent, &k) => (k, fallback.unwrap_or(Value::Null)),
+                _ => return drop("no_key"),
+            }
+        }
+    };
+    if !verify_any_identity_signature(&key, &signature, &signed("revoke", me, &contact, &timestamp, "", "")?) {
+        return drop("bad_signature");
+    }
+    let at = delivery_at(msg.get("delivery_at").unwrap_or(&Value::Null));
+    Ok(json!({ "ok": true, "contact": contact, "parent": parent, "timestamp": timestamp, "deliveryAt": at, "learn": learn }))
+}
+
 /// The signed strings. An ack that reports an outcome (4616c) signs it in, so
 /// the relay cannot turn „removed" into „not removed" or back; the plain ack
 /// keeps its old string, so an older guardian still clears it.
@@ -428,6 +483,7 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
             Value::Array(out)
         }
         Query::Ack { msg } => ack(cx, &msg)?,
+        Query::ChildRevoke { msg, me, my_guardian, known } => child_revoke(&msg, &me, my_guardian, known.as_ref())?,
         Query::RateLimit { body, header } => {
             // `Number(body?.retry_after ?? resp.headers.get("Retry-After"))`.
             let v = match body.get("retry_after") {

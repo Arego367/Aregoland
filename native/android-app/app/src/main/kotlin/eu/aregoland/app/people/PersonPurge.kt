@@ -64,6 +64,17 @@ class PersonPurge(private val core: AppCore) {
         return ids
     }
 
+    /**
+     * `removeContact(id, "revoke")` + `removePersistedChat(id)`: one contact
+     * a guardian took back on this child account (4478k, [eu.aregoland.app.account.ChildRevoke]) —
+     * the contact with its note, device list and removal note, and its chat
+     * row; not the person's other devices (the web removes only this one).
+     */
+    fun revoked(id: String) {
+        removeContact(id, core.myDeviceId())
+        act(CARD_PEOPLE, "chats", JSONObject().put("op", "remove").put("id", id))
+    }
+
     private fun run(op: String, id: String?, ids: Set<String>, me: String?) {
         when (op) {
             "contact" -> removeContact(id!!, me)
