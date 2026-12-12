@@ -14463,7 +14463,8 @@ const houseNoLastSeen = scenarioOf({
     });
     await ctx.step('payload', async () => {
       const house = { id: `tm-ls-house-${newNonce()}`, name: 'Prüfhaus', founderId: A, members: [m(A, 'founder'), m(B, 'guest')], channels: [], rooms: [], customRoles: [] } as unknown as Space;
-      const out = buildSyncPayload(house);
+      // A state goes out only to a named recipient (no recipient = nothing goes out, null).
+      const out = buildSyncPayload(house, B);
       if (!out) throw new Error('kein Hausstand gebaut');
       const sent = seen(out.members);
       if (sent.length) throw new Error(`„zuletzt hier" reist mit bei ${sent.join(',')}`);
