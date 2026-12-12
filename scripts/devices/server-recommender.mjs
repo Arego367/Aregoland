@@ -26,7 +26,8 @@
 //       recommends B to A („Kontakt teilen" on B's card, „<B> an <A>
 //       empfehlen"); prints `sent=<epoch ms>` the moment it is confirmed, then
 //       stays online --stay seconds (the recommendation goes out live only; an
-//       A that is away gets it from R's outbox when both are there).
+//       A that is away gets it from R's outbox when both are there). --dry: walk
+//       to the share list and check the button stands, send nothing.
 //
 // Options for every command: --profile <dir> (default ~/skript-empfehler-profile,
 // the account's keys live there — keep it), --base <url> (default dev),
@@ -218,7 +219,7 @@ async function openCard(page, name) {
 
 async function main() {
   if (!['setup', 'status', 'pair', 'recommend'].includes(cmd)) {
-    console.log('usage: server-recommender.mjs setup [--to <A>] | status | pair <B\'s short code> [--wait 300] | recommend <B> --to <A> [--stay 600]');
+    console.log('usage: server-recommender.mjs setup [--to <A>] | status | pair <B\'s short code> [--wait 300] | recommend <B> --to <A> [--stay 600] [--dry]');
     process.exit(2);
   }
   const opened = await open('');
@@ -270,16 +271,18 @@ async function main() {
       const waitS = Number(opt('wait', '300'));
       if (!(await toMenschen(page, 120_000, false))) return fail(page, 'the Menschen screen did not come up', 2);
       const before = new Set(await chatNames(page));
-      // Menschen → „Menschen einstellen" → „Kontakt hinzufügen" (data-add-contact) → the code tab.
-      await page.getByRole('button', { name: 'Menschen einstellen' }).first().click({ timeout: 30_000 });
-      await page.locator('[data-add-contact]').first().click({ timeout: 30_000 });
-      const tab = page.getByRole('tab', { name: 'Kurzcode' }).first();
-      if (await tab.isVisible({ timeout: 10_000 }).catch(() => false)) await tab.click().catch(() => {});
-      // The code field (0.1.37) draws six boxes over one input labelled „Kurzcode".
-      const field = page.getByLabel('Kurzcode', { exact: true }).first();
-      await field.waitFor({ state: 'attached', timeout: 30_000 });
-      await field.click({ force: true }).catch(() => {});
-      await field.fill(code).catch(async () => { await page.keyboard.type(code); });
+      // The way kz-browser's `pair` walks (4936n, 5812bw, 5181): Menü › Einstellungen ›
+      // Menschen › Kontakte › „Kontakt hinzufügen", „+ Kontakt" opened when shut, the code field.
+      await page.getByRole('button', { name: 'Menü' }).first().click({ timeout: 30_000 });
+      await page.getByRole('menuitem', { name: 'Einstellungen' }).first().click({ timeout: 30_000 });
+      await page.getByRole('button', { name: 'Menschen', exact: true }).first().click({ timeout: 30_000 });
+      await page.waitForTimeout(900);
+      await page.getByRole('button', { name: 'Kontakte', exact: true }).first().click({ timeout: 30_000 });
+      await page.waitForTimeout(900);
+      await page.getByRole('button', { name: 'Kontakt hinzufügen' }).first().click({ timeout: 30_000 });
+      const plus = page.getByRole('button', { name: '+ Kontakt', exact: true });
+      if (await plus.getAttribute('aria-expanded', { timeout: 15_000 }).catch(() => null) === 'false') await plus.click({ timeout: 15_000 });
+      await page.getByRole('textbox').first().fill(code);
       await page.getByRole('button', { name: 'Kontakt hinzufügen' }).last().click({ timeout: 30_000 });
       const added = page.getByText('Kontakt wurde hinzugefügt.').first();
       const refused = page.getByText(/Dieser Code ist abgelaufen\.|Dieser Code wurde bereits verwendet\.|Code nicht gefunden oder bereits abgelaufen\./).first();
@@ -317,6 +320,9 @@ async function main() {
       await openCard(page, b);
       await page.getByRole('button', { name: 'Kontakt teilen' }).first().click();
       const target = page.getByRole('button', { name: `${b} an ${a} empfehlen` }).first();
+      await target.waitFor({ timeout: 30_000 }).catch(() => {});
+      if (!(await target.isVisible().catch(() => false))) return fail(page, `no „${b} an ${a} empfehlen" in the share list — is ${a} a contact here?`);
+      if (args.includes('--dry')) { say(`dry: „${b} an ${a} empfehlen" stands — nothing sent`); return; }
       await target.click({ timeout: 30_000 });
       const done = page.getByText(`${b} an ${a} empfohlen`).first();
       const error = page.getByText('Das Empfehlen hat nicht geklappt. Bitte gleich nochmal versuchen.').first();
