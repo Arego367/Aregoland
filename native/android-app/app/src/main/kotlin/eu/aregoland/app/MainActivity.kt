@@ -55,6 +55,7 @@ import eu.aregoland.app.live.PairLineHost
 import eu.aregoland.app.live.PairRooms
 import eu.aregoland.app.nest.OwnNest
 import eu.aregoland.app.nest.OwnNestMail
+import eu.aregoland.app.nest.OwnNestRest
 import eu.aregoland.app.live.PeerLinks
 import eu.aregoland.app.people.ContactBans
 import eu.aregoland.app.people.PairingSend
@@ -184,7 +185,7 @@ class MainActivity : ComponentActivity() {
             }
             val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox, guardianRelay) }
             // 6147fr: the plain mail my own Nest kept, taken at every start.
-            val ownNestMail = remember(core) { OwnNestMail(core, OwnNest(core), { lineSelf.me() }, lineInbox::fromNest) }
+            val ownNestMail = remember(core) { OwnNest(core).let { n -> OwnNestMail(core, n, OwnNestRest(core, n), { lineSelf.me() }, lineInbox::fromNest) } }
             DisposableEffect(pairRooms) {
                 val owner = this@MainActivity.lifecycle
                 val watch = LifecycleEventObserver { _, event ->
