@@ -203,7 +203,9 @@
           },
           "events": [
             "aregoland-main-device-changed",
-            "aregoland-nest-seen {\"nestId\":null}"
+            "aregoland-nest-seen {\"nestId\":null}",
+            "aregoland-own-nest-card-changed",
+            "aregoland-own-nest-card-changed"
           ],
           "now": 1792584360000,
           "op": "take",
@@ -258,7 +260,9 @@
             "shelf": {},
             "store": {}
           },
-          "events": [],
+          "events": [
+            "aregoland-own-nest-card-changed"
+          ],
           "known": "[\"AC-OTHER-NEST\"]",
           "now": 1792584660000,
           "op": "drop",

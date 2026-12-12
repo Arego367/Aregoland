@@ -2645,7 +2645,7 @@
           },
           "auth": "{\"founder\":true,\"admin\":false,\"self\":false,\"role\":\"founder\",\"perms\":[],\"sections\":[]}",
           "events": [],
-          "field": "founderLastSeen",
+          "field": "attachmentCloudFolder",
           "now": 1792586280000,
           "op": "may",
           "ret": "true"
@@ -2655,9 +2655,9 @@
             "shelf": {},
             "store": {}
           },
-          "auth": "{\"founder\":true,\"admin\":false,\"self\":false,\"role\":\"founder\",\"perms\":[],\"sections\":[]}",
+          "auth": "{\"founder\":false,\"admin\":true,\"self\":false,\"role\":\"admin\",\"perms\":[],\"sections\":[]}",
           "events": [],
-          "field": "attachmentCloudFolder",
+          "field": "identity",
           "now": 1792586340000,
           "op": "may",
           "ret": "true"
@@ -2669,7 +2669,7 @@
           },
           "auth": "{\"founder\":false,\"admin\":true,\"self\":false,\"role\":\"admin\",\"perms\":[],\"sections\":[]}",
           "events": [],
-          "field": "identity",
+          "field": "tags",
           "now": 1792586400000,
           "op": "may",
           "ret": "true"
@@ -2681,7 +2681,7 @@
           },
           "auth": "{\"founder\":false,\"admin\":true,\"self\":false,\"role\":\"admin\",\"perms\":[],\"sections\":[]}",
           "events": [],
-          "field": "tags",
+          "field": "visibility",
           "now": 1792586460000,
           "op": "may",
           "ret": "true"
@@ -2693,7 +2693,7 @@
           },
           "auth": "{\"founder\":false,\"admin\":true,\"self\":false,\"role\":\"admin\",\"perms\":[],\"sections\":[]}",
           "events": [],
-          "field": "visibility",
+          "field": "joinIdentity",
           "now": 1792586520000,
           "op": "may",
           "ret": "true"
@@ -2705,7 +2705,7 @@
           },
           "auth": "{\"founder\":false,\"admin\":true,\"self\":false,\"role\":\"admin\",\"perms\":[],\"sections\":[]}",
           "events": [],
-          "field": "joinIdentity",
+          "field": "features",
           "now": 1792586580000,
           "op": "may",
           "ret": "true"
@@ -2717,7 +2717,7 @@
           },
           "auth": "{\"founder\":false,\"admin\":true,\"self\":false,\"role\":\"admin\",\"perms\":[],\"sections\":[]}",
           "events": [],
-          "field": "features",
+          "field": "restrictReactions",
           "now": 1792586640000,
           "op": "may",
           "ret": "true"
@@ -2729,7 +2729,7 @@
           },
           "auth": "{\"founder\":false,\"admin\":true,\"self\":false,\"role\":\"admin\",\"perms\":[],\"sections\":[]}",
           "events": [],
-          "field": "restrictReactions",
+          "field": "channels",
           "now": 1792586700000,
           "op": "may",
           "ret": "true"
@@ -2741,7 +2741,7 @@
           },
           "auth": "{\"founder\":false,\"admin\":true,\"self\":false,\"role\":\"admin\",\"perms\":[],\"sections\":[]}",
           "events": [],
-          "field": "channels",
+          "field": "rooms",
           "now": 1792586760000,
           "op": "may",
           "ret": "true"
@@ -2753,7 +2753,7 @@
           },
           "auth": "{\"founder\":false,\"admin\":true,\"self\":false,\"role\":\"admin\",\"perms\":[],\"sections\":[]}",
           "events": [],
-          "field": "rooms",
+          "field": "taskTemplates",
           "now": 1792586820000,
           "op": "may",
           "ret": "true"
@@ -2765,7 +2765,7 @@
           },
           "auth": "{\"founder\":false,\"admin\":true,\"self\":false,\"role\":\"admin\",\"perms\":[],\"sections\":[]}",
           "events": [],
-          "field": "taskTemplates",
+          "field": "schedule",
           "now": 1792586880000,
           "op": "may",
           "ret": "true"
@@ -2777,20 +2777,8 @@
           },
           "auth": "{\"founder\":false,\"admin\":true,\"self\":false,\"role\":\"admin\",\"perms\":[],\"sections\":[]}",
           "events": [],
-          "field": "schedule",
-          "now": 1792586940000,
-          "op": "may",
-          "ret": "true"
-        },
-        {
-          "after": {
-            "shelf": {},
-            "store": {}
-          },
-          "auth": "{\"founder\":false,\"admin\":true,\"self\":false,\"role\":\"admin\",\"perms\":[],\"sections\":[]}",
-          "events": [],
           "field": "founderGoneAction",
-          "now": 1792587000000,
+          "now": 1792586940000,
           "op": "may",
           "ret": "false"
         },
@@ -2801,7 +2789,19 @@
           },
           "auth": "{\"founder\":false,\"admin\":true,\"self\":false,\"role\":\"admin\",\"perms\":[],\"sections\":[]}",
           "events": [],
-          "field": "founderLastSeen",
+          "field": "attachmentCloudFolder",
+          "now": 1792587000000,
+          "op": "may",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "auth": "{\"founder\":false,\"admin\":false,\"self\":true,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
+          "events": [],
+          "field": "identity",
           "now": 1792587060000,
           "op": "may",
           "ret": "true"
@@ -2811,9 +2811,9 @@
             "shelf": {},
             "store": {}
           },
-          "auth": "{\"founder\":false,\"admin\":true,\"self\":false,\"role\":\"admin\",\"perms\":[],\"sections\":[]}",
+          "auth": "{\"founder\":false,\"admin\":false,\"self\":true,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
           "events": [],
-          "field": "attachmentCloudFolder",
+          "field": "tags",
           "now": 1792587120000,
           "op": "may",
           "ret": "true"
@@ -2825,7 +2825,7 @@
           },
           "auth": "{\"founder\":false,\"admin\":false,\"self\":true,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
           "events": [],
-          "field": "identity",
+          "field": "visibility",
           "now": 1792587180000,
           "op": "may",
           "ret": "true"
@@ -2837,7 +2837,7 @@
           },
           "auth": "{\"founder\":false,\"admin\":false,\"self\":true,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
           "events": [],
-          "field": "tags",
+          "field": "joinIdentity",
           "now": 1792587240000,
           "op": "may",
           "ret": "true"
@@ -2849,7 +2849,7 @@
           },
           "auth": "{\"founder\":false,\"admin\":false,\"self\":true,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
           "events": [],
-          "field": "visibility",
+          "field": "features",
           "now": 1792587300000,
           "op": "may",
           "ret": "true"
@@ -2861,7 +2861,7 @@
           },
           "auth": "{\"founder\":false,\"admin\":false,\"self\":true,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
           "events": [],
-          "field": "joinIdentity",
+          "field": "restrictReactions",
           "now": 1792587360000,
           "op": "may",
           "ret": "true"
@@ -2873,7 +2873,7 @@
           },
           "auth": "{\"founder\":false,\"admin\":false,\"self\":true,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
           "events": [],
-          "field": "features",
+          "field": "channels",
           "now": 1792587420000,
           "op": "may",
           "ret": "true"
@@ -2885,7 +2885,7 @@
           },
           "auth": "{\"founder\":false,\"admin\":false,\"self\":true,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
           "events": [],
-          "field": "restrictReactions",
+          "field": "rooms",
           "now": 1792587480000,
           "op": "may",
           "ret": "true"
@@ -2897,7 +2897,7 @@
           },
           "auth": "{\"founder\":false,\"admin\":false,\"self\":true,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
           "events": [],
-          "field": "channels",
+          "field": "taskTemplates",
           "now": 1792587540000,
           "op": "may",
           "ret": "true"
@@ -2909,7 +2909,7 @@
           },
           "auth": "{\"founder\":false,\"admin\":false,\"self\":true,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
           "events": [],
-          "field": "rooms",
+          "field": "schedule",
           "now": 1792587600000,
           "op": "may",
           "ret": "true"
@@ -2921,7 +2921,7 @@
           },
           "auth": "{\"founder\":false,\"admin\":false,\"self\":true,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
           "events": [],
-          "field": "taskTemplates",
+          "field": "founderGoneAction",
           "now": 1792587660000,
           "op": "may",
           "ret": "true"
@@ -2933,44 +2933,8 @@
           },
           "auth": "{\"founder\":false,\"admin\":false,\"self\":true,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
           "events": [],
-          "field": "schedule",
-          "now": 1792587720000,
-          "op": "may",
-          "ret": "true"
-        },
-        {
-          "after": {
-            "shelf": {},
-            "store": {}
-          },
-          "auth": "{\"founder\":false,\"admin\":false,\"self\":true,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
-          "events": [],
-          "field": "founderGoneAction",
-          "now": 1792587780000,
-          "op": "may",
-          "ret": "true"
-        },
-        {
-          "after": {
-            "shelf": {},
-            "store": {}
-          },
-          "auth": "{\"founder\":false,\"admin\":false,\"self\":true,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
-          "events": [],
-          "field": "founderLastSeen",
-          "now": 1792587840000,
-          "op": "may",
-          "ret": "true"
-        },
-        {
-          "after": {
-            "shelf": {},
-            "store": {}
-          },
-          "auth": "{\"founder\":false,\"admin\":false,\"self\":true,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
-          "events": [],
           "field": "attachmentCloudFolder",
-          "now": 1792587900000,
+          "now": 1792587720000,
           "op": "may",
           "ret": "true"
         },
@@ -2982,7 +2946,7 @@
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Lehrer\",\"perms\":[\"manageChats\",\"manageSchedule\",\"viewSettings\"],\"sections\":[\"appearance\",\"tags\"]}",
           "events": [],
           "field": "identity",
-          "now": 1792587960000,
+          "now": 1792587780000,
           "op": "may",
           "ret": "true"
         },
@@ -2994,7 +2958,7 @@
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Lehrer\",\"perms\":[\"manageChats\",\"manageSchedule\",\"viewSettings\"],\"sections\":[\"appearance\",\"tags\"]}",
           "events": [],
           "field": "tags",
-          "now": 1792588020000,
+          "now": 1792587840000,
           "op": "may",
           "ret": "true"
         },
@@ -3006,6 +2970,42 @@
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Lehrer\",\"perms\":[\"manageChats\",\"manageSchedule\",\"viewSettings\"],\"sections\":[\"appearance\",\"tags\"]}",
           "events": [],
           "field": "visibility",
+          "now": 1792587900000,
+          "op": "may",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Lehrer\",\"perms\":[\"manageChats\",\"manageSchedule\",\"viewSettings\"],\"sections\":[\"appearance\",\"tags\"]}",
+          "events": [],
+          "field": "joinIdentity",
+          "now": 1792587960000,
+          "op": "may",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Lehrer\",\"perms\":[\"manageChats\",\"manageSchedule\",\"viewSettings\"],\"sections\":[\"appearance\",\"tags\"]}",
+          "events": [],
+          "field": "features",
+          "now": 1792588020000,
+          "op": "may",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Lehrer\",\"perms\":[\"manageChats\",\"manageSchedule\",\"viewSettings\"],\"sections\":[\"appearance\",\"tags\"]}",
+          "events": [],
+          "field": "restrictReactions",
           "now": 1792588080000,
           "op": "may",
           "ret": "false"
@@ -3017,10 +3017,10 @@
           },
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Lehrer\",\"perms\":[\"manageChats\",\"manageSchedule\",\"viewSettings\"],\"sections\":[\"appearance\",\"tags\"]}",
           "events": [],
-          "field": "joinIdentity",
+          "field": "channels",
           "now": 1792588140000,
           "op": "may",
-          "ret": "false"
+          "ret": "true"
         },
         {
           "after": {
@@ -3029,7 +3029,7 @@
           },
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Lehrer\",\"perms\":[\"manageChats\",\"manageSchedule\",\"viewSettings\"],\"sections\":[\"appearance\",\"tags\"]}",
           "events": [],
-          "field": "features",
+          "field": "rooms",
           "now": 1792588200000,
           "op": "may",
           "ret": "false"
@@ -3041,7 +3041,7 @@
           },
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Lehrer\",\"perms\":[\"manageChats\",\"manageSchedule\",\"viewSettings\"],\"sections\":[\"appearance\",\"tags\"]}",
           "events": [],
-          "field": "restrictReactions",
+          "field": "taskTemplates",
           "now": 1792588260000,
           "op": "may",
           "ret": "false"
@@ -3053,7 +3053,7 @@
           },
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Lehrer\",\"perms\":[\"manageChats\",\"manageSchedule\",\"viewSettings\"],\"sections\":[\"appearance\",\"tags\"]}",
           "events": [],
-          "field": "channels",
+          "field": "schedule",
           "now": 1792588320000,
           "op": "may",
           "ret": "true"
@@ -3065,7 +3065,7 @@
           },
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Lehrer\",\"perms\":[\"manageChats\",\"manageSchedule\",\"viewSettings\"],\"sections\":[\"appearance\",\"tags\"]}",
           "events": [],
-          "field": "rooms",
+          "field": "founderGoneAction",
           "now": 1792588380000,
           "op": "may",
           "ret": "false"
@@ -3077,56 +3077,8 @@
           },
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Lehrer\",\"perms\":[\"manageChats\",\"manageSchedule\",\"viewSettings\"],\"sections\":[\"appearance\",\"tags\"]}",
           "events": [],
-          "field": "taskTemplates",
-          "now": 1792588440000,
-          "op": "may",
-          "ret": "false"
-        },
-        {
-          "after": {
-            "shelf": {},
-            "store": {}
-          },
-          "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Lehrer\",\"perms\":[\"manageChats\",\"manageSchedule\",\"viewSettings\"],\"sections\":[\"appearance\",\"tags\"]}",
-          "events": [],
-          "field": "schedule",
-          "now": 1792588500000,
-          "op": "may",
-          "ret": "true"
-        },
-        {
-          "after": {
-            "shelf": {},
-            "store": {}
-          },
-          "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Lehrer\",\"perms\":[\"manageChats\",\"manageSchedule\",\"viewSettings\"],\"sections\":[\"appearance\",\"tags\"]}",
-          "events": [],
-          "field": "founderGoneAction",
-          "now": 1792588560000,
-          "op": "may",
-          "ret": "false"
-        },
-        {
-          "after": {
-            "shelf": {},
-            "store": {}
-          },
-          "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Lehrer\",\"perms\":[\"manageChats\",\"manageSchedule\",\"viewSettings\"],\"sections\":[\"appearance\",\"tags\"]}",
-          "events": [],
-          "field": "founderLastSeen",
-          "now": 1792588620000,
-          "op": "may",
-          "ret": "false"
-        },
-        {
-          "after": {
-            "shelf": {},
-            "store": {}
-          },
-          "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Lehrer\",\"perms\":[\"manageChats\",\"manageSchedule\",\"viewSettings\"],\"sections\":[\"appearance\",\"tags\"]}",
-          "events": [],
           "field": "attachmentCloudFolder",
-          "now": 1792588680000,
+          "now": 1792588440000,
           "op": "may",
           "ret": "false"
         },
@@ -3138,6 +3090,54 @@
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Eltern\",\"perms\":[\"manageRoles\"],\"sections\":[\"visibility\",\"joinIdentity\"]}",
           "events": [],
           "field": "identity",
+          "now": 1792588500000,
+          "op": "may",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Eltern\",\"perms\":[\"manageRoles\"],\"sections\":[\"visibility\",\"joinIdentity\"]}",
+          "events": [],
+          "field": "tags",
+          "now": 1792588560000,
+          "op": "may",
+          "ret": "false"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Eltern\",\"perms\":[\"manageRoles\"],\"sections\":[\"visibility\",\"joinIdentity\"]}",
+          "events": [],
+          "field": "visibility",
+          "now": 1792588620000,
+          "op": "may",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Eltern\",\"perms\":[\"manageRoles\"],\"sections\":[\"visibility\",\"joinIdentity\"]}",
+          "events": [],
+          "field": "joinIdentity",
+          "now": 1792588680000,
+          "op": "may",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Eltern\",\"perms\":[\"manageRoles\"],\"sections\":[\"visibility\",\"joinIdentity\"]}",
+          "events": [],
+          "field": "features",
           "now": 1792588740000,
           "op": "may",
           "ret": "false"
@@ -3149,8 +3149,20 @@
           },
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Eltern\",\"perms\":[\"manageRoles\"],\"sections\":[\"visibility\",\"joinIdentity\"]}",
           "events": [],
-          "field": "tags",
+          "field": "restrictReactions",
           "now": 1792588800000,
+          "op": "may",
+          "ret": "true"
+        },
+        {
+          "after": {
+            "shelf": {},
+            "store": {}
+          },
+          "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Eltern\",\"perms\":[\"manageRoles\"],\"sections\":[\"visibility\",\"joinIdentity\"]}",
+          "events": [],
+          "field": "channels",
+          "now": 1792588860000,
           "op": "may",
           "ret": "false"
         },
@@ -3161,22 +3173,10 @@
           },
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Eltern\",\"perms\":[\"manageRoles\"],\"sections\":[\"visibility\",\"joinIdentity\"]}",
           "events": [],
-          "field": "visibility",
-          "now": 1792588860000,
-          "op": "may",
-          "ret": "true"
-        },
-        {
-          "after": {
-            "shelf": {},
-            "store": {}
-          },
-          "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Eltern\",\"perms\":[\"manageRoles\"],\"sections\":[\"visibility\",\"joinIdentity\"]}",
-          "events": [],
-          "field": "joinIdentity",
+          "field": "rooms",
           "now": 1792588920000,
           "op": "may",
-          "ret": "true"
+          "ret": "false"
         },
         {
           "after": {
@@ -3185,7 +3185,7 @@
           },
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Eltern\",\"perms\":[\"manageRoles\"],\"sections\":[\"visibility\",\"joinIdentity\"]}",
           "events": [],
-          "field": "features",
+          "field": "taskTemplates",
           "now": 1792588980000,
           "op": "may",
           "ret": "false"
@@ -3197,10 +3197,10 @@
           },
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Eltern\",\"perms\":[\"manageRoles\"],\"sections\":[\"visibility\",\"joinIdentity\"]}",
           "events": [],
-          "field": "restrictReactions",
+          "field": "schedule",
           "now": 1792589040000,
           "op": "may",
-          "ret": "true"
+          "ret": "false"
         },
         {
           "after": {
@@ -3209,7 +3209,7 @@
           },
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Eltern\",\"perms\":[\"manageRoles\"],\"sections\":[\"visibility\",\"joinIdentity\"]}",
           "events": [],
-          "field": "channels",
+          "field": "founderGoneAction",
           "now": 1792589100000,
           "op": "may",
           "ret": "false"
@@ -3221,68 +3221,8 @@
           },
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Eltern\",\"perms\":[\"manageRoles\"],\"sections\":[\"visibility\",\"joinIdentity\"]}",
           "events": [],
-          "field": "rooms",
-          "now": 1792589160000,
-          "op": "may",
-          "ret": "false"
-        },
-        {
-          "after": {
-            "shelf": {},
-            "store": {}
-          },
-          "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Eltern\",\"perms\":[\"manageRoles\"],\"sections\":[\"visibility\",\"joinIdentity\"]}",
-          "events": [],
-          "field": "taskTemplates",
-          "now": 1792589220000,
-          "op": "may",
-          "ret": "false"
-        },
-        {
-          "after": {
-            "shelf": {},
-            "store": {}
-          },
-          "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Eltern\",\"perms\":[\"manageRoles\"],\"sections\":[\"visibility\",\"joinIdentity\"]}",
-          "events": [],
-          "field": "schedule",
-          "now": 1792589280000,
-          "op": "may",
-          "ret": "false"
-        },
-        {
-          "after": {
-            "shelf": {},
-            "store": {}
-          },
-          "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Eltern\",\"perms\":[\"manageRoles\"],\"sections\":[\"visibility\",\"joinIdentity\"]}",
-          "events": [],
-          "field": "founderGoneAction",
-          "now": 1792589340000,
-          "op": "may",
-          "ret": "false"
-        },
-        {
-          "after": {
-            "shelf": {},
-            "store": {}
-          },
-          "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Eltern\",\"perms\":[\"manageRoles\"],\"sections\":[\"visibility\",\"joinIdentity\"]}",
-          "events": [],
-          "field": "founderLastSeen",
-          "now": 1792589400000,
-          "op": "may",
-          "ret": "false"
-        },
-        {
-          "after": {
-            "shelf": {},
-            "store": {}
-          },
-          "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"Eltern\",\"perms\":[\"manageRoles\"],\"sections\":[\"visibility\",\"joinIdentity\"]}",
-          "events": [],
           "field": "attachmentCloudFolder",
-          "now": 1792589460000,
+          "now": 1792589160000,
           "op": "may",
           "ret": "false"
         },
@@ -3294,7 +3234,7 @@
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
           "events": [],
           "field": "identity",
-          "now": 1792589520000,
+          "now": 1792589220000,
           "op": "may",
           "ret": "false"
         },
@@ -3306,7 +3246,7 @@
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
           "events": [],
           "field": "tags",
-          "now": 1792589580000,
+          "now": 1792589280000,
           "op": "may",
           "ret": "false"
         },
@@ -3318,7 +3258,7 @@
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
           "events": [],
           "field": "visibility",
-          "now": 1792589640000,
+          "now": 1792589340000,
           "op": "may",
           "ret": "false"
         },
@@ -3330,7 +3270,7 @@
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
           "events": [],
           "field": "joinIdentity",
-          "now": 1792589700000,
+          "now": 1792589400000,
           "op": "may",
           "ret": "false"
         },
@@ -3342,7 +3282,7 @@
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
           "events": [],
           "field": "features",
-          "now": 1792589760000,
+          "now": 1792589460000,
           "op": "may",
           "ret": "false"
         },
@@ -3354,7 +3294,7 @@
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
           "events": [],
           "field": "restrictReactions",
-          "now": 1792589820000,
+          "now": 1792589520000,
           "op": "may",
           "ret": "false"
         },
@@ -3366,7 +3306,7 @@
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
           "events": [],
           "field": "channels",
-          "now": 1792589880000,
+          "now": 1792589580000,
           "op": "may",
           "ret": "false"
         },
@@ -3378,7 +3318,7 @@
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
           "events": [],
           "field": "rooms",
-          "now": 1792589940000,
+          "now": 1792589640000,
           "op": "may",
           "ret": "false"
         },
@@ -3390,7 +3330,7 @@
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
           "events": [],
           "field": "taskTemplates",
-          "now": 1792590000000,
+          "now": 1792589700000,
           "op": "may",
           "ret": "false"
         },
@@ -3402,7 +3342,7 @@
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
           "events": [],
           "field": "schedule",
-          "now": 1792590060000,
+          "now": 1792589760000,
           "op": "may",
           "ret": "false"
         },
@@ -3414,19 +3354,7 @@
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
           "events": [],
           "field": "founderGoneAction",
-          "now": 1792590120000,
-          "op": "may",
-          "ret": "false"
-        },
-        {
-          "after": {
-            "shelf": {},
-            "store": {}
-          },
-          "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
-          "events": [],
-          "field": "founderLastSeen",
-          "now": 1792590180000,
+          "now": 1792589820000,
           "op": "may",
           "ret": "false"
         },
@@ -3438,7 +3366,7 @@
           "auth": "{\"founder\":false,\"admin\":false,\"self\":false,\"role\":\"guest\",\"perms\":[],\"sections\":[]}",
           "events": [],
           "field": "attachmentCloudFolder",
-          "now": 1792590240000,
+          "now": 1792589880000,
           "op": "may",
           "ret": "false"
         }

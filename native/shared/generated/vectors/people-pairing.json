@@ -197,6 +197,36 @@
               "sealedFor": "K1",
               "signature": true,
               "timestamp": true
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K1",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86400000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K1",
+              "signature": true,
+              "timestamp": true
             }
           ],
           "ret": "{\"ok\":true}",
@@ -285,6 +315,36 @@
                 "public_key_jwk"
               ],
               "path": "/push/wakeup"
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K1",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86400000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K1",
+              "signature": true,
+              "timestamp": true
             }
           ],
           "ret": "{\"ok\":true}",
@@ -371,6 +431,36 @@
                 "public_key_jwk"
               ],
               "path": "/push/wakeup"
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K1",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86400000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K1",
+              "signature": true,
+              "timestamp": true
             }
           ],
           "ret": "{\"ok\":true}",
@@ -443,6 +533,36 @@
               "sealedFor": "K1",
               "signature": true,
               "space_id": "S1",
+              "timestamp": true
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K1",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86400000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K1",
+              "signature": true,
               "timestamp": true
             }
           ],
@@ -543,6 +663,36 @@
                 "public_key_jwk"
               ],
               "path": "/push/wakeup"
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K2",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86400000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K2",
+              "signature": true,
+              "timestamp": true
             }
           ],
           "ret": "{\"ok\":true}",
@@ -626,6 +776,36 @@
                 "public_key_jwk"
               ],
               "path": "/push/wakeup"
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K2",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86400000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K2",
+              "signature": true,
+              "timestamp": true
             }
           ],
           "ret": "{\"ok\":true}",
@@ -698,6 +878,66 @@
               "sealedFor": "K3",
               "signature": true,
               "timestamp": true
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K1",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 85980000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K1",
+              "signature": true,
+              "timestamp": false
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K3",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86400000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K3",
+              "signature": true,
+              "timestamp": true
             }
           ],
           "ret": "{\"ok\":false,\"reason\":\"requests_disabled\"}",
@@ -733,7 +973,38 @@
           },
           "now": 1792584780000,
           "op": "req",
-          "posts": [],
+          "posts": [
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K1",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 85980000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K1",
+              "signature": true,
+              "timestamp": false
+            }
+          ],
           "ret": "{\"ok\":true}",
           "target": "K3"
         },
@@ -799,7 +1070,38 @@
           },
           "now": 1792584900000,
           "op": "req",
-          "posts": [],
+          "posts": [
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K1",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 85920000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K1",
+              "signature": true,
+              "timestamp": false
+            }
+          ],
           "ret": "{\"ok\":true}",
           "space": "S2",
           "target": "K4"
@@ -881,6 +1183,126 @@
                 "payload",
                 "sealed",
                 "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K1",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 85920000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K1",
+              "signature": true,
+              "timestamp": false
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K2",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86040000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K2",
+              "signature": true,
+              "timestamp": false
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K2",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86100000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K2",
+              "signature": true,
+              "timestamp": false
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K3",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86160000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K3",
+              "signature": true,
+              "timestamp": false
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
                 "timestamp",
                 "space_id"
               ],
@@ -912,6 +1334,216 @@
                 "payload",
                 "sealed",
                 "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K1",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 85740000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K1",
+              "signature": true,
+              "timestamp": false
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K1",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 85800000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K1",
+              "signature": true,
+              "timestamp": false
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K1",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 85860000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K1",
+              "signature": true,
+              "timestamp": false
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K1",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 85920000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K1",
+              "signature": true,
+              "timestamp": false
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K2",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86040000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K2",
+              "signature": true,
+              "timestamp": false
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K2",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86100000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K2",
+              "signature": true,
+              "timestamp": false
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K3",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86160000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K3",
+              "signature": true,
+              "timestamp": false
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
                 "timestamp",
                 "space_id"
               ],
@@ -936,6 +1568,96 @@
               "sealedFor": "K4",
               "signature": true,
               "space_id": "S2",
+              "timestamp": true
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K4",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86400000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K4",
+              "signature": true,
+              "timestamp": true
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K4",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86400000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K4",
+              "signature": true,
+              "timestamp": true
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K4",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86400000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K4",
+              "signature": true,
               "timestamp": true
             }
           ],
@@ -1006,6 +1728,36 @@
               "sealedFor": "K4",
               "signature": true,
               "space_id": "S2",
+              "timestamp": true
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K4",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86400000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K4",
+              "signature": true,
               "timestamp": true
             }
           ],
@@ -1080,6 +1832,36 @@
               "sealedFor": "K4",
               "signature": true,
               "space_id": "S2",
+              "timestamp": true
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K4",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86400000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K4",
+              "signature": true,
               "timestamp": true
             }
           ],
@@ -1588,7 +2370,38 @@
           },
           "now": 1792584480000,
           "op": "share",
-          "posts": [],
+          "posts": [
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K4",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86940000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K4",
+              "signature": true,
+              "timestamp": false
+            }
+          ],
           "rec": "KR",
           "ret": "false",
           "target": "K3"
@@ -1679,6 +2492,36 @@
               "sealedFor": "K1",
               "signature": true,
               "timestamp": true
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K4",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86880000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K4",
+              "signature": true,
+              "timestamp": false
             }
           ],
           "rec": "KR",
@@ -2150,7 +2993,7 @@
           "after": {
             "shelf": {},
             "store": {
-              "aregoland_contact_outbox": "[{\"kind\":\"sym-pairing\",\"targetDeviceId\":\"@K3\",\"recipientPublicKeyJwk\":null,\"queuedAt\":1792584240000,\"triesUntil\":1793189040000}]"
+              "aregoland_contact_outbox": "[{\"kind\":\"sym-pairing\",\"targetDeviceId\":\"@K3\",\"recipientPublicKeyJwk\":null,\"queuedAt\":1792584240000,\"triesUntil\":1793189040000},{\"kind\":\"sym-pairing\",\"targetDeviceId\":\"@K2\",\"recipientPublicKeyJwk\":\"@K2\",\"queuedAt\":1792584360000,\"triesUntil\":1793189220000}]"
             }
           },
           "answers": [
@@ -2168,7 +3011,6 @@
             }
           ],
           "events": [
-            "aregoland-contact-outbox-changed",
             "aregoland-contact-outbox-changed"
           ],
           "in": {
@@ -2228,6 +3070,36 @@
                 "signature",
                 "timestamp"
               ],
+              "path": "/sym-pairing/@K4",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 87060000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K4",
+              "signature": true,
+              "timestamp": false
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
               "path": "/sym-pairing/@K2",
               "payload": {
                 "deviceId": "@ME",
@@ -2260,7 +3132,7 @@
           "after": {
             "shelf": {},
             "store": {
-              "aregoland_contact_outbox": "[{\"kind\":\"sym-pairing\",\"targetDeviceId\":\"@K3\",\"recipientPublicKeyJwk\":null,\"queuedAt\":1792584240000,\"triesUntil\":1793189040000}]"
+              "aregoland_contact_outbox": "[{\"kind\":\"sym-pairing\",\"targetDeviceId\":\"@K3\",\"recipientPublicKeyJwk\":null,\"queuedAt\":1792584240000,\"triesUntil\":1793189040000},{\"kind\":\"sym-pairing\",\"targetDeviceId\":\"@K4\",\"recipientPublicKeyJwk\":\"@K4\",\"queuedAt\":1792584480000,\"ohneAuskunftAt\":1792584480000,\"triesUntil\":1793189280000}]"
             }
           },
           "answers": [
@@ -2337,6 +3209,36 @@
                 "signature",
                 "timestamp"
               ],
+              "path": "/sym-pairing/@K2",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86340000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "pairing_proof": "string"
+              },
+              "sealedFor": "K2",
+              "signature": true,
+              "timestamp": false
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
               "path": "/sym-pairing/@K4",
               "payload": {
                 "deviceId": "@ME",
@@ -2379,7 +3281,10 @@
               "status": 202
             }
           ],
-          "events": [],
+          "events": [
+            "aregoland-contact-outbox-changed",
+            "aregoland-contact-outbox-changed"
+          ],
           "in": {
             "approved": false,
             "handed": null,
@@ -2428,6 +3333,35 @@
               "sealedFor": "K4",
               "signature": true,
               "timestamp": true
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K4",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86340000
+              },
+              "sealed": {
+                "displayName": "Ich"
+              },
+              "sealedFor": "K4",
+              "signature": true,
+              "timestamp": false
             }
           ],
           "ret": "true",
@@ -2438,7 +3372,7 @@
           "after": {
             "shelf": {},
             "store": {
-              "aregoland_contact_outbox": "[{\"kind\":\"sym-pairing\",\"targetDeviceId\":\"@K3\",\"recipientPublicKeyJwk\":null,\"queuedAt\":1792584240000,\"triesUntil\":1793189040000}]"
+              "aregoland_contact_outbox": "[{\"kind\":\"sym-pairing\",\"targetDeviceId\":\"@K3\",\"recipientPublicKeyJwk\":null,\"queuedAt\":1792584240000,\"triesUntil\":1793189040000},{\"kind\":\"sym-pairing\",\"targetDeviceId\":\"@K1\",\"targetDisplayName\":\"Kontakt K1\",\"recipientPublicKeyJwk\":\"@K1\",\"queuedAt\":1792584600000,\"triesUntil\":1793189400000}]"
             }
           },
           "answers": [
@@ -2449,7 +3383,9 @@
               "status": 400
             }
           ],
-          "events": [],
+          "events": [
+            "aregoland-contact-outbox-changed"
+          ],
           "in": {
             "approved": false,
             "handed": null,
@@ -2470,6 +3406,93 @@
           "now": 1792584600000,
           "op": "sym",
           "posts": [
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K4",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86280000
+              },
+              "sealed": {
+                "displayName": "Ich"
+              },
+              "sealedFor": "K4",
+              "signature": true,
+              "timestamp": false
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K1",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86400000
+              },
+              "sealed": {
+                "displayName": "Ich"
+              },
+              "sealedFor": "K1",
+              "signature": true,
+              "timestamp": true
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K1",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86400000
+              },
+              "sealed": {
+                "displayName": "Ich"
+              },
+              "sealedFor": "K1",
+              "signature": true,
+              "timestamp": true
+            },
             {
               "members": [
                 "payload",
@@ -2671,6 +3694,36 @@
               "sealedFor": "K1",
               "signature": true,
               "space_id": "S9",
+              "timestamp": true
+            },
+            {
+              "members": [
+                "payload",
+                "sealed",
+                "signature",
+                "timestamp"
+              ],
+              "path": "/sym-pairing/@K1",
+              "payload": {
+                "deviceId": "@ME",
+                "displayName": "",
+                "hasAlId": false,
+                "members": [
+                  "v",
+                  "deviceId",
+                  "displayName",
+                  "publicKeyJwk",
+                  "exp",
+                  "n"
+                ],
+                "ttl": 86400000
+              },
+              "sealed": {
+                "displayName": "Ich",
+                "heal_ask": true
+              },
+              "sealedFor": "K1",
+              "signature": true,
               "timestamp": true
             },
             {

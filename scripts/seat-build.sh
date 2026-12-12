@@ -140,6 +140,14 @@ kind_wasm_write() {
 	if [ "$(wasm-bindgen --version 2>/dev/null | awk '{print $2}')" != "$want" ]; then
 		( cd "$REPO_ROOT/core" && cargo install wasm-bindgen-cli --version "$want" --locked ) || return 1
 	fi
+	# 6303 — doors and vectors regenerated on the merged tree before the core is
+	# built: core/build.rs reads doors/local-keys.json and vectors/delivery-rules.json,
+	# and since 6091p nothing compares the committed copies with their source.
+	# Written without the parts' verify (Rule 73: the build only builds); a
+	# writer that crashes leaves the tree's files as they are and is named in
+	# the log. They travel in the zip as native-doors-* / native-vectors-*.
+	( cd "$REPO_ROOT" && pnpm install --frozen-lockfile >/dev/null && pnpm exec tsx scripts/native-shared/run.ts --write --no-verify doors vectors ) \
+		|| echo "[native-shared] doors/vectors not regenerated (see above) — the committed copies stay"
 	"$REPO_ROOT/scripts/core-wasm.sh" || return 1
 	# 4953p — the scenario table lives in the test-mode module, and
 	# vectors/testmode.json is read from it: rebuilt with the modules, carried
@@ -147,16 +155,25 @@ kind_wasm_write() {
 	local vector="$OUT/.vectors-testmode.json"
 	( cd "$REPO_ROOT" && pnpm install --frozen-lockfile >/dev/null && pnpm exec tsx scripts/native-shared/testmode-vector.ts "$vector" ) || return 1
 	local zip="$OUT/.core-wasm.zip"
-	python3 -I - "$REPO_ROOT/src/app/lib/core/wasm" "$zip" "$vector" <<'PY' || return 1
+	python3 -I - "$REPO_ROOT/src/app/lib/core/wasm" "$zip" "$vector" "$REPO_ROOT/native/shared/generated" <<'PY' || return 1
 import os, sys, zipfile
-src, out, vector = sys.argv[1], sys.argv[2], sys.argv[3]
+src, out, vector, gen = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 names = sorted(n for n in os.listdir(src) if (n.startswith("aregoland_") or n in ("MANIFEST.json", "THIRD-PARTY.md", "THIRD-PARTY.json")) and os.path.isfile(os.path.join(src, n)) and not os.path.islink(os.path.join(src, n)))
 if "MANIFEST.json" not in names: sys.exit("no MANIFEST.json written")
 with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
     for n in names:
         z.write(os.path.join(src, n), n)
     z.write(vector, "vectors-testmode.json")
-print("[core-wasm] packed %d files and vectors-testmode.json" % len(names))
+    # 6303: the regenerated doors and vectors (testmode.json travels above, read from the rebuilt module).
+    native = 0
+    for part in ("doors", "vectors"):
+        d = os.path.join(gen, part)
+        for n in sorted(os.listdir(d)):
+            p = os.path.join(d, n)
+            if os.path.isfile(p) and not os.path.islink(p) and not (part == "vectors" and n == "testmode.json"):
+                z.write(p, "native-%s-%s" % (part, n), compress_type=zipfile.ZIP_DEFLATED)  # 156 MB of JSON stored would pass the lander's 200 MB bound
+                native += 1
+print("[core-wasm] packed %d files, vectors-testmode.json and %d native doors/vectors" % (len(names), native))
 PY
 	ablegen wasm-write "$zip" "aregoland-core-wasm-$SHORT.zip"
 }

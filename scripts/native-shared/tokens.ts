@@ -26,6 +26,10 @@
  * accent's own lightness is never painted. The contrast themes of the platforms (Windows HighContrast,
  * GNOME high contrast) replace our colours with system colours instead.
  *
+ * NOT committed (gitignored, cover 6303), like the glyphs: once `pnpm build`
+ * stopped comparing committed native outputs (6091p, Rule 73) a committed copy
+ * could drift unseen. The platform build writes them (Android: build-app.sh).
+ *
  * verify() reads the colours back out of every generated platform file,
  * insists they agree with tokens.json, and recomputes the 0.1.2 AA pairs on
  * those 8-bit values.
@@ -1545,7 +1549,7 @@ function verifyDevice(root: string, outs: Output[], d: TokenData): string[] {
 export const part: Part = {
   name: 'tokens',
   dir: 'tokens',
-  committed: true,
+  committed: false,
   async generate(root) {
     return outputs(build(root));
   },

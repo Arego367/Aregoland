@@ -8,8 +8,11 @@
  * The core's build (`core/build.rs`) turns this file and
  * `vectors/delivery-rules.json` (card 0.57) into Rust types: a store key the
  * list does not name, and a send whose kind has no row, do not compile in the
- * core either. `pnpm build` fails when the committed file differs from what
- * the source declares today, so the two sides cannot drift.
+ * core either. Committed, because the core's builds and the land gate's
+ * module hash read it; since 6091p nothing compares it on the way to main, so
+ * every build that compiles the core writes it fresh first (Android:
+ * build-app.sh; the land path's core rebuild: seat-build.sh `wasm-write`,
+ * whose zip the Türsteher lays onto the candidate — cover 6303).
  *
  * Only the answer travels (name, family or not, stays/travels and its value);
  * the `why`/`how` sentences stay in the TS source, where the gate

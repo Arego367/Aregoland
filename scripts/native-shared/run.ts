@@ -3,11 +3,17 @@
  *
  *   tsx scripts/native-shared/run.ts --write [part…]   regenerate the outputs
  *   tsx scripts/native-shared/run.ts --check [part…]   fail on any difference
+ *   … --write --no-verify [part…]                     write only, the parts' own
+ *       verify skipped: the land path's core rebuild (seat-build.sh wasm-write,
+ *       cover 6303) regenerates doors and vectors and must not turn a landing
+ *       red over a proof (Rule 73: the build only builds)
  *
  * `pnpm native:gen` writes. `pnpm build` no longer checks (6091p, Rule 73: no
  * check scripts on the land path), so a committed output can drift from its
  * source; parts that change with ordinary sheets are therefore not committed
- * and written by the platform build (strings, manual, glyphs). Parts: tokens, glyphs,
+ * and written by the platform build (strings, manual, glyphs, tokens, content —
+ * 6303). doors and vectors stay committed (the core's builds and the module
+ * hash read them) and are regenerated on landing by the core rebuild. Parts: tokens, glyphs,
  * strings, vectors, doors, content. With strings and glyphs both run, every
  * R.string/plurals/array/drawable reference of the Android app must name a
  * generated resource (android-refs.ts, cover 5904).
@@ -101,6 +107,7 @@ async function main(): Promise<void> {
     console.error('usage: tsx scripts/native-shared/run.ts --write|--check [tokens|glyphs|strings|vectors|doors …]');
     process.exit(2);
   }
+  const verifyParts = !(mode === 'write' && args.includes('--no-verify'));
   const only = args.filter((a) => !a.startsWith('--'));
   const parts = (await loadParts()).filter((p) => only.length === 0 || only.includes(p.name));
   const failures: string[] = [];
@@ -117,7 +124,7 @@ async function main(): Promise<void> {
     } else if (mode === 'check' && part.committed) {
       failures.push(...compare(part, outputs));
     }
-    failures.push(...(await part.verify(ROOT, outputs)).map((f) => `${part.name}: ${f}`));
+    if (verifyParts) failures.push(...(await part.verify(ROOT, outputs)).map((f) => `${part.name}: ${f}`));
     if (mode === 'check') console.log(`native-shared ${part.name}: ${outputs.length} files checked (${Date.now() - started} ms)`);
   }
   // The Android app's R.* references need both words and glyphs (cover 5904).

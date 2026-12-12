@@ -84,6 +84,10 @@ native/shared/generated/glyphs/
 # The native manual (cover 6097g, scripts/native-shared/manual.ts): written by
 # the Android build from public/bedienung, never committed, so it cannot lag.
 native/shared/generated/manual/
+# The tokens and the content (cover 6303): written by the platform build
+# (Android: build-app.sh), never committed — same drift as the glyphs.
+native/shared/generated/tokens/
+native/shared/generated/content/
 
 # 3534c — the core's cargo build tree (the web app's copy lies in src/app/lib/core/wasm/)
 core/target/

@@ -8,8 +8,8 @@
  * screen's problem view is the first such surface on Android. One list for all
  * platforms: a second, hand-kept copy would drift, and the one read in an
  * emergency would be the older one (the reason `LockEmergencyPanel` gives for
- * reading the help screen's list). `pnpm build` fails when the committed file
- * differs from the TS source.
+ * reading the help screen's list). NOT committed (gitignored, cover 6303): the
+ * platform build writes it (Android: build-app.sh), so it cannot lag the source.
  *
  * The legal pages (cover 4476ao) as `content/legal-pages.json`: which locale
  * keys, blocks and glyphs the privacy statement and the terms show, held
@@ -32,7 +32,7 @@ const CONTACT_FIELDS = ['id', 'name', 'description', 'phone', 'altPhones', 'webs
 export const part: Part = {
   name: 'content',
   dir: 'content',
-  committed: true,
+  committed: false,
   async generate(root) {
     const mod = await import(pathToFileURL(path.join(root, EMERGENCY_SOURCE)).href);
     const data = {

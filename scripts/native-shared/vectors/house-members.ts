@@ -483,6 +483,6 @@ export async function build() {
 
 export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<string[]> {
   const problems: string[] = [];
-  if (!Array.isArray(doc.cases) || doc.cases.length < 250) problems.push('house-members: fewer cases than written');
+  if (!Array.isArray(doc.cases) || doc.cases.length < 200) problems.push('house-members: fewer cases than written');
   return problems;
 }

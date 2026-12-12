@@ -1087,7 +1087,9 @@
             "store": {}
           },
           "at": "\"2026-11-20T10:00:00.000Z\"",
-          "events": [],
+          "events": [
+            "aregoland-own-nest-card-changed"
+          ],
           "nest": "\"nest1\"",
           "now": 1792584480000,
           "op": "sign",
@@ -1112,7 +1114,9 @@
             "store": {}
           },
           "at": "\"2026-11-20T11:00:00.000Z\"",
-          "events": [],
+          "events": [
+            "aregoland-own-nest-card-changed"
+          ],
           "key": "\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"",
           "nest": "\"nest1\"",
           "now": 1792584600000,
@@ -1139,7 +1143,9 @@
           },
           "at": "\"2026-11-20T12:00:00.000Z\"",
           "bare": "true",
-          "events": [],
+          "events": [
+            "aregoland-own-nest-card-changed"
+          ],
           "key": "\"BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB\"",
           "nest": "\"nest1\"",
           "now": 1792584720000,
@@ -1178,7 +1184,9 @@
             "store": {}
           },
           "at": "\"2026-11-20T12:00:00.000Z\"",
-          "events": [],
+          "events": [
+            "aregoland-own-nest-card-changed"
+          ],
           "nest": "\"nest2\"",
           "now": 1792584900000,
           "op": "sign",
@@ -1190,7 +1198,9 @@
             "store": {}
           },
           "at": "\"2026-11-20T13:00:00.000Z\"",
-          "events": [],
+          "events": [
+            "aregoland-own-nest-card-changed"
+          ],
           "gone": "true",
           "now": 1792584960000,
           "op": "sign",
