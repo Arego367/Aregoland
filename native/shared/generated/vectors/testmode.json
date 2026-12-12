@@ -37098,7 +37098,8 @@
       "id": "house.no-last-seen",
       "needs": [],
       "sections": [
-        "6.81"
+        "6.81",
+        "6.26"
       ],
       "steps": [
         "merge",
