@@ -266,6 +266,22 @@ export async function nestFetch(
   return new Response(plain as BlobPart, { status: res.status, headers: res.headers });
 }
 
+/**
+ * 6266a: {@link overLine} with the quiet hand-over the address way has
+ * (`signedFetch`): a 401 from a Nest reached only over its line may mean it
+ * still holds the secret from before a rotation — hand it over (now also
+ * over the line), then the request once more.
+ */
+async function overLineHanded(url: string, init: RequestInit, authToken: string, call: PieceCall | null): Promise<Response | null> {
+  const res = await overLine(url, init, authToken, call);
+  if (!res || res.status !== 401) return res;
+  const body = await res.clone().json().catch(() => null) as { error?: unknown } | null;
+  if (!flow<boolean>("handoverDue", { status: res.status, error: fj(body?.error) })) return res;
+  const { handOverAfterUnauthorized } = await import("./nest-secret-handover");
+  if (!(await handOverAfterUnauthorized(new URL(url).origin))) return res;
+  return (await overLine(url, init, authToken, call)) ?? res;
+}
+
 async function nestFetchWay(
   url: string, init: RequestInit, authToken: string, force: boolean | undefined, call: PieceCall | null,
 ): Promise<Response> {
@@ -277,7 +293,7 @@ async function nestFetchWay(
   if (addressBlockedHere(url)) {
     const viaNet = await overNet(url, init, authToken, force, call);
     if (viaNet) return viaNet;
-    const viaLine = await overLine(url, init, authToken, call);
+    const viaLine = await overLineHanded(url, init, authToken, call);
     if (viaLine) { noteNestAnswer(url, Date.now(), "line"); return viaLine; }
     throw new NestUnreachableError(origin, Date.now() + LINE_ONLY_RETRY_MS);
   }
@@ -287,7 +303,7 @@ async function nestFetchWay(
     // 6264p: first its address on the internet, if it has one.
     const viaNet = await overNet(url, init, authToken, force, call);
     if (viaNet) return viaNet;
-    const viaLine = await overLine(url, init, authToken, call);
+    const viaLine = await overLineHanded(url, init, authToken, call);
     if (viaLine) { noteNestAnswer(url, Date.now(), "line"); return viaLine; }
     throw new NestUnreachableError(origin, retryAt);
   }
@@ -302,7 +318,7 @@ async function nestFetchWay(
       log(act({ op: "unreachable", origin, now: Date.now() }));
       const viaNet = await overNet(url, init, authToken, force, call);
       if (viaNet) return viaNet;
-      const viaLine = await overLine(url, init, authToken, call);
+      const viaLine = await overLineHanded(url, init, authToken, call);
       if (viaLine) { noteNestAnswer(url, Date.now(), "line"); return viaLine; }
     }
     throw err;
@@ -371,6 +387,15 @@ export type NestLineSealedRoute = (url: string, envelope: Uint8Array) => Promise
 let lineSealedRoute: NestLineSealedRoute | null = null;
 
 /**
+ * 6266a: the secret hand-over over the line — the frame `{t:'nr', …}` (Nest
+ * 1.94+, `nest-line-http.js`): `GET`/`POST /nest/rotate` plain, as at the
+ * address. Resolves the status and answer bytes, or `null` (no line, no
+ * answer within `timeoutMs`).
+ */
+export type NestLineRotateRoute = (url: string, method: "GET" | "POST", body: string | null, timeoutMs: number) => Promise<{ status: number; body: Uint8Array } | null>;
+let lineRotateRoute: NestLineRotateRoute | null = null;
+
+/**
  * 6264p: an own Nest's address on the internet („Adresse im Internet“ on its
  * page, `netUrl` of its list entry) for the origin of its home address — set
  * by the byte transport; null = none.
@@ -422,9 +447,63 @@ async function overNet(url: string, init: RequestInit, authToken: string, force:
 }
 
 /** The byte transport registers (or clears) the way over the line. */
-export function setNestLineRoute(route: NestLineRoute | null, sealedRoute: NestLineSealedRoute | null = null): void {
+export function setNestLineRoute(route: NestLineRoute | null, sealedRoute: NestLineSealedRoute | null = null, rotateRoute: NestLineRotateRoute | null = null): void {
   lineRoute = route;
   lineSealedRoute = route ? sealedRoute : null;
+  lineRotateRoute = route ? rotateRoute : null;
+}
+
+/** 6266a: which way the hand-over's call went — the next call of the same hand-over takes it again. */
+export type NestRotateWay = "address" | "net" | "line";
+
+/**
+ * 6266a: one call of the secret hand-over (`GET`/`POST /nest/rotate`,
+ * `nest-secret-handover.ts`). Until now it went only to the stored address:
+ * a Nest reached only over its line (a hosted one, a home Nest while the
+ * person is away, any http Nest under an https page) never got the new
+ * secret and answered 401 until it was paired again. Now the same ways as
+ * {@link nestFetch}: its address (not when this page cannot fetch it, or it
+ * is in its backoff), its address on the internet, its line. Unsigned and
+ * unsealed — the door takes no sign-in (the new secret is what it lacks);
+ * the POST carries its own seal to the Nest's identity and this device's
+ * signature. `via` = the way of the GET before, so GET and POST meet the same
+ * Nest. Throws when no way reached it.
+ */
+export async function nestRotateFetch(
+  url: string, method: "GET" | "POST", body: string | null, timeoutMs: number, via?: NestRotateWay,
+): Promise<{ res: Response; way: NestRotateWay }> {
+  await ready();
+  const origin = new URL(url).origin;
+  const target = `${origin}/nest/rotate`;
+  const init = (): RequestInit => ({
+    method,
+    ...(body !== null ? { headers: { "Content-Type": "application/json" }, body } : {}),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  let lastErr: unknown = new NestUnreachableError(origin, Date.now() + LINE_ONLY_RETRY_MS);
+  if ((!via || via === "address") && !addressBlockedHere(target)
+    && (via === "address" || act<number | null>({ op: "held", origin, now: Date.now(), force: false }) === null)) {
+    try {
+      return { res: await fetch(target, init()), way: "address" };
+    } catch (err) {
+      if (via) throw err;
+      lastErr = err;
+    }
+  }
+  const net = !via || via === "net" ? netUrlFor(target) : null;
+  if (net && !addressBlockedHere(net)) {
+    try {
+      return { res: await fetch(net, init()), way: "net" };
+    } catch (err) {
+      if (via) throw err;
+      lastErr = err;
+    }
+  }
+  if ((!via || via === "line") && lineRotateRoute) {
+    const r = await lineRotateRoute(target, method, body, timeoutMs).catch(() => null);
+    if (r) return { res: new Response(r.body.length ? (r.body as BlobPart) : null, { status: r.status }), way: "line" };
+  }
+  throw lastErr;
 }
 
 /**

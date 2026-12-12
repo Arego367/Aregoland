@@ -107,7 +107,7 @@ import { isDesktopFolderShell } from '@/app/lib/nest/folder-shell-desktop';
 import { folderLevel } from '@/app/lib/nest/folder-tree';
 import { getNestByteTransport } from '@/app/lib/nest/nest-byte-transport';
 import { isWebPushSupported } from '@/app/lib/web-push';
-import { nestFetch, nestSignature2, openEnvelope, sealEnvelope } from '@/app/lib/nest/nest-auth';
+import { nestFetch, nestRotateFetch, nestSignature2, openEnvelope, sealEnvelope } from '@/app/lib/nest/nest-auth';
 import { noteSeal2, openV2Answer, sealV2, type Seal2Key } from '@/app/lib/nest/nest-seal2';
 import { inviteToNest, loadNestInvitePending, NEST_INVITES_SENT_EVENT, sentNestInvites, nestInviteId } from '@/app/lib/nest/nest-invite';
 import { CIRCLE_PENDING_CHANGED } from '@/app/lib/circle-receipts';
@@ -1788,6 +1788,52 @@ const nestAddress = scenarioOf({
     await ctx.step('own', async () => {
       const left = stillUnbound().filter((e) => states[unbound.findIndex((u) => u.url === e.url)] === 'ok');
       if (left.length) throw new Error('ein eigenes Nest antwortet, bleibt aber ohne seine Kennung in der Liste');
+    });
+  },
+});
+
+/**
+ * 6266 (card 10 10.27, 10.72): the secret hand-over after a device removal
+ * reaches a Nest that answers only over its line. Both calls go through the
+ * app's own door (`nestRotateFetch`, way `line`, frame `nr` of Nest 1.94).
+ * `get`: the Nest's door answers over the line with its identity key — the
+ * key certifies the Nest's id in this device's list, `mat: 1`. `post`: a
+ * hand-over without seal or signature goes over the line and the door
+ * refuses it (400) — nothing on the Nest changes. Skipped without an own
+ * Nest bound by id, with a Nest before 1.94, or with no line to it now.
+ */
+const nestRotateLine = scenarioOf({
+  id: 'connection.nest-rotate-line',
+  timeoutMs: 60_000,
+  async run(ctx) {
+    await whenCards();
+    const steps = ['get', 'post'];
+    const skipAll = (why: string) => { for (const s of steps) ctx.skip(s, why); };
+    const t = getNestByteTransport();
+    const ep = t.getEndpoints().find((e) => !e.guest && !!e.deviceId);
+    if (!ep?.deviceId) { skipAll('no own Nest bound by id on this device'); return; }
+    const st = await t.fetchNestSettingsState(ep.url, { force: true });
+    const version = st.kind === 'ok' ? st.settings.version ?? null : null;
+    const parts = (version ?? '').split('.').map((n) => Number(n));
+    const atLeast = parts.length >= 2 && (parts[0] > 1 || (parts[0] === 1 && parts[1] >= 94));
+    if (!atLeast) { skipAll(st.kind === 'ok' ? `own Nest runs ${version ?? 'an unknown version'}, the line door needs 1.94` : `own Nest settings ${st.kind}`); return; }
+    if (!t.reachableHolders([ep.deviceId]).length) { skipAll('no line to the own Nest right now'); return; }
+    const nestId = ep.deviceId;
+    await ctx.step('get', async () => {
+      const { res, way } = await nestRotateFetch(ep.url, 'GET', null, 15_000, 'line');
+      if (way !== 'line') throw new Error('der Weg war nicht die Leitung');
+      if (res.status !== 200) throw new Error(`die Tür des Nests antwortete über die Leitung mit ${res.status}`);
+      const info = await res.json().catch(() => null) as { deviceId?: unknown; publicKeyJwk?: { x?: unknown; y?: unknown }; mat?: unknown } | null;
+      if (!info || typeof info.deviceId !== 'string' || !sameDeviceId(info.deviceId, nestId)) throw new Error('die Antwort nennt nicht das eigene Nest');
+      const k = info.publicKeyJwk;
+      if (!k || typeof k.x !== 'string' || typeof k.y !== 'string') throw new Error('die Antwort trägt keinen Schlüssel');
+      if (!sameDeviceId(await deriveDeviceIdFromJwk({ kty: 'EC', crv: 'P-256', x: k.x, y: k.y }), nestId)) throw new Error('der Schlüssel gehört nicht zur Kennung des Nests');
+      if (info.mat !== 1) throw new Error('das Nest sagt nicht mat: 1');
+    });
+    await ctx.step('post', async () => {
+      const { res, way } = await nestRotateFetch(ep.url, 'POST', JSON.stringify({ v: 2, issuer: 'testlauf' }), 15_000, 'line');
+      if (way !== 'line') throw new Error('der Weg war nicht die Leitung');
+      if (res.status !== 400) throw new Error(`eine Übergabe ohne Siegel und Unterschrift bekam ${res.status} statt 400`);
     });
   },
 });
@@ -18432,6 +18478,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   nestMailHeld,
   nestMailWake,
   nestAddress,
+  nestRotateLine,
   groupTimetable,
   timetableDay,
   timetableMonth,

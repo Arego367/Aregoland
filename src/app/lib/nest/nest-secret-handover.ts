@@ -21,6 +21,10 @@
  * list. A foreign host at the Nest address (an `http://` address in the home
  * network) gets nothing.
  *
+ * 6266a: both calls go by the Nest's address, its address on the internet or
+ * its line (`nestRotateFetch`, the frame `nr` of Nest 1.94+) — a Nest reached
+ * only over its line got the new secret never before.
+ *
  * Only a ROTATED secret is handed over. A device that came in by hash recovery
  * without pairing rolls its own secret lazily — handing that one over would
  * lock every other device out of the Nest.
@@ -31,7 +35,7 @@ import { signData, deriveDeviceIdFromJwk } from "@/app/auth/crypto";
 import { getAccountSecret, getAccountSecretRotatedAt } from "@/app/auth/account-secret";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
 import { nestMaterialWire } from "@/app/lib/nest/nest-byte-crypto";
-import { nestVerifier } from "@/app/lib/nest/nest-auth";
+import { nestRotateFetch, nestVerifier, type NestRotateWay } from "@/app/lib/nest/nest-auth";
 import { deviceIdSelfCertifies } from "@/app/lib/device-pairing";
 import { cardsReady, queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
 import { logDiag } from "@/app/lib/diagnostics";
@@ -130,8 +134,13 @@ export async function handOverSecretToNest(url: string, ownRemoval = false): Pro
   // 5200w: every verdict of the chain and its `why` is the core's (`nestHandover`).
   const verdict = (v: Verdict): NestHandoverResult => { if (v.why) because(v.why); return v.result; };
   const L = limits();
+  // 6266a: by the address, the internet address or the line — the POST goes
+  // the same way the GET found the Nest.
+  let way: NestRotateWay;
   try {
-    const res = await fetch(`${origin}/nest/rotate`, { signal: AbortSignal.timeout(L.timeoutMs) });
+    const { res, way: w } = await nestRotateFetch(origin, "GET", null, L.timeoutMs);
+    way = w;
+    if (way !== "address") logDiag("sync", "nest handover way", `way=${way}`);
     const got = flowJson<Verdict | null>("handoverGet", { status: res.status, ok: res.ok });
     if (got) return verdict(got);
     info = await res.json().catch(() => null);
@@ -189,19 +198,14 @@ export async function handOverSecretToNest(url: string, ownRemoval = false): Pro
     return "cancelled";
   }
   try {
-    const res = await fetch(`${origin}/nest/rotate`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        v: version,
-        issuer: identity.deviceId,
-        issuer_jwk: identity.publicKeyJwk,
-        rotated_at: stamp,
-        sealed,
-        sig,
-      }),
-      signal: AbortSignal.timeout(L.timeoutMs),
-    });
+    const { res } = await nestRotateFetch(origin, "POST", JSON.stringify({
+      v: version,
+      issuer: identity.deviceId,
+      issuer_jwk: identity.publicKeyJwk,
+      rotated_at: stamp,
+      sealed,
+      sig,
+    }), L.timeoutMs, way);
     const error = res.ok || res.status === 409 ? null : await res.json().then((b: { error?: unknown } | null) => b?.error ?? null, () => null);
     return verdict(flowJson<Verdict>("handoverPost", { ok: res.ok, status: res.status, error: fj(error) }));
   } catch {

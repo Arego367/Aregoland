@@ -16,6 +16,9 @@
 //   v2      {t:'nb2', sender, rid, env} → {t:'nb2', sender, rid, status, env}
 //           (6116al): env = the envelope v2 of `POST /nest/sealed`, base64 —
 //           no account key on either side
+//   rotate  {t:'nr', sender, rid, m, b} → {t:'nr', sender, rid, status, b}
+//           (6266a): `GET`/`POST /nest/rotate` only, plain as at the address
+//           (b = body base64) — the one way in after a secret rotation
 //   media   {k:'mreq', id, mediaId} → {k:'mnone', id, mediaId}: the Nest holds no
 //           chat media or moment originals, so it says so at once instead of
 //           letting the asker wait out its timer
@@ -30,6 +33,8 @@ import { EventEmitter } from 'node:events';
 export const LINE_HTTP_MAX_BODY = 96 * 1024 * 1024;
 /** The longest a request may take before the line answers 504. */
 export const LINE_HTTP_TIMEOUT_MS = 120_000;
+/** 6266a: the largest hand-over (`nr`) either way, base64 chars — a hand-over is a few KB. */
+export const ROTATE_LINE_MAX_CHARS = 256 * 1024;
 
 export function sealControl(key, text) {
   const iv = randomBytes(12);
@@ -147,6 +152,28 @@ export function createLineHttp({ nestId, key, handle, sendTo, log = () => {} }) 
       const r = await runHandler(h, { method: 'POST', path: '/nest/sealed', headers: { 'content-type': 'application/octet-stream' }, body: Buffer.from(outer.env, 'base64') }, { peerId });
       back(r.status, r.body);
       log(`[nest-line-http] sealed v2 → ${r.status}`);
+      return;
+    }
+    // 6266a: the secret hand-over over the line — `{t:'nr', sender, rid, m, b}`
+    // → `{t:'nr', sender, rid, status, b}`, plain like the address's own
+    // `/nest/rotate` door (GET is open there, POST carries its own seal to this
+    // Nest's identity and the issuer's signature). Neither line frame above
+    // reaches a Nest after a rotation: `nb` needs the account key this Nest
+    // does not hold yet, `nb2` needs this Nest's identity key, which a Nest
+    // reached only over the line never gave out — that key is what `GET` here
+    // answers (the app checks it against the device id and its own account).
+    // Only this one door runs; nothing else of the handler.
+    if (outer.t === 'nr') {
+      if (typeof outer.rid !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(outer.rid)) return;
+      const method = outer.m === 'POST' ? 'POST' : outer.m === 'GET' ? 'GET' : null;
+      if (!method || (method === 'POST' && (typeof outer.b !== 'string' || !outer.b || outer.b.length > ROTATE_LINE_MAX_CHARS))) return;
+      const back = (status, buf) => sendTo(peerId, JSON.stringify({ t: 'nr', sender: nestId, rid: outer.rid, status, b: buf.length ? buf.toString('base64') : '' }));
+      const h = handle();
+      if (!h) { back(503, Buffer.alloc(0)); return; }
+      const body = method === 'POST' ? Buffer.from(outer.b, 'base64') : Buffer.alloc(0);
+      const r = await runHandler(h, { method, path: '/nest/rotate', headers: method === 'POST' ? { 'content-type': 'application/json' } : {}, body }, { peerId, maxBody: ROTATE_LINE_MAX_CHARS });
+      back(r.status, r.body);
+      log(`[nest-line-http] rotate ${method} → ${r.status}`);
       return;
     }
     if (outer.t !== 'nb') return;

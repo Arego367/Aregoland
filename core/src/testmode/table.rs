@@ -421,6 +421,10 @@ pub const SCENARIOS: &[Row] = &[
     // address form, the internet address kept on an own Nest's entry through
     // the list's cleaning; with an own Nest its entry carries its id.
     row("connection.nest-address", "connection", &[], &["10.61", "10.88"], &["open", "form", "clean", "own"], None),
+    // 6266 (card 10 10.27, 10.72): the secret hand-over by the line — the
+    // own Nest's `/nest/rotate` door answers over its line (frame `nr`, Nest
+    // 1.94): its key for this account, a broken hand-over refused there.
+    row("connection.nest-rotate-line", "connection", &[], &["10.27", "10.72"], &["get", "post"], None),
     // 4071 (card 11 11.31, 11.59): the timetables per group on the core —
     // plan and lesson, the merge per row, the creator's removal right, the
     // ticks; local only.
