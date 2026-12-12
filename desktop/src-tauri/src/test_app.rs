@@ -57,6 +57,13 @@ pub fn check_instance() -> bool {
     *CHECK.get_or_init(|| is_check_instance(std::env::args()))
 }
 
+/// The answer to the page's `get_world` (5375n): `test`, but `check` for the
+/// check instance — the page counts an unknown word as no test mode, so a
+/// check account is not sent to the role pick.
+pub fn world_word(check_instance: bool) -> &'static str {
+    if check_instance { "check" } else { "test" }
+}
+
 /// The check instance's window title (5375j) — never „Aregoland Test", which is kind2's.
 pub const CHECK_TITLE: &str = "Aregoland Check";
 
@@ -261,6 +268,12 @@ mod check_instance_tests {
     fn check_instance_is_named_on_the_command_line() {
         assert!(is_check_instance(["app".to_string(), "--check-instance".to_string()]));
         assert!(!is_check_instance(["app".to_string(), "--einrichten".to_string(), "kind2".to_string()]));
+    }
+
+    #[test]
+    fn check_instance_is_no_test_world() {
+        assert_eq!(world_word(false), "test");
+        assert_eq!(world_word(true), "check");
     }
 
     #[test]

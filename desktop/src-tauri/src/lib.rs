@@ -597,13 +597,16 @@ fn app_store_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 
 // ── 3653d: the test app (card 0.130; contract 0.91 `get_world`) ───────────────
 
-/// The test app's page asks whether it runs in the test app: always `test`.
+/// The test app's page asks whether it runs in the test app: `test`.
 /// The store app has no such command (the page then counts it as no test app).
+/// 5375n: the check instance answers `check` — a word the page does not know,
+/// so it is no test mode: no role pick (every role is held by a test device),
+/// dev's plain playground under a fresh check account (card 4 P86).
 #[cfg(test_app)]
 #[tauri::command]
 fn get_world() -> &'static str {
     test_app::log_once_asked();
-    "test"
+    test_app::world_word(test_app::check_instance())
 }
 
 /// 3653aa: the test app's figures for the page's minute row (test_app.rs).

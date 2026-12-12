@@ -10,8 +10,9 @@
 # „Aregoland Check" (the hand: --app aregoland-checkapp) and its own profile in
 # ~/checkapp (XDG_DATA_HOME, XDG_CONFIG_HOME, XDG_CACHE_HOME, XDG_STATE_HOME
 # point there — the shell refuses to start on the default profile, which is
-# kind2's). Without `--einrichten` it takes no role: dev's plain first start
-# page, for a fresh check account walked by the hand.
+# kind2's). It takes no role: its shell answers the page's `get_world` with
+# `check`, not `test` (5375n), so the page is dev's plain playground — no role
+# pick — for a fresh check account walked by the hand.
 #   fresh   the profile goes first — a new device, a new check account
 #   stop    ends the check app; its profile stays
 # Log: ~/Applications/aregoland-checkapp.log. The microphone is the VM's
