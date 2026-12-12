@@ -878,6 +878,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Short
     external fun uniffi_aregoland_core_checksum_method_serversession_redeem_code(
     ): Short
+    external fun uniffi_aregoland_core_checksum_method_serversession_relay_to_inbox(
+    ): Short
     external fun uniffi_aregoland_core_checksum_method_serversession_relogin(
     ): Short
     external fun uniffi_aregoland_core_checksum_method_serversession_send_frame(
@@ -1186,6 +1188,8 @@ external fun uniffi_aregoland_core_fn_method_serversession_next_frames(`ptr`: Lo
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_serversession_redeem_code(`ptr`: Long,`code`: RustBuffer.ByValue,`presence`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_serversession_relay_to_inbox(`ptr`: Long,`targetId`: RustBuffer.ByValue,`frame`: RustBuffer.ByValue,`once`: Byte,uniffi_out_err: UniffiRustCallStatus, 
+): Byte
 external fun uniffi_aregoland_core_fn_method_serversession_relogin(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
 external fun uniffi_aregoland_core_fn_method_serversession_send_frame(`ptr`: Long,`frame`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1638,6 +1642,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_serversession_redeem_code() != 39746.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_serversession_relay_to_inbox() != 33550.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_serversession_relogin() != 30679.toShort()) {
@@ -6851,6 +6858,16 @@ public interface ServerSessionInterface {
     fun `redeemCode`(`code`: kotlin.String, `presence`: kotlin.String?): ServerAnswer
     
     /**
+     * 6147fy: `relayToInbox` (`inbox-relay.ts`) — `frame` (a JSON object's
+     * text) into `inbox:<target_id>` over a short socket of its own, not
+     * this session's line: joined plainly, the frame sent at 0, 1.5, 4 and
+     * 9 s (`once`: only at 0), closed 1.5 s after the last; connect capped at
+     * 10 s, replies dropped. Returns at once (false: no target, no JSON
+     * object, or no thread); the sending runs on a thread of its own.
+     */
+    fun `relayToInbox`(`targetId`: kotlin.String, `frame`: kotlin.String, `once`: kotlin.Boolean): kotlin.Boolean
+    
+    /**
      * A new login at once (the backoff count reset; the cached proof stays).
      */
     fun `relogin`()
@@ -7079,6 +7096,27 @@ open class ServerSession: Disposable, AutoCloseable, ServerSessionInterface
     UniffiLib.uniffi_aregoland_core_fn_method_serversession_redeem_code(
         it,
         FfiConverterString.lower(`code`),FfiConverterOptionalString.lower(`presence`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 6147fy: `relayToInbox` (`inbox-relay.ts`) — `frame` (a JSON object's
+     * text) into `inbox:<target_id>` over a short socket of its own, not
+     * this session's line: joined plainly, the frame sent at 0, 1.5, 4 and
+     * 9 s (`once`: only at 0), closed 1.5 s after the last; connect capped at
+     * 10 s, replies dropped. Returns at once (false: no target, no JSON
+     * object, or no thread); the sending runs on a thread of its own.
+     */override fun `relayToInbox`(`targetId`: kotlin.String, `frame`: kotlin.String, `once`: kotlin.Boolean): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_serversession_relay_to_inbox(
+        it,
+        FfiConverterString.lower(`targetId`),FfiConverterString.lower(`frame`),FfiConverterBoolean.lower(`once`),_status)
 }
     }
     )

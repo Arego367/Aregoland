@@ -462,6 +462,32 @@ impl Net {
         }
     }
 
+    /// 6147fy: `inbox-relay.ts` `relayToInbox` — a short socket of its own,
+    /// no login: `join` (the plain join of the target's inbox room) once
+    /// open, then `frame` at each of `delays_ms` (from the join), closed
+    /// 1.5 s after the last. The connect waits at most 10 s; what the server
+    /// answers is not read. True when the frame went out at least once.
+    pub async fn relay_once(&self, path: &str, join: String, frame: String, delays_ms: &[u64]) -> bool {
+        let Ok(url) = self.line_url(path) else { return false };
+        let Ok(Some(mut ws)) = tokio::time::timeout(Duration::from_secs(10), self.connect(url)).await else { return false };
+        if ws.send(Message::text(join)).await.is_err() {
+            return false;
+        }
+        let start = tokio::time::Instant::now();
+        let mut sent = false;
+        for &d in delays_ms {
+            tokio::time::sleep_until(start + Duration::from_millis(d)).await;
+            if ws.send(Message::text(frame.clone())).await.is_err() {
+                return sent;
+            }
+            sent = true;
+        }
+        let last = delays_ms.last().copied().unwrap_or(0);
+        tokio::time::sleep_until(start + Duration::from_millis(last + 1500)).await;
+        let _ = ws.close(None).await;
+        sent
+    }
+
     fn connect(&self, url: String) -> ConnectFuture {
         let tls = Connector::Rustls(self.tls.clone());
         Box::pin(async move {

@@ -1081,6 +1081,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -2452,6 +2454,17 @@ static class _UniFFILib {
     public static extern
 #endif
      RustBuffer uniffi_aregoland_core_fn_method_serversession_redeem_code(ulong @ptr,RustBuffer @code,RustBuffer @presence,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     sbyte uniffi_aregoland_core_fn_method_serversession_relay_to_inbox(ulong @ptr,RustBuffer @targetId,RustBuffer @frame,sbyte @once,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -4332,6 +4345,17 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_method_serversession_relay_to_inbox(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_method_serversession_relogin(
     );
 
@@ -5156,6 +5180,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_serversession_redeem_code();
             if (checksum != 39746) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_serversession_redeem_code` checksum `39746`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_serversession_relay_to_inbox();
+            if (checksum != 33550) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_serversession_relay_to_inbox` checksum `33550`, library returned `{checksum}`");
             }
         }
         {
@@ -8445,6 +8475,15 @@ internal interface IServerSession {
     /// <exception cref="CoreFault"></exception>
     ServerAnswer RedeemCode(string @code, string? @presence);
     /// <summary>
+    /// 6147fy: `relayToInbox` (`inbox-relay.ts`) — `frame` (a JSON object's
+    /// text) into `inbox:<target_id>` over a short socket of its own, not
+    /// this session's line: joined plainly, the frame sent at 0, 1.5, 4 and
+    /// 9 s (`once`: only at 0), closed 1.5 s after the last; connect capped at
+    /// 10 s, replies dropped. Returns at once (false: no target, no JSON
+    /// object, or no thread); the sending runs on a thread of its own.
+    /// </summary>
+    bool RelayToInbox(string @targetId, string @frame, bool @once);
+    /// <summary>
     /// A new login at once (the backoff count reset; the cached proof stays).
     /// </summary>
     void Relogin();
@@ -8639,6 +8678,22 @@ internal class ServerSession : IServerSession, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterTypeServerAnswer.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_aregoland_core_fn_method_serversession_redeem_code(thisPtr, FfiConverterString.INSTANCE.Lower(@code), FfiConverterOptionalString.INSTANCE.Lower(@presence), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// 6147fy: `relayToInbox` (`inbox-relay.ts`) — `frame` (a JSON object's
+    /// text) into `inbox:<target_id>` over a short socket of its own, not
+    /// this session's line: joined plainly, the frame sent at 0, 1.5, 4 and
+    /// 9 s (`once`: only at 0), closed 1.5 s after the last; connect capped at
+    /// 10 s, replies dropped. Returns at once (false: no target, no JSON
+    /// object, or no thread); the sending runs on a thread of its own.
+    /// </summary>
+    public bool RelayToInbox(string @targetId, string @frame, bool @once) {
+        return CallWithPointer(thisPtr => FfiConverterBoolean.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_serversession_relay_to_inbox(thisPtr, FfiConverterString.INSTANCE.Lower(@targetId), FfiConverterString.INSTANCE.Lower(@frame), FfiConverterBoolean.INSTANCE.Lower(@once), ref _status)
 )));
     }
     

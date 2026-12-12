@@ -85,6 +85,17 @@ class OwnSession(
     }
 
     /**
+     * 6147fy: `relayToInbox` — [frame] (a JSON object's text) into the inbox
+     * room of [targetId] over a short socket of its own (core
+     * `ServerSession.relayToInbox`): sent at 0, 1.5, 4 and 9 s, or once.
+     * Returns at once; false when it could not start.
+     */
+    fun relayToInbox(targetId: String, frame: String, once: Boolean = false): Boolean {
+        val s = ensure() ?: return false
+        return s.relayToInbox(targetId, frame, once)
+    }
+
+    /**
      * 6147cx: the roomless frames the server sent this device (every
      * `auth_ok` reply among them, with who is online; `presence_update`,
      * `guardian_relay_ack`, …), oldest first, waiting up to [timeoutMs] for

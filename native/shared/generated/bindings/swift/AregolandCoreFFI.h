@@ -897,6 +897,11 @@ RustBuffer uniffi_aregoland_core_fn_method_serversession_next_frames(uint64_t pt
 RustBuffer uniffi_aregoland_core_fn_method_serversession_redeem_code(uint64_t ptr, RustBuffer code, RustBuffer presence, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_SERVERSESSION_RELAY_TO_INBOX
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_SERVERSESSION_RELAY_TO_INBOX
+int8_t uniffi_aregoland_core_fn_method_serversession_relay_to_inbox(uint64_t ptr, RustBuffer target_id, RustBuffer frame, int8_t once, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_SERVERSESSION_RELOGIN
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_SERVERSESSION_RELOGIN
 void uniffi_aregoland_core_fn_method_serversession_relogin(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -1845,6 +1850,12 @@ uint16_t uniffi_aregoland_core_checksum_method_serversession_next_frames(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_SERVERSESSION_REDEEM_CODE
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_SERVERSESSION_REDEEM_CODE
 uint16_t uniffi_aregoland_core_checksum_method_serversession_redeem_code(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_SERVERSESSION_RELAY_TO_INBOX
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_SERVERSESSION_RELAY_TO_INBOX
+uint16_t uniffi_aregoland_core_checksum_method_serversession_relay_to_inbox(void
     
 );
 #endif

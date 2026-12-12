@@ -3496,6 +3496,16 @@ public protocol ServerSessionProtocol: AnyObject, Sendable {
     func redeemCode(code: String, presence: String?) throws  -> ServerAnswer
     
     /**
+     * 6147fy: `relayToInbox` (`inbox-relay.ts`) — `frame` (a JSON object's
+     * text) into `inbox:<target_id>` over a short socket of its own, not
+     * this session's line: joined plainly, the frame sent at 0, 1.5, 4 and
+     * 9 s (`once`: only at 0), closed 1.5 s after the last; connect capped at
+     * 10 s, replies dropped. Returns at once (false: no target, no JSON
+     * object, or no thread); the sending runs on a thread of its own.
+     */
+    func relayToInbox(targetId: String, frame: String, once: Bool)  -> Bool
+    
+    /**
      * A new login at once (the backoff count reset; the cached proof stays).
      */
     func relogin() 
@@ -3686,6 +3696,25 @@ open func redeemCode(code: String, presence: String?)throws  -> ServerAnswer  {
             self.uniffiCloneHandle(),
         FfiConverterString.lower(code),
         FfiConverterOptionString.lower(presence),$0
+    )
+})
+}
+    
+    /**
+     * 6147fy: `relayToInbox` (`inbox-relay.ts`) — `frame` (a JSON object's
+     * text) into `inbox:<target_id>` over a short socket of its own, not
+     * this session's line: joined plainly, the frame sent at 0, 1.5, 4 and
+     * 9 s (`once`: only at 0), closed 1.5 s after the last; connect capped at
+     * 10 s, replies dropped. Returns at once (false: no target, no JSON
+     * object, or no thread); the sending runs on a thread of its own.
+     */
+open func relayToInbox(targetId: String, frame: String, once: Bool) -> Bool  {
+    return try!  FfiConverterBool.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_serversession_relay_to_inbox(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(targetId),
+        FfiConverterString.lower(frame),
+        FfiConverterBool.lower(once),$0
     )
 })
 }
@@ -7548,6 +7577,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_serversession_redeem_code() != 39746) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_serversession_relay_to_inbox() != 33550) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_serversession_relogin() != 30679) {

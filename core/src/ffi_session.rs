@@ -39,9 +39,13 @@
 //! answered. The queue holds at most [`FRAME_QUEUE_MAX`]; past that the
 //! oldest go.
 //!
-//! What the line does NOT do (yet): it joins no room (no `inbox:<id>`), so no
-//! message is delivered to it. While it is open the server counts the device
-//! as online.
+//! 6147fy: the line joins `inbox:<own device id>` (a plain join after the
+//! `auth`, as `use-inbox-listener.ts` does; the session proves it) and joins it
+//! again on every new line (the room stays registered). What the server
+//! delivers there (`relayToInbox`: a guardian's `child_contact_revoked`,
+//! settings deliveries, `guardian_pull_child_state`, …) comes out of
+//! [`ServerSession::next_frames`] like the roomless frames. While the line is
+//! open the server counts the device as online.
 //!
 //! The token never leaves memory: a new run signs in anew (3359).
 
@@ -64,6 +68,9 @@ use crate::transport::{LineCommand, LineEvent, LineMachine, Millis};
 
 /// The server's signaling path (server-base.ts `wsUrl('/ws-signal')`).
 pub const LINE_PATH: &str = "/ws-signal";
+
+/// 6147fy: when `relay_to_inbox` sends its frame (ms after the join), as `inbox-relay.ts`.
+const RELAY_DELAYS_MS: [u64; 4] = [0, 1500, 4000, 9000];
 /// The driver's beat: the line's timers (connect 10 s, nonce 10 s, ping 15 s) need no finer one.
 pub const TICK_MS: u64 = 1_000;
 /// The most roomless frames the queue keeps for a reader that does not read.
@@ -217,14 +224,25 @@ impl SessionMachine {
                     s.frame(text);
                     self.watch.1.notify_all();
                 }
-                // No room is joined.
+                // 6147fy: a delivery into my inbox room, handed on as a roomless frame.
+                LineNote::Signal { room, text, .. } if room == self.inbox_room() => {
+                    s.frame(text);
+                    self.watch.1.notify_all();
+                }
                 _ => {}
             }
         }
     }
 
+    /// 6147fy: `inbox:<own device id>`, the room the server delivers into.
+    fn inbox_room(&self) -> String {
+        format!("inbox:{}", self.device_id)
+    }
+
     pub(crate) fn start(&mut self, now: Millis) -> Vec<LineCommand> {
-        let out = self.line.start(now);
+        let mut out = self.line.start(now);
+        let room = self.inbox_room();
+        out.extend(self.line.join_room(now, &room));
         self.read_notes(now);
         out
     }
@@ -290,6 +308,7 @@ pub struct ServerSession {
     signer: Arc<dyn RequestSigner>,
     jobs: Mutex<Option<mpsc::UnboundedSender<LineJob<SessionMachine>>>>,
     http: Net,
+    base_url: String,
     rt: Mutex<tokio::runtime::Runtime>,
 }
 
@@ -377,7 +396,7 @@ impl ServerSession {
                 ended.1.notify_all();
             })
             .map_err(|e| Self::net_fault(format!("no session thread: {e}")))?;
-        Ok(Arc::new(ServerSession { watch, device_id, signer, jobs: Mutex::new(Some(tx)), http, rt: Mutex::new(rt) }))
+        Ok(Arc::new(ServerSession { watch, device_id, signer, jobs: Mutex::new(Some(tx)), http, base_url, rt: Mutex::new(rt) }))
     }
 
     /// The device this session signs in (normalized hex).
@@ -443,6 +462,29 @@ impl ServerSession {
             out
         }));
         rx.recv_timeout(Duration::from_millis(ASK_WAIT_MS)).unwrap_or(PairSend::Closed)
+    }
+
+    /// 6147fy: `relayToInbox` (`inbox-relay.ts`) — `frame` (a JSON object's
+    /// text) into `inbox:<target_id>` over a short socket of its own, not
+    /// this session's line: joined plainly, the frame sent at 0, 1.5, 4 and
+    /// 9 s (`once`: only at 0), closed 1.5 s after the last; connect capped at
+    /// 10 s, replies dropped. Returns at once (false: no target, no JSON
+    /// object, or no thread); the sending runs on a thread of its own.
+    pub fn relay_to_inbox(&self, target_id: String, frame: String, once: bool) -> bool {
+        if target_id.is_empty() || !matches!(serde_json::from_str::<Value>(&frame), Ok(Value::Object(_))) {
+            return false;
+        }
+        let Ok(net) = Net::new(&self.base_url) else { return false };
+        let join = crate::transport::line::frames::join_plain(&format!("inbox:{target_id}"));
+        let delays: Vec<u64> = if once { vec![0] } else { RELAY_DELAYS_MS.to_vec() };
+        std::thread::Builder::new()
+            .name("aregoland-inbox-relay".into())
+            .spawn(move || {
+                if let Ok(rt) = tokio::runtime::Builder::new_current_thread().enable_all().build() {
+                    let _ = rt.block_on(net.relay_once(LINE_PATH, join, frame, &delays));
+                }
+            })
+            .is_ok()
     }
 
     /// The roomless frames that came in (oldest first; every `auth_ok` reply
