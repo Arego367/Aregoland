@@ -83,13 +83,15 @@ const CARDS_MODULE_APP_PARTS: ReadonlySet<string> = new Set<string>(['reports', 
  * account secret by the device sync and the cloud keys when they start, its
  * rotation by the device list, the proof fingerprint by the pairing payload
  * and the suspension check, the whoami readers by the inbox listener and the
- * ended-account screen (all 3996a), the sync records by the device sync at boot
+ * ended-account screen (all 3996a), what a received device roster proves
+ * (6296: device-roster-share.ts and roster-attestation.ts ask it), the sync
+ * records by the device sync at boot
  * and the deletion notes every received record asks (3996b); the child's
  * calendar on the guardian's terms (4456c: the receivers hold an invitation
  * and file a proposal from the start on).
  * Card 2's other parts (and its read model) are in the cards module.
  */
-const START_MODULE_ACCOUNT_PARTS: ReadonlySet<string> = new Set<string>(['identity', 'childLink', 'roster', 'rosters', 'accountKey', 'lineage', 'cert', 'founder', 'secret', 'rotation', 'proofFp', 'truth', 'sync', 'guardianLock', 'guardianApply', 'guardianAdmission', 'guardianDelivery', 'guardianOutbox', 'guardianRelay', 'guardianMirror', 'guardianNotes', 'childConsent', 'childLinkPending', 'childAccount', 'childAliases', 'guardianAudit', 'auditNotes', 'guardianState', 'childCalendar', 'deviceHold', 'familyRound', 'contactGrants', 'parentInbox', 'deviceNotes', 'sealKeys', 'identityPlaces', 'identityRegistry', 'identityJoin', 'profileMerge', 'profiles', 'pay', 'proofState', 'softBlocks', 'fskActions', 'restore', 'alIdForced', 'legacy']);
+const START_MODULE_ACCOUNT_PARTS: ReadonlySet<string> = new Set<string>(['identity', 'childLink', 'roster', 'rosters', 'accountKey', 'lineage', 'cert', 'founder', 'secret', 'rotation', 'proofFp', 'truth', 'sync', 'guardianLock', 'guardianApply', 'guardianAdmission', 'guardianDelivery', 'guardianOutbox', 'guardianRelay', 'guardianMirror', 'guardianNotes', 'childConsent', 'childLinkPending', 'childAccount', 'childAliases', 'guardianAudit', 'auditNotes', 'guardianState', 'childCalendar', 'deviceHold', 'familyRound', 'contactGrants', 'parentInbox', 'deviceNotes', 'sealKeys', 'identityPlaces', 'identityRegistry', 'identityJoin', 'profileMerge', 'profiles', 'pay', 'proofState', 'softBlocks', 'fskActions', 'restore', 'alIdForced', 'legacy', 'rosterTrust']);
 
 /**
  * Card 11's parts that live in the START module (3893a): the groups, read by

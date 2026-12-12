@@ -126,15 +126,15 @@
         "bytesGone": [],
         "nextChangeAt": 1792587600000,
         "signs": {
-          "m1": {
-            "kind": "delivered",
-            "n": 1,
-            "total": 2
-          },
           "f3": {
             "kind": "delivered",
             "n": 1,
             "total": 1
+          },
+          "m1": {
+            "kind": "delivered",
+            "n": 1,
+            "total": 2
           }
         },
         "states": {
@@ -2001,15 +2001,15 @@
         ],
         "nextChangeAt": 1793188800000,
         "signs": {
-          "m1": {
-            "kind": "delivered",
-            "n": 2,
-            "total": 2
-          },
           "f3": {
             "kind": "delivered",
             "n": 1,
             "total": 1
+          },
+          "m1": {
+            "kind": "delivered",
+            "n": 2,
+            "total": 2
           }
         },
         "states": {
@@ -3848,15 +3848,15 @@
         ],
         "nextChangeAt": null,
         "signs": {
-          "m1": {
-            "kind": "delivered",
-            "n": 2,
-            "total": 2
-          },
           "f3": {
             "kind": "delivered",
             "n": 1,
             "total": 1
+          },
+          "m1": {
+            "kind": "delivered",
+            "n": 2,
+            "total": 2
           }
         },
         "states": {
@@ -5683,15 +5683,15 @@
         "bytesGone": [],
         "nextChangeAt": null,
         "signs": {
-          "m1": {
-            "kind": "delivered",
-            "n": 2,
-            "total": 2
-          },
           "f3": {
             "kind": "delivered",
             "n": 1,
             "total": 1
+          },
+          "m1": {
+            "kind": "delivered",
+            "n": 2,
+            "total": 2
           }
         },
         "states": {
