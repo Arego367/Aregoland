@@ -879,6 +879,11 @@ export interface Space {
   // them back (`space-list-deleted.ts`); to members since 4012ax, the ids of
   // deleted posts too since 4713e.
   listDeletedIds?: string[];
+  // 6306: STRICTLY LOCAL (never in `buildSyncPayload`). Channel / room ids an
+  // authoritative sync no longer sent here without naming them deleted — this
+  // device lost sight of them. Holds back only a stale copy; an authoritative
+  // sync that shows them again brings them back (`noteListUnseen`).
+  listUnseenIds?: string[];
   // 5937: field → ISO time of the last edit of each plain field (name,
   // description, …), stamped where the edit was made, sent to members; a sync
   // takes such a field only with the newer edit of it (`space-field-stamps.ts`).

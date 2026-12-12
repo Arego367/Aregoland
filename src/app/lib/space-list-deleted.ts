@@ -110,3 +110,44 @@ export function dropNamedDeletions<C extends Entry, R extends Entry & { channels
     purge: [...purge],
   };
 }
+
+/**
+ * 6306: an authoritative sync that lacks a held entry has two reasons for it.
+ * The sender DELETED it — then it names the id in its `listDeletedIds`
+ * (4012ax: every deletion by hand lands in the deleter's record) — or the
+ * entry is still there and this device merely lost SIGHT of it (the founder
+ * took the guest role off a chat's readers, a room's privacy mask narrowed).
+ * Before, both went into the deletion record, and a deletion is final: when
+ * the founder then made the chat visible to guests again, `withoutDeleted`
+ * dropped it from every later sync and reload — the guest never got it back
+ * (6297h, „Chats 1 Kanal“ at C for 8+ min).
+ *
+ * `deleted` = removed AND named by the sender (final, into `listDeletedIds`);
+ * `unseen` = removed without a name (into the strictly local `listUnseenIds`).
+ */
+export function splitSyncRemovals(
+  removed: { channelIds: readonly string[]; roomIds: readonly string[] },
+  named: { channelIds: readonly string[]; roomIds: readonly string[] },
+): { deleted: string[]; unseen: string[] } {
+  const namedIds = new Set<string>([...named.channelIds, ...named.roomIds]);
+  const deleted: string[] = [];
+  const unseen: string[] = [];
+  for (const id of [...removed.roomIds, ...removed.channelIds]) (namedIds.has(id) ? deleted : unseen).push(id);
+  return { deleted, unseen };
+}
+
+/**
+ * 6306: the record of entries this device lost sight of (strictly local,
+ * never in the sync payload). It holds back only a NOT-newer sync — a stale
+ * copy of a list-right sender that has not heard of the narrowing must not
+ * bring the entry back. An authoritative sync that SHOWS the entry again
+ * (its sight is back) takes it, and the id leaves the record here.
+ * `added` = ids lost now, `shown` = ids the merged lists hold after the sync.
+ * `undefined` = empty record.
+ */
+export function noteListUnseen(prev: unknown, added: Iterable<string>, shown: Iterable<string>): string[] | undefined {
+  const back = new Set(shown);
+  const kept = (Array.isArray(prev) ? prev : []).filter((id): id is string => typeof id === "string" && !back.has(id));
+  const next = noteListDeleted(kept, [...added].filter(id => !back.has(id)));
+  return next && next.length > 0 ? next : undefined;
+}

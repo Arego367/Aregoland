@@ -119,7 +119,7 @@ import {
 } from "@/app/lib/space-leave-sync";
 import { allowSpaceAgain, purgeChannelData } from "@/app/lib/space-purge";
 import { deletedBySender, listGained, listIdsOf, listKnownByChanged, recordListKnownBy, removalsKnownToSender } from "@/app/lib/space-list-known-by";
-import { dropNamedDeletions, listDeletedSet, listEntriesNewToDevice, noteListDeleted, roomsWithoutDeleted, withoutDeleted } from "@/app/lib/space-list-deleted";
+import { dropNamedDeletions, listDeletedSet, listEntriesNewToDevice, noteListDeleted, noteListUnseen, roomsWithoutDeleted, splitSyncRemovals, withoutDeleted } from "@/app/lib/space-list-deleted";
 import { syncLeavesGatedFieldsOpen } from "@/app/lib/space-sync-gated-hold";
 import { noteGuardianPresence, noteGuardianReturned, handleGuardianRelayAck, pullFromGuardians, GUARDIAN_RELAY_QUEUED } from "@/app/lib/guardian-relay-outbox";
 import { replaceTemplates as replaceTaskTemplates } from "@/app/lib/room-task-templates";
@@ -3411,7 +3411,9 @@ export function useInboxListener(args: InboxListenerArgs) {
               if (localAuth2945 && (spaceSyncSenderMay(localAuth2945, 'channels') || spaceSyncSenderMay(localAuth2945, 'rooms'))) {
                 const local = existing[idx] ?? {};
                 const localRooms = (local.rooms ?? local.subrooms) ?? [];
-                const deleted = listDeletedSet(local.listDeletedIds);
+                // 6306: a stale copy brings back neither a deleted entry nor
+                // one this device lost sight of (`noteListUnseen`).
+                const deleted = new Set([...listDeletedSet(local.listDeletedIds), ...listDeletedSet(local.listUnseenIds)]);
                 const fresh = listEntriesNewToDevice({
                   localChannels: local.channels ?? [],
                   localRooms,
@@ -4130,9 +4132,24 @@ export function useInboxListener(args: InboxListenerArgs) {
             if (knownBy3004) (mergedSpace as any).listKnownBy = knownBy3004;
             else delete (mergedSpace as any).listKnownBy;
             // 2957cx: what the authoritative sync deleted here stays deleted.
-            if (removedChannels2957.size || removedRooms2957.size) {
-              const deletedNext = noteListDeleted(local2945?.listDeletedIds, [...removedRooms2957, ...removedChannels2957]);
-              if (deletedNext) (mergedSpace as any).listDeletedIds = deletedNext;
+            // 6306: only what the sender NAMES as deleted. An entry it merely
+            // no longer sends to me (I lost sight of it) goes into the local
+            // `listUnseenIds` instead — that one holds back only a stale copy,
+            // so the entry comes back once the sender shows it again (the
+            // chat made visible to guests again never reached the guest).
+            {
+              const split6306 = splitSyncRemovals(removed2957, deletedBySender(
+                { channelIds: [], roomIds: [] }, (msg as any).listDeletedIds,
+                may2945('channels'), may2945('rooms'),
+                local2945?.channels, local2945?.rooms ?? local2945?.subrooms,
+              ));
+              if (split6306.deleted.length) {
+                const deletedNext = noteListDeleted(local2945?.listDeletedIds, split6306.deleted);
+                if (deletedNext) (mergedSpace as any).listDeletedIds = deletedNext;
+              }
+              const unseenNext = noteListUnseen(local2945?.listUnseenIds, split6306.unseen, listIdsOf(mergedSpace.channels, mergedSpace.rooms));
+              if (unseenNext) (mergedSpace as any).listUnseenIds = unseenNext;
+              else delete (mergedSpace as any).listUnseenIds;
             }
             // 4713e: and the posts it deleted — no stale copy brings them back.
             if (removedPosts4713.size) {
