@@ -10,8 +10,8 @@ import org.json.JSONObject
 import org.json.JSONTokener
 
 /**
- * A 1:1 chat as the native app reads it (card 4 4.41, cover 4477ce) — every
- * answer the core's, nothing sent:
+ * A 1:1 chat as the native app reads and writes it (card 4 4.41/4.42, covers
+ * 4477ce and 4477cf) — every answer the core's:
  *
  *  * the chat's room: the stored chat row's room (card 4 `chats` `list`,
  *    the web's `loadPersistedChats`), else the pair room of my device and the
@@ -24,11 +24,26 @@ import org.json.JSONTokener
  *    read the core writes a read mark (`read` `mark`), noted for my own
  *    devices (card 2 `sync` `upsert`, pot `chat_read`).
  *
- * Not here: sending, receiving, the send state of an own message (the web
- * reads it from the send book, which the native app does not have yet —
- * where the device does not know, nothing shows, 0.1.68), media bytes.
+ *  * sending a text (the web's `handleSendMessage`, 4477cf): the own message
+ *    into the history first (`history` `save`, status `sent`), the chat row's
+ *    last message (`chats` `update`; a chat without a row gets one, as the
+ *    web's `handleStartChat` writes it), then the line's delivery door
+ *    ([sendText] = `LineOutbox.sendText`); when the door could not deliver
+ *    at once the message is marked `pending` (`history` `status`), and only
+ *    the receipt turns it to `delivered` (LineInbox, 802).
+ *
+ * Not here: the send state shown behind an own message (0.1.68), replies,
+ * editing, the draft kept over leaving, media bytes.
  */
-class ChatView(private val core: AppCore, private val me: () -> String?) {
+class ChatView(
+    private val core: AppCore,
+    private val me: () -> String?,
+    /** `LineOutbox.sendText(contact, text, msgId, sentAt)`: the door's outcome, null when nothing could be tried. */
+    private val sendText: ((String, String, String, Long) -> JSONObject?)? = null,
+) {
+
+    /** Whether this chat can send at all (a line stands behind it). */
+    val canSend: Boolean get() = sendText != null
 
     /** One message as the bubble shows it. */
     data class Message(
@@ -87,6 +102,57 @@ class ChatView(private val core: AppCore, private val me: () -> String?) {
                 .put("hidden", false).put("vol", false).put("origin", origin).put("resend", false),
         )
     }
+
+    /**
+     * Sends [text] to the contact [id] (named [name] for a new row) at [now]:
+     * stored first, then handed to the line. Blocks for the door — call it
+     * off the main thread. False when it could not even be stored.
+     */
+    fun send(id: String, name: String, text: String, now: Long): Boolean {
+        if (text.isBlank()) return false
+        val room = room(id) ?: return false
+        val msgId = now.toString()
+        val msg = JSONObject().put("id", msgId).put("text", text).put("sender", "me").put("timestamp", clock(now))
+            .put("at", now).put("status", "sent").put("type", "text")
+        val history = JSONArray(core.ask(CARD_PEOPLE, "history", JSONObject().put("q", "load").put("room", room)) as? String ?: "[]")
+        val list = (0 until history.length()).map { history.get(it) }.toMutableList()
+        if (list.none { (it as? JSONObject)?.optString("id") == msgId }) list.add(msg)
+        val saved = act(CARD_PEOPLE, "history", JSONObject().put("op", "save").put("room", room).put("messages", JSONArray(list).toString()).put("mirror", true)) as? JSONObject
+        val held = saved?.optString("held")?.let { runCatching { JSONArray(it) }.getOrNull() }
+        if (held == null || (0 until held.length()).none { held.optString(it) == msgId }) return false
+        if (!hasRow(id)) newRow(id, name, room, now)
+        chatsUpdate(id, text, now)
+        val outcome = runCatching { sendText?.invoke(id, text, msgId, now) }.getOrNull()
+        if (outcome != null && !outcome.optBoolean("delivered")) {
+            act(CARD_PEOPLE, "history", JSONObject().put("op", "status").put("room", room).put("ids", JSONArray().put(msgId).toString()).put("status", "pending"))
+        }
+        return true
+    }
+
+    private fun hasRow(id: String): Boolean {
+        val rows = JSONArray(core.ask(CARD_PEOPLE, "chats", JSONObject().put("q", "list")) as String)
+        return (0 until rows.length()).any { rows.optJSONObject(it)?.optString("id") == id }
+    }
+
+    /** `handleStartChat`'s row: the contact's chat, nothing in it yet. */
+    private fun newRow(id: String, name: String, room: String, now: Long) {
+        val chat = JSONObject()
+            .put("id", id).put("name", name).put("avatarUrl", "").put("isGroup", false).put("lastMessage", "")
+            .put("roomId", room).put("time", clock(now)).put("sortKey", now).put("unreadCount", 0)
+        act(CARD_PEOPLE, "chats", JSONObject().put("op", "save").put("chat", chat.toString()).put("keys", JSONArray(chat.keys().asSequence().toList()))
+            .put("moved", false).put("removed", false).put("tag", JSONObject.NULL))
+    }
+
+    /** `updateChatLastMessage` (sender's side, no `at`): the core asks back for the clock label once. */
+    private fun chatsUpdate(id: String, text: String, now: Long) {
+        val a = JSONObject().put("op", "update").put("id", id).put("text", JSONObject.quote(text)).put("me", me() ?: JSONObject.NULL).put("now", now)
+        val r = act(CARD_PEOPLE, "chats", a) as? JSONObject ?: return
+        val at = r.optString("needText").toDoubleOrNull() ?: return
+        act(CARD_PEOPLE, "chats", a.put("labelAt", at).put("label", clock(at.toLong())))
+    }
+
+    /** The stored clock text, „HH:MM" (`clockStamp`). */
+    private fun clock(at: Long): String = java.text.SimpleDateFormat("HH:mm", java.util.Locale.ROOT).format(java.util.Date(at))
 
     private fun message(m: JSONObject): Message {
         val reply = m.optJSONObject("replyTo")?.let { it.optString("sender") to it.optString("text") }

@@ -52,6 +52,8 @@ class PeopleList(
     private val pairing: PairingSend? = null,
     private val reports: ReportSend? = null,
     private val keep: ReportKeep? = null,
+    /** The line's text send (`LineOutbox.sendText`, 4477cf); null where no line stands. */
+    private val sendText: ((String, String, String, Long) -> JSONObject?)? = null,
 ) {
 
     /** The words the list is built with (the language files). */
@@ -203,8 +205,8 @@ class PeopleList(
     /** The contact detail over the same core (4.23, 4477t). */
     fun detail(): ContactDetail = ContactDetail(core, bans, pairing, reports, keep)
 
-    /** A 1:1 chat over the same core, read only (4.41, 4477ce). */
-    fun chat(): ChatView = ChatView(core) { me() }
+    /** A 1:1 chat over the same core (4.41, 4477ce), sending over the line (4.42, 4477cf). */
+    fun chat(): ChatView = ChatView(core, { me() }, sendText)
 
     /** The answer to a contact request over the same core (4.28, 4477ar). */
     fun requestAnswer(): RequestAnswer = RequestAnswer(core, bans, pairing)

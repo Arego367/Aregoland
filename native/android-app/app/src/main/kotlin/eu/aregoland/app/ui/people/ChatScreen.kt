@@ -11,6 +11,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -64,10 +75,16 @@ import java.util.Locale
  * when edited. A discussion marker is the web's pill: who, „kommentiert in
  * {title}", the text's first 80 characters.
  *
- * Not yet (4477cf): the input row, sending and receiving, the send state
- * behind an own message, the history-restore question, the chat menu. No
- * input row stands until it can send — a field that does nothing is a dead
- * end (0.1.78).
+ * The input row (4477cf) under the history, as the web's: the 0.1.37
+ * multi-line field („Nachricht schreiben", „Nachricht…", up to five lines)
+ * and, once something is typed, the round primary send button („Senden").
+ * Sending stores the message, then hands it to the line ([ChatView.send]);
+ * the field empties at once, as on the web. The web's plus, emoji and voice
+ * buttons do not stand here yet — a button that does nothing is a dead end
+ * (0.1.78); they come with their parts (4477cx and later).
+ *
+ * Not yet: the send state behind an own message, replies and editing, the
+ * draft kept over leaving, the history-restore question, the chat menu.
  */
 
 /** The chat with its data: read off the main thread, again whenever a card changes; opening it reads it. */
@@ -86,13 +103,20 @@ fun ChatHost(chat: ChatView, id: String, name: String, subscribe: (() -> Unit) -
     LaunchedEffect(id) {
         withContext(Dispatchers.Default) { runCatching { chat.markRead(id, System.currentTimeMillis()) } }
     }
-    ChatScreen(shown, name, onDetail, onBack)
+    val scope = rememberCoroutineScope()
+    val send: ((String) -> Unit)? = if (!chat.canSend) null else { text ->
+        scope.launch {
+            withContext(Dispatchers.IO) { runCatching { chat.send(id, name, text, System.currentTimeMillis()) } }
+            tick++
+        }
+    }
+    ChatScreen(shown, name, onDetail, onBack, send)
 }
 
 /** The screen itself; [shown] null while the first read runs. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChatScreen(shown: ChatView.Shown?, name: String, onDetail: () -> Unit, onBack: () -> Unit) {
+fun ChatScreen(shown: ChatView.Shown?, name: String, onDetail: () -> Unit, onBack: () -> Unit, onSend: ((String) -> Unit)? = null) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -111,6 +135,9 @@ fun ChatScreen(shown: ChatView.Shown?, name: String, onDetail: () -> Unit, onBac
                 },
             )
         },
+        bottomBar = {
+            if (onSend != null && shown?.roomId != null) Composer(onSend)
+        },
         containerColor = MaterialTheme.colorScheme.background,
     ) { inner ->
         if (shown == null) return@Scaffold
@@ -123,6 +150,41 @@ fun ChatScreen(shown: ChatView.Shown?, name: String, onDetail: () -> Unit, onBac
         ) {
             items(messages.asReversed(), key = { it.id }) { m ->
                 if (m.kind == "task_discussion_marker") TaskPill(m, name) else Bubble(m)
+            }
+        }
+    }
+}
+
+/** The input row: the multi-line field and, with something typed, the send button. */
+@Composable
+private fun Composer(onSend: (String) -> Unit) {
+    val c = Aregoland.colors
+    var text by rememberSaveable { mutableStateOf("") }
+    Row(
+        Modifier.fillMaxWidth().background(c.surface).imePadding().navigationBarsPadding().padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        val fieldLabel = label(R.string.chat__input__label)
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            placeholder = { Text(label(R.string.chat__input__placeholder)) },
+            minLines = 1,
+            maxLines = 5,
+            modifier = Modifier.weight(1f).semantics { contentDescription = fieldLabel },
+        )
+        if (text.isNotBlank()) {
+            FilledIconButton(
+                onClick = {
+                    val out = text
+                    text = ""
+                    onSend(out)
+                },
+                modifier = Modifier.size(48.dp),
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = c.accent, contentColor = c.accentFg),
+            ) {
+                Glyph(R.drawable.ic_send, label(R.string.chat__send), modifier = Modifier.mirrorInRtl())
             }
         }
     }
