@@ -60,7 +60,7 @@ import { stampUpdatedAt } from '@/app/lib/calendar-sync';
 import { mergeTaskReplicas } from '@/app/lib/tasks-sync';
 import { buildCalendarResync, chunkCalendarResync } from '@/app/lib/calendar-resync';
 import { callSync } from '@/app/lib/day-core';
-import { TASKS_KEY, addTask, addTaskList, askInTaskSession, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, loadTaskLists, markTaskDone, removeTask, removeTaskList, taskDeadlinePassed, taskTicksNeeded, taskTurn, unmarkTaskDone, updateTaskList } from '@/app/lib/tasks';
+import { TASKS_KEY, addTask, addTaskList, askInTaskSession, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, loadTaskLists, loadTasks, markTaskDone, removeTask, removeTaskList, taskDeadlinePassed, taskTicksNeeded, taskTurn, unmarkTaskDone, updateTaskList } from '@/app/lib/tasks';
 import { renderReminderText, genericReminderTitle } from '@/app/lib/reminder-text';
 import { buildSnapshot } from '@/app/lib/day-widget';
 import { loadDayWidgetFilter } from '@/app/lib/day-preferences';
@@ -4037,10 +4037,13 @@ const taskFormRepeat = scenarioOf({
  * from its first tick. The series part reads example tasks only; the one-off
  * part makes one own test task „Testlauf: Mehrmals", ticks it and removes it
  * at the end (it is nobody else's, so nothing is sent to anybody).
+ * `cascade` (6251av, card 5 P10): an own test task „Testlauf: Eltern" with a
+ * sub-task due tomorrow and a reminder at 10:00; deleting the parent takes the
+ * sub-task and its planned reminder along.
  */
 const timesPerDay = scenarioOf({
   id: 'calendar.times-per-day',
-  timeoutMs: 15_000,
+  timeoutMs: 30_000,
   async run(ctx) {
     await whenCards();
     const day = '2026-11-04';
@@ -4073,6 +4076,42 @@ const timesPerDay = scenarioOf({
       });
     } finally {
       if (id) removeTask(id);
+    }
+    // 6251av (card 5 P10, 5.34/5.49): deleting a parent task takes its
+    // sub-task along — out of the store, open or done, and its reminder out of
+    // the plan. The parent goes as DayView's „Löschen" removes it (removeTask
+    // of the master id).
+    let parentId: string | null = null;
+    let childId: string | null = null;
+    try {
+      await ctx.step('cascade', async () => {
+        const tomorrow = new Date(Date.now() + 86_400_000);
+        const due = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+        type NewTask = Omit<Task, 'id' | 'createdAt' | 'status' | 'updatedAt'>;
+        parentId = addTask({ title: 'Testlauf: Eltern' } as NewTask).id;
+        const child = addTask({ title: 'Testlauf: Kind', parentTaskId: parentId, dueDate: due, reminder: { atMinutes: 600 } } as NewTask);
+        childId = child.id;
+        if (child.parentTaskId !== parentId) throw new Error('the sub-task does not hang under its parent');
+        const prefix = `task-rem:${child.id}:`;
+        const planned = async () => (await readAllReminders()).filter((r) => r.eventId.startsWith(prefix)).length;
+        const wait = async (want: (n: number) => boolean) => {
+          const until = Date.now() + 5_000;
+          let n = await planned();
+          while (!want(n) && Date.now() < until) { await new Promise((r) => setTimeout(r, 100)); n = await planned(); }
+          return n;
+        };
+        if (await wait((n) => n > 0) === 0) throw new Error('the sub-task\'s reminder at 10:00 was never planned');
+        removeTask(parentId);
+        const left = loadTasks().filter((t) => t.id === parentId || t.id === childId);
+        if (left.length) throw new Error(`after deleting the parent still stands: ${left.map((t) => `${t.title} (${t.status})`).join(', ')}`);
+        const n = await wait((k) => k === 0);
+        if (n !== 0) throw new Error(`${n} reminder(s) of the sub-task stay planned`);
+        parentId = null;
+        childId = null;
+      });
+    } finally {
+      if (childId) removeTask(childId);
+      if (parentId) removeTask(parentId);
     }
     await ctx.step('names', async () => {
       const keys = ['day.editorMultiDay', 'day.editorMultiDayHint', 'day.editorTimesPerDay', 'day.editorSumTimesPerDay'];
