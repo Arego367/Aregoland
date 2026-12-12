@@ -26295,6 +26295,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.cloud-address",
+            "st": "reihe"
+          },
+          {
             "id": "connection.security-settings",
             "st": "reihe"
           },
@@ -27520,6 +27524,10 @@
           },
           {
             "id": "connection.app-settings",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.cloud-address",
             "st": "reihe"
           },
           {
@@ -28788,6 +28796,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.cloud-address",
+            "st": "reihe"
+          },
+          {
             "id": "connection.security-settings",
             "st": "reihe"
           },
@@ -30015,6 +30027,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.cloud-address",
+            "st": "reihe"
+          },
+          {
             "id": "connection.security-settings",
             "st": "reihe"
           },
@@ -31225,6 +31241,10 @@
           },
           {
             "id": "connection.app-settings",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.cloud-address",
             "st": "reihe"
           },
           {
@@ -32000,6 +32020,7 @@
           "connection.fsk-level",
           "connection.eudi-wallet",
           "connection.app-settings",
+          "connection.cloud-address",
           "connection.security-settings",
           "connection.wake-stranger",
           "connection.support-outside",
@@ -32242,6 +32263,7 @@
           "connection.fsk-level",
           "connection.eudi-wallet",
           "connection.app-settings",
+          "connection.cloud-address",
           "connection.security-settings",
           "connection.wake-stranger",
           "connection.support-outside",
@@ -32484,6 +32506,7 @@
           "connection.fsk-level",
           "connection.eudi-wallet",
           "connection.app-settings",
+          "connection.cloud-address",
           "connection.security-settings",
           "connection.wake-stranger",
           "connection.support-outside",
@@ -32741,6 +32764,7 @@
           "connection.fsk-level",
           "connection.eudi-wallet",
           "connection.app-settings",
+          "connection.cloud-address",
           "connection.security-settings",
           "connection.wake-stranger",
           "connection.support-outside",
@@ -33009,6 +33033,7 @@
           "connection.fsk-level",
           "connection.eudi-wallet",
           "connection.app-settings",
+          "connection.cloud-address",
           "connection.security-settings",
           "connection.wake-self",
           "connection.wake-sealed",
@@ -34782,6 +34807,20 @@
         "ask",
         "transfer",
         "words"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.cloud-address",
+      "needs": [],
+      "sections": [
+        "10.4"
+      ],
+      "steps": [
+        "webdav",
+        "nextcloud",
+        "home-names",
+        "s3"
       ]
     },
     {
