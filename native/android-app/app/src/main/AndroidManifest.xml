@@ -9,6 +9,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Back online: remembered block mirrors go again (4477aw, the web's `online` event). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- The QR scanner's camera field (4477ev): asked when „Scannen" first opens; the frames stay on the device. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <!-- A device without a camera still installs the app; the scanner then says „Keine Kamera gefunden". -->
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
     <application
         android:allowBackup="false"
