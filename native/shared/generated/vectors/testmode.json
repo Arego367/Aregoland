@@ -26051,6 +26051,12 @@
             "t": 900
           },
           {
+            "id": "connection.roster-trust",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.seal-cert",
             "s": "4.*",
             "st": "vorn",
@@ -27278,6 +27284,12 @@
           },
           {
             "id": "connection.wake-stranger",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.roster-trust",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -28504,6 +28516,12 @@
             "t": 900
           },
           {
+            "id": "connection.roster-trust",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.seal-cert",
             "s": "4.*",
             "st": "vorn",
@@ -29700,6 +29718,12 @@
           },
           {
             "id": "connection.wake-stranger",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.roster-trust",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -30905,6 +30929,12 @@
           },
           {
             "id": "connection.wake-stranger",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.roster-trust",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -32040,6 +32070,7 @@
           "connection.live-region",
           "connection.message-kinds",
           "connection.tel-link",
+          "connection.roster-trust",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -32283,6 +32314,7 @@
           "connection.live-region",
           "connection.message-kinds",
           "connection.tel-link",
+          "connection.roster-trust",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -32526,6 +32558,7 @@
           "connection.live-region",
           "connection.message-kinds",
           "connection.tel-link",
+          "connection.roster-trust",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -32784,6 +32817,7 @@
           "connection.live-region",
           "connection.message-kinds",
           "connection.tel-link",
+          "connection.roster-trust",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -33055,6 +33089,7 @@
           "connection.live-region",
           "connection.message-kinds",
           "connection.tel-link",
+          "connection.roster-trust",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -35115,6 +35150,20 @@
         "rule",
         "page",
         "emergency"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.roster-trust",
+      "needs": [],
+      "sections": [
+        "4.49",
+        "4.51",
+        "0.134.5"
+      ],
+      "steps": [
+        "stranger",
+        "own"
       ]
     },
     {
