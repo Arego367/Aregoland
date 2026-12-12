@@ -16,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -44,7 +45,7 @@ import java.util.Date
  * reporter's AL-ID, the device and app state, when it was saved (to the
  * second), the reasons and the note; „Echtheit"; „Löschen" asks twice;
  * „Zurück". It stays on this device (6137, Vision 1B.2B.3G): no badge, no
- * answer, no send. The native report keeps no messages yet (4477u), so the
+ * answer, no send; only its signed fingerprint goes to us (6238). The native report keeps no messages yet (4477u), so the
  * message list and „Teilen" stay out; „Ergänzen" joins once messages can be
  * chosen.
  */
@@ -78,6 +79,9 @@ internal fun KeptReportScreen(
     val list = rememberKept(kept)
     val rep = list.firstOrNull { it.id == id }
     var confirm by rememberSaveable { mutableIntStateOf(0) }
+    // 6238: a proof not signed or not confirmed yet is completed when the report is opened (the web's 3375bk).
+    val unproved = rep != null && rep.proof?.confirmedAt == null
+    LaunchedEffect(id, unproved) { if (unproved) kept.ensureProof(id) }
 
     HelpPageFrame(label(R.string.help__reportViewTitle), onBack, onMenu) {
         if (rep == null) return@HelpPageFrame
@@ -100,8 +104,22 @@ internal fun KeptReportScreen(
                     Spacer(Modifier.width(8.dp))
                     Text(label(R.string.help__reportProofTitle), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 }
-                // The native app does not sign a kept report yet: no check value to show.
-                Text(label(R.string.help__reportProofNone), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
+                // 6238 (the web's ReportView): signed by this device, our confirmation or that it is pending, the fingerprint.
+                val proof = rep.proof
+                if (proof == null) {
+                    Text(label(R.string.help__reportProofNone), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
+                } else {
+                    Text(label(R.string.help__reportProofSigned, rep.reporterAlId ?: "—"), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                    val confirmedAt = proof.confirmedAt
+                    Text(
+                        if (confirmedAt != null) label(R.string.help__reportProofConfirmed, fullTime(confirmedAt)) else label(R.string.help__reportProofPending),
+                        Modifier.padding(top = 4.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.textMuted,
+                    )
+                    Text(proof.fingerprint, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = c.textMuted)
+                    Text(label(R.string.help__reportProofWhat), Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
+                }
             }
         }
         Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

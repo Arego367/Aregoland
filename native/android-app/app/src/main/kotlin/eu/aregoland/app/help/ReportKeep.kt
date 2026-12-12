@@ -13,7 +13,8 @@ import org.json.JSONObject
  * kept reports (the line „Zum Öffnen fragt die App nach deiner PIN …"), and
  * the keeping itself — the reported person with their AL-ID, the reasons and
  * the note, my AL-ID and device id, „Gerät und App-Stand" ([device]).
- * WHERE it goes: [KeptReports] — sealed on this device only.
+ * WHERE it goes: [KeptReports] — sealed on this device only; of it only
+ * the signed fingerprint goes to us ([ReportProof], 6238).
  */
 class ReportKeep(
     private val core: AppCore,
@@ -30,5 +31,6 @@ class ReportKeep(
         val reporterAlId = core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "alId")).orNull() as? String
         val reporterDeviceId = core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "deviceIdRaw")).orNull() as? String
         kept.save(deviceId, name, alId, reasons, note, reporterAlId, reporterDeviceId, device)?.id
+            ?.also { kept.ensureProof(it) }
     }.getOrNull()
 }

@@ -19,6 +19,9 @@ import java.util.concurrent.CopyOnWriteArrayList
  * with. The native report carries no chosen messages yet (4477u), so a kept
  * report holds none.
  *
+ * „Echtheit" (6238, the web's `ensureSavedReportProof`): only the report's
+ * fingerprint leaves the device, signed — [ReportProof] does that.
+ *
  * WHERE: the core keeps the records (card 0 part `reports`, `keptSave`,
  * `keptDelete`, `keptList`, `keptGet` over the part `saved`) in
  * the sealed profile store under `aregoland_kept_reports` (stays: device).
@@ -42,7 +45,31 @@ class KeptReports(private val core: AppCore) {
         val reporterAlId: String?,
         /** „Gerät und App-Stand" the report was saved on. */
         val device: String,
+        /** „Echtheit" (3375bk, 6238): null while this device did not sign it yet. */
+        val proof: Proof? = null,
     )
+
+    /** The signed fingerprint and our confirmation (null while it did not reach us). */
+    data class Proof(val fingerprint: String, val confirmedAt: Long?)
+
+    /** What [ReportProof] has to do for a kept report (`keptProofAsk`). */
+    sealed interface ProofNeed {
+        /** Sign [sign] (the string over [fingerprint]) on this device. */
+        class Sign(val fingerprint: String, val sign: String) : ProofNeed
+        /** Ask us to confirm the signed [fingerprint]. */
+        class Confirm(val fingerprint: String) : ProofNeed
+        /** Nothing: confirmed, gone, or no fingerprint can be built here. */
+        object None : ProofNeed
+    }
+
+    /** Set once by the app: takes the proof of a kept report in hand (sign, confirm) off the main thread. */
+    @Volatile
+    var prover: ((String) -> Unit)? = null
+
+    /** Makes sure the kept report [id] carries its proof (after keeping, and when it is opened unconfirmed). */
+    fun ensureProof(id: String) {
+        prover?.let { p -> runCatching { p(id) } }
+    }
 
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
 
@@ -83,6 +110,33 @@ class KeptReports(private val core: AppCore) {
         return runCatching { kept(JSONObject(ret)) }.getOrNull()
     }
 
+    /** What the kept report [id] still needs for its proof, signed by [deviceId]. */
+    fun proofNeed(id: String, deviceId: String): ProofNeed = runCatching {
+        val text = core.ask(CARD_APP, "reports", JSONObject().put("q", "keptProofAsk").put("id", id).put("deviceId", deviceId)).orNull()
+        val o = text as? JSONObject ?: (text as? String)?.let { JSONObject(it) } ?: return ProofNeed.None
+        val proof = o.opt("proof").orNull() as? JSONObject
+        when {
+            proof != null -> if (proof.opt("confirmedAt").orNull() == null) ProofNeed.Confirm(proof.optString("fingerprint")) else ProofNeed.None
+            else -> {
+                val fp = o.opt("fingerprint").orNull() as? String
+                val sign = o.opt("sign").orNull() as? String
+                if (fp.isNullOrEmpty() || sign.isNullOrEmpty()) ProofNeed.None else ProofNeed.Sign(fp, sign)
+            }
+        }
+    }.getOrDefault(ProofNeed.None)
+
+    /** Keeps this device's signature over [fingerprint] on the kept report [id]; false when it is gone. */
+    fun keepProof(id: String, fingerprint: String, deviceId: String, signature: String): Boolean {
+        val signed = JSONObject().put("fingerprint", fingerprint).put("deviceId", deviceId).put("signature", signature)
+        return act(JSONObject().put("op", "keptProof").put("id", id).put("signed", signed.toString())) != null
+    }
+
+    /** Keeps our confirmation ([confirmedAt], for [alId]) of the proof over [fingerprint] on the kept report [id]. */
+    fun keepConfirmation(id: String, fingerprint: String, confirmedAt: Long, alId: String): Boolean {
+        val c = JSONObject().put("confirmedAt", confirmedAt).put("alId", alId)
+        return act(JSONObject().put("op", "keptConfirm").put("id", id).put("fingerprint", fingerprint).put("confirmation", c.toString())) != null
+    }
+
     /** „Löschen": the kept report [id] is gone from this device. */
     fun delete(id: String): Boolean = act(JSONObject().put("op", "keptDelete").put("id", id)) == true
 
@@ -109,6 +163,9 @@ class KeptReports(private val core: AppCore) {
             note = o.optString("note"),
             reporterAlId = reporter.opt("alId").orNull() as? String,
             device = o.optString("device"),
+            proof = o.optJSONObject("proof")?.let { p ->
+                Proof(p.optString("fingerprint"), (p.opt("confirmedAt").orNull() as? Number)?.toLong())
+            },
         )
     }
 }

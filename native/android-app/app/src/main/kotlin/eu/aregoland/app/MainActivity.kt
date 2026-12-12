@@ -35,6 +35,7 @@ import eu.aregoland.app.help.Diagnostics
 import eu.aregoland.app.help.NetProbe
 import eu.aregoland.app.help.Manual
 import eu.aregoland.app.help.ReportKeep
+import eu.aregoland.app.help.ReportProof
 import eu.aregoland.app.help.ReportSettings
 import eu.aregoland.app.help.ReportsLock
 import eu.aregoland.app.help.SecurityStatus
@@ -219,6 +220,8 @@ class MainActivity : ComponentActivity() {
             val reportsLock = remember(core) { ReportsLock(core) }
             val reportSettings = remember(core) { ReportSettings(core) }
             val kept = remember(core) { KeptReports(core) }
+            // 6238: a kept report's fingerprint is signed here and confirmed by us (only the fingerprint leaves).
+            remember(core) { ReportProof(kept, keys, session).also { p -> kept.prover = p::later } }
             val keep = remember(core) { ReportKeep(core, kept, reportsLock, reports.device) }
             AppHome(
                 remember(core) { DashboardTiles(core) },
