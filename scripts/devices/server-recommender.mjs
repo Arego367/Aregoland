@@ -19,6 +19,9 @@
 //       name (= toA) and its own (= R's name at A and at B).
 //   node scripts/devices/server-recommender.mjs status
 //       role, own name, contacts.
+//   node scripts/devices/server-recommender.mjs name <first name>
+//       3202dc: R's profile name (Menü › Profil › „Vorname" › „Speichern") — a
+//       person without one shows as „Unbekannt" beside its AL-ID (P16).
 //   node scripts/devices/server-recommender.mjs pair <B's short code> [--wait 300]
 //       redeems B's six-letter code („Kurzcode zum Durchsagen" on B's QR-Code
 //       screen): B becomes R's contact and R B's. Prints B's name (= toB).
@@ -218,8 +221,8 @@ async function openCard(page, name) {
 }
 
 async function main() {
-  if (!['setup', 'status', 'pair', 'recommend'].includes(cmd)) {
-    console.log('usage: server-recommender.mjs setup [--to <A>] | status | pair <B\'s short code> [--wait 300] | recommend <B> --to <A> [--stay 600] [--dry]');
+  if (!['setup', 'status', 'name', 'pair', 'recommend'].includes(cmd)) {
+    console.log('usage: server-recommender.mjs setup [--to <A>] | status | name <first name> | pair <B\'s short code> [--wait 300] | recommend <B> --to <A> [--stay 600] [--dry]');
     process.exit(2);
   }
   const opened = await open('');
@@ -263,6 +266,18 @@ async function main() {
     if (cmd === 'status') {
       await toMenschen(page, 60_000);
       say(`role ${ROLE}; own name R=${await ownName(page)}; contacts: ${(await chatNames(page)).join(', ') || '(none)'}`);
+      return;
+    }
+    if (cmd === 'name') {
+      const first = args.slice(1).filter((a) => !a.startsWith('--')).join(' ').trim();
+      if (!first) return fail(page, 'name wants the first name, e.g. Empfehler R', 2);
+      await toMenschen(page, 60_000, false);
+      await page.getByRole('button', { name: 'Menü' }).first().click({ timeout: 30_000 });
+      await page.getByRole('menuitem', { name: 'Profil' }).first().click({ timeout: 30_000 });
+      await page.getByRole('textbox', { name: 'Vorname' }).first().fill(first, { timeout: 30_000 });
+      await page.getByRole('button', { name: 'Speichern' }).first().click({ timeout: 30_000 });
+      await page.waitForTimeout(3000);
+      say(`profile name „${first}" saved (R=${await ownName(page)})`);
       return;
     }
     if (cmd === 'pair') {

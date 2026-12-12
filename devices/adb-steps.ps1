@@ -71,6 +71,8 @@
 #                          through the WebView's devtools socket - debuggable build only
 #   wipe-app               pm clear: DESTROYS the app's data and account on that
 #                          device - only for a device to be linked afresh
+#   unlock                 wake and dismiss the keyguard; at a PIN keypad it types the PIN
+#                          from C:\kz\pin-<serial>.txt (laptop only, never logged; 3202dc)
 #   wait <text> [s]        wait for it (default 20 s);  gone <text> [s]: until it is not there
 #                          (`wait~` / `gone~`: any text containing it, e.g. a message bubble)
 #   type <text>            adb input text (ASCII; spaces allowed)
@@ -1195,7 +1197,20 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			Adb shell wm dismiss-keyguard | Out-Null
 			Start-Sleep -Seconds 2
 			if ((Adb shell dumpsys window) -match 'mCurrentFocus=\S*\s*\S*\s*(NotificationShade|Keyguard|Bouncer)') {
-				if (Has-Pin) { Fail "$($script:dev) stands at its PIN keypad - a job cannot unlock it; a person enters the PIN once" }
+				if (Has-Pin) {
+					# 3202dc (P104's locked round): the device's PIN from a file on the
+					# laptop, typed on its keypad - never into a step file, never in a
+					# log. Without the file a job cannot pass the keypad.
+					$pinFile = "C:\kz\pin-$($script:dev).txt"
+					if (-not (Test-Path $pinFile)) { Fail "$($script:dev) stands at its PIN keypad - a job cannot unlock it without $pinFile (the PIN, one line); a person enters the PIN once" }
+					$pin = (Get-Content $pinFile -TotalCount 1).Trim()
+					if ($pin -notmatch '^\d{4,16}$') { Fail "$pinFile holds no PIN (4 to 16 digits on its first line)" }
+					Adb shell input text $pin | Out-Null
+					Adb shell input keyevent 66 | Out-Null
+					Start-Sleep -Seconds 3
+					if ((Adb shell dumpsys window) -match 'mCurrentFocus=\S*\s*\S*\s*(NotificationShade|Keyguard|Bouncer)') { Fail "$($script:dev) still stands at its keypad after the PIN from $pinFile" }
+					Say "  unlocked with the PIN from $pinFile"
+				}
 			}
 		}
 		{ $_ -eq 'tap' -or $_ -eq 'tap~' -or $_ -eq 'tap?' -or $_ -eq 'tap~?' } {

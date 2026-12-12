@@ -9,7 +9,7 @@
 #   3. B's tab closed (kz-browser close <b>).
 #   4. R: node scripts/devices/server-recommender.mjs recommend <toB> --to <A's AL-ID>
 #   5. this file:
-#   adb-steps devices/steps/3202-p104-request.txt a=RZGL618P50X pkg=eu.aregoland.app.test from=<R's AL-ID>
+#   adb-steps devices/steps/3202-p104-request.txt a=RZGL618P50X pkg=eu.aregoland.app.test b=<toB from step 2>
 #   6. B reopens; its request notice must come within 20 minutes, once.
 # For B2 (A locked before B2 reopens) run 3202-p104-request-locked.txt instead.
 on {a}
@@ -19,9 +19,11 @@ launch
 leave-testlauf 40
 reach Menschen|People
 tap Menschen|People
-# the recommendation's row: „Von <R> empfohlen", its button „Ansehen"
-wait~ Von {from} empfohlen 600
-tap-row Ansehen @ Von {from} empfohlen
+# the recommendation's row: B's name (toB) with the pill „Empfehlung" and the
+# button „Ansehen". 3202dc: anchored on B, not on „Von <R> empfohlen" - for an
+# R without a profile name the row read „Von  empfohlen".
+wait~ {b} 600
+tap-row Ansehen @ {b}
 wait Anfragen 30
 shot p104-recommendation
 tap Anfragen

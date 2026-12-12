@@ -1,0 +1,22 @@
+# 3202dc (P16 under P104): A's profile name on the Galaxy's test account
+# (role android-erwachsen). Without one, B's request dialog shows „Unbekannt"
+# beside A's AL-ID - the app's fallback for a nameless person, while P16
+# expects A's name. Run once after a rebuild of the role:
+#   adb-steps devices/steps/3202-name-a.txt a=RZGL618P50X pkg=eu.aregoland.app.test
+# R gets its name by `node scripts/devices/server-recommender.mjs name Empfehler R`.
+on {a}
+pkg {pkg}
+unlock
+launch
+leave-testlauf 40
+reach Menschen|People
+tap Menü|Menu
+# a menu row: where it stands - a scrolling tap can close the menu (6302)
+tap! Profil|Profile
+tap-field Vorname|First name
+type Android A
+tap Speichern|Save
+sleep 3
+screen
+shot a-named
+home
