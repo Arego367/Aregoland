@@ -37817,6 +37817,7 @@
         "rule",
         "series",
         "one-off",
+        "cascade",
         "names"
       ]
     },
