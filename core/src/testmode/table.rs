@@ -59,6 +59,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.eudi-wallet", "connection", &[], &["2.4.13c"], &["ready", "start", "pending"], None),
     // 4937u: App Einstellungen and Wolke › Speicher/Übertragen as read on this device — nothing set.
     row("connection.app-settings", "connection", &[], &["2.4.4", "2.4.26", "2.4.50", "2.4.51", "0.36"], &["language", "storage", "ask", "transfer", "words"], None),
+    // 6251aw: own-cloud addresses through the form's and the save path's rules (card 10 P14/P18/P26).
+    row("connection.cloud-address", "connection", &[], &["10.4"], &["webdav", "nextcloud", "home-names", "s3"], None),
     // 4944i: Einstellungen › Sicherheit as read on this device — nothing switched.
     row("connection.security-settings", "connection", &[], &["2.4.44", "2.4.46", "2.8", "2.8.6"], &["locks", "key", "links", "words"], None),
     row("connection.wake-self", "connection", &["push"], &["2.4.48", "2.4.10", "4.68"], &["enabled", "send", "arrived"], None),

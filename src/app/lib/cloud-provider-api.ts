@@ -122,6 +122,16 @@ export async function listProviderAccounts(owner: string): Promise<CloudProvider
 
 // ── Anlegen ───────────────────────────────────────────────────────────────────
 
+/**
+ * 2949h: why the wallet refuses to make an account of this config (a URL of
+ * another scheme, a password over plain http to the internet), or null. The
+ * create path asks it before the id is drawn; the scenario
+ * `connection.cloud-address` (6251aw, card 10 P14/P18) asks the same.
+ */
+export function walletCreateProblem(provider: CloudProviderId, config: Record<string, unknown>): string | null {
+  return ask<string | null>({ q: 'createProblem', provider, config: JSON.stringify(config), parts: providerConfigUrlParts(provider, config) });
+}
+
 function createWalletAccount(
   provider: CloudProviderId,
   label: string,
@@ -132,7 +142,7 @@ function createWalletAccount(
   // internet) never becomes an account — checked before the id is drawn.
   const parts = providerConfigUrlParts(provider, config);
   const configText = JSON.stringify(config);
-  const problem = ask<string | null>({ q: 'createProblem', provider, config: configText, parts });
+  const problem = walletCreateProblem(provider, config);
   if (problem) throw new Error(problem);
   const done = act({ op: 'create', uuid: crypto.randomUUID(), provider, label, config: configText, quotaBytes: quotaBytes ?? null, parts });
   // 590b: Bindet ein Kind unter FSK 16 eine eigene externe Cloud an, bekommt der

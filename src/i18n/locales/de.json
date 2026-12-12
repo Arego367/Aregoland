@@ -10223,6 +10223,15 @@
             "words": "Texte der Gruppen"
           }
         },
+        "cloud-address": {
+          "title": "Adressen der eigenen Cloud prüfen",
+          "steps": {
+            "webdav": "WebDAV: http ins Internet abgelehnt, Heimnetz angenommen",
+            "nextcloud": "NextCloud: Adresszeile wird zur Server-Adresse",
+            "home-names": "Tailscale- und .home-Namen angenommen, Tailscale-IPs abgelehnt",
+            "s3": "Eigenes S3: dieselben Adressen, S3-Satz bei Ablehnung"
+          }
+        },
         "security-settings": {
           "title": "Sicherheits-Einstellungen lesen",
           "steps": {
