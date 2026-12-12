@@ -12169,6 +12169,14 @@ function noteCarryWatch(targetId, nestId) {
   carryWatch.set(hex, w);
 }
 
+/** 6293k: does `targetId` sit on its inbox with an open line right now? */
+function inboxSeated(targetId) {
+  const room = rooms.get(`inbox:${targetId}`);
+  if (!room) return false;
+  for (const peer of room) if (peer.readyState === 1) return true;
+  return false;
+}
+
 /** 6293: the target took its inbox seat — each waiting Nest hears it once (`carry_target_up`). */
 function carryTargetSeated(targetId) {
   const hex = deviceIdHex(targetId);
@@ -34131,6 +34139,16 @@ wss.on('connection', (ws, req) => {
         if (!owner || owner === sender || !isOwnSyncTarget(sender, owner) || isOwnSyncTarget(owner, target)) {
           console.log('[push/wakeup] kind=carry refused=not_own_device');
           answer(403);
+          return;
+        }
+        // 6293k: a target that sits on its inbox line right now WAS reached —
+        // the Nest's packet found it and it did not file it (a stale order, a
+        // refusal). Waking it would only post a „New message" for nothing; the
+        // Nest gets the same 200 as for any foreign wake, so it learns nothing
+        // about the target's presence, and its own pacing holds as before.
+        if (inboxSeated(target)) {
+          console.log('[push/wakeup] kind=carry skipped=on_line');
+          answer(200);
           return;
         }
         let answered = false;
