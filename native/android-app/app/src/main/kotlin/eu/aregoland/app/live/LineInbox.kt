@@ -83,6 +83,42 @@ class LineInbox(
         stopHearing = null
     }
 
+    // ── a mail taken from my Nest (6147fr) ─────────────────────────────────
+
+    /** The receipt verdicts of the frames [fromNest] runs on this thread (`plan` `nest`). */
+    private val nestVerdicts = ThreadLocal<MutableList<Boolean>?>()
+
+    /**
+     * One mail taken from my own Nest (`OwnNestMail`): the frames the core
+     * reads from its tag and payload (card 0 part `nestin` `mail`) run through
+     * the same readers as a line frame, in their order. Filed when every frame
+     * gave a receipt verdict that lets the Nest drop it (`nestin` `filed`);
+     * a room with no contact files nothing. Call off the main thread.
+     */
+    fun fromNest(room: String, tag: String, payload: String): Boolean {
+        if (row(room) == null) return nestNo("no-contact", tag)
+        val taken = appText("nestin", "mail", JSONObject().put("tag", tag).put("payload", payload)) as? JSONObject
+        if (taken?.optBoolean("take") != true) return nestNo("kind", tag)
+        val frames = JSONArray(taken.getString("frames"))
+        val verdicts = mutableListOf<Boolean>()
+        nestVerdicts.set(verdicts)
+        try {
+            for (i in 0 until frames.length()) {
+                val f = frames.getJSONObject(i)
+                take(room, wireTagOf(f.getString("tag")), f.getString("payload"))
+            }
+        } finally {
+            nestVerdicts.set(null)
+        }
+        val filed = appText("nestin", "filed", JSONObject().put("verdicts", JSONArray(verdicts))) == true
+        return filed || nestNo(if (verdicts.isEmpty()) "no-answer" else "handler", tag)
+    }
+
+    private fun nestNo(why: String, tag: String): Boolean {
+        Log.i(TAG, "nest ingest not filed: $why tag=${tag.take(40)}")
+        return false
+    }
+
     // ── one frame ──────────────────────────────────────────────────────────
 
     private fun take(room: String, appType: String?, text: String) {
@@ -486,7 +522,10 @@ class LineInbox(
         // The delivery part answers JSON text.
         val due = app("delivery", JSONObject().put("q", "rvDue").put("filed", filed)).let { if (it is String) parse(it) else it } == true
         val plan = rxack("plan", JSONObject().put("ids", JSONArray(ids)).put("vouched", vouched ?: JSONObject.NULL)
-            .put("due", due).put("filed", filed)) as? JSONObject ?: return
+            .put("due", due).put("filed", filed)) as? JSONObject
+        // 6147fr: a frame taken from my Nest counts as filed when the plan lets the Nest drop it.
+        nestVerdicts.get()?.add(plan?.optBoolean("nest") == true)
+        if (plan == null) return
         val issue = plan.opt("issue") as? String ?: return
         issue(room, strings(JSONArray(issue)), via)
     }
@@ -641,6 +680,13 @@ class LineInbox(
 
     private companion object {
         const val TAG = "LineInbox"
+
+        /** The app type a send key writes on the wire (TS `wireAppType`): untagged aliases none, a file alias `file`. */
+        fun wireTagOf(key: String): String? = when (key) {
+            "untagged:message", "untagged:group-message" -> null
+            "file:group", "file:resume" -> "file"
+            else -> key
+        }
         const val GATE_ROUNDS = 5
     }
 }
