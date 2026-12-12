@@ -1,5 +1,7 @@
 package eu.aregoland.app.ui.people
 
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,6 +38,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +46,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontStyle
@@ -70,8 +80,8 @@ import java.util.Locale
  * „Kontakt-Details öffnen"), the history newest at the bottom: my messages at
  * the end in the accent bubble, the contact's at the start in the surface
  * bubble with its line; a quoted message on top in the bubble's own tint;
- * an image, a voice message, a file or a call as its word with its glyph (the
- * bytes are not on this device yet); under each the clock time, „bearbeitet"
+ * a voice message or a call as its word with its glyph; under each the clock
+ * time, „bearbeitet"
  * when edited. A discussion marker is the web's pill: who, „kommentiert in
  * {title}", the text's first 80 characters.
  *
@@ -83,7 +93,16 @@ import java.util.Locale
  * buttons do not stand here yet — a button that does nothing is a dead end
  * (0.1.78); they come with their parts (4477cx and later).
  *
- * Not yet: the send state behind an own message, replies and editing, the
+ * Pictures and files (4477cx), as the web's ImageBubble / PlainFileBubble:
+ * the bytes come from the core's media store by the message's `mediaId`
+ * ([ChatView.bytes], off the main thread). A picture stands in the bubble at
+ * most 256 dp high, rounded; a tap opens it large over the chat (back or a
+ * tap closes it). A file is the tinted row with the download glyph and its
+ * name, its text under it. While the bytes are not (yet) on this device the
+ * row „Lädt …" with the picture glyph stands in their place.
+ *
+ * Not yet: saving or opening a file, the „Original laden" tile of a
+ * preview-only device, the voice player, the send state behind an own message, replies and editing, the
  * draft kept over leaving, the history-restore question, the chat menu.
  */
 
@@ -110,13 +129,22 @@ fun ChatHost(chat: ChatView, id: String, name: String, subscribe: (() -> Unit) -
             tick++
         }
     }
-    ChatScreen(shown, name, onDetail, onBack, send)
+    ChatScreen(shown, name, onDetail, onBack, send) { m -> chat.bytes(m) }
 }
 
 /** The screen itself; [shown] null while the first read runs. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChatScreen(shown: ChatView.Shown?, name: String, onDetail: () -> Unit, onBack: () -> Unit, onSend: ((String) -> Unit)? = null) {
+fun ChatScreen(
+    shown: ChatView.Shown?,
+    name: String,
+    onDetail: () -> Unit,
+    onBack: () -> Unit,
+    onSend: ((String) -> Unit)? = null,
+    media: (ChatView.Message) -> ByteArray? = { null },
+) {
+    var large by remember { mutableStateOf<ImageBitmap?>(null) }
+    large?.let { pic -> LargePicture(pic) { large = null } }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -149,7 +177,7 @@ fun ChatScreen(shown: ChatView.Shown?, name: String, onDetail: () -> Unit, onBac
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(messages.asReversed(), key = { it.id }) { m ->
-                if (m.kind == "task_discussion_marker") TaskPill(m, name) else Bubble(m)
+                if (m.kind == "task_discussion_marker") TaskPill(m, name) else Bubble(m, media) { large = it }
             }
         }
     }
@@ -192,7 +220,7 @@ private fun Composer(onSend: (String) -> Unit) {
 
 /** One message: mine at the end in the accent, theirs at the start on the surface with its line. */
 @Composable
-private fun Bubble(m: ChatView.Message) {
+private fun Bubble(m: ChatView.Message, media: (ChatView.Message) -> ByteArray?, onLarge: (ImageBitmap) -> Unit) {
     val c = Aregoland.colors
     val ink = if (m.mine) c.accentFg else c.text
     val shape = if (m.mine) RoundedCornerShape(16.dp, 0.dp, 16.dp, 16.dp) else RoundedCornerShape(0.dp, 16.dp, 16.dp, 16.dp)
@@ -211,11 +239,21 @@ private fun Bubble(m: ChatView.Message) {
                     Text(text, style = MaterialTheme.typography.labelSmall, color = ink.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            when (m.kind) {
-                "image" -> MediaLine(R.drawable.ic_image, label(R.string.chat__messageText__image), ink)
-                "audio" -> MediaLine(R.drawable.ic_mic, label(R.string.chat__messageText__voice), ink)
-                "file" -> MediaLine(R.drawable.ic_file_text, m.fileName ?: label(R.string.chat__file__fallbackName), ink)
-                "call" -> MediaLine(R.drawable.ic_phone, label(R.string.chat__messageText__call), ink)
+            val carries = m.mediaId != null || m.fileData != null
+            // The web's isVoiceMessage: a voice message may travel as a file.
+            val voice = m.kind == "audio" || (m.kind == "file" && (m.fileName?.lowercase()?.startsWith("voice.") == true || m.fileMime?.startsWith("audio/") == true))
+            when {
+                voice -> MediaLine(R.drawable.ic_mic, label(R.string.chat__messageText__voice), ink)
+                m.kind == "image" && carries -> PictureBubble(m, media, ink, onLarge)
+                m.kind == "image" -> MediaLine(R.drawable.ic_image, label(R.string.chat__messageText__image), ink)
+                m.kind == "file" && carries -> {
+                    FileBubble(m, media, ink)
+                    if (m.text.isNotEmpty()) {
+                        Text(m.text, fontSize = 15.sp, lineHeight = 22.sp, color = ink)
+                    }
+                }
+                m.kind == "file" -> MediaLine(R.drawable.ic_file_text, m.fileName ?: label(R.string.chat__file__fallbackName), ink)
+                m.kind == "call" -> MediaLine(R.drawable.ic_phone, label(R.string.chat__messageText__call), ink)
                 else -> Text(m.text, fontSize = 15.sp, lineHeight = 22.sp, color = ink)
             }
             Row(
@@ -226,6 +264,72 @@ private fun Bubble(m: ChatView.Message) {
                 if (m.edited) Text(label(R.string.chat__edited), fontSize = 10.sp, fontStyle = FontStyle.Italic, color = ink.copy(alpha = 0.8f))
                 Text(clockText(m.clock), fontSize = 10.sp, color = ink.copy(alpha = 0.8f))
             }
+        }
+    }
+}
+
+/** A picture read from the store, decoded to at most [PICTURE_EDGE] px; null while reading or when it cannot be shown. */
+@Composable
+private fun picture(m: ChatView.Message, media: (ChatView.Message) -> ByteArray?): State<ImageBitmap?> =
+    produceState<ImageBitmap?>(null, m.id, m.mediaId) {
+        value = withContext(Dispatchers.IO) { runCatching { media(m)?.let(::decodePicture) }.getOrNull() }
+    }
+
+/** Decodes [bytes] scaled down by powers of two until its longer edge fits [PICTURE_EDGE]. */
+internal fun decodePicture(bytes: ByteArray): ImageBitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= PICTURE_EDGE) sample *= 2
+    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
+}
+
+private const val PICTURE_EDGE = 1600
+
+/** The web's ImageBubble: the picture, at most 256 dp high; a tap opens it large. */
+@Composable
+private fun PictureBubble(m: ChatView.Message, media: (ChatView.Message) -> ByteArray?, ink: androidx.compose.ui.graphics.Color, onLarge: (ImageBitmap) -> Unit) {
+    val pic by picture(m, media)
+    val shown = pic ?: return MediaLine(R.drawable.ic_image, label(R.string.chat__mediaLoading), ink)
+    val alt = m.fileName ?: label(R.string.chat__image__alt)
+    Image(
+        bitmap = shown,
+        contentDescription = alt,
+        contentScale = ContentScale.Fit,
+        modifier = Modifier.padding(bottom = 4.dp).heightIn(max = 256.dp).clip(RoundedCornerShape(8.dp))
+            .clickable(onClickLabel = label(R.string.chat__image__previewAlt), role = Role.Image) { onLarge(shown) },
+    )
+}
+
+/** The web's PlainFileBubble: the tinted row with the download glyph and the file's name, once its bytes are here. */
+@Composable
+private fun FileBubble(m: ChatView.Message, media: (ChatView.Message) -> ByteArray?, ink: androidx.compose.ui.graphics.Color) {
+    val here by produceState<Boolean?>(null, m.id, m.mediaId) {
+        value = withContext(Dispatchers.IO) { runCatching { media(m) != null }.getOrDefault(false) }
+    }
+    if (here != true) return MediaLine(R.drawable.ic_image, label(R.string.chat__mediaLoading), ink)
+    Row(
+        Modifier.padding(bottom = 4.dp).background(ink.copy(alpha = 0.15f), RoundedCornerShape(8.dp)).padding(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Glyph(R.drawable.ic_download, contentDescription = null, tint = ink, size = 18.dp)
+        Text(m.fileName ?: label(R.string.chat__file__fallbackName), fontSize = 14.sp, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** The picture large over the chat (the web's preview); back or a tap closes it. */
+@Composable
+private fun LargePicture(pic: ImageBitmap, onClose: () -> Unit) {
+    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.9f))
+                .clickable(onClickLabel = label(R.string.common__close), role = Role.Button, onClick = onClose),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(bitmap = pic, contentDescription = label(R.string.chat__image__previewAlt), contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(16.dp))
         }
     }
 }

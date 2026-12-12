@@ -32,8 +32,13 @@ import org.json.JSONTokener
  *    at once the message is marked `pending` (`history` `status`), and only
  *    the receipt turns it to `delivered` (LineInbox, 802).
  *
+ * A picture's or file's bytes (4477cx) come from the core's media store on
+ * AppCore by the message's `mediaId` ([AppCore.mediaMeta],
+ * [AppCore.mediaReadWindow]; card 0.133), else from the `fileData` the
+ * message still carries itself (the web's `useMediaUrl`) — [bytes].
+ *
  * Not here: the send state shown behind an own message (0.1.68), replies,
- * editing, the draft kept over leaving, media bytes.
+ * editing, the draft kept over leaving, sending media.
  */
 class ChatView(
     private val core: AppCore,
@@ -61,6 +66,12 @@ class ChatView(
         val reply: Pair<String, String>?,
         /** The task a discussion marker names. */
         val taskTitle: String?,
+        /** Where its bytes lie in the media store, when they do. */
+        val mediaId: String? = null,
+        /** Its bytes inline (a data URL or bare base64), when they were not moved to the store. */
+        val fileData: String? = null,
+        /** A file's own type, when it says one. */
+        val fileMime: String? = null,
     )
 
     /** What the chat shows; [roomId] null when no room can be named (no own device id yet). */
@@ -129,6 +140,34 @@ class ChatView(
         return true
     }
 
+    /**
+     * The bytes of a picture or file message: the medium from the store by
+     * its `mediaId`, else its inline `fileData`; null when neither is on this
+     * device (or the medium is larger than [max] bytes). Reads the store —
+     * call it off the main thread.
+     */
+    fun bytes(m: Message, max: Long = MEDIA_MAX_BYTES): ByteArray? {
+        m.mediaId?.let { id -> return runCatching { stored(id, max) }.getOrNull() }
+        val data = m.fileData ?: return null
+        val raw = if (data.startsWith("data:")) data.substringAfter(',', "") else data
+        if (raw.length / 4L * 3 > max) return null
+        return runCatching { android.util.Base64.decode(raw, android.util.Base64.DEFAULT) }.getOrNull()
+    }
+
+    private fun stored(id: String, max: Long): ByteArray? {
+        val size = core.mediaMeta(id)?.let { JSONObject(it).optLong("size", -1) } ?: return null
+        if (size < 0 || size > max) return null
+        val out = java.io.ByteArrayOutputStream(size.toInt())
+        var i = 0
+        while (out.size() < size) {
+            val w = core.mediaReadWindow(id, i.toUInt()) ?: return null
+            if (w.isEmpty()) return null
+            out.write(w)
+            i++
+        }
+        return out.toByteArray().takeIf { it.size.toLong() == size }
+    }
+
     private fun hasRow(id: String): Boolean {
         val rows = JSONArray(core.ask(CARD_PEOPLE, "chats", JSONObject().put("q", "list")) as String)
         return (0 until rows.length()).any { rows.optJSONObject(it)?.optString("id") == id }
@@ -166,6 +205,9 @@ class ChatView(
             fileName = (m.opt("fileName").orNull() as? String)?.ifEmpty { null },
             reply = reply,
             taskTitle = (m.opt("relatedTaskTitle").orNull() as? String)?.ifEmpty { null },
+            mediaId = (m.opt("mediaId").orNull() as? String)?.ifEmpty { null },
+            fileData = (m.opt("fileData").orNull() as? String)?.ifEmpty { null },
+            fileMime = (m.opt("fileMime").orNull() as? String)?.ifEmpty { null },
         )
     }
 
@@ -174,5 +216,7 @@ class ChatView(
 
     private companion object {
         const val POT_CHAT_READ = "chat_read"
+        /** A medium read whole into memory for a bubble: at most this many bytes. */
+        const val MEDIA_MAX_BYTES = 32L * 1024 * 1024
     }
 }
