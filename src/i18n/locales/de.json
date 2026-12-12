@@ -10556,6 +10556,7 @@
           "steps": {
             "list": "Einstellungen › Menschen: fünf Zeilen Liste, Chat, Kontakte, Profil-Sichtbarkeit, Anrufe",
             "pages": "Jede Seite trägt ihren Titel und nur ihre Gruppe",
+            "add-way": "„Kontakt hinzufügen“ steht als erster Knopf auf „Kontakte“, nicht auf „Liste“",
             "back": "Eine Zeile öffnet ihre Seite, Zurück führt in die Liste",
             "gear": "Das Zahnrad im Chat heißt „Chat einstellen“",
             "delete": "Kontakt: „Löschen“ fragt in der Leiste, Abbrechen behält, „Ja, löschen“ löscht einmal",

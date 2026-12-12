@@ -4659,6 +4659,8 @@ const alltagSettingsPages = scenarioOf({
  * Chat, Kontakte, Profil-Sichtbarkeit, Anrufe — and no group head of its own.
  * `pages`: each page (as a gear opens it) carries its title in the head and
  * only its own group (Kontakte may add „Schutz" on a child account).
+ * `add-way` (6298, 4.16): „Kontakt hinzufügen“ is the first button on
+ * „Kontakte“ and absent from „Liste“ (the page the Menschen gear opens).
  * `back`: a row opens its page, the back arrow returns to the list.
  * `gear`: the chat head's gear is named „Chat einstellen".
  * `delete` (4.55): a made-up contact's page — „Löschen" in the bar asks there
@@ -4709,6 +4711,27 @@ const menschenPages = scenarioOf({
           const got = heads(host).filter((h) => !(page === 'kontakte' && h === schutz));
           const soll = i18n.t(group).toLowerCase();
           if (got.join(' · ') !== soll) throw new Error(`„${name}“: Gruppen „${got.join('“, „')}“ statt „${soll}“`);
+        } finally { done(); }
+      }
+    });
+    // 6298: „Kontakt hinzufügen“ stands first on the page „Kontakte“ and not on
+    // „Liste“ (the page the Menschen gear opens) — the way the KZ's tools walk
+    // (Menü › Einstellungen › Menschen › Kontakte, card 4.16).
+    await ctx.step('add-way', async () => {
+      const label = i18n.t(isChildLocked() ? 'menschen.addContactDisabled' : 'menschen.addContactBtn');
+      for (const page of ['kontakte', 'liste'] as const) {
+        const { host, root, done } = probeRoot(ctx.signal, css);
+        try {
+          flushSync(() => root.render(createElement(MenschenSettingsTab, { ...nav, page })));
+          const add = host.querySelector<HTMLButtonElement>('[data-add-contact]');
+          if (page === 'liste') {
+            if (add) throw new Error('„Kontakt hinzufügen“ steht auf „Liste“ – das Zahnrad von Menschen führt sonst nicht mehr zu „Kontakte“');
+            continue;
+          }
+          if (!add) throw new Error('kein „Kontakt hinzufügen“ auf „Kontakte“');
+          if ((add.textContent ?? '').trim() !== label) throw new Error(`der Knopf heißt „${(add.textContent ?? '').trim()}“ statt „${label}“`);
+          const first = [...host.querySelectorAll('button')].find((b) => !b.closest('header'));
+          if (first !== add) throw new Error(`„Kontakt hinzufügen“ ist nicht der erste Knopf auf „Kontakte“ (erster: „${(first?.textContent ?? '').trim()}“)`);
         } finally { done(); }
       }
     });
