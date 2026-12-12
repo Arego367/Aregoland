@@ -26357,6 +26357,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-card",
+            "st": "reihe"
+          },
+          {
             "id": "connection.update-ready",
             "st": "reihe"
           },
@@ -27596,6 +27600,10 @@
           },
           {
             "id": "connection.tel-link",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-card",
             "st": "reihe"
           },
           {
@@ -28878,6 +28886,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-card",
+            "st": "reihe"
+          },
+          {
             "id": "connection.update-ready",
             "st": "reihe"
           },
@@ -30119,6 +30131,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-card",
+            "st": "reihe"
+          },
+          {
             "id": "connection.update-ready",
             "st": "reihe"
           },
@@ -31343,6 +31359,10 @@
           },
           {
             "id": "connection.tel-link",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-card",
             "st": "reihe"
           },
           {
@@ -32091,6 +32111,7 @@
           "connection.message-kinds",
           "connection.tel-link",
           "connection.roster-trust",
+          "connection.nest-card",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -32336,6 +32357,7 @@
           "connection.message-kinds",
           "connection.tel-link",
           "connection.roster-trust",
+          "connection.nest-card",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -32581,6 +32603,7 @@
           "connection.message-kinds",
           "connection.tel-link",
           "connection.roster-trust",
+          "connection.nest-card",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -32841,6 +32864,7 @@
           "connection.message-kinds",
           "connection.tel-link",
           "connection.roster-trust",
+          "connection.nest-card",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -33114,6 +33138,7 @@
           "connection.message-kinds",
           "connection.tel-link",
           "connection.roster-trust",
+          "connection.nest-card",
           "connection.update-ready",
           "connection.silent-restart",
           "connection.notif-texts",
@@ -35188,6 +35213,21 @@
       ],
       "steps": [
         "stranger",
+        "own"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.nest-card",
+      "needs": [],
+      "sections": [
+        "10.62"
+      ],
+      "steps": [
+        "made",
+        "kept",
+        "found",
+        "foreign",
         "own"
       ]
     },
