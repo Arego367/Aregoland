@@ -495,6 +495,111 @@ void uniffi_aregoland_core_fn_method_meshline_take(uint64_t ptr, RustBuffer ev, 
 void uniffi_aregoland_core_fn_method_meshline_tick(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_NESTANSWERKEY
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_NESTANSWERKEY
+uint64_t uniffi_aregoland_core_fn_clone_nestanswerkey(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FREE_NESTANSWERKEY
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FREE_NESTANSWERKEY
+void uniffi_aregoland_core_fn_free_nestanswerkey(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTANSWERKEY_OPEN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTANSWERKEY_OPEN
+RustBuffer uniffi_aregoland_core_fn_method_nestanswerkey_open(uint64_t ptr, RustBuffer sealed, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_NESTKEYS
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_NESTKEYS
+uint64_t uniffi_aregoland_core_fn_clone_nestkeys(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FREE_NESTKEYS
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FREE_NESTKEYS
+void uniffi_aregoland_core_fn_free_nestkeys(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CONSTRUCTOR_NESTKEYS_NEW
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CONSTRUCTOR_NESTKEYS_NEW
+uint64_t uniffi_aregoland_core_fn_constructor_nestkeys_new(RustBuffer eudi_hash, RustBuffer account_secret, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTKEYS_AUTH_TOKEN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTKEYS_AUTH_TOKEN
+RustBuffer uniffi_aregoland_core_fn_method_nestkeys_auth_token(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTKEYS_CHANNEL_ID
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTKEYS_CHANNEL_ID
+RustBuffer uniffi_aregoland_core_fn_method_nestkeys_channel_id(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTKEYS_OPEN_PIECE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTKEYS_OPEN_PIECE
+RustBuffer uniffi_aregoland_core_fn_method_nestkeys_open_piece(uint64_t ptr, RustBuffer wire, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTKEYS_OPEN_V1
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTKEYS_OPEN_V1
+RustBuffer uniffi_aregoland_core_fn_method_nestkeys_open_v1(uint64_t ptr, RustBuffer sealed, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTKEYS_SEAL_PIECE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTKEYS_SEAL_PIECE
+RustBuffer uniffi_aregoland_core_fn_method_nestkeys_seal_piece(uint64_t ptr, RustBuffer plain, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTKEYS_SEAL_V1
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTKEYS_SEAL_V1
+RustBuffer uniffi_aregoland_core_fn_method_nestkeys_seal_v1(uint64_t ptr, RustBuffer head, RustBuffer body, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTKEYS_SEAL_V2
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTKEYS_SEAL_V2
+RustBuffer uniffi_aregoland_core_fn_method_nestkeys_seal_v2(uint64_t ptr, RustBuffer nest_device_id, RustBuffer x, RustBuffer y, RustBuffer head, RustBuffer body, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_NESTRESTKEYS
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_NESTRESTKEYS
+uint64_t uniffi_aregoland_core_fn_clone_nestrestkeys(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FREE_NESTRESTKEYS
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FREE_NESTRESTKEYS
+void uniffi_aregoland_core_fn_free_nestrestkeys(uint64_t handle, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CONSTRUCTOR_NESTRESTKEYS_NEW
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CONSTRUCTOR_NESTRESTKEYS_NEW
+uint64_t uniffi_aregoland_core_fn_constructor_nestrestkeys_new(RustBuffer rest_secret, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTRESTKEYS_ADDRESS
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTRESTKEYS_ADDRESS
+RustBuffer uniffi_aregoland_core_fn_method_nestrestkeys_address(uint64_t ptr, RustBuffer plain_hash, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTRESTKEYS_OPEN_META
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTRESTKEYS_OPEN_META
+RustBuffer uniffi_aregoland_core_fn_method_nestrestkeys_open_meta(uint64_t ptr, RustBuffer sealed, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTRESTKEYS_OPEN_OBJECT
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTRESTKEYS_OPEN_OBJECT
+RustBuffer uniffi_aregoland_core_fn_method_nestrestkeys_open_object(uint64_t ptr, RustBuffer plain_hash, RustBuffer sealed, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTRESTKEYS_SEAL_META
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTRESTKEYS_SEAL_META
+RustBuffer uniffi_aregoland_core_fn_method_nestrestkeys_seal_meta(uint64_t ptr, RustBuffer json, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTRESTKEYS_SEAL_OBJECT
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_NESTRESTKEYS_SEAL_OBJECT
+RustBuffer uniffi_aregoland_core_fn_method_nestrestkeys_seal_object(uint64_t ptr, RustBuffer plain_hash, RustBuffer plain, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_PEERINTRO
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CLONE_PEERINTRO
 uint64_t uniffi_aregoland_core_fn_clone_peerintro(uint64_t handle, RustCallStatus *_Nonnull out_status
@@ -827,6 +932,27 @@ RustBuffer uniffi_aregoland_core_fn_func_seal_for_recipient(RustBuffer recipient
 RustBuffer uniffi_aregoland_core_fn_func_mesh_pair_room(RustBuffer prefix, RustBuffer channel_id, RustBuffer own, RustBuffer peer, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_NEST_REST_NEW_SECRET
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_NEST_REST_NEW_SECRET
+RustBuffer uniffi_aregoland_core_fn_func_nest_rest_new_secret(RustCallStatus *_Nonnull out_status
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_NEST_REST_UNWRAP
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_NEST_REST_UNWRAP
+RustBuffer uniffi_aregoland_core_fn_func_nest_rest_unwrap(RustBuffer account_secret, RustBuffer kid, RustBuffer wrapped, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_NEST_REST_WRAP
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_NEST_REST_WRAP
+RustBuffer uniffi_aregoland_core_fn_func_nest_rest_wrap(RustBuffer account_secret, RustBuffer rest_secret, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_NEST_REST_WRAP_KID
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_NEST_REST_WRAP_KID
+RustBuffer uniffi_aregoland_core_fn_func_nest_rest_wrap_kid(RustBuffer account_secret, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_PEER_ICE_FRAME
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_PEER_ICE_FRAME
 RustBuffer uniffi_aregoland_core_fn_func_peer_ice_frame(RustBuffer candidate, RustCallStatus *_Nonnull out_status
@@ -1120,6 +1246,30 @@ uint16_t uniffi_aregoland_core_checksum_func_mesh_pair_room(void
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_NEST_REST_NEW_SECRET
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_NEST_REST_NEW_SECRET
+uint16_t uniffi_aregoland_core_checksum_func_nest_rest_new_secret(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_NEST_REST_UNWRAP
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_NEST_REST_UNWRAP
+uint16_t uniffi_aregoland_core_checksum_func_nest_rest_unwrap(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_NEST_REST_WRAP
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_NEST_REST_WRAP
+uint16_t uniffi_aregoland_core_checksum_func_nest_rest_wrap(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_NEST_REST_WRAP_KID
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_NEST_REST_WRAP_KID
+uint16_t uniffi_aregoland_core_checksum_func_nest_rest_wrap_kid(void
+    
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_PEER_ICE_FRAME
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_PEER_ICE_FRAME
 uint16_t uniffi_aregoland_core_checksum_func_peer_ice_frame(void
@@ -1333,6 +1483,84 @@ uint16_t uniffi_aregoland_core_checksum_method_meshline_take(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_MESHLINE_TICK
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_MESHLINE_TICK
 uint16_t uniffi_aregoland_core_checksum_method_meshline_tick(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTANSWERKEY_OPEN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTANSWERKEY_OPEN
+uint16_t uniffi_aregoland_core_checksum_method_nestanswerkey_open(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTKEYS_AUTH_TOKEN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTKEYS_AUTH_TOKEN
+uint16_t uniffi_aregoland_core_checksum_method_nestkeys_auth_token(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTKEYS_CHANNEL_ID
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTKEYS_CHANNEL_ID
+uint16_t uniffi_aregoland_core_checksum_method_nestkeys_channel_id(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTKEYS_OPEN_PIECE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTKEYS_OPEN_PIECE
+uint16_t uniffi_aregoland_core_checksum_method_nestkeys_open_piece(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTKEYS_OPEN_V1
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTKEYS_OPEN_V1
+uint16_t uniffi_aregoland_core_checksum_method_nestkeys_open_v1(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTKEYS_SEAL_PIECE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTKEYS_SEAL_PIECE
+uint16_t uniffi_aregoland_core_checksum_method_nestkeys_seal_piece(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTKEYS_SEAL_V1
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTKEYS_SEAL_V1
+uint16_t uniffi_aregoland_core_checksum_method_nestkeys_seal_v1(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTKEYS_SEAL_V2
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTKEYS_SEAL_V2
+uint16_t uniffi_aregoland_core_checksum_method_nestkeys_seal_v2(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTRESTKEYS_ADDRESS
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTRESTKEYS_ADDRESS
+uint16_t uniffi_aregoland_core_checksum_method_nestrestkeys_address(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTRESTKEYS_OPEN_META
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTRESTKEYS_OPEN_META
+uint16_t uniffi_aregoland_core_checksum_method_nestrestkeys_open_meta(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTRESTKEYS_OPEN_OBJECT
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTRESTKEYS_OPEN_OBJECT
+uint16_t uniffi_aregoland_core_checksum_method_nestrestkeys_open_object(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTRESTKEYS_SEAL_META
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTRESTKEYS_SEAL_META
+uint16_t uniffi_aregoland_core_checksum_method_nestrestkeys_seal_meta(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTRESTKEYS_SEAL_OBJECT
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_NESTRESTKEYS_SEAL_OBJECT
+uint16_t uniffi_aregoland_core_checksum_method_nestrestkeys_seal_object(void
     
 );
 #endif
@@ -1639,6 +1867,18 @@ uint16_t uniffi_aregoland_core_checksum_constructor_pairline_open(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_MESHLINE_NEW
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_MESHLINE_NEW
 uint16_t uniffi_aregoland_core_checksum_constructor_meshline_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_NESTKEYS_NEW
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_NESTKEYS_NEW
+uint16_t uniffi_aregoland_core_checksum_constructor_nestkeys_new(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_NESTRESTKEYS_NEW
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_CONSTRUCTOR_NESTRESTKEYS_NEW
+uint16_t uniffi_aregoland_core_checksum_constructor_nestrestkeys_new(void
     
 );
 #endif

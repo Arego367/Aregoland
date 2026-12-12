@@ -1029,6 +1029,50 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -1520,6 +1564,237 @@ static class _UniFFILib {
     public static extern
 #endif
      void uniffi_aregoland_core_fn_method_meshline_tick(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_aregoland_core_fn_clone_nestanswerkey(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_free_nestanswerkey(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_nestanswerkey_open(ulong @ptr,RustBuffer @sealed,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_aregoland_core_fn_clone_nestkeys(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_free_nestkeys(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_aregoland_core_fn_constructor_nestkeys_new(RustBuffer @eudiHash,RustBuffer @accountSecret,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_nestkeys_auth_token(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_nestkeys_channel_id(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_nestkeys_open_piece(ulong @ptr,RustBuffer @wire,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_nestkeys_open_v1(ulong @ptr,RustBuffer @sealed,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_nestkeys_seal_piece(ulong @ptr,RustBuffer @plain,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_nestkeys_seal_v1(ulong @ptr,RustBuffer @head,RustBuffer @body,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_nestkeys_seal_v2(ulong @ptr,RustBuffer @nestDeviceId,RustBuffer @x,RustBuffer @y,RustBuffer @head,RustBuffer @body,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_aregoland_core_fn_clone_nestrestkeys(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     void uniffi_aregoland_core_fn_free_nestrestkeys(ulong @handle,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ulong uniffi_aregoland_core_fn_constructor_nestrestkeys_new(RustBuffer @restSecret,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_nestrestkeys_address(ulong @ptr,RustBuffer @plainHash,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_nestrestkeys_open_meta(ulong @ptr,RustBuffer @sealed,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_nestrestkeys_open_object(ulong @ptr,RustBuffer @plainHash,RustBuffer @sealed,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_nestrestkeys_seal_meta(ulong @ptr,RustBuffer @json,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_nestrestkeys_seal_object(ulong @ptr,RustBuffer @plainHash,RustBuffer @plain,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -2256,6 +2531,50 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     RustBuffer uniffi_aregoland_core_fn_func_nest_rest_new_secret(ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_func_nest_rest_unwrap(RustBuffer @accountSecret,RustBuffer @kid,RustBuffer @wrapped,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_func_nest_rest_wrap(RustBuffer @accountSecret,RustBuffer @restSecret,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_func_nest_rest_wrap_kid(RustBuffer @accountSecret,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      RustBuffer uniffi_aregoland_core_fn_func_peer_ice_frame(RustBuffer @candidate,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -2894,6 +3213,50 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_func_nest_rest_new_secret(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_func_nest_rest_unwrap(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_func_nest_rest_wrap(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_func_nest_rest_wrap_kid(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_func_peer_ice_frame(
     );
 
@@ -3280,6 +3643,149 @@ static class _UniFFILib {
     public static extern
 #endif
      ushort uniffi_aregoland_core_checksum_method_meshline_tick(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_nestanswerkey_open(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_nestkeys_auth_token(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_nestkeys_channel_id(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_nestkeys_open_piece(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_nestkeys_open_v1(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_nestkeys_seal_piece(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_nestkeys_seal_v1(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_nestkeys_seal_v2(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_nestrestkeys_address(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_nestrestkeys_open_meta(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_nestrestkeys_open_object(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_nestrestkeys_seal_meta(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_method_nestrestkeys_seal_object(
     );
 
     #if NET8_0_OR_GREATER
@@ -3851,6 +4357,28 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_constructor_nestkeys_new(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_constructor_nestrestkeys_new(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_constructor_peerintro_new(
     );
 
@@ -3950,6 +4478,30 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_func_mesh_pair_room();
             if (checksum != 9861) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_func_mesh_pair_room` checksum `9861`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_func_nest_rest_new_secret();
+            if (checksum != 11558) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_func_nest_rest_new_secret` checksum `11558`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_func_nest_rest_unwrap();
+            if (checksum != 7800) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_func_nest_rest_unwrap` checksum `7800`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_func_nest_rest_wrap();
+            if (checksum != 17667) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_func_nest_rest_wrap` checksum `17667`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_func_nest_rest_wrap_kid();
+            if (checksum != 61581) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_func_nest_rest_wrap_kid` checksum `61581`, library returned `{checksum}`");
             }
         }
         {
@@ -4166,6 +4718,84 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_meshline_tick();
             if (checksum != 17742) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_meshline_tick` checksum `17742`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_nestanswerkey_open();
+            if (checksum != 33636) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_nestanswerkey_open` checksum `33636`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_nestkeys_auth_token();
+            if (checksum != 2384) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_nestkeys_auth_token` checksum `2384`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_nestkeys_channel_id();
+            if (checksum != 35472) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_nestkeys_channel_id` checksum `35472`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_nestkeys_open_piece();
+            if (checksum != 18037) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_nestkeys_open_piece` checksum `18037`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_nestkeys_open_v1();
+            if (checksum != 4729) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_nestkeys_open_v1` checksum `4729`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_nestkeys_seal_piece();
+            if (checksum != 15276) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_nestkeys_seal_piece` checksum `15276`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_nestkeys_seal_v1();
+            if (checksum != 54023) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_nestkeys_seal_v1` checksum `54023`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_nestkeys_seal_v2();
+            if (checksum != 20275) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_nestkeys_seal_v2` checksum `20275`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_nestrestkeys_address();
+            if (checksum != 60437) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_nestrestkeys_address` checksum `60437`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_nestrestkeys_open_meta();
+            if (checksum != 32166) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_nestrestkeys_open_meta` checksum `32166`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_nestrestkeys_open_object();
+            if (checksum != 31488) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_nestrestkeys_open_object` checksum `31488`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_nestrestkeys_seal_meta();
+            if (checksum != 2060) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_nestrestkeys_seal_meta` checksum `2060`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_nestrestkeys_seal_object();
+            if (checksum != 54529) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_nestrestkeys_seal_object` checksum `54529`, library returned `{checksum}`");
             }
         }
         {
@@ -4472,6 +5102,18 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_constructor_meshline_new();
             if (checksum != 34714) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_constructor_meshline_new` checksum `34714`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_constructor_nestkeys_new();
+            if (checksum != 7599) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_constructor_nestkeys_new` checksum `7599`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_constructor_nestrestkeys_new();
+            if (checksum != 23249) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_constructor_nestrestkeys_new` checksum `23249`, library returned `{checksum}`");
             }
         }
         {
@@ -5371,6 +6013,620 @@ class FfiConverterTypeMeshLine: FfiConverter<MeshLine, ulong> {
     }
 
     public override void Write(MeshLine value, BigEndianStream stream) {
+        stream.WriteULong(Lower(value));
+    }
+}
+
+
+
+/// <summary>
+/// The key one v2 request's answer opens with (`openV2Answer`).
+/// </summary>
+internal interface INestAnswerKey {
+    /// <summary>
+    /// The answer opened: iv (12) ‖ AES-256-GCM; null unless it opens and its head says `v: 2`.
+    /// </summary>
+    NestOpened? Open(byte[] @sealed);
+}
+/// <summary>
+/// The key one v2 request's answer opens with (`openV2Answer`).
+/// </summary>
+internal class NestAnswerKey : INestAnswerKey, IDisposable {
+    protected ulong pointer;
+    private int _wasDestroyed = 0;
+    private long _callCounter = 1;
+
+    public NestAnswerKey(ulong pointer) {
+        this.pointer = pointer;
+    }
+
+    ~NestAnswerKey() {
+        Destroy();
+    }
+
+    protected void FreeRustArcPtr() {
+        _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            _UniFFILib.uniffi_aregoland_core_fn_free_nestanswerkey(this.pointer, ref status);
+        });
+    }
+
+    protected ulong CloneRustArcPtr() {
+        return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            return _UniFFILib.uniffi_aregoland_core_fn_clone_nestanswerkey(this.pointer, ref status);
+        });
+    }
+
+    public void Destroy()
+    {
+        // Only allow a single call to this method.
+        if (Interlocked.CompareExchange(ref _wasDestroyed, 1, 0) == 0)
+        {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (Interlocked.Decrement(ref _callCounter) == 0)
+            {
+                FreeRustArcPtr();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Destroy();
+        GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
+    }
+
+    private void IncrementCallCounter() 
+    {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        long count;
+        do
+        {
+            count = Interlocked.Read(ref _callCounter);
+            if (count == 0L) throw new System.ObjectDisposedException(String.Format("'{0}' object has already been destroyed", this.GetType().Name));
+            if (count == long.MaxValue) throw new System.OverflowException(String.Format("'{0}' call counter would overflow", this.GetType().Name));
+
+        } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
+    }
+
+    private void DecrementCallCounter() 
+    {
+        // This decrement always matches the increment we performed above.
+        if (Interlocked.Decrement(ref _callCounter) == 0) {
+            FreeRustArcPtr();
+        }
+    }
+
+    internal void CallWithPointer(Action<ulong> action)
+    {
+        IncrementCallCounter();
+        try {
+            action(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    internal T CallWithPointer<T>(Func<ulong, T> func)
+    {   
+        IncrementCallCounter();
+        try {
+            return func(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    
+    /// <summary>
+    /// The answer opened: iv (12) ‖ AES-256-GCM; null unless it opens and its head says `v: 2`.
+    /// </summary>
+    public NestOpened? Open(byte[] @sealed) {
+        return CallWithPointer(thisPtr => FfiConverterOptionalTypeNestOpened.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_nestanswerkey_open(thisPtr, FfiConverterByteArray.INSTANCE.Lower(@sealed), ref _status)
+)));
+    }
+    
+    
+
+    
+}
+class FfiConverterTypeNestAnswerKey: FfiConverter<NestAnswerKey, ulong> {
+    public static FfiConverterTypeNestAnswerKey INSTANCE = new FfiConverterTypeNestAnswerKey();
+
+
+    public override ulong Lower(NestAnswerKey value) {
+        return value.CallWithPointer(thisPtr => thisPtr);
+    }
+
+    public override NestAnswerKey Lift(ulong value) {
+        return new NestAnswerKey(value);
+    }
+
+    public override NestAnswerKey Read(BigEndianStream stream) {
+        return Lift(stream.ReadULong());
+    }
+
+    public override int AllocationSize(NestAnswerKey value) {
+        return 8;
+    }
+
+    public override void Write(NestAnswerKey value, BigEndianStream stream) {
+        stream.WriteULong(Lower(value));
+    }
+}
+
+
+
+/// <summary>
+/// The account's Nest material (`deriveNestByteMaterial`, 662).
+/// </summary>
+internal interface INestKeys {
+    /// <summary>
+    /// The account's Nest token — handed only to card 10 `nestAuth`
+    /// (`signature`, `signature2`), never on the wire.
+    /// </summary>
+    string AuthToken();
+    /// <summary>
+    /// The meeting point of the account's devices (second mesh instance).
+    /// </summary>
+    string ChannelId();
+    /// <summary>
+    /// A piece opened with the byte key; null when it does not open (`openPiece`).
+    /// </summary>
+    byte[]? OpenPiece(byte[] @wire);
+    /// <summary>
+    /// A v1 envelope opened (`openEnvelope`): null for a wrong key, a broken
+    /// one or no head. The head's own check is card 10 `nestAuthFlow` `envelopeHead`.
+    /// </summary>
+    NestOpened? OpenV1(byte[] @sealed);
+    /// <summary>
+    /// A piece sealed with the byte key: iv ‖ ciphertext ‖ tag (`sealPiece`).
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    byte[] SealPiece(byte[] @plain);
+    /// <summary>
+    /// A v1 envelope (`sealEnvelope`): len ‖ head ‖ body, sealed under the key from the token.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    byte[] SealV1(string @head, byte[] @body);
+    /// <summary>
+    /// A v2 envelope to the Nest's own key (`sealV2`, 6116aj):
+    /// "NSv2" ‖ epk (65) ‖ iv (12) ‖ AES-256-GCM(len ‖ head ‖ body) under
+    /// HKDF(ECDH, "aregoland/nest-sealed/v2|<nestDeviceId>|req"). `x`, `y`:
+    /// the Nest's key from its checked `seal2`.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    NestSealedV2 SealV2(string @nestDeviceId, string @x, string @y, string @head, byte[] @body);
+}
+/// <summary>
+/// The account's Nest material (`deriveNestByteMaterial`, 662).
+/// </summary>
+internal class NestKeys : INestKeys, IDisposable {
+    protected ulong pointer;
+    private int _wasDestroyed = 0;
+    private long _callCounter = 1;
+
+    public NestKeys(ulong pointer) {
+        this.pointer = pointer;
+    }
+
+    ~NestKeys() {
+        Destroy();
+    }
+    /// <summary>
+    /// From the account's `eudi_hash` (the channel only) and its account secret.
+    /// </summary>
+    public NestKeys(string @eudiHash, string @accountSecret) :
+        this(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_constructor_nestkeys_new(FfiConverterString.INSTANCE.Lower(@eudiHash), FfiConverterString.INSTANCE.Lower(@accountSecret), ref _status)
+)) {}
+
+    protected void FreeRustArcPtr() {
+        _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            _UniFFILib.uniffi_aregoland_core_fn_free_nestkeys(this.pointer, ref status);
+        });
+    }
+
+    protected ulong CloneRustArcPtr() {
+        return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            return _UniFFILib.uniffi_aregoland_core_fn_clone_nestkeys(this.pointer, ref status);
+        });
+    }
+
+    public void Destroy()
+    {
+        // Only allow a single call to this method.
+        if (Interlocked.CompareExchange(ref _wasDestroyed, 1, 0) == 0)
+        {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (Interlocked.Decrement(ref _callCounter) == 0)
+            {
+                FreeRustArcPtr();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Destroy();
+        GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
+    }
+
+    private void IncrementCallCounter() 
+    {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        long count;
+        do
+        {
+            count = Interlocked.Read(ref _callCounter);
+            if (count == 0L) throw new System.ObjectDisposedException(String.Format("'{0}' object has already been destroyed", this.GetType().Name));
+            if (count == long.MaxValue) throw new System.OverflowException(String.Format("'{0}' call counter would overflow", this.GetType().Name));
+
+        } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
+    }
+
+    private void DecrementCallCounter() 
+    {
+        // This decrement always matches the increment we performed above.
+        if (Interlocked.Decrement(ref _callCounter) == 0) {
+            FreeRustArcPtr();
+        }
+    }
+
+    internal void CallWithPointer(Action<ulong> action)
+    {
+        IncrementCallCounter();
+        try {
+            action(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    internal T CallWithPointer<T>(Func<ulong, T> func)
+    {   
+        IncrementCallCounter();
+        try {
+            return func(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    
+    /// <summary>
+    /// The account's Nest token — handed only to card 10 `nestAuth`
+    /// (`signature`, `signature2`), never on the wire.
+    /// </summary>
+    public string AuthToken() {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_nestkeys_auth_token(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// The meeting point of the account's devices (second mesh instance).
+    /// </summary>
+    public string ChannelId() {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_nestkeys_channel_id(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// A piece opened with the byte key; null when it does not open (`openPiece`).
+    /// </summary>
+    public byte[]? OpenPiece(byte[] @wire) {
+        return CallWithPointer(thisPtr => FfiConverterOptionalByteArray.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_nestkeys_open_piece(thisPtr, FfiConverterByteArray.INSTANCE.Lower(@wire), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// A v1 envelope opened (`openEnvelope`): null for a wrong key, a broken
+    /// one or no head. The head's own check is card 10 `nestAuthFlow` `envelopeHead`.
+    /// </summary>
+    public NestOpened? OpenV1(byte[] @sealed) {
+        return CallWithPointer(thisPtr => FfiConverterOptionalTypeNestOpened.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_nestkeys_open_v1(thisPtr, FfiConverterByteArray.INSTANCE.Lower(@sealed), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// A piece sealed with the byte key: iv ‖ ciphertext ‖ tag (`sealPiece`).
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public byte[] SealPiece(byte[] @plain) {
+        return CallWithPointer(thisPtr => FfiConverterByteArray.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_nestkeys_seal_piece(thisPtr, FfiConverterByteArray.INSTANCE.Lower(@plain), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// A v1 envelope (`sealEnvelope`): len ‖ head ‖ body, sealed under the key from the token.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public byte[] SealV1(string @head, byte[] @body) {
+        return CallWithPointer(thisPtr => FfiConverterByteArray.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_nestkeys_seal_v1(thisPtr, FfiConverterString.INSTANCE.Lower(@head), FfiConverterByteArray.INSTANCE.Lower(@body), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// A v2 envelope to the Nest's own key (`sealV2`, 6116aj):
+    /// "NSv2" ‖ epk (65) ‖ iv (12) ‖ AES-256-GCM(len ‖ head ‖ body) under
+    /// HKDF(ECDH, "aregoland/nest-sealed/v2|<nestDeviceId>|req"). `x`, `y`:
+    /// the Nest's key from its checked `seal2`.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public NestSealedV2 SealV2(string @nestDeviceId, string @x, string @y, string @head, byte[] @body) {
+        return CallWithPointer(thisPtr => FfiConverterTypeNestSealedV2.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_nestkeys_seal_v2(thisPtr, FfiConverterString.INSTANCE.Lower(@nestDeviceId), FfiConverterString.INSTANCE.Lower(@x), FfiConverterString.INSTANCE.Lower(@y), FfiConverterString.INSTANCE.Lower(@head), FfiConverterByteArray.INSTANCE.Lower(@body), ref _status)
+)));
+    }
+    
+    
+
+    
+}
+class FfiConverterTypeNestKeys: FfiConverter<NestKeys, ulong> {
+    public static FfiConverterTypeNestKeys INSTANCE = new FfiConverterTypeNestKeys();
+
+
+    public override ulong Lower(NestKeys value) {
+        return value.CallWithPointer(thisPtr => thisPtr);
+    }
+
+    public override NestKeys Lift(ulong value) {
+        return new NestKeys(value);
+    }
+
+    public override NestKeys Read(BigEndianStream stream) {
+        return Lift(stream.ReadULong());
+    }
+
+    public override int AllocationSize(NestKeys value) {
+        return 8;
+    }
+
+    public override void Write(NestKeys value, BigEndianStream stream) {
+        stream.WriteULong(Lower(value));
+    }
+}
+
+
+
+/// <summary>
+/// The keys of one Nest's rest secret R (`nestRestKeys`, 4307p).
+/// </summary>
+internal interface INestRestKeys {
+    /// <summary>
+    /// The Nest address of a content (its plain SHA-256, lowercase hex).
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    string Address(string @plainHash);
+    /// <summary>
+    /// A sealed meta opened back to its JSON text; null when it does not open.
+    /// </summary>
+    string? OpenMeta(string @sealed);
+    /// <summary>
+    /// A whole object opened; null when it does not open.
+    /// </summary>
+    byte[]? OpenObject(string @plainHash, byte[] @sealed);
+    /// <summary>
+    /// A meta JSON sealed at rest (base64; one JSON value up to 16 KiB).
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    string SealMeta(string @json);
+    /// <summary>
+    /// A whole small object sealed at rest under its content hash.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    byte[] SealObject(string @plainHash, byte[] @plain);
+}
+/// <summary>
+/// The keys of one Nest's rest secret R (`nestRestKeys`, 4307p).
+/// </summary>
+internal class NestRestKeys : INestRestKeys, IDisposable {
+    protected ulong pointer;
+    private int _wasDestroyed = 0;
+    private long _callCounter = 1;
+
+    public NestRestKeys(ulong pointer) {
+        this.pointer = pointer;
+    }
+
+    ~NestRestKeys() {
+        Destroy();
+    }
+    /// <summary>
+    /// From R (64 lowercase hex).
+    /// </summary>
+    public NestRestKeys(string @restSecret) :
+        this(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_constructor_nestrestkeys_new(FfiConverterString.INSTANCE.Lower(@restSecret), ref _status)
+)) {}
+
+    protected void FreeRustArcPtr() {
+        _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            _UniFFILib.uniffi_aregoland_core_fn_free_nestrestkeys(this.pointer, ref status);
+        });
+    }
+
+    protected ulong CloneRustArcPtr() {
+        return _UniffiHelpers.RustCall((ref UniffiRustCallStatus status) => {
+            return _UniFFILib.uniffi_aregoland_core_fn_clone_nestrestkeys(this.pointer, ref status);
+        });
+    }
+
+    public void Destroy()
+    {
+        // Only allow a single call to this method.
+        if (Interlocked.CompareExchange(ref _wasDestroyed, 1, 0) == 0)
+        {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (Interlocked.Decrement(ref _callCounter) == 0)
+            {
+                FreeRustArcPtr();
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Destroy();
+        GC.SuppressFinalize(this); // Suppress finalization to avoid unnecessary GC overhead.
+    }
+
+    private void IncrementCallCounter() 
+    {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        long count;
+        do
+        {
+            count = Interlocked.Read(ref _callCounter);
+            if (count == 0L) throw new System.ObjectDisposedException(String.Format("'{0}' object has already been destroyed", this.GetType().Name));
+            if (count == long.MaxValue) throw new System.OverflowException(String.Format("'{0}' call counter would overflow", this.GetType().Name));
+
+        } while (Interlocked.CompareExchange(ref _callCounter, count + 1, count) != count);
+    }
+
+    private void DecrementCallCounter() 
+    {
+        // This decrement always matches the increment we performed above.
+        if (Interlocked.Decrement(ref _callCounter) == 0) {
+            FreeRustArcPtr();
+        }
+    }
+
+    internal void CallWithPointer(Action<ulong> action)
+    {
+        IncrementCallCounter();
+        try {
+            action(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    internal T CallWithPointer<T>(Func<ulong, T> func)
+    {   
+        IncrementCallCounter();
+        try {
+            return func(CloneRustArcPtr());
+        }
+        finally {
+            DecrementCallCounter();
+        }
+    }
+
+    
+    /// <summary>
+    /// The Nest address of a content (its plain SHA-256, lowercase hex).
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public string Address(string @plainHash) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_nestrestkeys_address(thisPtr, FfiConverterString.INSTANCE.Lower(@plainHash), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// A sealed meta opened back to its JSON text; null when it does not open.
+    /// </summary>
+    public string? OpenMeta(string @sealed) {
+        return CallWithPointer(thisPtr => FfiConverterOptionalString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_nestrestkeys_open_meta(thisPtr, FfiConverterString.INSTANCE.Lower(@sealed), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// A whole object opened; null when it does not open.
+    /// </summary>
+    public byte[]? OpenObject(string @plainHash, byte[] @sealed) {
+        return CallWithPointer(thisPtr => FfiConverterOptionalByteArray.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_nestrestkeys_open_object(thisPtr, FfiConverterString.INSTANCE.Lower(@plainHash), FfiConverterByteArray.INSTANCE.Lower(@sealed), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// A meta JSON sealed at rest (base64; one JSON value up to 16 KiB).
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public string SealMeta(string @json) {
+        return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_nestrestkeys_seal_meta(thisPtr, FfiConverterString.INSTANCE.Lower(@json), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// A whole small object sealed at rest under its content hash.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public byte[] SealObject(string @plainHash, byte[] @plain) {
+        return CallWithPointer(thisPtr => FfiConverterByteArray.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_nestrestkeys_seal_object(thisPtr, FfiConverterString.INSTANCE.Lower(@plainHash), FfiConverterByteArray.INSTANCE.Lower(@plain), ref _status)
+)));
+    }
+    
+    
+
+    
+}
+class FfiConverterTypeNestRestKeys: FfiConverter<NestRestKeys, ulong> {
+    public static FfiConverterTypeNestRestKeys INSTANCE = new FfiConverterTypeNestRestKeys();
+
+
+    public override ulong Lower(NestRestKeys value) {
+        return value.CallWithPointer(thisPtr => thisPtr);
+    }
+
+    public override NestRestKeys Lift(ulong value) {
+        return new NestRestKeys(value);
+    }
+
+    public override NestRestKeys Read(BigEndianStream stream) {
+        return Lift(stream.ReadULong());
+    }
+
+    public override int AllocationSize(NestRestKeys value) {
+        return 8;
+    }
+
+    public override void Write(NestRestKeys value, BigEndianStream stream) {
         stream.WriteULong(Lower(value));
     }
 }
@@ -7314,6 +8570,110 @@ class FfiConverterTypeServerSession: FfiConverter<ServerSession, ulong> {
 
     public override void Write(ServerSession value, BigEndianStream stream) {
         stream.WriteULong(Lower(value));
+    }
+}
+
+
+
+/// <summary>
+/// An opened envelope: its head (JSON text) and the body behind it.
+/// </summary>
+internal record NestOpened (
+    string Head, 
+    byte[] Body
+) {
+}
+
+class FfiConverterTypeNestOpened: FfiConverterRustBuffer<NestOpened> {
+    public static FfiConverterTypeNestOpened INSTANCE = new FfiConverterTypeNestOpened();
+
+    public override NestOpened Read(BigEndianStream stream) {
+        return new NestOpened(
+            Head: FfiConverterString.INSTANCE.Read(stream),
+            Body: FfiConverterByteArray.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(NestOpened value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.Head)
+            + FfiConverterByteArray.INSTANCE.AllocationSize(value.Body);
+    }
+
+    public override void Write(NestOpened value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.Head, stream);
+            FfiConverterByteArray.INSTANCE.Write(value.Body, stream);
+    }
+}
+
+
+
+/// <summary>
+/// A wrap of R under an account secret.
+/// </summary>
+internal record NestRestWrap (
+    string Kid, 
+    string Wrapped
+) {
+}
+
+class FfiConverterTypeNestRestWrap: FfiConverterRustBuffer<NestRestWrap> {
+    public static FfiConverterTypeNestRestWrap INSTANCE = new FfiConverterTypeNestRestWrap();
+
+    public override NestRestWrap Read(BigEndianStream stream) {
+        return new NestRestWrap(
+            Kid: FfiConverterString.INSTANCE.Read(stream),
+            Wrapped: FfiConverterString.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(NestRestWrap value) {
+        return 0
+            + FfiConverterString.INSTANCE.AllocationSize(value.Kid)
+            + FfiConverterString.INSTANCE.AllocationSize(value.Wrapped);
+    }
+
+    public override void Write(NestRestWrap value, BigEndianStream stream) {
+            FfiConverterString.INSTANCE.Write(value.Kid, stream);
+            FfiConverterString.INSTANCE.Write(value.Wrapped, stream);
+    }
+}
+
+
+
+/// <summary>
+/// A sealed v2 request and the key its answer opens with.
+/// </summary>
+internal record NestSealedV2 (
+    byte[] Sealed, 
+    NestAnswerKey Answer
+) : IDisposable {
+    public void Dispose() {
+    FFIObjectUtil.DisposeAll(
+            this.Sealed,
+            this.Answer);
+    }
+}
+
+class FfiConverterTypeNestSealedV2: FfiConverterRustBuffer<NestSealedV2> {
+    public static FfiConverterTypeNestSealedV2 INSTANCE = new FfiConverterTypeNestSealedV2();
+
+    public override NestSealedV2 Read(BigEndianStream stream) {
+        return new NestSealedV2(
+            Sealed: FfiConverterByteArray.INSTANCE.Read(stream),
+            Answer: FfiConverterTypeNestAnswerKey.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(NestSealedV2 value) {
+        return 0
+            + FfiConverterByteArray.INSTANCE.AllocationSize(value.Sealed)
+            + FfiConverterTypeNestAnswerKey.INSTANCE.AllocationSize(value.Answer);
+    }
+
+    public override void Write(NestSealedV2 value, BigEndianStream stream) {
+            FfiConverterByteArray.INSTANCE.Write(value.Sealed, stream);
+            FfiConverterTypeNestAnswerKey.INSTANCE.Write(value.Answer, stream);
     }
 }
 
@@ -10084,6 +11444,37 @@ class FfiConverterOptionalTypePeerOlm: FfiConverterRustBuffer<PeerOlm?> {
 
 
 
+class FfiConverterOptionalTypeNestOpened: FfiConverterRustBuffer<NestOpened?> {
+    public static FfiConverterOptionalTypeNestOpened INSTANCE = new FfiConverterOptionalTypeNestOpened();
+
+    public override NestOpened? Read(BigEndianStream stream) {
+        if (stream.ReadByte() == 0) {
+            return null;
+        }
+        return FfiConverterTypeNestOpened.INSTANCE.Read(stream);
+    }
+
+    public override int AllocationSize(NestOpened? value) {
+        if (value == null) {
+            return 1;
+        } else {
+            return 1 + FfiConverterTypeNestOpened.INSTANCE.AllocationSize((NestOpened)value);
+        }
+    }
+
+    public override void Write(NestOpened? value, BigEndianStream stream) {
+        if (value == null) {
+            stream.WriteByte(0);
+        } else {
+            stream.WriteByte(1);
+            FfiConverterTypeNestOpened.INSTANCE.Write((NestOpened)value, stream);
+        }
+    }
+}
+
+
+
+
 class FfiConverterOptionalTypePeerCatchUp: FfiConverterRustBuffer<PeerCatchUp?> {
     public static FfiConverterOptionalTypePeerCatchUp INSTANCE = new FfiConverterOptionalTypePeerCatchUp();
 
@@ -10505,6 +11896,53 @@ internal static class AregolandCoreMethods {
         return FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_aregoland_core_fn_func_mesh_pair_room(FfiConverterString.INSTANCE.Lower(@prefix), FfiConverterString.INSTANCE.Lower(@channelId), FfiConverterString.INSTANCE.Lower(@own), FfiConverterString.INSTANCE.Lower(@peer), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// A fresh R (64 lowercase hex) — only when no wrap lies on the Nest (card 10 `nestSeal` `restDecide`).
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public static string NestRestNewSecret() {
+        return FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_func_nest_rest_new_secret( ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// R from a wrap; null when it is under another secret or does not open.
+    /// </summary>
+    public static string? NestRestUnwrap(string @accountSecret, string @kid, string @wrapped) {
+        return FfiConverterOptionalString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_func_nest_rest_unwrap(FfiConverterString.INSTANCE.Lower(@accountSecret), FfiConverterString.INSTANCE.Lower(@kid), FfiConverterString.INSTANCE.Lower(@wrapped), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// R wrapped under an account secret.
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public static NestRestWrap NestRestWrap(string @accountSecret, string @restSecret) {
+        return FfiConverterTypeNestRestWrap.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_func_nest_rest_wrap(FfiConverterString.INSTANCE.Lower(@accountSecret), FfiConverterString.INSTANCE.Lower(@restSecret), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// Which account secret a wrap is under (32 lowercase hex).
+    /// </summary>
+    /// <exception cref="CoreFault"></exception>
+    public static string NestRestWrapKid(string @accountSecret) {
+        return FfiConverterString.INSTANCE.Lift(
+    _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_func_nest_rest_wrap_kid(FfiConverterString.INSTANCE.Lower(@accountSecret), ref _status)
 ));
     }
 

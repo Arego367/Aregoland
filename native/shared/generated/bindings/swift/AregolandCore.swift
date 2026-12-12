@@ -1198,6 +1198,601 @@ public func FfiConverterTypeMeshLine_lower(_ value: MeshLine) -> UInt64 {
 
 
 /**
+ * The key one v2 request's answer opens with (`openV2Answer`).
+ */
+public protocol NestAnswerKeyProtocol: AnyObject, Sendable {
+    
+    /**
+     * The answer opened: iv (12) ‖ AES-256-GCM; null unless it opens and its head says `v: 2`.
+     */
+    func `open`(sealed: Data)  -> NestOpened?
+    
+}
+/**
+ * The key one v2 request's answer opens with (`openV2Answer`).
+ */
+open class NestAnswerKey: NestAnswerKeyProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_aregoland_core_fn_clone_nestanswerkey(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_aregoland_core_fn_free_nestanswerkey(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The answer opened: iv (12) ‖ AES-256-GCM; null unless it opens and its head says `v: 2`.
+     */
+open func `open`(sealed: Data) -> NestOpened?  {
+    return try!  FfiConverterOptionTypeNestOpened.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_nestanswerkey_open(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(sealed),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNestAnswerKey: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = NestAnswerKey
+
+    public static func lift(_ handle: UInt64) throws -> NestAnswerKey {
+        return NestAnswerKey(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: NestAnswerKey) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NestAnswerKey {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: NestAnswerKey, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNestAnswerKey_lift(_ handle: UInt64) throws -> NestAnswerKey {
+    return try FfiConverterTypeNestAnswerKey.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNestAnswerKey_lower(_ value: NestAnswerKey) -> UInt64 {
+    return FfiConverterTypeNestAnswerKey.lower(value)
+}
+
+
+
+
+
+
+/**
+ * The account's Nest material (`deriveNestByteMaterial`, 662).
+ */
+public protocol NestKeysProtocol: AnyObject, Sendable {
+    
+    /**
+     * The account's Nest token — handed only to card 10 `nestAuth`
+     * (`signature`, `signature2`), never on the wire.
+     */
+    func authToken()  -> String
+    
+    /**
+     * The meeting point of the account's devices (second mesh instance).
+     */
+    func channelId()  -> String
+    
+    /**
+     * A piece opened with the byte key; null when it does not open (`openPiece`).
+     */
+    func openPiece(wire: Data)  -> Data?
+    
+    /**
+     * A v1 envelope opened (`openEnvelope`): null for a wrong key, a broken
+     * one or no head. The head's own check is card 10 `nestAuthFlow` `envelopeHead`.
+     */
+    func openV1(sealed: Data)  -> NestOpened?
+    
+    /**
+     * A piece sealed with the byte key: iv ‖ ciphertext ‖ tag (`sealPiece`).
+     */
+    func sealPiece(plain: Data) throws  -> Data
+    
+    /**
+     * A v1 envelope (`sealEnvelope`): len ‖ head ‖ body, sealed under the key from the token.
+     */
+    func sealV1(head: String, body: Data) throws  -> Data
+    
+    /**
+     * A v2 envelope to the Nest's own key (`sealV2`, 6116aj):
+     * "NSv2" ‖ epk (65) ‖ iv (12) ‖ AES-256-GCM(len ‖ head ‖ body) under
+     * HKDF(ECDH, "aregoland/nest-sealed/v2|<nestDeviceId>|req"). `x`, `y`:
+     * the Nest's key from its checked `seal2`.
+     */
+    func sealV2(nestDeviceId: String, x: String, y: String, head: String, body: Data) throws  -> NestSealedV2
+    
+}
+/**
+ * The account's Nest material (`deriveNestByteMaterial`, 662).
+ */
+open class NestKeys: NestKeysProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_aregoland_core_fn_clone_nestkeys(self.handle, $0) }
+    }
+    /**
+     * From the account's `eudi_hash` (the channel only) and its account secret.
+     */
+public convenience init(eudiHash: String, accountSecret: String)throws  {
+    let handle =
+        try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_constructor_nestkeys_new(
+        FfiConverterString.lower(eudiHash),
+        FfiConverterString.lower(accountSecret),$0
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_aregoland_core_fn_free_nestkeys(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The account's Nest token — handed only to card 10 `nestAuth`
+     * (`signature`, `signature2`), never on the wire.
+     */
+open func authToken() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_nestkeys_auth_token(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * The meeting point of the account's devices (second mesh instance).
+     */
+open func channelId() -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_nestkeys_channel_id(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * A piece opened with the byte key; null when it does not open (`openPiece`).
+     */
+open func openPiece(wire: Data) -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_nestkeys_open_piece(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(wire),$0
+    )
+})
+}
+    
+    /**
+     * A v1 envelope opened (`openEnvelope`): null for a wrong key, a broken
+     * one or no head. The head's own check is card 10 `nestAuthFlow` `envelopeHead`.
+     */
+open func openV1(sealed: Data) -> NestOpened?  {
+    return try!  FfiConverterOptionTypeNestOpened.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_nestkeys_open_v1(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(sealed),$0
+    )
+})
+}
+    
+    /**
+     * A piece sealed with the byte key: iv ‖ ciphertext ‖ tag (`sealPiece`).
+     */
+open func sealPiece(plain: Data)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_nestkeys_seal_piece(
+            self.uniffiCloneHandle(),
+        FfiConverterData.lower(plain),$0
+    )
+})
+}
+    
+    /**
+     * A v1 envelope (`sealEnvelope`): len ‖ head ‖ body, sealed under the key from the token.
+     */
+open func sealV1(head: String, body: Data)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_nestkeys_seal_v1(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(head),
+        FfiConverterData.lower(body),$0
+    )
+})
+}
+    
+    /**
+     * A v2 envelope to the Nest's own key (`sealV2`, 6116aj):
+     * "NSv2" ‖ epk (65) ‖ iv (12) ‖ AES-256-GCM(len ‖ head ‖ body) under
+     * HKDF(ECDH, "aregoland/nest-sealed/v2|<nestDeviceId>|req"). `x`, `y`:
+     * the Nest's key from its checked `seal2`.
+     */
+open func sealV2(nestDeviceId: String, x: String, y: String, head: String, body: Data)throws  -> NestSealedV2  {
+    return try  FfiConverterTypeNestSealedV2_lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_nestkeys_seal_v2(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(nestDeviceId),
+        FfiConverterString.lower(x),
+        FfiConverterString.lower(y),
+        FfiConverterString.lower(head),
+        FfiConverterData.lower(body),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNestKeys: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = NestKeys
+
+    public static func lift(_ handle: UInt64) throws -> NestKeys {
+        return NestKeys(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: NestKeys) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NestKeys {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: NestKeys, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNestKeys_lift(_ handle: UInt64) throws -> NestKeys {
+    return try FfiConverterTypeNestKeys.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNestKeys_lower(_ value: NestKeys) -> UInt64 {
+    return FfiConverterTypeNestKeys.lower(value)
+}
+
+
+
+
+
+
+/**
+ * The keys of one Nest's rest secret R (`nestRestKeys`, 4307p).
+ */
+public protocol NestRestKeysProtocol: AnyObject, Sendable {
+    
+    /**
+     * The Nest address of a content (its plain SHA-256, lowercase hex).
+     */
+    func address(plainHash: String) throws  -> String
+    
+    /**
+     * A sealed meta opened back to its JSON text; null when it does not open.
+     */
+    func openMeta(sealed: String)  -> String?
+    
+    /**
+     * A whole object opened; null when it does not open.
+     */
+    func openObject(plainHash: String, sealed: Data)  -> Data?
+    
+    /**
+     * A meta JSON sealed at rest (base64; one JSON value up to 16 KiB).
+     */
+    func sealMeta(json: String) throws  -> String
+    
+    /**
+     * A whole small object sealed at rest under its content hash.
+     */
+    func sealObject(plainHash: String, plain: Data) throws  -> Data
+    
+}
+/**
+ * The keys of one Nest's rest secret R (`nestRestKeys`, 4307p).
+ */
+open class NestRestKeys: NestRestKeysProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_aregoland_core_fn_clone_nestrestkeys(self.handle, $0) }
+    }
+    /**
+     * From R (64 lowercase hex).
+     */
+public convenience init(restSecret: String)throws  {
+    let handle =
+        try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_constructor_nestrestkeys_new(
+        FfiConverterString.lower(restSecret),$0
+    )
+}
+    self.init(unsafeFromHandle: handle)
+}
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_aregoland_core_fn_free_nestrestkeys(handle, $0) }
+    }
+
+    
+
+    
+    /**
+     * The Nest address of a content (its plain SHA-256, lowercase hex).
+     */
+open func address(plainHash: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_nestrestkeys_address(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(plainHash),$0
+    )
+})
+}
+    
+    /**
+     * A sealed meta opened back to its JSON text; null when it does not open.
+     */
+open func openMeta(sealed: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_nestrestkeys_open_meta(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(sealed),$0
+    )
+})
+}
+    
+    /**
+     * A whole object opened; null when it does not open.
+     */
+open func openObject(plainHash: String, sealed: Data) -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_nestrestkeys_open_object(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(plainHash),
+        FfiConverterData.lower(sealed),$0
+    )
+})
+}
+    
+    /**
+     * A meta JSON sealed at rest (base64; one JSON value up to 16 KiB).
+     */
+open func sealMeta(json: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_nestrestkeys_seal_meta(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(json),$0
+    )
+})
+}
+    
+    /**
+     * A whole small object sealed at rest under its content hash.
+     */
+open func sealObject(plainHash: String, plain: Data)throws  -> Data  {
+    return try  FfiConverterData.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_method_nestrestkeys_seal_object(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(plainHash),
+        FfiConverterData.lower(plain),$0
+    )
+})
+}
+    
+
+    
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNestRestKeys: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = NestRestKeys
+
+    public static func lift(_ handle: UInt64) throws -> NestRestKeys {
+        return NestRestKeys(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: NestRestKeys) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NestRestKeys {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: NestRestKeys, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNestRestKeys_lift(_ handle: UInt64) throws -> NestRestKeys {
+    return try FfiConverterTypeNestRestKeys.lift(handle)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNestRestKeys_lower(_ value: NestRestKeys) -> UInt64 {
+    return FfiConverterTypeNestRestKeys.lower(value)
+}
+
+
+
+
+
+
+/**
  * The shared signaling line of a native app's pair rooms (card 0.135,
  * 6147d). Open from [`PairLine::open`] until [`PairLine::shut`] or until
  * the object is dropped; the socket itself stands only while a room is
@@ -3141,6 +3736,177 @@ public func FfiConverterTypeServerSession_lower(_ value: ServerSession) -> UInt6
 }
 
 
+
+
+/**
+ * An opened envelope: its head (JSON text) and the body behind it.
+ */
+public struct NestOpened: Equatable, Hashable {
+    public var head: String
+    public var body: Data
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(head: String, body: Data) {
+        self.head = head
+        self.body = body
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NestOpened: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNestOpened: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NestOpened {
+        return
+            try NestOpened(
+                head: FfiConverterString.read(from: &buf), 
+                body: FfiConverterData.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NestOpened, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.head, into: &buf)
+        FfiConverterData.write(value.body, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNestOpened_lift(_ buf: RustBuffer) throws -> NestOpened {
+    return try FfiConverterTypeNestOpened.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNestOpened_lower(_ value: NestOpened) -> RustBuffer {
+    return FfiConverterTypeNestOpened.lower(value)
+}
+
+
+/**
+ * A wrap of R under an account secret.
+ */
+public struct NestRestWrap: Equatable, Hashable {
+    public var kid: String
+    public var wrapped: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kid: String, wrapped: String) {
+        self.kid = kid
+        self.wrapped = wrapped
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NestRestWrap: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNestRestWrap: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NestRestWrap {
+        return
+            try NestRestWrap(
+                kid: FfiConverterString.read(from: &buf), 
+                wrapped: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NestRestWrap, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.kid, into: &buf)
+        FfiConverterString.write(value.wrapped, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNestRestWrap_lift(_ buf: RustBuffer) throws -> NestRestWrap {
+    return try FfiConverterTypeNestRestWrap.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNestRestWrap_lower(_ value: NestRestWrap) -> RustBuffer {
+    return FfiConverterTypeNestRestWrap.lower(value)
+}
+
+
+/**
+ * A sealed v2 request and the key its answer opens with.
+ */
+public struct NestSealedV2 {
+    public var sealed: Data
+    public var answer: NestAnswerKey
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(sealed: Data, answer: NestAnswerKey) {
+        self.sealed = sealed
+        self.answer = answer
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NestSealedV2: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNestSealedV2: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NestSealedV2 {
+        return
+            try NestSealedV2(
+                sealed: FfiConverterData.read(from: &buf), 
+                answer: FfiConverterTypeNestAnswerKey.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NestSealedV2, into buf: inout [UInt8]) {
+        FfiConverterData.write(value.sealed, into: &buf)
+        FfiConverterTypeNestAnswerKey.write(value.answer, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNestSealedV2_lift(_ buf: RustBuffer) throws -> NestSealedV2 {
+    return try FfiConverterTypeNestSealedV2.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNestSealedV2_lower(_ value: NestSealedV2) -> RustBuffer {
+    return FfiConverterTypeNestSealedV2.lower(value)
+}
 
 
 /**
@@ -6005,6 +6771,30 @@ fileprivate struct FfiConverterOptionTypePeerOlm: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeNestOpened: FfiConverterRustBuffer {
+    typealias SwiftType = NestOpened?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeNestOpened.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeNestOpened.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypePeerCatchUp: FfiConverterRustBuffer {
     typealias SwiftType = PeerCatchUp?
 
@@ -6277,6 +7067,48 @@ public func meshPairRoom(prefix: String, channelId: String, own: String, peer: S
 })
 }
 /**
+ * A fresh R (64 lowercase hex) — only when no wrap lies on the Nest (card 10 `nestSeal` `restDecide`).
+ */
+public func nestRestNewSecret()throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_func_nest_rest_new_secret($0
+    )
+})
+}
+/**
+ * R from a wrap; null when it is under another secret or does not open.
+ */
+public func nestRestUnwrap(accountSecret: String, kid: String, wrapped: String) -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_func_nest_rest_unwrap(
+        FfiConverterString.lower(accountSecret),
+        FfiConverterString.lower(kid),
+        FfiConverterString.lower(wrapped),$0
+    )
+})
+}
+/**
+ * R wrapped under an account secret.
+ */
+public func nestRestWrap(accountSecret: String, restSecret: String)throws  -> NestRestWrap  {
+    return try  FfiConverterTypeNestRestWrap_lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_func_nest_rest_wrap(
+        FfiConverterString.lower(accountSecret),
+        FfiConverterString.lower(restSecret),$0
+    )
+})
+}
+/**
+ * Which account secret a wrap is under (32 lowercase hex).
+ */
+public func nestRestWrapKid(accountSecret: String)throws  -> String  {
+    return try  FfiConverterString.lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
+    uniffi_aregoland_core_fn_func_nest_rest_wrap_kid(
+        FfiConverterString.lower(accountSecret),$0
+    )
+})
+}
+/**
  * The frame of one own ICE candidate (`{candidate, sdpMid, sdpMLineIndex,
  * usernameFragment}` as JSON text).
  */
@@ -6340,6 +7172,18 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_func_mesh_pair_room() != 9861) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_func_nest_rest_new_secret() != 11558) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_func_nest_rest_unwrap() != 7800) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_func_nest_rest_wrap() != 17667) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_func_nest_rest_wrap_kid() != 61581) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_func_peer_ice_frame() != 53164) {
@@ -6448,6 +7292,45 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_meshline_tick() != 17742) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_nestanswerkey_open() != 33636) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_nestkeys_auth_token() != 2384) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_nestkeys_channel_id() != 35472) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_nestkeys_open_piece() != 18037) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_nestkeys_open_v1() != 4729) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_nestkeys_seal_piece() != 15276) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_nestkeys_seal_v1() != 54023) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_nestkeys_seal_v2() != 20275) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_nestrestkeys_address() != 60437) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_nestrestkeys_open_meta() != 32166) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_nestrestkeys_open_object() != 31488) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_nestrestkeys_seal_meta() != 2060) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_nestrestkeys_seal_object() != 54529) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_peerintro_acked() != 63134) {
@@ -6601,6 +7484,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_constructor_meshline_new() != 34714) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_constructor_nestkeys_new() != 7599) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_constructor_nestrestkeys_new() != 23249) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_constructor_peerintro_new() != 48549) {

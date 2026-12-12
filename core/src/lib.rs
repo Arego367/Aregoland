@@ -62,6 +62,9 @@ pub mod ffi_mesh;
 // The native chat media store (6147ef, card 0.133): file bytes sealed beside the profile.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ffi_media;
+// The own Nest's keys for the native apps (6256d, card 10): material, envelopes, rest keys.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod ffi_nest;
 #[cfg(not(target_arch = "wasm32"))]
 uniffi::setup_scaffolding!("aregoland_core");
 // MLS: native builds, and on the web the MLS module only (3901a, CEO 3901n).
