@@ -22,6 +22,17 @@ No server: every command runs at once in the door's call.
                aregoland-test` = linux-clip.sh back. `close aregoland` ends the
                real app and gives the test app back; the test app is never
                ended by a hand — it is a test device's app (kind2).
+  pause-test   6315: the one bounded exception — `pause-test <minutes>` (1–15)
+               ends the test app for a check that needs kind2's app gone (card
+               4 P318: the sender ended while its own Nest carries) and brings
+               it back by itself: a timer on the VM (systemd --user, else a
+               detached sleeper) runs `kz-hand linux resume-test` when the time
+               is up, so a job or seat that dies leaves no test app ended.
+               `resume-test` brings it back early. The pause stands in
+               ~/kz/hand/test-pause.json; `ping` names it, and every hand
+               command resumes a pause that is overdue (a VM restart lost the
+               timer). The hand's device hold on `linux` (kz-device) holds
+               kind2's partners' reds back meanwhile, as for a held device.
 
 A test tool, never shipped (3273c).
 """
@@ -33,6 +44,12 @@ import time
 
 HAND = os.path.expanduser("~/kz/hand")
 REAL = os.path.expanduser("~/Applications/aregoland-check.AppImage")
+TEST_APP = os.path.expanduser("~/Applications/aregoland-test.AppImage")
+TEST_LOG = os.path.expanduser("~/Applications/aregoland-test.log")
+PAUSE_FILE = os.path.join(HAND, "test-pause.json")
+PAUSE_MAX_MIN = 15
+# a pause this long past its end is resumed by the next hand command (lost timer)
+PAUSE_OVERDUE_S = 60
 TEST_TITLE = "Aregoland Test"
 LONG_TEXT = 40
 NODE_CAP = 4000
@@ -98,20 +115,170 @@ def xdo(*args, check=True):
     return sh(["xdotool", *[str(a) for a in args]], check=check)
 
 
+# ── the test app's pause (6315) ─────────────────────────────────────────
+
+def pause_state():
+    try:
+        with open(PAUSE_FILE) as f:
+            st = json.load(f)
+        return st if isinstance(st, dict) and isinstance(st.get("until"), (int, float)) else None
+    except (OSError, ValueError):
+        return None
+
+
+def hhmm(t):
+    return time.strftime("%H:%M:%S", time.localtime(t))
+
+
+def start_args(pids):
+    """The test app's own start words (`--einrichten <role>`, start-test-app),
+    read from its processes; only that form is taken over."""
+    for p in pids:
+        try:
+            with open(f"/proc/{p}/cmdline", "rb") as f:
+                argv = [a.decode(errors="replace") for a in f.read().split(b"\0") if a]
+        except OSError:
+            continue
+        for i, a in enumerate(argv[1:], 1):
+            if a == "--einrichten" and i + 1 < len(argv) and argv[i + 1].replace("-", "").isalnum():
+                return ["--einrichten", argv[i + 1]]
+            if a.startswith("--einrichten=") and a.split("=", 1)[1].replace("-", "").isalnum():
+                return [a]
+    return []
+
+
+def test_log(line):
+    try:
+        with open(TEST_LOG, "a") as f:
+            f.write(f"--- kz-hand {time.strftime('%Y-%m-%d %H:%M:%S %Z')}: {line}\n")
+    except OSError:
+        pass
+
+
+def arm_timer(secs):
+    """Run `kz-hand linux resume-test` on the VM after secs — systemd --user's
+    timer (outlives the hand's call and the job), else a detached sleeper."""
+    tool = os.path.join(os.path.dirname(os.path.realpath(__file__)), "kz-hand")
+    unit = f"kz-test-pause-{int(time.time())}"
+    keep = ["--setenv=KZ_TEST_PAUSE_TIMER=1"] + [f"--setenv={k}={os.environ[k]}" for k in ("DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "XAUTHORITY", "PATH")
+            if os.environ.get(k)]
+    # KillMode=process: the app the timer starts stays when its service ends
+    r = subprocess.run(["systemd-run", "--user", "--unit", unit, f"--on-active={int(secs)}s", "--collect",
+                        "-p", "KillMode=process", *keep, "python3", tool, "linux", "resume-test"],
+                       capture_output=True, text=True, timeout=20) if subprocess.run(
+        ["which", "systemd-run"], capture_output=True).returncode == 0 else None
+    if r is not None and r.returncode == 0:
+        return {"unit": unit}
+    why = (r.stderr or r.stdout).strip()[:200] if r is not None else "no systemd-run"
+    p = subprocess.Popen(["sh", "-c", f'sleep {int(secs)}; KZ_TEST_PAUSE_TIMER=1 exec python3 "$0" linux resume-test', tool],
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+    return {"sleeper": p.pid, "why": why}
+
+
+def disarm_timer(st):
+    if st.get("unit"):
+        sh(["systemctl", "--user", "stop", f"{st['unit']}.timer"], timeout=15, check=False)
+    if st.get("sleeper"):
+        try:
+            os.killpg(st["sleeper"], 15)
+        except OSError:
+            pass
+
+
+def pause_test(minutes):
+    if not os.path.exists(TEST_APP):
+        raise HandError(f"no {TEST_APP} on the VM")
+    st = pause_state()
+    if st:
+        raise HandError(f"the test app is paused already until {hhmm(st['until'])} — resume-test first")
+    pids = app_pids(TEST_APP)
+    if not pids:
+        raise HandError("the test app does not run — nothing to pause (start-test-app kind2 brings it)")
+    args = start_args(pids)
+    secs = minutes * 60
+    # the timer first: a hand that dies after the end below still brings it back
+    timer = arm_timer(secs)
+    until = time.time() + secs
+    os.makedirs(HAND, exist_ok=True)
+    with open(PAUSE_FILE, "w") as f:
+        json.dump({"since": time.time(), "until": until, "args": args, **timer}, f)
+    test_log(f"pause-test: the test app (kind2) ended for {minutes} min, back by itself at {hhmm(until)}")
+    for p in pids:
+        try:
+            os.kill(p, 15)
+        except OSError:
+            pass
+    for _ in range(10):
+        if not app_pids(TEST_APP):
+            break
+        time.sleep(1)
+    left = app_pids(TEST_APP)
+    for p in left:
+        try:
+            os.kill(p, 9)
+        except OSError:
+            pass
+    how = f"timer {timer['unit']}" if timer.get("unit") else f"detached sleeper {timer['sleeper']} (systemd-run: {timer['why']})"
+    return {"ok": True, "app": "aregoland-test",
+            "state": f"test app PAUSED until {hhmm(until)} ({minutes} min) — back by itself ({how}); resume-test brings it earlier",
+            "note": f"ended {len(pids)} processes{f' ({len(left)} with KILL)' if left else ''}; start words kept: {' '.join(args) or 'none'}; "
+                    "kind2's partners' reds are held back while the hand's hold on linux stands"}
+
+
+def resume_test(why="resume-test"):
+    st = pause_state()
+    if not st:
+        runs = bool(app_pids(TEST_APP))
+        return {"ok": True, "app": "aregoland-test", "note": f"no pause stands; the test app {'runs' if runs else 'does NOT run (start-test-app kind2)'}"}
+    # the timer's own call never disarms it (the sleeper's group is its own)
+    if why == "resume-test" and not os.environ.get("KZ_TEST_PAUSE_TIMER"):
+        disarm_timer(st)
+    note = []
+    if app_pids(TEST_APP):
+        note.append("the test app runs already")
+    else:
+        args = [a for a in st.get("args") or [] if isinstance(a, str)]
+        with open(TEST_LOG, "a") as out:
+            subprocess.Popen(["bash", "-c", 'ulimit -n "$(ulimit -Hn)" 2>/dev/null; exec "$0" "$@"', TEST_APP, *args],
+                             stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
+        for _ in range(10):
+            time.sleep(1)
+            if app_pids(TEST_APP):
+                break
+        if not app_pids(TEST_APP):
+            test_log(f"{why}: the test app did NOT start")
+            return {"ok": False, "app": "aregoland-test",
+                    "error": "the test app did not start again — see ~/Applications/aregoland-test.log; the pause stays noted"}
+        note.append(f"the test app started again ({' '.join(args) or 'no start words'})")
+    try:
+        os.remove(PAUSE_FILE)
+    except OSError:
+        pass
+    test_log(f"{why}: the pause ended ({'; '.join(note)})")
+    return {"ok": True, "app": "aregoland-test", "state": "test app running — the pause ended", "note": "; ".join(note)}
+
+
 # ── windows ─────────────────────────────────────────────────────────────
 
-def real_pids():
+def app_pids(appimage):
+    """Every process whose APPIMAGE is that file — the app itself runs from the
+    AppImage's mount, not under its path (3653bj)."""
     pids = []
     for p in os.listdir("/proc"):
         if not p.isdigit():
             continue
         try:
             with open(f"/proc/{p}/environ", "rb") as f:
-                if f"APPIMAGE={REAL}".encode() in f.read().split(b"\0"):
+                if f"APPIMAGE={appimage}".encode() in f.read().split(b"\0"):
                     pids.append(int(p))
         except OSError:
             continue
     return pids
+
+
+def real_pids():
+    return app_pids(REAL)
 
 
 def geometry(win):
@@ -479,6 +646,18 @@ def run(command):
     env()
     cmd = command["cmd"]
     log(json.dumps({k: v for k, v in command.items() if k != "text"}, ensure_ascii=False))
+    st = pause_state()
+    if st and cmd != "resume-test" and time.time() > st["until"] + PAUSE_OVERDUE_S:
+        # 6315: its timer did not come (a VM restart) — the pause ends here
+        back = resume_test("overdue pause")
+        log(f"overdue pause resumed: {back.get('note') or back.get('error')}")
+    if cmd == "pause-test":
+        m = command.get("minutes")
+        if not isinstance(m, int) or not 1 <= m <= PAUSE_MAX_MIN:
+            raise HandError(f"pause-test <minutes>: 1 to {PAUSE_MAX_MIN}")
+        return pause_test(m)
+    if cmd == "resume-test":
+        return resume_test()
     if cmd == "log":
         try:
             with open(os.path.join(HAND, "linux.log"), errors="replace") as f:
@@ -488,9 +667,11 @@ def run(command):
     if cmd == "ping":
         tools = [t for t in ("xdotool", "xwininfo") if subprocess.run(["which", t], capture_output=True).returncode]
         real, test = app_window("aregoland"), app_window("aregoland-test")
+        st = pause_state()
+        paused = f" — PAUSED by pause-test until {hhmm(st['until'])}" if st else ""
         return {"ok": not tools, "app": app_of(active()),
                 "note": f"display {os.environ['DISPLAY']}; AT-SPI {'yes' if atspi() else 'NO (gir1.2-atspi-2.0)'}; "
-                        f"real app {'window ' + real if real else 'no window'}; test app {'window ' + test if test else 'no window'}",
+                        f"real app {'window ' + real if real else 'no window'}; test app {'window ' + test if test else 'no window'}{paused}",
                 **({"error": "missing on the VM: " + " ".join(tools)} if tools else {})}
     if cmd == "launch":
         app = command["app"]
@@ -499,6 +680,8 @@ def run(command):
         if app == "aregoland":
             note = clip("front", "restart" if command.get("fresh") else "start")
         elif app == "aregoland-test":
+            if pause_state():
+                raise HandError(f"the test app is paused until {hhmm(pause_state()['until'])} — resume-test brings it back")
             if command.get("fresh"):
                 raise HandError("the test app is not started anew by a hand — it is kind2's app")
             note = clip("back")
@@ -510,7 +693,7 @@ def run(command):
     if cmd == "close":
         app = command["app"]
         if app != "aregoland":
-            raise HandError("only the real app is ended by a hand (close aregoland); the test app is kind2's")
+            raise HandError("only the real app is ended by a hand (close aregoland); the test app is kind2's — for a bounded end: pause-test <minutes>")
         pids = real_pids()
         for p in pids:
             try:

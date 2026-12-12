@@ -38,7 +38,10 @@ test app, kind2); a tap/type/key needs that app in front: `launch aregoland`
 puts the real app there (linux-clip front start; --fresh: front restart) over
 the test app, which is never minimised (6140: kind2's calls went red) —
 `launch aregoland-test` brings it to the front. `close aregoland` ends the real app; the test app
-is never ended by a hand. Pictures, frames and points are pixels of that window
+is never ended by a hand — except by `pause-test <minutes>` (6315, 1 to 15): ends it
+and brings it back by itself when the time is up (a timer on the VM, even if the
+job dies); `resume-test` brings it back earlier; `ping` names a standing pause.
+The hand's hold on linux holds kind2's partners' reds back meanwhile. Pictures, frames and points are pixels of that window
 (top left 0,0); its elements come from AT-SPI (WebKitGTK's tree). A tap is a
 click, `swipe up|down` the wheel, `swipe x1 y1 x2 y2` a drag, a text over 40
 characters goes in by the clipboard (Ctrl+V). No server: each command runs at
@@ -274,6 +277,20 @@ def parse(argv):
             raise Usage("wait <label> [--secs S] [--gone]")
         c["label"] = words[0]
         c["gone"] = bool(opts.get("--gone"))
+    elif cmd == "pause-test":
+        # 6315: kind2's test app ended for a check, back by itself (Linux only)
+        allowed = set()
+        if device != "linux":
+            raise Usage("pause-test: only on linux (kind2's test app)")
+        if len(words) != 1 or not words[0].isdigit() or not 1 <= int(words[0]) <= 15:
+            raise Usage("pause-test <minutes> (1 to 15)")
+        c["minutes"] = int(words[0])
+    elif cmd == "resume-test":
+        allowed = set()
+        if device != "linux":
+            raise Usage("resume-test: only on linux (kind2's test app)")
+        if words:
+            raise Usage("resume-test takes no words")
     elif cmd in ("ping", "stop", "log", "restart"):
         allowed = set()
         if words:
@@ -281,7 +298,7 @@ def parse(argv):
         if cmd in ("stop", "restart") and device not in APPLE:
             raise Usage(f"{cmd}: only the iPhone and Mac hands run as a server")
     else:
-        raise Usage(f"command '{cmd}': screen tap hold swipe type key launch close alert wait ping log restart stop")
+        raise Usage(f"command '{cmd}': screen tap hold swipe type key launch close alert wait ping log restart stop pause-test resume-test")
     extra = set(opts) - allowed
     if extra:
         raise Usage(f"{cmd} takes no {', '.join(sorted(extra))}")
