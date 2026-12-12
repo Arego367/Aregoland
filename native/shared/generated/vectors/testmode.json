@@ -26627,6 +26627,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-rotate-line",
+            "st": "reihe"
+          },
+          {
             "id": "connection.world",
             "st": "reihe"
           },
@@ -27876,6 +27880,10 @@
           },
           {
             "id": "connection.nest-address",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-rotate-line",
             "st": "reihe"
           },
           {
@@ -29180,6 +29188,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-rotate-line",
+            "st": "reihe"
+          },
+          {
             "id": "connection.world",
             "st": "reihe"
           },
@@ -30431,6 +30443,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-rotate-line",
+            "st": "reihe"
+          },
+          {
             "id": "connection.world",
             "st": "reihe"
           },
@@ -31665,6 +31681,10 @@
           },
           {
             "id": "connection.nest-address",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-rotate-line",
             "st": "reihe"
           },
           {
@@ -32225,6 +32245,7 @@
           "connection.nest-mail-held",
           "connection.nest-mail-wake",
           "connection.nest-address",
+          "connection.nest-rotate-line",
           "connection.world",
           "connection.world-settings",
           "connection.nest-view",
@@ -32472,6 +32493,7 @@
           "connection.nest-mail-held",
           "connection.nest-mail-wake",
           "connection.nest-address",
+          "connection.nest-rotate-line",
           "connection.world",
           "connection.world-settings",
           "connection.nest-view",
@@ -32724,6 +32746,7 @@
           "connection.nest-mail-held",
           "connection.nest-mail-wake",
           "connection.nest-address",
+          "connection.nest-rotate-line",
           "connection.world",
           "connection.world-settings",
           "connection.nest-view",
@@ -32986,6 +33009,7 @@
           "connection.nest-mail-held",
           "connection.nest-mail-wake",
           "connection.nest-address",
+          "connection.nest-rotate-line",
           "connection.world",
           "connection.world-settings",
           "connection.nest-view",
@@ -33261,6 +33285,7 @@
           "connection.nest-mail-held",
           "connection.nest-mail-wake",
           "connection.nest-address",
+          "connection.nest-rotate-line",
           "connection.world",
           "connection.world-settings",
           "connection.nest-view",
@@ -37688,6 +37713,19 @@
         "form",
         "clean",
         "own"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.nest-rotate-line",
+      "needs": [],
+      "sections": [
+        "10.27",
+        "10.72"
+      ],
+      "steps": [
+        "get",
+        "post"
       ]
     },
     {
