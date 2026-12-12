@@ -65,8 +65,11 @@
 // server sends it as the AUTHOR's plain message wake (the Nest is a device of
 // the same account): the target's ban of the author, its pots and the author's
 // slot hold, and the device shows the usual coarse „New message". Paced: a
-// target is woken at most once per WAKE_GAP_MS and at most WAKES_PER_ORDER
-// times for one order (a burst of orders is one wake); at most WAKES_PER_TICK
+// target is woken at most once per WAKE_GAP_MS for the orders this Nest already
+// knew at its last wake (a burst of orders is one wake) — an order first seen
+// after that wake is a new message and may wake it at once, as the author's own
+// send would (6293u: twelve stale orders held the gap and a fresh message got
+// no wake) — and at most WAKES_PER_ORDER times for one order; at most WAKES_PER_TICK
 // requests per round (the author's 5/min slot). The server then tells this
 // Nest once when that device takes its inbox seat (`carry_target_up`, within
 // two hours) and the order's next try goes at once — the message is there when
@@ -191,19 +194,24 @@ export function createNestCarrier({
   async function wakeTarget(order, st) {
     const key = idHex(order.target);
     st.wakes = (st.wakes ?? 0) + 1;
+    const before = wokenAt.get(key);
     wokenAt.set(key, now());
     const status = await askWake(order.carry.from, order.target);
     if (status === 200) { log('[nest-carrier] Empfänger nicht erreicht — sein Gerät geweckt.'); return; }
     if (status === null || status === 429) {
       st.wakes -= 1;
-      wokenAt.delete(key);
+      if (before === undefined) wokenAt.delete(key); else wokenAt.set(key, before);
       return;
     }
     st.wakeRefused = true;
     log(`[nest-carrier] Wecken des Empfängers abgelehnt (${status}).`);
   }
-  const mayWake = (order, st, t) => st.tries >= 1 && !st.wakeRefused && (st.wakes ?? 0) < WAKES_PER_ORDER
-    && t - (wokenAt.get(idHex(order.target)) ?? -Infinity) >= wakeGapMs;
+  const mayWake = (order, st, t) => {
+    if (st.tries < 1 || st.wakeRefused || (st.wakes ?? 0) >= WAKES_PER_ORDER) return false;
+    const last = wokenAt.get(idHex(order.target));
+    // 6293u: the gap holds only orders known at that wake; a newer one is a new message.
+    return last === undefined || t - last >= wakeGapMs || (st.wakes ?? 0) === 0 && st.seenAt > last;
+  };
 
   const sendInto = (target, frame) => {
     const room = `inbox:${target}`;
@@ -298,7 +306,7 @@ export function createNestCarrier({
       const others = othersOf(order);
       let st = state.get(id);
       if (!st) {
-        st = { tries: Number(order.attemptsBy?.[nestId]) || 0, nextAt: 0, others, holdUntil: 0 };
+        st = { tries: Number(order.attemptsBy?.[nestId]) || 0, nextAt: 0, others, holdUntil: 0, seenAt: t };
         state.set(id, st);
       }
       if (others > st.others) { st.others = others; st.holdUntil = t + CARRY_BRAKE_MS; }
