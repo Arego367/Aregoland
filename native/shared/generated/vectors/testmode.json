@@ -26873,6 +26873,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.list-sight-back",
+            "st": "reihe"
+          },
+          {
             "id": "house.soft-block",
             "st": "reihe"
           },
@@ -28108,6 +28112,10 @@
           },
           {
             "id": "house.list-delete",
+            "st": "reihe"
+          },
+          {
+            "id": "house.list-sight-back",
             "st": "reihe"
           },
           {
@@ -29406,6 +29414,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.list-sight-back",
+            "st": "reihe"
+          },
+          {
             "id": "house.soft-block",
             "st": "reihe"
           },
@@ -30647,6 +30659,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.list-sight-back",
+            "st": "reihe"
+          },
+          {
             "id": "house.soft-block",
             "st": "reihe"
           },
@@ -31871,6 +31887,10 @@
           },
           {
             "id": "house.list-delete",
+            "st": "reihe"
+          },
+          {
+            "id": "house.list-sight-back",
             "st": "reihe"
           },
           {
@@ -32225,6 +32245,7 @@
           "house.mls-remove",
           "house.version-sync",
           "house.list-delete",
+          "house.list-sight-back",
           "house.soft-block",
           "house.reports",
           "house.child-care-times",
@@ -32470,6 +32491,7 @@
           "house.mls-remove",
           "house.version-sync",
           "house.list-delete",
+          "house.list-sight-back",
           "house.soft-block",
           "house.reports",
           "house.child-care-times",
@@ -32725,6 +32747,7 @@
           "house.mls-remove",
           "house.version-sync",
           "house.list-delete",
+          "house.list-sight-back",
           "house.soft-block",
           "house.reports",
           "house.child-care-times",
@@ -32987,6 +33010,7 @@
           "house.mls-remove",
           "house.version-sync",
           "house.list-delete",
+          "house.list-sight-back",
           "house.soft-block",
           "house.reports",
           "house.child-care-times",
@@ -33262,6 +33286,7 @@
           "house.mls-remove",
           "house.version-sync",
           "house.list-delete",
+          "house.list-sight-back",
           "house.soft-block",
           "house.reports",
           "house.child-care-times",
@@ -36858,6 +36883,19 @@
       "steps": [
         "named",
         "return"
+      ]
+    },
+    {
+      "category": "house",
+      "id": "house.list-sight-back",
+      "needs": [],
+      "sections": [
+        "6.50"
+      ],
+      "steps": [
+        "split",
+        "back",
+        "stale"
       ]
     },
     {
