@@ -96,6 +96,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.tel-link", "connection", &[], &["6.102", "2.3.4"], &["rule", "page", "emergency"], None),
     // 6296: the account part rosterTrust answers on the web (start module) — a stranger's roster refused, the own accepted (4.49, 4.51, 0.134.5).
     row("connection.roster-trust", "connection", &[], &["4.49", "4.51", "0.134.5"], &["stranger", "own"], None),
+    // 6321: a contact's Nest card taken with its roster and found at the hand-over; a foreign key refused; the own roster carries the own card (10.62).
+    row("connection.nest-card", "connection", &[], &["10.62"], &["made", "kept", "found", "foreign", "own"], None),
     // 4193p: „Neue Version bereit" in the banner row (0.1.79), a stand-in restart — nothing restarts.
     row("connection.update-ready", "connection", &[], &["0.1.79"], &["entry", "restart", "dismiss", "reopen"], None),
     // 5548: the silent restart after 10 min in the background, every platform (2.9.2).

@@ -37,7 +37,7 @@
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { signWithAccountKey, getAccountPublicKeyJwk } from "@/app/lib/account-key";
 import { actCard, CoreCard, queryCard, queryCardOr, whenCards } from "@/app/lib/core/app-core";
-import { logDiag } from "@/app/lib/diagnostics";
+import { logDiag, shortId } from "@/app/lib/diagnostics";
 
 // 4459g: the card's rules are card 10's part `nestCard` (cards module); this
 // file keeps WebCrypto, the account key and the stores.
@@ -46,6 +46,20 @@ const jt = (v: unknown): string => JSON.stringify(v ?? null);
 
 /** Resolves once the card's rules stand (the cards module) — for callers that may not import the core. */
 export const nestCardReady = (): Promise<void> => whenCards();
+
+/**
+ * 6321: my card changed (signed, removed, a line part added) — the roster that
+ * carries it goes out again to every connected contact
+ * (`use-device-roster-broadcast.ts`). Before, a card signed after the connect
+ * reached a contact only at the next reconnect; with both apps open on one
+ * line, never.
+ */
+export const OWN_NEST_CARD_CHANGED_EVENT = "aregoland-own-nest-card-changed";
+
+function ownCardChanged(what: string, nestId: string): void {
+  logDiag("delivery", "nest card own", `${what} nest=${nestId ? shortId(nestId) : "none"}`);
+  try { if (typeof window !== "undefined") window.dispatchEvent(new Event(OWN_NEST_CARD_CHANGED_EVENT)); } catch { /* no window */ }
+}
 
 /** 4353b: the line part of a card — the Nest's contact-line key, signed by the account key. */
 export interface NestLinePart {
@@ -132,6 +146,14 @@ export function contactNestOf(contactDeviceId: string): ContactNest | null {
   return readAll()[contactDeviceId] ?? null;
 }
 
+/** 6321: drops what is kept for this contact id (the scenario's made-up contact). */
+export function forgetContactNest(contactDeviceId: string): void {
+  const all = readAll();
+  if (!(contactDeviceId in all)) return;
+  delete all[contactDeviceId];
+  writeLocal(CONTACT_NESTS_KEY, JSON.stringify(all));
+}
+
 /** All contacts with a Nest (the sender looks a pair-room peer up among them). */
 export function contactNests(): Array<[string, ContactNest]> {
   return Object.entries(readAll());
@@ -169,6 +191,7 @@ export async function signOwnNestCard(
   if (!sig) return null;
   const card = JSON.parse(ask<string>("ownBuild", { nest: jt(nest), at, sig })) as NestCard;
   writeLocal(OWN_NEST_CARD_KEY, JSON.stringify(withKeptLines(card)));
+  ownCardChanged(card.nestId ? "signed" : "removed", card.nestId);
   return card;
 }
 
@@ -192,6 +215,7 @@ export async function signOwnNestLine(
   if (!sig) return null;
   const next = JSON.parse(ask<string>("lineBuild", { card: jt(card), key, at, sig })) as NestCard;
   writeLocal(OWN_NEST_CARD_KEY, JSON.stringify(withKeptLines(next)));
+  ownCardChanged("line", next.nestId);
   return next;
 }
 
@@ -504,6 +528,7 @@ export async function keepContactLines(
     if (d && key && key !== d.key && ask<boolean>("lineKey", { key })) doors[hex] = { ref, key, at: now };
   }
   writeOwnLines({ ...own, nestId, parts, asked: { sum, at: now, boot }, ended: true, ...(Object.keys(doors).length ? { doors } : {}), ...(refKey ? { refs: 2 as const } : {}) });
+  if (signed > 0) ownCardChanged(`contact-lines n=${signed}`, nestId);
   return signed;
 }
 

@@ -53,7 +53,8 @@ import { ensureAccountKeyCert, getAccountKeyCertSig } from "@/app/lib/account-ke
 import { markDeviceSeen } from "@/app/lib/device-last-seen";
 import type { DeviceRosterMessage } from "@/app/lib/p2p-manager";
 import { localKey } from "@/app/lib/local-store";
-import { nestCardFor, absorbContactNestCard } from "@/app/lib/nest/nest-card";
+import { nestCardFor, absorbContactNestCard, nestCardReady, contactNestOf } from "@/app/lib/nest/nest-card";
+import { logDiag, shortId } from "@/app/lib/diagnostics";
 import { isMyChild, loadLinkedChildren } from "@/app/lib/guardian-children";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 
@@ -352,7 +353,12 @@ export async function buildMyDeviceRosterMessage(peerId?: string): Promise<Devic
   }
 
   // 5146: with only THIS recipient's own key to my Nest's line.
+  // 6321: the card is read only once the cards module stands — read before,
+  // it answers „no card", and the roster of the first connect after the app
+  // started went out without it (the contact then had none until a reconnect).
+  if (accountKeyJwk) await nestCardReady();
   const nestCard = accountKeyJwk ? nestCardFor(peerId ? rosterAnchorOf(peerId) : null) : null;
+  if (peerId) cardLine(peerId, "out", nestCard ? `card=${nestCard.nestId ? "nest" : "removed"} line=${nestCard.line ? "yes" : "no"}` : `card=none${accountKeyJwk ? "" : " reason=no_account_key"}`);
 
   return {
     _t: "device_roster",
@@ -371,6 +377,32 @@ export async function buildMyDeviceRosterMessage(peerId?: string): Promise<Devic
     // 4220az: which device takes deliveries while none of mine is online.
     ...(nestCard ? { nest: nestCard } : {}),
   };
+}
+
+/**
+ * 6321: how a Nest card travels with the roster, both ways, in the delivery
+ * probe — the card never reached a contact and nothing said why. One line per
+ * contact, direction and outcome per {@link CARD_LINE_MS}; content-free.
+ */
+const CARD_LINE_MS = 10 * 60_000;
+const cardLines = new Map<string, number>();
+function cardLine(peerId: string, dir: "out" | "in", detail: string): void {
+  const key = `${peerId}|${dir}|${detail}`;
+  const t = Date.now();
+  if (t - (cardLines.get(key) ?? 0) < CARD_LINE_MS) return;
+  cardLines.set(key, t);
+  logDiag("delivery", dir === "out" ? "nest card out" : "nest card in", `device=${shortId(peerId)} ${detail}`);
+}
+
+/** 6321: takes a contact's card and says in the probe what came of it. */
+async function takeContactCard(contactDeviceId: string, msg: DeviceRosterMessage, trusted: boolean, why: string): Promise<void> {
+  if (!msg.nest) { cardLine(contactDeviceId, "in", "card=none"); return; }
+  if (!trusted) { cardLine(contactDeviceId, "in", `refused reason=${why}`); return; }
+  const changed = await absorbContactNestCard(contactDeviceId, msg.nest, msg.accountKeyJwk);
+  const card = msg.nest as { nestId?: unknown; at?: unknown };
+  const kept = contactNestOf(contactDeviceId);
+  const same = !!kept && kept.at === card.at && kept.nestId === card.nestId;
+  cardLine(contactDeviceId, "in", changed ? (kept ? "taken" : "removed") : same ? "same" : "refused reason=form_or_signature");
 }
 
 /** Kanonische Form einer Liste ganz OHNE Steckbriefe — dann ist nichts zu signieren. */
@@ -587,7 +619,7 @@ export async function handleIncomingDeviceRoster(
     // Speicher selbst, nicht mehr hier — hier wandert nur noch die NACHRICHT
     // hinüber, nicht ein fertiges Urteil über sie.
     // 4220az: the chain bound the account key to the guardian — it may name the Nest.
-    if (msg.nest) await absorbContactNestCard(contactDeviceId, msg.nest, msg.accountKeyJwk);
+    await takeContactCard(contactDeviceId, msg, true, "");
     const savedGuardian = await saveContactRoster(contactDeviceId, msg, withProfiles);
     forgetOutdatedOwnNames(contactDeviceId, msg, withProfiles);
     return savedGuardian;
@@ -597,7 +629,10 @@ export async function handleIncomingDeviceRoster(
   // unverändert, damit ein Absender mit älterem Stand weiter durchkommt (S15).
   await learnAccountKeyFromRoster(contactDeviceId, msg);
   const trust = await verifyIncoming(msg);
-  if (!trust.ok) return false;
+  if (!trust.ok) {
+    if (msg.nest) cardLine(contactDeviceId, "in", "refused reason=roster_signature");
+    return false;
+  }
   // 2943: „Die Konto-Signatur geht auf" ist zirkulär — geprüft wird gegen den
   // MITGELIEFERTEN Schlüssel, den jeder selbst erzeugen kann. Steckbriefe trägt
   // der Konto-Schlüssel darum nur, wenn er der an diesen Kontakt GEBUNDENE ist
@@ -613,7 +648,8 @@ export async function handleIncomingDeviceRoster(
   // trägt nur keine Berechtigung (P14/P16, siehe `person-identity.ts`). 1606: den
   // Beweis rechnet der Speicher selbst, siehe oben.
   // 4220az: a Nest card counts only under the account key pinned to this contact.
-  if (msg.nest && keyTrusted) await absorbContactNestCard(contactDeviceId, msg.nest, msg.accountKeyJwk);
+  await takeContactCard(contactDeviceId, msg, keyTrusted, !trust.accountKeyTrusted ? "account_signature"
+    : loadContacts().some((c) => c.deviceId === contactDeviceId && c.accountKeyJwk) ? "key_not_pinned" : "no_pinned_key");
   const saved = await saveContactRoster(contactDeviceId, msg, withProfiles);
   forgetOutdatedOwnNames(contactDeviceId, msg, withProfiles);
   return saved;

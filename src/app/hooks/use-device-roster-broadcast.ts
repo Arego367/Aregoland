@@ -6,6 +6,7 @@ import { buildMyDeviceRosterMessage, isRosterPeer, pairRoomsForProvenDevices } f
 import { CONTACT_DEVICES_PROVEN_EVENT, type ContactDevicesProvenDetail } from "@/app/lib/contact-device-rosters";
 import { staggerConnects, type ConnectStagger } from "@/app/lib/connect-stagger";
 import { pullFromProvenGuardianDevices } from "@/app/lib/guardian-relay-outbox";
+import { OWN_NEST_CARD_CHANGED_EVENT } from "@/app/lib/nest/nest-card";
 
 /**
  * Multi-Device Phase 2 (Aufgabe 506): Teilt die eigene Konto-Geräte-Liste an alle
@@ -66,9 +67,13 @@ export function useDeviceRosterBroadcast(manager: P2PManager, myDeviceId: string
     };
 
     window.addEventListener(ACCOUNT_DEVICES_UPDATED_EVENT, broadcast);
+    // 6321: my Nest card rides on the roster — a card signed (or a line part
+    // added) after the connect goes out at once, not at the next reconnect.
+    window.addEventListener(OWN_NEST_CARD_CHANGED_EVENT, broadcast);
     window.addEventListener(CONTACT_DEVICES_PROVEN_EVENT, joinProven);
     return () => {
       window.removeEventListener(ACCOUNT_DEVICES_UPDATED_EVENT, broadcast);
+      window.removeEventListener(OWN_NEST_CARD_CHANGED_EVENT, broadcast);
       window.removeEventListener(CONTACT_DEVICES_PROVEN_EVENT, joinProven);
       if (flushTimer) clearTimeout(flushTimer);
       for (const s of staggers) s.cancel();

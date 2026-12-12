@@ -161,21 +161,24 @@ export async function nestIsOwnStorageDevice(nestId: string): Promise<boolean> {
  * Nest and does not carry that key yet.
  */
 async function keepOwnCard(nest: MailAnswer["nest"], knownNestIds: string[], base: string, material: NestByteMaterial, lineBoot: string | null = null, refsV2 = false): Promise<void> {
-  if (!take<boolean>("cardFields", { nest: jt(nest) })) return;
+  // 6321: every way out names itself — a card that never got signed left no trace.
+  const notSigned = (reason: string): void => logDiag("delivery", "nest card not signed", `reason=${reason}`);
+  if (!take<boolean>("cardFields", { nest: jt(nest) })) { notSigned("answer_names_no_nest"); return; }
   const id = nest!.id as string;
   const jwk = nest!.jwk as JsonWebKey;
   try {
-    if (!sameDeviceId(await deriveDeviceIdFromJwk({ kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y }), id)) return;
+    if (!sameDeviceId(await deriveDeviceIdFromJwk({ kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y }), id)) { notSigned("id_not_of_key"); return; }
   } catch {
+    notSigned("key_unreadable");
     return;
   }
   const card = getOwnNestCard();
   if (take<boolean>("cardSign", { card: jt(card), known: jt(knownNestIds) })) {
     if (!(await nestIsOwnStorageDevice(id))) {
-      logDiag("sync", "nest card not signed", "reason=not_own_storage_device");
+      notSigned("not_own_storage_device");
       return;
     }
-    await signOwnNestCard({ nestId: id, jwk });
+    if (!(await signOwnNestCard({ nestId: id, jwk }))) { notSigned("no_account_key"); return; }
   }
   const line = take<string | null>("cardLine", { nest: jt(nest) });
   if (line) await signOwnNestLine(id, line);
