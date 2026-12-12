@@ -1,11 +1,12 @@
 # 4673, card 0 P137 (Support #218): back out of a chat opened by a notice tap
 # leaves it for good. CHECK on A after the server sender's text (prepared by
 # 4673-p137-prepare.txt): the notice comes, its tap opens the chat with B,
-# then two backs - with a screen read after each:
-#   after the 1st back: Menschen - a header „Zurück" stands, the chat's head
-#     („Kontakt-Details öffnen") is gone and STAYS gone 5 s later;
-#   after the 2nd back: the start page - no header „Zurück" (only the start
-#     page has none, 3576bl), no chat head, still so 5 s later.
+# then ONE back - with a screen read after it: the start page - no header
+#   „Zurück" (only the start page has none, 3576bl), the chat's head
+#   („Kontakt-Details öffnen") gone and STILL so 5 s later. Since 6050j (Aras
+#   Q1434, card 0 P300) back from a chat the notice opened goes straight to the
+#   start page, not to Menschen, the list the person never saw (3529ai: this
+#   file still wanted Menschen and went red on the right behaviour).
 # The loop of #218 was Menschen and chat in turn every 1-2 s.
 # The back button, then a second round: A opens B's chat, the app is closed
 #   and started again - since 4872 the chat does NOT come back (a restart
@@ -14,7 +15,7 @@
 # At the end the loop runs again.
 #   adb-steps devices/steps/4673-p137-check.txt a=emulator-5554 apkg=eu.aregoland.app.test toB=<B's name at A> msg=<the words sent> sent=<ms from the sender>
 # toB: `server-sender.mjs status` prints it (a name with a space or umlaut:
-# a part of it). Never a third back: on the start page it leaves the app.
+# a part of it). Never a second back: on the start page it leaves the app.
 pkg {apkg}
 on {a}
 logcat-watch
@@ -39,21 +40,13 @@ wait~ Kontakt-Details|contact details 60
 shot button-chat
 back
 sleep 2
-wait Zurück|Back 10
-gone Kontakt-Details öffnen|Open contact details 10
-sleep 5
-screen
-gone Kontakt-Details öffnen|Open contact details 3
-shot button-back1
-back
-sleep 2
 gone Zurück|Back 10
-gone Kontakt-Details öffnen|Open contact details 3
+gone Kontakt-Details öffnen|Open contact details 10
 sleep 5
 screen
 gone Zurück|Back 3
 gone Kontakt-Details öffnen|Open contact details 3
-shot button-back2
+shot button-back1
 #
 # ── 4872: a restart never brings the chat back ────────────────────────────
 reach Menschen|People
