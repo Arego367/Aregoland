@@ -4516,10 +4516,15 @@ export function useInboxListener(args: InboxListenerArgs) {
           // still needs the evidence below. Without it a locked child that
           // lost an approved contact could never get it back.
           const p = decodePayload(msg.payload);
-          if (!p || p.exp < Date.now()) return;
-          if (!lockedChildTakesPairingFrom(p.deviceId)) return;
-          if (isBlocked(p.deviceId)) return;
-          if (isNonceUsed(p.n)) return;
+          // 4936bm: every exit of this branch is a „Zustellung" line — the
+          // production build drops console.*, and P244 stayed red with no way
+          // to see where a pairing ended on the receiving side.
+          const pairDiag = (ev: string, detail = '') =>
+            logDiag('delivery', `pairing ${ev}`, `from=${shortId(p?.deviceId ?? '-')}${detail ? ' ' + detail : ''}`);
+          if (!p || p.exp < Date.now()) { pairDiag('dropped', 'why=expired'); return; }
+          if (!lockedChildTakesPairingFrom(p.deviceId)) { pairDiag('dropped', 'why=locked-child'); return; }
+          if (isBlocked(p.deviceId)) { pairDiag('dropped', 'why=blocked'); return; }
+          if (isNonceUsed(p.n)) { pairDiag('dropped', 'why=nonce-used'); return; }
           markNonceUsed(p.n);
           // 3328: is this person new to me? Asked NOW, before the awaits below —
           // resent copies arrive while the first is still being decrypted.
@@ -4537,6 +4542,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             // Sym-Pairing mit echter ID, aber fremdem Schlüssel ausliefern.
             if (!(await isKeySelfCertifying(p.deviceId, p.publicKeyJwk))) {
               console.warn('[454r] sym_pairing: Kontakt-Schlüssel passt nicht zur Arego-ID — verworfen');
+              pairDiag('dropped', 'why=key-not-self-certifying');
               return;
             }
             let displayName = p.displayName;
@@ -4556,7 +4562,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 if (typeof parsed.al_id === 'string' && parsed.al_id) alId = parsed.al_id;
                 pairingProofRaw = parsed.pairing_proof;
                 healAsk = parsed.heal_ask === true;
-              } catch { /* Klartext-Fallback */ }
+              } catch { pairDiag('seal unreadable'); }
             }
 
             // 1859: WHY may this sender become a mutual contact? Either he proves
@@ -4569,6 +4575,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             // side only — and only if the server says a request would have got
             // through (block, "no requests from strangers").
             const evidence = identity ? await judgePairing(p.deviceId, identity.deviceId, pairingProofRaw) : 'none';
+            pairDiag('in', `evidence=${evidence} heal=${healAsk ? 1 : 0} sealed=${symSealed ? 1 : 0} key=${openingKey ? 1 : 0} allowed=${(msg as { request_allowed?: unknown }).request_allowed === true ? 1 : 0}`);
             if (healAsk) {
               // 4936ax (P244): the sender asked me (its request may have been
               // dropped at my switch) and has lost me. Held with the same key
@@ -4587,11 +4594,11 @@ export function useInboxListener(args: InboxListenerArgs) {
                   : undefined;
               if (heldKey && sameDeviceKey(heldKey, p.publicKeyJwk)) {
                 removeContactRequest(p.deviceId, furtherId ?? undefined);
-                if (await answerKnownContactRequest(identity, p.deviceId, p.publicKeyJwk, furtherId ?? undefined)) {
-                  console.warn('[4936ax] heal ask from a held contact — one-sided pair, pairing sent back');
-                }
+                const answered = await answerKnownContactRequest(identity, p.deviceId, p.publicKeyJwk, furtherId ?? undefined);
+                pairDiag('heal', answered ? 'answered' : 'not-answered (hour gap or send failed)');
                 return;
               }
+              pairDiag('heal', `not-held status=${getContactStatus(p.deviceId) ?? '-'} entry=${loadContacts().some((c) => c.deviceId === p.deviceId) ? 1 : 0} key=${heldKey ? 'other' : 'none'}`);
               if (evidence === 'none') return;
             }
             if (evidence === 'none') {
@@ -4600,10 +4607,12 @@ export function useInboxListener(args: InboxListenerArgs) {
                 : loadContacts().some((c) => c.deviceId === p.deviceId) && getContactStatus(p.deviceId) !== 'removed';
               if (known) {
                 console.warn('[1859] sym_pairing ohne Nachweis von einem Kontakt — nichts geändert');
+                pairDiag('kept', 'why=no-evidence-known');
                 return;
               }
               if ((msg as { request_allowed?: unknown }).request_allowed !== true) {
                 console.warn('[1859] sym_pairing ohne Nachweis verworfen');
+                pairDiag('dropped', 'why=no-evidence-switch');
                 return;
               }
               await showContactRequest(p, displayName, alId);
@@ -4643,7 +4652,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             // ist, braucht die „Empfehlung"-Karte in der Liste nicht mehr.
             removeContactShare(p.deviceId);
 
-            saveContact({
+            const pairSaved = saveContact({
               deviceId: p.deviceId,
               displayName,
               publicKeyJwk: p.publicKeyJwk,
@@ -4653,6 +4662,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               // 1559: nur den BEWIESENEN — siehe `provenAccountAnchor`.
               ...(await provenAccountAnchor(p)),
             });
+            pairDiag(pairSaved ? 'saved' : 'save refused', `evidence=${evidence}`);
             updateContactStatus(p.deviceId, 'mutual');
             // 1377f: Das ist die Antwort des Ziels — es trägt mich als Kontakt.
             // Meine Kopplung und meine Anfrage an es sind damit erledigt, auch

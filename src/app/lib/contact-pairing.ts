@@ -34,6 +34,7 @@
  * endet sonst nach 7 Tagen mit Hinweis (`noteEndedContactOutbox`).
  */
 
+import { logDiag, shortId } from "@/app/lib/diagnostics";
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { UserIdentity, getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
@@ -526,8 +527,11 @@ export async function sendHealAsk(
   recipientPublicKeyJwk: JsonWebKey,
 ): Promise<boolean> {
   try {
-    return (await deliverShare("sym-pairing", identity, targetDeviceId, recipientPublicKeyJwk, true, undefined, true)).ok;
+    const r = await deliverShare("sym-pairing", identity, targetDeviceId, recipientPublicKeyJwk, true, undefined, true);
+    logDiag("delivery", "pairing heal ask sent", `to=${shortId(targetDeviceId)} ok=${r.ok ? 1 : 0} status=${r.status}`);
+    return r.ok;
   } catch {
+    logDiag("delivery", "pairing heal ask sent", `to=${shortId(targetDeviceId)} ok=0 threw`);
     return false;
   }
 }
