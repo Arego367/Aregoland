@@ -640,6 +640,19 @@ export default function App() {
   const activeChatEditRef = useRef<((msgId: string, newText: string) => void) | null>(null);
   const activeChatDeleteRef = useRef<((msgId: string) => void) | null>(null);
   const activeChatClearRef = useRef<(() => void) | null>(null);
+  // 6330: the open chat's name and picture are a snapshot taken at opening.
+  // A contact who withdraws or gives back the name („Niemand" / „Alle
+  // Kontakte") rewrites the chat entry and bumps `chatListVersion`; the open
+  // chat takes the entry's name and picture again, so its header, call names
+  // and column title follow live instead of only after a reload.
+  useEffect(() => {
+    setActiveChatData((prev) => {
+      if (!prev || prev.isGroup) return prev;
+      const entry = loadPersistedChats().find((c) => c.id === prev.id);
+      if (!entry || (entry.name === prev.name && entry.avatarUrl === prev.avatarUrl)) return prev;
+      return { ...prev, name: entry.name, avatarUrl: entry.avatarUrl };
+    });
+  }, [chatListVersion]);
   const activeChatDataRef = useRef(activeChatData);
   useEffect(() => { activeChatDataRef.current = activeChatData; }, [activeChatData]);
   const currentScreenRef = useRef(currentScreen);

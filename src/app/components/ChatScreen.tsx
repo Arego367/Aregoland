@@ -103,7 +103,7 @@ import { buildCallChatMessage, saveCallLogEntry, type CallDirection } from "@/ap
 import { logCallDiag, shortId } from "@/app/lib/call-diagnostics";
 import { nativeNotifyCallScreenVisible, nativeNotifyCallEnded } from "@/app/lib/native/bridge";
 import { CALL_SCREEN_VISIBLE_EVENT, CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
-import { getSharedContactProfile, isDeletedAccountContact } from "@/app/lib/shared-contact-profiles";
+import { getSharedContactProfile, isDeletedAccountContact, SHARED_PROFILES_CHANGED_EVENT } from "@/app/lib/shared-contact-profiles";
 import { isDeviceId } from "@/app/auth/crypto";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { isCallContact } from "@/app/lib/menschen-unknown";
@@ -898,24 +898,42 @@ export default function ChatScreen({
   // 68: Chat-Kopf nutzt dieselbe geteilte Profil-Quelle wie das Kontakt-Detail
   // (63a/63c) — Name, Bild und Status-Text aus getSharedContactProfile, Fallback
   // auf den lokalen Snapshot (chatName/chatAvatar). Nur für Einzelkontakte.
-  const sharedProfile = useMemo(
-    () => (isGroup ? null : getSharedContactProfile(chatId)),
-    [isGroup, chatId],
-  );
+  // 6330: everything the header shows of the person is read again when a
+  // contact's shared profile, contact entry or chat entry changes. Before, it
+  // was read once at opening: a name withdrawn („Niemand") or given back
+  // („Alle Kontakte") while the chat stood open reached the Menschen row but
+  // not this header until a reload. `chatName`/`chatAvatar` follow the chat
+  // entry in App (the open chat's snapshot is refreshed there).
+  const [profileVersion, setProfileVersion] = useState(0);
+  useEffect(() => {
+    if (isGroup) return;
+    const bump = (e: Event) => {
+      const id = (e as CustomEvent<{ deviceId?: string } | undefined>).detail?.deviceId;
+      if (id && id !== chatId) return;
+      setProfileVersion((v) => v + 1);
+    };
+    const events = ['aregoland-shared-profile-updated', SHARED_PROFILES_CHANGED_EVENT, 'aregoland-contacts-changed'];
+    for (const ev of events) window.addEventListener(ev, bump);
+    return () => { for (const ev of events) window.removeEventListener(ev, bump); };
+  }, [isGroup, chatId]);
+  const sharedProfile = useMemo(() => {
+    void profileVersion;
+    return isGroup ? null : getSharedContactProfile(chatId);
+  }, [isGroup, chatId, profileVersion]);
   // 74: Hat der Kontakt sein Konto gelöscht, erscheint er als „Gelöschtes Konto"
   // ohne Bild — überschreibt jeden Namens-/Bild-Schnappschuss. Der Chatverlauf
   // bleibt lesbar.
-  const accountDeleted = useMemo(
-    () => (isGroup ? false : isDeletedAccountContact(chatId)),
-    [isGroup, chatId],
-  );
+  const accountDeleted = useMemo(() => {
+    void profileVersion;
+    return isGroup ? false : isDeletedAccountContact(chatId);
+  }, [isGroup, chatId, profileVersion]);
   // Lokaler Kontakt-Eintrag — liefert einen echten Anzeigenamen, falls der
   // Chat-Snapshot (chatName) nur die rohe Geräte-ID trägt (z.B. Chat wurde aus
   // einer eingehenden Nachricht angelegt, bevor ein Profil-Name bekannt war).
-  const storedContact = useMemo(
-    () => (isGroup ? null : loadContacts().find((c) => c.deviceId === chatId) ?? null),
-    [isGroup, chatId],
-  );
+  const storedContact = useMemo(() => {
+    void profileVersion;
+    return isGroup ? null : loadContacts().find((c) => c.deviceId === chatId) ?? null;
+  }, [isGroup, chatId, profileVersion]);
   // Verknüpftes Kind: der vom Verwalter im FamilyTab vergebene Name landet NUR im
   // `linked_children`-Cache, nicht im Kontakt-Eintrag oder im geteilten Profil.
   // Dieselbe Überlagerung wie die Menschen-Liste (4.1, `menschen.ts`) — sonst zeigt
