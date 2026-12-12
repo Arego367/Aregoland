@@ -43,9 +43,10 @@ use crate::viewmodel::{Context, CoreError};
 /// `NOTIF_SETTINGS_DEFAULTS`, in its member order. `taskNudges`,
 /// `widgetTitles` and `requestActions` start OFF (Aras: a daily flood of
 /// nudges, names on the open widget, answering a request from a toast are
-/// each switched on knowingly). `reminderTitle` starts ON since 6176 (Aras
-/// Q1539: a reminder that does not say what it reminds of is useless; the
-/// switch turns it off) — see `REMINDER_TITLE_KEPT`.
+/// each switched on knowingly). `reminderTitle` here is an adult's default
+/// (ON since 6176, Aras Q1539: a reminder that does not say what it reminds
+/// of is useless); the reader sets it by the account's age — see
+/// [`reminder_title_default`] and `REMINDER_TITLE_CHOSEN`.
 const SETTINGS_DEFAULTS: &[(&str, bool)] = &[
     ("push", true),
     ("messages", true),
@@ -66,18 +67,36 @@ const SETTINGS_DEFAULTS: &[(&str, bool)] = &[
     ("taskNudges", false),
     ("widgetTitles", false),
     ("requestActions", false),
-    (REMINDER_TITLE_KEPT, true),
+    (REMINDER_TITLE_CHOSEN, false),
 ];
 
-/// 6176: marks a stored record whose `reminderTitle` is a choice made under
-/// the ON default. Before 6176 the default was OFF and every save wrote the
-/// whole record, so a stored `false` mostly is the old default, not a choice.
-/// A record without this mark is read with `reminderTitle` ON (Aras Q1539:
-/// „der Schalter steht für alle auf An"); the mark rides in the defaults, so
-/// the next save keeps whatever the person then sees. Every writer of a whole
-/// record that sets `reminderTitle` on purpose (the child's safe set) carries
-/// the mark too.
+/// 6176: the mark of a record saved under the ON default. Before 6176 the
+/// default was OFF and every save wrote the whole record, so a stored `false`
+/// without it is the old default, not a choice. Since 6242 no longer written:
+/// it rode in the defaults, so every save after 6176 carried it, and a stored
+/// `true` with it is as likely the default seen as a choice. Only its `false`
+/// is read as a choice (switched off after 6176, or the child's safe set);
+/// the reader turns that into [`REMINDER_TITLE_CHOSEN`] and drops this mark.
 pub const REMINDER_TITLE_KEPT: &str = "reminderTitleKept";
+
+/// 6242: the stored `reminderTitle` is the person's (or the guardian's)
+/// choice — set by the switch itself and by the child's safe set, never by
+/// the defaults. A record without it reads `reminderTitle` from the account's
+/// age ([`reminder_title_default`]), so the default follows the account when
+/// its age changes, and an incidental save of another switch freezes nothing.
+pub const REMINDER_TITLE_CHOSEN: &str = "reminderTitleChosen";
+
+/// From this age the reminder names its subject by default (6242, Aras on
+/// 6232j): below FSK 18 a reminder on the lock screen stays generic
+/// („Erinnerung"), so a child's appointment is not readable for anyone who
+/// sees the phone (GDPR Art. 25(2), DSA Art. 28 — the push default follows
+/// the same guideline). The person or the guardian may switch it on.
+pub const REMINDER_TITLE_FSK: f64 = 18.0;
+
+/// 6242: the default of `reminderTitle` for an account at this age level.
+pub fn reminder_title_default(level: f64) -> bool {
+    level >= REMINDER_TITLE_FSK
+}
 
 /// `NOTIF_CONTENT_DEFAULTS`: reliably anonymous (459f) — no chat preview, and
 /// since 1605q no caller name either (Aras: „Als Standard soll es bewusst
@@ -391,6 +410,9 @@ pub enum NotifQuery {
     DefaultPush { child: bool },
     /// `loadNotifSettings` — its text. `child`: `isChildAccount()` (card 2).
     Settings { child: bool },
+    /// 6242: does a reminder name its subject by default at this age level
+    /// (none: this account's level)?
+    ReminderTitleDefault { level: Option<f64> },
     /// `loadNotifContentSettings` — its text.
     Content {},
     /// `showCallerName`.
@@ -436,26 +458,41 @@ impl Notif {
     // ── the switches ────────────────────────────────────────────────────────
 
     /// `loadNotifSettings` as members (raw value text, JavaScript order):
-    /// the defaults, the account's push default, then the stored record
-    /// spread over them. Read through the shelf (`readLocal`): a refused write
-    /// of one's own switches still counts in this session.
-    fn settings(&self, cx: &Context, child: bool) -> JsObject<String> {
+    /// the defaults, the account's push default and reminder-name default,
+    /// then the stored record spread over them. Read through the shelf
+    /// (`readLocal`): a refused write of one's own switches still counts in
+    /// this session.
+    ///
+    /// `reminderTitle` (6242): a stored choice (`REMINDER_TITLE_CHOSEN`, or
+    /// the 6176 mark on an OFF) wins; anything else is the account's default
+    /// by age. The 6176 mark is dropped from what is read, so the next save
+    /// carries only the 6242 mark.
+    fn settings(&self, cx: &Context, fsk: &Fsk, child: bool) -> JsObject<String> {
+        let named = reminder_title_default(fsk.level(cx));
         let mut out = JsObject::new();
         for (k, v) in SETTINGS_DEFAULTS {
             out.set(k, v.to_string());
         }
         out.set("push", (!child).to_string());
+        out.set("reminderTitle", named.to_string());
         let raw = text(cx.store.get(&keys::AREGOLAND_NOTIFICATIONS).ok().flatten()).unwrap_or_else(|| "{}".into());
         if parses(&raw) {
             let stored = spread(&raw);
-            let kept = stored.iter().any(|(k, v)| k == REMINDER_TITLE_KEPT && v == "true");
+            let has = |key: &str, val: &str| stored.iter().any(|(k, v)| k == key && v == val);
+            let chosen = has(REMINDER_TITLE_CHOSEN, "true");
+            let kept_off = has(REMINDER_TITLE_KEPT, "true") && has("reminderTitle", "false");
             for (k, v) in stored {
                 out.set(&k, v);
             }
-            // 6176: a record from before the ON default carries the old OFF.
-            if !kept {
-                out.set("reminderTitle", "true".to_string());
-                out.set(REMINDER_TITLE_KEPT, "true".to_string());
+            out.remove(REMINDER_TITLE_KEPT);
+            if chosen {
+                // The stored value stands as it is.
+            } else if kept_off {
+                out.set("reminderTitle", "false".to_string());
+                out.set(REMINDER_TITLE_CHOSEN, "true".to_string());
+            } else {
+                out.set("reminderTitle", named.to_string());
+                out.set(REMINDER_TITLE_CHOSEN, "false".to_string());
             }
         }
         out
@@ -549,8 +586,8 @@ impl Notif {
     /// (except `calls`: a call is not a notification, 905x/2943); the
     /// category switch off → nothing; the quiet mode: `silent` → nothing,
     /// `vibration` → shown, vibrating only; else full.
-    fn gate(&self, cx: &Context, category: &str, child: bool, muted: bool, dnd: Option<&str>) -> NotifDecision {
-        let ns = self.settings(cx, child);
+    fn gate(&self, cx: &Context, fsk: &Fsk, category: &str, child: bool, muted: bool, dnd: Option<&str>) -> NotifDecision {
+        let ns = self.settings(cx, fsk, child);
         let is_false = |k: &str| ns.get(k).is_some_and(|v| v == "false");
         let master_ok = category == "calls" || !is_false("push");
         let enabled = master_ok && !is_false(category);
@@ -593,7 +630,11 @@ impl Notif {
                 })
             }
             NotifQuery::DefaultPush { child } => json!(!child),
-            NotifQuery::Settings { child } => json!(self.settings(cx, child).to_json(|v| v.clone())),
+            NotifQuery::Settings { child } => json!(self.settings(cx, fsk, child).to_json(|v| v.clone())),
+            NotifQuery::ReminderTitleDefault { level } => json!(match level {
+                Some(l) => reminder_title_default(l),
+                None => reminder_title_default(fsk.level(cx)),
+            }),
             NotifQuery::Content {} => json!(self.content_json(cx)),
             NotifQuery::CallerName {} => json!(self.content(cx).0),
             NotifQuery::PreviewOptIn {} => json!(self.preview_opt_in(cx, fsk)),
@@ -604,7 +645,7 @@ impl Notif {
             NotifQuery::QuietActive { at } => json!(self.quiet_active(cx, fsk, at)?),
             NotifQuery::WindowActive { window, at } => json!(window_active(&window, at)?),
             NotifQuery::Gate { category, child, muted, dnd } => {
-                serde_json::to_value(self.gate(cx, &category, child, muted, dnd.as_deref())).map_err(|e| CoreError::Format(e.to_string()))?
+                serde_json::to_value(self.gate(cx, fsk, &category, child, muted, dnd.as_deref())).map_err(|e| CoreError::Format(e.to_string()))?
             }
             NotifQuery::TriggerTable {} => super::push_triggers::table(),
         })

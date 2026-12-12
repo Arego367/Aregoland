@@ -10726,7 +10726,9 @@
         "reminder-named": {
           "title": "Erinnerung nennt, woran sie erinnert",
           "steps": {
-            "old": "Alter Schalter-Satz (Aus, ohne Marke) liest sich als An",
+            "age": "Ohne Wahl folgt der Schalter dem Alter (unter 18 aus, ab 18 an)",
+            "chosen": "Eine gespeicherte Wahl gilt in beide Richtungen",
+            "old": "Ein Aus von 6176 bleibt aus, ein An von 6176 folgt dem Alter",
             "named": "Jede Erinnerungs-Art nennt ihren Namen",
             "off": "Ausgeschaltet bleibt aus und ist allgemein",
             "child": "Sicherer Satz fürs Kind bleibt aus"

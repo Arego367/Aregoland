@@ -401,7 +401,7 @@ interface NotifPrefsLite {
   files: boolean; moments: boolean; family: boolean; spaces: boolean; reminders: boolean;
   /** 5562: a Nest's „Braucht deine Aufmerksamkeit" (wake kind `nest`, category of 5561). */
   nest: boolean;
-  /** Does the reminder name what it is for? Default ON since 6176 — see notif-settings.ts. */
+  /** Does the reminder name what it is for? The page mirrors it, set by age (6242) — see notif-settings.ts. */
   reminderTitle: boolean;
 }
 
@@ -414,7 +414,9 @@ const NP_DEFAULTS: NotifPrefsLite = {
   contact: true, calendar: true, task: true, list: true,
   files: true, moments: true, family: true, spaces: true, reminders: true,
   nest: true,
-  reminderTitle: true,
+  // 6242: the worker does not know the account's age; until the page mirrors
+  // the switch (every start), a reminder stays generic — fail closed.
+  reminderTitle: false,
 };
 
 /**
@@ -762,8 +764,8 @@ async function fireDueReminders(): Promise<number> {
     await notifyOpenClients({ type: "reminders-deferred" }).catch(() => false);
     return 0;
   }
-  // Does the notification name what it reminds of? Default ON since 6176
-  // (Aras Q1539); the switch turns it off, then it stays generic. The switch
+  // Does the notification name what it reminds of? Default by age since 6242
+  // (ON from FSK 18, OFF below); the switch decides, then it holds. The switch
   // holds here exactly as in the native shell and the PC app.
   const named = prefs.reminderTitle;
   const texts = await loadNotifTexts();
@@ -940,8 +942,8 @@ self.addEventListener("message", (event) => {
         spaces: parsed.spaces !== false,
         reminders: parsed.reminders !== false,
         nest: parsed.nest !== false,
-        // 6176 (Aras Q1539): default ON like the switches above — a reminder
-        // must say what it reminds of; only an explicit `false` hides it.
+        // 6176/6242: the page sends the value it reads (by age, or the
+        // stored choice); only an explicit `false` hides the name.
         reminderTitle: parsed.reminderTitle !== false,
       }));
     } catch {

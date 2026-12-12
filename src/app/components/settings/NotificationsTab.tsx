@@ -158,6 +158,9 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
       }
     }
     const next = { ...notif, [key]: !notif[key] };
+    // 6242: switching the reminder names is a choice — it wins over the
+    // account's default by age from now on.
+    if (key === "reminderTitle") next.reminderTitleChosen = true;
     setNotif(next);
     saveNotifSettings(next);
     // Aufgabe 350a: usePushRouting hört darauf und legt das Web-Push-Abo an bzw.
@@ -531,7 +534,8 @@ export default function NotificationsTab({ onBack, t, onOpenProfile, onOpenQRCod
             {/* Termin-Name in der Erinnerung. Eigener Schalter, NICHT an die
                 Chat-Vorschau gekoppelt: Der Termin ist eigener Inhalt und
                 liegt schon auf dem Gerät — es läuft nichts über Google, darum
-                auch keine FSK-Schranke. Default an since 6176 (Aras Q1539). */}
+                auch keine FSK-Schranke. Default by age since 6242: on from FSK 18,
+                off below (Aras on 6232j); a toggle is a stored choice. */}
             <div className="p-3">
               <SettingRow
                 title={t("settings.notifContentReminderTitle")}

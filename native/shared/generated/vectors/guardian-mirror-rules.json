@@ -929,7 +929,7 @@
           "nest": false,
           "push": false,
           "reminderTitle": false,
-          "reminderTitleKept": true,
+          "reminderTitleChosen": true,
           "reminders": false,
           "requestActions": false,
           "sounds": false,

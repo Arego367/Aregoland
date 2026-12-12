@@ -453,7 +453,7 @@ pub const SCENARIOS: &[Row] = &[
     row("calendar.invite", "calendar", &["partner"], &["5.6"], &["partner", "invite", "accepted", "cancel", "cancelSeen"], None),
     row("calendar.reminder", "calendar", &[], &["5.7"], &["plan", "stored", "cancel", "gone"], None),
     // 6176: a reminder names its subject — an old record (OFF, no mark) reads ON, every kind named, OFF holds, the child's safe set stays OFF.
-    row("calendar.reminder-named", "calendar", &[], &["5.7"], &["old", "named", "off", "child"], None),
+    row("calendar.reminder-named", "calendar", &[], &["5.7"], &["age", "chosen", "old", "named", "off", "child"], None),
     row("calendar.reminder-tap", "calendar", &[], &["4.69", "5.7"], &["ids", "kept"], None),
     row("calendar.label-remove", "calendar", &[], &["5.4"], &["add", "remove", "gone", "duration"], None),
     row("calendar.task-behind-cap", "calendar", &[], &["5.59"], &["split", "reveal"], None),

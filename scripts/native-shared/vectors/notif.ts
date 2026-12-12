@@ -162,6 +162,27 @@ const SCENARIOS: Scenario[] = [
     ],
   },
   {
+    // 6242 (Aras on 6232j): below FSK 18 a reminder names nothing by default;
+    // a stored choice wins; an incidental save of another switch freezes
+    // nothing; the 6176 mark counts only on an OFF.
+    name: 'reminder-title-by-age',
+    steps: [
+      { op: 'raw', now: T0, key: 'aregoland_fsk', value: '{"level":16,"verified":true,"verifiedAt":null,"method":"self"}' },
+      { op: 'look', now: T0 },
+      { op: 'saveSettings', now: T0 + MIN, record: '{"push":true,"reminderTitle":true,"reminderTitleChosen":false}' },
+      { op: 'raw', now: T0 + 2 * MIN, key: 'aregoland_fsk', value: '{"level":18,"verified":true,"verifiedAt":null,"method":"eudi"}' },
+      { op: 'saveSettings', now: T0 + 3 * MIN, record: '{"push":true,"reminderTitle":false,"reminderTitleChosen":true}' },
+      { op: 'raw', now: T0 + 4 * MIN, key: 'aregoland_fsk', value: '{"level":16,"verified":true,"verifiedAt":null,"method":"self"}' },
+      { op: 'saveSettings', now: T0 + 5 * MIN, record: '{"push":true,"reminderTitle":true,"reminderTitleChosen":true}' },
+      { op: 'raw', now: T0 + 6 * MIN, key: 'aregoland_notifications', value: '{"push":true,"reminderTitle":true,"reminderTitleKept":true}' },
+      { op: 'raw', now: T0 + 7 * MIN, key: 'aregoland_notifications', value: '{"push":true,"reminderTitle":false,"reminderTitleKept":true}' },
+      { op: 'raw', now: T0 + 8 * MIN, key: 'aregoland_fsk', value: '{"level":18,"verified":true,"verifiedAt":null,"method":"eudi"}' },
+      { op: 'raw', now: T0 + 9 * MIN, key: 'aregoland_notifications', value: '{"push":true,"reminderTitle":false}' },
+      { op: 'raw', now: T0 + 10 * MIN, key: 'aregoland_fsk', value: null },
+      { op: 'raw', now: T0 + 11 * MIN, key: 'aregoland_notifications', value: '{"push":true,"reminderTitle":true,"reminderTitleKept":true}' },
+    ],
+  },
+  {
     name: 'content-and-preview-gate',
     steps: [
       { op: 'look', now: T0 },

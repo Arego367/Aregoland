@@ -58,11 +58,13 @@ export interface NotifSettings {
    * Does the reminder notification name what it reminds of („Termin: Zahnarzt
    * — 14:30 Uhr") or stay generic („Erinnerung")?
    *
-   * DEFAULT ON since 6176 (Aras Q1539): a reminder that does not say what it
-   * reminds of is useless. Before, it was OFF (lock-screen privacy), and every
-   * save wrote that OFF into the record — so the core reads a record without
-   * `reminderTitleKept` as ON once (core `notif.rs`). Switching it off stays
-   * possible.
+   * DEFAULT BY AGE (6242, Aras on 6232j): ON from FSK 18 (6176, Aras Q1539: a
+   * reminder that does not say what it reminds of is useless), OFF below —
+   * a child's appointment on the lock screen is readable for anyone who sees
+   * the phone (GDPR Art. 25(2), DSA Art. 28; the push default follows the same
+   * guideline). The core picks it from the account's level whenever no choice
+   * is stored, so it follows the account when its age changes. Switching it
+   * on or off stays possible for the person or the guardian.
    *
    * Deliberately HERE and not in the content settings (notif-content.ts): their
    * level shapes a sender's message, the reminder is one's own data. Only
@@ -70,8 +72,13 @@ export interface NotifSettings {
    * build the notification while the app is closed. Never sent to a server.
    */
   reminderTitle: boolean;
-  /** 6176: the stored `reminderTitle` is a choice under the ON default (core). */
-  reminderTitleKept: boolean;
+  /**
+   * 6242: the stored `reminderTitle` is a choice — set by the switch itself
+   * and by the child's safe set, never by a save of another switch. Without
+   * it the core reads `reminderTitle` from the account's age. A record from
+   * 6176 with its mark `reminderTitleKept` and an OFF counts as a choice too.
+   */
+  reminderTitleChosen: boolean;
   /**
    * Täglicher Anstupser zu offenen Aufgaben (11 Uhr, einer je offener Aufgabe).
    *
@@ -131,12 +138,20 @@ export function defaultPushEnabled(): boolean {
 }
 
 /**
+ * 6242: does a reminder name its subject by default for this account (FSK 18
+ * and up) — or, with `level`, for an account at that level? The core's rule.
+ */
+export function defaultReminderTitle(level?: number): boolean {
+  return notifAsk<boolean>(level === undefined ? { q: "reminderTitleDefault" } : { q: "reminderTitleDefault", level });
+}
+
+/**
  * The defaults, the account's push default, and the stored record spread over
  * them (read through the shelf: one's own refused write still counts in this
  * session). Unreadable is the defaults.
  */
 export function loadNotifSettings(): NotifSettings {
-  if (typeof localStorage === "undefined") return { ...NOTIF_SETTINGS_DEFAULTS, push: defaultPushEnabled() };
+  if (typeof localStorage === "undefined") return { ...NOTIF_SETTINGS_DEFAULTS, push: defaultPushEnabled(), reminderTitle: defaultReminderTitle() };
   return JSON.parse(notifAsk<string>({ q: "settings", child: isChildAccount() })) as NotifSettings;
 }
 

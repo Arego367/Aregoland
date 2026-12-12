@@ -107,14 +107,14 @@ export async function build() {
     ];
     const QUIET_NOW = { enabled: true, windows: [{ start: '12:00', end: '15:30', days: [0, 1, 2, 3, 4, 5, 6] }] };
     const ROUNDS: [string, Rec, unknown[], Rec | null][] = [
-      ['nothing due', { push: true, reminders: true, reminderTitle: true }, [R('ev4:r0', FIXED_NOW + H)], null],
-      ['only too old', { push: true, reminders: true, reminderTitle: true }, [R('ev3:r0', FIXED_NOW - 3 * D)], null],
-      ['push off', { push: false, reminders: true, reminderTitle: true }, PLAN, null],
-      ['reminders off', { push: true, reminders: false, reminderTitle: true }, PLAN, null],
-      ['quiet hours', { push: true, reminders: true, reminderTitle: true }, PLAN, QUIET_NOW],
-      ['quiet hours, only too old', { push: true, reminders: true, reminderTitle: true }, [R('ev3:r0', FIXED_NOW - 3 * D)], QUIET_NOW],
-      ['a normal round, titles shown', { push: true, reminders: true, reminderTitle: true }, PLAN, null],
-      ['a normal round, titles hidden', { push: true, reminders: true, reminderTitle: false, reminderTitleKept: true }, PLAN, null],
+      ['nothing due', { push: true, reminders: true, reminderTitle: true, reminderTitleChosen: true }, [R('ev4:r0', FIXED_NOW + H)], null],
+      ['only too old', { push: true, reminders: true, reminderTitle: true, reminderTitleChosen: true }, [R('ev3:r0', FIXED_NOW - 3 * D)], null],
+      ['push off', { push: false, reminders: true, reminderTitle: true, reminderTitleChosen: true }, PLAN, null],
+      ['reminders off', { push: true, reminders: false, reminderTitle: true, reminderTitleChosen: true }, PLAN, null],
+      ['quiet hours', { push: true, reminders: true, reminderTitle: true, reminderTitleChosen: true }, PLAN, QUIET_NOW],
+      ['quiet hours, only too old', { push: true, reminders: true, reminderTitle: true, reminderTitleChosen: true }, [R('ev3:r0', FIXED_NOW - 3 * D)], QUIET_NOW],
+      ['a normal round, titles shown', { push: true, reminders: true, reminderTitle: true, reminderTitleChosen: true }, PLAN, null],
+      ['a normal round, titles hidden', { push: true, reminders: true, reminderTitle: false, reminderTitleChosen: true }, PLAN, null],
     ];
     for (const [name, notif, entries, quietHours] of ROUNDS) {
       localStorage.clear();

@@ -544,8 +544,8 @@ pub fn query(q: Query) -> Result<Value, CoreError> {
             for k in SAFE_CHILD_NOTIF_FIELDS {
                 notif.set(k, Jv::Bool(false));
             }
-            // 6176: the OFF here is chosen, not the old default — keep it.
-            notif.set(crate::cards::app::notif::REMINDER_TITLE_KEPT, Jv::Bool(true));
+            // 6176/6242: the OFF here is chosen, not a default — keep it.
+            notif.set(crate::cards::app::notif::REMINDER_TITLE_CHOSEN, Jv::Bool(true));
             let mut content = Jv::obj();
             content.set("caller_name", Jv::Bool(false));
             content.set("chat_preview", Jv::s("none"));
@@ -574,6 +574,10 @@ pub fn query(q: Query) -> Result<Value, CoreError> {
             let mut merged = Jv::parse(&current).ok_or_else(|| bad("current"))?.spread();
             for (k, v) in Jv::parse(&switches).ok_or_else(|| bad("switches"))?.spread().iter() {
                 merged.set(k, v.clone());
+                // 6242: a reminder-name switch the guardian sets is a choice.
+                if k == "reminderTitle" {
+                    merged.set(crate::cards::app::notif::REMINDER_TITLE_CHOSEN, Jv::Bool(true));
+                }
             }
             json!(Jv::Obj(merged).text())
         }
