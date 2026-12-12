@@ -78,9 +78,11 @@ try {
     const { tombstones } = await ruf(`/admin/testgeraete/grabsteine?n=${arg ?? 30}`, { method: 'GET' });
     for (const t of tombstones) console.log(`${t.deletedAt ?? '-'}\t${t.reason ?? '-'}\t${t.role ?? '-'}`);
   } else if (cmd === 'widerruf' && (arg === undefined || /^\d+$/.test(arg))) {
-    const { revocations } = await ruf(`/admin/testgeraete/widerruf?stunden=${arg ?? 24}`, { method: 'GET' });
+    const { revocations, recorded = [] } = await ruf(`/admin/testgeraete/widerruf?stunden=${arg ?? 24}`, { method: 'GET' });
     for (const r of revocations) console.log(`${r.createdAt ?? '-'}\t${r.action ?? '-'}\tziel=${r.target} (${r.targetRole ?? '-'})\taussteller=${r.issuer} (${r.issuerRole ?? '-'})\tausgestellt=${r.issuedAt ?? '-'}`);
-    if (!revocations.length) console.log('keine');
+    // 6253: the sweep-proof record (a revocation against a test role's device) — the same line, `festgehalten` at its end.
+    for (const r of recorded) console.log(`${r.createdAt ?? '-'}\t${r.action ?? '-'}\tziel=${r.target} (${r.targetRole ?? '-'})\taussteller=${r.issuer} (${r.issuerRole ?? '-'})\tausgestellt=${r.issuedAt ?? '-'}\tfestgehalten`);
+    if (!revocations.length && !recorded.length) console.log('keine');
   } else if (cmd === 'freigeben' && arg && (rest.length === 0 || (rest.length === 1 && rest[0] === 'weg'))) {
     const r = await ruf('/admin/testgeraete/freigeben', { method: 'POST', body: JSON.stringify({ role: arg, force: rest[0] === 'weg' }) });
     console.log(r.freed ? `${arg}: frei` : `${arg}: war nicht vergeben`);

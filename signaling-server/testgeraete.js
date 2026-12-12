@@ -20,7 +20,7 @@
  *   POST /testgeraete/reihe           the device's queue from now, as it orders it (3815) — only the newest per role stays
  *   GET  /admin/testgeraete/ergebnisse?nach=<id>   (dev admin token) the results after id and every role's queue, for CC
  *   GET  /admin/testgeraete/grabsteine?n=<1..200>  (dev admin token) the newest tombstones: when, why, which role's device — no ids (4848)
- *   GET  /admin/testgeraete/widerruf?stunden=<1..168>  (dev admin token) the device revocations of the last hours: device ids, their test roles, never the signature (6176ad)
+ *   GET  /admin/testgeraete/widerruf?stunden=<1..168>  (dev admin token) the device revocations of the last hours: device ids, their test roles, never the signature (6176ad); `recorded`: the sweep-proof lines of revocations against a test role's device (6253)
  *   GET  /admin/testgeraete/kennungen  (dev admin token) each taken role's AL-ID — test accounts only, for the tester to tell a phone's contacts apart (6283)
  *   GET  /testgeraete/partner         the other roles' accounts (device id) — only for a role account (3461g)
  *   GET  /testgeraete/auftrag         the caller's role's order: a scenario the tester started (3964)
@@ -893,6 +893,77 @@ export function listRevocations(db, hours = 24, nowMs = Date.now()) {
   }));
 }
 
+/**
+ * 6253 (CEO 6176ah): the sweep-proof record of a revocation against a test
+ * device. 10.12 the freund app locked on „Dieses Gerät wurde entfernt" and the
+ * 02:00Z sweep deleted freund's old account — and with it the
+ * `device_revocation` rows (deleteAccountForUser) — before anybody read who
+ * filed it. So on dev, /identity/revoke writes one line here when its target
+ * holds a test role: when, the target, the issuer and the issuer's role if
+ * any. Device ids of test accounts only, never the signature, nothing of a
+ * person. The sweep never touches this table; a line goes after 30 days.
+ * CC's silence task for that role quotes the lines (`cc-action dev-widerruf`).
+ */
+export const REVOCATION_RECORD_KEPT_MS = 30 * 86_400_000;
+
+export function ensureTestgeraeteRevocationTable(db) {
+  db.run(`
+    CREATE TABLE IF NOT EXISTS testgeraete_widerruf (
+      id                INTEGER PRIMARY KEY AUTOINCREMENT,
+      at                INTEGER NOT NULL,
+      target_device_id  TEXT NOT NULL,
+      target_role       TEXT NOT NULL,
+      issuer_device_id  TEXT NOT NULL,
+      issuer_role       TEXT,
+      issued_at         TEXT
+    )
+  `);
+}
+
+/**
+ * The role a device holds: its own role row, else the role of its account
+ * (`alIdOf`, a second device of a role account). null when none.
+ */
+function roleOfDeviceOrAccount(db, deviceId, alIdOf) {
+  const own = rows(db, `SELECT role FROM testgeraete_rollen WHERE device_id = ? LIMIT 1`, [String(deviceId)]);
+  if (own.length) return String(own[0][0]);
+  let alId = null;
+  try { alId = alIdOf ? alIdOf(String(deviceId)) : null; } catch { alId = null; }
+  if (!alId) return null;
+  const byAccount = rows(db, `SELECT role FROM testgeraete_rollen WHERE al_id = ? LIMIT 1`, [String(alId)]);
+  return byAccount.length ? String(byAccount[0][0]) : null;
+}
+
+/** Writes the line when the target holds a test role; answers the target's role or null. Call on dev only. */
+export function noteTestRevocation(db, { targetDeviceId, issuerDeviceId, issuedAt, alIdOf, now = Date.now() }) {
+  ensureTestgeraeteRevocationTable(db);
+  const targetRole = roleOfDeviceOrAccount(db, targetDeviceId, alIdOf);
+  if (!targetRole) return null;
+  const issuerRole = roleOfDeviceOrAccount(db, issuerDeviceId, alIdOf);
+  db.run(
+    `INSERT INTO testgeraete_widerruf (at, target_device_id, target_role, issuer_device_id, issuer_role, issued_at) VALUES (?, ?, ?, ?, ?, ?)`,
+    [now, String(targetDeviceId), targetRole, String(issuerDeviceId), issuerRole, issuedAt == null ? null : String(issuedAt).slice(0, 40)],
+  );
+  db.run(`DELETE FROM testgeraete_widerruf WHERE at < ?`, [now - REVOCATION_RECORD_KEPT_MS]);
+  return targetRole;
+}
+
+/** The record's lines of the last `hours` (1..168), newest first. */
+export function listRecordedRevocations(db, hours = 24, nowMs = Date.now()) {
+  const h = Math.min(Math.max(Number.isFinite(hours) ? Math.floor(hours) : 24, 1), 168);
+  ensureTestgeraeteRevocationTable(db);
+  return rows(db, `SELECT at, target_device_id, target_role, issuer_device_id, issuer_role, issued_at FROM testgeraete_widerruf WHERE at >= ? ORDER BY at DESC`, [nowMs - h * 3_600_000])
+    .map(([at, target, targetRole, issuer, issuerRole, issuedAt]) => ({
+      createdAt: new Date(Number(at)).toISOString(),
+      issuedAt: issuedAt ?? null,
+      action: 'revoke',
+      target: String(target),
+      targetRole: String(targetRole),
+      issuer: String(issuer),
+      issuerRole: issuerRole ?? null,
+    }));
+}
+
 /** The routes; `handle` answers true when the request was one of them. */
 export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alIdOf, checkAdminAuth, sweepDeps, takeRateSlot, now = Date.now }) {
   const perRole = new Map();
@@ -1078,7 +1149,7 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
         const auth = checkAdminAuth(req);
         if (!auth.ok) { reply(res, auth.status, { error: auth.error }); return true; }
         const hours = Number(new URL(req.url, 'http://x').searchParams.get('stunden') ?? 24);
-        reply(res, 200, { revocations: listRevocations(db, hours, now()) });
+        reply(res, 200, { revocations: listRevocations(db, hours, now()), recorded: listRecordedRevocations(db, hours, now()) });
         return true;
       }
       if (path === '/admin/testgeraete/ergebnisse' && req.method === 'GET') {

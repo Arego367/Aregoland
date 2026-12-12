@@ -122,7 +122,7 @@ import { REPORT_ISSUE_TITLE, REPORT_PROOF_RE, reportProofSignedString, HOUSE_REP
 // 3400: reports about public pages to us, evidence stamps, the age-rating floor.
 import { createPageReportRoutes, ensurePageReportTables, applyFskFloor, fskFloorRefusal, aregolandFskFloor, DELISTED_SPACES_SQL } from './page-report-routes.js';
 import { createSupportOutsideRoutes, ensureSupportOutsideTables, sweepSupportOutside } from './support-outside.js';
-import { createTestgeraeteRoutes, isTestRolePair, ensureTestgeraeteTables, ensureTestgeraeteResultTable, ensureTestgeraeteProfileTable, ensureTestgeraeteVorrangTable, ensureTestgeraeteQueueTable, ensureTestgeraeteAuftragTable } from './testgeraete.js';
+import { createTestgeraeteRoutes, isTestRolePair, ensureTestgeraeteTables, ensureTestgeraeteResultTable, ensureTestgeraeteProfileTable, ensureTestgeraeteVorrangTable, ensureTestgeraeteQueueTable, ensureTestgeraeteAuftragTable, ensureTestgeraeteRevocationTable, noteTestRevocation } from './testgeraete.js';
 import { loadApnsConfig, sendApns, sendApnsVoip, isApnsProvider, isApnsVoipProvider, isValidApnsToken } from './apns.js';
 import { sealWake, isValidWakeKey, legacyWakeKind } from './wake-seal.js';
 // 1001a — vereinheitlichte AL-ID-Form + die beiden Sperrlisten (al-id-policy.js).
@@ -3332,6 +3332,7 @@ async function initDb() {
   ensureTestgeraeteVorrangTable(db);
   ensureTestgeraeteQueueTable(db);
   ensureTestgeraeteAuftragTable(db); // 3964, same reason (3999a)
+  ensureTestgeraeteRevocationTable(db); // 6253, same reason
   // 2729aa — numbers for the support routine, with NO identity: per UTC day the
   // count of tickets and the most one AL-ID sent that day. Kept 90 days.
   db.run(`
@@ -28942,6 +28943,26 @@ const server = createServer(guardHttpHandler(async (req, res) => {
          WHERE excluded.issued_at > device_revocation.issued_at`,
         [target_device_id, issuer_device_id, 'revoke', String(issued_at), signature, new Date().toISOString()]
       );
+      // 6253: on dev, a revocation against a test role's device is also written
+      // to a record the nightly sweep never deletes (testgeraete.js) — 10.12 the
+      // sweep took freund's old account and its revocation rows before anybody
+      // read who filed it. Device ids of test accounts only.
+      if (INSTANCE_ID === 'dev') {
+        try {
+          const role = noteTestRevocation(db, {
+            targetDeviceId: String(target_device_id),
+            issuerDeviceId: String(issuer_device_id),
+            issuedAt: issued_at,
+            alIdOf: (d) => {
+              const r = db.exec(`SELECT al_id FROM al_id_registry WHERE device_id = ? AND kind = 'person' LIMIT 1`, [d]);
+              return r.length && r[0].values.length ? String(r[0].values[0][0]) : null;
+            },
+          });
+          if (role) console.log(`[testgeraete] revocation against the ${role} device recorded (6253)`);
+        } catch (err) {
+          console.error('[testgeraete] revocation record failed:', err?.message);
+        }
+      }
       // 685: Ist das Ziel-Gerät gerade online, sofort anstoßen — reiner
       // inhaltsloser Weckruf („für dich liegt ein Widerruf-Flag"). Das Gerät
       // holt das Flag selbst und verifiziert die Signatur gegen sein LOKALES
