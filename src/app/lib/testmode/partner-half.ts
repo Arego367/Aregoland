@@ -447,7 +447,23 @@ export function sentText(first: number | null | undefined, second: number | null
  */
 let groupWatch: GroupWatch | null = null;
 /** 5663: what the group watch saw last; 6087: `since` — when it began. */
-type GroupWatch = { at: number; caller: string; state: string; there: boolean; callerGone: number | null; selfLeft: boolean; since?: number };
+type GroupWatch = { at: number; caller: string; state: string; there: boolean; callerGone: number | null; selfLeft: boolean; since?: number; line?: LineSeen | null };
+/**
+ * 6329: the callee's own line to the caller, read every LINE_SAMPLE_MS while the
+ * caller is still in the call. Sixth „kind2 meldete das Ende nicht" (5304, 5518,
+ * 5663, 6093, 6329), all on kind2 (WebKitGTK): no leave arrived AND the mesh
+ * line never went disconnected. Whether bytes still came in says whether the
+ * caller's side really closed and this end missed it, or the caller still sent.
+ */
+type LineSeen = { state: string; bytes: number | null; rose: number };
+const LINE_SAMPLE_MS = 5_000;
+/** 6329: the line part of the watch's text — its state, and how long its incoming bytes stood. */
+export function lineSeenText(l: LineSeen | null | undefined, now: number): string {
+  if (l === undefined) return '';
+  if (l === null) return ', Leitung zum Anrufer: nicht gelesen';
+  const stood = Math.round((now - l.rose) / 1000);
+  return `, Leitung zum Anrufer: ${l.state}, rein ${l.bytes === null ? 'ungelesen' : `${l.bytes} B${stood >= LINE_SAMPLE_MS / 1000 ? `, steht seit ${stood} s` : ', steigt'}`}`;
+}
 /** 6087: the call manager's entry when its server line closed under a running call (space-call-manager.ts). */
 export const CALL_LINE_CLOSED = 'Haus-Anruf Leitung zu';
 
@@ -464,7 +480,7 @@ export function groupWatchText(now = Date.now(), peer?: string, w: GroupWatch | 
   // side at all, and whether it went as the other way's copy (kind2 saw
   // grosseltern in its call 60 s after it hung up, its server line open).
   const leaves = !w.there || w.since === undefined ? '' : `, Abgänge ${callDiagCount(w.since, LEFT_TAKEN)} angekommen/${callDiagCount(w.since, LEFT_COPY_DROPPED)} als Kopie verworfen`;
-  return `Wache: ${w.state}, ${who}${leaves}${drops ? `, Server-Leitung ${drops}× zu` : ''}, letzter Blick vor ${Math.round((now - w.at) / 1000)} s`;
+  return `Wache: ${w.state}, ${who}${leaves}${w.there ? lineSeenText(w.line, now) : ''}${drops ? `, Server-Leitung ${drops}× zu` : ''}, letzter Blick vor ${Math.round((now - w.at) / 1000)} s`;
 }
 
 /** 5021: a group call's report starts with this when it ended and let go of the ongoing-call service. */
@@ -520,6 +536,19 @@ export function serveGroupCall(
       else if (deafKey(m.text) !== deafKey(lastDeaf)) { lastDeaf = m.text; o.deaf(m.text); }
     }).catch(() => {}).finally(() => { checking = false; });
   };
+  // 6329: the line to the caller, sampled beside the tick (one read at a time).
+  let line: LineSeen | null | undefined;
+  let lineAt = 0, lineReading = false;
+  const sampleLine = (now: number) => {
+    if (lineReading || now - lineAt < LINE_SAMPLE_MS) return;
+    lineReading = true; lineAt = now;
+    void group.media(caller).then((m) => {
+      if (!m) { line = null; return; }
+      const bytes = m.lineIn ? m.lineIn.bytes : m.bytes;
+      const rose = !line || line.bytes === null || bytes === null || bytes > line.bytes ? Date.now() : line.rose;
+      line = { state: m.lineState ?? (m.line ? 'connected' : 'keine Leitung'), bytes, rose };
+    }).catch(() => { line = null; }).finally(() => { lineReading = false; });
+  };
   const finish = (how: string) => {
     clearInterval(tick);
     groupWatch = null;
@@ -536,10 +565,10 @@ export function serveGroupCall(
       seen = true;
       const there = g.participants.includes(caller);
       if (there && !joined) { joined = true; o.joined(); }
-      if (joined && there) checkMedia();
+      if (joined && there) { checkMedia(); sampleLine(now); }
       if (joined && !there) callerGone ??= now;
       if (callerGone !== null && !selfLeft && now - callerGone >= aloneMs) { selfLeft = true; group.leave(); }
-      groupWatch = { at: now, caller: caller6, state: g.state, there, callerGone, selfLeft, since: started };
+      groupWatch = { at: now, caller: caller6, state: g.state, there, callerGone, selfLeft, since: started, line };
     } else if (seen) {
       if (!joined) return finish('nie mit dem Anrufer im Anruf');
       if (callerGone === null) return finish('Anruf endete, der Anrufer war noch drin');
