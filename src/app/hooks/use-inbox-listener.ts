@@ -4574,12 +4574,17 @@ export function useInboxListener(args: InboxListenerArgs) {
             // side only — and only if the server says a request would have got
             // through (block, "no requests from strangers").
             const evidence = identity ? await judgePairing(p.deviceId, identity.deviceId, pairingProofRaw) : 'none';
-            if (evidence === 'none' && healAsk) {
+            if (healAsk) {
               // 4936ax (P244): the sender asked me (its request may have been
               // dropped at my switch) and has lost me. Held with the same key
               // → answered as 5734 answers a request, a pairing back, at most
-              // once an hour. Anyone else: dropped unseen — never a request
-              // row, so „Kontakt-Anfragen von Unbekannten" still holds.
+              // once an hour — whatever the evidence says: 4936bc, a pair made
+              // by MY redeeming his code leaves an „asked" note here for 8 days
+              // (`EVIDENCE_MS`), and the normal path below then only re-saved
+              // him and answered nothing. Not held: with no evidence dropped
+              // unseen (never a request row, so „Kontakt-Anfragen von
+              // Unbekannten" still holds); with evidence the normal path below
+              // connects as for any pairing I asked for.
               const heldKey = furtherId
                 ? findIdentityContact(furtherId, p.deviceId)?.publicKeyJwk
                 : getContactStatus(p.deviceId) !== 'removed'
@@ -4590,8 +4595,9 @@ export function useInboxListener(args: InboxListenerArgs) {
                 if (await answerKnownContactRequest(identity, p.deviceId, p.publicKeyJwk, furtherId ?? undefined)) {
                   console.warn('[4936ax] heal ask from a held contact — one-sided pair, pairing sent back');
                 }
+                return;
               }
-              return;
+              if (evidence === 'none') return;
             }
             if (evidence === 'none') {
               const known = furtherId
