@@ -1064,17 +1064,22 @@ impl OrderQueue {
             return 0;
         }
         let id = order_id(target, receipt);
-        let mut all = self.read(store);
-        let Some(idx) = all.iter().position(|o| get_str(o, "id") == Some(&id)) else { return 0 };
-        let mut next = all[idx].clone();
-        let mut counters = map_of(get(&next, "attemptsBy"));
-        let mine = map_get(&counters, &self.me).and_then(Json::num).unwrap_or(0.0);
-        map_set(&mut counters, &self.me.clone(), n(mine + 1.0));
-        set(&mut next, "attemptsBy", Some(Json::Obj(counters)));
-        set(&mut next, "updatedAt", Some(s(&iso(now))));
-        all[idx] = next.clone();
-        self.write_later(store, all, [id], Some(now));
-        attempts_of(&next)
+        // 6369: the count lands in the waiting list itself (as the held
+        // catch-up does since 5700), not in a copy of the whole queue. A
+        // resend run counts once per sent entry: safari-mac's 678 orders were
+        // copied once per count, and the boot stood still for 8.3 s.
+        let Some(idx) = self.read_view(store).iter().position(|o| get_str(o, "id") == Some(&id)) else { return 0 };
+        let me = self.me.clone();
+        let list = self.held_list(store);
+        let Some(next) = list.get_mut(idx) else { return 0 };
+        let mut counters = map_of(get(next, "attemptsBy"));
+        let mine = map_get(&counters, &me).and_then(Json::num).unwrap_or(0.0);
+        map_set(&mut counters, &me, n(mine + 1.0));
+        set(next, "attemptsBy", Some(Json::Obj(counters)));
+        set(next, "updatedAt", Some(s(&iso(now))));
+        let total = attempts_of(next);
+        self.held_written([id], Some(now));
+        total
     }
 
     /// `setOrderDeadlines`: without `until` only orders without a deadline get

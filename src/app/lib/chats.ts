@@ -1651,11 +1651,16 @@ export async function savePendingFile(roomId: string, file: PendingFile): Promis
 /**
  * 802 (4.77): zählt einen erfolgreichen Sende-Durchlauf ohne Datei-Quittung und gibt
  * den neuen kontoweiten Stand zurück (0, wenn nicht gefunden).
+ *
+ * 6369: for the resend run that read this file from the file queue itself
+ * ({@link loadPendingFiles}) — it no longer reads all file orders again to
+ * find it. Each such read re-sent the whole list out of the core and parsed it
+ * anew (the held counter had changed it), once per file. An order gone
+ * meanwhile counts nothing (the core answers 0).
  */
-export async function bumpPendingFileAttempts(roomId: string, msgId: string): Promise<number> {
+export function bumpQueuedFileAttempts(roomId: string, msgId: string): number {
   const target = targetOfRoom(roomId);
-  if (!target || !fileOrders(target).some((o) => o.receipt === msgId)) return 0;
-  return noteAttempt(target, msgId);
+  return target ? noteAttempt(target, msgId) : 0;
 }
 
 /**
@@ -1666,6 +1671,11 @@ export async function bumpPendingFileAttempts(roomId: string, msgId: string): Pr
 export async function setPendingFileDeadlines(roomId: string, until?: number): Promise<void> {
   const target = targetOfRoom(roomId);
   if (!target) return;
+  // 6369: without `until` only orders WITHOUT a deadline get one, from their
+  // own row — the same for every family, so one pass over the target does it
+  // (as `setPendingOrderDeadlines`). One pass per file read and copied the
+  // whole queue once per waiting file, on every resend run.
+  if (until === undefined) { setOrderDeadlines(target); return; }
   for (const o of fileOrders(target)) setOrderDeadlines(target, until, o.receipt);
 }
 
@@ -1674,6 +1684,17 @@ export async function endPendingFileTrying(roomId: string, msgId: string, until:
   const target = targetOfRoom(roomId);
   if (!target || !fileOrders(target).some((o) => o.receipt === msgId)) return;
   setOrderDeadlines(target, until, msgId);
+}
+
+/**
+ * 6369: {@link endPendingFileTrying} for the resend run that read this file
+ * from the file queue itself — no second read of all file orders per file.
+ * (A refusal from the other side keeps the checked form: it names an id the
+ * peer chose, and only a FILE of this room may end by it.)
+ */
+export function endQueuedFileTrying(roomId: string, msgId: string, until: number = Date.now()): void {
+  const target = targetOfRoom(roomId);
+  if (target) setOrderDeadlines(target, until, msgId);
 }
 
 /**

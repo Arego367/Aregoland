@@ -2565,6 +2565,25 @@ export function heldTriesUntil(
 }
 
 /**
+ * 6369: a person's absences, read once per target until the running stretch of
+ * code ends. A queue's run asks {@link tryingEndedFor} for every entry towards
+ * the same target, and each answer built the whole roster index and read every
+ * shared profile anew: safari-mac parsed all rosters 5,098 times in one 8.3 s
+ * boot block. Nothing can change the profiles or rosters inside one synchronous
+ * stretch, so the copy goes at the next microtask — it is never stale.
+ */
+const absencesThisTurn = new Map<string, ReturnType<typeof absencesOfPerson>>();
+
+function absencesOf(target: string): ReturnType<typeof absencesOfPerson> {
+  const known = absencesThisTurn.get(target);
+  if (known) return known;
+  const read = absencesOfPerson(target);
+  if (absencesThisTurn.size === 0) queueMicrotask(() => absencesThisTurn.clear());
+  absencesThisTurn.set(target, read);
+  return read;
+}
+
+/**
  * 4454e: the held end is the core's; what a contact's shared absence holds the
  * deadline to is card 4's answer, read only when the core says the row asks
  * for it (`needsHold`) — the absences cost a roster index.
@@ -2585,7 +2604,7 @@ function held(
   if (q === "tryingEndedFor") ask.now = deliveryNum(now ?? Date.now());
   let a = deliveryAsk<number | string | boolean | null | { needsHold: true }>(ask);
   if (a !== null && typeof a === "object") {
-    const hold = absenceHoldUntil(absencesOfPerson(target as string), triesUntil as number);
+    const hold = absenceHoldUntil(absencesOf(target as string), triesUntil as number);
     a = deliveryAsk<number | string | boolean | null>({ ...ask, hold: hold === null ? null : deliveryNum(hold) });
   }
   if (typeof a === "boolean") return a;

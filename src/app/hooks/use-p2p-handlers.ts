@@ -18,9 +18,11 @@ import {
   loadPendingFiles, removePendingFiles,
   isGroupMessageQueued, isGroupFileQueued,
   type PendingMessage, type PendingFile,
-  bumpPendingMessageAttempts, bumpPendingFileAttempts,
+  bumpPendingMessageAttempts,
   setPendingOrderDeadlines, setPendingFileDeadlines,
-  endPendingMessageTrying, endPendingFileTrying,
+  endPendingMessageTrying,
+  // 6369: the resend run's own file entries — no read of all file orders per file.
+  bumpQueuedFileAttempts, endQueuedFileTrying,
   getRoomsWithPending,
   getContactStatus,
   loadAllPendingFiles,
@@ -2196,7 +2198,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               if (groupMembershipEnded(f.groupId, fileMe.deviceId) || !members.some((m) => m.deviceId === filePeerId)) {
                 // 1831n: wie beim Kreis-Text — sicheres Nein, Versuchen zu
                 // Ende, Eintrag bleibt liegen (samt Bytes).
-                await endPendingFileTrying(roomId, f.msgId);
+                endQueuedFileTrying(roomId, f.msgId);
                 forgetContactSend(roomId, 'file', f.msgId);
                 continue;
               }
@@ -2212,7 +2214,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
               // P9). Der Eintrag bleibt trotzdem liegen: ohne ihn stünde beim
               // Absender „zugestellt".
               if (!source) {
-                await endPendingFileTrying(roomId, f.msgId);
+                endQueuedFileTrying(roomId, f.msgId);
                 forgetContactSend(roomId, 'file', f.msgId);
                 continue;
               }
@@ -2252,9 +2254,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
                 fileRemoveNow.push(f.msgId);
               } else {
                 // 1831: Der Deckel beendet das Versuchen, er wirft nichts weg.
-                const gfn = await bumpPendingFileAttempts(roomId, f.msgId);
+                const gfn = bumpQueuedFileAttempts(roomId, f.msgId);
                 const gfcap = quietAfterFor('group-file');
-                if (gfcap !== null && gfn >= gfcap) await endPendingFileTrying(roomId, f.msgId);
+                if (gfcap !== null && gfn >= gfcap) endQueuedFileTrying(roomId, f.msgId);
               }
               continue;
             }
@@ -2290,7 +2292,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             // mehr auflösbar ist (**P9** bleibt unberührt, es wird nichts
             // gespeichert).
             if (!source) {
-              await endPendingFileTrying(roomId, f.msgId);
+              endQueuedFileTrying(roomId, f.msgId);
               forgetContactSend(roomId, 'file', f.msgId);
               continue;
             }
@@ -2307,11 +2309,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             if (ok === 'not-due') { unmarkPacketSent(fkey); skipped(resendDueInMs('file', roomId, fileClearedBy === 'ack' ? f.msgId : null, f.attempts ?? 0)); continue; }
             if (!ok) break;
             if (fileClearedBy === 'ack') {
-              const n = await bumpPendingFileAttempts(roomId, f.msgId);
+              const n = bumpQueuedFileAttempts(roomId, f.msgId);
               const fcap = quietAfterFor('file');
               if (fcap !== null && n >= fcap) {
                 // 1831: Schluss mit dem Versuchen — die Datei bleibt samt Bytes liegen.
-                await endPendingFileTrying(roomId, f.msgId);
+                endQueuedFileTrying(roomId, f.msgId);
                 forgetContactSend(roomId, 'file', f.msgId);
               }
             } else {
