@@ -12,7 +12,14 @@
 # iPhone hand at its session's end (5690, giveBackFront); the Galaxy hand runs
 # one command at a time and knows no end - so this keeper looks.
 #
-# One round (the task KZ-Galaxy-Keeper, every 5 minutes): nothing while a job
+# 6333: since 6326 (12.12.2026) kind lives in emulator-5554's test app, and
+# 6302 put the REAL app of phone B on that same emulator (card 4 P314). The
+# keeper then guarded only the Galaxy (android-erwachsen); a P314 walk left
+# B's real app in front on 5554 and kind stood silent from 12.12 18:16 UTC
+# for two days. So the keeper now guards every laptop device whose test app
+# holds a role - $Devices, serial = role; a role that moves is one line here.
+#
+# One round (the task KZ-Galaxy-Keeper, every 5 minutes), per device: nothing while a job
 # runs (C:\kz\runner.lock\current) or a hand touched a laptop device in the
 # last $HandQuietMin minutes (C:\kz\hand\galaxy.log) - a walk in progress, maybe
 # with the real app in front on purpose. Otherwise, when $Role has sent no
@@ -46,16 +53,23 @@
 param([string]$Mode = '')
 $ErrorActionPreference = 'Continue'
 $Base = 'C:\kz'
-$Serial = 'RZGL618P50X'
+# serial = the role its test app holds (6326: Galaxy android-erwachsen,
+# emulator-5554 kind; emulator-5556 holds none - only the real app C, 6302)
+$Devices = [ordered]@{ 'RZGL618P50X' = 'android-erwachsen'; 'emulator-5554' = 'kind' }
+$Serial = ''
+$Role = ''
 $Package = 'eu.aregoland.app.test'
-$Role = 'android-erwachsen'   # the role the Galaxy's test app holds (6326)
 $SilentMin = 20       # the longest scenario waits about 6 min on its partner
 $HandQuietMin = 20    # a hand walk waits on the phone between its commands
 $BoundMin = 30
 $RolesUrl = 'https://dev.aregoland.eu/testgeraete/rollen'
 $Task = 'KZ-Galaxy-Keeper'
 $Log = Join-Path $Base 'galaxy-keeper.log'
-$Started = Join-Path $Base 'galaxy-keeper.started'   # mtime = the keeper's last launch
+# mtime = the keeper's last launch on that device (the Galaxy keeps its old name)
+function Started-File([string]$serial) {
+	if ($serial -eq 'RZGL618P50X') { return Join-Path $Base 'galaxy-keeper.started' }
+	return Join-Path $Base "galaxy-keeper-$serial.started"
+}
 $HandLog = Join-Path $Base 'hand\galaxy.log'
 $RunnerCurrent = Join-Path $Base 'runner.lock\current'
 
@@ -68,7 +82,7 @@ function Say([string]$line) {
 
 $adb = (Get-Command adb -ErrorAction SilentlyContinue).Source
 if (-not $adb -and (Test-Path 'C:\Android\sdk\platform-tools\adb.exe')) { $adb = 'C:\Android\sdk\platform-tools\adb.exe' }
-function Adb { & $adb -s $Serial @args 2>&1 | Out-String }
+function Adb { & $adb -s $script:Serial @args 2>&1 | Out-String }
 
 function Front-Pkg {
 	$w = Adb shell dumpsys window
@@ -80,7 +94,7 @@ function Front-Pkg {
 function Silent-Min {
 	try {
 		$r = Invoke-RestMethod -Uri $RolesUrl -TimeoutSec 15 -UseBasicParsing
-		$row = @($r.roles | Where-Object { $_.role -eq $Role }) | Select-Object -First 1
+		$row = @($r.roles | Where-Object { $_.role -eq $script:Role }) | Select-Object -First 1
 		if (-not $row -or -not $row.lastAt) { return $null }
 		$last = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$row.lastAt).UtcDateTime
 		return [int][Math]::Floor(((Get-Date).ToUniversalTime() - $last).TotalMinutes)
@@ -115,12 +129,16 @@ switch ($Mode) {
 	'state' {
 		schtasks.exe /Query /TN $Task 2>$null | Out-Null
 		"task $Task : $(if ($LASTEXITCODE -eq 0) { 'laid' } else { 'missing' })"
-		"$Role silent: $(Silent-Min) min (bound $SilentMin)"
-		"front on $Serial : $(if ($adb) { Front-Pkg } else { 'no adb' })"
-		"test app has an activity: $(if ($adb) { Has-Activity } else { 'no adb' }) (none = launched without the silence bound)"
-		"ANR dialog of the test app: $(if ($adb -and ((Adb shell dumpsys window) -match ('mCurrentFocus=Window\{[^}]*Not Responding: ' + [regex]::Escape($Package)))) { 'yes' } else { 'no' })"
 		"job running: $(Test-Path $RunnerCurrent); last hand command: $(Age-Min $HandLog) min ago (quiet bound $HandQuietMin)"
-		"last launch by the keeper: $(Age-Min $Started) min ago (bound $BoundMin)"
+		foreach ($d in $Devices.GetEnumerator()) {
+			$script:Serial = $d.Key; $script:Role = $d.Value
+			"- $Serial ($Role)"
+			"  $Role silent: $(Silent-Min) min (bound $SilentMin)"
+			"  front: $(if ($adb) { Front-Pkg } else { 'no adb' })"
+			"  test app has an activity: $(if ($adb) { Has-Activity } else { 'no adb' }) (none = launched without the silence bound)"
+			"  ANR dialog of the test app: $(if ($adb -and ((Adb shell dumpsys window) -match ('mCurrentFocus=Window\{[^}]*Not Responding: ' + [regex]::Escape($Package)))) { 'yes' } else { 'no' })"
+			"  last launch by the keeper: $(Age-Min (Started-File $Serial)) min ago (bound $BoundMin)"
+		}
 		if (Test-Path $Log) { "- $Log (last 5)"; Get-Content $Log -Tail 5 }
 		exit 0
 	}
@@ -133,14 +151,17 @@ if (Test-Path $RunnerCurrent) { exit 0 }
 # a hand walk in progress - perhaps the real app in front on purpose
 if ((Age-Min $HandLog) -lt $HandQuietMin) { exit 0 }
 if (-not $adb) { Say 'no adb'; exit 0 }
+
+function Keep-Round {
 $state = (& $adb -s $Serial get-state 2>&1 | Out-String).Trim()
-if ($state -ne 'device') { Say "$Serial not on adb: $state"; exit 0 }
+if ($state -ne 'device') { Say "$Serial not on adb: $state"; return }
 $front = Front-Pkg
-if ($front -eq $Package) { exit 0 }
+if ($front -eq $Package) { return }
 $silent = Silent-Min
 $ended = -not (Has-Activity)
-if (-not $ended -and ($null -eq $silent -or $silent -lt $SilentMin)) { exit 0 }
-if ((Age-Min $Started) -lt $BoundMin) { exit 0 }
+if (-not $ended -and ($null -eq $silent -or $silent -lt $SilentMin)) { return }
+$startedFile = Started-File $Serial
+if ((Age-Min $startedFile) -lt $BoundMin) { return }
 $power = Adb shell dumpsys power
 if ($power -match 'mWakefulness=(Asleep|Dozing)') { Adb shell input keyevent 224 | Out-Null; Start-Sleep -Seconds 2 }
 $anr = ''
@@ -157,8 +178,14 @@ if ((Adb shell dumpsys window) -match ('mCurrentFocus=Window\{[^}]*Not Respondin
 	$front = 'ANR dialog'
 }
 Adb shell monkey -p $Package -c android.intent.category.LAUNCHER 1 | Out-Null
-Set-Content -Path $Started -Value (Get-Date -Format s) -Encoding ASCII
+Set-Content -Path $startedFile -Value (Get-Date -Format s) -Encoding ASCII
 Start-Sleep -Seconds 6
 $now = Front-Pkg
-Say "$Role silent $silent min$(if ($ended) { ', test app ended (no activity)' }), front was $(if ($front) { $front } else { 'none' }) - launched ${Package}$anr, front now $(if ($now) { $now } else { 'none' })$(if ($now -ne $Package) { ' (NOT back - locked?)' })"
+Say "$Serial $Role silent $silent min$(if ($ended) { ', test app ended (no activity)' }), front was $(if ($front) { $front } else { 'none' }) - launched ${Package}$anr, front now $(if ($now) { $now } else { 'none' })$(if ($now -ne $Package) { ' (NOT back - locked?)' })"
+}
+
+foreach ($d in $Devices.GetEnumerator()) {
+	$script:Serial = $d.Key; $script:Role = $d.Value
+	Keep-Round
+}
 exit 0
