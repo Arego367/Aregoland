@@ -312,7 +312,7 @@ orders)
 			const tu = o?.triesUntil;
 			const state = !Number.isFinite(tu) ? "NO deadline (tried forever)" : tu < now ? `ended ${Math.round((now - tu) / 60000)} min ago` : `ends in ${Math.round((tu - now) / 60000)} min`;
 			console.log(`   ${r.id} v${item?.v ?? 1} stamp=${r.updated_at} origin=${r.origin ?? "-"} bytes=${r.payload.length}`);
-			console.log(`      target=${short(o?.target)} author=${short(c.from)} carryId=${c.id ?? "-"} nest=${c.nest ? short(c.nest.id) + (c.nest.proof ? "+proof" : "") : "-"} body=${c.body ? c.body.size + " B" : "-"} door=${c.door ? "yes" : "-"}`);
+			console.log(`      target=${short(o?.target)} (as written: ${String(o?.target).slice(0, 14)}…, ${String(o?.target).length} chars) author=${short(c.from)} carryId=${c.id ?? "-"} nest=${c.nest ? short(c.nest.id) + (c.nest.proof ? "+proof" : "") : "-"} body=${c.body ? c.body.size + " B" : "-"} door=${c.door ? "yes" : "-"}`);
 			console.log(`      triesUntil=${iso(tu)} (${state}) attemptsBy=${JSON.stringify(Object.fromEntries(Object.entries(o?.attemptsBy ?? {}).map(([k, v]) => [short(k), v])))}`);
 		}
 	' "$data/nest.db"

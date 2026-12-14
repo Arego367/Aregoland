@@ -88,6 +88,7 @@
  *                      unbemerkt zu fehlen (**P14**).
  */
 import { deliveryAsk } from "@/app/lib/core/delivery-core";
+import { logDiag } from "@/app/lib/diagnostics";
 
 export type InboxProofKind = 'none' | 'branch-verifies' | 'local-anchor' | 'attested' | 'server-attested' | 'never' | 'open';
 
@@ -394,6 +395,18 @@ export const INBOX_PROOF_WHY = {
   soft_block_revoked: {
     why: '5725: the same wake-up when a house lifts a time block — the input frees itself without a reload, read from the signed list, never from the frame.',
   },
+  recovery_copy_requested: {
+    why: '5356bf: a content-free nudge that someone asked for the account\'s recovery copy. Nothing of the frame is taken: the requests are read from the server with my own proof. A forged frame costs one extra question.',
+    where: 'checkRecoveryCopyRequests (use-inbox-listener.ts)',
+  },
+  nest_line_knock: {
+    why: '6314: a contact\'s Nest knocks for the direct line. The room opens only for a Nest whose card I hold, under that card\'s line key, or through a door sealed to me and signed by a member of a house I am in.',
+    where: 'answerNestLineKnock (nest-contact-line.ts), openNestDoor (nest-carry-receive.ts)',
+  },
+  nest_carry: {
+    why: '6314: a contact\'s Nest carries a packet the contact\'s own device sealed to me and signed. Taken only when the seal opens with my key and names me, the signature of the author\'s key holds, and the packet passes the same checks as a frame of the pair line.',
+    where: 'handleNestCarry (nest-carry-receive.ts)',
+  },
 } as const satisfies Record<string, Pick<InboxProofEntry, 'why' | 'where'>>;
 
 export type InboxAdmission = {
@@ -441,7 +454,12 @@ export function admitInboxMessage(
   type: unknown,
   auth?: InboxProofContext | null,
 ): InboxAdmission {
-  return deliveryAsk<InboxAdmission>({ q: "ipAdmit", type: typeof type === "string" ? type : null, ...lineOf(auth) });
+  const admission = deliveryAsk<InboxAdmission>({ q: "ipAdmit", type: typeof type === "string" ? type : null, ...lineOf(auth) });
+  // 6314: a refusal says so on THIS device (never to the sender, S10) — the
+  // type and the reason, no content. Without it a type that lacked its row
+  // (nest_carry, 4220cl → 6314) was refused for days and nobody could see it.
+  if (!admission.pass) logDiag("delivery", "inbox refused", `${typeof type === "string" ? type.slice(0, 40) : typeof type} ${admission.reason}`);
+  return admission;
 }
 
 /**

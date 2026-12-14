@@ -404,7 +404,7 @@ pub const SCENARIOS: &[Row] = &[
     // file's bytes go up to a Nest once under the order's id, come back only for
     // the right hash, and go once the order is gone — on an in-memory Nest, this
     // device's core deciding. Nothing sent or parked.
-    row("connection.nest-carry", "connection", &[], &["0.79", "10.62", "10.65", "10.66"], &["none", "transit", "seal", "tamper"], None),
+    row("connection.nest-carry", "connection", &[], &["0.79", "10.62", "10.65", "10.66"], &["admit", "none", "transit", "seal", "tamper"], None),
     // 5975 C6 (card 10 10.62 „Option C", card 0 0.80): my own Nest holds a
     // probe mail this device sends it as a contact — `held` signed, an ask
     // answered `held`, the late signed receipt once this device took it;

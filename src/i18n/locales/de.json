@@ -9800,6 +9800,7 @@
         "nest-carry": {
           "title": "Nest trägt wartende Sendungen",
           "steps": {
+            "admit": "Der Eingang lässt Nest-Pakete zu ihrer Prüfung durch",
             "none": "Nichts an mich selbst oder auf fremder Leitung",
             "seal": "Paket öffnet nur beim Ziel und ist unterschrieben",
             "tamper": "Geändertes Paket fällt durch",

@@ -1665,6 +1665,15 @@ const nestCarry = scenarioOf({
     await whenCards();
     const me = loadIdentity();
     if (!me) throw new Error('keine Identität auf diesem Gerät');
+    // 6314: the inbox bolt let no carry through for days ("no-entry") — every
+    // Nest frame the inbox handles must pass it to its own branch's checks.
+    await ctx.step('admit', async () => {
+      const { admitInboxMessage } = await import('@/app/lib/inbox-sender-proof');
+      for (const type of ['nest_carry', 'nest_line_knock', 'nest_pair_anchor_ack', 'recovery_copy_requested']) {
+        const a = admitInboxMessage(type, {});
+        if (!a.pass) throw new Error(`der Eingang lässt ${type} nicht durch (${a.reason})`);
+      }
+    });
     await ctx.step('none', async () => {
       const self = await buildCarry({ roomId: deriveRoomId(me.deviceId, me.deviceId), target: me.deviceId, tag: 'testlauf', payload: 'x' });
       if (self) throw new Error('ein Paket an dieses Gerät selbst wurde getragen');

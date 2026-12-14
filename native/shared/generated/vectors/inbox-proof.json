@@ -3924,6 +3924,174 @@
     {
       "ctx": "none",
       "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "recovery_copy_requested"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "recovery_copy_requested"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "recovery_copy_requested"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "recovery_copy_requested"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "recovery_copy_requested"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "recovery_copy_requested"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "recovery_copy_requested"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "nest_line_knock"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "nest_line_knock"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "nest_line_knock"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "nest_line_knock"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "nest_line_knock"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "nest_line_knock"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "nest_line_knock"
+    },
+    {
+      "ctx": "none",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "nest_carry"
+    },
+    {
+      "ctx": "empty",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "nest_carry"
+    },
+    {
+      "ctx": "sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "nest_carry"
+    },
+    {
+      "ctx": "empty sender",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "nest_carry"
+    },
+    {
+      "ctx": "server frame",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "nest_carry"
+    },
+    {
+      "ctx": "server frame as text",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "nest_carry"
+    },
+    {
+      "ctx": "both",
+      "ret": {
+        "pass": true,
+        "reason": "ok"
+      },
+      "type": "nest_carry"
+    },
+    {
+      "ctx": "none",
+      "ret": {
         "pass": false,
         "reason": "no-entry"
       },
@@ -4986,6 +5154,21 @@
     [
       "soft_block_revoked",
       "none",
+      null
+    ],
+    [
+      "recovery_copy_requested",
+      "none",
+      null
+    ],
+    [
+      "nest_line_knock",
+      "branch-verifies",
+      null
+    ],
+    [
+      "nest_carry",
+      "branch-verifies",
       null
     ]
   ]

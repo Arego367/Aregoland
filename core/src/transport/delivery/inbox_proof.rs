@@ -120,6 +120,18 @@ pub const TABLE: &[(&str, Kind)] = &[
     // the signed list (`/soft-blocks`); nothing of the frame is taken.
     ("soft_block_set", Kind::None),
     ("soft_block_revoked", Kind::None),
+    // 5356bf: a content-free nudge — the branch reads the requests from the
+    // server itself („warst du das?"); nothing of the frame is taken.
+    ("recovery_copy_requested", Kind::None),
+    // 6314: a contact's Nest — knocking for the direct line, and carrying a
+    // packet its owner's device sealed and signed. Both came from 4353c/4220cl
+    // without a row here, so the bolt refused every one ("no-entry") before
+    // its branch ran. Each branch checks for itself: the knock opens only for
+    // a Nest whose card I hold (or a door signed by a house member), the carry
+    // only when the seal opens with my key, names me and the author's
+    // signature holds (nest-carry-receive.ts).
+    ("nest_line_knock", Kind::BranchVerifies),
+    ("nest_carry", Kind::BranchVerifies),
 ];
 
 /// The kind a message type needs, if the inbox handles it.
