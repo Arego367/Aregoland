@@ -43,6 +43,10 @@ the test app, which is never minimised (6140: kind2's calls went red) —
 is never ended by a hand — except by `pause-test <minutes>` (6315, 1 to 15): ends it
 and brings it back by itself when the time is up (a timer on the VM, even if the
 job dies); `resume-test` brings it back earlier; `ping` names a standing pause.
+The emulators (6321): `net-off <minutes>` (1 to 15) takes emu1/emu2 off the
+net (airplane mode) — the app stays alive but reaches nobody, as a phone
+without signal; it comes back by itself when the time is up (a timer on the
+laptop); `net-on` earlier; `ping` names it. Not on the Galaxy.
 The hand's hold on linux holds kind2's partners' reds back meanwhile. Pictures, frames and points are pixels of that window
 (top left 0,0); its elements come from AT-SPI (WebKitGTK's tree). A tap is a
 click, `swipe up|down` the wheel, `swipe x1 y1 x2 y2` a drag, a text over 40
@@ -293,6 +297,20 @@ def parse(argv):
             raise Usage("resume-test: only on linux (kind2's test app)")
         if words:
             raise Usage("resume-test takes no words")
+    elif cmd == "net-off":
+        # 6321: an emulator off the net (airplane mode) for a check, back by itself
+        allowed = set()
+        if device not in ("emu1", "emu2"):
+            raise Usage("net-off: only on the emulators (emu1 emu2)")
+        if len(words) != 1 or not words[0].isdigit() or not 1 <= int(words[0]) <= 15:
+            raise Usage("net-off <minutes> (1 to 15)")
+        c["minutes"] = int(words[0])
+    elif cmd == "net-on":
+        allowed = set()
+        if device not in ("emu1", "emu2"):
+            raise Usage("net-on: only on the emulators (emu1 emu2)")
+        if words:
+            raise Usage("net-on takes no words")
     elif cmd in ("ping", "stop", "log", "restart"):
         allowed = set()
         if words:
@@ -300,7 +318,7 @@ def parse(argv):
         if cmd in ("stop", "restart") and device not in APPLE:
             raise Usage(f"{cmd}: only the iPhone and Mac hands run as a server")
     else:
-        raise Usage(f"command '{cmd}': screen tap hold swipe type key launch close alert wait ping log restart stop pause-test resume-test")
+        raise Usage(f"command '{cmd}': screen tap hold swipe type key launch close alert wait ping log restart stop pause-test resume-test net-off net-on")
     extra = set(opts) - allowed
     if extra:
         raise Usage(f"{cmd} takes no {', '.join(sorted(extra))}")

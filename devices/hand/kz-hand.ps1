@@ -129,9 +129,40 @@ function Alerts($nodes) {
 	return @([ordered]@{ title = $(if ($texts.Count) { $texts[0] } else { '' }); texts = $texts; buttons = $buttons })
 }
 
+# 6321: an emulator taken off the net for a check (airplane mode), back by
+# itself when the time is up - a hidden process on the laptop, so it comes back
+# even if nobody says net-on. The file names the time it comes back.
+$NetFile = Join-Path $PSScriptRoot "net-off-$serial.txt"
+function Net-Note {
+	$air = (Adb shell settings get global airplane_mode_on).Trim()
+	$until = if (Test-Path $NetFile) { (Get-Content $NetFile -ErrorAction SilentlyContinue | Select-Object -First 1) } else { '' }
+	if ($air -eq '1') { return "net OFF (airplane mode)$(if ($until) { " until $until" })" }
+	return 'net on'
+}
+
 $front = Front-Pkg
 switch ([string]$c.cmd) {
-	'ping' { Answer @{ ok = $true; app = $front; note = "$serial on adb" } }
+	'ping' { Answer @{ ok = $true; app = $front; note = "$serial on adb; $(Net-Note)" } }
+	'net-off' {
+		if ($serial -notlike 'emulator-*') { No 'net-off: only on the emulators (emu1 emu2)' }
+		$m = [int]$c.minutes
+		if ($m -lt 1 -or $m -gt 15) { No 'net-off <minutes> (1 to 15)' }
+		Adb shell cmd connectivity airplane-mode enable | Out-Null
+		Start-Sleep -Seconds 2
+		if ((Adb shell settings get global airplane_mode_on).Trim() -ne '1') { No 'airplane mode did not switch on' }
+		$back = (Get-Date).AddMinutes($m).ToString('HH:mm:ss')
+		Set-Content -Path $NetFile -Value $back -Encoding ASCII
+		$later = "Start-Sleep -Seconds $($m * 60); & '$adb' -s $serial shell cmd connectivity airplane-mode disable; Remove-Item -Force '$NetFile' -ErrorAction SilentlyContinue"
+		Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -ArgumentList @('-NoProfile', '-Command', $later) | Out-Null
+		Answer @{ ok = $true; app = $front; note = "airplane mode on, back by itself at $back (laptop time)" }
+	}
+	'net-on' {
+		if ($serial -notlike 'emulator-*') { No 'net-on: only on the emulators (emu1 emu2)' }
+		Adb shell cmd connectivity airplane-mode disable | Out-Null
+		Remove-Item -Force $NetFile -ErrorAction SilentlyContinue
+		Start-Sleep -Seconds 2
+		Answer @{ ok = $true; app = $front; note = (Net-Note) }
+	}
 	'log' { Answer @{ ok = $true; log = ((Get-Content $Log -Tail 40 -ErrorAction SilentlyContinue) -join "`n") } }
 	'screen' {
 		$nodes = Nodes
