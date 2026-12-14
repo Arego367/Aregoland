@@ -63,6 +63,7 @@ import eu.aregoland.app.people.PairingSend
 import eu.aregoland.app.people.PeopleList
 import eu.aregoland.app.people.ReportSend
 import eu.aregoland.app.people.RequestAnswer
+import eu.aregoland.app.people.ScanClassify
 import eu.aregoland.app.people.ShortCodeRedeem
 import eu.aregoland.app.settings.SettingsFacts
 import eu.aregoland.app.system.HardwareKeyStore
@@ -257,6 +258,8 @@ class MainActivity : ComponentActivity() {
             // 6238: a kept report's fingerprint is signed here and confirmed by us (only the fingerprint leaves).
             remember(core) { ReportProof(kept, keys, session).also { p -> kept.prover = p::later } }
             val keep = remember(core) { ReportKeep(core, kept, reportsLock, reports.device) }
+            // 4477eb: a typed or scanned short code redeemed over the same session (route code-redeem, GET /code/<code>).
+            val redeem = remember(core) { ShortCodeRedeem(core, RequestAnswer(core, bans, pairing)) { code, presence -> session.redeemCode(code, presence) } }
             AppHome(
                 remember(core) { DashboardTiles(core) },
                 remember(core) {
@@ -273,8 +276,9 @@ class MainActivity : ComponentActivity() {
                 // 4477dm: my own contact code registers over the same session (route code-create).
                 remember(core) { MyCode(core, OwnContactCode(core, keys) { route, body -> session.call(route, emptyList(), "[]", body, requestId = null) }) },
                 remember(core) { SettingsFacts(core) },
-                // 4477eb: a typed short code redeemed over the same session (route code-redeem, GET /code/<code>).
-                remember(core) { ShortCodeRedeem(core, RequestAnswer(core, bans, pairing)) { code, presence -> session.redeemCode(code, presence) } },
+                redeem,
+                // 4477ew: the one reader for what the camera reads.
+                remember(core) { ScanClassify(core, redeem) },
             )
             return
         }

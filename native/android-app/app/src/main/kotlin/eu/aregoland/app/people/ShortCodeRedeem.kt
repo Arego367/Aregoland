@@ -118,7 +118,7 @@ class ShortCodeRedeem(
 
     /** `acceptContactPayload` after the checks: a fetched (or fully written) payload added mutually. */
     fun add(payload: JSONObject, unknown: String, now: Long = System.currentTimeMillis(), inPerson: Boolean = false): Outcome =
-        when (val out = process(payload, unknown, now)) {
+        when (val out = process(payload, unknown, now, inPerson)) {
             is Outcome.Added -> out.copy(inPerson = inPerson)
             else -> out
         }
@@ -126,11 +126,15 @@ class ShortCodeRedeem(
     /** `decodePayload`: a fully written share payload (an older app's QR, a share link); null when it is none. */
     fun decodeShared(encoded: String): JSONObject? = decode(encoded)
 
-    /** `processPayloadNow`: the checks, then the mutual add. */
-    private fun process(p: JSONObject, unknown: String, now: Long): Outcome = try {
+    /**
+     * `processPayloadNow`: the checks, then the mutual add. The verify wall
+     * lets a scan in person through, and only that (1349e, 1354): two fresh
+     * accounts holding their phones to each other must find each other.
+     */
+    private fun process(p: JSONObject, unknown: String, now: Long, inPerson: Boolean): Outcome = try {
         when {
             own.childLocked() -> Outcome.Refused(CHILD_LOCKED)
-            own.fsk("unverified") == true -> Outcome.Refused(BLOCKED)
+            own.fsk("unverified") == true && !inPerson -> Outcome.Refused(BLOCKED)
             p.getDouble("exp") < now -> Outcome.Refused(EXPIRED)
             nonceUsed(p.getString("n")) -> Outcome.Refused(USED)
             !keyFits(p.getString("deviceId"), p.getJSONObject("publicKeyJwk")) -> Outcome.Refused(KEY_MISMATCH)

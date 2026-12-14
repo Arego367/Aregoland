@@ -22,6 +22,7 @@ import eu.aregoland.app.help.ReportsLock
 import eu.aregoland.app.help.SecurityStatus
 import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.people.MyCode
+import eu.aregoland.app.people.ScanClassify
 import eu.aregoland.app.people.PeopleList
 import eu.aregoland.app.people.ShortCodeRedeem
 import eu.aregoland.app.settings.SettingsFacts
@@ -45,7 +46,7 @@ import eu.aregoland.app.ui.settings.SettingsHost
  * stands (a settings page under the QR screen), and drops it when it is left.
  */
 
-/** One place above the start page, as a saveable text: `module:<tile id>`, `menu:<entry>`, `weather`. */
+/** One place above the start page, as a saveable text: `module:<tile id>`, `menu:<entry>`, `weather`, `qr:scan`. */
 sealed interface Place {
     val key: String
 
@@ -61,10 +62,16 @@ sealed interface Place {
         override val key get() = "weather"
     }
 
+    /** The QR screen opened on its tab „Scannen" — from „Kontakt hinzufügen" (4477ew). */
+    data object QrScan : Place {
+        override val key get() = "qr:scan"
+    }
+
     companion object {
         /** The place behind a saved key; null for a key no place has (an older app's). */
         fun of(key: String): Place? = when {
             key == "weather" -> Weather
+            key == "qr:scan" -> QrScan
             key.startsWith("module:") -> key.removePrefix("module:").takeIf { it in TILE_NAMES }?.let(::Module)
             key.startsWith("menu:") -> MenuEntry.entries.firstOrNull { it.name == key.removePrefix("menu:") }?.let(::Menu)
             else -> null
@@ -109,6 +116,7 @@ fun AppHome(
     myCode: MyCode? = null,
     settings: SettingsFacts? = null,
     redeem: ShortCodeRedeem? = null,
+    scan: ScanClassify? = null,
 ) {
     var saved by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val held = rememberSaveableStateHolder()
@@ -162,7 +170,7 @@ fun AppHome(
             onWeather = { open(Place.Weather) },
         )
         else -> held.SaveableStateProvider(top.key) {
-            PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, onBack = back, onMenu = onMenu)
+            PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, scan, onBack = back, onMenu = onMenu, onOpen = open)
         }
     }
 }
@@ -182,13 +190,19 @@ private fun PlaceView(
     myCode: MyCode?,
     settings: SettingsFacts?,
     redeem: ShortCodeRedeem?,
+    scan: ScanClassify?,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
+    onOpen: (Place) -> Unit,
 ) {
-    // 4477dm: „QR-Code" shows my own code where I may show it; below that age the placeholder stays until scanning stands (4477dj).
-    if (place == Place.Menu(MenuEntry.QR_CODE) && myCode != null && remember(myCode) { myCode.mayShow() }) {
-        QrHost(myCode, onBack, onMenu)
-        return
+    // 4477dm/4477ew: „QR-Code" shows my own code where I may show it and the scanner; below that age the scanner alone.
+    val scanner = if (scan != null && redeem != null) scan to redeem else null
+    if ((place == Place.Menu(MenuEntry.QR_CODE) || place == Place.QrScan) && myCode != null) {
+        val showOwn = remember(myCode) { myCode.mayShow() }
+        if (showOwn || scanner != null) {
+            QrHost(myCode, showOwn, scanner, startOnScan = place == Place.QrScan, onBack = onBack, onMenu = onMenu)
+            return
+        }
     }
     if (place == Place.Module("menschen") && people != null) {
         PeopleHost(people, onBack, onMenu)
@@ -196,8 +210,8 @@ private fun PlaceView(
     }
     if (place == Place.Menu(MenuEntry.SETTINGS) && settings != null) {
         SettingsHost(settings, onBack, onMenu) { back ->
-            // 4477eb: „Kontakt hinzufügen"; its scan button opens the QR screen (the scanner comes with 4477dj).
-            if (redeem != null) AddContactScreen(redeem, myCode, back, onMenu, onScan = { onMenu(MenuEntry.QR_CODE) })
+            // 4477eb: „Kontakt hinzufügen"; its scan button opens the QR screen on „Scannen" (4477ew).
+            if (redeem != null) AddContactScreen(redeem, myCode, back, onMenu, onScan = { onOpen(Place.QrScan) })
         }
         return
     }
@@ -209,6 +223,7 @@ private fun PlaceView(
         is Place.Module -> placeholderFor(place.id)
         is Place.Menu -> placeholderFor(place.entry)
         Place.Weather -> weatherPlaceholder()
+        Place.QrScan -> placeholderFor(MenuEntry.QR_CODE)
     }
     ModulePlaceholderScreen(page, onBack, onMenu)
 }

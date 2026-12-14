@@ -1,3 +1,5 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package eu.aregoland.app.ui.people
 
 import android.content.Intent
@@ -34,6 +36,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,6 +74,8 @@ import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.people.MyCode
 import eu.aregoland.app.people.OwnContactCode
+import eu.aregoland.app.people.ScanClassify
+import eu.aregoland.app.people.ShortCodeRedeem
 import eu.aregoland.app.qr.QrEncode
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -110,8 +117,9 @@ import kotlinx.coroutines.withContext
  * `Aregoland-QR-<AL-ID>.png` (the system's „save as", no storage
  * permission) and writes the QR there on white with a 24-pixel margin, as the
  * web's downloadQrTilePng. Both leave the device only at the person's own
- * tap, to the place they pick. Not yet: the tab „Scannen" (4477dj) — until it stands there is no tab bar (a single tab is a
- * choice without a choice).
+ * tap, to the place they pick. The tab „Scannen" (4477ew) is [ScanPane]; the
+ * tab bar stands only when both tabs do (a single tab is a choice without a
+ * choice).
  */
 
 internal sealed interface CodeState {
@@ -191,10 +199,24 @@ internal fun rememberOwnCode(my: MyCode): OwnCodeUi {
     )
 }
 
-/** The QR screen with its data: the code registers off the main thread when it opens. */
+/**
+ * The QR screen with its data. The own code registers off the main thread
+ * when it opens — only where it may be shown ([showOwn]); below that age the
+ * screen is the scanner alone, without a tab bar (1057d). [scanner] is the
+ * tab „Scannen" (4477ew); [startOnScan] opens on it (the scan button on
+ * „Kontakt hinzufügen").
+ */
 @Composable
-fun QrHost(my: MyCode, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
-    QrScreen(rememberOwnCode(my), onBack, onMenu)
+fun QrHost(
+    my: MyCode,
+    showOwn: Boolean,
+    scanner: Pair<ScanClassify, ShortCodeRedeem>?,
+    startOnScan: Boolean,
+    onBack: () -> Unit,
+    onMenu: (MenuEntry) -> Unit,
+) {
+    val own = if (showOwn) rememberOwnCode(my) else null
+    QrScreen(own, scanner, startOnScan, onBack, onMenu)
 }
 
 /** `SHARE_LINK_BASE` (share-link.ts): the share link always points at the live app. */
@@ -219,14 +241,14 @@ private const val MARGIN_PX = 24
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun QrScreen(
-    ui: OwnCodeUi,
+    ui: OwnCodeUi?,
+    scanner: Pair<ScanClassify, ShortCodeRedeem>?,
+    startOnScan: Boolean,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
 ) {
-    var open by remember { mutableStateOf<String?>("qr") }
-    val state = ui.state
-    val left = rememberLeft(state)
-    val expired = state is CodeState.Ready && left <= 0L
+    var open by rememberSaveable { mutableStateOf<String?>("qr") }
+    var scanning by rememberSaveable { mutableStateOf(ui == null || (startOnScan && scanner != null)) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -241,22 +263,48 @@ private fun QrScreen(
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { inner ->
-        Box(Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
-            Column(
-                Modifier.widthIn(max = 576.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                OwnQrFold(ui, open == "qr") { open = if (open == "qr") null else "qr" }
-                if (ui.facts?.third == true) {
-                    FoldCard(
-                        title = label(R.string.qrScreen__shortCodeBoxTitle),
-                        subtitle = label(R.string.qrScreen__shortCodeBoxDesc),
-                        glyph = R.drawable.ic_hash,
-                        tone = Aregoland.colors.iconCyan to Aregoland.colors.iconCyanSoft,
-                        open = open == "short",
-                        onToggle = { open = if (open == "short") null else "short" },
-                    ) { ShortCodeCard(state, left, expired, ui.onRenew) }
+        Column(Modifier.fillMaxSize().padding(inner), horizontalAlignment = Alignment.CenterHorizontally) {
+            // 1057d: a single tab would be a choice without a choice — the bar stands only with both.
+            if (ui != null && scanner != null) {
+                PrimaryTabRow(
+                    selectedTabIndex = if (scanning) 1 else 0,
+                    containerColor = Aregoland.colors.surface,
+                    modifier = Modifier.widthIn(max = 576.dp).padding(horizontal = 16.dp).padding(top = 16.dp),
+                ) {
+                    Tab(selected = !scanning, onClick = { scanning = false }, text = { Text(label(R.string.qrScreen__myCode)) })
+                    Tab(selected = scanning, onClick = { scanning = true }, text = { Text(label(R.string.qrScreen__scan)) })
                 }
+            }
+            if (scanning && scanner != null) {
+                Box(Modifier.widthIn(max = 576.dp).fillMaxWidth()) { ScanPane(scanner.first, scanner.second) }
+            } else if (ui != null) {
+                OwnCodeCards(ui, open) { open = it }
+            }
+        }
+    }
+}
+
+/** „Mein Code": the QR card and, from 12, the short code card; one open at a time. */
+@Composable
+private fun OwnCodeCards(ui: OwnCodeUi, open: String?, onOpen: (String?) -> Unit) {
+    val state = ui.state
+    val left = rememberLeft(state)
+    val expired = state is CodeState.Ready && left <= 0L
+    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+        Column(
+            Modifier.widthIn(max = 576.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            OwnQrFold(ui, open == "qr") { onOpen(if (open == "qr") null else "qr") }
+            if (ui.facts?.third == true) {
+                FoldCard(
+                    title = label(R.string.qrScreen__shortCodeBoxTitle),
+                    subtitle = label(R.string.qrScreen__shortCodeBoxDesc),
+                    glyph = R.drawable.ic_hash,
+                    tone = Aregoland.colors.iconCyan to Aregoland.colors.iconCyanSoft,
+                    open = open == "short",
+                    onToggle = { onOpen(if (open == "short") null else "short") },
+                ) { ShortCodeCard(state, left, expired, ui.onRenew) }
             }
         }
     }
