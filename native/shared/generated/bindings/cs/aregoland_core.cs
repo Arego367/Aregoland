@@ -1083,6 +1083,12 @@ static class _UniFFILib {
     
     
     
+    
+    
+    
+    
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -2607,6 +2613,39 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     RustBuffer uniffi_aregoland_core_fn_func_nest_rest_open_piece(RustBuffer @objKey,ulong @index,sbyte @last,RustBuffer @sealed,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_func_nest_rest_piece_at(ulong @plainLen,ulong @index,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_func_nest_rest_plain_len(ulong @sealedLen,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      RustBuffer uniffi_aregoland_core_fn_func_nest_rest_unwrap(RustBuffer @accountSecret,RustBuffer @kid,RustBuffer @wrapped,ref UniffiRustCallStatus _uniffi_out_err
     );
 
@@ -3279,6 +3318,39 @@ static class _UniFFILib {
     public static extern
 #endif
      ushort uniffi_aregoland_core_checksum_func_nest_rest_new_secret(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_func_nest_rest_open_piece(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_func_nest_rest_piece_at(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     ushort uniffi_aregoland_core_checksum_func_nest_rest_plain_len(
     );
 
     #if NET8_0_OR_GREATER
@@ -4604,6 +4676,24 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_func_nest_rest_new_secret();
             if (checksum != 11558) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_func_nest_rest_new_secret` checksum `11558`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_func_nest_rest_open_piece();
+            if (checksum != 842) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_func_nest_rest_open_piece` checksum `842`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_func_nest_rest_piece_at();
+            if (checksum != 12470) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_func_nest_rest_piece_at` checksum `12470`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_func_nest_rest_plain_len();
+            if (checksum != 39376) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_func_nest_rest_plain_len` checksum `39376`, library returned `{checksum}`");
             }
         }
         {
@@ -8867,6 +8957,52 @@ class FfiConverterTypeNestOpened: FfiConverterRustBuffer<NestOpened> {
 
 
 /// <summary>
+/// 6147ge: where piece `index` of a rest-sealed content of `plain_len` bytes
+/// lies, plain and sealed (`nest_rest_piece_at`, the web's `nestRestPieceAt`).
+/// </summary>
+internal record NestRestPiece (
+    ulong PlainOffset, 
+    ulong PlainLen, 
+    ulong SealedOffset, 
+    ulong SealedLen, 
+    bool Last
+) {
+}
+
+class FfiConverterTypeNestRestPiece: FfiConverterRustBuffer<NestRestPiece> {
+    public static FfiConverterTypeNestRestPiece INSTANCE = new FfiConverterTypeNestRestPiece();
+
+    public override NestRestPiece Read(BigEndianStream stream) {
+        return new NestRestPiece(
+            PlainOffset: FfiConverterUInt64.INSTANCE.Read(stream),
+            PlainLen: FfiConverterUInt64.INSTANCE.Read(stream),
+            SealedOffset: FfiConverterUInt64.INSTANCE.Read(stream),
+            SealedLen: FfiConverterUInt64.INSTANCE.Read(stream),
+            Last: FfiConverterBoolean.INSTANCE.Read(stream)
+        );
+    }
+
+    public override int AllocationSize(NestRestPiece value) {
+        return 0
+            + FfiConverterUInt64.INSTANCE.AllocationSize(value.PlainOffset)
+            + FfiConverterUInt64.INSTANCE.AllocationSize(value.PlainLen)
+            + FfiConverterUInt64.INSTANCE.AllocationSize(value.SealedOffset)
+            + FfiConverterUInt64.INSTANCE.AllocationSize(value.SealedLen)
+            + FfiConverterBoolean.INSTANCE.AllocationSize(value.Last);
+    }
+
+    public override void Write(NestRestPiece value, BigEndianStream stream) {
+            FfiConverterUInt64.INSTANCE.Write(value.PlainOffset, stream);
+            FfiConverterUInt64.INSTANCE.Write(value.PlainLen, stream);
+            FfiConverterUInt64.INSTANCE.Write(value.SealedOffset, stream);
+            FfiConverterUInt64.INSTANCE.Write(value.SealedLen, stream);
+            FfiConverterBoolean.INSTANCE.Write(value.Last, stream);
+    }
+}
+
+
+
+/// <summary>
 /// A wrap of R under an account secret.
 /// </summary>
 internal record NestRestWrap (
@@ -11733,6 +11869,37 @@ class FfiConverterOptionalTypeNestOpened: FfiConverterRustBuffer<NestOpened?> {
 
 
 
+class FfiConverterOptionalTypeNestRestPiece: FfiConverterRustBuffer<NestRestPiece?> {
+    public static FfiConverterOptionalTypeNestRestPiece INSTANCE = new FfiConverterOptionalTypeNestRestPiece();
+
+    public override NestRestPiece? Read(BigEndianStream stream) {
+        if (stream.ReadByte() == 0) {
+            return null;
+        }
+        return FfiConverterTypeNestRestPiece.INSTANCE.Read(stream);
+    }
+
+    public override int AllocationSize(NestRestPiece? value) {
+        if (value == null) {
+            return 1;
+        } else {
+            return 1 + FfiConverterTypeNestRestPiece.INSTANCE.AllocationSize((NestRestPiece)value);
+        }
+    }
+
+    public override void Write(NestRestPiece? value, BigEndianStream stream) {
+        if (value == null) {
+            stream.WriteByte(0);
+        } else {
+            stream.WriteByte(1);
+            FfiConverterTypeNestRestPiece.INSTANCE.Write((NestRestPiece)value, stream);
+        }
+    }
+}
+
+
+
+
 class FfiConverterOptionalTypePeerCatchUp: FfiConverterRustBuffer<PeerCatchUp?> {
     public static FfiConverterOptionalTypePeerCatchUp INSTANCE = new FfiConverterOptionalTypePeerCatchUp();
 
@@ -12166,6 +12333,41 @@ internal static class AregolandCoreMethods {
         return FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_aregoland_core_fn_func_nest_rest_new_secret( ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// 6147ge: opens piece `index` of a content sealed with the object key
+    /// `obj_key` (32 bytes — a mail body's `rest.key`, 5145/4354f); none when it
+    /// is not that piece of that content, or the key or size is wrong.
+    /// </summary>
+    public static byte[]? NestRestOpenPiece(byte[] @objKey, ulong @index, bool @last, byte[] @sealed) {
+        return FfiConverterOptionalByteArray.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_func_nest_rest_open_piece(FfiConverterByteArray.INSTANCE.Lower(@objKey), FfiConverterUInt64.INSTANCE.Lower(@index), FfiConverterBoolean.INSTANCE.Lower(@last), FfiConverterByteArray.INSTANCE.Lower(@sealed), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// 6147ge: piece `index` of a content of `plain_len` bytes; none past the end.
+    /// </summary>
+    public static NestRestPiece? NestRestPieceAt(ulong @plainLen, ulong @index) {
+        return FfiConverterOptionalTypeNestRestPiece.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_func_nest_rest_piece_at(FfiConverterUInt64.INSTANCE.Lower(@plainLen), FfiConverterUInt64.INSTANCE.Lower(@index), ref _status)
+));
+    }
+
+
+    /// <summary>
+    /// 6147ge: the plain size behind `sealed_len` sealed bytes; none when nothing seals to it.
+    /// </summary>
+    public static ulong? NestRestPlainLen(ulong @sealedLen) {
+        return FfiConverterOptionalUInt64.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_func_nest_rest_plain_len(FfiConverterUInt64.INSTANCE.Lower(@sealedLen), ref _status)
 ));
     }
 

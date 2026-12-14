@@ -963,6 +963,21 @@ RustBuffer uniffi_aregoland_core_fn_func_nest_rest_new_secret(RustCallStatus *_N
     
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_NEST_REST_OPEN_PIECE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_NEST_REST_OPEN_PIECE
+RustBuffer uniffi_aregoland_core_fn_func_nest_rest_open_piece(RustBuffer obj_key, uint64_t index, int8_t last, RustBuffer sealed, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_NEST_REST_PIECE_AT
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_NEST_REST_PIECE_AT
+RustBuffer uniffi_aregoland_core_fn_func_nest_rest_piece_at(uint64_t plain_len, uint64_t index, RustCallStatus *_Nonnull out_status
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_NEST_REST_PLAIN_LEN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_NEST_REST_PLAIN_LEN
+RustBuffer uniffi_aregoland_core_fn_func_nest_rest_plain_len(uint64_t sealed_len, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_NEST_REST_UNWRAP
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_FUNC_NEST_REST_UNWRAP
 RustBuffer uniffi_aregoland_core_fn_func_nest_rest_unwrap(RustBuffer account_secret, RustBuffer kid, RustBuffer wrapped, RustCallStatus *_Nonnull out_status
@@ -1274,6 +1289,24 @@ uint16_t uniffi_aregoland_core_checksum_func_mesh_pair_room(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_NEST_REST_NEW_SECRET
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_NEST_REST_NEW_SECRET
 uint16_t uniffi_aregoland_core_checksum_func_nest_rest_new_secret(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_NEST_REST_OPEN_PIECE
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_NEST_REST_OPEN_PIECE
+uint16_t uniffi_aregoland_core_checksum_func_nest_rest_open_piece(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_NEST_REST_PIECE_AT
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_NEST_REST_PIECE_AT
+uint16_t uniffi_aregoland_core_checksum_func_nest_rest_piece_at(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_NEST_REST_PLAIN_LEN
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_FUNC_NEST_REST_PLAIN_LEN
+uint16_t uniffi_aregoland_core_checksum_func_nest_rest_plain_len(void
     
 );
 #endif

@@ -299,3 +299,38 @@ impl AppCore {
         Some(crypto::b64(&key.sign(data.as_bytes())))
     }
 }
+
+/// 6147ge: where piece `index` of a rest-sealed content of `plain_len` bytes
+/// lies, plain and sealed (`nest_rest_piece_at`, the web's `nestRestPieceAt`).
+#[derive(uniffi::Record)]
+pub struct NestRestPiece {
+    pub plain_offset: u64,
+    pub plain_len: u64,
+    pub sealed_offset: u64,
+    pub sealed_len: u64,
+    pub last: bool,
+}
+
+/// 6147ge: the plain size behind `sealed_len` sealed bytes; none when nothing seals to it.
+#[uniffi::export]
+pub fn nest_rest_plain_len(sealed_len: u64) -> Option<u64> {
+    nest_rest::plain_len_of(sealed_len)
+}
+
+/// 6147ge: piece `index` of a content of `plain_len` bytes; none past the end.
+#[uniffi::export]
+pub fn nest_rest_piece_at(plain_len: u64, index: u64) -> Option<NestRestPiece> {
+    nest_rest::piece_at(plain_len, index).map(|(plain_offset, plain_len, sealed_offset, sealed_len, last)| NestRestPiece { plain_offset, plain_len, sealed_offset, sealed_len, last })
+}
+
+/// 6147ge: opens piece `index` of a content sealed with the object key
+/// `obj_key` (32 bytes — a mail body's `rest.key`, 5145/4354f); none when it
+/// is not that piece of that content, or the key or size is wrong.
+#[uniffi::export]
+pub fn nest_rest_open_piece(obj_key: Vec<u8>, index: u64, last: bool, sealed: Vec<u8>) -> Option<Vec<u8>> {
+    let key: zeroize::Zeroizing<[u8; 32]> = zeroize::Zeroizing::new(obj_key.as_slice().try_into().ok()?);
+    if !nest_rest::sealed_piece_fits(sealed.len() as u64) {
+        return None;
+    }
+    nest_rest::open_piece(&key, index, last, &sealed).ok().map(|p| p.to_vec())
+}

@@ -686,6 +686,12 @@ internal object IntegrityCheckingUniffiLib {
     ): Short
     external fun uniffi_aregoland_core_checksum_func_nest_rest_new_secret(
     ): Short
+    external fun uniffi_aregoland_core_checksum_func_nest_rest_open_piece(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_func_nest_rest_piece_at(
+    ): Short
+    external fun uniffi_aregoland_core_checksum_func_nest_rest_plain_len(
+    ): Short
     external fun uniffi_aregoland_core_checksum_func_nest_rest_unwrap(
     ): Short
     external fun uniffi_aregoland_core_checksum_func_nest_rest_wrap(
@@ -1214,6 +1220,12 @@ external fun uniffi_aregoland_core_fn_func_mesh_pair_room(`prefix`: RustBuffer.B
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_func_nest_rest_new_secret(uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_func_nest_rest_open_piece(`objKey`: RustBuffer.ByValue,`index`: Long,`last`: Byte,`sealed`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_func_nest_rest_piece_at(`plainLen`: Long,`index`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_func_nest_rest_plain_len(`sealedLen`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_func_nest_rest_unwrap(`accountSecret`: RustBuffer.ByValue,`kid`: RustBuffer.ByValue,`wrapped`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_func_nest_rest_wrap(`accountSecret`: RustBuffer.ByValue,`restSecret`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1354,6 +1366,15 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_func_nest_rest_new_secret() != 11558.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_func_nest_rest_open_piece() != 842.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_func_nest_rest_piece_at() != 12470.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_func_nest_rest_plain_len() != 39376.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_func_nest_rest_unwrap() != 7800.toShort()) {
@@ -7340,6 +7361,63 @@ public object FfiConverterTypeNestOpened: FfiConverterRustBuffer<NestOpened> {
 
 
 /**
+ * 6147ge: where piece `index` of a rest-sealed content of `plain_len` bytes
+ * lies, plain and sealed (`nest_rest_piece_at`, the web's `nestRestPieceAt`).
+ */
+data class NestRestPiece (
+    var `plainOffset`: kotlin.ULong
+    , 
+    var `plainLen`: kotlin.ULong
+    , 
+    var `sealedOffset`: kotlin.ULong
+    , 
+    var `sealedLen`: kotlin.ULong
+    , 
+    var `last`: kotlin.Boolean
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNestRestPiece: FfiConverterRustBuffer<NestRestPiece> {
+    override fun read(buf: ByteBuffer): NestRestPiece {
+        return NestRestPiece(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: NestRestPiece) = (
+            FfiConverterULong.allocationSize(value.`plainOffset`) +
+            FfiConverterULong.allocationSize(value.`plainLen`) +
+            FfiConverterULong.allocationSize(value.`sealedOffset`) +
+            FfiConverterULong.allocationSize(value.`sealedLen`) +
+            FfiConverterBoolean.allocationSize(value.`last`)
+    )
+
+    override fun write(value: NestRestPiece, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`plainOffset`, buf)
+            FfiConverterULong.write(value.`plainLen`, buf)
+            FfiConverterULong.write(value.`sealedOffset`, buf)
+            FfiConverterULong.write(value.`sealedLen`, buf)
+            FfiConverterBoolean.write(value.`last`, buf)
+    }
+}
+
+
+
+/**
  * A wrap of R under an account secret.
  */
 data class NestRestWrap (
@@ -10515,6 +10593,38 @@ public object FfiConverterOptionalTypeNestOpened: FfiConverterRustBuffer<NestOpe
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeNestRestPiece: FfiConverterRustBuffer<NestRestPiece?> {
+    override fun read(buf: ByteBuffer): NestRestPiece? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeNestRestPiece.read(buf)
+    }
+
+    override fun allocationSize(value: NestRestPiece?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeNestRestPiece.allocationSize(value)
+        }
+    }
+
+    override fun write(value: NestRestPiece?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeNestRestPiece.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypePeerCatchUp: FfiConverterRustBuffer<PeerCatchUp?> {
     override fun read(buf: ByteBuffer): PeerCatchUp? {
         if (buf.get().toInt() == 0) {
@@ -10844,6 +10954,47 @@ public object FfiConverterSequenceTypePairNote: FfiConverterRustBuffer<List<Pair
     UniffiLib.uniffi_aregoland_core_fn_func_nest_rest_new_secret(
     
         _status)
+}
+    )
+    }
+    
+
+        /**
+         * 6147ge: opens piece `index` of a content sealed with the object key
+         * `obj_key` (32 bytes — a mail body's `rest.key`, 5145/4354f); none when it
+         * is not that piece of that content, or the key or size is wrong.
+         */ fun `nestRestOpenPiece`(`objKey`: kotlin.ByteArray, `index`: kotlin.ULong, `last`: kotlin.Boolean, `sealed`: kotlin.ByteArray): kotlin.ByteArray? {
+            return FfiConverterOptionalByteArray.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_func_nest_rest_open_piece(
+    
+        FfiConverterByteArray.lower(`objKey`),FfiConverterULong.lower(`index`),FfiConverterBoolean.lower(`last`),FfiConverterByteArray.lower(`sealed`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * 6147ge: piece `index` of a content of `plain_len` bytes; none past the end.
+         */ fun `nestRestPieceAt`(`plainLen`: kotlin.ULong, `index`: kotlin.ULong): NestRestPiece? {
+            return FfiConverterOptionalTypeNestRestPiece.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_func_nest_rest_piece_at(
+    
+        FfiConverterULong.lower(`plainLen`),FfiConverterULong.lower(`index`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * 6147ge: the plain size behind `sealed_len` sealed bytes; none when nothing seals to it.
+         */ fun `nestRestPlainLen`(`sealedLen`: kotlin.ULong): kotlin.ULong? {
+            return FfiConverterOptionalULong.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_func_nest_rest_plain_len(
+    
+        FfiConverterULong.lower(`sealedLen`),_status)
 }
     )
     }

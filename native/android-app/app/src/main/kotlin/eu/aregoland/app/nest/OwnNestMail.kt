@@ -9,6 +9,9 @@ import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.NestKeys
+import eu.aregoland.core.nestRestOpenPiece
+import eu.aregoland.core.nestRestPieceAt
+import eu.aregoland.core.nestRestPlainLen
 import org.json.JSONArray
 import org.json.JSONObject
 import java.math.BigInteger
@@ -42,7 +45,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * with `POST /nest/mail/taken`. A Nest without a mailbox (404) is not asked
  * again for an hour (`mailboxSkip`). 6147fs: then the sealed list (`v=2`),
  * opened with the Nest's mail key ([mailKeyFor]). 6147ft: a mail with a body
- * ([body], [bodySink]). One round at a time, off the main thread.
+ * ([body], [bodySink]); 6147ge: also when rest-sealed ([openRest]). One round at a time, off the main thread.
  */
 class OwnNestMail(
     private val core: AppCore,
@@ -255,8 +258,10 @@ class OwnNestMail(
     /**
      * 6147ft (4353e): a mail with a body. Its form (`bodyForm`, held against
      * what the item signed), the body fetched window by window into the media
-     * store ([fetchBody]), its hash checked, then [bodySink]. Rest-sealed bodies
-     * (`body.rest`, a carried `form.rest`) stay on the Nest for now (6147ge).
+     * store ([fetchBody]), its hash checked, then [bodySink]. 6147ge: a body
+     * the Nest keeps rest-sealed (`body.rest`) and a carried one whose form
+     * names `rest` are opened with their object key ([openRest]); a carried
+     * one that does not open is dropped from the Nest, as on the web.
      */
     private fun body(item: JSONObject, payload: String, room: String, base: String, keys: NestKeys, tally: Tally): Boolean {
         val form = runCatching { JSONObject(payload) }.getOrNull() ?: return false
@@ -264,14 +269,26 @@ class OwnNestMail(
         if (take("bodyForm", JSONObject().put("form", form.toString()).put("itemBody", itemBody?.toString() ?: "null")) != true) return false
         val sink = bodySink ?: return false
         val b = itemBody ?: form.getJSONObject("body")
-        if (b.has("rest") && !b.isNull("rest") || form.has("rest") && !form.isNull("rest")) {
-            Log.i(TAG, "nest mail body: rest-sealed, kept")
-            return false
+        val fetched = fetchBody(base, keys, item.getString("id"), b, tally) ?: return false
+        // 6147ge (4354f): a contact's Nest handed it on rest-sealed — opened with the one object key the signed form names.
+        val carried = form.opt("rest")?.takeIf { it != JSONObject.NULL }
+        val plain = if (carried == null) {
+            fetched
+        } else {
+            val want = obj(core.ask(CARD_CLOUD, "nestPieces", JSONObject().put("q", "carriedRest").put("rest", carried))?.orNull())
+            val key = (carried as? JSONObject)?.optString("key")?.let { k -> runCatching { Base64.decode(k, Base64.DEFAULT) }.getOrNull() }
+            val opened = if (want != null && key != null) openRest(fetched, key, want.getLong("size"), want.getString("sha")) else null
+            key?.fill(0)
+            runCatching { core.mediaDrop(fetched) }
+            if (opened == null) {
+                Log.i(TAG, "nest mail dropped: body")
+                return true
+            }
+            opened
         }
-        val medium = fetchBody(base, keys, item.getString("id"), b, tally) ?: return false
-        val size = b.getLong("size")
-        val filed = runCatching { sink(room, form, size, reader(medium)) }.getOrDefault(false)
-        if (filed) runCatching { core.mediaDrop(medium) }
+        val size = plain.let { m -> windowsLen(m) }
+        val filed = runCatching { sink(room, form, size, reader(plain)) }.getOrDefault(false)
+        if (filed) runCatching { core.mediaDrop(plain) }
         return filed
     }
 
@@ -279,12 +296,14 @@ class OwnNestMail(
      * The windows of one body into the media store under a medium of their own
      * (`nb-` + sha-256 of the core's slot; a window fetched in an earlier round
      * is not asked again), within the round's budget (`limits` `bytesPerRound`).
-     * The medium id once whole and its hash right; null while not whole (it
-     * stays on the Nest) — a wrong hash drops the windows.
+     * 6147ge (5145): a body the Nest keeps rest-sealed (`body.rest`) is fetched
+     * as it lies and opened with its object key ([openRest]). The medium id of
+     * the plain body once whole and its size and hash right; null while not
+     * whole (it stays on the Nest) — a wrong hash drops the windows.
      */
     private fun fetchBody(base: String, keys: NestKeys, id: String, body: JSONObject, tally: Tally): String? {
         val plan = obj(take("bodyPlan", JSONObject().put("body", body.toString()))) ?: return null
-        if (plan.optBoolean("rest")) return null
+        val rest = if (plan.optBoolean("rest")) body.optJSONObject("rest") else null
         val medium = "nb-" + sha256Hex(plan.getString("slot").toByteArray(Charsets.UTF_8)).take(40)
         val windows = plan.getJSONArray("windows")
         for (i in 0 until windows.length()) {
@@ -300,6 +319,18 @@ class OwnNestMail(
             core.mediaPutWindow(medium, idx.toUInt(), res.body)
             tally.budget -= len
         }
+        if (rest != null) {
+            val key = runCatching { Base64.decode(rest.getString("key"), Base64.DEFAULT) }.getOrNull()
+            val opened = if (key != null && key.size == 32 && windowsLen(medium) == rest.optLong("size", -1)) {
+                openRest(medium, key, body.getLong("size"), body.getString("sha"))
+            } else {
+                null
+            }
+            key?.fill(0)
+            runCatching { core.mediaDrop(medium) }
+            if (opened == null) Log.i(TAG, "nest mail body: rest seal did not open, windows dropped")
+            return opened
+        }
         val md = MessageDigest.getInstance("SHA-256")
         var total = 0L
         for (i in 0 until windows.length()) {
@@ -314,6 +345,61 @@ class OwnNestMail(
             return null
         }
         return medium
+    }
+
+    /**
+     * 6147ge: a rest-sealed content (in [sealed]'s 4 MiB windows) opened piece by
+     * piece with the object key (core `nestRestPieceAt` / `nestRestOpenPiece`,
+     * the web's `nestRestOpenBlob`) into a medium of its own in 4 MiB windows;
+     * its id when the plain size and sha-256 are the ones named, else null
+     * (and nothing kept).
+     */
+    private fun openRest(sealed: String, key: ByteArray, plainSize: Long, sha: String): String? {
+        val sealedLen = windowsLen(sealed)
+        val n = nestRestPlainLen(sealedLen.toULong())?.toLong() ?: return null
+        if (n != plainSize) return null
+        val out = "np-" + sha256Hex("$sealed|$sha".toByteArray(Charsets.UTF_8)).take(40)
+        runCatching { core.mediaDrop(out) }
+        val read = reader(sealed)
+        val md = MessageDigest.getInstance("SHA-256")
+        val window = java.io.ByteArrayOutputStream()
+        var wIdx = 0u
+        var i = 0uL
+        while (true) {
+            val at = nestRestPieceAt(n.toULong(), i) ?: break
+            val piece = read(at.sealedOffset.toLong(), at.sealedLen.toInt())
+            val plain = piece?.let { nestRestOpenPiece(key, i, at.last, it) }
+            if (plain == null) {
+                runCatching { core.mediaDrop(out) }
+                return null
+            }
+            md.update(plain)
+            window.write(plain)
+            if (window.size() >= NEST_WINDOW) {
+                core.mediaPutWindow(out, wIdx++, window.toByteArray())
+                window.reset()
+            }
+            i++
+        }
+        if (window.size() > 0) core.mediaPutWindow(out, wIdx, window.toByteArray())
+        val got = md.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        if (got != sha) {
+            runCatching { core.mediaDrop(out) }
+            return null
+        }
+        return out
+    }
+
+    /** The bytes a medium's windows hold together. */
+    private fun windowsLen(medium: String): Long {
+        var total = 0L
+        var w = 0u
+        while (true) {
+            val bytes = runCatching { core.mediaReadWindow(medium, w) }.getOrNull() ?: break
+            total += bytes.size
+            w++
+        }
+        return total
     }
 
     /** Reads (offset, length) across the body's windows, one window held at a time. */

@@ -3910,6 +3910,76 @@ public func FfiConverterTypeNestOpened_lower(_ value: NestOpened) -> RustBuffer 
 
 
 /**
+ * 6147ge: where piece `index` of a rest-sealed content of `plain_len` bytes
+ * lies, plain and sealed (`nest_rest_piece_at`, the web's `nestRestPieceAt`).
+ */
+public struct NestRestPiece: Equatable, Hashable {
+    public var plainOffset: UInt64
+    public var plainLen: UInt64
+    public var sealedOffset: UInt64
+    public var sealedLen: UInt64
+    public var last: Bool
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(plainOffset: UInt64, plainLen: UInt64, sealedOffset: UInt64, sealedLen: UInt64, last: Bool) {
+        self.plainOffset = plainOffset
+        self.plainLen = plainLen
+        self.sealedOffset = sealedOffset
+        self.sealedLen = sealedLen
+        self.last = last
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension NestRestPiece: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNestRestPiece: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NestRestPiece {
+        return
+            try NestRestPiece(
+                plainOffset: FfiConverterUInt64.read(from: &buf), 
+                plainLen: FfiConverterUInt64.read(from: &buf), 
+                sealedOffset: FfiConverterUInt64.read(from: &buf), 
+                sealedLen: FfiConverterUInt64.read(from: &buf), 
+                last: FfiConverterBool.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: NestRestPiece, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.plainOffset, into: &buf)
+        FfiConverterUInt64.write(value.plainLen, into: &buf)
+        FfiConverterUInt64.write(value.sealedOffset, into: &buf)
+        FfiConverterUInt64.write(value.sealedLen, into: &buf)
+        FfiConverterBool.write(value.last, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNestRestPiece_lift(_ buf: RustBuffer) throws -> NestRestPiece {
+    return try FfiConverterTypeNestRestPiece.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNestRestPiece_lower(_ value: NestRestPiece) -> RustBuffer {
+    return FfiConverterTypeNestRestPiece.lower(value)
+}
+
+
+/**
  * A wrap of R under an account secret.
  */
 public struct NestRestWrap: Equatable, Hashable {
@@ -6909,6 +6979,30 @@ fileprivate struct FfiConverterOptionTypeNestOpened: FfiConverterRustBuffer {
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeNestRestPiece: FfiConverterRustBuffer {
+    typealias SwiftType = NestRestPiece?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeNestRestPiece.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeNestRestPiece.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypePeerCatchUp: FfiConverterRustBuffer {
     typealias SwiftType = PeerCatchUp?
 
@@ -7190,6 +7284,42 @@ public func nestRestNewSecret()throws  -> String  {
 })
 }
 /**
+ * 6147ge: opens piece `index` of a content sealed with the object key
+ * `obj_key` (32 bytes — a mail body's `rest.key`, 5145/4354f); none when it
+ * is not that piece of that content, or the key or size is wrong.
+ */
+public func nestRestOpenPiece(objKey: Data, index: UInt64, last: Bool, sealed: Data) -> Data?  {
+    return try!  FfiConverterOptionData.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_func_nest_rest_open_piece(
+        FfiConverterData.lower(objKey),
+        FfiConverterUInt64.lower(index),
+        FfiConverterBool.lower(last),
+        FfiConverterData.lower(sealed),$0
+    )
+})
+}
+/**
+ * 6147ge: piece `index` of a content of `plain_len` bytes; none past the end.
+ */
+public func nestRestPieceAt(plainLen: UInt64, index: UInt64) -> NestRestPiece?  {
+    return try!  FfiConverterOptionTypeNestRestPiece.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_func_nest_rest_piece_at(
+        FfiConverterUInt64.lower(plainLen),
+        FfiConverterUInt64.lower(index),$0
+    )
+})
+}
+/**
+ * 6147ge: the plain size behind `sealed_len` sealed bytes; none when nothing seals to it.
+ */
+public func nestRestPlainLen(sealedLen: UInt64) -> UInt64?  {
+    return try!  FfiConverterOptionUInt64.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_func_nest_rest_plain_len(
+        FfiConverterUInt64.lower(sealedLen),$0
+    )
+})
+}
+/**
  * R from a wrap; null when it is under another secret or does not open.
  */
 public func nestRestUnwrap(accountSecret: String, kid: String, wrapped: String) -> String?  {
@@ -7289,6 +7419,15 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_func_nest_rest_new_secret() != 11558) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_func_nest_rest_open_piece() != 842) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_func_nest_rest_piece_at() != 12470) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_func_nest_rest_plain_len() != 39376) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_func_nest_rest_unwrap() != 7800) {
