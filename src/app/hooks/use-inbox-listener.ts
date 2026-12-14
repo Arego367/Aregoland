@@ -734,6 +734,26 @@ export function useInboxListener(args: InboxListenerArgs) {
      * request arrives: a `contact_request`, and a pairing without evidence that
      * the server would have let through as a request.
      */
+    /**
+     * 5734/4936bn — do I still hold this sender as a contact (page or this
+     * profile)? A held entry counts; if it carries a key, that key must be the
+     * sender's. 4936bn on dev: B held A (mutual) with an entry WITHOUT a stored
+     * key (a pair made by redeeming A's code), and the old test — a stored key
+     * equal to the sender's — read that as „not held", so neither the heal ask
+     * nor the 5734 request was ever answered. The sender id is self-certifying
+     * and was checked against `key` before this is asked, so the entry's id is
+     * proof enough; a stored key is a second lock where there is one.
+     */
+    const holdsContact = (deviceId: string, key: JsonWebKey, profile: string | null): boolean => {
+      if (profile) {
+        const c = findIdentityContact(profile, deviceId);
+        return !!c && (!c.publicKeyJwk || sameDeviceKey(c.publicKeyJwk, key));
+      }
+      if (getContactStatus(deviceId) === 'removed') return false;
+      const c = loadContacts().find((x) => x.deviceId === deviceId);
+      return !!c && (!c.publicKeyJwk || sameDeviceKey(c.publicKeyJwk, key));
+    };
+
     const showContactRequest = async (p: ContactSharePayload, displayName: string, alId: string | undefined): Promise<void> => {
       // 437: Bereits gegenseitiger Kontakt → keine (Rück-)Anfrage nötig.
       // Muss VOR dem FSK-Bridge-Zweig stehen, sonst meldet ein gelocktes
@@ -746,12 +766,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       // hold with the same key gets the answer an acceptance gives (a pairing
       // back, at most once an hour). The id is self-certifying (checked before
       // this call), so the key comparison is a second lock, not a branch.
-      const heldKey = furtherId
-        ? findIdentityContact(furtherId, p.deviceId)?.publicKeyJwk
-        : getContactStatus(p.deviceId) !== 'removed'
-          ? loadContacts().find((c) => c.deviceId === p.deviceId)?.publicKeyJwk
-          : undefined;
-      if (heldKey && sameDeviceKey(heldKey, p.publicKeyJwk)) {
+      if (holdsContact(p.deviceId, p.publicKeyJwk, furtherId)) {
         removeContactRequest(p.deviceId, furtherId ?? undefined);
         if (await answerKnownContactRequest(identity, p.deviceId, p.publicKeyJwk, furtherId ?? undefined)) {
           console.warn('[5734] request from a held contact — one-sided pair, pairing sent back');
@@ -4587,18 +4602,13 @@ export function useInboxListener(args: InboxListenerArgs) {
               // unseen (never a request row, so „Kontakt-Anfragen von
               // Unbekannten" still holds); with evidence the normal path below
               // connects as for any pairing I asked for.
-              const heldKey = furtherId
-                ? findIdentityContact(furtherId, p.deviceId)?.publicKeyJwk
-                : getContactStatus(p.deviceId) !== 'removed'
-                  ? loadContacts().find((c) => c.deviceId === p.deviceId)?.publicKeyJwk
-                  : undefined;
-              if (heldKey && sameDeviceKey(heldKey, p.publicKeyJwk)) {
+              if (holdsContact(p.deviceId, p.publicKeyJwk, furtherId)) {
                 removeContactRequest(p.deviceId, furtherId ?? undefined);
                 const answered = await answerKnownContactRequest(identity, p.deviceId, p.publicKeyJwk, furtherId ?? undefined);
                 pairDiag('heal', answered ? 'answered' : 'not-answered (hour gap or send failed)');
                 return;
               }
-              pairDiag('heal', `not-held status=${getContactStatus(p.deviceId) ?? '-'} entry=${loadContacts().some((c) => c.deviceId === p.deviceId) ? 1 : 0} key=${heldKey ? 'other' : 'none'}`);
+              pairDiag('heal', `not-held status=${getContactStatus(p.deviceId) ?? '-'} entry=${loadContacts().some((c) => c.deviceId === p.deviceId) ? 1 : 0}`);
               if (evidence === 'none') return;
             }
             if (evidence === 'none') {
