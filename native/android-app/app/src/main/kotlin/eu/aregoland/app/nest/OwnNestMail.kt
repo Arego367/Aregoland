@@ -26,6 +26,7 @@ import java.security.spec.ECGenParameterSpec
 import java.security.spec.ECParameterSpec
 import java.security.spec.ECPoint
 import java.security.spec.ECPublicKeySpec
+import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -40,9 +41,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * pair room with the sender, and what was filed — or does not hold — told back
  * with `POST /nest/mail/taken`. A Nest without a mailbox (404) is not asked
  * again for an hour (`mailboxSkip`). 6147fs: then the sealed list (`v=2`),
- * opened with the Nest's mail key ([mailKeyFor]). Mail with a body and the own
- * card stay with the next parts (6147ft). One round at a time, off the main
- * thread.
+ * opened with the Nest's mail key ([mailKeyFor]). 6147ft: a mail with a body
+ * ([body], [bodySink]). One round at a time, off the main thread.
  */
 class OwnNestMail(
     private val core: AppCore,
@@ -54,6 +54,12 @@ class OwnNestMail(
     private val running = AtomicBoolean(false)
     private val noMailboxAt = ConcurrentHashMap<String, Long>()
     private val mailKeys = ConcurrentHashMap<String, JSONObject>()
+
+    /**
+     * 6147ft: where a mail with a body goes (`LineInbox.fromNestBody`: room,
+     * form, body size, reader by offset and length); none set = it stays.
+     */
+    @Volatile var bodySink: ((room: String, form: JSONObject, size: Long, read: (Long, Int) -> ByteArray?) -> Boolean)? = null
 
     /** Starts one round on a thread of its own, unless one runs. */
     fun poke() {
@@ -90,7 +96,7 @@ class OwnNestMail(
         }
     }
 
-    private class Tally(var taken: Int = 0, var left: Int = 0, var nestId: String = "")
+    private class Tally(var taken: Int = 0, var left: Int = 0, var nestId: String = "", var budget: Long = BYTES_PER_ROUND)
 
     /**
      * The pages of one list: [sealed] = the mail key's private JWK for the
@@ -136,11 +142,8 @@ class OwnNestMail(
                     Log.i(TAG, "nest mail unopened: row")
                     continue
                 }
-                when (one(item, tally.nestId, mine)) {
-                    true -> row.optString("id").takeIf { it.isNotEmpty() }?.let(done::add)
-                    false -> tally.left++
-                    null -> Unit
-                }
+                if (one(item, tally.nestId, mine, base, keys, tally)) row.optString("id").takeIf { it.isNotEmpty() }?.let(done::add)
+                else tally.left++
             }
             tally.taken += tell(base, keys, done)
             if (take("pageEnd", JSONObject().put("more", answer.opt("more")?.let(::jsonText) ?: "null").put("count", items.length())) == true) break
@@ -234,19 +237,114 @@ class OwnNestMail(
         return c.doFinal(buf, HEADER_LEN, buf.size - HEADER_LEN)
     }
 
-    /** One item: true = it may leave the Nest, false = it stays, null = the body kind, left for 6147ft. */
-    private fun one(item: JSONObject, nestId: String, mine: String): Boolean? {
+    /** One item: true = it may leave the Nest, false = it stays. */
+    private fun one(item: JSONObject, nestId: String, mine: String, base: String, keys: NestKeys, tally: Tally): Boolean {
         if (!holds(item, nestId)) {
             Log.i(TAG, "nest mail dropped: signature")
             return true
         }
-        val inner = take("innerPacket", JSONObject().put("inner", item.optString("inner"))) as? String
-        val packet = inner?.let { runCatching { JSONObject(it) }.getOrNull() } ?: return true
+        // The core answers the packet as an object (6147ft: read as text before, so every mail went unfiled).
+        val packet = obj(take("innerPacket", JSONObject().put("inner", item.optString("inner")))) ?: return true
         val tag = packet.optString("tag")
-        if (tag == BODY_TAG) return false
         val from = item.optString("from")
         val room = core.ask(CARD_PEOPLE, "pairing", JSONObject().put("q", "room").put("a", mine).put("b", from)) as? String ?: return false
+        if (tag == BODY_TAG) return body(item, packet.optString("payload"), room, base, keys, tally)
         return runCatching { sink(room, tag, packet.optString("payload")) }.getOrDefault(false)
+    }
+
+    /**
+     * 6147ft (4353e): a mail with a body. Its form (`bodyForm`, held against
+     * what the item signed), the body fetched window by window into the media
+     * store ([fetchBody]), its hash checked, then [bodySink]. Rest-sealed bodies
+     * (`body.rest`, a carried `form.rest`) stay on the Nest for now (6147ge).
+     */
+    private fun body(item: JSONObject, payload: String, room: String, base: String, keys: NestKeys, tally: Tally): Boolean {
+        val form = runCatching { JSONObject(payload) }.getOrNull() ?: return false
+        val itemBody = item.optJSONObject("body")
+        if (take("bodyForm", JSONObject().put("form", form.toString()).put("itemBody", itemBody?.toString() ?: "null")) != true) return false
+        val sink = bodySink ?: return false
+        val b = itemBody ?: form.getJSONObject("body")
+        if (b.has("rest") && !b.isNull("rest") || form.has("rest") && !form.isNull("rest")) {
+            Log.i(TAG, "nest mail body: rest-sealed, kept")
+            return false
+        }
+        val medium = fetchBody(base, keys, item.getString("id"), b, tally) ?: return false
+        val size = b.getLong("size")
+        val filed = runCatching { sink(room, form, size, reader(medium)) }.getOrDefault(false)
+        if (filed) runCatching { core.mediaDrop(medium) }
+        return filed
+    }
+
+    /**
+     * The windows of one body into the media store under a medium of their own
+     * (`nb-` + sha-256 of the core's slot; a window fetched in an earlier round
+     * is not asked again), within the round's budget (`limits` `bytesPerRound`).
+     * The medium id once whole and its hash right; null while not whole (it
+     * stays on the Nest) — a wrong hash drops the windows.
+     */
+    private fun fetchBody(base: String, keys: NestKeys, id: String, body: JSONObject, tally: Tally): String? {
+        val plan = obj(take("bodyPlan", JSONObject().put("body", body.toString()))) ?: return null
+        if (plan.optBoolean("rest")) return null
+        val medium = "nb-" + sha256Hex(plan.getString("slot").toByteArray(Charsets.UTF_8)).take(40)
+        val windows = plan.getJSONArray("windows")
+        for (i in 0 until windows.length()) {
+            val w = windows.getJSONObject(i)
+            val idx = w.getInt("w")
+            val len = w.getLong("len").toInt()
+            if (runCatching { core.mediaReadWindow(medium, idx.toUInt()) }.getOrNull()?.size == len) continue
+            if (tally.budget <= 0) return null
+            val res = runCatching {
+                nest.fetch("$base/nest/mail/body?id=${URLEncoder.encode(id, "UTF-8")}&from=${w.getLong("from")}&len=$len", keys, piece = OwnNest.Piece(answer = true))
+            }.getOrNull() ?: return null
+            if (!res.ok || res.body.size != len) return null
+            core.mediaPutWindow(medium, idx.toUInt(), res.body)
+            tally.budget -= len
+        }
+        val md = MessageDigest.getInstance("SHA-256")
+        var total = 0L
+        for (i in 0 until windows.length()) {
+            val bytes = runCatching { core.mediaReadWindow(medium, i.toUInt()) }.getOrNull() ?: return null
+            md.update(bytes)
+            total += bytes.size
+        }
+        val sha = md.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+        if (total != body.getLong("size") || sha != body.getString("sha")) {
+            runCatching { core.mediaDrop(medium) }
+            Log.i(TAG, "nest mail body: hash or size wrong, windows dropped")
+            return null
+        }
+        return medium
+    }
+
+    /** Reads (offset, length) across the body's windows, one window held at a time. */
+    private fun reader(medium: String): (Long, Int) -> ByteArray? {
+        var heldIdx = -1L
+        var held: ByteArray? = null
+        fun window(w: Long): ByteArray? {
+            if (w != heldIdx) {
+                held = runCatching { core.mediaReadWindow(medium, w.toUInt()) }.getOrNull()
+                heldIdx = w
+            }
+            return held
+        }
+        return { offset, length ->
+            val out = ByteArray(length)
+            var done = 0
+            var ok = true
+            while (done < length && ok) {
+                val at = offset + done
+                val win = window(at / NEST_WINDOW)
+                val inWin = (at % NEST_WINDOW).toInt()
+                if (win == null || inWin >= win.size) {
+                    ok = false
+                } else {
+                    val n = minOf(length - done, win.size - inWin)
+                    System.arraycopy(win, inWin, out, done, n)
+                    done += n
+                }
+            }
+            if (ok) out else null
+        }
     }
 
     /** Shape, key and signature of one item (TS `nestMailItemHolds`). */
@@ -297,6 +395,17 @@ class OwnNestMail(
         private const val MAIL_SEAL_ID = "aregoland/nest-mail-rest/v1"
         /** PWv1 head: magic, ephemeral point, iv (TS `HEADER_LEN`). */
         private const val HEADER_LEN = 4 + 65 + 12
+        /** The Nest's body window (core `NEST_BODY_WINDOW`, 4 MiB) — one media window each. */
+        private const val NEST_WINDOW = 4L * 1024 * 1024
+        /** What one round may fetch of bodies (core `NEST_BODY_BYTES_PER_ROUND`, 256 MiB). */
+        private const val BYTES_PER_ROUND = 256L * 1024 * 1024
+
+        /** A core answer that is an object (or its JSON text), else null. */
+        private fun obj(v: Any?): JSONObject? = when (v) {
+            is JSONObject -> v
+            is String -> runCatching { JSONObject(v) }.getOrNull()
+            else -> null
+        }
 
         private fun jwk(x: String, y: String, d: String): JSONObject =
             JSONObject().put("kty", "EC").put("crv", "P-256").put("x", x).put("y", y).put("d", d)

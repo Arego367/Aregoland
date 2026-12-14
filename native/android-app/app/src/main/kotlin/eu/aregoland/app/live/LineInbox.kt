@@ -1,5 +1,6 @@
 package eu.aregoland.app.live
 
+import android.util.Base64
 import android.util.Log
 import eu.aregoland.app.account.GuardianRelay
 import eu.aregoland.app.account.OwnFacts
@@ -112,6 +113,43 @@ class LineInbox(
         }
         val filed = appText("nestin", "filed", JSONObject().put("verdicts", JSONArray(verdicts))) == true
         return filed || nestNo(if (verdicts.isEmpty()) "no-answer" else "handler", tag)
+    }
+
+    /**
+     * 6147ft: a mail with a body taken from my own Nest (`ingestFromNestBody`):
+     * `form` = `{first, chunks:{tag, base, cut, unit}, body}`; card 0 `nestin`
+     * `body` checks it and names the cut count. The first frame, then one chunk
+     * frame per cut (`{...base, idx, data}`, `data` base64 or text), each read
+     * from the body by [read] (offset, length) — never the whole body in memory
+     * — run through the same readers as a line frame. Filed as [fromNest].
+     * Call off the main thread.
+     */
+    fun fromNestBody(room: String, form: JSONObject, size: Long, read: (Long, Int) -> ByteArray?): Boolean {
+        if (row(room) == null) return nestNo("no-contact", "nest:body")
+        val plan = appText("nestin", "body", JSONObject().put("form", form).put("size", size)) as? JSONObject
+        if (plan?.optBoolean("take") != true) return nestNo("kind", "nest:body")
+        val first = form.getJSONObject("first")
+        val chunks = form.getJSONObject("chunks")
+        val total = plan.getLong("total")
+        val unit = plan.getLong("unit")
+        val b64 = plan.optString("cut") == "b64"
+        val chunkTag = wireTagOf(chunks.getString("tag"))
+        val verdicts = mutableListOf<Boolean>()
+        nestVerdicts.set(verdicts)
+        try {
+            take(room, wireTagOf(first.getString("tag")), first.getString("payload"))
+            for (i in 0 until total) {
+                val from = i * unit
+                val bytes = read(from, minOf(unit, size - from).toInt()) ?: return nestNo("body-read", "nest:body")
+                val data = if (b64) Base64.encodeToString(bytes, Base64.NO_WRAP) else String(bytes, Charsets.UTF_8)
+                val payload = JSONObject(chunks.getJSONObject("base").toString()).put("idx", i).put("data", data)
+                take(room, chunkTag, payload.toString())
+            }
+        } finally {
+            nestVerdicts.set(null)
+        }
+        val filed = appText("nestin", "filed", JSONObject().put("verdicts", JSONArray(verdicts))) == true
+        return filed || nestNo(if (verdicts.isEmpty()) "no-answer" else "handler", "nest:body")
     }
 
     private fun nestNo(why: String, tag: String): Boolean {

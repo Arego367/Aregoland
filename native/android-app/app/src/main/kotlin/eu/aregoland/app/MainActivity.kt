@@ -190,7 +190,7 @@ class MainActivity : ComponentActivity() {
             }
             val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox, guardianRelay) }
             // 6147fr: the plain mail my own Nest kept, taken at every start.
-            val ownNestMail = remember(core) { OwnNest(core).let { n -> OwnNestMail(core, n, OwnNestRest(core, n), { lineSelf.me() }, lineInbox::fromNest) } }
+            val ownNestMail = remember(core) { OwnNest(core).let { n -> OwnNestMail(core, n, OwnNestRest(core, n), { lineSelf.me() }, lineInbox::fromNest).also { it.bodySink = lineInbox::fromNestBody } } }
             DisposableEffect(pairRooms) {
                 val owner = this@MainActivity.lifecycle
                 val watch = LifecycleEventObserver { _, event ->
