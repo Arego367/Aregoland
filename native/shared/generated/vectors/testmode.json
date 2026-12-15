@@ -26283,6 +26283,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.demo-family",
+            "st": "reihe"
+          },
+          {
             "id": "connection.licences",
             "st": "reihe"
           },
@@ -27548,6 +27552,10 @@
           },
           {
             "id": "connection.server-version",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.demo-family",
             "st": "reihe"
           },
           {
@@ -28856,6 +28864,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.demo-family",
+            "st": "reihe"
+          },
+          {
             "id": "connection.licences",
             "st": "reihe"
           },
@@ -30123,6 +30135,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.demo-family",
+            "st": "reihe"
+          },
+          {
             "id": "connection.licences",
             "st": "reihe"
           },
@@ -31373,6 +31389,10 @@
           },
           {
             "id": "connection.server-version",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.demo-family",
             "st": "reihe"
           },
           {
@@ -32192,6 +32212,7 @@
         "caps": [],
         "ids": [
           "connection.server-version",
+          "connection.demo-family",
           "connection.licences",
           "connection.account",
           "connection.line-proof",
@@ -32443,6 +32464,7 @@
         ],
         "ids": [
           "connection.server-version",
+          "connection.demo-family",
           "connection.licences",
           "connection.account",
           "connection.line-proof",
@@ -32694,6 +32716,7 @@
         ],
         "ids": [
           "connection.server-version",
+          "connection.demo-family",
           "connection.licences",
           "connection.account",
           "connection.line-proof",
@@ -32960,6 +32983,7 @@
         ],
         "ids": [
           "connection.server-version",
+          "connection.demo-family",
           "connection.licences",
           "connection.account",
           "connection.line-proof",
@@ -33237,6 +33261,7 @@
         ],
         "ids": [
           "connection.server-version",
+          "connection.demo-family",
           "connection.licences",
           "connection.account",
           "connection.line-proof",
@@ -34907,6 +34932,19 @@
       "steps": [
         "request",
         "answer"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.demo-family",
+      "needs": [],
+      "sections": [
+        "0.59"
+      ],
+      "steps": [
+        "views",
+        "names",
+        "children"
       ]
     },
     {
