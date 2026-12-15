@@ -340,6 +340,27 @@ export class DeviceSyncMesh {
     }
   }
 
+  /**
+   * 6380: a direct line that counts open but carries nothing — a request over
+   * it got no answer in its time. WebKitGTK (the Linux app) keeps such a
+   * channel `open` for minutes (no ICE consent check, cf. 6329), so neither
+   * `failed` nor `onclose` ever comes. This side offers afresh whatever its
+   * role: the other side answers any offer (app: `handleLinkSignal`, Nest:
+   * nest-mesh.js `start(l, false, offer)`). Until the new channel opens the
+   * peer counts unreachable here (`connecting`); the usual retry ladder goes on
+   * (relay after its tries). `false` = no such peer present to renew.
+   */
+  renewLink(peerId: string): boolean {
+    const link = this.links.get(peerId);
+    if (!link || link.destroyed || this.stopped || !link.peerPresent) return false;
+    logDiag("sync", "silent line renewed", `peer=${diagShortId(peerId)} was=${link.state}`);
+    if (link.state === "connected") link.state = "connecting";
+    link.attempts = 0;
+    void this.startWebRTC(link, true);
+    this.armRetry(link);
+    return true;
+  }
+
   // ── Transport-Auswahl ──────────────────────────────────────────────────────
 
   /** Einen (schon verschlüsselten) Frame senden — bei Überlänge gestückelt. */

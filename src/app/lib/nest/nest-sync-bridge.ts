@@ -41,7 +41,7 @@ import type { NestRestKeys } from "@/app/lib/nest/nest-rest-crypto";
 import { getDeviceSync, type DeviceSyncEvent, type SyncStateEvent } from "@/app/lib/device-sync";
 import { exportChangesSince, newerOwnCopies, type NestChangeEntry } from "@/app/lib/sync-engine";
 import { deriveNestByteMaterial, type NestByteMaterial } from "@/app/lib/nest/nest-byte-crypto";
-import { getNestByteTransport, waitForNestInBrowser, type NestDeviceEndpoint } from "@/app/lib/nest/nest-byte-transport";
+import { BYTE_MESH_PEER_UP_EVENT, getNestByteTransport, waitForNestInBrowser, type NestDeviceEndpoint } from "@/app/lib/nest/nest-byte-transport";
 import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
 import { logDiag } from "@/app/lib/diagnostics";
 import { nestFetch, nestUnreachable, nestHasLineRoute } from "@/app/lib/nest/nest-auth";
@@ -149,6 +149,13 @@ export class NestSyncBridge {
     void this.syncNow();
   };
 
+  /**
+   * 6380: a line came (back) up — a Nest's after a silent line was renewed
+   * (nest-byte-transport `checkLineSilence`) or after any drop. What waited on
+   * the dead line is taken now, not at the next minute round.
+   */
+  private readonly onLineUp = () => { void this.takeMailNow(); };
+
   private starting: Promise<void> | null = null;
 
   /**
@@ -182,6 +189,7 @@ export class NestSyncBridge {
     window.addEventListener("visibilitychange", this.onLifecycle);
     window.addEventListener("focus", this.onLifecycle);
     window.addEventListener("online", this.onLifecycle);
+    window.addEventListener(BYTE_MESH_PEER_UP_EVENT, this.onLineUp);
     this.healTimer = setInterval(() => { void this.syncNow(); }, HEAL_INTERVAL_MS);
 
     void this.syncNow();
@@ -196,6 +204,7 @@ export class NestSyncBridge {
     window.removeEventListener("visibilitychange", this.onLifecycle);
     window.removeEventListener("focus", this.onLifecycle);
     window.removeEventListener("online", this.onLifecycle);
+    window.removeEventListener(BYTE_MESH_PEER_UP_EVENT, this.onLineUp);
   }
 
   private scheduleFlush(): void {
@@ -257,6 +266,8 @@ export class NestSyncBridge {
     } finally {
       this.busy = false;
     }
+    // 6380: a wake-up or a line that came up while this take ran — once more.
+    if (this.mailAgain) { this.mailAgain = false; void this.takeMailNow(); }
   }
 
   /**

@@ -130,6 +130,14 @@ const MEDIA_IDLE_TIMEOUT_MS = 30_000;
 /** 4220ax: how long a request over the line waits for the Nest's answer. */
 const LINE_HTTP_TIMEOUT_MS = 120_000;
 /**
+ * 6380: a line request that goes this long without ANY frame from its Nest
+ * means the line is dead though it counts open (WebKitGTK keeps such a
+ * channel `open` for minutes) — the line is built anew at once.
+ */
+const LINE_SILENT_MS = 20_000;
+/** 6380: a renewed line is not renewed again within this. */
+const LINE_RENEW_GAP_MS = 60_000;
+/**
  * 4220i: the original of a Kreis moment, asked by the MOMENT's id — each device
  * files a received medium under a fresh media id of its own (`moments.ts`), so
  * only the moment id is the same on two of my devices. The holder pot does not
@@ -776,6 +784,10 @@ export class NestByteTransport {
   private lineSealed = new Map<string, { from: string; resolve: (r: { status: number; body: Uint8Array } | null) => void; timer: ReturnType<typeof setTimeout> }>();
   /** 6266a: secret hand-overs sent over the line (`nr`), by rid — answered only by the Nest asked. */
   private lineRotate = new Map<string, { from: string; resolve: (r: { status: number; body: Uint8Array } | null) => void; timer: ReturnType<typeof setTimeout> }>();
+  /** 6380: per peer, when its last frame came — a line request's silence watch reads it. */
+  private lastFrameAt = new Map<string, number>();
+  /** 6380: per peer, when its line was last renewed for silence. */
+  private renewedAt = new Map<string, number>();
   /** Nest-Warteschlange (2916c): Objekte, an denen gerade gearbeitet wird. */
   private inflight = new Map<string, Promise<number>>();
   private queueTimer: ReturnType<typeof setInterval> | null = null;
@@ -1276,6 +1288,7 @@ export class NestByteTransport {
   // ── Empfangen ────────────────────────────────────────────────────────────────
 
   private async onFrame(raw: string, fromPeer: string): Promise<void> {
+    this.lastFrameAt.set(fromPeer, Date.now()); // 6380: the line to it lives
     // Kein Fehler im Empfang darf als unbehandelte Ablehnung hochgehen (2916f):
     // IndexedDB, Krypto oder ein schiefer Rahmen enden hier, mit Diagnose-Zeile.
     try {
@@ -1332,6 +1345,7 @@ export class NestByteTransport {
       this.lineRequests.set(id, { from: ep.deviceId!, resolve, timer });
     });
     await this.sendControl(ep.deviceId, { k: "http", id, method: (init.method ?? "GET").toUpperCase(), path: `${u.pathname}${u.search}`, headers, body });
+    this.watchLineSilence(ep.deviceId);
     logDiag("sync", "nest over line", `peer=${diagShortId(ep.deviceId)}`);
     return answer;
   }
@@ -1354,6 +1368,7 @@ export class NestByteTransport {
       this.lineSealed.set(rid, { from: ep.deviceId!, resolve, timer });
     });
     this.mesh.sendTo(ep.deviceId, JSON.stringify({ t: "nb2", sender: this.ownDeviceId, rid, env: bytesToBase64(envelope) }));
+    this.watchLineSilence(ep.deviceId);
     logDiag("sync", "nest over line", `peer=${diagShortId(ep.deviceId)} v=2`);
     return answer;
   }
@@ -1379,8 +1394,44 @@ export class NestByteTransport {
     });
     const b = body ? bytesToBase64(new TextEncoder().encode(body)) : "";
     this.mesh.sendTo(ep.deviceId, JSON.stringify({ t: "nr", sender: this.ownDeviceId, rid, m: method, b }));
+    this.watchLineSilence(ep.deviceId);
     logDiag("sync", "nest over line", `peer=${diagShortId(ep.deviceId)} rotate=${method}`);
     return answer;
+  }
+
+  /**
+   * 6380: a request just went to `peerId` over the line. When it still waits
+   * after LINE_SILENT_MS and nothing at all came from that peer meanwhile, the
+   * line is dead though it counts open (6380: kind2's line carried nothing for
+   * 6.5 min, every request waited out its 120 s): the mesh builds it anew, and
+   * the requests that went into the dead channel end now (`null`, as at their
+   * timeout) — their answer can no longer come there.
+   */
+  private watchLineSilence(peerId: string): void {
+    const sentAt = Date.now();
+    const t = setTimeout(() => this.checkLineSilence(peerId, sentAt), LINE_SILENT_MS);
+    (t as { unref?: () => void }).unref?.();
+  }
+
+  private checkLineSilence(peerId: string, sentAt: number): void {
+    if (this.stopped || !this.mesh) return;
+    if ((this.lastFrameAt.get(peerId) ?? 0) >= sentAt) return; // something came: the line lives
+    const waits = [...this.lineRequests.values(), ...this.lineSealed.values(), ...this.lineRotate.values()].some((r) => r.from === peerId);
+    if (!waits) return; // answered meanwhile
+    if (Date.now() - (this.renewedAt.get(peerId) ?? 0) < LINE_RENEW_GAP_MS) return;
+    if (!this.mesh.renewLink(peerId)) return;
+    this.renewedAt.set(peerId, Date.now());
+    let ended = 0;
+    for (const map of [this.lineRequests, this.lineSealed, this.lineRotate] as Array<Map<string, { from: string; resolve: (r: null) => void; timer: ReturnType<typeof setTimeout> }>>) {
+      for (const [k, r] of map) {
+        if (r.from !== peerId) continue;
+        map.delete(k);
+        clearTimeout(r.timer);
+        r.resolve(null);
+        ended++;
+      }
+    }
+    logDiag("sync", "nest line silent", `peer=${diagShortId(peerId)} ms=${Date.now() - sentAt} ended=${ended}`);
   }
 
   /** 6266a: a Nest's `nr` answer — taken only from the Nest that was asked under that rid. */
