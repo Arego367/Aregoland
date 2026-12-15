@@ -71,6 +71,73 @@ pub fn storable(room: &str) -> bool {
     room.contains(':') || super::chats::is_group_room(room)
 }
 
+/// 6373: the parsed histories of the last rooms read, each with the store's
+/// stamp of the text it was parsed from and that text. The own-devices
+/// mirror applies a catch-up one message at a time (`isNew`, then `merge`),
+/// and each step read and parsed the whole history anew: on kind one
+/// conversation (~60–90 k characters) 692 times in a minute after a start,
+/// and the page blocked up to half the time. An unchanged stamp says the
+/// stored text is the one parsed (any hand that writes it changes the
+/// stamp, as the delivery queue relies on, 5522); a store without stamps
+/// reads every time. The newest last, so the oldest falls out first.
+const PARSED_KEEP: usize = 8;
+
+struct Parsed {
+    name: String,
+    stamp: u64,
+    raw: Option<String>,
+    value: Option<Jv>,
+}
+
+thread_local! {
+    static PARSED: std::cell::RefCell<Vec<Parsed>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn keep_parsed(name: &str, stamp: u64, raw: Option<String>, value: Option<Jv>) {
+    PARSED.with(|p| {
+        let mut p = p.borrow_mut();
+        p.retain(|e| e.name != name);
+        if p.len() >= PARSED_KEEP {
+            p.remove(0);
+        }
+        p.push(Parsed { name: name.to_string(), stamp, raw, value });
+    });
+}
+
+fn forget_parsed(name: &str) {
+    PARSED.with(|p| p.borrow_mut().retain(|e| e.name != name));
+}
+
+/// The stored history of a room as parsed (`None`: no key or no JSON), and
+/// its text when that is known without reading (`Some(None)`: no key).
+fn with_stored<R>(cx: &Context, room: &str, f: impl FnOnce(Option<&Jv>, Option<Option<&str>>) -> R) -> R {
+    let key = families::AREGOLAND_MSG_.key(room);
+    let stamp = cx.store.stamp(&key);
+    if let Some(stamp) = stamp {
+        let hit = PARSED.with(|p| {
+            let mut p = p.borrow_mut();
+            let at = p.iter().position(|e| e.name == key.name() && e.stamp == stamp)?;
+            let e = p.remove(at);
+            p.push(e);
+            Some(())
+        });
+        if hit.is_some() {
+            return PARSED.with(|p| {
+                let p = p.borrow();
+                let e = p.last().expect("just kept");
+                f(e.value.as_ref(), Some(e.raw.as_deref()))
+            });
+        }
+    }
+    let raw = js::read(cx, &key);
+    let value = raw.as_deref().and_then(js::parse_stored);
+    let out = f(value.as_ref(), None);
+    if let Some(stamp) = stamp {
+        keep_parsed(key.name(), stamp, raw, value);
+    }
+    out
+}
+
 /// `loadHistory`: the stored array, `[]` for anything else; each entry a
 /// shallow copy (a `null` or a primitive entry reads as `{}`).
 pub fn load(cx: &Context, room: &str) -> Vec<Jv> {
@@ -78,10 +145,25 @@ pub fn load(cx: &Context, room: &str) -> Vec<Jv> {
         return Vec::new();
     }
     // Copies (`{...m}`), as the web handed them out: callers change entries.
-    match js::read(cx, &families::AREGOLAND_MSG_.key(room)).as_deref().map(js::parse_stored) {
-        Some(Some(Jv::Arr(a))) => a.iter().map(|m| Jv::Obj(m.spread())).collect(),
+    with_stored(cx, room, |v, _| match v {
+        Some(Jv::Arr(a)) => a.iter().map(|m| Jv::Obj(m.spread())).collect(),
         _ => Vec::new(),
-    }
+    })
+}
+
+/// Does the stored history hold this id — without copying it.
+fn stored_has(cx: &Context, room: &str, id: Option<&Jv>) -> Result<bool, CoreError> {
+    with_stored(cx, room, |v, _| {
+        let Some(Jv::Arr(a)) = v else { return Ok(false) };
+        for m in a {
+            // As on its copy: a `null` or a primitive entry reads as `{}`.
+            let mid = if matches!(m, Jv::Obj(_)) { prop(Some(m), "id")? } else { None };
+            if js::same(mid, id) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    })
 }
 
 /// `m.id` of each entry — a `null` entry throws.
@@ -121,19 +203,26 @@ pub fn save(cx: &Context, room: &str, messages: Vec<Jv>, mirror: bool) -> Result
     };
     let text = Jv::Arr(capped.clone()).text();
     // 3796: the same text stands already (and nothing waits on the shelf).
-    let committed = js::committed(cx, &key);
-    if committed.as_deref() == Some(text.as_str()) && js::read(cx, &key) == committed {
-        return Ok(answer("written", &capped, Vec::new()));
+    // 6373: a text known by its stamp to differ needs neither read.
+    let known_other = with_stored(cx, room, |_, raw| matches!(raw, Some(r) if r != Some(text.as_str())));
+    if !known_other {
+        let committed = js::committed(cx, &key);
+        if committed.as_deref() == Some(text.as_str()) && js::read(cx, &key) == committed {
+            return Ok(answer("written", &capped, Vec::new()));
+        }
     }
     if js::write(cx, &key, &text) {
         let m = new_of(&capped);
+        remember_written(cx, &key, text, &capped);
         return Ok(answer("written", &capped, m));
     }
     // A full store: the largest newest rest that still fits.
     let (mut lo, mut hi, mut kept) = (1usize, capped.len().saturating_sub(1), 0usize);
     while lo <= hi && hi > 0 {
         let mid = (lo + hi) / 2;
-        if js::write(cx, &key, &Jv::Arr(capped[capped.len() - mid..].to_vec()).text()) {
+        let part = Jv::Arr(capped[capped.len() - mid..].to_vec()).text();
+        if js::write(cx, &key, &part) {
+            remember_written(cx, &key, part, &capped[capped.len() - mid..]);
             kept = mid;
             lo = mid + 1;
         } else {
@@ -146,6 +235,16 @@ pub fn save(cx: &Context, room: &str, messages: Vec<Jv>, mirror: bool) -> Result
         return Ok(answer("trimmed", rest, m));
     }
     Ok(answer("unsaved", &[], Vec::new()))
+}
+
+/// 6373: what this core wrote is what it would parse — the next read takes
+/// it by its stamp. A failed write leaves the memo (the stamp still says
+/// whether the text changed).
+fn remember_written(cx: &Context, key: &crate::doors::LocalKey, text: String, list: &[Jv]) {
+    match cx.store.stamp(key) {
+        Some(stamp) => keep_parsed(key.name(), stamp, Some(text), Some(Jv::Arr(list.to_vec()))),
+        None => forget_parsed(key.name()),
+    }
 }
 
 pub fn act(cx: &Context, a: HistoryAction) -> Result<Value, CoreError> {
@@ -213,12 +312,12 @@ pub fn query(cx: &Context, q: HistoryQuery) -> Result<Value, CoreError> {
             let rooms: Vec<String> = cx.store.members(&families::AREGOLAND_MSG_).unwrap_or_default().iter().map(|k| k.name()[prefix.len()..].to_string()).collect();
             json!(rooms)
         }
-        HistoryQuery::Has { room, id } => json!(has_id(&load(cx, &room), Some(&js::parse(&id)?))?),
+        HistoryQuery::Has { room, id } => json!(storable(&room) && stored_has(cx, &room, Some(&js::parse(&id)?))?),
         HistoryQuery::IsNew { room, id } => {
             if !storable(&room) {
                 return Ok(json!(false));
             }
-            json!(!has_id(&load(cx, &room), Some(&js::parse(&id)?))?)
+            json!(!stored_has(cx, &room, Some(&js::parse(&id)?))?)
         }
         HistoryQuery::Snapshot { rooms } => {
             let mut out = Vec::new();

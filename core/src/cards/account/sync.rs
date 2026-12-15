@@ -156,6 +156,12 @@ struct OutboxMem {
     /// its parsed copy while nothing changed (3660: a read crossing the
     /// border as text would be a parse of the whole outbox again).
     gen: u64,
+    /// 6373: the store's stamp of the outbox text when [`Self::load`] last
+    /// saw it match this state (`parsed`, or the waiting list's base), as the
+    /// delivery queue does (5522). Each enqueue and each receipt read the
+    /// whole stored text into the core only to compare it: on kind ~190 times
+    /// (23 M characters) a minute in the catch-up after a start.
+    fresh_at: Option<u64>,
 }
 
 impl std::fmt::Debug for Sync {
@@ -1011,17 +1017,38 @@ impl OutboxMem {
         cx.store.get(&keys::AREGOLAND_DEVICE_SYNC_OUTBOX).ok().flatten().map(|b| String::from_utf8_lossy(&b).into_owned())
     }
 
-    /// `writeLocalList(KEY, items)`: an empty list takes the key away.
-    fn write(cx: &Context, items: &[OutboxItem]) {
-        let _ = if items.is_empty() {
-            cx.store.remove(&keys::AREGOLAND_DEVICE_SYNC_OUTBOX)
+    /// `writeLocalList(KEY, items)`: an empty list takes the key away. 6373:
+    /// a stored text is remembered as read, with its stamp, so the next
+    /// load neither copies it back nor parses it again.
+    fn write(&mut self, cx: &Context, items: &[OutboxItem]) {
+        let key = &keys::AREGOLAND_DEVICE_SYNC_OUTBOX;
+        let (ok, text) = if items.is_empty() {
+            (cx.store.remove(key).is_ok(), String::new())
         } else {
-            cx.store.put(&keys::AREGOLAND_DEVICE_SYNC_OUTBOX, stored_text(items).as_bytes())
+            let text = stored_text(items);
+            (cx.store.put(key, text.as_bytes()).is_ok(), text)
         };
+        if ok {
+            self.parsed = Some((text, items.to_vec()));
+            self.fresh_at = cx.store.stamp(key);
+        } else {
+            self.fresh_at = None;
+        }
     }
 
     /// `loadDeviceSyncOutbox`; the flag says whether a waiting list was dropped.
     fn load(&mut self, cx: &Context) -> (Vec<OutboxItem>, bool) {
+        // 6373: an unchanged stamp says the stored text is the one last
+        // compared — what it gave then stands.
+        let stamp = cx.store.stamp(&keys::AREGOLAND_DEVICE_SYNC_OUTBOX);
+        if stamp.is_some() && stamp == self.fresh_at {
+            if let Some((_, items)) = &self.waiting {
+                return (items.clone(), false);
+            }
+            if let Some((_, items)) = &self.parsed {
+                return (items.clone(), false);
+            }
+        }
         let raw = Self::stored(cx).unwrap_or_default();
         let mut dropped = false;
         // 3718: a store changed from outside while a write waits wins.
@@ -1030,6 +1057,7 @@ impl OutboxMem {
             dropped = true;
             self.gen += 1;
         }
+        self.fresh_at = stamp;
         if let Some((_, items)) = &self.waiting {
             return (items.clone(), dropped);
         }
@@ -1053,7 +1081,7 @@ impl OutboxMem {
                 // An empty outbox takes its first change at once: a wait needs
                 // a stored stand to compare with.
                 let Some(base) = Self::stored(cx) else {
-                    Self::write(cx, &items);
+                    self.write(cx, &items);
                     return false;
                 };
                 self.waiting = Some((base, items));
@@ -1070,7 +1098,7 @@ impl OutboxMem {
             return;
         }
         let from = items.len().saturating_sub(OUTBOX_CAP);
-        Self::write(cx, &items[from..]);
+        self.write(cx, &items[from..]);
     }
 }
 
