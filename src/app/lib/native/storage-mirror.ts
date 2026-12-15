@@ -132,10 +132,12 @@ export interface MirrorStartStats {
   ledgerWrites: number;
   /** 6437g: of those, the writes that took a name off the list before its file changed. */
   ledgerAhead: number;
+  /** 6437j: of those, the writes that put back names quiet for 5 min. */
+  ledgerQuiet: number;
   /** Names the list on disk carries now. */
   ledgerNow: number;
 }
-const startStats: MirrorStartStats = { ledgerAtLoad: -1, sweepDone: false, sweepLive: 0, sweepWritten: 0, ledgerWrites: 0, ledgerAhead: 0, ledgerNow: 0 };
+const startStats: MirrorStartStats = { ledgerAtLoad: -1, sweepDone: false, sweepLive: 0, sweepWritten: 0, ledgerWrites: 0, ledgerAhead: 0, ledgerQuiet: 0, ledgerNow: 0 };
 export function mirrorStartStats(): MirrorStartStats {
   return { ...startStats, ledgerNow: onDisk.size };
 }
@@ -179,14 +181,36 @@ async function loadLedger(): Promise<void> {
  * their next write. `false` when the disk refused — then the list there is the
  * old one, or none.
  */
-async function writeLedger(onlyTake = false): Promise<boolean> {
+/**
+ * 6437j: which names a list write carries. `all`: everything known (after the
+ * sweep, when the page is hidden or closes). `take`: a write ahead of a change —
+ * only names already on disk, it never adds one. `quiet`: what is on disk plus
+ * the names not written for {@link LEDGER_QUIET_MS} — a key the page keeps
+ * changing stays off (it would cost one more write ahead at its next change),
+ * a key written once comes back while the page lives.
+ */
+type LedgerMode = 'all' | 'take' | 'quiet';
+/** 6437j: a name written this long ago without a change since goes back on the list. */
+const LEDGER_QUIET_MS = 5 * 60_000;
+/** 6437j: when each name was last written into the mirror in this page. */
+const writtenAt = new Map<string, number>();
+let quietTimer: ReturnType<typeof setTimeout> | null = null;
+
+function isQuiet(key: string, now: number): boolean {
+  return now - (writtenAt.get(key) ?? 0) >= LEDGER_QUIET_MS;
+}
+
+async function writeLedger(mode: LedgerMode = 'all'): Promise<boolean> {
   const keys: Record<string, string> = {};
   const names = new Set<string>();
+  const now = Date.now();
   for (const [key, sum] of mirrored) {
     if (dirty.has(key) || slowWaiting.has(key)) continue;
-    // 6437g: a write ahead of a change only takes names off; adding a name the
-    // page keeps changing would cost one more such write at its next change.
-    if (onlyTake && !onDisk.has(key)) continue;
+    if (!onDisk.has(key)) {
+      // 6437g: a write ahead of a change only takes names off.
+      if (mode === 'take') continue;
+      if (mode === 'quiet' && !isQuiet(key, now)) continue;
+    }
     keys[key] = sum;
     names.add(key);
   }
@@ -207,20 +231,65 @@ async function writeLedger(onlyTake = false): Promise<boolean> {
     noteMirrorWrite('(Spiegel-Liste)', bytes.length, storeHeldMs() - held);
   }
   onDisk = names;
-  if (!onlyTake) ledgerStale = false;
+  if (mode === 'all') ledgerStale = false;
   startStats.ledgerWrites += 1;
   return true;
 }
 
 /**
- * 6437g: the list knows more than the disk — it goes there when the page is
- * hidden or closes, not on a timer. A name back on the list costs one more
- * list write before its next change (kind2 114, freund 93 list writes in one
- * page life with a 10-min timer); a name left off costs one file write at the
- * next start only if the page ended without being hidden.
+ * 6437g/j: the list knows more than the disk. It goes there whole when the
+ * page is hidden or closes, and a name quiet for {@link LEDGER_QUIET_MS} goes
+ * back while the page lives. 6437g had dropped the 10-min timer (a name put
+ * back that the page kept changing cost a write ahead at each change: kind2
+ * 114, freund 93 list writes in one page life) but then a page ended by a kill
+ * or reload started with a short list: 58–174 keys rewritten at start.
  */
-function scheduleLedger(): void {
+function scheduleLedger(key: string): void {
   ledgerStale = true;
+  writtenAt.set(key, Date.now());
+  armQuiet();
+}
+
+/** One timer: due when the oldest name off the disk list has been quiet long enough. */
+function armQuiet(): void {
+  if (quietTimer || silenced) return;
+  let due = Infinity;
+  for (const key of mirrored.keys()) {
+    if (onDisk.has(key) || dirty.has(key) || slowWaiting.has(key)) continue;
+    due = Math.min(due, (writtenAt.get(key) ?? 0) + LEDGER_QUIET_MS);
+  }
+  if (due === Infinity) return;
+  quietTimer = setTimeout(() => {
+    quietTimer = null;
+    void persistQuiet();
+  }, Math.max(1_000, due - Date.now()));
+}
+
+async function persistQuiet(): Promise<void> {
+  if (silenced) return;
+  while (flushRunning) await flushRunning.catch(() => undefined);
+  if (silenced) return;
+  const now = Date.now();
+  let any = false;
+  for (const key of mirrored.keys()) {
+    if (!onDisk.has(key) && !dirty.has(key) && !slowWaiting.has(key) && isQuiet(key, now)) {
+      any = true;
+      break;
+    }
+  }
+  if (any) {
+    const run = (async () => {
+      startStats.ledgerQuiet += 1;
+      await writeLedger('quiet');
+    })();
+    flushRunning = run;
+    try {
+      await run;
+    } finally {
+      flushRunning = null;
+    }
+  }
+  armQuiet();
 }
 
 /** 6437: the list to disk now, if it knows more than the disk — in line with the writes. */
@@ -396,7 +465,7 @@ async function flush(): Promise<void> {
       if (onDisk.has(key)) leaving = true;
     }
     if (leaving) startStats.ledgerAhead += 1;
-    if (leaving && !(await writeLedger(true))) {
+    if (leaving && !(await writeLedger('take'))) {
       // The disk keeps a list naming these: their files stay as they are, next time.
       const named = work.filter((key) => onDisk.has(key));
       for (const key of named) dirty.add(key);
@@ -430,7 +499,7 @@ async function flush(): Promise<void> {
           if (bytes) {
             await appStoragePut(keyToFile(key), bytes);
             mirrored.set(key, mirrorChecksum(value));
-            scheduleLedger();
+            scheduleLedger(key);
           }
           size = bytes?.length ?? 0;
         }
@@ -580,6 +649,10 @@ export async function clearStorageMirror(): Promise<boolean> {
   if (slowTimer) {
     clearTimeout(slowTimer);
     slowTimer = null;
+  }
+  if (quietTimer) {
+    clearTimeout(quietTimer);
+    quietTimer = null;
   }
   if (flushTimer) {
     clearTimeout(flushTimer);
