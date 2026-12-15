@@ -478,6 +478,14 @@ final class Hand {
                     .scroll(byDeltaX: 0, deltaY: dir == "up" ? -h : h)
                 return ["ok": true, "app": bundle, "element": e]
             }
+            // 6405: left/right is the sideways wheel at the element — a readout box
+            // that does not wrap (0.1.46) shows the end of its long lines this way
+            if dir == "left" || dir == "right" {
+                let w = CGFloat(max(f[2], 100)) * 0.8
+                wheelAt(app, x: CGFloat(f[0]) + CGFloat(f[2]) / 2, y: CGFloat(f[1]) + CGFloat(f[3]) / 2)
+                    .scroll(byDeltaX: dir == "left" ? -w : w, deltaY: 0)
+                return ["ok": true, "app": bundle, "element": e]
+            }
             #endif
             // swiped from its own centre across its own width/height
             let mid = point(app, Double(f[0]) + Double(f[2]) / 2, Double(f[1]) + Double(f[3]) / 2)
@@ -495,6 +503,14 @@ final class Hand {
             let at = c["at"] as? [Double]
             let spot = wheelAt(app, x: (at?.count == 2) ? CGFloat(at![0]) : nil, y: (at?.count == 2) ? CGFloat(at![1]) : nil)
             spot.scroll(byDeltaX: 0, deltaY: dir == "up" ? -h : h)
+            return ["ok": true, "app": bundle]
+        }
+        // 6405: `swipe left|right <x> <y>` is the sideways wheel at that point
+        if (dir == "left" || dir == "right"), let at = c["at"] as? [Double], at.count == 2 {
+            let window = app.windows.firstMatch
+            let w = window.exists ? window.frame.width * 0.6 : 400
+            wheelAt(app, x: CGFloat(at[0]), y: CGFloat(at[1]))
+                .scroll(byDeltaX: dir == "left" ? -w : w, deltaY: 0)
             return ["ok": true, "app": bundle]
         }
         #endif
