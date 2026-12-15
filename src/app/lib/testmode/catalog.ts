@@ -7394,6 +7394,7 @@ const nativeStore = scenarioOf({
       sweepLive: m.sweepLive,
       sweepWritten: m.sweepWritten,
       ledgerWrites: m.ledgerWrites,
+      ledgerAhead: m.ledgerAhead,
       ledgerNow: m.ledgerNow,
     });
     await ctx.step('sweep', async () => {

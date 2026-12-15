@@ -92,8 +92,6 @@ const FULL_SWEEP_DELAY_MS = 8_000;
  * the sealed values — no content.
  */
 export const LEDGER_FILE = 'kvledger/v1';
-/** 6437: the list goes to disk at most this often while the page stays in front (and when it leaves). */
-const LEDGER_PERSIST_MS = 10 * 60_000;
 /** 6437: the start sweep reads this many values, then lets the page breathe. */
 const SWEEP_SLICE = 40;
 
@@ -114,7 +112,6 @@ const mirrored = new Map<string, string>();
 let onDisk = new Set<string>();
 /** 6437: {@link mirrored} knows more than the list on disk. */
 let ledgerStale = false;
-let ledgerTimer: ReturnType<typeof setTimeout> | null = null;
 /** 6437: the list on disk read in — every write waits for it (it may name what is about to change). */
 let ledgerReady: Promise<void> = Promise.resolve();
 
@@ -133,10 +130,12 @@ export interface MirrorStartStats {
   sweepWritten: number;
   /** Times the list went to disk in this page. */
   ledgerWrites: number;
+  /** 6437g: of those, the writes that took a name off the list before its file changed. */
+  ledgerAhead: number;
   /** Names the list on disk carries now. */
   ledgerNow: number;
 }
-const startStats: MirrorStartStats = { ledgerAtLoad: -1, sweepDone: false, sweepLive: 0, sweepWritten: 0, ledgerWrites: 0, ledgerNow: 0 };
+const startStats: MirrorStartStats = { ledgerAtLoad: -1, sweepDone: false, sweepLive: 0, sweepWritten: 0, ledgerWrites: 0, ledgerAhead: 0, ledgerNow: 0 };
 export function mirrorStartStats(): MirrorStartStats {
   return { ...startStats, ledgerNow: onDisk.size };
 }
@@ -180,11 +179,14 @@ async function loadLedger(): Promise<void> {
  * their next write. `false` when the disk refused — then the list there is the
  * old one, or none.
  */
-async function writeLedger(): Promise<boolean> {
+async function writeLedger(onlyTake = false): Promise<boolean> {
   const keys: Record<string, string> = {};
   const names = new Set<string>();
   for (const [key, sum] of mirrored) {
     if (dirty.has(key) || slowWaiting.has(key)) continue;
+    // 6437g: a write ahead of a change only takes names off; adding a name the
+    // page keeps changing would cost one more such write at its next change.
+    if (onlyTake && !onDisk.has(key)) continue;
     keys[key] = sum;
     names.add(key);
   }
@@ -205,18 +207,20 @@ async function writeLedger(): Promise<boolean> {
     noteMirrorWrite('(Spiegel-Liste)', bytes.length, storeHeldMs() - held);
   }
   onDisk = names;
-  ledgerStale = false;
+  if (!onlyTake) ledgerStale = false;
   startStats.ledgerWrites += 1;
   return true;
 }
 
+/**
+ * 6437g: the list knows more than the disk — it goes there when the page is
+ * hidden or closes, not on a timer. A name back on the list costs one more
+ * list write before its next change (kind2 114, freund 93 list writes in one
+ * page life with a 10-min timer); a name left off costs one file write at the
+ * next start only if the page ended without being hidden.
+ */
 function scheduleLedger(): void {
   ledgerStale = true;
-  if (ledgerTimer) return;
-  ledgerTimer = setTimeout(() => {
-    ledgerTimer = null;
-    void persistLedger();
-  }, LEDGER_PERSIST_MS);
 }
 
 /** 6437: the list to disk now, if it knows more than the disk — in line with the writes. */
@@ -391,7 +395,8 @@ async function flush(): Promise<void> {
       mirrored.delete(key);
       if (onDisk.has(key)) leaving = true;
     }
-    if (leaving && !(await writeLedger())) {
+    if (leaving) startStats.ledgerAhead += 1;
+    if (leaving && !(await writeLedger(true))) {
       // The disk keeps a list naming these: their files stay as they are, next time.
       const named = work.filter((key) => onDisk.has(key));
       for (const key of named) dirty.add(key);
@@ -579,10 +584,6 @@ export async function clearStorageMirror(): Promise<boolean> {
   if (flushTimer) {
     clearTimeout(flushTimer);
     flushTimer = null;
-  }
-  if (ledgerTimer) {
-    clearTimeout(ledgerTimer);
-    ledgerTimer = null;
   }
   // Einen noch laufenden Flush zu Ende warten, damit er nicht hinter dem
   // Räumen wieder Dateien anlegt.
