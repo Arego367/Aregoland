@@ -235,6 +235,12 @@ export function logDiag(id: ProbeId, ev: string, detail?: string): void {
   // where the Diagnose upload may never arrive and the probe is off by default.
   // Content-free by design (they are the same lines a Diagnose upload carries).
   if (id === "push") nativeDeviceLog(`${ev}${detail ? " " + detail : ""}`);
+  // 4355ah: in the phone TEST app the delivery probe's lines go there too, as
+  // `AregoPage delivery <line>` — the Diagnose box cuts long lines at its edge,
+  // and a check (card 10 P324) needs the whole line of one contact: adb-steps
+  // `logcat-start` / `logcat-dump` reads them in full. Content-free (the same
+  // lines the Diagnose upload carries); only the test app's bundle (`TEST_APP`).
+  if (TEST_APP && id === "delivery") nativeDeviceLog(`delivery ${ev}${detail ? " " + detail : ""}`);
   // standardmäßig AUS, erst opt-in: the core records nothing while the probe is off.
   recorded(id, diagAct({ op: "log", phase: DEVELOPMENT_PHASE, probe: id, ev, detail }));
 }
