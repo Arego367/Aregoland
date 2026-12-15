@@ -2,9 +2,6 @@ package eu.aregoland.app.account
 
 import android.util.Log
 import eu.aregoland.app.core.CARD_ACCOUNT
-import eu.aregoland.app.core.CARD_APP
-import eu.aregoland.app.core.CARD_PEOPLE
-import eu.aregoland.app.core.orNull
 import eu.aregoland.app.core.ask
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.PairSend
@@ -235,11 +232,7 @@ class GuardianRelaySend(
     }
 
     /** `guardianNotifyTier`: card 4 `family` `tier` over the local and the server's level. */
-    private fun tier(): String {
-        val local = core.ask(CARD_APP, "fsk", JSONObject().put("q", "localLevel")).orNull()
-        val server = (core.ask(CARD_APP, "fsk", JSONObject().put("q", "serverAccount")).orNull() as? JSONObject)?.opt("level").orNull()
-        return core.ask(CARD_PEOPLE, "family", JSONObject().put("q", "tier").put("local", local ?: JSONObject.NULL).put("server", server ?: JSONObject.NULL)) as? String ?: ""
-    }
+    private fun tier(): String = relay.tier()
 
     /** One entry to the reachable devices: its own envelopes, or sealed now for every guardian device. */
     private fun send(item: JSONObject, relayId: String, child: String, recipients: JSONArray, reachable: JSONArray) {

@@ -216,6 +216,8 @@ private fun AddView(redeem: ShortCodeRedeem, inPersonOnly: Boolean, onScan: () -
             loading = false
             when (outcome) {
                 is ShortCodeRedeem.Outcome.Added -> done = Done(outcome.name, outcome.alId, outcome.sent)
+                // A typed code never asks the guardians (only a scan in person does, 4477ff).
+                is ShortCodeRedeem.Outcome.Asked -> Unit
                 is ShortCodeRedeem.Outcome.Refused -> {
                     val id = LegalPages.resId(context, outcome.text)
                     error = if (id != 0) context.getString(id) else context.getString(R.string.common__error)

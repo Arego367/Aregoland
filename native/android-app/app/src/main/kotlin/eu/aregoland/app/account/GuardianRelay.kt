@@ -1,9 +1,12 @@
 package eu.aregoland.app.account
 
 import eu.aregoland.app.core.CARD_ACCOUNT
+import eu.aregoland.app.core.CARD_APP
+import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
 import eu.aregoland.app.people.NameFacts
+import eu.aregoland.app.people.ShortCodeRedeem
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -111,6 +114,78 @@ class GuardianRelay(
         if (r.opt("refused").orNull() != null) return false
         return r.optBoolean("stored")
     }
+
+    /**
+     * `askGuardiansForContact` (guardian-bitte-state.ts, 1349e/2158/2758): a
+     * person a child under 12 scanned in person, asked of its guardians — the
+     * report (card 2 `parentInbox` q `scan`) through the tier's gate (q
+     * `gate`), queued as it is ([queue]), and the child's own record of the
+     * ask (card 2 `guardianNotes` q `bittePlan`, op `add`) that stands in
+     * Menschen. Answers where it lies — `stored`, `nowhere`, `refused` or
+     * `silent` (nothing was meant to go); [reasonKey] reads the child's
+     * sentence from it.
+     */
+    fun askForContact(deviceId: String, displayName: String, publicKeyJwk: JSONObject, alId: String?, now: Long = System.currentTimeMillis()): String {
+        if (notes(JSONObject().put("q", "bitteFits").put("id", deviceId)) != true) return "refused"
+        val req = JSONObject().put("fromDeviceId", deviceId).put("fromDisplayName", displayName).put("fromPublicKeyJwk", publicKeyJwk)
+        val payload = JSONObject(inbox(false, JSONObject().put("q", "scan").put("req", req.toString())) as String)
+        val sent = if (inbox(false, JSONObject().put("q", "gate").put("payload", payload.toString()).put("tier", tier())) != true) "silent" else queue(payload)
+        if (sent == "stored") runCatching { onQueued?.invoke() }
+        val waits = inbox(false, JSONObject().put("q", "waits").put("sent", sent)) == true
+        val f = JSONObject().put("deviceId", deviceId).put("displayName", displayName).put("alId", alId ?: JSONObject.NULL).put("sent", sent).put("waits", waits)
+        val plan = notes(JSONObject().put("q", "bittePlan").put("f", f)) as? JSONObject ?: return sent
+        if (!plan.optBoolean("record")) return sent
+        val relayId = if (plan.optBoolean("relayless")) "" else {
+            migrate()
+            ((relay(JSONObject().put("q", "current").put("payload", JSONObject(plan.getString("payload")))).orNull()) as? JSONObject)?.optString("relayId").orEmpty()
+        }
+        val bitte = JSONObject(plan.getString("bitte")).put("relayId", relayId).put("askedAt", now)
+        runCatching { notesAct(JSONObject().put("op", "add").put("bitte", bitte.toString()).put("norm", alIdNorm())) }
+        return sent
+    }
+
+    /** `guardianAskReasonKey`: the text key the child reads where its ask did not go out; null when it waits. */
+    fun reasonKey(sent: String): String? =
+        inbox(false, JSONObject().put("q", "reason").put("sent", sent).put("failure", JSONObject.NULL)).orNull() as? String
+
+    /** `guardianNotifyTier`: `wake` or `none`, over the local and the server's level (card 4 `family` `tier`). */
+    internal fun tier(): String {
+        val local = core.ask(CARD_APP, "fsk", JSONObject().put("q", "localLevel")).orNull()
+        val server = (core.ask(CARD_APP, "fsk", JSONObject().put("q", "serverAccount")).orNull() as? JSONObject)?.opt("level").orNull()
+        return core.ask(CARD_PEOPLE, "family", JSONObject().put("q", "tier").put("local", local ?: JSONObject.NULL).put("server", server ?: JSONObject.NULL)) as? String ?: ""
+    }
+
+    /**
+     * `queueGuardianRelay`: a report that travels as it is, held in the queue
+     * (op `queue`). `stored` when it lies there; native holds no shelf beside
+     * the key store, so anything else is `nowhere` or `refused`.
+     */
+    private fun queue(payload: JSONObject): String {
+        val key = relay(JSONObject().put("q", "key").put("payload", payload)) as? String
+        if (key.isNullOrEmpty()) return "refused"
+        if (relay(JSONObject().put("q", "fits").put("json", payload.toString())) != true) return "refused"
+        migrate()
+        val r = relayAct(JSONObject().put("op", "queue").put("payload", payload.toString()).put("relayId", newRelayId()).put("shelfMax", SHELF_MAX)) as? JSONObject
+            ?: return "nowhere"
+        if (r.opt("refused").orNull() != null) return "refused"
+        return if (r.optBoolean("stored")) "stored" else "nowhere"
+    }
+
+    /** `bittenAlIdNorm`: each raw AL-ID of the asks' store with its normal form (null when it has none). */
+    private fun alIdNorm(): JSONObject {
+        val out = JSONObject()
+        val raw = notes(JSONObject().put("q", "alIds")) as? JSONArray ?: return out
+        for (i in 0 until raw.length()) {
+            val id = raw.optString(i)
+            out.put(id, ShortCodeRedeem.normalizeAlId(id) ?: JSONObject.NULL)
+        }
+        return out
+    }
+
+    private fun notes(q: JSONObject): Any? = core.ask(CARD_ACCOUNT, "guardianNotes", q)
+
+    private fun notesAct(op: JSONObject): Any? =
+        JSONTokener(core.act(CARD_ACCOUNT, JSONObject().put("guardianNotes", op).toString())).nextValue()
 
     /** The guardian devices a report is sealed for, `[{deviceId, jwk|null}]` (q `devices`, purpose `reports`). */
     internal fun recipients(): JSONArray {

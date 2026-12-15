@@ -24,6 +24,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -146,8 +147,28 @@ private fun ContactResult(found: ScanClassify.Scan.Contact, redeem: ShortCodeRed
     var adding by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var added by remember { mutableStateOf<ShortCodeRedeem.Outcome.Added?>(null) }
+    var asked by remember { mutableStateOf(false) }
+    var childLocked by remember { mutableStateOf(false) }
+    LaunchedEffect(redeem) { childLocked = withContext(Dispatchers.IO) { runCatching { redeem.childLocked() }.getOrDefault(false) } }
 
     Box(Modifier.fillMaxWidth().widthIn(max = 384.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+        // 1349e/2758: the ask lies with the guardians; the row of it stands in Menschen.
+        if (asked) {
+            Column(
+                Modifier.fillMaxWidth().background(c.iconPinkSoft, RoundedCornerShape(16.dp))
+                    .border(1.dp, c.iconPink.copy(alpha = 0.3f), RoundedCornerShape(16.dp)).padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.size(64.dp).background(c.iconPinkSoft, CircleShape), contentAlignment = Alignment.Center) {
+                    Glyph(R.drawable.ic_shield_check, contentDescription = null, tint = c.iconPink, size = 28.dp)
+                }
+                Text(label(R.string.childLock__contactAskedTitle), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = c.iconPink, textAlign = TextAlign.Center)
+                Text(name, style = MaterialTheme.typography.bodyMedium, color = c.textMuted, textAlign = TextAlign.Center)
+                Text(label(R.string.childLock__contactAskedDesc), style = MaterialTheme.typography.bodyMedium, color = c.textMuted, textAlign = TextAlign.Center)
+                ScanAnother(again)
+            }
+        }
         added?.let { done ->
             Column(
                 Modifier.fillMaxWidth().background(c.accentSoft, RoundedCornerShape(16.dp))
@@ -174,7 +195,7 @@ private fun ContactResult(found: ScanClassify.Scan.Contact, redeem: ShortCodeRed
             }
         }
     }
-    if (added != null) return
+    if (added != null || asked) return
 
     ResultCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -192,7 +213,7 @@ private fun ContactResult(found: ScanClassify.Scan.Contact, redeem: ShortCodeRed
                 if (alId != null) Text(label(R.string.qrScreen__alIdClaimed), style = MaterialTheme.typography.bodySmall, color = c.textMuted)
             }
         }
-        Text(label(R.string.qrScreen__addContactQuestion), style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
+        Text(label(if (childLocked) R.string.childLock__contactAskQuestion else R.string.qrScreen__addContactQuestion), style = MaterialTheme.typography.bodyMedium, color = c.textMuted)
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button(
@@ -206,6 +227,7 @@ private fun ContactResult(found: ScanClassify.Scan.Contact, redeem: ShortCodeRed
                                 when (out) {
                                     is ShortCodeRedeem.Outcome.Added -> added = out
                                     is ShortCodeRedeem.Outcome.Refused -> error = textOf(context, out.text)
+                                    is ShortCodeRedeem.Outcome.Asked -> asked = true
                                 }
                             }
                         }
@@ -219,7 +241,7 @@ private fun ContactResult(found: ScanClassify.Scan.Contact, redeem: ShortCodeRed
                     } else {
                         Glyph(R.drawable.ic_user_plus, contentDescription = null, size = 18.dp)
                     }
-                    Text(label(R.string.people__addContact), modifier = Modifier.padding(start = 8.dp))
+                    Text(label(if (childLocked) R.string.childLock__contactAskButton else R.string.people__addContact), modifier = Modifier.padding(start = 8.dp))
                 }
                 OutlinedIconButton(onClick = again, enabled = !adding, modifier = Modifier.size(48.dp)) {
                     Glyph(R.drawable.ic_x, label(R.string.common__cancel), size = 18.dp)

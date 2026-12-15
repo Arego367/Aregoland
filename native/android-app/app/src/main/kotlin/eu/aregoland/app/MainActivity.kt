@@ -259,7 +259,7 @@ class MainActivity : ComponentActivity() {
             remember(core) { ReportProof(kept, keys, session).also { p -> kept.prover = p::later } }
             val keep = remember(core) { ReportKeep(core, kept, reportsLock, reports.device) }
             // 4477eb: a typed or scanned short code redeemed over the same session (route code-redeem, GET /code/<code>).
-            val redeem = remember(core) { ShortCodeRedeem(core, RequestAnswer(core, bans, pairing)) { code, presence -> session.redeemCode(code, presence) } }
+            val redeem = remember(core) { ShortCodeRedeem(core, RequestAnswer(core, bans, pairing), guardianRelay) { code, presence -> session.redeemCode(code, presence) } }
             AppHome(
                 remember(core) { DashboardTiles(core) },
                 remember(core) {

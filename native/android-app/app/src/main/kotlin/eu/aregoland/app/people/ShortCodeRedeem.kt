@@ -1,6 +1,7 @@
 package eu.aregoland.app.people
 
 import android.util.Base64
+import eu.aregoland.app.account.GuardianRelay
 import eu.aregoland.app.account.OwnFacts
 import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_PEOPLE
@@ -43,6 +44,8 @@ import java.text.Normalizer
 class ShortCodeRedeem(
     private val core: AppCore,
     private val answer: RequestAnswer,
+    /** A locked child's scan goes to its guardians as an ask (4477ff); null refuses it. */
+    private val guardian: GuardianRelay? = null,
     /** The redeem call: the code and a scanned code's presence proof (null when typed) → the answer. */
     private val call: (String, String?) -> ServerAnswer,
 ) {
@@ -52,6 +55,8 @@ class ShortCodeRedeem(
     sealed class Outcome {
         data class Added(val name: String, val alId: String?, val sent: Boolean, val inPerson: Boolean = false) : Outcome()
         data class Refused(val text: String) : Outcome()
+        /** A locked child's scan: the ask lies with its guardians (1349e, 2158). */
+        data class Asked(val name: String) : Outcome()
     }
 
     /** Whether this account may only add in person (no typed code at all). */
@@ -132,12 +137,14 @@ class ShortCodeRedeem(
      * accounts holding their phones to each other must find each other.
      */
     private fun process(p: JSONObject, unknown: String, now: Long, inPerson: Boolean): Outcome = try {
+        val locked = own.childLocked()
         when {
-            own.childLocked() -> Outcome.Refused(CHILD_LOCKED)
+            locked && (!inPerson || guardian == null) -> Outcome.Refused(CHILD_LOCKED)
             own.fsk("unverified") == true && !inPerson -> Outcome.Refused(BLOCKED)
             p.getDouble("exp") < now -> Outcome.Refused(EXPIRED)
             nonceUsed(p.getString("n")) -> Outcome.Refused(USED)
             !keyFits(p.getString("deviceId"), p.getJSONObject("publicKeyJwk")) -> Outcome.Refused(KEY_MISMATCH)
+            locked -> askGuardians(p, guardian!!)
             else -> {
                 // `acceptContactPayload`: the nonce is spent before the save.
                 if (nonceUsed(p.getString("n"))) {
@@ -152,6 +159,21 @@ class ShortCodeRedeem(
         }
     } catch (_: Exception) {
         Outcome.Refused(ERROR)
+    }
+
+    /**
+     * 1349e/2158: a child under 12 does not add the person it scanned — it
+     * asks its guardians. Without a guardian nobody could answer (the verify
+     * wall's sentence); an ask that does not really wait gives its reason and
+     * leaves the code unspent; one that waits spends the nonce.
+     */
+    private fun askGuardians(p: JSONObject, guardian: GuardianRelay): Outcome {
+        if (!guardian.guardiansAny()) return Outcome.Refused(BLOCKED)
+        val name = (p.opt("displayName") as? String).orEmpty()
+        val sent = guardian.askForContact(p.getString("deviceId"), name, p.getJSONObject("publicKeyJwk"), normalizeAlId(p.opt("al_id")))
+        guardian.reasonKey(sent)?.let { return Outcome.Refused(it) }
+        core.act(CARD_PEOPLE, JSONObject().put("contacts", JSONObject().put("op", "markNonce").put("nonce", p.getString("n"))).toString())
+        return Outcome.Asked(name)
     }
 
     /** `decodePayload`: base64 UTF-8 JSON of a v1 payload with its fields, the AL-ID normalised or dropped. */
