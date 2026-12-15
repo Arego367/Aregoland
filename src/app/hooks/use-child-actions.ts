@@ -269,10 +269,15 @@ export interface ChildActionHandlers {
  * child resends a waiting request at every flush until the relay ack reaches
  * it, and every copy used to sign a FRESH approval: on dev (P75, 19.10.) one
  * accept left ~110 „applied/acked" lines in 2.5 minutes, the older copies
- * coming back as „superseded". Memory only — after a restart the held
- * delivery below still says „already on its way".
+ * coming back as „superseded". 6460: kept as a session mark (survives a
+ * page reload, like the dedup marks below), set when the server took the yes.
  */
-const ownDeviceApprovedRelays = new Set<string>();
+const OWN_DEVICE_APPROVAL_MARK = 'aregoland_own_device_approved:';
+/**
+ * 6460: child|contact of an own-device approval being signed right now — a
+ * copy of the request arriving meanwhile neither signs nor acks.
+ */
+const ownDeviceApprovalsInFlight = new Set<string>();
 
 /**
  * 5734i (P75): the approvals this page already took — `<child>|<contact>|<signed timestamp>`.
@@ -629,7 +634,11 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // second (4:P75) — the line names no contact (368g), so nobody could tell
     // two contacts from one contact taken twice.
     const appliedDetail = [
-      ...(isClaimedGuardianDevice(contactId) || getVerwalter().includes(contactId) ? ['Verwalter-Gerät'] : []),
+      ...(isClaimedGuardianDevice(contactId) || getVerwalter().includes(contactId)
+        // 6460: which guardian device signed — the device itself (its own
+        // auto-approval, 506) or a sister device of the same guardian (4014bm).
+        // Names nobody (R2): only whether signer and contact are the same.
+        ? ['Verwalter-Gerät', parentId === contactId ? 'selbst signiert' : 'Schwester signiert'] : []),
       ...(displayName ? [] : ['ohne Namen']),
     ].join(' · ');
     logGuardianAnswerIn(SORTE, 'applied', appliedDetail || undefined);
@@ -1650,14 +1659,29 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const ownDevice = identity ? getAccountRoster().find((d) => d.deviceId === fromId) : undefined;
     if (identity && ownDevice) {
       const ownRelayId = typeof msg.relay_id === 'string' ? msg.relay_id : '';
+      const relayMark = ownRelayId ? `${OWN_DEVICE_APPROVAL_MARK}${ownRelayId}` : '';
+      const pairKey = `${childId}|${fromId}`;
       // 3023n: ONE approval per request. A copy of a request this device has
       // answered, or one whose approval still waits in this device's delivery
       // queue, gets the relay ack again — and no new signature.
-      if ((ownRelayId && ownDeviceApprovedRelays.has(ownRelayId))
-        || waitingDeliveryKeys([childId], contactDeliveryKey(fromId)).size > 0) {
+      // 6460: the mark now stands BEFORE signing and survives a reload of the
+      // page (session mark): the child resends every ~3 s until the relay ack
+      // reaches it, and a copy arriving while the approval was in flight, or
+      // after A2's page reloaded around pairing (its delivery already acked, so
+      // the queue check is empty), signed a FRESH approval — 6008aa saw five.
+      if (relayMark && sessionMark.has(relayMark)) {
+        void sendGuardianRelayAck(identity, childId, ownRelayId);
+        return false;
+      }
+      // A copy while this device is still signing: no ack yet (the approval may
+      // still be refused), no second signature — the child asks again later.
+      if (ownDeviceApprovalsInFlight.has(pairKey)) return false;
+      if (waitingDeliveryKeys([childId], contactDeliveryKey(fromId)).size > 0) {
         if (ownRelayId) void sendGuardianRelayAck(identity, childId, ownRelayId);
         return false;
       }
+      ownDeviceApprovalsInFlight.add(pairKey);
+      let serverAccepted = false;
       void approveContactForChild({
         signingKey: getSigningKey(identity),
         guardianId: identity.deviceId,
@@ -1671,22 +1695,27 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         contactDisplayName: ownShareableName(),
         contactPublicKeyJwk: ownDevice.publicKeyJwk,
         childPublicKeyJwk: getChildPublicKey(childId),
+        // 6460: the mark is set the moment the server took the signed yes —
+        // a later throw (bookkeeping, history note) must not leave the request
+        // unanswered, or the next copy signs again.
+        onServerAccepted: () => {
+          serverAccepted = true;
+          if (relayMark) sessionMark.set(relayMark);
+        },
       })
-        .then(() => {
+        .catch(() => { /* refused by the server: not acked — the request stays with the child */ })
+        .finally(() => {
+          ownDeviceApprovalsInFlight.delete(pairKey);
           // 1885 — QUITTIERT WIRD HIER, UND ERST JETZT. Seit die Fremd-Anfrage
           // in der Warteschlange des Kindes wartet, trägt sie eine `relay_id`,
           // und ohne Quittung bliebe sie dort für immer liegen und käme bei
-          // jedem Anlass erneut. Die Quittung hängt aber am ERFOLG: `then` läuft
-          // nur, wenn der Server die Freigabe angenommen hat und sie in der
-          // Verwalter→Kind-Warteschlange liegt (`approveContactForChild` wirft
-          // sonst). Schlägt sie fehl, bleibt die Bitte beim Kind liegen und wird
-          // beim nächsten Anlass erneut vorgelegt — vor 1885 war sie in diesem
-          // Fall spurlos weg.
-          const relayId = typeof msg.relay_id === 'string' ? msg.relay_id : '';
-          if (relayId) ownDeviceApprovedRelays.add(relayId);
-          if (identity && relayId) void sendGuardianRelayAck(identity, childId, relayId);
-        })
-        .catch(() => { /* nicht quittiert — die Bitte bleibt beim Kind liegen */ });
+          // jedem Anlass erneut. Die Quittung hängt aber am ERFOLG: nur wenn der
+          // Server die Freigabe angenommen hat und sie in der
+          // Verwalter→Kind-Warteschlange liegt. Schlägt sie fehl, bleibt die
+          // Bitte beim Kind liegen und wird beim nächsten Anlass erneut
+          // vorgelegt — vor 1885 war sie in diesem Fall spurlos weg.
+          if (serverAccepted && identity && ownRelayId) void sendGuardianRelayAck(identity, childId, ownRelayId);
+        });
       // 1824i: Hier liegt NICHTS in der Inbox — der Kontakt wird freigegeben
       // statt vorgelegt. „Abgelegt" ist darum `false`, auch wenn der Fall sauber
       // behandelt ist; die Quittung dieses Falls steht oben im `then` und hängt

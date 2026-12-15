@@ -634,8 +634,14 @@ export async function approveContactForChild(args: {
    * fällt auf die Kontakt-ID zurück) — niemals als Klartext gesendet.
    */
   childPublicKeyJwk?: JsonWebKey | null;
+  /**
+   * 6460: called the moment the server took the signed yes — before the local
+   * bookkeeping, so a caller can mark the request answered even if a later
+   * step throws.
+   */
+  onServerAccepted?: () => void;
 }): Promise<void> {
-  const { signingKey, guardianId, childId, contactDeviceId, contactDisplayName, contactPublicKeyJwk, childPublicKeyJwk } = args;
+  const { signingKey, guardianId, childId, contactDeviceId, contactDisplayName, contactPublicKeyJwk, childPublicKeyJwk, onServerAccepted } = args;
   // 454cx: Eine (erneute) Freigabe macht einen gehaltenen Widerruf für genau diesen
   // child+contact gegenstandslos — sonst würde das Verwalter-Gerät dem Kind weiter
   // „entfernen" zustellen, obwohl es den Kontakt gerade wieder erlaubt.
@@ -710,6 +716,7 @@ export async function approveContactForChild(args: {
     }
     throw new Error(`approve-contact fehlgeschlagen: HTTP ${resp.status}`);
   }
+  onServerAccepted?.();
   removePendingContactRevoke(childId, contactDeviceId);
   // Erst NACH bestätigter Server-Annahme die Freigabe lokal merken. So bleibt kein
   // „Phantom-Grant" einer abgelehnten Freigabe zurück, der die Liste fälschlich als
