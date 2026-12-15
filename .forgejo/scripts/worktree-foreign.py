@@ -117,20 +117,21 @@ def zaun(text):
 
 
 def urteilen(messung, root, token, tip):
-    """Liste der Befunde als Textzeilen — leer heisst: nichts Fremdes."""
+    """Liste der Befunde als (Art, Ort, Textzeile) — leer heisst: nichts Fremdes.
+    Art und Ort nennen den Befund im Feld des Tickets (6357, befund())."""
     befunde = []
     if messung["blind"]:
-        befunde.append("The work folder was **not measurable**: %s. What lies there, "
-                       "nobody knows right now." % messung["blind"])
+        befunde.append(("not measurable", "work folder", "The work folder was **not measurable**: %s. What lies there, "
+                       "nobody knows right now." % messung["blind"]))
         return befunde
     kopf = messung["kopf"]
     bekannt = commit_bekannt(root, token, kopf)
     if bekannt is False:
-        befunde.append("`HEAD` stands at `%s` — a commit Forgejo **does not know**. "
-                       "It came into being on the app server itself." % kopf)
+        befunde.append(("HEAD unknown to Forgejo", "HEAD", "`HEAD` stands at `%s` — a commit Forgejo **does not know**. "
+                       "It came into being on the app server itself." % kopf))
     elif bekannt is None:
-        befunde.append("Whether `HEAD` (`%s`) is a commit of ours could not be looked up "
-                       "on Forgejo — reported instead of guessed." % kopf)
+        befunde.append(("HEAD not looked up", "HEAD", "Whether `HEAD` (`%s`) is a commit of ours could not be looked up "
+                       "on Forgejo — reported instead of guessed." % kopf))
     for blob, datei in messung["dateien"]:
         art, haupt = blob_auf_main(root, token, tip, datei)
         if blob is not None and blob != "geloescht" and art == "ok" and haupt == blob:
@@ -139,9 +140,9 @@ def urteilen(messung, root, token, tip):
             continue  # auf main ebenso weg
         auf_main = {"ok": "`%s`" % (haupt or "")[:12], "fehlt": "does not exist",
                     "unklar": "not retrievable"}[art]
-        befunde.append("`%s` — on the app server %s, on main %s" % (
+        befunde.append(("file differs from main", datei, "`%s` — on the app server %s, on main %s" % (
             datei, "deleted" if blob == "geloescht" else "`%s`" % (blob or "?")[:12],
-            auf_main))
+            auf_main)))
     return befunde
 
 
@@ -160,7 +161,7 @@ def text_bauen(befunde, messung, tip, ort):
                   "against the tip of main from the Forgejo API, `%s`." % (
                       messung["kopf"] or "?", tip))
     zeilen.append("")
-    zeilen += ["* " + b for b in befunde]
+    zeilen += ["* " + b for (_, _, b) in befunde]
     diff = messung["diff"].decode("utf-8", "replace")
     if diff:
         z = zaun(diff)
@@ -216,10 +217,15 @@ def main():
         "\n".join("%s %s" % d for d in sorted(messung["dateien"], key=lambda d: d[1])))
     ).encode("utf-8") + messung["diff"]).hexdigest()[:16]
     payload = {"title": TITEL, "id": ID, "body": text_bauen(befunde, messung, tip, ort),
-               "kennung": "arbeitsordner %s" % zustand}
+               "kennung": "arbeitsordner %s" % zustand,
+               # 6357: the finding NAMED — without it the reader found no red
+               # step and the ledger booked „nicht ablesbar :: worktree/foreign".
+               "befund": {"lesbar": True, "phase": None, "weitere": 0, "grund": None,
+                          "pruefungen": [{"pruefung": "worktree: " + art, "zusicherung": wo}
+                                         for (art, wo, _) in befunde]}}
     with open(ziel_pfad, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False)
-    for b in befunde:
+    for (_, _, b) in befunde:
         print("[worktree] FOREIGN: %s" % b)
     print("[worktree] REPORT written to %s" % ziel_pfad)
     return 0

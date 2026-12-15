@@ -75,6 +75,14 @@ Aufruf:
   Datei:     {"title": "...", "id": "<melder>/<zustand>", "body": "..."}
              `id` ist die Pruef-Kennung (2459a): sprachneutral, stabil, nie
              der Titel — die Zentrale zaehlt an ihr (pruef_id()).
+             Optional `befund`: {"lesbar": true, "phase": null, "weitere": 0,
+             "grund": null, "pruefungen": [{"pruefung": "<melder>: <art>",
+             "zusicherung": "<kurzer Grund>"}]}. PFLICHT fuer jeden Waechter,
+             dessen Meldung ein BEFUND ist und kein rotes Protokoll
+             (Versionen, SSH-Schutz, Nachbau, Arbeitsordner): sein Body
+             nennt keinen roten Schritt, rote_pruefungen() faende nichts,
+             und die Zentrale zaehlte ihn unter „nicht ablesbar" (6357 —
+             dreimal version-watchdog/finding, niemand konnte es lesen).
   Umgebung:  REPO_API       …/api/v1/repos/<owner>/<repo>/issues — leer
                             leitet repo_api() sie aus dem Lauf her
              FORGEJO_TOKEN  Bot-Token mit Schreibrecht auf Issues

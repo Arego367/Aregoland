@@ -101,7 +101,7 @@ jobs:
           urteil=$?
           if [ "$PROBE" = befund ] && [ "$urteil" -eq 0 ]; then
             echo "[version-watchdog] PROBE: finding staged, the measurement was quiet."
-            printf '%s' '{"title": "[Version-Watchdog-Failure] PROBE of the finding branch — please close", "id": "version-watchdog/probe", "body": "Staged finding from a probe run of the version watchdog (task 1416d). The versions were really measured and were on the newest of their line; reported is only that the path up to the ticket holds."}' > /tmp/issue.json
+            printf '%s' '{"title": "[Version-Watchdog-Failure] PROBE of the finding branch — please close", "id": "version-watchdog/probe", "body": "Staged finding from a probe run of the version watchdog (task 1416d). The versions were really measured and were on the newest of their line; reported is only that the path up to the ticket holds.", "befund": {"lesbar": true, "phase": null, "weitere": 0, "grund": null, "pruefungen": [{"pruefung": "version-watchdog: probe", "zusicherung": "staged finding, not a real one"}]}}' > /tmp/issue.json
             urteil=1
           fi
           case "$urteil" in

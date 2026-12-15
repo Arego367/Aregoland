@@ -121,6 +121,17 @@ def beurteilen(messung, nachbauten):
     return befunde
 
 
+def befund(befunde):
+    """6357 — the finding NAMED for report-failure.py (field `befund`): one
+    check per target whose rebuild differs. Without it the reader found no
+    red step in the body and the report read „nicht ablesbar"."""
+    return {"lesbar": True, "phase": None, "weitere": 0, "grund": None,
+            "pruefungen": [{"pruefung": "rebuild-watchdog: bundle differs (%s)" % b["ziel"],
+                            "zusicherung": "%d file(s) differ, %d only in the rebuild"
+                                           % (len(b["anders"]), len(b["fehlt"]))}
+                           for b in befunde]}
+
+
 def liste(pfade):
     zeilen = ["  * `%s`" % p for p in pfade[:MAX_DATEIEN]]
     if len(pfade) > MAX_DATEIEN:
@@ -201,7 +212,8 @@ def main(argv):
     if not befunde:
         return 0
     with open(os.environ.get("NACHBAU_ISSUE", "/tmp/issue.json"), "w", encoding="utf-8") as f:
-        json.dump({"title": TITEL, "id": ID, "body": text(befunde)}, f, ensure_ascii=False)
+        json.dump({"title": TITEL, "id": ID, "body": text(befunde),
+                   "befund": befund(befunde)}, f, ensure_ascii=False)
     return 1
 
 

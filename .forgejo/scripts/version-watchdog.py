@@ -91,6 +91,26 @@ def day(text):
     return datetime.date.fromisoformat(text)
 
 
+def found(findings, check, plain, sentence):
+    """One finding: `check` is its fixed name (the ledger counts under it,
+    6357), `plain` the short reason without markdown, `sentence` the line
+    for the ticket."""
+    findings.append({"check": check, "plain": plain, "sentence": sentence})
+
+
+def befund(findings):
+    """6357 — the finding NAMED for report-failure.py (field `befund`).
+
+    A finding is no red check of a log: without this the reader found no red
+    step in the body and every report stood as „nicht ablesbar ::
+    version-watchdog/finding" — three times, nobody could tell from the count
+    what was behind. Now each finding is its own check with its reason.
+    """
+    return {"lesbar": True, "phase": None, "weitere": 0, "grund": None,
+            "pruefungen": [{"pruefung": "version-watchdog: " + f["check"],
+                            "zusicherung": f["plain"]} for f in findings]}
+
+
 def judge(forgejo_now, runner_now, forgejo_rel, runner_rel, schedule, today):
     """Return (findings, facts): findings are sentences for the ticket, facts
     are what was measured — printed on every run, quiet or not."""
@@ -104,7 +124,8 @@ def judge(forgejo_now, runner_now, forgejo_rel, runner_rel, schedule, today):
     facts = [f"Forgejo running {version_text(forgejo_now)}, newest of line {major}: {version_text(newest[0])}"]
     if newest[0] > forgejo_now:
         behind = sum(1 for r in own if r[0] > forgejo_now)
-        findings.append(
+        found(findings, "Forgejo behind its own line",
+            f"runs {version_text(forgejo_now)}, its line has {version_text(newest[0])}",
             f"**Forgejo** runs `{version_text(forgejo_now)}`, its own line has `{version_text(newest[0])}` "
             f"(published {newest[1]}) — {behind} fix release(s) behind. Release: {newest[2]}")
 
@@ -120,7 +141,8 @@ def judge(forgejo_now, runner_now, forgejo_rel, runner_rel, schedule, today):
                  and int(s.get("major", 0)) > major]
         nxt = f"the next LTS line is {after[0]['major']} (released {after[0]['release']})" if after else "no later LTS line is scheduled yet"
         state = "has ended" if eol < today else "ends"
-        findings.append(
+        found(findings, "Forgejo line near its end of life",
+            f"line {major} {state} on {eol.isoformat()}",
             f"**Forgejo line {major}** {state} on {eol.isoformat()} (Forgejo's release schedule) — {nxt}.")
 
     rmajor = runner_now[0]
@@ -132,7 +154,8 @@ def judge(forgejo_now, runner_now, forgejo_rel, runner_rel, schedule, today):
         # So far behind that the whole list is later majors: that is the
         # finding at its strongest, never a reason to go blind.
         facts.append(f"runner running {version_text(runner_now)}, not among the listed releases")
-        findings.append(
+        found(findings, "runner major not listed",
+            f"runs {version_text(runner_now)}, newest is {version_text(runner_rel[0][0])}",
             f"**Runner** runs `{version_text(runner_now)}`; none of the newest {len(runner_rel)} runner releases "
             f"belongs to its major {rmajor} — the oldest listed is `{version_text(runner_rel[-1][0])}` "
             f"({runner_rel[-1][1]}), the newest `{version_text(runner_rel[0][0])}`. An old runner major gets no fixes.")
@@ -140,13 +163,15 @@ def judge(forgejo_now, runner_now, forgejo_rel, runner_rel, schedule, today):
     rnewest = rown[0]
     facts.append(f"runner running {version_text(runner_now)}, newest of major {rmajor}: {version_text(rnewest[0])}")
     if rnewest[0] > runner_now:
-        findings.append(
+        found(findings, "runner behind its own major",
+            f"runs {version_text(runner_now)}, its major has {version_text(rnewest[0])}",
             f"**Runner** runs `{version_text(runner_now)}`, its own major has `{version_text(rnewest[0])}` "
             f"(published {rnewest[1]}). Release: {rnewest[2]}")
     if later:
         first = min(later, key=lambda r: r[0])
         if first[1] and (today - day(first[1])).days > SUPERSEDED_DAYS:
-            findings.append(
+            found(findings, "runner major superseded",
+                f"major {rmajor} superseded since {first[1]}",
                 f"**Runner major {rmajor}** is superseded: `{version_text(first[0])}` came out on {first[1]}, "
                 f"newest is `{version_text(runner_rel[0][0])}`. An old runner major gets no fixes.")
     return findings, facts
@@ -154,7 +179,7 @@ def judge(forgejo_now, runner_now, forgejo_rel, runner_rel, schedule, today):
 
 def text(findings, run_url):
     lines = ["The weekly version watchdog found the running Forgejo or its runner behind its own release line.", ""]
-    lines += [f"* {f}" for f in findings]
+    lines += [f"* {f['sentence']}" for f in findings]
     lines += ["",
               "**What to do:** raise the version as card 0.99 in `0 App Module.md` describes (runner image, compose tag, "
               "`validate` before a runner major) and read the release notes of every skipped release first.",
@@ -198,7 +223,8 @@ def main(argv=None):
         print("[version-watchdog] Forgejo and runner are on the newest release of their line — no report.")
         return 0
     with open(a.out, "w", encoding="utf-8") as f:
-        json.dump({"title": TITLE, "id": CHECK_ID, "body": text(findings, a.run_url)}, f, ensure_ascii=False)
+        json.dump({"title": TITLE, "id": CHECK_ID, "body": text(findings, a.run_url),
+                   "befund": befund(findings)}, f, ensure_ascii=False)
     print(f"[version-watchdog] {len(findings)} finding(s) — report written to {a.out}")
     return 1
 
