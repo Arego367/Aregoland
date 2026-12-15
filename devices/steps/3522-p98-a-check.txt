@@ -1,15 +1,17 @@
 # 3522 P98 (card 4): a tapped „Neue Datei" opens the chat with B, and the
-# picture shows there. CHECK on the Galaxy after the server sender's send:
+# picture shows there. CHECK on A after the server sender's send:
 # the notice comes (only one posted after B's send counts), its tap lands in
 # the chat with B, the picture shows at its end, no second announcement of it.
 # The loop paused by the prepare job is resumed at the end.
 # The sender B is the server sender since 3522bs (CEO): a headless Chromium on
 # the CC server in the hidden test role `skript-sender`, the last partner of
 # kind (scripts/devices/server-sender.mjs). The laptop has no emulators any
-# more (Aras 24.10, cover 3489). A = the Galaxy, test app eu.aregoland.app.test,
-# role Kind. toB = the server sender's name in the Galaxy's Menschen list
+# more (Aras 24.10, cover 3489). A = the device whose test app
+# eu.aregoland.app.test holds the role kind (`kz-host action app
+# dev-testrolle liste`; emulator-5554 since 6326 - the Galaxy RZGL618P50X
+# held kind from 25.11 and holds android-erwachsen now, 5024ai/6408). toB = the server sender's name in A's Menschen list
 # (`server-sender.mjs status` prints both names).
-#   adb-steps devices/steps/3522-p98-a-check.txt a=RZGL618P50X apkg=eu.aregoland.app.test toB=<B's name> pic=<the sent file name> sent=<ms from the sender>
+#   adb-steps devices/steps/3522-p98-a-check.txt a=emulator-5554 apkg=eu.aregoland.app.test toB=<B's name> pic=<the sent file name> sent=<ms from the sender>
 # pic and sent come from `server-sender.mjs send <pic>` (its line sent=<ms>).
 #
 pkg {apkg}
