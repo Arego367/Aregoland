@@ -208,16 +208,51 @@ cmd_sichern() {
     exit 1
   fi
 
+  # The git repositories are packed live, under pushes (6394: on 15.12.2026
+  # tar reported aregoland.git and its objects as changed while read). tar reads
+  # a repository in directory order, so it could take a ref AFTER a push moved
+  # it and the objects BEFORE that push wrote them — a branch pointing to a
+  # commit the package does not hold. So the refs go in as a snapshot taken
+  # BEFORE tar starts: git writes the objects before it moves a ref, so every
+  # object a snapshotted ref names is already on disk when tar reads the
+  # objects later. `refs/` first, then `packed-refs`: `git pack-refs` writes
+  # the packed file before it deletes the loose ones, and this order never
+  # misses a ref in between. The live `refs/` and `packed-refs` stay out.
+  # Only the `refs` folders and `packed-refs` files become members, never the
+  # folders around them: those exist here as root's, and their entries would
+  # take owner and mode from the live ones on a restore.
+  local repos="$FORGEJO_DATA/git/repositories" repo rel refs=()
+  if [ -d "$repos" ]; then
+    while IFS= read -r -d '' repo; do
+      rel="${repo#"$repos"/}"
+      mkdir -p -- "$snap/repos/$rel"
+      if [ -d "$repo/refs" ]; then
+        cp -a -- "$repo/refs" "$snap/repos/$rel/refs"
+        refs+=("repos/$rel/refs")
+      fi
+      if [ -f "$repo/packed-refs" ]; then
+        cp -a -- "$repo/packed-refs" "$snap/repos/$rel/packed-refs"
+        refs+=("repos/$rel/packed-refs")
+      fi
+    done < <(find "$repos" -mindepth 2 -maxdepth 2 -type d -name '*.git' -print0)
+  fi
+
   tar czf "$partial" --anchored \
     --exclude="$name/gitea/forgejo.db" \
     --exclude="$name/gitea/forgejo.db-wal" \
     --exclude="$name/gitea/forgejo.db-shm" \
+    --exclude="$name/git/repositories/*/*.git/refs" \
+    --exclude="$name/git/repositories/*/*.git/packed-refs" \
     -C "$(dirname "$FORGEJO_DATA")" "$name" \
     --transform="s,^forgejo\.db\$,$name/gitea/forgejo.db," \
-    -C "$snap" forgejo.db || tar_rc=$?
-  # Exit 1 = some file changed while read. The database no longer can; what
-  # remains are git repositories and logs under a push or a run — the package
-  # is written, and the line says so. Anything above 1 is a failed package.
+    --transform="s,^repos/,$name/git/repositories/," \
+    -C "$snap" forgejo.db "${refs[@]}" || tar_rc=$?
+  # Exit 1 = some file changed while read. Neither the database nor a ref can
+  # any more; what remains are new objects under a push (not named by any ref
+  # in the package — harmless), the search index (Forgejo rebuilds it) and
+  # logs — the package is written, and the line says so. Anything above 1 is a
+  # failed package. The line's wording is read by CC (server/forgejoBackupUrteil.ts,
+  # FERTIG): a new form of the „Backup fertig" line must be read there too.
   if [ "$tar_rc" -gt 1 ]; then
     log "ABBRUCH: tar endete mit ${tar_rc} — kein Paket." >&2
     exit 1
