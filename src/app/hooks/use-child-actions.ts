@@ -14,7 +14,7 @@ import { auditNoteDeliveryKey, markDeviceForAuditRebind, farewellAuditAndClear }
 import { askChildNicknameSelfEdit, askOwnGuardianConfirmed, askUntilAnswered } from "@/app/lib/account-truth";
 import { verifyAnyIdentitySignature, signData, isDeviceId } from "@/app/auth/crypto";
 import { savePersistedChat, loadPersistedChats, removePersistedChat, type ContactStatus } from "@/app/lib/chats";
-import { markVerwalterApproved, unmarkVerwalterApproved, isChildSelfDetermined } from "@/app/lib/child-lock";
+import { markVerwalterApproved, unmarkVerwalterApproved, isChildSelfDetermined, isContactVerwalterApproved } from "@/app/lib/child-lock";
 import type { P2PManager } from "@/app/lib/p2p-manager";
 import { applyGuardianSettingEncrypted, applyGuardianSafeState, childSettingToastText } from "@/app/lib/guardian-settings";
 import { keepUnreadableGuardianSetting, dropUnreadableGuardianSetting, markSafeStateApplied } from "@/app/lib/guardian-setting-unreadable";
@@ -274,6 +274,20 @@ export interface ChildActionHandlers {
  */
 const ownDeviceApprovedRelays = new Set<string>();
 
+/**
+ * 5734i (P75): the approvals this page already took — `<child>|<contact>|<signed timestamp>`.
+ * One yes reaches the child as several copies within seconds: the live push,
+ * the signer's held package, each sister device's verbatim copy (4351b, `via`)
+ * and the answer to the child's own pull. Each copy ran the whole take again —
+ * „applied" ×4/×5/×7 in the probe, and the pair room torn down and rebuilt
+ * (`ensureFreshConnection`) once per copy. A copy of a yes already taken is
+ * now only acknowledged (every sending device must end its package), logged
+ * `acked · repeat`. A NEW yes for the same contact carries a new timestamp
+ * and is taken in full.
+ */
+const takenApprovals = new Set<string>();
+const takingApprovals = new Map<string, Promise<void>>();
+
 const sessionMark = {
   has(key: string): boolean {
     try { return sessionStorage.getItem(key) !== null; } catch { return false; }
@@ -454,6 +468,20 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // geprüft. Genau das ist der Verlaufs-Eintrag wert: „dein Verwalter hat dir
     // einen Kontakt freigegeben, und zwar dann". WELCHEN, steht bewusst nicht
     // dabei; das bleibt beim Verwalter (368g, Weg A).
+    // 5734i: a copy of a yes this page already took — acknowledge, nothing else.
+    // The copies come together, so a copy that arrives while the first is
+    // still being taken waits for it (`takingApprovals`) instead of running too.
+    const takenKey = `${identity.deviceId}|${contactId}|${timestamp}`;
+    const running = takingApprovals.get(takenKey);
+    if (running) await running;
+    if (takenApprovals.has(takenKey) && loadContacts().some((c) => c.deviceId === contactId) && isContactVerwalterApproved(contactId)) {
+      logGuardianAnswerIn(SORTE, 'acked', 'repeat');
+      void sendGuardianDeliveryAck(identity, parentId, contactDeliveryKey(contactId), payload.delivery_at, payload.via);
+      return true;
+    }
+    let endTaking: () => void = () => {};
+    takingApprovals.set(takenKey, new Promise<void>((r) => { endTaking = r; }));
+    try {
     recordVerifiedGuardianAction(parentId, 'contact_approval', 'approve_contact', timestamp);
 
     // 368c: Der Anzeigename kommt als PWCv1-Ciphertext (`display_name_encrypted`,
@@ -598,6 +626,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     logGuardianAnswerIn(SORTE, 'applied', displayName ? undefined : 'ohne Namen');
     if (localWriteRejections() === rejectionsAtStart) {
       logGuardianAnswerIn(SORTE, 'acked');
+      takenApprovals.add(takenKey);
       void sendGuardianDeliveryAck(identity, parentId, contactDeliveryKey(contactId), payload.delivery_at, payload.via);
     } else {
       // The store refused a write in between: the yes is taken but not proven
@@ -609,6 +638,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // zurücknehmen können, nicht nur der, der sie erteilt hat.
     recordGuardianContact(contactId, true, timestamp, { name: displayName, publicKeyJwk });
     return true;
+    } finally {
+      takingApprovals.delete(takenKey);
+      endTaking();
+    }
   };
 
   // 454z (Weg B): Gegenstück zu applyApprovedContact — der Verwalter nimmt einen
