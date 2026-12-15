@@ -623,7 +623,16 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // nach einem abgelehnten Schreibvorgang wäre sie damit für immer weg
     // (**P16**, und hier hängt Kinderschutz dran).
     // 3329as: without a name the child shows an identifier — said in the probe.
-    logGuardianAnswerIn(SORTE, 'applied', displayName ? undefined : 'ohne Namen');
+    // 4014bm: a guardian's own device approved as a contact (its own approval
+    // when it first reaches the child, 506/3023n) says so. Without it, that yes
+    // and the yes for a stranger read as one `applied` line twice within a
+    // second (4:P75) — the line names no contact (368g), so nobody could tell
+    // two contacts from one contact taken twice.
+    const appliedDetail = [
+      ...(isClaimedGuardianDevice(contactId) || getVerwalter().includes(contactId) ? ['Verwalter-Gerät'] : []),
+      ...(displayName ? [] : ['ohne Namen']),
+    ].join(' · ');
+    logGuardianAnswerIn(SORTE, 'applied', appliedDetail || undefined);
     if (localWriteRejections() === rejectionsAtStart) {
       logGuardianAnswerIn(SORTE, 'acked');
       takenApprovals.add(takenKey);
