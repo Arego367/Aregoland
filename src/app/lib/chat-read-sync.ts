@@ -51,10 +51,10 @@ const POT_CHAT_READ = definePot<ChatReadMark>("chat_read");
 // The core names the key itself; the pot reads and writes it here.
 const CHAT_READ_KEY = localKey("aregoland_chat_read", { travels: "pot", pot: "chat_read" });
 
-/** Opening a chat and a live message into it come in bursts — one mark per chat and pause. */
-const MARK_DEBOUNCE_MS = 1_500;
-/** As push-wakeup's per-sibling throttle of the `seen` slot (SYNC_WAKEUP_THROTTLE_MS). */
-const SEEN_GAP_MS = 15_000;
+// Opening a chat and a live message into it come in bursts — one mark per
+// chat and pause (1.5 s); the `seen` wake goes as push-wakeup's per-sibling
+// throttle of the `seen` slot allows (15 s). Both numbers are the core's
+// (`cards/people/read.rs`, 5985j).
 
 export interface ChatReadMark {
   /** The chat row's id (a contact's device id, a group's room id, an identity chat's id). */
@@ -118,7 +118,7 @@ export function noteChatRead(chatId: string): void {
   pendingMarks.set(chatId, setTimeout(() => {
     pendingMarks.delete(chatId);
     writeMark(chatId);
-  }, MARK_DEBOUNCE_MS));
+  }, markDebounceMs()));
 }
 
 function writeMark(chatId: string): void {
@@ -129,13 +129,26 @@ function writeMark(chatId: string): void {
   if (noneUnread) scheduleSeenWake();
 }
 
+let markDelay: number | null = null;
+
+/** 5985j: how long a mark waits for more reading before it is written (the core's `MARK_DEBOUNCE_MS`). */
+export function markDebounceMs(): number {
+  if (markDelay === null) markDelay = peopleAsk<number>("read", { q: "markDelay" });
+  return markDelay;
+}
+
+/** 5985j: how long the `seen` wake waits — one per the core's `SEEN_GAP_MS` (`last` = the last one's time). */
+export function seenWakeWait(last: number, now: number): number {
+  return peopleAsk<number>("read", { q: "seenWait", last, now });
+}
+
 let seenTimer: ReturnType<typeof setTimeout> | null = null;
 let lastSeenAt = 0;
 
 /** One `seen` wake per pause; one that would fall into the throttle goes when it opens. */
 function scheduleSeenWake(): void {
   if (seenTimer) return;
-  const wait = Math.max(0, lastSeenAt + SEEN_GAP_MS - Date.now());
+  const wait = seenWakeWait(lastSeenAt, Date.now());
   seenTimer = setTimeout(() => {
     seenTimer = null;
     // Something came in meanwhile: a `seen` now would take its notice too.

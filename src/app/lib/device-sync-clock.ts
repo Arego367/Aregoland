@@ -19,15 +19,25 @@
 import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 
 // 3996b: the clamp runs in the core's account card (part `sync`, start module,
-// over `transport/sync/clock.rs`); this file is the adapter.
+// over `transport/sync/clock.rs`); this file is the adapter. The skew (5 min)
+// is the core's `MAX_FUTURE_SKEW_MS`.
 
-export const MAX_FUTURE_SKEW_MS = 5 * 60 * 1000;
+/**
+ * 5985j: a time as it crosses to the core — a number, or `String(n)` for one
+ * JSON cannot carry (NaN, ±Infinity); the core reads that text back.
+ */
+export function msWire(n: number): number | string {
+  return Number.isFinite(n) ? n : String(n);
+}
+
+/** A time answer from the core: a number, or the text of one JSON cannot carry. */
+export function msFromWire(v: number | string): number {
+  return typeof v === "string" ? Number(v) : v;
+}
 
 /** Klemmt einen Epoch-Millis-Wert auf höchstens „jetzt + Toleranz" (sonst `jetzt`). */
 export function clampFutureMs(ms: number, now: number = Date.now()): number {
-  // NaN and ±Infinity have no JSON form; they are answered here by the same rule.
-  if (!Number.isFinite(ms) || !Number.isFinite(now)) return ms > now + MAX_FUTURE_SKEW_MS ? now : ms;
-  return queryCard<number>(CoreCard.Account, { sync: { q: "clampMs", ms, now } });
+  return msFromWire(queryCard<number | string>(CoreCard.Account, { sync: { q: "clampMs", ms: msWire(ms), now: msWire(now) } }));
 }
 
 /**

@@ -661,6 +661,8 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("read", "markOf") => PeopleQuery::Read(read::ReadQuery::MarkOf { id: m.string("id")? }),
         ("read", "after") => PeopleQuery::Read(read::ReadQuery::After { history: m.string("history")?, mark: m.string("mark")? }),
         ("read", "noneUnread") => PeopleQuery::Read(read::ReadQuery::NoneUnread {}),
+        ("read", "markDelay") => PeopleQuery::Read(read::ReadQuery::MarkDelay {}),
+        ("read", "seenWait") => PeopleQuery::Read(read::ReadQuery::SeenWait { last: any_num(m.value("last"), "last")?, now: any_num(m.value("now"), "now")? }),
         ("family", "anchors") => PeopleQuery::Family(family::FamilyQuery::Anchors {}),
         ("family", "anchored") => PeopleQuery::Family(family::FamilyQuery::Anchored { id: m.string("id")? }),
         ("family", "subject") => PeopleQuery::Family(family::FamilyQuery::Subject { kind: m.string("kind")?, id: m.string("id")? }),

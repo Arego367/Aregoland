@@ -9,9 +9,13 @@
 //! a mark from another own device leaves unread only the contact's messages
 //! after the newest one it names, and never raises a count.
 //!
-//! What stays on the web: the debounce of a mark, the distributor's pot (which
-//! writes received marks into the same key), the notices it withdraws, the
-//! `seen` wake for a swiped-away Android app and its throttle.
+//! The timings are here too (5985j): a mark waits [`MARK_DEBOUNCE_MS`] for
+//! more reading, and the `seen` wake for a swiped-away Android app goes at most
+//! once per [`SEEN_GAP_MS`].
+//!
+//! What stays on the web: the timers themselves, the distributor's pot (which
+//! writes received marks into the same key), the notices it withdraws and the
+//! wake.
 
 use serde_json::{json, Value};
 
@@ -22,6 +26,10 @@ use crate::viewmodel::{Context, CoreError};
 
 /// How many of the newest message ids a mark carries.
 pub const MARK_IDS: usize = 20;
+/// How long a mark waits for more reading before it is written.
+pub const MARK_DEBOUNCE_MS: f64 = 1_500.0;
+/// One `seen` wake per this gap.
+pub const SEEN_GAP_MS: f64 = 15_000.0;
 
 #[derive(Debug, Clone)]
 pub enum ReadAction {
@@ -39,6 +47,10 @@ pub enum ReadQuery {
     After { history: String, mark: String },
     /// `noAnyUnread()`.
     NoneUnread {},
+    /// 5985j `markDebounceMs()`.
+    MarkDelay {},
+    /// 5985j `seenWakeWait(last, now)`: `Math.max(0, last + gap - now)`.
+    SeenWait { last: f64, now: f64 },
 }
 
 fn marks(cx: &Context) -> Vec<Jv> {
@@ -202,5 +214,11 @@ pub fn query(cx: &Context, q: ReadQuery) -> Result<Value, CoreError> {
             json!(unread_after(&h, &js::parse(&mark)?)?)
         }
         ReadQuery::NoneUnread {} => json!(none_unread(&chat_rows(cx)?)?),
+        ReadQuery::MarkDelay {} => crate::jsv::jv::num_value(MARK_DEBOUNCE_MS),
+        ReadQuery::SeenWait { last, now } => {
+            let w = last + SEEN_GAP_MS - now;
+            // `Math.max(0, NaN)` is NaN, which JSON writes as null.
+            if w.is_nan() { Value::Null } else { crate::jsv::jv::num_value(w.max(0.0)) }
+        }
     })
 }

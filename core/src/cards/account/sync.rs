@@ -455,7 +455,7 @@ impl Query {
         let (q, mut m) = Members::tagged(v, "q", "sync question")?;
         let out = match q.as_str() {
             "tombstonedAt" => Query::TombstonedAt { pot: m.string("pot")?, id: m.string("id")? },
-            "resurrection" => Query::Resurrection { pot: m.string("pot")?, id: m.string("id")?, ts: m.number("ts")? },
+            "resurrection" => Query::Resurrection { pot: m.string("pot")?, id: m.string("id")?, ts: js_ms(m.value("ts"), "ts")? },
             "export" => Query::Export { pots: m.strings("pots")? },
             "travelling" => Query::Travelling {
                 pots: m.strings("pots")?,
@@ -471,7 +471,13 @@ impl Query {
                     })
                     .collect::<Result<_, String>>()?,
             },
-            "clampMs" => Query::ClampMs { ms: m.number("ms")?, now: m.opt_number("now")? },
+            "clampMs" => Query::ClampMs {
+                ms: js_ms(m.value("ms"), "ms")?,
+                now: match m.value("now") {
+                    None | Some(Value::Null) => None,
+                    v => Some(js_ms(v, "now")?),
+                },
+            },
             "clampPaths" => Query::ClampPaths { value: Jv::parse(&m.string("value")?).ok_or("sync: `value` is no JSON text")? },
             "known" => Query::Known { dedupe: m.bool("dedupe")? },
             "seen" => Query::Seen { id: m.string("id")? },
@@ -630,8 +636,8 @@ impl Action {
     pub fn from_value(v: Value) -> Result<Action, String> {
         let (op, mut m) = Members::tagged(v, "op", "sync action")?;
         let out = match op.as_str() {
-            "mark" => Action::Mark { pot: m.string("pot")?, id: m.string("id")?, at: m.opt_number("at")? },
-            "markMany" => Action::MarkMany { pot: m.string("pot")?, ids: m.strings("ids")?, at: m.opt_number("at")? },
+            "mark" => Action::Mark { pot: m.string("pot")?, id: m.string("id")?, at: opt_js_ms(m.value("at"), "at")? },
+            "markMany" => Action::MarkMany { pot: m.string("pot")?, ids: m.strings("ids")?, at: opt_js_ms(m.value("at"), "at")? },
             "clear" => Action::Clear { pot: m.string("pot")?, id: m.string("id")? },
             "merge" => Action::Merge {
                 incoming: m.opt_string("incoming")?,
@@ -761,6 +767,38 @@ impl Sync {
 }
 
 /// A path step of the future clamp: an array index or a member name.
+/// 5985j: a time in ms from the web — a number, or the text JavaScript's
+/// `String(n)` gives for one JSON cannot carry (`NaN`, `Infinity`, `-Infinity`).
+fn js_ms(v: Option<Value>, k: &str) -> Result<f64, String> {
+    match v {
+        Some(Value::Number(n)) => n.as_f64().ok_or_else(|| format!("sync: `{k}` is no number")),
+        Some(v @ Value::String(_)) => Ok(crate::js::js_number(&v)),
+        Some(_) => Err(format!("sync: `{k}` is no number")),
+        None => Err(format!("sync: missing field `{k}`")),
+    }
+}
+
+/// `js_ms`, absent or `null` as none.
+fn opt_js_ms(v: Option<Value>, k: &str) -> Result<Option<f64>, String> {
+    match v {
+        None | Some(Value::Null) => Ok(None),
+        v => js_ms(v, k).map(Some),
+    }
+}
+
+/// A time answer: a number, or its text when JSON cannot carry it.
+fn ms_answer(n: f64) -> Value {
+    if n.is_finite() {
+        num_value(n)
+    } else if n.is_nan() {
+        json!("NaN")
+    } else if n > 0.0 {
+        json!("Infinity")
+    } else {
+        json!("-Infinity")
+    }
+}
+
 fn clamp_paths(v: &Jv, depth: usize, max: i64, path: &mut Vec<Value>, out: &mut Vec<Value>) {
     if depth > CLAMP_DEPTH {
         return;
@@ -810,10 +848,16 @@ pub fn query(sync: &Sync, cx: &Context, q: Query) -> Result<Value, CoreError> {
             let pots: Vec<&str> = pots.iter().map(String::as_str).collect();
             json!(bundle_json(&travelling(sync.with_tombstones(cx, |t| t.export(&pots)), &home)))
         }
-        Query::ClampMs { ms, now } => {
-            let now = now.map(|n| n as i64).unwrap_or_else(|| cx.clock.now());
-            num_value(clamp_future_ms(ms, now))
-        }
+        Query::ClampMs { ms, now } => match now {
+            // 5985j: a stamp or a now that is no finite number compares as
+            // JavaScript does (`ms > now + skew ? now : ms`) and goes back as text.
+            Some(now) if !ms.is_finite() || !now.is_finite() => ms_answer(if ms > now + MAX_FUTURE_SKEW_MS as f64 { now } else { ms }),
+            None if !ms.is_finite() => ms_answer(ms),
+            now => {
+                let now = now.map(|n| n as i64).unwrap_or_else(|| cx.clock.now());
+                num_value(clamp_future_ms(ms, now))
+            }
+        },
         Query::ClampPaths { value } => {
             let now = cx.clock.now();
             let mut out = Vec::new();

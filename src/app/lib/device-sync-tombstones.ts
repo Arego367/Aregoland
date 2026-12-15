@@ -22,6 +22,7 @@
 
 import { localKey } from "@/app/lib/local-store";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
+import { msWire } from "@/app/lib/device-sync-clock";
 
 // 3996b: the notes, their sweep (180 days; delivery notes 14 days and 1,500),
 // the merge with its future clamp and the parse cache (3644) live in the
@@ -107,9 +108,10 @@ const key = (v: unknown): string => String(v);
  * nothing new and nothing swept writes nothing (3644).
  */
 export function markTombstone(pot: string, id: string, deletedAtMs: number = Date.now()): void {
-  // NaN and ±Infinity have no JSON form; the core refuses them too.
-  if (!id || !Number.isFinite(deletedAtMs)) return;
-  act({ op: "mark", pot: key(pot), id: key(id), at: deletedAtMs });
+  // 5985j: the core keeps no note without an id or with a stamp that is no
+  // finite number (`msWire` carries NaN and ±Infinity as text; a missing id
+  // goes as the empty one).
+  act({ op: "mark", pot: key(pot), id: id ? key(id) : "", at: msWire(deletedAtMs) });
   changed();
 }
 
@@ -120,9 +122,7 @@ export function markTombstone(pot: string, id: string, deletedAtMs: number = Dat
  * hundred delivery orders wrote it 368 times in one minute (69.5 M).
  */
 export function markTombstones(pot: string, ids: readonly string[], deletedAtMs: number = Date.now()): void {
-  // NaN and ±Infinity have no JSON form; the core refuses them too.
-  if (!Number.isFinite(deletedAtMs)) return;
-  act({ op: "markMany", pot: key(pot), ids: ids.filter((id) => !!id).map(key), at: deletedAtMs });
+  act({ op: "markMany", pot: key(pot), ids: ids.map((id) => (id ? key(id) : "")), at: msWire(deletedAtMs) });
   changed();
 }
 
@@ -136,12 +136,7 @@ export function tombstonedAt(pot: string, id: string): number {
  * bring it back (the note is at least as young as the record).
  */
 export function isResurrection(pot: string, id: string, recordTsMs: number): boolean {
-  // NaN and ±Infinity have no JSON form: `at >= ts` as before, here.
-  if (!Number.isFinite(recordTsMs)) {
-    const at = tombstonedAt(pot, id);
-    return at > 0 && at >= recordTsMs;
-  }
-  return ask<boolean>({ q: "resurrection", pot: key(pot), id: key(id), ts: recordTsMs });
+  return ask<boolean>({ q: "resurrection", pot: key(pot), id: key(id), ts: msWire(recordTsMs) });
 }
 
 /**
