@@ -15,7 +15,13 @@ import { clearTombstone, exportTombstones } from '@/app/lib/device-sync-tombston
  * scenarios' own), only while the test loop runs — the store bundle never
  * runs it, and a real person's notes are never touched.
  */
-export const SCENARIO_NOTE_POTS: readonly string[] = ['vault_card', 'password_entry', 'cal_label', 'recipe'];
+export const SCENARIO_NOTE_POTS: readonly string[] = [
+  'vault_card', 'password_entry', 'cal_label', 'recipe',
+  // 6425: the elternteil iPhone (WebKit, 5 MiB) refused the diary entry and a
+  // new house when full; the cooking, diary and world rounds' notes had piled
+  // up there too (meal_plan 1179, diary_entry 680, world_filter 680, world_seen 679).
+  'meal_plan', 'diary_entry', 'world_filter', 'world_seen',
+];
 
 /**
  * 5371: the partner half deletes a partner's revoked test invitation
