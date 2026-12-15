@@ -144,7 +144,10 @@ pub fn is_ymd_shape(s: &[u16]) -> bool {
 pub fn parse_midnight(s: &[u16]) -> f64 {
     let t = String::from_utf16_lossy(s);
     let (year, rest) = if let Some(r) = t.strip_prefix('+').or_else(|| t.strip_prefix('-')) {
-        if r.len() < 6 || !r[..6].bytes().all(|b| b.is_ascii_digit()) {
+        // 6399: the six digits are checked as bytes before the text is cut —
+        // a byte cut through a character („12345ä“) panics, and a panic left
+        // the page's core unusable (5285av).
+        if r.len() < 6 || !r.as_bytes()[..6].iter().all(u8::is_ascii_digit) {
             return f64::NAN;
         }
         let y: f64 = r[..6].parse().unwrap();
@@ -153,7 +156,7 @@ pub fn parse_midnight(s: &[u16]) -> f64 {
         }
         (if t.starts_with('-') { -y } else { y }, &r[6..])
     } else {
-        if t.len() < 4 || !t[..4].bytes().all(|b| b.is_ascii_digit()) {
+        if t.len() < 4 || !t.as_bytes()[..4].iter().all(u8::is_ascii_digit) {
             return f64::NAN;
         }
         (t[..4].parse().unwrap(), &t[4..])

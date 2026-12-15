@@ -77,3 +77,38 @@ export function takeBootWatchdogReload(): number | null {
     return null;
   }
 }
+
+/**
+ * 6399: when the page last reloaded because its core kept trapping (a panic in
+ * the core is a WebAssembly trap; a trap that leaves a lock of the core's own
+ * held makes every later call trap too, and only a fresh page gives a fresh
+ * module). `<ms> fired` at the reload, `<ms> seen` once the new page told it.
+ */
+const CORE_TRAP_RELOAD_MARKER = 'aregoland_core_trap_reload';
+/** 6399: at most one reload for a trapping core in this span (a boot trap must not loop). */
+export const CORE_TRAP_RELOAD_GAP_MS = 10 * 60_000;
+
+/** 6399: may the page reload because its core keeps trapping? Sets the marker when it says yes. */
+export function mayReloadForCoreTrap(now: number = Date.now()): boolean {
+  try {
+    const last = Number((sessionStorage.getItem(CORE_TRAP_RELOAD_MARKER) ?? '0').split(' ')[0]);
+    if (Number.isFinite(last) && now - last < CORE_TRAP_RELOAD_GAP_MS) return false;
+    sessionStorage.setItem(CORE_TRAP_RELOAD_MARKER, `${now} fired`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 6399: did a trapping core reload into this start? Answers its time (ms) once. */
+export function takeCoreTrapReload(): number | null {
+  try {
+    const mark = sessionStorage.getItem(CORE_TRAP_RELOAD_MARKER) ?? '';
+    if (!mark.endsWith(' fired')) return null;
+    const at = Number(mark.split(' ')[0]);
+    sessionStorage.setItem(CORE_TRAP_RELOAD_MARKER, `${at} seen`);
+    return Number.isFinite(at) ? at : null;
+  } catch {
+    return null;
+  }
+}

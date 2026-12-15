@@ -560,7 +560,7 @@ impl Delivery {
                 self.ledger.flush(&*_cx.store);
                 ledger_done(&mut self.ledger, "null".to_string())
             }
-            other if other.len() > 1 && other.starts_with('c') && other[1..2].chars().all(|x| x.is_ascii_uppercase()) => {
+            other if other.starts_with('c') && other.as_bytes().get(1).is_some_and(u8::is_ascii_uppercase) => {
                 match super::delivery_contact::act(&mut self.contact, &mut self.spacing, &*_cx.store, other, o)? {
                     Some(t) => t,
                     None => return Err(bad("unknown action")),

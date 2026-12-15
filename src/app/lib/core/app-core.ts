@@ -18,6 +18,7 @@ import { dropLocal, listLocalKeys, movedLocalKey, readLocal, writeLocal } from '
 // The test world on the web IS the dev host (its own origin, its own store);
 // not through testmode/test-world.ts, which the store bundle must not carry.
 import { isPlaygroundHost } from '@/app/lib/playground-host';
+import { mayReloadForCoreTrap, takeCoreTrapReload } from '@/app/lib/chunk-reload-guard';
 
 /** The module cards (card numbers of `Doku/`), as the core numbers them. */
 export const CoreCard = {
@@ -187,10 +188,89 @@ function heard(card: number): void {
   });
 }
 
+/** The start module, kept to make a fresh core after a trap (6399). */
+let coreModule: CoreModule | null = null;
+
 function make(m: CoreModule): void {
+  coreModule = m;
   const made = new m.AppCore(isPlaygroundHost() ? 'test' : 'real', storeDoor);
   made.subscribe(heard);
   core = made;
+}
+
+/**
+ * 6399 — a panic in the core (`panic = "abort"`) is a WebAssembly trap. The
+ * trap leaves the core object borrowed: every later call answered „recursive
+ * use of an object detected which would lead to unsafe aliasing in rust“ and
+ * the page stayed broken until a reload (5285av). What the core holds lives in
+ * the store, so the page drops the trapped object and makes a fresh one on the
+ * same module; every card is told it changed. Is the fresh one trapped again
+ * within {@link TRAP_AGAIN_MS} (a lock of the module itself stayed held), the
+ * page reloads once — a fresh page is a fresh module — braked by
+ * `mayReloadForCoreTrap` so a trap at boot cannot loop.
+ */
+const TRAP_AGAIN_MS = 60_000;
+let lastTrapAt = 0;
+let trapCount = 0;
+/** Calls on the core now running (a call the core makes back into the page nests). */
+let depth = 0;
+/** A trap passes every nested call on its way out; it is recovered from once. */
+const handled = new WeakSet<object>();
+
+function isTrap(err: unknown): boolean {
+  if (typeof err === 'object' && err !== null && handled.has(err)) return false;
+  if (typeof WebAssembly !== 'undefined' && err instanceof WebAssembly.RuntimeError) return true;
+  // A borrow left over by a trap no call here saw; inside a running call the
+  // same words name a call back into the busy core, which is no trap.
+  return depth === 1 && err instanceof Error && err.message.includes('recursive use of an object detected');
+}
+
+function tellDiag(ev: string, detail: string): void {
+  void import('@/app/lib/diagnostics')
+    .then((d) => d.logDiag('delivery', ev, detail))
+    .catch(() => {});
+}
+
+function recoverFromTrap(handle: AppCoreHandle, card: CoreCard, err: unknown): void {
+  const now = Date.now();
+  const again = now - lastTrapAt < TRAP_AGAIN_MS;
+  lastTrapAt = now;
+  trapCount += 1;
+  const what = err instanceof Error ? err.message.slice(0, 120) : String(err).slice(0, 120);
+  console.error(`[core] trapped on card ${card}; a fresh core takes over`, err);
+  if (again && typeof location !== 'undefined' && mayReloadForCoreTrap(now)) {
+    location.reload();
+    return;
+  }
+  if (handle === core && coreModule) {
+    core = null;
+    make(coreModule);
+  } else if (handle === cardsCore && cardsWasmModule) {
+    const made = new cardsWasmModule.AppCore(isPlaygroundHost() ? 'test' : 'real', storeDoor);
+    made.subscribe(heard);
+    cardsCore = made as unknown as AppCoreHandle;
+  } else {
+    return;
+  }
+  for (const c of Object.values(CoreCard)) heard(c);
+  tellDiag('core trapped, fresh core', `card=${card} n=${trapCount}${again ? ' again' : ''} ${what}`);
+}
+
+/** Runs one call on the card's core; a trap hands the page a fresh core (6399). */
+function onCore<R>(card: CoreCard, payload: unknown, call: (h: AppCoreHandle) => R): R {
+  const h = the(card, payload);
+  depth += 1;
+  try {
+    return call(h);
+  } catch (err) {
+    if (isTrap(err)) {
+      if (typeof err === 'object' && err !== null) handled.add(err);
+      recoverFromTrap(h, card, err);
+    }
+    throw err;
+  } finally {
+    depth -= 1;
+  }
 }
 
 /** Once per page, before the app's own code (boot). Repeated calls share it. */
@@ -198,6 +278,8 @@ export function startAppCore(): Promise<void> {
   starting ??= loadCore()
     .then((m) => {
       if (!core) make(m);
+      const reloadedAt = takeCoreTrapReload();
+      if (reloadedAt !== null) tellDiag('core trapped again, page reloaded', `at=${new Date(reloadedAt).toISOString()}`);
     })
     .catch((err: unknown) => {
       starting = null;
@@ -316,7 +398,7 @@ function translated(err: unknown): unknown {
 /** The card's read model. */
 export function readCard<T>(card: CoreCard): T {
   try {
-    return JSON.parse(the(card).read(card)) as T;
+    return JSON.parse(onCore(card, undefined, (h) => h.read(card))) as T;
   } catch (err) {
     throw translated(err);
   }
@@ -328,7 +410,7 @@ export function readCard<T>(card: CoreCard): T {
  */
 export function queryCard<T>(card: CoreCard, question: unknown): T {
   try {
-    return JSON.parse(the(card, question).query(card, JSON.stringify(question))) as T;
+    return JSON.parse(onCore(card, question, (h) => h.query(card, JSON.stringify(question)))) as T;
   } catch (err) {
     throw translated(err);
   }
@@ -340,7 +422,7 @@ export function queryCard<T>(card: CoreCard, question: unknown): T {
  */
 export function actCard<T = null>(card: CoreCard, action: unknown): T {
   try {
-    return JSON.parse(the(card, action).act(card, JSON.stringify(action))) as T;
+    return JSON.parse(onCore(card, action, (h) => h.act(card, JSON.stringify(action)))) as T;
   } catch (err) {
     throw translated(err);
   }
@@ -353,7 +435,7 @@ export function actCard<T = null>(card: CoreCard, action: unknown): T {
  */
 export function actCardText(card: CoreCard, action: unknown): string {
   try {
-    return the(card, action).actText(card, JSON.stringify(action));
+    return onCore(card, action, (h) => h.actText(card, JSON.stringify(action)));
   } catch (err) {
     throw translated(err);
   }
