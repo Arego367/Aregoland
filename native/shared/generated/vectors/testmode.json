@@ -26959,6 +26959,10 @@
             "st": "reihe"
           },
           {
+            "id": "calls.one-ring",
+            "st": "reihe"
+          },
+          {
             "id": "calls.group-live",
             "st": "reihe"
           },
@@ -28212,6 +28216,10 @@
           },
           {
             "id": "calls.notif-permission",
+            "st": "reihe"
+          },
+          {
+            "id": "calls.one-ring",
             "st": "reihe"
           },
           {
@@ -29528,6 +29536,10 @@
             "st": "reihe"
           },
           {
+            "id": "calls.one-ring",
+            "st": "reihe"
+          },
+          {
             "id": "calls.group-live",
             "st": "reihe"
           },
@@ -30787,6 +30799,10 @@
             "st": "reihe"
           },
           {
+            "id": "calls.one-ring",
+            "st": "reihe"
+          },
+          {
             "id": "calls.group-live",
             "st": "reihe"
           },
@@ -32029,6 +32045,10 @@
           },
           {
             "id": "calls.notif-permission",
+            "st": "reihe"
+          },
+          {
+            "id": "calls.one-ring",
             "st": "reihe"
           },
           {
@@ -32344,6 +32364,7 @@
           "calls.no-contact-ask",
           "calls.callback-request",
           "calls.native-trail",
+          "calls.one-ring",
           "calls.camera-switch",
           "calls.lost-candidates",
           "calls.screen-share",
@@ -32593,6 +32614,7 @@
           "calls.no-contact-ask",
           "calls.callback-request",
           "calls.native-trail",
+          "calls.one-ring",
           "calls.camera-switch",
           "calls.lost-candidates",
           "calls.screen-share",
@@ -32852,6 +32874,7 @@
           "calls.no-contact-ask",
           "calls.callback-request",
           "calls.native-trail",
+          "calls.one-ring",
           "calls.camera-switch",
           "calls.lost-candidates",
           "calls.screen-share",
@@ -33118,6 +33141,7 @@
           "calls.no-contact-ask",
           "calls.callback-request",
           "calls.native-trail",
+          "calls.one-ring",
           "calls.camera-switch",
           "calls.lost-candidates",
           "calls.screen-share",
@@ -33397,6 +33421,7 @@
           "calls.no-contact-ask",
           "calls.callback-request",
           "calls.native-trail",
+          "calls.one-ring",
           "calls.camera-switch",
           "calls.lost-candidates",
           "calls.screen-share",
@@ -36252,6 +36277,19 @@
       ],
       "steps": [
         "live",
+        "trail"
+      ]
+    },
+    {
+      "category": "calls",
+      "id": "calls.one-ring",
+      "needs": [],
+      "sections": [
+        "2.4.11"
+      ],
+      "steps": [
+        "notice-first",
+        "ring-first",
         "trail"
       ]
     },
