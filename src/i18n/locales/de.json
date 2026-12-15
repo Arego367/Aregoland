@@ -9729,6 +9729,7 @@
           "title": "Gast-Platz im Nest öffnen und zurückziehen",
           "steps": {
             "voucher": "Gutschein für den Speicher-Link gilt nur für diesen Platz",
+            "line": "Anspruch über die Nest-Leitung eines Kontakts erreicht die Platz-Tür",
             "open": "Nest öffnet einen Platz mit eigener Identität",
             "withdraw": "Einladung zurückgezogen, Platz ist weg"
           }

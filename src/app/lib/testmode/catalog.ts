@@ -242,7 +242,8 @@ import { enqueueOrder, loadOrders, removeOrders, type DeliveryOrder } from '@/ap
 import { endedOrderKeepMs } from '@/app/lib/ended-orders';
 import { deliveryAsk } from '@/app/lib/core/delivery-core';
 import { nestCarrySignedData } from '@/app/lib/nest/nest-carry-receive';
-import { getOwnNestCard, sameDeviceId, doorLineKey, absorbContactNestCard, contactNestOf, forgetContactNest, nestCardSignedData } from '@/app/lib/nest/nest-card';
+import { getOwnNestCard, sameDeviceId, doorLineKey, absorbContactNestCard, contactNestOf, forgetContactNest, nestCardSignedData, contactNests } from '@/app/lib/nest/nest-card';
+import { claimOverContactLine } from '@/app/lib/nest/nest-contact-line';
 import { heldV3Matches } from '@/app/lib/nest/nest-piece-client';
 import { emergencyHashBody, newEmergencyCode } from '@/app/lib/nest/nest-emergency-code';
 import { nestMailAnswerKind, nestMailAnswerSignedData, nestMailAskFrame, nestMailSignedData, nestForPeer } from '@/app/lib/nest/nest-mail-send';
@@ -7787,10 +7788,16 @@ const nestAtRest = scenarioOf({
  * makes. `withdraw`: the invitation, not claimed, is withdrawn at once (gone:
  * a second withdraw finds nothing). No Nest, an older one, or one with no
  * room for a guest now: only `voucher`.
+ * `line` (6267, 10.77 „Claiming over the owner's Nest line"): a claim handed
+ * over a contact's Nest line (the card this device holds) under a tag no
+ * invitation carries comes back over the line as the claim door's 401 — so
+ * the head reached the Nest's claim (Nest 1.95+), not its mailbox. A contact
+ * Nest whose line does not open, or one before 1.95 (it refuses the head as a
+ * mail), is passed over; no contact Nest with a line: nothing to check.
  */
 const nestGuestPlace = scenarioOf({
   id: 'connection.nest-guest-place',
-  timeoutMs: 60_000,
+  timeoutMs: 120_000,
   async run(ctx) {
     const self = loadIdentity();
     const eudiHash = getEudiHash();
@@ -7804,6 +7811,20 @@ const nestGuestPlace = scenarioOf({
       const said = (id: string) => self.deviceId + 'identity_link_storage' + id + eudiHash + v.timestamp;
       if (!(await verifyAnyIdentitySignature(v.public_key_jwk, v.signature, said(placeId)))) throw new Error('der Gutschein prüft nicht gegen den eigenen Schlüssel');
       if (await verifyAnyIdentitySignature(v.public_key_jwk, v.signature, said(`${placeId}X`))) throw new Error('der Gutschein gilt auch für ein anderes Gerät');
+    });
+    await ctx.step('line', async () => {
+      const nests = contactNests().map(([, n]) => n).filter((n) => !!n.line).slice(0, 2);
+      const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      for (const n of nests) {
+        // A tag of the Nest's form that no invitation carries, a body no claim key opens.
+        const tag = b64u(crypto.getRandomValues(new Uint8Array(18)));
+        const got = await claimOverContactLine(n.nestId, tag, crypto.getRandomValues(new Uint8Array(64)), { openWaitMs: 20_000 });
+        if (!got) continue; // line not open now, or a Nest before 1.95
+        let answer: { error?: unknown } | null = null;
+        try { answer = JSON.parse(new TextDecoder().decode(got.body)) as { error?: unknown }; } catch { answer = null; }
+        if (got.status !== 401 || answer?.error !== 'unauthorized') throw new Error(`eine fremde Marke über die Leitung bekommt ${got.status} ${JSON.stringify(answer)} statt 401`);
+        return;
+      }
     });
     const secret = getAccountSecret();
     const endpoints = getNestByteTransport().getEndpoints();
