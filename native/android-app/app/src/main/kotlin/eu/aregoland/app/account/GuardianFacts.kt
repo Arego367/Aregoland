@@ -21,7 +21,8 @@ import org.json.JSONObject
 class GuardianFacts(private val core: AppCore) {
     private val own = OwnFacts(core)
 
-    private fun guardians(): List<String> {
+    /** `getVerwalter`: the guardian ids the account stores. */
+    internal fun guardians(): List<String> {
         val a = (core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "guardians")) as? String)?.let(::JSONArray) ?: return emptyList()
         return (0 until a.length()).mapNotNull { a.opt(it)?.takeIf { v -> v != JSONObject.NULL }?.toString() }
     }

@@ -26,6 +26,7 @@ import eu.aregoland.app.account.GuardianRelaySend
 import eu.aregoland.app.account.OwnSession
 import eu.aregoland.app.account.ChildRevoke
 import eu.aregoland.app.account.ChildSettings
+import eu.aregoland.app.account.ChildPulls
 import eu.aregoland.app.account.ChildStatus
 import eu.aregoland.app.account.DeviceSealKey
 import eu.aregoland.app.account.ServerFrames
@@ -51,6 +52,7 @@ import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.live.IceServers
 import eu.aregoland.app.live.LineInbox
 import eu.aregoland.app.live.LineOutbox
+import eu.aregoland.app.live.LineRoster
 import eu.aregoland.app.live.LineWake
 import eu.aregoland.app.live.NestLine
 import eu.aregoland.app.live.LineTransfers
@@ -192,12 +194,15 @@ class MainActivity : ComponentActivity() {
             val childSettings = remember(core) { ChildSettings(core, session, seal, { lineSelf.me() }, lineSelf::sign, lineSelf::publicJwk) { k, g -> settingNotice(core, k, g) } }
             // 4478u: the child status of the sign-in answer, before every other listener.
             val childStatus = remember(core) { ChildStatus(core) }
+            // 4478m: a child account asks its guardians for what they hold, at sign-in and on a newly proven guardian device.
+            val childPulls = remember(core) { ChildPulls(core, session, guardianRelay, { lineSelf.me() }).also { p -> LineRoster.onProven = p::onProven } }
             val serverFrames = remember(core) {
                 ServerFrames(session).also { f ->
                     f.listen(childStatus::onFrame)
                     f.listen(relaySend::onFrame)
                     f.listen(childRevoke::onFrame)
                     f.listen(childSettings::onFrame)
+                    f.listen(childPulls::onFrame)
                     f.start()
                 }
             }

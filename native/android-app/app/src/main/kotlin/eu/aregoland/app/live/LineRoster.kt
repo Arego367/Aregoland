@@ -155,7 +155,14 @@ class LineRoster(private val core: AppCore) {
             if (kept == null || kept.length() == 0) return false
             rostersAct(JSONObject().put("op", "save").put("contact", peer).put("msg", wire).put("kept", kept).put("attested", attested))
         } as? JSONArray ?: return false
-        proven[peer] = strings(ids) { it as? String }
+        val before = proven[peer].orEmpty()
+        val now = strings(ids) { it as? String }
+        proven[peer] = now
+        // 2952/3356c (`noteProven`): which devices of this contact became proven just now — the core's.
+        onProven?.let { tell ->
+            val added = rosters(JSONObject().put("q", "added").put("contact", peer).put("before", JSONArray(before)).put("ids", JSONArray(now))) as? JSONArray
+            if (added != null && added.length() > 0) tell(peer, strings(added) { it as? String })
+        }
         return true
     }
 
@@ -230,5 +237,8 @@ class LineRoster(private val core: AppCore) {
 
         /** 1606m: the proven ids per contact of THIS run (never from disk). */
         val proven: MutableMap<String, List<String>> = java.util.concurrent.ConcurrentHashMap()
+
+        /** `CONTACT_DEVICES_PROVEN_EVENT`: a contact and its devices proven just now (4478m: the child's pull). */
+        @Volatile var onProven: ((contact: String, added: List<String>) -> Unit)? = null
     }
 }
