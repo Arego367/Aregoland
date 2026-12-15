@@ -174,7 +174,9 @@
 #   page-eval <name> <js>  6435: one expression on the app page (returnByValue);
 #                          its answer into eval-<name>-<serial>.txt, the first 1500
 #                          characters into the log - a readout, never a change
-#   logcat-dump [name]     AregoFcmService / AregoWakeupNotifier / AregoLocation lines since then, into
+#   logcat-dump [name]     AregoFcmService / AregoWakeupNotifier / AregoShellNative / AregoPage /
+#                          AregoLocation lines since then (AregoPage carries the test app's
+#                          delivery probe as `AregoPage delivery <line>`, 4355ah), into
 #                          the result (logcat-<serial>.txt) and the job log; with a name
 #                          logcat-<name>-<serial>.txt, kept beside the end-of-run dump (4892w)
 #   record-start [name]    record the screen of this device (3522r) - half size, low

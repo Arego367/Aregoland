@@ -27,6 +27,12 @@
 #       stand there) and the delivery and push probe lines of the last minutes
 #       (60 unless given) and whether notices are allowed - read through the
 #       browser's debug port.
+#   ... browser-roles read <role> [minutes] <AL-ID>   (6304) the same, but first
+#       opens the member's chat with that contact (test app on dev only, while
+#       test mode runs: `__aregolandOpenChat`, testmode/navigator.ts) and reads
+#       3 s later - the screen part then shows that chat's last messages, so a
+#       check sees whether a sent text arrived. `== chat` names what happened
+#       (opened / no contact / no chat yet); the chat stays open afterwards.
 #
 # The debug port (6283): Edge listens on 127.0.0.1:9222, Chrome on 9223 - the
 # laptop's loopback only (--remote-debugging-address), never the network; it
@@ -202,7 +208,7 @@ function Cdp([string]$ws, [string]$method, $params) {
 	} finally { $sock.Dispose() }
 }
 
-$Cmd, $Arg1, $Arg2 = $args[0], $args[1], $args[2]
+$Cmd, $Arg1, $Arg2, $Arg3 = $args[0], $args[1], $args[2], $args[3]
 switch ($Cmd) {
 	'install' {
 		New-Item -ItemType Directory -Force -Path $Base, $Home_ | Out-Null
@@ -237,11 +243,23 @@ switch ($Cmd) {
 		"$($b.Role): opened $url at $(Get-Date -Format s)"
 	}
 	'read' {
-		if (-not $Arg1) { 'browser-roles read <role> [minutes]'; exit 2 }
+		if (-not $Arg1) { 'browser-roles read <role> [minutes] [AL-ID]'; exit 2 }
 		$b = Pick $Arg1; $port = PortOf $b
 		$min = if ([string]$Arg2 -match '^\d+$') { [int]$Arg2 } else { 60 }
+		# 6304: an AL-ID in either place after the role opens that chat first.
+		$alId = @([string]$Arg2, [string]$Arg3) | Where-Object { $_ -match '^AL-[A-Za-z0-9-]+$' } | Select-Object -First 1
+		if (-not $alId -and (@([string]$Arg2, [string]$Arg3) | Where-Object { $_ -and $_ -notmatch '^\d+$' })) {
+			"$($b.Role): '$Arg2 $Arg3' is neither minutes nor an AL-ID (AL-...)"; exit 2
+		}
 		$page = DevPage $port
 		if (-not $page) { "$($b.Role): no dev page open"; exit 3 }
+		$chat = $null
+		if ($alId) {
+			$open = "(() => { const o = window.__aregolandOpenChat; return o ? o('$alId') : '(this build offers no chat opening - test mode off or before 6304)'; })()"
+			$o = Cdp $page.webSocketDebuggerUrl 'Runtime.evaluate' @{ expression = $open; returnByValue = $true }
+			$chat = if (-not $o) { 'the page did not answer' } elseif ($o.error) { $o.error.message } elseif ($o.result.exceptionDetails) { "the page threw: $($o.result.exceptionDetails.exception.description)" } else { [string]$o.result.result.value }
+			Start-Sleep -Seconds 3
+		}
 		$since = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $min * 60000
 		$expr = "(() => { const p = window.__aregolandProbeText; const t = (id) => p ? p(id, $since) : '(this build offers no probe text)'; " +
 			"return ['== address', location.href, '== screen', (document.body ? document.body.innerText : '').slice(-6000), " +
@@ -252,6 +270,7 @@ switch ($Cmd) {
 		if ($r.error) { "$($b.Role): $($r.error.message)"; exit 1 }
 		if ($r.result.exceptionDetails) { "$($b.Role): the page threw: $($r.result.exceptionDetails.exception.description)"; exit 1 }
 		"$($b.Role) at $(Get-Date -Format s), the last $min min:"
+		if ($alId) { '== chat'; $chat }
 		$r.result.result.value
 	}
 	'renew' {
@@ -281,6 +300,6 @@ switch ($Cmd) {
 		foreach ($b in $Browsers) { if ((Running $b).Count) { "$($b.Role): since $((StartedAt $b).ToString('s')), biggest process $(BiggestMB $b) MB" } }
 		if (Test-Path $RenewLog) { Get-Content $RenewLog -Tail 5 }
 	}
-	default { 'browser-roles install | start [role] | stop [role] | renew | state | page-close <role> | page-open <role> [hash] | read <role> [minutes]'; exit 2 }
+	default { 'browser-roles install | start [role] | stop [role] | renew | state | page-close <role> | page-open <role> [hash] | read <role> [minutes] [AL-ID]'; exit 2 }
 }
 exit 0
