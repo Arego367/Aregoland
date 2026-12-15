@@ -18,9 +18,17 @@ import {
   storePrivatePackages,
   fetchKeyPackageForUser,
   replenishHandshakeKeyPackages,
-  KEY_PACKAGE_BATCH_SIZE,
+  keyPackageBatchSize,
   type GeneratedKeyPackage,
 } from './key-package';
+import {
+  mlsBootstrapDone,
+  mlsBootstrapOwnKey,
+  mlsReconcileDone,
+  mlsReconcileWork,
+  mlsSwitchGate,
+  mlsSwitchGroup,
+} from './switch-steps';
 import {
   bootstrapGroup,
   commitAddMembers,
@@ -129,18 +137,18 @@ export async function runMlsBootstrap(args: {
    *  publizieren und an keiner MLS-Gruppe teilnehmen. */
   publicKeyJwk?: JsonWebKey;
 }): Promise<MlsSwitchResult> {
-  if (await hasGroupForSpace(args.spaceId, args.registrationId)) {
-    return { triggered: false, reason: 'already_bootstrapped' };
-  }
+  const held = mlsSwitchGroup('bootstrap', await hasGroupForSpace(args.spaceId, args.registrationId));
+  if (held) return held;
 
   // 1) Eigene KeyPackages erzeugen (lokaler Vorrat, private Hälften lokal). Der
   //    Switch nutzt eines lokal für die eigene Group; 379e: kein Server-Upload
   //    mehr — das eigene öffentliche KeyPackage geht im id-Handshake direkt P2P
   //    an die Gegenseiten (replenishHandshakeKeyPackages, Pool).
-  const ownBatch = await generateKeyPackageBatch(args.myDeviceId, KEY_PACKAGE_BATCH_SIZE);
+  const ownBatch = await generateKeyPackageBatch(args.myDeviceId, keyPackageBatchSize());
   storePrivatePackages(ownBatch);
-  const ownPublic = ownBatch[0]?.encodedPublic;
-  if (!ownPublic) return { triggered: false, reason: 'no_keypackage' };
+  const ownPublic = ownBatch[0]?.encodedPublic ?? '';
+  const noKey = mlsBootstrapOwnKey(ownPublic);
+  if (noKey) return noKey;
   // 379e/381: eigenen Handshake-Pool füllen, damit Gegenseiten dieses Gerät
   // künftig direkt P2P (ohne Server-Vorrat) und für MEHRERE Gruppen nacheinander
   // adden können (je Add ein frisches KeyPackage).
@@ -175,7 +183,7 @@ export async function runMlsBootstrap(args: {
   }
 
   if (adds.length === 0) {
-    return { triggered: true, reason: 'bootstrap_only', addedDevices: 0, pendingMembers: resolution.pending.length };
+    return mlsBootstrapDone({ adds: 0, pending: resolution.pending.length });
   }
 
   // 4) Add-Commit über alle gesammelten Geräte erzeugen, Welcome + Commit
@@ -187,13 +195,7 @@ export async function runMlsBootstrap(args: {
     adds,
   });
 
-  return {
-    triggered: true,
-    reason: 'bootstrap_with_members',
-    addedDevices: adds.length,
-    newEpoch,
-    pendingMembers: resolution.pending.length,
-  };
+  return mlsBootstrapDone({ adds: adds.length, newEpoch, pending: resolution.pending.length });
 }
 
 /** The Welcome of one added device: the group's Welcome and the device's own KeyPackage (380a). */
@@ -340,9 +342,8 @@ export async function reconcileMlsMembership(args: {
   /** 3510cq: the house's nodes with an active grant — one leaf each; a node not in it loses its leaf. */
   nodes?: readonly string[];
 }): Promise<MlsReconcileResult> {
-  if (!(await hasGroupForSpace(args.spaceId, args.registrationId))) {
-    return { triggered: false, reason: 'no_local_group' };
-  }
+  const noGroup = mlsSwitchGroup('reconcile', await hasGroupForSpace(args.spaceId, args.registrationId));
+  if (noGroup) return noGroup;
 
   const resolution = withHouseNodes(resolveSpaceMemberDevices(args.members), args.nodes);
   const currentLeaves = await listGroupMemberIdentities(args.spaceId, args.registrationId);
@@ -355,61 +356,50 @@ export async function reconcileMlsMembership(args: {
     currentLeaves,
   });
 
-  if (missing.length === 0 && stale.length === 0) {
-    return { triggered: false, reason: 'already_consistent', pendingMembers: resolution.pending.length };
-  }
+  // 5986b: what to do and in which order — removes first (forward secrecy
+  // has the lead), then the adds — is the core's (`switch-steps.ts`).
+  const { stop, work } = mlsReconcileWork({ missing, stale, pending: resolution.pending.length });
+  if (stop) return stop;
 
-  // Erst entfernen (Forward Secrecy hat Vorrang — der Ausgetretene soll so früh
-  // wie möglich aus dem Schlüssel-Pfad fallen), dann die fehlenden adden.
   let removedDevices = 0;
-  let lastEpoch: number | undefined;
-  if (stale.length > 0) {
-    const removed = await commitRemovesAndBroadcast({
-      myDeviceId: args.myDeviceId,
-      registrationId: args.registrationId,
-      spaceId: args.spaceId,
-      removeDeviceIds: stale,
-    });
-    if (removed) {
-      removedDevices = removed.removedCount;
-      lastEpoch = removed.newEpoch;
-    }
-  }
-
-  const adds: Array<{ deviceId: string; encodedPublic: string }> = [];
-  for (const memberId of missing) {
-    try {
-      const encodedPublic = await keyPackageFor(args.myDeviceId, args.spaceId, memberId);
-      if (encodedPublic) adds.push({ deviceId: memberId, encodedPublic });
-    } catch {
-      /* Gerät hat kein Bundle — überspringen, kommt im nächsten Tick */
-    }
-  }
   let addedDevices = 0;
-  if (adds.length > 0) {
-    const { newEpoch } = await commitAddsAndFanout({
-      myDeviceId: args.myDeviceId,
-      registrationId: args.registrationId,
-      spaceId: args.spaceId,
-      adds,
-    });
-    addedDevices = adds.length;
-    lastEpoch = newEpoch;
+  let lastEpoch: number | undefined;
+  for (const piece of work) {
+    if (piece.do === 'remove') {
+      const removed = await commitRemovesAndBroadcast({
+        myDeviceId: args.myDeviceId,
+        registrationId: args.registrationId,
+        spaceId: args.spaceId,
+        removeDeviceIds: piece.deviceIds,
+      });
+      if (removed) {
+        removedDevices = removed.removedCount;
+        lastEpoch = removed.newEpoch;
+      }
+      continue;
+    }
+    const adds: Array<{ deviceId: string; encodedPublic: string }> = [];
+    for (const memberId of piece.deviceIds) {
+      try {
+        const encodedPublic = await keyPackageFor(args.myDeviceId, args.spaceId, memberId);
+        if (encodedPublic) adds.push({ deviceId: memberId, encodedPublic });
+      } catch {
+        /* Gerät hat kein Bundle — überspringen, kommt im nächsten Tick */
+      }
+    }
+    if (adds.length > 0) {
+      const { newEpoch } = await commitAddsAndFanout({
+        myDeviceId: args.myDeviceId,
+        registrationId: args.registrationId,
+        spaceId: args.spaceId,
+        adds,
+      });
+      addedDevices = adds.length;
+      lastEpoch = newEpoch;
+    }
   }
 
-  if (addedDevices === 0 && removedDevices === 0) {
-    return { triggered: false, reason: 'no_keypackages', pendingMembers: resolution.pending.length };
-  }
-  return {
-    triggered: true,
-    reason: removedDevices > 0 && addedDevices > 0
-      ? 'devices_added_and_removed'
-      : removedDevices > 0 ? 'devices_removed' : 'devices_added',
-    addedDevices,
-    removedDevices,
-    newEpoch: lastEpoch,
-    pendingMembers: resolution.pending.length,
-  };
+  return mlsReconcileDone({ added: addedDevices, removed: removedDevices, newEpoch: lastEpoch, pending: resolution.pending.length });
 }
 
 export type { GeneratedKeyPackage };
@@ -427,10 +417,8 @@ export async function runMlsBootstrapForSpace(args: {
 }): Promise<MlsSwitchResult> {
   // 3510ac: the founder device that acts right now, not only the main one.
   const acting = actsForFounder(args.space, args.identity);
-  if (!acting) return { triggered: false, reason: 'not_acting_founder_device' };
-  if (!shouldRunSwitch({ space: args.space, acting })) {
-    return { triggered: false, reason: 'not_eligible' };
-  }
+  const stop = mlsSwitchGate({ run: 'bootstrap', acting, eligible: acting && shouldRunSwitch({ space: args.space, acting }) });
+  if (stop) return stop;
   const signal = await import('@/app/lib/signal');
   // 3301 (H2): the store of the identity this device is in that Haus.
   const { hausSignalScope } = await import('@/app/lib/identities/haus-identity');
@@ -462,16 +450,18 @@ export async function reconcileMlsMembershipForSpace(args: {
   identity: UserIdentity;
 }): Promise<MlsReconcileResult> {
   // 3510ac: the acting founder device (single writer — exactly one acts).
-  if (!actsForFounder(args.space, args.identity)) return { triggered: false, reason: 'not_acting_founder_device' };
-  if (args.space.encryptionProtocol !== 'mls') return { triggered: false, reason: 'not_mls' };
   // 586be: Coalescing. Der 3-Min-Tick, der Spaces-Änderungs-Effekt UND der
   // unmittelbare Trigger aus handleRemoveMember können denselben Raum quasi
   // gleichzeitig abgleichen. Ohne Sperre lüden zwei Läufe denselben Group-State,
   // committeten beide darauf und der zweite Commit bräche auf der nächsten
   // Epoch-Grenze (Out-of-Order). Ein Set in-flight-er spaceIds serialisiert das.
-  if (reconcileInFlight.has(args.space.id)) {
-    return { triggered: false, reason: 'in_flight' };
-  }
+  const stop = mlsSwitchGate({
+    run: 'reconcile',
+    acting: actsForFounder(args.space, args.identity),
+    encryptionProtocol: args.space.encryptionProtocol,
+    inFlight: reconcileInFlight.has(args.space.id),
+  });
+  if (stop) return stop;
   reconcileInFlight.add(args.space.id);
   try {
     const signal = await import('@/app/lib/signal');

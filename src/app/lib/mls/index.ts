@@ -43,7 +43,7 @@ export {
   replenishHandshakeKeyPackages,
   storeLearnedKeyPackage,
   storeLearnedKeyPackages,
-  KEY_PACKAGE_BATCH_SIZE,
+  keyPackageBatchSize,
   type GeneratedKeyPackage,
 } from './key-package';
 

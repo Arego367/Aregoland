@@ -158,6 +158,8 @@ pub(super) fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<V
         let mut r = Run { ask: &mut ask, at, write, cx };
         if super::mls_group::OPS.contains(&op) {
             super::mls_group::run(op, m)
+        } else if super::mls_switch::OPS.contains(&op) {
+            super::mls_switch::run(op, m)
         } else if super::node_state::OPS.contains(&op) {
             super::node_state::run(&mut r, op, m)
         } else if super::node_line::OPS.contains(&op) {

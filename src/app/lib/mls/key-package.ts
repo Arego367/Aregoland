@@ -38,8 +38,11 @@ function kpAsk<T>(q: string, a: Record<string, unknown>): T {
   }
 }
 
-/** Wie viele KeyPackages das Gerät auf einmal erzeugt (lokaler Vorrat). */
-export const KEY_PACKAGE_BATCH_SIZE = 20;
+/** Wie viele KeyPackages das Gerät auf einmal erzeugt (lokaler Vorrat) — the
+ *  core's number (`key_packages.rs` BATCH_SIZE, 5986b; no web copy). */
+export function keyPackageBatchSize(): number {
+  return kpAsk<{ batch: number }>('caps', {}).batch;
+}
 
 export interface GeneratedKeyPackage {
   /** Wire-Form (Base64 der `MLSMessage` key_package). */
@@ -56,7 +59,7 @@ export interface GeneratedKeyPackage {
  *  per package, as ts-mls made them. */
 export async function generateKeyPackageBatch(
   identity: string,
-  count: number = KEY_PACKAGE_BATCH_SIZE,
+  count: number = keyPackageBatchSize(),
 ): Promise<GeneratedKeyPackage[]> {
   if (count <= 0) return [];
   const { mlsCore } = await import('./group-manager');
