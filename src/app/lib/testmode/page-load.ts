@@ -213,6 +213,27 @@ export function hotActs(w: Pick<PageLoadWindow, 'acts' | 'actFrom'>, k: number, 
   return `; Zustell-Kern ${total}×: ${list}${from}`;
 }
 
+/**
+ * 6435: the code that drove a delivery action, from a stack taken in the
+ * measure's watcher: past the watcher, the watch door and the act wrapper
+ * (three frames), a queue action (`q…`) also runs the queue's wrapper and its
+ * exported reader (`queueAct` ← `loadQueueOrders`, two more) — the four frames
+ * after those. A frame in the same file as the one before keeps only its
+ * function and position: the first live red named „At unterbau-….js:47:73029
+ * ← o6 unterbau-…" and the room ran out before the code asking.
+ */
+export function actCaller(stack: string | undefined, op: string): string {
+  const frames = framesOf(stack).slice(/^q[A-Z]/.test(op) ? 5 : 3, (/^q[A-Z]/.test(op) ? 5 : 3) + 4);
+  let file = '';
+  const parts = frames.map((f) => {
+    if (!f) return '?';
+    const same = f.file === file;
+    file = f.file;
+    return same ? f.text.replace(`${f.file}:`, ':') : f.text;
+  });
+  return parts.join(' ← ') || '?';
+}
+
 function visibleMs(w: Pick<PageLoadWindow, 'ms' | 'hiddenMs' | 'pausedMs'> & { heldMs?: number }): number {
   return Math.max(0, w.ms - w.hiddenMs - w.pausedMs - (w.heldMs ?? 0));
 }
@@ -585,9 +606,7 @@ export function startPageLoad(
     }
     return set.call(this, key, value);
   };
-  // 6435: the delivery part's actions by op, their callers sampled. Frames
-  // past this watcher: the watch door, the act wrapper, then the queue's own
-  // wrapper or the asking code — four frames from there name who drives it.
+  // 6435: the delivery part's actions by op, their callers sampled ({@link actCaller}).
   setDeliveryActWatch((op) => {
     if (measuring) return;
     const c = w.acts?.get(op);
@@ -596,7 +615,7 @@ export function startPageLoad(
     if (n !== ACT_SAMPLE_FIRST && (n < ACT_SAMPLE_FIRST || (n - ACT_SAMPLE_FIRST) % ACT_SAMPLE_EVERY !== 0)) return;
     const callers = w.actFrom?.get(op) ?? new Map<string, number>();
     w.actFrom?.set(op, callers);
-    const from = framesOf(deepStack()).slice(3, 7).map((f) => f?.text ?? '?').join(' ← ') || '?';
+    const from = actCaller(deepStack(), op);
     if (callers.has(from) || callers.size < ACT_CALLERS) callers.set(from, (callers.get(from) ?? 0) + 1);
   });
   // The shell commands waiting for their answer (3784).
