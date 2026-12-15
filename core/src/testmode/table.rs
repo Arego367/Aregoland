@@ -433,6 +433,11 @@ pub const SCENARIOS: &[Row] = &[
     // address form, the internet address kept on an own Nest's entry through
     // the list's cleaning; with an own Nest its entry carries its id.
     row("connection.nest-address", "connection", &[], &["10.61", "10.88"], &["open", "form", "clean", "own"], None),
+    // 6280d (card 10 10.66, 2.7.9): every own Nest of the account has its
+    // row and its page in the app, also without a saved address — a stand-in
+    // by its id, never written to the travelling list; the second stage of
+    // „Gerät entfernen“ on the Nest page has its texts.
+    row("connection.nest-stand-in", "connection", &[], &["10.66", "2.7.9"], &["rule", "local", "row", "words"], None),
     // 6266 (card 10 10.27, 10.72): the secret hand-over by the line — the
     // own Nest's `/nest/rotate` door answers over its line (frame `nr`, Nest
     // 1.94): its key for this account, a broken hand-over refused there.

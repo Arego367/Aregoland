@@ -1547,8 +1547,6 @@
     "nestManualButton": "Вибрати",
     "nestManualBusy": "Додається…",
     "nestManualButtonAria": "Покласти файли для «{{area}}» в Nest",
-    "nestStorageRemove": "Видалити",
-    "nestStorageRemoveAria": "Видалити адресу {{url}}",
     "nestStorageInvalid": "Це недійсна адреса. Вона має починатися з http:// або https://.",
     "nestSettingsReachable": "Доступний",
     "nestSettingsUnreachable": "Недоступний",
@@ -2627,7 +2625,10 @@
     "nestPage": {
       "netAddressLabel": "Адреса в інтернеті (необов’язково)",
       "netAddressPlaceholder": "https://nest.example.com",
-      "netAddressHint": "Потрібна, лише якщо твій Nest розміщений у провайдера в інтернеті. Без адреси застосунок досягає його через пряме з’єднання."
+      "netAddressHint": "Потрібна, лише якщо твій Nest розміщений у провайдера в інтернеті. Без адреси застосунок досягає його через пряме з’єднання.",
+      "removeFinalTitle": "Справді видалити Nest?",
+      "removeFinalBody": "«{{device}}» зникне з твого облікового запису та з усіх твоїх пристроїв. Це не можна скасувати.",
+      "removeFinalConfirm": "Видалити назавжди"
     }
   },
   "spaceCloud": {

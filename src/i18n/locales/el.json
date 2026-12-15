@@ -1548,8 +1548,6 @@
     "nestManualButton": "Επιλογή",
     "nestManualBusy": "Γίνεται προσθήκη…",
     "nestManualButtonAria": "Τοποθέτηση αρχείων για «{{area}}» στο Nest",
-    "nestStorageRemove": "Αφαίρεση",
-    "nestStorageRemoveAria": "Αφαίρεση της διεύθυνσης {{url}}",
     "nestStorageInvalid": "Αυτή δεν είναι έγκυρη διεύθυνση. Πρέπει να ξεκινά με http:// ή https://.",
     "nestSettingsReachable": "Προσβάσιμη",
     "nestSettingsUnreachable": "Μη προσβάσιμη",
@@ -2629,7 +2627,10 @@
     "nestPage": {
       "netAddressLabel": "Διεύθυνση στο διαδίκτυο (προαιρετικά)",
       "netAddressPlaceholder": "https://nest.example.com",
-      "netAddressHint": "Χρειάζεται μόνο αν το Nest σου βρίσκεται σε πάροχο στο διαδίκτυο. Χωρίς διεύθυνση η εφαρμογή το φτάνει μέσω της άμεσης σύνδεσης."
+      "netAddressHint": "Χρειάζεται μόνο αν το Nest σου βρίσκεται σε πάροχο στο διαδίκτυο. Χωρίς διεύθυνση η εφαρμογή το φτάνει μέσω της άμεσης σύνδεσης.",
+      "removeFinalTitle": "Να αφαιρεθεί πραγματικά το Nest;",
+      "removeFinalBody": "Το „{{device}}“ εξαφανίζεται από τον λογαριασμό σου και από όλες τις συσκευές σου. Αυτό δεν αναιρείται.",
+      "removeFinalConfirm": "Οριστική αφαίρεση"
     }
   },
   "spaceCloud": {

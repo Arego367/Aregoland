@@ -1546,8 +1546,6 @@
     "nestManualButton": "Vybrať",
     "nestManualBusy": "Pridáva sa…",
     "nestManualButtonAria": "Vložiť súbory pre «{{area}}» do Nestu",
-    "nestStorageRemove": "Odstrániť",
-    "nestStorageRemoveAria": "Odstrániť adresu {{url}}",
     "nestStorageInvalid": "Toto nie je platná adresa. Musí začínať na http:// alebo https://.",
     "nestSettingsReachable": "Dostupné",
     "nestSettingsUnreachable": "Nedostupné",
@@ -2625,7 +2623,10 @@
     "nestPage": {
       "netAddressLabel": "Adresa na internete (nepovinné)",
       "netAddressPlaceholder": "https://nest.priklad.sk",
-      "netAddressHint": "Potrebné len vtedy, ak je tvoj Nest u poskytovateľa na internete. Bez adresy ho aplikácia zastihne cez priame spojenie."
+      "netAddressHint": "Potrebné len vtedy, ak je tvoj Nest u poskytovateľa na internete. Bez adresy ho aplikácia zastihne cez priame spojenie.",
+      "removeFinalTitle": "Naozaj odstrániť Nest?",
+      "removeFinalBody": "„{{device}}“ zmizne z tvojho účtu a zo všetkých tvojich zariadení. Nedá sa to vrátiť späť.",
+      "removeFinalConfirm": "Odstrániť natrvalo"
     }
   },
   "spaceCloud": {

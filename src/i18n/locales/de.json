@@ -3599,8 +3599,6 @@
     "nestManualButton": "Auswählen",
     "nestManualBusy": "Wird aufgenommen…",
     "nestManualButtonAria": "Dateien für „{{area}}“ ins Nest legen",
-    "nestStorageRemove": "Entfernen",
-    "nestStorageRemoveAria": "Adresse {{url}} entfernen",
     "nestStorageInvalid": "Das ist keine gültige Adresse. Sie muss mit http:// oder https:// beginnen.",
     "nestSettingsReachable": "Erreichbar",
     "nestSettingsUnreachable": "Nicht erreichbar",
@@ -5823,7 +5821,10 @@
       "emergencyLocked": "Einen Notfall-Code kann nur ein per EUDI bestätigtes Gerät erstellen.",
       "netAddressLabel": "Adresse im Internet (freiwillig)",
       "netAddressPlaceholder": "https://nest.beispiel.de",
-      "netAddressHint": "Nur nötig, wenn dein Nest bei einem Anbieter im Internet steht. Ohne Adresse erreicht die App es über die direkte Verbindung."
+      "netAddressHint": "Nur nötig, wenn dein Nest bei einem Anbieter im Internet steht. Ohne Adresse erreicht die App es über die direkte Verbindung.",
+      "removeFinalTitle": "Nest wirklich entfernen?",
+      "removeFinalBody": "„{{device}}“ verschwindet aus deinem Konto und von allen deinen Geräten. Das lässt sich nicht rückgängig machen.",
+      "removeFinalConfirm": "Endgültig entfernen"
     },
     "nestArea": {
       "hintMedia": "Liegt im {{name}}. Hier siehst du kleine Vorschauen, das Original kommt beim Öffnen.",

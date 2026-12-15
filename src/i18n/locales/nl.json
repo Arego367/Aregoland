@@ -1546,8 +1546,6 @@
     "nestManualButton": "Selecteren",
     "nestManualBusy": "Wordt opgenomen…",
     "nestManualButtonAria": "Bestanden voor «{{area}}» in het Nest leggen",
-    "nestStorageRemove": "Verwijderen",
-    "nestStorageRemoveAria": "Adres {{url}} verwijderen",
     "nestStorageInvalid": "Dat is geen geldig adres. Het moet beginnen met http:// of https://.",
     "nestSettingsReachable": "Bereikbaar",
     "nestSettingsUnreachable": "Niet bereikbaar",
@@ -2625,7 +2623,10 @@
     "nestPage": {
       "netAddressLabel": "Adres op internet (optioneel)",
       "netAddressPlaceholder": "https://nest.voorbeeld.nl",
-      "netAddressHint": "Alleen nodig als je Nest bij een aanbieder op internet staat. Zonder adres bereikt de app hem via de directe verbinding."
+      "netAddressHint": "Alleen nodig als je Nest bij een aanbieder op internet staat. Zonder adres bereikt de app hem via de directe verbinding.",
+      "removeFinalTitle": "Nest echt verwijderen?",
+      "removeFinalBody": "‘{{device}}’ verdwijnt uit je account en van al je apparaten. Dit kan niet ongedaan worden gemaakt.",
+      "removeFinalConfirm": "Definitief verwijderen"
     }
   },
   "spaceCloud": {

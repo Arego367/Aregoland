@@ -1622,8 +1622,6 @@
     "nestManualButton": "Choose",
     "nestManualBusy": "Adding…",
     "nestManualButtonAria": "Put files for „{{area}}“ into the Nest",
-    "nestStorageRemove": "Remove",
-    "nestStorageRemoveAria": "Remove address {{url}}",
     "nestStorageInvalid": "That's not a valid address. It has to start with http:// or https://.",
     "nestSettingsReachable": "Reachable",
     "nestSettingsUnreachable": "Not reachable",
@@ -2793,7 +2791,10 @@
       "emergencyLocked": "Only a device confirmed with EUDI can create an emergency code.",
       "netAddressLabel": "Address on the internet (optional)",
       "netAddressPlaceholder": "https://nest.example.com",
-      "netAddressHint": "Only needed if your Nest is with a provider on the internet. Without an address, the app reaches it over the direct connection."
+      "netAddressHint": "Only needed if your Nest is with a provider on the internet. Without an address, the app reaches it over the direct connection.",
+      "removeFinalTitle": "Really remove the Nest?",
+      "removeFinalBody": "“{{device}}” disappears from your account and from all your devices. This cannot be undone.",
+      "removeFinalConfirm": "Remove for good"
     }
   },
   "spaceCloud": {

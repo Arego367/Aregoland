@@ -1548,8 +1548,6 @@
     "nestManualButton": "Selecionar",
     "nestManualBusy": "A incluir…",
     "nestManualButtonAria": "Colocar ficheiros de «{{area}}» no Nest",
-    "nestStorageRemove": "Remover",
-    "nestStorageRemoveAria": "Remover o endereço {{url}}",
     "nestStorageInvalid": "Este endereço não é válido. Tem de começar por http:// ou https://.",
     "nestSettingsReachable": "Acessível",
     "nestSettingsUnreachable": "Inacessível",
@@ -2629,7 +2627,10 @@
     "nestPage": {
       "netAddressLabel": "Endereço na internet (opcional)",
       "netAddressPlaceholder": "https://nest.exemplo.pt",
-      "netAddressHint": "Só é necessário se o teu Nest estiver num fornecedor na internet. Sem endereço, a app chega a ele pela ligação direta."
+      "netAddressHint": "Só é necessário se o teu Nest estiver num fornecedor na internet. Sem endereço, a app chega a ele pela ligação direta.",
+      "removeFinalTitle": "Remover mesmo o Nest?",
+      "removeFinalBody": "«{{device}}» desaparece da tua conta e de todos os teus dispositivos. Isto não pode ser anulado.",
+      "removeFinalConfirm": "Remover definitivamente"
     }
   },
   "spaceCloud": {

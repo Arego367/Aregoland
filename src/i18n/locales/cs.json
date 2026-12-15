@@ -1546,8 +1546,6 @@
     "nestManualButton": "Vybrat",
     "nestManualBusy": "Ukládá se…",
     "nestManualButtonAria": "Vložit soubory pro «{{area}}» do Nestu",
-    "nestStorageRemove": "Odstranit",
-    "nestStorageRemoveAria": "Odstranit adresu {{url}}",
     "nestStorageInvalid": "To není platná adresa. Musí začínat na http:// nebo https://.",
     "nestSettingsReachable": "Dostupné",
     "nestSettingsUnreachable": "Nedostupné",
@@ -2625,7 +2623,10 @@
     "nestPage": {
       "netAddressLabel": "Adresa na internetu (nepovinné)",
       "netAddressPlaceholder": "https://nest.priklad.cz",
-      "netAddressHint": "Potřebné jen tehdy, když je tvůj Nest u poskytovatele na internetu. Bez adresy ho aplikace zastihne přes přímé spojení."
+      "netAddressHint": "Potřebné jen tehdy, když je tvůj Nest u poskytovatele na internetu. Bez adresy ho aplikace zastihne přes přímé spojení.",
+      "removeFinalTitle": "Opravdu odebrat Nest?",
+      "removeFinalBody": "„{{device}}“ zmizí z tvého účtu a ze všech tvých zařízení. Nelze to vrátit zpět.",
+      "removeFinalConfirm": "Odebrat natrvalo"
     }
   },
   "spaceCloud": {

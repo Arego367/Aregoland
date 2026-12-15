@@ -1548,8 +1548,6 @@
     "nestManualButton": "Kiválasztás",
     "nestManualBusy": "Felvétel folyamatban…",
     "nestManualButtonAria": "A(z) „{{area}}” fájljainak behelyezése a Nestbe",
-    "nestStorageRemove": "Eltávolítás",
-    "nestStorageRemoveAria": "A(z) {{url}} cím eltávolítása",
     "nestStorageInvalid": "Ez nem érvényes cím. http:// vagy https:// előtaggal kell kezdődnie.",
     "nestSettingsReachable": "Elérhető",
     "nestSettingsUnreachable": "Nem érhető el",
@@ -2629,7 +2627,10 @@
     "nestPage": {
       "netAddressLabel": "Cím az interneten (nem kötelező)",
       "netAddressPlaceholder": "https://nest.pelda.hu",
-      "netAddressHint": "Csak akkor kell, ha a Nested egy internetes szolgáltatónál van. Cím nélkül az app a közvetlen kapcsolaton át éri el."
+      "netAddressHint": "Csak akkor kell, ha a Nested egy internetes szolgáltatónál van. Cím nélkül az app a közvetlen kapcsolaton át éri el.",
+      "removeFinalTitle": "Biztosan eltávolítod a Nestet?",
+      "removeFinalBody": "„{{device}}” eltűnik a fiókodból és az összes eszközödről. Ez nem vonható vissza.",
+      "removeFinalConfirm": "Végleges eltávolítás"
     }
   },
   "spaceCloud": {

@@ -1547,8 +1547,6 @@
     "nestManualButton": "Izvēlēties",
     "nestManualBusy": "Tiek pievienots…",
     "nestManualButtonAria": "Ievietot failus jomai „{{area}}“ Nest",
-    "nestStorageRemove": "Noņemt",
-    "nestStorageRemoveAria": "Noņemt adresi {{url}}",
     "nestStorageInvalid": "Tā nav derīga adrese. Tai jāsākas ar http:// vai https://.",
     "nestSettingsReachable": "Sasniedzama",
     "nestSettingsUnreachable": "Nav sasniedzama",
@@ -2627,7 +2625,10 @@
     "nestPage": {
       "netAddressLabel": "Adrese internetā (pēc izvēles)",
       "netAddressPlaceholder": "https://nest.piemers.lv",
-      "netAddressHint": "Vajadzīga tikai tad, ja tavs Nest atrodas pie pakalpojumu sniedzēja internetā. Bez adreses lietotne to sasniedz pa tiešo savienojumu."
+      "netAddressHint": "Vajadzīga tikai tad, ja tavs Nest atrodas pie pakalpojumu sniedzēja internetā. Bez adreses lietotne to sasniedz pa tiešo savienojumu.",
+      "removeFinalTitle": "Vai tiešām noņemt Nest?",
+      "removeFinalBody": "“{{device}}” pazūd no tava konta un no visām tavām ierīcēm. To nevar atsaukt.",
+      "removeFinalConfirm": "Noņemt neatgriezeniski"
     }
   },
   "spaceCloud": {

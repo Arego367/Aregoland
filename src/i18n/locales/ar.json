@@ -1548,8 +1548,6 @@
     "nestManualButton": "اختيار",
     "nestManualBusy": "جارٍ الإضافة…",
     "nestManualButtonAria": "إضافة ملفات «{{area}}» إلى Nest",
-    "nestStorageRemove": "إزالة",
-    "nestStorageRemoveAria": "إزالة العنوان: {{url}}",
     "nestStorageInvalid": "هذا ليس عنواناً صحيحاً. يجب أن تكون بدايته «http://» أو «https://».",
     "nestSettingsReachable": "متاح",
     "nestSettingsUnreachable": "غير متاح",
@@ -2629,7 +2627,10 @@
     "nestPage": {
       "netAddressLabel": "العنوان على الإنترنت (اختياري)",
       "netAddressPlaceholder": "https://nest.example.com",
-      "netAddressHint": "مطلوب فقط إذا كان Nest الخاص بك لدى مزوّد على الإنترنت. بدون عنوان يصل إليه التطبيق عبر الاتصال المباشر."
+      "netAddressHint": "مطلوب فقط إذا كان Nest الخاص بك لدى مزوّد على الإنترنت. بدون عنوان يصل إليه التطبيق عبر الاتصال المباشر.",
+      "removeFinalTitle": "هل تريد حقًا إزالة Nest؟",
+      "removeFinalBody": "سيختفي „{{device}}“ من حسابك ومن جميع أجهزتك. لا يمكن التراجع عن ذلك.",
+      "removeFinalConfirm": "إزالة نهائيًا"
     }
   },
   "spaceCloud": {

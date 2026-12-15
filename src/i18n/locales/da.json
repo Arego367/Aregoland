@@ -1546,8 +1546,6 @@
     "nestManualButton": "Vælg",
     "nestManualBusy": "Optages …",
     "nestManualButtonAria": "Læg filer for «{{area}}» i Nestet",
-    "nestStorageRemove": "Fjern",
-    "nestStorageRemoveAria": "Fjern adressen {{url}}",
     "nestStorageInvalid": "Det er ikke en gyldig adresse. Den skal begynde med http:// eller https://.",
     "nestSettingsReachable": "Tilgængelig",
     "nestSettingsUnreachable": "Ikke tilgængelig",
@@ -2625,7 +2623,10 @@
     "nestPage": {
       "netAddressLabel": "Adresse på internettet (valgfri)",
       "netAddressPlaceholder": "https://nest.eksempel.dk",
-      "netAddressHint": "Kun nødvendig, hvis din Nest står hos en udbyder på internettet. Uden adresse når appen den via den direkte forbindelse."
+      "netAddressHint": "Kun nødvendig, hvis din Nest står hos en udbyder på internettet. Uden adresse når appen den via den direkte forbindelse.",
+      "removeFinalTitle": "Vil du virkelig fjerne Nest?",
+      "removeFinalBody": "„{{device}}“ forsvinder fra din konto og fra alle dine enheder. Det kan ikke fortrydes.",
+      "removeFinalConfirm": "Fjern endeligt"
     }
   },
   "spaceCloud": {

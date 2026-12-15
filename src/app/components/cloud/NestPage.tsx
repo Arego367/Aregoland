@@ -66,10 +66,17 @@ import { formatDeviceLastSeen } from "../settings/device-list-parts";
 import {
   Activity, CircleCheck, Cpu, PhoneCall, FolderOpen, Globe, HardDrive, History, House, Image as ImageIcon, KeyRound, Loader2, Package,
   Power, RefreshCw, Server, ShieldAlert, ShieldCheck, SlidersHorizontal,
-  TriangleAlert, User, Users, CalendarDays, Video, FileText, ChevronRight, Folder, Monitor,
+  TriangleAlert, User, Users, CalendarDays, Video, FileText, ChevronRight, Folder, Monitor, Trash2,
   type LucideIcon, type LucideProps,
 } from "lucide-react";
 import AddEntryButton from "../AddEntryButton";
+import ActionRow from "../ActionRow";
+import SettingsCard from "../SettingsCard";
+import { ConfirmDialog } from "@/app/components/ui/AppDialog";
+import { useDeviceTrust, deviceLockedHint } from "@/app/auth/device-trust";
+import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
+import { showAppToast } from "@/app/lib/app-toast";
+import { removeOwnNest } from "@/app/lib/nest/nest-remove";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
 import ChoicePills from "../ChoicePills";
@@ -454,7 +461,7 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
   onBack: () => void;
   /** 4225x: Fotos / Videos / Dokumente open their page. */
   onOpenArea?: (area: "photos" | "videos" | "documents", nestName: string) => void;
-  /** The address was removed — the page closes. */
+  /** 6280d: the Nest was removed from the account — the page closes. */
   onRemoved: () => void;
 }) {
   const { t } = useTranslation();
@@ -693,9 +700,32 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
     refresh();
   };
 
-  const remove = () => {
-    transport.setEndpoints(transport.getEndpoints().filter((e) => e.url !== endpoint.url));
+  // 6280d (Aras Q1666 with his note „doppelte Bestätigung"): „Gerät entfernen"
+  // takes the Nest out of the account like any other device (card 10.27) —
+  // the first stage's confirm only turns the window, only the second removes.
+  // The old „Entfernen" that dropped only this device's address is gone.
+  const trusted = useDeviceTrust();
+  const [removeOpen, setRemoveOpen] = useState(false);
+  const [removing, setRemoving] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const removeNest = async () => {
+    const nestId = nestIdOf(endpoint, state);
+    if (!nestId) { setRemoveError(t("settings.deviceRemoveFailed")); return; }
+    setRemoving(true);
+    setRemoveError(null);
+    const out = await removeOwnNest(nestId, name);
+    setRemoving(false);
+    if (out.kind === "failed") { setRemoveError(t("settings.deviceRemoveFailed")); return; }
+    if (out.kind === "houses") { setRemoveError(t("settings.deviceRemoveHouseMoveFailed", { houses: out.houses.join(", ") })); return; }
+    setRemoveOpen(false);
+    if (!out.flagsOk) showAppToast({ text: t("settings.deviceRemoveSignalFailed"), type: "warning" });
+    if (out.nestsOpen > 0) showAppToast({ text: t("settings.deviceRemoveNestPendingTitle"), type: "danger" });
     onRemoved();
+    // 1843r: a touch account confirms the new account key in the flow it began;
+    // the removal never waits on it (it happened above).
+    if (out.keyRotated && requiresTouchToSign(loadIdentity())) {
+      try { await ensureAccountKeyCert({ allowTouch: true }); } catch { /* the known notice stays */ }
+    }
   };
 
   const u = settings ? usage(settings, t, !!guest) : null;
@@ -1050,18 +1080,45 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
                   {saving ? <Loader2 size={16} className="animate-spin" aria-hidden="true" /> : null}
                   {saved ? t("settings.nestSettingsSaved") : t("common.save")}
                 </Button>
-                <Button
-                  variant="danger"
-                  size="sm"
-                  className="ms-auto"
-                  onClick={remove}
-                  aria-label={t("settings.nestStorageRemoveAria", { url: endpoint.url })}
-                >
-                  {t("settings.nestStorageRemove")}
-                </Button>
               </div>
+              {/* 6280d: the same row as on the other devices' pages. */}
+              <SettingsCard padding="none" className="divide-y divide-line">
+                <ActionRow
+                  icon={<Trash2 size={16} aria-hidden="true" />}
+                  iconTone="danger"
+                  title={t("settings.deviceRemoveRow")}
+                  subtitle={t("settings.deviceRemoveSubtitle")}
+                  actionLabel={t("settings.deviceRemove")}
+                  actionVariant="danger"
+                  actionAriaLabel={t("settings.deviceRemoveAria", { device: name })}
+                  onAction={() => { setRemoveError(null); setRemoveOpen(true); }}
+                  disabled={removing || !trusted}
+                  disabledHint={!trusted ? deviceLockedHint(t) : undefined}
+                />
+              </SettingsCard>
             </div>
           </CollapsibleSection>
+          )}
+          {/* 6280d: the canonical two-stage delete question (0.1.8) — stage 1 the
+              existing „Gerät entfernen" texts, its red button only turns the
+              window; stage 2 „Nest wirklich entfernen?" alone removes. */}
+          {!guest && (
+            <ConfirmDialog
+              open={removeOpen}
+              onOpenChange={(next) => { if (!next && !removing) setRemoveOpen(false); }}
+              title={t("settings.deviceRemoveConfirmTitle")}
+              description={t("settings.deviceRemoveConfirmOther", { device: name })}
+              confirmLabel={t("settings.deviceRemove")}
+              cancelLabel={t("common.cancel")}
+              variant="delete"
+              finalTitle={t("cloud.nestPage.removeFinalTitle")}
+              finalDescription={t("cloud.nestPage.removeFinalBody", { device: name })}
+              finalLabel={t("cloud.nestPage.removeFinalConfirm")}
+              closeOnConfirm={false}
+              busy={removing}
+              error={removeError}
+              onConfirm={() => { void removeNest(); }}
+            />
           )}
 
           {/* ── 5584: Anrufe über dein Nest — collapsible, closed (card 10.74); none on a guest place (5740) ── */}

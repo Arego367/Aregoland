@@ -1548,8 +1548,6 @@
     "nestManualButton": "Choisir",
     "nestManualBusy": "Prise en cours…",
     "nestManualButtonAria": "Mettre des fichiers pour « {{area}} » dans le Nest",
-    "nestStorageRemove": "Retirer",
-    "nestStorageRemoveAria": "Retirer l'adresse {{url}}",
     "nestStorageInvalid": "Ce n'est pas une adresse valide. Elle doit commencer par http:// ou https://.",
     "nestSettingsReachable": "Joignable",
     "nestSettingsUnreachable": "Injoignable",
@@ -2629,7 +2627,10 @@
     "nestPage": {
       "netAddressLabel": "Adresse sur internet (facultatif)",
       "netAddressPlaceholder": "https://nest.exemple.fr",
-      "netAddressHint": "Nécessaire seulement si ton Nest est chez un hébergeur sur internet. Sans adresse, l'app le joint par la connexion directe."
+      "netAddressHint": "Nécessaire seulement si ton Nest est chez un hébergeur sur internet. Sans adresse, l'app le joint par la connexion directe.",
+      "removeFinalTitle": "Vraiment retirer le Nest ?",
+      "removeFinalBody": "« {{device}} » disparaît de ton compte et de tous tes appareils. Cette action est irréversible.",
+      "removeFinalConfirm": "Retirer définitivement"
     }
   },
   "spaceCloud": {

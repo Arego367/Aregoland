@@ -1548,8 +1548,6 @@
     "nestManualButton": "Agħżel",
     "nestManualBusy": "Qed jiżdied…",
     "nestManualButtonAria": "Qiegħed fajls għal “{{area}}” fin-Nest",
-    "nestStorageRemove": "Neħħi",
-    "nestStorageRemoveAria": "Neħħi l-indirizz {{url}}",
     "nestStorageInvalid": "Dan mhuwiex indirizz validu. Irid jibda b’http:// jew b’https://.",
     "nestSettingsReachable": "Aċċessibbli",
     "nestSettingsUnreachable": "Mhux aċċessibbli",
@@ -2629,7 +2627,10 @@
     "nestPage": {
       "netAddressLabel": "Indirizz fuq l-internet (mhux obbligatorju)",
       "netAddressPlaceholder": "https://nest.example.com",
-      "netAddressHint": "Meħtieġ biss jekk in-Nest tiegħek ikun għand fornitur fuq l-internet. Mingħajr indirizz, l-app tilħqu permezz tal-konnessjoni diretta."
+      "netAddressHint": "Meħtieġ biss jekk in-Nest tiegħek ikun għand fornitur fuq l-internet. Mingħajr indirizz, l-app tilħqu permezz tal-konnessjoni diretta.",
+      "removeFinalTitle": "Verament tneħħi n-Nest?",
+      "removeFinalBody": "“{{device}}” jisparixxi mill-kont tiegħek u mill-apparati kollha tiegħek. Dan ma jistax jitreġġa’ lura.",
+      "removeFinalConfirm": "Neħħi għal kollox"
     }
   },
   "spaceCloud": {

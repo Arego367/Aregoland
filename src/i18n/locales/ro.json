@@ -1732,8 +1732,6 @@
     "nestManualButton": "Selectează",
     "nestManualBusy": "Se adaugă…",
     "nestManualButtonAria": "Pune fișiere pentru « {{area}} » în Nest",
-    "nestStorageRemove": "Elimină",
-    "nestStorageRemoveAria": "Elimină adresa {{url}}",
     "nestStorageInvalid": "Aceasta nu este o adresă validă. Trebuie să înceapă cu http:// sau https://.",
     "nestSettingsReachable": "Accesibil",
     "nestSettingsUnreachable": "Inaccesibil",
@@ -3062,7 +3060,10 @@
     "nestPage": {
       "netAddressLabel": "Adresă pe internet (opțional)",
       "netAddressPlaceholder": "https://nest.exemplu.ro",
-      "netAddressHint": "Necesară doar dacă Nest-ul tău se află la un furnizor pe internet. Fără adresă, aplicația îl accesează prin conexiunea directă."
+      "netAddressHint": "Necesară doar dacă Nest-ul tău se află la un furnizor pe internet. Fără adresă, aplicația îl accesează prin conexiunea directă.",
+      "removeFinalTitle": "Sigur elimini Nest-ul?",
+      "removeFinalBody": "„{{device}}” dispare din contul tău și de pe toate dispozitivele tale. Acțiunea nu poate fi anulată.",
+      "removeFinalConfirm": "Elimină definitiv"
     }
   },
   "spaceCloud": {

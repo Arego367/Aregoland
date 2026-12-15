@@ -112,7 +112,7 @@ import SettingsCard from '@/app/components/SettingsCard';
 import { Group } from '@/app/components/settings/SettingsGroup';
 import { NestRecoveryCard } from '@/app/components/settings/NestSection';
 import { nestToOpenOnTap } from '@/app/lib/nest/nest-attention-notice';
-import { getNestByteTransport, NEST_ENDPOINTS_CHANGED_EVENT, NEST_ENDPOINTS_SYNCED_EVENT, type NestDeviceEndpoint } from '@/app/lib/nest/nest-byte-transport';
+import { getNestByteTransport, NEST_ENDPOINTS_CHANGED_EVENT, NEST_ENDPOINTS_SYNCED_EVENT, NEST_STAND_INS_EVENT, type NestDeviceEndpoint } from '@/app/lib/nest/nest-byte-transport';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { formatBytes } from "@/app/lib/storage-limit";
 import { cloudSubBack, type CloudSubPage } from "@/app/lib/screen-trail";
@@ -276,10 +276,11 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [nestRescueFrom, setNestRescueFrom] = useState<string | null>(null);
   const [nestArea, setNestArea] = useState<{ area: NestByteArea; nestName: string | null; fromNest: string | null } | null>(null);
   const [nestEndpoints, setNestEndpoints] = useState<NestDeviceEndpoint[]>(
-    () => (isTauri() ? getNestByteTransport().getEndpoints() : []),
+    () => (isTauri() ? getNestByteTransport().getShownEndpoints() : []),
   );
+  // 6280d: with the stand-ins — an own Nest without an address here keeps its card and page.
   const reloadNestEndpoints = useCallback(() => {
-    setNestEndpoints(isTauri() ? getNestByteTransport().getEndpoints() : []);
+    setNestEndpoints(isTauri() ? getNestByteTransport().getShownEndpoints() : []);
   }, []);
   // Back from „Geräte" or the pairing: a Nest may have come or gone there.
   useEffect(() => { if (nestView === null) reloadNestEndpoints(); }, [nestView, reloadNestEndpoints]);
@@ -288,7 +289,9 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   useEffect(() => {
     window.addEventListener(NEST_ENDPOINTS_SYNCED_EVENT, reloadNestEndpoints);
     window.addEventListener(NEST_ENDPOINTS_CHANGED_EVENT, reloadNestEndpoints);
+    window.addEventListener(NEST_STAND_INS_EVENT, reloadNestEndpoints);
     return () => {
+      window.removeEventListener(NEST_STAND_INS_EVENT, reloadNestEndpoints);
       window.removeEventListener(NEST_ENDPOINTS_SYNCED_EVENT, reloadNestEndpoints);
       window.removeEventListener(NEST_ENDPOINTS_CHANGED_EVENT, reloadNestEndpoints);
     };

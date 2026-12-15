@@ -90,7 +90,7 @@ import { reportDeviceSuspended } from "@/app/auth/device-suspension";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { handOverSecretToNests, handoverRefusalKey, type NestHandoverResult } from "@/app/lib/nest/nest-secret-handover";
 import InlineError from "../InlineError";
-import { getNestByteTransport } from "@/app/lib/nest/nest-byte-transport";
+import { getNestByteTransport, NEST_ENDPOINTS_CHANGED_EVENT, NEST_ENDPOINTS_SYNCED_EVENT, NEST_STAND_INS_EVENT } from "@/app/lib/nest/nest-byte-transport";
 import { ACCOUNT_PROOF_FP_EVENT, getAccountProofRecord } from "@/app/auth/account-proof-fp";
 import { clearConfirmedOwnCache } from "@/app/lib/cloud-offload-engine";
 import {
@@ -169,7 +169,16 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
   const [deviceView, setDeviceView] = useState<string | null>(null);
   const [connectOpen, setConnectOpen] = useState(!!initialConnectOpen);
   // The Nest addresses — their rows stand in the device frame (native only).
-  const [nestEndpoints] = useState<NestDeviceEndpoint[]>(() => (isTauri() ? getNestByteTransport().getEndpoints() : []));
+  // 6280d: the stored addresses plus the stand-ins, live (a Nest that comes,
+  // goes or gets its stand-in shows without leaving the page).
+  const [nestEndpoints, setNestEndpoints] = useState<NestDeviceEndpoint[]>(() => (isTauri() ? getNestByteTransport().getShownEndpoints() : []));
+  useEffect(() => {
+    if (!isTauri()) return;
+    const reload = () => setNestEndpoints(getNestByteTransport().getShownEndpoints());
+    const events = [NEST_ENDPOINTS_CHANGED_EVENT, NEST_ENDPOINTS_SYNCED_EVENT, NEST_STAND_INS_EVENT];
+    for (const e of events) window.addEventListener(e, reload);
+    return () => { for (const e of events) window.removeEventListener(e, reload); };
+  }, []);
   const ownIdentity = useMemo(() => loadIdentity(), []);
   const ownDeviceId = ownIdentity?.deviceId ?? null;
   const eudi = getEudiHash();
@@ -350,6 +359,11 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
       // (Registry weg) endet wie bisher in einer leeren Liste.
       const { devices: cluster, self: ownEntry } = await readOwnClusterDevices();
       setDevices(ownEntry === 'listed' ? cluster : []);
+      // 6280d: an own Nest without an address on this device still gets its
+      // row and its page (a stand-in, memory only — nest-byte-transport.ts).
+      if (ownEntry === 'listed' && isTauri()) {
+        getNestByteTransport().noteAccountNests(cluster.filter((d) => d.isStorageDevice).map((d) => d.deviceId));
+      }
     } catch {
       setError(t('settings.devicesLoadError'));
     } finally {
@@ -484,7 +498,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
     // antwortete es allen Geräten mit „nicht angemeldet", und das entfernte
     // Gerät kam mit dem alten Geheimnis weiter überall hinein.
     if (secretRotated) {
-      const nestUrls = getNestByteTransport().getEndpoints()
+      const nestUrls = getNestByteTransport().getShownEndpoints()
         .filter((e) => e.deviceId !== device.deviceId)
         .map((e) => e.url);
       if (nestUrls.length) {

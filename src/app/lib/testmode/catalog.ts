@@ -105,7 +105,7 @@ import { getSessionToken } from '@/app/auth/session-token';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { isDesktopFolderShell } from '@/app/lib/nest/folder-shell-desktop';
 import { folderLevel } from '@/app/lib/nest/folder-tree';
-import { getNestByteTransport } from '@/app/lib/nest/nest-byte-transport';
+import { getNestByteTransport, nestStandIns } from '@/app/lib/nest/nest-byte-transport';
 import { isWebPushSupported } from '@/app/lib/web-push';
 import { nestFetch, nestRotateFetch, nestSignature2, openEnvelope, sealEnvelope } from '@/app/lib/nest/nest-auth';
 import { noteSeal2, openV2Answer, sealV2, type Seal2Key } from '@/app/lib/nest/nest-seal2';
@@ -1944,6 +1944,73 @@ const nestAddress = scenarioOf({
     await ctx.step('own', async () => {
       const left = stillUnbound().filter((e) => states[unbound.findIndex((u) => u.url === e.url)] === 'ok');
       if (left.length) throw new Error('ein eigenes Nest antwortet, bleibt aber ohne seine Kennung in der Liste');
+    });
+  },
+});
+
+/**
+ * 6280d (card 10 10.66, 2.7.9; Aras Q1664–Q1667): every own Nest of the
+ * account has its row in „Geräte“ and its full page in the app, also where
+ * this device has no saved address for it. `rule`: a storage device without
+ * an entry gets ONE stand-in `http://nest-<16 hex>.local:8765`; one with an
+ * entry (own or guest place, the id in either form) gets none. `local`: the
+ * stand-ins are never written — the saved list (which travels to the sister
+ * devices) stays exactly as it was. `row`: every storage device of the
+ * account stands in the list the Geräte page and the Wolke read (app only;
+ * skipped without a Nest in the account). `words`: the second stage of
+ * „Gerät entfernen“ on the Nest page has its three texts, the old address
+ * „Entfernen“ texts are gone. The two confirmations themselves: P339.
+ */
+const nestStandIn = scenarioOf({
+  id: 'connection.nest-stand-in',
+  timeoutMs: 30_000,
+  async run(ctx) {
+    await ctx.step('rule', async () => {
+      const stored = [
+        { url: 'http://al-nest.local:8765', deviceId: 'AC-AAAA-BBBB-CCCC-DDDD' },
+        { url: 'https://gast.example.com', deviceId: 'EEEEFFFF00001111', guest: true as const, placeId: 'p1', ownerName: 'Testlauf' },
+      ];
+      const got = nestStandIns(stored, ['AAAABBBBCCCCDDDD', 'EEEEFFFF00001111', '1234567890ABCDEF99', '1234567890abcdef99']);
+      if (got.length !== 1) throw new Error(`erwartet ein Ersatz-Eintrag, bekommen ${got.length}`);
+      if (got[0].url !== 'http://nest-1234567890abcdef.local:8765' || got[0].deviceId !== '1234567890ABCDEF99') throw new Error(`falsche Form: ${got[0].url}`);
+    });
+    const transport = getNestByteTransport();
+    await ctx.step('local', async () => {
+      const before = JSON.stringify(transport.getEndpoints());
+      const shown = transport.getShownEndpoints();
+      if (JSON.stringify(transport.getEndpoints()) !== before) throw new Error('das Lesen hat die gespeicherte Liste verändert');
+      const stored = transport.getEndpoints();
+      if (JSON.stringify(shown.slice(0, stored.length)) !== JSON.stringify(stored)) throw new Error('die gezeigte Liste beginnt nicht mit der gespeicherten');
+      for (const e of shown.slice(stored.length)) {
+        if (!transport.isStandIn(e.url)) throw new Error(`gezeigter Eintrag ${e.url} ist weder gespeichert noch Ersatz`);
+        if (stored.some((x) => x.url === e.url)) throw new Error('ein Ersatz-Eintrag steht in der gespeicherten Liste');
+      }
+    });
+    if (!isTauri()) {
+      ctx.skip('row', 'the Nest page stands only in the app');
+    } else {
+      const snap = await readOwnClusterDevices();
+      const nests = snap.self === 'listed' ? snap.devices.filter((d) => d.isStorageDevice).map((d) => d.deviceId) : [];
+      if (!nests.length) {
+        ctx.skip('row', snap.self === 'listed' ? 'no Nest in the account' : `device list not answered (${snap.self})`);
+      } else {
+        await ctx.step('row', async () => {
+          transport.noteAccountNests(nests);
+          const hex = (id: string) => id.replace(/^AC-/i, '').replace(/-/g, '').toUpperCase();
+          const shown = transport.getShownEndpoints();
+          const missing = nests.filter((id) => !shown.some((e) => !!e.deviceId && hex(e.deviceId) === hex(id)));
+          if (missing.length) throw new Error(`${missing.length} Nest(s) des Kontos ohne Zeile und Seite`);
+        });
+      }
+    }
+    await ctx.step('words', async () => {
+      for (const key of ['cloud.nestPage.removeFinalTitle', 'cloud.nestPage.removeFinalBody', 'cloud.nestPage.removeFinalConfirm']) {
+        if (!i18n.exists(key)) throw new Error(`text ${key} is missing`);
+      }
+      if (!i18n.t('cloud.nestPage.removeFinalBody', { device: 'Testnest' }).includes('Testnest')) throw new Error('the second stage does not name the Nest');
+      for (const gone of ['settings.nestStorageRemove', 'settings.nestStorageRemoveAria']) {
+        if (i18n.exists(gone)) throw new Error(`the dropped text ${gone} is still there`);
+      }
     });
   },
 });
@@ -19129,6 +19196,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   nestMailHeld,
   nestMailWake,
   nestAddress,
+  nestStandIn,
   nestRotateLine,
   groupTimetable,
   timetableDay,

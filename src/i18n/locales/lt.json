@@ -1547,8 +1547,6 @@
     "nestManualButton": "Pasirinkti",
     "nestManualBusy": "Priimama…",
     "nestManualButtonAria": "Įdėti failus į Nest sričiai „{{area}}“",
-    "nestStorageRemove": "Pašalinti",
-    "nestStorageRemoveAria": "Pašalinti adresą {{url}}",
     "nestStorageInvalid": "Tai netinkamas adresas. Jis turi prasidėti http:// arba https://.",
     "nestSettingsReachable": "Pasiekiamas",
     "nestSettingsUnreachable": "Nepasiekiamas",
@@ -2627,7 +2625,10 @@
     "nestPage": {
       "netAddressLabel": "Adresas internete (neprivaloma)",
       "netAddressPlaceholder": "https://nest.pavyzdys.lt",
-      "netAddressHint": "Reikia tik tada, jei tavo Nest yra pas paslaugų teikėją internete. Be adreso programėlė jį pasiekia tiesioginiu ryšiu."
+      "netAddressHint": "Reikia tik tada, jei tavo Nest yra pas paslaugų teikėją internete. Be adreso programėlė jį pasiekia tiesioginiu ryšiu.",
+      "removeFinalTitle": "Tikrai pašalinti Nest?",
+      "removeFinalBody": "„{{device}}“ dings iš tavo paskyros ir iš visų tavo įrenginių. To negalima atšaukti.",
+      "removeFinalConfirm": "Pašalinti visam laikui"
     }
   },
   "spaceCloud": {

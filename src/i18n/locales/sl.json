@@ -1546,8 +1546,6 @@
     "nestManualButton": "Izberi",
     "nestManualBusy": "Se sprejema …",
     "nestManualButtonAria": "Položi datoteke za «{{area}}» v Nest",
-    "nestStorageRemove": "Odstrani",
-    "nestStorageRemoveAria": "Odstrani naslov {{url}}",
     "nestStorageInvalid": "To ni veljaven naslov. Začeti se mora z http:// ali https://.",
     "nestSettingsReachable": "Dosegljivo",
     "nestSettingsUnreachable": "Nedosegljivo",
@@ -2625,7 +2623,10 @@
     "nestPage": {
       "netAddressLabel": "Naslov na internetu (neobvezno)",
       "netAddressPlaceholder": "https://nest.primer.si",
-      "netAddressHint": "Potreben le, če je tvoj Nest pri ponudniku na internetu. Brez naslova ga aplikacija doseže prek neposredne povezave."
+      "netAddressHint": "Potreben le, če je tvoj Nest pri ponudniku na internetu. Brez naslova ga aplikacija doseže prek neposredne povezave.",
+      "removeFinalTitle": "Res odstranim Nest?",
+      "removeFinalBody": "»{{device}}« izgine iz tvojega računa in z vseh tvojih naprav. Tega ni mogoče razveljaviti.",
+      "removeFinalConfirm": "Odstrani za vedno"
     }
   },
   "spaceCloud": {

@@ -1548,8 +1548,6 @@
     "nestManualButton": "Vali",
     "nestManualBusy": "Võetakse vastu …",
     "nestManualButtonAria": "Pane „{{area}}“ failid Nesti",
-    "nestStorageRemove": "Eemalda",
-    "nestStorageRemoveAria": "Eemalda aadress {{url}}",
     "nestStorageInvalid": "See ei ole kehtiv aadress. See peab algama http:// või https://.",
     "nestSettingsReachable": "Kättesaadav",
     "nestSettingsUnreachable": "Pole kättesaadav",
@@ -2628,7 +2626,10 @@
     "nestPage": {
       "netAddressLabel": "Aadress internetis (vabatahtlik)",
       "netAddressPlaceholder": "https://nest.naide.ee",
-      "netAddressHint": "Vajalik ainult siis, kui sinu Nest asub teenusepakkuja juures internetis. Ilma aadressita jõuab rakendus selleni otseühenduse kaudu."
+      "netAddressHint": "Vajalik ainult siis, kui sinu Nest asub teenusepakkuja juures internetis. Ilma aadressita jõuab rakendus selleni otseühenduse kaudu.",
+      "removeFinalTitle": "Kas tõesti eemaldada Nest?",
+      "removeFinalBody": "„{{device}}“ kaob sinu kontolt ja kõigist sinu seadmetest. Seda ei saa tagasi võtta.",
+      "removeFinalConfirm": "Eemalda lõplikult"
     }
   },
   "spaceCloud": {

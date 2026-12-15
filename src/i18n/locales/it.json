@@ -1548,8 +1548,6 @@
     "nestManualButton": "Scegli",
     "nestManualBusy": "Acquisizione in corso…",
     "nestManualButtonAria": "Metti file per «{{area}}» nel Nest",
-    "nestStorageRemove": "Rimuovi",
-    "nestStorageRemoveAria": "Rimuovi l'indirizzo {{url}}",
     "nestStorageInvalid": "Questo non è un indirizzo valido. Deve iniziare con http:// o https://.",
     "nestSettingsReachable": "Raggiungibile",
     "nestSettingsUnreachable": "Non raggiungibile",
@@ -2629,7 +2627,10 @@
     "nestPage": {
       "netAddressLabel": "Indirizzo su internet (facoltativo)",
       "netAddressPlaceholder": "https://nest.esempio.it",
-      "netAddressHint": "Serve solo se il tuo Nest si trova presso un fornitore su internet. Senza indirizzo, l'app lo raggiunge tramite la connessione diretta."
+      "netAddressHint": "Serve solo se il tuo Nest si trova presso un fornitore su internet. Senza indirizzo, l'app lo raggiunge tramite la connessione diretta.",
+      "removeFinalTitle": "Rimuovere davvero il Nest?",
+      "removeFinalBody": "«{{device}}» scompare dal tuo account e da tutti i tuoi dispositivi. Non si può annullare.",
+      "removeFinalConfirm": "Rimuovi definitivamente"
     }
   },
   "spaceCloud": {

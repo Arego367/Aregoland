@@ -167,6 +167,8 @@ const RETRIEVE_FETCH_TIMEOUT_MS = 15_000;
 const ENDPOINTS_KEY = localKey("aregoland_nest_endpoints", { travels: "pot", pot: "nest_endpoints" });
 /** Fired after this device changed its Nest addresses (not after a synced list came in). */
 export const NEST_ENDPOINTS_CHANGED_EVENT = "aregoland-nest-endpoints-changed";
+/** 6280d: the stand-ins (own Nests of the account without an address here) changed. */
+export const NEST_STAND_INS_EVENT = "aregoland-nest-stand-ins";
 /**
  * 4307aq: a Nest confirmed it holds a new object (an upload ended — the button,
  * the automatic capture or the queue); `detail.area` names the area. The
@@ -269,6 +271,25 @@ export async function nestAnswersBelowCors(url: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * 6280d: the stand-ins for the account's storage devices `ids` that have no
+ * entry in `stored` (own or guest, by id in either form) — `http://nest-<16
+ * hex of the id>.local:8765`, the 6264i form, which resolves nowhere and is
+ * reached over the line by id. Each id once.
+ */
+export function nestStandIns(stored: readonly NestDeviceEndpoint[], ids: readonly string[]): NestDeviceEndpoint[] {
+  const hex = (id: string) => id.replace(/^AC-/i, "").replace(/-/g, "").toUpperCase();
+  const known = new Set(stored.filter((e) => !!e.deviceId).map((e) => hex(e.deviceId!)));
+  const out: NestDeviceEndpoint[] = [];
+  for (const id of ids) {
+    const h = hex(id);
+    if (!h || known.has(h)) continue;
+    known.add(h);
+    out.push({ url: `http://nest-${h.toLowerCase().slice(0, 16)}.local:8765`, deviceId: id });
+  }
+  return out;
 }
 
 /** Konfiguriertes immer-an Nest-Speicher-Gerät (Daemon-Adresse). */
@@ -824,7 +845,7 @@ export class NestByteTransport {
       (url, method, body, timeoutMs) => this.rotateOverLine(url, method, body, timeoutMs),
     );
     // 4220bb: which Nest answered at an address — for its „zuletzt gesehen" (`nest-seen.ts`).
-    setNestIdResolver((origin) => this.getEndpoints().find((ep) => { try { return new URL(ep.url).origin === origin; } catch { return false; } })?.deviceId ?? null);
+    setNestIdResolver((origin) => this.getShownEndpoints().find((ep) => { try { return new URL(ep.url).origin === origin; } catch { return false; } })?.deviceId ?? null);
     this.mesh = new DeviceSyncMesh({
       onFrame: (raw, fromPeer) => { void this.onFrame(raw, fromPeer); },
       // Ein eigenes Gerät ist (wieder) erreichbar → was es noch bekommen soll,
@@ -912,6 +933,7 @@ export class NestByteTransport {
       // verkleinert nichts (S10) — die Leitungen bleiben, das nächste Intervall
       // versucht es erneut.
       if (ownEntry !== "listed") return;
+      this.noteAccountNests(devices.filter((d) => d.isStorageDevice).map((d) => d.deviceId));
       await this.mesh.setPeers(devices.map((d) => d.deviceId));
     } catch { /* best-effort — ohne Netz greift das nächste Intervall */ }
   }
@@ -1331,7 +1353,7 @@ export class NestByteTransport {
   async httpOverLine(url: string, init: RequestInit, authorization: string): Promise<Response | null> {
     if (this.stopped || !this.mesh) return null;
     const u = new URL(url);
-    const ep = this.getEndpoints().find((e) => { try { return !!e.deviceId && new URL(e.url).origin === u.origin; } catch { return false; } });
+    const ep = this.getShownEndpoints().find((e) => { try { return !!e.deviceId && new URL(e.url).origin === u.origin; } catch { return false; } });
     if (!ep?.deviceId || !this.mesh.reachablePeerIds().includes(ep.deviceId)) return null;
     const body = await lineBodyBase64(init.body);
     if (body === null) return null;
@@ -1359,7 +1381,7 @@ export class NestByteTransport {
   async sealedOverLine(url: string, envelope: Uint8Array): Promise<{ status: number; body: Uint8Array } | null> {
     if (this.stopped || !this.mesh || !this.ownDeviceId) return null;
     const u = new URL(url);
-    const ep = this.getEndpoints().find((e) => { try { return !!e.deviceId && new URL(e.url).origin === u.origin; } catch { return false; } });
+    const ep = this.getShownEndpoints().find((e) => { try { return !!e.deviceId && new URL(e.url).origin === u.origin; } catch { return false; } });
     if (!ep?.deviceId || !this.mesh.reachablePeerIds().includes(ep.deviceId)) return null;
     const rid = crypto.randomUUID().replace(/-/g, "");
     const answer = new Promise<{ status: number; body: Uint8Array } | null>((resolve) => {
@@ -1384,7 +1406,7 @@ export class NestByteTransport {
   async rotateOverLine(url: string, method: "GET" | "POST", body: string | null, timeoutMs: number): Promise<{ status: number; body: Uint8Array } | null> {
     if (this.stopped || !this.mesh || !this.ownDeviceId) return null;
     const u = new URL(url);
-    const ep = this.getEndpoints().find((e) => { try { return !!e.deviceId && new URL(e.url).origin === u.origin; } catch { return false; } });
+    const ep = this.getShownEndpoints().find((e) => { try { return !!e.deviceId && new URL(e.url).origin === u.origin; } catch { return false; } });
     if (!ep?.deviceId || !this.mesh.reachablePeerIds().includes(ep.deviceId)) return null;
     const rid = crypto.randomUUID().replace(/-/g, "");
     const answer = new Promise<{ status: number; body: Uint8Array } | null>((resolve) => {
@@ -1832,6 +1854,51 @@ export class NestByteTransport {
     return [];
   }
 
+  /**
+   * 6280d (Aras Q1664–Q1667): every own Nest of the account has its full page
+   * in the app, also where this device has no address for it (the list never
+   * reached it, or lost it). Such a Nest gets a STAND-IN here: an address of
+   * its own built from its id (the 6264i form `http://nest-<id>.local:8765`,
+   * which resolves nowhere), reached over its line by id. Stand-ins live in
+   * memory only and are never written to the list: the list travels to the
+   * sister devices as a whole (last write wins), and a stand-in there would
+   * replace a sister's real address. Filled from the account's device list
+   * (`seedPeers`, every storage device without an entry here). A storage
+   * device that is a guest place has its entry (`guest`) from the
+   * invitation, so it never becomes a stand-in.
+   */
+  private standIns: NestDeviceEndpoint[] = [];
+
+  /** The stored list plus the stand-ins for account Nests it lacks (6280d). */
+  getShownEndpoints(): NestDeviceEndpoint[] {
+    const stored = this.getEndpoints();
+    return [...stored, ...nestStandIns(stored, this.standIns.map((e) => e.deviceId!))];
+  }
+
+  /** 6280d: true = `url` is a stand-in, not a stored address. */
+  isStandIn(url: string): boolean {
+    return !this.getEndpoints().some((e) => e.url === url) && this.standIns.some((e) => e.url === url);
+  }
+
+  /** 6280d: the account's storage devices as the server listed them (a
+   *  cluster answer that lists this device — `self === "listed"`). */
+  noteAccountNests(ids: string[]): void {
+    const next = nestStandIns([], ids);
+    const key = (l: NestDeviceEndpoint[]) => l.map((e) => e.url).sort().join("|");
+    if (key(next) === key(this.standIns)) return;
+    this.standIns = next;
+    logDiag("sync", "nest stand-ins", `n=${next.length}`);
+    if (typeof window !== "undefined") {
+      try { window.dispatchEvent(new Event(NEST_STAND_INS_EVENT)); } catch { /* SSR/tests */ }
+    }
+  }
+
+  /** 6280d: the removed Nest leaves the stand-ins at once, not with the next list read. */
+  forgetStandIn(deviceId: string): void {
+    const hex = (id: string) => id.replace(/^AC-/i, "").replace(/-/g, "").toUpperCase();
+    this.noteAccountNests(this.standIns.map((e) => e.deviceId!).filter((id) => hex(id) !== hex(deviceId)));
+  }
+
   /** false = nicht abgelegt (Speicher voll/gesperrt) — die Oberfläche sagt es.
    *  4237t: a stored change goes to the account's other devices. */
   setEndpoints(endpoints: NestDeviceEndpoint[]): boolean {
@@ -1876,6 +1943,10 @@ export class NestByteTransport {
    */
   setNetUrl(url: string, netUrl: string | null): boolean {
     const list = this.getEndpoints();
+    // 6280d: a stand-in becomes a stored entry once it carries an address
+    // someone typed — that one is worth travelling; an empty field stores nothing.
+    const standIn = this.isStandIn(url) ? this.standIns.find((e) => e.url === url) : undefined;
+    if (standIn) return netUrl ? this.setEndpoints([...list, { ...standIn, netUrl }]) : true;
     if (!list.some((e) => e.url === url && !e.guest)) return false;
     return this.setEndpoints(list.map((e) => {
       if (e.url !== url) return e;

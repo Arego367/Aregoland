@@ -1548,8 +1548,6 @@
     "nestManualButton": "Valitse",
     "nestManualBusy": "Otetaan mukaan…",
     "nestManualButtonAria": "Lisää tiedostot alueelle ”{{area}}” Nestiin",
-    "nestStorageRemove": "Poista",
-    "nestStorageRemoveAria": "Poista osoite {{url}}",
     "nestStorageInvalid": "Tämä ei ole kelvollinen osoite. Sen täytyy alkaa muodolla http:// tai https://.",
     "nestSettingsReachable": "Tavoitettavissa",
     "nestSettingsUnreachable": "Ei tavoitettavissa",
@@ -2629,7 +2627,10 @@
     "nestPage": {
       "netAddressLabel": "Osoite internetissä (vapaaehtoinen)",
       "netAddressPlaceholder": "https://nest.esimerkki.fi",
-      "netAddressHint": "Tarvitaan vain, jos Nestisi on palveluntarjoajalla internetissä. Ilman osoitetta sovellus tavoittaa sen suoran yhteyden kautta."
+      "netAddressHint": "Tarvitaan vain, jos Nestisi on palveluntarjoajalla internetissä. Ilman osoitetta sovellus tavoittaa sen suoran yhteyden kautta.",
+      "removeFinalTitle": "Poistetaanko Nest varmasti?",
+      "removeFinalBody": "”{{device}}” katoaa tililtäsi ja kaikilta laitteiltasi. Tätä ei voi perua.",
+      "removeFinalConfirm": "Poista lopullisesti"
     }
   },
   "spaceCloud": {
