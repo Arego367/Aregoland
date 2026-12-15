@@ -26415,6 +26415,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.give-up-device",
+            "st": "reihe"
+          },
+          {
             "id": "connection.p2p-frames",
             "st": "reihe"
           },
@@ -27692,6 +27696,10 @@
           },
           {
             "id": "connection.ended-orders",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.give-up-device",
             "st": "reihe"
           },
           {
@@ -29012,6 +29020,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.give-up-device",
+            "st": "reihe"
+          },
+          {
             "id": "connection.p2p-frames",
             "st": "reihe"
           },
@@ -30291,6 +30303,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.give-up-device",
+            "st": "reihe"
+          },
+          {
             "id": "connection.p2p-frames",
             "st": "reihe"
           },
@@ -31553,6 +31569,10 @@
           },
           {
             "id": "connection.ended-orders",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.give-up-device",
             "st": "reihe"
           },
           {
@@ -32296,6 +32316,7 @@
           "connection.app-core",
           "connection.delivery-queue",
           "connection.ended-orders",
+          "connection.give-up-device",
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
@@ -32550,6 +32571,7 @@
           "connection.app-core",
           "connection.delivery-queue",
           "connection.ended-orders",
+          "connection.give-up-device",
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
@@ -32804,6 +32826,7 @@
           "connection.app-core",
           "connection.delivery-queue",
           "connection.ended-orders",
+          "connection.give-up-device",
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
@@ -33073,6 +33096,7 @@
           "connection.app-core",
           "connection.delivery-queue",
           "connection.ended-orders",
+          "connection.give-up-device",
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
@@ -33355,6 +33379,7 @@
           "connection.app-core",
           "connection.delivery-queue",
           "connection.ended-orders",
+          "connection.give-up-device",
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
@@ -35624,6 +35649,20 @@
         "families",
         "due",
         "resend"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.give-up-device",
+      "needs": [],
+      "sections": [
+        "0.80"
+      ],
+      "steps": [
+        "window",
+        "decide",
+        "mark",
+        "remove"
       ]
     },
     {
