@@ -207,7 +207,9 @@ if [ -n "$walk_until" ] && [ "$(date +%s)" -lt "$walk_until" ]; then
 	exit 0
 fi
 udid=$(idevice_id -l 2>/dev/null | sed -n 1p)
-[ -n "$udid" ] || { say "no iPhone on the cable"; exit 0; }
+# 6379: blind while the cable is gone (11.–15.12 four days unnoticed) —
+# `kz-device mac status` names it in its line „iPhone on the cable"
+[ -n "$udid" ] || { say "no iPhone on the cable — re-plug it at the Mac"; exit 0; }
 procs=$(xcrun devicectl device info processes --device "$udid" 2>/dev/null)
 springboard=$(printf '%s\n' "$procs" | awk '/\/SpringBoard\.app\/SpringBoard *$/ { print $1; exit }')
 # 3653d: the test app (eu.aregoland.app.test) is what runs the test run

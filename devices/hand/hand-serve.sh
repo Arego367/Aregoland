@@ -30,7 +30,10 @@ TEST_RUNNER_KZ_HAND_TOKEN=$(cat "$HAND/token" 2>/dev/null)
 case "$device" in
 	iphone)
 		udid=$(idevice_id -l 2>/dev/null | sed -n 1p)
-		[ -n "$udid" ] || { say "no iPhone on the cable"; exit 1; }
+		# 6379: a phone hanging on the USB as „!registered" (seen 11.–15.12)
+		# is listed by devicectl as „available (paired)" over the network,
+		# but usbmuxd never sees it — only re-plugging the cable helps
+		[ -n "$udid" ] || { say "no iPhone on the cable (usbmuxd sees none$(ioreg -p IOUSB -w0 2>/dev/null | grep -q 'iPhone@.*!registered' && echo '; the USB holds it unregistered')) — re-plug the iPhone's cable at the Mac"; exit 1; }
 		iproxy -u "$udid" -s 127.0.0.1 8701:8701 >>"$HAND/iproxy.log" 2>&1 &
 		proxy=$!
 		trap 'kill "$proxy" 2>/dev/null' EXIT
