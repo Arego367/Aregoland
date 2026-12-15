@@ -81,7 +81,7 @@ import { isAppleApp } from "@/app/lib/apple-app";
 import { NOTIFICATION_TAP_PROBE_EVENT, NOTIFICATION_TAP_CLAIM_EVENT, NOTIFICATION_TARGET_RESOLVED_EVENT } from "@/app/lib/notification-target";
 import { isCallDiagnosticsEnabled, setCallDiagnosticsEnabled } from "@/app/lib/call-diagnostics";
 import { localKey, localKeyFamily } from "@/app/lib/local-store";
-import { deviceZone } from "@/app/lib/diag-time";
+import { REPORT_ZONE } from "@/app/lib/diag-time";
 import { DEVELOPMENT_PHASE } from "@/app/lib/development-phase";
 import { isPlaygroundHost } from "@/app/lib/playground-host";
 import { TEST_APP } from "@/app/lib/test-app";
@@ -286,9 +286,8 @@ export function webHeapLine(): string | null {
 }
 
 export function getProbeText(id: ProbeId, title: string, since = 0): string {
-  // The device's zone at every instant the text shows (the core asks which).
-  const zone = deviceZone(diagAsk<number[]>({ q: "times", probe: id, since }));
-  return diagAsk<string>({ q: "text", probe: id, title, since, header: probeTextHeader(), zone });
+  // 6398: the text may leave the device — its times stand in UTC, the zone stays here.
+  return diagAsk<string>({ q: "text", probe: id, title, since, header: probeTextHeader(), zone: REPORT_ZONE });
 }
 
 /** The head of a shareable text as this platform knows it (other modules' answers). */

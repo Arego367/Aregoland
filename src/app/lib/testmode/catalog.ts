@@ -12539,7 +12539,8 @@ const meshPieces = scenarioOf({
  * a probe's switch round-trips and is put back, a line lands in the
  * recording and stands in its shareable text, what a line may carry is
  * masked (a code in a path, a long id, a foreign host), and the
- * „Automatisch senden" switch round-trips. Nothing is sent: the daily send
+ * „Automatisch senden" switch round-trips; the text's clock stands in UTC
+ * (6398). Nothing is sent: the daily send
  * itself is the smoke's (diagnostics-auto-send). The one line it leaves is
  * marked `testlauf` in the `connection` probe.
  */
@@ -12575,6 +12576,15 @@ const diagnostics = scenarioOf({
       const text = getProbeText(probe, 'Testlauf', since);
       if (!text.includes(nonce)) throw new Error('the shareable text does not carry the line');
       if (!text.includes('testlauf')) throw new Error('the shareable text lost the event name');
+    });
+    // 6398: the text may leave the device — its clock stands in UTC, so the
+    // „Erstellt" clock equals the time of its ISO instant on every device,
+    // whatever zone the device runs in (privacy §5: the zone stays here).
+    await ctx.step('utc', async () => {
+      const text = getProbeText(probe, 'Testlauf', since);
+      const made = /^Erstellt: (\d\d:\d\d:\d\d\.\d{3})  \(\d{4}-\d\d-\d\dT(\d\d:\d\d:\d\d\.\d{3})Z\)$/m.exec(text);
+      if (!made) throw new Error('the shareable text has no „Erstellt" line with clock and instant');
+      if (made[1] !== made[2]) throw new Error(`the shareable text shows the device's zone: clock ${made[1]}, UTC ${made[2]} (offset ${new Date().getTimezoneOffset()} min)`);
     });
     await ctx.step('mask', async () => {
       const path = maskDiagPath('/code/K7M2XQ');

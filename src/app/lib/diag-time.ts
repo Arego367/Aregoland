@@ -9,9 +9,12 @@
  * Reihenfolge nicht mehr zu erkennen. Darum steht vor der ersten Zeile und bei
  * jedem Datumswechsel eine Tages-Marke ({@link dayMarker}).
  *
- * 3642bk: the layout runs in the core (`core/src/cards/app/diag.rs`); the web
- * gives it the device's zone — `getTimezoneOffset()` at every instant shown,
- * the one piece of device time only the platform knows ({@link deviceZone}).
+ * 3642bk: the layout runs in the core (`core/src/cards/app/diag.rs`).
+ *
+ * 6398: a recording's text leaves the device when the person shares it, taps
+ * „Jetzt senden" or „Automatisch senden" stands on — so its times stand in UTC
+ * ({@link REPORT_ZONE}), never in the device's zone (privacy §5: the time zone
+ * stays on the device). {@link deviceZone} is for texts that stay here (diary).
  */
 import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 
@@ -31,16 +34,19 @@ interface ClockAnswer {
   dayMarker: string;
 }
 
+/** 6398: the zone of every shareable diagnostics text — none, so the core reads UTC. */
+export const REPORT_ZONE: readonly [number, number][] = [];
+
 function clock(ms: number): ClockAnswer {
-  return queryCard<ClockAnswer>(CoreCard.App, { diag: { q: "clock", ms, zone: deviceZone([ms]) } });
+  return queryCard<ClockAnswer>(CoreCard.App, { diag: { q: "clock", ms, zone: REPORT_ZONE } });
 }
 
-/** `HH:MM:SS.mmm` in Gerätezeit. */
+/** `HH:MM:SS.mmm` in UTC (6398). */
 export function clockTime(ms: number): string {
   return clock(ms).clockTime;
 }
 
-/** Der Kalendertag in Gerätezeit, `TT.MM.JJJJ`. */
+/** The calendar day in UTC, `TT.MM.JJJJ` (6398). */
 export function dayLabel(ms: number): string {
   return clock(ms).dayLabel;
 }
@@ -57,7 +63,5 @@ export function dayMarker(ms: number): string {
  * when — both in the core.)
  */
 export function entryLines(entries: readonly { t: number; ev: string; d?: string; n?: number; tl?: number }[]): string[] {
-  const instants: unknown[] = [];
-  for (const e of entries) instants.push(e.t, e.tl);
-  return queryCard<string[]>(CoreCard.App, { diag: { q: "lines", entries, zone: deviceZone(instants) } });
+  return queryCard<string[]>(CoreCard.App, { diag: { q: "lines", entries, zone: REPORT_ZONE } });
 }

@@ -19,8 +19,10 @@ import java.util.TimeZone
  * reads them: every rule — the probes' switches, their rings, the repeat
  * counting, the shareable text — is the core's `diag` part (card 0 0.134.4),
  * the same the web's `diagnostics.ts` asks. This class only hands the core
- * what the platform knows: the development phase, the device's zone at the
- * instants a text shows, and the text's head (app state, shell, model).
+ * what the platform knows: the development phase and the text's head (app
+ * state, shell, model). 6398: a text that may leave the device carries its
+ * times in UTC — the core gets an empty zone ([UTC]), never the device's, so
+ * the report does not tell the time zone (privacy §5).
  *
  * Iron line (2.3.6): local, nothing leaves the device by itself — a recording
  * goes out only when the person shares or copies it, taps „Jetzt senden", or,
@@ -98,7 +100,7 @@ class Diagnostics(
     fun callText(since: Long = 0): String {
         val entries = callEntries(since)
         val now = System.currentTimeMillis()
-        val clock = (ask(JSONObject().put("q", "clock").put("ms", now).put("zone", zone(JSONArray().put(now)))) as? JSONObject)?.optString("clockTime").orEmpty()
+        val clock = (ask(JSONObject().put("q", "clock").put("ms", now).put("zone", UTC)) as? JSONObject)?.optString("clockTime").orEmpty()
         val lines = mutableListOf(
             freshness(),
             "Aregoland — Anruf-Diagnose",
@@ -113,9 +115,7 @@ class Diagnostics(
             lines += "(noch keine Anruf-Ereignisse aufgezeichnet)"
             return lines.joinToString("\n")
         }
-        val times = JSONArray()
-        for (i in 0 until entries.length()) times.put(entries.optJSONObject(i)?.optDouble("t") ?: 0.0)
-        val body = ask(JSONObject().put("q", "lines").put("entries", entries).put("zone", zone(times))) as? JSONArray ?: JSONArray()
+        val body = ask(JSONObject().put("q", "lines").put("entries", entries).put("zone", UTC)) as? JSONArray ?: JSONArray()
         for (i in 0 until body.length()) lines += body.optString(i)
         return lines.joinToString("\n")
     }
@@ -131,7 +131,6 @@ class Diagnostics(
 
     /** The probe's recording as the shareable text, headed with this app's state (the web's `getProbeText`). */
     fun text(probe: String, title: String, since: Long? = null): String {
-        val times = ask(JSONObject().put("q", "times").put("probe", probe).apply { if (since != null) put("since", since) }) as? JSONArray ?: JSONArray()
         return ask(
             JSONObject()
                 .put("q", "text")
@@ -139,7 +138,7 @@ class Diagnostics(
                 .put("title", title)
                 .apply { if (since != null) put("since", since) }
                 .put("header", header())
-                .put("zone", zone(times)),
+                .put("zone", UTC),
         ) as? String ?: ""
     }
 
@@ -330,17 +329,13 @@ class Diagnostics(
         private const val ROUTE_MANUAL = "support-diagnostics-manual"
         private const val PLATFORM = "Android"
 
-        /** `[instant ms, getTimezoneOffset() minutes]` for each instant — the web's `deviceZone`. */
-        fun zone(instants: JSONArray): JSONArray {
-            val tz = TimeZone.getDefault()
-            val out = JSONArray()
-            for (i in 0 until instants.length()) {
-                val t = instants.optDouble(i)
-                if (t.isNaN() || t.isInfinite()) continue
-                out.put(JSONArray().put(t.toLong()).put(-tz.getOffset(t.toLong()) / 60_000))
-            }
-            return out
-        }
+        /**
+         * 6398: the zone every shareable text is laid out in — empty, so the
+         * core reads every instant at offset 0 (UTC). The device's zone stays
+         * on the device (privacy §5); a report built in Berlin and one built in
+         * Lisbon read the same.
+         */
+        private val UTC: JSONArray get() = JSONArray()
 
         fun of(context: Context, core: AppCore, send: ((String, String) -> ServerAnswer)? = null): Diagnostics {
             val info = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
