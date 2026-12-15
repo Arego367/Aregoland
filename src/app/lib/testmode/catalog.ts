@@ -10343,7 +10343,7 @@ const diary = scenarioOf({
       await ctx.step('write', async () => {
         const place = { name: 'Testort', lat: 52.5, lon: 13.4 };
         const entry = saveDiaryEntry({ title: '  Testlauf  ', text: `Testlauf ${nonce}`, mood: 4, place });
-        if (!entry) throw new Error('the entry lies nowhere');
+        if (!entry) throw storeNotSaved('der Tagebuch-Eintrag', 'aregoland_diary_entries');
         id = entry.id;
         if (entry.title !== 'Testlauf') throw new Error(`title ${JSON.stringify(entry.title)}`);
         if (entry.date !== todayYmd()) throw new Error(`day ${entry.date}, today is ${todayYmd()}`);
@@ -14253,7 +14253,28 @@ function storeNotSaved(what: string, own: string): Error {
   const top = entries.slice(0, 3).map((e) => `${e.key} ${e.chars}`).join(', ');
   return new Error(`${what} ließ sich nicht speichern (${lastLocalWriteRejection() ?? 'kein Ablehnungsgrund'}: `
     + `${entries.length} Schlüssel mit ${chars} Zeichen${raw ? `, roh ${raw.keys} mit ${raw.chars}` : ''}, ${own} ${mine}; `
-    + `am größten: ${top}${storeFillers()})`);
+    + `am größten: ${top}${storeFillers()}${keyFamilies(entries)})`);
+}
+
+/**
+ * 6425: the three biggest keys named only a quarter of a full iPhone store
+ * (680k of 2.62M chars over 591 keys). The rest lies spread over many keys of
+ * the same kind — one per chat, house or room. So the keys are grouped by
+ * their name with every id part written as `*`, and the five heaviest kinds
+ * named with their count and chars. Names only, no ids.
+ */
+function keyFamilies(entries: ReadonlyArray<{ key: string; chars: number }>): string {
+  const families = new Map<string, { n: number; chars: number }>();
+  for (const e of entries) {
+    const family = e.key.split(/([_:.])/).map((part) => (/\d/.test(part) && part.length >= 6 ? '*' : part)).join('');
+    const f = families.get(family) ?? { n: 0, chars: 0 };
+    f.n++;
+    f.chars += e.chars;
+    families.set(family, f);
+  }
+  const top = [...families].sort((a, b) => b[1].chars - a[1].chars).slice(0, 5)
+    .map(([family, f]) => `${family}${f.n > 1 ? ` ${f.n}×` : ''} ${f.chars}`).join(', ');
+  return top ? `; nach Art: ${top}` : '';
 }
 
 /**
