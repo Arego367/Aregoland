@@ -2448,6 +2448,34 @@ function testPdf5186(lines: string[]): Blob {
 }
 
 /**
+ * 6432: the read step's pieces wait each on its own, inside the scenario's
+ * 60 s (normal: the whole read takes 0.5–3 s). A piece that does not come
+ * names itself, how late a 100 ms timer fired at that moment (a busy page)
+ * and a plain health GET.
+ */
+const PDF_ENGINE_WAIT_MS = 15_000;
+const PDF_WORKER_WAIT_MS = 10_000;
+const PDF_READ_WAIT_MS = 25_000;
+async function pdfPiece6432<T>(what: string, work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      const asked = Date.now();
+      void new Promise<number>((ok) => setTimeout(() => ok(Date.now() - asked), 100))
+        .then(async (lag) => {
+          const probe = await httpProbe(VIRTUAL_SERVER, 3_000);
+          reject(new Error(`${what} did not come (${ms / 1000} s waited); a 100 ms timer fired after ${lag} ms; ${probe}`));
+        });
+    }, ms);
+  });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * 5186 (card 11 11.31): „Aus PDF eintragen" — a school's PDF read on the
  * device (pdf.js from our own origin, 0.1.122), the core finds the entries
  * with kind and year, what already stands in the plan counts as present,
@@ -2474,7 +2502,24 @@ const timetablePdfDates = scenarioOf({
           'Fr, 12.02.2027 beweglicher Ferientag',
           'Seite 1 von 1',
         ]);
-        const r = await readPdf5186(pdf);
+        // 6432: a single 60 s hang on kind (emulator, page 57 % busy after a
+        // build switch) said only „timed out“. Each piece now names itself.
+        const t0 = Date.now();
+        await pdfPiece6432('the pdf.js engine chunk', import('pdfjs-dist/legacy/build/pdf.mjs'), PDF_ENGINE_WAIT_MS);
+        const engineMs = Date.now() - t0;
+        const t1 = Date.now();
+        const worker = await pdfPiece6432(
+          'the pdf.js worker file',
+          fetch(new URL('/pdf/pdf.worker.min.js', window.location.href).toString()).then((res) => `HTTP ${res.status}`, (e: unknown) => `net error ${e instanceof Error ? e.message : String(e)}`),
+          PDF_WORKER_WAIT_MS,
+        );
+        const workerMs = Date.now() - t1;
+        if (!worker.startsWith('HTTP 200')) throw new Error(`the pdf.js worker file answered ${worker}`);
+        const r = await pdfPiece6432(
+          `reading the PDF (engine loaded in ${engineMs} ms, worker file ${worker} in ${workerMs} ms)`,
+          readPdf5186(pdf),
+          PDF_READ_WAIT_MS,
+        );
         text = r.text;
         if (r.pages !== 1 || r.scanned !== 0) throw new Error(`read ${r.pages} pages, ${r.scanned} scanned`);
         if (!text.includes('Herbstferien 12.10. - 23.10.2026')) throw new Error(`the text layer reads ${JSON.stringify(text)}`);
