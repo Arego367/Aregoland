@@ -224,21 +224,8 @@ class OwnNestMail(
         null
     }
 
-    /** `decryptFromSender` (PWv1, card 10 `crossOwner` `open`): the head names key and iv, AES-GCM opens the rest. */
-    private fun openFromSender(priv: JSONObject, buf: ByteArray): ByteArray? {
-        if (buf.size < HEADER_LEN) return null
-        val head = buf.copyOfRange(0, HEADER_LEN).joinToString("") { "%02x".format(it.toInt() and 0xff) }
-        val q = JSONObject().put("q", "open").put("my", priv.toString()).put("deviceId", MAIL_SEAL_ID).put("head", head).put("len", buf.size)
-        val a = core.ask(CARD_CLOUD, "crossOwner", q)?.orNull()
-        val opened = (if (a is String) runCatching { JSONObject(a) }.getOrNull() else a as? JSONObject) ?: return null
-        if (opened.has("throws")) return null
-        val key = hex(opened.optString("key"))
-        val iv = hex(opened.optString("iv"))
-        if (key.isEmpty() || iv.isEmpty()) return null
-        val c = Cipher.getInstance("AES/GCM/NoPadding")
-        c.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
-        return c.doFinal(buf, HEADER_LEN, buf.size - HEADER_LEN)
-    }
+    /** `decryptFromSender` with the mail key under the Nest's seal id ([openSealed]). */
+    private fun openFromSender(priv: JSONObject, buf: ByteArray): ByteArray? = openSealed(core, priv.toString(), MAIL_SEAL_ID, buf)
 
     /** One item: true = it may leave the Nest, false = it stays. */
     private fun one(item: JSONObject, nestId: String, mine: String, base: String, keys: NestKeys, tally: Tally): Boolean {
@@ -507,11 +494,37 @@ class OwnNestMail(
             else -> v.toString()
         }
 
-        private fun sha256Hex(bytes: ByteArray): String =
+        internal fun sha256Hex(bytes: ByteArray): String =
             MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
-        /** ECDSA P-256 over SHA-256; [sig] raw `r‖s` (64 bytes, TS `signData`). */
-        private fun verify(x: ByteArray, y: ByteArray, sig: ByteArray, data: ByteArray): Boolean {
+        /**
+         * `decryptFromSender` (PWv1, card 10 `crossOwner` `open`): the head names
+         * key and iv for [my] (a private JWK's text) under [sealId], AES-GCM opens
+         * the rest. Null when it does not open. Also used by [NestCarryIn].
+         */
+        internal fun openSealed(core: AppCore, my: String, sealId: String, buf: ByteArray): ByteArray? = try {
+            if (buf.size < HEADER_LEN) {
+                null
+            } else {
+                val head = buf.copyOfRange(0, HEADER_LEN).joinToString("") { "%02x".format(it.toInt() and 0xff) }
+                val q = JSONObject().put("q", "open").put("my", my).put("deviceId", sealId).put("head", head).put("len", buf.size)
+                val opened = obj(core.ask(CARD_CLOUD, "crossOwner", q)?.orNull())
+                val key = hex(opened?.optString("key").orEmpty())
+                val iv = hex(opened?.optString("iv").orEmpty())
+                if (opened == null || opened.has("throws") || key.isEmpty() || iv.isEmpty()) {
+                    null
+                } else {
+                    val c = Cipher.getInstance("AES/GCM/NoPadding")
+                    c.init(Cipher.DECRYPT_MODE, SecretKeySpec(key, "AES"), GCMParameterSpec(128, iv))
+                    c.doFinal(buf, HEADER_LEN, buf.size - HEADER_LEN)
+                }
+            }
+        } catch (e: Exception) {
+            null
+        }
+
+        /** ECDSA P-256 over SHA-256; [sig] raw `r‖s` (64 bytes, TS `signData`). Also used by [NestCarryIn]. */
+        internal fun verify(x: ByteArray, y: ByteArray, sig: ByteArray, data: ByteArray): Boolean {
             if (sig.size != 64) return false
             val params = AlgorithmParameters.getInstance("EC").apply { init(ECGenParameterSpec("secp256r1")) }
                 .getParameterSpec(ECParameterSpec::class.java)

@@ -25,6 +25,7 @@ import eu.aregoland.app.account.GuardianRelay
 import eu.aregoland.app.account.GuardianRelaySend
 import eu.aregoland.app.account.OwnSession
 import eu.aregoland.app.account.ChildRevoke
+import eu.aregoland.app.account.DeviceSealKey
 import eu.aregoland.app.account.ServerFrames
 import eu.aregoland.app.people.MyCode
 import eu.aregoland.app.people.OwnContactCode
@@ -54,6 +55,7 @@ import eu.aregoland.app.live.NestMailRoute
 import eu.aregoland.app.live.LineSelf
 import eu.aregoland.app.live.PairLineHost
 import eu.aregoland.app.live.PairRooms
+import eu.aregoland.app.nest.NestCarryIn
 import eu.aregoland.app.nest.OwnNest
 import eu.aregoland.app.nest.OwnNestMail
 import eu.aregoland.app.nest.OwnNestRest
@@ -181,7 +183,7 @@ class MainActivity : ComponentActivity() {
             }
             // 4478k: a guardian's contact revoke on a child account, through the own inbox room.
             val childRevoke = remember(core) { ChildRevoke(core, session, { lineSelf.me() }, lineSelf::sign, lineSelf::publicJwk) }
-            remember(core) {
+            val serverFrames = remember(core) {
                 ServerFrames(session).also { f ->
                     f.listen(relaySend::onFrame)
                     f.listen(childRevoke::onFrame)
@@ -189,6 +191,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox, guardianRelay) }
+            // 6147fu: a packet a contact's Nest carried for them into my inbox — the seal key of 6331 opens it.
+            remember(core) {
+                val sealKey = DeviceSealKey(core, HardwareKeyStore)
+                NestCarryIn(core, { lineSelf.me() }, sealKey::openingKey, lineSelf::sign, lineSelf::publicJwk, lineInbox::fromNest) { t, f -> session.relayToInbox(t, f, once = true) }
+                    .also { serverFrames.listen(it::onFrame) }
+            }
             // 6147fr: the plain mail my own Nest kept, taken at every start.
             val ownNestMail = remember(core) { OwnNest(core).let { n -> OwnNestMail(core, n, OwnNestRest(core, n), { lineSelf.me() }, lineInbox::fromNest).also { it.bodySink = lineInbox::fromNestBody } } }
             DisposableEffect(pairRooms) {
