@@ -1255,9 +1255,33 @@ const momentCapture = scenarioOf({
  * hand back bytes a moment takes as a video; `refusal` — each refusal name
  * gets its sentence (design 5365f). Nothing is stored or sent.
  */
+/**
+ * 6436: on kind (emulator, its page 57–75 % busy, 6435) the video step went
+ * red twice as „no bytes“ and once as a bare „timed out“. Each piece of it now
+ * waits on its own and names itself with how late a 100 ms timer fired then
+ * (a busy page), and the recording starts only once the camera shows a frame.
+ */
+async function cameraPiece6436<T>(what: string, work: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      void timerLag6436().then((lag) => reject(new Error(`${what} did not come (${ms / 1000} s waited); a 100 ms timer fired after ${lag} ms`)));
+    }, ms);
+  });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+function timerLag6436(): Promise<number> {
+  const asked = Date.now();
+  return new Promise<number>((ok) => setTimeout(() => ok(Date.now() - asked), 100));
+}
+
 const momentCamera = scenarioOf({
   id: 'media.moment-camera',
-  timeoutMs: 30_000,
+  timeoutMs: 45_000,
   async run(ctx) {
     const live = async (stream: MediaStream): Promise<HTMLVideoElement> => {
       const video = document.createElement('video');
@@ -1297,22 +1321,31 @@ const momentCamera = scenarioOf({
     });
     await ctx.step('video', async () => {
       if (typeof MediaRecorder === 'undefined') throw new Error('this WebView has no MediaRecorder');
-      const stream = await open('video');
+      const opening = open('video');
+      const stream = await cameraPiece6436('the camera with microphone', opening, 10_000).catch((err: unknown) => {
+        // A late open must not leave the camera on.
+        void opening.then((late) => late.getTracks().forEach((track) => track.stop()), () => undefined);
+        throw err;
+      });
       const mime = cameraRecorderMime();
       try {
         if (stream.getAudioTracks().length === 0) throw new Error('the video camera did not open the microphone');
+        const video = await live(stream);
+        if (!video.videoWidth) throw new Error(`the video camera showed no frame in 8 s; a 100 ms timer fired after ${await timerLag6436()} ms`);
         let recorder: MediaRecorder;
         try { recorder = new MediaRecorder(stream, { mimeType: mime }); } catch { recorder = new MediaRecorder(stream); }
         const chunks: Blob[] = [];
         recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
         const stopped = new Promise<void>((resolve) => { recorder.onstop = () => resolve(); });
+        const started = Date.now();
         recorder.start(250);
         await new Promise((resolve) => setTimeout(resolve, 1_500));
+        const recordedMs = Date.now() - started;
         recorder.stop();
-        await stopped;
+        await cameraPiece6436(`the recorder's stop after ${recordedMs} ms recorded`, stopped, 8_000);
         const type = (recorder.mimeType || mime).split(';')[0];
         const blob = new Blob(chunks, { type });
-        if (blob.size === 0) throw new Error(`1.5 s of video in ${type} handed back no bytes at all`);
+        if (blob.size === 0) throw new Error(`${recordedMs} ms of video in ${type} handed back no bytes at all (the camera showed ${video.videoWidth}×${video.videoHeight}; a 100 ms timer fired after ${await timerLag6436()} ms)`);
         if (momentPickKind(type) !== 'video') throw new Error(`the recording is ${type}, a moment does not take it as a video`);
       } finally {
         stream.getTracks().forEach((track) => track.stop());
