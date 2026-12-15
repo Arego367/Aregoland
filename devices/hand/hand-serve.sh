@@ -1,7 +1,8 @@
 #!/bin/bash
 # One hand's server (cover sheet 3643), run by its launchd agent in the Mac's
 # GUI session (laid by devices/hand.sh install as ~/kz/hand/hand-serve.sh):
-#   hand-serve.sh iphone   iproxy 127.0.0.1:8701 → the iPhone's 8701, then the
+#   hand-serve.sh iphone   iproxy 127.0.0.1:8701 → the iPhone's 8701 (without the
+#                          cable: hand-relay.py → the CoreDevice tunnel, 6379), then the
 #                          hand test on the iPhone; it ends itself after 3
 #                          minutes without a command — never always-on: a
 #                          running UI test keeps the phone's accessibility
@@ -29,15 +30,46 @@ export TEST_RUNNER_KZ_HAND_TOKEN
 TEST_RUNNER_KZ_HAND_TOKEN=$(cat "$HAND/token" 2>/dev/null)
 case "$device" in
 	iphone)
-		udid=$(idevice_id -l 2>/dev/null | sed -n 1p)
-		# 6379: a phone hanging on the USB as „!registered" (seen 11.–15.12)
-		# is listed by devicectl as „available (paired)" over the network,
-		# but usbmuxd never sees it — only re-plugging the cable helps
-		[ -n "$udid" ] || { say "no iPhone on the cable (usbmuxd sees none$(ioreg -p IOUSB -w0 2>/dev/null | grep -q 'iPhone@.*!registered' && echo '; the USB holds it unregistered')) — re-plug the iPhone's cable at the Mac"; exit 1; }
-		iproxy -u "$udid" -s 127.0.0.1 8701:8701 >>"$HAND/iproxy.log" 2>&1 &
-		proxy=$!
-		trap 'kill "$proxy" 2>/dev/null' EXIT
 		export TEST_RUNNER_KZ_HAND_PORT=8701 TEST_RUNNER_KZ_HAND_IDLE=180
+		udid=$(idevice_id -l 2>/dev/null | sed -n 1p)
+		if [ -n "$udid" ]; then
+			iproxy -u "$udid" -s 127.0.0.1 8701:8701 >>"$HAND/iproxy.log" 2>&1 &
+			proxy=$!
+		else
+			# 6379: no cable link (from 11.12 the iPhone hung on the USB as
+			# „!registered" for days, and a Mac reboot did not free it) —
+			# devicectl still reaches the iPhone over Wi-Fi: the hand listens
+			# on the CoreDevice tunnel's address and hand-relay.py carries
+			# kz-hand's 127.0.0.1:8701 there
+			way=$(/usr/bin/python3 -I -c '
+import json, subprocess, tempfile, os
+def ask(*args):
+    f = tempfile.mktemp(suffix=".json")
+    subprocess.run(["xcrun", "devicectl", *args, "--json-output", f],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=90)
+    try:
+        return json.load(open(f))["result"]
+    finally:
+        if os.path.exists(f): os.unlink(f)
+for d in ask("list", "devices")["devices"]:
+    h = d.get("hardwareProperties", {})
+    if h.get("platform") != "iOS" or h.get("reality") != "physical": continue
+    if d.get("connectionProperties", {}).get("pairingState") != "paired": continue
+    try:
+        # asking for the details brings the tunnel up
+        c = ask("device", "info", "details", "--device", h["udid"])["connectionProperties"]
+    except Exception:
+        continue
+    if c.get("tunnelIPAddress"):
+        print(h["udid"], c["tunnelIPAddress"]); break')
+			udid=${way%% *}; tunnel=${way#* }
+			[ -n "$way" ] && [ -n "$tunnel" ] || { say "no iPhone on the cable (usbmuxd sees none$(ioreg -p IOUSB -w0 2>/dev/null | grep -q 'iPhone@.*!registered' && echo '; the USB holds it unregistered')) and none over Wi-Fi (devicectl) — re-plug the iPhone's cable at the Mac"; exit 1; }
+			say "no iPhone on the cable — over Wi-Fi through the CoreDevice tunnel [$tunnel]"
+			export TEST_RUNNER_KZ_HAND_BIND=$tunnel
+			/usr/bin/python3 -I "$HAND/hand-relay.py" 8701 "$tunnel" 8701 >>"$HAND/iproxy.log" 2>&1 &
+			proxy=$!
+		fi
+		trap 'kill "$proxy" 2>/dev/null' EXIT
 		dest="id=$udid"
 		;;
 	mac)

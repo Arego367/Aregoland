@@ -89,7 +89,7 @@ xcode_project
 signing_keychain
 mkdir -p "$HAND"
 [ -s "$HAND/token" ] || (umask 077; openssl rand -hex 16 >"$HAND/token")
-cp "$KZ_SRC/devices/hand/kz-hand" "$KZ_SRC/devices/hand/hand-serve.sh" "$HAND/"
+cp "$KZ_SRC/devices/hand/kz-hand" "$KZ_SRC/devices/hand/hand-serve.sh" "$KZ_SRC/devices/hand/hand-relay.py" "$HAND/"
 chmod 755 "$HAND/kz-hand" "$HAND/hand-serve.sh"
 cd "$KZ_SRC/native/ios"
 

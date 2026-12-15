@@ -141,10 +141,24 @@ older() {
 	[ $(($(date +%s) - $(stat -f %m "$1"))) -ge "$2" ]
 }
 
+# 6379: the paired test iPhone that devicectl reaches over Wi-Fi, or nothing
+iphone_over_wifi() {
+	local f=$BASE/.devices-$$.json
+	xcrun devicectl list devices --json-output "$f" >/dev/null 2>&1 || { rm -f "$f"; return 0; }
+	/usr/bin/python3 -I -c '
+import json, sys
+for d in json.load(open(sys.argv[1]))["result"]["devices"]:
+    h, c = d.get("hardwareProperties", {}), d.get("connectionProperties", {})
+    if h.get("platform") == "iOS" and h.get("reality") == "physical" and c.get("pairingState") == "paired":
+        print(h["udid"]); break' "$f" 2>/dev/null
+	rm -f "$f"
+}
+
 case "${1:-}" in
 	count | renew-net)
 		udid=$(idevice_id -l 2>/dev/null | sed -n 1p)
-		[ -n "$udid" ] || { echo "no iPhone on the cable"; exit 2; }
+		[ -n "$udid" ] || [ "$1" = count ] || udid=$(iphone_over_wifi)
+		[ -n "$udid" ] || { echo "no iPhone on the cable$([ "$1" = count ] && echo ' (the flow-table look reads its log over the cable only)')"; exit 2; }
 		net=$(net_pid "$(xcrun devicectl device info processes --device "$udid" 2>/dev/null)")
 		[ -n "$net" ] || { echo "no WebKit network process on the iPhone"; exit 0; }
 		if [ "$1" = count ]; then
@@ -207,9 +221,12 @@ if [ -n "$walk_until" ] && [ "$(date +%s)" -lt "$walk_until" ]; then
 	exit 0
 fi
 udid=$(idevice_id -l 2>/dev/null | sed -n 1p)
-# 6379: blind while the cable is gone (11.–15.12 four days unnoticed) —
-# `kz-device mac status` names it in its line „iPhone on the cable"
-[ -n "$udid" ] || { say "no iPhone on the cable — re-plug it at the Mac"; exit 0; }
+cable=$udid
+# 6379: the cable link hung for four days (11.–15.12) and the keeper was blind
+# all that time — devicectl reaches the iPhone over Wi-Fi as well, so the
+# rounds go on; only the flow-table look needs the cable (idevicesyslog)
+[ -n "$udid" ] || udid=$(iphone_over_wifi)
+[ -n "$udid" ] || { say "no iPhone on the cable and none over Wi-Fi"; exit 0; }
 procs=$(xcrun devicectl device info processes --device "$udid" 2>/dev/null)
 springboard=$(printf '%s\n' "$procs" | awk '/\/SpringBoard\.app\/SpringBoard *$/ { print $1; exit }')
 # 3653d: the test app (eu.aregoland.app.test) is what runs the test run
@@ -217,7 +234,7 @@ app=$(printf '%s\n' "$procs" | awk '/\/AregolandTest\.app\/AregolandTest *$/ { p
 [ -n "$springboard" ] || { say "no process list from the iPhone"; exit 0; }
 # 4637: the network process's flow table, every 5 minutes, renewed at most hourly
 net=$(net_pid "$procs")
-if [ -n "$app" ] && [ -n "$net" ] && older "$NET_LOOK" 290 && older "$NET_RENEW" 3600; then
+if [ -n "$cable" ] && [ -n "$app" ] && [ -n "$net" ] && older "$NET_LOOK" 290 && older "$NET_RENEW" 3600; then
 	touch "$NET_LOOK"
 	full=$(net_full_count "$udid" "$net")
 	[ "${full:-0}" -ge 5 ] && net_renew "$udid" "$net" "$full full-table lines in 20 s"

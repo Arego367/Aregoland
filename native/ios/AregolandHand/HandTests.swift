@@ -19,7 +19,9 @@ import AppKit
 /// test-without-building`; the environment comes as TEST_RUNNER_KZ_HAND_*:
 ///   KZ_HAND_PORT   the port (iPhone 8701, reached from the Mac by iproxy; Mac 8702)
 ///   KZ_HAND_TOKEN  every request must carry it in `X-KZ-Hand` (empty = none asked)
-///   KZ_HAND_BIND   `any` listens on every interface instead of loopback only
+///   KZ_HAND_BIND   `any` listens on every interface instead of loopback only;
+///                  an address listens there only — the CoreDevice tunnel's
+///                  address when the iPhone has no cable link (6379)
 ///   KZ_HAND_IDLE   seconds without a command after which the test ends (0 = never)
 /// The commands and the answer are written down in devices/hand/kz-hand, the
 /// command line that sends them.
@@ -33,7 +35,7 @@ final class HandTests: XCTestCase {
         let port = UInt16(env["KZ_HAND_PORT"] ?? "") ?? Hand.defaultPort
         let idle = TimeInterval(env["KZ_HAND_IDLE"] ?? "") ?? 0
         let hand = Hand(test: self)
-        let server = try HandServer(port: port, any: env["KZ_HAND_BIND"] == "any",
+        let server = try HandServer(port: port, bind: env["KZ_HAND_BIND"] ?? "",
                                     token: env["KZ_HAND_TOKEN"] ?? "", queue: hand.queue)
         server.start()
         print("KZHAND serving on port \(port)\(idle > 0 ? ", ends after \(Int(idle)) s idle" : "")")
@@ -695,16 +697,20 @@ final class HandServer: @unchecked Sendable {
     private let token: String
     private let jobs: HandQueue
 
-    init(port: UInt16, any: Bool, token: String, queue jobs: HandQueue) throws {
+    init(port: UInt16, bind: String, token: String, queue jobs: HandQueue) throws {
         guard let p = NWEndpoint.Port(rawValue: port) else { throw NSError(domain: "kz.hand", code: 1) }
         let params = NWParameters.tcp
         params.allowLocalEndpointReuse = true
-        if !any {
-            // loopback only: iproxy (usbmux) arrives there; the home Wi-Fi does not
-            params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: p)
-            listener = try NWListener(using: params)
-        } else {
+        if bind == "any" {
             listener = try NWListener(using: params, on: p)
+        } else {
+            // loopback: iproxy (usbmux) arrives there; the home Wi-Fi does not.
+            // 6379: without the cable the Mac comes through the CoreDevice
+            // tunnel (devicectl over Wi-Fi, encrypted, the paired Mac only) —
+            // its address alone is named, still not the home Wi-Fi
+            let host = bind.isEmpty ? "127.0.0.1" : bind
+            params.requiredLocalEndpoint = .hostPort(host: NWEndpoint.Host(host), port: p)
+            listener = try NWListener(using: params)
         }
         self.token = token
         self.jobs = jobs

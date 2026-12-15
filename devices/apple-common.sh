@@ -101,15 +101,20 @@ restore_default_keychain() {
 	[ -n "${SIGNING_PREV_DEFAULT:-}" ] && security default-keychain -d user -s "$SIGNING_PREV_DEFAULT" || true
 }
 
-# The id of the plugged-in iPhone (devicectl), or nothing.
+# The id of the test iPhone (devicectl), or nothing: the plugged-in one, else
+# (6379) the paired one devicectl reaches over Wi-Fi — the cable link can hang
+# for days, and every devicectl and xcodebuild step works over the network too.
 iphone_id() {
 	local out=$KZ_RESULT/.devices.json
 	xcrun devicectl list devices --json-output "$out" >/dev/null 2>&1 || return 0
 	python3 -c '
 import json, sys
-for d in json.load(open(sys.argv[1]))["result"]["devices"]:
-    if d["hardwareProperties"].get("platform") == "iOS" and d["connectionProperties"].get("transportType") == "wired":
-        print(d["hardwareProperties"]["udid"]); break' "$out"
+phones = [d for d in json.load(open(sys.argv[1]))["result"]["devices"]
+          if d["hardwareProperties"].get("platform") == "iOS"
+          and d["hardwareProperties"].get("reality") == "physical"
+          and d["connectionProperties"].get("pairingState") == "paired"]
+phones.sort(key=lambda d: d["connectionProperties"].get("transportType") != "wired")
+if phones: print(phones[0]["hardwareProperties"]["udid"])' "$out"
 	rm -f "$out"
 }
 
