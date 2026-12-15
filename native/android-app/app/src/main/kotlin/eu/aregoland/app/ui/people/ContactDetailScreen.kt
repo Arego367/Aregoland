@@ -257,7 +257,7 @@ fun ContactDetailScreen(
                 Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (shown.removable) RemoveButton { stage = 1 }
                     if (shown.blockable) BlockButton(onBlock)
-                    if (shown.reportable) ReportButton(shown.name) { report = ReportState(open = true) }
+                    if (shown.reportable) ReportButton { report = ReportState(open = true) }
                 }
             }
         }
@@ -648,9 +648,9 @@ private fun RemoveConfirm(name: String, stage: Int, onNext: () -> Unit, onConfir
     )
 }
 
-/** „<Vorname> melden": the web's soft danger-toned full-width button (`people.reportContact`, Flag glyph). */
+/** „Melden": the web's soft danger-toned full-width button (`contactDetail.report`, Flag glyph). */
 @Composable
-private fun ReportButton(name: String, onClick: () -> Unit) {
+private fun ReportButton(onClick: () -> Unit) {
     val c = Aregoland.colors
     OutlinedButton(
         onClick = onClick,
@@ -660,7 +660,7 @@ private fun ReportButton(name: String, onClick: () -> Unit) {
         colors = ButtonDefaults.outlinedButtonColors(containerColor = c.dangerSoft, contentColor = c.danger),
     ) {
         Glyph(R.drawable.ic_flag, contentDescription = null, tint = c.danger, size = 18.dp)
-        Text(label(R.string.people__reportContact, name.split(' ').first()), modifier = Modifier.padding(start = 8.dp))
+        Text(label(R.string.contactDetail__report), modifier = Modifier.padding(start = 8.dp))
     }
 }
 

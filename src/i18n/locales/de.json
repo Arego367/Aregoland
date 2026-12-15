@@ -2307,8 +2307,7 @@
     "blockContact": "Blockieren",
     "removeConfirmTitle": "{{name}} entfernen?",
     "removeConfirmFinal": "{{name}} ist danach von deinen Geräten weg, euer Chat- und Anrufverlauf auf diesem Gerät auch.",
-    "removeConfirmDesc": "Der Kontakt verschwindet von deinen Geräten. Auf diesem Gerät werden dabei auch euer Chatverlauf und der Anrufverlauf gelöscht — das lässt sich nicht rückgängig machen. Bei der anderen Person ändert sich nichts, sie erfährt es auch nicht. Willst du wieder chatten, füge sie einfach erneut hinzu.",
-    "reportContact": "{{name}} melden"
+    "removeConfirmDesc": "Der Kontakt verschwindet von deinen Geräten. Auf diesem Gerät werden dabei auch euer Chatverlauf und der Anrufverlauf gelöscht — das lässt sich nicht rückgängig machen. Bei der anderen Person ändert sich nichts, sie erfährt es auch nicht. Willst du wieder chatten, füge sie einfach erneut hinzu."
   },
   "addContact": {
     "title": "Kontakt hinzufügen",
