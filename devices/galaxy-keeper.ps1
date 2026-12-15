@@ -164,6 +164,24 @@ $startedFile = Started-File $Serial
 if ((Age-Min $startedFile) -lt $BoundMin) { return }
 $power = Adb shell dumpsys power
 if ($power -match 'mWakefulness=(Asleep|Dozing)') { Adb shell input keyevent 224 | Out-Null; Start-Sleep -Seconds 2 }
+# 3202dn (Aras): a phone at its PIN keypad keeps every launch behind the lock
+# ("NOT back - locked?"). Its PIN lies in C:\kz\pin-<serial>.txt (laid by
+# Aras, never logged) - typed here as adb-steps' `unlock` does (3202dc).
+$locked = ''
+if ((Adb shell dumpsys window) -match 'mCurrentFocus=\S*\s*\S*\s*(NotificationShade|Keyguard|Bouncer)') {
+	$pinFile = "C:\kz\pin-$Serial.txt"
+	Adb shell wm dismiss-keyguard | Out-Null
+	Start-Sleep -Seconds 2
+	if ((Test-Path $pinFile) -and (Adb shell dumpsys window) -match 'mCurrentFocus=\S*\s*\S*\s*(NotificationShade|Keyguard|Bouncer)') {
+		$pin = (Get-Content $pinFile -TotalCount 1).Trim()
+		if ($pin -match '^\d{4,16}$') {
+			Adb shell input text $pin | Out-Null
+			Adb shell input keyevent 66 | Out-Null
+			Start-Sleep -Seconds 3
+		}
+	}
+	$locked = if ((Adb shell dumpsys window) -match 'mCurrentFocus=\S*\s*\S*\s*(NotificationShade|Keyguard|Bouncer)') { ' (stays locked' + $(if (Test-Path $pinFile) { ' - PIN from file refused)' } else { " - no $pinFile)" }) } else { ' (unlocked)' }
+}
 $anr = ''
 if ((Adb shell dumpsys window) -match ('mCurrentFocus=Window\{[^}]*Not Responding: ' + [regex]::Escape($Package))) {
 	$anr = ' (closed its ANR dialog'
@@ -181,7 +199,7 @@ Adb shell monkey -p $Package -c android.intent.category.LAUNCHER 1 | Out-Null
 Set-Content -Path $startedFile -Value (Get-Date -Format s) -Encoding ASCII
 Start-Sleep -Seconds 6
 $now = Front-Pkg
-Say "$Serial $Role silent $silent min$(if ($ended) { ', test app ended (no activity)' }), front was $(if ($front) { $front } else { 'none' }) - launched ${Package}$anr, front now $(if ($now) { $now } else { 'none' })$(if ($now -ne $Package) { ' (NOT back - locked?)' })"
+Say "$Serial $Role silent $silent min$(if ($ended) { ', test app ended (no activity)' }), front was $(if ($front) { $front } else { 'none' }) - launched ${Package}$locked$anr, front now $(if ($now) { $now } else { 'none' })$(if ($now -ne $Package) { ' (NOT back - locked?)' })"
 }
 
 foreach ($d in $Devices.GetEnumerator()) {
