@@ -2,51 +2,51 @@
   "about": "Diagnostics probes: switches, the ring per probe and its lines, the native push mirror, the network line, the shareable text in device time, the daily send (3642bk)",
   "clock": [
     {
-      "clockTime": "14:00:00.000",
+      "clockTime": "12:00:00.000",
       "dayLabel": "21.10.2026",
       "dayMarker": "── 21.10.2026 ──",
       "ms": 1792584000000
     },
     {
-      "clockTime": "14:00:00.000",
+      "clockTime": "12:00:00.000",
       "dayLabel": "21.10.2026",
       "dayMarker": "── 21.10.2026 ──",
       "ms": 1792584000000.9
     },
     {
-      "clockTime": "00:59:59.999",
-      "dayLabel": "01.01.1970",
-      "dayMarker": "── 01.01.1970 ──",
+      "clockTime": "23:59:59.999",
+      "dayLabel": "31.12.1969",
+      "dayMarker": "── 31.12.1969 ──",
       "ms": -1
     },
     {
-      "clockTime": "01:00:00.000",
+      "clockTime": "00:00:00.000",
       "dayLabel": "01.01.1970",
       "dayMarker": "── 01.01.1970 ──",
       "ms": 0
     },
     {
-      "clockTime": "01:00:00.000",
+      "clockTime": "00:00:00.000",
       "dayLabel": "01.01.1970",
       "dayMarker": "── 01.01.1970 ──",
       "ms": null
     },
     {
-      "clockTime": "02:59:59.999",
+      "clockTime": "00:59:59.999",
       "dayLabel": "25.10.2026",
       "dayMarker": "── 25.10.2026 ──",
       "ms": 1792889999999
     },
     {
-      "clockTime": "02:00:00.000",
+      "clockTime": "01:00:00.000",
       "dayLabel": "25.10.2026",
       "dayMarker": "── 25.10.2026 ──",
       "ms": 1792890000000
     },
     {
-      "clockTime": "00:00:00.000",
-      "dayLabel": "01.01.2000",
-      "dayMarker": "── 01.01.2000 ──",
+      "clockTime": "23:00:00.000",
+      "dayLabel": "31.12.1999",
+      "dayMarker": "── 31.12.1999 ──",
       "ms": 946681200000
     },
     {
@@ -56,7 +56,7 @@
       "ms": 8640000000000001
     },
     {
-      "clockTime": "01:00:00.001",
+      "clockTime": "00:00:00.001",
       "dayLabel": "01.01.1970",
       "dayMarker": "── 01.01.1970 ──",
       "ms": true
@@ -387,7 +387,7 @@
       ],
       "lines": [
         "── 21.10.2026 ──",
-        "14:00:00.000      +0ms  a"
+        "12:00:00.000      +0ms  a"
       ]
     },
     {
@@ -431,13 +431,13 @@
       ],
       "lines": [
         "── 21.10.2026 ──",
-        "14:00:00.000      +0ms  a  x",
-        "14:00:10.767  +10767ms  b  ×3, zuletzt 14:00:20.000",
-        "14:00:10.767      +0ms  c",
-        "14:00:05.000      +0ms  zurück  ×2",
+        "12:00:00.000      +0ms  a  x",
+        "12:00:10.767  +10767ms  b  ×3, zuletzt 12:00:20.000",
+        "12:00:10.767      +0ms  c",
+        "12:00:05.000      +0ms  zurück  ×2",
         "── 25.10.2026 ──",
-        "13:00:00.000  +345595000ms  später  ×4",
-        "02:59:59.999      +0ms  d  ×5, zuletzt 02:00:00.001"
+        "12:00:00.000  +345595000ms  später  ×4",
+        "00:59:59.999      +0ms  d  ×5, zuletzt 01:00:00.001"
       ]
     }
   ],
@@ -968,7 +968,7 @@
           "now": 1792585200000,
           "op": "text",
           "probe": "connection",
-          "ret": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Verbindung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 14:20:00.000  (2026-10-21T12:20:00.000Z)\nEinträge: 11\n──────────────────────────────\n── 21.10.2026 ──\n14:00:00.002      +0ms  socket open  url=wss://app.aregoland.eu/ws  ×2, zuletzt 14:00:01.000\n14:00:02.000   +1998ms  GET 200  host=app.aregoland.eu path=/identity/list +885ms  ×2, zuletzt 14:00:03.000\n14:00:04.000   +2000ms  GET 200  host=app.aregoland.eu path=/identity/mine +12ms\n14:00:05.000   +1000ms  a  ×2, zuletzt 14:00:08.000\n14:00:06.000   +1000ms  b\n14:00:07.000   +1000ms  c\n14:00:09.000   +2000ms  d\n14:00:10.000   +1000ms  a\n14:00:11.000   +1000ms  leer\n14:00:12.000   +1000ms  leer  ×2, zuletzt 14:00:13.000\n14:10:13.001  +601001ms  leer  ×2, zuletzt 14:10:14.000",
+          "ret": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Verbindung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 12:20:00.000  (2026-10-21T12:20:00.000Z)\nEinträge: 11\n──────────────────────────────\n── 21.10.2026 ──\n12:00:00.002      +0ms  socket open  url=wss://app.aregoland.eu/ws  ×2, zuletzt 12:00:01.000\n12:00:02.000   +1998ms  GET 200  host=app.aregoland.eu path=/identity/list +885ms  ×2, zuletzt 12:00:03.000\n12:00:04.000   +2000ms  GET 200  host=app.aregoland.eu path=/identity/mine +12ms\n12:00:05.000   +1000ms  a  ×2, zuletzt 12:00:08.000\n12:00:06.000   +1000ms  b\n12:00:07.000   +1000ms  c\n12:00:09.000   +2000ms  d\n12:00:10.000   +1000ms  a\n12:00:11.000   +1000ms  leer\n12:00:12.000   +1000ms  leer  ×2, zuletzt 12:00:13.000\n12:10:13.001  +601001ms  leer  ×2, zuletzt 12:10:14.000",
           "since": 0,
           "title": "Verbindung"
         },
@@ -991,7 +991,7 @@
           "now": 1792585200000,
           "op": "text",
           "probe": "connection",
-          "ret": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Verbindung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 14:20:00.000  (2026-10-21T12:20:00.000Z)\nEinträge: 4\n──────────────────────────────\n── 21.10.2026 ──\n14:00:10.000      +0ms  a\n14:00:11.000   +1000ms  leer\n14:00:12.000   +1000ms  leer  ×2, zuletzt 14:00:13.000\n14:10:13.001  +601001ms  leer  ×2, zuletzt 14:10:14.000",
+          "ret": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Verbindung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 12:20:00.000  (2026-10-21T12:20:00.000Z)\nEinträge: 4\n──────────────────────────────\n── 21.10.2026 ──\n12:00:10.000      +0ms  a\n12:00:11.000   +1000ms  leer\n12:00:12.000   +1000ms  leer  ×2, zuletzt 12:00:13.000\n12:10:13.001  +601001ms  leer  ×2, zuletzt 12:10:14.000",
           "since": 1792584009000,
           "title": "Verbindung"
         },
@@ -1014,7 +1014,7 @@
           "now": 1792585200000,
           "op": "text",
           "probe": "sync",
-          "ret": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Abgleich\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 14:20:00.000  (2026-10-21T12:20:00.000Z)\nEinträge: 0\n──────────────────────────────\n(noch keine Ereignisse aufgezeichnet)",
+          "ret": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Abgleich\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 12:20:00.000  (2026-10-21T12:20:00.000Z)\nEinträge: 0\n──────────────────────────────\n(noch keine Ereignisse aufgezeichnet)",
           "since": 0,
           "title": "Abgleich"
         },
@@ -1498,7 +1498,7 @@
           "now": 1792584000007,
           "op": "text",
           "probe": "load5",
-          "ret": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Gemischt\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 14:00:00.007  (2026-10-21T12:00:00.007Z)\nEinträge: 7\n──────────────────────────────\n── NaN.NaN.NaN ──\nNaN:NaN:NaN.NaN      +0ms  undefined\nNaN:NaN:NaN.NaN      +0ms  undefined\nNaN:NaN:NaN.NaN      +0ms  undefined\nNaN:NaN:NaN.NaN      +0ms  ohne Zeit\n── 21.10.2026 ──\n13:57:00.000      +0ms  s  x  ×31, zuletzt 14:00:00.004\n13:58:00.000  +60001ms  z  5  ×2, zuletzt 13:59:00.000\n14:00:00.005  +120005ms  z",
+          "ret": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Gemischt\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 12:00:00.007  (2026-10-21T12:00:00.007Z)\nEinträge: 7\n──────────────────────────────\n── NaN.NaN.NaN ──\nNaN:NaN:NaN.NaN      +0ms  undefined\nNaN:NaN:NaN.NaN      +0ms  undefined\nNaN:NaN:NaN.NaN      +0ms  undefined\nNaN:NaN:NaN.NaN      +0ms  ohne Zeit\n── 21.10.2026 ──\n11:57:00.000      +0ms  s  x  ×31, zuletzt 12:00:00.004\n11:58:00.000  +60001ms  z  5  ×2, zuletzt 11:59:00.000\n12:00:00.005  +120005ms  z",
           "since": 0,
           "title": "Gemischt"
         },
@@ -1855,7 +1855,7 @@
           "now": 1792585140000,
           "op": "text",
           "probe": "push",
-          "ret": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Push-Zustellung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 14:19:00.000  (2026-10-21T12:19:00.000Z)\nEinträge: 4\n──────────────────────────────\n── 21.10.2026 ──\n14:04:00.000      +0ms  ［nativ］ Push angekommen\n14:04:30.000  +30000ms  push-wakeup  type=chat room=r:abc…\n14:05:00.000  +30000ms  ［nativ］ Push angekommen  type=chat room=r:abc…\n14:15:00.001  +600002ms  ［nativ］ Push angekommen  an",
+          "ret": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Push-Zustellung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 12:19:00.000  (2026-10-21T12:19:00.000Z)\nEinträge: 4\n──────────────────────────────\n── 21.10.2026 ──\n12:04:00.000      +0ms  ［nativ］ Push angekommen\n12:04:30.000  +30000ms  push-wakeup  type=chat room=r:abc…\n12:05:00.000  +30000ms  ［nativ］ Push angekommen  type=chat room=r:abc…\n12:15:00.001  +600002ms  ［nativ］ Push angekommen  an",
           "since": 1792584180000,
           "title": "Push-Zustellung"
         },
@@ -2145,7 +2145,7 @@
           "now": 1792584015000,
           "op": "text",
           "probe": "network",
-          "ret": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Server- & Netz-Anfragen\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 14:00:15.000  (2026-10-21T12:00:15.000Z)\nEinträge: 11\n──────────────────────────────\n── 21.10.2026 ──\n14:00:00.000      +0ms  GET 200  host=app.aregoland.eu path=/spaces/mine +0ms\n14:00:01.000   +1000ms  PUT 200  host=own-storage path=… sent=4B +0ms\n14:00:02.000   +1000ms  GET 403  host=app.aregoland.eu path=/code/… +0ms err=invalid_signature\n14:00:03.000   +1000ms  GET 404  host=app.aregoland.eu path=/whoami/… +0ms\n14:00:04.000   +1000ms  POST 429  host=app.aregoland.eu path=/push/reminders sent=7B +0ms\n14:00:05.000   +1000ms  GET 401  host=app.aregoland.eu path=/push/reminders +0ms\n14:00:06.000   +1000ms  GET 500  host=lan path=… +0ms\n14:00:07.000   +1000ms  GET FAILED  host=own-storage path=… Error: TypeError: fetch failed — getaddrinfo ENOTFOUND famil\n14:00:09.000   +2000ms  GET 200  host=app.aregoland.eu path=/spaces/…/space-sync +0ms\n14:00:10.000   +1000ms  GET 200  host=google path=… +0ms\n14:00:11.000   +1000ms  GET 200  host=lan path=… +0ms",
+          "ret": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Server- & Netz-Anfragen\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 12:00:15.000  (2026-10-21T12:00:15.000Z)\nEinträge: 11\n──────────────────────────────\n── 21.10.2026 ──\n12:00:00.000      +0ms  GET 200  host=app.aregoland.eu path=/spaces/mine +0ms\n12:00:01.000   +1000ms  PUT 200  host=own-storage path=… sent=4B +0ms\n12:00:02.000   +1000ms  GET 403  host=app.aregoland.eu path=/code/… +0ms err=invalid_signature\n12:00:03.000   +1000ms  GET 404  host=app.aregoland.eu path=/whoami/… +0ms\n12:00:04.000   +1000ms  POST 429  host=app.aregoland.eu path=/push/reminders sent=7B +0ms\n12:00:05.000   +1000ms  GET 401  host=app.aregoland.eu path=/push/reminders +0ms\n12:00:06.000   +1000ms  GET 500  host=lan path=… +0ms\n12:00:07.000   +1000ms  GET FAILED  host=own-storage path=… Error: TypeError: fetch failed — getaddrinfo ENOTFOUND famil\n12:00:09.000   +2000ms  GET 200  host=app.aregoland.eu path=/spaces/…/space-sync +0ms\n12:00:10.000   +1000ms  GET 200  host=google path=… +0ms\n12:00:11.000   +1000ms  GET 200  host=lan path=… +0ms",
           "since": 0,
           "title": "Server- & Netz-Anfragen"
         },
@@ -2454,7 +2454,7 @@
           "op": "tick",
           "posted": [
             {
-              "diagnostics": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Verbindung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 14:00:00.002  (2026-10-21T12:00:00.002Z)\nEinträge: 1\n──────────────────────────────\n── 21.10.2026 ──\n14:00:00.001      +0ms  alt",
+              "diagnostics": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Verbindung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 12:00:00.002  (2026-10-21T12:00:00.002Z)\nEinträge: 1\n──────────────────────────────\n── 21.10.2026 ──\n12:00:00.001      +0ms  alt",
               "manual": false,
               "size": 327
             }
@@ -2535,7 +2535,7 @@
           "op": "tick",
           "posted": [
             {
-              "diagnostics": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Push-Zustellung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 14:00:00.010  (2026-10-23T12:00:00.010Z)\nEinträge: 1\n──────────────────────────────\n── 22.10.2026 ──\n15:00:00.000      +0ms  später",
+              "diagnostics": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Push-Zustellung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 12:00:00.010  (2026-10-23T12:00:00.010Z)\nEinträge: 1\n──────────────────────────────\n── 22.10.2026 ──\n13:00:00.000      +0ms  später",
               "manual": false,
               "size": 335
             }
@@ -2558,7 +2558,7 @@
           "op": "tick",
           "posted": [
             {
-              "diagnostics": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Push-Zustellung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 14:00:00.010  (2026-10-23T12:00:00.010Z)\nEinträge: 1\n──────────────────────────────\n── 22.10.2026 ──\n15:00:00.000      +0ms  später\n\nApp-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Server- & Netz-Anfragen\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 14:00:00.010  (2026-10-23T12:00:00.010Z)\nEinträge: 1\n──────────────────────────────\n── 23.10.2026 ──\n14:00:00.010      +0ms  POST 503  host=app.aregoland.eu path=/support/diagnostics sent=335B +0ms",
+              "diagnostics": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Push-Zustellung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 12:00:00.010  (2026-10-23T12:00:00.010Z)\nEinträge: 1\n──────────────────────────────\n── 22.10.2026 ──\n13:00:00.000      +0ms  später\n\nApp-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Server- & Netz-Anfragen\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 12:00:00.010  (2026-10-23T12:00:00.010Z)\nEinträge: 1\n──────────────────────────────\n── 23.10.2026 ──\n12:00:00.010      +0ms  POST 503  host=app.aregoland.eu path=/support/diagnostics sent=335B +0ms",
               "manual": false,
               "size": 684
             }
@@ -2690,7 +2690,7 @@
           "op": "sendNow",
           "posted": [
             {
-              "diagnostics": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Verbindung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 13:00:00.000  (2026-10-26T12:00:00.000Z)\nEinträge: 1\n──────────────────────────────\n── 21.10.2026 ──\n14:00:00.001      +0ms  alt\n\nApp-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Push-Zustellung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 13:00:00.000  (2026-10-26T12:00:00.000Z)\nEinträge: 1\n──────────────────────────────\n── 22.10.2026 ──\n15:00:00.000      +0ms  später\n\nApp-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Server- & Netz-Anfragen\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 13:00:00.000  (2026-10-26T12:00:00.000Z)\nEinträge: 3\n──────────────────────────────\n── 21.10.2026 ──\n14:00:00.002      +0ms  POST 200  host=app.aregoland.eu path=/support/diagnostics sent=327B +0ms\n── 23.10.2026 ──\n14:00:00.010  +172800008ms  POST 503  host=app.aregoland.eu path=/support/diagnostics sent=335B +0ms\n14:00:00.010      +0ms  POST 429  host=app.aregoland.eu path=/support/diagnostics sent=684B +0ms err=daily_done",
+              "diagnostics": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Verbindung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 12:00:00.000  (2026-10-26T12:00:00.000Z)\nEinträge: 1\n──────────────────────────────\n── 21.10.2026 ──\n12:00:00.001      +0ms  alt\n\nApp-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Push-Zustellung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 12:00:00.000  (2026-10-26T12:00:00.000Z)\nEinträge: 1\n──────────────────────────────\n── 22.10.2026 ──\n13:00:00.000      +0ms  später\n\nApp-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Server- & Netz-Anfragen\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 12:00:00.000  (2026-10-26T12:00:00.000Z)\nEinträge: 3\n──────────────────────────────\n── 21.10.2026 ──\n12:00:00.002      +0ms  POST 200  host=app.aregoland.eu path=/support/diagnostics sent=327B +0ms\n── 23.10.2026 ──\n12:00:00.010  +172800008ms  POST 503  host=app.aregoland.eu path=/support/diagnostics sent=335B +0ms\n12:00:00.010      +0ms  POST 429  host=app.aregoland.eu path=/support/diagnostics sent=684B +0ms err=daily_done",
               "manual": true,
               "size": 1184
             }
@@ -2726,7 +2726,7 @@
           "op": "sendNow",
           "posted": [
             {
-              "diagnostics": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Verbindung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 13:00:00.001  (2026-10-26T12:00:00.001Z)\nEinträge: 1\n──────────────────────────────\n── 21.10.2026 ──\n14:00:00.001      +0ms  alt\n\nApp-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Push-Zustellung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 13:00:00.001  (2026-10-26T12:00:00.001Z)\nEinträge: 1\n──────────────────────────────\n── 22.10.2026 ──\n15:00:00.000      +0ms  später\n\nApp-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Server- & Netz-Anfragen\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 13:00:00.001  (2026-10-26T12:00:00.001Z)\nEinträge: 4\n──────────────────────────────\n── 21.10.2026 ──\n14:00:00.002      +0ms  POST 200  host=app.aregoland.eu path=/support/diagnostics sent=327B +0ms\n── 23.10.2026 ──\n14:00:00.010  +172800008ms  POST 503  host=app.aregoland.eu path=/support/diagnostics sent=335B +0ms\n14:00:00.010      +0ms  POST 429  host=app.aregoland.eu path=/support/diagnostics sent=684B +0ms err=daily_done\n── 26.10.2026 ──\n13:00:00.000  +259199990ms  POST 200  host=app.aregoland.eu path=/support/diagnostics sent=1184B +0ms",
+              "diagnostics": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Verbindung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 12:00:00.001  (2026-10-26T12:00:00.001Z)\nEinträge: 1\n──────────────────────────────\n── 21.10.2026 ──\n12:00:00.001      +0ms  alt\n\nApp-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Push-Zustellung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 12:00:00.001  (2026-10-26T12:00:00.001Z)\nEinträge: 1\n──────────────────────────────\n── 22.10.2026 ──\n13:00:00.000      +0ms  später\n\nApp-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Server- & Netz-Anfragen\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 12:00:00.001  (2026-10-26T12:00:00.001Z)\nEinträge: 4\n──────────────────────────────\n── 21.10.2026 ──\n12:00:00.002      +0ms  POST 200  host=app.aregoland.eu path=/support/diagnostics sent=327B +0ms\n── 23.10.2026 ──\n12:00:00.010  +172800008ms  POST 503  host=app.aregoland.eu path=/support/diagnostics sent=335B +0ms\n12:00:00.010      +0ms  POST 429  host=app.aregoland.eu path=/support/diagnostics sent=684B +0ms err=daily_done\n── 26.10.2026 ──\n12:00:00.000  +259199990ms  POST 200  host=app.aregoland.eu path=/support/diagnostics sent=1184B +0ms",
               "manual": true,
               "size": 1305
             }
@@ -2750,7 +2750,7 @@
           "op": "sendNow",
           "posted": [
             {
-              "diagnostics": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Verbindung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 13:00:00.002  (2026-10-26T12:00:00.002Z)\nEinträge: 1\n──────────────────────────────\n── 21.10.2026 ──\n14:00:00.001      +0ms  alt\n\nApp-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Push-Zustellung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 13:00:00.002  (2026-10-26T12:00:00.002Z)\nEinträge: 1\n──────────────────────────────\n── 22.10.2026 ──\n15:00:00.000      +0ms  später\n\nApp-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Server- & Netz-Anfragen\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 13:00:00.002  (2026-10-26T12:00:00.002Z)\nEinträge: 5\n──────────────────────────────\n── 21.10.2026 ──\n14:00:00.002      +0ms  POST 200  host=app.aregoland.eu path=/support/diagnostics sent=327B +0ms\n── 23.10.2026 ──\n14:00:00.010  +172800008ms  POST 503  host=app.aregoland.eu path=/support/diagnostics sent=335B +0ms\n14:00:00.010      +0ms  POST 429  host=app.aregoland.eu path=/support/diagnostics sent=684B +0ms err=daily_done\n── 26.10.2026 ──\n13:00:00.000  +259199990ms  POST 200  host=app.aregoland.eu path=/support/diagnostics sent=1184B +0ms\n13:00:00.001      +1ms  POST 429  host=app.aregoland.eu path=/support/diagnostics sent=1305B +0ms err=manual_rate_limited",
+              "diagnostics": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Verbindung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 12:00:00.002  (2026-10-26T12:00:00.002Z)\nEinträge: 1\n──────────────────────────────\n── 21.10.2026 ──\n12:00:00.001      +0ms  alt\n\nApp-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Push-Zustellung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 12:00:00.002  (2026-10-26T12:00:00.002Z)\nEinträge: 1\n──────────────────────────────\n── 22.10.2026 ──\n13:00:00.000      +0ms  später\n\nApp-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Server- & Netz-Anfragen\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 12:00:00.002  (2026-10-26T12:00:00.002Z)\nEinträge: 5\n──────────────────────────────\n── 21.10.2026 ──\n12:00:00.002      +0ms  POST 200  host=app.aregoland.eu path=/support/diagnostics sent=327B +0ms\n── 23.10.2026 ──\n12:00:00.010  +172800008ms  POST 503  host=app.aregoland.eu path=/support/diagnostics sent=335B +0ms\n12:00:00.010      +0ms  POST 429  host=app.aregoland.eu path=/support/diagnostics sent=684B +0ms err=daily_done\n── 26.10.2026 ──\n12:00:00.000  +259199990ms  POST 200  host=app.aregoland.eu path=/support/diagnostics sent=1184B +0ms\n12:00:00.001      +1ms  POST 429  host=app.aregoland.eu path=/support/diagnostics sent=1305B +0ms err=manual_rate_limited",
               "manual": true,
               "size": 1428
             }
@@ -2774,7 +2774,7 @@
           "op": "sendNow",
           "posted": [
             {
-              "diagnostics": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Verbindung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 13:00:00.003  (2026-10-26T12:00:00.003Z)\nEinträge: 1\n──────────────────────────────\n── 21.10.2026 ──\n14:00:00.001      +0ms  alt\n\nApp-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Push-Zustellung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 13:00:00.003  (2026-10-26T12:00:00.003Z)\nEinträge: 1\n──────────────────────────────\n── 22.10.2026 ──\n15:00:00.000      +0ms  später\n\nApp-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Server- & Netz-Anfragen\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 13:00:00.003  (2026-10-26T12:00:00.003Z)\nEinträge: 6\n──────────────────────────────\n── 21.10.2026 ──\n14:00:00.002      +0ms  POST 200  host=app.aregoland.eu path=/support/diagnostics sent=327B +0ms\n── 23.10.2026 ──\n14:00:00.010  +172800008ms  POST 503  host=app.aregoland.eu path=/support/diagnostics sent=335B +0ms\n14:00:00.010      +0ms  POST 429  host=app.aregoland.eu path=/support/diagnostics sent=684B +0ms err=daily_done\n── 26.10.2026 ──\n13:00:00.000  +259199990ms  POST 200  host=app.aregoland.eu path=/support/diagnostics sent=1184B +0ms\n13:00:00.001      +1ms  POST 429  host=app.aregoland.eu path=/support/diagnostics sent=1305B +0ms err=manual_rate_limited\n13:00:00.002      +1ms  POST 502  host=app.aregoland.eu path=/support/diagnostics sent=1428B +0ms",
+              "diagnostics": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Verbindung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 12:00:00.003  (2026-10-26T12:00:00.003Z)\nEinträge: 1\n──────────────────────────────\n── 21.10.2026 ──\n12:00:00.001      +0ms  alt\n\nApp-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Push-Zustellung\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 12:00:00.003  (2026-10-26T12:00:00.003Z)\nEinträge: 1\n──────────────────────────────\n── 22.10.2026 ──\n13:00:00.000      +0ms  später\n\nApp-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Server- & Netz-Anfragen\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 12:00:00.003  (2026-10-26T12:00:00.003Z)\nEinträge: 6\n──────────────────────────────\n── 21.10.2026 ──\n12:00:00.002      +0ms  POST 200  host=app.aregoland.eu path=/support/diagnostics sent=327B +0ms\n── 23.10.2026 ──\n12:00:00.010  +172800008ms  POST 503  host=app.aregoland.eu path=/support/diagnostics sent=335B +0ms\n12:00:00.010      +0ms  POST 429  host=app.aregoland.eu path=/support/diagnostics sent=684B +0ms err=daily_done\n── 26.10.2026 ──\n12:00:00.000  +259199990ms  POST 200  host=app.aregoland.eu path=/support/diagnostics sent=1184B +0ms\n12:00:00.001      +1ms  POST 429  host=app.aregoland.eu path=/support/diagnostics sent=1305B +0ms err=manual_rate_limited\n12:00:00.002      +1ms  POST 502  host=app.aregoland.eu path=/support/diagnostics sent=1428B +0ms",
               "manual": true,
               "size": 1527
             }
@@ -2920,7 +2920,7 @@
           "op": "sendNow",
           "posted": [
             {
-              "diagnostics": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Server- & Netz-Anfragen\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 13:00:00.000  (2026-10-27T12:00:00.000Z)\nEinträge: 7\n──────────────────────────────\n── 21.10.2026 ──\n14:00:00.002      +0ms  POST 200  host=app.aregoland.eu path=/support/diagnostics sent=327B +0ms\n── 23.10.2026 ──\n14:00:00.010  +172800008ms  POST 503  host=app.aregoland.eu path=/support/diagnostics sent=335B +0ms\n14:00:00.010      +0ms  POST 429  host=app.aregoland.eu path=/support/diagnostics sent=684B +0ms err=daily_done\n── 26.10.2026 ──\n13:00:00.000  +259199990ms  POST 200  host=app.aregoland.eu path=/support/diagnostics sent=1184B +0ms\n13:00:00.001      +1ms  POST 429  host=app.aregoland.eu path=/support/diagnostics sent=1305B +0ms err=manual_rate_limited\n13:00:00.002      +1ms  POST 502  host=app.aregoland.eu path=/support/diagnostics sent=1428B +0ms\n13:00:00.003      +1ms  POST 200  host=app.aregoland.eu path=/support/diagnostics sent=1527B +0ms",
+              "diagnostics": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Server- & Netz-Anfragen\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 12:00:00.000  (2026-10-27T12:00:00.000Z)\nEinträge: 7\n──────────────────────────────\n── 21.10.2026 ──\n12:00:00.002      +0ms  POST 200  host=app.aregoland.eu path=/support/diagnostics sent=327B +0ms\n── 23.10.2026 ──\n12:00:00.010  +172800008ms  POST 503  host=app.aregoland.eu path=/support/diagnostics sent=335B +0ms\n12:00:00.010      +0ms  POST 429  host=app.aregoland.eu path=/support/diagnostics sent=684B +0ms err=daily_done\n── 26.10.2026 ──\n12:00:00.000  +259199990ms  POST 200  host=app.aregoland.eu path=/support/diagnostics sent=1184B +0ms\n12:00:00.001      +1ms  POST 429  host=app.aregoland.eu path=/support/diagnostics sent=1305B +0ms err=manual_rate_limited\n12:00:00.002      +1ms  POST 502  host=app.aregoland.eu path=/support/diagnostics sent=1428B +0ms\n12:00:00.003      +1ms  POST 200  host=app.aregoland.eu path=/support/diagnostics sent=1527B +0ms",
               "manual": true,
               "size": 1084
             }
@@ -3042,7 +3042,7 @@
           "now": 1792976400000,
           "op": "text",
           "probe": "guardian",
-          "ret": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Verwalter-Brücke\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 02:00:00.000  (2026-10-26T01:00:00.000Z)\nEinträge: 5\n──────────────────────────────\n── 23.10.2026 ──\n01:59:59.999      +0ms  Bitte raus  sorte=contact  ×2, zuletzt 02:00:00.001\n── 25.10.2026 ──\n00:00:00.000  +165600001ms  nachts\n02:59:59.999  +10799999ms  vor der Umstellung\n02:00:00.000      +1ms  nach der Umstellung  ×2, zuletzt 02:09:00.000\n── 26.10.2026 ──\n01:00:00.000  +82800000ms  nächster Tag",
+          "ret": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Verwalter-Brücke\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 01:00:00.000  (2026-10-26T01:00:00.000Z)\nEinträge: 5\n──────────────────────────────\n── 22.10.2026 ──\n23:59:59.999      +0ms  Bitte raus  sorte=contact  ×2, zuletzt 00:00:00.001\n── 24.10.2026 ──\n22:00:00.000  +165600001ms  nachts\n── 25.10.2026 ──\n00:59:59.999  +10799999ms  vor der Umstellung\n01:00:00.000      +1ms  nach der Umstellung  ×2, zuletzt 01:09:00.000\n── 26.10.2026 ──\n00:00:00.000  +82800000ms  nächster Tag",
           "since": 0,
           "title": "Verwalter-Brücke"
         },
@@ -3062,7 +3062,7 @@
           "now": 1792976400000,
           "op": "text",
           "probe": "guardian",
-          "ret": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Verwalter-Brücke\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 02:00:00.000  (2026-10-26T01:00:00.000Z)\nEinträge: 2\n──────────────────────────────\n── 25.10.2026 ──\n02:00:00.000      +0ms  nach der Umstellung  ×2, zuletzt 02:09:00.000\n── 26.10.2026 ──\n01:00:00.000  +82800000ms  nächster Tag",
+          "ret": "App-Stand: Web-App (aktualisiert sich selbst)\nAregoland — Verwalter-Brücke\nStand der App: unbekannt\nPlattform: Browser/PWA\nErstellt: 01:00:00.000  (2026-10-26T01:00:00.000Z)\nEinträge: 2\n──────────────────────────────\n── 25.10.2026 ──\n01:00:00.000      +0ms  nach der Umstellung  ×2, zuletzt 01:09:00.000\n── 26.10.2026 ──\n00:00:00.000  +82800000ms  nächster Tag",
           "since": 1792889999999,
           "title": "Verwalter-Brücke"
         },

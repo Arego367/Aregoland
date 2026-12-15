@@ -115,7 +115,7 @@ export async function build() {
           });
         }
         m.conns = conns;
-        m.pendingDeliveryAcks = new Map();
+        m.pendingDeliveryAcks = new Map(); m.nestOnSilence = new Map();
         m.momentSends = new Map();
         m.momentSendsHeld = new Set();
         m.refusedFiles = new Map();

@@ -125,7 +125,7 @@ export async function build() {
       const run = async (name: string, script: (m: Record<string, unknown>, log: unknown[]) => Promise<void>) => {
         timers.clear();
         const m = Object.create(M.P2PManager.prototype) as Record<string, unknown>;
-        m.pendingDeliveryAcks = new Map();
+        m.pendingDeliveryAcks = new Map(); m.nestOnSilence = new Map();
         m.spreadWaiters = new Map();
         m.peerForRoom = (r: string) => (r.includes(':') ? r.split(':').find((p) => p !== ME) ?? null : null);
         const log: unknown[] = [];

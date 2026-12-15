@@ -194,6 +194,21 @@ export async function build() {
       if (!a) throw new TypeError('offline');
       return new Response(a.json === undefined ? null : JSON.stringify(a.json), { status: a.status, headers: { 'Content-Type': 'application/json' } });
     }) as typeof fetch;
+    // 6426: timers fire at once, at most FIRES per step, as in the retry
+    // vectors — the background resend, the drain and a 5xx backoff ran on wall
+    // time (waits of 1.7 s and 7 s), and under load their posts fell into the
+    // next steps by chance, so the file differed from run to run.
+    const realTimeout = globalThis.setTimeout;
+    const FIRES = 12;
+    let fired = 0;
+    globalThis.setTimeout = ((fn: () => void, ms?: number) => {
+      if (Number(ms ?? 0) > 0) {
+        if (fired >= FIRES) return 0 as never;
+        fired += 1;
+      }
+      return realTimeout(fn, 0);
+    }) as typeof setTimeout;
+    const settle = async () => { for (let n = 0; n < 400; n++) await new Promise((r) => realTimeout(r, 0)); };
     const me = () => ({ deviceId: ID('ME'), displayName: 'Ich', publicKeyJwk: KEYS.ME.publicKeyJwk, privateKeyJwk: KEYS.ME.privateKeyJwk, keyType: 'jwk', createdAt: new Date(T0).toISOString() });
     let child = false;
     try {
@@ -206,6 +221,7 @@ export async function build() {
         if (nowMs() === T0) { child = false; localStorage.setItem('aregoland_identity', JSON.stringify(me())); }
         answers = [...((step.answers as { status: number; json?: unknown }[] | undefined) ?? [])];
         posts.length = 0;
+        fired = 0;
         pairing.resetPairingPostsForTests();
         const t = step.target ? ID(step.target as string) : '';
         const identity = ident.loadIdentity();
@@ -263,15 +279,15 @@ export async function build() {
             break;
           default: throw new Error(`people vectors: no op ${step.op}`);
         }
-        for (let n = 0; n < 30; n++) await new Promise((r) => setTimeout(r, 0));
-        // The pairing's background resend waits 1.5 s before its first try; the drain and a 5xx backoff run on timers too.
-        if (step.op === 'sym' && step.retry) await new Promise((r) => setTimeout(r, 1700));
-        if (step.op === 'flush' || (step.answers as unknown[] | undefined)?.some((a) => (a as { status: number }).status >= 500)) await new Promise((r) => setTimeout(r, 7000));
+        // The background resend, the drain and a 5xx backoff run on timers: they fire within the step.
+        await settle();
         return { in: JSON.parse(named(j(facts))!), ret: text(ret), extra: { posts: JSON.parse(named(j(await Promise.all(posts)))!) } };
       });
       return { about: 'the pairing send paths: the request wall, key and house choice, the recommendation, the pairing with its proof and resend, what the server sees and what is sealed (card 4, 343a/343b/366x/374/1859; cover 4458 piece y)', scenarios: JSON.parse(named(j(scenarios))!) };
     } finally {
+      pairing.stopContactRequestResends();
       globalThis.fetch = realFetch;
+      globalThis.setTimeout = realTimeout;
       if (hadLocation) Object.defineProperty(g, 'location', hadLocation);
       else delete g.location;
     }

@@ -110,7 +110,7 @@ function load() {
     const self: Record<string, unknown> = {
       ...methods,
       hasKey: true, channelId: setKeys(eudi, secret).channelId, ownDeviceId: own,
-      seenMemory: null, seenSaveTimer: 'held', sealedPeers: null, inflight: new Set(),
+      seenMemory: null, seenSaveTimer: 'held', sealedPeers: null, inflight: new Set(), lineHeardAt: new Map(), lineWait: new Map(),
       mesh: { sendTo: (to: string, raw: string) => { sent.push({ to, raw }); return true; } },
       handlers: new Set([(event: unknown, from: string) => received.push({ event, from })]),
       noteDecryptFailure: () => undefined, noteDecryptSuccess: () => undefined,

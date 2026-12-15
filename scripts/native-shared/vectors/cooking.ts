@@ -537,6 +537,16 @@ export async function build() {
       }
       scenarios.push({ name: sc.name, steps: out });
     }
+    // 6426: meals as time blocks hand their reminders to the reminder line
+    // without waiting (`time-blocks-store.ts`); since 6427 that line runs each
+    // plan after the one before, so they ended after this writer and fired
+    // their signal inside the next writer's step (dashboard's prune). The
+    // writer leaves only when no more signal comes for 20 turns of the loop.
+    for (let quiet = 0, turns = 0; quiet < 20 && turns < 2000; turns++) {
+      const seen = events.length;
+      await new Promise<void>((r) => setTimeout(r, 0));
+      quiet = events.length === seen ? quiet + 1 : 0;
+    }
     setFull(false);
     localStorage.clear();
 

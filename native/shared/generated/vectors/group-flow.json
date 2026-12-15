@@ -1,5 +1,5 @@
 {
-  "note": "the live line's group fan-outs (5984r): each way to one member on each kind of line and to groups of several — ticket, refusal, block, Nest hand-off (one packet or frames), fail-closed hold, sealing, the wire, the stream, the receipt timer and the result list.",
+  "note": "the live line's group fan-outs (5984r): each way to one member on each kind of line and to groups of several — ticket, refusal, block, Nest hand-off (one packet or frames), fail-closed hold, sealing, the wire, the stream, the receipt timer, the packet kept for the Nest on silence (6367) and the result list.",
   "steps": [
     {
       "armed": "[]",
@@ -9,6 +9,7 @@
       "members": "[\"no line\"]",
       "name": "a group text to no line",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":\"nest\"}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -20,6 +21,7 @@
       "members": "[\"a line not open\"]",
       "name": "a group text to a line not open",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":\"nest\"}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -31,6 +33,7 @@
       "members": "[\"an open line without keys\"]",
       "name": "a group text to an open line without keys",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":\"nest\"}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -42,6 +45,7 @@
       "members": "[\"the unproven ECDH line\"]",
       "name": "a group text to the unproven ECDH line",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -53,6 +57,7 @@
       "members": "[\"the proven line\"]",
       "name": "a group text to the proven line",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true}]",
+      "silence": "[\"a1a1a1a1a1a1a1a1a1a1a1a1:c0aaaaaaaaaaaaaaaaaaaaaa|gm1\"]",
       "timers": "[6000]",
       "way": "sendGroupText"
     },
@@ -64,6 +69,7 @@
       "members": "[\"the proven line, a member without group receipts\"]",
       "name": "a group text to the proven line, a member without group receipts",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -75,6 +81,7 @@
       "members": "[\"the proven line, the member blocked\"]",
       "name": "a group text to the proven line, the member blocked",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -86,6 +93,7 @@
       "members": "[\"the proven line, the file refused for good\"]",
       "name": "a group text to the proven line, the file refused for good",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true}]",
+      "silence": "[\"a1a1a1a1a1a1a1a1a1a1a1a1:c0aaaaaaaaaaaaaaaaaaaaaa|gm1\"]",
       "timers": "[6000]",
       "way": "sendGroupText"
     },
@@ -97,6 +105,7 @@
       "members": "[\"the proven line, sealing fails\"]",
       "name": "a group text to the proven line, sealing fails",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -108,6 +117,7 @@
       "members": "[\"the proven line, the resume point refused\"]",
       "name": "a group text to the proven line, the resume point refused",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true}]",
+      "silence": "[\"a1a1a1a1a1a1a1a1a1a1a1a1:c0aaaaaaaaaaaaaaaaaaaaaa|gm1\"]",
       "timers": "[6000]",
       "way": "sendGroupText"
     },
@@ -119,6 +129,7 @@
       "members": "[\"the proven line, the line breaks while streaming\"]",
       "name": "a group text to the proven line, the line breaks while streaming",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true}]",
+      "silence": "[\"a1a1a1a1a1a1a1a1a1a1a1a1:c0aaaaaaaaaaaaaaaaaaaaaa|gm1\"]",
       "timers": "[6000]",
       "way": "sendGroupText"
     },
@@ -130,6 +141,7 @@
       "members": "[\"no line, the member blocked\"]",
       "name": "a group text to no line, the member blocked",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -141,6 +153,7 @@
       "members": "[\"no line, the file refused for good\"]",
       "name": "a group text to no line, the file refused for good",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":\"nest\"}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -152,6 +165,7 @@
       "members": "[\"a refused ticket\"]",
       "name": "a group text to a refused ticket",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -163,6 +177,7 @@
       "members": "[\"the proven line\",\"no line\",\"a refused ticket\",\"the proven line, the member blocked\"]",
       "name": "a group text to a group of 4",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true},{\"deviceId\":\"c1bbbbbbbbbbbbbbbbbbbbbb\",\"delivered\":\"nest\"},{\"deviceId\":\"c2cccccccccccccccccccccc\",\"delivered\":false},{\"deviceId\":\"c3dddddddddddddddddddddd\",\"delivered\":false}]",
+      "silence": "[\"a1a1a1a1a1a1a1a1a1a1a1a1:c0aaaaaaaaaaaaaaaaaaaaaa|gm1\"]",
       "timers": "[6000]",
       "way": "sendGroupText"
     },
@@ -174,6 +189,7 @@
       "members": "[\"the unproven ECDH line\",\"the proven line, a member without group receipts\",\"the proven line\"]",
       "name": "a group text to a group of 3",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false},{\"deviceId\":\"c1bbbbbbbbbbbbbbbbbbbbbb\",\"delivered\":true},{\"deviceId\":\"c2cccccccccccccccccccccc\",\"delivered\":true}]",
+      "silence": "[\"a1a1a1a1a1a1a1a1a1a1a1a1:c2cccccccccccccccccccccc|gm1\"]",
       "timers": "[6000]",
       "way": "sendGroupText"
     },
@@ -185,6 +201,7 @@
       "members": "[]",
       "name": "a group text to a group of 0",
       "said": "[]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -196,6 +213,7 @@
       "members": "[\"no line\"]",
       "name": "a group text with its send time and members to no line",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":\"nest\"}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -207,6 +225,7 @@
       "members": "[\"a line not open\"]",
       "name": "a group text with its send time and members to a line not open",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":\"nest\"}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -218,6 +237,7 @@
       "members": "[\"an open line without keys\"]",
       "name": "a group text with its send time and members to an open line without keys",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":\"nest\"}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -229,6 +249,7 @@
       "members": "[\"the unproven ECDH line\"]",
       "name": "a group text with its send time and members to the unproven ECDH line",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -240,6 +261,7 @@
       "members": "[\"the proven line\"]",
       "name": "a group text with its send time and members to the proven line",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true}]",
+      "silence": "[\"a1a1a1a1a1a1a1a1a1a1a1a1:c0aaaaaaaaaaaaaaaaaaaaaa|gm1\"]",
       "timers": "[6000]",
       "way": "sendGroupText"
     },
@@ -251,6 +273,7 @@
       "members": "[\"the proven line, a member without group receipts\"]",
       "name": "a group text with its send time and members to the proven line, a member without group receipts",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -262,6 +285,7 @@
       "members": "[\"the proven line, the member blocked\"]",
       "name": "a group text with its send time and members to the proven line, the member blocked",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -273,6 +297,7 @@
       "members": "[\"the proven line, the file refused for good\"]",
       "name": "a group text with its send time and members to the proven line, the file refused for good",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true}]",
+      "silence": "[\"a1a1a1a1a1a1a1a1a1a1a1a1:c0aaaaaaaaaaaaaaaaaaaaaa|gm1\"]",
       "timers": "[6000]",
       "way": "sendGroupText"
     },
@@ -284,6 +309,7 @@
       "members": "[\"the proven line, sealing fails\"]",
       "name": "a group text with its send time and members to the proven line, sealing fails",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -295,6 +321,7 @@
       "members": "[\"the proven line, the resume point refused\"]",
       "name": "a group text with its send time and members to the proven line, the resume point refused",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true}]",
+      "silence": "[\"a1a1a1a1a1a1a1a1a1a1a1a1:c0aaaaaaaaaaaaaaaaaaaaaa|gm1\"]",
       "timers": "[6000]",
       "way": "sendGroupText"
     },
@@ -306,6 +333,7 @@
       "members": "[\"the proven line, the line breaks while streaming\"]",
       "name": "a group text with its send time and members to the proven line, the line breaks while streaming",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true}]",
+      "silence": "[\"a1a1a1a1a1a1a1a1a1a1a1a1:c0aaaaaaaaaaaaaaaaaaaaaa|gm1\"]",
       "timers": "[6000]",
       "way": "sendGroupText"
     },
@@ -317,6 +345,7 @@
       "members": "[\"no line, the member blocked\"]",
       "name": "a group text with its send time and members to no line, the member blocked",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -328,6 +357,7 @@
       "members": "[\"no line, the file refused for good\"]",
       "name": "a group text with its send time and members to no line, the file refused for good",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":\"nest\"}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -339,6 +369,7 @@
       "members": "[\"a refused ticket\"]",
       "name": "a group text with its send time and members to a refused ticket",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -350,6 +381,7 @@
       "members": "[\"the proven line\",\"no line\",\"a refused ticket\",\"the proven line, the member blocked\"]",
       "name": "a group text with its send time and members to a group of 4",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true},{\"deviceId\":\"c1bbbbbbbbbbbbbbbbbbbbbb\",\"delivered\":\"nest\"},{\"deviceId\":\"c2cccccccccccccccccccccc\",\"delivered\":false},{\"deviceId\":\"c3dddddddddddddddddddddd\",\"delivered\":false}]",
+      "silence": "[\"a1a1a1a1a1a1a1a1a1a1a1a1:c0aaaaaaaaaaaaaaaaaaaaaa|gm1\"]",
       "timers": "[6000]",
       "way": "sendGroupText"
     },
@@ -361,6 +393,7 @@
       "members": "[\"the unproven ECDH line\",\"the proven line, a member without group receipts\",\"the proven line\"]",
       "name": "a group text with its send time and members to a group of 3",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false},{\"deviceId\":\"c1bbbbbbbbbbbbbbbbbbbbbb\",\"delivered\":true},{\"deviceId\":\"c2cccccccccccccccccccccc\",\"delivered\":true}]",
+      "silence": "[\"a1a1a1a1a1a1a1a1a1a1a1a1:c2cccccccccccccccccccccc|gm1\"]",
       "timers": "[6000]",
       "way": "sendGroupText"
     },
@@ -372,6 +405,7 @@
       "members": "[]",
       "name": "a group text with its send time and members to a group of 0",
       "said": "[]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -383,6 +417,7 @@
       "members": "[\"no line\"]",
       "name": "a group reply to no line",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":\"nest\"}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -394,6 +429,7 @@
       "members": "[\"a line not open\"]",
       "name": "a group reply to a line not open",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":\"nest\"}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -405,6 +441,7 @@
       "members": "[\"an open line without keys\"]",
       "name": "a group reply to an open line without keys",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":\"nest\"}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -416,6 +453,7 @@
       "members": "[\"the unproven ECDH line\"]",
       "name": "a group reply to the unproven ECDH line",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -427,6 +465,7 @@
       "members": "[\"the proven line\"]",
       "name": "a group reply to the proven line",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true}]",
+      "silence": "[\"a1a1a1a1a1a1a1a1a1a1a1a1:c0aaaaaaaaaaaaaaaaaaaaaa|gm2\"]",
       "timers": "[6000]",
       "way": "sendGroupText"
     },
@@ -438,6 +477,7 @@
       "members": "[\"the proven line, a member without group receipts\"]",
       "name": "a group reply to the proven line, a member without group receipts",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -449,6 +489,7 @@
       "members": "[\"the proven line, the member blocked\"]",
       "name": "a group reply to the proven line, the member blocked",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -460,6 +501,7 @@
       "members": "[\"the proven line, the file refused for good\"]",
       "name": "a group reply to the proven line, the file refused for good",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true}]",
+      "silence": "[\"a1a1a1a1a1a1a1a1a1a1a1a1:c0aaaaaaaaaaaaaaaaaaaaaa|gm2\"]",
       "timers": "[6000]",
       "way": "sendGroupText"
     },
@@ -471,6 +513,7 @@
       "members": "[\"the proven line, sealing fails\"]",
       "name": "a group reply to the proven line, sealing fails",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -482,6 +525,7 @@
       "members": "[\"the proven line, the resume point refused\"]",
       "name": "a group reply to the proven line, the resume point refused",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true}]",
+      "silence": "[\"a1a1a1a1a1a1a1a1a1a1a1a1:c0aaaaaaaaaaaaaaaaaaaaaa|gm2\"]",
       "timers": "[6000]",
       "way": "sendGroupText"
     },
@@ -493,6 +537,7 @@
       "members": "[\"the proven line, the line breaks while streaming\"]",
       "name": "a group reply to the proven line, the line breaks while streaming",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true}]",
+      "silence": "[\"a1a1a1a1a1a1a1a1a1a1a1a1:c0aaaaaaaaaaaaaaaaaaaaaa|gm2\"]",
       "timers": "[6000]",
       "way": "sendGroupText"
     },
@@ -504,6 +549,7 @@
       "members": "[\"no line, the member blocked\"]",
       "name": "a group reply to no line, the member blocked",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -515,6 +561,7 @@
       "members": "[\"no line, the file refused for good\"]",
       "name": "a group reply to no line, the file refused for good",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":\"nest\"}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -526,6 +573,7 @@
       "members": "[\"a refused ticket\"]",
       "name": "a group reply to a refused ticket",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -537,6 +585,7 @@
       "members": "[\"the proven line\",\"no line\",\"a refused ticket\",\"the proven line, the member blocked\"]",
       "name": "a group reply to a group of 4",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true},{\"deviceId\":\"c1bbbbbbbbbbbbbbbbbbbbbb\",\"delivered\":\"nest\"},{\"deviceId\":\"c2cccccccccccccccccccccc\",\"delivered\":false},{\"deviceId\":\"c3dddddddddddddddddddddd\",\"delivered\":false}]",
+      "silence": "[\"a1a1a1a1a1a1a1a1a1a1a1a1:c0aaaaaaaaaaaaaaaaaaaaaa|gm2\"]",
       "timers": "[6000]",
       "way": "sendGroupText"
     },
@@ -548,6 +597,7 @@
       "members": "[\"the unproven ECDH line\",\"the proven line, a member without group receipts\",\"the proven line\"]",
       "name": "a group reply to a group of 3",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false},{\"deviceId\":\"c1bbbbbbbbbbbbbbbbbbbbbb\",\"delivered\":true},{\"deviceId\":\"c2cccccccccccccccccccccc\",\"delivered\":true}]",
+      "silence": "[\"a1a1a1a1a1a1a1a1a1a1a1a1:c2cccccccccccccccccccccc|gm2\"]",
       "timers": "[6000]",
       "way": "sendGroupText"
     },
@@ -559,6 +609,7 @@
       "members": "[]",
       "name": "a group reply to a group of 0",
       "said": "[]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupText"
     },
@@ -570,6 +621,7 @@
       "members": "[\"no line\"]",
       "name": "a group event to no line",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":\"nest\"}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupEvent"
     },
@@ -581,6 +633,7 @@
       "members": "[\"a line not open\"]",
       "name": "a group event to a line not open",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":\"nest\"}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupEvent"
     },
@@ -592,6 +645,7 @@
       "members": "[\"an open line without keys\"]",
       "name": "a group event to an open line without keys",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":\"nest\"}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupEvent"
     },
@@ -603,6 +657,7 @@
       "members": "[\"the unproven ECDH line\"]",
       "name": "a group event to the unproven ECDH line",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupEvent"
     },
@@ -614,6 +669,7 @@
       "members": "[\"the proven line\"]",
       "name": "a group event to the proven line",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupEvent"
     },
@@ -625,6 +681,7 @@
       "members": "[\"the proven line, a member without group receipts\"]",
       "name": "a group event to the proven line, a member without group receipts",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupEvent"
     },
@@ -636,6 +693,7 @@
       "members": "[\"the proven line, the member blocked\"]",
       "name": "a group event to the proven line, the member blocked",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupEvent"
     },
@@ -647,6 +705,7 @@
       "members": "[\"the proven line, the file refused for good\"]",
       "name": "a group event to the proven line, the file refused for good",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupEvent"
     },
@@ -658,6 +717,7 @@
       "members": "[\"the proven line, sealing fails\"]",
       "name": "a group event to the proven line, sealing fails",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupEvent"
     },
@@ -669,6 +729,7 @@
       "members": "[\"the proven line, the resume point refused\"]",
       "name": "a group event to the proven line, the resume point refused",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupEvent"
     },
@@ -680,6 +741,7 @@
       "members": "[\"the proven line, the line breaks while streaming\"]",
       "name": "a group event to the proven line, the line breaks while streaming",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupEvent"
     },
@@ -691,6 +753,7 @@
       "members": "[\"no line, the member blocked\"]",
       "name": "a group event to no line, the member blocked",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupEvent"
     },
@@ -702,6 +765,7 @@
       "members": "[\"no line, the file refused for good\"]",
       "name": "a group event to no line, the file refused for good",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":\"nest\"}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupEvent"
     },
@@ -713,6 +777,7 @@
       "members": "[\"a refused ticket\"]",
       "name": "a group event to a refused ticket",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupEvent"
     },
@@ -724,6 +789,7 @@
       "members": "[\"the proven line\",\"no line\",\"a refused ticket\",\"the proven line, the member blocked\"]",
       "name": "a group event to a group of 4",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true},{\"deviceId\":\"c1bbbbbbbbbbbbbbbbbbbbbb\",\"delivered\":\"nest\"},{\"deviceId\":\"c2cccccccccccccccccccccc\",\"delivered\":false},{\"deviceId\":\"c3dddddddddddddddddddddd\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupEvent"
     },
@@ -735,6 +801,7 @@
       "members": "[\"the unproven ECDH line\",\"the proven line, a member without group receipts\",\"the proven line\"]",
       "name": "a group event to a group of 3",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false},{\"deviceId\":\"c1bbbbbbbbbbbbbbbbbbbbbb\",\"delivered\":true},{\"deviceId\":\"c2cccccccccccccccccccccc\",\"delivered\":true}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupEvent"
     },
@@ -746,6 +813,7 @@
       "members": "[]",
       "name": "a group event to a group of 0",
       "said": "[]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupEvent"
     },
@@ -757,6 +825,7 @@
       "members": "[\"no line\"]",
       "name": "a group file as text to no line",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":\"nestFrames\"}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -768,6 +837,7 @@
       "members": "[\"a line not open\"]",
       "name": "a group file as text to a line not open",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":\"nestFrames\"}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -779,6 +849,7 @@
       "members": "[\"an open line without keys\"]",
       "name": "a group file as text to an open line without keys",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":\"nestFrames\"}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -790,6 +861,7 @@
       "members": "[\"the unproven ECDH line\"]",
       "name": "a group file as text to the unproven ECDH line",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -801,6 +873,7 @@
       "members": "[\"the proven line\"]",
       "name": "a group file as text to the proven line",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true}]",
+      "silence": "[]",
       "timers": "[30000]",
       "way": "sendGroupFile"
     },
@@ -812,6 +885,7 @@
       "members": "[\"the proven line, a member without group receipts\"]",
       "name": "a group file as text to the proven line, a member without group receipts",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -823,6 +897,7 @@
       "members": "[\"the proven line, the member blocked\"]",
       "name": "a group file as text to the proven line, the member blocked",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -834,6 +909,7 @@
       "members": "[\"the proven line, the file refused for good\"]",
       "name": "a group file as text to the proven line, the file refused for good",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -845,6 +921,7 @@
       "members": "[\"the proven line, sealing fails\"]",
       "name": "a group file as text to the proven line, sealing fails",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -856,6 +933,7 @@
       "members": "[\"the proven line, the resume point refused\"]",
       "name": "a group file as text to the proven line, the resume point refused",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -867,6 +945,7 @@
       "members": "[\"the proven line, the line breaks while streaming\"]",
       "name": "a group file as text to the proven line, the line breaks while streaming",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -878,6 +957,7 @@
       "members": "[\"no line, the member blocked\"]",
       "name": "a group file as text to no line, the member blocked",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -889,6 +969,7 @@
       "members": "[\"no line, the file refused for good\"]",
       "name": "a group file as text to no line, the file refused for good",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -900,6 +981,7 @@
       "members": "[\"a refused ticket\"]",
       "name": "a group file as text to a refused ticket",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -911,6 +993,7 @@
       "members": "[\"the proven line\",\"no line\",\"a refused ticket\",\"the proven line, the member blocked\"]",
       "name": "a group file as text to a group of 4",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true},{\"deviceId\":\"c1bbbbbbbbbbbbbbbbbbbbbb\",\"delivered\":\"nestFrames\"},{\"deviceId\":\"c2cccccccccccccccccccccc\",\"delivered\":false},{\"deviceId\":\"c3dddddddddddddddddddddd\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[30000]",
       "way": "sendGroupFile"
     },
@@ -922,6 +1005,7 @@
       "members": "[\"the unproven ECDH line\",\"the proven line, a member without group receipts\",\"the proven line\"]",
       "name": "a group file as text to a group of 3",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false},{\"deviceId\":\"c1bbbbbbbbbbbbbbbbbbbbbb\",\"delivered\":true},{\"deviceId\":\"c2cccccccccccccccccccccc\",\"delivered\":true}]",
+      "silence": "[]",
       "timers": "[30000]",
       "way": "sendGroupFile"
     },
@@ -933,6 +1017,7 @@
       "members": "[]",
       "name": "a group file as text to a group of 0",
       "said": "[]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -944,6 +1029,7 @@
       "members": "[\"no line\"]",
       "name": "a group file as a blob with its send time to no line",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":\"nestFrames\"}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -955,6 +1041,7 @@
       "members": "[\"a line not open\"]",
       "name": "a group file as a blob with its send time to a line not open",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":\"nestFrames\"}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -966,6 +1053,7 @@
       "members": "[\"an open line without keys\"]",
       "name": "a group file as a blob with its send time to an open line without keys",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":\"nestFrames\"}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -977,6 +1065,7 @@
       "members": "[\"the unproven ECDH line\"]",
       "name": "a group file as a blob with its send time to the unproven ECDH line",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -988,6 +1077,7 @@
       "members": "[\"the proven line\"]",
       "name": "a group file as a blob with its send time to the proven line",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true}]",
+      "silence": "[]",
       "timers": "[30000]",
       "way": "sendGroupFile"
     },
@@ -999,6 +1089,7 @@
       "members": "[\"the proven line, a member without group receipts\"]",
       "name": "a group file as a blob with its send time to the proven line, a member without group receipts",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -1010,6 +1101,7 @@
       "members": "[\"the proven line, the member blocked\"]",
       "name": "a group file as a blob with its send time to the proven line, the member blocked",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -1021,6 +1113,7 @@
       "members": "[\"the proven line, the file refused for good\"]",
       "name": "a group file as a blob with its send time to the proven line, the file refused for good",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -1032,6 +1125,7 @@
       "members": "[\"the proven line, sealing fails\"]",
       "name": "a group file as a blob with its send time to the proven line, sealing fails",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -1043,6 +1137,7 @@
       "members": "[\"the proven line, the resume point refused\"]",
       "name": "a group file as a blob with its send time to the proven line, the resume point refused",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -1054,6 +1149,7 @@
       "members": "[\"the proven line, the line breaks while streaming\"]",
       "name": "a group file as a blob with its send time to the proven line, the line breaks while streaming",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -1065,6 +1161,7 @@
       "members": "[\"no line, the member blocked\"]",
       "name": "a group file as a blob with its send time to no line, the member blocked",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -1076,6 +1173,7 @@
       "members": "[\"no line, the file refused for good\"]",
       "name": "a group file as a blob with its send time to no line, the file refused for good",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -1087,6 +1185,7 @@
       "members": "[\"a refused ticket\"]",
       "name": "a group file as a blob with its send time to a refused ticket",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     },
@@ -1098,6 +1197,7 @@
       "members": "[\"the proven line\",\"no line\",\"a refused ticket\",\"the proven line, the member blocked\"]",
       "name": "a group file as a blob with its send time to a group of 4",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":true},{\"deviceId\":\"c1bbbbbbbbbbbbbbbbbbbbbb\",\"delivered\":\"nestFrames\"},{\"deviceId\":\"c2cccccccccccccccccccccc\",\"delivered\":false},{\"deviceId\":\"c3dddddddddddddddddddddd\",\"delivered\":false}]",
+      "silence": "[]",
       "timers": "[30000]",
       "way": "sendGroupFile"
     },
@@ -1109,6 +1209,7 @@
       "members": "[\"the unproven ECDH line\",\"the proven line, a member without group receipts\",\"the proven line\"]",
       "name": "a group file as a blob with its send time to a group of 3",
       "said": "[{\"deviceId\":\"c0aaaaaaaaaaaaaaaaaaaaaa\",\"delivered\":false},{\"deviceId\":\"c1bbbbbbbbbbbbbbbbbbbbbb\",\"delivered\":true},{\"deviceId\":\"c2cccccccccccccccccccccc\",\"delivered\":true}]",
+      "silence": "[]",
       "timers": "[30000]",
       "way": "sendGroupFile"
     },
@@ -1120,6 +1221,7 @@
       "members": "[]",
       "name": "a group file as a blob with its send time to a group of 0",
       "said": "[]",
+      "silence": "[]",
       "timers": "[]",
       "way": "sendGroupFile"
     }

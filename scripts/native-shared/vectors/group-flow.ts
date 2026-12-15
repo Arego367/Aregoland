@@ -111,7 +111,7 @@ export async function build() {
         });
         const at = (r: string) => targets.findIndex((t) => t.room.roomId === r);
         m.conns = conns;
-        m.pendingDeliveryAcks = new Map();
+        m.pendingDeliveryAcks = new Map(); m.nestOnSilence = new Map();
         m.peerForRoom = (r: string) => peerOf.get(r) ?? null;
         m.ausweis = (room: { roomId: string; i: number }, w: string) => { log.push([room.i, 'ticket', w]); return roomOf.get(room.roomId)!.refused ? null : room.roomId; };
         m.offerNest = async (r: string, tag: string, payload: () => string | Promise<string>) => { log.push([at(r), 'nest', tag, await payload()]); return 'nest'; };
@@ -145,11 +145,11 @@ export async function build() {
         await settle();
         steps.push({
           name: `${call.name} to ${group.length === 1 ? group[0] : `a group of ${group.length}`}`, way: call.way, call: call.name, members: J(group),
-          said: J(said), log: J(log), frames: J(frames), timers: J(timers), armed: J([...(m.pendingDeliveryAcks as Map<string, unknown>).keys()]),
+          said: J(said), log: J(log), frames: J(frames), timers: J(timers), armed: J([...(m.pendingDeliveryAcks as Map<string, unknown>).keys()]), silence: J([...(m.nestOnSilence as Map<string, unknown>).keys()]),
         });
       }
     }
-    return { note: 'the live line\'s group fan-outs (5984r): each way to one member on each kind of line and to groups of several — ticket, refusal, block, Nest hand-off (one packet or frames), fail-closed hold, sealing, the wire, the stream, the receipt timer and the result list.', steps };
+    return { note: 'the live line\'s group fan-outs (5984r): each way to one member on each kind of line and to groups of several — ticket, refusal, block, Nest hand-off (one packet or frames), fail-closed hold, sealing, the wire, the stream, the receipt timer, the packet kept for the Nest on silence (6367) and the result list.', steps };
   } finally {
     (globalThis as Record<string, unknown>).setTimeout = realSet;
     console.log = realLog;
@@ -162,9 +162,10 @@ export async function build() {
 
 export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<string[]> {
   const problems: string[] = [];
-  const steps = doc.steps as Array<{ name: string; way: string; said?: string; log?: string; frames?: string; timers?: string }>;
+  const steps = doc.steps as Array<{ name: string; way: string; silence?: string; said?: string; log?: string; frames?: string; timers?: string }>;
   const any = (what: string, ok: boolean) => { if (!ok) problems.push(`group-flow: no step where ${what}`); };
   any('a group text armed its receipt timer', steps.some((s) => s.way === 'sendGroupText' && s.timers === '[6000]'));
+  any('a group text kept its packet for the Nest until the receipt comes (6367)', steps.some((s) => s.way === 'sendGroupText' && s.silence !== undefined && s.silence !== '[]'));
   any('a group file armed the longer timer', steps.some((s) => s.way === 'sendGroupFile' && s.timers === '[30000]'));
   any('a file went to a Nest as frames', steps.some((s) => (s.log ?? '').includes('nestFrames')));
   any('an event went to a Nest', steps.some((s) => s.way === 'sendGroupEvent' && (s.log ?? '').includes('"nest"')));

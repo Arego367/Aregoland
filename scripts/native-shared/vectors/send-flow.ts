@@ -98,7 +98,7 @@ export async function build() {
         const timers: number[] = [];
         const m = Object.create(M.P2PManager.prototype) as Record<string, unknown>;
         m.conns = new Map();
-        m.pendingDeliveryAcks = new Map();
+        m.pendingDeliveryAcks = new Map(); m.nestOnSilence = new Map();
         m.peerForRoom = (r: string) => (r === PAIR ? P : null);
         if (line.conn) {
           m.conns = new Map([[roomId, {
@@ -140,11 +140,11 @@ export async function build() {
         if (call.welcome) Q.removeOrders(P, [W.welcomeReceipt(inner)]);
         steps.push({
           name: `${call.name} on ${line.name}`, way: call.way, call: call.name, line: line.name,
-          said: J(said), log: J(log), frames: J(frames), timers: J(timers), armed: J([...(m.pendingDeliveryAcks as Map<string, unknown>).keys()]), order: J(order),
+          said: J(said), log: J(log), frames: J(frames), timers: J(timers), armed: J([...(m.pendingDeliveryAcks as Map<string, unknown>).keys()]), silence: J([...(m.nestOnSilence as Map<string, unknown>).keys()]), order: J(order),
         });
       }
     }
-    return { note: 'the live line\'s send ways with gates of their own (5984l): each way on each kind of line — Nest hand-offs, block, the have-ask peer, fail-closed hold, sealing, the wire, the receipt timer and the Welcome\'s Nest order.', steps };
+    return { note: 'the live line\'s send ways with gates of their own (5984l): each way on each kind of line — Nest hand-offs, block, the have-ask peer, fail-closed hold, sealing, the wire, the receipt timer, the packet kept for the Nest on silence (6367) and the Welcome\'s Nest order.', steps };
   } finally {
     (globalThis as Record<string, unknown>).setTimeout = realSet;
     console.log = realLog;
@@ -157,9 +157,10 @@ export async function build() {
 
 export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<string[]> {
   const problems: string[] = [];
-  const steps = doc.steps as Array<{ name: string; way: string; said?: string; log?: string; frames?: string; timers?: string; order?: string }>;
+  const steps = doc.steps as Array<{ name: string; way: string; silence?: string; said?: string; log?: string; frames?: string; timers?: string; order?: string }>;
   const any = (what: string, ok: boolean) => { if (!ok) problems.push(`send-flow: no step where ${what}`); };
   any('a text armed its receipt timer', steps.some((s) => s.way === 'send' && s.timers !== '[]'));
+  any('a text kept its packet for the Nest until the receipt comes (6367)', steps.some((s) => s.way === 'send' && s.silence !== '[]' && s.silence !== undefined));
   any('a Welcome went to my Nest', steps.some((s) => (s.log ?? '').includes('ownNest')));
   any('a Welcome sent directly dropped its order', steps.some((s) => s.way === 'sendMlsWelcome' && s.said === 'true' && s.order === 'false'));
   any('a have-ask was not asked of a peer without it', steps.some((s) => s.way === 'sendDeliveryHaveRequest' && s.name.endsWith('without the have-ask') && s.said === 'false' && s.frames === '[]'));
