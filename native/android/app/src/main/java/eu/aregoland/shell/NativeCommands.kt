@@ -60,6 +60,7 @@ import eu.aregoland.plugin.nativebridge.QuietHoursStore
 import eu.aregoland.plugin.nativebridge.R
 import eu.aregoland.plugin.nativebridge.ReminderAlarms
 import eu.aregoland.plugin.nativebridge.RemindersStore
+import eu.aregoland.plugin.nativebridge.CallRingProbe
 import eu.aregoland.plugin.nativebridge.RingtonePlayer
 import eu.aregoland.plugin.nativebridge.RootDetector
 import eu.aregoland.plugin.nativebridge.ScreenBrightness
@@ -482,6 +483,8 @@ class NativeCommands(private val activity: MainActivity, private val events: She
                 try { RingtonePlayer.start(ctx) } catch (t: Throwable) { Log.w(TAG, "startRingtone failed", t) }
                 call.resolve()
             }
+            // 6216g: the one-ringtone probe of the test devices (CallRingProbe.kt).
+            "call_ring_probe" -> call.resolve(CallRingProbe.run(ctx, call.optStr("step") ?: "state"))
             "stop_ringtone" -> {
                 try { RingtonePlayer.stop() } catch (t: Throwable) { Log.w(TAG, "stopRingtone failed", t) }
                 call.resolve()

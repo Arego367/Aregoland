@@ -11233,6 +11233,14 @@
             "trail": "Zeile steht in der Anruf-Diagnose"
           }
         },
+        "one-ring": {
+          "title": "Ein Anruf klingelt nur einmal",
+          "steps": {
+            "notice-first": "Anrufmeldung zuerst, dann App-Klingelton: Meldung wird still",
+            "ring-first": "App-Klingelton zuerst, dann Anrufmeldung: Meldung kommt still",
+            "trail": "Übergabe steht in der Anruf-Diagnose"
+          }
+        },
         "accept-window": {
           "title": "Klingelfenster beim Annehmen am Sperrbildschirm",
           "steps": {

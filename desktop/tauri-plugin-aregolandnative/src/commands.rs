@@ -502,6 +502,12 @@ pub(crate) fn set_muted_chats<R: Runtime>(app: AppHandle<R>, muted_json: String)
     app.aregolandnative().set_muted_chats(muted_json)
 }
 
+/// 6216g: the one-ringtone probe of the test devices (CallRingProbe.kt) — answers its state as JSON.
+#[tauri::command]
+pub(crate) fn call_ring_probe<R: Runtime>(app: AppHandle<R>, step: String) -> Result<String> {
+    app.aregolandnative().call_ring_probe(step)
+}
+
 /// 4998: the call diagnostics switch — the native call recorder writes only while it is on.
 #[tauri::command]
 pub(crate) fn set_call_diag<R: Runtime>(app: AppHandle<R>, on: bool) -> Result<()> {

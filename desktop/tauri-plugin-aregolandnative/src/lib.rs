@@ -175,6 +175,7 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
             commands::clear_read_wakeup,
             commands::set_muted_chats,
             commands::set_call_diag,
+            commands::call_ring_probe,
             commands::log_line,
             commands::drain_pending_call_events,
             commands::ack_notification_target,

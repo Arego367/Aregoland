@@ -86,6 +86,11 @@ class MutedChatsArgs {
 }
 
 @InvokeArg
+class CallRingProbeArgs {
+    var step: String = "state"
+}
+
+@InvokeArg
 class CallDiagArgs {
     var on: Boolean = false
 }
@@ -1769,6 +1774,16 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         try { RingtonePlayer.start(activity.applicationContext) }
         catch (t: Throwable) { Log.w(TAG, "startRingtone failed", t) }
         invoke.resolve()
+    }
+
+    /** 6216g: the one-ringtone probe for the test devices (CallRingProbe). */
+    @Command
+    fun callRingProbe(invoke: Invoke) {
+        val step = try { invoke.parseArgs(CallRingProbeArgs::class.java).step } catch (_: Throwable) { "state" }
+        val ret = JSObject()
+        try { ret.put("value", CallRingProbe.run(activity.applicationContext, step)) }
+        catch (t: Throwable) { Log.w(TAG, "callRingProbe failed", t); ret.put("value", "{\"error\":\"${t.javaClass.simpleName}\"}") }
+        invoke.resolve(ret)
     }
 
     /** Klingelton stoppen (annehmen/ablehnen/Timeout). */

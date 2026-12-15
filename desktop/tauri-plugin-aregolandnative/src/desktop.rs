@@ -294,6 +294,10 @@ impl<R: Runtime> AregolandNative<R> {
         Ok(())
     }
 
+    pub fn call_ring_probe(&self, _step: String) -> crate::Result<String> {
+        Ok("{\"error\":\"no Android shell\"}".into())
+    }
+
     pub fn set_call_diag(&self, _on: bool) -> crate::Result<()> {
         Ok(())
     }

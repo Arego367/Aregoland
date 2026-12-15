@@ -65,6 +65,8 @@ const COMMANDS: &[&str] = &[
     "set_muted_chats",
     // 4998: the call diagnostics switch mirrored into CallDiagStore.
     "set_call_diag",
+    // 6216g: the one-ringtone probe of the test devices.
+    "call_ring_probe",
     "log_line",
     "drain_pending_call_events",
     "ack_notification_target",

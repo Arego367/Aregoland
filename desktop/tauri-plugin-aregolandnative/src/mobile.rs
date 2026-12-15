@@ -226,6 +226,12 @@ struct SetMutedChatsPayload {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+struct CallRingProbePayload {
+    step: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct SetCallDiagPayload {
     on: bool,
 }
@@ -634,6 +640,11 @@ impl<R: Runtime> AregolandNative<R> {
             SetMutedChatsPayload { muted_json },
         )?;
         Ok(())
+    }
+
+    pub fn call_ring_probe(&self, step: String) -> crate::Result<String> {
+        let r: StringResult = self.0.run_mobile_plugin("callRingProbe", CallRingProbePayload { step })?;
+        Ok(r.value)
     }
 
     pub fn set_call_diag(&self, on: bool) -> crate::Result<()> {

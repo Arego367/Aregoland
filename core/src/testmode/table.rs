@@ -227,6 +227,9 @@ pub const SCENARIOS: &[Row] = &[
     // 5406p (card 4 4.138): a line the Android shell writes to its call store
     // reaches the open page at once (no drain) and stands in the call trail.
     row("calls.native-trail", "calls", &[], &["4.138"], &["live", "trail"], None),
+    // 6216g (card 2 2.4.11, P321): one call rings once — a standing call
+    // notification and the in-app ringtone never sound together (Android shell probe).
+    row("calls.one-ring", "calls", &[], &["2.4.11"], &["notice-first", "ring-first", "trail"], None),
     // 4893 (card 4 4.133): the camera on and off in a running voice call —
     // two calls of the page, the call's own renegotiation.
     row("calls.camera-switch", "calls", &[], &["4.133", "4.131"], &["free", "voice", "camera", "on", "off"], None),
