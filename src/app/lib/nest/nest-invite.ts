@@ -332,7 +332,8 @@ export interface NestPlaceDoors {
    * 5738, guest: `POST /nest/place/claim` on the owner's Nest (`X-Nest-Place`:
    * the tag, the body sealed with the claim's key) carrying this account's
    * byte material, hash and this device's storage voucher for the place's id.
-   * The Nest's answer, opened; throws when the Nest is out of reach.
+   * 6267: first over the owner's Nest line (its card), then at the address.
+   * The Nest's answer, opened; throws when the Nest is out of reach both ways.
    */
   claim(invite: NestInvite): Promise<{ status: number; ok: boolean; error: string | null }>;
   /** 5738, guest: put the place into the own Nest list (it travels to the own devices). `false`: not stored. */
@@ -421,12 +422,23 @@ async function realDoors(): Promise<NestPlaceDoors> {
         // this account only with a person device's voucher for that id.
         storage_proof: await signStorageVoucher(self, invite.deviceId, hash),
       };
-      const res = await nestClaimFetch(invite.nest, invite.tag, await crypto.sealPiece(claimKey, new TextEncoder().encode(JSON.stringify(body))));
-      const bytes = new Uint8Array(await res.arrayBuffer());
+      const sealed = await crypto.sealPiece(claimKey, new TextEncoder().encode(JSON.stringify(body)));
+      // 6267: first over the owner's Nest line (its card names it — reaches a
+      // hosted Nest and a home Nest from any network), then at its address.
+      let got: { status: number; body: Uint8Array } | null = null;
+      if (invite.nestDeviceId) {
+        const { claimOverContactLine } = await import("@/app/lib/nest/nest-contact-line");
+        got = await claimOverContactLine(invite.nestDeviceId, invite.tag, sealed).catch(() => null);
+      }
+      if (!got) {
+        const res = await nestClaimFetch(invite.nest, invite.tag, sealed);
+        got = { status: res.status, body: new Uint8Array(await res.arrayBuffer()) };
+      }
+      const bytes = got.body;
       const plain = await crypto.openPiece(claimKey, bytes).catch(() => null);
       let answer: { ok?: unknown; error?: unknown } | null = null;
       try { answer = JSON.parse(new TextDecoder().decode(plain ?? bytes)) as { ok?: unknown; error?: unknown }; } catch { answer = null; }
-      return { status: res.status, ok: answer?.ok === true, error: typeof answer?.error === "string" ? answer.error : null };
+      return { status: got.status, ok: answer?.ok === true, error: typeof answer?.error === "string" ? answer.error : null };
     },
     addEndpoint(ep) {
       const t = getNestByteTransport();

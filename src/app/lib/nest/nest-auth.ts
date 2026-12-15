@@ -332,7 +332,8 @@ async function nestFetchWay(
  * not on that Nest before the claim; no bearer either (the claim's key opens
  * the body, daemon byte-server.js `claimDoor`). `sealedBody` is already sealed
  * with the claim's key by the caller (nest-invite.ts); the answer comes sealed
- * the same way. Throws when the Nest is out of reach.
+ * the same way. Throws when the Nest is out of reach. 6267: the caller tries
+ * the owner's Nest line first (`claimOverContactLine`, nest-contact-line.ts).
  */
 export async function nestClaimFetch(nestUrl: string, tag: string, sealedBody: Uint8Array): Promise<Response> {
   return fetch(`${nestUrl.replace(/\/+$/, "")}/nest/place/claim`, {

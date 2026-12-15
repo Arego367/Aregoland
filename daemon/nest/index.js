@@ -41,7 +41,7 @@ import { createFsStorage } from './fs-storage.js';
 import { createNestStorage, DISK_SAFETY_MARGIN_BYTES } from './nest-storage.js';
 import { openPlaceRegistry } from './places.js';
 import { createPlaceDoors } from './place-claim.js';
-import { createPlaceHandler, startByteListener, createAuthThrottle, PLACE_TAG, PLACES_MAX, readNestVersion } from './byte-server.js';
+import { createPlaceHandler, startByteListener, createAuthThrottle, claimOverLine, PLACE_TAG, PLACES_MAX, readNestVersion } from './byte-server.js';
 import { openNestDiag, diagView } from './nest-diag.js';
 import { openSyncStore } from './sync-store.js';
 import { formatBytes, parseStorageLimit } from './storage-quota.js';
@@ -114,6 +114,18 @@ async function reportQuota(nestStorage, cfg, log = say) {
   else if (q.level === 'critical') log(`${head} — fast voll (>90%). Limit erhöhen oder in die Wolke auslagern.`);
   else if (q.level === 'warn') log(`${head} — wird eng (>80%).`);
   else log(head);
+}
+
+/**
+ * 6267: a contact-line transfer that is a guest's place claim — head
+ * `{ k: 'place-claim', v: 1, id, tag, b }`, no body (`claimOverLine`,
+ * byte-server.js). `{ tag, b }` or null (any other transfer: a mail).
+ */
+function placeClaimHead(head) {
+  let h = null;
+  try { h = JSON.parse(head); } catch { return null; }
+  if (!h || h.k !== 'place-claim' || h.v !== 1 || typeof h.tag !== 'string' || typeof h.b !== 'string') return null;
+  return { tag: h.tag, b: h.b };
 }
 
 /**
@@ -375,7 +387,12 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
       // 4353c: the contact line. 4353d: what a contact hands over is a mail of
       // any size — kept by the mailbox, its body on disk, its receipt on the line.
       contactLine = createContactLine({
-        onTransfer: async (t) => (mailbox ? mailbox.takeLine(t) : { ok: false, why: 'mail_unavailable' }),
+        // 6267: a guest's claim of a place on this Nest (the owner's only) — the same claim as at the address.
+        onTransfer: async (t) => {
+          const claim = owner ? placeClaimHead(t.head) : null;
+          if (claim) return { ok: true, extra: await claimOverLine({ claims: placeDoors(), throttle, peerId: t.peerId, tag: claim.tag, sealedB64: claim.b }) };
+          return mailbox ? mailbox.takeLine(t) : { ok: false, why: 'mail_unavailable' };
+        },
         line, nestId: account.deviceId, identity, store, RTCPeerConnection, dataDir: cfg.dataDir,
         iceServers: createIceSource({ serverUrl: cfg.serverUrl, getToken: () => line.sessionToken() }),
         joinInbox: !mailbox, log, onRefuse: noteRefused,

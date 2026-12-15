@@ -631,3 +631,39 @@ export async function answerNestLineKnock(msg: unknown): Promise<boolean> {
   if (!r.ok) { logDiag("sync", "nest line knock dropped", r.why); return false; }
   return !!(await lineFor(r.nest, r.door));
 }
+
+/**
+ * 6267: a guest's claim of a place on a contact's Nest over that Nest's line —
+ * the way for a Nest whose address this device cannot reach (a hosted Nest,
+ * a home Nest seen from another network). The owner's card (which travels to
+ * me as their contact) names the Nest and its line key; the claim goes as one
+ * transfer, head `{ k: 'place-claim', v: 1, id, tag, b }` (b = the body
+ * sealed with the claim's key), and the Nest runs the same claim as at its
+ * address (`daemon/nest/byte-server.js` `claimOverLine`, Nest 1.95+). Its
+ * answer rides back as the receipt's `extra` `{ k, status, b }` (b = the
+ * answer, sealed with the claim's key). Null when there is no way over the
+ * line (no card with a line for that Nest, the line did not open, or a Nest
+ * before 1.95 took the transfer for a mail and refused it).
+ */
+export async function claimOverContactLine(
+  nestDeviceId: string,
+  tag: string,
+  sealed: Uint8Array,
+  opts: { openWaitMs?: number } = {},
+): Promise<{ status: number; body: Uint8Array } | null> {
+  await nestCardReady();
+  const nest = contactNests().map(([, n]) => n).find((n) => !!n.line && sameDeviceId(n.nestId, nestDeviceId));
+  if (!nest) { logDiag("sync", "nest claim no line", "no card with a line for that Nest"); return null; }
+  // A fresh id each try: the Nest answers a known id with its first receipt again.
+  const id = `pc-${b64url(crypto.getRandomValues(new Uint8Array(12)))}`;
+  const head = JSON.stringify({ k: "place-claim", v: 1, id, tag, b: b64(sealed) });
+  const r = await sendToContactNest(nest, { id, head }, opts);
+  if (!r.ok) { logDiag("sync", "nest claim line refused", r.why); return null; }
+  const extra = r.extra as { k?: unknown; status?: unknown; b?: unknown } | null;
+  if (!extra || extra.k !== "place-claim" || !Number.isSafeInteger(extra.status) || typeof extra.b !== "string") {
+    logDiag("sync", "nest claim line answer", "no claim answer");
+    return null;
+  }
+  logDiag("sync", "nest claim over line", `status=${extra.status as number}`);
+  return { status: extra.status as number, body: extra.b ? unb64(extra.b) : new Uint8Array(0) };
+}

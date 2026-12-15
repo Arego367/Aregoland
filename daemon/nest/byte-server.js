@@ -573,17 +573,59 @@ async function claimDoor(req, res, { entry, claims, cfg, throttle }) {
   let body;
   try { body = await readBody(req, SETTINGS_MAX_BYTES); }
   catch { sendTooLarge(req, res); return; }
+  const r = await runClaim(entry, claims, body, { throttle, who: ip });
+  if (!r.sealed) { sendJson(res, r.status, r.body); return; }
+  res.writeHead(r.status, { 'Content-Type': 'application/octet-stream', 'Content-Length': r.sealed.length, 'Cache-Control': 'no-store' });
+  res.end(r.sealed);
+}
+
+/** 6267: the largest sealed claim body, at the address and over the line. */
+export const CLAIM_MAX_BYTES = SETTINGS_MAX_BYTES;
+
+/**
+ * 5670/6267: one claim, its body still sealed — THE claim, whichever way it
+ * came (the address's `claimDoor`, or a contact's line, `claimOverLine`).
+ * `who` = the brake's key (the sender's address, or `line:<device>`).
+ * → `{ status, sealed }` (the answer sealed with the claim's key) or
+ * `{ status, body }` (plain: the body did not open, or the brake holds).
+ */
+async function runClaim(entry, claims, body, { throttle, who }) {
+  const waitS = throttle.blockedFor(who);
+  if (waitS > 0) return { status: 429, body: { ok: false, error: 'too_many_auth_failures' } };
   const plain = decryptUploadBody(entry.key, body);
-  if (!plain) { throttle.fail(ip); sendJson(res, 401, { ok: false, error: 'unauthorized' }); return; }
-  throttle.succeed(ip);
+  if (!plain) { throttle.fail(who); return { status: 401, body: { ok: false, error: 'unauthorized' } }; }
+  throttle.succeed(who);
   let payload = null;
   try { payload = JSON.parse(plain.toString('utf8')); } catch { payload = null; }
   const r = payload && typeof payload === 'object'
     ? await claims.take(entry, payload)
     : { status: 400, body: { ok: false, error: 'bad_request' } };
-  const enc = encryptResponseBody(entry.key, Buffer.from(JSON.stringify(r.body), 'utf8'));
-  res.writeHead(r.status, { 'Content-Type': 'application/octet-stream', 'Content-Length': enc.length, 'Cache-Control': 'no-store' });
-  res.end(enc);
+  return { status: r.status, sealed: encryptResponseBody(entry.key, Buffer.from(JSON.stringify(r.body), 'utf8')) };
+}
+
+/**
+ * 6267: a guest's claim over the owner's contact line (`nest-contact-line.js`):
+ * a guest whose app reaches this Nest only over its line (no address it can
+ * reach — a hosted Nest, a home Nest seen from another network) hands the
+ * claim as one transfer, head `{ k: 'place-claim', v: 1, id, tag, b }`
+ * (b = the sealed body, base64). Runs the same claim as the address's door,
+ * same brake (keyed by the line peer). → the line receipt's `extra`:
+ * `{ k: 'place-claim', status, b }` (b = the answer, sealed with the claim's
+ * key; plain JSON when it did not open). An unknown tag answers like a wrong
+ * sign-in, so tags cannot be probed over the line either.
+ */
+export async function claimOverLine({ claims, throttle, peerId, tag, sealedB64 }) {
+  const who = `line:${peerId}`;
+  const plainAnswer = (status, obj) => ({ k: 'place-claim', status, b: Buffer.from(JSON.stringify(obj), 'utf8').toString('base64') });
+  if (typeof sealedB64 !== 'string' || !sealedB64 || sealedB64.length > Math.ceil(CLAIM_MAX_BYTES / 3) * 4) return plainAnswer(400, { ok: false, error: 'bad_request' });
+  const entry = typeof tag === 'string' && PLACE_TAG.test(tag) ? claims?.pendingByTag(tag) ?? null : null;
+  if (!entry) {
+    if (throttle.blockedFor(who) > 0) return plainAnswer(429, { ok: false, error: 'too_many_auth_failures' });
+    throttle.fail(who);
+    return plainAnswer(401, { ok: false, error: 'unauthorized' });
+  }
+  const r = await runClaim(entry, claims, Buffer.from(sealedB64, 'base64'), { throttle, who });
+  return r.sealed ? { k: 'place-claim', status: r.status, b: r.sealed.toString('base64') } : plainAnswer(r.status, r.body);
 }
 
 /**
