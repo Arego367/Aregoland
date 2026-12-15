@@ -32,6 +32,15 @@
 #       the tunnel unit (starts with the VM, comes back by itself); the file in
 #       the sent folder holds the app server's ssh host key line.
 #   kz-device nest start <folder> testknoten tunnel status | off
+#   kz-device nest start <folder> testknoten page on | off | status
+#       the Testhaus' public page (6299, card 6 P67): the node's page door on
+#       the VM's 127.0.0.1:8780 with PUBLIC_PAGE_URL=https://testknoten.aregoland.de
+#       and a second reverse forward of the tunnel (app server 127.0.0.1:8461),
+#       to which the app server's nginx hands every plain request but
+#       /house-line. Only the page's data, calendar.ics and reports — no page
+#       files are laid, so `/` answers 503 page_files_missing. Needs the tunnel
+#       key's permitlisten to name 127.0.0.1:8461 too; without it the tunnel
+#       cannot start, and `page on` takes the page back off so the house line stays.
 #   kz-device nest start <folder> testknoten log [n]      the node's last n journal lines
 #   kz-device nest start <folder> testknoten forget       stop, forget key + house (data
 #                                                          wiped), start unpaired again
@@ -61,6 +70,9 @@ TUNNEL_DIR=/etc/aregoland-testknoten
 TUNNEL_HOST=46.225.115.51
 TUNNEL_USER=knotentunnel
 TUNNEL_PORT=8460
+# 6299: the page's door on the VM and its far end on the app server.
+PAGE_PORT=8780
+TUNNEL_PAGE_PORT=8461
 
 journal() { $S journalctl -u "$UNIT" --since "@$1" -o cat --no-pager 2>/dev/null || true; }
 dev_commit() {
@@ -85,7 +97,7 @@ diag_read() {
 # The env file: written once, its HOUSE_LINE_URL / _TLS_ lines kept on every update.
 write_env() {
 	local keep=""
-	[ -f "$ENVF" ] && keep=$($S grep -E '^HOUSE_LINE_(URL|TLS_CERT|TLS_KEY)=' "$ENVF" || true)
+	[ -f "$ENVF" ] && keep=$($S grep -E '^(HOUSE_LINE_(URL|TLS_CERT|TLS_KEY)|PUBLIC_PAGE_(PORT|HOST|URL))=' "$ENVF" || true)
 	$S tee "$ENVF.neu" >/dev/null <<EOF
 # The test devices' node (cover 5793) — talks to dev only, never live.
 AREGOLAND_SERVER_URL=$DEV
@@ -154,6 +166,37 @@ wait_healthy() {
 	echo "not healthy after 60 s:"; printf '%s\n' "$log" | tail -n 5; return 1
 }
 
+# The tunnel unit: the house line's forward, and the page's when the env file
+# names a page port (6299, `page on`).
+write_tunnel_unit() {
+	local page_fwd=""
+	$S grep -q '^PUBLIC_PAGE_PORT=' "$ENVF" 2>/dev/null && page_fwd=" -R 127.0.0.1:$TUNNEL_PAGE_PORT:127.0.0.1:$PAGE_PORT"
+	$S tee "/etc/systemd/system/$TUNNEL_UNIT.service" >/dev/null <<EOF
+[Unit]
+Description=Test node's house line to the app server (cover 5793)
+Wants=network-online.target
+After=network-online.target
+[Service]
+User=$USR
+ExecStart=/usr/bin/ssh -N -i $TUNNEL_DIR/tunnel_ed25519 -p 1612 -o IdentitiesOnly=yes -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$TUNNEL_DIR/known_hosts -R 127.0.0.1:$TUNNEL_PORT:127.0.0.1:$LINE_PORT$page_fwd $TUNNEL_USER@$TUNNEL_HOST
+Restart=always
+RestartSec=30
+[Install]
+WantedBy=multi-user.target
+EOF
+	$S systemctl daemon-reload
+}
+page_answer() { curl -s -m 5 "http://127.0.0.1:$PAGE_PORT/public-root" 2>/dev/null || echo "(no answer at 127.0.0.1:$PAGE_PORT)"; }
+# The env file without the page's lines, plus $1 (more lines, or nothing).
+env_page() {
+	local lines
+	lines=$($S grep -vE '^PUBLIC_PAGE_(PORT|HOST|URL)=' "$ENVF")
+	[ -n "$1" ] && lines="$lines
+$1"
+	printf '%s\n' "$lines" | $S tee "$ENVF.neu" >/dev/null
+	$S chown root:"$USR" "$ENVF.neu"; $S chmod 640 "$ENVF.neu"; $S mv -f "$ENVF.neu" "$ENVF"
+}
+
 case "${1:-status}" in
 update)
 	command -v node >/dev/null || { echo "testknoten: node is not installed on this VM"; exit 1; }
@@ -207,6 +250,11 @@ status)
 	echo "house line url: $($S sed -n 's/^HOUSE_LINE_URL=//p' "$ENVF" 2>/dev/null || true) tls: $($S grep -q '^HOUSE_LINE_TLS_CERT=' "$ENVF" 2>/dev/null && echo own || echo none)"
 	echo "house line answer: $(line_answer)"
 	echo "tunnel: $($S systemctl is-active "$TUNNEL_UNIT" 2>/dev/null || true)"
+	if $S grep -q '^PUBLIC_PAGE_PORT=' "$ENVF" 2>/dev/null; then
+		echo "page: on, $(page_answer); from outside (https://$NAME/public-root): $(curl -s -m 8 "https://$NAME/public-root" 2>/dev/null || echo '(no answer)')"
+	else
+		echo "page: off (testknoten page on)"
+	fi
 	echo "from outside (https://$NAME/house-line): $(curl -s -m 8 "https://$NAME/house-line" 2>/dev/null || echo '(no answer)')"
 	diag_read
 	;;
@@ -269,20 +317,7 @@ tunnel)
 		$S test -f "$TUNNEL_DIR/tunnel_ed25519" || { echo "testknoten: tunnel key first"; exit 2; }
 		grep "^\[$TUNNEL_HOST\]:1612 ssh-ed25519 " "$kh" | sed -n 1p | $S tee "$TUNNEL_DIR/known_hosts" >/dev/null
 		$S chmod 644 "$TUNNEL_DIR/known_hosts"
-		$S tee "/etc/systemd/system/$TUNNEL_UNIT.service" >/dev/null <<EOF
-[Unit]
-Description=Test node's house line to the app server (cover 5793)
-Wants=network-online.target
-After=network-online.target
-[Service]
-User=$USR
-ExecStart=/usr/bin/ssh -N -i $TUNNEL_DIR/tunnel_ed25519 -p 1612 -o IdentitiesOnly=yes -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$TUNNEL_DIR/known_hosts -R 127.0.0.1:$TUNNEL_PORT:127.0.0.1:$LINE_PORT $TUNNEL_USER@$TUNNEL_HOST
-Restart=always
-RestartSec=30
-[Install]
-WantedBy=multi-user.target
-EOF
-		$S systemctl daemon-reload
+		write_tunnel_unit
 		$S systemctl enable --quiet "$TUNNEL_UNIT"
 		$S systemctl restart "$TUNNEL_UNIT"
 		sleep 6
@@ -300,6 +335,49 @@ EOF
 	*) echo "testknoten: tunnel key | on <known-hosts file> | off | status"; exit 2 ;;
 	esac
 	;;
+page)
+	[ -f "$ENVF" ] || { echo "testknoten: update first"; exit 2; }
+	case "${2:-status}" in
+	on|off)
+		if [ "$2" = on ]; then
+			env_page "PUBLIC_PAGE_PORT=$PAGE_PORT
+PUBLIC_PAGE_HOST=127.0.0.1
+PUBLIC_PAGE_URL=https://$NAME"
+		else
+			env_page ""
+		fi
+		ab=$(date +%s); $S systemctl restart "$UNIT"
+		wait_healthy "$ab" || exit 1
+		if $S test -f "/etc/systemd/system/$TUNNEL_UNIT.service"; then
+			write_tunnel_unit
+			$S systemctl restart "$TUNNEL_UNIT"
+			sleep 8
+			if [ "$2" = on ] && ! $S systemctl is-active --quiet "$TUNNEL_UNIT"; then
+				$S journalctl -u "$TUNNEL_UNIT" -n 4 -o cat --no-pager || true
+				echo "testknoten: the tunnel does not start with the page's forward (permitlisten 127.0.0.1:$TUNNEL_PAGE_PORT missing on the app server?) — page off again, house line kept"
+				env_page ""; write_tunnel_unit
+				ab=$(date +%s); $S systemctl restart "$UNIT" "$TUNNEL_UNIT"
+				wait_healthy "$ab" || true
+				exit 1
+			fi
+			echo "tunnel: $($S systemctl is-active "$TUNNEL_UNIT" || true)"
+		else
+			echo "tunnel: none laid (testknoten tunnel on first) — the page answers on the VM only"
+		fi
+		if [ "$2" = on ]; then
+			sleep 2; echo "page: $(page_answer); from outside: $(curl -s -m 8 "https://$NAME/public-root" 2>/dev/null || echo '(no answer)')"
+		else
+			echo "page: off"
+		fi
+		;;
+	status)
+		if $S grep -q '^PUBLIC_PAGE_PORT=' "$ENVF"; then echo "page: on, $(page_answer)"; else echo "page: off"; fi
+		echo "from outside (https://$NAME/public-root): $(curl -s -m 8 "https://$NAME/public-root" 2>/dev/null || echo '(no answer)')"
+		echo "calendar (https://$NAME/calendar.ics): HTTP $(curl -s -o /dev/null -w '%{http_code}' -m 8 "https://$NAME/calendar.ics" 2>/dev/null || true)"
+		;;
+	*) echo "testknoten: page on | off | status"; exit 2 ;;
+	esac
+	;;
 log)
 	$S journalctl -u "$UNIT" -o short-iso --no-pager -n "${2:-60}"
 	;;
@@ -310,6 +388,6 @@ forget)
 	wait_healthy "$ab" || exit 1
 	;;
 *)
-	echo "testknoten: update | status | line … | tunnel … | code | code-a <A> | log [n] | forget"; exit 2
+	echo "testknoten: update | status | line … | tunnel … | page on|off|status | code | code-a <A> | log [n] | forget"; exit 2
 	;;
 esac
