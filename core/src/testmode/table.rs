@@ -184,7 +184,8 @@ pub const SCENARIOS: &[Row] = &[
     // 5213: the own cloud's GDPR model (10.10) — the upload form sealed, §7 names the own cloud providers, the public page word for word; nothing uploaded.
     row("connection.cloud-privacy", "connection", &[], &["10.10"], &["seal", "statement", "page"], None),
     row("connection.device-back", "connection", &[], &["0.91"], &["router", "arrow", "leave"], None),
-    row("connection.native-store", "connection", &[], &["0.130"], &["boot", "list", "write", "read"], None),
+    // 6437d: the mirror start sweep's counters as figures; step sweep checks it rewrote only what changed (0.11).
+    row("connection.native-store", "connection", &[], &["0.130", "0.11"], &["boot", "list", "write", "read", "sweep"], None),
     row("connection.folder-hands", "connection", &[], &["10.61"], &["known", "guard", "picked"], None),
     row("connection.nest-folders", "connection", &[], &["10.14", "10.61"], &["level", "nest"], None),
     row("connection.folder-sync-round", "connection", &[], &["10.61", "10.13"], &["plan", "round", "drop"], None),

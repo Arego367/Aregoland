@@ -118,6 +118,29 @@ let ledgerTimer: ReturnType<typeof setTimeout> | null = null;
 /** 6437: the list on disk read in — every write waits for it (it may name what is about to change). */
 let ledgerReady: Promise<void> = Promise.resolve();
 
+/**
+ * 6437d: what the mirror did since this page started — read by the scenario
+ * `connection.native-store` and sent as its figures (green runs carry them too).
+ */
+export interface MirrorStartStats {
+  /** Names the list on disk carried when this page read it (-1 = not read yet, 0 = none or unreadable). */
+  ledgerAtLoad: number;
+  /** The start sweep has finished. */
+  sweepDone: boolean;
+  /** Live keys the sweep looked at. */
+  sweepLive: number;
+  /** Keys the sweep found missing or changed and wrote. */
+  sweepWritten: number;
+  /** Times the list went to disk in this page. */
+  ledgerWrites: number;
+  /** Names the list on disk carries now. */
+  ledgerNow: number;
+}
+const startStats: MirrorStartStats = { ledgerAtLoad: -1, sweepDone: false, sweepLive: 0, sweepWritten: 0, ledgerWrites: 0, ledgerNow: 0 };
+export function mirrorStartStats(): MirrorStartStats {
+  return { ...startStats, ledgerNow: onDisk.size };
+}
+
 /** 6437: checksum of a stored value (cyrb53 over its UTF-16 units, with its length). */
 export function mirrorChecksum(value: string): string {
   let h1 = 0xdeadbeef;
@@ -133,6 +156,7 @@ export function mirrorChecksum(value: string): string {
 }
 
 async function loadLedger(): Promise<void> {
+  startStats.ledgerAtLoad = 0;
   try {
     const bytes = await appStorageGet(LEDGER_FILE);
     if (!bytes) return;
@@ -142,6 +166,7 @@ async function loadLedger(): Promise<void> {
       if (typeof sum === 'string') mirrored.set(key, sum);
     }
     onDisk = new Set(mirrored.keys());
+    startStats.ledgerAtLoad = onDisk.size;
   } catch {
     // Unreadable: the sweep writes everything, as before 6437.
     mirrored.clear();
@@ -181,6 +206,7 @@ async function writeLedger(): Promise<boolean> {
   }
   onDisk = names;
   ledgerStale = false;
+  startStats.ledgerWrites += 1;
   return true;
 }
 
@@ -449,7 +475,11 @@ async function fullSweep(): Promise<void> {
       if (dirty.has(key) || slowWaiting.has(key)) continue;
       const known = mirrored.get(key);
       const value = known === undefined ? null : vaultRawGet(key);
-      if (known === undefined || value === null || mirrorChecksum(value) !== known) dirty.add(key);
+      if (known === undefined || value === null || mirrorChecksum(value) !== known) {
+        dirty.add(key);
+        startStats.sweepWritten += 1;
+      }
+      startStats.sweepLive += 1;
       if (++n % SWEEP_SLICE === 0) await new Promise((r) => setTimeout(r, 0));
     }
     for (const file of files) {
@@ -470,6 +500,7 @@ async function fullSweep(): Promise<void> {
     await flush();
     // The next page start reads this list: on disk now, not in ten minutes.
     await persistLedger();
+    startStats.sweepDone = true;
   } catch {
     // Sweep ist Heilung, kein Muss — der nächste Start versucht es wieder.
   }

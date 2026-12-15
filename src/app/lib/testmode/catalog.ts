@@ -196,7 +196,7 @@ import { loadLocale, loadLocaleFromBundle } from '@/i18n/locale-loader';
 import { getLineProof } from '@/app/auth/ownership-proof';
 import { appStorageGet, appStorageList, isAppStorageAvailable } from '@/app/lib/native/app-storage';
 import { IDB_MIRROR_PREFIX, MIRROR_PLUGIN, isMirrorSealUnavailable } from '@/app/lib/native/idb-mirror';
-import { MIRROR_PREFIX } from '@/app/lib/native/storage-mirror';
+import { MIRROR_PREFIX, mirrorStartStats } from '@/app/lib/native/storage-mirror';
 import { HANDOVER_FORMAT, HANDOVER_INDEX_FILE, HANDOVER_PREFIX, checkHandover, flushHandover } from '@/app/lib/native/handover';
 import { isIdentityProofMissing } from '@/app/lib/identity-proof-state';
 import { enabledTestKinds, onTestNotificationArrived, sendTestNotification } from '@/app/lib/test-notification';
@@ -7271,6 +7271,27 @@ const nativeStore = scenarioOf({
       const got = await invoke<string | null>('app_storage_read', { storageKey: probe, offset: 0, maxLen: 16 });
       await invoke('app_storage_delete', { storageKey: probe }).catch(() => {});
       if (got !== btoa('ok')) throw new Error(`gelesen: ${String(got)}`);
+    });
+    // 6437d: the mirror's start sweep writes only what is missing or changed.
+    // Its counters go out as figures, green or red, so the device report shows them.
+    const m = mirrorStartStats();
+    if (!m.sweepDone) {
+      ctx.skip('sweep', m.ledgerAtLoad < 0 ? 'mirror not running in this page' : 'start sweep not finished yet');
+      return;
+    }
+    ctx.figures?.({
+      ledgerAtLoad: m.ledgerAtLoad,
+      sweepLive: m.sweepLive,
+      sweepWritten: m.sweepWritten,
+      ledgerWrites: m.ledgerWrites,
+      ledgerNow: m.ledgerNow,
+    });
+    await ctx.step('sweep', async () => {
+      // With a list read at start, the sweep rewrites what changed since — never most keys.
+      if (m.ledgerAtLoad > 0 && m.sweepWritten * 2 > m.sweepLive) {
+        throw new Error(`Start-Abgleich schrieb ${m.sweepWritten} von ${m.sweepLive} Schlüsseln, obwohl die Spiegel-Liste ${m.ledgerAtLoad} kannte`);
+      }
+      if (m.ledgerWrites === 0) throw new Error(`Spiegel-Liste nach dem Start-Abgleich nicht geschrieben (${m.sweepWritten} von ${m.sweepLive} geschrieben)`);
     });
   },
 });
