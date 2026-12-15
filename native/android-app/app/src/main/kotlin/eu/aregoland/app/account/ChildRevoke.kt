@@ -38,7 +38,7 @@ import java.util.concurrent.Executors
  *    removes the approval (card 2 `guardianLock` `unapprove`), the contact
  *    and its chat row ([PersonPurge.revoked]) and records it for the other
  *    guardians (card 2 `guardianState` `recordContact`, granted `false` —
- *    the state's send itself is 4478n);
+ *    reported by [ChildGuardianState] when the core says `send`);
  *  * always the signed ack `child_contact_revoked_ack` back to the guardian's
  *    device over [OwnSession.relayToInbox] (string: card 2 `contactGrants`
  *    q `signed` kind `ack`, bound to the package's `delivery_at`, with the
@@ -57,6 +57,9 @@ class ChildRevoke(
     private val publicJwk: () -> JSONObject?,
 ) {
     private val runner = Executors.newSingleThreadExecutor { r -> Thread(r, "child-revoke").apply { isDaemon = true } }
+
+    /** A recorded change the guardians are to hear of ([ChildGuardianState.changed]). */
+    @Volatile var stateChanged: () -> Unit = {}
     private val own = OwnFacts(core)
     private val guardians = GuardianFacts(core)
 
@@ -103,7 +106,8 @@ class ChildRevoke(
         }
         actOf(CARD_ACCOUNT, "guardianLock", JSONObject().put("op", "unapprove").put("id", contact))
         PersonPurge(core).revoked(contact)
-        actOf(CARD_ACCOUNT, "guardianState", JSONObject().put("op", "recordContact").put("contact", contact).put("granted", false).put("at", timestamp))
+        val recorded = actOf(CARD_ACCOUNT, "guardianState", JSONObject().put("op", "recordContact").put("contact", contact).put("granted", false).put("at", timestamp))
+        if ((recorded as? JSONObject)?.optBoolean("send") == true) stateChanged()
         // The removal landed when the contact no longer stands (the web counts refused writes).
         return if (NameFacts(core).contacts().any { it.optString("deviceId") == contact }) "failed" else ""
     }

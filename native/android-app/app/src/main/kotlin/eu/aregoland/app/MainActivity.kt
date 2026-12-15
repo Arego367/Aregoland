@@ -27,6 +27,7 @@ import eu.aregoland.app.account.OwnSession
 import eu.aregoland.app.account.ChildRevoke
 import eu.aregoland.app.account.ChildSettings
 import eu.aregoland.app.account.ChildPulls
+import eu.aregoland.app.account.ChildGuardianState
 import eu.aregoland.app.account.ChildStatus
 import eu.aregoland.app.account.DeviceSealKey
 import eu.aregoland.app.account.ServerFrames
@@ -195,6 +196,13 @@ class MainActivity : ComponentActivity() {
             // 4478u: the child status of the sign-in answer, before every other listener.
             val childStatus = remember(core) { ChildStatus(core) }
             // 4478m: a child account asks its guardians for what they hold, at sign-in and on a newly proven guardian device.
+            // 4478n: the child's report to its guardians — at sign-in, on their pull, after a recorded change.
+            val childState = remember(core) {
+                ChildGuardianState(core, session, guardianRelay, { lineSelf.me() }, lineSelf::sign, lineSelf::publicJwk).also { st ->
+                    childRevoke.stateChanged = st::changed
+                    childSettings.stateChanged = st::changed
+                }
+            }
             val childPulls = remember(core) { ChildPulls(core, session, guardianRelay, { lineSelf.me() }).also { p -> LineRoster.onProven = p::onProven } }
             val serverFrames = remember(core) {
                 ServerFrames(session).also { f ->
@@ -203,6 +211,7 @@ class MainActivity : ComponentActivity() {
                     f.listen(childRevoke::onFrame)
                     f.listen(childSettings::onFrame)
                     f.listen(childPulls::onFrame)
+                    f.listen(childState::onFrame)
                     f.start()
                 }
             }

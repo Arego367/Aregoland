@@ -66,7 +66,7 @@ import java.util.concurrent.Executors
  *
  * After a real take-over (4478t, the web's 1375h/1707): the child's history
  * entry of the verified action ([recordVerified]) and the setting recorded
- * for the state the guardians are shown ([recordSetting]; its send is 4478n).
+ * for the state the guardians are shown ([recordSetting], reported by [ChildGuardianState]).
  */
 class ChildSettings(
     private val core: AppCore,
@@ -85,6 +85,9 @@ class ChildSettings(
     private val own = OwnFacts(core)
     private val guardians = GuardianFacts(core)
     @Volatile private var replayed = false
+
+    /** A recorded change the guardians are to hear of ([ChildGuardianState.changed]). */
+    @Volatile var stateChanged: () -> Unit = {}
 
     /** The line's frames ([ServerFrames]): only a guardian's setting is taken. */
     fun onFrame(type: String, frame: JSONObject) {
@@ -256,12 +259,12 @@ class ChildSettings(
 
     /**
      * `recordGuardianSetting`: the setting as the child state shows it to the
-     * guardians (card 2 `guardianState` op `recordSetting`). Sending that state
-     * is 4478n — here it is only recorded.
+     * guardians (card 2 `guardianState` op `recordSetting`); when it says so,
+     * the report to the guardians is scheduled ([stateChanged], [ChildGuardianState]).
      */
     private fun recordSetting(kategorie: String, plain: String, timestamp: String) {
         val out = actOf("guardianState", JSONObject().put("op", "recordSetting").put("kategorie", kategorie).put("payload", plain).put("at", timestamp)) as? JSONObject
-        if (out?.optBoolean("send") == true) Log.i(TAG, "setting recorded for the guardians' state")
+        if (out?.optBoolean("send") == true) stateChanged()
     }
 
     /** How each fact the core names is read on this device (`APPLY_FACTS`). */

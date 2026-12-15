@@ -187,9 +187,12 @@ class GuardianRelay(
     private fun notesAct(op: JSONObject): Any? =
         JSONTokener(core.act(CARD_ACCOUNT, JSONObject().put("guardianNotes", op).toString())).nextValue()
 
-    /** The guardian devices a report is sealed for, `[{deviceId, jwk|null}]` (q `devices`, purpose `reports`). */
-    internal fun recipients(): JSONArray {
-        val out = relay(JSONObject().put("q", "devices").put("guardians", guardianFacts().toString()).put("purpose", "reports"))
+    /**
+     * The guardian devices a report is sealed for, `[{deviceId, jwk|null}]`
+     * (q `devices`, purpose `reports`; `state`: only proven devices with their own key, 4478n).
+     */
+    internal fun recipients(purpose: String = "reports"): JSONArray {
+        val out = relay(JSONObject().put("q", "devices").put("guardians", guardianFacts().toString()).put("purpose", purpose))
         return when (out) {
             is String -> JSONArray(out)
             is JSONArray -> out
@@ -260,7 +263,7 @@ class GuardianRelay(
     internal fun act(op: JSONObject): Any? = relayAct(op)
 
     /** Each recipient's key as the seal takes it: the certified seal key, else the identity key (`getSealingKey`). */
-    private fun sealingKeys(recipients: JSONArray): JSONArray {
+    internal fun sealingKeys(recipients: JSONArray): JSONArray {
         val out = JSONArray()
         for (i in 0 until recipients.length()) {
             val r = recipients.getJSONObject(i)
