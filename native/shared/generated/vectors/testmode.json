@@ -35990,13 +35990,15 @@
       "id": "connection.native-store",
       "needs": [],
       "sections": [
-        "0.130"
+        "0.130",
+        "0.11"
       ],
       "steps": [
         "boot",
         "list",
         "write",
-        "read"
+        "read",
+        "sweep"
       ]
     },
     {
