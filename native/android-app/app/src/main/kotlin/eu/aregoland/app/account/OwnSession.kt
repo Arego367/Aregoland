@@ -53,9 +53,14 @@ class OwnSession(
      * the same id on a retry gets the ticket that already stands (6095).
      */
     fun call(route: String, path: List<String>, query: String, body: String, publicJwk: String? = null, waitMs: Long = LOGIN_WAIT_MS, requestId: String? = null): ServerAnswer {
-        val s = ensure() ?: throw CoreFault.Refused("sign")
+        val s = ensure() ?: throw notSent(route, "no identity")
         if (s.token() == null && waitMs > 0) s.waitToken(waitMs.toULong())
-        return NetProbe.timed(route, body) { s.call(route, path, query, body, publicJwk, requestId) }
+        return try {
+            NetProbe.timed(route, body) { s.call(route, path, query, body, publicJwk, requestId) }
+        } catch (f: CoreFault.Refused) {
+            NetProbe.notSent(route, "${f.rule}, session ${word(s.state())}")
+            throw f
+        }
     }
 
     /**
@@ -64,9 +69,14 @@ class OwnSession(
      * scanned (1349e, 4477ex); a typed code passes none.
      */
     fun redeemCode(code: String, presence: String?, waitMs: Long = LOGIN_WAIT_MS): ServerAnswer {
-        val s = ensure() ?: throw CoreFault.Refused("sign")
+        val s = ensure() ?: throw notSent("code-redeem", "no identity")
         if (s.token() == null && waitMs > 0) s.waitToken(waitMs.toULong())
-        return NetProbe.timed("code-redeem", "[]") { s.redeemCode(code, presence) }
+        return try {
+            NetProbe.timed("code-redeem", "[]") { s.redeemCode(code, presence) }
+        } catch (f: CoreFault.Refused) {
+            NetProbe.notSent("code-redeem", "${f.rule}, session ${word(s.state())}")
+            throw f
+        }
     }
 
     /** The network came back or the app came to the front. */
@@ -112,6 +122,22 @@ class OwnSession(
 
     @Synchronized
     private fun current(): ServerSession? = session
+
+    /** 6147gn: no identity — noted, then the refusal every caller already expects. */
+    private fun notSent(route: String, why: String): CoreFault.Refused {
+        NetProbe.notSent(route, why)
+        return CoreFault.Refused("sign")
+    }
+
+    /** The session's state as one word for a probe line. */
+    private fun word(state: SessionState): String = when (state) {
+        is SessionState.Connecting -> "connecting"
+        is SessionState.Proven -> "proven"
+        is SessionState.Unproven -> "unproven"
+        is SessionState.Refused -> "refused ${state.error}"
+        is SessionState.Down -> "down"
+        is SessionState.Closed -> "closed"
+    }
 
     companion object {
         /** How long a call waits for the first login (connect 10 s + nonce + answer). */

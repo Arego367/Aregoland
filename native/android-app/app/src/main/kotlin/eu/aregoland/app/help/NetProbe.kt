@@ -1,5 +1,7 @@
 package eu.aregoland.app.help
 
+import android.util.Log
+
 import eu.aregoland.core.CoreFault
 import eu.aregoland.core.ServerAnswer
 import org.json.JSONObject
@@ -46,6 +48,20 @@ object NetProbe {
         }
         return answer
     }
+
+    /**
+     * 6147gn: a call that was NOT sent — no identity, or the session holds no
+     * token ([why] names the session's state: `connecting`, `down`,
+     * `unproven`, `refused <error>`). Before, such a call wrote nothing, and
+     * „server not reachable" on the screen had three causes that looked alike.
+     * One Diagnose line (`routeFailed`, error `not sent: <why>`) and one log line.
+     */
+    fun notSent(route: String, why: String) {
+        Log.w(TAG, "$route not sent: $why")
+        diag?.let { runCatching { it.requestFailed(route, host, "not sent: $why") } }
+    }
+
+    private const val TAG = "NetProbe"
 
     /** The refusal body's raw `error` (the core checks its form). */
     private fun refusal(body: String): Any? = runCatching { (JSONTokener(body).nextValue() as? JSONObject)?.opt("error") }.getOrNull()
