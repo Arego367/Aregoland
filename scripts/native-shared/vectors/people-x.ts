@@ -510,7 +510,7 @@ export const menschenList = {
         const ask = {
           name: (id: string) => { asked.names.push(id); return `Name ${id.slice(0, 4)}`; },
           requestName: (req: { deviceId: string; displayName?: string }) => { asked.requests.push(j({ deviceId: req.deviceId, displayName: req.displayName })); return `Anfrage-Name ${req.deviceId.slice(0, 4)}`; },
-          sharePreview: (name: string) => { asked.previews.push(name); return `Von ${name} empfohlen`; },
+          sharePreview: (from: { deviceId: string; displayName?: string }) => { asked.previews.push(j({ deviceId: from.deviceId, displayName: from.displayName })); return `Von ${from.displayName || from.deviceId.slice(0, 4)} empfohlen`; },
           hidden: (id: string) => { asked.hidden.push(id); return hidden.has(id); },
         };
         const inn = give(j(g));

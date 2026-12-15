@@ -382,7 +382,14 @@ fn build(cx: &Context, input: &Gathered, ans: &Answers) -> Result<Built, CoreErr
         let rid = share.get("recommendedDeviceId").cloned().unwrap_or(Jv::Null);
         let key = js::key_of(Some(&rid));
         if rows.at(&key).is_none() {
-            let from = text_of(share.get("fromDisplayName").unwrap_or(&Jv::Null));
+            // 6328: the sender is asked as id + wire name, so the shell names him with the same
+            // label the recommendation's dialog uses (`peerLabel`), never the raw profile name.
+            let from = {
+                let mut o = Lit::new();
+                o.set("deviceId", share.get("fromDeviceId").cloned());
+                o.set("displayName", share.get("fromDisplayName").cloned());
+                js::lit_jv(&o).text()
+            };
             let preview = match ans.previews.iter().find(|(k, _)| *k == from) {
                 Some((_, a)) => Some(Jv::s(a)),
                 None => {

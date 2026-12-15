@@ -104,7 +104,8 @@ export function buildMenschenEntries(): MenschenEntry[] {
   const entries = buildMenschenFrom(gatherMenschen(), {
     name: menschenRowName,
     requestName: resolveContactRequestName,
-    sharePreview: (name) => i18n.t("menschen.contactSharePreview", { name }),
+    // 6328: the recommender named with the label the recommendation's dialog uses.
+    sharePreview: (from) => i18n.t("menschen.contactSharePreview", { name: resolvePeerLabel(from.deviceId, from.displayName) }),
     hidden: (id) => isHiddenConversation({ id }),
   });
   // 539a: Eine vor dem Empfangs-Fix als roher Chat-Text durchgeschlagene interne
@@ -142,7 +143,7 @@ export interface MenschenGathered {
 export interface MenschenAsk {
   name(id: string): string;
   requestName(req: { deviceId: string; displayName?: string }): string;
-  sharePreview(fromName: string): string;
+  sharePreview(from: { deviceId: string; displayName?: string }): string;
   hidden(id: string): boolean;
 }
 
@@ -240,7 +241,7 @@ export function buildMenschenFrom(g: MenschenGathered, ask: MenschenAsk): Mensch
     if (typeof r === "string") return JSON.parse(r) as MenschenEntry[];
     for (const id of r.need.names) answers.names.push([id, ask.name(id)]);
     for (const q of r.need.requests) answers.requests.push([q, ask.requestName(JSON.parse(q) as { deviceId: string; displayName?: string })]);
-    for (const name of r.need.previews) answers.previews.push([name, ask.sharePreview(name)]);
+    for (const q of r.need.previews) answers.previews.push([q, ask.sharePreview(JSON.parse(q) as { deviceId: string; displayName?: string })]);
     if (r.need.hidden.length) answers.hidden = r.need.hidden.filter((id) => ask.hidden(id));
   }
   throw new Error("menschen list: the core kept asking");

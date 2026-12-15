@@ -290,7 +290,12 @@ class PeopleList(
                 val shown = names.requestName(o.getString("deviceId"), o.opt("displayName") as? String, texts.unknown)
                 requests.put(JSONArray().put(req).put(shown))
             }
-            need.getJSONArray("previews").forEachText { name -> previews.put(JSONArray().put(name).put(texts.sharePreview(name))) }
+            // 6328: the recommender named with the label the recommendation's dialog uses.
+            need.getJSONArray("previews").forEachText { from ->
+                val o = JSONObject(from)
+                val shown = names.peerLabel(o.getString("deviceId"), texts.unknown, o.opt("displayName") as? String)
+                previews.put(JSONArray().put(from).put(texts.sharePreview(shown)))
+            }
             val asked = need.getJSONArray("hidden")
             if (asked.length() > 0) hidden = JSONArray().also { out -> asked.forEachText { id -> if (hiddenRow(id)) out.put(id) } }
         }

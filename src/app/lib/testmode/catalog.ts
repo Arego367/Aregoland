@@ -4893,7 +4893,7 @@ const menschenPages = scenarioOf({
       const entries = buildMenschenFrom(g, {
         name: (rid) => (rid === id ? resolved : rid),
         requestName: (r) => r.displayName ?? r.deviceId,
-        sharePreview: (n) => n,
+        sharePreview: (f) => f.displayName ?? f.deviceId,
         hidden: () => false,
       });
       const row = entries.find((e) => e.id === id);

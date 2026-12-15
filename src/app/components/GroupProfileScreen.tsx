@@ -73,6 +73,15 @@ function getInitials(name: string): string {
   return first + second;
 }
 
+
+/**
+ * 6328: a member is shown with the shared label (`resolvePeerLabel`), never the
+ * raw wire name — a member without a profile name would read as an empty line.
+ */
+function memberLabel(m: Pick<GroupMember, "deviceId" | "displayName">): string {
+  return resolvePeerLabel(m.deviceId, m.displayName);
+}
+
 export default function GroupProfileScreen({
   groupId,
   myDeviceId,
@@ -366,14 +375,14 @@ export default function GroupProfileScreen({
                   >
                     <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-icon-blue-solid text-white flex items-center justify-center">
                       {localImageSrc(m.avatar) ? (
-                        <ImageWithFallback src={localImageSrc(m.avatar)} alt={m.displayName} className="w-full h-full object-cover" />
+                        <ImageWithFallback src={localImageSrc(m.avatar)} alt={memberLabel(m)} className="w-full h-full object-cover" />
                       ) : (
-                        <span className="text-xs font-bold select-none">{getInitials(m.displayName)}</span>
+                        <span className="text-xs font-bold select-none">{getInitials(memberLabel(m))}</span>
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-fg truncate flex items-center gap-1.5">
-                        {m.displayName}
+                        {memberLabel(m)}
                         {isMe && <span className="text-[10px] text-fg-muted">({t("groupProfile.you")})</span>}
                         {m.role === "owner" && <Crown size={12} className="text-warning" aria-hidden="true" />}
                       </p>
@@ -463,11 +472,11 @@ export default function GroupProfileScreen({
         onOpenChange={(open) => { if (!open) setRemoveConfirm(null); }}
         size="md"
         title={t("groupProfile.removeMemberTitle")}
-        description={t("groupProfile.removeMemberDesc", { name: removeConfirm?.displayName ?? "" })}
+        description={t("groupProfile.removeMemberDesc", { name: removeConfirm ? memberLabel(removeConfirm) : "" })}
         confirmLabel={t("groupProfile.removeMember")}
         cancelLabel={t("common.cancel")}
         variant="delete"
-        finalDescription={t("groupProfile.removeMemberFinal", { name: removeConfirm?.displayName ?? "" })}
+        finalDescription={t("groupProfile.removeMemberFinal", { name: removeConfirm ? memberLabel(removeConfirm) : "" })}
         onConfirm={() => { if (removeConfirm) handleRemoveMember(removeConfirm); }}
       />
 
@@ -558,13 +567,13 @@ function MemberDetailSheet({ member, onClose, onOpenChat }: MemberDetailSheetPro
           <div className="px-6 py-6 flex flex-col items-center text-center">
             <div className="w-20 h-20 rounded-full overflow-hidden bg-icon-blue-solid text-white flex items-center justify-center shadow-lg mb-3">
               {localImageSrc(member.avatar) ? (
-                <ImageWithFallback src={localImageSrc(member.avatar)} alt={member.displayName} className="w-full h-full object-cover" />
+                <ImageWithFallback src={localImageSrc(member.avatar)} alt={memberLabel(member)} className="w-full h-full object-cover" />
               ) : (
-                <span className="text-2xl font-bold select-none">{getInitials(member.displayName)}</span>
+                <span className="text-2xl font-bold select-none">{getInitials(memberLabel(member))}</span>
               )}
             </div>
             <h4 className="text-lg font-bold text-fg flex items-center gap-2">
-              {member.displayName}
+              {memberLabel(member)}
               {member.role === "owner" && <Crown size={16} className="text-warning" aria-hidden="true" />}
             </h4>
             <p className="text-xs text-fg-muted mt-0.5">{roleLabel}</p>
@@ -788,13 +797,13 @@ function SuccessorPicker({ open, onClose, groupId, myDeviceId, onLeave }: Succes
               >
                 <div className="shrink-0 w-10 h-10 rounded-full overflow-hidden bg-icon-blue-solid text-white flex items-center justify-center">
                   {localImageSrc(m.avatar) ? (
-                    <ImageWithFallback src={localImageSrc(m.avatar)} alt={m.displayName} className="w-full h-full object-cover" />
+                    <ImageWithFallback src={localImageSrc(m.avatar)} alt={memberLabel(m)} className="w-full h-full object-cover" />
                   ) : (
-                    <span className="text-xs font-bold select-none">{getInitials(m.displayName)}</span>
+                    <span className="text-xs font-bold select-none">{getInitials(memberLabel(m))}</span>
                   )}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-fg truncate">{m.displayName}</p>
+                  <p className="text-sm font-medium text-fg truncate">{memberLabel(m)}</p>
                   {m.deviceId === suggestedId && (
                     <p className="text-xs text-fg-muted">{t("groupProfile.successorSuggested")}</p>
                   )}
@@ -818,7 +827,7 @@ function SuccessorPicker({ open, onClose, groupId, myDeviceId, onLeave }: Succes
           onOpenChange={setAskOpen}
           layer="stacked"
           title={t("groupProfile.leaveGroupTitle")}
-          description={t("groupProfile.successorAskDesc", { name: candidates.find((m) => m.deviceId === pickedId)?.displayName ?? "" })}
+          description={t("groupProfile.successorAskDesc", { name: candidates.filter((m) => m.deviceId === pickedId).map(memberLabel)[0] ?? "" })}
           confirmLabel={t("groupProfile.successorConfirm")}
           cancelLabel={t("common.cancel")}
           variant="delete"
