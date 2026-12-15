@@ -26751,6 +26751,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.task-reminder",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.task-deadline",
             "st": "reihe"
           },
@@ -28012,6 +28016,10 @@
           },
           {
             "id": "calendar.times-per-day",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.task-reminder",
             "st": "reihe"
           },
           {
@@ -29332,6 +29340,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.task-reminder",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.task-deadline",
             "st": "reihe"
           },
@@ -30595,6 +30607,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.task-reminder",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.task-deadline",
             "st": "reihe"
           },
@@ -31845,6 +31861,10 @@
           },
           {
             "id": "calendar.times-per-day",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.task-reminder",
             "st": "reihe"
           },
           {
@@ -32321,6 +32341,7 @@
           "calendar.task-behind-cap",
           "calendar.task-form-repeat",
           "calendar.times-per-day",
+          "calendar.task-reminder",
           "calendar.task-deadline",
           "calendar.task-turns",
           "calendar.task-places",
@@ -32571,6 +32592,7 @@
           "calendar.task-behind-cap",
           "calendar.task-form-repeat",
           "calendar.times-per-day",
+          "calendar.task-reminder",
           "calendar.task-deadline",
           "calendar.task-turns",
           "calendar.task-places",
@@ -32832,6 +32854,7 @@
           "calendar.task-behind-cap",
           "calendar.task-form-repeat",
           "calendar.times-per-day",
+          "calendar.task-reminder",
           "calendar.task-deadline",
           "calendar.task-turns",
           "calendar.task-places",
@@ -33098,6 +33121,7 @@
           "calendar.task-behind-cap",
           "calendar.task-form-repeat",
           "calendar.times-per-day",
+          "calendar.task-reminder",
           "calendar.task-deadline",
           "calendar.task-turns",
           "calendar.task-places",
@@ -33379,6 +33403,7 @@
           "calendar.task-behind-cap",
           "calendar.task-form-repeat",
           "calendar.times-per-day",
+          "calendar.task-reminder",
           "calendar.task-deadline",
           "calendar.task-turns",
           "calendar.task-places",
@@ -38158,6 +38183,20 @@
         "one-off",
         "cascade",
         "names"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.task-reminder",
+      "needs": [],
+      "sections": [
+        "5.40",
+        "5.7"
+      ],
+      "steps": [
+        "plan",
+        "replan",
+        "gone"
       ]
     },
     {
