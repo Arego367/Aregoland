@@ -1785,6 +1785,17 @@ export function restoreServerChildState(guardians: unknown[]): boolean {
 }
 
 /**
+ * 4478u: the child status a proven `auth_ok` names, into the record — the
+ * rule is the core's (card 2 `identity` `serverChild`, shared with the native
+ * app): on „no child" the guardians that stood come back as `grandfather`
+ * (the caller anchors them, 834) and `lost` says it WAS a child (605b, the
+ * caller relocks, 441l); on „child" only the anchored guardians are taken.
+ */
+export function applyServerChildStatus(isChild: boolean, guardians: unknown[]): { grandfather: string[]; lost: boolean } {
+  return actIdentity<{ grandfather: string[]; lost: boolean }>({ op: "serverChild", isChild, guardians, anchors: getGuardianAnchorIds() });
+}
+
+/**
  * The header avatar's name from the record (448bd/961): a name that is no
  * device id, or `null`. `named` — the profile has a first name, the record's
  * name is not read. Throws where the raw read threw (the avatar shows none).

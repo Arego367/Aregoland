@@ -7,7 +7,7 @@ import { acceptDeviceHoldNotice, onDeviceHoldChanged, CHILD_DEVICE_HOLDS_CHANGED
 import { useEffect } from "react";
 import i18n from "@/i18n/i18n";
 import type { UserIdentity } from "@/app/auth/identity";
-import { getSigningKey, saveAlId, loadAlId, getVerwalter, setKindStatus, setVerwalterConfirmed, IDENTITY_STORAGE_KEY, requiresTouchToSign } from "@/app/auth/identity";
+import { getSigningKey, saveAlId, loadAlId, getVerwalter, setKindStatus, setVerwalterConfirmed, applyServerChildStatus, requiresTouchToSign } from "@/app/auth/identity";
 // 1094b: Zwangstausch der AL-ID — Meldung aus dem auth_ok ablegen (Card 2.1.19).
 import { noteForcedAlIdNotice } from "@/app/lib/al-id-forced-notice";
 import {
@@ -1263,62 +1263,15 @@ export function useInboxListener(args: InboxListenerArgs) {
           // ent-kindet. Der signierte /whoami-Pfad bleibt die Wahrheitsquelle.
           if (msg.is_child !== undefined) {
             try {
-              const idRaw = readLocal('aregoland_identity');
-              if (idRaw) {
-                const id = JSON.parse(idRaw);
-                const serverIstKind = !!msg.is_child;
-                // 605b: War das Gerät VORHER schon explizit als Kind bekannt?
-                // Ein frisch verknüpftes Gerät hat id.is_child === undefined
-                // (neues Keypair, addThisDeviceToEudi setzt kein is_child). Dann ist
-                // ein serverIstKind=false KEIN Verwalter-Verlust, sondern der
-                // Normalzustand — kein Relock auslösen.
-                const warKind = id.is_child === true;
-                if (id.is_child !== serverIstKind) {
-                  if (!serverIstKind) {
-                    // 834: Die aktuell etablierten Verwalter als bezeugt grandfathern,
-                    // BEVOR sie fallen. Ein transientes is_child=false (dokumentiert:
-                    // WS-Reconnect während eines Anrufs meldet kurz is_child=false,
-                    // guardian-settings.ts) würde den Verwalter sonst dauerhaft
-                    // verlieren — das Gate ließe das nächste auth_ok ihn nicht mehr
-                    // nachziehen (leerer Anker bei Bestands-Kindern/Zweitgeräten). Mit
-                    // dem Anker heilt das nächste auth_ok den Flap; ein ECHTES Lösen
-                    // stoppt die Server-Behauptung, also bleibt der Verwalter weg.
-                    const bestehendeVerwalter = Array.isArray(id.guardians) ? id.guardians : [];
-                    for (const g of bestehendeVerwalter) {
-                      if (typeof g === 'string' && g) addGuardianAnchor(g);
-                    }
-                    // Verwalter-Verlust: Server meldet das Konto nicht mehr als Kind.
-                    id.is_child = false;
-                    delete id.accountType;
-                    id.guardians = [];
-                    writeLocal(IDENTITY_STORAGE_KEY, JSON.stringify(id));
-                    // Rück-Sperre (441l): Der Server meldet das Konto nicht mehr als
-                    // Kind — der (letzte) Verwalter hat gelöst. Greift den Fall ab, in
-                    // dem der child_unlinked-Push verpasst wurde (Gerät war offline,
-                    // Zweitgerät). Zurück in den stummen Zustand, eigene EUDI-
-                    // Bestätigung bleibt (relockAfterGuardianLoss prüft das).
-                    // 605b: nur bei echter Kind→Nicht-Kind-Wende, nicht beim
-                    // Erst-Sync eines frisch verknüpften Geräts.
-                    if (warKind) relockAfterGuardianLoss();
-                  } else {
-                    // 834: Server meldet Kind — die Verwalter-Liste nur mit OUT-OF-BAND
-                    // bezeugten IDs (Anker-Satz) übernehmen, und das Konto NICHT im
-                    // Server-Alleingang zum Kind machen. Ohne bezeugten Verwalter bleibt
-                    // is_child unverändert (Bote, nicht Autorität); ein Zweitgerät zieht
-                    // den Anker per Geräte-Abgleich nach (834c).
-                    const anchored = (msg.guardians ?? []).filter(
-                      (g: unknown): g is string => typeof g === 'string' && isGuardianAnchored(g),
-                    );
-                    if (anchored.length) {
-                      id.is_child = true;
-                      id.guardians = anchored;
-                      writeLocal(IDENTITY_STORAGE_KEY, JSON.stringify(id));
-                    } else {
-                      console.warn('[834] auth_ok meldet Kind ohne bezeugten Verwalter — nicht übernommen');
-                    }
-                  }
-                }
-              }
+              // 4478u: the rule is the core's (card 2 `identity` `serverChild`),
+              // shared with the native app: 834 (a server-claimed guardian only
+              // when anchored out of band; on „no child" the guardians that
+              // stood are anchored first, so a transient false heals with the
+              // next auth_ok), 605b (a loss only when it WAS a child) and 441l
+              // (back into the silent state on a real loss).
+              const r = applyServerChildStatus(!!msg.is_child, Array.isArray(msg.guardians) ? msg.guardians : []);
+              for (const g of r.grandfather) addGuardianAnchor(g);
+              if (r.lost) relockAfterGuardianLoss();
             } catch {}
           }
 

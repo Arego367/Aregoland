@@ -48,9 +48,14 @@ import java.util.concurrent.Executors
  *  * taken over → acked. Acked ONLY after the take-over stood (P16: the
  *    guardian then drops his held delivery).
  *
- * Not yet here, each its own step of cover 4478: a package of a newer format
- * or with a value this app does not know (kept + safe state, 4478r); the
- * categories whose take-over writes onto other stores of the device (language,
+ * A package of a newer format or with a value this app does not know
+ * (4478r): from 12 acked only (nothing of it would take effect); else kept
+ * for the updated app (card 2 `guardianLock` `keep`, replayed once at the
+ * first `auth_ok` of a run), the category put into its safe state
+ * (`guardianApply` q `safeState`, marked `markSafe` only when written), no
+ * ack. A later real take-over of the category drops the kept one.
+ *
+ * Not yet here, each its own step of cover 4478: the categories whose take-over writes onto other stores of the device (language,
  * notifications, quiet hours, age level, rewards, start screen) and the
  * child's notice (4478s) — these are not acked yet, so the guardian keeps
  * them and delivers again; the history entries (4478t).
@@ -69,9 +74,22 @@ class ChildSettings(
     private val runner = Executors.newSingleThreadExecutor { r -> Thread(r, "child-settings").apply { isDaemon = true } }
     private val own = OwnFacts(core)
     private val guardians = GuardianFacts(core)
+    @Volatile private var replayed = false
 
     /** The line's frames ([ServerFrames]): only a guardian's setting is taken. */
     fun onFrame(type: String, frame: JSONObject) {
+        if (type == "auth_ok" && !replayed) {
+            // Once per run: the web replays its kept packages at the start (1979f).
+            replayed = true
+            runner.execute {
+                try {
+                    if (me() != null) replay()
+                } catch (e: Exception) {
+                    Log.w(TAG, "setting replay failed: ${e.javaClass.simpleName}")
+                }
+            }
+            return
+        }
         if (type != TYPE) return
         runner.execute {
             try {
@@ -101,6 +119,17 @@ class ChildSettings(
         val key = deliveryKey(kategorie)
         val deliveryAt = msg.opt("delivery_at")
         val via = msg.opt("via")
+        if (reason == "newer-format") {
+            // 1979aj: from 12 nothing of it would take effect — acked, so the
+            // guardian's row ends; the frozen head proved it is his.
+            if (selfDeterminedCategory(kategorie)) {
+                Log.i(TAG, "setting ignored: self-determined")
+                ack(child, guardianId, key, deliveryAt, via, "acked")
+                return
+            }
+            keepUnreadable(kategorie, guardianId, timestamp, msg, reason)
+            return
+        }
         if (verdict?.optBoolean("ok") != true) {
             Log.i(TAG, "setting refused: $reason")
             when (reason) {
@@ -120,7 +149,7 @@ class ChildSettings(
                         refuse(child, guardianId, key, deliveryAt, "not_my_guardian", proof)
                     }
                 }
-                // `newer-format` is kept with the safe state (4478r); the others can still turn.
+                // The others (unconfirmed guardian, no key, bad signature …) can still turn.
             }
             return
         }
@@ -130,37 +159,87 @@ class ChildSettings(
             refuse(child, guardianId, key, deliveryAt, "unreadable", null)
             return
         }
+        val result = apply(kategorie, plain, guardianId) ?: return
+        if (result.optBoolean("unknown")) {
+            // Verified, but this app does not know the category or the value —
+            // kept for the updated app, safe state meanwhile, neither ack nor history.
+            keepUnreadable(kategorie, guardianId, timestamp, msg, "unknown")
+            return
+        }
+        Log.i(TAG, if (result.optBoolean("applied")) "setting applied" else "setting apply_null")
+        // What lay unreadable for this category is superseded by a real take-over.
+        if (result.optBoolean("applied") && !result.optBoolean("ignored")) lockAct(JSONObject().put("op", "drop").put("kategorie", kategorie))
+        if (result.optBoolean("applied")) ack(child, guardianId, key, deliveryAt, via, "acked")
+    }
+
+    /**
+     * One take-over of an opened value (`applyGuardianSetting`): the core's
+     * apply, settle and lock hint. Null when this category is not taken over
+     * here yet — it needs device facts or writes onto another store (4478s).
+     */
+    private fun apply(kategorie: String, plain: String, guardianId: String): JSONObject? {
         val names = core.ask(CARD_ACCOUNT, "guardianApply", JSONObject().put("q", "factNames").put("kategorie", kategorie)) as? JSONArray ?: JSONArray()
         if ((0 until names.length()).any { names.optString(it) != "self" }) {
             Log.i(TAG, "setting held: $kategorie needs device facts (4478s)")
-            return
+            return null
         }
         val plan = actOf(
             "guardianApply",
             JSONObject().put("op", "apply").put("kategorie", kategorie).put("payload", plain)
                 .put("facts", JSONObject().put("self", own.selfDetermined())),
-        ) as? JSONObject ?: return
+        ) as? JSONObject ?: return null
         if (plan.opt("effect").orNull() != null) {
             // Written onto another store of the device (4478s) — not taken over yet, so no ack.
             Log.i(TAG, "setting held: $kategorie writes elsewhere (4478s)")
-            return
+            return null
         }
         // The core's writes threw if the store refused them: nothing was refused here.
         val settled = core.ask(
             CARD_ACCOUNT, "guardianApply",
             JSONObject().put("q", "settle").put("result", plan.get("result").toString()).put("rejected", false),
-        ) as? JSONObject ?: return
-        val result = JSONObject(settled.getString("result"))
+        ) as? JSONObject ?: return null
         if (settled.optBoolean("record")) {
             actOf("guardianLock", JSONObject().put("op", "record").put("kategorie", kategorie).put("guardianId", guardianId))
         }
-        if (result.optBoolean("unknown")) {
-            Log.i(TAG, "setting kept: unknown (4478r)")
-            return
-        }
-        Log.i(TAG, if (result.optBoolean("applied")) "setting applied" else "setting apply_null")
-        if (result.optBoolean("applied")) ack(child, guardianId, key, deliveryAt, via, "acked")
+        return JSONObject(settled.getString("result"))
     }
+
+    /**
+     * 1979f: a genuine package this app cannot read — kept for the updated app
+     * (card 2 `guardianLock` `keep`, replayed at the next start) and the
+     * category put into its safe state meanwhile, marked only when it was
+     * really written (1979ar). No ack: the guardian keeps seeing „not arrived".
+     */
+    private fun keepUnreadable(kategorie: String, guardianId: String, timestamp: String, msg: JSONObject, why: String) {
+        Log.i(TAG, "setting kept: $why")
+        lockAct(
+            JSONObject().put("op", "keep").put("kategorie", kategorie).put("guardianId", guardianId).put("timestamp", timestamp)
+                .put("frame", msg.toString()).put("self", own.selfDetermined()),
+        )
+        val safe = core.ask(CARD_ACCOUNT, "guardianApply", JSONObject().put("q", "safeState").put("kategorie", kategorie)).orNull() as? String ?: return
+        if (apply(kategorie, safe, guardianId)?.optBoolean("applied") == true) lockAct(JSONObject().put("op", "markSafe").put("kategorie", kategorie))
+    }
+
+    /** `isGuardianCategorySelfDetermined`: card 2 `guardianLock` q `selfDetermined`. */
+    private fun selfDeterminedCategory(kategorie: String): Boolean =
+        core.ask(CARD_ACCOUNT, "guardianLock", JSONObject().put("q", "selfDetermined").put("kategorie", kategorie).put("self", own.selfDetermined())) == true
+
+    /** `replayUnreadableGuardianSettings`: the kept packages once more through the door — an updated app reads them now. */
+    private fun replay() {
+        val frames = (lockAct(JSONObject().put("op", "unreadable").put("ask", "replay")) as? JSONArray) ?: return
+        if (frames.length() > 0) Log.i(TAG, "setting replay: ${frames.length()}")
+        for (i in 0 until frames.length()) {
+            val text = frames.opt(i) as? String ?: continue
+            try {
+                take(JSONObject(text))
+            } catch (e: Exception) {
+                Log.w(TAG, "setting replay failed: ${e.javaClass.simpleName}")
+            }
+        }
+    }
+
+    /** `guardianLock` actions answer `{answer, notices}`; the answer. */
+    private fun lockAct(action: JSONObject): Any? = (actOf("guardianLock", action) as? JSONObject)?.opt("answer")?.orNull()
 
     /** `admitGuardianSetting`: the precheck, else the door with the resolved key. */
     private fun admit(pkg: JSONObject, guardianId: String, fallback: JSONObject?): JSONObject? {

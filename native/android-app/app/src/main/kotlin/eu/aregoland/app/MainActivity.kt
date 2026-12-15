@@ -26,6 +26,7 @@ import eu.aregoland.app.account.GuardianRelaySend
 import eu.aregoland.app.account.OwnSession
 import eu.aregoland.app.account.ChildRevoke
 import eu.aregoland.app.account.ChildSettings
+import eu.aregoland.app.account.ChildStatus
 import eu.aregoland.app.account.DeviceSealKey
 import eu.aregoland.app.account.ServerFrames
 import eu.aregoland.app.people.MyCode
@@ -188,8 +189,11 @@ class MainActivity : ComponentActivity() {
             val childRevoke = remember(core) { ChildRevoke(core, session, { lineSelf.me() }, lineSelf::sign, lineSelf::publicJwk) }
             // 4478q: a guardian's setting on a child account, opened with the seal key (6331).
             val childSettings = remember(core) { ChildSettings(core, session, seal, { lineSelf.me() }, lineSelf::sign, lineSelf::publicJwk) }
+            // 4478u: the child status of the sign-in answer, before every other listener.
+            val childStatus = remember(core) { ChildStatus(core) }
             val serverFrames = remember(core) {
                 ServerFrames(session).also { f ->
+                    f.listen(childStatus::onFrame)
                     f.listen(relaySend::onFrame)
                     f.listen(childRevoke::onFrame)
                     f.listen(childSettings::onFrame)

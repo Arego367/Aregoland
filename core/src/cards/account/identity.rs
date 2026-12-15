@@ -121,6 +121,9 @@ pub enum Action {
     /// The server's child state back into the record (`child-account-sync.ts`):
     /// only anchored guardians; `true` = written.
     RestoreChild { guardians: Vec<Value>, anchors: Vec<String> },
+    /// The child status of a proven `auth_ok` (`is_child` present, 834/605b/441l):
+    /// `{grandfather, lost}` — see [`server_child`].
+    ServerChild { is_child: bool, guardians: Vec<Value>, anchors: Vec<String> },
     /// The demo child's guardians (`demo-data.ts`); `true` = stored.
     DemoGuardians { ids: Vec<Value> },
 }
@@ -209,6 +212,7 @@ impl Action {
             "syncName" => Action::SyncName { name: m.value("name").unwrap_or(Value::Null) },
             "clearSyncedName" => Action::ClearSyncedName,
             "restoreChild" => Action::RestoreChild { guardians: m.list("guardians")?, anchors: m.strings("anchors")? },
+            "serverChild" => Action::ServerChild { is_child: m.bool("isChild")?, guardians: m.list("guardians")?, anchors: m.strings("anchors")? },
             "demoGuardians" => Action::DemoGuardians { ids: m.list("ids")? },
             other => return Err(format!("identity action: unknown variant `{other}`")),
         };
@@ -957,6 +961,50 @@ fn restore_child(io: &Io, guardians: &[Value], anchors: &[String]) -> bool {
     true
 }
 
+/// The child status a proven `auth_ok` names (the web's `use-inbox-listener.ts`
+/// auth_ok branch, 287/834/605b/441l; the native app since 4478u). Only on a
+/// real difference to the stored `is_child`:
+///
+/// * the server says no child: the guardians that stood are named back as
+///   `grandfather` — the caller anchors them (834: a transient `false`, e.g. a
+///   reconnect during a call, would otherwise lose them for good; a real
+///   unlink stops the server's claim, so they stay out) — and the record
+///   becomes no child (`is_child` false, no `accountType`, no guardians);
+///   `lost` is true when it WAS a child before (605b: a freshly linked device
+///   has no `is_child` yet, that is no loss) — the caller relocks (441l);
+/// * the server says child: only the claimed guardians anchored on this device
+///   out of band are taken (S17: the server is a messenger, not the
+///   authority); none anchored leaves the record as it is.
+fn server_child(io: &Io, is_child: bool, guardians: &[Value], anchors: &[String]) -> Value {
+    let Ok(Some(mut rec)) = identity_record(io) else { return json!({ "grandfather": [], "lost": false }) };
+    if rec.get("is_child") == Some(&Jv::Bool(is_child)) {
+        return json!({ "grandfather": [], "lost": false });
+    }
+    if !is_child {
+        let was = rec.get("is_child") == Some(&Jv::Bool(true));
+        let grandfather: Vec<Value> = is_arr(rec.get("guardians"))
+            .map(|g| g.iter().filter_map(|x| x.as_str().map(lossy)).filter(|x| !x.is_empty()).map(Value::from).collect())
+            .unwrap_or_default();
+        rec.set("is_child", Jv::Bool(false));
+        rec.remove("accountType");
+        rec.set("guardians", Jv::Arr(Vec::new()));
+        io.put(&keys::AREGOLAND_IDENTITY, &rec.text());
+        return json!({ "grandfather": grandfather, "lost": was });
+    }
+    let anchored: Vec<Jv> = guardians
+        .iter()
+        .filter_map(Value::as_str)
+        .filter(|g| !g.is_empty() && anchors.iter().any(|a| a == g))
+        .map(Jv::s)
+        .collect();
+    if !anchored.is_empty() {
+        rec.set("is_child", Jv::Bool(true));
+        rec.set("guardians", Jv::Arr(anchored));
+        io.put(&keys::AREGOLAND_IDENTITY, &rec.text());
+    }
+    json!({ "grandfather": [], "lost": false })
+}
+
 /// The demo's `writeDemoGuardians`: `gelesen.guardians = ids` — no `try`
 /// there, so a broken record or `null` throws.
 fn demo_guardians(io: &Io, ids: &[Value]) -> Result<bool, CoreError> {
@@ -1021,6 +1069,7 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
         Action::SetConfirmed { value } => json!(set_confirmed(&io, value)),
         Action::SetKind { id } => json!(set_kind(&io, &id)),
         Action::RemoveGuardian { id } => json!(remove_guardian(&io, &id)),
+        Action::ServerChild { is_child, guardians, anchors } => server_child(&io, is_child, &guardians, &anchors),
         Action::Recovered { hash, is_child, guardian_ids, anchors } => {
             recovered(&io, &hash, is_child, &guardian_ids, &anchors)?;
             Value::Null
