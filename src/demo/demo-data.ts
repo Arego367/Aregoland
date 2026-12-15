@@ -1,7 +1,7 @@
 /**
- * Die erfundenen Inhalte des Demo-Modus — Familie Wilkat (Deckblatt 1703).
+ * Die erfundenen Inhalte des Demo-Modus — Familie Mustermann (Deckblatt 1703).
  *
- * QUELLE IST EIN DATENBLATT, KEIN EINFALL: `Doku/Designer/Familie-Wilkat.md`.
+ * QUELLE IST EIN DATENBLATT, KEIN EINFALL: das Datenblatt der Demo-Familie (früher `Doku/Designer`, 6247 gelöscht).
  * Was dort steht, steht hier; was dort nicht steht, steht hier auch nicht.
  * Diese Datei füllt den (bereits abgetrennten) Speicher, BEVOR der App-Rumpf
  * geladen wird — die App findet danach ein eingerichtetes Konto vor und
@@ -103,10 +103,10 @@ export async function seedDemoAccount(sicht: SichtId): Promise<void> {
   // ── Der Kreis ─────────────────────────────────────────────────────────────
   await seedDemoKreis({
     sicht: ich.id,
-    aras: kennung.aras,
-    karin: kennung.karin,
-    emma: kennung.emma,
-    mia: kennung.mia,
+    max: kennung.max,
+    maria: kennung.maria,
+    lea: kennung.lea,
+    lina: kennung.lina,
   });
 }
 
@@ -114,7 +114,7 @@ export async function seedDemoAccount(sicht: SichtId): Promise<void> {
  * MICH SELBST anlegen — Identität, Stufe, Profil, Geräte — und die Kennung
  * dieses Geräts zurückgeben.
  *
- * Eine eigene Funktion, weil zwei Welten sie brauchen (2736an): Familie Wilkat
+ * Eine eigene Funktion, weil zwei Welten sie brauchen (2736an): Familie Mustermann
  * und die Leute aus `demo-stadt.ts`. Ein Mensch wird nur auf EINE Art angelegt;
  * eine zweite Fassung liefe beim nächsten Speicher-Schlüssel daneben.
  */
@@ -124,7 +124,7 @@ export async function seedIch(ich: DemoPerson): Promise<string> {
   // ── Ich selbst ─────────────────────────────────────────────────────────────
   //
   // Ein Schlüsselpaar je Gerät — und mindestens EINS, auch wenn das Datenblatt
-  // für diesen Menschen kein Gerät nennt (Karin). Das Gerät, auf dem die Demo
+  // für diesen Menschen kein Gerät nennt (Maria). Das Gerät, auf dem die Demo
   // läuft, gibt es ja; unbenannt zu sein ist etwas anderes als nicht zu
   // existieren.
   const geraeteZahl = Math.max(1, ich.geraete.length);
@@ -188,7 +188,7 @@ export async function seedIch(ich: DemoPerson): Promise<string> {
   // Die Nummern stammen aus den Drama Numbers der Bundesnetzagentur
   // (Mitteilung 148/2021), die Adresse aus `example.com` (RFC 2606) — beides
   // ist dauerhaft reserviert und erreicht niemanden. Was das Datenblatt für
-  // diesen Menschen nicht nennt, steht auch nicht da (Mia hat keine Nummer).
+  // diesen Menschen nicht nennt, steht auch nicht da (Lina hat keine Nummer).
   const eigeneWege: { type: string; label: string; value: string }[] = [];
   if (ich.mobile) eigeneWege.push({ type: "mobile", label: "Privat", value: ich.mobile });
   if (ich.landline) eigeneWege.push({ type: "phone", label: "Festnetz", value: ich.landline });
@@ -260,7 +260,7 @@ export async function seedIch(ich: DemoPerson): Promise<string> {
  * Meine Kontakte anlegen — wer verwaltet wen, wer im Kind-Verzeichnis steht,
  * die Freigabe-Liste eines Kindes — und die Kennung jedes Menschen zurückgeben,
  * meine eingeschlossen. Wer `andere` sind, entscheidet die Welt: bei Familie
- * Wilkat die anderen drei, in `demo-stadt.ts` die, mit denen ich etwas teile.
+ * Mustermann die anderen drei, in `demo-stadt.ts` die, mit denen ich etwas teile.
  */
 export async function seedKontakte(
   ich: DemoPerson,
@@ -313,8 +313,8 @@ export async function seedKontakte(
     notes[keys.deviceId] = note;
 
     // Verwalte ICH diesen Menschen? Dann steht er in meinem Kind-Verzeichnis.
-    // Aus Karins Sicht ist die Liste leer — nicht weil etwas fehlt, sondern
-    // weil das Datenblatt Aras als Verwalter nennt und sie nicht.
+    // Aus Marias Sicht ist die Liste leer — nicht weil etwas fehlt, sondern
+    // weil das Datenblatt Max als Verwalter nennt und sie nicht.
     if (person.verwalter.includes(ich.id)) {
       linkedChildren.push({
         childId: keys.deviceId,
@@ -350,13 +350,13 @@ export async function seedKontakte(
 
     // FSK 0/6 + Kind heißt HARDLOCK: sichtbar sind nur Kontakte, die in
     // `aregoland_guardian_approved` stehen (`child-lock.ts`). Ohne diesen
-    // Schlüssel stünde Mias Menschen-Liste leer da — nicht als Fehler, sondern
+    // Schlüssel stünde Linas Menschen-Liste leer da — nicht als Fehler, sondern
     // als der Schutz, den die App an dieser Stelle vorsieht.
     //
     // WER hineinkommt, ist nicht gewählt: dieselbe Datei nennt die Quelle
     // („family_contacts-Sync … Verwalter+Geschwister"). Also die Verwalter und
-    // die Kinder derselben Verwalter — sonst niemand. Karin steht damit nicht
-    // in Mias Liste; das ist die gebaute Regel, keine Auslassung.
+    // die Kinder derselben Verwalter — sonst niemand. Maria steht damit nicht
+    // in Linas Liste; das ist die gebaute Regel, keine Auslassung.
     if (ich.fskLevel < 12) {
       const geschwister = andere
         .filter((m) => m.verwalter.some((v) => ich.verwalter.includes(v)))

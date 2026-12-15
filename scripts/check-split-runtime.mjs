@@ -10,7 +10,7 @@
  * Geprueft wird: kommt der erste Bildschirm, laesst sich jeder nachgeladene
  * Bildschirm oeffnen, und bleibt die Konsole dabei fehlerfrei.
  *
- * Die Bildschirme werden in der Demo-Welt geoeffnet (`?demo=aras`): ohne Konto
+ * Die Bildschirme werden in der Demo-Welt geoeffnet (`?demo=max`): ohne Konto
  * steht der Willkommen-Weg ueber allem, und jede Seite haette Text, egal welcher
  * Bildschirm darunter liegt (3206, Audit P5-10). Als geoeffnet zaehlt nur, was
  * die App selbst als Ort meldet (`data-screen`) und was kein Vollbild verdeckt.
@@ -121,7 +121,7 @@ for (const screen of screens) {
     };
   }, screen);
   try {
-    await p.goto(`${base}/?demo=aras`, { waitUntil: 'domcontentloaded' });
+    await p.goto(`${base}/?demo=max`, { waitUntil: 'domcontentloaded' });
     await p.waitForFunction(
       (s) => document.documentElement.dataset.screen === s && (document.getElementById('root')?.innerText ?? '').trim().length > 0,
       screen, { timeout: 20_000 },

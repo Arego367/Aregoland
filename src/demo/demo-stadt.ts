@@ -11,7 +11,7 @@
  *
  * 32 erfundene Menschen in elf Kreisen — Familien, eine WG, ein Lauftreff, ein
  * Chor, ein Elternrat, Kleingärten, Kollegen, ein Spieleabend, ein Haus. Jeder
- * ist eine SICHT wie die Wilkats: `?demo=<id>` startet die echte App als dieser
+ * ist eine SICHT wie die Mustermanns: `?demo=<id>` startet die echte App als dieser
  * Mensch, mit seinen Kontakten, Kreisen, Terminen, Aufgaben und Listen. Es ist
  * dieselbe Demo — dieselbe Trennung (`demo-isolation.ts`), dieselbe Anlage
  * eines Menschen (`seedIch`/`seedKontakte` in `demo-data.ts`), dieselben
@@ -19,10 +19,10 @@
  *
  * ── NUR AUF DEV (`stadtFreigegeben`) ───────────────────────────────────────
  *
- * Die Wilkats laufen überall, wo die App läuft; diese Leute nur auf
+ * Die Mustermanns laufen überall, wo die App läuft; diese Leute nur auf
  * dev.aregoland.* und am eigenen Dev-Server (`http:` auf 127.0.0.1/localhost —
  * dort laufen die Prüfläufe). Auf der echten App fällt eine ihrer Kennungen wie
- * jeder unbekannte Wert auf Aras zurück (`sichtAus` in `demo-boot.ts`): die
+ * jeder unbekannte Wert auf Max zurück (`sichtAus` in `demo-boot.ts`): die
  * Welt gibt es dort schlicht nicht. Eine Tauri-Hülle läuft zwar auch auf
  * `localhost`, aber nie über `http:` — sie fällt nicht hinein.
  *
@@ -39,11 +39,11 @@
  * EINTRÄGT. Nicht erfunden: was die App selbst zeigt und tut (Aras, 06.09.2026:
  * „nie etwas ausdenken, nur alles was belegt ist zeigen" — gemeint ist die
  * Oberfläche). Und nichts Echtes: kein Mensch, den es gibt, nichts aus einem
- * Nutzerkonto. Dieselbe Vorsorge wie beim Datenblatt der Wilkats:
+ * Nutzerkonto. Dieselbe Vorsorge wie beim Datenblatt der Mustermanns:
  *
  *   * Rufnummern aus den Drama Numbers der Bundesnetzagentur (Mitteilung
  *     148/2021) — die Blöcke `0171 39200 00–99` und `0176 040690 00–99`,
- *     dieselben wie in `Doku/Designer/Familie-Wilkat.md`, ohne deren zwei.
+ *     dieselben wie in der Demo-Familie (früher `Doku/Designer`, 6247 gelöscht), ohne deren zwei.
  *   * E-Mail unter `example.com` (RFC 2606).
  *   * AL-IDs aus dem Vorrat (`AL_ID_VORRAT_DEMO` in
  *     `signaling-server/al-id-reserved-vorrat.js`): was im Bild steht, bekommt
@@ -58,7 +58,7 @@
  *
  * ── DIE PERSPEKTIVE ────────────────────────────────────────────────────────
  *
- * Wie bei den Wilkats eine Ableitung, keine Fassung je Mensch: ein Eintrag
+ * Wie bei den Mustermanns eine Ableitung, keine Fassung je Mensch: ein Eintrag
  * nennt, WER beteiligt ist (`mit`, der Anleger eingeschlossen), und steht nur
  * bei diesen. Meine Kontakte sind, mit wem ich einen Kreis teile, dazu ein paar
  * Freundschaften (`FREUNDE`). Ein Kind steht nur in seiner Familie — und sieht
@@ -117,7 +117,7 @@ export function stufeAus(birthday: string, heute: Date = new Date()): number {
  * Ein Geburtsdatum, an dem der Mensch HEUTE `alter` Jahre alt ist — Tag und
  * Monat fest, das Jahr gerechnet.
  *
- * Feste Jahre ließen die Welt altern, wie feste Termine die Wilkat-Demo
+ * Feste Jahre ließen die Welt altern, wie feste Termine die Mustermann-Demo
  * altern ließen (Kopf von `demo-kreis.ts`, Zeit): Defne wäre im März 2028
  * achtzehn und trüge noch Verwalter, ein Kind rutschte über die Grenze, an der
  * etwas umschlägt. So bleibt Paul 14 und Ella 9, wann immer die Demo lädt.
@@ -263,7 +263,7 @@ const alle = (id: string): string[] => kreis(id).mitglieder;
 // Zeiten relativ, nie als Datum: `wochentag` (0 = So … 6 = Sa) ist der nächste
 // solche Tag ab heute, `inWochen` schiebt ihn weiter. Eine Serie beginnt
 // `seitWochen` vor dem letzten solchen Tag und hat kein Ende — wie der
-// Pizza-Abend der Wilkats.
+// Pizza-Abend der Mustermanns.
 
 export interface StadtTermin {
   titel: string;

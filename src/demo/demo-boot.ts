@@ -40,20 +40,20 @@ export const DEMO_MARKER = "demo";
 /**
  * Aus wessen Sicht die Demo läuft — der WERT des Demo-Parameters (1703ap).
  *
- * `?demo=karin` startet als Karin, `?demo=neu` als frisches Gerät. Der Wert
+ * `?demo=maria` startet als Maria, `?demo=neu` als frisches Gerät. Der Wert
  * trägt die Sicht, weil der Parameter ohnehin schon da ist: Der Einstieg fragt
  * `params.has("demo")`, nicht seinen Inhalt — jede bestehende Adresse
- * (`?demo=1`) läuft also unverändert weiter und landet bei Aras.
+ * (`?demo=1`) läuft also unverändert weiter und landet bei Max.
  *
  * Ein unbekannter Wert wird NICHT geraten und nicht abgewiesen, sondern fällt
- * auf Aras zurück: Der Parameter kommt aus einer Adresszeile, und wer sich
+ * auf Max zurück: Der Parameter kommt aus einer Adresszeile, und wer sich
  * vertippt, soll die Demo sehen und nicht einen Fehler. Welche Sichten es gibt,
  * steht in `demo-menschen.ts` — hier wird nichts aufgezählt.
  *
  * DIE LEUTE AUF DEV (2736an, `demo-stadt.ts`) sind eine zweite Welt mit eigenen
  * Kennungen: `?demo=jonas` startet als Jonas Brandt — aber nur, wo es diese
  * Welt gibt (`stadtFreigegeben`). Auf der echten App ist `jonas` ein
- * unbekannter Wert wie jeder andere und landet bei Aras.
+ * unbekannter Wert wie jeder andere und landet bei Max.
  *
  * `stadtMensch` is passed in, `null` where the world is not released: the
  * caller loads `demo-stadt` behind the isolation (see the imports above).
@@ -69,7 +69,7 @@ export function sichtAus(
   const wilkat = MENSCHEN.find((m) => m.id === wert)?.id;
   if (wilkat) return wilkat;
   if (stadtMensch?.(wert)) return `stadt:${wert}`;
-  return "aras";
+  return "max";
 }
 
 /**

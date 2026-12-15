@@ -2,7 +2,7 @@
  * Die Kreis-Inhalte der Demo — Gruppen, Termine, Aufgaben, Listen, Taschengeld,
  * Belohnung, Pinnwand, Abstimmung, Kosten teilen (Deckblatt 1703).
  *
- * Quelle ist wie überall das Datenblatt `Doku/Designer/Familie-Wilkat.md`,
+ * Quelle ist wie überall das Datenblatt der Demo-Familie (früher `Doku/Designer`, 6247 gelöscht),
  * Abschnitt für Abschnitt. Was dort steht, steht hier; was dort nicht steht,
  * steht hier auch nicht.
  *
@@ -15,7 +15,7 @@
  *    die Eingeladenen-Liste, nicht ein Feld.
  *
  * 2. **Die eigenen Geräte zählen dabei NICHT mit** (`groupSharedDevicesById` in
- *    `KreisScreen.tsx`). Ein Eintrag, zu dem nur Aras selbst eingeladen ist,
+ *    `KreisScreen.tsx`). Ein Eintrag, zu dem nur Max selbst eingeladen ist,
  *    steht darum in keiner Gruppen-Runde — er ist seine eigene Sache und steht
  *    im Alltag. Genau ein Punkt des Datenblatts fällt darunter, und er ist
  *    unten benannt.
@@ -28,7 +28,7 @@
  * ── WAS BEWUSST FEHLT ──────────────────────────────────────────────────────
  *
  * **Taschengeld ist kein Gruppen-Bereich.** Das Datenblatt führt es bei
- * „Familie Wilkat" unter den aktiven Bereichen; im Code gibt es diesen Bereich
+ * „Familie Mustermann" unter den aktiven Bereichen; im Code gibt es diesen Bereich
  * nicht (`GROUP_AREA_KEYS`). Taschengeld und Belohnung hängen am Kinder-Bereich
  * des Kreises, nicht an einer Gruppe — sie sind darum gesetzt, aber nicht als
  * Bereich der Gruppe.
@@ -62,10 +62,10 @@ import { deriveDeviceIdFromJwk, exportKeyPairAsJWK, generateIdentityKeyPair } fr
 export interface DemoPeople {
   /** Aus wessen Sicht die Demo läuft (1703ap). */
   sicht: SichtId;
-  aras: string;
-  karin: string;
-  emma: string;
-  mia: string;
+  max: string;
+  maria: string;
+  lea: string;
+  lina: string;
 }
 
 /** Ein Mensch in einer Gruppe: Kennung und Anzeigename. */
@@ -97,7 +97,7 @@ const VOTES: Record<string, "nordsee" | "harz" | "berlin"> = {
 /**
  * Die drei übrigen Mitreisenden im „Wochenende Harz" (Datenblatt, Abschnitt
  * Gruppen). Freunde, keine Verwandten — und ausdrücklich ohne die Kinder: die
- * Abrechnung teilt 353,40 € durch FÜNF, mit Emma und Mia ginge sie nicht auf.
+ * Abrechnung teilt 353,40 € durch FÜNF, mit Lea und Lina ginge sie nicht auf.
  */
 const HARZ_OTHERS = ["Tobias Grabowski", "Lena Barth", "Deniz Kaya"] as const;
 
@@ -276,10 +276,10 @@ export function task(
  * Alle Kreis-Inhalte in den (bereits abgetrennten) Speicher legen.
  */
 export async function seedDemoKreis(people: DemoPeople): Promise<void> {
-  const aras: Member = { deviceId: people.aras, displayName: "Aras Wilkat" };
-  const karin: Member = { deviceId: people.karin, displayName: "Karin Wilkat" };
-  const emma: Member = { deviceId: people.emma, displayName: "Emma Wilkat" };
-  const mia: Member = { deviceId: people.mia, displayName: "Mia Wilkat" };
+  const max: Member = { deviceId: people.max, displayName: "Max Mustermann" };
+  const maria: Member = { deviceId: people.maria, displayName: "Maria Musterfrau" };
+  const lea: Member = { deviceId: people.lea, displayName: "Lea Mustermann" };
+  const lina: Member = { deviceId: people.lina, displayName: "Lina Mustermann" };
 
   // Die sechs Eltern und die drei übrigen Harz-Mitreisenden bekommen echte
   // Schlüsselpaare wie alle anderen — eine Geräte-Kennung ist der Fingerabdruck
@@ -294,7 +294,7 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
   for (const displayName of HARZ_OTHERS) harzOthers.push({ deviceId: await freshId(), displayName });
 
   const meta: Record<string, unknown> = {};
-  const ich = { aras, karin, emma, mia }[people.sicht];
+  const ich = { max, maria, lea, lina }[people.sicht];
 
   /**
    * Wer außer MIR an einem Eintrag beteiligt ist — oder `null`, wenn ich es
@@ -306,13 +306,13 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
    * Gruppen-Kennung, siehe oben). Wer nicht beteiligt ist, hat den Eintrag nie
    * bekommen — er fehlt also, statt leer zu sein.
    *
-   * WER ANGELEGT HAT, ist dabei immer Aras, und auch das ist abgeleitet: Das
+   * WER ANGELEGT HAT, ist dabei immer Max, und auch das ist abgeleitet: Das
    * Datenblatt beschreibt SEINE Welt und nennt ihn den Gründer der Gruppen.
    * Wer die Klavierstunde eingetragen hat, steht dort nirgends — eine Antwort
    * darauf wäre erfunden, und sichtbar ist sie in keiner der vier Sichten.
    */
   const ausMeinerSicht = (weitere: Member[]): Member[] | null => {
-    const alle = [aras, ...weitere];
+    const alle = [max, ...weitere];
     if (!alle.some((m) => m.deviceId === ich.deviceId)) return null;
     return alle.filter((m) => m.deviceId !== ich.deviceId);
   };
@@ -326,19 +326,19 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
   const areaConfig: Record<string, unknown> = {};
 
   // Die Mitglieder-Listen stehen im Datenblatt, Abschnitt „Gruppen". Eine
-  // Gruppe, in der ich nicht bin, gibt es in meiner Sicht nicht — Karin ist
+  // Gruppe, in der ich nicht bin, gibt es in meiner Sicht nicht — Maria ist
   // nicht in der Klasse 7b, die Kinder sind nur in der Familie.
-  const familieMit = [aras, karin, emma, mia];
-  const klasseMit = [aras, ...parents];
-  const harzMit = [aras, karin, ...harzOthers];
+  const familieMit = [max, maria, lea, lina];
+  const klasseMit = [max, ...parents];
+  const harzMit = [max, maria, ...harzOthers];
 
   const familyId = binDrin(familieMit)
     ? makeGroup(
-        "Familie Wilkat",
+        "Familie Mustermann",
         familieMit,
         ["events", "tasks", "lists", "moments", "pinboard"],
         Date.now(),
-        meta, memberMap, chats, areaConfig, aras.deviceId,
+        meta, memberMap, chats, areaConfig, max.deviceId,
       )
     : null;
   const classId = binDrin(klasseMit)
@@ -347,7 +347,7 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
         klasseMit,
         ["events", "bring", "polls"],
         Date.now() - 60_000,
-        meta, memberMap, chats, areaConfig, aras.deviceId,
+        meta, memberMap, chats, areaConfig, max.deviceId,
       )
     : null;
   const harzId = binDrin(harzMit)
@@ -356,7 +356,7 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
         harzMit,
         ["events", "costs", "lists"],
         Date.now() - 120_000,
-        meta, memberMap, chats, areaConfig, aras.deviceId,
+        meta, memberMap, chats, areaConfig, max.deviceId,
       )
     : null;
 
@@ -369,8 +369,8 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
   // 4699 (0.1.121): made in a group, an appointment carries it — never a null.
   const inGroup = (id: string | null) => (id ? { groupId: id } : {});
   const events = [
-    // Familie Wilkat
-    event("Klavierstunde Mia", nextWeekday(1), "15:30", "1h", "purple", ausMeinerSicht([mia]), {
+    // Familie Mustermann
+    event("Klavierstunde Lina", nextWeekday(1), "15:30", "1h", "purple", ausMeinerSicht([lina]), {
       ...inGroup(familyId),
       // „Erinnerung 3× gestellt" (Datenblatt). Der PLAN dazu liegt in
       // IndexedDB und entsteht erst beim Speichern eines Termins — vorgefüllte
@@ -378,18 +378,18 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
       // was der Mensch im Termin sieht.
       reminders: [{ preset: "1day" }, { preset: "1h" }, { preset: "10min" }],
     }),
-    event("Emma Schwimmen", nextWeekday(3), "17:00", "1h", "teal", ausMeinerSicht([emma, karin]), {
+    event("Lea Schwimmen", nextWeekday(3), "17:00", "1h", "teal", ausMeinerSicht([lea, maria]), {
       ...inGroup(familyId),
-      note: "Karin bringt sie",
+      note: "Maria bringt sie",
     }),
     // Der Pizza-Abend steht seit acht Wochen jede Woche drin: Startdatum acht
     // Wochen zurück, Serie ohne Ende. Ein `COUNT=8` wäre genau falsch — die
     // Serie wäre abgelaufen und der Termin stünde in keiner Runde mehr.
-    event("Pizza-Abend", lastWeekday(5) - 56 * DAY_MS, "19:00", "2h", "orange", ausMeinerSicht([emma, mia]), {
+    event("Pizza-Abend", lastWeekday(5) - 56 * DAY_MS, "19:00", "2h", "orange", ausMeinerSicht([lea, lina]), {
       rrule: "FREQ=WEEKLY;INTERVAL=1",
       ...inGroup(familyId),
     }),
-    event("Oma kommt", nextWeekday(0), "10:00", "allday", "pink", ausMeinerSicht([emma, mia]), inGroup(familyId)),
+    event("Oma kommt", nextWeekday(0), "10:00", "allday", "pink", ausMeinerSicht([lea, lina]), inGroup(familyId)),
     // Klasse 7b Eltern
     event("Elternabend", nextWeekday(4), "19:30", "2h", "blue", ausMeinerSicht(parents), inGroup(classId)),
     event("Schulfest", nextWeekday(6) + 14 * DAY_MS, "14:00", "allday", "green", ausMeinerSicht(parents), inGroup(classId)),
@@ -400,7 +400,7 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
       "16:00",
       "allday",
       "teal",
-      ausMeinerSicht([karin, ...harzOthers]),
+      ausMeinerSicht([maria, ...harzOthers]),
       { endDate: day(nextWeekday(5) + 23 * DAY_MS), spanMode: "continuous", ...inGroup(harzId) },
     ),
   ];
@@ -408,25 +408,25 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
 
   // ── Aufgaben ──────────────────────────────────────────────────────────────
   //
-  // „Emmas Schwimmsachen suchen" ist Aras zugewiesen — und damit SEINE Aufgabe:
+  // „Leas Schwimmsachen suchen" ist Max zugewiesen — und damit SEINE Aufgabe:
   // sie hat keine anderen Eingeladenen und steht deshalb im Alltag, nicht in der
   // Familien-Runde. Das ist die Sprache der App (Card 11.13: „die Empfänger sind
   // die Eingeladenen"), nicht eine Auslassung.
   const tasks = [
-    // 4698: the family's tasks are group tasks of „Familie Wilkat" (their
-    // group id); Aras' own one stays an own task in Alltag.
-    task("Zimmer aufräumen", ausMeinerSicht([emma]), { createdDaysAgo: 4, groupId: familyId }),
-    task("Spülmaschine ausräumen", ausMeinerSicht([mia]), { done: true, createdDaysAgo: 1, completedDaysAgo: 0, groupId: familyId }),
-    task("Emmas Schwimmsachen suchen", ausMeinerSicht([]), { createdDaysAgo: 2 }),
-    task("Geschenk für Schulfest besorgen", ausMeinerSicht([karin]), { createdDaysAgo: 6, groupId: familyId }),
-    task("Müll rausbringen", ausMeinerSicht([emma]), { done: true, createdDaysAgo: 3, completedDaysAgo: 1, groupId: familyId }),
+    // 4698: the family's tasks are group tasks of „Familie Mustermann" (their
+    // group id); Max' own one stays an own task in Alltag.
+    task("Zimmer aufräumen", ausMeinerSicht([lea]), { createdDaysAgo: 4, groupId: familyId }),
+    task("Spülmaschine ausräumen", ausMeinerSicht([lina]), { done: true, createdDaysAgo: 1, completedDaysAgo: 0, groupId: familyId }),
+    task("Leas Schwimmsachen suchen", ausMeinerSicht([]), { createdDaysAgo: 2 }),
+    task("Geschenk für Schulfest besorgen", ausMeinerSicht([maria]), { createdDaysAgo: 6, groupId: familyId }),
+    task("Müll rausbringen", ausMeinerSicht([lea]), { done: true, createdDaysAgo: 3, completedDaysAgo: 1, groupId: familyId }),
   ];
 
   // ── Listen ────────────────────────────────────────────────────────────────
   const shoppingId = crypto.randomUUID();
   const packingId = crypto.randomUUID();
-  const shoppingMembers = [emma, mia];
-  const harzMembers = [karin, ...harzOthers];
+  const shoppingMembers = [lea, lina];
+  const harzMembers = [maria, ...harzOthers];
   // Ein Listen-EINTRAG bekommt weiterhin keine Eingeladenen (Grund gleich
   // darunter) — die Sicht entscheidet hier nur, ob es ihn überhaupt gibt:
   // `null` = die Liste geht mich nichts an, `[]` = sie geht mich an und der
@@ -445,13 +445,13 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
     task("Brot", einkaufSicht, { listId: shoppingId }),
     task("Klopapier", einkaufSicht, {
       listId: shoppingId,
-      description: "Mia sagt es ist alle, Papa glaubt ihr nicht",
+      description: "Lina sagt es ist alle, Papa glaubt ihr nicht",
     }),
     task("Nudeln", einkaufSicht, { listId: shoppingId }),
     task("Apfelsaft", einkaufSicht, { listId: shoppingId, done: true, completedDaysAgo: 1 }),
     task("Zahnpasta", einkaufSicht, { listId: shoppingId, done: true, completedDaysAgo: 2 }),
     task("Regenjacken (alle vier)", packSicht, { listId: packingId }),
-    task("Emmas Wanderschuhe", packSicht, { listId: packingId, description: "passen die noch?" }),
+    task("Leas Wanderschuhe", packSicht, { listId: packingId, description: "passen die noch?" }),
     task("Kartenspiel", packSicht, { listId: packingId }),
     task("Ladekabel", packSicht, { listId: packingId, description: "letztes Mal vergessen" }),
   );
@@ -471,7 +471,7 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
       title,
       createdAt: daysAgo(createdDaysAgo),
       updatedAt: daysAgo(updatedDaysAgo),
-      invitedBy: aras.deviceId,
+      invitedBy: max.deviceId,
       invitedMembers: weitere.map((m) => ({
         deviceId: m.deviceId, name: m.displayName, role: "editor",
       })),
@@ -492,30 +492,30 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
       groupId: classId,
       title: "Wer bringt was — Schulfest",
       titleUpdatedAt: daysAgo(5),
-      createdBy: aras.deviceId,
+      createdBy: max.deviceId,
       createdAt: daysAgo(5),
       items: [
-        // „beansprucht von Aras" bzw. „beansprucht" (Datenblatt). Wer den
+        // „beansprucht von Max" bzw. „beansprucht" (Datenblatt). Wer den
         // zweiten beansprucht hat, steht dort nicht — also bleibt er bei dem,
         // der die Liste angelegt hat, statt eine Person zu erfinden.
-        { id: "bi-kuchen", label: "Kuchen", claimedByDeviceId: aras.deviceId, claimedByName: "Aras Wilkat", updatedAt: daysAgo(4) },
-        { id: "bi-getraenke", label: "Getränke", claimedByDeviceId: aras.deviceId, claimedByName: "Aras Wilkat", updatedAt: daysAgo(3) },
+        { id: "bi-kuchen", label: "Kuchen", claimedByDeviceId: max.deviceId, claimedByName: "Max Mustermann", updatedAt: daysAgo(4) },
+        { id: "bi-getraenke", label: "Getränke", claimedByDeviceId: max.deviceId, claimedByName: "Max Mustermann", updatedAt: daysAgo(3) },
         { id: "bi-teller", label: "Pappteller", updatedAt: bringNow },
         { id: "bi-grill", label: "Grill", updatedAt: bringNow },
       ],
     },
   ] : []);
 
-  // ── Pinnwand (Familie Wilkat) ─────────────────────────────────────────────
+  // ── Pinnwand (Familie Mustermann) ─────────────────────────────────────────────
   //
   // „angepinnt" ist kein Schalter, sondern die Reihenfolge: der größte `order`
   // steht oben.
   writeLocalList(PINBOARD_KEY, familyId ? [
-    { id: "pin-wlan", groupId: familyId, authorDeviceId: aras.deviceId, authorName: "Aras Wilkat",
+    { id: "pin-wlan", groupId: familyId, authorDeviceId: max.deviceId, authorName: "Max Mustermann",
       text: "WLAN-Passwort", order: 3, createdAt: daysAgo(90), updatedAt: daysAgo(90) },
-    { id: "pin-notfall", groupId: familyId, authorDeviceId: aras.deviceId, authorName: "Aras Wilkat",
+    { id: "pin-notfall", groupId: familyId, authorDeviceId: max.deviceId, authorName: "Max Mustermann",
       text: "Notfallnummern — Kinderarzt, Oma", order: 2, createdAt: daysAgo(60), updatedAt: daysAgo(60) },
-    { id: "pin-vertretung", groupId: familyId, authorDeviceId: aras.deviceId, authorName: "Aras Wilkat",
+    { id: "pin-vertretung", groupId: familyId, authorDeviceId: max.deviceId, authorName: "Max Mustermann",
       text: "Schul-Vertretungsplan", link: "https://example.com/vertretungsplan",
       order: 1, createdAt: daysAgo(20), updatedAt: daysAgo(20) },
   ] : []);
@@ -525,7 +525,7 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
   // Die Prozente rechnet der Balken selbst — sie gehören nicht in die Daten.
   const options = { nordsee: "po-nordsee", harz: "po-harz", berlin: "po-berlin" };
   const voters = [
-    { member: aras, choice: "harz" as const },
+    { member: max, choice: "harz" as const },
     ...parents.map((p) => ({ member: p, choice: VOTES[p.displayName] })),
   ];
   writeLocalList(POLLS_KEY, classId ? [
@@ -545,7 +545,7 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
         optionIds: [options[v.choice]],
         updatedAt: daysAgo(7),
       })),
-      createdBy: aras.deviceId,
+      createdBy: max.deviceId,
       createdAt: daysAgo(9),
       updatedAt: daysAgo(9),
     },
@@ -557,7 +557,7 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
   // 70,68 € je Person, und die drei Posten gehen ohne Restcent auf
   // (24000/5, 6840/5, 4500/5). Die Ausgleichs-Zahlen rechnet `computeDebts`
   // selbst — hier stehen nur die Posten.
-  const costMembers = [aras, karin, ...harzOthers];
+  const costMembers = [max, maria, ...harzOthers];
   const participants = costMembers.map((m) => ({ deviceId: m.deviceId, name: m.displayName }));
   const expense = (note: string, cents: number, payer: Member, daysBack: number) => ({
     id: `exp-${note.toLowerCase()}`,
@@ -573,36 +573,36 @@ export async function seedDemoKreis(people: DemoPeople): Promise<void> {
     updatedAt: daysAgo(daysBack),
   });
   writeLocalList(COST_EXPENSES_KEY, harzId ? [
-    expense("Hütte", 24000, aras, 12),
-    expense("Einkauf", 6840, karin, 8),
-    expense("Benzin", 4500, aras, 8),
+    expense("Hütte", 24000, max, 12),
+    expense("Einkauf", 6840, maria, 8),
+    expense("Benzin", 4500, max, 8),
   ] : []);
 
   // ── Taschengeld und Belohnung ─────────────────────────────────────────────
   //
   // Sie hängen am KIND, nicht an einer Gruppe. Wer welche sieht, folgt daraus:
   // der Verwalter die seiner Kinder, das Kind sein eigenes (read-only, 11.10),
-  // und Karin gar keine — sie verwaltet niemanden. Eine Sicht, in der beide
+  // und Maria gar keine — sie verwaltet niemanden. Eine Sicht, in der beide
   // Kinder-Kassen bei einer Nicht-Verwalterin stünden, wäre eine erfundene
   // Oberfläche.
   const kennung: Record<string, string> = {
-    aras: aras.deviceId, karin: karin.deviceId, emma: emma.deviceId, mia: mia.deviceId,
+    max: max.deviceId, maria: maria.deviceId, lea: lea.deviceId, lina: lina.deviceId,
   };
   const kassen = MENSCHEN.filter(
     (m) => m.taschengeld !== null && (m.id === people.sicht || m.verwalter.includes(people.sicht)),
   );
   seedPocketMoney(
     kassen.map((m) => ({ childId: kennung[m.id], ...m.taschengeld! })),
-    aras.deviceId,
+    max.deviceId,
   );
   seedRewards(
     kassen.map((m) => ({ childId: kennung[m.id], punkte: m.belohnung ?? 0 })),
-    aras.deviceId,
+    max.deviceId,
   );
 }
 
 /**
- * Taschengeld (Datenblatt): Emma 5,00 € je Woche, Stand 18,50 €; Mia 2,50 € je
+ * Taschengeld (Datenblatt): Lea 5,00 € je Woche, Stand 18,50 €; Lina 2,50 € je
  * Woche, Stand 7,00 €.
  *
  * Der STAND liegt nirgends als Zahl — er wird aus dem Kassenbuch gerechnet
@@ -659,7 +659,7 @@ export function seedPocketMoney(
 }
 
 /**
- * Belohnungs-Punkte (Datenblatt): Emma 12, Mia 15.
+ * Belohnungs-Punkte (Datenblatt): Lea 12, Lina 15.
  *
  * Ein Punkt ist ein Eintrag — `points` wird beim Lesen ohnehin hart auf 1
  * gesetzt. Wofür der Punkt vergeben wurde, sagt das Datenblatt nicht, also

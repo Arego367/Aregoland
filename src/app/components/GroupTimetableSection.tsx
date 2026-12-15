@@ -717,7 +717,7 @@ export default function GroupTimetableSection({ groupId, groupName, plans, canEd
         </span>
         <span className="flex items-center shrink-0">
           {/* Für jeden da, auch ohne Änder-Recht: die Ansicht stellt jeder bei
-              sich ein (Mias Tablet zeigt den Bilderweg). */}
+              sich ein (Linas Tablet zeigt den Bilderweg). */}
           {plan && (
             <button
               type="button"

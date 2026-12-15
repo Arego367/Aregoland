@@ -3,13 +3,13 @@
  * Sicht EINES von ihnen (Deckblatt 2736, Schritt AN).
  *
  * Die Welt steht in `demo-stadt.ts`; hier steht nur, wie sie in den Speicher
- * kommt, und das mit den Bausteinen, mit denen auch Familie Wilkat hineinkommt:
+ * kommt, und das mit den Bausteinen, mit denen auch Familie Mustermann hineinkommt:
  * `seedIch`/`seedKontakte` aus `demo-data.ts` für mich und meine Kontakte,
  * `makeGroup`/`event`/`task` und die Kassen aus `demo-kreis.ts` für den Kreis.
  * Die Formen der übrigen Einträge (Pinnwand, Abstimmung, „Wer bringt was",
  * Kosten teilen) sind dieselben wie dort, Feld für Feld.
  *
- * DIE PERSPEKTIVE ist dieselbe Ableitung wie bei den Wilkats: Ein Eintrag
+ * DIE PERSPEKTIVE ist dieselbe Ableitung wie bei den Mustermanns: Ein Eintrag
  * liegt nur bei denen, die er nennt. Was mich nicht nennt, gibt es in meiner
  * Sicht nicht — es fehlt, statt leer zu sein. Ein Kreis, in dem ich nicht bin,
  * ebenso; und mit ihm alles, was an ihm hängt.
@@ -101,7 +101,7 @@ export async function seedStadt(id: string): Promise<void> {
 
   // ── Aufgaben und Listen ───────────────────────────────────────────────────
   //
-  // Die Einträge einer Liste bekommen wie bei den Wilkats keine Eingeladenen:
+  // Die Einträge einer Liste bekommen wie bei den Mustermanns keine Eingeladenen:
   // sonst stünde „Milch" in der Gruppen-Runde unter AUFGABEN (Grund im Kopf
   // von `demo-kreis.ts`, Abschnitt Listen).
   const aufgaben: (Record<string, unknown> | null)[] = [];
@@ -205,7 +205,7 @@ export async function seedStadt(id: string): Promise<void> {
 
   // ── Taschengeld und Belohnung ─────────────────────────────────────────────
   //
-  // Wie bei den Wilkats am KIND: der Verwalter sieht die seiner Kinder, das Kind
+  // Wie bei den Mustermanns am KIND: der Verwalter sieht die seiner Kinder, das Kind
   // sein eigenes, alle anderen keine.
   const kassen = STADT_MENSCHEN.filter(
     (m) => m.taschengeld !== null && (m.id === id || m.verwalter.includes(id)),

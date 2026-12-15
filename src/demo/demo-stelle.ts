@@ -193,7 +193,7 @@ export function startDemoStelleMeldung(): void {
     sichten: [
       ...MENSCHEN.map((m) => ({ id: m.id as string, name: voll(m) })),
       // Die Leute auf dev (2736an) — nur, wo es sie gibt; sonst nennte die
-      // Liste Sichten, die beim Aufruf bei Aras landen.
+      // Liste Sichten, die beim Aufruf bei Max landen.
       ...(stadtFreigegeben() ? STADT_MENSCHEN.map((m) => ({ id: m.id, name: voll(m) })) : []),
       { id: SICHT_NEU, name: null },
     ],

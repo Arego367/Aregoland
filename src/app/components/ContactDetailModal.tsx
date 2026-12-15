@@ -303,8 +303,8 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
   // echten Namen), tritt die AL-ID bzw. ein neutraler Platzhalter an seine Stelle.
   // 4133: Is it my own child and it shares no name (its device never opened
   // the profile I set, so it has none to share), the name I gave it stands
-  // before the AL-ID — within the family that one is right (3329as). Aras saw
-  // „AL-1002C" for Mia while her profile in „Kinder" read „Mia Wilkat".
+  // before the AL-ID — within the family that one is right (3329as). A parent saw
+  // „AL-1002C" for the child while its profile in „Kinder" read its full name.
   // 4477t: the rule is the core's (`names` `detailName`), the native detail asks it too.
   const sharedName = isGroup
     ? contact.name

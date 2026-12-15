@@ -420,7 +420,7 @@ export const AL_ID_VORRAT_GATTUNG = [
 
 // ── 1703: die vier AL-IDs der Demo-Familie (2736an: und die Leute auf dev) ─────────────────────────────────
 //
-// Der Demo-Modus (`0 App Module.md` 0.59) zeigt Familie Wilkat, und aus seinen
+// Der Demo-Modus (`0 App Module.md` 0.59) zeigt Familie Mustermann, und aus seinen
 // Bildschirmfotos entstehen Videos, die nach außen gehen. Die AL-IDs darin
 // stehen also öffentlich da — und eine AL-ID ist kein Requisit, sondern ein
 // echter Namensraum: ohne diese vier Zeilen bekäme sie irgendwann ein echter
@@ -442,10 +442,10 @@ export const AL_ID_VORRAT_GATTUNG = [
 // darüber, kann eine davon längst vergeben sein. Nachsehen lässt sich das nur
 // in der Registry, nicht hier.
 export const AL_ID_VORRAT_DEMO = [
-  '10024',   // Aras Wilkat
-  '1017M',   // Karin Wilkat
-  '102J8',   // Emma Wilkat
-  '103RQ',   // Mia Wilkat
+  '10024',   // Max Mustermann
+  '1017M',   // Maria Musterfrau
+  '102J8',   // Lea Mustermann
+  '103RQ',   // Lina Mustermann
   // 2736an — die 32 Leute auf dev (`src/demo/demo-stadt.ts`). Sie laufen nur
   // auf dev, aber aus ihren Bildern entstehen Videos, die nach außen gehen —
   // derselbe Grund wie oben. 36 von 300 000, Prüfung 10b wird rot ab 1000.

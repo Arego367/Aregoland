@@ -2,7 +2,7 @@
  * Wer in der Demo vorkommt — und was aus dem Datenblatt über jeden feststeht
  * (Deckblatt 1703, Schritt AP).
  *
- * QUELLE IST DAS DATENBLATT `Doku/Designer/Familie-Wilkat.md`, und zwar seine
+ * QUELLE IST DAS DATENBLATT der Demo-Familie (früher `Doku/Designer`, 6247 gelöscht), und zwar seine
  * Abschnitte „Die Personen", „Kontaktdaten", „Geräte" und „Gruppen". Was dort
  * steht, steht hier; was dort nicht steht, steht hier auch nicht — auch dann
  * nicht, wenn die Oberfläche eine Lücke sichtbar macht.
@@ -22,7 +22,7 @@
  */
 
 /** Die vier Sichten des Datenblatts. */
-export type SichtId = "aras" | "karin" | "emma" | "mia";
+export type SichtId = "max" | "maria" | "lea" | "lina";
 
 /**
  * „Noch kein Konto" — ein frisches Gerät, wie es aus dem Laden kommt.
@@ -42,9 +42,9 @@ export interface DemoGeraet {
 }
 
 /**
- * Ein Mensch der Demo, gleich aus welcher Welt — Familie Wilkat hier, die
+ * Ein Mensch der Demo, gleich aus welcher Welt — Familie Mustermann hier, die
  * Leute aus `demo-stadt.ts` auf dev (2736an). Was ein Mensch IST, steht einmal;
- * was nur Familie Wilkat hat (ihre drei Gruppen), steht bei `DemoMensch`.
+ * was nur Familie Mustermann hat (ihre drei Gruppen), steht bei `DemoMensch`.
  */
 export interface DemoPerson {
   id: string;
@@ -58,9 +58,9 @@ export interface DemoPerson {
   /**
    * Aus dem GEBURTSDATUM abgeleitet, nicht gewählt: die Stufen sind 0, 6, 12,
    * 16, 18 und nennen jeweils die Mindeststufe (`fsk-catalog.ts`).
-   * Emma ist 12 und liegt damit auf 12, Mia ist 7 und liegt auf 6 — zwei Stufen
+   * Lea ist 12 und liegt damit auf 12, Lina ist 7 und liegt auf 6 — zwei Stufen
    * an genau der Grenze, an der etwas umschlägt. Bis zur Berichtigung des
-   * Datenblatts war Emma 11, also lagen beide auf 6.
+   * Datenblatts war Lea 11, also lagen beide auf 6.
    */
   fskLevel: number;
   /**
@@ -77,11 +77,11 @@ export interface DemoPerson {
    * Die Geräte aus dem Abschnitt „Geräte" — in der Reihenfolge des
    * Datenblatts, das erste ist das Hauptgerät.
    *
-   * **Leer wäre kein Fehler, sondern eine Lücke im Datenblatt.** Karin hatte
+   * **Leer wäre kein Fehler, sondern eine Lücke im Datenblatt.** Maria hatte
    * dort lange kein Gerät — ihre Sicht lief trotzdem, nur zeigte die App in
    * „Einstellungen → Geräte" ihren eigenen Rückfallnamen („Linux-PC",
    * gemessen). Erfunden wurde hier keiner; gemeldet, und der Designer hat
-   * „Karins Handy" nachgetragen. Steht für einen Menschen wieder keins da,
+   * „Marias Handy" nachgetragen. Steht für einen Menschen wieder keins da,
    * bleibt die Liste wieder leer.
    */
   geraete: DemoGeraet[];
@@ -90,12 +90,12 @@ export interface DemoPerson {
    *
    * Der STAND liegt nirgends als Zahl, er wird aus dem Kassenbuch gerechnet.
    * Darum stehen hier die Stücke, aus denen er entsteht: Wochenbetrag, Zahl der
-   * Gutschriften und die eine Ausgabe. Emma: 4×5,00 − 1,50 = 18,50 €.
-   * Mia: 3×2,50 − 0,50 = 7,00 €.
+   * Gutschriften und die eine Ausgabe. Lea: 4×5,00 − 1,50 = 18,50 €.
+   * Lina: 3×2,50 − 0,50 = 7,00 €.
    *
    * WARUM AM MENSCHEN und nicht in einer Liste daneben: Aus einer Kind-Sicht
    * steht nur EINE Kasse da. Hingen die Beträge an der Position in einer Liste,
-   * zeigte Mias Sicht Emmas Taschengeld — dieselbe Zahl, falscher Mensch, und
+   * zeigte Linas Sicht Leas Taschengeld — dieselbe Zahl, falscher Mensch, und
    * auf dem Schirm sieht das völlig richtig aus.
    */
   taschengeld: { wochenCent: number; gutschriften: number; ausgabeCent: number } | null;
@@ -103,7 +103,7 @@ export interface DemoPerson {
   belohnung: number | null;
 }
 
-/** Ein Mensch aus Familie Wilkat — die vier Sichten des Datenblatts. */
+/** Ein Mensch aus Familie Mustermann — die vier Sichten des Datenblatts. */
 export interface DemoMensch extends DemoPerson {
   id: SichtId;
   verwalter: SichtId[];
@@ -116,74 +116,74 @@ export type GruppenId = "familie" | "klasse" | "harz";
 
 export const MENSCHEN: DemoMensch[] = [
   {
-    id: "aras",
-    firstName: "Aras",
-    lastName: "Wilkat",
-    birthday: "1988-03-14",
+    id: "max",
+    firstName: "Max",
+    lastName: "Mustermann",
+    birthday: "1985-05-20",
     alId: "AL-10024",
-    mobile: "0171 3920042",
+    mobile: "0171 3920090",
     landline: "030 23125447",
-    email: "aras.wilkat@example.com",
+    email: "max.mustermann@example.com",
     fskLevel: 18,
     verwalter: [],
     geraete: [
-      { name: "Aras' Handy", kind: "android", shell: "app", isMain: true, lastSeenDaysAgo: 0 },
-      { name: "Aras' Tablet", kind: "android", shell: "app", isMain: false, lastSeenDaysAgo: 1 },
+      { name: "Max' Handy", kind: "android", shell: "app", isMain: true, lastSeenDaysAgo: 0 },
+      { name: "Max' Tablet", kind: "android", shell: "app", isMain: false, lastSeenDaysAgo: 1 },
     ],
     gruppen: ["familie", "klasse", "harz"],
     taschengeld: null,
     belohnung: null,
   },
   {
-    id: "karin",
-    firstName: "Karin",
-    lastName: "Wilkat",
-    birthday: "1958-02-02",
+    id: "maria",
+    firstName: "Maria",
+    lastName: "Musterfrau",
+    birthday: "1960-08-12",
     alId: "AL-1017M",
-    mobile: "0176 04069017",
+    mobile: "0176 04069090",
     landline: null,
-    email: "karin.wilkat@example.com",
+    email: "maria.musterfrau@example.com",
     fskLevel: 18,
     verwalter: [],
     geraete: [
-      { name: "Karins Handy", kind: "android", shell: "app", isMain: true, lastSeenDaysAgo: 0 },
+      { name: "Marias Handy", kind: "android", shell: "app", isMain: true, lastSeenDaysAgo: 0 },
     ],
     gruppen: ["familie", "harz"],
     taschengeld: null,
     belohnung: null,
   },
   {
-    id: "emma",
-    firstName: "Emma",
-    lastName: "Wilkat",
-    birthday: "2014-06-22",
+    id: "lea",
+    firstName: "Lea",
+    lastName: "Mustermann",
+    birthday: "2014-04-10",
     alId: "AL-102J8",
-    mobile: "0172 9925904",
+    mobile: "0171 3920091",
     landline: null,
-    email: "emma.wilkat@example.com",
+    email: "lea.mustermann@example.com",
     fskLevel: 12,
-    verwalter: ["aras"],
+    verwalter: ["max"],
     geraete: [
-      { name: "Emmas Handy", kind: "android", shell: "app", isMain: true, lastSeenDaysAgo: 0 },
+      { name: "Leas Handy", kind: "android", shell: "app", isMain: true, lastSeenDaysAgo: 0 },
     ],
     gruppen: ["familie"],
     taschengeld: { wochenCent: 500, gutschriften: 4, ausgabeCent: 150 },
     belohnung: 12,
   },
   {
-    id: "mia",
-    firstName: "Mia",
-    lastName: "Wilkat",
-    birthday: "2018-11-09",
+    id: "lina",
+    firstName: "Lina",
+    lastName: "Mustermann",
+    birthday: "2018-09-03",
     alId: "AL-103RQ",
-    // Mia hat keine Nummer — sie ist 7 und nutzt ein Tablet (Datenblatt).
+    // Lina hat keine Nummer — sie ist 7 und nutzt ein Tablet (Datenblatt).
     mobile: null,
     landline: null,
     email: null,
     fskLevel: 6,
-    verwalter: ["aras"],
+    verwalter: ["max"],
     geraete: [
-      { name: "Mias Tablet", kind: "android", shell: "app", isMain: true, lastSeenDaysAgo: 0 },
+      { name: "Linas Tablet", kind: "android", shell: "app", isMain: true, lastSeenDaysAgo: 0 },
     ],
     gruppen: ["familie"],
     taschengeld: { wochenCent: 250, gutschriften: 3, ausgabeCent: 50 },
