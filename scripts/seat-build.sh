@@ -273,9 +273,16 @@ kind_msix() {
 	# The Store's exe: no shell updater, the startup task for autostart
 	# (ota_assets.rs STORE_BUILD). It is the exe the Store gets, so it is not a
 	# check build — it may take the live content bundle like every install.
+	# Its version is Windows' own from versions.json (as release.sh stamps the
+	# NSIS build), never tauri.conf.json's committed one (5590) — the same
+	# number scripts/build-msix.ts writes into the package.
+	local winver
+	winver=$(node -p "require('$REPO_ROOT/versions.json').windows") || return 1
+	[[ "$winver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { log "versions.json → .windows is '$winver', expected a.b.c"; return 1; }
 	rm -f target/x86_64-pc-windows-msvc/release/aregoland-desktop.exe
 	env -u AREGOLAND_CHECK_BUILD AREGOLAND_STORE_BUILD=1 \
-		cargo tauri build --no-bundle --runner cargo-xwin --target x86_64-pc-windows-msvc --config "$ohne_updater" || return 1
+		cargo tauri build --no-bundle --runner cargo-xwin --target x86_64-pc-windows-msvc \
+		--config "{\"bundle\":{\"createUpdaterArtifacts\":false},\"version\":\"$winver\"}" || return 1
 	local exe=target/x86_64-pc-windows-msvc/release/aregoland-desktop.exe
 	[ -f "$exe" ] || { log "no $exe"; return 1; }
 	node "$REPO_ROOT/scripts/check-store-shell.mjs" "$exe" || return 1

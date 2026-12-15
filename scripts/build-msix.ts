@@ -247,6 +247,21 @@ export function assetFiles(root: string): MsixFile[] {
     .map((n) => ({ name: `Assets/${n}`, data: new Uint8Array(readFileSync(join(dir, n))) }));
 }
 
+/**
+ * The Windows app's visible version: `.windows` of the committed versions.json,
+ * as desktop/release.sh takes it for the NSIS installer. Not tauri.conf.json —
+ * its committed `version` is not the source (release.sh only sets it for the
+ * length of a build) and stood at 0.0.47 while Windows was at 0.0.62, so every
+ * Store package said 0.0.47.0 and Partner Center refused it as an update (5590).
+ */
+export function windowsVersion(root: string): string {
+  const v = (JSON.parse(readFileSync(join(root, "versions.json"), "utf8")) as { windows?: unknown }).windows;
+  if (typeof v !== "string" || !/^\d+\.\d+\.\d+$/.test(v)) {
+    throw new Error(`versions.json → .windows is '${String(v)}', expected a.b.c`);
+  }
+  return v;
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const [exe, out] = process.argv.slice(2);
   if (!exe || !out) {
@@ -254,7 +269,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     process.exit(2);
   }
   const ROOT = resolve(import.meta.dirname, "..");
-  const appVersion = (JSON.parse(readFileSync(join(ROOT, "desktop/src-tauri/tauri.conf.json"), "utf8")) as { version: string }).version;
+  const appVersion = windowsVersion(ROOT);
   const env = process.env;
   const identity: MsixIdentity = {
     name: env.AREGOLAND_MSIX_IDENTITY_NAME || "Aregoland.Test",
