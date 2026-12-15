@@ -15,6 +15,7 @@
  *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs auftrag <rolle> <szenario> [ende]
  *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs grabsteine [n]
  *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs widerruf [stunden]
+ *   docker exec aregoland-signaling-dev node testgeraete-reset.mjs diagnosen [tage]
  *
  * `sweep` prints one line: `swept<TAB>accounts<TAB>houses<TAB>kept devices<TAB>roles`
  * and exits 0; anything else exits non-zero (nothing else is deleted then).
@@ -30,6 +31,9 @@
  * `liste` prints `<role><TAB>frei` or `<role><TAB>vergeben<TAB><device><TAB>al=<AL-ID>` (6283).
  * `grabsteine` (4848): the newest tombstones, one per line:
  * `<deleted_at><TAB><reason><TAB><role or ->` — never an id.
+ * `diagnosen` (6387): the diagnostics reports the dev stub kept, of the last
+ * 1..2 days, as one JSON line `{"issues":[{number,created_at,title,body}]}`
+ * (for CC's readout, `GET /api/support-diagnosen`).
  */
 
 const PORT = process.env.PORT || 3001;
@@ -83,11 +87,13 @@ try {
     // 6253: the sweep-proof record (a revocation against a test role's device) — the same line, `festgehalten` at its end.
     for (const r of recorded) console.log(`${r.createdAt ?? '-'}\t${r.action ?? '-'}\tziel=${r.target} (${r.targetRole ?? '-'})\taussteller=${r.issuer} (${r.issuerRole ?? '-'})\tausgestellt=${r.issuedAt ?? '-'}\tfestgehalten`);
     if (!revocations.length && !recorded.length) console.log('keine');
+  } else if (cmd === 'diagnosen' && (arg === undefined || /^\d+$/.test(arg))) {
+    console.log(JSON.stringify(await ruf(`/admin/testgeraete/diagnosen?tage=${arg ?? 1}`, { method: 'GET' })));
   } else if (cmd === 'freigeben' && arg && (rest.length === 0 || (rest.length === 1 && rest[0] === 'weg'))) {
     const r = await ruf('/admin/testgeraete/freigeben', { method: 'POST', body: JSON.stringify({ role: arg, force: rest[0] === 'weg' }) });
     console.log(r.freed ? `${arg}: frei` : `${arg}: war nicht vergeben`);
   } else {
-    console.error('Aufruf: node testgeraete-reset.mjs liste | sweep | freigeben <rolle> [weg] | ergebnisse <nach-id> | vorrang <ms> <abschnitt>… | auftrag <rolle> <szenario> [ende] | grabsteine [n] | widerruf [stunden]');
+    console.error('Aufruf: node testgeraete-reset.mjs liste | sweep | freigeben <rolle> [weg] | ergebnisse <nach-id> | vorrang <ms> <abschnitt>… | auftrag <rolle> <szenario> [ende] | grabsteine [n] | widerruf [stunden] | diagnosen [tage]');
     process.exit(2);
   }
 } catch (e) {

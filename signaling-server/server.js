@@ -122,7 +122,7 @@ import { REPORT_ISSUE_TITLE, REPORT_PROOF_RE, reportProofSignedString, HOUSE_REP
 // 3400: reports about public pages to us, evidence stamps, the age-rating floor.
 import { createPageReportRoutes, ensurePageReportTables, applyFskFloor, fskFloorRefusal, aregolandFskFloor, DELISTED_SPACES_SQL } from './page-report-routes.js';
 import { createSupportOutsideRoutes, ensureSupportOutsideTables, sweepSupportOutside } from './support-outside.js';
-import { createTestgeraeteRoutes, isTestRolePair, ensureTestgeraeteTables, ensureTestgeraeteResultTable, ensureTestgeraeteProfileTable, ensureTestgeraeteVorrangTable, ensureTestgeraeteQueueTable, ensureTestgeraeteAuftragTable, ensureTestgeraeteRevocationTable, noteTestRevocation } from './testgeraete.js';
+import { createTestgeraeteRoutes, isTestRolePair, ensureTestgeraeteTables, ensureTestgeraeteResultTable, ensureTestgeraeteProfileTable, ensureTestgeraeteVorrangTable, ensureTestgeraeteQueueTable, ensureTestgeraeteAuftragTable, ensureTestgeraeteRevocationTable, noteTestRevocation, storeDevDiagnose, ensureTestgeraeteDiagnoseTable } from './testgeraete.js';
 import { loadApnsConfig, sendApns, sendApnsVoip, isApnsProvider, isApnsVoipProvider, isValidApnsToken } from './apns.js';
 import { sealWake, isValidWakeKey, legacyWakeKind } from './wake-seal.js';
 // 1001a — vereinheitlichte AL-ID-Form + die beiden Sperrlisten (al-id-policy.js).
@@ -998,7 +998,15 @@ const SUPPORT_INTAKE_TOKEN = process.env.SUPPORT_INTAKE_TOKEN || '';
 // Every intake call takes its Forgejo from here.
 const SUPPORT_INTAKE_STUB = supportIntakeStubOn(process.env);
 const SUPPORT_FORGEJO = SUPPORT_INTAKE_STUB
-  ? { base: FORGEJO_BASE, repo: SUPPORT_INTAKE_REPO, token: STUB_TOKEN, fetchFn: createSupportIntakeStub({ log: (l) => console.log(l) }) }
+  ? { base: FORGEJO_BASE, repo: SUPPORT_INTAKE_REPO, token: STUB_TOKEN, fetchFn: createSupportIntakeStub({
+      log: (l) => console.log(l),
+      // 6387: a diagnostics report stays on dev for CC's readout (testgeraete.js).
+      keepTitles: Object.values(SUPPORT_DIAG_TITLES),
+      keep: ({ title, body }) => {
+        if (!db) throw new Error('database not open');
+        return storeDevDiagnose(db, { title, body });
+      },
+    }) }
   : { base: FORGEJO_BASE, repo: SUPPORT_INTAKE_REPO, token: SUPPORT_INTAKE_TOKEN };
 if (SUPPORT_INTAKE_STUB) console.log('[support] dev stub for the support intake: requests and reports are taken and go nowhere');
 else if (process.env.SUPPORT_INTAKE_STUB === '1') console.warn('[support] SUPPORT_INTAKE_STUB=1 ignored: only on dev without SUPPORT_INTAKE_TOKEN');
@@ -3333,6 +3341,7 @@ async function initDb() {
   ensureTestgeraeteQueueTable(db);
   ensureTestgeraeteAuftragTable(db); // 3964, same reason (3999a)
   ensureTestgeraeteRevocationTable(db); // 6253, same reason
+  ensureTestgeraeteDiagnoseTable(db); // 6387, same reason
   // 2729aa — numbers for the support routine, with NO identity: per UTC day the
   // count of tickets and the most one AL-ID sent that day. Kept 90 days.
   db.run(`

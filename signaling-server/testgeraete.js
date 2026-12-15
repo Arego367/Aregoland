@@ -21,6 +21,7 @@
  *   GET  /admin/testgeraete/ergebnisse?nach=<id>   (dev admin token) the results after id and every role's queue, for CC
  *   GET  /admin/testgeraete/grabsteine?n=<1..200>  (dev admin token) the newest tombstones: when, why, which role's device — no ids (4848)
  *   GET  /admin/testgeraete/widerruf?stunden=<1..168>  (dev admin token) the device revocations of the last hours: device ids, their test roles, never the signature (6176ad); `recorded`: the sweep-proof lines of revocations against a test role's device (6253)
+ *   GET  /admin/testgeraete/diagnosen?tage=<1..2>  (dev admin token) the diagnostics reports the dev stub took, as Forgejo issues `{number, created_at, title, body}` (6387)
  *   GET  /admin/testgeraete/kennungen  (dev admin token) each taken role's AL-ID — test accounts only, for the tester to tell a phone's contacts apart (6283)
  *   GET  /testgeraete/partner         the other roles' accounts (device id) — only for a role account (3461g)
  *   GET  /testgeraete/auftrag         the caller's role's order: a scenario the tester started (3964)
@@ -981,6 +982,57 @@ export function listRecordedRevocations(db, hours = 24, nowMs = Date.now()) {
     }));
 }
 
+/**
+ * 6387 — THE DIAGNOSTICS REPORTS OF DEV. dev has no support token on purpose
+ * (support-intake-stub.js): a report a test device sent through Hilfe →
+ * Diagnose was taken by the stub and went nowhere, so the readout CC gives
+ * every seat (`GET /api/support-diagnosen`) never held a test device. Now the
+ * stub hands every report it takes (its title is one of SUPPORT_DIAG_TITLES)
+ * to this table, and CC reads it through `cc-action dev-diagnosen` beside the
+ * live reports. Only dev: test accounts' recordings (technical steps, IDs
+ * shortened, card 2.3.6), never a request's text. Kept DEV_DIAG_KEPT_MS and at
+ * most DEV_DIAG_MAX_MANUAL sent / DEV_DIAG_MAX_AUTO hourly ones — the hourly
+ * sends never push a sent one out. The nightly reset empties it with the rest.
+ */
+export const DEV_DIAG_KEPT_MS = 2 * 86_400_000;
+export const DEV_DIAG_MAX_MANUAL = 40;
+export const DEV_DIAG_MAX_AUTO = 20;
+const DEV_DIAG_AUTO = 'Diagnose (automatisch)';
+
+export function ensureTestgeraeteDiagnoseTable(db) {
+  db.run(`
+    CREATE TABLE IF NOT EXISTS testgeraete_diagnosen (
+      id     INTEGER PRIMARY KEY AUTOINCREMENT,
+      at     INTEGER NOT NULL,
+      title  TEXT NOT NULL,
+      body   TEXT NOT NULL
+    )
+  `);
+}
+
+/** Keeps one report the stub took; answers its number. Call on dev only. */
+export function storeDevDiagnose(db, { title, body, now = Date.now() }) {
+  ensureTestgeraeteDiagnoseTable(db);
+  db.run(`INSERT INTO testgeraete_diagnosen (at, title, body) VALUES (?, ?, ?)`, [now, String(title), String(body)]);
+  const id = Number(rows(db, `SELECT last_insert_rowid()`)[0]?.[0] ?? 0);
+  db.run(`DELETE FROM testgeraete_diagnosen WHERE at < ?`, [now - DEV_DIAG_KEPT_MS]);
+  for (const [auto, max] of [[true, DEV_DIAG_MAX_AUTO], [false, DEV_DIAG_MAX_MANUAL]]) {
+    db.run(
+      `DELETE FROM testgeraete_diagnosen WHERE (title = ?) = ? AND id NOT IN (SELECT id FROM testgeraete_diagnosen WHERE (title = ?) = ? ORDER BY id DESC LIMIT ?)`,
+      [DEV_DIAG_AUTO, auto ? 1 : 0, DEV_DIAG_AUTO, auto ? 1 : 0, max],
+    );
+  }
+  return id;
+}
+
+/** The kept reports of the last `days` (1..2), in the shape of a Forgejo issue, newest first. */
+export function listDevDiagnosen(db, days = 1, nowMs = Date.now()) {
+  const d = Math.min(Math.max(Number.isFinite(days) ? Math.floor(days) : 1, 1), 2);
+  ensureTestgeraeteDiagnoseTable(db);
+  return rows(db, `SELECT id, at, title, body FROM testgeraete_diagnosen WHERE at >= ? ORDER BY id DESC`, [nowMs - d * 86_400_000])
+    .map(([id, at, title, body]) => ({ number: Number(id), created_at: new Date(Number(at)).toISOString(), title: String(title), body: String(body) }));
+}
+
 /** The routes; `handle` answers true when the request was one of them. */
 export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alIdOf, checkAdminAuth, sweepDeps, takeRateSlot, now = Date.now }) {
   const perRole = new Map();
@@ -1167,6 +1219,13 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
         if (!auth.ok) { reply(res, auth.status, { error: auth.error }); return true; }
         const hours = Number(new URL(req.url, 'http://x').searchParams.get('stunden') ?? 24);
         reply(res, 200, { revocations: listRevocations(db, hours, now()), recorded: listRecordedRevocations(db, hours, now()) });
+        return true;
+      }
+      if (path === '/admin/testgeraete/diagnosen' && req.method === 'GET') {
+        const auth = checkAdminAuth(req);
+        if (!auth.ok) { reply(res, auth.status, { error: auth.error }); return true; }
+        const days = Number(new URL(req.url, 'http://x').searchParams.get('tage') ?? 1);
+        reply(res, 200, { issues: listDevDiagnosen(db, days, now()) });
         return true;
       }
       if (path === '/admin/testgeraete/ergebnisse' && req.method === 'GET') {

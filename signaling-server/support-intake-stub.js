@@ -11,6 +11,13 @@
 // nothing anywhere — no issue exists, nobody reads it, and no answer ever
 // comes back (CC's reply path is live only).
 //
+// 6387: a DIAGNOSTICS report (its title one of SUPPORT_DIAG_TITLES) is the
+// one thing it keeps: handed to `keep` (server.js lays it in dev's table
+// testgeraete_diagnosen, testgeraete.js), so a test device's „Diagnose jetzt
+// senden“ lands in CC's readout under its AL-ID instead of saying „Gesendet“
+// for a report nobody took. A `keep` that throws makes the create fail (500),
+// and the app shows the send as failed.
+//
 // When it is on: only on `INSTANCE_ID=dev` without a token (off there with
 // SUPPORT_INTAKE_STUB=0), and in a check run without INSTANCE_ID when
 // SUPPORT_INTAKE_STUB=1. Never on live (`INSTANCE_ID=prod`) and never beside a
@@ -28,7 +35,7 @@ export function supportIntakeStubOn(env) {
 }
 
 /** A `fetch` that answers the intake's Forgejo calls from memory. */
-export function createSupportIntakeStub({ log = () => {} } = {}) {
+export function createSupportIntakeStub({ log = () => {}, keep = null, keepTitles = [] } = {}) {
   const issues = new Map();
   let next = 1;
   let comments = 1;
@@ -45,6 +52,15 @@ export function createSupportIntakeStub({ log = () => {} } = {}) {
       let body = '';
       try { ({ title = '', body = '' } = JSON.parse(String(init.body ?? '{}'))); } catch {}
       const number = next++;
+      if (keep && keepTitles.includes(String(title))) {
+        let kept;
+        try { kept = keep({ title: String(title), body: String(body) }); } catch (e) {
+          log(`[support-stub] diagnostics report „${String(title).slice(0, 40)}“ not kept: ${String(e?.message || e).slice(0, 120)}`);
+          return json(500, { message: 'stub: report not kept' });
+        }
+        log(`[support-stub] diagnostics report „${String(title).slice(0, 40)}“ kept as dev report ${kept} — read by CC`);
+        return json(201, { number, state: 'open' });
+      }
       issues.set(number, { tickets: String(body).split('\n').filter((l) => l.startsWith('Ticket: ')), state: 'open' });
       if (issues.size > STUB_ISSUES_MAX) issues.delete(issues.keys().next().value);
       log(`[support-stub] issue #${number} „${String(title).slice(0, 40)}“ taken — dev stub, sent nowhere`);
