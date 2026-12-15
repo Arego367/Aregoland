@@ -17181,14 +17181,46 @@ const worldSettings = scenarioOf({
  * `words`: the new texts stand, „Neu" of the old menu is gone.
  * Nothing is sent and nothing of the person's is written.
  */
+/**
+ * 6415, 6431: the cards module and the three lazy chunks load before the first
+ * step; on elternteil's iPhone and kind's emulator (busy boot after a build
+ * switch) they took longer than the whole 10 s budget and the run ended on a
+ * bare „timed out" naming nothing. They now name themselves — which piece was
+ * still on its way, with a plain health GET — after NEST_VIEW_LOAD_WAIT_MS, and
+ * the budget leaves room for that; the checks themselves stay local.
+ */
+const NEST_VIEW_LOAD_WAIT_MS = 15_000;
 const nestView = scenarioOf({
   id: 'connection.nest-view',
-  timeoutMs: 10_000,
+  timeoutMs: 30_000,
   async run(ctx) {
-    await whenCards();
-    const { attentionReasons, attentionShown, hostRows, hostSwitch, keptHidden, isHomeHost } = await import('@/app/components/cloud/nest-state');
-    const { nestAreaOfFile } = await import('@/app/components/cloud/nest-put');
-    const { noteNestAnswer, nestLastRoute } = await import('@/app/lib/nest/nest-seen');
+    let pending = 'Kartenmodul';
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        void httpProbe(VIRTUAL_SERVER).then((probe) => reject(new Error(`die Nest-Stücke luden nicht (${NEST_VIEW_LOAD_WAIT_MS / 1000} s gewartet, offen: ${pending}); ${probe}`)));
+      }, NEST_VIEW_LOAD_WAIT_MS);
+    });
+    const loaded = (async () => {
+      await whenCards();
+      pending = 'nest-state';
+      const state = await import('@/app/components/cloud/nest-state');
+      pending = 'nest-put';
+      const put = await import('@/app/components/cloud/nest-put');
+      pending = 'nest-seen';
+      const seen = await import('@/app/lib/nest/nest-seen');
+      return { state, put, seen };
+    })();
+    loaded.catch(() => {}); // lost the race: its late failure is no page error
+    let mods: Awaited<typeof loaded>;
+    try {
+      mods = await Promise.race([loaded, late]);
+    } finally {
+      clearTimeout(timer);
+    }
+    const { attentionReasons, attentionShown, hostRows, hostSwitch, keptHidden, isHomeHost } = mods.state;
+    const { nestAreaOfFile } = mods.put;
+    const { noteNestAnswer, nestLastRoute } = mods.seen;
     const tt = (k: string) => k;
     const nest = (update: Record<string, unknown> | null, rest = 1) => ({ rest, version: '1.4', update }) as never;
     const up = (o: Record<string, unknown>) => ({ installed: true, mode: 'sofort', available: null, state: 'idle', lastError: null, ...o });
