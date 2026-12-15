@@ -24,7 +24,9 @@
  * — the devices run their scenarios first; prints `vorrang<TAB><count>`.
  * `auftrag` (3964): the tester starts a scenario that runs only on order on
  * the role's device, or ends it (`ende`); prints `auftrag<TAB>gestartet` or
- * `auftrag<TAB>beendet|war nicht offen`.
+ * `auftrag<TAB>beendet|war nicht offen`. A scenario that runs in the round
+ * (some device reports it in its round queue) is refused (6421): exit 4, the
+ * line names the way to run it first instead (`vorrang`).
  * `freigeben` (4114af) refuses a role whose device was at work in the last
  * 20 minutes (exit 3, the line names the device): someone uses it right now —
  * agree with them, or `freigeben <rolle> weg` takes it all the same.
@@ -53,6 +55,11 @@ async function ruf(pfad, init = {}) {
     const min = Math.max(0, Math.round((Date.now() - Number(json.lastAt)) / 60_000));
     console.error(`in Gebrauch: ${json.device ?? 'ein Gerät'} hat vor ${min} min zuletzt gearbeitet — sprich dich mit dem ab, der es nutzt, oder: freigeben <rolle> weg`);
     process.exit(3);
+  }
+  // 6421: the order door refuses a scenario that runs in the round — no device would ever take the order.
+  if (res.status === 409 && json?.error === 'runs_in_round') {
+    console.error(`not on order: this scenario runs in the round — no device takes an order for it; its next result comes by itself. To run it first now: kz-host action app dev-testvorrang $(date +%s%3N) ${json.section ?? '<section>'} (its card section goes first on every device), or a step in the device queue (kz-device queue add).`);
+    process.exit(4);
   }
   if (!res.ok) throw new Error(`${pfad}: HTTP ${res.status} ${text.slice(0, 200)}`);
   return json;

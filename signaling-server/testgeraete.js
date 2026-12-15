@@ -408,6 +408,12 @@ export function setAuftrag(db, { role, scenario, action, now }) {
   const order = splitOrder(scenario);
   if (!order || !SCENARIO_ID_RE.test(order.scenario)) return { ok: false, error: 'bad_scenario' };
   if (action === 'start') {
+    // 6421: a device takes an order only for a scenario on order (`onOrder`,
+    // order.ts) — one that runs in the round it ignores, and the seat waited
+    // on a run that never came. A scenario some device reports in its round
+    // queue is refused here, naming its card section.
+    const inRound = roundEntryOf(db, order.scenario);
+    if (inRound) return { ok: false, error: 'runs_in_round', ...(inRound.s ? { section: inRound.s } : {}) };
     db.run(`INSERT OR REPLACE INTO testgeraete_auftrag (role, scenario, at, ended_at, arg, antwort) VALUES (?, ?, ?, NULL, ?, NULL)`, [role, order.scenario, now, order.arg]);
     return { ok: true, at: now };
   }
@@ -419,6 +425,15 @@ export function setAuftrag(db, { role, scenario, action, now }) {
     return a?.[0] ? { ok: true, ended: true, answer: String(a[0]) } : { ok: true, ended: true };
   }
   return { ok: false, error: 'bad_action' };
+}
+
+/** 6421: the scenario's entry in any device's newest round queue, or null (then it is not a round scenario). */
+export function roundEntryOf(db, scenario) {
+  for (const { queue } of listQueues(db)) {
+    const e = queue.find((x) => x && x.id === scenario);
+    if (e) return e;
+  }
+  return null;
 }
 
 /** The role's order, or null: `{ scenario, at, endedAt[, arg] }` (`endedAt` null while open; `arg` only when it carries one). */
@@ -1266,7 +1281,7 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
           const r = setAuftrag(db, { role: String(body?.role ?? ''), scenario: body?.scenario, action: body?.action, now: now() });
           // 5794i: the argument (a pairing code) never goes into the log.
           roleLog(`order ${String(body?.action ?? '').slice(0, 10)} ${splitOrder(body?.scenario)?.scenario ?? String(body?.scenario ?? '').slice(0, 70)}${splitOrder(body?.scenario)?.arg ? ' (with argument)' : ''} for ${String(body?.role ?? '').slice(0, 30)}: ${r.ok ? 'ok' : r.error}`);
-          reply(res, r.ok ? 200 : 400, r.ok ? r : { error: r.error });
+          reply(res, r.ok ? 200 : r.error === 'runs_in_round' ? 409 : 400, r.ok ? r : { error: r.error, ...(r.section ? { section: r.section } : {}) });
           return true;
         }
         if (path === '/admin/testgeraete/sweep') {
