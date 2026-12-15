@@ -64,7 +64,9 @@ import java.util.concurrent.Executors
  * the guardian keeps delivering it. A value that really changed gets the
  * child's notice with the guardian's name ([notice]).
  *
- * Not yet here: the history entries (4478t).
+ * After a real take-over (4478t, the web's 1375h/1707): the child's history
+ * entry of the verified action ([recordVerified]) and the setting recorded
+ * for the state the guardians are shown ([recordSetting]; its send is 4478n).
  */
 class ChildSettings(
     private val core: AppCore,
@@ -176,8 +178,15 @@ class ChildSettings(
         }
         Log.i(TAG, if (result.optBoolean("applied")) "setting applied" else "setting apply_null")
         // What lay unreadable for this category is superseded by a real take-over.
-        if (result.optBoolean("applied") && !result.optBoolean("ignored")) lockAct(JSONObject().put("op", "drop").put("kategorie", kategorie))
+        val stands = result.optBoolean("applied") && !result.optBoolean("ignored")
+        if (stands) {
+            // 1375h: the child's history entry — only now, where the setting really holds (1979f).
+            recordVerified(guardianId, kategorie, timestamp)
+            lockAct(JSONObject().put("op", "drop").put("kategorie", kategorie))
+        }
         if (result.optBoolean("applied")) ack(child, guardianId, key, deliveryAt, via, "acked")
+        // 1707: what really took effect, every guardian gets to see (an ignored order does not hold here).
+        if (stands) recordSetting(kategorie, plain, timestamp)
         // Forgejo #51: the child hears of it only when the value really changed.
         if (result.optBoolean("changed")) notice(kategorie, guardianId)
     }
@@ -217,6 +226,42 @@ class ChildSettings(
             actOf("guardianLock", JSONObject().put("op", "record").put("kategorie", kategorie).put("guardianId", guardianId))
         }
         return JSONObject(settled.getString("result"))
+    }
+
+    /**
+     * `recordVerifiedGuardianAction`: the child's history entry of a verified
+     * guardian action (card 2 `guardianAudit` q `admits`, op `recordVerified`),
+     * a new entry noted for the account's other devices (`sync` `upsert` of
+     * the pot `child_guardian_audit`, as the web's `syncUpsert`).
+     */
+    private fun recordVerified(guardianId: String, kategorie: String, timestamp: String) {
+        val audit = { q: JSONObject -> core.ask(CARD_ACCOUNT, "guardianAudit", q) }
+        if (audit(JSONObject().put("q", "admits").put("guardian", guardianId).put("kategorie", kategorie).put("aktion", AKTION)) != true) return
+        val out = actOf(
+            "guardianAudit",
+            JSONObject().put("op", "recordVerified").put("guardian", guardianId).put("kategorie", kategorie).put("aktion", AKTION).put("timestamp", timestamp),
+        ) as? JSONObject ?: return
+        if (!out.optBoolean("inserted")) return
+        val entry = JSONTokener(out.opt("entry") as? String ?: return).nextValue() as? JSONObject ?: return
+        val id = audit(JSONObject().put("q", "potId").put("entry", entry)) as? String ?: return
+        val at = audit(JSONObject().put("q", "potAt").put("entry", entry)) as? String ?: ""
+        val origin = core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "deviceName")).orNull() as? String ?: ""
+        actOf(
+            "sync",
+            JSONObject().put("op", "upsert").put("pot", POT_CHILD_AUDIT).put("id", id).put("stamp", at)
+                .put("hidden", false).put("vol", false).put("origin", origin).put("resend", false),
+        )
+        Log.i(TAG, "setting history entry")
+    }
+
+    /**
+     * `recordGuardianSetting`: the setting as the child state shows it to the
+     * guardians (card 2 `guardianState` op `recordSetting`). Sending that state
+     * is 4478n — here it is only recorded.
+     */
+    private fun recordSetting(kategorie: String, plain: String, timestamp: String) {
+        val out = actOf("guardianState", JSONObject().put("op", "recordSetting").put("kategorie", kategorie).put("payload", plain).put("at", timestamp)) as? JSONObject
+        if (out?.optBoolean("send") == true) Log.i(TAG, "setting recorded for the guardians' state")
     }
 
     /** How each fact the core names is read on this device (`APPLY_FACTS`). */
@@ -383,6 +428,8 @@ class ChildSettings(
     private companion object {
         const val TAG = "ChildSettings"
         const val TYPE = "child_settings_update"
+        const val AKTION = "update"
+        const val POT_CHILD_AUDIT = "child_guardian_audit"
         val FACTS = setOf("self", "languages", "blockedScreens", "quiet", "fsk")
 
         /** `new Date().toISOString()` (no java.time: minSdk 24). */
