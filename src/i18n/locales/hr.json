@@ -1637,7 +1637,11 @@
     "addChildRequestArrived_one": "Stigao je {{count}} zahtjev. Potvrdi ga na vrhu ove stranice — tek tada je dijete povezano.",
     "addChildRequestArrived_other": "Stiglo je {{count}} zahtjeva. Potvrdi ih na vrhu ove stranice — tek tada su djeca povezana.",
     "nestManualFailed_one": "{{count}} datoteka nije se mogla staviti u Nest („{{names}}“) — na ovom uređaju nije bilo mjesta ili se nije mogla pročitati. Pokušaj ponovno.",
-    "nestManualFailed_other": "Datoteke se nisu mogle staviti u Nest ({{count}}: {{names}}) — na ovom uređaju nije bilo mjesta ili se nisu mogle pročitati. Pokušaj ponovno."
+    "nestManualFailed_other": "Datoteke se nisu mogle staviti u Nest ({{count}}: {{names}}) — na ovom uređaju nije bilo mjesta ili se nisu mogle pročitati. Pokušaj ponovno.",
+    "menschenPage": {
+      "newTabTakenPreset": "Unaprijed zadani popis već ima ovaj naziv.",
+      "newTabTakenTab": "Jedna od tvojih kartica već ima ovaj naziv."
+    }
   },
   "startScreen": {
     "tilesReset": "Vrati na zadano",

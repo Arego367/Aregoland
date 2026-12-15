@@ -1637,7 +1637,11 @@
     "addChildRequestArrived_one": "Prišla žiadosť. Potvrď ju hore na tejto stránke — až potom bude tvoje dieťa prepojené.",
     "addChildRequestArrived_other": "Prišlo {{count}} žiadostí. Potvrď ich hore na tejto stránke — až potom budú deti prepojené.",
     "nestManualFailed_one": "„{{names}}“ sa nepodarilo vložiť do Nestu — na tomto zariadení nebolo miesto alebo sa súbor nedal prečítať. Skús to znova.",
-    "nestManualFailed_other": "Súbory sa nepodarilo vložiť do Nestu ({{count}}: {{names}}) — na tomto zariadení nebolo miesto alebo sa nedali prečítať. Skús to znova."
+    "nestManualFailed_other": "Súbory sa nepodarilo vložiť do Nestu ({{count}}: {{names}}) — na tomto zariadení nebolo miesto alebo sa nedali prečítať. Skús to znova.",
+    "menschenPage": {
+      "newTabTakenPreset": "Tento názov už má prednastavený zoznam.",
+      "newTabTakenTab": "Tento názov už má jedna z tvojich záložiek."
+    }
   },
   "startScreen": {
     "tilesReset": "Obnoviť predvolené",

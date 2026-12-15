@@ -1639,7 +1639,11 @@
     "addChildRequestArrived_one": "Chegou {{count}} pedido. Confirma-o no topo desta página — só depois o teu filho fica associado.",
     "addChildRequestArrived_other": "Chegaram {{count}} pedidos. Confirma-os no topo desta página — só depois os filhos ficam associados.",
     "nestManualFailed_one": "{{count}} ficheiro não pôde ser colocado no Nest («{{names}}») — não havia espaço neste dispositivo, ou não foi possível lê-lo. Tenta outra vez.",
-    "nestManualFailed_other": "{{count}} ficheiros não puderam ser colocados no Nest ({{names}}) — não havia espaço neste dispositivo, ou não foi possível lê-los. Tenta outra vez."
+    "nestManualFailed_other": "{{count}} ficheiros não puderam ser colocados no Nest ({{names}}) — não havia espaço neste dispositivo, ou não foi possível lê-los. Tenta outra vez.",
+    "menschenPage": {
+      "newTabTakenPreset": "Uma lista predefinida já tem este nome.",
+      "newTabTakenTab": "Um dos teus separadores já tem este nome."
+    }
   },
   "startScreen": {
     "tilesReset": "Repor os valores predefinidos",

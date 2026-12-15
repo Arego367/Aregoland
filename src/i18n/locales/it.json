@@ -1639,7 +1639,11 @@
     "addChildRequestArrived_one": "È arrivata una richiesta. Confermala in cima a questa pagina: solo dopo tuo figlio sarà collegato.",
     "addChildRequestArrived_other": "Sono arrivate {{count}} richieste. Confermale in cima a questa pagina: solo dopo i bambini saranno collegati.",
     "nestManualFailed_one": "Non è stato possibile mettere «{{names}}» nel Nest — su questo dispositivo non c’era spazio oppure non è stato possibile leggere il file. Riprova.",
-    "nestManualFailed_other": "Non è stato possibile mettere {{count}} file nel Nest ({{names}}) — su questo dispositivo non c’era spazio oppure non è stato possibile leggerli. Riprova."
+    "nestManualFailed_other": "Non è stato possibile mettere {{count}} file nel Nest ({{names}}) — su questo dispositivo non c’era spazio oppure non è stato possibile leggerli. Riprova.",
+    "menschenPage": {
+      "newTabTakenPreset": "Un elenco predefinito ha già questo nome.",
+      "newTabTakenTab": "Una delle tue schede ha già questo nome."
+    }
   },
   "startScreen": {
     "tilesReset": "Ripristina i valori predefiniti",

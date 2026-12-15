@@ -1638,7 +1638,11 @@
     "addChildRequestArrived_one": "Gauta {{count}} užklausa. Patvirtink ją šio puslapio viršuje — tik tada vaikas bus susietas.",
     "addChildRequestArrived_other": "Gauta {{count}} užklausų. Patvirtink jas šio puslapio viršuje — tik tada vaikai bus susieti.",
     "nestManualFailed_one": "{{count}} failo nepavyko įdėti į Nest („{{names}}“) — šiame įrenginyje nebuvo vietos arba jo nepavyko perskaityti. Bandyk dar kartą.",
-    "nestManualFailed_other": "Failų nepavyko įdėti į Nest ({{count}}: {{names}}) — šiame įrenginyje nebuvo vietos arba jų nepavyko perskaityti. Bandyk dar kartą."
+    "nestManualFailed_other": "Failų nepavyko įdėti į Nest ({{count}}: {{names}}) — šiame įrenginyje nebuvo vietos arba jų nepavyko perskaityti. Bandyk dar kartą.",
+    "menschenPage": {
+      "newTabTakenPreset": "Iš anksto nustatytas sąrašas jau turi šį pavadinimą.",
+      "newTabTakenTab": "Vienas iš tavo skirtukų jau turi šį pavadinimą."
+    }
   },
   "startScreen": {
     "tilesReset": "Atstatyti į numatytuosius",

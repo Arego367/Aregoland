@@ -1757,7 +1757,11 @@
     "addChildRequestArrived_one": "A request has arrived. Confirm it at the top of this page — only then is your child linked.",
     "addChildRequestArrived_other": "{{count}} requests have arrived. Confirm them at the top of this page — only then are the children linked.",
     "nestManualFailed_one": "“{{names}}” couldn’t be put into the Nest — there was no space on this device, or the file couldn’t be read. Try again.",
-    "nestManualFailed_other": "{{count}} files couldn’t be put into the Nest ({{names}}) — there was no space on this device, or they couldn’t be read. Try again."
+    "nestManualFailed_other": "{{count}} files couldn’t be put into the Nest ({{names}}) — there was no space on this device, or they couldn’t be read. Try again.",
+    "menschenPage": {
+      "newTabTakenPreset": "A preset list already has this name.",
+      "newTabTakenTab": "One of your tabs already has this name."
+    }
   },
   "startScreen": {
     "tilesReset": "Reset to default",

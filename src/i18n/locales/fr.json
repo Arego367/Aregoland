@@ -1639,7 +1639,11 @@
     "addChildRequestArrived_one": "{{count}} demande est arrivée. Confirme-la en haut de cette page — ce n’est qu’ensuite que ton enfant sera lié.",
     "addChildRequestArrived_other": "{{count}} demandes sont arrivées. Confirme-les en haut de cette page — ce n’est qu’ensuite que les enfants seront liés.",
     "nestManualFailed_one": "{{count}} fichier n’a pas pu être mis dans le Nest (« {{names}} ») — il n’y avait pas de place sur cet appareil, ou il n’a pas pu être lu. Réessaie.",
-    "nestManualFailed_other": "{{count}} fichiers n’ont pas pu être mis dans le Nest ({{names}}) — il n’y avait pas de place sur cet appareil, ou ils n’ont pas pu être lus. Réessaie."
+    "nestManualFailed_other": "{{count}} fichiers n’ont pas pu être mis dans le Nest ({{names}}) — il n’y avait pas de place sur cet appareil, ou ils n’ont pas pu être lus. Réessaie.",
+    "menschenPage": {
+      "newTabTakenPreset": "Une liste prédéfinie porte déjà ce nom.",
+      "newTabTakenTab": "Un de tes onglets porte déjà ce nom."
+    }
   },
   "startScreen": {
     "tilesReset": "Rétablir les valeurs par défaut",

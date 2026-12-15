@@ -4257,7 +4257,9 @@
       "pageChat": "Chat",
       "pageContacts": "Kontakte",
       "pageVisibility": "Profil-Sichtbarkeit",
-      "pageCalls": "Anrufe"
+      "pageCalls": "Anrufe",
+      "newTabTakenPreset": "Diesen Namen trägt schon eine vorgegebene Liste.",
+      "newTabTakenTab": "Diesen Namen trägt schon einer deiner Reiter."
     },
     "appPage": {
       "groupGeneral": "Allgemein",

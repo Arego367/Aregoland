@@ -1639,7 +1639,11 @@
     "addChildRequestArrived_one": "Megérkezett egy kérés. Erősítsd meg az oldal tetején — csak ezután lesz összekapcsolva a gyermeked.",
     "addChildRequestArrived_other": "Megérkezett {{count}} kérés. Erősítsd meg őket az oldal tetején — csak ezután lesznek összekapcsolva a gyermekek.",
     "nestManualFailed_one": "„{{names}}” nem került a Nestbe — ezen az eszközön nem volt hely, vagy a fájlt nem lehetett beolvasni. Próbáld újra.",
-    "nestManualFailed_other": "{{count}} fájl nem került a Nestbe ({{names}}) — ezen az eszközön nem volt hely, vagy nem lehetett beolvasni őket. Próbáld újra."
+    "nestManualFailed_other": "{{count}} fájl nem került a Nestbe ({{names}}) — ezen az eszközön nem volt hely, vagy nem lehetett beolvasni őket. Próbáld újra.",
+    "menschenPage": {
+      "newTabTakenPreset": "Egy előre megadott lista már viseli ezt a nevet.",
+      "newTabTakenTab": "Az egyik lapod már viseli ezt a nevet."
+    }
   },
   "startScreen": {
     "tilesReset": "Visszaállítás alapértelmezettre",

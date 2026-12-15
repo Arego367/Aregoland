@@ -1999,7 +1999,11 @@
     "addChildRequestArrived_one": "A sosit o cerere. Confirm-o în partea de sus a acestei pagini — abia apoi copilul tău va fi conectat.",
     "addChildRequestArrived_other": "Au sosit {{count}} cereri. Confirmă-le în partea de sus a acestei pagini — abia apoi copiii vor fi conectați.",
     "nestManualFailed_one": "„{{names}}” nu a putut fi pus în Nest — pe acest dispozitiv nu era loc sau fișierul nu a putut fi citit. Încearcă din nou.",
-    "nestManualFailed_other": "Fișierele nu au putut fi puse în Nest ({{count}}: {{names}}) — pe acest dispozitiv nu era loc sau nu au putut fi citite. Încearcă din nou."
+    "nestManualFailed_other": "Fișierele nu au putut fi puse în Nest ({{count}}: {{names}}) — pe acest dispozitiv nu era loc sau nu au putut fi citite. Încearcă din nou.",
+    "menschenPage": {
+      "newTabTakenPreset": "O listă predefinită are deja acest nume.",
+      "newTabTakenTab": "Una dintre filele tale are deja acest nume."
+    }
   },
   "startScreen": {
     "tilesReset": "Resetează la valorile implicite",

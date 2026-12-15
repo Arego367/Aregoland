@@ -1637,7 +1637,11 @@
     "addChildRequestArrived_one": "Prispela je {{count}} zahteva. Potrdi jo na vrhu te strani — šele nato bo otrok povezan.",
     "addChildRequestArrived_other": "Prispelo je {{count}} zahtev. Potrdi jih na vrhu te strani — šele nato bodo otroci povezani.",
     "nestManualFailed_one": "{{count}} datoteke ni bilo mogoče položiti v Nest („{{names}}“) — na tej napravi ni bilo prostora ali je ni bilo mogoče prebrati. Poskusi znova.",
-    "nestManualFailed_other": "Datotek ni bilo mogoče položiti v Nest ({{count}}: {{names}}) — na tej napravi ni bilo prostora ali jih ni bilo mogoče prebrati. Poskusi znova."
+    "nestManualFailed_other": "Datotek ni bilo mogoče položiti v Nest ({{count}}: {{names}}) — na tej napravi ni bilo prostora ali jih ni bilo mogoče prebrati. Poskusi znova.",
+    "menschenPage": {
+      "newTabTakenPreset": "To ime že ima vnaprej nastavljen seznam.",
+      "newTabTakenTab": "To ime že ima eden od tvojih zavihkov."
+    }
   },
   "startScreen": {
     "tilesReset": "Ponastavi na privzeto",

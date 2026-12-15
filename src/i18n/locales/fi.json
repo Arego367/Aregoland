@@ -1639,7 +1639,11 @@
     "addChildRequestArrived_one": "Pyyntö on saapunut. Vahvista se tämän sivun yläosassa — vasta sen jälkeen lapsesi on yhdistetty.",
     "addChildRequestArrived_other": "{{count}} pyyntöä on saapunut. Vahvista ne tämän sivun yläosassa — vasta sen jälkeen lapset on yhdistetty.",
     "nestManualFailed_one": "”{{names}}” ei voitu lisätä Nestiin — tällä laitteella ei ollut tilaa tai tiedostoa ei voitu lukea. Yritä uudelleen.",
-    "nestManualFailed_other": "{{count}} tiedostoa ei voitu lisätä Nestiin ({{names}}) — tällä laitteella ei ollut tilaa tai niitä ei voitu lukea. Yritä uudelleen."
+    "nestManualFailed_other": "{{count}} tiedostoa ei voitu lisätä Nestiin ({{names}}) — tällä laitteella ei ollut tilaa tai niitä ei voitu lukea. Yritä uudelleen.",
+    "menschenPage": {
+      "newTabTakenPreset": "Esiasetetulla listalla on jo tämä nimi.",
+      "newTabTakenTab": "Yhdellä välilehdelläsi on jo tämä nimi."
+    }
   },
   "startScreen": {
     "tilesReset": "Palauta oletukset",

@@ -1638,7 +1638,11 @@
     "addChildRequestArrived_one": "Ir pienācis {{count}} pieprasījums. Apstiprini to šīs lapas augšdaļā — tikai tad bērns būs piesaistīts.",
     "addChildRequestArrived_other": "Ir pienākuši {{count}} pieprasījumi. Apstiprini tos šīs lapas augšdaļā — tikai tad bērni būs piesaistīti.",
     "nestManualFailed_one": "{{count}} failu nevarēja ievietot Nest („{{names}}“) — šajā ierīcē nebija vietas vai to nevarēja nolasīt. Mēģini vēlreiz.",
-    "nestManualFailed_other": "Failus nevarēja ievietot Nest ({{count}}: {{names}}) — šajā ierīcē nebija vietas vai tos nevarēja nolasīt. Mēģini vēlreiz."
+    "nestManualFailed_other": "Failus nevarēja ievietot Nest ({{count}}: {{names}}) — šajā ierīcē nebija vietas vai tos nevarēja nolasīt. Mēģini vēlreiz.",
+    "menschenPage": {
+      "newTabTakenPreset": "Iepriekš iestatītam sarakstam jau ir šis nosaukums.",
+      "newTabTakenTab": "Vienai no tavām cilnēm jau ir šis nosaukums."
+    }
   },
   "startScreen": {
     "tilesReset": "Atiestatīt uz noklusējumu",

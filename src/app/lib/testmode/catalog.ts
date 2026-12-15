@@ -4796,6 +4796,10 @@ const alltagSettingsPages = scenarioOf({
  * only its own group (Kontakte may add „Schutz" on a child account).
  * `add-way` (6298, 4.16): „Kontakt hinzufügen“ is the first button on
  * „Kontakte“ and absent from „Liste“ (the page the Menschen gear opens).
+ * `tab-name` (6416, 4.3): „Neuer Reiter" refuses a name a preset list shows
+ * („  FREUNDE ") and one of my tabs („aktivität") — trimmed, case ignored —
+ * with the field's own error line, the tick disabled and Enter creating
+ * nothing; a free name stands without error. Nothing is saved.
  * `back`: a row opens its page, the back arrow returns to the list.
  * `gear`: the chat head's gear is named „Chat einstellen".
  * `delete` (4.55): a made-up contact's page — „Löschen" in the bar asks there
@@ -4895,6 +4899,54 @@ const menschenPages = scenarioOf({
           if (first !== add) throw new Error(`„Kontakt hinzufügen“ ist nicht der erste Knopf auf „Kontakte“ (erster: „${(first?.textContent ?? '').trim()}“)`);
         } finally { done(); }
       }
+    });
+    // 6416 (Aras Q1715 = 1): a new tab never takes a name „Wer es sieht“
+    // already shows. Only typed and Enter on a taken name — the tick is never
+    // pressed, so no tab is written.
+    await ctx.step('tab-name', async () => {
+      const { host, root, done } = probeRoot(ctx.signal, css);
+      try {
+        flushSync(() => root.render(createElement(MenschenSettingsTab, { ...nav, page: 'liste' })));
+        const open = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => (b.textContent ?? '').trim() === i18n.t('menschen.menu.newTab'));
+        if (!open) throw new Error('kein Knopf „Neuer Reiter“ auf „Liste“');
+        flushSync(() => open.click());
+        await tick();
+        const field = host.querySelector<HTMLInputElement>(`input[aria-label="${i18n.t('settings.menschenPage.newTabName')}"]`);
+        if (!field) throw new Error('kein Feld „Name des Reiters“');
+        const save = () => host.querySelector<HTMLButtonElement>(`button[aria-label="${i18n.t('settings.menschenPage.newTabSave')}"]`);
+        const tabCount = () => host.querySelectorAll('[role="radio"]').length;
+        const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+        const type = async (v: string) => {
+          flushSync(() => { setValue?.call(field, v); field.dispatchEvent(new Event('input', { bubbles: true })); });
+          await tick();
+        };
+        const preset = i18n.t('menschen.categories.friends');
+        const cases: Array<[string, string | null]> = [
+          [`  ${preset.toLocaleUpperCase()} `, i18n.t('settings.menschenPage.newTabTakenPreset')],
+          [i18n.t('menschen.tabs.activity').toLocaleLowerCase(), i18n.t('settings.menschenPage.newTabTakenTab')],
+          ['Testreiter 6416 frei', null],
+        ];
+        for (const [name, want] of cases) {
+          await type(name);
+          const text = host.textContent ?? '';
+          const button = save();
+          if (!button) throw new Error('kein Haken „Reiter speichern“');
+          if (want === null) {
+            for (const k of ['newTabTakenPreset', 'newTabTakenTab']) {
+              if (text.includes(i18n.t(`settings.menschenPage.${k}`))) throw new Error(`„${name}“: Fehlerzeile „${i18n.t(`settings.menschenPage.${k}`)}“ bei freiem Namen`);
+            }
+            if (button.disabled) throw new Error(`„${name}“: Haken gesperrt bei freiem Namen`);
+            continue;
+          }
+          if (!text.includes(want)) throw new Error(`„${name}“: keine Fehlerzeile „${want}“`);
+          if (field.getAttribute('aria-invalid') !== 'true') throw new Error(`„${name}“: Feld nicht als fehlerhaft markiert`);
+          if (!button.disabled) throw new Error(`„${name}“: Haken nicht gesperrt`);
+          const before = tabCount();
+          flushSync(() => { field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); });
+          await tick();
+          if (tabCount() !== before) throw new Error(`„${name}“: Enter legte einen Reiter an`);
+        }
+      } finally { done(); }
     });
     await ctx.step('back', async () => {
       const { host, root, done } = probeRoot(ctx.signal, css);

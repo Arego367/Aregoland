@@ -124,6 +124,11 @@ export function sortByMode(entries: MenschenEntry[], mode: MenschenSortMode): Me
 /** The id an own tab gets (`listOrder` `newTab`: `user-<time>-<random>`). */
 const OWN_TAB_ID_PREFIX = "user-";
 
+/** 6416d: an id an own tab carries (also one of another device). */
+export function isOwnTabId(id: string): boolean {
+  return id.startsWith(OWN_TAB_ID_PREFIX);
+}
+
 type Translate = (key: string, opts?: Record<string, unknown>) => string;
 
 /** 6084: the own tabs a contact can be sorted into — every tab but „Aktivität", in the order of Einstellungen › Menschen. */

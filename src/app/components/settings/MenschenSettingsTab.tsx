@@ -46,6 +46,7 @@ import {
   saveActiveTabId,
   newUserTab,
   categoryChoices,
+  isOwnTabId,
 } from "@/app/lib/menschen-tabs";
 import { dropTabFromContacts } from "@/app/lib/contact-categories";
 import {
@@ -209,9 +210,26 @@ export default function MenschenSettingsTab({ page = null, onBack, t, onOpenProf
     if (!menschenTabs.some((tb) => tb.id === activeMenschenTabId)) setActiveMenschenTabId(DEFAULT_TAB_ID);
   }, [menschenTabs, activeMenschenTabId]);
 
+  // 6416d (Aras Q1715 = 1, Q1716 = 0): a new tab never takes a name that is
+  // already shown in „Wer es sieht" — the name of a preset list (a category
+  // that is not an own tab, in this language) or of one of my tabs, „Aktivität"
+  // included. Trimmed, case ignored. Existing tabs and duplicates stay as they are.
+  const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
+  const newTabNameTaken = (name: string): "preset" | "tab" | null => {
+    if (!name.trim()) return null;
+    const ownIds = new Set(menschenTabs.map((tb) => tb.id));
+    if (categoryChoices.some((c) => !ownIds.has(c.id) && !isOwnTabId(c.id) && sameName(c.label, name))) return "preset";
+    if (menschenTabs.some((tb) => {
+      const label = tb.id === DEFAULT_TAB_ID ? t('menschen.tabs.activity') : tb.label;
+      return label.trim() !== "" && sameName(label, name);
+    })) return "tab";
+    return null;
+  };
+  const newTabTaken = newTabNameTaken(newTabName);
+
   const handleSaveNewTab = () => {
     const name = newTabName.trim();
-    if (!name) return;
+    if (!name || newTabNameTaken(name)) return;
     const tab = newUserTab(name);
     setMenschenTabs((prev) => [...prev, tab]);
     setActiveMenschenTabId(tab.id);
@@ -599,13 +617,14 @@ export default function MenschenSettingsTab({ page = null, onBack, t, onOpenProf
                     onChange={setNewTabName}
                     onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); handleSaveNewTab(); } }}
                     maxLength={40}
+                    error={newTabTaken === "preset" ? t('settings.menschenPage.newTabTakenPreset') : newTabTaken === "tab" ? t('settings.menschenPage.newTabTakenTab') : undefined}
                     placeholder={t('settings.menschenPage.newTabName')}
                     ariaLabel={t('settings.menschenPage.newTabName')}
                     className="flex-1 min-w-0"
                   />
                   <Button
                     onClick={handleSaveNewTab}
-                    disabled={!newTabName.trim()}
+                    disabled={!newTabName.trim() || newTabTaken !== null}
                     size="icon"
                     aria-label={t('settings.menschenPage.newTabSave')}
                     className="rounded-full"

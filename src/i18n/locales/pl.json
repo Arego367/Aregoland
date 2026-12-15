@@ -1637,7 +1637,11 @@
     "addChildRequestArrived_one": "Przyszła prośba. Potwierdź ją na górze tej strony — dopiero wtedy twoje dziecko będzie połączone.",
     "addChildRequestArrived_other": "Przyszło {{count}} próśb. Potwierdź je na górze tej strony — dopiero wtedy dzieci będą połączone.",
     "nestManualFailed_one": "Nie udało się umieścić „{{names}}” w Nest — na tym urządzeniu zabrakło miejsca albo nie udało się odczytać pliku. Spróbuj ponownie.",
-    "nestManualFailed_other": "Nie udało się umieścić plików w Nest ({{count}}: {{names}}) — na tym urządzeniu zabrakło miejsca albo nie udało się ich odczytać. Spróbuj ponownie."
+    "nestManualFailed_other": "Nie udało się umieścić plików w Nest ({{count}}: {{names}}) — na tym urządzeniu zabrakło miejsca albo nie udało się ich odczytać. Spróbuj ponownie.",
+    "menschenPage": {
+      "newTabTakenPreset": "Ta nazwa należy już do listy domyślnej.",
+      "newTabTakenTab": "Ta nazwa należy już do jednej z twoich kart."
+    }
   },
   "startScreen": {
     "tilesReset": "Przywróć domyślne",

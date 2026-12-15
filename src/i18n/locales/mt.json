@@ -1639,7 +1639,11 @@
     "addChildRequestArrived_one": "Waslet talba. Ikkonfermaha fil-quċċata ta’ din il-paġna — imbagħad biss it-tifel jew tifla tiegħek jiġi marbut.",
     "addChildRequestArrived_other": "Waslu {{count}} talbiet. Ikkonfermahom fil-quċċata ta’ din il-paġna — imbagħad biss it-tfal jiġu marbuta.",
     "nestManualFailed_one": "“{{names}}” ma setax jitqiegħed fin-Nest — ma kienx hemm spazju fuq dan it-tagħmir, jew il-fajl ma setax jinqara. Erġa’ pprova.",
-    "nestManualFailed_other": "Il-fajls ma setgħux jitqiegħdu fin-Nest ({{count}}: {{names}}) — ma kienx hemm spazju fuq dan it-tagħmir, jew ma setgħux jinqraw. Erġa’ pprova."
+    "nestManualFailed_other": "Il-fajls ma setgħux jitqiegħdu fin-Nest ({{count}}: {{names}}) — ma kienx hemm spazju fuq dan it-tagħmir, jew ma setgħux jinqraw. Erġa’ pprova.",
+    "menschenPage": {
+      "newTabTakenPreset": "Lista preżistenti diġà għandha dan l-isem.",
+      "newTabTakenTab": "Waħda mit-tabs tiegħek diġà għandha dan l-isem."
+    }
   },
   "startScreen": {
     "tilesReset": "Irrisettja għall-istandard",

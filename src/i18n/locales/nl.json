@@ -1637,7 +1637,11 @@
     "addChildRequestArrived_one": "Er is een verzoek binnengekomen. Bevestig het bovenaan deze pagina — pas daarna is je kind gekoppeld.",
     "addChildRequestArrived_other": "Er zijn {{count}} verzoeken binnengekomen. Bevestig ze bovenaan deze pagina — pas daarna zijn de kinderen gekoppeld.",
     "nestManualFailed_one": "„{{names}}” kon niet in het Nest worden gelegd — er was geen ruimte op dit apparaat, of het bestand kon niet worden gelezen. Probeer het opnieuw.",
-    "nestManualFailed_other": "{{count}} bestanden konden niet in het Nest worden gelegd ({{names}}) — er was geen ruimte op dit apparaat, of ze konden niet worden gelezen. Probeer het opnieuw."
+    "nestManualFailed_other": "{{count}} bestanden konden niet in het Nest worden gelegd ({{names}}) — er was geen ruimte op dit apparaat, of ze konden niet worden gelezen. Probeer het opnieuw.",
+    "menschenPage": {
+      "newTabTakenPreset": "Een vooraf ingestelde lijst heeft deze naam al.",
+      "newTabTakenTab": "Een van je tabbladen heeft deze naam al."
+    }
   },
   "startScreen": {
     "tilesReset": "Terugzetten naar standaard",

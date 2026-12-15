@@ -1639,7 +1639,11 @@
     "addChildRequestArrived_one": "Saabus taotlus. Kinnita see selle lehe ülaosas — alles siis on sinu laps seotud.",
     "addChildRequestArrived_other": "Saabus {{count}} taotlust. Kinnita need selle lehe ülaosas — alles siis on lapsed seotud.",
     "nestManualFailed_one": "„{{names}}“ ei õnnestunud Nesti panna — selles seadmes polnud ruumi või faili ei saanud lugeda. Proovi uuesti.",
-    "nestManualFailed_other": "{{count}} faili ei õnnestunud Nesti panna ({{names}}) — selles seadmes polnud ruumi või neid ei saanud lugeda. Proovi uuesti."
+    "nestManualFailed_other": "{{count}} faili ei õnnestunud Nesti panna ({{names}}) — selles seadmes polnud ruumi või neid ei saanud lugeda. Proovi uuesti.",
+    "menschenPage": {
+      "newTabTakenPreset": "Eelseadistatud loendil on juba see nimi.",
+      "newTabTakenTab": "Ühel sinu vahekaardil on juba see nimi."
+    }
   },
   "startScreen": {
     "tilesReset": "Lähtesta vaikeseadetele",

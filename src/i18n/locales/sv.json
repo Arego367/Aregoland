@@ -1637,7 +1637,11 @@
     "addChildRequestArrived_one": "En förfrågan har kommit. Bekräfta den högst upp på den här sidan — först då är ditt barn kopplat.",
     "addChildRequestArrived_other": "{{count}} förfrågningar har kommit. Bekräfta dem högst upp på den här sidan — först då är barnen kopplade.",
     "nestManualFailed_one": "”{{names}}” kunde inte läggas i Nestet — det fanns inget utrymme på den här enheten, eller så gick filen inte att läsa. Försök igen.",
-    "nestManualFailed_other": "{{count}} filer kunde inte läggas i Nestet ({{names}}) — det fanns inget utrymme på den här enheten, eller så gick de inte att läsa. Försök igen."
+    "nestManualFailed_other": "{{count}} filer kunde inte läggas i Nestet ({{names}}) — det fanns inget utrymme på den här enheten, eller så gick de inte att läsa. Försök igen.",
+    "menschenPage": {
+      "newTabTakenPreset": "En förinställd lista har redan det här namnet.",
+      "newTabTakenTab": "En av dina flikar har redan det här namnet."
+    }
   },
   "startScreen": {
     "tilesReset": "Återställ till standard",

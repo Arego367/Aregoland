@@ -1637,7 +1637,11 @@
     "addChildRequestArrived_one": "En anmodning er kommet. Bekræft den øverst på denne side — først derefter er dit barn forbundet.",
     "addChildRequestArrived_other": "{{count}} anmodninger er kommet. Bekræft dem øverst på denne side — først derefter er børnene forbundet.",
     "nestManualFailed_one": "»{{names}}« kunne ikke lægges i Nestet — der var ikke plads på denne enhed, eller filen kunne ikke læses. Prøv igen.",
-    "nestManualFailed_other": "{{count}} filer kunne ikke lægges i Nestet ({{names}}) — der var ikke plads på denne enhed, eller de kunne ikke læses. Prøv igen."
+    "nestManualFailed_other": "{{count}} filer kunne ikke lægges i Nestet ({{names}}) — der var ikke plads på denne enhed, eller de kunne ikke læses. Prøv igen.",
+    "menschenPage": {
+      "newTabTakenPreset": "En forudindstillet liste har allerede dette navn.",
+      "newTabTakenTab": "En af dine faner har allerede dette navn."
+    }
   },
   "startScreen": {
     "tilesReset": "Nulstil til standard",
