@@ -25,7 +25,7 @@
 //   node scripts/devices/server-recommender.mjs pair <B's short code> [--wait 300]
 //       redeems B's six-letter code („Kurzcode zum Durchsagen" on B's QR-Code
 //       screen): B becomes R's contact and R B's. Prints B's name (= toB).
-//   node scripts/devices/server-recommender.mjs recommend <B's name> --to <A's name> [--stay 600]
+//   node scripts/devices/server-recommender.mjs recommend <B's name> --to <A's name or AL-ID> [--stay 600]
 //       recommends B to A („Kontakt teilen" on B's card, „<B> an <A>
 //       empfehlen"); prints `sent=<epoch ms>` the moment it is confirmed, then
 //       stays online --stay seconds (the recommendation goes out live only; an
@@ -220,6 +220,18 @@ async function openCard(page, name) {
   await page.getByRole('button', { name: 'Kontakt teilen' }).first().waitFor({ timeout: 60_000 });
 }
 
+/**
+ * 3202dz: A's list name for its AL-ID. Neither the list nor a contact's card
+ * shows a contact's AL-ID, and the page's store is sealed. R's contacts are A
+ * (its one role partner, named by 3202-name-a.txt) and the B accounts of past
+ * runs - AL-ID-shaped (unnamed) or „Prüf-…" (kz-browser). So the one contact
+ * that is neither, and not this run's B, is A; anything else is no answer.
+ */
+function nameOfA(names, b) {
+  const named = names.filter((n) => n !== b && !/^AL-/.test(n) && !/^Prüf-/.test(n));
+  return named.length === 1 ? named[0] : null;
+}
+
 async function main() {
   if (!['setup', 'status', 'name', 'pair', 'recommend'].includes(cmd)) {
     console.log('usage: server-recommender.mjs setup [--to <A>] | status | name <first name> | pair <B\'s short code> [--wait 300] | recommend <B> --to <A> [--stay 600] [--dry]');
@@ -326,11 +338,19 @@ async function main() {
     }
     if (cmd === 'recommend') {
       const b = args[1];
-      const a = opt('to', null);
+      let a = opt('to', null);
       if (!b || b.startsWith('--') || !a) return fail(page, 'recommend wants B\'s name and --to <A\'s name>', 2);
       const stay = Number(opt('stay', '600'));
       if (!(await toMenschen(page, 120_000))) return fail(page, 'the Menschen list did not come up', 2);
       const names = await chatNames(page);
+      // 3202dz: --to takes A's AL-ID too - after `3202-name-a.txt` the list
+      // shows A by its name („Android A"); see nameOfA.
+      if (a && !names.includes(a) && /^AL-/.test(a)) {
+        const byId = nameOfA(names, b);
+        if (!byId) return fail(page, `${a} is no list name here and A is not one named contact (contacts: ${names.join(', ') || 'none'}) - give A's list name with --to`, 2);
+        say(`  ${a} taken as A, „${byId}" here (R's one named contact)`);
+        a = byId;
+      }
       for (const n of [a, b]) if (!names.includes(n)) return fail(page, `${n} is no contact here (contacts: ${names.join(', ') || 'none'})`, 2);
       await openCard(page, b);
       await page.getByRole('button', { name: 'Kontakt teilen' }).first().click();

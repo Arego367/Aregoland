@@ -25,11 +25,13 @@ launch
 leave-testlauf 40
 reach Menschen|People
 tap Menschen|People
-# the recommendation's row: B's name (toB) with the pill „Empfehlung" and the
-# button „Ansehen". 3202dc: anchored on B, not on „Von <R> empfohlen" - for an
-# R without a profile name the row read „Von  empfohlen".
+# the recommendation's row: B's name (toB) with the pill „Empfehlung", then its
+# button „Ansehen". 3202dz: the row's text is ONE node („<b> Empfehlung Von
+# <R> empfohlen"), so `tap-row … @ {b}` found no anchor of its own - the wait
+# looks for B inside it, the tap takes the row's own „Ansehen" (one fresh
+# recommendation per run; an older one still lying there would be the first).
 wait~ {b} 600
-tap-row Ansehen @ {b}
+tap Ansehen
 wait Anfragen 30
 shot p104-recommendation
 tap Anfragen
