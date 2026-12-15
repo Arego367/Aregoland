@@ -79,6 +79,7 @@
 
 import type { ScenarioResult } from '@/app/lib/testmode/runner';
 import { storeCallDiff, storeCallSnapshot, type StoreCallCount } from '@/app/lib/native/store-call-stats';
+import { setDeliveryActWatch } from '@/app/lib/core/delivery-act-watch';
 
 /** When a window is reported, from the page's start; the last one repeats. */
 export const PAGE_LOAD_REPORT_AT_MS = [60_000, 120_000, 300_000] as const;
@@ -97,6 +98,20 @@ const RECENT_READS = 16;
  * times over three days, and the text never said who asked.
  */
 const HOT_READS = 200;
+/**
+ * 6435: the delivery part's actions — each one reads the queue's stamp, so
+ * the reads of `delivery_queue` are these actions. From this many actions in
+ * a window on, the text names them by op, and the code that drives the most
+ * frequent one: sampled at its {@link ACT_SAMPLE_FIRST}th action and every
+ * {@link ACT_SAMPLE_EVERY}th after, the caller with the most samples named.
+ * kind's page read the queue ~10 times a second for hours on 15.12, and the
+ * hot reader's frames were the core's own wrappers (stamp ← act ← …).
+ */
+const HOT_ACTS = 200;
+const ACT_SAMPLE_FIRST = 50;
+const ACT_SAMPLE_EVERY = 100;
+/** Distinct callers kept per op (the rest are not sampled). */
+const ACT_CALLERS = 12;
 /** What the server keeps of a result's text (signaling-server/testgeraete.js). */
 const ERROR_MAX = 500;
 /** A pulse that waited less than this was taken by a free page. */
@@ -125,6 +140,9 @@ export interface PageLoadWindow {
   gets: Map<string, Count>;
   /** 5700: per key read {@link HOT_READS} times, the code that read it then. */
   getFrom?: Map<string, string>;
+  /** 6435: the delivery part's actions per op, and per op the sampled callers with their samples. */
+  acts?: Map<string, Count>;
+  actFrom?: Map<string, Map<string, number>>;
   sets: Map<string, Count>;
   parses: Count;
   /** Per source — the key a parsed text was read from, else the parsing code. */
@@ -173,6 +191,26 @@ function hotReader(w: Pick<PageLoadWindow, 'gets' | 'getFrom'>, room: number): s
   const first = [...w.gets].sort((a, b) => b[1].chars - a[1].chars || b[1].n - a[1].n)[0];
   const caller = first ? w.getFrom?.get(first[0]) : undefined;
   return caller && room > 0 ? ` (von ${caller.slice(0, room)})` : '';
+}
+
+/**
+ * 6435: ` Zustell-Kern a×n, b×m (a von caller, s/S)` — the delivery actions of
+ * the window by op, where there were {@link HOT_ACTS} of them; the caller of
+ * the most frequent one shrinks with `room` (0: no caller).
+ */
+export function hotActs(w: Pick<PageLoadWindow, 'acts' | 'actFrom'>, k: number, room: number): string {
+  if (!w.acts) return '';
+  let total = 0;
+  for (const c of w.acts.values()) total += c.n;
+  if (total < HOT_ACTS) return '';
+  const ops = [...w.acts].sort((a, b) => b[1].n - a[1].n);
+  const list = ops.slice(0, Math.max(1, Math.min(k, 3))).map(([op, c]) => `${op}×${c.n}`).join(', ');
+  const top = ops[0][0];
+  const callers = [...(w.actFrom?.get(top) ?? new Map<string, number>())].sort((a, b) => b[1] - a[1]);
+  let samples = 0;
+  for (const [, n] of callers) samples += n;
+  const from = callers[0] && room > 0 ? ` (${top} von ${callers[0][0].slice(0, room)}, ${callers[0][1]}/${samples})` : '';
+  return `; Zustell-Kern ${total}×: ${list}${from}`;
 }
 
 function visibleMs(w: Pick<PageLoadWindow, 'ms' | 'hiddenMs' | 'pausedMs'> & { heldMs?: number }): number {
@@ -281,7 +319,7 @@ export function windowResult(w: PageLoadWindow, at: number): ScenarioResult {
   const busy = isBusy(w);
   const visible = visibleMs(w);
   // The server keeps 500 characters: the lists shrink until the whole text fits.
-  const textWith = (k: number, room = 140): string => `blockiert ${Math.round((100 * w.blockedMs) / Math.max(1, visible))} % von ${Math.round(visible / 1000)} s (längster Block ${(w.longestBlockMs / 1000).toFixed(1)} s`
+  const textWith = (k: number, room = 140, tail = true): string => `blockiert ${Math.round((100 * w.blockedMs) / Math.max(1, visible))} % von ${Math.round(visible / 1000)} s (längster Block ${(w.longestBlockMs / 1000).toFixed(1)} s`
     + (w.longestBlockCalls !== null && w.longestBlockMs > 0 ? `, darin ${w.longestBlockCalls} Zugriffe` : '')
     + (w.longestBlockFirst && w.longestBlockMs > 0 ? `; erster Puls wartete ${(w.longestBlockFirst.waitMs / 1000).toFixed(1)} s, bis dahin ${w.longestBlockFirst.calls} Zugriffe` : '') + '); '
     + (w.scriptFrom.size > 0 ? `lange Skripte: ${topScripts(w.scriptFrom, Math.min(k, 2))}; ` : '')
@@ -293,18 +331,20 @@ export function windowResult(w: PageLoadWindow, at: number): ScenarioResult {
     + (w.store && w.store.total.n > 0 ? `Ablage ${w.store.total.n}×/${short(w.store.total.bytes)}B hielt ${(w.store.total.heldMs / 1000).toFixed(1)} s`
       + (w.store.areas && w.store.areas.length > 0 ? ` [${w.store.areas.slice(0, Math.min(k, 3)).map(([area, c]) => `${area} ${c.n}×/${(c.heldMs / 1000).toFixed(1)}s`).join(', ')}]` : '')
       + (w.store.keys.length > 0 ? ` (Spiegel ${w.store.keys.slice(0, Math.min(k, 2)).map(([key, c]) => `${key.replace(/^aregoland_/, '')}×${c.n}/${short(c.bytes)}B/${(c.heldMs / 1000).toFixed(1)}s`).join(', ')})` : '') + '; ' : '')
-    + `Speicher ${short(w.storeChars)} Zeichen; gelesen: ${top(w.gets, k) || '—'}${hotReader(w, room)}; geschrieben: ${top(w.sets, k) || '—'}`
-    + (w.setFrom.size > 0 ? `; große Schreiber: ${top(w.setFrom, Math.min(k, 2))}` : '') + '; '
-    + `große JSON.parse: ${w.parses.n}×/${short(w.parses.chars)}`
-    + (w.parseFrom.size > 0 ? ` aus ${top(w.parseFrom, k)}` : '');
+    + `Speicher ${short(w.storeChars)} Zeichen; gelesen: ${top(w.gets, k) || '—'}${hotActs(w, k, room) || hotReader(w, room)}; geschrieben: ${top(w.sets, k) || '—'}`
+    + (tail ? (w.setFrom.size > 0 ? `; große Schreiber: ${top(w.setFrom, Math.min(k, 2))}` : '') + '; '
+      + `große JSON.parse: ${w.parses.n}×/${short(w.parses.chars)}`
+      + (w.parseFrom.size > 0 ? ` aus ${top(w.parseFrom, k)}` : '') : '');
   const prefix = 'Die Seite war beschäftigt: ';
   // 5700: the hot reader's name shrinks only after the lists, and goes last.
+  // 6435: before it, the large writers and parses at the tail go (the server
+  // cut kind's texts there, and the hot reader with them).
   let k = 4;
   let text = textWith(k);
-  for (const room of [140, 60, 0]) {
+  for (const [room, tail] of [[140, true], [140, false], [60, false], [0, false]] as const) {
     k = 4;
-    text = textWith(k, room);
-    while (k > 1 && prefix.length + text.length > ERROR_MAX) text = textWith(--k, room);
+    text = textWith(k, room, tail);
+    while (k > 1 && prefix.length + text.length > ERROR_MAX) text = textWith(--k, room, tail);
     if (prefix.length + text.length <= ERROR_MAX) break;
   }
   return {
@@ -504,7 +544,7 @@ export function startPageLoad(
 ): () => void {
   if (running || typeof window === 'undefined' || typeof Storage === 'undefined') return () => {};
   running = true;
-  const fresh = (): PageLoadWindow => ({ ms: 0, hiddenMs: 0, pausedMs: 0, heldMs: 0, blockedMs: 0, longestBlockMs: 0, longestBlockCalls: null, longestBlockFirst: null, gets: new Map(), getFrom: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, parseFrom: new Map(), setFrom: new Map(), scriptFrom: new Map(), storeChars: 0, slowTicks: { n: 0, chars: 0 }, heap: null });
+  const fresh = (): PageLoadWindow => ({ ms: 0, hiddenMs: 0, pausedMs: 0, heldMs: 0, blockedMs: 0, longestBlockMs: 0, longestBlockCalls: null, longestBlockFirst: null, gets: new Map(), getFrom: new Map(), acts: new Map(), actFrom: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, parseFrom: new Map(), setFrom: new Map(), scriptFrom: new Map(), storeChars: 0, slowTicks: { n: 0, chars: 0 }, heap: null });
   let w = fresh();
   // 4518: the native store's calls since the window began.
   let storeAt = storeCallSnapshot();
@@ -545,6 +585,20 @@ export function startPageLoad(
     }
     return set.call(this, key, value);
   };
+  // 6435: the delivery part's actions by op, their callers sampled. Frames
+  // past this watcher: the watch door, the act wrapper, then the queue's own
+  // wrapper or the asking code — four frames from there name who drives it.
+  setDeliveryActWatch((op) => {
+    if (measuring) return;
+    const c = w.acts?.get(op);
+    const n = c ? ++c.n : 1;
+    if (!c) w.acts?.set(op, { n: 1, chars: 0 });
+    if (n !== ACT_SAMPLE_FIRST && (n < ACT_SAMPLE_FIRST || (n - ACT_SAMPLE_FIRST) % ACT_SAMPLE_EVERY !== 0)) return;
+    const callers = w.actFrom?.get(op) ?? new Map<string, number>();
+    w.actFrom?.set(op, callers);
+    const from = framesOf(deepStack()).slice(3, 7).map((f) => f?.text ?? '?').join(' ← ') || '?';
+    if (callers.has(from) || callers.size < ACT_CALLERS) callers.set(from, (callers.get(from) ?? 0) + 1);
+  });
   // The shell commands waiting for their answer (3784).
   const pending = new Map<string, number>();
   const internals = (window as { __TAURI_INTERNALS__?: TauriInternals }).__TAURI_INTERNALS__;
@@ -730,6 +784,7 @@ export function startPageLoad(
     proto.getItem = get;
     proto.setItem = set;
     JSON.parse = parse;
+    setDeliveryActWatch(null);
     running = false;
   };
 }

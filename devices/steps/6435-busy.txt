@@ -1,0 +1,14 @@
+# 6435: WHAT keeps kind's page busy (connection.page-load reds 15.12: blocked
+# 30-58 %, delivery_queue read ~10x a second for hours)? Two readouts on the
+# running test app, nothing tapped, nothing changed:
+#   1. the delivery queue summed up per target and family (no content: counts,
+#      attempts, ages; the target cut to 10 characters),
+#   2. V8's CPU profile for 120 s - the functions by own time and with callees;
+#      the whole .cpuprofile lands in the result for the caller chains.
+# The way:
+#   kz-device laptop start <folder> adb-steps devices/steps/6435-busy.txt a=emulator-5554 apkg=eu.aregoland.app.test
+pkg {apkg}
+on {a}
+page-eval queue (() => { const raw = localStorage.getItem('aregoland_delivery_queue') || '[]'; const q = JSON.parse(raw); const now = Date.now(); const by = {}; for (const o of q) { const k = String(o.target || '?').slice(0, 10) + ' ' + o.family + (o.queue ? '/' + o.queue : ''); const s = by[k] || (by[k] = { orders: 0, attempts: 0, maxAttempts: 0, oldestMin: 0, untilPassed: 0, kinds: [] }); s.orders++; const at = Number(o.attempts || 0); s.attempts += at; s.maxAttempts = Math.max(s.maxAttempts, at); const born = Number(o.createdAt || o.at || 0); if (born) s.oldestMin = Math.max(s.oldestMin, Math.round((now - born) / 60000)); if (o.triesUntil && Number(o.triesUntil) < now) s.untilPassed++; if (o.kind && !s.kinds.includes(o.kind) && s.kinds.length < 6) s.kinds.push(o.kind); } return JSON.stringify({ chars: raw.length, orders: q.length, fields: Object.keys(q[0] || {}), byTarget: by }, null, 1); })()
+cpu-profile 120 busy
+page-eval queue-after (() => { const raw = localStorage.getItem('aregoland_delivery_queue') || '[]'; return 'chars ' + raw.length + ', orders ' + JSON.parse(raw).length; })()

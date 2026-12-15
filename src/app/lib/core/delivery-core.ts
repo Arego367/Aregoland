@@ -5,6 +5,7 @@
  * writes it. The send records are actions that announce no change of card 0.
  */
 import { actCard, actCardText, CoreCard, queryCard } from "@/app/lib/core/app-core";
+import { noteDeliveryAct } from "@/app/lib/core/delivery-act-watch";
 
 /** One question to the part; the answer parsed. */
 export function deliveryAsk<T>(question: Record<string, unknown>): T {
@@ -13,11 +14,13 @@ export function deliveryAsk<T>(question: Record<string, unknown>): T {
 
 /** One action on the part's send records; the answer parsed. */
 export function deliveryAct<T>(action: Record<string, unknown>): T {
+  noteDeliveryAct(action.op);
   return JSON.parse(actCard<string>(CoreCard.App, { delivery: action })) as T;
 }
 
 /** One action on the part, its answer as the core wrote it (for a caller that caches by text). */
 export function deliveryActText(action: Record<string, unknown>): string {
+  noteDeliveryAct(action.op);
   return actCardText(CoreCard.App, { delivery: action });
 }
 

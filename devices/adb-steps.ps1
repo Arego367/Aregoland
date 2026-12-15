@@ -167,6 +167,13 @@
 #   heap-report [name]     the JS heap now (used/total) and the 25 functions whose
 #                          sampled allocations are still alive, largest first; the
 #                          whole aggregate into heap-<name>-<serial>.txt
+#   cpu-profile <s> [name] 6435: V8's sampling CPU profiler on the app page for <s>
+#                          seconds (attaches like heap-start): the 30 functions by
+#                          their own time and the 30 by their time with callees, into
+#                          the log; the whole profile into cpu-<name>-<serial>.cpuprofile
+#   page-eval <name> <js>  6435: one expression on the app page (returnByValue);
+#                          its answer into eval-<name>-<serial>.txt, the first 1500
+#                          characters into the log - a readout, never a change
 #   logcat-dump [name]     AregoFcmService / AregoWakeupNotifier / AregoLocation lines since then, into
 #                          the result (logcat-<serial>.txt) and the job log; with a name
 #                          logcat-<name>-<serial>.txt, kept beside the end-of-run dump (4892w)
@@ -2045,6 +2052,64 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			if (-not $script:cdp) { Fail 'heap-report wants heap-start first' }
 			$name = if ($rest) { $rest -replace '[^A-Za-z0-9_.-]', '-' } else { 'now' }
 			Heap-Report $name
+		}
+		'cpu-profile' {
+			Need-Dev
+			$parts = @($rest -split '\s+', 2)
+			$secs = [int]$parts[0]
+			if ($secs -lt 1 -or $secs -gt 600) { Fail 'cpu-profile wants 1 to 600 seconds' }
+			$name = if ($parts.Count -gt 1 -and $parts[1]) { $parts[1] -replace '[^A-Za-z0-9_.-]', '-' } else { 'now' }
+			if (-not $script:cdp) { Cdp-Connect }
+			[void](Cdp-Send 'Profiler.enable' $null)
+			[void](Cdp-Send 'Profiler.setSamplingInterval' @{ interval = 1000 })
+			[void](Cdp-Send 'Profiler.start' $null)
+			Say "  cpu profile for $secs s"
+			Start-Sleep -Seconds $secs
+			$r = Cdp-Send 'Profiler.stop' $null
+			$prof = $r.profile
+			$f = Join-Path $env:KZ_RESULT "cpu-$name-$($script:dev).cpuprofile"
+			Set-Content -Path $f -Value ($prof | ConvertTo-Json -Depth 100 -Compress) -Encoding UTF8
+			# Own time per node from the samples and their time deltas (microseconds).
+			$byId = @{}
+			foreach ($n in @($prof.nodes)) { $byId[[string]$n.id] = $n }
+			$own = @{}
+			$samples = @($prof.samples); $deltas = @($prof.timeDeltas)
+			for ($i = 0; $i -lt $samples.Count; $i++) { $k = [string]$samples[$i]; $own[$k] = [double]($own[$k]) + [double]($deltas[$i]) }
+			$parent = @{}
+			foreach ($n in @($prof.nodes)) { foreach ($c in @($n.children)) { if ($null -ne $c) { $parent[[string]$c] = [string]$n.id } } }
+			$self = @{}; $total = @{}
+			foreach ($id in $own.Keys) {
+				$cf = $byId[$id].callFrame
+				$key = "$(if ($cf.functionName) { $cf.functionName } else { '(anonymous)' }) $(($cf.url -split '/')[-1]):$($cf.lineNumber + 1):$($cf.columnNumber + 1)"
+				$self[$key] = [double]($self[$key]) + $own[$id]
+				# With callees: once per function on the sample's stack.
+				$seen = @{}; $at = $id
+				while ($at) {
+					$c2 = $byId[$at].callFrame
+					$k2 = "$(if ($c2.functionName) { $c2.functionName } else { '(anonymous)' }) $(($c2.url -split '/')[-1]):$($c2.lineNumber + 1):$($c2.columnNumber + 1)"
+					if (-not $seen.ContainsKey($k2)) { $seen[$k2] = $true; $total[$k2] = [double]($total[$k2]) + $own[$id] }
+					$at = $parent[$at]
+				}
+			}
+			Say ("  cpu profile {0} s (cpu-{1}-{2}.cpuprofile); own time:" -f $secs, $name, $script:dev)
+			foreach ($e in ($self.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 30)) { Say ("    {0,8:N1} ms  {1}" -f ($e.Value / 1000), $e.Key) }
+			Say '  with callees:'
+			foreach ($e in ($total.GetEnumerator() | Sort-Object Value -Descending | Select-Object -First 30)) { Say ("    {0,8:N1} ms  {1}" -f ($e.Value / 1000), $e.Key) }
+		}
+		'page-eval' {
+			Need-Dev
+			$parts = @($rest -split '\s+', 2)
+			if ($parts.Count -lt 2) { Fail 'page-eval wants a name and an expression' }
+			$name = $parts[0] -replace '[^A-Za-z0-9_.-]', '-'
+			if (-not $script:cdp) { Cdp-Connect }
+			$r = Cdp-Send 'Runtime.evaluate' @{ expression = $parts[1]; returnByValue = $true; awaitPromise = $true }
+			if ($r.exceptionDetails) { Fail "page-eval $name : $($r.exceptionDetails.text) $($r.exceptionDetails.exception.description)" }
+			$v = $r.result.value
+			$text = if ($v -is [string]) { $v } else { $v | ConvertTo-Json -Depth 20 }
+			$f = Join-Path $env:KZ_RESULT "eval-$name-$($script:dev).txt"
+			Set-Content -Path $f -Value $text -Encoding UTF8
+			Say "  page-eval $name ($($text.Length) characters, eval-$name-$($script:dev).txt):"
+			Say "    $($text.Substring(0, [Math]::Min(1500, $text.Length)))"
 		}
 		'app-alive' {
 			Need-Dev
