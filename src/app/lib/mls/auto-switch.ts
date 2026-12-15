@@ -28,6 +28,9 @@ import {
   mlsReconcileWork,
   mlsSwitchGate,
   mlsSwitchGroup,
+  mlsHandoverNext,
+  type MlsHandoverAt,
+  type MlsHandoverWay,
 } from './switch-steps';
 import {
   bootstrapGroup,
@@ -493,11 +496,52 @@ export async function reconcileMlsMembershipForSpace(args: {
 
 export interface MlsSide { deviceId: string; registrationId: number }
 
+type HandoverAct = () => Promise<boolean | 'none'>;
+
+/** 5986c: runs a hand-over's steps in the order the core names them (`mlsHandoverNext`). */
+async function runHandover(way: MlsHandoverWay, spaceId: string, acts: Partial<Record<MlsHandoverAt, HandoverAct>>): Promise<boolean> {
+  let locked = false;
+  const all: Partial<Record<MlsHandoverAt, HandoverAct>> = {
+    lock: async () => {
+      if (reconcileInFlight.has(spaceId)) return false;
+      reconcileInFlight.add(spaceId);
+      locked = true;
+      return true;
+    },
+    ...acts,
+  };
+  try {
+    let at: MlsHandoverAt = 'lock';
+    for (;;) {
+      const act = all[at];
+      if (!act) throw new Error(`mls/handover: no step ${at}`);
+      const next = mlsHandoverNext({ way, at, outcome: await act() });
+      if (next.then === null) return next.answer;
+      at = next.then;
+    }
+  } finally {
+    if (locked) reconcileInFlight.delete(spaceId);
+  }
+}
+
+/** The record as it was loaded, written back (members never saw what followed). */
+async function restoreRecord(record: Awaited<ReturnType<typeof loadMlsGroupRecord>>): Promise<boolean> {
+  if (!record) return false;
+  const { key: _k, updatedAt: _u, ...rest } = record;
+  void _k; void _u;
+  await saveMlsGroupRecord(rest);
+  return true;
+}
+
 /**
  * Step 1, as the OLD founder (the house still bound to him, his line the
  * one the relay takes): add the successor and let it join here. On a failed
  * broadcast the old founder's group state is put back as it was — members
- * never saw the commit — and `false` says nothing changed.
+ * never saw the commit — and `false` says nothing changed. 3347e: when the
+ * join fails after the add went out, the successor's leaf goes again; if
+ * that remove does not go out either, the state the members hold (the add)
+ * is put back, and the next membership reconcile removes the leaf. The order
+ * and the rollbacks are the core's (`mlsHandoverNext`, 5986c).
  */
 export async function addSuccessorToMlsGroup(args: {
   spaceId: string;
@@ -509,54 +553,62 @@ export async function addSuccessorToMlsGroup(args: {
   join?: typeof joinFromWelcome;
 }): Promise<boolean> {
   const publish = args.publish ?? publishMlsBroadcast;
-  if (reconcileInFlight.has(args.spaceId)) return false;
-  reconcileInFlight.add(args.spaceId);
-  try {
-    const before = await loadMlsGroupRecord(args.spaceId, args.from.registrationId);
-    if (!before) return false;
-    const [kp] = await generateKeyPackageBatch(args.to.deviceId, 1);
-    if (!kp) return false;
-    storePrivatePackages([kp]);
-    const { welcomeBytes, commitBytes, newEpoch } = await commitAddMembers({
-      spaceId: args.spaceId,
-      registrationId: args.from.registrationId,
-      addKeyPackages: [kp.encodedPublic],
-    });
-    try {
-      if (!welcomeBytes) throw new Error('mls/handover: no Welcome');
-      await publish({
+  let before: Awaited<ReturnType<typeof loadMlsGroupRecord>>;
+  let published: Awaited<ReturnType<typeof loadMlsGroupRecord>>;
+  let kp: GeneratedKeyPackage | undefined;
+  let added: Awaited<ReturnType<typeof commitAddMembers>> | undefined;
+  return runHandover('add', args.spaceId, {
+    load: async () => !!(before = await loadMlsGroupRecord(args.spaceId, args.from.registrationId)),
+    key: async () => {
+      [kp] = await generateKeyPackageBatch(args.to.deviceId, 1);
+      if (!kp) return false;
+      storePrivatePackages([kp]);
+      return true;
+    },
+    commit: async () => {
+      added = await commitAddMembers({
         spaceId: args.spaceId,
-        message: encodeBroadcastMessage({
-          kind: 'commit',
-          mlsMessageBytes: commitBytes,
-          epoch: newEpoch,
-          senderRegistrationId: args.from.registrationId,
-          senderDeviceId: args.from.deviceId,
-        }),
+        registrationId: args.from.registrationId,
+        addKeyPackages: [kp!.encodedPublic],
       });
-    } catch (err) {
-      // Not out: the old state again, as if nothing had been committed.
-      const { key: _k, updatedAt: _u, ...record } = before;
-      void _k; void _u;
-      await saveMlsGroupRecord(record);
-      console.warn('[mls/handover] add of the successor not published', err);
-      return false;
-    }
-    try {
-      await (args.join ?? joinFromWelcome)({
-        myDeviceId: args.to.deviceId,
-        registrationId: args.to.registrationId,
-        spaceId: args.spaceId,
-        welcome: bytesToBase64(welcomeBytes),
-        ownKeyPackage: kp.encodedPublic,
-      });
-    } catch (err) {
-      // 3347e: the add is already out — members hold a leaf for the successor
-      // that nobody here can use. The old founder takes it out again before
-      // saying „nothing changed"; if that remove does not go out either, the
-      // next membership reconcile removes the leaf (the successor is no member).
-      console.warn('[mls/handover] successor could not join, its leaf goes again', err);
-      const published = await loadMlsGroupRecord(args.spaceId, args.from.registrationId);
+      if (!added.welcomeBytes) console.warn('[mls/handover] add of the successor not published', new Error('mls/handover: no Welcome'));
+      return !!added.welcomeBytes;
+    },
+    publish: async () => {
+      try {
+        await publish({
+          spaceId: args.spaceId,
+          message: encodeBroadcastMessage({
+            kind: 'commit',
+            mlsMessageBytes: added!.commitBytes,
+            epoch: added!.newEpoch,
+            senderRegistrationId: args.from.registrationId,
+            senderDeviceId: args.from.deviceId,
+          }),
+        });
+        return true;
+      } catch (err) {
+        console.warn('[mls/handover] add of the successor not published', err);
+        return false;
+      }
+    },
+    join: async () => {
+      try {
+        await (args.join ?? joinFromWelcome)({
+          myDeviceId: args.to.deviceId,
+          registrationId: args.to.registrationId,
+          spaceId: args.spaceId,
+          welcome: bytesToBase64(added!.welcomeBytes!),
+          ownKeyPackage: kp!.encodedPublic,
+        });
+        return true;
+      } catch (err) {
+        console.warn('[mls/handover] successor could not join, its leaf goes again', err);
+        return false;
+      }
+    },
+    removeSuccessor: async () => {
+      published = await loadMlsGroupRecord(args.spaceId, args.from.registrationId);
       try {
         await commitRemovesAndBroadcast({
           myDeviceId: args.from.deviceId,
@@ -565,20 +617,14 @@ export async function addSuccessorToMlsGroup(args: {
           removeDeviceIds: [args.to.deviceId],
           publish: args.publish,
         });
+        return true;
       } catch {
-        // Not out: back to the state the members hold (the add).
-        if (published) {
-          const { key: _k, updatedAt: _u, ...record } = published;
-          void _k; void _u;
-          await saveMlsGroupRecord(record);
-        }
+        return false;
       }
-      return false;
-    }
-    return true;
-  } finally {
-    reconcileInFlight.delete(args.spaceId);
-  }
+    },
+    restoreBefore: () => restoreRecord(before),
+    restorePublished: () => restoreRecord(published),
+  });
 }
 
 /**
@@ -594,31 +640,28 @@ export async function removePredecessorFromMlsGroup(args: {
   /** Only for test runs: the broadcast (see {@link addSuccessorToMlsGroup}). */
   publish?: typeof publishMlsBroadcast;
 }): Promise<boolean> {
-  if (reconcileInFlight.has(args.spaceId)) return false;
-  reconcileInFlight.add(args.spaceId);
-  try {
-    const before = await loadMlsGroupRecord(args.spaceId, args.to.registrationId);
-    if (!before) return false;
-    let removed: { newEpoch: number } | null = null;
-    try {
-      removed = await commitRemovesAndBroadcast({
-        myDeviceId: args.to.deviceId,
-        registrationId: args.to.registrationId,
-        spaceId: args.spaceId,
-        removeDeviceIds: [args.fromDeviceId],
-        publish: args.publish,
-      });
-    } catch (err) {
-      const { key: _k, updatedAt: _u, ...record } = before;
-      void _k; void _u;
-      await saveMlsGroupRecord(record);
-      console.warn('[mls/handover] remove of the predecessor not published', err);
-      return false;
-    }
-    if (!removed) return false;
-    await deleteMlsGroupRecord(args.spaceId, args.fromRegistrationId);
-    return true;
-  } finally {
-    reconcileInFlight.delete(args.spaceId);
-  }
+  let before: Awaited<ReturnType<typeof loadMlsGroupRecord>>;
+  return runHandover('remove', args.spaceId, {
+    load: async () => !!(before = await loadMlsGroupRecord(args.spaceId, args.to.registrationId)),
+    removeOld: async () => {
+      try {
+        const removed = await commitRemovesAndBroadcast({
+          myDeviceId: args.to.deviceId,
+          registrationId: args.to.registrationId,
+          spaceId: args.spaceId,
+          removeDeviceIds: [args.fromDeviceId],
+          publish: args.publish,
+        });
+        return removed ? true : 'none';
+      } catch (err) {
+        console.warn('[mls/handover] remove of the predecessor not published', err);
+        return false;
+      }
+    },
+    dropOld: async () => {
+      await deleteMlsGroupRecord(args.spaceId, args.fromRegistrationId);
+      return true;
+    },
+    restoreBefore: () => restoreRecord(before),
+  });
 }

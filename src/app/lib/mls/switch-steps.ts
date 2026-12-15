@@ -81,3 +81,30 @@ export function mlsReconcileDone(args: {
 }): MlsSwitchStop {
   return houseRoles<MlsSwitchStop>('mlsReconcileDone', { added: T(args.added), removed: T(args.removed), newEpoch: T(args.newEpoch), pending: T(args.pending) });
 }
+
+// ── 5986c: the founder's hand-over (3301 U1b, 3347e) ───────────────────────
+
+/** Which half of the hand-over: the old founder adds his successor, or the new one removes the old leaf. */
+export type MlsHandoverWay = 'add' | 'remove';
+
+/**
+ * A hand-over's steps. `add`: lock → load (the old founder's group record) →
+ * key (the successor's key package) → commit (the add; `true` = it gave a
+ * Welcome) → publish → join (the successor joins here) and, when that fails,
+ * removeSuccessor (its leaf goes again). `remove`: lock → load (the new
+ * founder's record) → removeOld (`'none'` = the old one held no leaf) →
+ * dropOld (his local group state). Rollbacks: restoreBefore (the record as
+ * loaded), restorePublished (the record the members hold, the add).
+ */
+export type MlsHandoverAt =
+  | 'lock' | 'load' | 'key' | 'commit' | 'publish' | 'join' | 'removeSuccessor'
+  | 'removeOld' | 'dropOld' | 'restoreBefore' | 'restorePublished';
+
+/** What comes after step `at` ended with `outcome`: the next step, or none and the hand-over's answer. */
+export function mlsHandoverNext(args: {
+  way: MlsHandoverWay;
+  at: MlsHandoverAt;
+  outcome: boolean | 'none';
+}): { then: MlsHandoverAt | null; answer: boolean } {
+  return houseRoles<{ then: MlsHandoverAt | null; answer: boolean }>('mlsHandoverNext', { way: T(args.way), at: T(args.at), outcome: T(args.outcome) });
+}

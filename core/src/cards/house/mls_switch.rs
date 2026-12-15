@@ -14,6 +14,14 @@
 //!   the adds.
 //! * **The answers** (`mlsBootstrapDone`, `mlsReconcileDone`): the run's
 //!   `{triggered, reason, …}` in the web's member order.
+//! * **The founder's hand-over** (`mlsHandoverNext`, 3301 U1b / 3347e, 5986c):
+//!   which step follows which — `add`: lock, load, key, commit, publish, join,
+//!   and on a failed join removeSuccessor; `remove`: lock, load, removeOld,
+//!   dropOld — and the rollback after a step that did not go out: the record
+//!   as loaded (`restoreBefore`) when the add or the remove was not published
+//!   (an add without a Welcome counts so), the members' record
+//!   (`restorePublished`) when neither the join nor the successor's removal
+//!   went through. The MLS calls, the records and the lock stay web.
 
 use super::js;
 use super::roles::S;
@@ -21,13 +29,14 @@ use crate::cards::people::js as pjs;
 use crate::jsv::jv::{type_error, Jv};
 use crate::jsv::wire::Members;
 
-pub const OPS: [&str; 6] = [
+pub const OPS: [&str; 7] = [
     "mlsSwitchGate",
     "mlsSwitchGroup",
     "mlsBootstrapOwnKey",
     "mlsBootstrapDone",
     "mlsReconcileWork",
     "mlsReconcileDone",
+    "mlsHandoverNext",
 ];
 
 /// `{triggered, reason, …}` — absent members are left out, as `JSON.stringify` leaves `undefined`.
@@ -153,6 +162,36 @@ pub fn reconcile_done(added: Option<Jv>, removed: Option<Jv>, epoch: Option<Jv>,
     answer(true, reason, vec![("addedDevices", added), ("removedDevices", removed), ("newEpoch", epoch), ("pendingMembers", pending)])
 }
 
+/// `mlsHandoverNext({way, at, outcome})`: `{then, answer}`.
+pub fn handover_next(way: &Option<Jv>, at: &Option<Jv>, outcome: &Option<Jv>) -> Jv {
+    let ok = matches!(outcome, Some(Jv::Bool(true)));
+    let none = pjs::is_text(outcome.as_ref(), "none");
+    let at_is = |s: &str| pjs::is_text(at.as_ref(), s);
+    let (then, answer): (Option<&str>, bool) = if at_is("lock") || at_is("key") {
+        if ok { (Some(if at_is("lock") { "load" } else { "commit" }), false) } else { (None, false) }
+    } else if at_is("load") {
+        if ok { (Some(if pjs::is_text(way.as_ref(), "add") { "key" } else { "removeOld" }), false) } else { (None, false) }
+    } else if at_is("commit") {
+        (Some(if ok { "publish" } else { "restoreBefore" }), false)
+    } else if at_is("publish") {
+        (Some(if ok { "join" } else { "restoreBefore" }), false)
+    } else if at_is("join") {
+        if ok { (None, true) } else { (Some("removeSuccessor"), false) }
+    } else if at_is("removeSuccessor") {
+        if ok { (None, false) } else { (Some("restorePublished"), false) }
+    } else if at_is("removeOld") {
+        if none { (None, false) } else { (Some(if ok { "dropOld" } else { "restoreBefore" }), false) }
+    } else if at_is("dropOld") {
+        (None, true)
+    } else {
+        (None, false)
+    };
+    let mut o = Jv::obj();
+    o.set("then", then.map_or(Jv::Null, Jv::s));
+    o.set("answer", Jv::Bool(answer));
+    Jv::Obj(o)
+}
+
 pub(super) fn run(op: &str, m: &mut Members) -> S<Option<Jv>> {
     let mut a = |k: &str| js::arg(m, k);
     Ok(match op {
@@ -176,6 +215,10 @@ pub(super) fn run(op: &str, m: &mut Members) -> S<Option<Jv>> {
         "mlsReconcileDone" => {
             let (added, removed, epoch, pending) = (a("added")?, a("removed")?, a("newEpoch")?, a("pending")?);
             Some(reconcile_done(added, removed, epoch, pending))
+        }
+        "mlsHandoverNext" => {
+            let (way, at, outcome) = (a("way")?, a("at")?, a("outcome")?);
+            Some(handover_next(&way, &at, &outcome))
         }
         _ => return Err(super::unknown("roles", op).into()),
     })

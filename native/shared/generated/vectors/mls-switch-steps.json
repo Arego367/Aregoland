@@ -311,8 +311,404 @@
       "fn": "mlsReconcileDone",
       "name": "reconcile done: both",
       "ret": "{\"triggered\":true,\"reason\":\"devices_added_and_removed\",\"addedDevices\":1,\"removedDevices\":2,\"newEpoch\":9,\"pendingMembers\":3}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"lock\",\"outcome\":true}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after lock true",
+      "ret": "{\"then\":\"load\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"lock\",\"outcome\":false}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after lock false",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"lock\",\"outcome\":\"none\"}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after lock none",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"load\",\"outcome\":true}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after load true",
+      "ret": "{\"then\":\"key\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"load\",\"outcome\":false}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after load false",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"load\",\"outcome\":\"none\"}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after load none",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"key\",\"outcome\":true}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after key true",
+      "ret": "{\"then\":\"commit\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"key\",\"outcome\":false}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after key false",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"key\",\"outcome\":\"none\"}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after key none",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"commit\",\"outcome\":true}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after commit true",
+      "ret": "{\"then\":\"publish\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"commit\",\"outcome\":false}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after commit false",
+      "ret": "{\"then\":\"restoreBefore\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"commit\",\"outcome\":\"none\"}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after commit none",
+      "ret": "{\"then\":\"restoreBefore\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"publish\",\"outcome\":true}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after publish true",
+      "ret": "{\"then\":\"join\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"publish\",\"outcome\":false}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after publish false",
+      "ret": "{\"then\":\"restoreBefore\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"publish\",\"outcome\":\"none\"}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after publish none",
+      "ret": "{\"then\":\"restoreBefore\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"join\",\"outcome\":true}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after join true",
+      "ret": "{\"then\":null,\"answer\":true}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"join\",\"outcome\":false}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after join false",
+      "ret": "{\"then\":\"removeSuccessor\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"join\",\"outcome\":\"none\"}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after join none",
+      "ret": "{\"then\":\"removeSuccessor\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"removeSuccessor\",\"outcome\":true}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after removeSuccessor true",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"removeSuccessor\",\"outcome\":false}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after removeSuccessor false",
+      "ret": "{\"then\":\"restorePublished\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"removeSuccessor\",\"outcome\":\"none\"}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after removeSuccessor none",
+      "ret": "{\"then\":\"restorePublished\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"removeOld\",\"outcome\":true}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after removeOld true",
+      "ret": "{\"then\":\"dropOld\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"removeOld\",\"outcome\":false}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after removeOld false",
+      "ret": "{\"then\":\"restoreBefore\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"removeOld\",\"outcome\":\"none\"}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after removeOld none",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"dropOld\",\"outcome\":true}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after dropOld true",
+      "ret": "{\"then\":null,\"answer\":true}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"dropOld\",\"outcome\":false}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after dropOld false",
+      "ret": "{\"then\":null,\"answer\":true}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"dropOld\",\"outcome\":\"none\"}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after dropOld none",
+      "ret": "{\"then\":null,\"answer\":true}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"restoreBefore\",\"outcome\":true}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after restoreBefore true",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"restoreBefore\",\"outcome\":false}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after restoreBefore false",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"restoreBefore\",\"outcome\":\"none\"}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after restoreBefore none",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"restorePublished\",\"outcome\":true}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after restorePublished true",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"restorePublished\",\"outcome\":false}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after restorePublished false",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"add\",\"at\":\"restorePublished\",\"outcome\":\"none\"}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over add: after restorePublished none",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"lock\",\"outcome\":true}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after lock true",
+      "ret": "{\"then\":\"load\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"lock\",\"outcome\":false}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after lock false",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"lock\",\"outcome\":\"none\"}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after lock none",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"load\",\"outcome\":true}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after load true",
+      "ret": "{\"then\":\"removeOld\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"load\",\"outcome\":false}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after load false",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"load\",\"outcome\":\"none\"}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after load none",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"key\",\"outcome\":true}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after key true",
+      "ret": "{\"then\":\"commit\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"key\",\"outcome\":false}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after key false",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"key\",\"outcome\":\"none\"}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after key none",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"commit\",\"outcome\":true}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after commit true",
+      "ret": "{\"then\":\"publish\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"commit\",\"outcome\":false}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after commit false",
+      "ret": "{\"then\":\"restoreBefore\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"commit\",\"outcome\":\"none\"}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after commit none",
+      "ret": "{\"then\":\"restoreBefore\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"publish\",\"outcome\":true}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after publish true",
+      "ret": "{\"then\":\"join\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"publish\",\"outcome\":false}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after publish false",
+      "ret": "{\"then\":\"restoreBefore\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"publish\",\"outcome\":\"none\"}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after publish none",
+      "ret": "{\"then\":\"restoreBefore\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"join\",\"outcome\":true}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after join true",
+      "ret": "{\"then\":null,\"answer\":true}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"join\",\"outcome\":false}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after join false",
+      "ret": "{\"then\":\"removeSuccessor\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"join\",\"outcome\":\"none\"}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after join none",
+      "ret": "{\"then\":\"removeSuccessor\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"removeSuccessor\",\"outcome\":true}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after removeSuccessor true",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"removeSuccessor\",\"outcome\":false}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after removeSuccessor false",
+      "ret": "{\"then\":\"restorePublished\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"removeSuccessor\",\"outcome\":\"none\"}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after removeSuccessor none",
+      "ret": "{\"then\":\"restorePublished\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"removeOld\",\"outcome\":true}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after removeOld true",
+      "ret": "{\"then\":\"dropOld\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"removeOld\",\"outcome\":false}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after removeOld false",
+      "ret": "{\"then\":\"restoreBefore\",\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"removeOld\",\"outcome\":\"none\"}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after removeOld none",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"dropOld\",\"outcome\":true}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after dropOld true",
+      "ret": "{\"then\":null,\"answer\":true}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"dropOld\",\"outcome\":false}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after dropOld false",
+      "ret": "{\"then\":null,\"answer\":true}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"dropOld\",\"outcome\":\"none\"}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after dropOld none",
+      "ret": "{\"then\":null,\"answer\":true}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"restoreBefore\",\"outcome\":true}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after restoreBefore true",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"restoreBefore\",\"outcome\":false}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after restoreBefore false",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"restoreBefore\",\"outcome\":\"none\"}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after restoreBefore none",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"restorePublished\",\"outcome\":true}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after restorePublished true",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"restorePublished\",\"outcome\":false}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after restorePublished false",
+      "ret": "{\"then\":null,\"answer\":false}"
+    },
+    {
+      "args": "{\"way\":\"remove\",\"at\":\"restorePublished\",\"outcome\":\"none\"}",
+      "fn": "mlsHandoverNext",
+      "name": "hand-over remove: after restorePublished none",
+      "ret": "{\"then\":null,\"answer\":false}"
     }
   ],
   "keyPackageBatch": 20,
-  "note": "Switch run rules (5986b): every case is one function of mls/switch-steps.ts with its argument (args, JSON text) and its answer (ret, JSON text; null = go on)."
+  "note": "Switch run rules (5986b, 5986c): every case is one function of mls/switch-steps.ts with its argument (args, JSON text) and its answer (ret, JSON text; null = go on)."
 }

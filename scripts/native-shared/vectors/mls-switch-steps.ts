@@ -11,6 +11,8 @@
  *   * the reconcile's work from its plan: nothing to do, else first the
  *     removes, then the adds;
  *   * how a run's outcome is named (`bootstrap_only`, `devices_added`, …);
+ *   * the founder's hand-over (5986c): which step follows which, and which
+ *     rollback follows a step that did not go out;
  *   * how many key packages the device makes at once.
  *
  * Every case names its function (`fn`), its argument (`args`, JSON text)
@@ -106,8 +108,19 @@ async function write() {
     add(`reconcile done: ${label}`, 'mlsReconcileDone', a, () => W.mlsReconcileDone(a));
   }
 
+  // ── the founder's hand-over (5986c) ─────────────────────────────────────
+  const steps = ['lock', 'load', 'key', 'commit', 'publish', 'join', 'removeSuccessor', 'removeOld', 'dropOld', 'restoreBefore', 'restorePublished'] as const;
+  for (const way of ['add', 'remove'] as const) {
+    for (const at of steps) {
+      for (const outcome of [true, false, 'none'] as const) {
+        const a = { way, at, outcome };
+        add(`hand-over ${way}: after ${at} ${String(outcome)}`, 'mlsHandoverNext', a, () => W.mlsHandoverNext(a));
+      }
+    }
+  }
+
   return {
-    note: 'Switch run rules (5986b): every case is one function of mls/switch-steps.ts with its argument (args, JSON text) and its answer (ret, JSON text; null = go on).',
+    note: 'Switch run rules (5986b, 5986c): every case is one function of mls/switch-steps.ts with its argument (args, JSON text) and its answer (ret, JSON text; null = go on).',
     keyPackageBatch: K.keyPackageBatchSize(),
     cases,
   };
@@ -120,6 +133,7 @@ export function check(doc: Doc): string[] {
   const ret = (name: string) => doc.cases.find((c) => c.name === name)?.ret;
   if (doc.keyPackageBatch !== 20) bad.push('mls-switch-steps: the key package batch moved');
   if (!ret('reconcile work: both')?.startsWith('{"stop":null,"work":[{"do":"remove"')) bad.push('mls-switch-steps: the reconcile adds before it removes');
+  if (ret('hand-over add: after join false') !== '{"then":"removeSuccessor","answer":false}') bad.push('mls-switch-steps: a successor that could not join keeps its leaf');
   if (ret('reconcile gate: acting true, protocol "mls", in flight true') !== '{"triggered":false,"reason":"in_flight"}') bad.push('mls-switch-steps: a second reconcile on one house runs');
   return bad;
 }
