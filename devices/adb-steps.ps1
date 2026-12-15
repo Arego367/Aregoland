@@ -1233,6 +1233,12 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 				Say '  skipped: this device has a PIN - `unlock` could not come back past it (give lockpin=yes to lock anyway)'
 				break
 			}
+			# 3202dk: a PIN phone is locked only when `unlock` can come back - its
+			# PIN file is there. Without it the phone stood locked for days and its
+			# test loop with it (P104, 12.12).
+			if ((Has-Pin) -and -not (Test-Path "C:\kz\pin-$($script:dev).txt")) {
+				Fail "not locked: $($script:dev) has a PIN and C:\kz\pin-$($script:dev).txt is missing - nothing could unlock it again"
+			}
 			if ((Adb shell dumpsys power) -match 'mWakefulness=Awake') { Adb shell input keyevent 26 | Out-Null }
 			Start-Sleep -Seconds 1
 		}
