@@ -5,7 +5,7 @@
  * Sonden-Register, in das beliebige Sonden eingehängt werden. Jede Sonde schreibt
  * Schritt für Schritt mit, an WELCHER Stelle etwas hängt — die erste Welle deckt
  * die drei häufigsten „geht nicht"-Klassen ab:
- *   • connection — Verbindung (Signaling-Socket, Peer-Verbindung, ICE/TURN-Notweg,
+ *   • connection — Verbindung (Signaling-Socket, Peer-Verbindung, ICE-Weg (6377: aus dem gewählten Paar),
  *                  Datenkanal). Antwortet auf „Nachrichten/Anrufe kommen nicht an".
  *   • push       — Push-Zustellung (Weck-Ruf, Token-Registrierung, Berechtigung).
  *                  Antwortet auf „ich werde nicht benachrichtigt".

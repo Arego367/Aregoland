@@ -25,9 +25,10 @@
  *  - je Quittung eine Zeile mit der Zeit seit dem Senden — auch dann, wenn sie
  *    erst nach einem Nachsenden aus der Warteschlange kommt.
  *
- * DER NOTWEG NUR AUS DEM GEWÄHLTEN KANDIDATENPAAR. Die Verbindungs-Sonde
- * schreibt schon beim SAMMELN eines Relay-Kandidaten „ICE relay" — das heißt
- * „ein Notweg wäre möglich", nicht „es lief darüber". Hier zählt allein das
+ * DER NOTWEG NUR AUS DEM GEWÄHLTEN KANDIDATENPAAR. Ein gesammelter
+ * Relay-Kandidat heißt nur „ein Notweg wäre möglich", nicht „es lief darüber"
+ * (6377: die Verbindungs-Sonde schreibt deshalb nur noch „ICE path …" aus dem
+ * gewählten Paar, `ice-path-diag.ts`). Hier zählt allein das
  * Paar, das die Leitung wirklich benutzt (`transport.selectedCandidatePairId`,
  * bei Firefox `selected`). Findet sich keines, steht „unbekannt" da, nie ein
  * Nein und nie ein Ja (**P16**).
@@ -65,6 +66,7 @@ import type {
   WakeInstruction,
 } from "@/app/lib/delivery-pipeline";
 import { diagErrorName } from "@/app/lib/diag-error";
+import { routeUsesRelay, selectedPairFromStats, type RouteCandidate, type RoutePair } from "@/app/lib/ice-path-diag";
 
 const PROBE = "delivery" as const;
 
@@ -230,26 +232,6 @@ const MAX_AWAITING = 500;
  * Der Weg — das gewählte Kandidatenpaar
  * ──────────────────────────────────────────────────────────────────────────── */
 
-/** Eine Seite des gewählten Paares — nur die Art, NIE Adresse, Port oder Server. */
-export interface RouteCandidate {
-  /** `host` | `srflx` | `prflx` | `relay` */
-  type: string;
-  /** `udp` | `tcp` */
-  protocol: string | null;
-  /** Nur bei `relay`: wie die Seite mit dem Relay spricht (`udp`/`tcp`/`tls`). */
-  relayProtocol: string | null;
-  /** Nur manche Plattformen: über welches Netz die Seite läuft (`wifi`, `cellular` …). */
-  networkType: string | null;
-}
-
-/** Das Paar, über das die Leitung wirklich läuft. */
-export interface RoutePair {
-  local: RouteCandidate;
-  remote: RouteCandidate;
-  /** Laufzeit hin und zurück in ms, wenn die Plattform sie meldet. */
-  rttMs: number | null;
-}
-
 /** Was über den Weg zu einem Ziel bekannt ist. */
 export interface DeliveryRoute {
   /** Ist überhaupt eine Verbindungs-Verwaltung angemeldet? (Nicht in Node-Läufen.) */
@@ -264,68 +246,11 @@ export interface DeliveryRoute {
   error: "timeout" | "stats-failed" | null;
 }
 
-/** Was die Sonde von einer Stats-Liste braucht — `RTCStatsReport` oder eine `Map`. */
-interface StatsLike {
-  forEach(cb: (value: unknown) => void): void;
-}
+// 6377: the pair reader moved to `ice-path-diag.ts` (light, no app imports —
+// the browser extension's mesh writes its path line from it too).
+export { selectedPairFromStats, routeUsesRelay } from "@/app/lib/ice-path-diag";
+export type { RouteCandidate, RoutePair } from "@/app/lib/ice-path-diag";
 
-type StatRecord = Record<string, unknown>;
-
-const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
-
-/**
- * Das gewählte Kandidatenpaar aus einer Stats-Liste lesen.
- *
- * Gewählt heißt: das Paar, auf das der `transport` zeigt (Chrome/WebView,
- * Standard) — oder das mit `selected: true` (Firefox). EIN NOMINIERTES ODER
- * ERFOLGREICHES PAAR GENÜGT NICHT: davon kann es mehrere geben, und genau diese
- * Verwechslung wäre die zwischen „möglich" und „benutzt". Fehlt beides, ist die
- * Antwort `null` — „unbekannt", nicht „direkt".
- */
-export function selectedPairFromStats(report: StatsLike): RoutePair | null { // test seam (2943l)
-  const byId = new Map<string, StatRecord>();
-  const all: StatRecord[] = [];
-  report.forEach((v) => {
-    if (!v || typeof v !== "object") return;
-    const s = v as StatRecord;
-    all.push(s);
-    const id = str(s.id);
-    if (id) byId.set(id, s);
-  });
-
-  let pair: StatRecord | undefined;
-  for (const s of all) {
-    const pairId = s.type === "transport" ? str(s.selectedCandidatePairId) : null;
-    if (pairId && byId.get(pairId)?.type === "candidate-pair") {
-      pair = byId.get(pairId);
-      break;
-    }
-  }
-  if (!pair) pair = all.find((s) => s.type === "candidate-pair" && s.selected === true);
-  if (!pair) return null;
-
-  const side = (id: unknown): RouteCandidate | null => {
-    const c = byId.get(str(id) ?? "");
-    const type = c ? str(c.candidateType) : null;
-    if (!c || !type) return null;
-    return {
-      type,
-      protocol: str(c.protocol),
-      relayProtocol: str(c.relayProtocol),
-      networkType: str(c.networkType),
-    };
-  };
-  const local = side(pair.localCandidateId);
-  const remote = side(pair.remoteCandidateId);
-  if (!local || !remote) return null;
-  const rtt = typeof pair.currentRoundTripTime === "number" ? Math.round(pair.currentRoundTripTime * 1000) : null;
-  return { local, remote, rttMs: rtt };
-}
-
-/** Lief die Leitung über den Notweg? Nur aus dem gewählten Paar (**P16**). */
-function routeUsesRelay(pair: RoutePair): boolean {
-  return pair.local.type === "relay" || pair.remote.type === "relay";
-}
 
 /** Woher die Sonde die Leitung zu einem Paar-Raum bekommt. */
 type LineLookup = (roomId: string) => RTCPeerConnection | null | undefined;

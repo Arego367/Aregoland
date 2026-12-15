@@ -42,6 +42,7 @@
  */
 
 import { logDiag, shortId as diagShortId } from "@/app/lib/diagnostics";
+import { logIcePath } from "@/app/lib/ice-path-diag"; // 6377: light, extension-safe
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { holdIce } from "@/app/lib/core/ice-hold-core";
 import { meshAttempt, meshGap, meshRetryMs, meshWhole } from "@/app/lib/device-sync-link";
@@ -602,14 +603,15 @@ export class DeviceSyncMesh {
 
     pc.onicecandidate = ({ candidate }) => {
       if (link.pc !== pc) return; // Waise aus einem überholten Anlauf
-      if (candidate?.type === "relay")
-        logDiag("connection", "ICE relay (TURN-Notweg)", `peer=${diagShortId(link.peerId)}`); // 564b
+      // 6377: no line per gathered candidate — a local relay candidate names no
+      // path. The path line comes from the selected pair on `connected` below.
       if (candidate) this.mux.sendToRoom(link.roomId, { type: "ice", candidate });
     };
 
     pc.onconnectionstatechange = () => {
       if (link.destroyed || link.pc !== pc) return;
       const s = pc.connectionState;
+      if (s === "connected") void logIcePath(pc, `peer=${diagShortId(link.peerId)}`); // 6377
       // `connected`: Den finalen Zustand setzt das DataChannel-onopen (erst dann
       // kann gesendet werden) — hier nichts tun.
       // `disconnected` ist oft transient — WebRTC erholt sich häufig von selbst

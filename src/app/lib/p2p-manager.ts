@@ -59,6 +59,7 @@ import { logDiag, shortId as diagShortId } from '@/app/lib/diagnostics';
 import { logCallDiag, pairTallyText } from '@/app/lib/call-diagnostics';
 import { noteDeliveryReceipts, noteFrameDropped, noteReceiptWithheld, registerDeliveryLineLookup } from '@/app/lib/delivery-diag';
 import type { PeerPresence } from '@/app/lib/delivery-diag';
+import { logIcePath } from '@/app/lib/ice-path-diag';
 import {
   answerHaveItems,
   applyHaveAnswer,
@@ -6113,11 +6114,9 @@ export class P2PManager {
 
     pc.onicecandidate = ({ candidate }) => {
       if (c.pc !== pc) return;
-      // 564b: ein relay-Kandidat heißt: direktes P2P scheitert am Netz, der
-      // coturn-Notweg greift (NAT/CGNAT). Nur diesen Fall protokollieren — die
-      // host/srflx-Kandidaten feuern zu häufig und sind weniger aussagekräftig.
-      if (candidate?.type === 'relay')
-        logDiag('connection', 'ICE relay (TURN-Notweg)', `room=${diagShortId(c.roomId)}`);
+      // 6377: a gathered candidate names no path — a local relay candidate only
+      // means the TURN credentials work. The path line comes from the selected
+      // pair once the line is connected (onconnectionstatechange, logIcePath).
       if (candidate) this.mux.sendToRoom(c.roomId, iceFrame(candidate.toJSON()));
     };
 
@@ -6125,6 +6124,7 @@ export class P2PManager {
       if (c.destroyed || c.pc !== pc) return;
       const s = pc.connectionState;
       logDiag('connection', 'peer state', `${s} room=${diagShortId(c.roomId)}`); // 564b
+      if (s === 'connected') void logIcePath(pc, `room=${diagShortId(c.roomId)}`); // 6377
       // 5984ax: what the state means for the line is the core's (`pcChange`).
       const change = pcChange({ state: s, channelOpen: c.channel?.readyState === 'open' });
       if (change === 'connected' || change === 'connectedQuiet') {
