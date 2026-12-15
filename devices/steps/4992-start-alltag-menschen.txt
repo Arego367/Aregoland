@@ -20,6 +20,20 @@ leave-testlauf 40
 # to the start page: only it has no header „Zurück" (3576bl)
 reach Menschen|People
 tap? Zurück|Back
+# 4992o: pause the test loop first. Run 20261215-150646-36788: in the Menschen
+# round the chat opened from the start list went back to the start page by
+# itself - a running call scenario's `leave()` sends an open chat to the start
+# page (App.tsx test bridge). The pause is stored on the device, so it holds
+# through every cold start below; the run resumes the loop when it ends (3637).
+# Band 0's „Testlauf ansehen" opens the Testlauf screen, whose „Anhalten"
+# pauses (as 3522-p98-a-chatend.txt).
+tap? Anhalten
+tap? Testlauf ansehen
+tap? Anhalten
+wait Angehalten 30
+leave-testlauf
+reach Menschen|People
+tap? Zurück|Back
 # ── round 1: „Alltag" ────────────────────────────────────────────────────
 tap Menü|Menu
 # a menu row: where it stands - a scrolling tap can close the menu (6302)
