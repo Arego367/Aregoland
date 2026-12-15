@@ -7,8 +7,7 @@ package eu.aregoland.shell.core
  * On a child phone under Family Link the document picker is a foreign app that
  * falls under an expired screen-time limit; the photo picker does not.
  *
- * Pure — no Android class — so `MediaPickerChoiceCheck` runs it on the plain
- * JVM; MainActivity builds the intent from the answer.
+ * Pure — no Android class; MainActivity builds the intent from the answer.
  */
 enum class MediaPickerChoice(val mimeType: String?, val capture: CaptureKind?) {
     /** The document picker (ACTION_GET_CONTENT from createIntent()). */

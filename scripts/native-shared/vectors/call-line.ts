@@ -13,7 +13,7 @@
  * Replayed by the core in `core/tests/vectors_call_line.rs`; written from
  * HEAD's web file and through the adapter over the core, the same.
  */
-import { cut, drive } from '../../../tests/harness/source-reader.mjs';
+import { cut, drive } from '../kit/source-reader.mjs';
 import { installEnv } from './env';
 
 const J = (v: unknown) => (v === undefined ? null : JSON.stringify(v));

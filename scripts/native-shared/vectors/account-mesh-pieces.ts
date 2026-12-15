@@ -3,7 +3,7 @@
  * `src/app/lib/device-sync-mesh.ts` splits a frame longer than CHUNK_SIZE into
  * pieces `{__dsc, i, n, d}` (`sendOnLink` → `sendChunks`) and puts received
  * pieces back together (`receiveFrame`) — written by the web's own methods,
- * cut out of the file as it stands (`tests/harness/source-reader.mjs`) and run
+ * cut out of the file as it stands (`scripts/native-shared/kit/source-reader.mjs`) and run
  * on a stand-in link whose lines only record:
  *
  *   * split: frames at and around the size, several pieces, non-ASCII text;
@@ -21,7 +21,7 @@
  * (`core/tests/vectors_account_mesh_pieces.rs`).
  */
 import { createHash } from 'node:crypto';
-import { cut, drive } from '../../../tests/harness/source-reader.mjs';
+import { cut, drive } from '../kit/source-reader.mjs';
 import { installEnv } from './env';
 import { actCard, queryCard, CoreCard } from '../../../src/app/lib/core/app-core';
 import { meshGap, meshWhole } from '../../../src/app/lib/device-sync-link';

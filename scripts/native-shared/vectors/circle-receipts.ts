@@ -35,7 +35,7 @@
  * the core must keep (`core/tests/vectors_circle_receipts.rs`).
  */
 import { FIXED_NOW, installEnv } from './env';
-import { makeIndexedDB } from '../../../tests/harness/fake-indexeddb.mjs';
+import { makeIndexedDB } from '../kit/fake-indexeddb.mjs';
 
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;

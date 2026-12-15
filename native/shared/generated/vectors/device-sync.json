@@ -120,7 +120,7 @@
     "prevAccountSecret": "Pl18m7rZ-Bw7WnmYt9b1GThXdpW00_IWNVRzkrHQ7xM",
     "prevKeyHex": "c275bd043fd17a2719514729ead9ea5b75b3767f3d4cc779a805cc2acdd8afb8"
   },
-  "note": "Functions cut out of the sources and run unchanged (tests/harness/source-reader.mjs). channelId = base64url(HKDF-SHA-256(utf8(eudiHash), salt utf8(\"aregoland-device-sync-channel\"), info utf8(\"v1\"), 32))[0..32]; key = HKDF-SHA-256(utf8(accountSecret), salt utf8(\"aregoland-device-sync-key\"), info utf8(\"v1\"), 32), AES-256-GCM, 12-byte IV, no AAD. Envelope plaintext = utf8(JSON.stringify({...event, _bind:{id, sender, ob}})); wire = JSON.stringify({id, sender, iv(base64), ciphertext(base64 ct‖tag)}) + ob when set. Receipt plaintext = JSON.stringify({_ack:{ob, from, to}}), wire = JSON.stringify({_dsack2:1, sender, iv, ciphertext}).",
+  "note": "Functions cut out of the sources and run unchanged (scripts/native-shared/kit/source-reader.mjs). channelId = base64url(HKDF-SHA-256(utf8(eudiHash), salt utf8(\"aregoland-device-sync-channel\"), info utf8(\"v1\"), 32))[0..32]; key = HKDF-SHA-256(utf8(accountSecret), salt utf8(\"aregoland-device-sync-key\"), info utf8(\"v1\"), 32), AES-256-GCM, 12-byte IV, no AAD. Envelope plaintext = utf8(JSON.stringify({...event, _bind:{id, sender, ob}})); wire = JSON.stringify({id, sender, iv(base64), ciphertext(base64 ct‖tag)}) + ob when set. Receipt plaintext = JSON.stringify({_ack:{ob, from, to}}), wire = JSON.stringify({_dsack2:1, sender, iv, ciphertext}).",
   "pairRoom": {
     "note": "dsrtc: + base64url(SHA-256(utf8(channelId + \"|\" + sorted([own, peer]).join(\"|\"))))[0..32] — the same from both sides.",
     "own": "AL-SYNC-PHONE-0001",

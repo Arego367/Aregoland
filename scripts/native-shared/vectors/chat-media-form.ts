@@ -22,7 +22,7 @@
  * core in `core/tests/vectors_chat_media_form.rs`.
  */
 import ts from 'typescript';
-import { cut, drive } from '../../../tests/harness/source-reader.mjs';
+import { cut, drive } from '../kit/source-reader.mjs';
 import { installEnv } from './env';
 import { diagErrorText } from '../../../src/app/lib/diag-error';
 

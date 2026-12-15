@@ -21,7 +21,7 @@
  * (`cutAfterThrow`) — the replay takes the core's further reads the same way.
  */
 import { readFileSync } from 'node:fs';
-import { cut, drive } from '../../../tests/harness/source-reader.mjs';
+import { cut, drive } from '../kit/source-reader.mjs';
 import { installEnv } from './env';
 
 const J = (v: unknown) => (v === undefined ? null : JSON.stringify(v));

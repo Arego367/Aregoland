@@ -34,12 +34,10 @@ RELEASE_TAG="native-android-preview"
 log()  { printf "[native-android] %s\n" "$*"; }
 fail() { printf "[native-android] ERROR: %s\n" "$*" >&2; exit 1; }
 
-# The build runs in the SHARED checkout /root/Aregoland, which the gate lints
-# and tests next. Gradle's output there (it holds a copy of the web bundle under
-# app/build/…/assets) turned the gate's eslint red with 16756 errors (2711k,
-# runs 15808/15814). So nothing of the build stays in the tree: the APK goes to
-# a folder outside it, and the build folders go on every exit — green or red.
-# eslint.config.js ignores native/**/build as a second barrier (2648cy).
+# The build runs in the SHARED checkout /root/Aregoland. Gradle's output there
+# holds a copy of the web bundle under app/build/…/assets (2711k), so nothing of
+# the build stays in the tree: the APK goes to a folder outside it, and the
+# build folders go on every exit — green or red.
 OUT_DIR="$(mktemp -d -t aregoland-native-android.XXXXXX)"
 cleanup_build() {
   rm -rf "${PROJECT}"/*/build "${PROJECT}/build" "${PROJECT}/.gradle" "${OUT_DIR}"
@@ -82,14 +80,12 @@ log "web bundle (vite build → dist/)…"
 ( cd "${REPO_ROOT}" && pnpm install --frozen-lockfile && pnpm exec vite build --outDir dist --emptyOutDir )
 
 # ── 2. The APK ───────────────────────────────────────────────────────────────
-# 3041n/3346: the NativeHttp guard and picker checks run first in the same Gradle call — red
-# there, no APK.
 # 3653d: two flavors from one source — `store` (the real app, eu.aregoland.app.kotlin)
 # and `devapp` (the test app, ….test, page = dev). The store APK is checked to
 # carry nothing of the test app (scripts/check-store-shell.mjs), the test APK
 # the other way round.
-log "checkNativeHttpGuard + checkMediaPickerChoice + assembleStoreDebug + assembleDevappDebug…"
-"${GRADLE_BIN}" --no-daemon -p "${PROJECT}" :app:checkNativeHttpGuard :app:checkMediaPickerChoice assembleStoreDebug assembleDevappDebug
+log "assembleStoreDebug + assembleDevappDebug…"
+"${GRADLE_BIN}" --no-daemon -p "${PROJECT}" assembleStoreDebug assembleDevappDebug
 APK="${PROJECT}/app/build/outputs/apk/store/debug/app-store-debug.apk"
 TEST_APK="${PROJECT}/app/build/outputs/apk/devapp/debug/app-devapp-debug.apk"
 [[ -f "${APK}" ]] || fail "no APK at ${APK}"

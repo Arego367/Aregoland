@@ -77,8 +77,8 @@ globalThis.indexedDB = {
   databases: async () => [...dbNames].map((name) => ({ name, version: 1 })),
 };
 
-const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const olmIndex = await import("../src/app/lib/olm/index.ts");
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+const olmIndex = await import("../../../src/app/lib/olm/index.ts");
 olmIndex.useOlmBytesForTests(readFileSync(path.join(ROOT, "src/app/lib/core/wasm/aregoland_core_bg.wasm")));
 
 let failed = 0;
@@ -96,7 +96,7 @@ export function finish() {
 
 /** An account identity (P-256, self-certifying device id) as the app makes one. */
 export async function makeAccount() {
-  const { deriveDeviceIdFromJwk, exportKeyPairAsJWK } = await import("../src/app/auth/crypto.ts");
+  const { deriveDeviceIdFromJwk, exportKeyPairAsJWK } = await import("../../../src/app/auth/crypto.ts");
   const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
   const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(pair);
   return { deviceId: await deriveDeviceIdFromJwk(publicKeyJwk), publicKeyJwk, signingKey: { privateKeyJwk } };

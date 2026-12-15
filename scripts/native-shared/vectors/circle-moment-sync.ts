@@ -29,7 +29,7 @@
  * keep (`core/tests/vectors_circle_moment_sync.rs`).
  */
 import { FIXED_NOW, installEnv, sha256hex, utf8 } from './env';
-import { makeIndexedDB } from '../../../tests/harness/fake-indexeddb.mjs';
+import { makeIndexedDB } from '../kit/fake-indexeddb.mjs';
 
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;

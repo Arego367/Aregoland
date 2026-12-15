@@ -29,9 +29,9 @@
 // mit `handleIncomingDeviceRoster(main.deviceId, msg)` annimmt.
 
 const { generateIdentityKeyPair, exportKeyPairAsJWK, deriveDeviceIdFromJwk } =
-  await import("../../src/app/auth/crypto.ts");
-const { ensureAccountKeyCert } = await import("../../src/app/lib/account-key-cert.ts");
-const { buildMyDeviceRosterMessage } = await import("../../src/app/lib/device-roster-share.ts");
+  await import("../../../src/app/auth/crypto.ts");
+const { ensureAccountKeyCert } = await import("../../../src/app/lib/account-key-cert.ts");
+const { buildMyDeviceRosterMessage } = await import("../../../src/app/lib/device-roster-share.ts");
 
 export async function attestedAccount(stamp = "2026-01-01T00:00:00.000Z") {
   const pair = async () => {

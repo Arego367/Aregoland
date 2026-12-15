@@ -67,7 +67,7 @@ export async function build() {
     const R = await import('../../../src/app/lib/contact-device-rosters');
     const G = await import('../../../src/app/lib/diagnostics');
     const RS = await import('../../../src/app/lib/device-roster-share');
-    const { attestedAccount } = await import('../../../tests/harness/attested-roster.mjs');
+    const { attestedAccount } = await import('../kit/attested-roster.mjs');
     await core.whenCards();
     // 4456bc: the reports go only to PROVEN guardian devices — the guardian's two
     // devices are a really attested account (the harness clears the store).

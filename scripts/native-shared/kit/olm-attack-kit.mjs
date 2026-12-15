@@ -9,10 +9,10 @@
 export const env = await import("./olm-test-env.mjs");
 export const { ok, rejects, row, finish, makeAccount } = env;
 
-const { initializeKeyManager } = await import("../src/app/lib/signal/key-manager.ts");
-const { verifyAndStoreLearnedBundle } = await import("../src/app/lib/signal/peer-bundle-store.ts");
-const { loadOlm } = await import("../src/app/lib/olm/index.ts");
-export const S = await import("../src/app/lib/olm/sessions.ts");
+const { initializeKeyManager } = await import("../../../src/app/lib/signal/key-manager.ts");
+const { verifyAndStoreLearnedBundle } = await import("../../../src/app/lib/signal/peer-bundle-store.ts");
+const { loadOlm } = await import("../../../src/app/lib/olm/index.ts");
+export const S = await import("../../../src/app/lib/olm/sessions.ts");
 export const olm = await loadOlm();
 
 export const enc = (s) => new TextEncoder().encode(s);
@@ -52,5 +52,5 @@ export async function openLine() {
 let pageNo = 0;
 export async function freshPage() {
   pageNo++;
-  return import(`../src/app/lib/olm/sessions.ts?attack-page=${pageNo}`);
+  return import(`../../../src/app/lib/olm/sessions.ts?attack-page=${pageNo}`);
 }

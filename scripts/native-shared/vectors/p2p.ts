@@ -8,7 +8,7 @@
  * The key functions are exported and run as they are. The id frame is built
  * by the manager's private `sendIdHandshake` → `encryptForRelay`, and read by
  * its private `decryptForConn`: those are cut out of the file and run
- * unchanged (`tests/harness/source-reader.mjs`), with a stand-in connection
+ * unchanged (`scripts/native-shared/kit/source-reader.mjs`), with a stand-in connection
  * (no RTCPeerConnection, no Signal store). The offer/answer messages are laid
  * out here as `startWebRTC` sends them — that method needs a real
  * RTCPeerConnection, which node does not have; only their `ek` is crypto, and
@@ -16,7 +16,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { createECDH } from 'node:crypto';
-import { cut, drive } from '../../../tests/harness/source-reader.mjs';
+import { cut, drive } from '../kit/source-reader.mjs';
 import * as P2P from '../../../src/app/lib/p2p-crypto';
 import { idPayload, relayFrame } from '../../../src/app/lib/p2p-signal';
 import { ecdhCiphertext, openedOlmText, openedPacked, readLineFrame } from '../../../src/app/lib/p2p-receive';

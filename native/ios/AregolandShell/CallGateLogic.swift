@@ -1,14 +1,12 @@
 import Foundation
 
 /// The call gate of the sleeping iPhone as pure Swift (5452) — Foundation
-/// only, no CallKit or PushKit, so `native/ios/checks/CallGateLogicCheck.swift`
-/// compiles it alone on the Mac before every Apple build (`xcode_project` in
-/// devices/apple-common.sh).
+/// only, no CallKit or PushKit.
 ///
 /// The wake rule itself is the core's (card App part `ringgate`, `allowed`);
 /// this is its thin adapter (ceo 5444c, option A), the same as the Android
 /// plugin's `CallGateLogic.kt` (`mirror` + `allows`) and the service worker's
-/// `src/sw-call-gate.ts`. All three replay the core's `gate` steps in
+/// `src/sw-call-gate.ts`. All three follow the core's `gate` steps in
 /// `native/shared/generated/vectors/ring-gate.json`.
 enum CallGateLogic {
     /// What the shell keeps of the mirrored `set_call_contacts` payload

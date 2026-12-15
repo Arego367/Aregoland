@@ -29,7 +29,7 @@
  * (`core/tests/vectors_circle_moment_records.rs`).
  */
 import { FIXED_NOW, installEnv, sha256hex, utf8 } from './env';
-import { makeIndexedDB } from '../../../tests/harness/fake-indexeddb.mjs';
+import { makeIndexedDB } from '../kit/fake-indexeddb.mjs';
 
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
@@ -422,7 +422,7 @@ function installClock(): () => void {
 export async function build() {
   const env = installEnv('circle-moment-records-vectors');
   // The moments database needs indexes and two kinds of stores — the smokes'
-  // stand-in has them (`tests/harness/fake-indexeddb.mjs`).
+  // stand-in has them (`scripts/native-shared/kit/fake-indexeddb.mjs`).
   const hadIdb = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
   Object.defineProperty(globalThis, 'indexedDB', { value: makeIndexedDB().indexedDB, configurable: true, writable: true });
   // Card 11 lives in the core's cards module (card 0.134.5).

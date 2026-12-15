@@ -31,7 +31,7 @@ enum DebugProbe {
     private static let script = """
     const r = { origin: location.origin, secure: window.isSecureContext, subtle: !!(window.crypto && crypto.subtle) };
     // 3435ad: no part may hold the line back — a native call that never answers
-    // left the probe without its line (ProbeTests red, nothing measured). Every
+    // left the probe without its line (nothing measured). Every
     // await below runs under a limit and names itself when it runs out.
     const within = (p, ms, what) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error(what + ': no answer after ' + ms + ' ms')), ms))]);
     const running = document.createElement('div');

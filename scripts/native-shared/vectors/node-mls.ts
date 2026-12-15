@@ -24,7 +24,7 @@
  */
 
 export async function build() {
-  await import('../../../tests/olm-test-env.mjs');
+  await import('../kit/olm-test-env.mjs');
   // The MLS group store keeps in-line keys; the shared stand-in only out-of-line ones.
   {
     const dbs = new Map<string, { stores: Map<string, { rows: Map<unknown, unknown>; keyPath: string | null }> }>();

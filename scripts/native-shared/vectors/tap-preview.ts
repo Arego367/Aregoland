@@ -18,7 +18,7 @@
  * written from HEAD's web files and through the adapters over the core, the
  * same.
  */
-import { cut, drive, ts } from '../../../tests/harness/source-reader.mjs';
+import { cut, drive, ts } from '../kit/source-reader.mjs';
 import { installEnv } from './env';
 
 const J = (v: unknown) => (v === undefined ? null : JSON.stringify(v));

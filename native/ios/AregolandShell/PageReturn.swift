@@ -1,8 +1,6 @@
 import Foundation
 
-/// When the shell loads its page again (5492) — pure Swift, Foundation only,
-/// so `native/ios/checks/PageReturnCheck.swift` compiles it alone on the Mac
-/// before every Apple build (`page_return_check` in devices/apple-common.sh).
+/// When the shell loads its page again (5492) — pure Swift, Foundation only.
 ///
 /// 3567 loaded the start page once when the system ended the page's process.
 /// On 29.11.2026 the test iPhone's WebContent process was killed for memory

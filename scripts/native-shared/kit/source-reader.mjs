@@ -29,7 +29,7 @@ import { dirname, resolve, extname } from "node:path";
 import tsModule from "typescript";
 
 export const ts = tsModule;
-export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
 const abs = (p) => (p instanceof URL ? fileURLToPath(p) : p.startsWith("/") ? p : resolve(ROOT, p));
 

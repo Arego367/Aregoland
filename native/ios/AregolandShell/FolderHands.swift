@@ -58,11 +58,6 @@ final class FolderHands {
     private var roots: [String: Root] = [:]
     private var loaded = false
     private let events = DispatchQueue(label: "eu.aregoland.folder-events")
-    #if DEBUG
-    /// For the probe (FolderProbe.swift): how often FSEvents spoke, how often a stamp listed.
-    private(set) var debugEvents = 0
-    private(set) var debugListings = 0
-    #endif
 
     // MARK: the commands
 
@@ -170,18 +165,6 @@ final class FolderHands {
         r.url.stopAccessingSecurityScopedResource()
     }
 
-    #if DEBUG
-    /// The probe: drop what is in memory and open every root again from the keychain alone.
-    func debugReload() {
-        lock.lock()
-        let old = Array(roots.values)
-        roots = [:]
-        loaded = false
-        lock.unlock()
-        for r in old { stopWatch(r); r.url.stopAccessingSecurityScopedResource() }
-    }
-    #endif
-
     // MARK: the watch (FSEvents)
 
     private func watch(_ r: Root) {
@@ -204,9 +187,6 @@ final class FolderHands {
             let r = Unmanaged<Root>.fromOpaque(info).takeUnretainedValue()
             FolderHands.shared.lock.lock()
             r.dirty = true
-            #if DEBUG
-            FolderHands.shared.debugEvents += 1
-            #endif
             FolderHands.shared.lock.unlock()
         }
         let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagNoDefer
@@ -235,9 +215,6 @@ final class FolderHands {
         lock.lock()
         if r.stream != nil, !r.dirty, let s = r.stamp { lock.unlock(); return s }
         r.dirty = false // before listing: an event during the listing marks it again
-        #if DEBUG
-        debugListings += 1
-        #endif
         lock.unlock()
         let s = Self.stampOf(try Self.listFiles(r.url))
         lock.lock(); r.stamp = s; lock.unlock()

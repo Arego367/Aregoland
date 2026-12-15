@@ -18,7 +18,7 @@
  * web file and through the adapter over the core, the same. Fetching and
  * storing the bytes stay on the web.
  */
-import { cut, drive } from '../../../tests/harness/source-reader.mjs';
+import { cut, drive } from '../kit/source-reader.mjs';
 import { installEnv } from './env';
 
 const J = (v: unknown) => (v === undefined ? null : JSON.stringify(v));

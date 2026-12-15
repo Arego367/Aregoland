@@ -19,7 +19,7 @@
  * bytes up to 4096 bytes). Replayed by the core in `core/tests/vectors_chat_media_backup.rs`.
  */
 import ts from 'typescript';
-import { cut, drive } from '../../../tests/harness/source-reader.mjs';
+import { cut, drive } from '../kit/source-reader.mjs';
 import { installEnv } from './env';
 
 const J = (v: unknown) => (v === undefined ? null : JSON.stringify(v));

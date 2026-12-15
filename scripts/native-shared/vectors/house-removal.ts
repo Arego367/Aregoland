@@ -25,7 +25,7 @@
  * (`core/tests/vectors_house_removal.rs`).
  */
 import { installEnv, FIXED_NOW } from './env';
-import { makeIndexedDB } from '../../../tests/harness/fake-indexeddb.mjs';
+import { makeIndexedDB } from '../kit/fake-indexeddb.mjs';
 
 const J = (v: unknown) => (v === undefined ? null : JSON.stringify(v));
 const BOOK = 'aregoland_space_removal_proofs';

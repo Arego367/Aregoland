@@ -11,7 +11,7 @@ simulator:
 | Job | What it does |
 | --- | --- |
 | `ios-device` | builds, signs for development, installs on the iPhone at the Mac, launch check + screenshot; `ios-device probe` measures inside the page instead (below) |
-| `mac-build` | the same for the Mac itself, as UI tests: launch check and page probe; `mac-build drive` runs the account flow instead |
+| `mac-build` | the same for the Mac itself, with its single start (UI test `LaunchTests`) |
 | `apple-pair` | the Mac app makes an account, the iPhone app joins it as a second device (both driven, see below) |
 | `ios-upload` / `mac-upload` | archive, store signing, upload to App Store Connect |
 | `mac-direct` | Developer ID signed, notarized `.dmg` for our own download |
@@ -29,9 +29,9 @@ inside the running page what no one can check by hand on the devices —
 a secure context with WebCrypto (ECDH, AES-GCM, Ed25519) under
 `aregoland://app.localhost`, and the CSP holding on the custom scheme (an
 inline script must not run) — and prints one `KZPROBE {…}` line
-(`AregolandShell/DebugProbe.swift`). On the Mac the UI test `ProbeTests`
-reads and checks it; on the iPhone the job reads the app's console, because
-the iPhone's UI-test automation mode does not come up over ssh. Release
+(`AregolandShell/DebugProbe.swift`). On the iPhone the job reads the app's
+console, because the iPhone's UI-test automation mode does not come up over
+ssh. Release
 builds do not contain the probe.
 
 **The page driver** (3375cc): a Debug build started with
@@ -42,7 +42,7 @@ the end as `KZDRIVE ok|fail …`, also laid over the page
 (`AregolandShell/DebugDriver.swift`). Scenarios: `account` (a new account to
 the start page), `pairhost` and `pairjoin` (the two sides of pairing; values
 the other side shows come in through the job). Run by `ios-device drive
-[account]`, `mac-build drive` (UI test `DriveTests`) and `apple-pair`. Every
+[account]` and `apple-pair`. Every
 flag carries a value: on the Mac a bare word after a flag pair is read as a
 file to open, and the app then opens no window. Every run leaves one test
 account on the server.

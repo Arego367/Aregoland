@@ -43,7 +43,7 @@ export async function build() {
     const RC = await import('../../../src/app/lib/guardian-relay-crypto');
     const SC = await import('../../../src/app/lib/guardian-calendar-scope');
     const RX = await import('../../../src/app/lib/guardian-relay-outbox');
-    const { attestedAccount } = await import('../../../tests/harness/attested-roster.mjs');
+    const { attestedAccount } = await import('../kit/attested-roster.mjs');
 
     // Two real guardian accounts with attested lists (the harness clears the store).
     const a = await attestedAccount();

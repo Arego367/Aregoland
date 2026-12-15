@@ -5,7 +5,7 @@
  * The crypto of device-sync is not exported — `deriveSyncMaterial`,
  * `encryptEvent`, `sealAck`, the manager's `encodeEnvelope`, `sendAck` and
  * `handleIncomingFrame` are module-private or private methods. So this writer
- * does what the smoke tests do with such code (`tests/harness/source-reader.mjs`):
+ * does what the smoke tests do with such code (`scripts/native-shared/kit/source-reader.mjs`):
  * it cuts each function out of the file as it stands and runs it, every free
  * name bound to the module's own constants and helpers (cut the same way) or
  * to a small stand-in for what is not crypto (local store, outbox, logging).
@@ -26,7 +26,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { hkdfSync } from 'node:crypto';
-import { cut, drive } from '../../../tests/harness/source-reader.mjs';
+import { cut, drive } from '../kit/source-reader.mjs';
 import { hex, installEnv, pattern, sha256hex } from './env';
 import { actCard, queryCard, CoreCard } from '../../../src/app/lib/core/app-core';
 import { frameAdmit, receiptPlan } from '../../../src/app/lib/device-sync-receive';
@@ -196,7 +196,7 @@ export async function build() {
     return {
       format: 'device-sync',
       sources: [`${SYNC} (deriveSyncMaterial, encryptEvent, decryptEvent, sealAck, openAck, DeviceSyncManager.encodeEnvelope/sendAck/handleIncomingFrame/openEnvelope)`, `${MESH} (pairRoom)`],
-      note: 'Functions cut out of the sources and run unchanged (tests/harness/source-reader.mjs). channelId = base64url(HKDF-SHA-256(utf8(eudiHash), salt utf8("aregoland-device-sync-channel"), info utf8("v1"), 32))[0..32]; key = HKDF-SHA-256(utf8(accountSecret), salt utf8("aregoland-device-sync-key"), info utf8("v1"), 32), AES-256-GCM, 12-byte IV, no AAD. Envelope plaintext = utf8(JSON.stringify({...event, _bind:{id, sender, ob}})); wire = JSON.stringify({id, sender, iv(base64), ciphertext(base64 ct‖tag)}) + ob when set. Receipt plaintext = JSON.stringify({_ack:{ob, from, to}}), wire = JSON.stringify({_dsack2:1, sender, iv, ciphertext}).',
+      note: 'Functions cut out of the sources and run unchanged (scripts/native-shared/kit/source-reader.mjs). channelId = base64url(HKDF-SHA-256(utf8(eudiHash), salt utf8("aregoland-device-sync-channel"), info utf8("v1"), 32))[0..32]; key = HKDF-SHA-256(utf8(accountSecret), salt utf8("aregoland-device-sync-key"), info utf8("v1"), 32), AES-256-GCM, 12-byte IV, no AAD. Envelope plaintext = utf8(JSON.stringify({...event, _bind:{id, sender, ob}})); wire = JSON.stringify({id, sender, iv(base64), ciphertext(base64 ct‖tag)}) + ob when set. Receipt plaintext = JSON.stringify({_ack:{ob, from, to}}), wire = JSON.stringify({_dsack2:1, sender, iv, ciphertext}).',
       material: {
         eudiHash: EUDI_HASH, accountSecret: ACCOUNT_SECRET, channelId: material.channelId, keyHex,
         prevAccountSecret: PREV_ACCOUNT_SECRET, prevKeyHex,

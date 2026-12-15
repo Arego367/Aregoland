@@ -7,8 +7,7 @@ import WebKit
 /// at a time, found by its visible German text (the app is started fresh, so
 /// the language choice comes first), each step's answer printed as
 /// `KZSTEP <n> ok|skipped|missing <what>` for the device console, and the end
-/// as `KZDRIVE ok|fail …` — printed and laid over the page as one line, which
-/// the Mac's UI test reads (DriveTests). `-KZFresh YES` starts with an empty
+/// as `KZDRIVE ok|fail …` — printed and laid over the page as one line. `-KZFresh YES` starts with an empty
 /// data store of its own and no app store, so every run is a new device.
 enum DebugDriver {
     struct Step {

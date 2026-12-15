@@ -11,7 +11,7 @@
  * time or after the peer restarted, flushes what waited. A verified bundle
  * with Olm keys moves a line that is not on Olm yet to Olm.
  *
- * Real Olm: Bob and Alice of `tests/olm-attack-kit.mjs` with real
+ * Real Olm: Bob and Alice of `scripts/native-shared/kit/olm-attack-kit.mjs` with real
  * account-signed bundles (and Mallory without one); Bob's real manager
  * decrypts their frames, the core's door recording the grants, notes and
  * repair questions, the line's own steps (introduction, Olm choice, flush)
@@ -25,7 +25,7 @@ export async function build() {
   // The manager's own console lines would land in the writer's output.
   for (const k of ['log', 'debug', 'info', 'warn', 'error'] as const) (console as unknown as Record<string, () => void>)[k] = () => undefined;
   // The kit installs its own environment (Olm, IndexedDB, the key manager); this writer runs alone.
-  const kit = await import('../../../tests/olm-attack-kit.mjs');
+  const kit = await import('../kit/olm-attack-kit.mjs');
   const { S, enc, dec, BOB, ALICE } = kit as unknown as { S: Record<string, (...a: unknown[]) => Promise<{ type: number; body: Uint8Array }>>; enc: (s: string) => Uint8Array; dec: (b: Uint8Array) => string; BOB: string; ALICE: string };
   const malloryFirst = (kit as unknown as { malloryFirst: (t?: string) => { messageType: number; body: Uint8Array } }).malloryFirst;
   const core = await import('../../../src/app/lib/core/app-core');

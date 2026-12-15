@@ -19,7 +19,7 @@
  * same. The waiting itself, the buckets and the storage stay on the web.
  */
 import ts from 'typescript';
-import { cut, drive, settle } from '../../../tests/harness/source-reader.mjs';
+import { cut, drive, settle } from '../kit/source-reader.mjs';
 import { installEnv } from './env';
 
 const J = (v: unknown) => (v === undefined ? null : JSON.stringify(v));

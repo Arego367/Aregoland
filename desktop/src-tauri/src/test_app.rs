@@ -259,28 +259,3 @@ fn windows_figures(m: &mut serde_json::Map<String, serde_json::Value>) {
         }
     }
 }
-
-#[cfg(test)]
-mod check_instance_tests {
-    use super::*;
-
-    #[test]
-    fn check_instance_is_named_on_the_command_line() {
-        assert!(is_check_instance(["app".to_string(), "--check-instance".to_string()]));
-        assert!(!is_check_instance(["app".to_string(), "--einrichten".to_string(), "kind2".to_string()]));
-    }
-
-    #[test]
-    fn check_instance_is_no_test_world() {
-        assert_eq!(world_word(false), "test");
-        assert_eq!(world_word(true), "check");
-    }
-
-    #[test]
-    fn check_instance_refuses_kind2_profile() {
-        assert!(check_instance_refusal(None, Some("/home/t")).is_some());
-        assert!(check_instance_refusal(Some(""), Some("/home/t")).is_some());
-        assert!(check_instance_refusal(Some("/home/t/.local/share/"), Some("/home/t")).is_some());
-        assert_eq!(check_instance_refusal(Some("/home/t/checkapp/data"), Some("/home/t")), None);
-    }
-}

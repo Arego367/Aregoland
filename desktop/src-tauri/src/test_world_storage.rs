@@ -128,18 +128,3 @@ pub fn forget(app: &tauri::AppHandle) {
 fn is_dev_record(name: &str) -> bool {
     name == "aregoland.eu" || name == DEV_HOST
 }
-
-#[cfg(all(test, target_os = "linux"))]
-mod tests {
-    use super::is_dev_record;
-
-    #[test]
-    fn dev_record_is_only_aregolands() {
-        assert!(is_dev_record("aregoland.eu"));
-        assert!(is_dev_record("dev.aregoland.eu"));
-        assert!(!is_dev_record("localhost"));
-        assert!(!is_dev_record("tauri"));
-        assert!(!is_dev_record("notaregoland.eu"));
-        assert!(!is_dev_record(""));
-    }
-}

@@ -23,7 +23,7 @@
  */
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
-import { cut, drive, ts } from '../../../tests/harness/source-reader.mjs';
+import { cut, drive, ts } from '../kit/source-reader.mjs';
 import * as W from '../../../src/app/lib/wire-frame';
 import * as P2P from '../../../src/app/lib/p2p-crypto';
 import { hex, installEnv, p256FromScalar, pattern, unhex } from './env';

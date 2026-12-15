@@ -267,7 +267,7 @@ function makeIndexedDB() {
       const req: Record<string, unknown> = { result: undefined, error: null, onsuccess: null, onerror: null, onupgradeneeded: null, onblocked: null };
       queueMicrotask(() => {
         // 4617: the catch-up shelf's disk copy is refused, as in
-        // `tests/harness/fake-indexeddb.mjs`: it seals with fresh IVs, which
+        // `scripts/native-shared/kit/fake-indexeddb.mjs`: it seals with fresh IVs, which
         // would land in the stream the core replays, and no vector reads it.
         if (name === 'aregoland-local-shelf') {
           req.error = new Error('blocked');

@@ -323,9 +323,6 @@ final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         #if DEBUG
         DebugStage.note("page finished: \(webView.url?.absoluteString ?? "-")")
         if DebugProbe.wanted { DebugProbe.run(in: webView) }
-        #if os(macOS)
-        if FolderProbe.wanted { FolderProbe.run(in: webView) } // 4238
-        #endif
         DebugDriver.run(in: webView)
         #endif
     }

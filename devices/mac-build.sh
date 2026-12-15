@@ -1,18 +1,12 @@
 #!/bin/bash
 # The Apple app on the Mac itself (cover sheet 3375): the same project as the
 # iPhone, built for macOS (sandboxed, as the store and the download carry it),
-# signed for development with the API key, then the UI tests: the launch
-# check (result/mac-start.png) and the page probe (result/mac-probe.png, its
-# KZPROBE line in the log — WebCrypto and CSP on the custom scheme, 3375t)
-# and the folder hands (result/mac-folder.png, KZFOLDER line, 4238).
-# `mac-build drive` runs the account flow instead (result/mac-drive.png).
+# signed for development with the API key, then its single start (UI test
+# LaunchTests, result/mac-start.png). Everything else is checked by the test
+# devices' scenarios (Vision 1B.2E.3C.4D Allowed checks, 6363).
 set -euo pipefail
 . "$KZ_SRC/devices/apple-common.sh"
 echo "Mac, version $APPLE_VERSION ($APPLE_BUILD)"
-# `mac-build drive`: only the account flow (DriveTests, 3375cc) — it makes a
-# new account every run, so the plain build leaves it out
-if [ "${1:-}" = drive ]; then tests=(-only-testing:AregolandUITests/DriveTests)
-else tests=(-skip-testing:AregolandUITests/DriveTests); fi
 web_bundle
 app_icon
 xcode_project
@@ -37,7 +31,7 @@ xcodebuild -project Aregoland.xcodeproj -scheme Aregoland -configuration Debug \
 	-allowProvisioningDeviceRegistration "${ASC_AUTH[@]}" \
 	-resultBundlePath "$KZ_RESULT/mac.xcresult" \
 	MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" \
-	"${tests[@]}" test 2>&1 | grep -v '^\s*$' | tail -600
+	test 2>&1 | grep -v '^\s*$' | tail -600
 rc=${PIPESTATUS[0]}
 set -e
 # 3653d: the real app's build carries nothing of the test app (card 0.130).
@@ -53,15 +47,15 @@ echo "— crash reports"
 find "$HOME/Library/Logs/DiagnosticReports" -maxdepth 1 -iname 'Aregoland*' -mmin -20 2>/dev/null | while read -r f; do echo "$f"; head -40 "$f"; done
 mkdir -p "$KZ_RESULT/shots"
 xcrun xcresulttool export attachments --path "$KZ_RESULT/mac.xcresult" --output-path "$KZ_RESULT/shots" >/dev/null 2>&1 || true
-# one picture per test: the launch check's „start", the probe's „probe" (3375t)
-# — the export names its files by id; manifest.json carries the attachment names
+# the launch check's picture „start" — the export names its files by id;
+# manifest.json carries the attachment names
 python3 - "$KZ_RESULT/shots" "$KZ_RESULT" <<'PY' || true
 import json, os, sys
 shots, result = sys.argv[1:3]
 for test in json.load(open(os.path.join(shots, "manifest.json"))):
     for a in test.get("attachments", []):
         name = a.get("suggestedHumanReadableName", "")
-        for want in ("start", "probe", "drive", "folder"):
+        for want in ("start",):
             if name.startswith(want) and a["exportedFileName"].endswith(".png"):
                 os.replace(os.path.join(shots, a["exportedFileName"]), os.path.join(result, f"mac-{want}.png"))
                 print(f"screenshot: mac-{want}.png")

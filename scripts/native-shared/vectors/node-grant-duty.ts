@@ -27,7 +27,7 @@ export async function build() {
     g[name] = (...a: unknown[]) => { const h = real(...a); timers.push(h); return h; };
   }
   const letGo = () => { for (const h of timers) h?.unref?.(); };
-  await import('../../../tests/olm-test-env.mjs');
+  await import('../kit/olm-test-env.mjs');
   const { exportKeyPairAsJWK, deriveDeviceIdFromJwk, generateIdentityKeyPair } = await import('../../../src/app/auth/crypto');
   const { ensureAccountKeyCert } = await import('../../../src/app/lib/account-key-cert');
   const D = await import('../../../src/app/lib/node-grant-duty');

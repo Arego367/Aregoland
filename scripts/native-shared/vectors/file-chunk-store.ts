@@ -21,7 +21,7 @@
  * and the reorder buffer stay on the web.
  */
 import ts from 'typescript';
-import { cut, drive } from '../../../tests/harness/source-reader.mjs';
+import { cut, drive } from '../kit/source-reader.mjs';
 import { installEnv, FIXED_NOW } from './env';
 
 const J = (v: unknown) => (v === undefined ? null : JSON.stringify(v));
