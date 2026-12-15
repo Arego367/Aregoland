@@ -82,6 +82,8 @@ pub const SCENARIOS: &[Row] = &[
     // 5645c: the node's own frames over the house line — Wünsche (6.136) and page reports (6.67).
     row("connection.node-frames-line", "connection", &[], &["6.67", "6.136", "6.73"], &["no-line", "stamp", "once"], None),
     row("connection.accent-painted", "connection", &[], &["0.1.2"], &["table", "paint", "contrast"], None),
+    // 6313: the demo (0.59) — the view ids max/maria/lea/lina, old and unknown values fall back to Max, the placeholder family with its invented contact ways; pure reads, nothing seeded.
+    row("connection.demo-family", "connection", &[], &["0.59"], &["views", "names", "children"], None),
     row("connection.button-names", "connection", &[], &["0.3", "0.1.33"], &["menu", "toggle", "screen"], None),
     row("connection.select-touch", "connection", &[], &["0.1.32", "0.1.33"], &["scroll", "tap", "mouse"], None),
     // 5137: centred sheets carry no static transform; rows are hit where they stand (0.1, 0.1.8).

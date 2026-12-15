@@ -10086,6 +10086,14 @@
             "auto": "„Automatisch senden“ umlegen und zurückstellen"
           }
         },
+        "demo-family": {
+          "title": "Demo zeigt Familie Mustermann",
+          "steps": {
+            "views": "Aufrufe max, maria, lea, lina; alte und unbekannte Werte landen bei Max",
+            "names": "Platzhalter-Namen, Nummern aus den Film- und Fernsehblöcken, E-Mail example.com",
+            "children": "Lea (FSK 12) und Lina (FSK 6) mit Max als Verwalter"
+          }
+        },
         "button-names": {
           "title": "Knöpfe tragen ihren Namen",
           "steps": {
