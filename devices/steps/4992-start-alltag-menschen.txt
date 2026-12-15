@@ -1,0 +1,97 @@
+# 4992k, card 0 P146 - the two „App öffnet mit" values 4872-start-after-restart.txt
+# leaves to the hand: „Alltag" and „Menschen". For each: set the value in
+# Menü → Einstellungen → App Einstellungen, cold-close and start (the chosen
+# page must stand), open a chat with B, cold-close and start again - the chosen
+# page stands, never the chat. At the end the value goes back to „Übersicht"
+# (the default the other step files and the test loop expect).
+#   adb-steps devices/steps/4992-start-alltag-menschen.txt a=RZGL618P50X apkg=eu.aregoland.app.test toB=AL-T-107A0
+# toB: a contact in A's Menschen list (AL-T-107A0 is one on the Galaxy,
+# AL-T-102YF is not). Needs a debuggable build (close-cold, pid-new).
+# Starts with the value on „Übersicht". A run that fails in between leaves
+# „Alltag" or „Menschen" set: put it back with
+#   adb-steps devices/steps/4992-start-setting-back.txt a=RZGL618P50X apkg=eu.aregoland.app.test from=Alltag   (or from=Menschen)
+# Markers: Alltag's view row has „Monat" (3576); the Menschen list has the row
+# „Chat mit <B> öffnen"; an open chat has „Kontakt-Details öffnen" (4872).
+pkg {apkg}
+on {a}
+unlock
+launch
+leave-testlauf 40
+# to the start page: only it has no header „Zurück" (3576bl)
+reach Menschen|People
+tap? Zurück|Back
+# ── round 1: „Alltag" ────────────────────────────────────────────────────
+tap Menü|Menu
+# a menu row: where it stands - a scrolling tap can close the menu (6302)
+tap! Einstellungen|Settings
+tap App Einstellungen|App Settings
+# the field shows its value (a popup button loses its label on Android, 3636)
+tap Übersicht|Dashboard (Default)
+# the opened list lies in a portal at the page's end: the last „Alltag" is the
+# choice, not the Alltag tile row further down the page
+tap-last Alltag|Day
+sleep 2
+close-cold
+sleep 3
+launch
+pid-new
+leave-testlauf 40
+wait Monat|Month 60
+shot a0-alltag
+tap? Zurück|Back
+tap Menschen|People
+# the row itself („Chat mit <name> öffnen"); the name alone is the avatar
+tap~ Chat mit {toB}
+wait~ Kontakt-Details|contact details 120
+close-cold
+sleep 3
+launch
+pid-new
+leave-testlauf 40
+screen
+wait Monat|Month 60
+gone Kontakt-Details öffnen|Open contact details 30
+shot a1-alltag
+# ── round 2: „Menschen" ──────────────────────────────────────────────────
+tap? Zurück|Back
+tap Menü|Menu
+tap! Einstellungen|Settings
+tap App Einstellungen|App Settings
+# the field now shows „Alltag"; it stands above the tile rows, so the first one
+tap Alltag|Day
+tap-last Menschen|People
+sleep 2
+close-cold
+sleep 3
+launch
+pid-new
+leave-testlauf 40
+wait~ Chat mit {toB} 60
+shot m0-menschen
+tap~ Chat mit {toB}
+wait~ Kontakt-Details|contact details 120
+close-cold
+sleep 3
+launch
+pid-new
+leave-testlauf 40
+screen
+wait~ Chat mit {toB} 60
+gone Kontakt-Details öffnen|Open contact details 30
+shot m1-menschen
+# ── back to „Übersicht" ──────────────────────────────────────────────────
+tap? Zurück|Back
+tap Menü|Menu
+tap! Einstellungen|Settings
+tap App Einstellungen|App Settings
+tap Menschen|People
+tap-last Übersicht|Dashboard (Default)
+sleep 2
+close-cold
+sleep 3
+launch
+pid-new
+leave-testlauf 40
+screen
+gone Zurück|Back 30
+shot z-uebersicht

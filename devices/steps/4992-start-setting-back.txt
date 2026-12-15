@@ -1,0 +1,24 @@
+# 4992k: puts „App öffnet mit" back on „Übersicht" after a failed run of
+# 4992-start-alltag-menschen.txt. from = the value standing now (Alltag|Menschen).
+#   adb-steps devices/steps/4992-start-setting-back.txt a=RZGL618P50X apkg=eu.aregoland.app.test from=Alltag
+pkg {apkg}
+on {a}
+unlock
+launch
+leave-testlauf 40
+reach Menschen|People
+tap? Zurück|Back
+tap Menü|Menu
+tap! Einstellungen|Settings
+tap App Einstellungen|App Settings
+# the field shows its value; it stands above the tile rows, so the first one
+tap {from}
+tap-last Übersicht|Dashboard (Default)
+sleep 2
+close-cold
+sleep 3
+launch
+leave-testlauf 40
+screen
+gone Zurück|Back 30
+shot back-uebersicht
