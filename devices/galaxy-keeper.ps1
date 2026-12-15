@@ -84,6 +84,16 @@ $adb = (Get-Command adb -ErrorAction SilentlyContinue).Source
 if (-not $adb -and (Test-Path 'C:\Android\sdk\platform-tools\adb.exe')) { $adb = 'C:\Android\sdk\platform-tools\adb.exe' }
 function Adb { & $adb -s $script:Serial @args 2>&1 | Out-String }
 
+function Keyguard-Up {
+	# 3202ds (from 5492f, adb-steps): on One UI the lock screen IS the
+	# NotificationShade window - focus alone cannot tell it from an open shade,
+	# where a typed PIN would land. `isKeyguardShowing` says it; focus only
+	# where that line is missing.
+	$w = Adb shell dumpsys window
+	if ($w -match 'isKeyguardShowing=(true|false)') { return $w -match 'isKeyguardShowing=true' }
+	return $w -match 'mCurrentFocus=\S*\s*\S*\s*(Keyguard|Bouncer)'
+}
+
 function Front-Pkg {
 	$w = Adb shell dumpsys window
 	if ($w -match 'mCurrentFocus=Window\{\S+ \S+ ([A-Za-z0-9_.]+)/') { return $Matches[1] }
@@ -168,11 +178,11 @@ if ($power -match 'mWakefulness=(Asleep|Dozing)') { Adb shell input keyevent 224
 # ("NOT back - locked?"). Its PIN lies in C:\kz\pin-<serial>.txt (laid by
 # Aras, never logged) - typed here as adb-steps' `unlock` does (3202dc).
 $locked = ''
-if ((Adb shell dumpsys window) -match 'mCurrentFocus=\S*\s*\S*\s*(NotificationShade|Keyguard|Bouncer)') {
+if ((Keyguard-Up)) {
 	$pinFile = "C:\kz\pin-$Serial.txt"
 	Adb shell wm dismiss-keyguard | Out-Null
 	Start-Sleep -Seconds 2
-	if ((Test-Path $pinFile) -and (Adb shell dumpsys window) -match 'mCurrentFocus=\S*\s*\S*\s*(NotificationShade|Keyguard|Bouncer)') {
+	if ((Test-Path $pinFile) -and (Keyguard-Up)) {
 		$pin = (Get-Content $pinFile -TotalCount 1).Trim()
 		if ($pin -match '^\d{4,16}$') {
 			Adb shell input text $pin | Out-Null
@@ -180,7 +190,7 @@ if ((Adb shell dumpsys window) -match 'mCurrentFocus=\S*\s*\S*\s*(NotificationSh
 			Start-Sleep -Seconds 3
 		}
 	}
-	$locked = if ((Adb shell dumpsys window) -match 'mCurrentFocus=\S*\s*\S*\s*(NotificationShade|Keyguard|Bouncer)') { ' (stays locked' + $(if (Test-Path $pinFile) { ' - PIN from file refused)' } else { " - no $pinFile)" }) } else { ' (unlocked)' }
+	$locked = if ((Keyguard-Up)) { ' (stays locked' + $(if (Test-Path $pinFile) { ' - PIN from file refused)' } else { " - no $pinFile)" }) } else { ' (unlocked)' }
 }
 $anr = ''
 if ((Adb shell dumpsys window) -match ('mCurrentFocus=Window\{[^}]*Not Responding: ' + [regex]::Escape($Package))) {
