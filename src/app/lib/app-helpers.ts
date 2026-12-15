@@ -346,6 +346,15 @@ export function resolvePeerLabel(deviceId: string, wireName?: string): string {
 }
 
 /**
+ * 6328: a group member as the group profile shows it — the shared label
+ * (`resolvePeerLabel`), never the stored wire name raw; a member without a
+ * profile name would read as an empty line.
+ */
+export function groupMemberLabel(m: { deviceId: string; displayName?: string }): string {
+  return resolvePeerLabel(m.deviceId, m.displayName);
+}
+
+/**
  * 439j: Resolves the readable Aregoland-ID (AL-ID) for a peer given its raw
  * device-ID, looking it up in the locally known stores (linked children →
  * contacts). Returns null when no AL-ID is known — callers then show a

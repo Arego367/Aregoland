@@ -290,7 +290,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.guardian-targets", "connection", &[], &["4.57"], &["world", "guardian", "stranger"], None),
     row("connection.guardian-approve", "connection", &[], &["4.26"], &["world", "guardian", "stranger"], None),
     // 6088: the contact detail's name rule and „Teilen" sealed for the target, taken by the server, refused in a foreign name.
-    row("connection.contact-detail-share", "connection", &[], &["4.23", "4.29"], &["world", "name", "seal", "share", "forged"], None),
+    // 6328: plus the recommendation row's preview and a group member named by the shared label (4.29, 4.15).
+    row("connection.contact-detail-share", "connection", &[], &["4.23", "4.29", "4.15"], &["world", "name", "preview", "member", "seal", "share", "forged"], None),
     // 6298: add-way — „Kontakt hinzufügen" first on Einstellungen › Menschen › Kontakte (4.16).
     // 6416: tab-name — „Neuer Reiter" refuses a preset list's or an own tab's name (4.3).
     row("connection.menschen-pages", "connection", &[], &["0.1.124", "0.1.61", "4.3", "4.16", "4.55"], &["list", "pages", "add-way", "tab-name", "back", "gear", "delete", "relic"], None),

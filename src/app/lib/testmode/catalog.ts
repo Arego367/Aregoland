@@ -75,7 +75,7 @@ import { loadLabels, removeLabel, saveLabels } from '@/app/lib/calendar-labels';
 import { formatDurationClock, formatDurationWords } from '@/app/lib/duration-presets';
 import type { CalendarEvent, ChildScheduleConfig, Task, TimeBlock } from '@/app/types';
 import { getScheduleSummary as careSummary6178 } from '@/app/lib/school-schedule';
-import { ownShareableName, resolveContactDetailName, resolvePeerName } from '@/app/lib/app-helpers';
+import { groupMemberLabel, ownShareableName, resolveContactDetailName, resolvePeerName } from '@/app/lib/app-helpers';
 import { loadCallLog } from '@/app/lib/calls';
 import { CHAT_CALL_PIECE_WAIT_MS, chunkPhase } from '@/app/lib/chunk-phase';
 import { callDiagnosticsTrail, callKeyLinesSince, getCallDiagnosticsText, iceTallySince, isCallDiagnosticsEnabled, logCallDiag, setCallDiagnosticsEnabled, trailTail } from '@/app/lib/call-diagnostics';
@@ -205,7 +205,7 @@ import { CALL_PUSH_FETCH_TIMEOUT_MS, CALL_PUSH_NETWORK_ERROR, CALL_PUSH_NO_ANSWE
 import { signalingBaseUrl } from '@/app/lib/signal/base-url';
 import { loadFskLevel } from '@/app/lib/child-lock';
 import { isChildLocked, isInPersonContactOnly } from '@/app/lib/child-lock';
-import { loadMenschenEntries, type MenschenEntry } from '@/app/lib/menschen';
+import { contactSharePreview, loadMenschenEntries, type MenschenEntry } from '@/app/lib/menschen';
 import { DEFAULT_TAB_ID, TABS_KEY, categoryLabel, emptyFilter, entryMatchesFilter, loadActiveTabId, loadOwnTabs, loadTabs, sortByMode, tabRowFilter, type MenschenTab } from '@/app/lib/menschen-tabs';
 import { CATEGORIES_AT_KEY, CATEGORIES_KEY, loadContactCategories } from '@/app/lib/contact-categories';
 import { peopleAct } from '@/app/lib/core/people-core';
@@ -14471,6 +14471,9 @@ const guardianApprove = scenarioOf({
  * the sealed recommendation from the guardian to the founder and refuses one
  * signed in the guardian's name by someone else. Server half as scenario
  * accounts; the receiving app's list entry needs an app running as the target.
+ * 6328 (4.29, 4.15): a recommender without a profile name is named in the
+ * list row's preview, and a group member without one in the group profile,
+ * by the shared label — never an empty name, never the device id.
  */
 const contactDetailShare = scenarioOf({
   id: 'connection.contact-detail-share',
@@ -14486,6 +14489,25 @@ const contactDetailShare = scenarioOf({
         if (!shown || shown === bare) throw new Error(`das Profil zeigte die Gerätekennung als Namen („${shown}")`);
         const named = resolveContactDetailName(bare, 'Mia Prüf');
         if (named !== 'Mia Prüf') throw new Error(`ein echter Name stand nicht im Profil („${named}" statt „Mia Prüf")`);
+      });
+      await ctx.step('preview', async () => {
+        const bare = w.child.id;
+        const empty = contactSharePreview({ deviceId: bare, displayName: '' });
+        const label = groupMemberLabel({ deviceId: bare, displayName: '' });
+        if (!label.trim() || label === bare) throw new Error(`der Empfehlende ohne Profilnamen hieß „${label}"`);
+        if (!empty.includes(label)) throw new Error(`die Vorschau „${empty}" nannte den Empfehlenden nicht („${label}")`);
+        if (/\s{2}/.test(empty) || empty.includes(bare)) throw new Error(`die Vorschau „${empty}" trug einen leeren Namen oder die Gerätekennung`);
+        const named = contactSharePreview({ deviceId: bare, displayName: 'Mia Prüf' });
+        if (!named.includes('Mia Prüf')) throw new Error(`ein echter Name stand nicht in der Vorschau („${named}")`);
+      });
+      await ctx.step('member', async () => {
+        const bare = w.child.id;
+        for (const wire of ['', undefined]) {
+          const shown = groupMemberLabel({ deviceId: bare, displayName: wire });
+          if (!shown.trim() || shown === bare) throw new Error(`das Gruppenmitglied ohne Profilnamen hieß „${shown}"`);
+        }
+        const named = groupMemberLabel({ deviceId: bare, displayName: 'Mia Prüf' });
+        if (named !== 'Mia Prüf') throw new Error(`ein echter Name stand nicht beim Mitglied („${named}" statt „Mia Prüf")`);
       });
       const sealed = await ctx.step('seal', async () => {
         const target = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);

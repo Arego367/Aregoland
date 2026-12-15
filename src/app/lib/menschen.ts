@@ -99,13 +99,21 @@ function menschenRowName(id: string): string {
   return peopleAsk<string>("listOrder", { q: "rowName", named: resolveSenderDisplayName(id), unknown: i18n.t("menschen.unknownLabel"), peer: resolvePeerLabel(id) });
 }
 
+/**
+ * 6328: a recommendation row's preview names the recommender with the label
+ * the recommendation's dialog uses (`resolvePeerLabel`), never the raw profile
+ * name — a recommender without one read „Von  empfohlen".
+ */
+export function contactSharePreview(from: { deviceId: string; displayName?: string }): string {
+  return i18n.t("menschen.contactSharePreview", { name: resolvePeerLabel(from.deviceId, from.displayName) });
+}
+
 /** Baut die unsortierte Liste aller bekannten Menschen-Einträge. */
 export function buildMenschenEntries(): MenschenEntry[] {
   const entries = buildMenschenFrom(gatherMenschen(), {
     name: menschenRowName,
     requestName: resolveContactRequestName,
-    // 6328: the recommender named with the label the recommendation's dialog uses.
-    sharePreview: (from) => i18n.t("menschen.contactSharePreview", { name: resolvePeerLabel(from.deviceId, from.displayName) }),
+    sharePreview: contactSharePreview,
     hidden: (id) => isHiddenConversation({ id }),
   });
   // 539a: Eine vor dem Empfangs-Fix als roher Chat-Text durchgeschlagene interne

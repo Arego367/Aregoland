@@ -10319,6 +10319,8 @@
           "steps": {
             "world": "Szenario-Konten anmelden",
             "name": "Profil zeigt nie die Gerätekennung als Namen",
+            "preview": "Empfehlung in der Liste nennt den Empfehlenden",
+            "member": "Gruppenmitglied ohne Profilnamen trägt einen Namen",
             "seal": "Empfehlung nur für das Ziel lesbar",
             "share": "Server nimmt die versiegelte Empfehlung an",
             "forged": "Empfehlung in fremdem Namen abgelehnt"

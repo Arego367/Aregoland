@@ -28,7 +28,7 @@ import { membershipEndedSentence } from "@/app/lib/group-membership-ended";
 import { useGroupMembershipEnded } from "@/app/hooks/use-group-membership-ended";
 import LiveRegion from "./LiveRegion";
 import { loadContacts, isBlocked, type StoredContact } from "@/app/auth/contacts";
-import { resolvePeerName, resolvePeerLabel } from "@/app/lib/app-helpers";
+import { resolvePeerName, resolvePeerLabel, groupMemberLabel as memberLabel } from "@/app/lib/app-helpers";
 import { contactPersonRows } from "@/app/lib/person-picker";
 import { buildPersonIndex, countPersons } from "@/app/lib/person-identity";
 import { getAccountRoster } from "@/app/lib/account-devices";
@@ -74,13 +74,6 @@ function getInitials(name: string): string {
 }
 
 
-/**
- * 6328: a member is shown with the shared label (`resolvePeerLabel`), never the
- * raw wire name — a member without a profile name would read as an empty line.
- */
-function memberLabel(m: Pick<GroupMember, "deviceId" | "displayName">): string {
-  return resolvePeerLabel(m.deviceId, m.displayName);
-}
 
 export default function GroupProfileScreen({
   groupId,
