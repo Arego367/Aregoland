@@ -12,9 +12,20 @@ export function deliveryAsk<T>(question: Record<string, unknown>): T {
   return JSON.parse(queryCard<string>(CoreCard.App, { delivery: question })) as T;
 }
 
+/**
+ * 6435: how many actions that may change the part's state went in. A read
+ * (`deliveryActText`, `deliveryAsk`) changes nothing, so an unchanged count
+ * — with the same store text — means the same answer to the same read.
+ */
+let changes = 0;
+export function deliveryChanges(): number {
+  return changes;
+}
+
 /** One action on the part's send records; the answer parsed. */
 export function deliveryAct<T>(action: Record<string, unknown>): T {
   noteDeliveryAct(action.op);
+  changes += 1;
   return JSON.parse(actCard<string>(CoreCard.App, { delivery: action })) as T;
 }
 

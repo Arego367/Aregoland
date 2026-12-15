@@ -578,11 +578,18 @@ export function startPageLoad(
   const parse = JSON.parse;
   // The newest large texts read, so a parse of one is named by its key (3776).
   const recent: { key: string; value: string }[] = [];
+  // 6435: the last text each key gave. The vault hands out the very same
+  // string while nobody wrote the key, so a read of an unchanged text copies
+  // nothing: it counts, but its characters do not (kind's queue stood at the
+  // top of „gelesen" with 56 M characters that were one 16 k text read over).
+  const lastRead = new Map<string, string | null>();
   proto.getItem = function getItem(this: Storage, key: string) {
     const v = get.call(this, key);
     if (!measuring) {
       calls++;
-      add(w.gets, String(key), v?.length ?? 0);
+      const same = lastRead.has(String(key)) && lastRead.get(String(key)) === v;
+      lastRead.set(String(key), v);
+      add(w.gets, String(key), same ? 0 : v?.length ?? 0);
       if (w.gets.get(String(key))?.n === HOT_READS && !w.getFrom?.has(String(key))) w.getFrom?.set(String(key), writeCaller(deepStack()));
       if (v && v.length >= BIG_PARSE) {
         recent.push({ key: String(key), value: v });

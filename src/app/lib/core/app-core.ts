@@ -191,7 +191,17 @@ function heard(card: number): void {
 /** The start module, kept to make a fresh core after a trap (6399). */
 let coreModule: CoreModule | null = null;
 
+/**
+ * 6435: counts the cores made — a fresh core after a trap holds none of the
+ * old one's waiting state, so an answer cached from the old one is stale.
+ */
+let epoch = 0;
+export function coreEpoch(): number {
+  return epoch;
+}
+
 function make(m: CoreModule): void {
+  epoch += 1;
   coreModule = m;
   const made = new m.AppCore(isPlaygroundHost() ? 'test' : 'real', storeDoor);
   made.subscribe(heard);
@@ -246,6 +256,7 @@ function recoverFromTrap(handle: AppCoreHandle, card: CoreCard, err: unknown): v
     core = null;
     make(coreModule);
   } else if (handle === cardsCore && cardsWasmModule) {
+    epoch += 1;
     const made = new cardsWasmModule.AppCore(isPlaygroundHost() ? 'test' : 'real', storeDoor);
     made.subscribe(heard);
     cardsCore = made as unknown as AppCoreHandle;

@@ -61,8 +61,9 @@
 
 import { definePot, registerSyncPot, syncUpsert, syncRemove, syncRemoveMany, type SyncPotSpec } from "@/app/lib/sync-engine";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
-import { localKey } from "@/app/lib/local-store";
-import { deliveryAct, deliveryActText, deliveryAsk } from "@/app/lib/core/delivery-core";
+import { localKey, readLocal } from "@/app/lib/local-store";
+import { deliveryAct, deliveryActText, deliveryAsk, deliveryChanges } from "@/app/lib/core/delivery-core";
+import { coreEpoch } from "@/app/lib/core/app-core";
 import { loadIdentity } from "@/app/auth/identity";
 import type { OrderCarry } from "@/app/lib/nest/nest-carry-send";
 import { ownIdentityForDevice, ownIdentityForRoom } from "@/app/lib/identities/haus-identity";
@@ -297,7 +298,30 @@ interface QueueDone<T> {
  * orders, as `readParsedList` handed them out).
  */
 const READS = new Set(["qAll", "qLoad", "qLoadOf", "qOfFamily", "qQueueOrders", "qQueueOrdersMany", "qPotState", "qIntros", "qTargets", "qRoomsOf", "qTargetsWithQueue"]);
-const readCache = new Map<string, { text: string; done: QueueDone<unknown> }>();
+const readCache = new Map<string, { text: string; done: QueueDone<unknown>; base: number }>();
+
+/**
+ * 6435: what the read cache's answers were read against — the stored queue
+ * text (the vault hands out the same string while nobody wrote it, so the
+ * check is a pointer compare), the count of changing delivery actions and the
+ * core. While all three stand, a read takes its cached answer without asking
+ * the core. kind (Android) asked the core ~10 times a second for minutes
+ * after each page start: every receipt walks every circle queue twice
+ * (`circleSendingsAnsweredBy`, `removeCirclePendingByAckIds`) and the other
+ * receipt queues besides — one `qQueueOrders` per queue and receipt, each a
+ * crossing into the core with its stamp read, its query and its JSON answer.
+ */
+let readBase: { stored: string | null; changes: number; epoch: number; id: number } | null = null;
+
+/** The id of the base the reads now stand on; a new one whenever one of the three moved. */
+function currentReadBase(): number {
+  const stored = readLocal(DELIVERY_QUEUE_STORAGE_KEY);
+  const changes = deliveryChanges();
+  const epoch = coreEpoch();
+  if (readBase && readBase.stored === stored && readBase.changes === changes && readBase.epoch === epoch) return readBase.id;
+  readBase = { stored, changes, epoch, id: (readBase?.id ?? 0) + 1 };
+  return readBase.id;
+}
 
 /** One action on the core's queue, and what it asks of the platform. */
 function queueAct<T>(action: Record<string, unknown>): T {
@@ -305,13 +329,16 @@ function queueAct<T>(action: Record<string, unknown>): T {
   let done: QueueDone<T>;
   if (READS.has(String(action.op))) {
     const key = JSON.stringify(sent);
-    const text = deliveryActText(sent);
+    const base = currentReadBase();
     const known = readCache.get(key);
+    // Read on this base already: the core would answer the same text.
+    const text = known && known.base === base ? known.text : deliveryActText(sent);
     if (known && known.text === text) {
       done = known.done as QueueDone<T>;
+      known.base = base;
     } else {
       done = JSON.parse(text) as QueueDone<T>;
-      readCache.set(key, { text, done: done as QueueDone<unknown> });
+      readCache.set(key, { text, done: done as QueueDone<unknown>, base });
     }
     const ret = done.ret;
     done = { ...done, ret: (Array.isArray(ret) ? ret.slice() : ret) as T };
