@@ -373,6 +373,12 @@ export function frameWorkerReady(worker: Worker, waitMs = FRAME_WORKER_READY_MS)
   });
 }
 
+/** 6418: the call's server line sends an app ping this often (as the mux line, 455)… */
+const LINE_PING_MS = 15_000;
+/** 6418: …and counts as dead when its pong does not come within this. */
+const LINE_PONG_TIMEOUT_MS = 10_000;
+/** 6087/6418: the diagnosis entry of a server line that closed under the call (partner-half counts it). */
+const CALL_LINE_CLOSED_DIAG = 'Haus-Anruf Leitung zu';
 /** 5382: how long a mesh line may stand 'disconnected' before it counts as lost (the 1:1 call's grace). */
 const MESH_SHAKY_GRACE_MS = 15_000; // as call-machine.ts RECONNECT_GRACE_MS
 
@@ -1090,6 +1096,34 @@ export class SpaceCallManager {
       this.act({ e: 'lineTimeout', secondLine, joinPending: !!rejectJoin }, { resolveJoin, rejectJoin });
     }, this.lineOpenTimeoutMs);
 
+    // 6418: a line that died silently (kind2, WebKitGTK: no close event, no
+    // frame in — the leave never came, or the server had dropped the seat while
+    // this side still sat in its call). The mux and inbox lines catch such a
+    // zombie with the app ping (455); the call's own line now does the same:
+    // a ping every LINE_PING_MS, no pong within LINE_PONG_TIMEOUT_MS → the line
+    // counts as closed and the machine reconnects and re-joins as on any close.
+    let pongDue = 0;
+    const liveness = setInterval(() => {
+      if (this.ws !== ws || ws.readyState === ws.CLOSING || ws.readyState === ws.CLOSED) { clearInterval(liveness); return; }
+      if (ws.readyState !== ws.OPEN) return;
+      if (pongDue && Date.now() > pongDue) {
+        clearInterval(liveness);
+        logCallDiag(CALL_LINE_CLOSED_DIAG, `stumm: kein pong in ${Math.round(LINE_PONG_TIMEOUT_MS / 1000)} s`);
+        ws.onopen = null;
+        ws.onmessage = null;
+        ws.onerror = null;
+        ws.onclose = null;
+        try { ws.close(); } catch { /* ok */ }
+        this.ws = null;
+        if (this.shuttingDown) return;
+        this.act({ e: 'lineClosed', joinPending: !!rejectJoin }, { resolveJoin, rejectJoin, closeCode: 4800 });
+        return;
+      }
+      if (pongDue) return;
+      pongDue = Date.now() + LINE_PONG_TIMEOUT_MS;
+      try { ws.send(JSON.stringify({ type: 'ping' })); } catch { /* the close comes */ }
+    }, LINE_PING_MS);
+
     ws.onopen = async () => {
       clearTimeout(openTimer);
       console.log('[SpaceCallManager] WS offen — auth space-call:', spaceId);
@@ -1107,6 +1141,8 @@ export class SpaceCallManager {
     ws.onmessage = (ev) => {
       let msg: any;
       try { msg = JSON.parse(ev.data); } catch { return; }
+      // 6418: the liveness answer — the line lives, nothing for the machine.
+      if (msg?.type === 'pong') { pongDue = 0; return; }
       // 2955bq: the line's nonce — `getLineProof` reads it.
       if (msg?.type === 'auth_challenge') return;
 
@@ -1159,9 +1195,10 @@ export class SpaceCallManager {
 
     ws.onclose = (ev) => {
       clearTimeout(openTimer);
+      clearInterval(liveness);
       console.log('[SpaceCallManager] WS geschlossen');
       if (this.shuttingDown) return;
-      logCallDiag('Haus-Anruf Leitung zu', `code=${ev.code}${ev.reason ? ` ${ev.reason}` : ''}`);
+      logCallDiag(CALL_LINE_CLOSED_DIAG, `code=${ev.code}${ev.reason ? ` ${ev.reason}` : ''}`);
       // 3687: closed before the server seated us — the join fails (the machine
       // decides); a running call reconnects and re-joins — the mesh runs on
       // without the server, which rebuilds its roster from the re-joins.
