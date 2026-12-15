@@ -332,8 +332,10 @@ mail-log)
 	unit=${2:-}; n=${3:-80}
 	[[ "$unit" =~ ^aregoland-nest[23]?$ ]] || { echo "nest-lab mail-log: unit aregoland-nest|aregoland-nest2|aregoland-nest3"; exit 2; }
 	[[ "$n" =~ ^[0-9]{1,4}$ ]] || { echo "nest-lab mail-log: lines are a number"; exit 2; }
-	echo "$unit ($($S systemctl is-active "$unit" 2>/dev/null || true)) — last $n lines with nest-mail / nest-line / mail:"
-	$S journalctl -u "$unit" -n 5000 --no-pager -o short-iso 2>/dev/null | grep -iE 'nest-mail|nest-line|mail|inbox|line' | tail -n "$n" || echo "  (none)"
+	# 6380: and its direct lines to the owner's devices ([nest-mesh]) — a pickup
+	# that never reached the Nest shows here whether its line stood open meanwhile.
+	echo "$unit ($($S systemctl is-active "$unit" 2>/dev/null || true)) — last $n lines with nest-mail / nest-line / nest-mesh / mail:"
+	$S journalctl -u "$unit" -n 5000 --no-pager -o short-iso 2>/dev/null | grep -iE 'nest-mail|nest-line|nest-mesh|mail|inbox|line' | tail -n "$n" || echo "  (none)"
 	echo "— last 15 journal lines of $unit:"
 	$S journalctl -u "$unit" -n 15 --no-pager -o short-iso 2>/dev/null || true
 	;;
