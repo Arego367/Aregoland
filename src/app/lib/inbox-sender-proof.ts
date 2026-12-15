@@ -444,6 +444,16 @@ function lineOf(auth?: InboxProofContext | null) {
 }
 
 /**
+ * 5136f: types that come into `inbox:<me>` for ANOTHER ear of this device, not
+ * for the inbox: a contact's Nest answers my mail there (`nest_mail_ack`,
+ * `_held`, `_undeliverable`), and the Nest mail route (`nest-mail-send.ts`)
+ * hears them on its own room handler and checks the Nest's signature itself.
+ * The inbox keeps refusing them (no row, nothing runs here) but writes no
+ * „inbox refused" line for them — that line read as a lost answer (P324).
+ */
+const OTHER_EAR_TYPES: ReadonlySet<string> = new Set(["nest_mail_ack", "nest_mail_held", "nest_mail_undeliverable"]);
+
+/**
  * Der Riegel selbst. Läuft ganz oben in `handleMessage`, vor dem ersten Zweig.
  *
  * `auth` ist die vom Umschlag beglaubigte Absender-Kennung und reist bewusst
@@ -458,7 +468,7 @@ export function admitInboxMessage(
   // 6314: a refusal says so on THIS device (never to the sender, S10) — the
   // type and the reason, no content. Without it a type that lacked its row
   // (nest_carry, 4220cl → 6314) was refused for days and nobody could see it.
-  if (!admission.pass) logDiag("delivery", "inbox refused", `${typeof type === "string" ? type.slice(0, 40) : typeof type} ${admission.reason}`);
+  if (!admission.pass && !(typeof type === "string" && OTHER_EAR_TYPES.has(type))) logDiag("delivery", "inbox refused", `${typeof type === "string" ? type.slice(0, 40) : typeof type} ${admission.reason}`);
   return admission;
 }
 

@@ -298,19 +298,23 @@ export function createNestMailRoute(deps: {
     const kind = nestMailAnswerKind(msg);
     if (!kind) return;
     const id = msg.id as string;
+    // 5136f: the answer's fate in the probe (delivery) — P324 reads „taken".
+    const note = (what: string) => logDiag("delivery", `nest answer ${kind} ${what}`, `id=${shortId(String(id))}`);
     const p = pending.get(id) ?? held.get(id);
-    if (!p) return;
-    if (!mail<boolean>("ackBody", { msg: jt(msg), nestId: p.nestId })) return;
+    if (!p) { note("dropped reason=unknown-mail"); return; }
+    if (!mail<boolean>("ackBody", { msg: jt(msg), nestId: p.nestId })) { note("dropped reason=body"); return; }
     const jwk = msg.jwk as JsonWebKey;
     let derived = "";
-    try { derived = await deriveDeviceIdFromJwk({ kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y }); } catch { return; }
-    if (!sameDeviceId(derived, p.nestId)) return;
+    try { derived = await deriveDeviceIdFromJwk({ kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y }); } catch { note("dropped reason=key"); return; }
+    if (!sameDeviceId(derived, p.nestId)) { note("dropped reason=other-nest"); return; }
     let good = false;
     try {
       const key = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y }, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
       good = await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, b64ToBytes(msg.sig as string), enc.encode(nestMailAnswerSignedData(kind, id, me, p.nestId, msg.at as string)));
     } catch { good = false; }
-    if (!good || !(pending.has(id) || held.has(id))) return;
+    if (!good) { note("dropped reason=signature"); return; }
+    if (!(pending.has(id) || held.has(id))) return;
+    note("taken");
     if (kind === "held") {
       const open = pending.get(id);
       pending.delete(id);
