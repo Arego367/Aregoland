@@ -25,6 +25,7 @@ import eu.aregoland.app.account.GuardianRelay
 import eu.aregoland.app.account.GuardianRelaySend
 import eu.aregoland.app.account.OwnSession
 import eu.aregoland.app.account.ChildRevoke
+import eu.aregoland.app.account.ChildSettings
 import eu.aregoland.app.account.DeviceSealKey
 import eu.aregoland.app.account.ServerFrames
 import eu.aregoland.app.people.MyCode
@@ -185,10 +186,13 @@ class MainActivity : ComponentActivity() {
             }
             // 4478k: a guardian's contact revoke on a child account, through the own inbox room.
             val childRevoke = remember(core) { ChildRevoke(core, session, { lineSelf.me() }, lineSelf::sign, lineSelf::publicJwk) }
+            // 4478q: a guardian's setting on a child account, opened with the seal key (6331).
+            val childSettings = remember(core) { ChildSettings(core, session, seal, { lineSelf.me() }, lineSelf::sign, lineSelf::publicJwk) }
             val serverFrames = remember(core) {
                 ServerFrames(session).also { f ->
                     f.listen(relaySend::onFrame)
                     f.listen(childRevoke::onFrame)
+                    f.listen(childSettings::onFrame)
                     f.start()
                 }
             }

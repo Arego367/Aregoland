@@ -4,12 +4,9 @@ import android.util.Log
 import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
-import eu.aregoland.app.core.orNull
 import eu.aregoland.app.people.NameFacts
 import eu.aregoland.app.people.PersonPurge
-import eu.aregoland.app.people.personInputs
 import eu.aregoland.core.AppCore
-import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.text.SimpleDateFormat
@@ -61,6 +58,7 @@ class ChildRevoke(
 ) {
     private val runner = Executors.newSingleThreadExecutor { r -> Thread(r, "child-revoke").apply { isDaemon = true } }
     private val own = OwnFacts(core)
+    private val guardians = GuardianFacts(core)
 
     /** The line's frames ([ServerFrames]): only a guardian's revoke is taken. */
     fun onFrame(type: String, frame: JSONObject) {
@@ -78,8 +76,8 @@ class ChildRevoke(
         val child = me() ?: return
         val parent = msg.opt("parent_id") as? String ?: ""
         val q = JSONObject().put("q", "childRevoke").put("msg", msg).put("me", child)
-            .put("myGuardian", parent.isNotEmpty() && myGuardian(parent))
-            .put("known", knownKey(parent) ?: JSONObject.NULL)
+            .put("myGuardian", guardians.myGuardian(parent))
+            .put("known", guardians.knownKey(parent) ?: JSONObject.NULL)
         val v = core.ask(CARD_ACCOUNT, "contactGrants", q) as? JSONObject ?: return
         v.optString("drop").takeIf { it.isNotEmpty() }?.let {
             Log.i(TAG, "revoke dropped: $it")
@@ -87,7 +85,7 @@ class ChildRevoke(
         }
         val contact = v.getString("contact")
         val timestamp = v.getString("timestamp")
-        (v.opt("learn") as? JSONObject)?.let { learn(parent, it) }
+        (v.opt("learn") as? JSONObject)?.let { guardians.learn(parent, it) }
         val outcome = when {
             own.selfDetermined() -> "self"
             else -> remove(contact, timestamp)
@@ -122,48 +120,6 @@ class ChildRevoke(
         if (at.isNotEmpty()) frame.put("delivery_at", at)
         if (outcome.isNotEmpty()) frame.put("outcome", outcome)
         if (!session.relayToInbox(parent, frame.toString())) Log.w(TAG, "revoke ack not sent: no line")
-    }
-
-    /**
-     * `isMyGuardianDevice`: card 4 `consent` q `device` — each guardian with
-     * its anchor and whether [signer] is of the same person (card 4 `persons`
-     * `targets` over the proven index, the native `isSenderAccountProven`).
-     */
-    private fun myGuardian(signer: String): Boolean {
-        val guardians = (core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "guardians")) as? String)?.let(::JSONArray) ?: return false
-        val facts = JSONArray()
-        for (i in 0 until guardians.length()) {
-            val id = guardians.opt(i)?.takeIf { it != JSONObject.NULL }?.toString() ?: continue
-            val anchored = core.ask(CARD_PEOPLE, "family", JSONObject().put("q", "anchored").put("id", id)) == true
-            val proven = id == signer || samePerson(id).contains(signer)
-            facts.put(JSONObject().put("id", id).put("anchored", anchored).put("proven", proven))
-        }
-        return core.ask(
-            CARD_PEOPLE, "consent",
-            JSONObject().put("q", "device").put("signer", JSONObject.quote(signer)).put("child", own.childAccount()).put("guardians", facts.toString()),
-        ) == true
-    }
-
-    private fun samePerson(id: String): Set<String> {
-        val input = core.personInputs()
-        val q = JSONObject().put("q", "targets").put("id", id).put("extra", JSONArray())
-            .put("rosters", input.getJSONArray("rosters").toString())
-            .put("verbund", input.getJSONArray("verbund").toString())
-            .put("pairs", input.getJSONArray("pairs").toString())
-        val a = core.ask(CARD_PEOPLE, "persons", q).orNull() as? JSONArray ?: return emptySet()
-        return (0 until a.length()).map { a.getString(it) }.toSet()
-    }
-
-    /** `resolveGuardianPublicKey` before the frame's own key: the contact's, else the learned one. */
-    private fun knownKey(id: String): JSONObject? {
-        if (id.isEmpty()) return null
-        NameFacts(core).contacts().firstOrNull { it.optString("deviceId") == id }?.optJSONObject("publicKeyJwk")?.let { return it }
-        return (core.ask(CARD_ACCOUNT, "sealKeys", JSONObject().put("q", "learned").put("device", id)).orNull() as? String)?.let(::JSONObject)
-    }
-
-    /** `storeLearnedIdentityKey`: the frame's self-certifying key, the core checked it. */
-    private fun learn(id: String, jwk: JSONObject) {
-        runCatching { core.act(CARD_ACCOUNT, JSONObject().put("sealKeys", JSONObject().put("op", "store").put("device", id).put("jwk", jwk.toString())).toString()) }
     }
 
     private fun actOf(card: UByte, part: String, action: JSONObject): Any? =
