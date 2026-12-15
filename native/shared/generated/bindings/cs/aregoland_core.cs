@@ -2415,7 +2415,7 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
-     ulong uniffi_aregoland_core_fn_constructor_serversession_start(RustBuffer @baseUrl,RustBuffer @deviceId,RustBuffer @publicJwk,ulong @signer,ref UniffiRustCallStatus _uniffi_out_err
+     ulong uniffi_aregoland_core_fn_constructor_serversession_start(RustBuffer @baseUrl,RustBuffer @deviceId,RustBuffer @publicJwk,ulong @signer,RustBuffer @sealCert,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -5382,8 +5382,8 @@ static class _UniFFILib {
         }
         {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_constructor_serversession_start();
-            if (checksum != 60887) {
-                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_constructor_serversession_start` checksum `60887`, library returned `{checksum}`");
+            if (checksum != 45945) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_constructor_serversession_start` checksum `45945`, library returned `{checksum}`");
             }
         }
         {
@@ -8885,12 +8885,16 @@ internal class ServerSession : IServerSession, IDisposable {
     /// key's public JWK (JSON text, sent as it is); `signer`: that key
     /// (base64 `r‖s`, as for [`crate::ffi::ServerLine::call`]). Returns at
     /// once; [`ServerSession::wait_token`] waits for the first login.
+    /// `seal_cert`: this device's own seal certificate (JSON text of an
+    /// object, card 2 „Seal certificate", 2952/6331) or none; it goes as
+    /// `sealCert` after the proof, as the web's login does, and the server
+    /// hands it to whoever gets this device's key (`sealCerts`).
     /// </summary>
     /// <exception cref="CoreFault"></exception>
-    public static ServerSession Start(string @baseUrl, string @deviceId, string @publicJwk, RequestSigner @signer) {
+    public static ServerSession Start(string @baseUrl, string @deviceId, string @publicJwk, RequestSigner @signer, string? @sealCert) {
         return new ServerSession(
     _UniffiHelpers.RustCallWithError(FfiConverterTypeCoreFault.INSTANCE, (ref UniffiRustCallStatus _status) =>
-    _UniFFILib.uniffi_aregoland_core_fn_constructor_serversession_start(FfiConverterString.INSTANCE.Lower(@baseUrl), FfiConverterString.INSTANCE.Lower(@deviceId), FfiConverterString.INSTANCE.Lower(@publicJwk), FfiConverterTypeRequestSigner.INSTANCE.Lower(@signer), ref _status)
+    _UniFFILib.uniffi_aregoland_core_fn_constructor_serversession_start(FfiConverterString.INSTANCE.Lower(@baseUrl), FfiConverterString.INSTANCE.Lower(@deviceId), FfiConverterString.INSTANCE.Lower(@publicJwk), FfiConverterTypeRequestSigner.INSTANCE.Lower(@signer), FfiConverterOptionalString.INSTANCE.Lower(@sealCert), ref _status)
 ));
     }
     

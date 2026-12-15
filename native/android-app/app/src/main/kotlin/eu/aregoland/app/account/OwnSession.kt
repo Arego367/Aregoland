@@ -26,7 +26,9 @@ import java.security.SecureRandom
 class OwnSession(
     private val keys: DeviceKeys,
     private val server: String,
-    private val open: (String, String, String, RequestSigner) -> ServerSession = { base, id, jwk, signer -> ServerSession.start(base, id, jwk, signer) },
+    /** This device's seal key (6331): its certificate goes with the login. */
+    private val seal: DeviceSealKey? = null,
+    private val open: (String, String, String, RequestSigner, String?) -> ServerSession = { base, id, jwk, signer, cert -> ServerSession.start(base, id, jwk, signer, cert) },
 ) {
     private var session: ServerSession? = null
 
@@ -35,7 +37,11 @@ class OwnSession(
     fun ensure(): ServerSession? {
         session?.takeIf { it.state() !is SessionState.Closed }?.let { return it }
         val identity = keys.current() ?: return null
-        return open(server, identity.deviceId, identity.publicKeyJwk, keys.signer(identity)).also { session = it }
+        // 6331: the own seal certificate (made once, silently; null on a locked
+        // phone — the next session start makes up for it) rides the login as
+        // `sealCert`, so the server hands it to whoever gets this device's key.
+        val cert = seal?.ensureCert(identity)
+        return open(server, identity.deviceId, identity.publicKeyJwk, keys.signer(identity), cert).also { session = it }
     }
 
     /** The token now, if one is held (for [eu.aregoland.core.ServerLine.call]'s `token`). */

@@ -1184,7 +1184,7 @@ external fun uniffi_aregoland_core_fn_clone_serversession(`handle`: Long,uniffi_
 ): Long
 external fun uniffi_aregoland_core_fn_free_serversession(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): Unit
-external fun uniffi_aregoland_core_fn_constructor_serversession_start(`baseUrl`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`publicJwk`: RustBuffer.ByValue,`signer`: Long,uniffi_out_err: UniffiRustCallStatus, 
+external fun uniffi_aregoland_core_fn_constructor_serversession_start(`baseUrl`: RustBuffer.ByValue,`deviceId`: RustBuffer.ByValue,`publicJwk`: RustBuffer.ByValue,`signer`: Long,`sealCert`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): Long
 external fun uniffi_aregoland_core_fn_method_serversession_call(`ptr`: Long,`route`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`publicJwk`: RustBuffer.ByValue,`requestId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
@@ -1719,7 +1719,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if (lib.uniffi_aregoland_core_checksum_constructor_peerwake_new() != 46635.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_aregoland_core_checksum_constructor_serversession_start() != 60887.toShort()) {
+    if (lib.uniffi_aregoland_core_checksum_constructor_serversession_start() != 45945.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_changelistener_changed() != 7904.toShort()) {
@@ -7276,13 +7276,17 @@ open class ServerSession: Disposable, AutoCloseable, ServerSessionInterface
      * key's public JWK (JSON text, sent as it is); `signer`: that key
      * (base64 `r‖s`, as for [`crate::ffi::ServerLine::call`]). Returns at
      * once; [`ServerSession::wait_token`] waits for the first login.
+     * `seal_cert`: this device's own seal certificate (JSON text of an
+     * object, card 2 „Seal certificate", 2952/6331) or none; it goes as
+     * `sealCert` after the proof, as the web's login does, and the server
+     * hands it to whoever gets this device's key (`sealCerts`).
      */
-    @Throws(CoreFault::class) fun `start`(`baseUrl`: kotlin.String, `deviceId`: kotlin.String, `publicJwk`: kotlin.String, `signer`: RequestSigner): ServerSession {
+    @Throws(CoreFault::class) fun `start`(`baseUrl`: kotlin.String, `deviceId`: kotlin.String, `publicJwk`: kotlin.String, `signer`: RequestSigner, `sealCert`: kotlin.String?): ServerSession {
             return FfiConverterTypeServerSession.lift(
     uniffiRustCallWithError(CoreFault) { _status ->
     UniffiLib.uniffi_aregoland_core_fn_constructor_serversession_start(
     
-        FfiConverterString.lower(`baseUrl`),FfiConverterString.lower(`deviceId`),FfiConverterString.lower(`publicJwk`),FfiConverterTypeRequestSigner.lower(`signer`),_status)
+        FfiConverterString.lower(`baseUrl`),FfiConverterString.lower(`deviceId`),FfiConverterString.lower(`publicJwk`),FfiConverterTypeRequestSigner.lower(`signer`),FfiConverterOptionalString.lower(`sealCert`),_status)
 }
     )
     }

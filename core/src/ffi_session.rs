@@ -362,6 +362,16 @@ impl ServerSession {
     }
 }
 
+/// The login's own fields: only the seal certificate, when it is a JSON
+/// object (anything else is left out — the server would refuse its shape).
+fn login_fields(seal_cert: Option<&str>) -> LoginFields {
+    let mut fields = LoginFields::default();
+    if let Some(cert) = seal_cert.and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok()).filter(|v| v.is_object()) {
+        fields.tail.push(("sealCert".into(), cert));
+    }
+    fields
+}
+
 #[uniffi::export]
 impl ServerSession {
     /// Signs `device_id` in at `base_url` (`https://app.aregoland.eu`) on a
@@ -369,8 +379,12 @@ impl ServerSession {
     /// key's public JWK (JSON text, sent as it is); `signer`: that key
     /// (base64 `r‖s`, as for [`crate::ffi::ServerLine::call`]). Returns at
     /// once; [`ServerSession::wait_token`] waits for the first login.
+    /// `seal_cert`: this device's own seal certificate (JSON text of an
+    /// object, card 2 „Seal certificate", 2952/6331) or none; it goes as
+    /// `sealCert` after the proof, as the web's login does, and the server
+    /// hands it to whoever gets this device's key (`sealCerts`).
     #[uniffi::constructor]
-    pub fn start(base_url: String, device_id: String, public_jwk: String, signer: Box<dyn RequestSigner>) -> Result<Arc<ServerSession>, CoreFault> {
+    pub fn start(base_url: String, device_id: String, public_jwk: String, signer: Box<dyn RequestSigner>, seal_cert: Option<String>) -> Result<Arc<ServerSession>, CoreFault> {
         let signer: Arc<dyn RequestSigner> = Arc::from(signer);
         let identity = identity_of(&device_id, &public_jwk, signer.clone())?;
         let device_id = identity.device_id.clone();
@@ -380,7 +394,7 @@ impl ServerSession {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| Self::net_fault(format!("no runtime: {e}")))?;
         let prover = Prover::new(Box::new(identity)).map_err(|e| Self::net_fault(format!("no session key: {e:?}")))?.shared();
         let watch: Watch = Arc::new((Mutex::new(Shared { tokens: SessionTokens::new(), state: SessionState::Connecting, frames: VecDeque::new() }), Condvar::new()));
-        let mut machine = SessionMachine::new(SignalLine::new(Mode::Login(LoginFields::default()), prover), watch.clone(), device_id.clone());
+        let mut machine = SessionMachine::new(SignalLine::new(Mode::Login(login_fields(seal_cert.as_deref())), prover), watch.clone(), device_id.clone());
         let (tx, rx) = mpsc::unbounded_channel::<LineJob<SessionMachine>>();
         let _ = tx.send(Box::new(|m: &mut SessionMachine, now| m.start(now)));
         let ended = watch.clone();

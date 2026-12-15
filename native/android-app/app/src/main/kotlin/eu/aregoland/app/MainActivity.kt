@@ -133,7 +133,9 @@ class MainActivity : ComponentActivity() {
             // The pairings back to accepted requests (4477ba): waiting ones go again at the same moments.
             val pairing = remember(core) { PairingSend(core, keys, line) }
             // The server session (6085), started on its first call; support requests and diagnostics go over it.
-            val session = remember(core) { OwnSession(keys, world.server) }
+            // 6331: the device's seal key; its certificate rides the login and the pairing code.
+            val seal = remember(core) { eu.aregoland.app.account.DeviceSealKey(core, HardwareKeyStore) }
+            val session = remember(core) { OwnSession(keys, world.server, seal) }
             val version = remember(core) { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty() }
             // The report window's rules (6137: a report about a person is kept on this device, never sent).
             val reports = remember(core) { ReportSend(core, version) }
@@ -282,7 +284,7 @@ class MainActivity : ComponentActivity() {
                 diagnostics,
                 remember(core) { SecurityStatus.of(context, keys) },
                 // 4477dm: my own contact code registers over the same session (route code-create).
-                remember(core) { MyCode(core, OwnContactCode(core, keys) { route, body -> session.call(route, emptyList(), "[]", body, requestId = null) }) },
+                remember(core) { MyCode(core, OwnContactCode(core, keys, seal) { route, body -> session.call(route, emptyList(), "[]", body, requestId = null) }) },
                 remember(core) { SettingsFacts(core) },
                 redeem,
                 // 4477ew: the one reader for what the camera reads.

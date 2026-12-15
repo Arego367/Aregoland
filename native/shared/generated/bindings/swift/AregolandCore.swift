@@ -3613,14 +3613,19 @@ open class ServerSession: ServerSessionProtocol, @unchecked Sendable {
      * key's public JWK (JSON text, sent as it is); `signer`: that key
      * (base64 `r‖s`, as for [`crate::ffi::ServerLine::call`]). Returns at
      * once; [`ServerSession::wait_token`] waits for the first login.
+     * `seal_cert`: this device's own seal certificate (JSON text of an
+     * object, card 2 „Seal certificate", 2952/6331) or none; it goes as
+     * `sealCert` after the proof, as the web's login does, and the server
+     * hands it to whoever gets this device's key (`sealCerts`).
      */
-public static func start(baseUrl: String, deviceId: String, publicJwk: String, signer: RequestSigner)throws  -> ServerSession  {
+public static func start(baseUrl: String, deviceId: String, publicJwk: String, signer: RequestSigner, sealCert: String?)throws  -> ServerSession  {
     return try  FfiConverterTypeServerSession_lift(try rustCallWithError(FfiConverterTypeCoreFault_lift) {
     uniffi_aregoland_core_fn_constructor_serversession_start(
         FfiConverterString.lower(baseUrl),
         FfiConverterString.lower(deviceId),
         FfiConverterString.lower(publicJwk),
-        FfiConverterCallbackInterfaceRequestSigner_lower(signer),$0
+        FfiConverterCallbackInterfaceRequestSigner_lower(signer),
+        FfiConverterOptionString.lower(sealCert),$0
     )
 })
 }
@@ -7772,7 +7777,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_aregoland_core_checksum_constructor_peerwake_new() != 46635) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_aregoland_core_checksum_constructor_serversession_start() != 60887) {
+    if (uniffi_aregoland_core_checksum_constructor_serversession_start() != 45945) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_changelistener_changed() != 7904) {

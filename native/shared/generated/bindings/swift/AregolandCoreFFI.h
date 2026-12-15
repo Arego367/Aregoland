@@ -874,7 +874,7 @@ void uniffi_aregoland_core_fn_free_serversession(uint64_t handle, RustCallStatus
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CONSTRUCTOR_SERVERSESSION_START
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_CONSTRUCTOR_SERVERSESSION_START
-uint64_t uniffi_aregoland_core_fn_constructor_serversession_start(RustBuffer base_url, RustBuffer device_id, RustBuffer public_jwk, uint64_t signer, RustCallStatus *_Nonnull out_status
+uint64_t uniffi_aregoland_core_fn_constructor_serversession_start(RustBuffer base_url, RustBuffer device_id, RustBuffer public_jwk, uint64_t signer, RustBuffer seal_cert, RustCallStatus *_Nonnull out_status
 );
 #endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_SERVERSESSION_CALL

@@ -2,6 +2,7 @@ package eu.aregoland.app.people
 
 import android.util.Base64
 import eu.aregoland.app.account.DeviceKeys
+import eu.aregoland.app.account.DeviceSealKey
 import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
@@ -33,15 +34,18 @@ import java.security.SecureRandom
  *
  * The code itself is drawn here from the server's charset (no I, O, 0, 1),
  * `POST /code` (route `code-create`) takes it; a collision (409) draws a new
- * one, five times at most. Not on native yet: the seal certificate of a
- * keystore device (`ownSealCertFor`, 3202ab) — the native app has no seal
- * key of its own, so the redeemer seals to my identity key as before.
+ * one, five times at most. The sealed content carries my seal certificate
+ * (`seal_cert`, `ownSealCertFor` 3202ab; [DeviceSealKey], 6331) when there is
+ * one, so the redeemer seals to my seal key; without it he seals to my
+ * identity key as before.
  *
  * [register] blocks on the server: call it off the main thread.
  */
 class OwnContactCode(
     private val core: AppCore,
     private val keys: DeviceKeys,
+    /** This device's seal key (6331): its certificate goes in the sealed content. */
+    private val seal: DeviceSealKey,
     /** One session call: route, body as `[name, value]` pairs → the answer. */
     private val call: (String, String) -> ServerAnswer,
 ) {
@@ -64,6 +68,7 @@ class OwnContactCode(
         val content = JSONObject().put("displayName", full.optString("displayName"))
         full.opt("al_id").orNull()?.let { content.put("al_id", it) }
         content.put("pairing_key", mint(now))
+        seal.ensureCert(identity)?.let { content.put("seal_cert", JSONObject(it)) }
         val stripped = core.ask(CARD_PEOPLE, "pairing", JSONObject().put("q", "strip").put("payload", text)) as String
         val encoded = Base64.encodeToString(stripped.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
         repeat(TRIES) {
