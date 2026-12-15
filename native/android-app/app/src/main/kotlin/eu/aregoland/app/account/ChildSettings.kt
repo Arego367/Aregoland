@@ -2,6 +2,7 @@ package eu.aregoland.app.account
 
 import android.util.Log
 import eu.aregoland.app.core.CARD_ACCOUNT
+import eu.aregoland.app.core.CARD_APP
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
 import eu.aregoland.core.AppCore
@@ -55,10 +56,15 @@ import java.util.concurrent.Executors
  * (`guardianApply` q `safeState`, marked `markSafe` only when written), no
  * ack. A later real take-over of the category drops the kept one.
  *
- * Not yet here, each its own step of cover 4478: the categories whose take-over writes onto other stores of the device (language,
- * notifications, quiet hours, age level, rewards, start screen) and the
- * child's notice (4478s) — these are not acked yet, so the guardian keeps
- * them and delivers again; the history entries (4478t).
+ * What a category writes onto another card's store (4478s) is written here
+ * with the value the core decided, before the ack: the guardian's four
+ * notification switches merged into card 0's record, the guardian's quiet
+ * hours, card 0's age level; the language code the core stores itself. The
+ * weekly reward is card 5's, which this app does not carry yet — not acked,
+ * the guardian keeps delivering it. A value that really changed gets the
+ * child's notice with the guardian's name ([notice]).
+ *
+ * Not yet here: the history entries (4478t).
  */
 class ChildSettings(
     private val core: AppCore,
@@ -70,6 +76,8 @@ class ChildSettings(
     private val sign: (String) -> String?,
     /** The device's public identity key, null before sign-in. */
     private val publicJwk: () -> JSONObject?,
+    /** The child's notice of a changed setting: the category and the guardian's id (`childSettingToastText`). */
+    private val notice: (kategorie: String, guardianId: String) -> Unit,
 ) {
     private val runner = Executors.newSingleThreadExecutor { r -> Thread(r, "child-settings").apply { isDaemon = true } }
     private val own = OwnFacts(core)
@@ -170,30 +178,37 @@ class ChildSettings(
         // What lay unreadable for this category is superseded by a real take-over.
         if (result.optBoolean("applied") && !result.optBoolean("ignored")) lockAct(JSONObject().put("op", "drop").put("kategorie", kategorie))
         if (result.optBoolean("applied")) ack(child, guardianId, key, deliveryAt, via, "acked")
+        // Forgejo #51: the child hears of it only when the value really changed.
+        if (result.optBoolean("changed")) notice(kategorie, guardianId)
     }
 
     /**
-     * One take-over of an opened value (`applyGuardianSetting`): the core's
-     * apply, settle and lock hint. Null when this category is not taken over
-     * here yet — it needs device facts or writes onto another store (4478s).
+     * One take-over of an opened value (`applyGuardianSettingValue`): the
+     * core's apply over the facts it names, the write onto the store the
+     * effect belongs to, then settle and the lock hint. Null when the take-over
+     * did not stand here — it is then not acked, so the guardian delivers again.
      */
     private fun apply(kategorie: String, plain: String, guardianId: String): JSONObject? {
         val names = core.ask(CARD_ACCOUNT, "guardianApply", JSONObject().put("q", "factNames").put("kategorie", kategorie)) as? JSONArray ?: JSONArray()
-        if ((0 until names.length()).any { names.optString(it) != "self" }) {
-            Log.i(TAG, "setting held: $kategorie needs device facts (4478s)")
-            return null
+        val facts = JSONObject()
+        for (i in 0 until names.length()) {
+            val name = names.optString(i)
+            if (name !in FACTS) {
+                Log.i(TAG, "setting held: $kategorie needs fact $name")
+                return null
+            }
+            facts.put(name, fact(name) ?: JSONObject.NULL)
         }
         val plan = actOf(
             "guardianApply",
-            JSONObject().put("op", "apply").put("kategorie", kategorie).put("payload", plain)
-                .put("facts", JSONObject().put("self", own.selfDetermined())),
+            JSONObject().put("op", "apply").put("kategorie", kategorie).put("payload", plain).put("facts", facts),
         ) as? JSONObject ?: return null
-        if (plan.opt("effect").orNull() != null) {
-            // Written onto another store of the device (4478s) — not taken over yet, so no ack.
-            Log.i(TAG, "setting held: $kategorie writes elsewhere (4478s)")
+        val effect = plan.opt("effect").orNull() as? JSONObject
+        if (effect != null && !write(effect)) {
+            Log.i(TAG, "setting held: $kategorie writes ${effect.keys().asSequence().firstOrNull()}")
             return null
         }
-        // The core's writes threw if the store refused them: nothing was refused here.
+        // The writes threw if a store refused them: nothing was refused here.
         val settled = core.ask(
             CARD_ACCOUNT, "guardianApply",
             JSONObject().put("q", "settle").put("result", plan.get("result").toString()).put("rejected", false),
@@ -202,6 +217,60 @@ class ChildSettings(
             actOf("guardianLock", JSONObject().put("op", "record").put("kategorie", kategorie).put("guardianId", guardianId))
         }
         return JSONObject(settled.getString("result"))
+    }
+
+    /** How each fact the core names is read on this device (`APPLY_FACTS`). */
+    private fun fact(name: String): Any? = when (name) {
+        "self" -> own.selfDetermined()
+        // Card 0's language list, its codes (`LANGUAGE_CODES`).
+        "languages" -> JSONArray().also { out ->
+            val list = JSONArray(core.ask(CARD_APP, "settings", JSONObject().put("q", "languages")) as String)
+            for (i in 0 until list.length()) out.put(list.getJSONObject(i).getString("code"))
+        }
+        // The start screens behind an age tile this account lacks.
+        "blockedScreens" -> JSONArray().also { out ->
+            val screens = (core.ask(CARD_ACCOUNT, "guardianApply", JSONObject().put("q", "lists")) as JSONObject).getJSONArray("startScreens")
+            for (i in 0 until screens.length()) {
+                val screen = screens.getString(i)
+                if (core.ask(CARD_APP, "fsk", JSONObject().put("q", "screenBlocked").put("screen", screen)) == true) out.put(screen)
+            }
+        }
+        "quiet" -> core.ask(CARD_APP, "notif", JSONObject().put("q", "guardianQuiet"))
+        "fsk" -> own.fsk("load").orNull()
+        else -> null
+    }
+
+    /**
+     * The effect written onto the store of the card it belongs to, with the
+     * value the core decided. False when this app does not take it over: the
+     * weekly reward is card 5's, which this app does not carry yet.
+     */
+    private fun write(effect: JSONObject): Boolean = when {
+        // Card 0.30: the core stored the code; it holds at the next language load.
+        effect.has("language") -> true
+        // Only the guardian's four switches — the rest of the record stays.
+        effect.has("notifications") -> {
+            val current = core.ask(CARD_APP, "notif", JSONObject().put("q", "settings").put("child", own.childAccount())) as String
+            val merged = core.ask(
+                CARD_ACCOUNT, "guardianApply",
+                JSONObject().put("q", "mergeNotif").put("current", current).put("switches", effect.getJSONObject("notifications").toString()),
+            ) as String
+            appAct("notif", JSONObject().put("op", "saveSettings").put("record", merged))
+            true
+        }
+        effect.has("quietHours") -> {
+            appAct("notif", JSONObject().put("op", "saveGuardianQuiet").put("record", effect.getString("quietHours")))
+            true
+        }
+        effect.has("fsk") -> {
+            appAct("fsk", JSONObject().put("op", "guardian").put("level", effect.get("fsk")))
+            true
+        }
+        else -> false
+    }
+
+    private fun appAct(part: String, action: JSONObject) {
+        core.act(CARD_APP, JSONObject().put(part, action).toString())
     }
 
     /**
@@ -314,6 +383,7 @@ class ChildSettings(
     private companion object {
         const val TAG = "ChildSettings"
         const val TYPE = "child_settings_update"
+        val FACTS = setOf("self", "languages", "blockedScreens", "quiet", "fsk")
 
         /** `new Date().toISOString()` (no java.time: minSdk 24). */
         fun iso(ms: Long): String = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(ms))

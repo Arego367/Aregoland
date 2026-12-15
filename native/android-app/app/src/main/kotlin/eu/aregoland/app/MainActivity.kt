@@ -30,6 +30,7 @@ import eu.aregoland.app.account.ChildStatus
 import eu.aregoland.app.account.DeviceSealKey
 import eu.aregoland.app.account.ServerFrames
 import eu.aregoland.app.people.MyCode
+import eu.aregoland.app.people.NameFacts
 import eu.aregoland.app.people.OwnContactCode
 import eu.aregoland.app.account.FirstRunState
 import eu.aregoland.app.account.OwnAccount
@@ -188,7 +189,7 @@ class MainActivity : ComponentActivity() {
             // 4478k: a guardian's contact revoke on a child account, through the own inbox room.
             val childRevoke = remember(core) { ChildRevoke(core, session, { lineSelf.me() }, lineSelf::sign, lineSelf::publicJwk) }
             // 4478q: a guardian's setting on a child account, opened with the seal key (6331).
-            val childSettings = remember(core) { ChildSettings(core, session, seal, { lineSelf.me() }, lineSelf::sign, lineSelf::publicJwk) }
+            val childSettings = remember(core) { ChildSettings(core, session, seal, { lineSelf.me() }, lineSelf::sign, lineSelf::publicJwk) { k, g -> settingNotice(core, k, g) } }
             // 4478u: the child status of the sign-in answer, before every other listener.
             val childStatus = remember(core) { ChildStatus(core) }
             val serverFrames = remember(core) {
@@ -309,6 +310,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /**
+     * 4478s: the child's notice of a guardian's changed setting — the whole
+     * sentence per category with the guardian's name (`childSettingToastText`,
+     * `guardianWho`), else „someone who looks after you".
+     */
+    private fun settingNotice(core: AppCore, kategorie: String, guardianId: String) {
+        val text = runCatching {
+            val who = NameFacts(core).peerLabel(guardianId, getString(R.string.guardianNotice__someone))
+            getString(SETTING_NOTICE[kategorie] ?: R.string.guardianNotice__setting__other, who)
+        }.getOrNull() ?: return
+        runOnUiThread {
+            try {
+                Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     private fun leaveForBrowser() {
         Log.w("aregoland-start", "root detected — the native app ends, the browser opens")
         try {
@@ -325,6 +344,23 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val BROWSER_ADDRESS = "https://app.aregoland.eu"
+
+        /** 4478s: each category's notice (`guardianNotice.setting.*`); the rest says „a setting". */
+        val SETTING_NOTICE = mapOf(
+            "language" to R.string.guardianNotice__setting__language,
+            "start_screen" to R.string.guardianNotice__setting__startScreen,
+            "notifications" to R.string.guardianNotice__setting__notifications,
+            "quiet_hours" to R.string.guardianNotice__setting__quietHours,
+            "visible_spaces" to R.string.guardianNotice__setting__visibleSpaces,
+            "fsk" to R.string.guardianNotice__setting__fsk,
+            "room_likes" to R.string.guardianNotice__setting__roomLikes,
+            "call_votes" to R.string.guardianNotice__setting__callVotes,
+            "world" to R.string.guardianNotice__setting__world,
+            "allow_links" to R.string.guardianNotice__setting__allowLinks,
+            "space_search" to R.string.guardianNotice__setting__spaceSearch,
+            "strangers" to R.string.guardianNotice__setting__strangers,
+            "rewards" to R.string.guardianNotice__setting__rewards,
+        )
 
         /** The web's „retry on next start": once, 15 s after boot (identity and network settle). */
         const val BANS_RETRY_AFTER_START_MS = 15_000L
