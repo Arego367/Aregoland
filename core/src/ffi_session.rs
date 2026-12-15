@@ -310,6 +310,8 @@ pub struct ServerSession {
     http: Net,
     base_url: String,
     rt: Mutex<tokio::runtime::Runtime>,
+    /// 6147gn: the line driver's last fault ([`Net::line_fault`]).
+    line_fault: Arc<Mutex<Option<String>>>,
 }
 
 impl ServerSession {
@@ -390,6 +392,7 @@ impl ServerSession {
         let device_id = identity.device_id.clone();
         // Two drivers: a reqwest client stays with the runtime it first ran on.
         let line_net = Net::new(&base_url).map_err(Self::net_fault)?;
+        let line_fault = line_net.line_fault();
         let http = Net::new(&base_url).map_err(Self::net_fault)?;
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| Self::net_fault(format!("no runtime: {e}")))?;
         let prover = Prover::new(Box::new(identity)).map_err(|e| Self::net_fault(format!("no session key: {e:?}")))?.shared();
@@ -410,7 +413,7 @@ impl ServerSession {
                 ended.1.notify_all();
             })
             .map_err(|e| Self::net_fault(format!("no session thread: {e}")))?;
-        Ok(Arc::new(ServerSession { watch, device_id, signer, jobs: Mutex::new(Some(tx)), http, base_url, rt: Mutex::new(rt) }))
+        Ok(Arc::new(ServerSession { watch, device_id, signer, jobs: Mutex::new(Some(tx)), http, base_url, rt: Mutex::new(rt), line_fault }))
     }
 
     /// The device this session signs in (normalized hex).
@@ -420,6 +423,14 @@ impl ServerSession {
 
     pub fn state(&self) -> SessionState {
         lock(&self.watch).state.clone()
+    }
+
+    /// 6147gn: why the line last failed to open or went down — the connect
+    /// error with its causes (TLS, DNS, refused, no answer in 15 s), the
+    /// server's close frame, or a read error; none while it stands or before
+    /// it ever failed. Content-free: no frame text, only the transport's words.
+    pub fn line_fault(&self) -> Option<String> {
+        self.line_fault.lock().unwrap_or_else(|p| p.into_inner()).clone()
     }
 
     /// The session token while it is fresh (until a minute before the end

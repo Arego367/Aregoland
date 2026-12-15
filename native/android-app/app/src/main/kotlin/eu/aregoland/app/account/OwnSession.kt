@@ -64,7 +64,7 @@ class OwnSession(
         return try {
             NetProbe.timed(route, body) { s.call(route, path, query, body, publicJwk, requestId) }
         } catch (f: CoreFault.Refused) {
-            NetProbe.notSent(route, "${f.rule}, session ${word(s.state())}")
+            NetProbe.notSent(route, "${f.rule}, session ${word(s)}")
             throw f
         }
     }
@@ -80,7 +80,7 @@ class OwnSession(
         return try {
             NetProbe.timed("code-redeem", "[]") { s.redeemCode(code, presence) }
         } catch (f: CoreFault.Refused) {
-            NetProbe.notSent("code-redeem", "${f.rule}, session ${word(s.state())}")
+            NetProbe.notSent("code-redeem", "${f.rule}, session ${word(s)}")
             throw f
         }
     }
@@ -135,13 +135,12 @@ class OwnSession(
         return CoreFault.Refused("sign")
     }
 
-    /** The session's state as one word for a probe line. */
-    private fun word(state: SessionState): String = when (state) {
-        is SessionState.Connecting -> "connecting"
+    /** The session's state for a probe line; when the line is down, why (the core's [ServerSession.lineFault]). */
+    private fun word(s: ServerSession): String = when (val state = s.state()) {
         is SessionState.Proven -> "proven"
         is SessionState.Unproven -> "unproven"
         is SessionState.Refused -> "refused ${state.error}"
-        is SessionState.Down -> "down"
+        is SessionState.Down, is SessionState.Connecting -> "${if (state is SessionState.Down) "down" else "connecting"} (${runCatching { s.lineFault() }.getOrNull() ?: "no fault noted"})"
         is SessionState.Closed -> "closed"
     }
 

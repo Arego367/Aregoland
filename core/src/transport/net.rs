@@ -64,7 +64,7 @@
 use std::collections::VecDeque;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use futures_util::{SinkExt, StreamExt};
@@ -311,6 +311,10 @@ pub struct Net {
     base: String,
     http: reqwest::Client,
     tls: Arc<ClientConfig>,
+    /// 6147gn: why the line last failed to open or went down (connect error
+    /// with its causes, timeout, the server's close frame, a read error);
+    /// none while it stands or before it ever failed.
+    line_fault: Arc<Mutex<Option<String>>>,
 }
 
 impl Net {
@@ -335,7 +339,7 @@ impl Net {
             .timeout(Duration::from_secs(60))
             .build()
             .map_err(|e| NetError::Tls(e.to_string()))?;
-        Ok(Net { base: base_url.trim_end_matches('/').to_string(), http, tls: Arc::new(tls) })
+        Ok(Net { base: base_url.trim_end_matches('/').to_string(), http, tls: Arc::new(tls), line_fault: Arc::new(Mutex::new(None)) })
     }
 
     fn url(&self, path: &str) -> Result<String> {
@@ -343,6 +347,11 @@ impl Net {
             return Err(NetError::Url(format!("{path:?}: a path starts with one '/'")));
         }
         Ok(format!("{}{path}", self.base))
+    }
+
+    /// 6147gn: the slot [`Self::run_line`] writes the line's last fault into.
+    pub fn line_fault(&self) -> Arc<Mutex<Option<String>>> {
+        self.line_fault.clone()
     }
 
     /// The line's URL: the base with `ws(s)` for `http(s)`, then `path`.
@@ -436,7 +445,7 @@ impl Net {
                     Some(job) => Step::Job(job),
                     None => Step::Stop,
                 },
-                s = conn.next() => s,
+                s = conn.next(&self.line_fault) => s,
                 _ = ticker.tick() => Step::Tick,
             };
             match step {
@@ -449,6 +458,7 @@ impl Net {
                 Step::Job(job) => todo.extend(job(machine, now_ms())),
                 Step::Tick => todo.extend(machine.tick(now_ms())),
                 Step::Connected(ws) => {
+                    note_fault(&self.line_fault, None);
                     conn = Conn::Open(ws);
                     todo.extend(machine.handle(now_ms(), LineEvent::Opened));
                 }
@@ -490,11 +500,19 @@ impl Net {
 
     fn connect(&self, url: String) -> ConnectFuture {
         let tls = Connector::Rustls(self.tls.clone());
+        let fault = self.line_fault.clone();
         Box::pin(async move {
             let open = tokio_tungstenite::connect_async_tls_with_config(url, None, true, Some(tls));
             match tokio::time::timeout(Duration::from_secs(15), open).await {
                 Ok(Ok((ws, _))) => Some(ws),
-                _ => None,
+                Ok(Err(e)) => {
+                    note_fault(&fault, Some(format!("connect: {}", err_chain(&e))));
+                    None
+                }
+                Err(_) => {
+                    note_fault(&fault, Some("connect: no answer in 15 s".into()));
+                    None
+                }
             }
         })
     }
@@ -522,7 +540,7 @@ enum Step<M> {
 impl Conn {
     /// The next thing the socket has to say; pends forever when idle.
     /// Cancel-safe: the connect future stays in `self`, `next()` is.
-    async fn next<M>(&mut self) -> Step<M> {
+    async fn next<M>(&mut self, fault: &Mutex<Option<String>>) -> Step<M> {
         match self {
             Conn::Idle => std::future::pending().await,
             Conn::Connecting(f) => match f.await {
@@ -531,11 +549,32 @@ impl Conn {
             },
             Conn::Open(ws) => match ws.next().await {
                 Some(Ok(Message::Text(t))) => Step::Text(t.as_str().to_string()),
-                Some(Ok(Message::Close(_))) | Some(Err(_)) | None => Step::Gone,
+                Some(Ok(Message::Close(frame))) => {
+                    let why = match frame {
+                        Some(f) => format!("closed by the server: {} {}", u16::from(f.code), f.reason.as_str()),
+                        None => "closed by the server".to_string(),
+                    };
+                    note_fault(fault, Some(why));
+                    Step::Gone
+                }
+                Some(Err(e)) => {
+                    note_fault(fault, Some(format!("read: {}", err_chain(&e))));
+                    Step::Gone
+                }
+                None => {
+                    note_fault(fault, Some("the line ended".into()));
+                    Step::Gone
+                }
                 Some(Ok(_)) => Step::Ignored,
             },
         }
     }
+}
+
+/// 6147gn: keeps the line's last fault (or clears it on an open line).
+fn note_fault(slot: &Mutex<Option<String>>, why: Option<String>) {
+    let mut s = slot.lock().unwrap_or_else(|p| p.into_inner());
+    *s = why.map(|w| w.chars().take(300).collect());
 }
 
 /// The error with its causes (reqwest hides the rustls reason one level down).

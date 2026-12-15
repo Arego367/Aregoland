@@ -1089,6 +1089,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -2438,6 +2440,17 @@ static class _UniFFILib {
     public static extern
 #endif
      RustBuffer uniffi_aregoland_core_fn_method_serversession_device_id(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_serversession_line_fault(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -4395,6 +4408,17 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_method_serversession_line_fault(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_method_serversession_next_frames(
     );
 
@@ -5258,6 +5282,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_serversession_device_id();
             if (checksum != 13584) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_serversession_device_id` checksum `13584`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_serversession_line_fault();
+            if (checksum != 53380) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_serversession_line_fault` checksum `53380`, library returned `{checksum}`");
             }
         }
         {
@@ -8548,6 +8578,13 @@ internal interface IServerSession {
     /// </summary>
     string DeviceId();
     /// <summary>
+    /// 6147gn: why the line last failed to open or went down — the connect
+    /// error with its causes (TLS, DNS, refused, no answer in 15 s), the
+    /// server's close frame, or a read error; none while it stands or before
+    /// it ever failed. Content-free: no frame text, only the transport's words.
+    /// </summary>
+    string? LineFault();
+    /// <summary>
     /// The roomless frames that came in (oldest first; every `auth_ok` reply
     /// among them), waiting up to `timeout_ms` for the first; empty when the
     /// time ran out or the session is closed. Blocking: call it off the main
@@ -8737,6 +8774,20 @@ internal class ServerSession : IServerSession, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterString.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_aregoland_core_fn_method_serversession_device_id(thisPtr,  ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// 6147gn: why the line last failed to open or went down — the connect
+    /// error with its causes (TLS, DNS, refused, no answer in 15 s), the
+    /// server's close frame, or a read error; none while it stands or before
+    /// it ever failed. Content-free: no frame text, only the transport's words.
+    /// </summary>
+    public string? LineFault() {
+        return CallWithPointer(thisPtr => FfiConverterOptionalString.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_serversession_line_fault(thisPtr,  ref _status)
 )));
     }
     

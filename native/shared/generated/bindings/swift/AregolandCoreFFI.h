@@ -887,6 +887,11 @@ RustBuffer uniffi_aregoland_core_fn_method_serversession_call(uint64_t ptr, Rust
 RustBuffer uniffi_aregoland_core_fn_method_serversession_device_id(uint64_t ptr, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_SERVERSESSION_LINE_FAULT
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_SERVERSESSION_LINE_FAULT
+RustBuffer uniffi_aregoland_core_fn_method_serversession_line_fault(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_SERVERSESSION_NEXT_FRAMES
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_SERVERSESSION_NEXT_FRAMES
 RustBuffer uniffi_aregoland_core_fn_method_serversession_next_frames(uint64_t ptr, uint64_t timeout_ms, RustCallStatus *_Nonnull out_status
@@ -1871,6 +1876,12 @@ uint16_t uniffi_aregoland_core_checksum_method_serversession_call(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_SERVERSESSION_DEVICE_ID
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_SERVERSESSION_DEVICE_ID
 uint16_t uniffi_aregoland_core_checksum_method_serversession_device_id(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_SERVERSESSION_LINE_FAULT
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_SERVERSESSION_LINE_FAULT
+uint16_t uniffi_aregoland_core_checksum_method_serversession_line_fault(void
     
 );
 #endif

@@ -3478,6 +3478,14 @@ public protocol ServerSessionProtocol: AnyObject, Sendable {
     func deviceId()  -> String
     
     /**
+     * 6147gn: why the line last failed to open or went down — the connect
+     * error with its causes (TLS, DNS, refused, no answer in 15 s), the
+     * server's close frame, or a read error; none while it stands or before
+     * it ever failed. Content-free: no frame text, only the transport's words.
+     */
+    func lineFault()  -> String?
+    
+    /**
      * The roomless frames that came in (oldest first; every `auth_ok` reply
      * among them), waiting up to `timeout_ms` for the first; empty when the
      * time ran out or the session is closed. Blocking: call it off the main
@@ -3667,6 +3675,20 @@ open func call(route: String, path: [String], query: String, body: String, publi
 open func deviceId() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
     uniffi_aregoland_core_fn_method_serversession_device_id(
+            self.uniffiCloneHandle(),$0
+    )
+})
+}
+    
+    /**
+     * 6147gn: why the line last failed to open or went down — the connect
+     * error with its causes (TLS, DNS, refused, no answer in 15 s), the
+     * server's close frame, or a read error; none while it stands or before
+     * it ever failed. Content-free: no frame text, only the transport's words.
+     */
+open func lineFault() -> String?  {
+    return try!  FfiConverterOptionString.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_serversession_line_fault(
             self.uniffiCloneHandle(),$0
     )
 })
@@ -7715,6 +7737,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_serversession_device_id() != 13584) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_serversession_line_fault() != 53380) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_serversession_next_frames() != 44562) {

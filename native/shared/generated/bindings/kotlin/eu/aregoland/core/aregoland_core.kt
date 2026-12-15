@@ -880,6 +880,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Short
     external fun uniffi_aregoland_core_checksum_method_serversession_device_id(
     ): Short
+    external fun uniffi_aregoland_core_checksum_method_serversession_line_fault(
+    ): Short
     external fun uniffi_aregoland_core_checksum_method_serversession_next_frames(
     ): Short
     external fun uniffi_aregoland_core_checksum_method_serversession_redeem_code(
@@ -1189,6 +1191,8 @@ external fun uniffi_aregoland_core_fn_constructor_serversession_start(`baseUrl`:
 external fun uniffi_aregoland_core_fn_method_serversession_call(`ptr`: Long,`route`: RustBuffer.ByValue,`path`: RustBuffer.ByValue,`query`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,`publicJwk`: RustBuffer.ByValue,`requestId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_serversession_device_id(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_serversession_line_fault(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_serversession_next_frames(`ptr`: Long,`timeoutMs`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
@@ -1657,6 +1661,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_serversession_device_id() != 13584.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_serversession_line_fault() != 53380.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_serversession_next_frames() != 44562.toShort()) {
@@ -6861,6 +6868,14 @@ public interface ServerSessionInterface {
     fun `deviceId`(): kotlin.String
     
     /**
+     * 6147gn: why the line last failed to open or went down — the connect
+     * error with its causes (TLS, DNS, refused, no answer in 15 s), the
+     * server's close frame, or a read error; none while it stands or before
+     * it ever failed. Content-free: no frame text, only the transport's words.
+     */
+    fun `lineFault`(): kotlin.String?
+    
+    /**
      * The roomless frames that came in (oldest first; every `auth_ok` reply
      * among them), waiting up to `timeout_ms` for the first; empty when the
      * time ran out or the session is closed. Blocking: call it off the main
@@ -7074,6 +7089,25 @@ open class ServerSession: Disposable, AutoCloseable, ServerSessionInterface
     callWithHandle {
     uniffiRustCall() { _status ->
     UniffiLib.uniffi_aregoland_core_fn_method_serversession_device_id(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 6147gn: why the line last failed to open or went down — the connect
+     * error with its causes (TLS, DNS, refused, no answer in 15 s), the
+     * server's close frame, or a read error; none while it stands or before
+     * it ever failed. Content-free: no frame text, only the transport's words.
+     */override fun `lineFault`(): kotlin.String? {
+            return FfiConverterOptionalString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_serversession_line_fault(
         it,
         _status)
 }
