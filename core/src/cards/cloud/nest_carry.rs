@@ -83,7 +83,12 @@ fn units(v: Option<&Jv>) -> Option<usize> {
 /// A device id as signed strings carry it: without `AC-`, without hyphens,
 /// upper case.
 pub fn id_hex(id: &str) -> String {
-    let s = if id.len() >= 3 && id[..3].eq_ignore_ascii_case("AC-") { &id[3..] } else { id };
+    // 5285av: `get`, not a byte slice — an id with a multi-byte letter in
+    // front would panic and leave the core borrowed.
+    let s = match id.get(..3) {
+        Some(p) if p.eq_ignore_ascii_case("AC-") => &id[3..],
+        _ => id,
+    };
     s.replace('-', "").to_uppercase()
 }
 

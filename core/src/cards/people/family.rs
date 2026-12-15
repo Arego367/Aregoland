@@ -515,7 +515,9 @@ fn given_name(cx: &Context, id: &str, aliases: &Jv) -> Result<Value, CoreError> 
     };
     let n = trimmed(Some(&or_empty(c.get("displayName"))))?.unwrap_or_default();
     let t = lossy(&n);
-    let al_prefix = t.len() >= 3 && t[..3].eq_ignore_ascii_case("al-");
+    // 5285av: never a byte slice of a name — „Prüf-D" has „ü" across byte 3,
+    // and the panic (abort) left the core borrowed: every later act threw.
+    let al_prefix = t.get(..3).is_some_and(|p| p.eq_ignore_ascii_case("al-"));
     if n.is_empty() || js::is_text(c.get("alId"), &t) || js::is_text(c.get("childId"), &t) || is_device_id(&t) || al_prefix {
         return Ok(Value::Null);
     }
