@@ -8,6 +8,7 @@
  */
 import init, { initSync } from './wasm/aregoland_mls.js';
 import * as wasm from './wasm/aregoland_mls.js';
+import { fetchCoreWasm } from './wasm-fetch';
 
 export type MlsModule = typeof wasm;
 
@@ -24,7 +25,7 @@ export function loadMlsModule(): Promise<MlsModule> {
     if (fs) {
       initSync({ module: fs.readFileSync(new URL('./wasm/aregoland_mls_bg.wasm', import.meta.url)) });
     } else {
-      await init({ module_or_path: new URL('./wasm/aregoland_mls_bg.wasm', import.meta.url) });
+      await init({ module_or_path: fetchCoreWasm(new URL('./wasm/aregoland_mls_bg.wasm', import.meta.url)) });
     }
     ready = true;
     return wasm;

@@ -11,6 +11,7 @@
  * stands in a browser, it throws {@link PageCoreNotReady}.
  */
 import init, { initSync, page_query } from './wasm/aregoland_page.js';
+import { fetchCoreWasm } from './wasm-fetch';
 
 let ready = false;
 let loading: Promise<void> | null = null;
@@ -34,7 +35,7 @@ export function loadPageCore(): Promise<void> {
   loading ??= (async () => {
     const fs = nodeFs();
     if (fs) initSync({ module: fs.readFileSync(new URL('./wasm/aregoland_page_bg.wasm', import.meta.url)) });
-    else await init({ module_or_path: new URL('./wasm/aregoland_page_bg.wasm', import.meta.url) });
+    else await init({ module_or_path: fetchCoreWasm(new URL('./wasm/aregoland_page_bg.wasm', import.meta.url)) });
     ready = true;
   })().catch((e: unknown) => {
     loading = null;

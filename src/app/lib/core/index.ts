@@ -14,6 +14,7 @@
  */
 import init, { initSync } from './wasm/aregoland_core.js';
 import * as wasm from './wasm/aregoland_core.js';
+import { fetchCoreWasm } from './wasm-fetch';
 
 export type CoreModule = typeof wasm;
 
@@ -35,7 +36,7 @@ export function useCoreBytesForTests(bytes: Uint8Array): void {
 export function loadCore(): Promise<CoreModule> {
   // `new URL(…, import.meta.url)`: Vite emits the .wasm as an asset and puts
   // its hashed name here; a `?url` import would not load under node.
-  loading ??= init({ module_or_path: testBytes ?? new URL('./wasm/aregoland_core_bg.wasm', import.meta.url) })
+  loading ??= init({ module_or_path: testBytes ?? fetchCoreWasm(new URL('./wasm/aregoland_core_bg.wasm', import.meta.url)) })
     .then(() => (loaded = wasm))
     .catch((e: unknown) => {
       // A failed fetch (offline at first use) must not stick for the page.

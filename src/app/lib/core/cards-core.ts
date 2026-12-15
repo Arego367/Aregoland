@@ -7,6 +7,7 @@
  */
 import init, { initSync } from './wasm/aregoland_cards.js';
 import * as wasm from './wasm/aregoland_cards.js';
+import { fetchCoreWasm } from './wasm-fetch';
 
 export type CardsModule = typeof wasm;
 
@@ -23,7 +24,7 @@ export function loadCardsModule(): Promise<CardsModule> {
       initSync({ module: fs.readFileSync(new URL('./wasm/aregoland_cards_bg.wasm', import.meta.url)) });
       return wasm;
     }
-    await init({ module_or_path: new URL('./wasm/aregoland_cards_bg.wasm', import.meta.url) });
+    await init({ module_or_path: fetchCoreWasm(new URL('./wasm/aregoland_cards_bg.wasm', import.meta.url)) });
     return wasm;
   })().catch((e: unknown) => {
     loading = null;
