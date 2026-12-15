@@ -3,10 +3,10 @@ import { CoreCard, actCard, queryCard } from "@/app/lib/core/app-core";
 
 // ── Gossip Protocol für Space-Nachrichten und Settings-Sync ──
 
-export const MAX_HOP_COUNT = 3;
-export const BACKFILL_MAX = 50;
-export const BACKFILL_DELAY_MIN = 100;
-export const BACKFILL_DELAY_MAX = 500;
+// 5985i: the numbers of the catch-up (hops, batch size, delays, cooldown, the
+// follow-up's gap and rounds, the ask back's gap) are the core's
+// (`gossip_catchup.rs`, `gossip_gates.rs`); the page reads what it needs
+// through `gossipLimits()` and `followUpMay()` below.
 
 // ── House versions (4929b: the rules are the core's) ──
 //
@@ -312,24 +312,16 @@ export function randomBackfillDelay(): number {
 // Empfaenger auf neuem Stand nimmt `have`, wenn es da ist, und faellt sonst auf
 // die Marke zurueck. Kein Stichtag.
 
-/** Hex-Zeichen je Abdruck — 12 = 48 Bit. */
-export const HAVE_FP_CHARS = 12;
-
-/**
- * Obergrenze fuer die Zahl der Abdruecke in einem Digest.
- *
- * Bewusst ueber dem, was ein Geraet je halten kann: der Kanal-Verlauf ist lokal
- * auf `SPACE_CHAT_HISTORY_KEEP` (500) gedeckelt, dazu der Warte-Puffer. Der
- * Deckel hier ist also ein Ventil gegen einen Rahmen von draussen, keine Grenze,
- * die im Betrieb beisst — 1000 Abdruecke sind 12 000 Zeichen.
- */
-export const DIGEST_HAVE_MAX = 1000;
+// The fingerprint length (12 hex = 48 bit) and the cap on fingerprints in a
+// digest (1000, above anything a device holds) are the core's
+// (`HAVE_FP_CHARS`, `DIGEST_HAVE_MAX` in `gossip_catchup.rs`).
 
 // Der Abstand zwischen zwei Nachfragen (`DIGEST_FOLLOWUP_MS`) haengt an der
 // Sperrzeit der Backfill-Bremse und steht darum bei ihr (weiter unten).
 
 /**
- * Wie oft eine Leitung hoechstens nachfragt.
+ * Wie oft eine Leitung hoechstens nachfragt (`DIGEST_MAX_ROUNDS`, 12, in
+ * `gossip_gates.rs`; asked through `followUpMay`).
  *
  * `DIGEST_MAX_ROUNDS * BACKFILL_MAX` liegt ueber dem lokalen Verlaufs-Deckel —
  * mehr als das kann ein Geraet ohnehin nicht halten. Der Deckel ist der Riegel
@@ -337,7 +329,9 @@ export const DIGEST_HAVE_MAX = 1000;
  * dass ueberhaupt nachgefragt wird, haengt zusaetzlich am Fortschritt (der
  * Aufrufer fragt nur weiter, wenn wirklich etwas dazugekommen ist).
  */
-export const DIGEST_MAX_ROUNDS = 12;
+export function followUpMay(rounds: number): boolean {
+  return gossipAsk("followUpMay", { rounds }) as boolean;
+}
 
 /**
  * Der Abdruck einer Nachrichten-Kennung — 48 Bit als 12 Hex-Zeichen.
@@ -687,7 +681,7 @@ export function gapStillMissing(beyond: boolean, skipped: number): boolean {
 //
 // Die Sperrzeit-Map ist auf BACKFILL_PEER_LIMIT gedeckelt (Verdraengung in
 // Einfuege-Reihenfolge), damit gefaelschte IDs sie nicht unbegrenzt fuellen.
-export const BACKFILL_COOLDOWN_MS = 5000;
+// The cooldown (5 s) is the core's `BACKFILL_COOLDOWN_MS` (`gossipLimits()`).
 
 // ── The ask back: the asker holds what I miss (5724) ────────────────────────
 //
@@ -710,10 +704,9 @@ export const BACKFILL_COOLDOWN_MS = 5000;
 // The cost stays linear: only a line that really lacks something asks, once
 // per asker's digest.
 
-/** One ask back per asker and line within this gap. */
-export const ASK_BACK_GAP_MS = 60_000;
-/** Askers a line remembers for the gap; the oldest goes first. */
-const ASK_BACK_REMEMBERED = 256;
+// One ask back per asker and line within 60 s; a line remembers 256 askers
+// for the gap, the oldest goes first (`ASK_BACK_GAP_MS`, `ASK_BACK_REMEMBERED`
+// in `gossip_gates.rs`).
 
 /**
  * Does the asker's `have` list carry a post this line does not hold
@@ -730,20 +723,17 @@ export function askerHoldsWhatIMiss(
   return false;
 }
 
-/** Per line: may it ask back on this asker now? Books the ask when yes. */
+/** Per line: may it ask back on this asker now? Books the ask when yes (the core's gate `askBack`). */
 export class AskBackGate {
-  private readonly last = new Map<string, number>();
+  private readonly g = newGate("askBack", this);
 
   due(askerId: string, now: number): boolean {
-    const at = this.last.get(askerId);
-    if (at !== undefined && now - at < ASK_BACK_GAP_MS) return false;
-    this.last.delete(askerId);
-    this.last.set(askerId, now);
-    if (this.last.size > ASK_BACK_REMEMBERED) {
-      const oldest = this.last.keys().next().value;
-      if (oldest !== undefined) this.last.delete(oldest);
-    }
-    return true;
+    return gossipDo("askDue", { g: this.g, id: askerId, now }) as boolean;
+  }
+
+  /** How many askers the line remembers (diagnosis, vectors). */
+  get remembered(): number {
+    return gateState<{ remembered: number }>(this.g).remembered;
   }
 }
 
@@ -755,7 +745,24 @@ export class AskBackGate {
  * desselben Anfragenden innerhalb seiner Sperrzeit — eine schnellere Nachfrage
  * wuerde von allen verworfen und waere damit keine.
  */
-export const DIGEST_FOLLOWUP_MS = BACKFILL_COOLDOWN_MS + 1000;
+// = the cooldown plus a second: `DIGEST_FOLLOWUP_MS` in `gossip_gates.rs`.
+
+/** The catch-up's numbers the page needs, as the core has them. */
+export type GossipLimits = {
+  backfillMax: number;
+  backfillCooldownMs: number;
+  digestFollowupMs: number;
+};
+
+let limits: GossipLimits | null = null;
+
+export function gossipLimits(): GossipLimits {
+  if (!limits) {
+    const l = gossipAsk("limits", {}) as GossipLimits;
+    limits = { backfillMax: l.backfillMax, backfillCooldownMs: l.backfillCooldownMs, digestFollowupMs: l.digestFollowupMs };
+  }
+  return limits;
+}
 
 export class BackfillThrottle {
   private readonly g = newGate("throttle", this);

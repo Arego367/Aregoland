@@ -27,6 +27,14 @@
 //!   bytes, whole or not at all; each processed message gives its share back.
 //!   The serial processing itself (one promise chain) stays the page's.
 //!
+//! * **askBack** (5724, 5985i) — one ask back per asker and line within
+//!   [`ASK_BACK_GAP_MS`]; an asker asked again moves to the newest place, the
+//!   memory capped at [`ASK_BACK_REMEMBERED`] (the oldest goes).
+//!
+//! And the numbers the page reads (`limits`, 5985i: the batch size, the
+//! answerers' cooldown, the follow-up's gap), whether a line asks once more
+//! after a catch-up (`followUpMay`: fewer than [`DIGEST_MAX_ROUNDS`] rounds).
+//!
 //! And two readings of a frame: the forward memory's key (`forwardKey`) and
 //! the origin a forward passes on (`origin`: a text of 1–64 units).
 //!
@@ -54,6 +62,13 @@ pub const GOSSIP_FORWARD_REFILL_PER_SEC: f64 = 6.0;
 pub const GOSSIP_FORWARD_MEMORY: usize = 512;
 /// The longest origin passed on (a device id's length).
 pub const ORIGIN_MAX: usize = 64;
+/// 5724: one ask back per asker and line within this gap.
+pub const ASK_BACK_GAP_MS: f64 = 60_000.0;
+/// 5724: askers a line remembers for the gap.
+pub const ASK_BACK_REMEMBERED: usize = 256;
+/// 1646be: how often a line asks again after a catch-up. Times the batch size
+/// it lies above the local history cap.
+pub const DIGEST_MAX_ROUNDS: f64 = 12.0;
 
 // ── A keyed set in insertion order (JavaScript's `Set`/`Map`) ───────────────
 
@@ -105,6 +120,7 @@ enum Gate {
     Throttle { served: Ordered, in_flight: f64 },
     Forward { forwarded: Ordered, tokens: f64, last_refill: Jv },
     Receive { queued: f64, bytes: f64 },
+    AskBack(Ordered),
 }
 
 #[derive(Debug, Default)]
@@ -117,7 +133,7 @@ pub struct Gates {
 
 /// The questions this part answers (the rest are the catch-up's).
 pub fn asks(q: &str) -> bool {
-    matches!(q, "seenHas" | "gateState" | "forwardKey" | "origin")
+    matches!(q, "seenHas" | "gateState" | "forwardKey" | "origin" | "limits" | "followUpMay")
 }
 
 fn num(a: &Jv, k: &str) -> Option<f64> {
@@ -183,6 +199,13 @@ impl Gates {
     pub fn query(&self, q: &str, a: &Jv) -> Result<Value, CoreError> {
         Ok(match q {
             "forwardKey" => json!(forward_key(a.get("msg").unwrap_or(&Jv::Null))),
+            "limits" => json!({
+                "backfillMax": super::gossip_catchup::BACKFILL_MAX,
+                "backfillCooldownMs": n(BACKFILL_COOLDOWN_MS),
+                "digestFollowupMs": n(DIGEST_FOLLOWUP_MS),
+            }),
+            // A count that is no number (NaN went as null) is never below.
+            "followUpMay" => json!(num(a, "rounds").is_some_and(|r| r < DIGEST_MAX_ROUNDS)),
             "origin" => {
                 let v = a.get("raw").and_then(|r| r.get("s")).and_then(Jv::as_str).filter(|s| !s.is_empty() && s.len() <= ORIGIN_MAX);
                 let mut o = crate::js::JsObject::new();
@@ -201,6 +224,7 @@ impl Gates {
                 Gate::Throttle { served, in_flight } => json!({ "pending": n(*in_flight), "trackedPeers": served.len() }),
                 Gate::Forward { forwarded, tokens, .. } => json!({ "tokensLeft": n(*tokens), "remembered": forwarded.len() }),
                 Gate::Receive { queued, bytes } => json!({ "pending": n(*queued), "pendingBytes": n(*bytes) }),
+                Gate::AskBack(last) => json!({ "remembered": last.len() }),
             },
             other => return Err(bad(format!("unknown question `{other}`"))),
         })
@@ -215,6 +239,7 @@ impl Gates {
                 "throttle" => Gate::Throttle { served: Ordered::default(), in_flight: 0.0 },
                 "forward" => Gate::Forward { forwarded: Ordered::default(), tokens: GOSSIP_FORWARD_BURST, last_refill: Jv::Null },
                 "receive" => Gate::Receive { queued: 0.0, bytes: 0.0 },
+                "askBack" => Gate::AskBack(Ordered::default()),
                 other => return Err(bad(format!("unknown gate `{other}`"))),
             };
             self.next += 1;
@@ -355,6 +380,21 @@ impl Gates {
                 *queued -= 1.0;
                 *bytes -= to_num(a.get("size"));
                 Value::Null
+            }
+            ("askDue", Gate::AskBack(last)) => {
+                if let Some(at) = last.get(&id_key) {
+                    let since = to_num(now.as_ref()) - to_num(Some(at));
+                    if since < ASK_BACK_GAP_MS {
+                        return Ok(json!(false));
+                    }
+                }
+                // `delete` then `set`: the asker moves to the newest place.
+                last.remove(&id_key);
+                last.put(id_key, now.unwrap_or(Jv::Null));
+                if last.len() > ASK_BACK_REMEMBERED {
+                    last.drop_oldest();
+                }
+                json!(true)
             }
             (other, _) => return Err(bad(format!("`{other}` does not fit this gate"))),
         };

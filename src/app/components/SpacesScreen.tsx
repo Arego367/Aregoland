@@ -110,7 +110,7 @@ import { toDateStr, parseDate, todayLocal } from "@/app/lib/calendar-grid";
 import { loadLinkedChildPersons } from "@/app/lib/guardian-children";
 import { PAY_ENFORCEMENT_ENABLED, PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
 import { publishSiteEvents } from "@/app/lib/space-site-node";
-import { SeenSet, SpaceVersionStore, BACKFILL_MAX, buildDigest, computeBackfill, computeGapAnswer, gapStillMissing, BACKFILL_END_TYPE, mergeGapReport, heldIdSet, somethingArrivedSince, parseHaveSketch, parseWantFrom, gapWantFrom, DigestTrigger, AskBackGate, askerHoldsWhatIMiss, DIGEST_FOLLOWUP_MS, DIGEST_MAX_ROUNDS, randomBackfillDelay, BackfillThrottle, BACKFILL_COOLDOWN_MS, BackfillReceiveLimiter, GossipForwardGate, sanitizeOriginPeerId, type SpaceVersionMeta } from "@/app/lib/gossip";
+import { SeenSet, SpaceVersionStore, buildDigest, computeBackfill, computeGapAnswer, gapStillMissing, BACKFILL_END_TYPE, mergeGapReport, heldIdSet, somethingArrivedSince, parseHaveSketch, parseWantFrom, gapWantFrom, DigestTrigger, AskBackGate, askerHoldsWhatIMiss, followUpMay, gossipLimits, randomBackfillDelay, BackfillThrottle, BackfillReceiveLimiter, GossipForwardGate, sanitizeOriginPeerId, type SpaceVersionMeta } from "@/app/lib/gossip";
 import { LaterAnswer } from "@/app/lib/sync-answer-later";
 import { restoreHistoryFloor } from "@/app/lib/restore-choice";
 import QrCodeTile from "./QrCodeTile";
@@ -6713,7 +6713,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             if (!refusedSinceAsk || ws.readyState !== WebSocket.OPEN) return;
             logDiag("chat", "posts refused before a house change — asking again", `ch=${shortId(channel.id)}`);
             sendDigest();
-          }, DIGEST_FOLLOWUP_MS);
+          }, gossipLimits().digestFollowupMs);
         };
 
         // 2114d: Ask the authors whose sender key this device is missing. Before
@@ -6864,7 +6864,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
          * alte heraus, eine Zahl bliebe also stehen (1646bm).
          */
         const scheduleFollowUpDigest = () => {
-          if (digestRounds >= DIGEST_MAX_ROUNDS) return;
+          if (!followUpMay(digestRounds)) return;
           if (followUpTimer) clearTimeout(followUpTimer);
           followUpTimer = setTimeout(() => {
             followUpTimer = null;
@@ -6882,7 +6882,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             if (!somethingArrivedSince(digestHeldIds, heldForDigest())) return;
             digestRounds++;
             sendDigest();
-          }, DIGEST_FOLLOWUP_MS);
+          }, gossipLimits().digestFollowupMs);
         };
 
         /**
@@ -7070,7 +7070,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       setTimeout(() => sendDigest({ back: true }), randomBackfillDelay());
                     }
                     const answer = haveSet
-                      ? computeGapAnswer(myMsgs, haveSet, parseWantFrom(data.wantFrom), BACKFILL_MAX)
+                      ? computeGapAnswer(myMsgs, haveSet, parseWantFrom(data.wantFrom), gossipLimits().backfillMax)
                       : { send: computeBackfill(myMsgs, data.lastMessageTimestamp), beyond: null };
                     const missing = answer.send;
                     if (missing.length === 0) return;
@@ -7194,7 +7194,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               // nichts). Ein Alt-Absender kann damit hoechstens zu frueh entwarnen —
               // genau der Befund, und gegen den hilft nur, dass ER umzieht.
               roundGapKnown = mergeGapReport(roundGapKnown, data.more);
-              const batch = (data.messages as SpaceChatMessage[]).slice(0, BACKFILL_MAX);
+              const batch = (data.messages as SpaceChatMessage[]).slice(0, gossipLimits().backfillMax);
               // sizeOf misst nur die versiegelten Bytes (der Puffer-Kostenteil), in
               // O(1) ueber `.length` ohne Kopie — enc.ct bzw. mls.msg dominieren.
               const enqueued = backfillReceiveLimiter.enqueue(
@@ -7519,7 +7519,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         const syncRequestThrottle = new BackfillThrottle();
         // 4015bc: a request the throttle refuses is answered once after the
         // cooldown — a second change seconds after the first reaches the member.
-        const laterAnswer = new LaterAnswer(BACKFILL_COOLDOWN_MS + 500);
+        const laterAnswer = new LaterAnswer(gossipLimits().backfillCooldownMs + 500);
         // 2957dd: Throttle for showing our own state to a newer prober.
         const ownStateThrottle = new BackfillThrottle();
 
