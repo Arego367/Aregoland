@@ -31,6 +31,8 @@ import eu.aregoland.app.ui.people.PeopleHost
 import eu.aregoland.app.ui.people.AddContactScreen
 import eu.aregoland.app.ui.people.QrHost
 import eu.aregoland.app.ui.settings.SettingsHost
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /*
  * The app's places after the first run (card 3, cover 4477f): the start page
@@ -44,6 +46,9 @@ import eu.aregoland.app.ui.settings.SettingsHost
  * touching the stack — Menschen since 4477s, Hilfe since 6097b, Einstellungen
  * since 4477el. Each place keeps its own saved state while a place above it
  * stands (a settings page under the QR screen), and drops it when it is left.
+ *
+ * At the start of the app the stored start screen (cover 6417) is opened
+ * above the start page when the gate lets it through.
  */
 
 /** One place above the start page, as a saveable text: `module:<tile id>`, `menu:<entry>`, `weather`, `qr:scan`. */
@@ -134,6 +139,19 @@ fun AppHome(
     LaunchedEffect(tick, saved) {
         val inputs = model.gateInputs()
         if (stack.dropUnreachable { model.tileShown(it, inputs) }) keep()
+    }
+
+    // 6417: the stored start screen (card 0 / card 3 `start`), once per start of the app — not after a
+    // rotation or a language recreate, which keep the stack. Back from it leads to the start page.
+    var booted by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(model) {
+        if (booted) return@LaunchedEffect
+        val tile = withContext(Dispatchers.IO) { model.startTile() }
+        if (tile != null && tile in TILE_NAMES && saved.isEmpty()) {
+            stack.open(Place.Module(tile))
+            keep()
+        }
+        booted = true
     }
 
     // The speed probe (6097ay): the start line once the first screen stands,

@@ -67,13 +67,36 @@ class DashboardTiles(private val core: AppCore) {
     fun gateInputs(): GateInputs = GateInputs(childWorldOff = childWorldOff(), spacesTileHidden = spacesTileHidden())
 
     /** Would the start page show tile [id] for this account (the person's own choice aside)? */
-    fun tileShown(id: String, inputs: GateInputs = gateInputs()): Boolean {
-        val i = JSONObject()
-            .put("childWorldOff", inputs.childWorldOff)
-            .put("spacesTileHidden", inputs.spacesTileHidden)
-            .put("appleApp", inputs.appleApp)
-        return ask(CARD_APP, JSONObject().put("fsk", JSONObject().put("q", "tileShown").put("id", id).put("inputs", i))) == true
-    }
+    fun tileShown(id: String, inputs: GateInputs = gateInputs()): Boolean =
+        ask(CARD_APP, JSONObject().put("fsk", JSONObject().put("q", "tileShown").put("id", id).put("inputs", inputs.json()))) == true
+
+    /**
+     * The tile the app opens on (cover 6417; card 3 `start` op `boot`, the
+     * web's App.tsx): the stored start screen when the gate lets it through —
+     * not past the age level, the guardian's world lever or the hidden house
+     * tile (1057d, 2942j) — as its tile id. Null: the start page (nothing
+     * stored, „dashboard", or a screen the gate refuses — silently, as
+     * everywhere with FSK). An old stored name is written back renamed.
+     */
+    fun startTile(): String? = runCatching {
+        val inputs = gateInputs().json()
+        val choices = ask(CARD_DASHBOARD, JSONObject().put("start", JSONObject().put("q", "choices"))) as JSONArray
+        val reachable = JSONArray()
+        for (n in 0 until choices.length()) {
+            val screen = choices.getString(n)
+            val blocked = ask(CARD_APP, JSONObject().put("fsk", JSONObject().put("q", "screenBlocked").put("screen", screen))) == true
+            val reached = ask(CARD_APP, JSONObject().put("fsk", JSONObject().put("q", "tileReachable").put("screen", screen).put("inputs", inputs))) == true
+            if (!blocked && reached) reachable.put(screen)
+        }
+        val boot = JSONTokener(core.act(CARD_DASHBOARD, JSONObject().put("start", JSONObject().put("op", "boot").put("reachable", reachable)).toString())).nextValue() as JSONObject
+        if (!boot.optBoolean("chosen")) return@runCatching null
+        ask(CARD_APP, JSONObject().put("fsk", JSONObject().put("q", "tileForScreen").put("screen", boot.getString("screen")))) as? String
+    }.onFailure { Log.w(TAG, "start screen unread", it) }.getOrNull()
+
+    private fun GateInputs.json(): JSONObject = JSONObject()
+        .put("childWorldOff", childWorldOff)
+        .put("spacesTileHidden", spacesTileHidden)
+        .put("appleApp", appleApp)
 
     /** The grid: the person's visible tiles the gate lets through, in their order. */
     fun shown(): List<Tile> {

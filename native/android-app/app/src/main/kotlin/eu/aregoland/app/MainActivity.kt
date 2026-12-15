@@ -1,5 +1,6 @@
 package eu.aregoland.app
 
+import android.content.Context
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
@@ -73,6 +74,7 @@ import eu.aregoland.app.people.ReportSend
 import eu.aregoland.app.people.RequestAnswer
 import eu.aregoland.app.people.ScanClassify
 import eu.aregoland.app.people.ShortCodeRedeem
+import eu.aregoland.app.settings.AppLanguage
 import eu.aregoland.app.settings.SettingsFacts
 import eu.aregoland.app.system.HardwareKeyStore
 import eu.aregoland.app.ui.onboarding.FirstRun
@@ -100,6 +102,12 @@ import eu.aregoland.app.ui.theme.AregolandTheme
  * cover 4477g) with the places it opens.
  */
 class MainActivity : ComponentActivity() {
+    /** 6417: the language card 0 stores, over the system's ([AppLanguage]). */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        AppLanguage.override(newBase)?.let(::applyOverrideConfiguration)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (RootDetector.rooted) {
@@ -132,6 +140,11 @@ class MainActivity : ComponentActivity() {
         var done by remember(core) { mutableStateOf(firstRun.onboardingDone()) }
         val keys = remember(core) { DeviceKeys(core, world, HardwareKeyStore) }
         val line = remember(core) { ServerLine.open(world.server) }
+        // 6417: the stored language once the core is open (a recreate when it differs from the shown one).
+        LaunchedEffect(core) {
+            val wanted = withContext(Dispatchers.IO) { AppLanguage.stored(core) }
+            AppLanguage.settle(this@MainActivity, wanted)
+        }
         if (done) {
             val context = LocalContext.current
             // The server mirror of a block (4477aw): remembered wishes go again a little after start, as the web's.
@@ -330,6 +343,11 @@ class MainActivity : ComponentActivity() {
      * `guardianWho`), else „someone who looks after you".
      */
     private fun settingNotice(core: AppCore, kategorie: String, guardianId: String) {
+        // 6417: a guardian's language holds at once (card 0 0.30), not first at the next start.
+        if (kategorie == "language") {
+            val wanted = AppLanguage.stored(core)
+            runOnUiThread { if (!isFinishing && !isDestroyed) AppLanguage.settle(this, wanted) }
+        }
         val text = runCatching {
             val who = NameFacts(core).peerLabel(guardianId, getString(R.string.guardianNotice__someone))
             getString(SETTING_NOTICE[kategorie] ?: R.string.guardianNotice__setting__other, who)
