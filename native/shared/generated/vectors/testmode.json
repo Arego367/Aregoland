@@ -26363,6 +26363,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.readout-wrap",
+            "st": "reihe"
+          },
+          {
             "id": "connection.nest-card",
             "st": "reihe"
           },
@@ -27620,6 +27624,10 @@
           },
           {
             "id": "connection.tel-link",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.readout-wrap",
             "st": "reihe"
           },
           {
@@ -28920,6 +28928,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.readout-wrap",
+            "st": "reihe"
+          },
+          {
             "id": "connection.nest-card",
             "st": "reihe"
           },
@@ -30179,6 +30191,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.readout-wrap",
+            "st": "reihe"
+          },
+          {
             "id": "connection.nest-card",
             "st": "reihe"
           },
@@ -31421,6 +31437,10 @@
           },
           {
             "id": "connection.tel-link",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.readout-wrap",
             "st": "reihe"
           },
           {
@@ -32180,6 +32200,7 @@
           "connection.live-region",
           "connection.message-kinds",
           "connection.tel-link",
+          "connection.readout-wrap",
           "connection.chat-day-bar",
           "connection.roster-trust",
           "connection.nest-card",
@@ -32429,6 +32450,7 @@
           "connection.live-region",
           "connection.message-kinds",
           "connection.tel-link",
+          "connection.readout-wrap",
           "connection.chat-day-bar",
           "connection.roster-trust",
           "connection.nest-card",
@@ -32678,6 +32700,7 @@
           "connection.live-region",
           "connection.message-kinds",
           "connection.tel-link",
+          "connection.readout-wrap",
           "connection.chat-day-bar",
           "connection.roster-trust",
           "connection.nest-card",
@@ -32942,6 +32965,7 @@
           "connection.live-region",
           "connection.message-kinds",
           "connection.tel-link",
+          "connection.readout-wrap",
           "connection.chat-day-bar",
           "connection.roster-trust",
           "connection.nest-card",
@@ -33219,6 +33243,7 @@
           "connection.live-region",
           "connection.message-kinds",
           "connection.tel-link",
+          "connection.readout-wrap",
           "connection.chat-day-bar",
           "connection.roster-trust",
           "connection.nest-card",
@@ -35285,6 +35310,20 @@
         "rule",
         "page",
         "emergency"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.readout-wrap",
+      "needs": [],
+      "sections": [
+        "0.1.46"
+      ],
+      "steps": [
+        "draw",
+        "no-sideways",
+        "wrap",
+        "copy"
       ]
     },
     {
