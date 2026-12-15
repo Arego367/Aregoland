@@ -4,7 +4,8 @@
 # sends, then 4673-p137-check.txt with its sent=<ms>.
 # A = the device whose test app holds the role kind (`kz-host action app
 # dev-testrolle liste`: kind on „Android-Handy"; on 11.11 that was
-# emulator-5554, since then the Galaxy RZGL618P50X - 5303). B = the server
+# emulator-5554, from 25.11 the Galaxy RZGL618P50X - 5303, since 6326
+# emulator-5554 again; the Galaxy holds android-erwachsen - 5024ai). B = the server
 # sender, the hidden role skript-sender, partner of kind only
 # (scripts/devices/server-sender.mjs). Why not a second account in the
 # release app on the emulator (4673q): beside the kind loop the 2 GB
