@@ -3742,11 +3742,16 @@ export default function ChatScreen({
           <>
             <AlertDialogTitle className="text-lg font-bold text-fg mb-2">{t('absence.callTitle', { name: displayName })}</AlertDialogTitle>
             <p className="text-sm text-fg-muted leading-relaxed">
-              {t('absence.callText', {
-                a: formatAbsenceDay(absenceCall.shown.absence.from, i18n.language),
-                b: formatAbsenceDay(absenceCall.shown.absence.until, i18n.language),
-              })}
-              {absenceCall.shown.absence.text ? <> — <i>„{absenceCall.shown.absence.text}“</i></> : "."}
+              {(() => {
+                const range = t('absence.callText', {
+                  a: formatAbsenceDay(absenceCall.shown.absence.from, i18n.language),
+                  b: formatAbsenceDay(absenceCall.shown.absence.until, i18n.language),
+                });
+                // 6440c: a date like „15.12." already ends the sentence — no second period.
+                return absenceCall.shown.absence.text
+                  ? <>{range} — <i>„{absenceCall.shown.absence.text}“</i></>
+                  : range.endsWith('.') ? range : `${range}.`;
+              })()}
             </p>
             <div className="grid grid-cols-1 gap-2 mt-5">
               <Button onClick={() => { setAbsenceCall(null); setTimeout(() => textareaRef.current?.focus(), 50); }}>
