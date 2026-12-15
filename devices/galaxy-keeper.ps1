@@ -41,6 +41,15 @@
 # silent 24 min until the silence bound ran out. Such a test app is launched
 # in the next round, without waiting for $SilentMin minutes of silence - the
 # job and hand checks still go first.
+# 6458: an emulator whose Android itself starves (15.12.2026, emulator-5554:
+# load 33, system_server 61 % kernel, restarted at 19:24 UTC, then "Process
+# system / System UI isn't responding" without end) keeps every launch from
+# taking: the keeper logged "front now none (NOT back)" twice and kind stood
+# silent 19:13-20:27 UTC until a cold restart (emulator-reboot.ps1). So on an
+# emulator serial, a launch that does not bring the test app to the front
+# while a system ANR dialog or no window at all has the focus ends in a cold
+# restart of that emulator (C:\kz\emulator-reboot.ps1, laid by install) - at
+# most once in $RebootBoundMin minutes. The Galaxy is never restarted.
 #
 #   kz-device laptop start <folder> galaxy-keeper install   lays this file as
 #       C:\kz\galaxy-keeper.ps1 with the task KZ-Galaxy-Keeper and runs one round
@@ -62,6 +71,7 @@ $Package = 'eu.aregoland.app.test'
 $SilentMin = 20       # the longest scenario waits about 6 min on its partner
 $HandQuietMin = 20    # a hand walk waits on the phone between its commands
 $BoundMin = 30
+$RebootBoundMin = 60
 $RolesUrl = 'https://dev.aregoland.eu/testgeraete/rollen'
 $Task = 'KZ-Galaxy-Keeper'
 $Log = Join-Path $Base 'galaxy-keeper.log'
@@ -127,6 +137,9 @@ switch ($Mode) {
 	'install' {
 		New-Item -ItemType Directory -Force -Path $Base | Out-Null
 		Copy-Item -Force $PSCommandPath (Join-Path $Base 'galaxy-keeper.ps1')
+		# 6458: the cold restart of a starved emulator
+		$reboot = Join-Path (Split-Path -Parent $PSCommandPath) 'emulator-reboot.ps1'
+		if (Test-Path $reboot) { Copy-Item -Force $reboot (Join-Path $Base 'emulator-reboot.ps1') } else { "galaxy-keeper: no emulator-reboot.ps1 beside it - a starved emulator is NOT restarted" }
 		$tr = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $Base\galaxy-keeper.ps1"
 		schtasks.exe /Create /TN $Task /SC MINUTE /MO 5 /TR $tr /F | Out-Null
 		"galaxy-keeper: task $Task $(if ($LASTEXITCODE -eq 0) { 'laid (every 5 min)' } else { "NOT laid (schtasks $LASTEXITCODE)" })"
@@ -148,6 +161,7 @@ switch ($Mode) {
 			"  test app has an activity: $(if ($adb) { Has-Activity } else { 'no adb' }) (none = launched without the silence bound)"
 			"  ANR dialog of the test app: $(if ($adb -and ((Adb shell dumpsys window) -match ('mCurrentFocus=Window\{[^}]*Not Responding: ' + [regex]::Escape($Package)))) { 'yes' } else { 'no' })"
 			"  last launch by the keeper: $(Age-Min (Started-File $Serial)) min ago (bound $BoundMin)"
+			if ($Serial -match '^emulator-') { "  last cold restart by the keeper: $(Age-Min (Join-Path $Base "galaxy-keeper-$Serial.rebooted")) min ago (bound $RebootBoundMin); script laid: $(Test-Path (Join-Path $Base 'emulator-reboot.ps1'))" }
 			$off = Join-Path $Base "keeper-off-$Serial.txt"
 			"  left alone by a job (keeper-off): $(if (Test-Path $off) { 'until ' + (Get-Content $off -TotalCount 1) } else { 'no' })"
 		}
@@ -220,6 +234,20 @@ Set-Content -Path $startedFile -Value (Get-Date -Format s) -Encoding ASCII
 Start-Sleep -Seconds 6
 $now = Front-Pkg
 Say "$Serial $Role silent $silent min$(if ($ended) { ', test app ended (no activity)' }), front was $(if ($front) { $front } else { 'none' }) - launched ${Package}$locked$anr, front now $(if ($now) { $now } else { 'none' })$(if ($now -ne $Package) { ' (NOT back - locked?)' })"
+# 6458: a starved emulator - a system ANR dialog or no focus at all after the launch
+if ($now -ne $Package -and $Serial -match '^emulator-\d+$') {
+	$sysAnr = (Adb shell dumpsys window) -match 'mCurrentFocus=Window\{[^}]*Not Responding: (system|com\.android\.)'
+	$rebootFile = Join-Path $Base "galaxy-keeper-$Serial.rebooted"
+	$script_ = Join-Path $Base 'emulator-reboot.ps1'
+	if (($sysAnr -or -not $now) -and (Age-Min $rebootFile) -ge $RebootBoundMin -and (Test-Path $script_)) {
+		Set-Content -Path $rebootFile -Value (Get-Date -Format s) -Encoding ASCII
+		$env:KZ_RESULT = $env:TEMP
+		$out = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script_ $Serial cold 2>&1 | Out-String)
+		$last = (($out -split "`r?`n") | Where-Object { $_ -match 'booted|did not|emulator-reboot:' } | Select-Object -Last 1)
+		$after = Front-Pkg
+		Say "$Serial $Role $(if ($sysAnr) { 'system ANR dialog' } else { 'no window in focus' }) after the launch - cold restart: $(if ($last) { $last.Trim() } else { 'no answer' }), front now $(if ($after) { $after } else { 'none' })"
+	}
+}
 }
 
 foreach ($d in $Devices.GetEnumerator()) {
