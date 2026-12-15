@@ -148,6 +148,8 @@ switch ($Mode) {
 			"  test app has an activity: $(if ($adb) { Has-Activity } else { 'no adb' }) (none = launched without the silence bound)"
 			"  ANR dialog of the test app: $(if ($adb -and ((Adb shell dumpsys window) -match ('mCurrentFocus=Window\{[^}]*Not Responding: ' + [regex]::Escape($Package)))) { 'yes' } else { 'no' })"
 			"  last launch by the keeper: $(Age-Min (Started-File $Serial)) min ago (bound $BoundMin)"
+			$off = Join-Path $Base "keeper-off-$Serial.txt"
+			"  left alone by a job (keeper-off): $(if (Test-Path $off) { 'until ' + (Get-Content $off -TotalCount 1) } else { 'no' })"
 		}
 		if (Test-Path $Log) { "- $Log (last 5)"; Get-Content $Log -Tail 5 }
 		exit 0
@@ -165,6 +167,14 @@ if (-not $adb) { Say 'no adb'; exit 0 }
 function Keep-Round {
 $state = (& $adb -s $Serial get-state 2>&1 | Out-String).Trim()
 if ($state -ne 'device') { Say "$Serial not on adb: $state"; return }
+# 3501as: a job swiped the test app away on purpose and the next job needs it
+# ended (P137) - adb-steps `keeper-off` names until when (`keeper-on` clears it)
+$offFile = Join-Path $Base "keeper-off-$Serial.txt"
+if (Test-Path $offFile) {
+	$offUntil = [datetime]::MinValue
+	if ([datetime]::TryParse((Get-Content $offFile -TotalCount 1), [ref]$offUntil) -and $offUntil -gt (Get-Date)) { return }
+	Remove-Item -Path $offFile -ErrorAction SilentlyContinue
+}
 $front = Front-Pkg
 if ($front -eq $Package) { return }
 $silent = Silent-Min

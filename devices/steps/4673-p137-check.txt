@@ -74,3 +74,5 @@ reach Menschen|People
 tap? Testlauf ansehen
 tap Weiter
 leave-testlauf
+# the keeper looks after the device again (prepare said keeper-off, 3501as)
+keeper-on

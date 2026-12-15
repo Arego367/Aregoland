@@ -108,6 +108,10 @@
 #   keep-front             the app in front stays there when the job ends: the seat
 #                          test app is not brought back (5666) - for a pairing whose
 #                          next part needs the other app awake (5665g)
+#   keeper-off [min]       the galaxy-keeper leaves this device alone for [min] minutes
+#                          (default 20, at most 60): an app swiped away on purpose
+#                          stays away until the next job (P137: the wake needs it
+#                          ended, 3501as); `keeper-on` gives the device back early
 #   keep-paused            the test loop this job paused stays paused when it ends
 #                          (a later job resumes it with Testlauf ansehen / Weiter)
 #   expect-none <s> [label]  no NEW message notice of the app for <s> seconds
@@ -1753,6 +1757,24 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 				Adb shell "rm -f $was" | Out-Null
 				Say "  stay_on_while_plugged_in back to $saved on $($script:dev)"
 			} else { Fail "stay-awake wants on | off" }
+		}
+		'keeper-off' {
+			# 3501as: galaxy-keeper.ps1 launches a test app with no activity left
+			# in its next round (5965) - for P137 the app must stay ended between
+			# the prepare job and the check job, or the sender reaches it over a
+			# standing line and sends no wake. The keeper skips a device while
+			# C:\kz\keeper-off-<serial>.txt names a time still ahead.
+			Need-Dev
+			$min = 20
+			if ($rest -match '^(\d{1,2})$') { $min = [Math]::Min(60, [Math]::Max(1, [int]$Matches[1])) } elseif ($rest) { Fail 'keeper-off wants: keeper-off [minutes]' }
+			$until = (Get-Date).AddMinutes($min)
+			Set-Content -Path "C:\kz\keeper-off-$($script:dev).txt" -Value ($until.ToString('s')) -Encoding ASCII
+			Say "  the keeper leaves $($script:dev) alone until $($until.ToString('HH:mm'))"
+		}
+		'keeper-on' {
+			Need-Dev
+			Remove-Item -Path "C:\kz\keeper-off-$($script:dev).txt" -ErrorAction SilentlyContinue
+			Say "  the keeper looks after $($script:dev) again"
 		}
 		'keep-front' {
 			# 5665g: the app in front now stays in front when the job ends - the

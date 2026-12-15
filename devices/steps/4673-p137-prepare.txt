@@ -36,6 +36,10 @@ reach Menschen|People
 keep-paused
 logcat-start
 clear-shade
+# 3501as: the app stays ended until the check job - neither this job's end
+# (5666 brings a test app back to the front) nor the keeper launches it again
+keep-front
+keeper-off 20
 # like swiping it away: HOME, then am kill - never force-stop
 close
 lock
