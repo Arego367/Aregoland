@@ -9,8 +9,14 @@ import InlineError from "./InlineError";
 // 0.1.46): fertiger Text zum Lesen, Markieren und Kopieren — Diagnose-
 // Mitschnitte, Protokolle, Anhang-Vorschauen, maschinenlesbare Nachweise.
 //
-// Kennzeichen: feste Schrittweite und KEIN Umbruch, damit Spalten untereinander
-// stehen bleiben — genau die machen einen Mitschnitt lesbar.
+// Kennzeichen: feste Schrittweite. Jede Zeile des Texts ist ein eigener Block;
+// eine Zeile, die breiter ist als der Kasten, bricht am Rand um (auch mitten in
+// einer langen Geräte-Id oder Adresse), und ihre Fortsetzung steht um 4 Zeichen
+// eingerückt (hängender Einzug) — so bleibt jeder Zeilenanfang sichtbar, und die
+// Zeit- und ms-Spalten am Zeilenanfang stehen weiter untereinander. Seitwärts
+// scrollt der Kasten nie: auf dem Handy ginge sonst das Zeilenende verloren.
+// Kopieren gibt den Text genau so heraus, wie er gespeichert ist — ohne die
+// Umbrüche der Anzeige.
 //
 // Gebaut als `<pre>`, bewusst NICHT als gesperrtes `<textarea>`: die
 // Sprachausgabe meldete dort ein Textfeld und lädt zum Tippen ein, wo nichts zu
@@ -74,7 +80,7 @@ export type ReadoutFieldProps = ReadoutFieldBaseProps & ReadoutFieldLabelProps;
 // den Boden am einzeiligen Inhalt.
 const BOX =
   "bg-surface-2 border border-line text-fg font-mono text-xs leading-snug rounded-lg p-3 " +
-  "min-h-[44px] overflow-auto whitespace-pre select-text " +
+  "min-h-[44px] overflow-y-auto overflow-x-hidden whitespace-pre-wrap wrap-anywhere select-text " +
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 
 // Die drei Werte MÜSSEN zu den Klassen oben passen — aus ihnen rechnet der
@@ -87,6 +93,12 @@ const BOX =
 const LEADING_SNUG = 1.375;      // = leading-snug
 const PADDING_UNITS = 3;         // = p-3, je oben und unten
 const BORDER_PX = 1;             // = border
+
+// Eine Zeile des Texts: eigener Block mit hängendem Einzug — die erste Zeile
+// beginnt am Rand, jede umgebrochene Fortsetzung 4 Zeichen weiter innen.
+// Eine leere Zeile hält ihre Höhe (`min-h` = eine Zeile `leading-snug`), sonst
+// fiele sie in der Anzeige weg.
+const LINE = "block ps-[4ch] [text-indent:-4ch] min-h-[1.375em]";
 
 /** Höhen-Deckel für `rows` Zeilen — inklusive Innenabstand und Rand (border-box). */
 function capFor(rows: number): string {
@@ -184,7 +196,11 @@ export default function ReadoutField({
         aria-label={label ? undefined : ariaLabel}
         className={cn(BOX, isEmpty && "text-fg-muted")}
       >
-        {isEmpty ? (emptyText ?? "") : value}
+        {isEmpty
+          ? (emptyText ?? "")
+          : value.split("\n").map((line, i) => (
+              <span key={i} className={LINE}>{line}</span>
+            ))}
       </pre>
     </div>
   );

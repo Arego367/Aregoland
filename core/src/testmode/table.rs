@@ -94,6 +94,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.message-kinds", "connection", &[], &["0.1.12", "0.1.56"], &["boxes", "error", "plain"], None),
     // 6188: a phone field links as tel: only with a dialable number — public page Kontakt (6.102), emergency contacts (2.3.4).
     row("connection.tel-link", "connection", &[], &["6.102", "2.3.4"], &["rule", "page", "emergency"], None),
+    // 6391: a long line in the readout box wraps with a hanging indent, no sideways scroll; copy hands out the stored text (0.1.46).
+    row("connection.readout-wrap", "connection", &[], &["0.1.46"], &["draw", "no-sideways", "wrap", "copy"], None),
     // 6261: the chat's day bars — Heute/Gestern/date, none without a moment, words follow midnight (4.124).
     row("connection.chat-day-bar", "connection", &[], &["4.124"], &["label", "midnight", "cuts"], None),
     // 6296: the account part rosterTrust answers on the web (start module) — a stranger's roster refused, the own accepted (4.49, 4.51, 0.134.5).

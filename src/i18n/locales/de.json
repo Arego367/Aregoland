@@ -10140,6 +10140,15 @@
             "emergency": "Notfall-Anlaufstelle wählt nur echte Nummern"
           }
         },
+        "readout-wrap": {
+          "title": "Lange Zeilen im Diagnose-Kasten brechen um",
+          "steps": {
+            "draw": "Kasten steht Zeile für Zeile auf Handy-Breite",
+            "no-sideways": "Kasten scrollt nicht seitwärts",
+            "wrap": "Lange Zeile bricht um, Fortsetzung 4 Zeichen eingerückt, Ende im Kasten",
+            "copy": "Kopieren gibt den Text ohne eingefügte Umbrüche heraus"
+          }
+        },
         "chat-day-bar": {
           "title": "Chat zeigt den Tag der Nachrichten",
           "steps": {

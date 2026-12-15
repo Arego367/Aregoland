@@ -9,8 +9,9 @@ import InlineError from "./InlineError";
 // abliest oder ausdruckt (`0 App Module.md` 0.1.98): der 2FA-Schlüssel zum
 // Abtippen in eine Authenticator-App, ein gewürfeltes Passwort, die Notfall-Codes.
 //
-// Abgrenzung: kurz und auf einen Blick → `CodeReadout` (0.1.70). Spalten, die
-// nie umbrechen dürfen → `ReadoutField` (0.1.46). Dieser Wert MUSS umbrechen —
+// Abgrenzung: kurz und auf einen Blick → `CodeReadout` (0.1.70). Mitschnitte und
+// Protokolle, deren Zeilen mit hängendem Einzug umbrechen und die man am Stück
+// kopiert → `ReadoutField` (0.1.46). Dieser Wert MUSS umbrechen —
 // 32 Zeichen mit weitem Abstand passen auf kein Handy —, aber nur ZWISCHEN den
 // Gruppen, nie in einer: sonst verliert der Lesende seine Stelle.
 //
