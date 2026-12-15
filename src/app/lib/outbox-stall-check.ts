@@ -49,6 +49,19 @@
  * facts the core weighs are read (last seen, marked deleted, asked in this
  * session), the server is asked, and a gone account is marked and its rooms'
  * trying ended — as before.
+ *
+ * 6359 (Aras 6307e/Q1698) — AFTER 30 DAYS THE DEVICE IS GIVEN UP. A device
+ * that has waited 30 days and was not seen in that time is no longer waited
+ * for: every waiting order of that device is noted „nicht zugestellt“ in the
+ * sending ledger (as the ended sweep does, `ended-orders.ts`) and removed from
+ * the queue — its deletion note travels, the sister devices drop it too. The
+ * sender sees „Nicht zugestellt“ and can send again (**P16**). The circle
+ * queues have no deadline of their own (rule 146), so before 6359 such a
+ * device came back in EVERY delivery wave for good (6d614e8e15c8, silent since
+ * 21.11, 5379c/6307d). What is parked for it later is given up at the next
+ * pass, until the device is seen again. The give-up runs BEFORE the first
+ * wait of {@link checkStalledOutboxAccounts}, so the wave the same pass opens
+ * no longer sees it. Which peers are given up is the core's (`giveUp`).
  */
 import { fetchAccountStatus } from "@/app/lib/account-existence";
 import { writeLocalBackground, localKey } from "@/app/lib/local-store";
@@ -56,6 +69,10 @@ import { getDeviceLastSeen } from "@/app/lib/device-last-seen";
 import { isDeletedAccountContact, markContactAccountDeleted } from "@/app/lib/shared-contact-profiles";
 import { endTryingForRoom } from "@/app/lib/delivery-refusal";
 import { deliveryAsk } from "@/app/lib/core/delivery-core";
+import { loadOrders, removeOrders, targetDevice, targetsWithOrders } from "@/app/lib/delivery-queue";
+import { noteSendingEnded } from "@/app/lib/sending-ledger";
+import { noteDeviceGivenUp } from "@/app/lib/delivery-diag";
+import { NO_RECEIPT, receiptOf } from "@/app/lib/circle-receipts";
 
 const LEDGER_KEY = localKey("aregoland_outbox_stall", {
   stays: "transport",
@@ -81,6 +98,17 @@ type Save = "keep" | "remove" | "write";
  * Frage dann bei jedem Flush erneut.
  */
 const askedThisSession = new Set<string>();
+
+/**
+ * 6359: a device is given up only after it has waited this long in the
+ * RUNNING session too. The core's clock runs on while this app is closed — a
+ * person who opens the app after five weeks would otherwise give up a contact
+ * at the first pass, before its line had a chance to stand (a standing line
+ * marks the device seen, and a seen device is not given up).
+ */
+export const GIVE_UP_SESSION_GRACE_MS = 10 * 60 * 1000;
+/** 6359: since when each peer waits in this session (first pass that named it). */
+const waitingThisSession = new Map<string, number>();
 
 function loadLedger(): string | null {
   try { return localStorage.getItem(LEDGER_KEY); } catch { return null; }
@@ -128,8 +156,18 @@ export async function checkStalledOutboxAccounts(
     const at = getDeviceLastSeen(peer);
     return { peer, seen: at ? Date.parse(at) : null, deleted: isDeletedAccountContact(peer), asked: askedThisSession.has(peer) };
   });
-  const plan = deliveryAsk<{ ledger: string; save: Save; ask: string[] }>({ q: "stallPlan", ledger: loadLedger(), now, peers });
+  const plan = deliveryAsk<{ ledger: string; save: Save; ask: string[]; giveUp: string[] }>({ q: "stallPlan", ledger: loadLedger(), now, peers });
   saveLedger(plan.save, plan.ledger);
+  // 6359: a peer that waits no more starts its session grace afresh next time.
+  for (const peer of [...waitingThisSession.keys()]) if (!waiting.some((w) => w.peer === peer)) waitingThisSession.delete(peer);
+  for (const { peer } of waiting) if (!waitingThisSession.has(peer)) waitingThisSession.set(peer, now);
+  for (const peerId of plan.giveUp ?? []) {
+    if (now - (waitingThisSession.get(peerId) ?? now) < GIVE_UP_SESSION_GRACE_MS) continue;
+    // What is parked for it after this give-up gets the session grace again.
+    waitingThisSession.delete(peerId);
+    try { noteDeviceGivenUp(peerId, giveUpDevice(peerId)); }
+    catch (err) { console.error(`[6359] Giving up "${peerId}" failed — its orders wait on:`, err); }
+  }
   let ledger = plan.ledger;
   let marked = false;
   for (const peerId of plan.ask) {
@@ -154,7 +192,38 @@ export async function checkStalledOutboxAccounts(
   return marked;
 }
 
+/**
+ * 6359: every waiting order of this device (its own target and those of a
+ * further identity, `<device>@…`) noted „nicht zugestellt“ and removed —
+ * the mark first, as in the ended sweep: an order gone without it would turn
+ * „nicht zugestellt“ into no state. A circle entry's sending is parked in the
+ * ledger under its item's `ackId` (or „no-receipt“, `noteCircleParked`), not
+ * under the order's slot id, so that one is marked too; an order's own
+ * `ackId` likewise. Returns how many orders left.
+ */
+export function giveUpDevice(peerDeviceId: string): number {
+  if (!peerDeviceId) return 0;
+  let left = 0;
+  for (const target of targetsWithOrders()) {
+    if (targetDevice(target) !== peerDeviceId) continue;
+    const orders = loadOrders(target).filter((o) => !!o.receipt);
+    if (orders.length === 0) continue;
+    for (const o of orders) {
+      const marks = new Set<string>([o.receipt]);
+      const order = (o.order ?? {}) as { queue?: unknown; item?: unknown; ackId?: unknown };
+      if (typeof order.ackId === "string" && order.ackId) marks.add(order.ackId);
+      if (typeof order.queue === "string" && order.item && typeof order.item === "object") {
+        try { marks.add(receiptOf(order.item).ackId ?? NO_RECEIPT); } catch { /* no marks — the slot id stands */ }
+      }
+      for (const m of marks) noteSendingEnded(target, m);
+    }
+    left += removeOrders(target, orders.map((o) => o.receipt)).length;
+  }
+  return left;
+}
+
 /** Nur für Tests: den Sitzungs-Riegel zurücksetzen. */
 export function resetOutboxStallSession(): void {
   askedThisSession.clear();
+  waitingThisSession.clear();
 }

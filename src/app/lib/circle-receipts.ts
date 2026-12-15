@@ -145,7 +145,7 @@ export function noteCircleParked(roomId: string, item: unknown): void {
  * holds the Haken back once its entry is gone (the same as a chat target whose
  * order the own send success removed).
  */
-const NO_RECEIPT = "no-receipt";
+export const NO_RECEIPT = "no-receipt";
 
 /** The marks of an entry — empty for an entry from before 1758l. */
 export function receiptOf(item: unknown): PendingReceipt {

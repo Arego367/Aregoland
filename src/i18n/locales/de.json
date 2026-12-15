@@ -10041,6 +10041,15 @@
             "resend": "„Erneut senden“ legt eine gegangene Datei nur aus meinen Bytes hier neu an, nie eine fremde, nie in einen verlassenen Kreis"
           }
         },
+        "give-up-device": {
+          "title": "Ein 30 Tage nicht erreichtes Gerät wird aufgegeben",
+          "steps": {
+            "window": "Die Frist ist 30 Tage",
+            "decide": "Aufgegeben wird nur ein Gerät, das 30 Tage wartet und so lange nicht gesehen wurde",
+            "mark": "Die Marke hält, bis das Gerät danach wieder gesehen wird",
+            "remove": "Seine wartenden Aufträge gehen aus der Warteschlange"
+          }
+        },
         "p2p-frames": {
           "title": "P2P-Rahmen laufen im Kern",
           "steps": {

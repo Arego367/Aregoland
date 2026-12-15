@@ -3,10 +3,11 @@
 //!
 //! * `stallWaiting` `{me, rooms}` — the waiting peers, each with its rooms;
 //! * `stallPlan` `{ledger, now, peers: [{peer, seen, deleted, asked}]}` — the
-//!   ledger made true and the peers to ask now;
+//!   ledger made true, the peers to ask now and (6359) the peers given up
+//!   (`giveUp`: waited 30 days, not seen in that time — their orders leave);
 //! * `stallChecked` `{ledger, peer, at, status}` — what the server's answer
 //!   notes (`status` null: no answer);
-//! * `stallNames` — the two windows, for the callers that name them.
+//! * `stallNames` — the three windows, for the callers that name them.
 //!
 //! `save` says what the platform does with the stored ledger: `keep` it,
 //! `remove` it (nothing waits) or `write` the answer's `ledger`. The ledger
@@ -16,7 +17,7 @@
 use serde_json::Value;
 
 use crate::js::js_str;
-use crate::transport::delivery::stall::{checked, plan, waiting, Facts, Write, RECHECK_AFTER_MS, STALL_AFTER_MS};
+use crate::transport::delivery::stall::{checked, plan, waiting, Facts, Write, GIVE_UP_AFTER_MS, RECHECK_AFTER_MS, STALL_AFTER_MS};
 use crate::viewmodel::CoreError;
 
 type O = serde_json::Map<String, Value>;
@@ -84,7 +85,7 @@ pub fn query(what: &str, o: &O) -> Result<Option<String>, CoreError> {
             }
             let facts: Vec<Facts> = facts.into_iter().map(|(peer, seen, deleted, asked)| Facts { peer, seen, deleted, asked }).collect();
             let p = plan(ledger, &facts, num(o, "now")?);
-            format!("{{\"ledger\":{},\"save\":\"{}\",\"ask\":{}}}", js_str(&p.ledger), save(&p.write), list(&p.ask))
+            format!("{{\"ledger\":{},\"save\":\"{}\",\"ask\":{},\"giveUp\":{}}}", js_str(&p.ledger), save(&p.write), list(&p.ask), list(&p.give_up))
         }
         "stallChecked" => {
             only(o, &["q", "ledger", "peer", "at", "status"], "stallChecked")?;
@@ -97,7 +98,7 @@ pub fn query(what: &str, o: &O) -> Result<Option<String>, CoreError> {
         }
         "stallNames" => {
             only(o, &["q"], "stallNames")?;
-            format!("{{\"stallAfterMs\":{},\"recheckAfterMs\":{}}}", STALL_AFTER_MS as i64, RECHECK_AFTER_MS as i64)
+            format!("{{\"stallAfterMs\":{},\"recheckAfterMs\":{},\"giveUpAfterMs\":{}}}", STALL_AFTER_MS as i64, RECHECK_AFTER_MS as i64, GIVE_UP_AFTER_MS as i64)
         }
         _ => return Ok(None),
     }))

@@ -17,6 +17,16 @@
 //! * [`checked`] — the server's answer: none is no statement (the ledger stays
 //!   as it is), any status notes the check, 410 says the account is gone.
 //!
+//! **Giving up (6359, Aras 6307e/Q1698).** A peer that has waited at least
+//! [`GIVE_UP_AFTER_MS`] (30 days) and was not seen in that time is given up:
+//! [`Plan::give_up`] names it, the platform notes every waiting order of that
+//! device as ended in the sending ledger („nicht zugestellt“, „Erneut senden“
+//! starts anew) and removes it from the queue, so it stops coming back in every
+//! wave. The entry keeps `gaveUp` (ms): what is parked for that device later
+//! is given up at the next plan, until the device is seen after that time —
+//! then the mark goes and the clock starts afresh. An entry whose peer waits
+//! no more keeps only its `gaveUp`.
+//!
 //! Members keep JavaScript's order (an overwritten member keeps its place, a
 //! new one goes to the end); every stored text is what `JSON.stringify` wrote.
 //! A stored ledger that is no JSON object starts empty.
@@ -26,6 +36,8 @@ use crate::formats::account::is_device_id;
 
 pub const STALL_AFTER_MS: f64 = 3.0 * 24.0 * 60.0 * 60.0 * 1000.0;
 pub const RECHECK_AFTER_MS: f64 = 7.0 * 24.0 * 60.0 * 60.0 * 1000.0;
+/// 6359: waiting this long and not seen in this time — the device is given up.
+pub const GIVE_UP_AFTER_MS: f64 = 30.0 * 24.0 * 60.0 * 60.0 * 1000.0;
 /// The server's „this account was deleted".
 pub const GONE: i64 = 410;
 
@@ -51,6 +63,8 @@ pub struct Plan {
     pub write: Write,
     /// The peers to ask, in waiting order.
     pub ask: Vec<String>,
+    /// 6359: the peers given up — their waiting orders leave, in waiting order.
+    pub give_up: Vec<String>,
 }
 
 pub struct Checked {
@@ -132,11 +146,34 @@ pub fn plan(ledger: Option<&str>, peers: &[Facts], now: f64) -> Plan {
     let mut m = load(ledger);
     let mut dirty = false;
     let before = m.len();
-    m.retain(|(k, _)| peers.iter().any(|f| f.peer == k));
+    // 6359: a given-up peer that waits no more keeps only its mark.
+    let mut kept: Members = Vec::with_capacity(m.len());
+    for (k, v) in m {
+        if peers.iter().any(|f| f.peer == k) {
+            kept.push((k, v));
+            continue;
+        }
+        let Some(gave) = num_of(Some(&v), "gaveUp") else { continue };
+        let only: Members = vec![("gaveUp".into(), Json::Num(gave))];
+        if !matches!(&v, Json::Obj(e) if e.len() == 1) {
+            dirty = true;
+        }
+        kept.push((k, Json::Obj(only)));
+    }
+    m = kept;
     if m.len() != before {
         dirty = true;
     }
     for f in peers {
+        // 6359: seen after it was given up — the mark goes, the clock starts afresh.
+        let gave = num_of(get(&m, f.peer), "gaveUp");
+        if let (Some(g), Some(t)) = (gave, f.seen) {
+            if t > g {
+                put(&mut m, f.peer, Json::Obj(vec![("since".into(), Json::Num(now))]));
+                dirty = true;
+                continue;
+            }
+        }
         let entry = get(&m, f.peer);
         let since = num_of(entry, "since");
         if since.is_some_and(|s| s <= now) {
@@ -147,9 +184,35 @@ pub fn plan(ledger: Option<&str>, peers: &[Facts], now: f64) -> Plan {
             if let Some(c) = get(e, "checkedAt").filter(|c| truthy(c)) {
                 fresh.push(("checkedAt".into(), c.clone()));
             }
+            if let Some(g) = get(e, "gaveUp").filter(|g| g.num().is_some()) {
+                fresh.push(("gaveUp".into(), g.clone()));
+            }
         }
         put(&mut m, f.peer, Json::Obj(fresh));
         dirty = true;
+    }
+    let mut give_up: Vec<String> = vec![];
+    for f in peers {
+        if give_up.iter().any(|p| p == f.peer) {
+            continue;
+        }
+        let entry = get(&m, f.peer);
+        if num_of(entry, "gaveUp").is_some() {
+            give_up.push(f.peer.to_string());
+            continue;
+        }
+        let Some(since) = num_of(entry, "since") else { continue };
+        if now - since < GIVE_UP_AFTER_MS {
+            continue;
+        }
+        if f.seen.is_some_and(|t| t <= now && now - t < GIVE_UP_AFTER_MS) {
+            continue;
+        }
+        if let Some((_, Json::Obj(e))) = m.iter_mut().find(|(k, _)| k == f.peer) {
+            put(e, "gaveUp", Json::Num(now));
+        }
+        dirty = true;
+        give_up.push(f.peer.to_string());
     }
     let mut ask = vec![];
     for f in peers {
@@ -170,7 +233,7 @@ pub fn plan(ledger: Option<&str>, peers: &[Facts], now: f64) -> Plan {
         ask.push(f.peer.to_string());
     }
     let (text, write) = store(&m);
-    Plan { ledger: text, write: dirty.then_some(write), ask }
+    Plan { ledger: text, write: dirty.then_some(write), ask, give_up }
 }
 
 /// The server answered `status` (`None`: no answer) for `peer` at `at`.

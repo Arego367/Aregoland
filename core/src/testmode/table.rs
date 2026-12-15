@@ -124,6 +124,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.delivery-queue", "connection", &[], &["0.56"], &["park", "reads", "remove"], None),
     // 5743d: the ended-order sweep on this device's core (0.80) — the keep time, the swept families (the file queue among them), which ended orders leave, a left file parked anew only from my own bytes; made-up orders, nothing stored or sent.
     row("connection.ended-orders", "connection", &[], &["0.80"], &["keep", "families", "due", "resend"], None),
+    // 6359: a device not reached for 30 days is given up — its orders leave, marked „nicht zugestellt".
+    row("connection.give-up-device", "connection", &[], &["0.80"], &["window", "decide", "mark", "remove"], None),
     // 3767i: the P2P line's frames on this device's start module (0.134.6).
     row("connection.p2p-frames", "connection", &[], &["0.134", "0.134.6"], &["pack", "frame", "olm", "ecdh"], None),
     // 4928u: the sync engine's change history on this device's core (0.134.8 part 4a), read only.

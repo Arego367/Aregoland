@@ -106,6 +106,8 @@ export const PROBE_TEXT = { // test seam (2943l)
   // printed a default as if it were one.
   receiptPeerUnknown: "Quittung: unbekannt — ob die Gegenseite quittiert, weiß erst die Leitung, und hier stand keine",
   redelivered: "aus der Warteschlange nachgeliefert",
+  // 6359: a device not reached for 30 days is given up.
+  givenUp: "Gerät aufgegeben",
   late: "(spät)",
   wake: "Weckruf:",
   wakeUnmeasured: "das Ergebnis wird hier nicht gemessen",
@@ -612,6 +614,21 @@ export function noteReceiptWithheld(roomId: string, ids: readonly string[], why:
     PROBE,
     T.receiptWithheld,
     `device=${shortId(peerOfRoom(roomId))} · ${ids.length} ${ids.length === 1 ? "Sendung" : "Sendungen"} · ${T.receiptWithheldNote} · Grund: ${why}`,
+  );
+}
+
+/**
+ * 6359 (Aras 6307e/Q1698): a device that waited 30 days and was not seen in
+ * that time is given up — its waiting orders are noted „nicht zugestellt“ and
+ * leave the queue, so it stops coming back in every wave. One line per give-up
+ * (the next ones for the same device are the fresh orders parked since).
+ */
+export function noteDeviceGivenUp(peerDeviceId: string, orders: number): void {
+  if (!isProbeEnabled(PROBE) || orders <= 0) return;
+  logDiag(
+    PROBE,
+    T.givenUp,
+    `device=${shortId(peerDeviceId)} · ${orders} ${orders === 1 ? "Sendung" : "Sendungen"} · 30 Tage nicht erreicht — als nicht zugestellt vermerkt und aus der Warteschlange genommen`,
   );
 }
 
