@@ -117,7 +117,7 @@ export async function replanHouseEventReminders(tally?: ReminderTally): Promise<
 /** 4894: a house task changed — its reminders follow (the task set only). */
 export async function replanTaskReminders(): Promise<void> {
   if (!cardsReady()) await whenCards();
-  await rescheduleAllTaskReminders(withHouseTasks(loadTasks()));
+  await rescheduleAllTaskReminders(() => withHouseTasks(loadTasks()));
 }
 
 /**
@@ -142,9 +142,10 @@ export async function rescheduleAllReminders(): Promise<void> {
   for (const b of blocks) {
     try { await scheduleBlockReminder(b, blocks, tally); } catch { /* nächster */ }
   }
-  const tasks = loadTasks();
-  try { await rescheduleAllTaskNudges(tasks, tally); } catch { /* weiter */ }
-  try { await rescheduleAllTaskReminders(withHouseTasks(tasks), tally); } catch { /* weiter */ }
+  // 6427: the task list is read when the replan's turn comes, not before —
+  // a task added meanwhile (and planned) stays in the set that replaces all.
+  try { await rescheduleAllTaskNudges(loadTasks, tally); } catch { /* weiter */ }
+  try { await rescheduleAllTaskReminders(() => withHouseTasks(loadTasks()), tally); } catch { /* weiter */ }
   try { await rerenderStoredReminders(); } catch { /* weiter */ }
   logDiag("day", "reminder plan replanned", formatReminderTally(tally));
 }

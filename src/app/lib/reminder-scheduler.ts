@@ -81,14 +81,36 @@ function stampParses(tasks: readonly Task[]): Record<string, number | null> {
   return out;
 }
 
-/** The core's change written: the entries with their words, then the signal. */
-function commitPlan(c: PlanChange): Promise<void> {
-  return commit({
-    removeIds: c.removeIds,
-    removePrefixes: c.removePrefixes,
-    put: c.put.map((e) => entry(e.eventId, e.fireAt, e.msg)),
-    ...(c.keepDueAt !== undefined ? { keepDueAt: c.keepDueAt } : {}),
-  });
+/**
+ * 6427: every plan change runs in one line — planned AND written before the
+ * next one is planned. A whole-set replan (`task-rem:`, `task:`) replaces
+ * every entry under its prefix; planned from a list read earlier and written
+ * after a single task's plan, it wiped that task's fresh reminder (kind,
+ * a sub-task added 12 s after the start, while the start's replan ran).
+ */
+let planLine: Promise<unknown> = Promise.resolve();
+
+/** The core's change made and written (in the line): the entries with their words, then the signal. */
+function commitPlan(make: () => PlanChange): Promise<PlanChange> {
+  const run = async (): Promise<PlanChange> => {
+    const c = make();
+    await commit({
+      removeIds: c.removeIds,
+      removePrefixes: c.removePrefixes,
+      put: c.put.map((e) => entry(e.eventId, e.fireAt, e.msg)),
+      ...(c.keepDueAt !== undefined ? { keepDueAt: c.keepDueAt } : {}),
+    });
+    return c;
+  };
+  const next = planLine.then(run, run);
+  planLine = next.catch(() => {});
+  return next;
+}
+
+/** 6427: a whole-set replan's tasks — a reader is read when its turn in the line comes. */
+type TaskSource = readonly Task[] | (() => Task[]);
+function readTasks(src: TaskSource): Task[] {
+  return typeof src === "function" ? src() : [...src];
 }
 
 async function cardsFirst(): Promise<void> {
@@ -214,9 +236,8 @@ export function dispatchRemindersChanged(): void {
 export async function scheduleReminder(ev: CalendarEvent, tally?: ReminderTally): Promise<void> {
   // The day pieces and the plan come from the core's cards module (card 5, card 0.134.5).
   await cardsFirst();
-  const c = plan("planEvent", { ev });
+  const c = await commitPlan(() => plan("planEvent", { ev }));
   if (c.noted !== undefined) noteScheduled("event", c.noted, tally);
-  await commitPlan(c);
 }
 
 /** Cancel all scheduled reminders for an event (including multi-reminder and per-occurrence variants) */
@@ -226,7 +247,7 @@ export async function cancelReminder(eventId: string): Promise<void> {
   // Kern bildet: eine Kennung im Namensraum des Plans selbst (`task`,
   // `birthday`, …) weist er ab, damit sie keine fremden Einträge löscht (4021e).
   await cardsFirst();
-  await commitPlan(plan("cancelEvent", { id: eventId }));
+  await commitPlan(() => plan("cancelEvent", { id: eventId }));
 }
 
 /** Fällige Erinnerungen jetzt prüfen (Service Worker; in den eigenen Apps
@@ -266,7 +287,7 @@ export async function notifyCancellation(info: CancellationNotification): Promis
   // Sekunden-Vorlauf gibt dem Abarbeiter (Service Worker bzw. lokaler Läufer)
   // Zeit, den Eintrag zu sehen. `commit` stößt beide nach dem Schreiben an.
   await cardsFirst();
-  await commitPlan(plan("planCancellation", { info }));
+  await commitPlan(() => plan("planCancellation", { info }));
 }
 
 // ── Birthday Reminders ──────────────────────────────────────────────────────
@@ -279,7 +300,7 @@ export async function notifyCancellation(info: CancellationNotification): Promis
  */
 export async function scheduleBirthdayReminder(bd: CalendarBirthday, rules: readonly BirthdayReminderRule[]): Promise<void> {
   await cardsFirst();
-  await commitPlan(plan("planBirthday", { bd, rules }));
+  await commitPlan(() => plan("planBirthday", { bd, rules }));
 }
 
 /**
@@ -293,9 +314,8 @@ export async function replanAllBirthdayReminders(
   tally?: ReminderTally,
 ): Promise<void> {
   await cardsFirst();
-  const c = plan("planBirthdays", { birthdays, rules });
+  const c = await commitPlan(() => plan("planBirthdays", { birthdays, rules }));
   noteScheduled("birthday", c.noted ?? 0, tally);
-  await commitPlan(c);
 }
 
 /** Cancel all scheduled reminders for a birthday (across all years and reminder indices). */
@@ -303,7 +323,7 @@ export async function cancelBirthdayReminder(birthdayId: string): Promise<void> 
   // Die Vorsilbe deckt jedes Jahr und jeden Index ab — unabhängig von der Anzahl
   // (the core's, 4460bq).
   await cardsFirst();
-  await commitPlan(plan("cancelBirthday", { id: birthdayId }));
+  await commitPlan(() => plan("cancelBirthday", { id: birthdayId }));
 }
 
 // ── Time Block Reminders ────────────────────────────────────────────────────
@@ -323,16 +343,15 @@ export async function scheduleBlockReminder(block: TimeBlock, allBlocks?: TimeBl
   await cardsFirst();
   // Which block stands in this block's window on each day the core looks at:
   // part 8's rule, asked by the planner itself (4460bq).
-  const c = plan("planBlock", { block, blocks: allBlocks ?? loadTimeBlocksRaw() });
+  const c = await commitPlan(() => plan("planBlock", { block, blocks: allBlocks ?? loadTimeBlocksRaw() }));
   if (c.noted !== undefined) noteScheduled("block", c.noted, tally);
-  await commitPlan(c);
 }
 
 /** Cancel all scheduled reminders for a block across all days and reminder indices. */
 export async function cancelBlockReminder(blockId: string): Promise<void> {
   // Die Vorsilbe deckt jeden Tag und jeden Index ab — unabhängig von der Anzahl.
   await cardsFirst();
-  await commitPlan(plan("cancelBlock", { id: blockId }));
+  await commitPlan(() => plan("cancelBlock", { id: blockId }));
 }
 
 // ── Task Nudges ──────────────────────────────────────────────────────────────
@@ -349,7 +368,7 @@ export async function cancelBlockReminder(blockId: string): Promise<void> {
  */
 export async function scheduleTaskNudge(task: Task): Promise<void> {
   await cardsFirst();
-  await commitPlan(plan("planNudge", { task, on: loadNotifSettings().taskNudges, ...mine(), parses: stampParses([task]) }));
+  await commitPlan(() => plan("planNudge", { task, on: loadNotifSettings().taskNudges, ...mine(), parses: stampParses([task]) }));
 }
 
 /**
@@ -361,7 +380,7 @@ export async function scheduleTaskNudge(task: Task): Promise<void> {
  */
 export async function cancelTaskNudge(taskId: string): Promise<void> {
   await cardsFirst();
-  await commitPlan(plan("cancelNudge", { id: taskId }));
+  await commitPlan(() => plan("cancelNudge", { id: taskId }));
 }
 
 /**
@@ -370,11 +389,13 @@ export async function cancelTaskNudge(taskId: string): Promise<void> {
  * gar nicht mehr gibt (Support #101) — und bei ausgeschaltetem Schalter ist der
  * neue Satz leer, also wird alles geräumt.
  */
-export async function rescheduleAllTaskNudges(tasks: Task[], tally?: ReminderTally): Promise<void> {
+export async function rescheduleAllTaskNudges(src: TaskSource, tally?: ReminderTally): Promise<void> {
   await cardsFirst();
-  const c = plan("planNudges", { tasks, on: loadNotifSettings().taskNudges, ...mine(), parses: stampParses(tasks) });
+  const c = await commitPlan(() => {
+    const tasks = readTasks(src);
+    return plan("planNudges", { tasks, on: loadNotifSettings().taskNudges, ...mine(), parses: stampParses(tasks) });
+  });
   if (tally && c.tally) tally["task-nudge"] = c.tally;
-  await commitPlan(c);
 }
 
 /**
@@ -386,7 +407,7 @@ export async function rescheduleAllTaskNudges(tasks: Task[], tally?: ReminderTal
  */
 export async function cancelAllTaskNudges(): Promise<void> {
   await cardsFirst();
-  await commitPlan(plan("cancelNudges", {}));
+  await commitPlan(() => plan("cancelNudges", {}));
 }
 
 // ── Task Reminders (Sub c, 1108c) ───────────────────────────────────────────
@@ -405,9 +426,8 @@ export async function cancelAllTaskNudges(): Promise<void> {
 export async function scheduleTaskReminder(task: Task): Promise<void> {
   // The series' days and the plan come from the core's cards module (card 5).
   await cardsFirst();
-  const c = plan("planTaskReminder", { task, ...mine(), parses: stampParses([task]) });
+  const c = await commitPlan(() => plan("planTaskReminder", { task, ...mine(), parses: stampParses([task]) }));
   if (c.put.length > 0) logDiag("day", "reminder scheduled", `kind=task recurring=${task.recurrence ? 'yes' : 'no'}`);
-  await commitPlan(c);
 }
 
 /**
@@ -416,7 +436,7 @@ export async function scheduleTaskReminder(task: Task): Promise<void> {
  */
 export async function cancelTaskReminder(taskId: string): Promise<void> {
   await cardsFirst();
-  await commitPlan(plan("cancelTaskReminder", { id: taskId }));
+  await commitPlan(() => plan("cancelTaskReminder", { id: taskId }));
 }
 
 /**
@@ -433,9 +453,11 @@ export async function previewTaskReminders(tasks: Task[]): Promise<PlanChange["p
  * Re-schedule echte Reminder für alle Tasks in EINEM Zug — alles unter
  * `task-rem:` wird ersetzt, auch Einträge gelöschter Aufgaben.
  */
-export async function rescheduleAllTaskReminders(tasks: Task[], tally?: ReminderTally): Promise<void> {
+export async function rescheduleAllTaskReminders(src: TaskSource, tally?: ReminderTally): Promise<void> {
   await cardsFirst();
-  const c = plan("planTaskReminders", { tasks, ...mine(), parses: stampParses(tasks) });
+  const c = await commitPlan(() => {
+    const tasks = readTasks(src);
+    return plan("planTaskReminders", { tasks, ...mine(), parses: stampParses(tasks) });
+  });
   if (tally && c.tally) tally["task"] = c.tally;
-  await commitPlan(c);
 }
