@@ -2477,7 +2477,15 @@ export class P2PManager {
           : row.after === 'fileAck' ? { delivery: this.peerSupportsDelivery(roomId), rest: went === true || went.rest }
           : { groupAck: this.peerSupportsGroupAck(roomId) };
         const ms = queryCard<number | null>(CoreCard.App, { sendtable: { q: 'arm', way, id: !!opts.msgId, room: roomId, ...group } });
-        if (ms !== null && opts.msgId) this.armDeliveryAck(roomId, opts.msgId, ms);
+        if (ms !== null && opts.msgId) {
+          // 6367: a frozen page looks open — its line takes the packet and says
+          // nothing until the app comes to the front (Blink freezes a hidden
+          // page after 1 min, card 4.132). The SAME packet is kept ready for the
+          // recipient's Nest (or mine), handed only if the receipt stays away
+          // (Regel 227) — the row's own `nest` step, as for a missing line.
+          if (row.steps.includes('nest')) this.nestOnSilence.set(receiptKey(roomId, opts.msgId), () => this.offerNest(roomId, row.tag, body));
+          this.armDeliveryAck(roomId, opts.msgId, ms);
+        }
       } else if (row.after === 'welcome' && opts.welcome) {
         const inner = opts.welcome;
         void import('@/app/lib/mls/welcome-pending').then((m) => m.dropWelcomeOrder(this.peerForRoom(roomId) ?? '', inner)).catch(() => {});
@@ -2557,6 +2565,7 @@ export class P2PManager {
     // No wake-up for a file the receiver will never take.
     const timer = this.pendingDeliveryAcks.get(key);
     if (timer) { clearTimeout(timer); this.pendingDeliveryAcks.delete(key); }
+    this.nestOnSilence.delete(key);
     logDiag('connection', 'file refused by the receiver', `room=${diagShortId(roomId)} reason=${reason}`);
     try {
       window.dispatchEvent(new CustomEvent(FILE_REFUSED_EVENT, { detail: { roomId, msgId, reason } }));
@@ -2592,6 +2601,12 @@ export class P2PManager {
   // Outbox-first schon vor dem Senden in der Queue, hier wird nur noch geweckt.
   private deliveryAckTimeoutCb: ((roomId: string, msgId: string, peerDeviceId: string) => void) | null = null;
   private pendingDeliveryAcks = new Map<string, ReturnType<typeof setTimeout>>();
+  /**
+   * 6367: per receipt (same key as {@link pendingDeliveryAcks}) the Nest
+   * hand-over of the packet the line took — run when the receipt time ends
+   * without a receipt, dropped when the receipt (or a refusal) comes.
+   */
+  private nestOnSilence = new Map<string, () => Promise<boolean>>();
   /**
    * 1818 (Card 0.81): Wer auf den BELEG eines Ziels wartet — je Paar-Raum und
    * Kennung, derselbe Schlüssel wie bei {@link pendingDeliveryAcks}.
@@ -3725,7 +3740,7 @@ export class P2PManager {
    */
   private armDeliveryAck(roomId: string, msgId: string, timeoutMs: number = deliveryAckMs()): void {
     const peer = this.peerForRoom(roomId);
-    if (!peer) return;
+    if (!peer) { this.nestOnSilence.delete(receiptKey(roomId, msgId)); return; }
     // 1758: DER SCHLÜSSEL TRÄGT DIE LEITUNG. Dieselbe `msgId` geht an jedes
     // Mitglied eines Kreises (und an jedes Geräte eines Kontakts) über eine
     // eigene Leitung — bei einem Schlüssel aus der blossen `msgId` hätte der
@@ -3737,6 +3752,10 @@ export class P2PManager {
     const timer = setTimeout(() => {
       this.pendingDeliveryAcks.delete(key);
       this.deliveryAckTimeoutCb?.(roomId, msgId, peer);
+      // 6367: the line took it, the device said nothing — hand it to the Nest.
+      const toNest = this.nestOnSilence.get(key);
+      this.nestOnSilence.delete(key);
+      if (toNest) void toNest();
     }, timeoutMs);
     this.pendingDeliveryAcks.set(key, timer);
   }
@@ -4340,6 +4359,7 @@ export class P2PManager {
         const key = receiptKey(roomId, id); // 1758: derselbe Schlüssel wie beim Stellen
         const t = this.pendingDeliveryAcks.get(key);
         if (t) { clearTimeout(t); this.pendingDeliveryAcks.delete(key); }
+        this.nestOnSilence.delete(key);
         this.settleSpread(key, spreads);
       }
       noteDeliveryReceipts(roomId, msgIds, via); // Zustell-Sonde, Card 0.68
