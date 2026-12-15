@@ -102,6 +102,17 @@ impl AppCore {
     }
 }
 
+/// A panic's message, as far as it is text (`panic!` with a literal or a
+/// format), cut to 160 characters at a character boundary.
+fn panic_text(payload: &(dyn std::any::Any + Send)) -> String {
+    let text = payload
+        .downcast_ref::<&str>()
+        .map(|s| s.to_string())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "no message".to_string());
+    text.chars().take(160).collect()
+}
+
 fn card_of(n: u8) -> Result<Card, CoreFault> {
     Card::from_number(n).ok_or_else(|| format(format!("no module card {n}")))
 }
@@ -114,6 +125,35 @@ impl AppCore {
     fn model(&self) -> MutexGuard<'_, AppModel> {
         // A listener that panicked must not lock the profile for good.
         self.model.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Runs one call on the profile's model (6409). The native library is
+    /// built with `panic = "unwind"` (`[profile.native]` of core/Cargo.toml),
+    /// so a panic in a module comes back here instead of ending the app's
+    /// process: the model it left half-changed is dropped, a fresh one is
+    /// made on the same store, channel and clock — everything the profile
+    /// holds lives in the store, a write the panic cut short was never
+    /// committed — every card is marked changed (told by the caller once the
+    /// lock is released) and the call answers [`CoreFault::Format`] with
+    /// „core panicked, fresh core“, the card and the panic's text. The web's
+    /// twin is `app-core.ts`'s fresh core after a WebAssembly trap (6399,
+    /// card 0.134.3). Under `panic = "abort"` (the web build) nothing comes
+    /// back to catch.
+    fn on_model<T>(&self, card: Card, call: impl FnOnce(&mut AppModel) -> Result<T, CoreError>) -> Result<T, CoreFault> {
+        let mut m = self.model();
+        // The guard lives outside the unwinding: the model's lock is not
+        // poisoned, the dropped model's own locks go with it.
+        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| call(&mut *m))) {
+            Ok(done) => done.map_err(CoreFault::from),
+            Err(payload) => {
+                let cx = m.cx.clone();
+                *m = AppModel::new(cx);
+                let all = m.cards();
+                drop(m);
+                self.pending.lock().unwrap_or_else(|p| p.into_inner()).extend(all);
+                Err(format(format!("core panicked, fresh core: card={} {}", card.number(), panic_text(payload.as_ref()))))
+            }
+        }
     }
 
     /// The profile's store, for a native piece that keeps its own state in
@@ -175,14 +215,22 @@ impl AppCore {
     /// The card's read model as JSON.
     pub fn read(&self, card: u8) -> Result<String, CoreFault> {
         let card = card_of(card)?;
-        Ok(self.model().read(card)?.to_string())
+        let done = self.on_model(card, |m| m.read(card));
+        if done.is_err() {
+            self.tell(); // after a panic: every card of the fresh model
+        }
+        Ok(done?.to_string())
     }
 
     /// Answers one question (JSON) of the card's rules, as JSON.
     pub fn query(&self, card: u8, query: String) -> Result<String, CoreFault> {
         let card = card_of(card)?;
         let q = json(&query, "the query")?;
-        Ok(self.model().query(card, q)?.to_string())
+        let done = self.on_model(card, |m| m.query(card, q));
+        if done.is_err() {
+            self.tell(); // after a panic: every card of the fresh model
+        }
+        Ok(done?.to_string())
     }
 
     /// Runs one action (JSON) of the card; its outcome as JSON. The
@@ -191,7 +239,7 @@ impl AppCore {
     pub fn act(&self, card: u8, action: String) -> Result<String, CoreFault> {
         let card = card_of(card)?;
         let a = json(&action, "the action")?;
-        let done = self.model().act(card, a);
+        let done = self.on_model(card, |m| m.act(card, a));
         self.tell();
         Ok(done?.to_string())
     }

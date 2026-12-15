@@ -79,7 +79,9 @@ log "Gradle: ${GRADLE_BIN} | JDK ${java_full} | SDK ${ANDROID_HOME}"
 # libaregoland_core.so for the two phone ABIs the app ships (arm64-v8a: the
 # phones; x86_64: the emulators), cross-compiled with the NDK of toolchain.lock
 # at the app's minSdk, 16 KB pages (Android 15 devices refuse 4 KB-aligned
-# libraries). Release profile of core/Cargo.toml (size, LTO, stripped).
+# libraries). Profile `native` of core/Cargo.toml: the release profile (size,
+# LTO, stripped) with `panic = "unwind"`, so a core panic comes back to the
+# app as a fault and a fresh model instead of ending the process (6409).
 : "${NDK_HOME:=${ANDROID_HOME}/ndk/${AREGOLAND_TOOLCHAIN_NDK}}"
 [[ -d "${NDK_HOME}" ]] || fail "Android NDK ${AREGOLAND_TOOLCHAIN_NDK} missing: ${NDK_HOME}"
 NDK_BIN="${NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin"
@@ -96,10 +98,10 @@ for pair in arm64-v8a:aarch64-linux-android x86_64:x86_64-linux-android; do
   env "CC_${low}=${clang}" "AR_${low}=${NDK_BIN}/llvm-ar" \
       "CARGO_TARGET_${up}_LINKER=${clang}" \
       "CARGO_TARGET_${up}_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384" \
-      cargo build --manifest-path "${REPO_ROOT}/core/Cargo.toml" --locked --release --lib --target "${triple}" \
+      cargo build --manifest-path "${REPO_ROOT}/core/Cargo.toml" --locked --profile native --lib --target "${triple}" \
     || fail "the core does not build for ${triple}"
   mkdir -p "${AREGOLAND_CORE_JNILIBS}/${abi}"
-  cp "${CORE_TARGET_DIR}/${triple}/release/libaregoland_core.so" "${AREGOLAND_CORE_JNILIBS}/${abi}/"
+  cp "${CORE_TARGET_DIR}/${triple}/native/libaregoland_core.so" "${AREGOLAND_CORE_JNILIBS}/${abi}/"
 done
 
 # ── The third-party list for „Lizenzen" (6097an, card 2.3.11) ─────────────────

@@ -174,12 +174,15 @@ pub mod sqlite {
         }
     }
 
+    // The connection's lock is taken poison-tolerant: a fresh model after a
+    // caught panic (`ffi::AppCore::on_model`, 6409) keeps this store, and
+    // every statement is whole on its own — a panic never leaves one half-run.
     impl Store for SqliteStore {
         fn get(&self, key: &LocalKey) -> Result<Option<Vec<u8>>, StoreError> {
             let row: Option<Vec<u8>> = self
                 .db
                 .lock()
-                .unwrap()
+                .unwrap_or_else(|p| p.into_inner())
                 .query_row("SELECT value FROM kv WHERE name = ?1", params![key.name()], |r| r.get(0))
                 .optional()
                 .map_err(backend)?;
@@ -190,19 +193,19 @@ pub mod sqlite {
             let sealed = self.seal(key.name(), value)?;
             self.db
                 .lock()
-                .unwrap()
+                .unwrap_or_else(|p| p.into_inner())
                 .execute("INSERT INTO kv (name, value) VALUES (?1, ?2) ON CONFLICT(name) DO UPDATE SET value = excluded.value", params![key.name(), sealed])
                 .map_err(backend)?;
             Ok(())
         }
 
         fn remove(&self, key: &LocalKey) -> Result<(), StoreError> {
-            self.db.lock().unwrap().execute("DELETE FROM kv WHERE name = ?1", params![key.name()]).map_err(backend)?;
+            self.db.lock().unwrap_or_else(|p| p.into_inner()).execute("DELETE FROM kv WHERE name = ?1", params![key.name()]).map_err(backend)?;
             Ok(())
         }
 
         fn members(&self, family: &KeyFamily) -> Result<Vec<LocalKey>, StoreError> {
-            let db = self.db.lock().unwrap();
+            let db = self.db.lock().unwrap_or_else(|p| p.into_inner());
             // Range instead of LIKE: `_` and `%` are common in our prefixes.
             let mut st = db.prepare("SELECT name FROM kv WHERE name > ?1 ORDER BY name").map_err(backend)?;
             let rows = st.query_map(params![family.prefix()], |r| r.get::<_, String>(0)).map_err(backend)?;

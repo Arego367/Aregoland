@@ -148,6 +148,15 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
+# The native apps' library (6409): the release profile, but a panic unwinds.
+# UniFFI's calls catch it and `ffi::AppCore` drops the model it hit for a
+# fresh one on the same store (card 0.133), instead of `abort` ending the
+# whole app process. The web build keeps `abort` (WebAssembly has no
+# unwinding there; the page's own recovery after a trap is 6399).
+[profile.native]
+inherits = "release"
+panic = "unwind"
+
 # Debug builds (cargo test, the vectors and attack files) keep only line
 # tables: panics and backtraces still name file and line, but each of the
 # ~300 test binaries no longer carries full debug info (184 MB each; the
