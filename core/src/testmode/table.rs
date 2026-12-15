@@ -481,6 +481,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calendar.task-form-repeat", "calendar", &[], &["5.39"], &["off", "weekdays", "end", "follow", "names"], None),
     // 5267v: „Mehrmals am Tag erledigen" with „Wie oft am Tag" — the day done at its count, a series and a one-off test task (removed at the end), the texts.
     row("calendar.times-per-day", "calendar", &[], &["5.34", "5.49", "0.1.119"], &["rule", "series", "one-off", "cascade", "names"], None),
+    // 6427: a task's reminder rows planned at their times, kept by the whole replan (also a task added while it runs), cleared on delete; own test tasks.
+    row("calendar.task-reminder", "calendar", &[], &["5.40", "5.7"], &["plan", "replan", "gone"], None),
     // 5267w: „Muss bis zu einer Uhrzeit erledigt sein“ — the creator's line and notice at day + „Bis“, read only (example tasks, nothing scheduled).
     row("calendar.task-deadline", "calendar", &[], &["5.36", "0.1.119"], &["line", "notice", "names"], None),
     // 5267x: „Abwechselnd erledigen“ — who is up from the done marks, a missed day keeps the turn, the creator's tick counts; example tasks only.

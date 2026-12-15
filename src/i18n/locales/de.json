@@ -10767,6 +10767,14 @@
             "child": "Sicherer Satz fürs Kind bleibt aus"
           }
         },
+        "task-reminder": {
+          "title": "Erinnerung einer Aufgabe",
+          "steps": {
+            "plan": "Beide Erinnerungen stehen zur richtigen Uhrzeit im Plan",
+            "replan": "Das Neuplanen beim Start lässt sie stehen, auch die einer neuen Aufgabe",
+            "gone": "Gelöschte Aufgaben erinnern nicht mehr"
+          }
+        },
         "reminder-tap": {
           "title": "Tippen auf die Erinnerung öffnet ihr Ziel",
           "steps": {
