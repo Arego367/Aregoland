@@ -84,6 +84,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.accent-painted", "connection", &[], &["0.1.2"], &["table", "paint", "contrast"], None),
     // 6313: the demo (0.59) — the view ids max/maria/lea/lina, old and unknown values fall back to Max, the placeholder family with its invented contact ways; pure reads, nothing seeded.
     row("connection.demo-family", "connection", &[], &["0.59"], &["views", "names", "children"], None),
+    // 6377: the line's path only from the selected candidate pair (0.68) — pair reading, the „ICE path" line, delivery „Notweg" text; invented stats, no line opened.
+    row("connection.ice-path", "connection", &[], &["0.68"], &["pair", "text", "line"], None),
     row("connection.button-names", "connection", &[], &["0.3", "0.1.33"], &["menu", "toggle", "screen"], None),
     row("connection.select-touch", "connection", &[], &["0.1.32", "0.1.33"], &["scroll", "tap", "mouse"], None),
     // 5137: centred sheets carry no static transform; rows are hit where they stand (0.1, 0.1.8).
