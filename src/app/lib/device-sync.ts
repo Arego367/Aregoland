@@ -279,6 +279,12 @@ export function loadOwnLinkedDeviceIds(): string[] {
 // and the handlers' own writes land before the id counts as handled.
 
 const SEEN_PERSIST_DELAY_MS = 1_500;
+// 6385: an outbox entry sent to a sibling over its direct channel that stays
+// without receipt this long while nothing at all came from that sibling means
+// the channel counts open but carries nothing (WebKitGTK, cf. 6380/6329); the
+// line is built anew at most once a minute per sibling.
+const SIBLING_SILENT_MS = 20_000;
+const SIBLING_RENEW_GAP_MS = 60_000;
 const SEEN_KEY = localKey("aregoland_device_sync_seen", {
   stays: "device",
   why: "Ids of sync envelopes this device already opened (replay guard); a sibling never needs them.",
@@ -462,6 +468,12 @@ class DeviceSyncManager {
    * ago already carried them.
    */
   private recentlySent: Map<string, Map<string, number>> = new Map();
+  /** 6385: per sibling, outbox ids sent over its direct channel since it was last heard, and since when. */
+  private lineWait: Map<string, { since: number; ids: Set<string> }> = new Map();
+  /** 6385: last frame of any kind from each sibling (the line to it lives). */
+  private lineHeardAt: Map<string, number> = new Map();
+  /** 6385: last renewal of each sibling's line (at most once a minute). */
+  private lineRenewedAt: Map<string, number> = new Map();
   private stopped = true;
   /** 577l: Snapshot-Anfrage pro Peer drosseln (war früher global beim WS-Join). */
   private snapshotReqAt: Map<string, number> = new Map();
@@ -927,6 +939,8 @@ class DeviceSyncManager {
     this.unwireLifecycle();
     this.flushSeen(); // 2943: the replay memory survives the stop
     this.recentlySent.clear();
+    this.lineWait.clear();
+    this.lineHeardAt.clear();
   }
 
   // ── Lifecycle: Reconnect + Weckruf beim Vordergrund/Online (483g) ────────────
@@ -1267,6 +1281,48 @@ class DeviceSyncManager {
     if (!m) { m = new Map(); this.recentlySent.set(peerId, m); }
     for (const [id, at] of m) if (!paceMay("sent", at, now)) m.delete(id);
     m.set(ob, now);
+    this.watchSiblingLine(peerId, ob, now);
+  }
+
+  /**
+   * 6385: an outbox entry just went to `peerId`. Over a direct channel its
+   * receipt is the only answer — on a channel that counts open but carries
+   * nothing it never comes, and the heal tick sends into the same dead channel
+   * again. The first such entry since the sibling was last heard starts one
+   * check after SIBLING_SILENT_MS ({@link checkSiblingLine}).
+   */
+  private watchSiblingLine(peerId: string, ob: string, now: number): void {
+    if (!this.mesh?.hasDirectChannel(peerId)) return; // relay: no dead channel to renew
+    const w = this.lineWait.get(peerId);
+    if (w) { w.ids.add(ob); return; }
+    this.lineWait.set(peerId, { since: now, ids: new Set([ob]) });
+    this.armSiblingCheck(peerId, now, SIBLING_SILENT_MS);
+  }
+
+  private armSiblingCheck(peerId: string, since: number, ms: number): void {
+    const t = setTimeout(() => this.checkSiblingLine(peerId, since), ms);
+    (t as { unref?: () => void }).unref?.();
+  }
+
+  /**
+   * 6385: still no receipt and nothing at all from `peerId` since `since` →
+   * the line is dead though it counts open: the mesh offers afresh
+   * (`renewLink`, as 6380 does for the Nest's line); once the new channel
+   * opens, `onPeerReachable` drains the outbox into it.
+   */
+  private checkSiblingLine(peerId: string, since: number): void {
+    const w = this.lineWait.get(peerId);
+    if (this.stopped || !this.mesh || !w || w.since !== since) return;
+    if ((this.lineHeardAt.get(peerId) ?? 0) >= since) { this.lineWait.delete(peerId); return; }
+    const open = new Set(loadDeviceSyncOutbox().map((item) => item.id));
+    const waiting = [...w.ids].filter((id) => open.has(id)).length;
+    if (!waiting || !this.mesh.hasDirectChannel(peerId)) { this.lineWait.delete(peerId); return; }
+    const left = (this.lineRenewedAt.get(peerId) ?? 0) + SIBLING_RENEW_GAP_MS - Date.now();
+    if (left > 0) { this.armSiblingCheck(peerId, since, left); return; }
+    this.lineWait.delete(peerId);
+    if (!this.mesh.renewLink(peerId)) return;
+    this.lineRenewedAt.set(peerId, Date.now());
+    logDiag("sync", "sibling line silent", `peer=${diagShortId(peerId)} ms=${Date.now() - since} unacked=${waiting}`);
   }
 
   private sentRecently(peerId: string, ob: string): boolean {
@@ -1303,6 +1359,9 @@ class DeviceSyncManager {
    * WS-Relay — nur die Leitung darunter ist jetzt direkt Gerät-zu-Gerät.
    */
   private async handleIncomingFrame(raw: string, fromPeer: string): Promise<void> {
+    // 6385: anything from this sibling — the line to it lives.
+    this.lineHeardAt.set(fromPeer, Date.now());
+    this.lineWait.delete(fromPeer);
     // 5985e: what a frame is and whether it is taken — the rotation handshake,
     // the sealed and the clear receipt (S17, the downgrade guard), a repeat and
     // its receipt, an envelope to open — is `device-sync-receive.ts`.
