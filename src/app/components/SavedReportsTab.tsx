@@ -68,8 +68,13 @@ function useEntries(): Entry[] | null {
   const [entries, setEntries] = useState<Entry[] | null>(null);
   useEffect(() => {
     let alive = true;
+    // 6419: reads may finish out of order — only the latest one may set the list,
+    // so an older read never brings a just-deleted report back.
+    let seq = 0;
     const read = async () => {
+      const mine = ++seq;
       const saved = await listSavedReports().catch(() => []);
+      if (mine !== seq) return;
       const tickets = loadReportTickets();
       const byTicket = new Map(tickets.map((x) => [x.ticket, x]));
       const out: Entry[] = saved.map((rep) => ({ id: rep.id, at: rep.savedAt, rep, ticket: rep.page && rep.ticket ? byTicket.get(rep.ticket) ?? null : null }));

@@ -12990,6 +12990,12 @@ const reportStaysOnDevice = scenarioOf({
         const back = Date.now() + 5_000;
         while (ours() && Date.now() < back) await settle();
         if (ours()) throw new Error('die Zeile steht nach dem Löschen noch in der Liste');
+        // 6419: the row is gone as soon as the list re-reads, but on a slow engine the
+        // report view may still stand a moment before the empty list replaces it.
+        if (before.size === 0) {
+          const empty = Date.now() + 5_000;
+          while (!(host.textContent ?? '').includes(t('help.moreRequestsEmpty')) && Date.now() < empty) await settle();
+        }
         if (before.size === 0 && !(host.textContent ?? '').includes(t('help.moreRequestsEmpty'))) throw new Error(`die leere Liste sagt nicht „${t('help.moreRequestsEmpty')}“`);
       });
     } finally {
