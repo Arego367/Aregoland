@@ -33,6 +33,7 @@ import TextField, { type TextFieldElement } from "../TextField";
 import FormatToolbar, { type FormatToolId } from "../FormatToolbar";
 import { applyFormat, boxAt, setBoxTone, type FormatResult } from "@/app/lib/diary-format";
 import { htmlToNotation } from "@/app/lib/paste-notation";
+import { telHref } from "@/app/lib/tel-href";
 import type { BoxTone } from "@/app/lib/text-format";
 import InlineError from "../InlineError";
 import NoticeBox from "../NoticeBox";
@@ -302,6 +303,15 @@ export default function WebsiteBlockSheet({
         }
       }
     });
+    // 6190: a phone field the public page could not link (telHref null —
+    // fewer than three digits) is no number; refused here instead of standing
+    // as dead text on the page. Empty stays allowed.
+    if (blockId === "kontakt") {
+      const tel = (werte.phone ?? "").trim();
+      if (tel && telHref(tel) === null) {
+        fehlend.phone = "Das ist keine Telefonnummer. Trag eine Nummer ein oder lass das Feld leer.";
+      }
+    }
     // 3312ab: eine Einladung wird in die Form gebracht, die der Server nimmt —
     // die App teilt sie als `app.aregoland.eu/?invite=…` (3337). Was keine Einladung eines
     // Aregoland-Hauses ist, wird hier schon abgewiesen.
