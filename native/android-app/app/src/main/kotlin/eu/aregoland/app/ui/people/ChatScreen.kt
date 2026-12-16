@@ -1,6 +1,8 @@
 package eu.aregoland.app.ui.people
 
 import android.graphics.BitmapFactory
+import java.text.SimpleDateFormat
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -168,8 +170,12 @@ fun ChatScreen(
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { inner ->
+        val today by liveToday()
         if (shown == null) return@Scaffold
         val messages = shown.messages
+        // 4.124: a day bar opens at the first message of a day (the web's dayBarCuts);
+        // a message without a moment opens none and does not end the running day.
+        val bars = remember(messages) { dayBarCuts(messages) }
         LazyColumn(
             Modifier.fillMaxSize().padding(inner),
             reverseLayout = true,
@@ -177,9 +183,70 @@ fun ChatScreen(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             items(messages.asReversed(), key = { it.id }) { m ->
-                if (m.kind == "task_discussion_marker") TaskPill(m, name) else Bubble(m, media) { large = it }
+                Column {
+                    bars[m.id]?.let { DayBar(it, today) }
+                    if (m.kind == "task_discussion_marker") TaskPill(m, name) else Bubble(m, media) { large = it }
+                }
             }
         }
+    }
+}
+
+/**
+ * A device-local calendar day as one number, yyyymmdd (the web's `messageDayKey`;
+ * no java.time below API 26).
+ */
+internal fun dayKey(at: Long): Int {
+    val c = Calendar.getInstance().apply { timeInMillis = at }
+    return c.get(Calendar.YEAR) * 10_000 + (c.get(Calendar.MONTH) + 1) * 100 + c.get(Calendar.DAY_OF_MONTH)
+}
+
+/** The day each message opens a bar for, by message id (the web's `dayBarCuts` over `messageDayKey`). */
+internal fun dayBarCuts(messages: List<ChatView.Message>): Map<String, Long> {
+    var last: Int? = null
+    val cuts = HashMap<String, Long>()
+    for (m in messages) {
+        val at = m.at ?: continue
+        val day = dayKey(at)
+        if (day == last) continue
+        last = day
+        cuts[m.id] = at
+    }
+    return cuts
+}
+
+/** Today's day key, moving on at midnight while the chat stays open (the web's `useToday`). */
+@Composable
+private fun liveToday(): State<Int> = produceState(dayKey(System.currentTimeMillis())) {
+    while (true) {
+        val next = Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, 1)
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        delay((next.timeInMillis - System.currentTimeMillis()).coerceAtLeast(1_000L))
+        value = dayKey(System.currentTimeMillis())
+    }
+}
+
+/** The web's day bar: „Heute“, „Gestern“, an older day as its date in the app language, on an opaque pill. */
+@Composable
+private fun DayBar(at: Long, today: Int) {
+    val c = Aregoland.colors
+    val locale = appFormatLocale()
+    val yesterday = remember(today) { dayKey(Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }.timeInMillis) }
+    val text = when (dayKey(at)) {
+        today -> label(R.string.chat__today)
+        yesterday -> label(R.string.chat__yesterday)
+        else -> remember(at, locale) { SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale, "ddMMyyyy"), locale).format(java.util.Date(at)) }
+    }
+    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelSmall,
+            color = c.textMuted,
+            modifier = Modifier.background(c.surface, RoundedCornerShape(50)).border(1.dp, c.line, RoundedCornerShape(50))
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+        )
     }
 }
 

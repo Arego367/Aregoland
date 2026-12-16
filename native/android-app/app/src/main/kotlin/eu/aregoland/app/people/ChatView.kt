@@ -72,6 +72,8 @@ class ChatView(
         val fileData: String? = null,
         /** A file's own type, when it says one. */
         val fileMime: String? = null,
+        /** Its moment (`at`, ms), when it has one; the day bars are cut by it (4.124). */
+        val at: Long? = null,
     )
 
     /** What the chat shows; [roomId] null when no room can be named (no own device id yet). */
@@ -208,6 +210,7 @@ class ChatView(
             mediaId = (m.opt("mediaId").orNull() as? String)?.ifEmpty { null },
             fileData = (m.opt("fileData").orNull() as? String)?.ifEmpty { null },
             fileMime = (m.opt("fileMime").orNull() as? String)?.ifEmpty { null },
+            at = (m.opt("at").orNull() as? Number)?.toDouble()?.takeIf { it.isFinite() }?.toLong(),
         )
     }
 
