@@ -63,6 +63,7 @@ import { allowedCallRooms } from '@/app/lib/native-call-gate';
 import { recentCallRooms, resolveCallRoomToken } from '@/app/lib/signal/call-room-token';
 import { sendWakeup } from '@/app/lib/signal/push-wakeup';
 import { deliveryAct, deliveryAsk } from '@/app/lib/core/delivery-core';
+import { wakeBackPeer, wakeNonceStep, wakeRoomPeer, wakeWay } from '@/app/lib/delivery-door-wake-rules';
 
 /** Routing-Metadaten eines eingegangenen Weckrufs — inhaltsfrei. */
 export interface WakeupRouting {
@@ -113,11 +114,6 @@ export function shouldWakeBack(routing: Routing): boolean {
   return routingRule(routing).wakeBack;
 }
 
-/** The peer of a pair room seen from `me` (`getPeerIdFromRoomId`), the core's answer. */
-function peerOf(room: string, me: string): string | null {
-  return deliveryAsk<string | null>({ q: 'wakePeerOf', room, me });
-}
-
 /**
  * Die Räume, gegen die sich ein Weckruf auflösen lässt: alle Paar-Räume der
  * eigenen Kontakte (inkl. ihrer BELEGTEN Zusatz-Geräte) und die Räume offener
@@ -151,7 +147,8 @@ function candidateRooms(myDeviceId: string, named?: string): { candidates: strin
     if (typeof roomId !== 'string') { rooms.push({ room: null, blocked: false }); return; }
     // 3301 (H4e): the peer from the own identity on this side of the room —
     // a profile's room counts with the profile's id, not the page's.
-    const peerId = roomId.includes(':') ? peerOf(roomId, ownIdentityForRoom(roomId)?.deviceId ?? myDeviceId) : null;
+    // 5987f: which room has a peer at all is the core's (a pair room only).
+    const peerId = wakeRoomPeer(roomId, ownIdentityForRoom(roomId)?.deviceId ?? myDeviceId);
     rooms.push({ room: roomId, blocked: Boolean(peerId && isBlocked(peerId)) });
   };
   for (const roomId of allowedCallRooms()) add(roomId);
@@ -187,12 +184,15 @@ export async function resolveWakeupRoom(routing: Routing): Promise<string> {
   const me = loadIdentity();
   if (!me?.deviceId) return '';
   const nonce = routing.rn;
-  if (nonce && deliveryAct<boolean>({ op: 'wbNonce', nonce })) return '';
+  // 5987f: what a copy does at the door is the core's (`wakeNonceStep`).
+  const seen = !!nonce && deliveryAct<boolean>({ op: 'wbNonce', nonce });
   const running = nonce ? resolvingWakeNonces.get(nonce) : undefined;
-  if (running) {
-    return (await running) ? '' : resolveWakeupRoom(routing);
+  const step = wakeNonceStep(nonce, seen, !!running);
+  if (step === 'handled') return '';
+  if (step === 'wait') {
+    return wakeNonceStep(nonce, seen, true, await running!) === 'handled' ? '' : resolveWakeupRoom(routing);
   }
-  if (!nonce) return resolveOnce(routing, me.deviceId);
+  if (step === 'plain' || !nonce) return resolveOnce(routing, me.deviceId);
   const run = resolveOnce(routing, me.deviceId).finally(() => resolvingWakeNonces.delete(nonce));
   resolvingWakeNonces.set(nonce, run);
   return run;
@@ -203,10 +203,12 @@ async function resolveOnce(routing: WakeupRouting, myDeviceId: string): Promise<
   let room = '';
   try {
     const { candidates, room: named } = candidateRooms(myDeviceId, routing.room);
-    if (routing.room) {
+    // 5987f: how the wake-up names its room is the core's (`wakeWay`).
+    const way = wakeWay(routing);
+    if (way === 'named') {
       room = named;
-    } else if (routing.rn && routing.rt) {
-      room = (await resolveCallRoomToken(routing.rn, routing.rt, candidates)) ?? '';
+    } else if (way === 'token') {
+      room = (await resolveCallRoomToken(routing.rn!, routing.rt!, candidates)) ?? '';
     }
   } catch {
     return '';
@@ -313,11 +315,11 @@ export function requestDeliveryFrom(
   roomId: string,
   opts?: { delayMs?: number; alreadyReached?: () => boolean },
 ): void {
-  if (!roomId || !roomId.includes(':')) return;
   const me = loadIdentity();
   if (!me?.deviceId) return;
-  const peerId = peerOf(roomId, me.deviceId);
-  if (!peerId || peerId === me.deviceId) return;
+  // 5987f: a pair room only, never myself — the core's (`wakePeerOf`).
+  const peerId = wakeBackPeer(roomId, me.deviceId);
+  if (!peerId) return;
   const go = deliveryAct<{ go: string; id?: number; ms?: number }>({
     op: 'wbRequest', peer: peerId, room: roomId, blocked: isBlocked(peerId), now: Date.now(), delayMs: opts?.delayMs ?? 0,
   });

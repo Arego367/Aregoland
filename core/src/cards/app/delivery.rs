@@ -404,7 +404,11 @@ impl Delivery {
                 Some(t) => t,
                 None => return Err(bad("unknown question")),
             },
-            "wakeKeys" | "wakePick" | "knockRoom" | "knockKept" | "knockVerdict" | "knockNames" | "wakePeerOf" | "wakeCandidates" | "wakeRouting" | "rwNames" => match super::delivery_wake::query(what.as_str(), o)? {
+            "doorKind" | "doorPairs" => match super::delivery_door::query(what.as_str(), o)? {
+                Some(t) => t,
+                None => return Err(bad("unknown question")),
+            },
+            "wakeKeys" | "wakePick" | "knockRoom" | "knockKept" | "knockVerdict" | "knockNames" | "wakePeerOf" | "wakeCandidates" | "wakeRouting" | "wakeWay" | "wakeNonceStep" | "wakeBackPeer" | "rwNames" => match super::delivery_wake::query(what.as_str(), o)? {
                 Some(t) => t,
                 None => return Err(bad("unknown question")),
             },

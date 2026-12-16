@@ -199,6 +199,7 @@
  */
 
 import { deriveRoomId } from "@/app/auth/share";
+import { doorKind, doorSamePairs } from "@/app/lib/delivery-door-wake-rules";
 import { claimSendRoomIssuer, sendRoomRefused, sendRoomRejections, type SendRoom } from "@/app/lib/send-room";
 import { resolveCallTargets } from "@/app/lib/call-targets";
 import { buildDeliveryIndex, deliveryBook } from "@/app/lib/delivery-targets";
@@ -2999,9 +3000,8 @@ function ausweiseFuer(kind: DeliveryKind, infos: readonly DeliveryTargetInfo[]):
   return infos.map((i) => ({ ...i, room: doorIssuer.issue(i.roomId, kind) }));
 }
 
-/** Die Sorten, die ohne die Tür fanout-en dürfen — und nur diese. */
+/** Die Sorten, die ohne die Tür fanout-en dürfen — und nur diese (5987f: the core says which, `doorKind`). */
 export type DirectFanoutKind = "group-call";
-const DIRECT_FANOUT_KINDS: ReadonlySet<string> = new Set<DirectFanoutKind>(["group-call"]);
 
 /** Ein Live-Fanout mit Ausweisen, die gelten, bis jemand sie einzieht. */
 export interface DirectFanout {
@@ -3033,7 +3033,7 @@ export interface DirectFanout {
  * Leben — das steht in Card 0.57 als benannter Rest.
  */
 export function openDirectFanout(kind: DirectFanoutKind, req: DeliveryRequest): DirectFanout {
-  if (!DIRECT_FANOUT_KINDS.has(kind)) {
+  if (!doorKind(kind).directFanout) {
     throw new Error(`delivery-pipeline: '${kind}' hat keinen Live-Fanout — diese Sorte geht durch die Tür`);
   }
   const targets = ausweiseFuer(kind, deliveryTargetsFor(kind, req));
@@ -3092,10 +3092,11 @@ export async function deliver(
   // eingesammelt hat (**P16**: ein Ja der App muss wahr sein, und ein „nichts
   // passiert" darf nicht wie ein Sende-Versuch aussehen). Der Haus-Transport
   // liegt in 1646 und braucht mehr als eine Zeile hier.
-  if (rule.targets.how === "server-relay") {
+  // 5987f: whether the row goes through here is the core's (`doorKind`), asked before any Ausweis.
+  if (doorKind(kind).serverRelay) {
     throw new Error(
       `delivery-pipeline: '${kind}' geht nicht ueber diese Tuer (server-relay). ` +
-        `Grund: ${rule.targets.why}`,
+        `Grund: ${"why" in rule.targets ? rule.targets.why : ""}`,
     );
   }
 
@@ -3156,17 +3157,6 @@ type DoorAnswerJson = {
   };
 };
 
-/** Which of the targets are one person — every anchor with every other target (card 4's answer). */
-function samePersonPairs(targets: readonly DeliveryTarget[]): Array<[string, string]> {
-  const index = buildDeliveryIndex();
-  const pairs: Array<[string, string]> = [];
-  for (const a of targets) {
-    if (!a.isAnchor) continue;
-    for (const t of targets) if (!t.isAnchor && index.sameAccount(a.deviceId, t.deviceId)) pairs.push([a.deviceId, t.deviceId]);
-  }
-  return pairs;
-}
-
 async function deliverToTargets(
   kind: DeliveryKind,
   req: DeliveryRequest,
@@ -3178,7 +3168,6 @@ async function deliverToTargets(
   const probe = openDeliveryProbe(kind, rule, targets);
   const byId = new Map(targets.map((t) => [t.deviceId, t]));
   const of = (t: DoorTargetJson): DeliveryTarget => byId.get(t.deviceId) as DeliveryTarget;
-  const holdsAtAll = rule.spread.stops === "at-first-filed" && !!wire.awaitSpread && !!wire.unpark;
   const halte: Promise<void>[] = [];
 
   // One sending of one target, the wire's half: the probe before, the line, the Ausweis' refusal after.
@@ -3244,7 +3233,11 @@ async function deliverToTargets(
     op: "doorStart",
     kind,
     targets: targets.map(({ deviceId, roomId, isMain, isAnchor }) => ({ deviceId, roomId, isMain, isAnchor })),
-    same: holdsAtAll ? samePersonPairs(targets) : [],
+    // 5987f: which pairs the hold asks about is the core's (`doorPairs`); card 4 answers each.
+    same: doorSamePairs(kind, { awaitSpread: !!wire.awaitSpread, unpark: !!wire.unpark }, targets, () => {
+      const index = buildDeliveryIndex();
+      return (a, b) => index.sameAccount(a, b);
+    }),
     acknowledges: targets.filter((t) => wire.acknowledges?.(t) === true).map((t) => t.deviceId),
     receiptId: req.receiptId ?? null,
     revoke: req.revoke === true,

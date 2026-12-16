@@ -11,7 +11,14 @@
 //!   the park or send that first needs it): the draw is the platform's, its
 //!   answer is the id;
 //! * `holdNext` — the same for a hold, which runs beside the delivery;
-//! * `doorDrop` — a wire that threw ends the delivery (or the hold) here too.
+//! * `doorDrop` — a wire that threw ends the delivery (or the hold) here too;
+//! * 5987f `doorKind` — before any Ausweis is issued: whether a kind does not
+//!   go through this door at all (`server-relay`: the web throws) and whether
+//!   it is the one kind that fans out live without it (the group call's ring);
+//! * 5987f `doorPairs` — the pairs card 4 is asked about for the spread hold
+//!   (1818): only where the row holds at all (its spread stops at the first
+//!   filed copy and the wire can wait for it and unpark), every anchor with
+//!   every target that is no anchor.
 //!
 //! Every answer is `{step, holds?, outcome?}` as JSON text: the step to do
 //! (`do`: mirror, ensure, park, note, send, unpark, wake, awaitSpread, parkMany (5309) — and
@@ -27,7 +34,7 @@ use crate::doors::DeliveryKind;
 use crate::js::{js_num, js_str};
 use crate::transport::delivery::door::{Answer, Door, DoorError, DoorStep, Hold, Phase, WireHas};
 use crate::transport::delivery::resend::ResendSpacing;
-use crate::transport::delivery::rule::{waits_for_receipt, TargetInfo, WakeInstruction};
+use crate::transport::delivery::rule::{waits_for_receipt, Row, Spread, TargetHow, TargetInfo, WakeInstruction};
 use crate::transport::Millis;
 use crate::viewmodel::CoreError;
 
@@ -231,6 +238,48 @@ impl Doors {
 }
 
 /// An action of the door, or `None` when it is not one of its.
+/// The kinds that fan out live without the door (`DIRECT_FANOUT_KINDS`): the group call's ring.
+const DIRECT_FANOUT: [&str; 1] = ["group-call"];
+
+/// 5987f: the door's questions that hold no state.
+pub fn query(what: &str, o: &O) -> Result<Option<String>, CoreError> {
+    let kind_of = |o: &O| o.get("kind").and_then(Value::as_str).and_then(DeliveryKind::from_wire).ok_or_else(|| bad("kind not in DELIVERY_RULES"));
+    Ok(Some(match what {
+        "doorKind" => {
+            only(o, &["q", "kind"], "doorKind")?;
+            let kind = kind_of(o)?;
+            format!("{{\"serverRelay\":{},\"directFanout\":{}}}", Row::of(kind).targets == TargetHow::ServerRelay, DIRECT_FANOUT.contains(&kind.as_str()))
+        }
+        "doorPairs" => {
+            only(o, &["q", "kind", "awaitSpread", "unpark", "targets"], "doorPairs")?;
+            let kind = kind_of(o)?;
+            let holds = Row::of(kind).spread == Spread::AtFirstFiled && flag(o, "awaitSpread")? && flag(o, "unpark")?;
+            let mut pairs = Vec::new();
+            if holds {
+                let targets = o.get("targets").and_then(Value::as_array).ok_or_else(|| bad("targets"))?;
+                let mut ts = Vec::with_capacity(targets.len());
+                for t in targets {
+                    let t = obj(t)?;
+                    only(t, &["deviceId", "isAnchor"], "a door target")?;
+                    ts.push((text(t, "deviceId")?, flag(t, "isAnchor")?));
+                }
+                for (a, anchor) in &ts {
+                    if !*anchor {
+                        continue;
+                    }
+                    for (t, other) in &ts {
+                        if !*other {
+                            pairs.push(format!("[{},{}]", js_str(a), js_str(t)));
+                        }
+                    }
+                }
+            }
+            format!("[{}]", pairs.join(","))
+        }
+        _ => return Ok(None),
+    }))
+}
+
 pub fn act(doors: &mut Doors, spacing: &mut ResendSpacing, what: &str, o: &O) -> Result<Option<String>, CoreError> {
     Ok(Some(match what {
         "doorStart" => {

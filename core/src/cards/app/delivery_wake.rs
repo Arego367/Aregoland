@@ -16,7 +16,15 @@
 //!   held for a knock is held again, an open or kept room is refreshed, more
 //!   than [`PAIR_KNOCK_MAX_OPEN`] knock-only rooms are refused, else the room is
 //!   opened for [`PAIR_KNOCK_HOLD_MS`];
-//! * `knockNames` — the two numbers, for the callers that name them.
+//! * `knockNames` — the two numbers, for the callers that name them;
+//! * 5987f `wakeBackPeer` — the peer a wake-back goes to: the other side of a
+//!   pair room, not empty, never myself;
+//! * 5987f `wakeWay` — how a wake-up names its pair room: in clear (the web
+//!   push), by the veiled token (`rn` with `rt`, the Google push), or not at all;
+//! * 5987f `wakeNonceStep` — a wake-up's copies (the shell hands one on
+//!   several times, in bursts): one whose nonce is handled is done, one whose
+//!   nonce is being resolved waits for that and counts as handled when it
+//!   found a room, one without a nonce is resolved plainly, else freshly.
 //!
 //! The tag hashing, the line, the timers and the readings of other cards
 //! (chats, contacts, blocks, groups, hidden identities) stay the platform's and
@@ -224,6 +232,46 @@ pub fn query(what: &str, o: &O) -> Result<Option<String>, CoreError> {
                 _ => return Err(bad("kind")),
             };
             format!("{{\"wakeBack\":{},\"delivery\":{},\"graceMs\":{}}}", should_wake_back(kind), kind == Some("deliver"), js_num(grace_ms(flag(o, "replayed")?)))
+        }
+        "wakeBackPeer" => {
+            // 5987f: the peer a wake-back goes to — a pair room's other side, not empty, never myself.
+            only(o, &["q", "room", "me"], "wakeBackPeer")?;
+            let me = text(o, "me")?;
+            match peer_of(&text(o, "room")?, &me).filter(|p| !p.is_empty() && *p != me) {
+                Some(p) => js_str(&p),
+                None => "null".to_string(),
+            }
+        }
+        "wakeWay" => {
+            only(o, &["q", "room", "rn", "rt"], "wakeWay")?;
+            let way = if truthy(o.get("room")) {
+                "named"
+            } else if truthy(o.get("rn")) && truthy(o.get("rt")) {
+                "token"
+            } else {
+                "none"
+            };
+            js_str(way)
+        }
+        "wakeNonceStep" => {
+            // `waited`: what the resolving copy found, once it is done (`null`: still at the door).
+            only(o, &["q", "nonce", "seen", "running", "waited"], "wakeNonceStep")?;
+            let step = match o.get("waited") {
+                Some(Value::String(room)) => if room.is_empty() { "again" } else { "handled" },
+                None | Some(Value::Null) => {
+                    if truthy(o.get("nonce")) && flag(o, "seen")? {
+                        "handled"
+                    } else if truthy(o.get("nonce")) && flag(o, "running")? {
+                        "wait"
+                    } else if !truthy(o.get("nonce")) {
+                        "plain"
+                    } else {
+                        "fresh"
+                    }
+                }
+                _ => return Err(bad("waited")),
+            };
+            js_str(step)
         }
         "rwNames" => {
             only(o, &["q"], "rwNames")?;
