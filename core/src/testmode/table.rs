@@ -126,6 +126,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.ended-orders", "connection", &[], &["0.80"], &["keep", "families", "due", "resend"], None),
     // 6359: a device not reached for 30 days is given up — its orders leave, marked „nicht zugestellt".
     row("connection.give-up-device", "connection", &[], &["0.80"], &["window", "decide", "mark", "remove"], None),
+    // 6469: a chat wake the last chat notice does not cover, and a catch-up flushed at hiding, never wait out a pause (2.4.10, 4.92).
+    row("connection.held-wake-hidden", "connection", &[], &["2.4.10", "4.92"], &["revoke-last", "covered", "old-notice", "flushed"], None),
     // 3767i: the P2P line's frames on this device's start module (0.134.6).
     row("connection.p2p-frames", "connection", &[], &["0.134", "0.134.6"], &["pack", "frame", "olm", "ecdh"], None),
     // 4928u: the sync engine's change history on this device's core (0.134.8 part 4a), read only.

@@ -7,6 +7,12 @@
 //! signed `POST /push/wakeup` is the core's server line (route
 //! `push-wakeup`); the platform sends and answers [`WakeBook::answered`].
 //!
+//! 6469: a chat wake its series' last chat notice does not cover (another
+//! kind, another chat, or that notice older than the longest pause) never
+//! waits out a pause — it knocks in the 20 s rhythm. And [`WakeBook::flush`]
+//! hands every held catch-up back to go at once, for an app about to be
+//! stopped (Android freezes a stopped app; its timer would never fire).
+//!
 //! One series per target device, in memory only — a restart begins at the
 //! front again (the safe direction). It ends at the first sign of life
 //! ([`WakeBook::alive`]: the line to the target stands).
@@ -97,6 +103,7 @@ struct Prev {
     held_chats: Option<Chats>,
     last_chats: Option<Chats>,
     last_chat_kind: Option<String>,
+    last_chat_at: f64,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -112,13 +119,25 @@ struct Series {
     held_chats: Option<Chats>,
     last_chats: Option<Chats>,
     last_chat_kind: Option<String>,
+    /// 6469: when that last message/file wake-up went out.
+    last_chat_at: f64,
     catch_up_at: Option<f64>,
+    /// 6469: [`WakeBook::flush`] handed the held catch-up out — it skips the pause.
+    flushed: bool,
     prev: Option<Prev>,
 }
 
 impl Series {
     fn paused_until(&self, now: f64) -> f64 {
         if now - self.first_at < FIRST_WINDOW_MS { 0.0 } else { self.last_at + pause(self.paused + 1) }
+    }
+
+    /// 6469 `chatNoticeCovers`: the last chat notice stands for this occasion —
+    /// same kind, its chats, and not older than the longest pause.
+    fn chat_covered(&self, kind: &str, chats: &Chats, now: f64) -> bool {
+        self.last_chat_kind.as_deref() == Some(kind)
+            && covered(&self.last_chats, chats)
+            && now - self.last_chat_at < MAX_PAUSE_MS
     }
 
     /// `holdKind`.
@@ -168,7 +187,9 @@ impl WakeBook {
     pub fn ask(&mut self, target: &str, kind: &str, chats: Chats, catch_up: bool, now: f64) -> WakeDo {
         let s = self.series.entry(target.to_string()).or_insert_with(|| Series { first_at: now, ..Default::default() });
         let chats = if chat_kind(kind) { chats } else { None };
-        if kind != "deliver" {
+        // 6469: a flushed catch-up and an uncovered chat wake skip the pause.
+        let skip_pause = (catch_up && s.flushed) || (chat_kind(kind) && !s.chat_covered(kind, &chats, now));
+        if kind != "deliver" && !skip_pause {
             let until = s.paused_until(now);
             if now < until {
                 if !catch_up {
@@ -195,9 +216,11 @@ impl WakeBook {
             held_chats: s.held_chats.clone(),
             last_chats: s.last_chats.clone(),
             last_chat_kind: s.last_chat_kind.clone(),
+            last_chat_at: s.last_chat_at,
         });
         s.last_any_at = now;
         s.sent += 1;
+        s.flushed = false;
         if kind != "deliver" {
             if now - s.first_at >= FIRST_WINDOW_MS {
                 s.paused += 1;
@@ -208,6 +231,7 @@ impl WakeBook {
             if chat_kind(kind) {
                 s.last_chats = Some(chats.clone());
                 s.last_chat_kind = Some(kind.to_string());
+                s.last_chat_at = now;
             }
             s.catch_up_at = None;
         }
@@ -241,6 +265,7 @@ impl WakeBook {
         s.sent = s.sent.saturating_sub(1);
         s.last_chats = p.last_chats;
         s.last_chat_kind = p.last_chat_kind;
+        s.last_chat_at = p.last_chat_at;
         if p.held_kind.is_some() && kind != "deliver" {
             s.held_kind = p.held_kind;
             s.held_chats = p.held_chats;
@@ -258,6 +283,22 @@ impl WakeBook {
             if s.catch_up_at.is_some_and(|at| at <= now) {
                 s.catch_up_at = None;
                 if let Some(kind) = s.held_kind.clone() {
+                    out.push(CatchUp { target: target.clone(), kind, chats: s.held_chats.clone().unwrap_or(None) });
+                }
+            }
+        }
+        out
+    }
+
+    /// 6469: every held catch-up at once, each taken off its series and marked
+    /// to skip the pause when asked again (`catch_up`). For an app about to be
+    /// stopped: Android freezes it, and a catch-up left to a timer never fires.
+    pub fn flush(&mut self) -> Vec<CatchUp> {
+        let mut out = Vec::new();
+        for (target, s) in self.series.iter_mut() {
+            if s.catch_up_at.take().is_some() {
+                if let Some(kind) = s.held_kind.clone() {
+                    s.flushed = true;
                     out.push(CatchUp { target: target.clone(), kind, chats: s.held_chats.clone().unwrap_or(None) });
                 }
             }

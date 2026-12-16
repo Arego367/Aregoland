@@ -653,6 +653,11 @@ impl PeerWake {
         self.book.lock().unwrap_or_else(|p| p.into_inner()).due(now).into_iter().map(Into::into).collect()
     }
 
+    /// 6469: every held catch-up at once, to go before the app is stopped.
+    pub fn flush(&self) -> Vec<PeerCatchUp> {
+        self.book.lock().unwrap_or_else(|p| p.into_inner()).flush().into_iter().map(Into::into).collect()
+    }
+
     pub fn next_due(&self) -> Option<f64> {
         self.book.lock().unwrap_or_else(|p| p.into_inner()).next_due()
     }

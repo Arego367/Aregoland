@@ -857,6 +857,11 @@ RustBuffer uniffi_aregoland_core_fn_method_peerwake_ask(uint64_t ptr, RustBuffer
 RustBuffer uniffi_aregoland_core_fn_method_peerwake_due(uint64_t ptr, double now, RustCallStatus *_Nonnull out_status
 );
 #endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERWAKE_FLUSH
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERWAKE_FLUSH
+RustBuffer uniffi_aregoland_core_fn_method_peerwake_flush(uint64_t ptr, RustCallStatus *_Nonnull out_status
+);
+#endif
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERWAKE_NEXT_DUE
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_FN_METHOD_PEERWAKE_NEXT_DUE
 RustBuffer uniffi_aregoland_core_fn_method_peerwake_next_due(uint64_t ptr, RustCallStatus *_Nonnull out_status
@@ -1858,6 +1863,12 @@ uint16_t uniffi_aregoland_core_checksum_method_peerwake_ask(void
 #ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERWAKE_DUE
 #define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERWAKE_DUE
 uint16_t uniffi_aregoland_core_checksum_method_peerwake_due(void
+    
+);
+#endif
+#ifndef UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERWAKE_FLUSH
+#define UNIFFI_FFIDEF_UNIFFI_AREGOLAND_CORE_CHECKSUM_METHOD_PEERWAKE_FLUSH
+uint16_t uniffi_aregoland_core_checksum_method_peerwake_flush(void
     
 );
 #endif

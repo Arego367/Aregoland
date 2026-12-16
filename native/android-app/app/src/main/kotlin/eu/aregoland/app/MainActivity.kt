@@ -254,6 +254,8 @@ class MainActivity : ComponentActivity() {
                             ownNestMail.poke()
                         }
                         Lifecycle.Event.ON_STOP -> {
+                            // 6469: held wake catch-ups go before the app can be frozen.
+                            lineWake.flush()
                             lineInbox.stop()
                             lineOutbox.stop()
                             lineTransfers.stop()

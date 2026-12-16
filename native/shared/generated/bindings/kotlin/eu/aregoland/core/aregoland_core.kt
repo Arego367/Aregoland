@@ -681,257 +681,259 @@ internal object IntegrityCheckingUniffiLib {
         uniffiCheckApiChecksums(this)
     }
     external fun uniffi_aregoland_core_checksum_func_seal_for_recipient(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_func_mesh_pair_room(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_func_nest_rest_new_secret(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_func_nest_rest_open_piece(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_func_nest_rest_piece_at(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_func_nest_rest_plain_len(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_func_nest_rest_unwrap(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_func_nest_rest_wrap(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_func_nest_rest_wrap_kid(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_func_peer_ice_frame(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_func_peer_read_signal(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_func_peer_reoffer_frame(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_func_peer_sdp_frame(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_appcore_act(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_appcore_cards(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_appcore_query(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_appcore_read(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_appcore_subscribe(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_appcore_unsubscribe(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_appcore_media_drop(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_appcore_media_ids(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_appcore_media_meta(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_appcore_media_put_window(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_appcore_media_read_window(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_appcore_media_seal(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_appcore_media_window(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_appcore_account_key_sign(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_appcore_own_nest_keep(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_appcore_own_nest_kept(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_serverline_call(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_pairline_device_id(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_pairline_is_closed(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_pairline_is_joined(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_pairline_is_open(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_pairline_join(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_pairline_leave(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_pairline_next_notes(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_pairline_send(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_pairline_shut(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_pairline_wake(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_meshline_drain(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_meshline_is_reachable(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_meshline_room_of(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_meshline_send_to(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_meshline_set_peers(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_meshline_stop(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_meshline_take(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_meshline_tick(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_nestanswerkey_open(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_nestkeys_auth_token(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_nestkeys_channel_id(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_nestkeys_open_piece(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_nestkeys_open_v1(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_nestkeys_seal_piece(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_nestkeys_seal_v1(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_nestkeys_seal_v2(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_nestrestkeys_address(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_nestrestkeys_open_meta(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_nestrestkeys_open_object(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_nestrestkeys_seal_meta(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_nestrestkeys_seal_object(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerintro_acked(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerintro_arm_file(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerintro_asks_name(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerintro_channel_binary(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerintro_channel_text(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerintro_flush(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerintro_has_key(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerintro_held_out(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerintro_intro(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerintro_keyed(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerintro_late(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerintro_name_due(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerintro_name_owed(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerintro_next_late(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerintro_on_olm(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerintro_refuse_send(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerintro_relay_in(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerintro_reset(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerintro_seal_more(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerintro_send(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerkey_public_jwk(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerolm_decrypt(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerolm_drop_peer(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerolm_encrypt(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerolm_grant_first_use(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerolm_learn_bundle(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerolm_note_peer_opened(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerolm_own_bundle(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerolm_peer_state(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerolm_repair_fresh(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerolm_start_fresh(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerolm_usable(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerwake_alive(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerwake_answered(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerwake_ask(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerwake_due(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_peerwake_next_due(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_serversession_call(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_serversession_device_id(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_serversession_line_fault(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_serversession_next_frames(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_serversession_redeem_code(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_serversession_relay_to_inbox(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_serversession_relogin(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_serversession_send_frame(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_serversession_sign_out(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_serversession_state(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_serversession_token(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_serversession_wait_token(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_serversession_wake(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_constructor_appcore_open(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_constructor_serverline_open(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_constructor_pairline_open(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_constructor_meshline_new(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_constructor_nestkeys_new(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_constructor_nestrestkeys_new(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_constructor_peerintro_new(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_constructor_peerkey_fresh(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_constructor_peerolm_new(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_constructor_peerwake_new(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_constructor_serversession_start(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_changelistener_changed(
-    ): Short
-    external fun uniffi_aregoland_core_checksum_method_requestsigner_sign(
-    ): Short
-    external fun ffi_aregoland_core_uniffi_contract_version(
-    ): Int
+): Short
+external fun uniffi_aregoland_core_checksum_func_mesh_pair_room(
+): Short
+external fun uniffi_aregoland_core_checksum_func_nest_rest_new_secret(
+): Short
+external fun uniffi_aregoland_core_checksum_func_nest_rest_open_piece(
+): Short
+external fun uniffi_aregoland_core_checksum_func_nest_rest_piece_at(
+): Short
+external fun uniffi_aregoland_core_checksum_func_nest_rest_plain_len(
+): Short
+external fun uniffi_aregoland_core_checksum_func_nest_rest_unwrap(
+): Short
+external fun uniffi_aregoland_core_checksum_func_nest_rest_wrap(
+): Short
+external fun uniffi_aregoland_core_checksum_func_nest_rest_wrap_kid(
+): Short
+external fun uniffi_aregoland_core_checksum_func_peer_ice_frame(
+): Short
+external fun uniffi_aregoland_core_checksum_func_peer_read_signal(
+): Short
+external fun uniffi_aregoland_core_checksum_func_peer_reoffer_frame(
+): Short
+external fun uniffi_aregoland_core_checksum_func_peer_sdp_frame(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_act(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_cards(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_query(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_read(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_subscribe(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_unsubscribe(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_media_drop(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_media_ids(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_media_meta(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_media_put_window(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_media_read_window(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_media_seal(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_media_window(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_account_key_sign(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_own_nest_keep(
+): Short
+external fun uniffi_aregoland_core_checksum_method_appcore_own_nest_kept(
+): Short
+external fun uniffi_aregoland_core_checksum_method_serverline_call(
+): Short
+external fun uniffi_aregoland_core_checksum_method_pairline_device_id(
+): Short
+external fun uniffi_aregoland_core_checksum_method_pairline_is_closed(
+): Short
+external fun uniffi_aregoland_core_checksum_method_pairline_is_joined(
+): Short
+external fun uniffi_aregoland_core_checksum_method_pairline_is_open(
+): Short
+external fun uniffi_aregoland_core_checksum_method_pairline_join(
+): Short
+external fun uniffi_aregoland_core_checksum_method_pairline_leave(
+): Short
+external fun uniffi_aregoland_core_checksum_method_pairline_next_notes(
+): Short
+external fun uniffi_aregoland_core_checksum_method_pairline_send(
+): Short
+external fun uniffi_aregoland_core_checksum_method_pairline_shut(
+): Short
+external fun uniffi_aregoland_core_checksum_method_pairline_wake(
+): Short
+external fun uniffi_aregoland_core_checksum_method_meshline_drain(
+): Short
+external fun uniffi_aregoland_core_checksum_method_meshline_is_reachable(
+): Short
+external fun uniffi_aregoland_core_checksum_method_meshline_room_of(
+): Short
+external fun uniffi_aregoland_core_checksum_method_meshline_send_to(
+): Short
+external fun uniffi_aregoland_core_checksum_method_meshline_set_peers(
+): Short
+external fun uniffi_aregoland_core_checksum_method_meshline_stop(
+): Short
+external fun uniffi_aregoland_core_checksum_method_meshline_take(
+): Short
+external fun uniffi_aregoland_core_checksum_method_meshline_tick(
+): Short
+external fun uniffi_aregoland_core_checksum_method_nestanswerkey_open(
+): Short
+external fun uniffi_aregoland_core_checksum_method_nestkeys_auth_token(
+): Short
+external fun uniffi_aregoland_core_checksum_method_nestkeys_channel_id(
+): Short
+external fun uniffi_aregoland_core_checksum_method_nestkeys_open_piece(
+): Short
+external fun uniffi_aregoland_core_checksum_method_nestkeys_open_v1(
+): Short
+external fun uniffi_aregoland_core_checksum_method_nestkeys_seal_piece(
+): Short
+external fun uniffi_aregoland_core_checksum_method_nestkeys_seal_v1(
+): Short
+external fun uniffi_aregoland_core_checksum_method_nestkeys_seal_v2(
+): Short
+external fun uniffi_aregoland_core_checksum_method_nestrestkeys_address(
+): Short
+external fun uniffi_aregoland_core_checksum_method_nestrestkeys_open_meta(
+): Short
+external fun uniffi_aregoland_core_checksum_method_nestrestkeys_open_object(
+): Short
+external fun uniffi_aregoland_core_checksum_method_nestrestkeys_seal_meta(
+): Short
+external fun uniffi_aregoland_core_checksum_method_nestrestkeys_seal_object(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerintro_acked(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerintro_arm_file(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerintro_asks_name(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerintro_channel_binary(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerintro_channel_text(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerintro_flush(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerintro_has_key(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerintro_held_out(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerintro_intro(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerintro_keyed(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerintro_late(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerintro_name_due(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerintro_name_owed(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerintro_next_late(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerintro_on_olm(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerintro_refuse_send(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerintro_relay_in(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerintro_reset(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerintro_seal_more(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerintro_send(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerkey_public_jwk(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerolm_decrypt(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerolm_drop_peer(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerolm_encrypt(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerolm_grant_first_use(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerolm_learn_bundle(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerolm_note_peer_opened(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerolm_own_bundle(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerolm_peer_state(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerolm_repair_fresh(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerolm_start_fresh(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerolm_usable(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerwake_alive(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerwake_answered(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerwake_ask(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerwake_due(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerwake_flush(
+): Short
+external fun uniffi_aregoland_core_checksum_method_peerwake_next_due(
+): Short
+external fun uniffi_aregoland_core_checksum_method_serversession_call(
+): Short
+external fun uniffi_aregoland_core_checksum_method_serversession_device_id(
+): Short
+external fun uniffi_aregoland_core_checksum_method_serversession_line_fault(
+): Short
+external fun uniffi_aregoland_core_checksum_method_serversession_next_frames(
+): Short
+external fun uniffi_aregoland_core_checksum_method_serversession_redeem_code(
+): Short
+external fun uniffi_aregoland_core_checksum_method_serversession_relay_to_inbox(
+): Short
+external fun uniffi_aregoland_core_checksum_method_serversession_relogin(
+): Short
+external fun uniffi_aregoland_core_checksum_method_serversession_send_frame(
+): Short
+external fun uniffi_aregoland_core_checksum_method_serversession_sign_out(
+): Short
+external fun uniffi_aregoland_core_checksum_method_serversession_state(
+): Short
+external fun uniffi_aregoland_core_checksum_method_serversession_token(
+): Short
+external fun uniffi_aregoland_core_checksum_method_serversession_wait_token(
+): Short
+external fun uniffi_aregoland_core_checksum_method_serversession_wake(
+): Short
+external fun uniffi_aregoland_core_checksum_constructor_appcore_open(
+): Short
+external fun uniffi_aregoland_core_checksum_constructor_serverline_open(
+): Short
+external fun uniffi_aregoland_core_checksum_constructor_pairline_open(
+): Short
+external fun uniffi_aregoland_core_checksum_constructor_meshline_new(
+): Short
+external fun uniffi_aregoland_core_checksum_constructor_nestkeys_new(
+): Short
+external fun uniffi_aregoland_core_checksum_constructor_nestrestkeys_new(
+): Short
+external fun uniffi_aregoland_core_checksum_constructor_peerintro_new(
+): Short
+external fun uniffi_aregoland_core_checksum_constructor_peerkey_fresh(
+): Short
+external fun uniffi_aregoland_core_checksum_constructor_peerolm_new(
+): Short
+external fun uniffi_aregoland_core_checksum_constructor_peerwake_new(
+): Short
+external fun uniffi_aregoland_core_checksum_constructor_serversession_start(
+): Short
+external fun uniffi_aregoland_core_checksum_method_changelistener_changed(
+): Short
+external fun uniffi_aregoland_core_checksum_method_requestsigner_sign(
+): Short
+external fun ffi_aregoland_core_uniffi_contract_version(
+): Int
 
-        
+    
 }
 
 internal object UniffiLib {
@@ -1179,6 +1181,8 @@ external fun uniffi_aregoland_core_fn_method_peerwake_answered(`ptr`: Long,`targ
 external fun uniffi_aregoland_core_fn_method_peerwake_ask(`ptr`: Long,`target`: RustBuffer.ByValue,`kind`: RustBuffer.ByValue,`chats`: RustBuffer.ByValue,`catchUp`: Byte,`now`: Double,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_peerwake_due(`ptr`: Long,`now`: Double,uniffi_out_err: UniffiRustCallStatus, 
+): RustBuffer.ByValue
+external fun uniffi_aregoland_core_fn_method_peerwake_flush(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
 external fun uniffi_aregoland_core_fn_method_peerwake_next_due(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
 ): RustBuffer.ByValue
@@ -1652,6 +1656,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_peerwake_due() != 58786.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_aregoland_core_checksum_method_peerwake_flush() != 5289.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_aregoland_core_checksum_method_peerwake_next_due() != 48997.toShort()) {
@@ -6228,6 +6235,11 @@ public interface PeerWakeInterface {
     
     fun `due`(`now`: kotlin.Double): List<PeerCatchUp>
     
+    /**
+     * 6469: every held catch-up at once, to go before the app is stopped.
+     */
+    fun `flush`(): List<PeerCatchUp>
+    
     fun `nextDue`(): kotlin.Double?
     
     companion object
@@ -6385,6 +6397,22 @@ open class PeerWake: Disposable, AutoCloseable, PeerWakeInterface
     UniffiLib.uniffi_aregoland_core_fn_method_peerwake_due(
         it,
         FfiConverterDouble.lower(`now`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * 6469: every held catch-up at once, to go before the app is stopped.
+     */override fun `flush`(): List<PeerCatchUp> {
+            return FfiConverterSequenceTypePeerCatchUp.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_aregoland_core_fn_method_peerwake_flush(
+        it,
+        _status)
 }
     }
     )

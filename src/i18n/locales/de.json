@@ -10049,6 +10049,15 @@
             "remove": "Seine wartenden Aufträge gehen aus der Warteschlange"
           }
         },
+        "held-wake-hidden": {
+          "title": "Eine neue Nachricht wartet keine Weckpause ab",
+          "steps": {
+            "revoke-last": "Eine Nachricht hinter einem stillen Weckruf klopft sofort, nicht erst nach der Pause",
+            "covered": "Nur eine Nachricht, deren Hinweis für denselben Chat schon steht, wartet die Pause ab",
+            "old-notice": "Ein Hinweis, älter als 5 Minuten, deckt keine neue Nachricht mehr",
+            "flushed": "Ein beim Verbergen der App losgeschickter Nachschlag wartet keine Pause ab"
+          }
+        },
         "p2p-frames": {
           "title": "P2P-Rahmen laufen im Kern",
           "steps": {

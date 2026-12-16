@@ -3109,6 +3109,11 @@ public protocol PeerWakeProtocol: AnyObject, Sendable {
     
     func due(now: Double)  -> [PeerCatchUp]
     
+    /**
+     * 6469: every held catch-up at once, to go before the app is stopped.
+     */
+    func flush()  -> [PeerCatchUp]
+    
     func nextDue()  -> Double?
     
 }
@@ -3215,6 +3220,17 @@ open func due(now: Double) -> [PeerCatchUp]  {
     uniffi_aregoland_core_fn_method_peerwake_due(
             self.uniffiCloneHandle(),
         FfiConverterDouble.lower(now),$0
+    )
+})
+}
+    
+    /**
+     * 6469: every held catch-up at once, to go before the app is stopped.
+     */
+open func flush() -> [PeerCatchUp]  {
+    return try!  FfiConverterSequenceTypePeerCatchUp.lift(try! rustCall() {
+    uniffi_aregoland_core_fn_method_peerwake_flush(
+            self.uniffiCloneHandle(),$0
     )
 })
 }
@@ -7728,6 +7744,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_peerwake_due() != 58786) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_aregoland_core_checksum_method_peerwake_flush() != 5289) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_aregoland_core_checksum_method_peerwake_next_due() != 48997) {

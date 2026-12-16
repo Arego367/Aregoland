@@ -201,7 +201,7 @@ import { MIRROR_PREFIX, mirrorStartStats } from '@/app/lib/native/storage-mirror
 import { HANDOVER_FORMAT, HANDOVER_INDEX_FILE, HANDOVER_PREFIX, checkHandover, flushHandover } from '@/app/lib/native/handover';
 import { isIdentityProofMissing } from '@/app/lib/identity-proof-state';
 import { enabledTestKinds, onTestNotificationArrived, sendTestNotification } from '@/app/lib/test-notification';
-import { CALL_PUSH_FETCH_TIMEOUT_MS, CALL_PUSH_NETWORK_ERROR, CALL_PUSH_NO_ANSWER, PUSH_SIG_V2, TEST_WAKEUP_FETCH_TIMEOUT_MS, WAKEUP_SENT_EVENT, pushSignedStringV2 } from '@/app/lib/signal/push-wakeup';
+import { CALL_PUSH_FETCH_TIMEOUT_MS, CALL_PUSH_NETWORK_ERROR, CALL_PUSH_NO_ANSWER, PUSH_SIG_V2, TEST_WAKEUP_FETCH_TIMEOUT_MS, WAKEUP_SENT_EVENT, pushSignedStringV2, wakePauseHoldUntil } from '@/app/lib/signal/push-wakeup';
 import { signalingBaseUrl } from '@/app/lib/signal/base-url';
 import { loadFskLevel } from '@/app/lib/child-lock';
 import { isChildLocked, isInPersonContactOnly } from '@/app/lib/child-lock';
@@ -12827,6 +12827,42 @@ const giveUpDeviceScenario = scenarioOf({
 });
 
 /**
+ * 6469 (card 2 2.4.10, card 4 4.92; diagnose #414): a chat occasion never
+ * waits out a pause its last chat notice does not cover, and a catch-up
+ * flushed as the page goes hidden never does either. Read on made-up series
+ * through `wakePauseHoldUntil` — the same decision `wakeTarget` asks; nothing
+ * is sent, no real series is touched. The hiding itself (the page frozen two
+ * minutes after a held text) is the checklist's P341.
+ */
+const heldWakeHidden = scenarioOf({
+  id: 'connection.held-wake-hidden',
+  timeoutMs: 10_000,
+  async run(ctx) {
+    const MIN = 60_000;
+    const now = Date.now();
+    // #414: a series running for days, in its 5-min pause, the last knock 49 s ago.
+    const days = { firstAt: now - 112 * 60 * MIN, lastAt: now - 49_000, paused: 400 };
+    await ctx.step('revoke-last', async () => {
+      if (wakePauseHoldUntil(days, 'revoke', null, now) === 0) throw new Error('a silent knock inside the pause was not held — the pause no longer holds');
+      if (wakePauseHoldUntil(days, 'message', ['room-a'], now) !== 0) throw new Error('a text behind a revoke knock waits out the pause (#414)');
+    });
+    await ctx.step('covered', async () => {
+      const told = { ...days, lastChatKind: 'message' as const, lastChats: ['room-a'], lastChatAt: now - 49_000 };
+      if (wakePauseHoldUntil(told, 'message', ['room-a'], now) === 0) throw new Error('a text whose notice stands since 49 s knocks into the pause');
+      if (wakePauseHoldUntil(told, 'message', ['room-b'], now) !== 0) throw new Error('a text for another chat waits out the pause');
+      if (wakePauseHoldUntil(told, 'file', ['room-a'], now) !== 0) throw new Error('a file behind a text notice waits out the pause');
+    });
+    await ctx.step('old-notice', async () => {
+      const old = { ...days, lastChatKind: 'message' as const, lastChats: ['room-a'], lastChatAt: now - 6 * MIN };
+      if (wakePauseHoldUntil(old, 'message', ['room-a'], now) !== 0) throw new Error('a text behind a notice 6 min old waits out the pause');
+    });
+    await ctx.step('flushed', async () => {
+      if (wakePauseHoldUntil(days, 'space', null, now, true) !== 0) throw new Error('a catch-up flushed at hiding waits out the pause');
+    });
+  },
+});
+
+/**
  * 3767i (0.134.6): the P2P line's frames on this device's core — the start
  * module, on the device's own engine (WebKit, the Android WebView, WebView2),
  * not only in the gate's browser. The compact frame packs and reads back a
@@ -19159,6 +19195,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   deliveryQueue,
   endedOrders,
   giveUpDeviceScenario,
+  heldWakeHidden,
   p2pFrames,
   syncHistory,
   meshPieces,

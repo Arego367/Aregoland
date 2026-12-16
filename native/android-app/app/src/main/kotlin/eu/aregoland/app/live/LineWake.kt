@@ -57,6 +57,15 @@ class LineWake(
         arm()
     }
 
+    /**
+     * 6469: the app goes to the background — every held catch-up knocks now
+     * (past its pause), before Android freezes the app and its timer with it.
+     */
+    fun flush() {
+        for (c in book.flush()) go(c)
+        arm()
+    }
+
     fun stop() {
         catchUp?.cancel(false)
         catchUp = null

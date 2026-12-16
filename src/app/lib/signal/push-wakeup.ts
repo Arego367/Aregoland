@@ -457,10 +457,12 @@ interface WakeSeries {
    * never showing when a resend's text wake-up had gone out seconds before.
    */
   lastChatKind?: WakeupKind;
+  /** 6469: when that last message/file wake-up went out. */
+  lastChatAt?: number;
   /** Der eine Nachschlag am Ende der Pause, falls einer ansteht. */
   catchUp: ReturnType<typeof setTimeout> | null;
   /** Was der Nachschlag tut — für ein Lebenszeichen, das ihn vorzieht. */
-  catchUpFire?: () => void;
+  catchUpFire?: (flush?: boolean) => void;
 }
 
 /** Wo eine Serie gerade steht — für die Zustell-Sonde, nur Zeiten und Zähler. */
@@ -480,9 +482,40 @@ export interface WakeSeriesSnapshot {
 const wakeSeriesByTarget = new Map<string, WakeSeries>();
 
 /** Bis wann die Serie pausiert (0 = keine Pause, nur der 20-s-Takt). */
-function pausedUntil(s: WakeSeries, now: number): number {
+function pausedUntil(s: Pick<WakeSeries, 'firstAt' | 'lastAt' | 'paused'>, now: number): number {
   if (now - s.firstAt < WAKE_FIRST_WINDOW_MS) return 0;
   return s.lastAt + wakePause(s.paused + 1);
+}
+
+/**
+ * 6469: does the series' last chat notice stand for this occasion? Same kind,
+ * its chats, and not older than the longest pause. A chat wake it does not
+ * cover never waits out a pause (#414: a text held behind a `revoke` knock
+ * whose catch-up timer died with the frozen page, 17 h late).
+ */
+function chatNoticeCovers(s: WakePauseState, kind: WakeupKind, chats: WakeChats, now: number): boolean {
+  return kind === s.lastChatKind && wakeChatsCovered(s.lastChats, chats)
+    && s.lastChatAt !== undefined && now - s.lastChatAt < WAKE_MAX_PAUSE_MS;
+}
+
+/** 6469: what of a series decides whether an occasion waits out a pause. */
+export type WakePauseState = Pick<WakeSeries, 'firstAt' | 'lastAt' | 'paused' | 'lastChats' | 'lastChatKind' | 'lastChatAt'>;
+
+/**
+ * 6469: until when an occasion of `kind` (naming `chats`) is held in the
+ * series' pause — `0` when it may knock now (the 20-s rhythm still applies).
+ * `deliver`, a chat occasion the last chat notice does not cover and a
+ * catch-up flushed at hiding never wait out a pause. Pure: the scenario
+ * `connection.held-wake-hidden` reads it on made-up series.
+ */
+export function wakePauseHoldUntil(
+  s: WakePauseState, kind: WakeupKind, chats: WakeChats, now: number, flushedCatchUp = false,
+): number {
+  if (kind === 'deliver' || flushedCatchUp) return 0;
+  const c: WakeChats = CHAT_WAKE_KINDS.has(kind) ? chats : null;
+  if (CHAT_WAKE_KINDS.has(kind) && !chatNoticeCovers(s, kind, c, now)) return 0;
+  const until = pausedUntil(s, now);
+  return now < until ? until : 0;
 }
 
 function seriesSnapshot(s: WakeSeries, now: number): WakeSeriesSnapshot {
@@ -827,7 +860,8 @@ async function wakeTarget(
   publicKeyJwk: JsonWebKey,
   kind: WakeupKind,
   isCatchUp: boolean,
-  opts: { chats?: WakeChats } = {},
+  // 6469: `flush` = a catch-up fired as the page goes hidden — it skips the pause.
+  opts: { chats?: WakeChats; flush?: boolean } = {},
 ): Promise<string> {
   const now = Date.now();
   // 880: Haus-Kontingent VOR der Ziel-Drossel prüfen — ein am Kontingent
@@ -843,24 +877,25 @@ async function wakeTarget(
   // 3495cd: only a message or a file names its chat — a muted chat silences only those.
   const chats: WakeChats = CHAT_WAKE_KINDS.has(kind) ? (opts.chats ?? null) : null;
   if (!running) wakeSeriesByTarget.set(targetDeviceId, series);
-  const retry = (at: number) => scheduleCatchUp(series, at - Date.now(), () =>
+  const retry = (at: number, flushed = false) => scheduleCatchUp(series, at - Date.now(), (flush?: boolean) =>
     void wakeTarget(deviceId, signingKey, targetDeviceId, publicKeyJwk, series.heldKind ?? kind, true,
-      { chats: series.heldChats === undefined ? chats : series.heldChats }));
-  if (kind !== 'deliver') {
-    const until = pausedUntil(series, now);
-    if (now < until) {
-      if (!isCatchUp) series.held++;
-      holdKind(series, kind, chats);
-      retry(Math.max(until, series.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS));
-      return noteWakeupSend(kind, 'pausiert');
-    }
+      { chats: series.heldChats === undefined ? chats : series.heldChats, flush: flushed || flush }));
+  // 6469: a chat occasion the last chat notice does not cover, and a catch-up
+  // flushed at hiding, knock in the 20-s rhythm only — never into a pause.
+  const pauseUntil = wakePauseHoldUntil(series, kind, chats, now, isCatchUp && opts.flush === true);
+  if (pauseUntil > 0) {
+    if (!isCatchUp) series.held++;
+    holdKind(series, kind, chats);
+    retry(Math.max(pauseUntil, series.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS));
+    return noteWakeupSend(kind, 'pausiert');
   }
   if (now - series.lastAnyAt < MESSAGE_WAKEUP_THROTTLE_MS) {
     // Der Nachschlag darf am 20-s-Takt nicht verfallen (ein `deliver` kann ihn
     // gerade belegt haben) — er wartet die paar Sekunden ab.
     if (isCatchUp) {
       holdKind(series, kind, chats);
-      retry(series.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS);
+      // 6469: a flushed catch-up stays flushed across those seconds.
+      retry(series.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS, opts.flush === true);
     } else if (CHAT_WAKE_KINDS.has(kind) && (kind !== series.lastChatKind || !wakeChatsCovered(series.lastChats, chats))) {
       // 3495cd: the wake-up a moment ago named other chats — perhaps only muted
       // ones, whose receiver showed nothing. This occasion is not covered by it:
@@ -884,7 +919,8 @@ async function wakeTarget(
     return noteWakeupSend(kind, 'gedrosselt');
   }
   const prev = { lastAt: series.lastAt, lastAnyAt: series.lastAnyAt, paused: series.paused,
-    heldKind: series.heldKind, heldChats: series.heldChats, lastChats: series.lastChats, lastChatKind: series.lastChatKind };
+    heldKind: series.heldKind, heldChats: series.heldChats, lastChats: series.lastChats, lastChatKind: series.lastChatKind,
+    lastChatAt: series.lastChatAt };
   series.lastAnyAt = now;
   series.sent++;
   if (kind !== 'deliver') {
@@ -893,7 +929,7 @@ async function wakeTarget(
     // Dieser Ruf deckt, was zurückgehalten war: der Nachschlag entfällt.
     series.heldKind = null;
     series.heldChats = undefined;
-    if (CHAT_WAKE_KINDS.has(kind)) { series.lastChats = chats; series.lastChatKind = kind; }
+    if (CHAT_WAKE_KINDS.has(kind)) { series.lastChats = chats; series.lastChatKind = kind; series.lastChatAt = now; }
     if (series.catchUp) { clearTimeout(series.catchUp); series.catchUp = null; }
   }
   // 876v: Ein Ruf, den der Server nicht angenommen hat, zählt nicht — weder für
@@ -907,6 +943,7 @@ async function wakeTarget(
     // Was dieser Ruf decken sollte, wartet wieder — samt seinem Nachschlag.
     series.lastChats = prev.lastChats;
     series.lastChatKind = prev.lastChatKind;
+    series.lastChatAt = prev.lastChatAt;
     if (prev.heldKind && kind !== 'deliver') {
       series.heldKind = prev.heldKind;
       series.heldChats = prev.heldChats;
@@ -1026,7 +1063,8 @@ function holdKind(series: WakeSeries, kind: WakeupKind, chats: WakeChats = null)
  * einen Nachschlag (Typ: {@link holdKind}). Ein Lebenszeichen oder ein
  * regulärer Weckruf davor nimmt ihn zurück; ein `deliver` nicht.
  */
-function scheduleCatchUp(series: WakeSeries, delayMs: number, fire: () => void): void {
+function scheduleCatchUp(series: WakeSeries, delayMs: number, fire: (flush?: boolean) => void): void {
+  watchPageHide();
   if (series.catchUp) clearTimeout(series.catchUp);
   const timer = setTimeout(() => {
     if (series.catchUp !== timer) return;
@@ -1035,6 +1073,31 @@ function scheduleCatchUp(series: WakeSeries, delayMs: number, fire: () => void):
   }, Math.max(0, delayMs));
   series.catchUp = timer;
   series.catchUpFire = fire;
+}
+
+/**
+ * 6469: every held catch-up knocks NOW when the page goes hidden, past its
+ * pause. Android freezes a hidden WebView within minutes and its timers with
+ * it — a catch-up left to its timer fired only at the next thaw (#414: 17 h).
+ * One that still falls into the 20-s rhythm waits those seconds, as always.
+ */
+export function flushHeldWakes(): void {
+  for (const s of wakeSeriesByTarget.values()) {
+    if (!s.catchUp) continue;
+    clearTimeout(s.catchUp);
+    s.catchUp = null;
+    s.catchUpFire?.(true);
+  }
+}
+
+let pageHideWatched = false;
+function watchPageHide(): void {
+  if (pageHideWatched || typeof document === 'undefined' || typeof window === 'undefined') return;
+  pageHideWatched = true;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushHeldWakes();
+  });
+  window.addEventListener('pagehide', () => flushHeldWakes());
 }
 
 /** Einen nicht angekommenen Haus-Weck-Ruf wieder aus dem Minuten-Fenster nehmen.

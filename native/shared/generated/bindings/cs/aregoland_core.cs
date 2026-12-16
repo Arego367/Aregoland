@@ -1091,6 +1091,8 @@ static class _UniFFILib {
     
     
     
+    
+    
 
     static _UniFFILib() {
         _UniFFILib.uniffiCheckContractApiVersion();
@@ -2374,6 +2376,17 @@ static class _UniFFILib {
     public static extern
 #endif
      RustBuffer uniffi_aregoland_core_fn_method_peerwake_due(ulong @ptr,double @now,ref UniffiRustCallStatus _uniffi_out_err
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
+     RustBuffer uniffi_aregoland_core_fn_method_peerwake_flush(ulong @ptr,ref UniffiRustCallStatus _uniffi_out_err
     );
 
     #if NET8_0_OR_GREATER
@@ -4375,6 +4388,17 @@ static class _UniFFILib {
     [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
     public static extern
 #endif
+     ushort uniffi_aregoland_core_checksum_method_peerwake_flush(
+    );
+
+    #if NET8_0_OR_GREATER
+    [LibraryImport("aregoland_core")]
+    [UnmanagedCallConv(CallConvs = new[] { typeof(CallConvCdecl) })]
+    public static partial
+#else
+    [DllImport("aregoland_core", CallingConvention = CallingConvention.Cdecl)]
+    public static extern
+#endif
      ushort uniffi_aregoland_core_checksum_method_peerwake_next_due(
     );
 
@@ -5264,6 +5288,12 @@ static class _UniFFILib {
             var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerwake_due();
             if (checksum != 58786) {
                 throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerwake_due` checksum `58786`, library returned `{checksum}`");
+            }
+        }
+        {
+            var checksum = _UniFFILib.uniffi_aregoland_core_checksum_method_peerwake_flush();
+            if (checksum != 5289) {
+                throw new UniffiContractChecksumException($"Aregoland.Core: uniffi bindings expected function `uniffi_aregoland_core_checksum_method_peerwake_flush` checksum `5289`, library returned `{checksum}`");
             }
         }
         {
@@ -8200,6 +8230,10 @@ internal interface IPeerWake {
     void Answered(string @target, string @kind, string[]? @chats, ushort? @status, double @now);
     PeerWakeDo Ask(string @target, string @kind, string[]? @chats, bool @catchUp, double @now);
     PeerCatchUp[] Due(double @now);
+    /// <summary>
+    /// 6469: every held catch-up at once, to go before the app is stopped.
+    /// </summary>
+    PeerCatchUp[] Flush();
     double? NextDue();
 }
 /// <summary>
@@ -8328,6 +8362,17 @@ internal class PeerWake : IPeerWake, IDisposable {
         return CallWithPointer(thisPtr => FfiConverterSequenceTypePeerCatchUp.INSTANCE.Lift(
     _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
     _UniFFILib.uniffi_aregoland_core_fn_method_peerwake_due(thisPtr, FfiConverterDouble.INSTANCE.Lower(@now), ref _status)
+)));
+    }
+    
+    
+    /// <summary>
+    /// 6469: every held catch-up at once, to go before the app is stopped.
+    /// </summary>
+    public PeerCatchUp[] Flush() {
+        return CallWithPointer(thisPtr => FfiConverterSequenceTypePeerCatchUp.INSTANCE.Lift(
+    _UniffiHelpers.RustCall( (ref UniffiRustCallStatus _status) =>
+    _UniFFILib.uniffi_aregoland_core_fn_method_peerwake_flush(thisPtr,  ref _status)
 )));
     }
     
