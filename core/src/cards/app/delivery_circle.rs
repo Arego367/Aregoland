@@ -10,7 +10,12 @@
 //! * `circleSlots` — the slots of a queue's whole list, the marks taken out of
 //!   the item and its group named on the order;
 //! * `circleItem` — an order read back as its item, the marks put back;
-//! * `circleSpace` — the house orders of one space, per target.
+//! * `circleSpace` — the house orders of one space, per target;
+//! * 5987e `circleOrderOf` — which order of a queue an entry is (its receipt
+//!   mark), for the resend run's gate (the gate then asks recognition before
+//!   delivery and only then the brake, `mayDeliverCircleItem`);
+//! * 5987e `circleLegacy` — an old device-local list moved into the pot: its
+//!   entries that are objects, after what the pot already holds.
 //!
 //! Members keep JavaScript's order: an overwritten member keeps its place, a
 //! new one goes to the end, as an object spread does. Every answer is JSON text.
@@ -219,6 +224,26 @@ pub fn query(what: &str, o: &O) -> Result<Option<String>, CoreError> {
         "circleMark" => {
             only(o, &["q", "item"], what)?;
             mark_of(&parsed(o, "item")?).map_or_else(|| "null".to_string(), |m| js_str(&m))
+        }
+        "circleOrderOf" => {
+            only(o, &["q", "mark", "orders"], what)?;
+            let mark = text(o, "mark")?;
+            let Json::Arr(orders) = parsed(o, "orders")? else { return Err(bad("orders")) };
+            let at = orders.iter().position(|ord| ord.field("receipt").and_then(Json::str) == Some(mark.as_str()));
+            at.map_or_else(|| "-1".to_string(), |i| i.to_string())
+        }
+        "circleLegacy" => {
+            only(o, &["q", "now", "old"], what)?;
+            let Json::Arr(now) = parsed(o, "now")? else { return Err(bad("now")) };
+            let Json::Arr(old) = parsed(o, "old")? else { return Err(bad("old")) };
+            let old: Vec<Json> = old.into_iter().filter(is_entry).collect();
+            if old.is_empty() {
+                "{\"items\":null,\"moved\":0}".to_string()
+            } else {
+                let moved = old.len();
+                let all: Vec<Json> = now.into_iter().chain(old).collect();
+                format!("{{\"items\":{},\"moved\":{}}}", js_str(&js::stringify(&Json::Arr(all))), moved)
+            }
         }
         "circleSpace" => {
             only(o, &["q", "orders", "spaceId"], what)?;

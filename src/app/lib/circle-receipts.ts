@@ -28,14 +28,8 @@
  * it answers `null`. What the core asks while it runs (a fresh receipt id, the
  * caller's pick, …) is answered here ({@link receiptsAsk}).
  */
-import {
-  clearedByFor,
-  makeAckId,
-  quietAfterFor,
-  tryingEnded,
-  type AckId,
-  type DeliveryKind,
-} from "@/app/lib/delivery-pipeline";
+import { makeAckId, type AckId, type DeliveryKind } from "@/app/lib/delivery-pipeline";
+import { flushAfter, flushEnds, flushEntry, flushWaits } from "@/app/lib/circle-receipt-rules";
 import { noteSendingParked } from "@/app/lib/sending-ledger";
 import { targetOfRoom } from "@/app/lib/delivery-queue";
 import { CoreCard, CoreRefused, queryCard } from "@/app/lib/core/app-core";
@@ -368,6 +362,9 @@ export function answeredAndClear<T extends object>(
  * an entry without a receipt id, or towards a member that does not acknowledge,
  * is removed right away. The first entry the line does not take stops the run —
  * order is kept, the next trigger continues.
+ *
+ * 5987e: each of those decisions is the core's (card 11 part `receipts`,
+ * `circle-receipt-rules.ts`); the loop here only loads, sends and writes.
  */
 export async function flushReceiptQueue<T extends object>(args: {
   roomId: string;
@@ -386,27 +383,25 @@ export async function flushReceiptQueue<T extends object>(args: {
   clearOnSendOk(item: WithReceipt<T>): void;
 }): Promise<void> {
   const { roomId, ops } = args;
-  const waitsForReceipt = clearedByFor(ops.kind, args.peerAcknowledges) === "ack";
+  const waitsForReceipt = flushWaits(ops.kind, args.peerAcknowledges);
   // An entry parked while the line was down carries no receipt id; towards a
   // member that acknowledges it gets one now, before it goes out.
   const items = waitsForReceipt && ops.ensureReceiptIds(roomId) ? ops.load(roomId) : args.items;
   for (const item of items) {
-    const marks = receiptOf(item);
-    if (tryingEnded(marks.triesUntil)) continue;
+    const entry = flushEntry<T>(waitsForReceipt, item, Date.now());
+    if (!entry) continue;
     // 4348: an entry in the travelling pot goes out here only where the
     // recipient can place THIS device and no other own device just tried —
     // skipped is not lost: its author, or the next run, takes it.
     if (ops.mayDeliver && !ops.mayDeliver(roomId, item, args.peerAcknowledges)) continue;
-    const ob = waitsForReceipt && marks.ackId ? marks.ackId : null;
-    const ok = await args.send(withoutReceipt(item), ob, marks);
+    const { ob, marks } = entry;
+    const step = flushAfter(await args.send(entry.wire, ob, marks), ob);
     // Not yet due: it went out a moment ago and waits for its receipt, so
     // nothing behind it overtakes it (2148b).
-    if (ok === "skip" || ok === "not-due") continue;
-    if (!ok) break;
-    if (ob) {
-      const n = ops.bumpAttempts(roomId, ob);
-      const cap = quietAfterFor(ops.kind);
-      if (cap !== null && n >= cap) ops.endTrying(roomId, ob);
+    if (step === "next") continue;
+    if (step === "stop") break;
+    if (step === "bump") {
+      if (flushEnds(ops.kind, ops.bumpAttempts(roomId, ob!))) ops.endTrying(roomId, ob!);
     } else {
       args.clearOnSendOk(item);
     }

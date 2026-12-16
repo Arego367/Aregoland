@@ -1,0 +1,2681 @@
+{
+  "cases": [
+    {
+      "args": "{\"queue\":\"pinboard\",\"items\":[{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":1799999999999}},{\"id\":\"p2\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a2\",\"triesUntil\":1800000060000}},{\"id\":\"p3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1800000000000}},{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a4\",\"triesUntil\":1799999999999}},{\"id\":\"p5\",\"groupId\":\"g1\"},{\"id\":\"p6\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":\"1799999999999\"}},{\"id\":\"p7\",\"groupId\":\"\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"p8\",\"groupId\":\"g1\",\"_receipt\":[1799999999999]}],\"now\":1800000000000,\"pick\":\"all\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: pinboard · all · now",
+      "ret": "{\"items\":[{\"id\":\"p2\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a2\",\"triesUntil\":1800000060000}},{\"id\":\"p5\",\"groupId\":\"g1\"},{\"id\":\"p6\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":\"1799999999999\"}},{\"id\":\"p8\",\"groupId\":\"g1\",\"_receipt\":[1799999999999]}],\"touched\":[\"circle:pinboard:p1\",\"circle:pinboard:p3\",\"circle:pinboard:p7\"],\"asked\":[\"g1|circle:pinboard:p1|true\",\"g2|circle:pinboard:p3|true\",\"null|circle:pinboard:p7|true\"]}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"items\":[{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":1799999999999}},{\"id\":\"p2\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a2\",\"triesUntil\":1800000060000}},{\"id\":\"p3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1800000000000}},{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a4\",\"triesUntil\":1799999999999}},{\"id\":\"p5\",\"groupId\":\"g1\"},{\"id\":\"p6\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":\"1799999999999\"}},{\"id\":\"p7\",\"groupId\":\"\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"p8\",\"groupId\":\"g1\",\"_receipt\":[1799999999999]}],\"now\":1799999999998,\"pick\":\"all\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: pinboard · all · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"items\":[{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":1799999999999}},{\"id\":\"p2\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a2\",\"triesUntil\":1800000060000}},{\"id\":\"p3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1800000000000}},{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a4\",\"triesUntil\":1799999999999}},{\"id\":\"p5\",\"groupId\":\"g1\"},{\"id\":\"p6\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":\"1799999999999\"}},{\"id\":\"p7\",\"groupId\":\"\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"p8\",\"groupId\":\"g1\",\"_receipt\":[1799999999999]}],\"now\":1800000000000,\"pick\":\"none\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: pinboard · none · now",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[\"g1|circle:pinboard:p1|false\",\"g2|circle:pinboard:p3|false\",\"null|circle:pinboard:p7|false\"]}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"items\":[{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":1799999999999}},{\"id\":\"p2\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a2\",\"triesUntil\":1800000060000}},{\"id\":\"p3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1800000000000}},{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a4\",\"triesUntil\":1799999999999}},{\"id\":\"p5\",\"groupId\":\"g1\"},{\"id\":\"p6\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":\"1799999999999\"}},{\"id\":\"p7\",\"groupId\":\"\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"p8\",\"groupId\":\"g1\",\"_receipt\":[1799999999999]}],\"now\":1799999999998,\"pick\":\"none\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: pinboard · none · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"items\":[{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":1799999999999}},{\"id\":\"p2\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a2\",\"triesUntil\":1800000060000}},{\"id\":\"p3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1800000000000}},{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a4\",\"triesUntil\":1799999999999}},{\"id\":\"p5\",\"groupId\":\"g1\"},{\"id\":\"p6\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":\"1799999999999\"}},{\"id\":\"p7\",\"groupId\":\"\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"p8\",\"groupId\":\"g1\",\"_receipt\":[1799999999999]}],\"now\":1800000000000,\"pick\":\"group g1\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: pinboard · group g1 · now",
+      "ret": "{\"items\":[{\"id\":\"p2\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a2\",\"triesUntil\":1800000060000}},{\"id\":\"p3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1800000000000}},{\"id\":\"p5\",\"groupId\":\"g1\"},{\"id\":\"p6\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":\"1799999999999\"}},{\"id\":\"p7\",\"groupId\":\"\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"p8\",\"groupId\":\"g1\",\"_receipt\":[1799999999999]}],\"touched\":[\"circle:pinboard:p1\"],\"asked\":[\"g1|circle:pinboard:p1|true\",\"g2|circle:pinboard:p3|false\",\"null|circle:pinboard:p7|false\"]}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"items\":[{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":1799999999999}},{\"id\":\"p2\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a2\",\"triesUntil\":1800000060000}},{\"id\":\"p3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1800000000000}},{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a4\",\"triesUntil\":1799999999999}},{\"id\":\"p5\",\"groupId\":\"g1\"},{\"id\":\"p6\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":\"1799999999999\"}},{\"id\":\"p7\",\"groupId\":\"\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"p8\",\"groupId\":\"g1\",\"_receipt\":[1799999999999]}],\"now\":1799999999998,\"pick\":\"group g1\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: pinboard · group g1 · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"items\":[{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":1799999999999}},{\"id\":\"p2\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a2\",\"triesUntil\":1800000060000}},{\"id\":\"p3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1800000000000}},{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a4\",\"triesUntil\":1799999999999}},{\"id\":\"p5\",\"groupId\":\"g1\"},{\"id\":\"p6\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":\"1799999999999\"}},{\"id\":\"p7\",\"groupId\":\"\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"p8\",\"groupId\":\"g1\",\"_receipt\":[1799999999999]}],\"now\":1800000000000,\"pick\":\"no group\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: pinboard · no group · now",
+      "ret": "{\"items\":[{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":1799999999999}},{\"id\":\"p2\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a2\",\"triesUntil\":1800000060000}},{\"id\":\"p3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1800000000000}},{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a4\",\"triesUntil\":1799999999999}},{\"id\":\"p5\",\"groupId\":\"g1\"},{\"id\":\"p6\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":\"1799999999999\"}},{\"id\":\"p8\",\"groupId\":\"g1\",\"_receipt\":[1799999999999]}],\"touched\":[\"circle:pinboard:p7\"],\"asked\":[\"g1|circle:pinboard:p1|false\",\"g2|circle:pinboard:p3|false\",\"null|circle:pinboard:p7|true\"]}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"items\":[{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":1799999999999}},{\"id\":\"p2\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a2\",\"triesUntil\":1800000060000}},{\"id\":\"p3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1800000000000}},{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a4\",\"triesUntil\":1799999999999}},{\"id\":\"p5\",\"groupId\":\"g1\"},{\"id\":\"p6\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":\"1799999999999\"}},{\"id\":\"p7\",\"groupId\":\"\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"p8\",\"groupId\":\"g1\",\"_receipt\":[1799999999999]}],\"now\":1799999999998,\"pick\":\"no group\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: pinboard · no group · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"items\":[{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":1799999999999}},{\"id\":\"p2\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a2\",\"triesUntil\":1800000060000}},{\"id\":\"p3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1800000000000}},{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a4\",\"triesUntil\":1799999999999}},{\"id\":\"p5\",\"groupId\":\"g1\"},{\"id\":\"p6\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":\"1799999999999\"}},{\"id\":\"p7\",\"groupId\":\"\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"p8\",\"groupId\":\"g1\",\"_receipt\":[1799999999999]}],\"now\":1800000000000,\"pick\":\"circle keys\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: pinboard · circle keys · now",
+      "ret": "{\"items\":[{\"id\":\"p2\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a2\",\"triesUntil\":1800000060000}},{\"id\":\"p5\",\"groupId\":\"g1\"},{\"id\":\"p6\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":\"1799999999999\"}},{\"id\":\"p8\",\"groupId\":\"g1\",\"_receipt\":[1799999999999]}],\"touched\":[\"circle:pinboard:p1\",\"circle:pinboard:p3\",\"circle:pinboard:p7\"],\"asked\":[\"g1|circle:pinboard:p1|true\",\"g2|circle:pinboard:p3|true\",\"null|circle:pinboard:p7|true\"]}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"items\":[{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":1799999999999}},{\"id\":\"p2\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a2\",\"triesUntil\":1800000060000}},{\"id\":\"p3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1800000000000}},{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a4\",\"triesUntil\":1799999999999}},{\"id\":\"p5\",\"groupId\":\"g1\"},{\"id\":\"p6\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":\"1799999999999\"}},{\"id\":\"p7\",\"groupId\":\"\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"p8\",\"groupId\":\"g1\",\"_receipt\":[1799999999999]}],\"now\":1799999999998,\"pick\":\"circle keys\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: pinboard · circle keys · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"items\":[{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":1799999999999}},{\"id\":\"p2\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a2\",\"triesUntil\":1800000060000}},{\"id\":\"p3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1800000000000}},{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a4\",\"triesUntil\":1799999999999}},{\"id\":\"p5\",\"groupId\":\"g1\"},{\"id\":\"p6\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":\"1799999999999\"}},{\"id\":\"p7\",\"groupId\":\"\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"p8\",\"groupId\":\"g1\",\"_receipt\":[1799999999999]}],\"now\":1800000000000,\"pick\":\"by entry\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: pinboard · by entry · now",
+      "ret": "{\"items\":[{\"id\":\"p2\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a2\",\"triesUntil\":1800000060000}},{\"id\":\"p3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1800000000000}},{\"id\":\"p5\",\"groupId\":\"g1\"},{\"id\":\"p6\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":\"1799999999999\"}},{\"id\":\"p7\",\"groupId\":\"\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"p8\",\"groupId\":\"g1\",\"_receipt\":[1799999999999]}],\"touched\":[\"circle:pinboard:p1\"],\"asked\":[\"g1|circle:pinboard:p1|true\",\"g2|circle:pinboard:p3|false\",\"null|circle:pinboard:p7|false\"]}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"items\":[{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":1799999999999}},{\"id\":\"p2\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a2\",\"triesUntil\":1800000060000}},{\"id\":\"p3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1800000000000}},{\"id\":\"p1\",\"groupId\":\"g1\",\"_receipt\":{\"ackId\":\"a4\",\"triesUntil\":1799999999999}},{\"id\":\"p5\",\"groupId\":\"g1\"},{\"id\":\"p6\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":\"1799999999999\"}},{\"id\":\"p7\",\"groupId\":\"\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"p8\",\"groupId\":\"g1\",\"_receipt\":[1799999999999]}],\"now\":1799999999998,\"pick\":\"by entry\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: pinboard · by entry · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"cost\",\"items\":[{\"item\":{\"id\":\"c1\",\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"item\":{\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"item\":null,\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1800000000000,\"pick\":\"all\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: cost · all · now",
+      "ret": "{\"items\":[],\"touched\":[\"circle:cost:c1\",\"circle:cost:\"],\"asked\":[\"g1|circle:cost:c1|true\",\"g1|circle:cost:|true\",\"null|circle:cost:|true\"]}"
+    },
+    {
+      "args": "{\"queue\":\"cost\",\"items\":[{\"item\":{\"id\":\"c1\",\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"item\":{\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"item\":null,\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1799999999998,\"pick\":\"all\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: cost · all · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"cost\",\"items\":[{\"item\":{\"id\":\"c1\",\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"item\":{\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"item\":null,\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1800000000000,\"pick\":\"none\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: cost · none · now",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[\"g1|circle:cost:c1|false\",\"g1|circle:cost:|false\",\"null|circle:cost:|false\"]}"
+    },
+    {
+      "args": "{\"queue\":\"cost\",\"items\":[{\"item\":{\"id\":\"c1\",\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"item\":{\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"item\":null,\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1799999999998,\"pick\":\"none\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: cost · none · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"cost\",\"items\":[{\"item\":{\"id\":\"c1\",\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"item\":{\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"item\":null,\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1800000000000,\"pick\":\"group g1\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: cost · group g1 · now",
+      "ret": "{\"items\":[{\"item\":null,\"_receipt\":{\"triesUntil\":1799999999999}}],\"touched\":[\"circle:cost:c1\",\"circle:cost:\"],\"asked\":[\"g1|circle:cost:c1|true\",\"g1|circle:cost:|true\",\"null|circle:cost:|false\"]}"
+    },
+    {
+      "args": "{\"queue\":\"cost\",\"items\":[{\"item\":{\"id\":\"c1\",\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"item\":{\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"item\":null,\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1799999999998,\"pick\":\"group g1\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: cost · group g1 · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"cost\",\"items\":[{\"item\":{\"id\":\"c1\",\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"item\":{\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"item\":null,\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1800000000000,\"pick\":\"no group\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: cost · no group · now",
+      "ret": "{\"items\":[{\"item\":{\"id\":\"c1\",\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"item\":{\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}}],\"touched\":[\"circle:cost:\"],\"asked\":[\"g1|circle:cost:c1|false\",\"g1|circle:cost:|false\",\"null|circle:cost:|true\"]}"
+    },
+    {
+      "args": "{\"queue\":\"cost\",\"items\":[{\"item\":{\"id\":\"c1\",\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"item\":{\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"item\":null,\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1799999999998,\"pick\":\"no group\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: cost · no group · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"cost\",\"items\":[{\"item\":{\"id\":\"c1\",\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"item\":{\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"item\":null,\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1800000000000,\"pick\":\"circle keys\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: cost · circle keys · now",
+      "ret": "{\"items\":[],\"touched\":[\"circle:cost:c1\",\"circle:cost:\"],\"asked\":[\"g1|circle:cost:c1|true\",\"g1|circle:cost:|true\",\"null|circle:cost:|true\"]}"
+    },
+    {
+      "args": "{\"queue\":\"cost\",\"items\":[{\"item\":{\"id\":\"c1\",\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"item\":{\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"item\":null,\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1799999999998,\"pick\":\"circle keys\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: cost · circle keys · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"cost\",\"items\":[{\"item\":{\"id\":\"c1\",\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"item\":{\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"item\":null,\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1800000000000,\"pick\":\"by entry\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: cost · by entry · now",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[\"g1|circle:cost:c1|false\",\"g1|circle:cost:|false\",\"null|circle:cost:|false\"]}"
+    },
+    {
+      "args": "{\"queue\":\"cost\",\"items\":[{\"item\":{\"id\":\"c1\",\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"item\":{\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"item\":null,\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1799999999998,\"pick\":\"by entry\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: cost · by entry · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"moment\",\"items\":[{\"kind\":\"post\",\"momentId\":\"m1\",\"moment\":{\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"comment\",\"momentId\":\"m2\",\"msg\":{\"comment\":{\"id\":\"k1\"}},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"revoke\",\"momentId\":\"m3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m9\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"now\":1800000000000,\"pick\":\"all\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: moment · all · now",
+      "ret": "{\"items\":[{\"kind\":\"react\",\"momentId\":\"m9\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"touched\":[\"circle:moment:m1\"],\"asked\":[\"g1|circle:moment:m1|true\",\"g1|moment-react:m1|true\",\"g2|moment-comment:k1|true\",\"g2|moment-revoke:m3|true\"]}"
+    },
+    {
+      "args": "{\"queue\":\"moment\",\"items\":[{\"kind\":\"post\",\"momentId\":\"m1\",\"moment\":{\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"comment\",\"momentId\":\"m2\",\"msg\":{\"comment\":{\"id\":\"k1\"}},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"revoke\",\"momentId\":\"m3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m9\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"now\":1799999999998,\"pick\":\"all\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: moment · all · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"moment\",\"items\":[{\"kind\":\"post\",\"momentId\":\"m1\",\"moment\":{\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"comment\",\"momentId\":\"m2\",\"msg\":{\"comment\":{\"id\":\"k1\"}},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"revoke\",\"momentId\":\"m3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m9\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"now\":1800000000000,\"pick\":\"none\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: moment · none · now",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[\"g1|circle:moment:m1|false\",\"g1|moment-react:m1|false\",\"g2|moment-comment:k1|false\",\"g2|moment-revoke:m3|false\"]}"
+    },
+    {
+      "args": "{\"queue\":\"moment\",\"items\":[{\"kind\":\"post\",\"momentId\":\"m1\",\"moment\":{\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"comment\",\"momentId\":\"m2\",\"msg\":{\"comment\":{\"id\":\"k1\"}},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"revoke\",\"momentId\":\"m3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m9\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"now\":1799999999998,\"pick\":\"none\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: moment · none · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"moment\",\"items\":[{\"kind\":\"post\",\"momentId\":\"m1\",\"moment\":{\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"comment\",\"momentId\":\"m2\",\"msg\":{\"comment\":{\"id\":\"k1\"}},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"revoke\",\"momentId\":\"m3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m9\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"now\":1800000000000,\"pick\":\"group g1\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: moment · group g1 · now",
+      "ret": "{\"items\":[{\"kind\":\"comment\",\"momentId\":\"m2\",\"msg\":{\"comment\":{\"id\":\"k1\"}},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"revoke\",\"momentId\":\"m3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m9\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"touched\":[\"circle:moment:m1\"],\"asked\":[\"g1|circle:moment:m1|true\",\"g1|moment-react:m1|true\",\"g2|moment-comment:k1|false\",\"g2|moment-revoke:m3|false\"]}"
+    },
+    {
+      "args": "{\"queue\":\"moment\",\"items\":[{\"kind\":\"post\",\"momentId\":\"m1\",\"moment\":{\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"comment\",\"momentId\":\"m2\",\"msg\":{\"comment\":{\"id\":\"k1\"}},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"revoke\",\"momentId\":\"m3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m9\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"now\":1799999999998,\"pick\":\"group g1\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: moment · group g1 · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"moment\",\"items\":[{\"kind\":\"post\",\"momentId\":\"m1\",\"moment\":{\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"comment\",\"momentId\":\"m2\",\"msg\":{\"comment\":{\"id\":\"k1\"}},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"revoke\",\"momentId\":\"m3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m9\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"now\":1800000000000,\"pick\":\"no group\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: moment · no group · now",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[\"g1|circle:moment:m1|false\",\"g1|moment-react:m1|false\",\"g2|moment-comment:k1|false\",\"g2|moment-revoke:m3|false\"]}"
+    },
+    {
+      "args": "{\"queue\":\"moment\",\"items\":[{\"kind\":\"post\",\"momentId\":\"m1\",\"moment\":{\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"comment\",\"momentId\":\"m2\",\"msg\":{\"comment\":{\"id\":\"k1\"}},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"revoke\",\"momentId\":\"m3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m9\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"now\":1799999999998,\"pick\":\"no group\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: moment · no group · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"moment\",\"items\":[{\"kind\":\"post\",\"momentId\":\"m1\",\"moment\":{\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"comment\",\"momentId\":\"m2\",\"msg\":{\"comment\":{\"id\":\"k1\"}},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"revoke\",\"momentId\":\"m3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m9\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"now\":1800000000000,\"pick\":\"circle keys\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: moment · circle keys · now",
+      "ret": "{\"items\":[{\"kind\":\"react\",\"momentId\":\"m1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"comment\",\"momentId\":\"m2\",\"msg\":{\"comment\":{\"id\":\"k1\"}},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"revoke\",\"momentId\":\"m3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m9\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"touched\":[\"circle:moment:m1\"],\"asked\":[\"g1|circle:moment:m1|true\",\"g1|moment-react:m1|false\",\"g2|moment-comment:k1|false\",\"g2|moment-revoke:m3|false\"]}"
+    },
+    {
+      "args": "{\"queue\":\"moment\",\"items\":[{\"kind\":\"post\",\"momentId\":\"m1\",\"moment\":{\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"comment\",\"momentId\":\"m2\",\"msg\":{\"comment\":{\"id\":\"k1\"}},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"revoke\",\"momentId\":\"m3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m9\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"now\":1799999999998,\"pick\":\"circle keys\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: moment · circle keys · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"moment\",\"items\":[{\"kind\":\"post\",\"momentId\":\"m1\",\"moment\":{\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"comment\",\"momentId\":\"m2\",\"msg\":{\"comment\":{\"id\":\"k1\"}},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"revoke\",\"momentId\":\"m3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m9\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"now\":1800000000000,\"pick\":\"by entry\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: moment · by entry · now",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[\"g1|circle:moment:m1|false\",\"g1|moment-react:m1|false\",\"g2|moment-comment:k1|false\",\"g2|moment-revoke:m3|false\"]}"
+    },
+    {
+      "args": "{\"queue\":\"moment\",\"items\":[{\"kind\":\"post\",\"momentId\":\"m1\",\"moment\":{\"groupId\":\"g1\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"comment\",\"momentId\":\"m2\",\"msg\":{\"comment\":{\"id\":\"k1\"}},\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"revoke\",\"momentId\":\"m3\",\"groupId\":\"g2\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"kind\":\"react\",\"momentId\":\"m9\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"now\":1799999999998,\"pick\":\"by entry\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: moment · by entry · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"timeline\",\"items\":[{\"key\":\"t1\",\"evt\":{\"groupId\":\"g1\",\"action\":\"group_announce\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"key\":\"t2\",\"evt\":{\"groupId\":\"g2\",\"action\":\"member_added\"},\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1800000000000,\"pick\":\"all\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: timeline · all · now",
+      "ret": "{\"items\":[],\"touched\":[],\"asked\":[\"g1|timeline:t1|true\",\"g2|timeline:t2|true\"]}"
+    },
+    {
+      "args": "{\"queue\":\"timeline\",\"items\":[{\"key\":\"t1\",\"evt\":{\"groupId\":\"g1\",\"action\":\"group_announce\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"key\":\"t2\",\"evt\":{\"groupId\":\"g2\",\"action\":\"member_added\"},\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1799999999998,\"pick\":\"all\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: timeline · all · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"timeline\",\"items\":[{\"key\":\"t1\",\"evt\":{\"groupId\":\"g1\",\"action\":\"group_announce\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"key\":\"t2\",\"evt\":{\"groupId\":\"g2\",\"action\":\"member_added\"},\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1800000000000,\"pick\":\"none\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: timeline · none · now",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[\"g1|timeline:t1|false\",\"g2|timeline:t2|false\"]}"
+    },
+    {
+      "args": "{\"queue\":\"timeline\",\"items\":[{\"key\":\"t1\",\"evt\":{\"groupId\":\"g1\",\"action\":\"group_announce\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"key\":\"t2\",\"evt\":{\"groupId\":\"g2\",\"action\":\"member_added\"},\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1799999999998,\"pick\":\"none\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: timeline · none · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"timeline\",\"items\":[{\"key\":\"t1\",\"evt\":{\"groupId\":\"g1\",\"action\":\"group_announce\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"key\":\"t2\",\"evt\":{\"groupId\":\"g2\",\"action\":\"member_added\"},\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1800000000000,\"pick\":\"group g1\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: timeline · group g1 · now",
+      "ret": "{\"items\":[{\"key\":\"t2\",\"evt\":{\"groupId\":\"g2\",\"action\":\"member_added\"},\"_receipt\":{\"triesUntil\":1799999999999}}],\"touched\":[],\"asked\":[\"g1|timeline:t1|true\",\"g2|timeline:t2|false\"]}"
+    },
+    {
+      "args": "{\"queue\":\"timeline\",\"items\":[{\"key\":\"t1\",\"evt\":{\"groupId\":\"g1\",\"action\":\"group_announce\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"key\":\"t2\",\"evt\":{\"groupId\":\"g2\",\"action\":\"member_added\"},\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1799999999998,\"pick\":\"group g1\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: timeline · group g1 · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"timeline\",\"items\":[{\"key\":\"t1\",\"evt\":{\"groupId\":\"g1\",\"action\":\"group_announce\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"key\":\"t2\",\"evt\":{\"groupId\":\"g2\",\"action\":\"member_added\"},\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1800000000000,\"pick\":\"no group\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: timeline · no group · now",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[\"g1|timeline:t1|false\",\"g2|timeline:t2|false\"]}"
+    },
+    {
+      "args": "{\"queue\":\"timeline\",\"items\":[{\"key\":\"t1\",\"evt\":{\"groupId\":\"g1\",\"action\":\"group_announce\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"key\":\"t2\",\"evt\":{\"groupId\":\"g2\",\"action\":\"member_added\"},\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1799999999998,\"pick\":\"no group\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: timeline · no group · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"timeline\",\"items\":[{\"key\":\"t1\",\"evt\":{\"groupId\":\"g1\",\"action\":\"group_announce\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"key\":\"t2\",\"evt\":{\"groupId\":\"g2\",\"action\":\"member_added\"},\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1800000000000,\"pick\":\"circle keys\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: timeline · circle keys · now",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[\"g1|timeline:t1|false\",\"g2|timeline:t2|false\"]}"
+    },
+    {
+      "args": "{\"queue\":\"timeline\",\"items\":[{\"key\":\"t1\",\"evt\":{\"groupId\":\"g1\",\"action\":\"group_announce\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"key\":\"t2\",\"evt\":{\"groupId\":\"g2\",\"action\":\"member_added\"},\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1799999999998,\"pick\":\"circle keys\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: timeline · circle keys · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"timeline\",\"items\":[{\"key\":\"t1\",\"evt\":{\"groupId\":\"g1\",\"action\":\"group_announce\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"key\":\"t2\",\"evt\":{\"groupId\":\"g2\",\"action\":\"member_added\"},\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1800000000000,\"pick\":\"by entry\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: timeline · by entry · now",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[\"g1|timeline:t1|false\",\"g2|timeline:t2|false\"]}"
+    },
+    {
+      "args": "{\"queue\":\"timeline\",\"items\":[{\"key\":\"t1\",\"evt\":{\"groupId\":\"g1\",\"action\":\"group_announce\"},\"_receipt\":{\"triesUntil\":1799999999999}},{\"key\":\"t2\",\"evt\":{\"groupId\":\"g2\",\"action\":\"member_added\"},\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1799999999998,\"pick\":\"by entry\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: timeline · by entry · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"meal\",\"items\":[{\"id\":\"ms1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"ms2\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"now\":1800000000000,\"pick\":\"all\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: meal · all · now",
+      "ret": "{\"items\":[{\"id\":\"ms2\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"touched\":[],\"asked\":[\"null|meal-suggestion:ms1|true\"]}"
+    },
+    {
+      "args": "{\"queue\":\"meal\",\"items\":[{\"id\":\"ms1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"ms2\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"now\":1799999999998,\"pick\":\"all\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: meal · all · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"meal\",\"items\":[{\"id\":\"ms1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"ms2\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"now\":1800000000000,\"pick\":\"none\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: meal · none · now",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[\"null|meal-suggestion:ms1|false\"]}"
+    },
+    {
+      "args": "{\"queue\":\"meal\",\"items\":[{\"id\":\"ms1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"ms2\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"now\":1799999999998,\"pick\":\"none\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: meal · none · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"meal\",\"items\":[{\"id\":\"ms1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"ms2\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"now\":1800000000000,\"pick\":\"group g1\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: meal · group g1 · now",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[\"null|meal-suggestion:ms1|false\"]}"
+    },
+    {
+      "args": "{\"queue\":\"meal\",\"items\":[{\"id\":\"ms1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"ms2\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"now\":1799999999998,\"pick\":\"group g1\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: meal · group g1 · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"meal\",\"items\":[{\"id\":\"ms1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"ms2\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"now\":1800000000000,\"pick\":\"no group\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: meal · no group · now",
+      "ret": "{\"items\":[{\"id\":\"ms2\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"touched\":[],\"asked\":[\"null|meal-suggestion:ms1|true\"]}"
+    },
+    {
+      "args": "{\"queue\":\"meal\",\"items\":[{\"id\":\"ms1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"ms2\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"now\":1799999999998,\"pick\":\"no group\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: meal · no group · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"meal\",\"items\":[{\"id\":\"ms1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"ms2\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"now\":1800000000000,\"pick\":\"circle keys\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: meal · circle keys · now",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[\"null|meal-suggestion:ms1|false\"]}"
+    },
+    {
+      "args": "{\"queue\":\"meal\",\"items\":[{\"id\":\"ms1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"ms2\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"now\":1799999999998,\"pick\":\"circle keys\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: meal · circle keys · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"meal\",\"items\":[{\"id\":\"ms1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"ms2\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"now\":1800000000000,\"pick\":\"by entry\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: meal · by entry · now",
+      "ret": "{\"items\":[{\"id\":\"ms2\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"touched\":[],\"asked\":[\"null|meal-suggestion:ms1|true\"]}"
+    },
+    {
+      "args": "{\"queue\":\"meal\",\"items\":[{\"id\":\"ms1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"id\":\"ms2\",\"_receipt\":{\"triesUntil\":1800000060000}}],\"now\":1799999999998,\"pick\":\"by entry\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: meal · by entry · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"attachment\",\"items\":[{\"attachmentId\":\"f1\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"attachmentId\":\"f2\",\"scope\":\"task\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1800000000000,\"pick\":\"all\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: attachment · all · now",
+      "ret": "{\"items\":[],\"touched\":[],\"asked\":[\"g1|attachment:f1|true\",\"null|attachment:f2|true\"]}"
+    },
+    {
+      "args": "{\"queue\":\"attachment\",\"items\":[{\"attachmentId\":\"f1\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"attachmentId\":\"f2\",\"scope\":\"task\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1799999999998,\"pick\":\"all\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: attachment · all · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"attachment\",\"items\":[{\"attachmentId\":\"f1\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"attachmentId\":\"f2\",\"scope\":\"task\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1800000000000,\"pick\":\"none\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: attachment · none · now",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[\"g1|attachment:f1|false\",\"null|attachment:f2|false\"]}"
+    },
+    {
+      "args": "{\"queue\":\"attachment\",\"items\":[{\"attachmentId\":\"f1\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"attachmentId\":\"f2\",\"scope\":\"task\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1799999999998,\"pick\":\"none\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: attachment · none · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"attachment\",\"items\":[{\"attachmentId\":\"f1\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"attachmentId\":\"f2\",\"scope\":\"task\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1800000000000,\"pick\":\"group g1\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: attachment · group g1 · now",
+      "ret": "{\"items\":[{\"attachmentId\":\"f2\",\"scope\":\"task\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}}],\"touched\":[],\"asked\":[\"g1|attachment:f1|true\",\"null|attachment:f2|false\"]}"
+    },
+    {
+      "args": "{\"queue\":\"attachment\",\"items\":[{\"attachmentId\":\"f1\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"attachmentId\":\"f2\",\"scope\":\"task\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1799999999998,\"pick\":\"group g1\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: attachment · group g1 · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"attachment\",\"items\":[{\"attachmentId\":\"f1\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"attachmentId\":\"f2\",\"scope\":\"task\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1800000000000,\"pick\":\"no group\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: attachment · no group · now",
+      "ret": "{\"items\":[{\"attachmentId\":\"f1\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}}],\"touched\":[],\"asked\":[\"g1|attachment:f1|false\",\"null|attachment:f2|true\"]}"
+    },
+    {
+      "args": "{\"queue\":\"attachment\",\"items\":[{\"attachmentId\":\"f1\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"attachmentId\":\"f2\",\"scope\":\"task\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1799999999998,\"pick\":\"no group\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: attachment · no group · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"attachment\",\"items\":[{\"attachmentId\":\"f1\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"attachmentId\":\"f2\",\"scope\":\"task\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1800000000000,\"pick\":\"circle keys\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: attachment · circle keys · now",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[\"g1|attachment:f1|false\",\"null|attachment:f2|false\"]}"
+    },
+    {
+      "args": "{\"queue\":\"attachment\",\"items\":[{\"attachmentId\":\"f1\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"attachmentId\":\"f2\",\"scope\":\"task\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1799999999998,\"pick\":\"circle keys\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: attachment · circle keys · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"attachment\",\"items\":[{\"attachmentId\":\"f1\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"attachmentId\":\"f2\",\"scope\":\"task\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1800000000000,\"pick\":\"by entry\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: attachment · by entry · now",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[\"g1|attachment:f1|false\",\"null|attachment:f2|false\"]}"
+    },
+    {
+      "args": "{\"queue\":\"attachment\",\"items\":[{\"attachmentId\":\"f1\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}},{\"attachmentId\":\"f2\",\"scope\":\"task\",\"groupId\":\"g1\",\"_receipt\":{\"triesUntil\":1799999999999}}],\"now\":1799999999998,\"pick\":\"by entry\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: attachment · by entry · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"items\":[],\"now\":1800000000000,\"pick\":\"all\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: empty · all · now",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"items\":[],\"now\":1799999999998,\"pick\":\"all\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: empty · all · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"items\":[],\"now\":1800000000000,\"pick\":\"none\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: empty · none · now",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"items\":[],\"now\":1799999999998,\"pick\":\"none\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: empty · none · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"items\":[],\"now\":1800000000000,\"pick\":\"group g1\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: empty · group g1 · now",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"items\":[],\"now\":1799999999998,\"pick\":\"group g1\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: empty · group g1 · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"items\":[],\"now\":1800000000000,\"pick\":\"no group\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: empty · no group · now",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"items\":[],\"now\":1799999999998,\"pick\":\"no group\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: empty · no group · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"items\":[],\"now\":1800000000000,\"pick\":\"circle keys\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: empty · circle keys · now",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"items\":[],\"now\":1799999999998,\"pick\":\"circle keys\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: empty · circle keys · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"items\":[],\"now\":1800000000000,\"pick\":\"by entry\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: empty · by entry · now",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"items\":[],\"now\":1799999999998,\"pick\":\"by entry\"}",
+      "fn": "dropEndedLine",
+      "name": "drop: empty · by entry · before",
+      "ret": "{\"items\":null,\"touched\":[],\"asked\":[]}"
+    },
+    {
+      "args": "{\"kind\":\"group-area\",\"acknowledges\":true}",
+      "fn": "flushWaits",
+      "name": "waits: group-area · true",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"group-area\",\"acknowledges\":false}",
+      "fn": "flushWaits",
+      "name": "waits: group-area · false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-moment\",\"acknowledges\":true}",
+      "fn": "flushWaits",
+      "name": "waits: group-moment · true",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"group-moment\",\"acknowledges\":false}",
+      "fn": "flushWaits",
+      "name": "waits: group-moment · false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-timeline\",\"acknowledges\":true}",
+      "fn": "flushWaits",
+      "name": "waits: group-timeline · true",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"group-timeline\",\"acknowledges\":false}",
+      "fn": "flushWaits",
+      "name": "waits: group-timeline · false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"meal-suggestion\",\"acknowledges\":true}",
+      "fn": "flushWaits",
+      "name": "waits: meal-suggestion · true",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"meal-suggestion\",\"acknowledges\":false}",
+      "fn": "flushWaits",
+      "name": "waits: meal-suggestion · false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-area-switch\",\"acknowledges\":true}",
+      "fn": "flushWaits",
+      "name": "waits: group-area-switch · true",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"group-area-switch\",\"acknowledges\":false}",
+      "fn": "flushWaits",
+      "name": "waits: group-area-switch · false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"message-edit\",\"acknowledges\":true}",
+      "fn": "flushWaits",
+      "name": "waits: message-edit · true",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"message-edit\",\"acknowledges\":false}",
+      "fn": "flushWaits",
+      "name": "waits: message-edit · false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"message-delete\",\"acknowledges\":true}",
+      "fn": "flushWaits",
+      "name": "waits: message-delete · true",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"message-delete\",\"acknowledges\":false}",
+      "fn": "flushWaits",
+      "name": "waits: message-delete · false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"chat-clear\",\"acknowledges\":true}",
+      "fn": "flushWaits",
+      "name": "waits: chat-clear · true",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"chat-clear\",\"acknowledges\":false}",
+      "fn": "flushWaits",
+      "name": "waits: chat-clear · false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-ask\",\"acknowledges\":true}",
+      "fn": "flushWaits",
+      "name": "waits: history-restore-ask · true",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-ask\",\"acknowledges\":false}",
+      "fn": "flushWaits",
+      "name": "waits: history-restore-ask · false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-grant\",\"acknowledges\":true}",
+      "fn": "flushWaits",
+      "name": "waits: history-restore-grant · true",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-grant\",\"acknowledges\":false}",
+      "fn": "flushWaits",
+      "name": "waits: history-restore-grant · false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"calendar-resync\",\"acknowledges\":true}",
+      "fn": "flushWaits",
+      "name": "waits: calendar-resync · true",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"calendar-resync\",\"acknowledges\":false}",
+      "fn": "flushWaits",
+      "name": "waits: calendar-resync · false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"booking\",\"acknowledges\":true}",
+      "fn": "flushWaits",
+      "name": "waits: booking · true",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"booking\",\"acknowledges\":false}",
+      "fn": "flushWaits",
+      "name": "waits: booking · false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"absence\",\"acknowledges\":true}",
+      "fn": "flushWaits",
+      "name": "waits: absence · true",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"absence\",\"acknowledges\":false}",
+      "fn": "flushWaits",
+      "name": "waits: absence · false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"room-task\",\"acknowledges\":true}",
+      "fn": "flushWaits",
+      "name": "waits: room-task · true",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"room-task\",\"acknowledges\":false}",
+      "fn": "flushWaits",
+      "name": "waits: room-task · false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"room-task-revoke\",\"acknowledges\":true}",
+      "fn": "flushWaits",
+      "name": "waits: room-task-revoke · true",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"room-task-revoke\",\"acknowledges\":false}",
+      "fn": "flushWaits",
+      "name": "waits: room-task-revoke · false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"shopping-list\",\"acknowledges\":true}",
+      "fn": "flushWaits",
+      "name": "waits: shopping-list · true",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"shopping-list\",\"acknowledges\":false}",
+      "fn": "flushWaits",
+      "name": "waits: shopping-list · false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"pocket-money\",\"acknowledges\":true}",
+      "fn": "flushWaits",
+      "name": "waits: pocket-money · true",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"pocket-money\",\"acknowledges\":false}",
+      "fn": "flushWaits",
+      "name": "waits: pocket-money · false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"family-round\",\"acknowledges\":true}",
+      "fn": "flushWaits",
+      "name": "waits: family-round · true",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"family-round\",\"acknowledges\":false}",
+      "fn": "flushWaits",
+      "name": "waits: family-round · false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite\",\"acknowledges\":true}",
+      "fn": "flushWaits",
+      "name": "waits: nest-invite · true",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite\",\"acknowledges\":false}",
+      "fn": "flushWaits",
+      "name": "waits: nest-invite · false",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite-answer\",\"acknowledges\":true}",
+      "fn": "flushWaits",
+      "name": "waits: nest-invite-answer · true",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite-answer\",\"acknowledges\":false}",
+      "fn": "flushWaits",
+      "name": "waits: nest-invite-answer · false",
+      "ret": "true"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\"},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: no marks · waits · now",
+      "ret": "{\"ob\":null,\"marks\":{},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\"},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: no marks · waits · before",
+      "ret": "{\"ob\":null,\"marks\":{},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\"},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: no marks · own send · now",
+      "ret": "{\"ob\":null,\"marks\":{},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\"},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: no marks · own send · before",
+      "ret": "{\"ob\":null,\"marks\":{},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"a1\"}},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: ack id · waits · now",
+      "ret": "{\"ob\":\"a1\",\"marks\":{\"ackId\":\"a1\"},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"a1\"}},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: ack id · waits · before",
+      "ret": "{\"ob\":\"a1\",\"marks\":{\"ackId\":\"a1\"},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"a1\"}},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: ack id · own send · now",
+      "ret": "{\"ob\":null,\"marks\":{\"ackId\":\"a1\"},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"a1\"}},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: ack id · own send · before",
+      "ret": "{\"ob\":null,\"marks\":{\"ackId\":\"a1\"},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":1800000060000,\"attempts\":2,\"sending\":\"circle:poll:e\"}},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: ack id, future deadline · waits · now",
+      "ret": "{\"ob\":\"a1\",\"marks\":{\"ackId\":\"a1\",\"triesUntil\":1800000060000,\"attempts\":2,\"sending\":\"circle:poll:e\"},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":1800000060000,\"attempts\":2,\"sending\":\"circle:poll:e\"}},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: ack id, future deadline · waits · before",
+      "ret": "{\"ob\":\"a1\",\"marks\":{\"ackId\":\"a1\",\"triesUntil\":1800000060000,\"attempts\":2,\"sending\":\"circle:poll:e\"},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":1800000060000,\"attempts\":2,\"sending\":\"circle:poll:e\"}},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: ack id, future deadline · own send · now",
+      "ret": "{\"ob\":null,\"marks\":{\"ackId\":\"a1\",\"triesUntil\":1800000060000,\"attempts\":2,\"sending\":\"circle:poll:e\"},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":1800000060000,\"attempts\":2,\"sending\":\"circle:poll:e\"}},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: ack id, future deadline · own send · before",
+      "ret": "{\"ob\":null,\"marks\":{\"ackId\":\"a1\",\"triesUntil\":1800000060000,\"attempts\":2,\"sending\":\"circle:poll:e\"},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":1800000000000}},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: ack id, deadline now · waits · now",
+      "ret": "null"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":1800000000000}},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: ack id, deadline now · waits · before",
+      "ret": "{\"ob\":\"a1\",\"marks\":{\"ackId\":\"a1\",\"triesUntil\":1800000000000},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":1800000000000}},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: ack id, deadline now · own send · now",
+      "ret": "null"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":1800000000000}},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: ack id, deadline now · own send · before",
+      "ret": "{\"ob\":null,\"marks\":{\"ackId\":\"a1\",\"triesUntil\":1800000000000},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":1799999999999}},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: ack id, past deadline · waits · now",
+      "ret": "null"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":1799999999999}},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: ack id, past deadline · waits · before",
+      "ret": "{\"ob\":\"a1\",\"marks\":{\"ackId\":\"a1\",\"triesUntil\":1799999999999},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":1799999999999}},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: ack id, past deadline · own send · now",
+      "ret": "null"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":1799999999999}},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: ack id, past deadline · own send · before",
+      "ret": "{\"ob\":null,\"marks\":{\"ackId\":\"a1\",\"triesUntil\":1799999999999},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":\"1799999999999\"}},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: deadline text · waits · now",
+      "ret": "{\"ob\":\"a1\",\"marks\":{\"ackId\":\"a1\",\"triesUntil\":\"1799999999999\"},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":\"1799999999999\"}},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: deadline text · waits · before",
+      "ret": "{\"ob\":\"a1\",\"marks\":{\"ackId\":\"a1\",\"triesUntil\":\"1799999999999\"},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":\"1799999999999\"}},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: deadline text · own send · now",
+      "ret": "{\"ob\":null,\"marks\":{\"ackId\":\"a1\",\"triesUntil\":\"1799999999999\"},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":\"1799999999999\"}},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: deadline text · own send · before",
+      "ret": "{\"ob\":null,\"marks\":{\"ackId\":\"a1\",\"triesUntil\":\"1799999999999\"},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":null}},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: deadline null · waits · now",
+      "ret": "{\"ob\":\"a1\",\"marks\":{\"ackId\":\"a1\",\"triesUntil\":null},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":null}},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: deadline null · waits · before",
+      "ret": "{\"ob\":\"a1\",\"marks\":{\"ackId\":\"a1\",\"triesUntil\":null},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":null}},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: deadline null · own send · now",
+      "ret": "{\"ob\":null,\"marks\":{\"ackId\":\"a1\",\"triesUntil\":null},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"a1\",\"triesUntil\":null}},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: deadline null · own send · before",
+      "ret": "{\"ob\":null,\"marks\":{\"ackId\":\"a1\",\"triesUntil\":null},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"\"}},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: empty ack id · waits · now",
+      "ret": "{\"ob\":null,\"marks\":{\"ackId\":\"\"},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"\"}},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: empty ack id · waits · before",
+      "ret": "{\"ob\":null,\"marks\":{\"ackId\":\"\"},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"\"}},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: empty ack id · own send · now",
+      "ret": "{\"ob\":null,\"marks\":{\"ackId\":\"\"},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":\"\"}},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: empty ack id · own send · before",
+      "ret": "{\"ob\":null,\"marks\":{\"ackId\":\"\"},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":7}},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: ack id number · waits · now",
+      "ret": "{\"ob\":7,\"marks\":{\"ackId\":7},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":7}},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: ack id number · waits · before",
+      "ret": "{\"ob\":7,\"marks\":{\"ackId\":7},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":7}},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: ack id number · own send · now",
+      "ret": "{\"ob\":null,\"marks\":{\"ackId\":7},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":7}},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: ack id number · own send · before",
+      "ret": "{\"ob\":null,\"marks\":{\"ackId\":7},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":0}},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: ack id zero · waits · now",
+      "ret": "{\"ob\":null,\"marks\":{\"ackId\":0},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":0}},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: ack id zero · waits · before",
+      "ret": "{\"ob\":null,\"marks\":{\"ackId\":0},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":0}},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: ack id zero · own send · now",
+      "ret": "{\"ob\":null,\"marks\":{\"ackId\":0},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"_receipt\":{\"ackId\":0}},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: ack id zero · own send · before",
+      "ret": "{\"ob\":null,\"marks\":{\"ackId\":0},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"_receipt\":[\"a1\"]},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: marks a list · waits · now",
+      "ret": "{\"ob\":null,\"marks\":[\"a1\"],\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"_receipt\":[\"a1\"]},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: marks a list · waits · before",
+      "ret": "{\"ob\":null,\"marks\":[\"a1\"],\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"_receipt\":[\"a1\"]},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: marks a list · own send · now",
+      "ret": "{\"ob\":null,\"marks\":[\"a1\"],\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"_receipt\":[\"a1\"]},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: marks a list · own send · before",
+      "ret": "{\"ob\":null,\"marks\":[\"a1\"],\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"_receipt\":null},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: marks null · waits · now",
+      "ret": "{\"ob\":null,\"marks\":{},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"_receipt\":null},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: marks null · waits · before",
+      "ret": "{\"ob\":null,\"marks\":{},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"_receipt\":null},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: marks null · own send · now",
+      "ret": "{\"ob\":null,\"marks\":{},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"_receipt\":null},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: marks null · own send · before",
+      "ret": "{\"ob\":null,\"marks\":{},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"_receipt\":\"a1\"},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: marks text · waits · now",
+      "ret": "{\"ob\":null,\"marks\":{},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"_receipt\":\"a1\"},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: marks text · waits · before",
+      "ret": "{\"ob\":null,\"marks\":{},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"_receipt\":\"a1\"},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: marks text · own send · now",
+      "ret": "{\"ob\":null,\"marks\":{},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"_receipt\":\"a1\"},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: marks text · own send · before",
+      "ret": "{\"ob\":null,\"marks\":{},\"wire\":{\"id\":\"e\"}}"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"msg\":{\"a\":[1,{\"b\":2}]},\"_receipt\":{\"ackId\":\"a1\"},\"z\":1},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: nested · waits · now",
+      "ret": "{\"ob\":\"a1\",\"marks\":{\"ackId\":\"a1\"},\"wire\":{\"id\":\"e\",\"msg\":{\"a\":[1,{\"b\":2}]},\"z\":1}}"
+    },
+    {
+      "args": "{\"waits\":true,\"item\":{\"id\":\"e\",\"msg\":{\"a\":[1,{\"b\":2}]},\"_receipt\":{\"ackId\":\"a1\"},\"z\":1},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: nested · waits · before",
+      "ret": "{\"ob\":\"a1\",\"marks\":{\"ackId\":\"a1\"},\"wire\":{\"id\":\"e\",\"msg\":{\"a\":[1,{\"b\":2}]},\"z\":1}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"msg\":{\"a\":[1,{\"b\":2}]},\"_receipt\":{\"ackId\":\"a1\"},\"z\":1},\"now\":1800000000000}",
+      "fn": "flushEntry",
+      "name": "entry: nested · own send · now",
+      "ret": "{\"ob\":null,\"marks\":{\"ackId\":\"a1\"},\"wire\":{\"id\":\"e\",\"msg\":{\"a\":[1,{\"b\":2}]},\"z\":1}}"
+    },
+    {
+      "args": "{\"waits\":false,\"item\":{\"id\":\"e\",\"msg\":{\"a\":[1,{\"b\":2}]},\"_receipt\":{\"ackId\":\"a1\"},\"z\":1},\"now\":1799999999998}",
+      "fn": "flushEntry",
+      "name": "entry: nested · own send · before",
+      "ret": "{\"ob\":null,\"marks\":{\"ackId\":\"a1\"},\"wire\":{\"id\":\"e\",\"msg\":{\"a\":[1,{\"b\":2}]},\"z\":1}}"
+    },
+    {
+      "args": "{\"sent\":true,\"ob\":null}",
+      "fn": "flushAfter",
+      "name": "after: true · null",
+      "ret": "\"clear\""
+    },
+    {
+      "args": "{\"sent\":true,\"ob\":\"a1\"}",
+      "fn": "flushAfter",
+      "name": "after: true · a1",
+      "ret": "\"bump\""
+    },
+    {
+      "args": "{\"sent\":false,\"ob\":null}",
+      "fn": "flushAfter",
+      "name": "after: false · null",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"sent\":false,\"ob\":\"a1\"}",
+      "fn": "flushAfter",
+      "name": "after: false · a1",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"sent\":\"skip\",\"ob\":null}",
+      "fn": "flushAfter",
+      "name": "after: skip · null",
+      "ret": "\"next\""
+    },
+    {
+      "args": "{\"sent\":\"skip\",\"ob\":\"a1\"}",
+      "fn": "flushAfter",
+      "name": "after: skip · a1",
+      "ret": "\"next\""
+    },
+    {
+      "args": "{\"sent\":\"not-due\",\"ob\":null}",
+      "fn": "flushAfter",
+      "name": "after: not-due · null",
+      "ret": "\"next\""
+    },
+    {
+      "args": "{\"sent\":\"not-due\",\"ob\":\"a1\"}",
+      "fn": "flushAfter",
+      "name": "after: not-due · a1",
+      "ret": "\"next\""
+    },
+    {
+      "args": "{\"kind\":\"group-area\",\"attempts\":0}",
+      "fn": "flushEnds",
+      "name": "ends: group-area · 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-area\",\"attempts\":1}",
+      "fn": "flushEnds",
+      "name": "ends: group-area · 1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-area\",\"attempts\":2}",
+      "fn": "flushEnds",
+      "name": "ends: group-area · 2",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-area\",\"attempts\":3}",
+      "fn": "flushEnds",
+      "name": "ends: group-area · 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-area\",\"attempts\":4}",
+      "fn": "flushEnds",
+      "name": "ends: group-area · 4",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-area\",\"attempts\":5}",
+      "fn": "flushEnds",
+      "name": "ends: group-area · 5",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-area\",\"attempts\":6}",
+      "fn": "flushEnds",
+      "name": "ends: group-area · 6",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-area\",\"attempts\":8}",
+      "fn": "flushEnds",
+      "name": "ends: group-area · 8",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"group-area\",\"attempts\":10}",
+      "fn": "flushEnds",
+      "name": "ends: group-area · 10",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"group-area\",\"attempts\":12}",
+      "fn": "flushEnds",
+      "name": "ends: group-area · 12",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"group-area\",\"attempts\":20}",
+      "fn": "flushEnds",
+      "name": "ends: group-area · 20",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"group-area\",\"attempts\":50}",
+      "fn": "flushEnds",
+      "name": "ends: group-area · 50",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"group-moment\",\"attempts\":0}",
+      "fn": "flushEnds",
+      "name": "ends: group-moment · 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-moment\",\"attempts\":1}",
+      "fn": "flushEnds",
+      "name": "ends: group-moment · 1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-moment\",\"attempts\":2}",
+      "fn": "flushEnds",
+      "name": "ends: group-moment · 2",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-moment\",\"attempts\":3}",
+      "fn": "flushEnds",
+      "name": "ends: group-moment · 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-moment\",\"attempts\":4}",
+      "fn": "flushEnds",
+      "name": "ends: group-moment · 4",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-moment\",\"attempts\":5}",
+      "fn": "flushEnds",
+      "name": "ends: group-moment · 5",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-moment\",\"attempts\":6}",
+      "fn": "flushEnds",
+      "name": "ends: group-moment · 6",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-moment\",\"attempts\":8}",
+      "fn": "flushEnds",
+      "name": "ends: group-moment · 8",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"group-moment\",\"attempts\":10}",
+      "fn": "flushEnds",
+      "name": "ends: group-moment · 10",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"group-moment\",\"attempts\":12}",
+      "fn": "flushEnds",
+      "name": "ends: group-moment · 12",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"group-moment\",\"attempts\":20}",
+      "fn": "flushEnds",
+      "name": "ends: group-moment · 20",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"group-moment\",\"attempts\":50}",
+      "fn": "flushEnds",
+      "name": "ends: group-moment · 50",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"group-timeline\",\"attempts\":0}",
+      "fn": "flushEnds",
+      "name": "ends: group-timeline · 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-timeline\",\"attempts\":1}",
+      "fn": "flushEnds",
+      "name": "ends: group-timeline · 1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-timeline\",\"attempts\":2}",
+      "fn": "flushEnds",
+      "name": "ends: group-timeline · 2",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-timeline\",\"attempts\":3}",
+      "fn": "flushEnds",
+      "name": "ends: group-timeline · 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-timeline\",\"attempts\":4}",
+      "fn": "flushEnds",
+      "name": "ends: group-timeline · 4",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-timeline\",\"attempts\":5}",
+      "fn": "flushEnds",
+      "name": "ends: group-timeline · 5",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-timeline\",\"attempts\":6}",
+      "fn": "flushEnds",
+      "name": "ends: group-timeline · 6",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-timeline\",\"attempts\":8}",
+      "fn": "flushEnds",
+      "name": "ends: group-timeline · 8",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"group-timeline\",\"attempts\":10}",
+      "fn": "flushEnds",
+      "name": "ends: group-timeline · 10",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"group-timeline\",\"attempts\":12}",
+      "fn": "flushEnds",
+      "name": "ends: group-timeline · 12",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"group-timeline\",\"attempts\":20}",
+      "fn": "flushEnds",
+      "name": "ends: group-timeline · 20",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"group-timeline\",\"attempts\":50}",
+      "fn": "flushEnds",
+      "name": "ends: group-timeline · 50",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"meal-suggestion\",\"attempts\":0}",
+      "fn": "flushEnds",
+      "name": "ends: meal-suggestion · 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"meal-suggestion\",\"attempts\":1}",
+      "fn": "flushEnds",
+      "name": "ends: meal-suggestion · 1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"meal-suggestion\",\"attempts\":2}",
+      "fn": "flushEnds",
+      "name": "ends: meal-suggestion · 2",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"meal-suggestion\",\"attempts\":3}",
+      "fn": "flushEnds",
+      "name": "ends: meal-suggestion · 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"meal-suggestion\",\"attempts\":4}",
+      "fn": "flushEnds",
+      "name": "ends: meal-suggestion · 4",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"meal-suggestion\",\"attempts\":5}",
+      "fn": "flushEnds",
+      "name": "ends: meal-suggestion · 5",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"meal-suggestion\",\"attempts\":6}",
+      "fn": "flushEnds",
+      "name": "ends: meal-suggestion · 6",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"meal-suggestion\",\"attempts\":8}",
+      "fn": "flushEnds",
+      "name": "ends: meal-suggestion · 8",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"meal-suggestion\",\"attempts\":10}",
+      "fn": "flushEnds",
+      "name": "ends: meal-suggestion · 10",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"meal-suggestion\",\"attempts\":12}",
+      "fn": "flushEnds",
+      "name": "ends: meal-suggestion · 12",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"meal-suggestion\",\"attempts\":20}",
+      "fn": "flushEnds",
+      "name": "ends: meal-suggestion · 20",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"meal-suggestion\",\"attempts\":50}",
+      "fn": "flushEnds",
+      "name": "ends: meal-suggestion · 50",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"group-area-switch\",\"attempts\":0}",
+      "fn": "flushEnds",
+      "name": "ends: group-area-switch · 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-area-switch\",\"attempts\":1}",
+      "fn": "flushEnds",
+      "name": "ends: group-area-switch · 1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-area-switch\",\"attempts\":2}",
+      "fn": "flushEnds",
+      "name": "ends: group-area-switch · 2",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-area-switch\",\"attempts\":3}",
+      "fn": "flushEnds",
+      "name": "ends: group-area-switch · 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-area-switch\",\"attempts\":4}",
+      "fn": "flushEnds",
+      "name": "ends: group-area-switch · 4",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-area-switch\",\"attempts\":5}",
+      "fn": "flushEnds",
+      "name": "ends: group-area-switch · 5",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-area-switch\",\"attempts\":6}",
+      "fn": "flushEnds",
+      "name": "ends: group-area-switch · 6",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-area-switch\",\"attempts\":8}",
+      "fn": "flushEnds",
+      "name": "ends: group-area-switch · 8",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"group-area-switch\",\"attempts\":10}",
+      "fn": "flushEnds",
+      "name": "ends: group-area-switch · 10",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"group-area-switch\",\"attempts\":12}",
+      "fn": "flushEnds",
+      "name": "ends: group-area-switch · 12",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"group-area-switch\",\"attempts\":20}",
+      "fn": "flushEnds",
+      "name": "ends: group-area-switch · 20",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"group-area-switch\",\"attempts\":50}",
+      "fn": "flushEnds",
+      "name": "ends: group-area-switch · 50",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"message-edit\",\"attempts\":0}",
+      "fn": "flushEnds",
+      "name": "ends: message-edit · 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"message-edit\",\"attempts\":1}",
+      "fn": "flushEnds",
+      "name": "ends: message-edit · 1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"message-edit\",\"attempts\":2}",
+      "fn": "flushEnds",
+      "name": "ends: message-edit · 2",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"message-edit\",\"attempts\":3}",
+      "fn": "flushEnds",
+      "name": "ends: message-edit · 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"message-edit\",\"attempts\":4}",
+      "fn": "flushEnds",
+      "name": "ends: message-edit · 4",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"message-edit\",\"attempts\":5}",
+      "fn": "flushEnds",
+      "name": "ends: message-edit · 5",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"message-edit\",\"attempts\":6}",
+      "fn": "flushEnds",
+      "name": "ends: message-edit · 6",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"message-edit\",\"attempts\":8}",
+      "fn": "flushEnds",
+      "name": "ends: message-edit · 8",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"message-edit\",\"attempts\":10}",
+      "fn": "flushEnds",
+      "name": "ends: message-edit · 10",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"message-edit\",\"attempts\":12}",
+      "fn": "flushEnds",
+      "name": "ends: message-edit · 12",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"message-edit\",\"attempts\":20}",
+      "fn": "flushEnds",
+      "name": "ends: message-edit · 20",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"message-edit\",\"attempts\":50}",
+      "fn": "flushEnds",
+      "name": "ends: message-edit · 50",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"message-delete\",\"attempts\":0}",
+      "fn": "flushEnds",
+      "name": "ends: message-delete · 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"message-delete\",\"attempts\":1}",
+      "fn": "flushEnds",
+      "name": "ends: message-delete · 1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"message-delete\",\"attempts\":2}",
+      "fn": "flushEnds",
+      "name": "ends: message-delete · 2",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"message-delete\",\"attempts\":3}",
+      "fn": "flushEnds",
+      "name": "ends: message-delete · 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"message-delete\",\"attempts\":4}",
+      "fn": "flushEnds",
+      "name": "ends: message-delete · 4",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"message-delete\",\"attempts\":5}",
+      "fn": "flushEnds",
+      "name": "ends: message-delete · 5",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"message-delete\",\"attempts\":6}",
+      "fn": "flushEnds",
+      "name": "ends: message-delete · 6",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"message-delete\",\"attempts\":8}",
+      "fn": "flushEnds",
+      "name": "ends: message-delete · 8",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"message-delete\",\"attempts\":10}",
+      "fn": "flushEnds",
+      "name": "ends: message-delete · 10",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"message-delete\",\"attempts\":12}",
+      "fn": "flushEnds",
+      "name": "ends: message-delete · 12",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"message-delete\",\"attempts\":20}",
+      "fn": "flushEnds",
+      "name": "ends: message-delete · 20",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"message-delete\",\"attempts\":50}",
+      "fn": "flushEnds",
+      "name": "ends: message-delete · 50",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"chat-clear\",\"attempts\":0}",
+      "fn": "flushEnds",
+      "name": "ends: chat-clear · 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"chat-clear\",\"attempts\":1}",
+      "fn": "flushEnds",
+      "name": "ends: chat-clear · 1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"chat-clear\",\"attempts\":2}",
+      "fn": "flushEnds",
+      "name": "ends: chat-clear · 2",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"chat-clear\",\"attempts\":3}",
+      "fn": "flushEnds",
+      "name": "ends: chat-clear · 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"chat-clear\",\"attempts\":4}",
+      "fn": "flushEnds",
+      "name": "ends: chat-clear · 4",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"chat-clear\",\"attempts\":5}",
+      "fn": "flushEnds",
+      "name": "ends: chat-clear · 5",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"chat-clear\",\"attempts\":6}",
+      "fn": "flushEnds",
+      "name": "ends: chat-clear · 6",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"chat-clear\",\"attempts\":8}",
+      "fn": "flushEnds",
+      "name": "ends: chat-clear · 8",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"chat-clear\",\"attempts\":10}",
+      "fn": "flushEnds",
+      "name": "ends: chat-clear · 10",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"chat-clear\",\"attempts\":12}",
+      "fn": "flushEnds",
+      "name": "ends: chat-clear · 12",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"chat-clear\",\"attempts\":20}",
+      "fn": "flushEnds",
+      "name": "ends: chat-clear · 20",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"chat-clear\",\"attempts\":50}",
+      "fn": "flushEnds",
+      "name": "ends: chat-clear · 50",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-ask\",\"attempts\":0}",
+      "fn": "flushEnds",
+      "name": "ends: history-restore-ask · 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-ask\",\"attempts\":1}",
+      "fn": "flushEnds",
+      "name": "ends: history-restore-ask · 1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-ask\",\"attempts\":2}",
+      "fn": "flushEnds",
+      "name": "ends: history-restore-ask · 2",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-ask\",\"attempts\":3}",
+      "fn": "flushEnds",
+      "name": "ends: history-restore-ask · 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-ask\",\"attempts\":4}",
+      "fn": "flushEnds",
+      "name": "ends: history-restore-ask · 4",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-ask\",\"attempts\":5}",
+      "fn": "flushEnds",
+      "name": "ends: history-restore-ask · 5",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-ask\",\"attempts\":6}",
+      "fn": "flushEnds",
+      "name": "ends: history-restore-ask · 6",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-ask\",\"attempts\":8}",
+      "fn": "flushEnds",
+      "name": "ends: history-restore-ask · 8",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-ask\",\"attempts\":10}",
+      "fn": "flushEnds",
+      "name": "ends: history-restore-ask · 10",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-ask\",\"attempts\":12}",
+      "fn": "flushEnds",
+      "name": "ends: history-restore-ask · 12",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-ask\",\"attempts\":20}",
+      "fn": "flushEnds",
+      "name": "ends: history-restore-ask · 20",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-ask\",\"attempts\":50}",
+      "fn": "flushEnds",
+      "name": "ends: history-restore-ask · 50",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-grant\",\"attempts\":0}",
+      "fn": "flushEnds",
+      "name": "ends: history-restore-grant · 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-grant\",\"attempts\":1}",
+      "fn": "flushEnds",
+      "name": "ends: history-restore-grant · 1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-grant\",\"attempts\":2}",
+      "fn": "flushEnds",
+      "name": "ends: history-restore-grant · 2",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-grant\",\"attempts\":3}",
+      "fn": "flushEnds",
+      "name": "ends: history-restore-grant · 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-grant\",\"attempts\":4}",
+      "fn": "flushEnds",
+      "name": "ends: history-restore-grant · 4",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-grant\",\"attempts\":5}",
+      "fn": "flushEnds",
+      "name": "ends: history-restore-grant · 5",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-grant\",\"attempts\":6}",
+      "fn": "flushEnds",
+      "name": "ends: history-restore-grant · 6",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-grant\",\"attempts\":8}",
+      "fn": "flushEnds",
+      "name": "ends: history-restore-grant · 8",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-grant\",\"attempts\":10}",
+      "fn": "flushEnds",
+      "name": "ends: history-restore-grant · 10",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-grant\",\"attempts\":12}",
+      "fn": "flushEnds",
+      "name": "ends: history-restore-grant · 12",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-grant\",\"attempts\":20}",
+      "fn": "flushEnds",
+      "name": "ends: history-restore-grant · 20",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"history-restore-grant\",\"attempts\":50}",
+      "fn": "flushEnds",
+      "name": "ends: history-restore-grant · 50",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"calendar-resync\",\"attempts\":0}",
+      "fn": "flushEnds",
+      "name": "ends: calendar-resync · 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"calendar-resync\",\"attempts\":1}",
+      "fn": "flushEnds",
+      "name": "ends: calendar-resync · 1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"calendar-resync\",\"attempts\":2}",
+      "fn": "flushEnds",
+      "name": "ends: calendar-resync · 2",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"calendar-resync\",\"attempts\":3}",
+      "fn": "flushEnds",
+      "name": "ends: calendar-resync · 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"calendar-resync\",\"attempts\":4}",
+      "fn": "flushEnds",
+      "name": "ends: calendar-resync · 4",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"calendar-resync\",\"attempts\":5}",
+      "fn": "flushEnds",
+      "name": "ends: calendar-resync · 5",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"calendar-resync\",\"attempts\":6}",
+      "fn": "flushEnds",
+      "name": "ends: calendar-resync · 6",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"calendar-resync\",\"attempts\":8}",
+      "fn": "flushEnds",
+      "name": "ends: calendar-resync · 8",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"calendar-resync\",\"attempts\":10}",
+      "fn": "flushEnds",
+      "name": "ends: calendar-resync · 10",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"calendar-resync\",\"attempts\":12}",
+      "fn": "flushEnds",
+      "name": "ends: calendar-resync · 12",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"calendar-resync\",\"attempts\":20}",
+      "fn": "flushEnds",
+      "name": "ends: calendar-resync · 20",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"calendar-resync\",\"attempts\":50}",
+      "fn": "flushEnds",
+      "name": "ends: calendar-resync · 50",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"booking\",\"attempts\":0}",
+      "fn": "flushEnds",
+      "name": "ends: booking · 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"booking\",\"attempts\":1}",
+      "fn": "flushEnds",
+      "name": "ends: booking · 1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"booking\",\"attempts\":2}",
+      "fn": "flushEnds",
+      "name": "ends: booking · 2",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"booking\",\"attempts\":3}",
+      "fn": "flushEnds",
+      "name": "ends: booking · 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"booking\",\"attempts\":4}",
+      "fn": "flushEnds",
+      "name": "ends: booking · 4",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"booking\",\"attempts\":5}",
+      "fn": "flushEnds",
+      "name": "ends: booking · 5",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"booking\",\"attempts\":6}",
+      "fn": "flushEnds",
+      "name": "ends: booking · 6",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"booking\",\"attempts\":8}",
+      "fn": "flushEnds",
+      "name": "ends: booking · 8",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"booking\",\"attempts\":10}",
+      "fn": "flushEnds",
+      "name": "ends: booking · 10",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"booking\",\"attempts\":12}",
+      "fn": "flushEnds",
+      "name": "ends: booking · 12",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"booking\",\"attempts\":20}",
+      "fn": "flushEnds",
+      "name": "ends: booking · 20",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"booking\",\"attempts\":50}",
+      "fn": "flushEnds",
+      "name": "ends: booking · 50",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"absence\",\"attempts\":0}",
+      "fn": "flushEnds",
+      "name": "ends: absence · 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"absence\",\"attempts\":1}",
+      "fn": "flushEnds",
+      "name": "ends: absence · 1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"absence\",\"attempts\":2}",
+      "fn": "flushEnds",
+      "name": "ends: absence · 2",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"absence\",\"attempts\":3}",
+      "fn": "flushEnds",
+      "name": "ends: absence · 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"absence\",\"attempts\":4}",
+      "fn": "flushEnds",
+      "name": "ends: absence · 4",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"absence\",\"attempts\":5}",
+      "fn": "flushEnds",
+      "name": "ends: absence · 5",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"absence\",\"attempts\":6}",
+      "fn": "flushEnds",
+      "name": "ends: absence · 6",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"absence\",\"attempts\":8}",
+      "fn": "flushEnds",
+      "name": "ends: absence · 8",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"absence\",\"attempts\":10}",
+      "fn": "flushEnds",
+      "name": "ends: absence · 10",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"absence\",\"attempts\":12}",
+      "fn": "flushEnds",
+      "name": "ends: absence · 12",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"absence\",\"attempts\":20}",
+      "fn": "flushEnds",
+      "name": "ends: absence · 20",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"absence\",\"attempts\":50}",
+      "fn": "flushEnds",
+      "name": "ends: absence · 50",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"room-task\",\"attempts\":0}",
+      "fn": "flushEnds",
+      "name": "ends: room-task · 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"room-task\",\"attempts\":1}",
+      "fn": "flushEnds",
+      "name": "ends: room-task · 1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"room-task\",\"attempts\":2}",
+      "fn": "flushEnds",
+      "name": "ends: room-task · 2",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"room-task\",\"attempts\":3}",
+      "fn": "flushEnds",
+      "name": "ends: room-task · 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"room-task\",\"attempts\":4}",
+      "fn": "flushEnds",
+      "name": "ends: room-task · 4",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"room-task\",\"attempts\":5}",
+      "fn": "flushEnds",
+      "name": "ends: room-task · 5",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"room-task\",\"attempts\":6}",
+      "fn": "flushEnds",
+      "name": "ends: room-task · 6",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"room-task\",\"attempts\":8}",
+      "fn": "flushEnds",
+      "name": "ends: room-task · 8",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"room-task\",\"attempts\":10}",
+      "fn": "flushEnds",
+      "name": "ends: room-task · 10",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"room-task\",\"attempts\":12}",
+      "fn": "flushEnds",
+      "name": "ends: room-task · 12",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"room-task\",\"attempts\":20}",
+      "fn": "flushEnds",
+      "name": "ends: room-task · 20",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"room-task\",\"attempts\":50}",
+      "fn": "flushEnds",
+      "name": "ends: room-task · 50",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"room-task-revoke\",\"attempts\":0}",
+      "fn": "flushEnds",
+      "name": "ends: room-task-revoke · 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"room-task-revoke\",\"attempts\":1}",
+      "fn": "flushEnds",
+      "name": "ends: room-task-revoke · 1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"room-task-revoke\",\"attempts\":2}",
+      "fn": "flushEnds",
+      "name": "ends: room-task-revoke · 2",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"room-task-revoke\",\"attempts\":3}",
+      "fn": "flushEnds",
+      "name": "ends: room-task-revoke · 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"room-task-revoke\",\"attempts\":4}",
+      "fn": "flushEnds",
+      "name": "ends: room-task-revoke · 4",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"room-task-revoke\",\"attempts\":5}",
+      "fn": "flushEnds",
+      "name": "ends: room-task-revoke · 5",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"room-task-revoke\",\"attempts\":6}",
+      "fn": "flushEnds",
+      "name": "ends: room-task-revoke · 6",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"room-task-revoke\",\"attempts\":8}",
+      "fn": "flushEnds",
+      "name": "ends: room-task-revoke · 8",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"room-task-revoke\",\"attempts\":10}",
+      "fn": "flushEnds",
+      "name": "ends: room-task-revoke · 10",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"room-task-revoke\",\"attempts\":12}",
+      "fn": "flushEnds",
+      "name": "ends: room-task-revoke · 12",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"room-task-revoke\",\"attempts\":20}",
+      "fn": "flushEnds",
+      "name": "ends: room-task-revoke · 20",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"room-task-revoke\",\"attempts\":50}",
+      "fn": "flushEnds",
+      "name": "ends: room-task-revoke · 50",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"shopping-list\",\"attempts\":0}",
+      "fn": "flushEnds",
+      "name": "ends: shopping-list · 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"shopping-list\",\"attempts\":1}",
+      "fn": "flushEnds",
+      "name": "ends: shopping-list · 1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"shopping-list\",\"attempts\":2}",
+      "fn": "flushEnds",
+      "name": "ends: shopping-list · 2",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"shopping-list\",\"attempts\":3}",
+      "fn": "flushEnds",
+      "name": "ends: shopping-list · 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"shopping-list\",\"attempts\":4}",
+      "fn": "flushEnds",
+      "name": "ends: shopping-list · 4",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"shopping-list\",\"attempts\":5}",
+      "fn": "flushEnds",
+      "name": "ends: shopping-list · 5",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"shopping-list\",\"attempts\":6}",
+      "fn": "flushEnds",
+      "name": "ends: shopping-list · 6",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"shopping-list\",\"attempts\":8}",
+      "fn": "flushEnds",
+      "name": "ends: shopping-list · 8",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"shopping-list\",\"attempts\":10}",
+      "fn": "flushEnds",
+      "name": "ends: shopping-list · 10",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"shopping-list\",\"attempts\":12}",
+      "fn": "flushEnds",
+      "name": "ends: shopping-list · 12",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"shopping-list\",\"attempts\":20}",
+      "fn": "flushEnds",
+      "name": "ends: shopping-list · 20",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"shopping-list\",\"attempts\":50}",
+      "fn": "flushEnds",
+      "name": "ends: shopping-list · 50",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"pocket-money\",\"attempts\":0}",
+      "fn": "flushEnds",
+      "name": "ends: pocket-money · 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"pocket-money\",\"attempts\":1}",
+      "fn": "flushEnds",
+      "name": "ends: pocket-money · 1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"pocket-money\",\"attempts\":2}",
+      "fn": "flushEnds",
+      "name": "ends: pocket-money · 2",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"pocket-money\",\"attempts\":3}",
+      "fn": "flushEnds",
+      "name": "ends: pocket-money · 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"pocket-money\",\"attempts\":4}",
+      "fn": "flushEnds",
+      "name": "ends: pocket-money · 4",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"pocket-money\",\"attempts\":5}",
+      "fn": "flushEnds",
+      "name": "ends: pocket-money · 5",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"pocket-money\",\"attempts\":6}",
+      "fn": "flushEnds",
+      "name": "ends: pocket-money · 6",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"pocket-money\",\"attempts\":8}",
+      "fn": "flushEnds",
+      "name": "ends: pocket-money · 8",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"pocket-money\",\"attempts\":10}",
+      "fn": "flushEnds",
+      "name": "ends: pocket-money · 10",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"pocket-money\",\"attempts\":12}",
+      "fn": "flushEnds",
+      "name": "ends: pocket-money · 12",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"pocket-money\",\"attempts\":20}",
+      "fn": "flushEnds",
+      "name": "ends: pocket-money · 20",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"pocket-money\",\"attempts\":50}",
+      "fn": "flushEnds",
+      "name": "ends: pocket-money · 50",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"family-round\",\"attempts\":0}",
+      "fn": "flushEnds",
+      "name": "ends: family-round · 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"family-round\",\"attempts\":1}",
+      "fn": "flushEnds",
+      "name": "ends: family-round · 1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"family-round\",\"attempts\":2}",
+      "fn": "flushEnds",
+      "name": "ends: family-round · 2",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"family-round\",\"attempts\":3}",
+      "fn": "flushEnds",
+      "name": "ends: family-round · 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"family-round\",\"attempts\":4}",
+      "fn": "flushEnds",
+      "name": "ends: family-round · 4",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"family-round\",\"attempts\":5}",
+      "fn": "flushEnds",
+      "name": "ends: family-round · 5",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"family-round\",\"attempts\":6}",
+      "fn": "flushEnds",
+      "name": "ends: family-round · 6",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"family-round\",\"attempts\":8}",
+      "fn": "flushEnds",
+      "name": "ends: family-round · 8",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"family-round\",\"attempts\":10}",
+      "fn": "flushEnds",
+      "name": "ends: family-round · 10",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"family-round\",\"attempts\":12}",
+      "fn": "flushEnds",
+      "name": "ends: family-round · 12",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"family-round\",\"attempts\":20}",
+      "fn": "flushEnds",
+      "name": "ends: family-round · 20",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"family-round\",\"attempts\":50}",
+      "fn": "flushEnds",
+      "name": "ends: family-round · 50",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite\",\"attempts\":0}",
+      "fn": "flushEnds",
+      "name": "ends: nest-invite · 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite\",\"attempts\":1}",
+      "fn": "flushEnds",
+      "name": "ends: nest-invite · 1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite\",\"attempts\":2}",
+      "fn": "flushEnds",
+      "name": "ends: nest-invite · 2",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite\",\"attempts\":3}",
+      "fn": "flushEnds",
+      "name": "ends: nest-invite · 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite\",\"attempts\":4}",
+      "fn": "flushEnds",
+      "name": "ends: nest-invite · 4",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite\",\"attempts\":5}",
+      "fn": "flushEnds",
+      "name": "ends: nest-invite · 5",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite\",\"attempts\":6}",
+      "fn": "flushEnds",
+      "name": "ends: nest-invite · 6",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite\",\"attempts\":8}",
+      "fn": "flushEnds",
+      "name": "ends: nest-invite · 8",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite\",\"attempts\":10}",
+      "fn": "flushEnds",
+      "name": "ends: nest-invite · 10",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite\",\"attempts\":12}",
+      "fn": "flushEnds",
+      "name": "ends: nest-invite · 12",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite\",\"attempts\":20}",
+      "fn": "flushEnds",
+      "name": "ends: nest-invite · 20",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite\",\"attempts\":50}",
+      "fn": "flushEnds",
+      "name": "ends: nest-invite · 50",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite-answer\",\"attempts\":0}",
+      "fn": "flushEnds",
+      "name": "ends: nest-invite-answer · 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite-answer\",\"attempts\":1}",
+      "fn": "flushEnds",
+      "name": "ends: nest-invite-answer · 1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite-answer\",\"attempts\":2}",
+      "fn": "flushEnds",
+      "name": "ends: nest-invite-answer · 2",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite-answer\",\"attempts\":3}",
+      "fn": "flushEnds",
+      "name": "ends: nest-invite-answer · 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite-answer\",\"attempts\":4}",
+      "fn": "flushEnds",
+      "name": "ends: nest-invite-answer · 4",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite-answer\",\"attempts\":5}",
+      "fn": "flushEnds",
+      "name": "ends: nest-invite-answer · 5",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite-answer\",\"attempts\":6}",
+      "fn": "flushEnds",
+      "name": "ends: nest-invite-answer · 6",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite-answer\",\"attempts\":8}",
+      "fn": "flushEnds",
+      "name": "ends: nest-invite-answer · 8",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite-answer\",\"attempts\":10}",
+      "fn": "flushEnds",
+      "name": "ends: nest-invite-answer · 10",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite-answer\",\"attempts\":12}",
+      "fn": "flushEnds",
+      "name": "ends: nest-invite-answer · 12",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite-answer\",\"attempts\":20}",
+      "fn": "flushEnds",
+      "name": "ends: nest-invite-answer · 20",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"nest-invite-answer\",\"attempts\":50}",
+      "fn": "flushEnds",
+      "name": "ends: nest-invite-answer · 50",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"group-area\",\"attempts\":\"11\"}",
+      "fn": "flushEnds",
+      "name": "ends: group-area · \"11\"",
+      "ret": "true"
+    },
+    {
+      "args": "{\"kind\":\"group-area\",\"attempts\":\"3\"}",
+      "fn": "flushEnds",
+      "name": "ends: group-area · \"3\"",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-area\",\"attempts\":\"x\"}",
+      "fn": "flushEnds",
+      "name": "ends: group-area · \"x\"",
+      "ret": "false"
+    },
+    {
+      "args": "{\"kind\":\"group-area\",\"attempts\":null}",
+      "fn": "flushEnds",
+      "name": "ends: group-area · null",
+      "ret": "false"
+    },
+    {
+      "args": "{\"mark\":\"c-1\",\"orders\":[{\"receipt\":\"c-1\",\"target\":\"t\"},{\"receipt\":\"c-2\"},{\"target\":\"t\"},{\"receipt\":\"c-2\",\"target\":\"u\"},{\"receipt\":7}]}",
+      "fn": "orderOfMark",
+      "name": "order: c-1",
+      "ret": "0"
+    },
+    {
+      "args": "{\"mark\":\"c-2\",\"orders\":[{\"receipt\":\"c-1\",\"target\":\"t\"},{\"receipt\":\"c-2\"},{\"target\":\"t\"},{\"receipt\":\"c-2\",\"target\":\"u\"},{\"receipt\":7}]}",
+      "fn": "orderOfMark",
+      "name": "order: c-2",
+      "ret": "1"
+    },
+    {
+      "args": "{\"mark\":\"c-3\",\"orders\":[{\"receipt\":\"c-1\",\"target\":\"t\"},{\"receipt\":\"c-2\"},{\"target\":\"t\"},{\"receipt\":\"c-2\",\"target\":\"u\"},{\"receipt\":7}]}",
+      "fn": "orderOfMark",
+      "name": "order: c-3",
+      "ret": "-1"
+    },
+    {
+      "args": "{\"mark\":\"7\",\"orders\":[{\"receipt\":\"c-1\",\"target\":\"t\"},{\"receipt\":\"c-2\"},{\"target\":\"t\"},{\"receipt\":\"c-2\",\"target\":\"u\"},{\"receipt\":7}]}",
+      "fn": "orderOfMark",
+      "name": "order: 7",
+      "ret": "-1"
+    },
+    {
+      "args": "{\"mark\":\"\",\"orders\":[{\"receipt\":\"c-1\",\"target\":\"t\"},{\"receipt\":\"c-2\"},{\"target\":\"t\"},{\"receipt\":\"c-2\",\"target\":\"u\"},{\"receipt\":7}]}",
+      "fn": "orderOfMark",
+      "name": "order: ",
+      "ret": "-1"
+    },
+    {
+      "args": "{\"mark\":\"c-1\",\"orders\":[]}",
+      "fn": "orderOfMark",
+      "name": "order: none",
+      "ret": "-1"
+    },
+    {
+      "args": "{\"now\":[],\"old\":[]}",
+      "fn": "legacyMerge",
+      "name": "legacy: empty + empty",
+      "ret": "{\"items\":null,\"moved\":0}"
+    },
+    {
+      "args": "{\"now\":[],\"old\":[{\"id\":\"o1\",\"_receipt\":{\"ackId\":\"a\",\"attempts\":2,\"triesUntil\":1800000060000}},{\"id\":\"o2\"}]}",
+      "fn": "legacyMerge",
+      "name": "legacy: empty + objects",
+      "ret": "{\"items\":[{\"id\":\"o1\",\"_receipt\":{\"ackId\":\"a\",\"attempts\":2,\"triesUntil\":1800000060000}},{\"id\":\"o2\"}],\"moved\":2}"
+    },
+    {
+      "args": "{\"now\":[],\"old\":[null,0,\"x\",[1],true,{\"id\":\"o3\"},[],{}]}",
+      "fn": "legacyMerge",
+      "name": "legacy: empty + junk",
+      "ret": "{\"items\":[{\"id\":\"o3\"},{}],\"moved\":2}"
+    },
+    {
+      "args": "{\"now\":[],\"old\":[null,1,\"x\",[]]}",
+      "fn": "legacyMerge",
+      "name": "legacy: empty + only junk",
+      "ret": "{\"items\":null,\"moved\":0}"
+    },
+    {
+      "args": "{\"now\":[{\"id\":\"n1\",\"_receipt\":{\"order\":\"c-1\"}},{\"id\":\"n2\"}],\"old\":[]}",
+      "fn": "legacyMerge",
+      "name": "legacy: two + empty",
+      "ret": "{\"items\":null,\"moved\":0}"
+    },
+    {
+      "args": "{\"now\":[{\"id\":\"n1\",\"_receipt\":{\"order\":\"c-1\"}},{\"id\":\"n2\"}],\"old\":[{\"id\":\"o1\",\"_receipt\":{\"ackId\":\"a\",\"attempts\":2,\"triesUntil\":1800000060000}},{\"id\":\"o2\"}]}",
+      "fn": "legacyMerge",
+      "name": "legacy: two + objects",
+      "ret": "{\"items\":[{\"id\":\"n1\",\"_receipt\":{\"order\":\"c-1\"}},{\"id\":\"n2\"},{\"id\":\"o1\",\"_receipt\":{\"ackId\":\"a\",\"attempts\":2,\"triesUntil\":1800000060000}},{\"id\":\"o2\"}],\"moved\":2}"
+    },
+    {
+      "args": "{\"now\":[{\"id\":\"n1\",\"_receipt\":{\"order\":\"c-1\"}},{\"id\":\"n2\"}],\"old\":[null,0,\"x\",[1],true,{\"id\":\"o3\"},[],{}]}",
+      "fn": "legacyMerge",
+      "name": "legacy: two + junk",
+      "ret": "{\"items\":[{\"id\":\"n1\",\"_receipt\":{\"order\":\"c-1\"}},{\"id\":\"n2\"},{\"id\":\"o3\"},{}],\"moved\":2}"
+    },
+    {
+      "args": "{\"now\":[{\"id\":\"n1\",\"_receipt\":{\"order\":\"c-1\"}},{\"id\":\"n2\"}],\"old\":[null,1,\"x\",[]]}",
+      "fn": "legacyMerge",
+      "name": "legacy: two + only junk",
+      "ret": "{\"items\":null,\"moved\":0}"
+    }
+  ],
+  "note": "Circle receipt rules (5987e): every case is one function of circle-receipt-rules.ts with its arguments (args, JSON text; the give-up names its pick, and its answer lists what the pick was asked) and its answer (ret, JSON text)."
+}

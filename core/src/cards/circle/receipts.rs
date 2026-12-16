@@ -26,6 +26,11 @@
 //!   resending asks for, „Erneut senden" for ended entries, the ledger records
 //!   a receipt answers;
 //! * the scan: which group and which Sendung an entry is (the state row);
+//! * 5987e: the give-up („Nicht mehr senden", 4219) of one line — the ended
+//!   entries the caller picks go, with the `circle:` ledger records they
+//!   waited under; and the resend loop's decisions (`flushReceiptQueue`):
+//!   whether the line waits for receipts, whether an entry goes and with
+//!   which receipt id, what the line's answer means, and the row's cap;
 //! * the start sweep (3460, 3911): drop an entry towards a device that is no
 //!   member any more and an invitation the member has answered by writing in
 //!   the group, give a deadline to an entry that has none, counted from the
@@ -50,7 +55,7 @@ use crate::cards::cooking::jsx::{self, to_js_string};
 use crate::js::JsObject;
 use crate::jsv::jv::{num_value, u16s, Jv};
 use crate::jsv::wire::Members;
-use crate::transport::delivery::rule::{known_kind, quiet_after_for, tries_until_for};
+use crate::transport::delivery::rule::{cleared_by_for, known_kind, quiet_after_for, tries_until_for, ClearRule};
 use crate::doors::DeliveryKind;
 use crate::viewmodel::{Context, CoreError};
 
@@ -146,6 +151,17 @@ pub enum ReceiptsQuery {
     NewestStamp { item: String, answers: Option<Value> },
     /// `settleGroupInviteHeardFrom`'s cut on one line: drop my invitations into `groupId`.
     DropInvites { items: String, group_id: String },
+    /// 5987e: the give-up of one line (`dropEndedCircleEntries`): the caller's
+    /// pick is asked for each ended entry with its group, Sendung and place.
+    Drop { queue: Queue, items: String, now: f64, answers: Option<Value> },
+    /// 5987e: does the resend loop wait for receipts on this line?
+    FlushWaits { kind: String, acknowledges: bool },
+    /// 5987e: one entry of the resend loop at `now`.
+    FlushEntry { waits: bool, item: String, now: f64 },
+    /// 5987e: what the line's answer to one sent entry means.
+    FlushAfter { sent: Option<Value>, ob: Option<Value> },
+    /// 5987e: a run count at the row's cap — the trying ends.
+    FlushEnds { kind: String, attempts: Option<Value> },
 }
 
 fn queue(m: &mut Members) -> Result<Queue, String> {
@@ -188,6 +204,11 @@ impl ReceiptsQuery {
             "sweep" => ReceiptsQuery::Sweep { queue: queue(&mut m)?, items: m.string("items")?, target: m.string("target")?, now: m.number("now")?, answers },
             "newestStamp" => ReceiptsQuery::NewestStamp { item: m.string("item")?, answers },
             "dropInvites" => ReceiptsQuery::DropInvites { items: m.string("items")?, group_id: m.string("groupId")? },
+            "drop" => ReceiptsQuery::Drop { queue: queue(&mut m)?, items: m.string("items")?, now: m.number("now")?, answers },
+            "flushWaits" => ReceiptsQuery::FlushWaits { kind: m.string("kind")?, acknowledges: m.bool("acknowledges")? },
+            "flushEntry" => ReceiptsQuery::FlushEntry { waits: m.bool("waits")?, item: m.string("item")?, now: m.number("now")? },
+            "flushAfter" => ReceiptsQuery::FlushAfter { sent: m.value("sent"), ob: m.value("ob") },
+            "flushEnds" => ReceiptsQuery::FlushEnds { kind: m.string("kind")?, attempts: m.value("attempts") },
             other => return Err(format!("receipts question: unknown variant `{other}`")),
         };
         m.done()?;
@@ -761,6 +782,58 @@ fn drop_invites(items: Vec<Jv>, group: &str) -> Result<(Option<Vec<Jv>>, usize),
     Ok(((n > 0).then_some(keep), n))
 }
 
+/// 5987e: the give-up of one line — every ended entry the caller picks goes;
+/// the `circle:` records they waited under, each once, in their order. The
+/// scan runs whole before the first pick, so a pick never sees a stand-in group.
+fn drop_ended(q: Queue, items: &[Jv], now: f64, ask: &mut Ask) -> Run<(Vec<Jv>, Vec<Jv>)> {
+    let mut rows = Vec::with_capacity(items.len());
+    for item in items {
+        rows.push((group_of(q, item, ask)?, key_of(q, item)?));
+    }
+    ask.check()?;
+    let circle = u16s("circle:");
+    let (mut keep, mut touched) = (Vec::with_capacity(items.len()), Vec::<Jv>::new());
+    for (i, (item, (group, key))) in items.iter().zip(rows).enumerate() {
+        if !ended(mark(item, "triesUntil"), now) || !ask.pick_drop(group.as_ref(), &key, i) {
+            keep.push(item.clone());
+            continue;
+        }
+        if matches!(&key, Jv::Str(k) if k.starts_with(&circle)) && !touched.iter().any(|t| t.strict_eq(&key)) {
+            touched.push(key);
+        }
+    }
+    Ok((keep, touched))
+}
+
+/// 5987e: the resend loop's entry — `null` when its trying ended, else the
+/// receipt id it goes with (only where the line waits for receipts and the
+/// entry has one), its marks and its wire form.
+fn flush_entry(waits: bool, item: &Jv, now: f64) -> Value {
+    if ended(mark(item, "triesUntil"), now) {
+        return json!({ "go": false });
+    }
+    let ob = mark(item, "ackId").filter(|id| waits && id.truthy()).map_or(Value::Null, Jv::to_value);
+    let marks = marks_of(item).unwrap_or(Jv::Obj(Jv::obj()));
+    json!({ "go": true, "ob": ob, "marks": marks.text(), "wire": wire(item).text() })
+}
+
+/// 5987e: the line's answer to one sent entry: not sent on purpose or not
+/// yet due — the next; refused — the run stops (order is kept); taken — the
+/// count goes up where a receipt clears it, else the entry goes.
+fn flush_after(sent: Option<&Jv>, ob: Option<&Jv>) -> &'static str {
+    match sent {
+        Some(s) if s.is_str("skip") || s.is_str("not-due") => "next",
+        Some(s) if s.truthy() => {
+            if ob.is_some_and(Jv::truthy) {
+                "bump"
+            } else {
+                "clear"
+            }
+        }
+        _ => "stop",
+    }
+}
+
 fn changed(items: Option<Vec<Jv>>) -> Value {
     items.map(listed).unwrap_or(Value::Null)
 }
@@ -848,6 +921,28 @@ pub fn query(cx: &Context, q: ReceiptsQuery) -> Result<Value, CoreError> {
         ReceiptsQuery::DropInvites { items, group_id } => {
             let (next, n) = drop_invites(list(&items)?, &group_id)?;
             json!({ "items": changed(next), "n": n })
+        }
+        ReceiptsQuery::Drop { queue, items, now, answers } => {
+            let items = list(&items)?;
+            asked(answers, |ask| {
+                let (keep, touched) = drop_ended(queue, &items, now, ask)?;
+                let n = items.len() - keep.len();
+                Ok(json!({
+                    "items": if n > 0 { listed(keep) } else { Value::Null },
+                    "n": n,
+                    "touched": touched.iter().map(Jv::to_value).collect::<Vec<_>>(),
+                }))
+            })?
+        }
+        ReceiptsQuery::FlushWaits { kind, acknowledges } => json!(cleared_by_for(kind_of(&kind)?, acknowledges) == Some(ClearRule::Ack)),
+        ReceiptsQuery::FlushEntry { waits, item, now } => flush_entry(waits, &parse(&item)?, now),
+        ReceiptsQuery::FlushAfter { sent, ob } => {
+            let (sent, ob) = (sent.as_ref().map(Jv::from_value), ob.as_ref().map(Jv::from_value));
+            json!(flush_after(sent.as_ref(), ob.as_ref()))
+        }
+        ReceiptsQuery::FlushEnds { kind, attempts } => {
+            let n = attempts.as_ref().map_or(Jv::Null, Jv::from_value);
+            json!(quiet_after_for(kind_of(&kind)?).is_some_and(|cap| reaches(&n, cap as f64)))
         }
     })
 }

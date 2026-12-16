@@ -46,6 +46,7 @@ import {
 import { deliveryAsk } from "@/app/lib/core/delivery-core";
 import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
 import { dropLocal, listLocalKeys, readLocalList, type LocalKey } from "@/app/lib/local-store";
+import { legacyMerge, orderOfMark } from "@/app/lib/circle-receipt-rules";
 
 /** The circle queues that lie in the pot, by the core's names (`receipts.rs` `Queue`). */
 export type CirclePotQueue = "pinboard" | "bring" | "food" | "meal" | "poll" | "timetable" | "cost" | "budget" | "timeline" | "areas" | "moment"
@@ -177,9 +178,11 @@ export function mayDeliverCircleItem(roomId: string, item: unknown, peerAcknowle
   const target = targetOfRoom(roomId);
   const mark = deliveryAsk<string | null>({ q: "circleMark", item: JSON.stringify(item ?? null) });
   if (!target || typeof mark !== "string") return false;
-  const order = loadQueueOrders(target, potOf(queue).family, queue).find((o) => o.receipt === mark);
-  if (!order) return false;
-  return mayIDeliver(order, peerAcknowledges) && takeBrakeTurn(order);
+  // 5987e: which order the entry is, is the core's (`circleOrderOf`).
+  const orders = loadQueueOrders(target, potOf(queue).family, queue);
+  const at = orderOfMark(mark, orders);
+  if (at < 0) return false;
+  return mayIDeliver(orders[at], peerAcknowledges) && takeBrakeTurn(orders[at]);
 }
 
 /**
@@ -187,17 +190,17 @@ export function mayDeliverCircleItem(roomId: string, item: unknown, peerAcknowle
  * once, at start. Entries keep their marks (receipt id, counter, deadline:
  * a move is no new sending, **S15**); a room this account cannot name stays
  * lying instead of being dropped silently. Returns how many entries moved.
+ * 5987e: which entries move and where they go is the core's (`circleLegacy`).
  */
 export function moveLegacyCircleQueue(prefix: string, key: (roomId: string) => LocalKey, queue: CirclePotQueue, kind: DeliveryKind | ((item: unknown) => DeliveryKind)): number {
   let moved = 0;
   for (const name of listLocalKeys(prefix)) {
     const roomId = name.slice(prefix.length);
     if (!targetOfRoom(roomId)) continue;
-    const old = readLocalList<unknown>(name).filter((x) => !!x && typeof x === "object" && !Array.isArray(x));
-    const now = loadCircleQueue<unknown>(roomId, queue);
-    if (old.length && !writeCircleQueue(roomId, queue, kind, [...now, ...old])) continue;
+    const merged = legacyMerge(loadCircleQueue<unknown>(roomId, queue), readLocalList<unknown>(name));
+    if (merged.items && !writeCircleQueue(roomId, queue, kind, merged.items)) continue;
     dropLocal(key(roomId));
-    moved += old.length;
+    moved += merged.moved;
   }
   return moved;
 }

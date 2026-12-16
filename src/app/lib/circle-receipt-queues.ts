@@ -54,6 +54,7 @@ import {
 } from "@/app/lib/group-areas";
 import { targetOfRoom } from "@/app/lib/delivery-queue";
 import { mayDeliverCircleItem } from "@/app/lib/circle-pot";
+import { dropEndedLine } from "@/app/lib/circle-receipt-rules";
 import { CoreCard, cardsReady, queryCardOr } from "@/app/lib/core/app-core";
 
 /** A queue whose operations are built on first use — never at load (see the head). */
@@ -387,29 +388,25 @@ export function reopenEndedCircleEntries(pick: (groupId: string | null, key: str
  * Returns how many went and the ledger records (`circle:`) that no entry
  * waits under any more — the caller lets those go too, so the object's own
  * line does not hold an X for a Sendung that was given up.
+ *
+ * 5987e: which entries of a line go and which records they waited under is
+ * the core's (card 11 part `receipts`, question `drop`).
  */
 export function dropEndedCircleEntries(
   pick: (groupId: string | null, key: string, item: object) => boolean,
   now: number = Date.now(),
 ): { dropped: number; sendings: string[] } {
   const rules = momentGroupLookup();
-  const ended = (t: number | undefined) => typeof t === "number" && Number.isFinite(t) && now >= t;
   let dropped = 0;
   const touched = new Set<string>();
   for (const s of CIRCLE_SCANS) {
     for (const roomId of s.rooms()) {
       const items = s.load(roomId);
       if (items.length === 0) continue;
-      const rows = s.ops.scan(items, rules);
-      if (rows.length !== items.length) continue; // not the one-row-per-entry answer: touch nothing
-      const keep = items.filter((item, i) => {
-        const row = rows[i];
-        if (!ended(row.triesUntil) || !pick(row.groupId, row.key, item)) return true;
-        if (row.key.startsWith("circle:")) touched.add(row.key);
-        return false;
-      });
-      if (keep.length === items.length) continue;
-      if (s.write(roomId, keep)) dropped += items.length - keep.length;
+      const cut = dropEndedLine(s.queue, items, now, pick, rules);
+      for (const k of cut.touched) touched.add(k);
+      if (cut.items === null) continue;
+      if (s.write(roomId, cut.items)) dropped += items.length - cut.items.length;
     }
   }
   if (dropped > 0) announceCirclePending();

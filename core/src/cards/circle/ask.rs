@@ -221,6 +221,13 @@ impl Ask {
         matches!(self.get("pick", vec![Value::String(group.map_or("null".into(), Jv::text)), text(Some(key))]), Some(Value::Bool(true)))
     }
 
+    /// 5987e: the give-up's `pick(groupId, key, item)`, the entry by its
+    /// place in the line (stand-in: `false`).
+    pub fn pick_drop(&mut self, group: Option<&Jv>, key: &Jv, i: usize) -> bool {
+        let args = vec![Value::String(group.map_or("null".into(), Jv::text)), text(Some(key)), Value::String(i.to_string())];
+        matches!(self.get("pickDrop", args), Some(Value::Bool(true)))
+    }
+
     /// The ids a shared task admits for its attachments (`taskAllowed`, 5.60:
     /// its invited members and its author; `null` when the task is not here).
     /// Stand-in: not here.
