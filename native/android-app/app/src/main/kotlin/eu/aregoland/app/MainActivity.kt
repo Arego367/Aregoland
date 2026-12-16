@@ -69,6 +69,7 @@ import eu.aregoland.app.nest.OwnNestRest
 import eu.aregoland.app.live.PeerLinks
 import eu.aregoland.app.people.ContactBans
 import eu.aregoland.app.people.PairingReceive
+import eu.aregoland.app.people.RequestReceive
 import eu.aregoland.app.people.PairingSend
 import eu.aregoland.app.people.PeopleList
 import eu.aregoland.app.people.ReportSend
@@ -234,9 +235,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox, guardianRelay) }
+            // 6473: an incoming contact request (and a pairing without evidence the server let through) —
+            // shown in People, handed to the guardians on a locked child, answered at once for a held contact.
+            val requestReceive = remember(core) {
+                RequestReceive(core, guardianRelay, pairing, { lineSelf.me() }, seal::openingKey) { name -> requestNotice(name) }
+                    .also { serverFrames.listen(it::onFrame) }
+            }
             // 6470: an incoming pairing (someone redeemed my code) — the contact taken in, opened with the seal key of 6331.
             remember(core) {
-                PairingReceive(core, RequestAnswer(core, bans, pairing), pairing, { lineSelf.me() }, seal::openingKey)
+                PairingReceive(core, RequestAnswer(core, bans, pairing), requestReceive, { lineSelf.me() }, seal::openingKey)
                     .also { serverFrames.listen(it::onFrame) }
             }
             // 6147fu: a packet a contact's Nest carried for them into my inbox — the seal key of 6331 opens it.
@@ -371,6 +378,17 @@ class MainActivity : ComponentActivity() {
             val who = NameFacts(core).peerLabel(guardianId, getString(R.string.guardianNotice__someone))
             getString(SETTING_NOTICE[kategorie] ?: R.string.guardianNotice__setting__other, who)
         }.getOrNull() ?: return
+        runOnUiThread {
+            try {
+                Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
+    /** 6473: a new contact request announced (`contactRequest.incomingToast`); the row waits in People. */
+    private fun requestNotice(name: String?) {
+        val text = runCatching { getString(R.string.contactRequest__incomingToast, name ?: getString(R.string.menschen__unknownLabel)) }.getOrNull() ?: return
         runOnUiThread {
             try {
                 Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()
