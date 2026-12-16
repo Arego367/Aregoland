@@ -59,6 +59,7 @@ object CallRingProbe {
         val out = JSONObject()
             .put("busy", busy)
             .put("ringing", RingtonePlayer.isActive())
+            .put("ringError", RingtonePlayer.lastError ?: JSONObject.NULL)
             .put("room", IncomingCallNotifier.ringingRoom() ?: JSONObject.NULL)
         var standing = false
         var channel: String? = null

@@ -40,37 +40,67 @@ object RingtonePlayer {
     @Synchronized
     fun isActive(): Boolean = player != null
 
+    /** 6216x: why the last start rang nothing (null = it rang); read by CallRingProbe. */
+    @Volatile
+    var lastError: String? = null
+        private set
+
     @Synchronized
     fun start(ctx: Context) {
         stopLocked()
-        val uri = RingtoneManager.getActualDefaultRingtoneUri(ctx, RingtoneManager.TYPE_RINGTONE)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-            ?: return
-        try {
-            val mp = MediaPlayer()
-            mp.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
-                    .build()
-            )
-            mp.setDataSource(ctx, uri)
-            mp.isLooping = true
-            mp.setOnPreparedListener {
-                // Race: stop() koennte zwischen prepareAsync und prepared liegen.
-                synchronized(this) { if (player === it) it.start() }
-            }
-            mp.setOnErrorListener { _, what, extra ->
-                Log.w(TAG, "MediaPlayer error what=$what extra=$extra"); true
-            }
-            player = mp
-            mp.prepareAsync()
-            // 6216: the system call notification must not ring alongside.
-            IncomingCallNotifier.silenceForInAppRing(ctx)
-        } catch (t: Throwable) {
-            Log.w(TAG, "start failed", t)
-            stopLocked()
+        // 6216x: the person's chosen ringtone first, then the system default —
+        // a chosen tone that cannot be opened (moved file, no read right) must
+        // not leave the call silent in the app. Each failure is named in the
+        // call diagnosis instead of only in logcat.
+        val candidates = listOfNotNull(
+            RingtoneManager.getActualDefaultRingtoneUri(ctx, RingtoneManager.TYPE_RINGTONE),
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
+        ).distinct()
+        if (candidates.isEmpty()) {
+            lastError = "no ringtone uri"
+            CallDiagStore.log(ctx, "ring:start-failed", "no ringtone uri")
+            return
         }
+        val failures = mutableListOf<String>()
+        for (uri in candidates) {
+            try {
+                val mp = MediaPlayer()
+                try {
+                    mp.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                            .build()
+                    )
+                    mp.setDataSource(ctx, uri)
+                } catch (t: Throwable) {
+                    try { mp.release() } catch (_: Throwable) {}
+                    throw t
+                }
+                mp.isLooping = true
+                mp.setOnPreparedListener {
+                    // Race: stop() koennte zwischen prepareAsync und prepared liegen.
+                    synchronized(this) { if (player === it) it.start() }
+                }
+                mp.setOnErrorListener { _, what, extra ->
+                    Log.w(TAG, "MediaPlayer error what=$what extra=$extra")
+                    CallDiagStore.log(ctx, "ring:player-error", "what=$what extra=$extra")
+                    true
+                }
+                player = mp
+                mp.prepareAsync()
+                lastError = null
+                // 6216: the system call notification must not ring alongside.
+                IncomingCallNotifier.silenceForInAppRing(ctx)
+                return
+            } catch (t: Throwable) {
+                Log.w(TAG, "start failed for ${uri.scheme}://${uri.authority}", t)
+                stopLocked()
+                failures += "${uri.scheme}://${uri.authority} ${t.javaClass.simpleName}"
+            }
+        }
+        lastError = failures.joinToString("; ")
+        CallDiagStore.log(ctx, "ring:start-failed", lastError)
     }
 
     @Synchronized
