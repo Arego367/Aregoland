@@ -28,7 +28,10 @@
 //!   only marks them; the flush writes the whole text once. A boot catch-up
 //!   used to rewrite the ~330 KB text for every row that stood again. The
 //!   flush forgets them as it forgets the rows: when the rows' key is gone, or
-//!   their own key is gone although it was stored.
+//!   their own key is gone although it was stored. Whether the key still
+//!   stands the flush asks the store's stamp first (6467): unchanged since
+//!   this page read or wrote it, it stands — only a changed stamp, or a store
+//!   without stamps, copies the text back to look.
 //! * **The watermarks** (`aregoland_sync_peer_seq`): per sibling device the
 //!   sequence up to which everything was taken; read fresh at every use.
 //!
@@ -457,6 +460,22 @@ pub struct History {
     /// The condensed times changed since the last flush (5749).
     condensed_dirty: bool,
     armed: bool,
+    /// 6467: the store's stamp of the rows' text as this page last read or
+    /// wrote it — an unchanged stamp says the key still stands, so a flush
+    /// does not copy the whole text (~400 KB) back only to see it is there.
+    rows_stamp: Option<u64>,
+    /// The same for the condensed times.
+    condensed_stamp: Option<u64>,
+}
+
+/// Does the key still hold a text? An unchanged stamp answers without a copy
+/// (6467); a store that cannot tell, or a changed stamp, reads.
+fn still_stored(store: &dyn Store, key: &crate::doors::LocalKey, known: Option<u64>) -> bool {
+    let now = store.stamp(key);
+    if now.is_some() && now == known {
+        return true;
+    }
+    read_text(store, key).is_some()
 }
 
 impl History {
@@ -467,6 +486,7 @@ impl History {
                 Some(r) => {
                     self.rows = Some(r);
                     self.stored = true;
+                    self.rows_stamp = store.stamp(&keys::AREGOLAND_SYNC_HISTORY_V1);
                 }
                 None => self.rows = Some(Rows::fresh(now as f64)),
             }
@@ -479,6 +499,7 @@ impl History {
         if self.condensed.is_none() {
             let text = read_text(store, &keys::AREGOLAND_SYNC_HISTORY_CONDENSED);
             self.condensed_stored = text.is_some();
+            self.condensed_stamp = if text.is_some() { store.stamp(&keys::AREGOLAND_SYNC_HISTORY_CONDENSED) } else { None };
             self.condensed = Some(Condensed::read(text.as_deref()).unwrap_or_else(Condensed::fresh));
         }
         self.condensed.as_mut().expect("loaded")
@@ -586,15 +607,17 @@ impl History {
         // The key is gone although it was there: the store was emptied under
         // this page (account wiped) — forgotten, not handed to the next account.
         // The condensed times went with it.
-        if self.stored && read_text(store, &keys::AREGOLAND_SYNC_HISTORY_V1).is_none() {
+        if self.stored && !still_stored(store, &keys::AREGOLAND_SYNC_HISTORY_V1, self.rows_stamp) {
             self.rows = None;
             self.stored = false;
+            self.rows_stamp = None;
             self.forget_condensed();
             return;
         }
         // Refused: the rows stay valid in memory for this run.
         if write_text(store, &keys::AREGOLAND_SYNC_HISTORY_V1, &h.text()) {
             self.stored = true;
+            self.rows_stamp = store.stamp(&keys::AREGOLAND_SYNC_HISTORY_V1);
         }
         self.flush_condensed(store);
     }
@@ -609,7 +632,7 @@ impl History {
             return;
         };
         // Their own key gone although it was there: wiped under the page.
-        if self.condensed_stored && read_text(store, &keys::AREGOLAND_SYNC_HISTORY_CONDENSED).is_none() {
+        if self.condensed_stored && !still_stored(store, &keys::AREGOLAND_SYNC_HISTORY_CONDENSED, self.condensed_stamp) {
             self.forget_condensed();
             return;
         }
@@ -617,6 +640,7 @@ impl History {
         if write_text(store, &keys::AREGOLAND_SYNC_HISTORY_CONDENSED, &c.text()) {
             self.condensed_stored = true;
             self.condensed_dirty = false;
+            self.condensed_stamp = store.stamp(&keys::AREGOLAND_SYNC_HISTORY_CONDENSED);
         }
     }
 
@@ -624,6 +648,7 @@ impl History {
         self.condensed = None;
         self.condensed_stored = false;
         self.condensed_dirty = false;
+        self.condensed_stamp = None;
     }
 
     /// Is the platform's write timer armed?
