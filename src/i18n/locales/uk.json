@@ -434,7 +434,7 @@
     "taskEditAria": "Змінити «{{title}}»",
     "tasksDeleteDone": "Видалити всі виконані",
     "tasksDeleteDoneHint": "Твої зникнуть в усіх у групі, інші лише у тебе.",
-    "tasksDeleteDoneTitle_one": "Видалити виконане завдання?",
+    "tasksDeleteDoneTitle_one": "Видалити {{count}} виконане завдання?",
     "tasksDeleteDoneTitle_other": "Видалити всі виконані завдання ({{count}})?",
     "tasksFilterAria": "Фільтр: {{range}}",
     "tasksFilterRange": "Період",

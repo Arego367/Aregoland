@@ -434,7 +434,7 @@
     "taskEditAria": "Redaguoti „{{title}}“",
     "tasksDeleteDone": "Ištrinti visas atliktas",
     "tasksDeleteDoneHint": "Tavo dings visiems grupėje, kitos tik tau.",
-    "tasksDeleteDoneTitle_one": "Ištrinti atliktą užduotį?",
+    "tasksDeleteDoneTitle_one": "Ištrinti {{count}} atliktą užduotį?",
     "tasksDeleteDoneTitle_other": "Ištrinti visas {{count}} atliktas užduotis?",
     "tasksFilterAria": "Filtras: {{range}}",
     "tasksFilterRange": "Laikotarpis",

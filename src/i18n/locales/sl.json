@@ -434,7 +434,7 @@
     "taskEditAria": "Uredi »{{title}}«",
     "tasksDeleteDone": "Izbriši vse opravljene",
     "tasksDeleteDoneHint": "Tvoje izginejo vsem v skupini, druge samo pri tebi.",
-    "tasksDeleteDoneTitle_one": "Izbrišem opravljeno nalogo?",
+    "tasksDeleteDoneTitle_one": "Izbrišem {{count}} opravljeno nalogo?",
     "tasksDeleteDoneTitle_other": "Izbrišem vse opravljene naloge ({{count}})?",
     "tasksFilterAria": "Filter: {{range}}",
     "tasksFilterRange": "Obdobje",

@@ -434,7 +434,7 @@
     "taskEditAria": "Rediģēt “{{title}}”",
     "tasksDeleteDone": "Dzēst visus paveiktos",
     "tasksDeleteDoneHint": "Tavējie pazūd visiem grupā, pārējie tikai tev.",
-    "tasksDeleteDoneTitle_one": "Dzēst paveikto uzdevumu?",
+    "tasksDeleteDoneTitle_one": "Dzēst {{count}} paveikto uzdevumu?",
     "tasksDeleteDoneTitle_other": "Dzēst visus {{count}} paveiktos uzdevumus?",
     "tasksFilterAria": "Filtrs: {{range}}",
     "tasksFilterRange": "Laika posms",

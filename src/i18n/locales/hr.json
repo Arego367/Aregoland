@@ -434,7 +434,7 @@
     "taskEditAria": "Uredi „{{title}}”",
     "tasksDeleteDone": "Izbriši sve obavljene",
     "tasksDeleteDoneHint": "Tvoji nestaju svima u grupi, ostali samo kod tebe.",
-    "tasksDeleteDoneTitle_one": "Izbrisati obavljeni zadatak?",
+    "tasksDeleteDoneTitle_one": "Izbrisati {{count}} obavljeni zadatak?",
     "tasksDeleteDoneTitle_other": "Izbrisati sve obavljene zadatke ({{count}})?",
     "tasksFilterAria": "Filtar: {{range}}",
     "tasksFilterRange": "Razdoblje",

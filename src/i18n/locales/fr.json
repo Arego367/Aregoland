@@ -435,7 +435,7 @@
     "taskEditAria": "Modifier « {{title}} »",
     "tasksDeleteDone": "Supprimer toutes les terminées",
     "tasksDeleteDoneHint": "Les tiennes disparaissent pour tout le groupe, les autres seulement pour toi.",
-    "tasksDeleteDoneTitle_one": "Supprimer la tâche terminée ?",
+    "tasksDeleteDoneTitle_one": "Supprimer {{count}} tâche terminée ?",
     "tasksDeleteDoneTitle_other": "Supprimer les {{count}} tâches terminées ?",
     "tasksFilterAria": "Filtre : {{range}}",
     "tasksFilterRange": "Période",

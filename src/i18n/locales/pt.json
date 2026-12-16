@@ -435,7 +435,7 @@
     "taskEditAria": "Editar «{{title}}»",
     "tasksDeleteDone": "Eliminar todas as concluídas",
     "tasksDeleteDoneHint": "As tuas desaparecem para todos no grupo, as outras só para ti.",
-    "tasksDeleteDoneTitle_one": "Eliminar a tarefa concluída?",
+    "tasksDeleteDoneTitle_one": "Eliminar {{count}} tarefa concluída?",
     "tasksDeleteDoneTitle_other": "Eliminar as {{count}} tarefas concluídas?",
     "tasksFilterAria": "Filtro: {{range}}",
     "tasksFilterRange": "Período",

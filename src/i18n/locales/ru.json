@@ -434,7 +434,7 @@
     "taskEditAria": "Изменить «{{title}}»",
     "tasksDeleteDone": "Удалить все выполненные",
     "tasksDeleteDoneHint": "Твои исчезнут у всех в группе, остальные только у тебя.",
-    "tasksDeleteDoneTitle_one": "Удалить выполненную задачу?",
+    "tasksDeleteDoneTitle_one": "Удалить {{count}} выполненную задачу?",
     "tasksDeleteDoneTitle_other": "Удалить все выполненные задачи ({{count}})?",
     "tasksFilterAria": "Фильтр: {{range}}",
     "tasksFilterRange": "Период",
