@@ -47,6 +47,12 @@
 //! [`ServerSession::next_frames`] like the roomless frames. While the line is
 //! open the server counts the device as online.
 //!
+//! 6470: the inbox bolt's first gate stands here (`inbox_proof`, card 0
+//! 0.134.8): a frame of a type only the server builds (`server-attested`,
+//! e.g. `sym_pairing`) is handed on only when it carries the server's
+//! attestation for this line ([`admitted`]); every other frame is the app's
+//! listener's to check, as before.
+//!
 //! The token never leaves memory: a new run signs in anew (3359).
 
 use std::collections::VecDeque;
@@ -179,6 +185,15 @@ pub(crate) struct SessionMachine {
     unproven: usize,
 }
 
+/// 6470: the inbox bolt's server gate (`inbox_proof::admit`): a type the
+/// table marks `server-attested` passes only in a frame the server attested
+/// for this line; every other frame passes (its listener checks it).
+fn admitted(text: &str, attested: bool) -> bool {
+    use crate::transport::delivery::inbox_proof::{kind_of, Kind};
+    let kind = serde_json::from_str::<Value>(text).ok().and_then(|v| v.get("type").and_then(Value::as_str).and_then(kind_of));
+    attested || kind != Some(Kind::ServerAttested)
+}
+
 impl SessionMachine {
     fn new(line: SignalLine, watch: Watch, device_id: String) -> Self {
         SessionMachine { line, watch, device_id, relogin_at: None, unproven: 0 }
@@ -225,14 +240,18 @@ impl SessionMachine {
                     }
                 }
                 LineNote::AuthError { error, .. } => self.set(&mut s, SessionState::Refused { error }),
-                LineNote::Frame { text, .. } => {
-                    s.frame(text);
-                    self.watch.1.notify_all();
+                LineNote::Frame { text, attested } => {
+                    if admitted(&text, attested) {
+                        s.frame(text);
+                        self.watch.1.notify_all();
+                    }
                 }
                 // 6147fy: a delivery into my inbox room, handed on as a roomless frame.
-                LineNote::Signal { room, text, .. } if room == self.inbox_room() => {
-                    s.frame(text);
-                    self.watch.1.notify_all();
+                LineNote::Signal { room, text, attested } if room == self.inbox_room() => {
+                    if admitted(&text, attested) {
+                        s.frame(text);
+                        self.watch.1.notify_all();
+                    }
                 }
                 _ => {}
             }

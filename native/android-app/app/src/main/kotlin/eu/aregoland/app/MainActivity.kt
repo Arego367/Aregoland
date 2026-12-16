@@ -68,6 +68,7 @@ import eu.aregoland.app.nest.OwnNestMail
 import eu.aregoland.app.nest.OwnNestRest
 import eu.aregoland.app.live.PeerLinks
 import eu.aregoland.app.people.ContactBans
+import eu.aregoland.app.people.PairingReceive
 import eu.aregoland.app.people.PairingSend
 import eu.aregoland.app.people.PeopleList
 import eu.aregoland.app.people.ReportSend
@@ -232,6 +233,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox, guardianRelay) }
+            // 6470: an incoming pairing (someone redeemed my code) — the contact taken in, opened with the seal key of 6331.
+            remember(core) {
+                PairingReceive(core, RequestAnswer(core, bans, pairing), pairing, { lineSelf.me() }, seal::openingKey)
+                    .also { serverFrames.listen(it::onFrame) }
+            }
             // 6147fu: a packet a contact's Nest carried for them into my inbox — the seal key of 6331 opens it.
             remember(core) {
                 val sealKey = DeviceSealKey(core, HardwareKeyStore)

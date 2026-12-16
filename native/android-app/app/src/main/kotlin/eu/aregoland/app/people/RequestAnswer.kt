@@ -102,6 +102,13 @@ class RequestAnswer(
         return Accepted(names.requestName(id, share.opt("displayName").orNull() as? String, unknown), sent)
     }
 
+    /**
+     * An incoming pairing with evidence ([PairingReceive], 6470): the contact
+     * saved, marked mutual and given its 1:1 row — no pairing back, the
+     * frame is the answer. False when the store refused it.
+     */
+    fun takePairing(share: JSONObject, alId: String?, now: Long = System.currentTimeMillis()): Boolean = addMutual(share, alId, now)
+
     /** The contact saved, marked mutual and given its 1:1 row; false when the store refused it. */
     private fun addMutual(share: JSONObject, alId: String?, now: Long): Boolean {
         val id = share.optString("deviceId")
