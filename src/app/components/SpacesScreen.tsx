@@ -65,7 +65,7 @@ import { bookingVisibleTo, bookSlotAsMember, cancelSlotAsMember, takeCounterProp
 import StatusDot from "./StatusDot";
 import type { AbsenceStatusType, MemberAbsenceStatus, SlotFlexibility, BookingTemplate, BookingRequest, BookingRequestStatus } from "@/app/types";
 import { loadContacts, removeContact } from "@/app/auth/contacts";
-import { sendContactRequest } from "@/app/lib/contact-pairing";
+import { isContactRequestPending, sendContactRequest } from "@/app/lib/contact-pairing";
 import { EntityManagerRow, ROW_DELETE_KEY } from "./EntityManagerSheet";
 import Toggle, { ToggleTrack } from "./Toggle";
 import { useCodeScanner } from "@/app/hooks/use-code-scanner";
@@ -13091,6 +13091,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       const isContact = asProfile
                         ? !!findIdentityContact(asProfile, member.deviceId)
                         : loadContacts().some(c => c.deviceId === member.deviceId);
+                      // 6513 (4.29): „sent" is my own act and stays so — also
+                      // after a reload, read from the asked note / the running
+                      // outbox job, not only from this session's state.
+                      const requested = !isContact && (contactRequested.has(member.deviceId) || isContactRequestPending(identity, member.deviceId));
                       return isContact ? (
                         <Button
                           size="sm"
@@ -13118,7 +13122,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         <>
                         <Button
                           size="sm"
-                          disabled={contactRequested.has(member.deviceId)}
+                          disabled={requested}
                           onClick={async () => {
                             if (!identity) return;
                             setMemberActionError(null);
@@ -13152,10 +13156,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           aria-describedby={memberActionError?.deviceId === member.deviceId ? `mitglied-absage-${member.deviceId}` : undefined}
                           className="bg-accent-soft hover:bg-accent-soft text-accent border border-accent/30 text-xs font-medium"
                         >
-                          {contactRequested.has(member.deviceId)
+                          {requested
                             ? <Check size={12} aria-hidden="true" />
                             : <UserPlus size={12} aria-hidden="true" />}
-                          {contactRequested.has(member.deviceId)
+                          {requested
                             ? t('contactRequest.sentToast')
                             : t('spaces.insertContact')}
                         </Button>

@@ -26057,6 +26057,12 @@
             "t": 900
           },
           {
+            "id": "connection.sent-request-stays",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.roster-trust",
             "s": "4.*",
             "st": "vorn",
@@ -27354,6 +27360,12 @@
           },
           {
             "id": "connection.chat-day-bar",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.sent-request-stays",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -28650,6 +28662,12 @@
             "t": 900
           },
           {
+            "id": "connection.sent-request-stays",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.roster-trust",
             "s": "4.*",
             "st": "vorn",
@@ -29916,6 +29934,12 @@
           },
           {
             "id": "connection.chat-day-bar",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.sent-request-stays",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -31191,6 +31215,12 @@
           },
           {
             "id": "connection.chat-day-bar",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.sent-request-stays",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -32395,6 +32425,7 @@
           "connection.tel-link",
           "connection.readout-wrap",
           "connection.chat-day-bar",
+          "connection.sent-request-stays",
           "connection.roster-trust",
           "connection.nest-card",
           "connection.update-ready",
@@ -32654,6 +32685,7 @@
           "connection.tel-link",
           "connection.readout-wrap",
           "connection.chat-day-bar",
+          "connection.sent-request-stays",
           "connection.roster-trust",
           "connection.nest-card",
           "connection.update-ready",
@@ -32913,6 +32945,7 @@
           "connection.tel-link",
           "connection.readout-wrap",
           "connection.chat-day-bar",
+          "connection.sent-request-stays",
           "connection.roster-trust",
           "connection.nest-card",
           "connection.update-ready",
@@ -33187,6 +33220,7 @@
           "connection.tel-link",
           "connection.readout-wrap",
           "connection.chat-day-bar",
+          "connection.sent-request-stays",
           "connection.roster-trust",
           "connection.nest-card",
           "connection.update-ready",
@@ -33474,6 +33508,7 @@
           "connection.tel-link",
           "connection.readout-wrap",
           "connection.chat-day-bar",
+          "connection.sent-request-stays",
           "connection.roster-trust",
           "connection.nest-card",
           "connection.update-ready",
@@ -35610,6 +35645,21 @@
         "label",
         "midnight",
         "cuts"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.sent-request-stays",
+      "needs": [],
+      "sections": [
+        "4.29",
+        "4.30"
+      ],
+      "steps": [
+        "none",
+        "asked",
+        "profile",
+        "aged"
       ]
     },
     {

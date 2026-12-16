@@ -618,6 +618,7 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("outbox", "forget") => PeopleQuery::Outbox(outbox::OutboxQuery::Forget { pot_id: m.string("potId")? }),
         ("offers", "redeemedFor") => PeopleQuery::Offers(offers::OffersQuery::RedeemedFor { issuer: m.string("issuer")?, now: num(&mut m, "now")? }),
         ("offers", "proof") => PeopleQuery::Offers(offers::OffersQuery::Proof { k: m.string("k")?, sender: m.string("sender")?, target: m.string("target")? }),
+        ("offers", "asked") => PeopleQuery::Offers(offers::OffersQuery::Asked { target: m.string("target")?, by: m.opt_string("by")?, now: num(&mut m, "now")? }),
         ("chats", "list") => PeopleQuery::Chats(chats::ChatsQuery::List {}),
         ("chats", "total") => PeopleQuery::Chats(chats::ChatsQuery::Total { hidden: m.list("hidden")?.into_iter().map(|x| x.as_u64().map(|n| n as usize).ok_or("`hidden` holds a non-index")).collect::<Result<_, _>>()? }),
         ("chats", "statuses") => PeopleQuery::Chats(chats::ChatsQuery::Statuses {}),

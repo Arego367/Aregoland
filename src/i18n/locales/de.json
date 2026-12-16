@@ -10192,6 +10192,15 @@
             "cuts": "Eine Tagesleiste vor der ersten Nachricht jedes Tages"
           }
         },
+        "sent-request-stays": {
+          "title": "Gesendete Kontaktanfrage bleibt nach Neuladen sichtbar",
+          "steps": {
+            "none": "Ohne Anfrage steht „Einfügen“",
+            "asked": "Eine gesendete Anfrage zeigt „Kontaktanfrage gesendet“, auch aus dem Speicher gelesen",
+            "profile": "Die Anfrage eines anderen Profils zählt nicht für die Seite",
+            "aged": "Nach 8 Tagen steht wieder „Einfügen“"
+          }
+        },
         "roster-trust": {
           "title": "Geräteliste eines Kontakts wird geprüft",
           "steps": {

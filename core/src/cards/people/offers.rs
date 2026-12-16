@@ -59,6 +59,11 @@ pub enum OffersQuery {
     RedeemedFor { issuer: String, now: f64 },
     /// `pairingProof(k, sender, target)`.
     Proof { k: String, sender: String, target: String },
+    /// `hasAskedContact(target, by, now)` (6513): does this device still hold
+    /// the note that it asked `target` (as `by`, absent = the page)? The same
+    /// note and lifetime an answer is judged by — the house member row reads
+    /// it so its „sent" survives a reload.
+    Asked { target: String, by: Option<String>, now: f64 },
 }
 
 fn secret(v: Option<&Jv>) -> bool {
@@ -266,5 +271,12 @@ pub fn query(cx: &Context, q: OffersQuery) -> Result<Value, CoreError> {
             }
         }
         OffersQuery::Proof { k, sender, target } => json!(proof(&k, &sender, &target)),
+        OffersQuery::Asked { target, by, now } => {
+            if target.is_empty() {
+                return Ok(json!(false));
+            }
+            let by = Jv::s(&by.unwrap_or_default());
+            json!(load(cx, now).asked.iter().any(|o| js::is_text(o.get("target"), &target) && by_of(o).strict_eq(&by)))
+        }
     })
 }

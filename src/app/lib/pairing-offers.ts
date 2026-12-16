@@ -44,7 +44,8 @@ import { furtherIdentityOfDevice } from '@/app/lib/identities/keys';
 import { localKey } from "@/app/lib/local-store";
 import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
 
-const KEY = localKey("aregoland_pairing_offers", {
+/** Exported for the test mode's put-back (6513 `connection.sent-request-stays`). */
+export const PAIRING_OFFERS_KEY = localKey("aregoland_pairing_offers", {
   stays: "secret",
   why: "Die Geheimnisse der eigenen Kurzcodes und der eingelösten fremden sind der Nachweis einer Kopplung und gehören dem Gerät, an das sie adressiert ist.",
 });
@@ -55,7 +56,7 @@ const KEY = localKey("aregoland_pairing_offers", {
 // here was read by nothing and went with 4458aa.
 
 // Declared here for the door list (card 0.78); the core names the key itself.
-void KEY;
+void PAIRING_OFFERS_KEY;
 
 function randomSecret(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
@@ -81,6 +82,16 @@ export function redeemedPairingKeyFor(issuer: string, now = Date.now()): string 
 /** I sent a contact request to `target`. */
 export function noteAskedContact(target: string, now = Date.now(), by?: string): void {
   peopleAct("offers", { op: "asked", target: target ?? "", by, now });
+}
+
+/**
+ * 6513: does this device still hold the note that it asked `target` (as the
+ * further identity `by`, absent = the page)? Kept exactly as long as the
+ * target's yes would still connect here (the core's `EVIDENCE_MS`). Only my
+ * own act — it says nothing about whether the request arrived (4.30 stealth).
+ */
+export function hasAskedContact(target: string, now = Date.now(), by?: string): boolean {
+  return peopleAsk<boolean>("offers", { q: "asked", target: target ?? "", by, now });
 }
 
 /**

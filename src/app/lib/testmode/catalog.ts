@@ -48,7 +48,8 @@ import { fetchOutsideChallenge, sendOutsideMessage } from '@/app/lib/support-out
 import { getTestBridge, type TestCalls } from '@/app/lib/testmode/app-bridge';
 import { isScreenShareSupported, streamFromFrames } from '@/app/lib/screen-capture';
 import { callAudioControl, legacyCallAudioRoutes, videoCallWantsSpeaker } from '@/app/lib/call-audio-route';
-import { sendContactRequest, lockedChildTakesPairingFrom } from '@/app/lib/contact-pairing';
+import { isContactRequestPending, sendContactRequest, lockedChildTakesPairingFrom } from '@/app/lib/contact-pairing';
+import { noteAskedContact, PAIRING_OFFERS_KEY } from '@/app/lib/pairing-offers';
 import { isGuardianAnchored } from '@/app/lib/guardian-anchors';
 import { isAccountUnverified } from '@/app/lib/child-lock';
 import { loadContacts } from '@/app/auth/contacts';
@@ -12704,6 +12705,53 @@ const chatDayBar = scenarioOf({
 });
 
 /**
+ * 6513: the house member row's „Kontaktanfrage gesendet" stays after a
+ * reload (4.29). The row asks `isContactRequestPending`, which reads the
+ * stored asked note (and a running outbox job) — what a reloaded page reads.
+ * A made-up target on this device's own core, the asked-note store put back
+ * in the same turn; nothing is sent. The note says only my own act (4.30):
+ * the page's ask does not count for a profile, an ask older than the
+ * evidence time (8 days) is gone and „Einfügen" comes back.
+ */
+const sentRequestStays = scenarioOf({
+  id: 'connection.sent-request-stays',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    await whenCards();
+    const me = loadIdentity();
+    if (!me) throw new Error('no identity on this device');
+    const hex = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+    const over = <T,>(fn: () => T): T => {
+      const before = readLocal(PAIRING_OFFERS_KEY);
+      try {
+        return fn();
+      } finally {
+        if (before === null) dropLocal(PAIRING_OFFERS_KEY); else writeLocal(PAIRING_OFFERS_KEY, before);
+      }
+    };
+    await ctx.step('none', async () => {
+      if (isContactRequestPending(me, hex())) throw new Error('a person never asked reads „sent"');
+    });
+    await ctx.step('asked', async () => {
+      const target = hex();
+      const read = over(() => { noteAskedContact(target); return isContactRequestPending(me, target); });
+      if (!read) throw new Error('a stored ask does not read „sent" — the row would show „Einfügen" again after a reload');
+      if (isContactRequestPending(me, target)) throw new Error('the made-up ask stayed in the store');
+    });
+    await ctx.step('profile', async () => {
+      const target = hex();
+      const read = over(() => { noteAskedContact(target, Date.now(), hex()); return isContactRequestPending(me, target); });
+      if (read) throw new Error('an ask made by another identity reads „sent" for the page');
+    });
+    await ctx.step('aged', async () => {
+      const target = hex();
+      const read = over(() => { noteAskedContact(target, Date.now() - 9 * 24 * 60 * 60 * 1000); return isContactRequestPending(me, target); });
+      if (read) throw new Error('an ask older than 8 days still reads „sent"');
+    });
+  },
+});
+
+/**
  * 3642cd: the app model runs in the shared core (0.134) — on this device's
  * engine, not only in the gate's browser. The start module stands, the cards
  * module comes after the first paint (0.134.5); the age gate answers from the
@@ -19452,6 +19500,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   telLink,
   readoutWrap,
   chatDayBar,
+  sentRequestStays,
   rosterTrust,
   nestCardTravel,
   updateReady,

@@ -71,7 +71,7 @@ import {
 import { isAccountUnverified, isChildLocked, isContactVerwalterApproved } from "@/app/lib/child-lock";
 import { isMyGuardianDevice } from "@/app/lib/share-consent";
 import type { LocalSignalBundle } from "@/app/lib/signal/key-manager";
-import { noteAskedContact, pairingProof, redeemedPairingKeyFor } from "@/app/lib/pairing-offers";
+import { hasAskedContact, noteAskedContact, pairingProof, redeemedPairingKeyFor } from "@/app/lib/pairing-offers";
 import { furtherIdentityOfDevice, readIdentityKeys } from "@/app/lib/identities/keys";
 import { ownIdentityForDevice } from "@/app/lib/identities/haus-identity";
 import { findIdentityContact } from "@/app/lib/identities/identity-contacts";
@@ -648,6 +648,22 @@ export async function sendContactRequest(
     void sendWakeup(identity.deviceId, getSigningKey(identity), targetDeviceId, identity.publicKeyJwk, 'contact');
   }
   return after.ret;
+}
+
+/**
+ * 6513 (card 4 4.29): did I ask `targetDeviceId` for contact, as `identity`?
+ * True while this device still holds its asked note (the same note and
+ * lifetime an answer from the target is judged by, `pairing-offers.ts`) or a
+ * running contact-request job to the target stands in the outbox (also one
+ * that travelled from a sibling device). The house member row reads it, so
+ * „Kontaktanfrage gesendet" survives a reload. Only my own act: nothing here
+ * tells whether the request arrived or was declined (4.30 stealth).
+ */
+export function isContactRequestPending(identity: UserIdentity | null, targetDeviceId: string, now = Date.now()): boolean {
+  if (!identity || !targetDeviceId) return false;
+  const from = fromOf(identity);
+  if (hasAskedContact(targetDeviceId, now, from ? identity.deviceId : undefined)) return true;
+  return laufendeContactOutbox(now).some((i) => i.kind === "contact-request" && i.targetDeviceId === targetDeviceId && (i.fromIdentityId ?? undefined) === from);
 }
 
 /**
