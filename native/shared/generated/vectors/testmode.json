@@ -26033,6 +26033,12 @@
             "t": 800
           },
           {
+            "id": "house.transport",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
             "id": "connection.line-proof",
             "s": "4.*",
             "st": "vorn",
@@ -27336,6 +27342,12 @@
           },
           {
             "id": "house.testhaus-pair",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
+            "id": "house.transport",
             "s": "6.73",
             "st": "vorn",
             "t": 800
@@ -28638,6 +28650,12 @@
             "t": 800
           },
           {
+            "id": "house.transport",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
             "id": "connection.line-proof",
             "s": "4.*",
             "st": "vorn",
@@ -29915,6 +29933,12 @@
             "t": 800
           },
           {
+            "id": "house.transport",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
             "id": "connection.line-proof",
             "s": "4.*",
             "st": "vorn",
@@ -31179,6 +31203,12 @@
           },
           {
             "id": "house.testhaus-pair",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
+            "id": "house.transport",
             "s": "6.73",
             "st": "vorn",
             "t": 800
@@ -32584,6 +32614,7 @@
           "house.absence-sick-consent",
           "house.testhaus",
           "house.testhaus-pair",
+          "house.transport",
           "house.web-events",
           "house.page-text",
           "house.mls-remove",
@@ -32845,6 +32876,7 @@
           "house.call",
           "house.testhaus",
           "house.testhaus-pair",
+          "house.transport",
           "house.web-events",
           "house.page-text",
           "house.mls-remove",
@@ -33116,6 +33148,7 @@
           "house.family",
           "house.testhaus",
           "house.testhaus-pair",
+          "house.transport",
           "house.web-events",
           "house.page-text",
           "house.mls-remove",
@@ -33393,6 +33426,7 @@
           "house.call",
           "house.testhaus",
           "house.testhaus-pair",
+          "house.transport",
           "house.web-events",
           "house.call-questions",
           "house.page-text",
@@ -33684,6 +33718,7 @@
           "house.call",
           "house.testhaus",
           "house.testhaus-pair",
+          "house.transport",
           "house.web-events",
           "house.call-questions",
           "house.page-text",
@@ -37289,6 +37324,21 @@
         "redeem",
         "claim",
         "anchor"
+      ]
+    },
+    {
+      "category": "house",
+      "everyMs": 3600000,
+      "id": "house.transport",
+      "needs": [],
+      "sections": [
+        "6.73"
+      ],
+      "steps": [
+        "line",
+        "room",
+        "node",
+        "sync"
       ]
     },
     {

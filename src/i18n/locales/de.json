@@ -11043,6 +11043,15 @@
             "line": "Die Leitung dieses Geräts zum Knoten steht"
           }
         },
+        "transport": {
+          "title": "Hausdaten laufen über den Knoten des Testhauses",
+          "steps": {
+            "line": "Die Leitung dieses Geräts zum Knoten steht",
+            "room": "Der Knoten lässt das Gerät in einen Kanal des Testhauses",
+            "node": "Der Knoten beantwortet die Nachfrage nach verpassten Beiträgen über die Leitung",
+            "sync": "Der Hausstand vom Gründer kommt über den Knoten an"
+          }
+        },
         "web-events": {
           "title": "Nur Termine mit Webseiten-Schalter stehen auf der Haus-Seite",
           "steps": {
