@@ -9870,7 +9870,8 @@ const restoreGroups = scenarioOf({
     });
     await ctx.step('basics', async () => {
       const always = new Set(alwaysGroupIds());
-      const missing = ['own_identities', 'own_house', 'nest_endpoints', 'nest_invite', 'nest_invite_sent'].filter((p) => !always.has(groupForPot(p)));
+      // 5287: the contacts always come too (Aras 5287ab).
+      const missing = ['own_identities', 'own_house', 'nest_endpoints', 'nest_invite', 'nest_invite_sent', 'contact', 'contact_category', 'identity_contact', 'person_removed'].filter((p) => !always.has(groupForPot(p)));
       if (missing.length) throw new Error(`diese Töpfe kommen nicht immer mit: ${missing.join(', ')}`);
     });
   },

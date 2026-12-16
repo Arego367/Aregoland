@@ -27,7 +27,6 @@ import CircleOfPeople from "@/app/components/icons/CircleOfPeople";
 export type RestoreTone = "amber" | "green" | "teal" | "cyan" | "blue" | "indigo" | "violet" | "pink";
 
 export const GROUP_LOOK: Record<string, { icon: typeof Users; tone: RestoreTone; hint?: true }> = {
-  people: { icon: Users, tone: "pink" },
   chats: { icon: MessageSquare, tone: "indigo" },
   calendar: { icon: CalendarDays, tone: "violet" },
   tasks: { icon: CheckSquare, tone: "amber", hint: true },

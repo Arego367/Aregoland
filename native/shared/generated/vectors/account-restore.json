@@ -73,19 +73,14 @@
               "cross_owner_outbox",
               "house_site",
               "nest_invite",
-              "nest_invite_sent"
-            ],
-            "prefixes": [
-              "setting_"
-            ]
-          },
-          {
-            "id": "people",
-            "pots": [
+              "nest_invite_sent",
               "contact",
               "contact_category",
               "identity_contact",
               "person_removed"
+            ],
+            "prefixes": [
+              "setting_"
             ]
           },
           {
@@ -186,7 +181,6 @@
           "aregoland_restore_floor"
         ],
         "selectable": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -382,10 +376,10 @@
         "basics",
         "basics",
         "basics",
-        "people",
-        "people",
-        "people",
-        "people",
+        "basics",
+        "basics",
+        "basics",
+        "basics",
         "chats",
         "chats",
         "tasks",
@@ -554,7 +548,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -1298,7 +1292,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -1553,7 +1547,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -1808,7 +1802,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -2063,7 +2057,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -2318,7 +2312,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -2573,7 +2567,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -2828,7 +2822,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -2983,7 +2977,6 @@
           "untickedBeforeMs": 1794052800000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -2996,11 +2989,6 @@
           "other"
         ],
         "rows": [
-          {
-            "days": 7,
-            "id": "people",
-            "state": "older"
-          },
           {
             "days": 7,
             "id": "chats",
@@ -3142,7 +3130,6 @@
         "phase": "done",
         "request": null,
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -3155,11 +3142,6 @@
           "other"
         ],
         "rows": [
-          {
-            "days": 7,
-            "id": "people",
-            "state": "older"
-          },
           {
             "days": 7,
             "id": "chats",
@@ -3267,7 +3249,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -3353,7 +3335,6 @@
       "ret": {
         "active": {
           "unticked": [
-            "people",
             "chats",
             "calendar",
             "tasks",
@@ -3406,7 +3387,6 @@
         "phase": "chosen",
         "request": {
           "unticked": [
-            "people",
             "chats",
             "calendar",
             "tasks",
@@ -3421,7 +3401,6 @@
           "untickedBeforeMs": 1794052800000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -3434,10 +3413,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "whole"
-          },
           {
             "id": "chats",
             "state": "whole"
@@ -3523,7 +3498,6 @@
       "ret": {
         "active": {
           "unticked": [
-            "people",
             "chats",
             "calendar",
             "tasks",
@@ -3576,7 +3550,6 @@
         "phase": "done",
         "request": null,
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -3589,10 +3562,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "whole"
-          },
           {
             "id": "chats",
             "state": "whole"
@@ -3696,7 +3665,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -3966,7 +3935,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -4242,7 +4211,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -4329,7 +4298,6 @@
         "active": {
           "minChangedAtMs": 1791460800000,
           "unticked": [
-            "people",
             "tasks",
             "diary",
             "passwords",
@@ -4384,7 +4352,6 @@
         "request": {
           "minChangedAtMs": 1791460800000,
           "unticked": [
-            "people",
             "tasks",
             "diary",
             "passwords",
@@ -4397,7 +4364,6 @@
           "untickedBeforeMs": 1794052800000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -4410,10 +4376,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "whole"
-          },
           {
             "days": 30,
             "id": "chats",
@@ -4502,7 +4464,6 @@
         "active": {
           "minChangedAtMs": 1791460800000,
           "unticked": [
-            "people",
             "tasks",
             "diary",
             "passwords",
@@ -4556,7 +4517,6 @@
         "phase": "done",
         "request": null,
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -4569,10 +4529,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "whole"
-          },
           {
             "days": 30,
             "id": "chats",
@@ -4681,7 +4637,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -4994,7 +4950,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -5030,19 +4986,19 @@
       "now": 1794052800000,
       "op": "raw",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "pending"
       },
       "ret": null,
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "pending"
       },
-      "value": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}"
+      "value": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}"
     },
     {
       "error": null,
@@ -5051,14 +5007,14 @@
       "now": 1794052800000,
       "op": "raw",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "chosen"
       },
       "ret": null,
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "chosen"
@@ -5068,11 +5024,11 @@
     {
       "error": null,
       "events": 0,
-      "label": "choice {\"groups\":[\"people\",\"chats\",\"calendar\",\" / chosen",
+      "label": "choice {\"groups\":[\"chats\",\"calendar\",\"tasks\",\"d / chosen",
       "now": 1794052800000,
       "op": "look",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "chosen"
@@ -5085,7 +5041,6 @@
           "days": 30,
           "decidedAt": "2026-11-07T12:00:00.000Z",
           "groups": [
-            "people",
             "chats",
             "calendar",
             "tasks",
@@ -5134,7 +5089,6 @@
           "minChangedAtMs": 1791460800000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -5147,11 +5101,6 @@
           "other"
         ],
         "rows": [
-          {
-            "days": 30,
-            "id": "people",
-            "state": "older"
-          },
           {
             "days": 30,
             "id": "chats",
@@ -5205,7 +5154,7 @@
         ]
       },
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "chosen"
@@ -5218,14 +5167,14 @@
       "now": 1794052800000,
       "op": "raw",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "done"
       },
       "ret": null,
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "done"
@@ -5235,11 +5184,11 @@
     {
       "error": null,
       "events": 0,
-      "label": "choice {\"groups\":[\"people\",\"chats\",\"calendar\",\" / done",
+      "label": "choice {\"groups\":[\"chats\",\"calendar\",\"tasks\",\"d / done",
       "now": 1794052800000,
       "op": "look",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "done"
@@ -5252,7 +5201,6 @@
           "days": 30,
           "decidedAt": "2026-11-07T12:00:00.000Z",
           "groups": [
-            "people",
             "chats",
             "calendar",
             "tasks",
@@ -5299,7 +5247,6 @@
         "phase": "done",
         "request": null,
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -5312,11 +5259,6 @@
           "other"
         ],
         "rows": [
-          {
-            "days": 30,
-            "id": "people",
-            "state": "older"
-          },
           {
             "days": 30,
             "id": "chats",
@@ -5370,7 +5312,7 @@
         ]
       },
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "done"
@@ -5383,14 +5325,14 @@
       "now": 1794052800000,
       "op": "raw",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "pending"
       },
       "ret": null,
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "pending"
@@ -5400,11 +5342,11 @@
     {
       "error": null,
       "events": 0,
-      "label": "choice {\"groups\":[\"people\",\"chats\",\"calendar\",\" / pending",
+      "label": "choice {\"groups\":[\"chats\",\"calendar\",\"tasks\",\"d / pending",
       "now": 1794052800000,
       "op": "look",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "pending"
@@ -5415,7 +5357,6 @@
           "days": 30,
           "decidedAt": "2026-11-07T12:00:00.000Z",
           "groups": [
-            "people",
             "chats",
             "calendar",
             "tasks",
@@ -5442,7 +5383,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -5465,7 +5406,7 @@
         "rows": []
       },
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30,\"minUpdatedAtMs\":1791460800000,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "pending"
@@ -5478,19 +5419,19 @@
       "now": 1794052800000,
       "op": "raw",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "pending"
       },
       "ret": null,
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "pending"
       },
-      "value": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}"
+      "value": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}"
     },
     {
       "error": null,
@@ -5499,14 +5440,14 @@
       "now": 1794052800000,
       "op": "raw",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "chosen"
       },
       "ret": null,
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "chosen"
@@ -5516,11 +5457,11 @@
     {
       "error": null,
       "events": 0,
-      "label": "choice {\"groups\":[\"people\",\"chats\",\"calendar\",\" / chosen",
+      "label": "choice {\"groups\":[\"chats\",\"calendar\",\"tasks\",\"d / chosen",
       "now": 1794052800000,
       "op": "look",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "chosen"
@@ -5531,7 +5472,6 @@
           "days": null,
           "decidedAt": "2026-11-07T12:00:00.000Z",
           "groups": [
-            "people",
             "chats",
             "calendar",
             "tasks",
@@ -5581,7 +5521,7 @@
         "rows": []
       },
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "chosen"
@@ -5594,14 +5534,14 @@
       "now": 1794052800000,
       "op": "raw",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "done"
       },
       "ret": null,
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "done"
@@ -5611,11 +5551,11 @@
     {
       "error": null,
       "events": 0,
-      "label": "choice {\"groups\":[\"people\",\"chats\",\"calendar\",\" / done",
+      "label": "choice {\"groups\":[\"chats\",\"calendar\",\"tasks\",\"d / done",
       "now": 1794052800000,
       "op": "look",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "done"
@@ -5626,7 +5566,6 @@
           "days": null,
           "decidedAt": "2026-11-07T12:00:00.000Z",
           "groups": [
-            "people",
             "chats",
             "calendar",
             "tasks",
@@ -5676,7 +5615,7 @@
         "rows": []
       },
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "done"
@@ -5689,14 +5628,14 @@
       "now": 1794052800000,
       "op": "raw",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "pending"
       },
       "ret": null,
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "pending"
@@ -5706,11 +5645,11 @@
     {
       "error": null,
       "events": 0,
-      "label": "choice {\"groups\":[\"people\",\"chats\",\"calendar\",\" / pending",
+      "label": "choice {\"groups\":[\"chats\",\"calendar\",\"tasks\",\"d / pending",
       "now": 1794052800000,
       "op": "look",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "pending"
@@ -5721,7 +5660,6 @@
           "days": null,
           "decidedAt": "2026-11-07T12:00:00.000Z",
           "groups": [
-            "people",
             "chats",
             "calendar",
             "tasks",
@@ -5748,7 +5686,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -5771,7 +5709,7 @@
         "rows": []
       },
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:00.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "pending"
@@ -5840,7 +5778,6 @@
           },
           "minChangedAtMs": 1793448000000,
           "unticked": [
-            "people",
             "calendar",
             "tasks",
             "diary",
@@ -5919,7 +5856,6 @@
             "tasks": 1786276800000
           },
           "unticked": [
-            "people",
             "calendar",
             "tasks",
             "diary",
@@ -5933,7 +5869,6 @@
           "untickedBeforeMs": 1794052800000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -5946,10 +5881,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "fetching"
-          },
           {
             "days": 7,
             "id": "chats",
@@ -6042,7 +5973,6 @@
           },
           "minChangedAtMs": 1793448000000,
           "unticked": [
-            "people",
             "calendar",
             "tasks",
             "diary",
@@ -6115,7 +6045,6 @@
         "phase": "done",
         "request": null,
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -6128,10 +6057,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "fetching"
-          },
           {
             "days": 7,
             "id": "chats",
@@ -6257,7 +6182,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -6344,7 +6269,6 @@
         "active": {
           "minChangedAtMs": 1793448000000,
           "unticked": [
-            "people",
             "calendar",
             "tasks",
             "diary",
@@ -6399,7 +6323,6 @@
         "request": {
           "minChangedAtMs": 1793448000000,
           "unticked": [
-            "people",
             "calendar",
             "tasks",
             "diary",
@@ -6413,7 +6336,6 @@
           "untickedBeforeMs": 1794052800000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -6426,10 +6348,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "whole"
-          },
           {
             "days": 7,
             "id": "chats",
@@ -6517,7 +6435,6 @@
         "active": {
           "minChangedAtMs": 1793448000000,
           "unticked": [
-            "people",
             "calendar",
             "tasks",
             "diary",
@@ -6571,7 +6488,6 @@
         "phase": "done",
         "request": null,
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -6584,10 +6500,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "whole"
-          },
           {
             "days": 7,
             "id": "chats",
@@ -6694,7 +6606,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -6865,7 +6777,6 @@
           "untickedBeforeMs": 1794052800000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -6878,11 +6789,6 @@
           "other"
         ],
         "rows": [
-          {
-            "days": 30,
-            "id": "people",
-            "state": "older"
-          },
           {
             "days": 30,
             "id": "chats",
@@ -7037,7 +6943,6 @@
         "phase": "done",
         "request": null,
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -7050,11 +6955,6 @@
           "other"
         ],
         "rows": [
-          {
-            "days": 30,
-            "id": "people",
-            "state": "older"
-          },
           {
             "days": 30,
             "id": "chats",
@@ -7172,7 +7072,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -7259,7 +7159,6 @@
         "active": {
           "minChangedAtMs": 1793448000000,
           "unticked": [
-            "people",
             "calendar",
             "tasks",
             "diary",
@@ -7314,7 +7213,6 @@
         "request": {
           "minChangedAtMs": 1793448000000,
           "unticked": [
-            "people",
             "calendar",
             "tasks",
             "diary",
@@ -7328,7 +7226,6 @@
           "untickedBeforeMs": 1794045600000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -7341,10 +7238,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "whole"
-          },
           {
             "days": 7,
             "id": "chats",
@@ -7432,7 +7325,6 @@
         "active": {
           "minChangedAtMs": 1793448000000,
           "unticked": [
-            "people",
             "calendar",
             "tasks",
             "diary",
@@ -7486,7 +7378,6 @@
         "phase": "done",
         "request": null,
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -7499,10 +7390,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "whole"
-          },
           {
             "days": 7,
             "id": "chats",
@@ -7609,7 +7496,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -7694,7 +7581,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -7779,7 +7666,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -7864,7 +7751,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -7949,7 +7836,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -8086,7 +7973,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -8271,7 +8158,6 @@
           "untickedBeforeMs": 1794052801000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -8284,11 +8170,6 @@
           "other"
         ],
         "rows": [
-          {
-            "days": 7,
-            "id": "people",
-            "state": "older"
-          },
           {
             "days": 7,
             "id": "chats",
@@ -8506,7 +8387,6 @@
           "untickedBeforeMs": 1794052801000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -8519,10 +8399,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "fetching"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -8760,7 +8636,6 @@
           "untickedBeforeMs": 1794052801000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -8773,10 +8648,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "fetching"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -8994,7 +8865,6 @@
           "untickedBeforeMs": 1794052801000
         },
         "rowIds": [
-          "people",
           "calendar",
           "diary",
           "passwords",
@@ -9005,10 +8875,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "fetching"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -9225,7 +9091,6 @@
           "untickedBeforeMs": 1794052801000
         },
         "rowIds": [
-          "people",
           "calendar",
           "diary",
           "passwords",
@@ -9236,10 +9101,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "fetching"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -9412,7 +9273,6 @@
         "phase": "done",
         "request": null,
         "rowIds": [
-          "people",
           "calendar",
           "diary",
           "passwords",
@@ -9423,11 +9283,6 @@
           "other"
         ],
         "rows": [
-          {
-            "days": 90,
-            "id": "people",
-            "state": "older"
-          },
           {
             "days": 90,
             "id": "calendar",
@@ -9641,7 +9496,6 @@
           "untickedBeforeMs": 1794052801000
         },
         "rowIds": [
-          "people",
           "calendar",
           "diary",
           "passwords",
@@ -9652,11 +9506,6 @@
           "other"
         ],
         "rows": [
-          {
-            "days": 90,
-            "id": "people",
-            "state": "older"
-          },
           {
             "days": 90,
             "id": "calendar",
@@ -9748,7 +9597,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -9885,7 +9734,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -9988,7 +9837,6 @@
         "active": {
           "minChangedAtMs": 1791460803000,
           "unticked": [
-            "people",
             "chats",
             "diary",
             "passwords",
@@ -10056,7 +9904,6 @@
         "request": {
           "minChangedAtMs": 1791460803000,
           "unticked": [
-            "people",
             "chats",
             "diary",
             "passwords",
@@ -10069,7 +9916,6 @@
           "untickedBeforeMs": 1794052803000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -10082,10 +9928,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "whole"
-          },
           {
             "id": "chats",
             "state": "whole"
@@ -10304,7 +10146,6 @@
           "untickedBeforeMs": 1794052803000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -10317,10 +10158,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "fetching"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -10559,7 +10396,6 @@
           "untickedBeforeMs": 1794052803000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -10572,10 +10408,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "fetching"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -10793,7 +10625,6 @@
           "untickedBeforeMs": 1794052803000
         },
         "rowIds": [
-          "people",
           "calendar",
           "diary",
           "passwords",
@@ -10804,10 +10635,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "fetching"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -11024,7 +10851,6 @@
           "untickedBeforeMs": 1794052803000
         },
         "rowIds": [
-          "people",
           "calendar",
           "diary",
           "passwords",
@@ -11035,10 +10861,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "fetching"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -11211,7 +11033,6 @@
         "phase": "done",
         "request": null,
         "rowIds": [
-          "people",
           "calendar",
           "diary",
           "passwords",
@@ -11222,11 +11043,6 @@
           "other"
         ],
         "rows": [
-          {
-            "days": 90,
-            "id": "people",
-            "state": "older"
-          },
           {
             "days": 90,
             "id": "calendar",
@@ -11440,7 +11256,6 @@
           "untickedBeforeMs": 1794052803000
         },
         "rowIds": [
-          "people",
           "calendar",
           "diary",
           "passwords",
@@ -11451,11 +11266,6 @@
           "other"
         ],
         "rows": [
-          {
-            "days": 90,
-            "id": "people",
-            "state": "older"
-          },
           {
             "days": 90,
             "id": "calendar",
@@ -11547,7 +11357,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -11684,7 +11494,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -11783,7 +11593,6 @@
       "ret": {
         "active": {
           "unticked": [
-            "people",
             "chats",
             "calendar",
             "tasks",
@@ -11849,7 +11658,6 @@
         "phase": "chosen",
         "request": {
           "unticked": [
-            "people",
             "chats",
             "calendar",
             "tasks",
@@ -11864,7 +11672,6 @@
           "untickedBeforeMs": 1794052805000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -11877,10 +11684,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "whole"
-          },
           {
             "id": "chats",
             "state": "whole"
@@ -12096,7 +11899,6 @@
           "untickedBeforeMs": 1794052805000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -12109,10 +11911,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "fetching"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -12350,7 +12148,6 @@
           "untickedBeforeMs": 1794052805000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -12363,10 +12160,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "fetching"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -12584,7 +12377,6 @@
           "untickedBeforeMs": 1794052805000
         },
         "rowIds": [
-          "people",
           "calendar",
           "diary",
           "passwords",
@@ -12595,10 +12387,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "fetching"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -12815,7 +12603,6 @@
           "untickedBeforeMs": 1794052805000
         },
         "rowIds": [
-          "people",
           "calendar",
           "diary",
           "passwords",
@@ -12826,10 +12613,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "fetching"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -13002,7 +12785,6 @@
         "phase": "done",
         "request": null,
         "rowIds": [
-          "people",
           "calendar",
           "diary",
           "passwords",
@@ -13013,11 +12795,6 @@
           "other"
         ],
         "rows": [
-          {
-            "days": 90,
-            "id": "people",
-            "state": "older"
-          },
           {
             "days": 90,
             "id": "calendar",
@@ -13231,7 +13008,6 @@
           "untickedBeforeMs": 1794052805000
         },
         "rowIds": [
-          "people",
           "calendar",
           "diary",
           "passwords",
@@ -13242,11 +13018,6 @@
           "other"
         ],
         "rows": [
-          {
-            "days": 90,
-            "id": "people",
-            "state": "older"
-          },
           {
             "days": 90,
             "id": "calendar",
@@ -13338,7 +13109,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -13475,7 +13246,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -13543,7 +13314,6 @@
       "error": null,
       "events": 1,
       "groups": [
-        "people",
         "chats",
         "calendar",
         "tasks",
@@ -13558,14 +13328,14 @@
       "now": 1794052807000,
       "op": "save",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": "[{\"deviceId\":\"D1\",\"deviceName\":\"Laptop\",\"pots\":{\"chat_message\":{\"n\":10,\"bytes\":1000,\"oldest\":\"2025-01-01T00:00:00.000Z\"}},\"at\":1794052800000}]",
         "aregoland_restore_phase": "chosen"
       },
       "ret": true,
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": "[{\"deviceId\":\"D1\",\"deviceName\":\"Laptop\",\"pots\":{\"chat_message\":{\"n\":10,\"bytes\":1000,\"oldest\":\"2025-01-01T00:00:00.000Z\"}},\"at\":1794052800000}]",
         "aregoland_restore_phase": "chosen"
@@ -13578,7 +13348,7 @@
       "now": 1794052807000,
       "op": "look",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": "[{\"deviceId\":\"D1\",\"deviceName\":\"Laptop\",\"pots\":{\"chat_message\":{\"n\":10,\"bytes\":1000,\"oldest\":\"2025-01-01T00:00:00.000Z\"}},\"at\":1794052800000}]",
         "aregoland_restore_phase": "chosen"
@@ -13589,7 +13359,6 @@
           "days": null,
           "decidedAt": "2026-11-07T12:00:07.000Z",
           "groups": [
-            "people",
             "chats",
             "calendar",
             "tasks",
@@ -13652,7 +13421,7 @@
         "rows": []
       },
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": "[{\"deviceId\":\"D1\",\"deviceName\":\"Laptop\",\"pots\":{\"chat_message\":{\"n\":10,\"bytes\":1000,\"oldest\":\"2025-01-01T00:00:00.000Z\"}},\"at\":1794052800000}]",
         "aregoland_restore_phase": "chosen"
@@ -13674,14 +13443,14 @@
       "now": 1794052807000,
       "op": "widen",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{},\"fetching\":[],\"fetchAsk\":\"4f1ec5ae-5312-4fc9-8c54-674ab5cba54d\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}},\"fetching\":[\"people\"],\"fetchAsk\":\"4f1ec5ae-5312-4fc9-8c54-674ab5cba54d\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": "[{\"deviceId\":\"D1\",\"deviceName\":\"Laptop\",\"pots\":{\"chat_message\":{\"n\":10,\"bytes\":1000,\"oldest\":\"2025-01-01T00:00:00.000Z\"}},\"at\":1794052800000}]",
         "aregoland_restore_phase": "chosen"
       },
       "ret": true,
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{},\"fetching\":[],\"fetchAsk\":\"4f1ec5ae-5312-4fc9-8c54-674ab5cba54d\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}},\"fetching\":[\"people\"],\"fetchAsk\":\"4f1ec5ae-5312-4fc9-8c54-674ab5cba54d\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": "[{\"deviceId\":\"D1\",\"deviceName\":\"Laptop\",\"pots\":{\"chat_message\":{\"n\":10,\"bytes\":1000,\"oldest\":\"2025-01-01T00:00:00.000Z\"}},\"at\":1794052800000}]",
         "aregoland_restore_phase": "chosen"
@@ -13694,20 +13463,25 @@
       "now": 1794052807000,
       "op": "look",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{},\"fetching\":[],\"fetchAsk\":\"4f1ec5ae-5312-4fc9-8c54-674ab5cba54d\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}},\"fetching\":[\"people\"],\"fetchAsk\":\"4f1ec5ae-5312-4fc9-8c54-674ab5cba54d\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": "[{\"deviceId\":\"D1\",\"deviceName\":\"Laptop\",\"pots\":{\"chat_message\":{\"n\":10,\"bytes\":1000,\"oldest\":\"2025-01-01T00:00:00.000Z\"}},\"at\":1794052800000}]",
         "aregoland_restore_phase": "chosen"
       },
       "ret": {
-        "active": null,
+        "active": {
+          "minChangedAtByGroup": {
+            "people": 1786276807000
+          }
+        },
         "choice": {
           "days": null,
           "decidedAt": "2026-11-07T12:00:07.000Z",
           "fetchAsk": "4f1ec5ae-5312-4fc9-8c54-674ab5cba54d",
-          "fetching": [],
+          "fetching": [
+            "people"
+          ],
           "groups": [
-            "people",
             "chats",
             "calendar",
             "tasks",
@@ -13717,10 +13491,16 @@
             "cloud",
             "world",
             "circles",
-            "other"
+            "other",
+            "people"
           ],
           "minUpdatedAtMs": null,
-          "widened": {}
+          "widened": {
+            "people": {
+              "days": 90,
+              "minUpdatedAtMs": 1786276807000
+            }
+          }
         },
         "ends": [
           true,
@@ -13767,13 +13547,16 @@
         "period": null,
         "phase": "chosen",
         "request": {
-          "ask": "4f1ec5ae-5312-4fc9-8c54-674ab5cba54d"
+          "ask": "4f1ec5ae-5312-4fc9-8c54-674ab5cba54d",
+          "minChangedAtByGroup": {
+            "people": 1786276807000
+          }
         },
         "rowIds": [],
         "rows": []
       },
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{},\"fetching\":[],\"fetchAsk\":\"4f1ec5ae-5312-4fc9-8c54-674ab5cba54d\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}},\"fetching\":[\"people\"],\"fetchAsk\":\"4f1ec5ae-5312-4fc9-8c54-674ab5cba54d\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": "[{\"deviceId\":\"D1\",\"deviceName\":\"Laptop\",\"pots\":{\"chat_message\":{\"n\":10,\"bytes\":1000,\"oldest\":\"2025-01-01T00:00:00.000Z\"}},\"at\":1794052800000}]",
         "aregoland_restore_phase": "chosen"
@@ -13786,14 +13569,14 @@
       "now": 1794052808000,
       "op": "clock",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{},\"fetching\":[],\"fetchAsk\":\"4f1ec5ae-5312-4fc9-8c54-674ab5cba54d\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}},\"fetching\":[\"people\"],\"fetchAsk\":\"4f1ec5ae-5312-4fc9-8c54-674ab5cba54d\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": "[{\"deviceId\":\"D1\",\"deviceName\":\"Laptop\",\"pots\":{\"chat_message\":{\"n\":10,\"bytes\":1000,\"oldest\":\"2025-01-01T00:00:00.000Z\"}},\"at\":1794052800000}]",
         "aregoland_restore_phase": "chosen"
       },
       "ret": null,
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{},\"fetching\":[],\"fetchAsk\":\"4f1ec5ae-5312-4fc9-8c54-674ab5cba54d\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}},\"fetching\":[\"people\"],\"fetchAsk\":\"4f1ec5ae-5312-4fc9-8c54-674ab5cba54d\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": "[{\"deviceId\":\"D1\",\"deviceName\":\"Laptop\",\"pots\":{\"chat_message\":{\"n\":10,\"bytes\":1000,\"oldest\":\"2025-01-01T00:00:00.000Z\"}},\"at\":1794052800000}]",
         "aregoland_restore_phase": "chosen"
@@ -13811,14 +13594,14 @@
       "now": 1794052808000,
       "op": "widen",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{},\"fetching\":[],\"fetchAsk\":\"6ef994f8-1ae7-449f-ad5b-7042f79d7d28\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}},\"fetching\":[\"people\"],\"fetchAsk\":\"6ef994f8-1ae7-449f-ad5b-7042f79d7d28\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": "[{\"deviceId\":\"D1\",\"deviceName\":\"Laptop\",\"pots\":{\"chat_message\":{\"n\":10,\"bytes\":1000,\"oldest\":\"2025-01-01T00:00:00.000Z\"}},\"at\":1794052800000}]",
         "aregoland_restore_phase": "chosen"
       },
       "ret": true,
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{},\"fetching\":[],\"fetchAsk\":\"6ef994f8-1ae7-449f-ad5b-7042f79d7d28\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}},\"fetching\":[\"people\"],\"fetchAsk\":\"6ef994f8-1ae7-449f-ad5b-7042f79d7d28\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": "[{\"deviceId\":\"D1\",\"deviceName\":\"Laptop\",\"pots\":{\"chat_message\":{\"n\":10,\"bytes\":1000,\"oldest\":\"2025-01-01T00:00:00.000Z\"}},\"at\":1794052800000}]",
         "aregoland_restore_phase": "chosen"
@@ -13831,20 +13614,25 @@
       "now": 1794052808000,
       "op": "look",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{},\"fetching\":[],\"fetchAsk\":\"6ef994f8-1ae7-449f-ad5b-7042f79d7d28\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}},\"fetching\":[\"people\"],\"fetchAsk\":\"6ef994f8-1ae7-449f-ad5b-7042f79d7d28\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": "[{\"deviceId\":\"D1\",\"deviceName\":\"Laptop\",\"pots\":{\"chat_message\":{\"n\":10,\"bytes\":1000,\"oldest\":\"2025-01-01T00:00:00.000Z\"}},\"at\":1794052800000}]",
         "aregoland_restore_phase": "chosen"
       },
       "ret": {
-        "active": null,
+        "active": {
+          "minChangedAtByGroup": {
+            "people": 1786276807000
+          }
+        },
         "choice": {
           "days": null,
           "decidedAt": "2026-11-07T12:00:07.000Z",
           "fetchAsk": "6ef994f8-1ae7-449f-ad5b-7042f79d7d28",
-          "fetching": [],
+          "fetching": [
+            "people"
+          ],
           "groups": [
-            "people",
             "chats",
             "calendar",
             "tasks",
@@ -13854,10 +13642,16 @@
             "cloud",
             "world",
             "circles",
-            "other"
+            "other",
+            "people"
           ],
           "minUpdatedAtMs": null,
-          "widened": {}
+          "widened": {
+            "people": {
+              "days": 90,
+              "minUpdatedAtMs": 1786276807000
+            }
+          }
         },
         "ends": [
           true,
@@ -13904,13 +13698,16 @@
         "period": null,
         "phase": "chosen",
         "request": {
-          "ask": "6ef994f8-1ae7-449f-ad5b-7042f79d7d28"
+          "ask": "6ef994f8-1ae7-449f-ad5b-7042f79d7d28",
+          "minChangedAtByGroup": {
+            "people": 1786276807000
+          }
         },
         "rowIds": [],
         "rows": []
       },
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{},\"fetching\":[],\"fetchAsk\":\"6ef994f8-1ae7-449f-ad5b-7042f79d7d28\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}},\"fetching\":[\"people\"],\"fetchAsk\":\"6ef994f8-1ae7-449f-ad5b-7042f79d7d28\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": "[{\"deviceId\":\"D1\",\"deviceName\":\"Laptop\",\"pots\":{\"chat_message\":{\"n\":10,\"bytes\":1000,\"oldest\":\"2025-01-01T00:00:00.000Z\"}},\"at\":1794052800000}]",
         "aregoland_restore_phase": "chosen"
@@ -13928,14 +13725,14 @@
       "now": 1794052808000,
       "op": "widen",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{},\"fetching\":[],\"fetchAsk\":\"9373e96e-6103-42db-bc3e-fcdc529c574f\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}},\"fetching\":[\"people\"],\"fetchAsk\":\"9373e96e-6103-42db-bc3e-fcdc529c574f\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": "[{\"deviceId\":\"D1\",\"deviceName\":\"Laptop\",\"pots\":{\"chat_message\":{\"n\":10,\"bytes\":1000,\"oldest\":\"2025-01-01T00:00:00.000Z\"}},\"at\":1794052800000}]",
         "aregoland_restore_phase": "chosen"
       },
       "ret": true,
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{},\"fetching\":[],\"fetchAsk\":\"9373e96e-6103-42db-bc3e-fcdc529c574f\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}},\"fetching\":[\"people\"],\"fetchAsk\":\"9373e96e-6103-42db-bc3e-fcdc529c574f\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": "[{\"deviceId\":\"D1\",\"deviceName\":\"Laptop\",\"pots\":{\"chat_message\":{\"n\":10,\"bytes\":1000,\"oldest\":\"2025-01-01T00:00:00.000Z\"}},\"at\":1794052800000}]",
         "aregoland_restore_phase": "chosen"
@@ -13948,20 +13745,25 @@
       "now": 1794052808000,
       "op": "look",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{},\"fetching\":[],\"fetchAsk\":\"9373e96e-6103-42db-bc3e-fcdc529c574f\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}},\"fetching\":[\"people\"],\"fetchAsk\":\"9373e96e-6103-42db-bc3e-fcdc529c574f\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": "[{\"deviceId\":\"D1\",\"deviceName\":\"Laptop\",\"pots\":{\"chat_message\":{\"n\":10,\"bytes\":1000,\"oldest\":\"2025-01-01T00:00:00.000Z\"}},\"at\":1794052800000}]",
         "aregoland_restore_phase": "chosen"
       },
       "ret": {
-        "active": null,
+        "active": {
+          "minChangedAtByGroup": {
+            "people": 1786276807000
+          }
+        },
         "choice": {
           "days": null,
           "decidedAt": "2026-11-07T12:00:07.000Z",
           "fetchAsk": "9373e96e-6103-42db-bc3e-fcdc529c574f",
-          "fetching": [],
+          "fetching": [
+            "people"
+          ],
           "groups": [
-            "people",
             "chats",
             "calendar",
             "tasks",
@@ -13971,10 +13773,16 @@
             "cloud",
             "world",
             "circles",
-            "other"
+            "other",
+            "people"
           ],
           "minUpdatedAtMs": null,
-          "widened": {}
+          "widened": {
+            "people": {
+              "days": 90,
+              "minUpdatedAtMs": 1786276807000
+            }
+          }
         },
         "ends": [
           true,
@@ -14021,13 +13829,16 @@
         "period": null,
         "phase": "chosen",
         "request": {
-          "ask": "9373e96e-6103-42db-bc3e-fcdc529c574f"
+          "ask": "9373e96e-6103-42db-bc3e-fcdc529c574f",
+          "minChangedAtByGroup": {
+            "people": 1786276807000
+          }
         },
         "rowIds": [],
         "rows": []
       },
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{},\"fetching\":[],\"fetchAsk\":\"9373e96e-6103-42db-bc3e-fcdc529c574f\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}},\"fetching\":[\"people\"],\"fetchAsk\":\"9373e96e-6103-42db-bc3e-fcdc529c574f\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": "[{\"deviceId\":\"D1\",\"deviceName\":\"Laptop\",\"pots\":{\"chat_message\":{\"n\":10,\"bytes\":1000,\"oldest\":\"2025-01-01T00:00:00.000Z\"}},\"at\":1794052800000}]",
         "aregoland_restore_phase": "chosen"
@@ -14044,14 +13855,14 @@
       "now": 1794052808000,
       "op": "widen",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{},\"fetching\":[],\"fetchAsk\":\"f33418e4-30eb-470f-ace8-5a62f8b5a513\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}},\"fetching\":[\"people\"],\"fetchAsk\":\"f33418e4-30eb-470f-ace8-5a62f8b5a513\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": "[{\"deviceId\":\"D1\",\"deviceName\":\"Laptop\",\"pots\":{\"chat_message\":{\"n\":10,\"bytes\":1000,\"oldest\":\"2025-01-01T00:00:00.000Z\"}},\"at\":1794052800000}]",
         "aregoland_restore_phase": "chosen"
       },
       "ret": true,
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{},\"fetching\":[],\"fetchAsk\":\"f33418e4-30eb-470f-ace8-5a62f8b5a513\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}},\"fetching\":[\"people\"],\"fetchAsk\":\"f33418e4-30eb-470f-ace8-5a62f8b5a513\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": "[{\"deviceId\":\"D1\",\"deviceName\":\"Laptop\",\"pots\":{\"chat_message\":{\"n\":10,\"bytes\":1000,\"oldest\":\"2025-01-01T00:00:00.000Z\"}},\"at\":1794052800000}]",
         "aregoland_restore_phase": "chosen"
@@ -14064,20 +13875,25 @@
       "now": 1794052808000,
       "op": "look",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{},\"fetching\":[],\"fetchAsk\":\"f33418e4-30eb-470f-ace8-5a62f8b5a513\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}},\"fetching\":[\"people\"],\"fetchAsk\":\"f33418e4-30eb-470f-ace8-5a62f8b5a513\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": "[{\"deviceId\":\"D1\",\"deviceName\":\"Laptop\",\"pots\":{\"chat_message\":{\"n\":10,\"bytes\":1000,\"oldest\":\"2025-01-01T00:00:00.000Z\"}},\"at\":1794052800000}]",
         "aregoland_restore_phase": "chosen"
       },
       "ret": {
-        "active": null,
+        "active": {
+          "minChangedAtByGroup": {
+            "people": 1786276807000
+          }
+        },
         "choice": {
           "days": null,
           "decidedAt": "2026-11-07T12:00:07.000Z",
           "fetchAsk": "f33418e4-30eb-470f-ace8-5a62f8b5a513",
-          "fetching": [],
+          "fetching": [
+            "people"
+          ],
           "groups": [
-            "people",
             "chats",
             "calendar",
             "tasks",
@@ -14087,10 +13903,16 @@
             "cloud",
             "world",
             "circles",
-            "other"
+            "other",
+            "people"
           ],
           "minUpdatedAtMs": null,
-          "widened": {}
+          "widened": {
+            "people": {
+              "days": 90,
+              "minUpdatedAtMs": 1786276807000
+            }
+          }
         },
         "ends": [
           true,
@@ -14137,13 +13959,16 @@
         "period": null,
         "phase": "chosen",
         "request": {
-          "ask": "f33418e4-30eb-470f-ace8-5a62f8b5a513"
+          "ask": "f33418e4-30eb-470f-ace8-5a62f8b5a513",
+          "minChangedAtByGroup": {
+            "people": 1786276807000
+          }
         },
         "rowIds": [],
         "rows": []
       },
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{},\"fetching\":[],\"fetchAsk\":\"f33418e4-30eb-470f-ace8-5a62f8b5a513\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}},\"fetching\":[\"people\"],\"fetchAsk\":\"f33418e4-30eb-470f-ace8-5a62f8b5a513\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": "[{\"deviceId\":\"D1\",\"deviceName\":\"Laptop\",\"pots\":{\"chat_message\":{\"n\":10,\"bytes\":1000,\"oldest\":\"2025-01-01T00:00:00.000Z\"}},\"at\":1794052800000}]",
         "aregoland_restore_phase": "chosen"
@@ -14156,14 +13981,14 @@
       "now": 1794052808000,
       "op": "complete",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{}}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}}}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "done"
       },
       "ret": null,
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{}}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}}}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "done"
@@ -14176,18 +14001,21 @@
       "now": 1794052808000,
       "op": "look",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{}}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}}}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "done"
       },
       "ret": {
-        "active": null,
+        "active": {
+          "minChangedAtByGroup": {
+            "people": 1786276807000
+          }
+        },
         "choice": {
           "days": null,
           "decidedAt": "2026-11-07T12:00:07.000Z",
           "groups": [
-            "people",
             "chats",
             "calendar",
             "tasks",
@@ -14197,10 +14025,16 @@
             "cloud",
             "world",
             "circles",
-            "other"
+            "other",
+            "people"
           ],
           "minUpdatedAtMs": null,
-          "widened": {}
+          "widened": {
+            "people": {
+              "days": 90,
+              "minUpdatedAtMs": 1786276807000
+            }
+          }
         },
         "ends": [
           true,
@@ -14238,7 +14072,7 @@
         "rows": []
       },
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{}}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}}}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "done"
@@ -14251,14 +14085,14 @@
       "now": 1794052808000,
       "op": "complete",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{}}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}}}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "done"
       },
       "ret": null,
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{}}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}}}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "done"
@@ -14275,14 +14109,14 @@
       "now": 1794052808000,
       "op": "widen",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{},\"fetching\":[],\"fetchAsk\":\"1c3dff4f-c88e-496b-95a9-4ec48b884e9a\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}},\"fetching\":[],\"fetchAsk\":\"1c3dff4f-c88e-496b-95a9-4ec48b884e9a\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "chosen"
       },
       "ret": true,
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{},\"fetching\":[],\"fetchAsk\":\"1c3dff4f-c88e-496b-95a9-4ec48b884e9a\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}},\"fetching\":[],\"fetchAsk\":\"1c3dff4f-c88e-496b-95a9-4ec48b884e9a\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "chosen"
@@ -14295,20 +14129,23 @@
       "now": 1794052808000,
       "op": "look",
       "read": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{},\"fetching\":[],\"fetchAsk\":\"1c3dff4f-c88e-496b-95a9-4ec48b884e9a\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}},\"fetching\":[],\"fetchAsk\":\"1c3dff4f-c88e-496b-95a9-4ec48b884e9a\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "chosen"
       },
       "ret": {
-        "active": null,
+        "active": {
+          "minChangedAtByGroup": {
+            "people": 1786276807000
+          }
+        },
         "choice": {
           "days": null,
           "decidedAt": "2026-11-07T12:00:07.000Z",
           "fetchAsk": "1c3dff4f-c88e-496b-95a9-4ec48b884e9a",
           "fetching": [],
           "groups": [
-            "people",
             "chats",
             "calendar",
             "tasks",
@@ -14318,10 +14155,16 @@
             "cloud",
             "world",
             "circles",
-            "other"
+            "other",
+            "people"
           ],
           "minUpdatedAtMs": null,
-          "widened": {}
+          "widened": {
+            "people": {
+              "days": 90,
+              "minUpdatedAtMs": 1786276807000
+            }
+          }
         },
         "ends": [
           true,
@@ -14355,13 +14198,16 @@
         "period": null,
         "phase": "chosen",
         "request": {
-          "ask": "1c3dff4f-c88e-496b-95a9-4ec48b884e9a"
+          "ask": "1c3dff4f-c88e-496b-95a9-4ec48b884e9a",
+          "minChangedAtByGroup": {
+            "people": 1786276807000
+          }
         },
         "rowIds": [],
         "rows": []
       },
       "stores": {
-        "aregoland_restore_choice": "{\"groups\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{},\"fetching\":[],\"fetchAsk\":\"1c3dff4f-c88e-496b-95a9-4ec48b884e9a\"}",
+        "aregoland_restore_choice": "{\"groups\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"people\"],\"days\":null,\"minUpdatedAtMs\":null,\"decidedAt\":\"2026-11-07T12:00:07.000Z\",\"widened\":{\"people\":{\"days\":90,\"minUpdatedAtMs\":1786276807000}},\"fetching\":[],\"fetchAsk\":\"1c3dff4f-c88e-496b-95a9-4ec48b884e9a\"}",
         "aregoland_restore_floor": null,
         "aregoland_restore_offers": null,
         "aregoland_restore_phase": "chosen"
@@ -14415,7 +14261,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -14552,7 +14398,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -14656,7 +14502,6 @@
         "active": {
           "minChangedAtMs": 1793923209000,
           "unticked": [
-            "people",
             "calendar",
             "tasks",
             "diary",
@@ -14726,7 +14571,6 @@
         "request": {
           "minChangedAtMs": 1793923209000,
           "unticked": [
-            "people",
             "calendar",
             "tasks",
             "diary",
@@ -14740,7 +14584,6 @@
           "untickedBeforeMs": 1794052809000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -14753,10 +14596,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "whole"
-          },
           {
             "days": 1.5,
             "id": "chats",
@@ -14975,7 +14814,6 @@
           "untickedBeforeMs": 1794052809000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -14988,10 +14826,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "fetching"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -15231,7 +15065,6 @@
           "untickedBeforeMs": 1794052809000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -15244,10 +15077,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "fetching"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -15467,7 +15296,6 @@
           "untickedBeforeMs": 1794052809000
         },
         "rowIds": [
-          "people",
           "calendar",
           "diary",
           "passwords",
@@ -15478,10 +15306,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "fetching"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -15700,7 +15524,6 @@
           "untickedBeforeMs": 1794052809000
         },
         "rowIds": [
-          "people",
           "calendar",
           "diary",
           "passwords",
@@ -15711,10 +15534,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "fetching"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -15889,7 +15708,6 @@
         "phase": "done",
         "request": null,
         "rowIds": [
-          "people",
           "calendar",
           "diary",
           "passwords",
@@ -15900,11 +15718,6 @@
           "other"
         ],
         "rows": [
-          {
-            "days": 90,
-            "id": "people",
-            "state": "older"
-          },
           {
             "days": 90,
             "id": "calendar",
@@ -16120,7 +15933,6 @@
           "untickedBeforeMs": 1794052809000
         },
         "rowIds": [
-          "people",
           "calendar",
           "diary",
           "passwords",
@@ -16131,11 +15943,6 @@
           "other"
         ],
         "rows": [
-          {
-            "days": 90,
-            "id": "people",
-            "state": "older"
-          },
           {
             "days": 90,
             "id": "calendar",
@@ -16227,7 +16034,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -16364,7 +16171,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -16466,7 +16273,6 @@
         "active": {
           "minChangedAtMs": 1794052811000,
           "unticked": [
-            "people",
             "calendar",
             "tasks",
             "diary",
@@ -16534,7 +16340,6 @@
         "request": {
           "minChangedAtMs": 1794052811000,
           "unticked": [
-            "people",
             "calendar",
             "tasks",
             "diary",
@@ -16548,7 +16353,6 @@
           "untickedBeforeMs": 1794052811000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -16561,10 +16365,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "whole"
-          },
           {
             "days": 0,
             "id": "chats",
@@ -16781,7 +16581,6 @@
           "untickedBeforeMs": 1794052811000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -16794,10 +16593,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "fetching"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -17035,7 +16830,6 @@
           "untickedBeforeMs": 1794052811000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -17048,10 +16842,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "fetching"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -17269,7 +17059,6 @@
           "untickedBeforeMs": 1794052811000
         },
         "rowIds": [
-          "people",
           "calendar",
           "diary",
           "passwords",
@@ -17280,10 +17069,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "fetching"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -17500,7 +17285,6 @@
           "untickedBeforeMs": 1794052811000
         },
         "rowIds": [
-          "people",
           "calendar",
           "diary",
           "passwords",
@@ -17511,10 +17295,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "fetching"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -17687,7 +17467,6 @@
         "phase": "done",
         "request": null,
         "rowIds": [
-          "people",
           "calendar",
           "diary",
           "passwords",
@@ -17698,11 +17477,6 @@
           "other"
         ],
         "rows": [
-          {
-            "days": 90,
-            "id": "people",
-            "state": "older"
-          },
           {
             "days": 90,
             "id": "calendar",
@@ -17916,7 +17690,6 @@
           "untickedBeforeMs": 1794052811000
         },
         "rowIds": [
-          "people",
           "calendar",
           "diary",
           "passwords",
@@ -17927,11 +17700,6 @@
           "other"
         ],
         "rows": [
-          {
-            "days": 90,
-            "id": "people",
-            "state": "older"
-          },
           {
             "days": 90,
             "id": "calendar",
@@ -18023,7 +17791,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -18150,7 +17918,6 @@
         "active": {
           "minChangedAtMs": 1791460800000,
           "unticked": [
-            "people",
             "tasks",
             "diary",
             "passwords",
@@ -18204,7 +17971,6 @@
         "phase": "done",
         "request": null,
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -18217,10 +17983,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "whole"
-          },
           {
             "days": 30,
             "id": "chats",
@@ -18315,7 +18077,6 @@
           },
           "minChangedAtMs": 1791460800000,
           "unticked": [
-            "people",
             "tasks",
             "diary",
             "passwords",
@@ -18384,7 +18145,6 @@
           },
           "minChangedAtMs": 1791460800000,
           "unticked": [
-            "people",
             "tasks",
             "diary",
             "passwords",
@@ -18397,7 +18157,6 @@
           "untickedBeforeMs": 1794052800000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -18410,10 +18169,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "whole"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -18508,7 +18263,6 @@
             "chats": 1788868812000
           },
           "unticked": [
-            "people",
             "tasks",
             "diary",
             "passwords",
@@ -18582,7 +18336,6 @@
             "chats": 1788868812000
           },
           "unticked": [
-            "people",
             "tasks",
             "diary",
             "passwords",
@@ -18595,7 +18348,6 @@
           "untickedBeforeMs": 1794052800000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -18608,10 +18360,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "whole"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -18725,7 +18473,6 @@
             "chats": 1762516812000
           },
           "unticked": [
-            "people",
             "tasks",
             "diary",
             "passwords",
@@ -18799,7 +18546,6 @@
             "chats": 1762516812000
           },
           "unticked": [
-            "people",
             "tasks",
             "diary",
             "passwords",
@@ -18812,7 +18558,6 @@
           "untickedBeforeMs": 1794052800000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -18825,10 +18570,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "whole"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -18962,7 +18703,6 @@
             "chats": 1791460812000
           },
           "unticked": [
-            "people",
             "calendar",
             "tasks",
             "diary",
@@ -19030,7 +18770,6 @@
             "chats": 1791460812000
           },
           "unticked": [
-            "people",
             "calendar",
             "tasks",
             "diary",
@@ -19044,7 +18783,6 @@
           "untickedBeforeMs": 1794052800000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -19057,10 +18795,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "whole"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -19153,7 +18887,6 @@
             "nothing": 1791460812000
           },
           "unticked": [
-            "people",
             "calendar",
             "tasks",
             "diary",
@@ -19228,7 +18961,6 @@
             "nothing": 1791460812000
           },
           "unticked": [
-            "people",
             "calendar",
             "tasks",
             "diary",
@@ -19242,7 +18974,6 @@
           "untickedBeforeMs": 1794052800000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -19255,10 +18986,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "whole"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -19404,7 +19131,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -19540,7 +19267,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -19617,7 +19344,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -19838,7 +19565,6 @@
           "untickedBeforeMs": 1794052812000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -19851,11 +19577,6 @@
           "other"
         ],
         "rows": [
-          {
-            "days": 14,
-            "id": "people",
-            "state": "older"
-          },
           {
             "days": 14,
             "id": "chats",
@@ -20010,7 +19731,6 @@
           "untickedBeforeMs": 1794052812000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -20023,11 +19743,6 @@
           "other"
         ],
         "rows": [
-          {
-            "days": 14,
-            "id": "people",
-            "state": "older"
-          },
           {
             "days": 14,
             "id": "chats",
@@ -20299,7 +20014,6 @@
           "untickedBeforeMs": 1794052812000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -20312,10 +20026,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "fetching"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -20497,7 +20207,6 @@
           "untickedBeforeMs": 1794052812000
         },
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -20510,10 +20219,6 @@
           "other"
         ],
         "rows": [
-          {
-            "id": "people",
-            "state": "fetching"
-          },
           {
             "id": "chats",
             "state": "fetching"
@@ -20769,7 +20474,6 @@
         "phase": "done",
         "request": null,
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -20782,11 +20486,6 @@
           "other"
         ],
         "rows": [
-          {
-            "days": 30,
-            "id": "people",
-            "state": "older"
-          },
           {
             "days": 7,
             "id": "chats",
@@ -20936,7 +20635,6 @@
         "phase": "done",
         "request": null,
         "rowIds": [
-          "people",
           "chats",
           "calendar",
           "tasks",
@@ -20949,11 +20647,6 @@
           "other"
         ],
         "rows": [
-          {
-            "days": 30,
-            "id": "people",
-            "state": "older"
-          },
           {
             "days": 7,
             "id": "chats",
@@ -21112,7 +20805,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -21201,7 +20894,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -21645,7 +21338,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -21976,7 +21669,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -22075,7 +21768,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -22174,7 +21867,7 @@
         "holds": [
           false,
           false,
-          true,
+          false,
           true,
           true,
           true,
@@ -22247,12 +21940,6 @@
           "bytes": 0,
           "devices": [],
           "id": "basics",
-          "items": 0
-        },
-        {
-          "bytes": 0,
-          "devices": [],
-          "id": "people",
           "items": 0
         },
         {
@@ -22345,12 +22032,6 @@
           "items": 0
         },
         {
-          "bytes": 0,
-          "devices": [],
-          "id": "people",
-          "items": 0
-        },
-        {
           "bytes": 900,
           "devices": [
             "Handy",
@@ -22438,15 +22119,9 @@
       },
       "ret": [
         {
-          "bytes": 0,
-          "devices": [],
-          "id": "basics",
-          "items": 0
-        },
-        {
           "bytes": 9,
           "devices": [],
-          "id": "people",
+          "id": "basics",
           "items": 0
         },
         {
@@ -22533,17 +22208,11 @@
       },
       "ret": [
         {
-          "bytes": 0,
-          "devices": [],
-          "id": "basics",
-          "items": 0
-        },
-        {
           "bytes": 1,
           "devices": [
             "Ohne Namen"
           ],
-          "id": "people",
+          "id": "basics",
           "items": 2
         },
         {
@@ -22638,12 +22307,6 @@
         {
           "bytes": 0,
           "devices": [],
-          "id": "people",
-          "items": 0
-        },
-        {
-          "bytes": 0,
-          "devices": [],
           "id": "chats",
           "items": 0
         },
@@ -22732,12 +22395,6 @@
           "bytes": 0,
           "devices": [],
           "id": "basics",
-          "items": 0
-        },
-        {
-          "bytes": 0,
-          "devices": [],
-          "id": "people",
           "items": 0
         },
         {
@@ -23455,21 +23112,21 @@
         false,
         false,
         false,
-        true,
-        true,
-        true,
-        true,
-        true,
-        true,
-        true,
-        true,
-        true,
-        true,
-        true,
-        true,
-        true,
-        true,
-        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -24031,13 +23688,13 @@
         false,
         false,
         false,
-        true,
         false,
         false,
-        true,
         false,
         false,
-        true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -24319,7 +23976,7 @@
         false,
         false,
         false,
-        true,
+        false,
         false,
         false,
         false,
@@ -24607,13 +24264,13 @@
         false,
         false,
         false,
-        true,
         false,
         false,
-        true,
         false,
         false,
-        true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -24895,21 +24552,21 @@
         false,
         false,
         false,
-        true,
-        true,
-        true,
-        true,
-        true,
-        true,
-        true,
-        true,
-        true,
-        true,
-        true,
-        true,
-        true,
-        true,
-        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -25471,13 +25128,13 @@
         false,
         false,
         false,
-        true,
         false,
         false,
-        true,
         false,
         false,
-        true,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -26335,19 +25992,19 @@
         false,
         false,
         false,
-        true,
         false,
         false,
-        true,
         false,
         false,
-        true,
         false,
         false,
-        true,
         false,
         false,
-        true,
+        false,
+        false,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -26623,27 +26280,27 @@
         false,
         false,
         false,
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -26911,25 +26568,25 @@
         false,
         false,
         false,
-        "threw",
         false,
         false,
-        "threw",
         false,
         false,
-        "threw",
         false,
         false,
-        "threw",
         false,
         false,
-        "threw",
         false,
         false,
-        "threw",
         false,
         false,
-        "threw",
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -27487,27 +27144,27 @@
         false,
         false,
         false,
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
-        "threw",
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -27775,19 +27432,19 @@
         false,
         false,
         false,
-        true,
         false,
         false,
-        true,
         false,
         false,
-        true,
         false,
         false,
-        true,
         false,
         false,
-        true,
+        false,
+        false,
+        false,
+        false,
+        false,
         false,
         false,
         false,

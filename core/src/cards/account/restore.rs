@@ -104,10 +104,14 @@ pub const GROUPS: &[Group] = &[
             // for all) and the owner's note of an offer made (any own device tells a real
             // answer from a made-up one) — like the Nest's placement above.
             "nest_invite", "nest_invite_sent",
+            // 5287 (Aras 5287ab): the person's contacts always come — every device of a
+            // person shows the same people (Vision 1B.2A.3H.4A); only the history is chosen.
+            // A stored choice or a sibling's filter that still names „people" holds nothing:
+            // no pot maps to it any more.
+            "contact", "contact_category", "identity_contact", "person_removed",
         ],
         prefixes: &["setting_"],
     },
-    Group { id: "people", always: false, pots: &["contact", "contact_category", "identity_contact", "person_removed"], prefixes: &[] },
     Group { id: "chats", always: false, pots: &["chat_message", "chat_read"], prefixes: &[] },
     Group { id: "calendar", always: false, pots: &[], prefixes: &["cal_"] },
     Group {

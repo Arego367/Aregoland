@@ -4630,11 +4630,10 @@
     "groupAmount_one": "{{items}} intrare · {{size}} · de la {{devices}}",
     "groupAmount_other": "{{items}} intrări · {{size}} · de la {{devices}}",
     "groupEmpty": "Nimic disponibil.",
-    "basicsHint": "Profilul, dispozitivele, tutorii și setările vin mereu cu tine — fără ele, acest dispozitiv nu ar ști cine ești.",
+    "basicsHint": "Profilul, contactele, dispozitivele, tutorii și setările vin mereu cu tine — fără ele, acest dispozitiv nu ar ști cine ești.",
     "confirm": "Recuperează",
     "nothing": "Nu recupera nimic",
     "group": {
-      "people": "Persoane",
       "chats": "Chaturi",
       "calendar": "Calendar",
       "tasks": "Sarcini și liste",

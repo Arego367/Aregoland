@@ -662,52 +662,52 @@
         },
         {
           "at": "undefined",
-          "gate": "hold",
+          "gate": "take",
           "pot": "contact"
         },
         {
           "at": "NaN",
-          "gate": "hold",
+          "gate": "take",
           "pot": "contact"
         },
         {
           "at": "0",
-          "gate": "hold",
+          "gate": "take",
           "pot": "contact"
         },
         {
           "at": "1762344000000",
-          "gate": "hold",
+          "gate": "take",
           "pot": "contact"
         },
         {
           "at": "1796040000000",
-          "gate": "hold",
+          "gate": "take",
           "pot": "contact"
         },
         {
           "at": "1796817600000",
-          "gate": "hold",
+          "gate": "take",
           "pot": "contact"
         },
         {
           "at": "1796903999999",
-          "gate": "hold",
+          "gate": "take",
           "pot": "contact"
         },
         {
           "at": "1796904000000",
-          "gate": "hold",
+          "gate": "take",
           "pot": "contact"
         },
         {
           "at": "1796904000001",
-          "gate": "hold",
+          "gate": "take",
           "pot": "contact"
         },
         {
           "at": "Infinity",
-          "gate": "hold",
+          "gate": "take",
           "pot": "contact"
         },
         {
@@ -2900,17 +2900,17 @@
         },
         {
           "at": "0",
-          "gate": "drop",
+          "gate": "take",
           "pot": "contact"
         },
         {
           "at": "1762344000000",
-          "gate": "drop",
+          "gate": "take",
           "pot": "contact"
         },
         {
           "at": "1796040000000",
-          "gate": "drop",
+          "gate": "take",
           "pot": "contact"
         },
         {
@@ -3292,52 +3292,52 @@
       "label": "chosen nothing",
       "requests": [
         {
-          "answer": "{\"since\":41,\"restore\":{\"unticked\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796731200000}}",
+          "answer": "{\"since\":41,\"restore\":{\"unticked\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796731200000}}",
           "forceFull": false,
           "peer": "p-num"
         },
         {
-          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796731200000}}",
+          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796731200000}}",
           "forceFull": true,
           "peer": "p-num"
         },
         {
-          "answer": "{\"since\":\"x\",\"restore\":{\"unticked\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796731200000}}",
+          "answer": "{\"since\":\"x\",\"restore\":{\"unticked\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796731200000}}",
           "forceFull": false,
           "peer": "p-text"
         },
         {
-          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796731200000}}",
+          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796731200000}}",
           "forceFull": true,
           "peer": "p-text"
         },
         {
-          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796731200000}}",
+          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796731200000}}",
           "forceFull": false,
           "peer": "p-null"
         },
         {
-          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796731200000}}",
+          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796731200000}}",
           "forceFull": true,
           "peer": "p-null"
         },
         {
-          "answer": "{\"since\":0,\"restore\":{\"unticked\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796731200000}}",
+          "answer": "{\"since\":0,\"restore\":{\"unticked\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796731200000}}",
           "forceFull": false,
           "peer": "p-zero"
         },
         {
-          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796731200000}}",
+          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796731200000}}",
           "forceFull": true,
           "peer": "p-zero"
         },
         {
-          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796731200000}}",
+          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796731200000}}",
           "forceFull": false,
           "peer": "p-unknown"
         },
         {
-          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"people\",\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796731200000}}",
+          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"chats\",\"calendar\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796731200000}}",
           "forceFull": true,
           "peer": "p-unknown"
         }
@@ -3457,17 +3457,17 @@
         },
         {
           "at": "0",
-          "gate": "drop",
+          "gate": "take",
           "pot": "contact"
         },
         {
           "at": "1762344000000",
-          "gate": "drop",
+          "gate": "take",
           "pot": "contact"
         },
         {
           "at": "1796040000000",
-          "gate": "drop",
+          "gate": "take",
           "pot": "contact"
         },
         {
@@ -4014,17 +4014,17 @@
         },
         {
           "at": "0",
-          "gate": "drop",
+          "gate": "take",
           "pot": "contact"
         },
         {
           "at": "1762344000000",
-          "gate": "drop",
+          "gate": "take",
           "pot": "contact"
         },
         {
           "at": "1796040000000",
-          "gate": "drop",
+          "gate": "take",
           "pot": "contact"
         },
         {
@@ -4406,52 +4406,52 @@
       "label": "widened calendar+tasks+chats, 90 days",
       "requests": [
         {
-          "answer": "{\"since\":41,\"restore\":{\"unticked\":[\"people\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796644800000,\"minChangedAtByGroup\":{\"calendar\":1789041600000,\"tasks\":1789041600000,\"chats\":1789041600000},\"ask\":\"ask-1\"}}",
+          "answer": "{\"since\":41,\"restore\":{\"unticked\":[\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796644800000,\"minChangedAtByGroup\":{\"calendar\":1789041600000,\"tasks\":1789041600000,\"chats\":1789041600000},\"ask\":\"ask-1\"}}",
           "forceFull": false,
           "peer": "p-num"
         },
         {
-          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"people\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796644800000,\"minChangedAtByGroup\":{\"calendar\":1789041600000,\"tasks\":1789041600000,\"chats\":1789041600000},\"ask\":\"ask-1\"}}",
+          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796644800000,\"minChangedAtByGroup\":{\"calendar\":1789041600000,\"tasks\":1789041600000,\"chats\":1789041600000},\"ask\":\"ask-1\"}}",
           "forceFull": true,
           "peer": "p-num"
         },
         {
-          "answer": "{\"since\":\"x\",\"restore\":{\"unticked\":[\"people\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796644800000,\"minChangedAtByGroup\":{\"calendar\":1789041600000,\"tasks\":1789041600000,\"chats\":1789041600000},\"ask\":\"ask-1\"}}",
+          "answer": "{\"since\":\"x\",\"restore\":{\"unticked\":[\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796644800000,\"minChangedAtByGroup\":{\"calendar\":1789041600000,\"tasks\":1789041600000,\"chats\":1789041600000},\"ask\":\"ask-1\"}}",
           "forceFull": false,
           "peer": "p-text"
         },
         {
-          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"people\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796644800000,\"minChangedAtByGroup\":{\"calendar\":1789041600000,\"tasks\":1789041600000,\"chats\":1789041600000},\"ask\":\"ask-1\"}}",
+          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796644800000,\"minChangedAtByGroup\":{\"calendar\":1789041600000,\"tasks\":1789041600000,\"chats\":1789041600000},\"ask\":\"ask-1\"}}",
           "forceFull": true,
           "peer": "p-text"
         },
         {
-          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"people\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796644800000,\"minChangedAtByGroup\":{\"calendar\":1789041600000,\"tasks\":1789041600000,\"chats\":1789041600000},\"ask\":\"ask-1\"}}",
+          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796644800000,\"minChangedAtByGroup\":{\"calendar\":1789041600000,\"tasks\":1789041600000,\"chats\":1789041600000},\"ask\":\"ask-1\"}}",
           "forceFull": false,
           "peer": "p-null"
         },
         {
-          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"people\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796644800000,\"minChangedAtByGroup\":{\"calendar\":1789041600000,\"tasks\":1789041600000,\"chats\":1789041600000},\"ask\":\"ask-1\"}}",
+          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796644800000,\"minChangedAtByGroup\":{\"calendar\":1789041600000,\"tasks\":1789041600000,\"chats\":1789041600000},\"ask\":\"ask-1\"}}",
           "forceFull": true,
           "peer": "p-null"
         },
         {
-          "answer": "{\"since\":0,\"restore\":{\"unticked\":[\"people\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796644800000,\"minChangedAtByGroup\":{\"calendar\":1789041600000,\"tasks\":1789041600000,\"chats\":1789041600000},\"ask\":\"ask-1\"}}",
+          "answer": "{\"since\":0,\"restore\":{\"unticked\":[\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796644800000,\"minChangedAtByGroup\":{\"calendar\":1789041600000,\"tasks\":1789041600000,\"chats\":1789041600000},\"ask\":\"ask-1\"}}",
           "forceFull": false,
           "peer": "p-zero"
         },
         {
-          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"people\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796644800000,\"minChangedAtByGroup\":{\"calendar\":1789041600000,\"tasks\":1789041600000,\"chats\":1789041600000},\"ask\":\"ask-1\"}}",
+          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796644800000,\"minChangedAtByGroup\":{\"calendar\":1789041600000,\"tasks\":1789041600000,\"chats\":1789041600000},\"ask\":\"ask-1\"}}",
           "forceFull": true,
           "peer": "p-zero"
         },
         {
-          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"people\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796644800000,\"minChangedAtByGroup\":{\"calendar\":1789041600000,\"tasks\":1789041600000,\"chats\":1789041600000},\"ask\":\"ask-1\"}}",
+          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796644800000,\"minChangedAtByGroup\":{\"calendar\":1789041600000,\"tasks\":1789041600000,\"chats\":1789041600000},\"ask\":\"ask-1\"}}",
           "forceFull": false,
           "peer": "p-unknown"
         },
         {
-          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"people\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796644800000,\"minChangedAtByGroup\":{\"calendar\":1789041600000,\"tasks\":1789041600000,\"chats\":1789041600000},\"ask\":\"ask-1\"}}",
+          "answer": "{\"since\":null,\"restore\":{\"unticked\":[\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"untickedBeforeMs\":1796644800000,\"minChangedAtByGroup\":{\"calendar\":1789041600000,\"tasks\":1789041600000,\"chats\":1789041600000},\"ask\":\"ask-1\"}}",
           "forceFull": true,
           "peer": "p-unknown"
         }
@@ -5118,52 +5118,52 @@
         },
         {
           "at": "undefined",
-          "gate": "hold",
+          "gate": "take",
           "pot": "contact"
         },
         {
           "at": "NaN",
-          "gate": "hold",
+          "gate": "take",
           "pot": "contact"
         },
         {
           "at": "0",
-          "gate": "hold",
+          "gate": "take",
           "pot": "contact"
         },
         {
           "at": "1762344000000",
-          "gate": "hold",
+          "gate": "take",
           "pot": "contact"
         },
         {
           "at": "1796040000000",
-          "gate": "hold",
+          "gate": "take",
           "pot": "contact"
         },
         {
           "at": "1796817600000",
-          "gate": "hold",
+          "gate": "take",
           "pot": "contact"
         },
         {
           "at": "1796903999999",
-          "gate": "hold",
+          "gate": "take",
           "pot": "contact"
         },
         {
           "at": "1796904000000",
-          "gate": "hold",
+          "gate": "take",
           "pot": "contact"
         },
         {
           "at": "1796904000001",
-          "gate": "hold",
+          "gate": "take",
           "pot": "contact"
         },
         {
           "at": "Infinity",
-          "gate": "hold",
+          "gate": "take",
           "pot": "contact"
         },
         {
