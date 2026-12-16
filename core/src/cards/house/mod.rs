@@ -105,6 +105,7 @@ pub mod mls_group;
 pub mod mls_switch;
 pub mod mls_welcome_travel;
 pub mod mls_welcome_hold;
+pub mod mls_small;
 pub mod node_grants;
 pub mod node_line;
 pub mod node_list;

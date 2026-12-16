@@ -120,15 +120,11 @@ export function parseSenderKeyAsk(payload: unknown): SenderKeyAskMessage | null 
 
 // ── Asker ──────────────────────────────────────────────────────────────────
 
-/** First re-ask after this long, doubling up to the cap. */
-export const ASK_FIRST_GAP_MS = 15_000;
-/** Longest a reader waits between two asks while the channel is open — and so
- *  the longest the key stays missing after the author came online. */
-export const ASK_MAX_GAP_MS = 120_000;
-
 /**
  * When to ask again. Keyed per channel and author device; the gap doubles from
- * `ASK_FIRST_GAP_MS` to `ASK_MAX_GAP_MS`, so an author that stays offline costs
+ * 15 s to 2 min (the core's `ASK_FIRST_GAP_MS`/`ASK_MAX_GAP_MS`,
+ * `core/src/cards/app/sender_key_ask.rs`; no web copy since 5986h), so an
+ * author that stays offline costs
  * one ask every two minutes and not a stream. Module-level on purpose: a
  * rebuilt channel line must not start the doubling over.
  */
@@ -233,13 +229,11 @@ export function forgetSenderKeyAsk(channelId: string, authorDeviceId: string): v
 
 // ── Author ─────────────────────────────────────────────────────────────────
 
-/** One answer per asking device and channel within this gap. The asker's own
- *  pacer never asks faster; a faster stream is not an honest asker. */
-export const ANSWER_MIN_GAP_MS = 10_000;
-/** Answers per minute over all askers together. */
-export const ANSWER_MAX_PER_MINUTE = 30;
-
-/** RAM-only bounds of the answer side. Exported for the check run. */
+/** RAM-only bounds of the answer side: one answer per asking device and
+ *  channel within 10 s (the asker's own pacer never asks faster; a faster
+ *  stream is not an honest asker), 30 answers per minute over all askers —
+ *  the core's `ANSWER_MIN_GAP_MS`/`ANSWER_MAX_PER_MINUTE` (no web copy since
+ *  5986h). Exported for the check run. */
 export class SenderKeyAnswerLimiter {
   private gate = 0;
 

@@ -120,7 +120,8 @@ export function peekPrivatePackage(encodedPublic: string): string | null {
 // (ein Kind gleichzeitig im Familien-, Schul- und Vereins-Haus). Ein einzelnes
 // gecachtes KeyPackage trüge nur den ERSTEN Beitritt; jeder weitere scheiterte
 // an der schon verbrauchten privaten Hälfte. Darum:
-//   * Anbieter-Seite: HANDSHAKE_POOL_TARGET frische KeyPackages vorrätig, im
+//   * Anbieter-Seite: 8 frische KeyPackages vorrätig (the core's POOL_TARGET,
+//     `key_packages.rs`; no web copy since 5986h), im
 //     Handshake als Array (`mlsKeyPackages`) angeboten, nach jedem Beitritt
 //     nachgefüllt (replenishHandshakeKeyPackages).
 //   * Add-Seite: fetchKeyPackageForUser KONSUMIERT je Add eines aus dem
@@ -129,10 +130,6 @@ export function peekPrivatePackage(encodedPublic: string): string | null {
 // Greifen zwei Gründer dasselbe gelernte KP (Welcome-Kollision), heilt das über
 // die reconcile-Schleife: das betroffene Gerät bleibt „fehlend" und wird im
 // nächsten Tick mit dem nächsten Pool-KP erneut ge-addet.
-
-/** Zielgröße des lokalen Handshake-Pools — so viele unverbrauchte eigene
- *  KeyPackages bietet das Gerät gleichzeitig im id-Handshake an. */
-export const HANDSHAKE_POOL_TARGET = 8;
 
 const HANDSHAKE_POOL_KEY = localKey("aregoland_mls_handshake_pool", {
   stays: "secret",
@@ -201,7 +198,7 @@ export function getHandshakeKeyPackages(deviceId?: string): string[] {
   return offer(deviceId).pool;
 }
 
-/** Stellt sicher, dass der Handshake-Pool HANDSHAKE_POOL_TARGET unverbrauchte
+/** Stellt sicher, dass der Handshake-Pool so viele unverbrauchte (the core's POOL_TARGET)
  *  eigene KeyPackages enthält: verbrauchte/verwaiste (private Hälfte weg) raus,
  *  fehlende via frischem Batch auffüllen, private Hälften lokal ablegen. WASM
  *  läuft nur beim tatsächlichen Nachlegen. Beim App-Start und nach jedem

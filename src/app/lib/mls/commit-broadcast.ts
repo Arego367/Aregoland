@@ -57,6 +57,7 @@ import { type WiederverbindePlan } from '@/app/lib/reconnect-plan';
 import { keepSocketOpen } from '@/app/lib/persistent-socket';
 import { markMlsLineFull, clearMlsLineFull } from './line-refusal';
 import { houseRoles, houseText as T } from '@/app/lib/core/house-core';
+import { mlsPublishAnswer, mlsPublishAnswerMs } from './small-rules';
 // 4018a: the broadcast's wire form, which frame is one and the receiver's route are the core's
 // (`core/src/cards/house/mls_group.rs`, card 6 6.141 part 11); the sockets stay here.
 
@@ -305,8 +306,9 @@ export class MlsRelayBusyError extends Error {
 
 /** 2298: how long a sent frame waits for the server's answer. Nobody looks at
  *  a commit going out — it runs in the background (P20) — and a server that
- *  takes it answers within one round trip. No answer is a no (S10). */
-export const MLS_PUBLISH_ANSWER_MS = 10_000;
+ *  takes it answers within one round trip. No answer is a no (S10). The
+ *  core's value (5986h, `mls/small-rules.ts`; no web copy). */
+export { mlsPublishAnswerMs };
 
 /** Sends a commit or an application message to every member of the room.
  *  The line is transient: opened, sent, closed. It resolves only once the
@@ -318,7 +320,7 @@ export const MLS_PUBLISH_ANSWER_MS = 10_000;
 export async function publishMlsBroadcast(args: {
   spaceId: string;
   message: MlsBroadcastMessage;
-  /** Only for tests: the answer deadline (`MLS_PUBLISH_ANSWER_MS`). */
+  /** Only for tests: the answer deadline (`mlsPublishAnswerMs()`). */
   answerMs?: number;
 }): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -348,7 +350,7 @@ export async function publishMlsBroadcast(args: {
         sendToHouseRoom(args.spaceId, roomId(args.spaceId), text);
         frist = setTimeout(
           () => beenden(new Error('mls-broadcast: no answer from the server — not sent')),
-          args.answerMs ?? MLS_PUBLISH_ANSWER_MS,
+          args.answerMs ?? mlsPublishAnswerMs(),
         );
       } catch (err) {
         beenden(err);
@@ -359,15 +361,16 @@ export async function publishMlsBroadcast(args: {
         const data = JSON.parse(String(event.data));
         if (authPruefer(data)) return;
         // 2107b: the room is full — this commit did not go out, and a promise
-        // that resolved after 50 ms would say it had (P16).
-        if (data?.type === 'join_rejected' && data.reason === 'full') {
+        // that resolved after 50 ms would say it had (P16). 2298: the
+        // server's answer to exactly this frame. (5986h: the core reads it.)
+        const answer = mlsPublishAnswer(data, ack);
+        if (answer === 'full') {
           markMlsLineFull(args.spaceId);
           beenden(new MlsRoomFullError(args.spaceId));
           return;
         }
-        // 2298: the server's answer to exactly this frame.
-        if (data?.ack === ack && data.type === 'relay_accepted') { beenden(); return; }
-        if (data?.ack === ack && data.type === 'relay_refused') { beenden(new MlsRelayBusyError(args.spaceId)); return; }
+        if (answer === 'accepted') { beenden(); return; }
+        if (answer === 'refused') { beenden(new MlsRelayBusyError(args.spaceId)); return; }
       } catch { /* nicht jede Nachricht ist JSON */ }
     };
     ws.onerror = (err) => beenden(err);

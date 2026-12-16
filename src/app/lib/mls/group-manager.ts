@@ -9,6 +9,10 @@
 // once on the core (card 0.132: the same group, epoch and keys) and is stored
 // again in the core's form.
 //
+// 5986h: which wire form each operation takes, which ids a remove names and
+// what a processed commit, resync or application message leads to are the
+// core's rules too (`small-rules.ts` → `core/src/cards/house/mls_small.rs`).
+//
 // Konventionen
 // ────────────
 // * Eine MLS-Group pro Raum (Aufgabe 1215 Freigabe: „Raum-Granularität").
@@ -27,6 +31,7 @@ import {
 import { takePrivatePackage, peekPrivatePackage, replenishHandshakeKeyPackages } from './key-package';
 import { DEFAULT_MLS_CIPHERSUITE_NAME } from './ciphersuite';
 import { cacheEpochSecret } from './cloud-exporter-cache';
+import { mlsApplicationNext, mlsCommitNext, mlsRemoveIds, mlsResyncNext, mlsWireWanted } from './small-rules';
 
 /** The core's MLS module, fetched on first use (never in the start load). */
 export async function mlsCore() {
@@ -140,7 +145,7 @@ export async function bootstrapGroup(args: {
   encodedKeyPackage: string;
 }): Promise<BootstrapResult> {
   const m = await mlsCore();
-  if (wireKind(m, args.encodedKeyPackage) !== 'keyPackage') {
+  if (!mlsWireWanted('found', wireKind(m, args.encodedKeyPackage))) {
     throw new Error('mls/group-manager: encodedKeyPackage hat falsches Wire-Format');
   }
   const priv = await privateFor(m, args.encodedKeyPackage, 'PrivateKeyPackage zum Bootstrap-Public nicht im Bag');
@@ -166,10 +171,10 @@ export async function joinFromWelcome(args: {
   ownKeyPackage: string;
 }): Promise<BootstrapResult> {
   const m = await mlsCore();
-  if (wireKind(m, args.ownKeyPackage) !== 'keyPackage') {
+  if (!mlsWireWanted('joinOwn', wireKind(m, args.ownKeyPackage))) {
     throw new Error('mls/group-manager: ownKeyPackage hat falsches Wire-Format');
   }
-  if (wireKind(m, args.welcome) !== 'welcome') {
+  if (!mlsWireWanted('joinWelcome', wireKind(m, args.welcome))) {
     throw new Error('mls/group-manager: welcome-Bytes haben falsches Wire-Format');
   }
   const priv = await privateFor(m, args.ownKeyPackage, 'kein PrivateKeyPackage für angebotenen Welcome');
@@ -198,7 +203,7 @@ export async function commitAddMembers(args: {
   const loaded = await loadState({ spaceId: args.spaceId, registrationId: args.registrationId });
   if (!loaded) throw new Error('mls/group-manager: kein lokaler State für commitAddMembers');
   // Was keine Key-Package-Wire-Form trägt, wird übergangen (wie zuvor).
-  const kps = args.addKeyPackages.filter((k) => wireKind(m, k) === 'keyPackage');
+  const kps = args.addKeyPackages.filter((k) => mlsWireWanted('add', wireKind(m, k)));
   // Der ÖFFENTLICHE RatchetTree reist im Welcome (RFC 9420 §12.4.3.1); der
   // private Gründer-State wird NIE übertragen.
   const res = JSON.parse(m.mls_add(loaded.state, args.spaceId, JSON.stringify(kps))) as GroupAfter & { commit: string; welcome: string | null };
@@ -228,7 +233,7 @@ export async function commitRemoveMembers(args: {
   registrationId: number;
   removeDeviceIds: string[];
 }): Promise<{ commitBytes: Uint8Array; newEpoch: number; removedCount: number } | null> {
-  const removeIds = [...new Set(args.removeDeviceIds.filter(Boolean))];
+  const removeIds = mlsRemoveIds(args.removeDeviceIds);
   if (removeIds.length === 0) return null;
   const m = await mlsCore();
   const loaded = await loadState({ spaceId: args.spaceId, registrationId: args.registrationId });
@@ -265,14 +270,14 @@ export async function applyIncomingCommit(args: {
   const m = await mlsCore();
   const loaded = await loadState({ spaceId: args.spaceId, registrationId: args.registrationId });
   if (!loaded) return null;
-  const kind = wireKind(m, args.encodedMessage);
-  if (kind !== 'private' && kind !== 'public') return null;
+  if (!mlsWireWanted('commit', wireKind(m, args.encodedMessage))) return null;
   const res = JSON.parse(m.mls_process(loaded.state, args.spaceId, base64ToBytes(args.encodedMessage))) as Processed;
-  if (res.kind === 'application') return null;
-  if (res.kind === 'commit' && !res.stillMember) return { selfRemoved: true };
-  if (!res.after) return null;
-  await persistState({ spaceId: args.spaceId, registrationId: args.registrationId, after: res.after, encodedKeyPackage: loaded.encodedKeyPackage });
-  return { epoch: res.after.epoch };
+  const next = mlsCommitNext({ kind: res.kind, stillMember: (res as { stillMember?: boolean }).stillMember, after: !!res.after });
+  if (next === 'selfRemoved') return { selfRemoved: true };
+  if (next === 'none') return null;
+  const after = res.after!;
+  await persistState({ spaceId: args.spaceId, registrationId: args.registrationId, after, encodedKeyPackage: loaded.encodedKeyPackage });
+  return { epoch: after.epoch };
 }
 
 /** 596b — Antwort-Seite des Epoch-Resyncs: erzeugt aus dem EIGENEN aktuellen
@@ -316,15 +321,17 @@ export async function resyncFromGroupInfo(args: {
   const m = await mlsCore();
   const loaded = await loadState({ spaceId: args.spaceId, registrationId: args.registrationId });
   if (!loaded) return null;
-  if (wireKind(m, args.groupInfo) !== 'groupInfo') return null;
+  if (!mlsWireWanted('groupInfo', wireKind(m, args.groupInfo))) return null;
   const res = JSON.parse(m.mls_resync(loaded.state, args.spaceId, base64ToBytes(args.groupInfo))) as
     | (GroupAfter & { kind: 'joined'; commit: string })
     | { kind: 'selfRemoved' }
     | { kind: 'notAhead' };
-  if (res.kind === 'selfRemoved') return { selfRemoved: true };
-  if (res.kind === 'notAhead') return null;
-  await persistState({ spaceId: args.spaceId, registrationId: args.registrationId, after: res, encodedKeyPackage: loaded.encodedKeyPackage });
-  return { commitBytes: base64ToBytes(res.commit), newEpoch: res.epoch };
+  const next = mlsResyncNext(res.kind);
+  if (next === 'selfRemoved') return { selfRemoved: true };
+  if (next === 'none') return null;
+  const joined = res as GroupAfter & { kind: 'joined'; commit: string };
+  await persistState({ spaceId: args.spaceId, registrationId: args.registrationId, after: joined, encodedKeyPackage: loaded.encodedKeyPackage });
+  return { commitBytes: base64ToBytes(joined.commit), newEpoch: joined.epoch };
 }
 
 /** Verschlüsselt einen Klartext als MLS-Application-Message. */
@@ -351,15 +358,17 @@ export async function decryptApplicationMessage(args: {
   const m = await mlsCore();
   const loaded = await loadState({ spaceId: args.spaceId, registrationId: args.registrationId });
   if (!loaded) return null;
-  if (wireKind(m, args.encodedMessage) !== 'private') return null;
+  if (!mlsWireWanted('application', wireKind(m, args.encodedMessage))) return null;
   const res = JSON.parse(m.mls_process(loaded.state, args.spaceId, base64ToBytes(args.encodedMessage))) as Processed;
   // A commit as private message moves the group (no plaintext); one that
   // removed this device leaves nothing to keep (the commit receiver tears down).
-  if (res.after) {
-    await persistState({ spaceId: args.spaceId, registrationId: args.registrationId, after: res.after, encodedKeyPackage: loaded.encodedKeyPackage });
+  const next = mlsApplicationNext({ kind: res.kind, after: !!res.after });
+  if (next !== 'none') {
+    await persistState({ spaceId: args.spaceId, registrationId: args.registrationId, after: res.after!, encodedKeyPackage: loaded.encodedKeyPackage });
   }
-  if (res.kind !== 'application' || !res.after) return null;
-  return { plaintext: new TextDecoder().decode(base64ToBytes(res.plaintext)), epoch: res.after.epoch };
+  if (next !== 'give') return null;
+  const message = res as Extract<Processed, { kind: 'application' }>;
+  return { plaintext: new TextDecoder().decode(base64ToBytes(message.plaintext)), epoch: message.after!.epoch };
 }
 
 export async function hasGroupForSpace(spaceId: string, registrationId: number): Promise<boolean> {

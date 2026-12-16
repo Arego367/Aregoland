@@ -62,5 +62,6 @@ export function isEncryptionSwitchPending(
   space: SpaceLike,
   threshold: number = getMlsThreshold(),
 ): boolean {
-  return getDesiredEncryptionMode(space, threshold) !== getActiveEncryptionMode(space);
+  // 5986h: the comparison is the core's too (`core/src/cards/house/mls_small.rs`).
+  return houseRoles<boolean>('encryptionSwitchPending', { space: T(slim(space)), threshold: T(threshold) });
 }
