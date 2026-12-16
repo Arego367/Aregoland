@@ -29,6 +29,14 @@ ASC_AUTH=(-allowProvisioningUpdates -authenticationKeyPath "$ASC_KEY_FILE"
 	-authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
 APPLE_VERSION=$(plutil -extract apple raw -o - "$KZ_SRC/versions.json")
 APPLE_BUILD=$(date -u +%Y%m%d%H%M)
+# 6480: the commit this shell is built from, short, `-wip` when the folder
+# carries changes beyond it (.build-commit, 3435b) — the shell names it
+# (Info.plist AregolandBuildCommit → shell_info `buildCommit`), and the test
+# device's results name it beside the page's commit. Empty without a stamp.
+APPLE_COMMIT=$(plutil -extract commit raw -o - "$KZ_SRC/.build-commit" 2>/dev/null | cut -c1-9 || true)
+if [ -n "$APPLE_COMMIT" ] && [ "$(plutil -extract wip raw -o - "$KZ_SRC/.build-commit" 2>/dev/null || true)" = true ]; then
+	APPLE_COMMIT="$APPLE_COMMIT-wip"
+fi
 # Build output outside the run folder, kept between runs (faster, and the run
 # folder is what goes back to KZ).
 DERIVED=$HOME/kz/derived
@@ -141,7 +149,7 @@ PLIST
 	xcodebuild -project Aregoland.xcodeproj -scheme Aregoland -configuration Release \
 		-destination "generic/platform=$platform" -derivedDataPath "$DERIVED/$platform-release" \
 		-archivePath "$work/Aregoland.xcarchive" "${ASC_AUTH[@]}" \
-		MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" \
+		MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" AREGOLAND_BUILD_COMMIT="$APPLE_COMMIT" \
 		archive 2>&1 | grep -E 'error|warning: |\*\* ' | tail -80
 	[ "${PIPESTATUS[0]}" -eq 0 ] || return 1
 	# 3653d: what goes to the store carries nothing of the test app (card 0.130).
@@ -202,7 +210,7 @@ debug_builds() {
 		xcodebuild -project Aregoland.xcodeproj -scheme "$scheme" -configuration Debug \
 			-destination "$dest" -derivedDataPath "$DERIVED/$([ "$dest" = platform=macOS ] && echo mac || echo ios)" \
 			-allowProvisioningDeviceRegistration "${ASC_AUTH[@]}" \
-			MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" \
+			MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" AREGOLAND_BUILD_COMMIT="$APPLE_COMMIT" \
 			build >"$KZ_RESULT/xcodebuild-debug.log" 2>&1
 		rc=$?
 		grep -E 'error|\*\* ' "$KZ_RESULT/xcodebuild-debug.log" | tail -30

@@ -259,12 +259,22 @@ export const RECEIPT_WAIT_MS = 120_000;
 export const RECEIPT_RELOAD_WAIT_MS = 180_000;
 
 /**
+ * The page commit a result's `version` names: after the last `+`, up to the
+ * first space — 6480 adds the shell's own commit behind it
+ * (`0.0.47+1a5dc71ac shell 593262452`, report.ts `editionFields`).
+ */
+export function bundleCommit(version: string | null | undefined): string {
+  return (version ?? '').split('+').pop()!.trim().split(/\s+/)[0] ?? '';
+}
+
+/**
  * 4073: does the partner run another build than this page? `version` is the
- * build its last result named (`0.0.47+34ac227be`, web `34ac227be`), `own` this
- * page's commit. Unknown on either side = no.
+ * build its last result named (`0.0.47+34ac227be`, web `34ac227be`, in a shell
+ * since 6480 `0.0.47+34ac227be shell 593262452`), `own` this page's commit.
+ * Unknown on either side = no.
  */
 export function partnerOnOtherBuild(version: string | null | undefined, own: string): boolean {
-  const theirs = (version ?? '').split('+').pop()!.trim();
+  const theirs = bundleCommit(version);
   if (!theirs || !own || own === 'unknown') return false;
   return !(theirs.startsWith(own) || own.startsWith(theirs));
 }

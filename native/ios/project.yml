@@ -20,6 +20,9 @@ settings:
     # from the job (UTC minute), so every upload counts up.
     MARKETING_VERSION: "0.0.1"
     CURRENT_PROJECT_VERSION: "1"
+    # 6480: the commit the shell is built from; the job sets it (APPLE_COMMIT,
+    # devices/apple-common.sh), Info.plist carries it as AregolandBuildCommit.
+    AREGOLAND_BUILD_COMMIT: ""
 targets:
   Aregoland:
     type: application

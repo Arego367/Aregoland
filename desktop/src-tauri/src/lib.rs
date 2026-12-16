@@ -616,6 +616,17 @@ fn device_metrics() -> serde_json::Map<String, serde_json::Value> {
     test_app::device_metrics()
 }
 
+/// 6480: the commit this shell was built from (Rust and, on Android, the
+/// Kotlin plugin of the same tree). The page follows dev, the shell does not:
+/// the Galaxy reported `0.0.47+1a5dc71ac` while its plugin was older than a
+/// landed native fix (6216x). The page names it beside the bundle's commit in
+/// every test result (testmode/report.ts). Empty when the build had no git.
+#[cfg(test_app)]
+#[tauri::command]
+fn shell_commit() -> &'static str {
+    env!("CONTENT_BASELINE_COMMIT")
+}
+
 /// 3653d: what the switch „Testumgebung" (3461y, gone) left in a store
 /// install — the test world's app store folder (it may hold the own-data copy)
 /// and the world word. Once per start; a no-op once they are gone. Dev's web
@@ -1109,7 +1120,7 @@ pub fn run() {
     });
 
     #[cfg(test_app)]
-    let builder = builder.invoke_handler(app_commands!(get_world, device_metrics));
+    let builder = builder.invoke_handler(app_commands!(get_world, device_metrics, shell_commit));
     #[cfg(not(test_app))]
     let builder = builder.invoke_handler(app_commands!());
     builder

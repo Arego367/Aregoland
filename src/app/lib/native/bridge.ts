@@ -24,6 +24,9 @@ export interface ShellInfo {
   applicationId: string;
   versionName: string;
   versionCode: number;
+  /** 6480: the commit the shell was built from (the Apple shell; "" without a
+   *  stamp). The Tauri test app answers its own command `shell_commit` instead. */
+  buildCommit?: string;
   /** Aufgabe 658b: Handy-Modell (Hersteller + Modell) für die Diagnose. Rein
    *  technisch, nicht identifizierend. Fehlt bei älteren Hüllen ohne das Feld. */
   deviceModel?: string;

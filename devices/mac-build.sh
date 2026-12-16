@@ -30,7 +30,7 @@ xcodebuild -project Aregoland.xcodeproj -scheme Aregoland -configuration Debug \
 	-destination "platform=macOS" -derivedDataPath "$DERIVED/mac" \
 	-allowProvisioningDeviceRegistration "${ASC_AUTH[@]}" \
 	-resultBundlePath "$KZ_RESULT/mac.xcresult" \
-	MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" \
+	MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" AREGOLAND_BUILD_COMMIT="$APPLE_COMMIT" \
 	test 2>&1 | grep -v '^\s*$' | tail -600
 rc=${PIPESTATUS[0]}
 set -e

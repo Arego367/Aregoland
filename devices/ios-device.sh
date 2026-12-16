@@ -42,7 +42,7 @@ if [ -z "$adhoc" ]; then
 	xcodebuild -project Aregoland.xcodeproj -scheme Aregoland -configuration Debug \
 		-destination "platform=iOS,id=$udid" -derivedDataPath "$DERIVED/ios" \
 		-allowProvisioningDeviceRegistration "${ASC_AUTH[@]}" \
-		MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" \
+		MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" AREGOLAND_BUILD_COMMIT="$APPLE_COMMIT" \
 		build 2>&1 | tee "$KZ_RESULT/xcodebuild.log" | grep -E 'error|warning: |\*\* ' | tail -60
 	rc=${PIPESTATUS[0]}
 	app="$DERIVED/ios/Build/Products/Debug-iphoneos/Aregoland.app"
@@ -61,7 +61,7 @@ PLIST
 	xcodebuild -project Aregoland.xcodeproj -scheme Aregoland -configuration Debug \
 		-destination "generic/platform=iOS" -derivedDataPath "$DERIVED/ios-adhoc" \
 		-archivePath "$work/Aregoland.xcarchive" "${ASC_AUTH[@]}" \
-		MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" APS_ENVIRONMENT=production \
+		MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" AREGOLAND_BUILD_COMMIT="$APPLE_COMMIT" APS_ENVIRONMENT=production \
 		archive 2>&1 | tee "$KZ_RESULT/xcodebuild.log" | grep -E 'error|warning: |\*\* ' | tail -60
 	rc=${PIPESTATUS[0]}
 	if [ "$rc" -eq 0 ]; then

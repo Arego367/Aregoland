@@ -36,6 +36,7 @@ const TEST_MARKERS = [
   { name: "dev's start page (https://dev.aregoland.eu/)", bytes: "https://dev.aregoland.eu/", required: true },
   { name: "the test app's command (get_world)", bytes: "get_world", required: false },
   { name: "the test app's figures (device_metrics, 3653aa)", bytes: "device_metrics", required: false },
+  { name: "the test app's build commit (shell_commit, 6480)", bytes: "shell_commit", required: false },
 ];
 /**
  * Only a Windows or Linux STORE shell has this (3771): the removal of dev's web

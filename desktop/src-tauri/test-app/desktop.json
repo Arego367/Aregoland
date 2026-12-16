@@ -55,6 +55,7 @@
     "allow-folder-free-space",
     "allow-get-world",
     "allow-device-metrics",
+    "allow-shell-commit",
     "allow-nest-home-search"
   ]
 }

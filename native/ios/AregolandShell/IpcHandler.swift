@@ -210,6 +210,9 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
             "applicationId": Bundle.main.bundleIdentifier ?? "",
             "versionName": info["CFBundleShortVersionString"] as? String ?? "",
             "versionCode": Int(info["CFBundleVersion"] as? String ?? "") ?? 0,
+            // 6480: the commit this shell was built from ("" without a stamp) — the
+            // test results name it beside the page's, so a stale shell shows.
+            "buildCommit": info["AregolandBuildCommit"] as? String ?? "",
             "deviceModel": model,
             "fcmAvailable": false,
             "pushProvider": PushWake.provider,

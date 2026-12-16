@@ -21,6 +21,8 @@
 
 import { getSessionToken, SESSION_TOKEN_CHANGED_EVENT } from '@/app/auth/session-token';
 import { getEditionInfo } from '@/app/lib/edition-version';
+import { getShellInfo } from '@/app/lib/native/bridge';
+import { isTauri } from '@/app/lib/tauri-bridge';
 import { apiUrl } from '@/app/lib/server-base';
 import { isTestWorld } from '@/app/lib/testmode/test-world';
 import type { ScenarioResult } from '@/app/lib/testmode/runner';
@@ -35,12 +37,45 @@ const held: ScenarioResult[] = [];
 let flushing: Promise<void> | null = null;
 let listening = false;
 
-/** The app's platform and build, as every row of the door names them. */
+/**
+ * 6480: the commit the native shell was built from, short — or `unknown` for a
+ * shell that cannot say (built before 6480, or without a stamp), null without
+ * a shell (browser). The page follows dev, the shell does not: the Galaxy read
+ * `0.0.47+1a5dc71ac` while its Kotlin plugin was older than a landed native
+ * fix (6216x), and nothing showed it. Asked once per start.
+ */
+let shellCommitOnce: Promise<string | null> | null = null;
+export function shellCommit(): Promise<string | null> {
+  shellCommitOnce ??= (async () => {
+    const info = getShellInfo();
+    const own = info?.buildCommit?.trim();
+    if (own) return own.slice(0, 9);
+    if (isTauri()) {
+      try {
+        const { invoke } = await import('@tauri-apps/api/core');
+        const c = String((await invoke<string>('shell_commit')) ?? '').trim();
+        if (c) return c.slice(0, 9);
+      } catch { /* an older shell: `command shell_commit not found` */ }
+      return 'unknown';
+    }
+    return info ? 'unknown' : null;
+  })();
+  return shellCommitOnce;
+}
+
+/**
+ * The app's platform and build, as every row of the door names them:
+ * `<shell version>+<page commit>`, and in a shell ` shell <shell commit>` after
+ * it (6480) — `0.0.47+1a5dc71ac shell 593262452`. The part after the last `+`
+ * up to the first space stays the page's commit (peer.ts `bundleCommit`).
+ */
 export async function editionFields(): Promise<{ platform: string; version: string }> {
   const edition = await getEditionInfo().catch(() => null);
+  const shell = await shellCommit().catch(() => null);
+  const build = [edition?.version, typeof __GIT_HASH__ === 'string' ? __GIT_HASH__ : ''].filter(Boolean).join('+');
   return {
     platform: edition?.system ?? (edition ? '' : 'web'),
-    version: [edition?.version, typeof __GIT_HASH__ === 'string' ? __GIT_HASH__ : ''].filter(Boolean).join('+'),
+    version: shell ? `${build} shell ${shell}` : build,
   };
 }
 

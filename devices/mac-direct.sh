@@ -33,7 +33,7 @@ set +e
 xcodebuild -project Aregoland.xcodeproj -scheme Aregoland -configuration Release \
 	-destination "generic/platform=macOS" -derivedDataPath "$DERIVED/macOS-release" \
 	-archivePath "$work/Aregoland.xcarchive" "${ASC_AUTH[@]}" \
-	MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" \
+	MARKETING_VERSION="$APPLE_VERSION" CURRENT_PROJECT_VERSION="$APPLE_BUILD" AREGOLAND_BUILD_COMMIT="$APPLE_COMMIT" \
 	archive 2>&1 | grep -E 'error|warning: |\*\* ' | tail -80
 [ "${PIPESTATUS[0]}" -eq 0 ] || exit 1
 xcodebuild -exportArchive -archivePath "$work/Aregoland.xcarchive" \
