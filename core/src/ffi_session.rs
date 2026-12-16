@@ -197,7 +197,12 @@ impl SessionMachine {
                 LineNote::LineDown => {
                     // The token stays: the server keeps it for its 12 h,
                     // the next auth_ok hands it back or a fresh one.
-                    self.set(&mut s, SessionState::Down);
+                    // 6147gn: an `auth_error` is followed by the server's close;
+                    // the refusal stays the state (it named `account_deleted`
+                    // as a bare „down" before) until a new line opens.
+                    if !matches!(s.state, SessionState::Refused { .. }) {
+                        self.set(&mut s, SessionState::Down);
+                    }
                 }
                 LineNote::AuthOk { proven, sent_proof, text } => {
                     let reply: Value = serde_json::from_str(&text).unwrap_or(Value::Null);

@@ -1,0 +1,22 @@
+# A fresh account for the NATIVE debug app (eu.aregoland.app.native) on an
+# Android device (6147gn). Its identity key lives in the AndroidKeyStore of the
+# app; pm clear drops it with the app's data, so the next start makes a new key,
+# a new device id and a new account on dev (world test). Needed when the dev
+# server no longer knows the old account (a test-world wipe or the inactivity
+# cleanup tombstoned it: the session is then `refused account_deleted`, the
+# NetProbe line says `closed by the server: 4010 Account deleted`, and every
+# screen that needs the server says „nicht erreichbar"). Until the native
+# account end is built (6463) the app does not start over by itself.
+# Only with wipe=yes; only this package (the test app has wipe-test-app.txt):
+#   adb-steps devices/steps/6147-native-fresh.txt a=RZGL618P50X wipe=yes
+# Then by hand (kz-hand galaxy): the first run (consent, „Mein eigenes Konto"),
+# then pair the partner contact „Prüf-Kontakt" by short code — QR-Code >
+# Mein Code on the native app, the code typed in a test role's „Kontakt
+# hinzufügen" (6147fq's click path).
+on {a}
+pkg eu.aregoland.app.native
+require wipe yes
+wipe-app
+launch
+sleep 10
+shot
