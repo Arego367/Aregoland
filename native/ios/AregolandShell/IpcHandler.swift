@@ -188,6 +188,11 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
         // 3653aa: the device's figures for the page's minute row.
         case "device_metrics":
             return await TestApp.deviceMetrics()
+        // 6480: the commit this shell was built from, iPhone and Mac alike (the
+        // Mac's shell_info is null, so its `buildCommit` never reached the page
+        // and grosseltern's Mac test app read `shell unknown`, 6480f).
+        case "shell_commit":
+            return Bundle.main.infoDictionary?["AregolandBuildCommit"] as? String ?? ""
         #endif
         default:
             throw CommandError("command \(cmd) not found")
