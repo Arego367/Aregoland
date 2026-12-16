@@ -174,6 +174,10 @@
 #   page-eval <name> <js>  6435: one expression on the app page (returnByValue);
 #                          its answer into eval-<name>-<serial>.txt, the first 1500
 #                          characters into the log - a readout, never a change
+#                          (6479: the attach goes to a laptop port adb picks, tcp:0,
+#                          and fails unless that page's user agent names Android -
+#                          a fixed 9223 read chrome-laptop's page instead; after
+#                          `on <other>` the next of these steps attaches anew)
 #   logcat-dump [name]     AregoFcmService / AregoWakeupNotifier / AregoShellNative / AregoPage /
 #                          AregoLocation lines since then (AregoPage carries the test app's
 #                          delivery probe as `AregoPage delivery <line>`, 4355ah), into
@@ -934,6 +938,7 @@ function Logcat-Dump([string]$serial, [string]$name = '') {
 # 3892v: the app page through the WebView's DevTools socket - what holds the
 # heap when the WebView dies of a V8 OOM. One connection per run.
 $script:cdp = $null
+$script:cdpDev = $null
 $script:cdpId = 0
 function Cdp-Send([string]$method, $params) {
 	$script:cdpId++
@@ -958,20 +963,51 @@ function Cdp-Send([string]$method, $params) {
 	}
 	Fail "devtools $method : no answer within 120 s"
 }
+# 6479: the WebView's DevTools socket on a laptop port adb picks itself
+# (tcp:0, the port is printed). A fixed port (9223) was held by a browser
+# role's loopback debug port: the forward failed silently and page-eval /
+# heap-* / cpu-profile read a WINDOWS browser page. The page's own user agent
+# must name Android, or the step fails by name.
+$script:fwdOf = @{}
+function Devtools-Forward([string]$procId, [string]$what) {
+	$out = (Adb forward tcp:0 "localabstract:webview_devtools_remote_$procId").Trim()
+	if ($out -notmatch '^\d+$') { Fail "${what}: no devtools forward for process $procId ($out) - not a debuggable build?" }
+	$port = [int]$out
+	$script:fwdOf["$($script:dev) $port"] = @($script:dev, $port)
+	$ver = $null
+	try { $ver = Invoke-RestMethod -Uri "http://127.0.0.1:$port/json/version" -TimeoutSec 20 } catch { Fail "${what}: devtools port $port answers no /json/version ($($_.Exception.Message))" }
+	$ua = [string]$ver.'User-Agent'
+	if ($ua -notmatch 'Android') { Fail "${what}: devtools port $port is not the phone's WebView (user agent: $ua)" }
+	return $port
+}
+function Devtools-Unforward([string]$serial, [int]$port) {
+	& $adb -s $serial forward --remove "tcp:$port" 2>&1 | Out-Null
+	$script:fwdOf.Remove("$serial $port")
+}
 function Cdp-Connect {
 	$appPid = (Adb shell pidof $script:pkg).Trim()
 	if (-not $appPid) { Fail "$($script:pkg) does not run - no page to attach to" }
 	$sock = @((Adb shell cat /proc/net/unix) -split "`r?`n" | ForEach-Object { if ($_ -match '@(webview_devtools_remote_\d+)') { $Matches[1] } } | Select-Object -Unique)
 	$mine = @($sock | Where-Object { $_ -eq "webview_devtools_remote_$appPid" })
 	if ($mine.Count -eq 0) { Fail "no webview_devtools_remote_$appPid socket (is it a debuggable build? sockets: $($sock -join ', '))" }
-	& $adb -s $script:dev forward tcp:9223 "localabstract:$($mine[0])" 2>&1 | Out-Null
-	$pages = Invoke-RestMethod -Uri 'http://127.0.0.1:9223/json' -TimeoutSec 20
+	$port = Devtools-Forward $appPid 'devtools attach'
+	$pages = Invoke-RestMethod -Uri "http://127.0.0.1:$port/json" -TimeoutSec 20
 	$page = @($pages | Where-Object { $_.type -eq 'page' -and $_.webSocketDebuggerUrl } | Select-Object -First 1)
 	if ($page.Count -eq 0) { Fail 'the DevTools socket names no page' }
 	$script:cdp = New-Object Net.WebSockets.ClientWebSocket
 	$script:cdp.Options.KeepAliveInterval = [TimeSpan]::FromSeconds(20)
 	[void]$script:cdp.ConnectAsync([Uri]$page[0].webSocketDebuggerUrl, [Threading.CancellationToken]::None).GetAwaiter().GetResult()
-	Say "  attached to $($page[0].url) (pid $appPid)"
+	$script:cdpDev = $script:dev
+	Say "  attached to $($page[0].url) (pid $appPid, $($script:dev), laptop port $port)"
+}
+# 6479: an attach belongs to the device it was made on - after `on <other>`
+# the next page step attaches anew instead of reading the old device.
+function Cdp-Ready {
+	if ($script:cdp -and $script:cdpDev -ne $script:dev) {
+		try { $script:cdp.Dispose() } catch { }
+		$script:cdp = $null
+	}
+	if (-not $script:cdp) { Cdp-Connect }
 }
 function Heap-Report([string]$name) {
 	$u = Cdp-Send 'Runtime.getHeapUsage' $null
@@ -1010,6 +1046,7 @@ function Logcat-Full([string]$serial, [string]$name) {
 }
 
 function Restore-All {
+	foreach ($k in @($script:fwdOf.Keys)) { Devtools-Unforward $script:fwdOf[$k][0] $script:fwdOf[$k][1] }
 	foreach ($serial in @($script:fullLogOf.Keys)) { Logcat-Full $serial 'end' }
 	$script:fullLogOf = @{}
 	foreach ($serial in @($script:logcatOf.Keys)) { Logcat-Dump $serial }
@@ -1177,9 +1214,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			Need-Dev
 			$procId = (Adb shell pidof $script:pkg).Trim()
 			if (-not $procId) { Fail 'reload-page: the app has no process' }
-			$port = 9300 + (Get-Random -Maximum 500)
-			$fwd = (Adb forward "tcp:$port" "localabstract:webview_devtools_remote_$procId").Trim()
-			if ($fwd -and $fwd -notmatch '^\d+$') { Fail "reload-page: no devtools socket for $procId ($fwd) - not a debuggable build?" }
+			$port = Devtools-Forward $procId 'reload-page'
 			try {
 				$pages = Invoke-RestMethod -Uri "http://127.0.0.1:$port/json" -TimeoutSec 10
 				$page = @($pages | Where-Object { $_.type -eq 'page' -and $_.webSocketDebuggerUrl }) | Select-Object -First 1
@@ -1197,7 +1232,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 				try { $ws.CloseAsync('NormalClosure', '', [Threading.CancellationToken]::None).Wait(3000) | Out-Null } catch { }
 				Say "  page reloaded inside process $procId ($($page.url -replace '\?.*$',''))"
 			} finally {
-				Adb forward --remove "tcp:$port" | Out-Null
+				Devtools-Unforward $script:dev $port
 			}
 			Start-Sleep -Seconds 3
 		}
@@ -2044,14 +2079,14 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 		}
 		'heap-start' {
 			Need-Dev
-			Cdp-Connect
+			Cdp-Ready
 			[void](Cdp-Send 'HeapProfiler.enable' $null)
 			[void](Cdp-Send 'HeapProfiler.startSampling' @{ samplingInterval = 32768 })
 			Say '  sampling heap profiler started'
 		}
 		'heap-report' {
 			Need-Dev
-			if (-not $script:cdp) { Fail 'heap-report wants heap-start first' }
+			if (-not $script:cdp -or $script:cdpDev -ne $script:dev) { Fail 'heap-report wants heap-start first (on this device)' }
 			$name = if ($rest) { $rest -replace '[^A-Za-z0-9_.-]', '-' } else { 'now' }
 			Heap-Report $name
 		}
@@ -2061,7 +2096,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			$secs = [int]$parts[0]
 			if ($secs -lt 1 -or $secs -gt 600) { Fail 'cpu-profile wants 1 to 600 seconds' }
 			$name = if ($parts.Count -gt 1 -and $parts[1]) { $parts[1] -replace '[^A-Za-z0-9_.-]', '-' } else { 'now' }
-			if (-not $script:cdp) { Cdp-Connect }
+			Cdp-Ready
 			[void](Cdp-Send 'Profiler.enable' $null)
 			[void](Cdp-Send 'Profiler.setSamplingInterval' @{ interval = 1000 })
 			[void](Cdp-Send 'Profiler.start' $null)
@@ -2103,7 +2138,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			$parts = @($rest -split '\s+', 2)
 			if ($parts.Count -lt 2) { Fail 'page-eval wants a name and an expression' }
 			$name = $parts[0] -replace '[^A-Za-z0-9_.-]', '-'
-			if (-not $script:cdp) { Cdp-Connect }
+			Cdp-Ready
 			$r = Cdp-Send 'Runtime.evaluate' @{ expression = $parts[1]; returnByValue = $true; awaitPromise = $true }
 			if ($r.exceptionDetails) { Fail "page-eval $name : $($r.exceptionDetails.text) $($r.exceptionDetails.exception.description)" }
 			$v = $r.result.value
