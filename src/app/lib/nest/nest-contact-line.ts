@@ -649,19 +649,21 @@ export async function claimOverContactLine(
   nestDeviceId: string,
   tag: string,
   sealed: Uint8Array,
-  opts: { openWaitMs?: number } = {},
+  opts: { openWaitMs?: number; why?: (why: string) => void } = {},
 ): Promise<{ status: number; body: Uint8Array } | null> {
   await nestCardReady();
   const nest = contactNests().map(([, n]) => n).find((n) => !!n.line && sameDeviceId(n.nestId, nestDeviceId));
-  if (!nest) { logDiag("sync", "nest claim no line", "no card with a line for that Nest"); return null; }
+  if (!nest) { logDiag("sync", "nest claim no line", "no card with a line for that Nest"); opts.why?.("no-card"); return null; }
   // A fresh id each try: the Nest answers a known id with its first receipt again.
   const id = `pc-${b64url(crypto.getRandomValues(new Uint8Array(12)))}`;
   const head = JSON.stringify({ k: "place-claim", v: 1, id, tag, b: b64(sealed) });
   const r = await sendToContactNest(nest, { id, head }, opts);
-  if (!r.ok) { logDiag("sync", "nest claim line refused", r.why); return null; }
+  // 6267f: the reason goes to the caller too (the scenario counts it).
+  if (!r.ok) { logDiag("sync", "nest claim line refused", r.why); opts.why?.(r.why); return null; }
   const extra = r.extra as { k?: unknown; status?: unknown; b?: unknown } | null;
   if (!extra || extra.k !== "place-claim" || !Number.isSafeInteger(extra.status) || typeof extra.b !== "string") {
     logDiag("sync", "nest claim line answer", "no claim answer");
+    opts.why?.("no-claim-answer");
     return null;
   }
   logDiag("sync", "nest claim over line", `status=${extra.status as number}`);

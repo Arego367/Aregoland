@@ -8214,15 +8214,30 @@ const nestGuestPlace = scenarioOf({
     await ctx.step('line', async () => {
       const nests = contactNests().map(([, n]) => n).filter((n) => !!n.line).slice(0, 2);
       const b64u = (b: Uint8Array) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-      for (const n of nests) {
-        // A tag of the Nest's form that no invitation carries, a body no claim key opens.
-        const tag = b64u(crypto.getRandomValues(new Uint8Array(18)));
-        const got = await claimOverContactLine(n.nestId, tag, crypto.getRandomValues(new Uint8Array(64)), { openWaitMs: 20_000 });
-        if (!got) continue; // line not open now, or a Nest before 1.95
-        let answer: { error?: unknown } | null = null;
-        try { answer = JSON.parse(new TextDecoder().decode(got.body)) as { error?: unknown }; } catch { answer = null; }
-        if (got.status !== 401 || answer?.error !== 'unauthorized') throw new Error(`eine fremde Marke über die Leitung bekommt ${got.status} ${JSON.stringify(answer)} statt 401`);
-        return;
+      // 6267f: the outcome as figures — proved (1) or passed over, and why — so a
+      // green row tells a proof from „nothing to check".
+      const seen = { lineNests: nests.length, lineProved: 0, lineNotOpen: 0, lineRefused: 0, lineNoAnswer: 0 };
+      try {
+        for (const n of nests) {
+          // A tag of the Nest's form that no invitation carries, a body no claim key opens.
+          const tag = b64u(crypto.getRandomValues(new Uint8Array(18)));
+          let why = '';
+          const got = await claimOverContactLine(n.nestId, tag, crypto.getRandomValues(new Uint8Array(64)), { openWaitMs: 20_000, why: (w) => { why = w; } });
+          if (!got) {
+            // no-line/timeout = the line did not open; another reason = the Nest refused the head (before 1.95: a mail).
+            if (why === 'no-line' || why === 'timeout') seen.lineNotOpen += 1;
+            else if (why === 'no-claim-answer') seen.lineNoAnswer += 1;
+            else seen.lineRefused += 1;
+            continue;
+          }
+          let answer: { error?: unknown } | null = null;
+          try { answer = JSON.parse(new TextDecoder().decode(got.body)) as { error?: unknown }; } catch { answer = null; }
+          if (got.status !== 401 || answer?.error !== 'unauthorized') throw new Error(`eine fremde Marke über die Leitung bekommt ${got.status} ${JSON.stringify(answer)} statt 401`);
+          seen.lineProved = 1;
+          return;
+        }
+      } finally {
+        ctx.figures?.(seen);
       }
     });
     const secret = getAccountSecret();
