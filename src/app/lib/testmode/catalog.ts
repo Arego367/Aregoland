@@ -224,6 +224,7 @@ import { useTailWindow } from '@/app/hooks/use-tail-window';
 import { useReadPhase, READ_LATE_AFTER_MS } from '@/app/hooks/use-read-phase';
 import ReadingPlaceholder from '@/app/components/ReadingPlaceholder';
 import LiveRegion from '@/app/components/LiveRegion';
+import { GroupEventsCard } from '@/app/components/GroupTasksArea';
 import ReadoutField from '@/app/components/ReadoutField';
 import InlineError from '@/app/components/InlineError';
 import NoticeBox from '@/app/components/NoticeBox';
@@ -4174,6 +4175,53 @@ const houseTaskOwnScenario = scenarioOf({
     } finally {
       setRoomTaskOwn(H, T, {});
     }
+  },
+});
+
+/**
+ * 6497 (card 0.1.121): the card „Gruppen-Termine" shows its N rows whole. The
+ * rows of one group differ in height (a date tile with its year is taller), so
+ * the box adds up the rows it shows instead of one row times N — before, the
+ * third row was cut ~24 px at the bottom. And the card's heading and gear name
+ * come from the English source: the English bundle carries its own text for
+ * them, not the German one filled in at build. Drawn off-screen, nothing kept.
+ */
+const groupEventsCard = scenarioOf({
+  id: 'calendar.group-events-card',
+  timeoutMs: 10_000,
+  async run(ctx) {
+    await ctx.step('rows', async () => {
+      const { host, root, done } = probeRoot(ctx.signal, 'position:fixed;left:-10000px;top:0;width:320px;visibility:hidden');
+      try {
+        const heights = [52, 52, 76, 52, 76];
+        const entries = heights.map((h, i) => ({
+          key: `r${i}`,
+          past: false,
+          row: createElement('div', { key: `r${i}`, 'data-task-card': '', 'data-row': String(i), style: { height: `${h}px` } }),
+        }));
+        for (const atOnce of [2, 3, 4]) {
+          flushSync(() => root.render(createElement(GroupEventsCard, { entries, atOnce, groupName: 'Testlauf', onSettings: () => {} })));
+          const box = host.querySelector<HTMLElement>('[data-row="0"]')?.parentElement;
+          if (!box) throw new Error('no rows drawn');
+          const bottom = box.getBoundingClientRect().bottom;
+          for (let i = 0; i < atOnce; i++) {
+            const row = box.querySelector<HTMLElement>(`[data-row="${i}"]`)!;
+            const cut = row.getBoundingClientRect().bottom - bottom;
+            if (cut > 1) throw new Error(`${atOnce} at once: row ${i + 1} (${heights[i]} px) cut ${Math.round(cut)} px at the bottom`);
+          }
+          if (box.scrollHeight <= box.clientHeight) throw new Error(`${atOnce} at once: the rest does not scroll inside`);
+        }
+      } finally {
+        done();
+      }
+    });
+    await ctx.step('english', async () => {
+      const en = ((await loadLocaleFromBundle('en')).kreis ?? {}) as Record<string, unknown>;
+      const de = ((await loadLocaleFromBundle('de')).kreis ?? {}) as Record<string, unknown>;
+      const german = ['areaGroupEvents', 'areaGroupTasks', 'areaSettingsAria', 'eventsVisibleInGroup', 'tasksVisibleInGroup', 'tasksShowInAlltag', 'areaHideHint']
+        .filter((k) => typeof en[k] !== 'string' || en[k] === de[k]);
+      if (german.length) throw new Error(`English reads the German text for kreis.${german.join(', kreis.')}`);
+    });
   },
 });
 
@@ -19408,6 +19456,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseTaskOwnScenario,
   taskWindow,
   eventPlaces,
+  groupEventsCard,
   freeColour,
   colourEverywhere,
   groupViewers,
