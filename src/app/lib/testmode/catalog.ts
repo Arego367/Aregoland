@@ -261,7 +261,7 @@ import { buildIceServers } from '@/app/lib/turn-credentials';
 import type { LocalKey } from '@/app/lib/local-store';
 import { receivedGroupId } from '@/app/lib/received-group';
 import { calendarEventToHouseInput, houseEventToCalendarEvent, houseWebFields } from '@/app/components/house-event-post';
-import { noteSiteEvents, pageNodeState, publishSiteToNodes, siteEventsOf } from '@/app/lib/space-site-node';
+import { buildSitePacket, noteSiteEvents, pageNodeState, publishSiteToNodes, siteEventsOf } from '@/app/lib/space-site-node';
 import { fetchSiteBlocks, publishSiteBlock } from '@/app/lib/space-site-publish';
 import { houseTaskFields, houseTaskOwn } from '@/app/components/house-task-split';
 import type { TaskEditorPatch } from '@/app/components/TaskEditorModal';
@@ -15155,6 +15155,21 @@ async function testhausTakeIn(identity: UserIdentity, house: Space, p: Partner, 
   if (!hasReceipt(p.deviceId, nonce)) throw new Error(partnerSaid(p.deviceId, nonce) ?? 'keine Quittung');
 }
 
+/**
+ * 6299s: the anchor's answer carries the house's AL-H-ID (1101c) — the app's
+ * house screen keeps it on the house (`syncSpaceAnchor`, `alId`), and the
+ * page's short name is that id (`buildSitePacket`). The upkeep anchored the
+ * Testhaus but dropped the answer, so the Testhaus never had one and its page
+ * never left the founder (house.web-events red, „an keinen Knoten"). Kept the
+ * same way: `?? kept` — a known id is never lost to an answer without it.
+ */
+function keepTesthausAlId(house: Space, alId: string | null | undefined): Space {
+  if (!alId || house.alId === alId) return house;
+  if (!saveSpaces(loadSpaces().map((s) => (s.id === house.id ? { ...s, alId } : s)))) throw houseNotSaved();
+  testhausDiag('al-id-kept', house.id);
+  return { ...house, alId };
+}
+
 const houseTesthaus = scenarioOf({
   id: 'house.testhaus',
   // 5794e: the founder may take several roles in at once (each up to 150 s + 120 s).
@@ -15185,9 +15200,9 @@ const houseTesthaus = scenarioOf({
         // Anchored again as the app does at every start — a lost anchor comes back here.
         const auth = tryOwnerAuth(identity);
         if (!auth) throw new Error('dieses Gerät kann nicht unterschreiben');
-        const anchored = await initSpaceSubscription(kept.id, identity.deviceId, auth, kept.name, { anchoredBefore: true });
+        const anchored = await initSpaceSubscription(kept.id, identity.deviceId, auth, kept.name, { anchoredBefore: !!kept.alId });
         if (!anchored.ok) throw new Error(`der Server nahm den Gründer-Anker des Testhauses nicht an (${anchored.reason}${anchored.status ? ` ${anchored.status}` : ''})`);
-        return kept;
+        return keepTesthausAlId(kept, anchored.state.al_id);
       }
       const fsk = await serverFsk(identity);
       if (fsk < 18) throw new Error(`dieses Gerät steht auf Stufe ${fsk} — das Testhaus gründet ein Gerät der Stufe 18`);
@@ -15203,6 +15218,7 @@ const houseTesthaus = scenarioOf({
       const anchored = await initSpaceSubscription(sp.id, identity.deviceId, auth, sp.name, { anchoredBefore: false });
       if (!anchored.ok) throw new Error(`der Server nahm den Gründer-Anker nicht an (${anchored.reason}${anchored.status ? ` ${anchored.status}` : ''})`);
       founded = 1;
+      keepTesthausAlId(sp, anchored.state.al_id);
       testhausDiag('founded', sp.id);
       return sp;
     });
@@ -15374,8 +15390,12 @@ const houseWebEvents = scenarioOf({
     const realEvents = () => siteEventsOf(loadSpaces().find((sp) => sp.id === house.id)?.posts ?? []);
     const give = async (events: ReturnType<typeof siteEventsOf>) => {
       noteSiteEvents(house.id, events);
+      // 6299s: say which of the three it was — no page to give, or no node took it.
+      if (!(await buildSitePacket(house.id).catch(() => null))) {
+        throw new Error(`das Gründer-Gerät hat keine Seite zu geben (keine Bausteine oder kein Kurzname — AL-H-ID des Testhauses: ${loadSpaces().find((sp) => sp.id === house.id)?.alId ?? 'keine'})`);
+      }
       const n = await publishSiteToNodes(house.id);
-      if (n < 1) throw new Error('die Seite ging an keinen Knoten des Testhauses');
+      if (n < 1) throw new Error('die Seite ging an keinen Knoten des Testhauses (kein hausweiter Knoten mit lesbarem Schlüssel, oder er nahm sie nicht)');
     };
     const base = await ctx.step('page', async () => {
       const st = await pageNodeState(house.id);
