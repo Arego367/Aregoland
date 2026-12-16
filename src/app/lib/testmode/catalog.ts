@@ -14051,6 +14051,24 @@ async function wakeRefusal(reason: string | undefined): Promise<string> {
 }
 
 /**
+ * 6462: an Android emulator's FCM link dies silently and only the next GCM
+ * heartbeat (up to ~30 min) reconnects it — the server's wake-up is accepted
+ * (200) and lands late, at GCM_HB_ALARM, past the 60 s window (kind on
+ * emulator-5554: 14.12 23:20Z, 15.12 03:42Z, 15.12 22:12Z; earlier 5187, where
+ * -dns-server and Wi-Fi off did not help). That is the emulator's network path,
+ * not the app, so the FCM round trip is not judged there: the real Galaxy
+ * (android-erwachsen) carries it. Drop this skip once kind is on a real phone.
+ * Google's emulator images report the model `sdk_gphone…` (older ones
+ * „Android SDK built for …").
+ */
+const EMULATOR_MODEL = /sdk_gphone|Android SDK built for/i;
+function emulatorWakeSkip(): string | null {
+  const shell = getShellInfo();
+  if (shell?.platform !== 'android' || !EMULATOR_MODEL.test(shell.deviceModel ?? '')) return null;
+  return `Android emulator (${shell.deviceModel}): its FCM link is held until the GCM heartbeat, so the wake round trip is checked on a real phone only (6462)`;
+}
+
+/**
  * 2955iu (cards 2.4.48, 2.4.10, 4.68): the self-test of the notifications,
  * with the message type — the signed `/push/wakeup` to the own device, the
  * server sends it on through the platform push, and it comes back into the
@@ -14061,6 +14079,8 @@ const wakeSelf = scenarioOf({
   id: 'connection.wake-self',
   timeoutMs: 90_000,
   async run(ctx) {
+    const onEmulator = emulatorWakeSkip();
+    if (onEmulator) { for (const step of ['enabled', 'send', 'arrived']) ctx.skip(step, onEmulator); return; }
     await ctx.step('enabled', async () => {
       if (!enabledTestKinds().some((k) => k.kind === 'message')) throw new Error('Benachrichtigungen für Nachrichten sind auf diesem Gerät aus');
     });
@@ -14097,6 +14117,8 @@ const wakeSealed = scenarioOf({
   async run(ctx) {
     const shell = getShellInfo();
     if (shell?.platform !== 'android' || !shell.fcmAvailable) return;
+    const onEmulator = emulatorWakeSkip();
+    if (onEmulator) { for (const step of ['key', 'send', 'arrived']) ctx.skip(step, onEmulator); return; }
     await ctx.step('key', async () => {
       const key = await getTauriPushWakeKey();
       if (!key) throw new Error('die Hülle hat keinen Weck-Schlüssel — die Art des Weckrufs ginge im Klartext an Google');
