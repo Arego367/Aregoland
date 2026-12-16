@@ -37,7 +37,7 @@
 import { MediaStreamManager } from '@/app/lib/media-stream-manager';
 import { type CallSignal } from '@/app/lib/p2p-manager';
 import { callIceServers, NEST_CONNECT_MS, nestFallbackServers } from '@/app/lib/nest/nest-call-relay';
-import { ICE_PAIRS_EVENT, iceTallyText, ICE_TALLY_EVENT, logCallDiag, notePendingOffer, pairTallyText, newIceTally, tallyCandidate, tallyRemoteSdp } from '@/app/lib/call-diagnostics';
+import { ICE_PAIRS_EVENT, iceTallyText, ICE_TALLY_EVENT, logCallDiag, notePendingOffer, pairTallyText, newIceTally, tallyCandidate, tallyIceError, tallyRemoteSdp } from '@/app/lib/call-diagnostics';
 import { nativeSetCallAudioMode } from '@/app/lib/native/bridge';
 import {
   CallMachine,
@@ -1399,6 +1399,11 @@ export class CallManager {
         if (iceOwn({ caller: this.machine.read().isCaller, offer: !!this.offerSignal }) === 'hold') holdIce(this.iceBeforeOffer, iceSignal);
         else this.enqueueSignal(iceSignal);
       }
+    };
+
+    // 6493: why a side gathers nothing (a TURN name that does not resolve: 701).
+    pc.onicecandidateerror = (e) => {
+      if (this.pc === pc) tallyIceError(this.iceTally, e as RTCPeerConnectionIceErrorEvent);
     };
 
     // Verbindungsstatus ueberwachen. connectionState ist der maßgebliche Layer

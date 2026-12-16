@@ -28,6 +28,7 @@
  */
 
 import { buildIceServers } from '@/app/lib/turn-credentials';
+import { iceErrorText, tallyIceError } from '@/app/lib/call-diagnostics';
 import {
   getNestByteTransport,
   NEST_ENDPOINTS_CHANGED_EVENT,
@@ -112,8 +113,13 @@ export function relayProbeText(p: RelayProbe): string {
 async function probeRelayOnce(server: RTCIceServer, ms = NEST_PROBE_MS): Promise<RelayProbe> {
   const t0 = Date.now();
   const seen: string[] = [];
-  const out = (how: RelayProbe['how'], detail?: string): RelayProbe =>
-    ({ ok: how === 'relay', how, ms: Date.now() - t0, seen: [...seen], ...(detail ? { detail } : {}) });
+  // 6493: the gatherer's own errors name a red probe's cause (701 = TURN name
+  // not resolved — kind's starved emulator, „candidates: none" twice).
+  const errors = { errors: {} as Record<string, number>, errorText: '' };
+  const out = (how: RelayProbe['how'], detail?: string): RelayProbe => {
+    const why = [detail, iceErrorText(errors).replace(/^, /, '')].filter(Boolean).join(', ');
+    return { ok: how === 'relay', how, ms: Date.now() - t0, seen: [...seen], ...(why ? { detail: why } : {}) };
+  };
   if (typeof RTCPeerConnection === 'undefined') return out('no-webrtc');
   let pc: RTCPeerConnection;
   try {
@@ -122,6 +128,7 @@ async function probeRelayOnce(server: RTCIceServer, ms = NEST_PROBE_MS): Promise
   try {
     const found = new Promise<RelayProbe>((resolve) => {
       const t = setTimeout(() => resolve(out('timeout')), ms);
+      pc.onicecandidateerror = (e) => tallyIceError(errors, e as RTCPeerConnectionIceErrorEvent);
       pc.onicecandidate = (e) => {
         if (e.candidate) {
           const typ = / typ (\w+)/.exec(e.candidate.candidate)?.[1] ?? '?';
@@ -137,6 +144,7 @@ async function probeRelayOnce(server: RTCIceServer, ms = NEST_PROBE_MS): Promise
     return out('error', e instanceof Error ? e.message : String(e));
   } finally {
     pc.onicecandidate = null;
+    pc.onicecandidateerror = null;
     try { pc.close(); } catch { /* closed already */ }
   }
 }

@@ -274,10 +274,34 @@ export interface IceTally {
    * on the other side then reads as this side's path, not as a loss in transit.
    */
   unsent: number;
+  /**
+   * 6493: the gatherer's own errors (`icecandidateerror`) by code. „lokal
+   * keine" alone did not say why: kind (a starved emulator) could not resolve
+   * relay.aregoland.eu (701, „STUN host lookup received error."), so not one
+   * candidate came while every other device called fine.
+   */
+  errors: Record<string, number>;
+  /** The first error's text, kept to name it (no address). */
+  errorText: string;
 }
 
 export function newIceTally(): IceTally {
-  return { turn: null, local: {}, remote: {}, mdns: 0, unsent: 0 };
+  return { turn: null, local: {}, remote: {}, mdns: 0, unsent: 0, errors: {}, errorText: "" };
+}
+
+/** 6493: counts one `icecandidateerror` (code and text only — never the address or URL). */
+export function tallyIceError(t: Pick<IceTally, "errors" | "errorText">, e: { errorCode?: number; errorText?: string }): void {
+  const code = String(e.errorCode ?? "?");
+  t.errors[code] = (t.errors[code] ?? 0) + 1;
+  if (!t.errorText && e.errorText) t.errorText = e.errorText.slice(0, 60);
+}
+
+/** 6493: „, Sammelfehler 701×8 (STUN host lookup received error.)" or "". */
+export function iceErrorText(t: Pick<IceTally, "errors" | "errorText">): string {
+  const codes = Object.keys(t.errors);
+  if (!codes.length) return "";
+  const list = codes.map((c) => `${c}×${t.errors[c]}`).join(" ");
+  return `, Sammelfehler ${list}${t.errorText ? ` (${t.errorText})` : ""}`;
 }
 
 /** Counts one candidate line (`candidate:… typ host …`, with or without `a=`); true for a `.local` address. */
@@ -309,7 +333,7 @@ function tallyPart(c: Record<string, number>): string {
 export function iceTallyText(t: IceTally, iceState: string, gathering?: string): string {
   const turn = t.turn === null ? "?" : t.turn ? "ja" : "nein";
   const unsent = t.unsent ? ` (${t.unsent} nie gesendet)` : "";
-  return `TURN ${turn}, lokal ${tallyPart(t.local)}${unsent}, fern ${tallyPart(t.remote)}${t.mdns ? ` (mdns ${t.mdns})` : ""}, Netzpfad ${iceState}${gathering ? `, Sammlung ${gathering}` : ""}`;
+  return `TURN ${turn}, lokal ${tallyPart(t.local)}${unsent}, fern ${tallyPart(t.remote)}${t.mdns ? ` (mdns ${t.mdns})` : ""}, Netzpfad ${iceState}${gathering ? `, Sammlung ${gathering}` : ""}${iceErrorText(t)}`;
 }
 
 /** 3884 — how long the caller's offer may stay unmade before the trail names it. */
