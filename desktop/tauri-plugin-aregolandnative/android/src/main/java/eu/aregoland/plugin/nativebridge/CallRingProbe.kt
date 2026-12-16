@@ -22,7 +22,9 @@ import org.json.JSONObject
  *  - `state`  — only read
  *  - `end`    — stop the ringtone, take the notification away
  * Every step answers the state as JSON: notice (standing), channel, ringing,
- * busy. A real call is never touched: while one rings (notification of another
+ * busy, ringError (why the last start rang nothing) and ringtone (6478: false
+ * when the phone's ringtone is „None" — then nothing rings by the person's
+ * choice and there is no sound to hand over). A real call is never touched: while one rings (notification of another
  * room, or a ringtone the probe did not start) the probe answers busy and does
  * nothing.
  */
@@ -60,6 +62,7 @@ object CallRingProbe {
             .put("busy", busy)
             .put("ringing", RingtonePlayer.isActive())
             .put("ringError", RingtonePlayer.lastError ?: JSONObject.NULL)
+            .put("ringtone", RingtonePlayer.hasChosenRingtone(ctx))
             .put("room", IncomingCallNotifier.ringingRoom() ?: JSONObject.NULL)
         var standing = false
         var channel: String? = null

@@ -45,6 +45,13 @@ object RingtonePlayer {
     var lastError: String? = null
         private set
 
+    /** 6478: the reason [lastError] names when the phone has no ringtone chosen. */
+    const val NO_RINGTONE = "no ringtone chosen on this phone"
+
+    /** 6478: has the person chosen a ringtone at all (not „None")? Read by CallRingProbe. */
+    fun hasChosenRingtone(ctx: Context): Boolean =
+        try { RingtoneManager.getActualDefaultRingtoneUri(ctx, RingtoneManager.TYPE_RINGTONE) != null } catch (_: Throwable) { true }
+
     @Synchronized
     fun start(ctx: Context) {
         stopLocked()
@@ -52,15 +59,20 @@ object RingtonePlayer {
         // a chosen tone that cannot be opened (moved file, no read right) must
         // not leave the call silent in the app. Each failure is named in the
         // call diagnosis instead of only in logcat.
+        // 6478: no chosen ringtone (the phone's ringtone set to „None") is the
+        // person's choice of silence — the system call notification resolves
+        // the same default to nothing and stays silent too. Then the app rings
+        // nothing as well, and says so instead of failing on the default uri.
+        val chosen = hasChosenRingtone(ctx)
+        if (!chosen) {
+            lastError = NO_RINGTONE
+            CallDiagStore.log(ctx, "ring:no-ringtone", "phone ringtone is None — call stays silent")
+            return
+        }
         val candidates = listOfNotNull(
             RingtoneManager.getActualDefaultRingtoneUri(ctx, RingtoneManager.TYPE_RINGTONE),
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE),
         ).distinct()
-        if (candidates.isEmpty()) {
-            lastError = "no ringtone uri"
-            CallDiagStore.log(ctx, "ring:start-failed", "no ringtone uri")
-            return
-        }
         val failures = mutableListOf<String>()
         for (uri in candidates) {
             try {

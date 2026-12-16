@@ -13367,7 +13367,7 @@ const nativeTrailLive = scenarioOf({
  * only; a real ringing call is never touched (the probe answers busy). The
  * device stays quiet: its ring volume is held at 0 by the device script.
  */
-type RingProbe = { busy?: boolean; ringing?: boolean; notice?: boolean; channel?: string | null; room?: string | null; error?: string };
+type RingProbe = { busy?: boolean; ringing?: boolean; notice?: boolean; channel?: string | null; room?: string | null; error?: string; ringError?: string | null; ringtone?: boolean };
 const ONE_RING_SILENT_CHANNEL = 'aregoland_calls_silent';
 
 const oneRing = scenarioOf({
@@ -13397,6 +13397,9 @@ const oneRing = scenarioOf({
       try {
         const first = await probe('state');
         if (first.busy) { skipAll('a call rings on this device — the probe leaves it alone'); return; }
+        // 6478: a phone whose ringtone is „None" rings no call — the person's
+        // choice, the same for the call notification and the app; no sound to hand over.
+        if (first.ringtone === false) { skipAll('this phone has no ringtone chosen („None") — calls stay silent by the person’s choice, there is no sound to hand over'); return; }
       } catch (err) {
         if (isMissingNativeCommand(err)) { skipAll('this shell has no call_ring_probe yet (build before 6216g)'); return; }
         throw err;
@@ -13407,7 +13410,7 @@ const oneRing = scenarioOf({
       await settle(400);
       window.addEventListener('aregolandnative:call-native-diag', take);
       since = Date.now();
-      const said = (s: RingProbe) => `notice=${s.notice} channel=${s.channel} ringing=${s.ringing}${s.error ? ` error=${s.error}` : ''}`;
+      const said = (s: RingProbe) => `notice=${s.notice} channel=${s.channel} ringing=${s.ringing}${s.ringError ? ` ringError=${s.ringError}` : ''}${s.error ? ` error=${s.error}` : ''}`;
 
       await ctx.step('notice-first', async () => {
         const shown = await probe('notice');
