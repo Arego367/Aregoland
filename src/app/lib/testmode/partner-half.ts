@@ -185,7 +185,10 @@ export function calleeReport(since: number, now = Date.now(), peer?: string): st
   const ice = iceTallySince(stepsSince, callEnd), key = callKeyLinesSince(stepsSince);
   // 5663: a group call still watched here says first what its watch sees — the caller still in it, or the watch standing still.
   const watch = groupWatchText(now, peer);
-  return [...(watch ? [watch] : []), ...(lead ? [lead.text] : []), ...(ice ? [`ICE: ${ice}`] : []), ...notes, ...(key ? [`Kern: ${key}`] : []), state, steps].join(' › ');
+  // 6492: a media fault here leads even before the watch — behind the watch's
+  // ~150 characters its send-state mark („[q2 v1 sr]") stood cut off at the
+  // caller's 500-character end (edge-laptop heard nothing from freund, 0 B sent).
+  return [...(lead ? [lead.text] : []), ...(watch ? [watch] : []), ...(ice ? [`ICE: ${ice}`] : []), ...notes, ...(key ? [`Kern: ${key}`] : []), state, steps].join(' › ');
 }
 
 /**
