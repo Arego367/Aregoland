@@ -899,7 +899,9 @@
     "scanQRHint": "امسح رمز QR الخاص بالشخص الآخر",
     "scanQrButton": "مسح رمز QR",
     "generateNewCodes": "توليد رموز جديدة",
-    "pairingDeliveryFailed": "تعذر الوصول إلى الطرف الآخر، ستتم المحاولة مرة أخرى بعد قليل."
+    "pairingDeliveryFailed": "تعذر الوصول إلى الطرف الآخر، ستتم المحاولة مرة أخرى بعد قليل.",
+    "serverRetryLater": "لم يقبل الخادم الطلب الآن. حاول مرة أخرى بعد دقيقة.",
+    "qrOnlyHint": "امسح رمز QR الخاص بالشخص الآخر. لذلك يجب أن تكونا معاً."
   },
   "contactDetail": {
     "groupDetails": "تفاصيل المجموعة",
@@ -1041,7 +1043,8 @@
     "editContact": "تعديل جهة الاتصال",
     "contactType": "النوع",
     "contactLabel": "التسمية",
-    "contactLabelPlaceholder": "مثال: شخصي، عمل…"
+    "contactLabelPlaceholder": "مثال: شخصي، عمل…",
+    "alIdUnknown": "AL-ID غير معروف"
   },
   "settings": {
     "title": "الإعدادات",
@@ -1678,8 +1681,18 @@
     "nestManualFailed_other": "تعذّر وضع الملفات في Nest ({{count}}: {{names}}) — لم تكن هناك مساحة على هذا الجهاز، أو تعذّرت قراءتها. حاول مرة أخرى.",
     "menschenPage": {
       "newTabTakenPreset": "توجد قائمة محددة مسبقًا بهذا الاسم.",
-      "newTabTakenTab": "إحدى علاماتك تحمل هذا الاسم بالفعل."
-    }
+      "newTabTakenTab": "إحدى علاماتك تحمل هذا الاسم بالفعل.",
+      "groupContacts": "جهات الاتصال",
+      "pageCalls": "المكالمات",
+      "pageChat": "الدردشة",
+      "pageContacts": "جهات الاتصال",
+      "pageList": "القائمة",
+      "pageVisibility": "ظهور الملف الشخصي"
+    },
+    "fskMethodNone": "لم يُختر بعد",
+    "fskMethodParent": "حدّده أوصياؤك",
+    "fskSection": "مستوى FSK",
+    "nestRecoveryTitle": "إنقاذ الحساب"
   },
   "startScreen": {
     "tilesReset": "إعادة التعيين إلى الافتراضي",
@@ -2168,7 +2181,9 @@
     "spaceInviteConfirmNoName": "هل تريد الانضمام إلى هذه المساحة؟",
     "spaceInviteJoin": "انضمام",
     "openLink": "فتح",
-    "scannedContent": "المحتوى الممسوح"
+    "scannedContent": "المحتوى الممسوح",
+    "qrBoxDesc": "الشخص الآخر يمسحه ضوئياً",
+    "alIdClaimed": "مأخوذ من الرمز — لم تتحقق منه Aregoland"
   },
   "links": {
     "blockedSelf": "الروابط مُعطَّلة. لتشغيلها: الإعدادات → الحساب → الأمان.",
@@ -3836,9 +3851,16 @@
   },
   "childLock": {
     "addContactTitle": "حساب محمي",
-    "addContactBlocked": "لا يمكن إضافة جهات اتصال جديدة إلا عن طريق وصيك. اطلب منه إتاحة جهة الاتصال لك."
+    "addContactBlocked": "لا يمكن إضافة جهات اتصال جديدة إلا عن طريق وصيك. اطلب منه إتاحة جهة الاتصال لك.",
+    "contactAskButton": "اسأل الوصي",
+    "contactAskQuestion": "هل تريد أن تسأل وصيّك عمّا إذا كان يجوز إضافة هذا الشخص إلى جهات اتصالك؟",
+    "contactAskedTitle": "تم إرسال الطلب",
+    "contactAskedDesc": "إذا وافق، سيظهر الشخص بعدها في جهات اتصالك."
   },
-  "verifyWall": {},
+  "verifyWall": {
+    "socialBlocked": "لهذا نحتاج إلى التحقق من عمرك مرة واحدة — تُرينا إثباتك، ولا يلزمك تسليم أي شيء.",
+    "yourId": "أخبرنا بهذا الرقم:"
+  },
   "tasks": {
     "nudge": {
       "title1": "تذكير سريع",

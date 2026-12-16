@@ -898,7 +898,9 @@
     "scanQRHint": "Zeskanuj kod QR drugiej osoby",
     "scanQrButton": "Skanuj kod QR",
     "generateNewCodes": "Wygeneruj nowe kody",
-    "pairingDeliveryFailed": "Nie udało się połączyć z drugą stroną, spróbuj ponownie za chwilę."
+    "pairingDeliveryFailed": "Nie udało się połączyć z drugą stroną, spróbuj ponownie za chwilę.",
+    "serverRetryLater": "Serwer tego teraz nie przyjął. Spróbuj ponownie za minutę.",
+    "qrOnlyHint": "Zeskanuj kod QR drugiej osoby. W tym celu musicie być razem."
   },
   "contactDetail": {
     "groupDetails": "Szczegóły grupy",
@@ -1040,7 +1042,8 @@
     "editContact": "Edytuj kontakt",
     "contactType": "Typ",
     "contactLabel": "Etykieta",
-    "contactLabelPlaceholder": "np. Prywatny, Praca…"
+    "contactLabelPlaceholder": "np. Prywatny, Praca…",
+    "alIdUnknown": "AL-ID nieznany"
   },
   "settings": {
     "title": "Ustawienia",
@@ -1676,8 +1679,18 @@
     "nestManualFailed_other": "Nie udało się umieścić plików w Nest ({{count}}: {{names}}) — na tym urządzeniu zabrakło miejsca albo nie udało się ich odczytać. Spróbuj ponownie.",
     "menschenPage": {
       "newTabTakenPreset": "Ta nazwa należy już do listy domyślnej.",
-      "newTabTakenTab": "Ta nazwa należy już do jednej z twoich kart."
-    }
+      "newTabTakenTab": "Ta nazwa należy już do jednej z twoich kart.",
+      "groupContacts": "Kontakty",
+      "pageCalls": "Połączenia",
+      "pageChat": "Czat",
+      "pageContacts": "Kontakty",
+      "pageList": "Lista",
+      "pageVisibility": "Widoczność profilu"
+    },
+    "fskMethodNone": "Jeszcze nie wybrano",
+    "fskMethodParent": "Ustawione przez Twoich opiekunów",
+    "fskSection": "Poziom FSK",
+    "nestRecoveryTitle": "Ratowanie konta"
   },
   "startScreen": {
     "tilesReset": "Przywróć domyślne",
@@ -2165,7 +2178,10 @@
     "spaceInviteConfirmNoName": "Czy chcesz dołączyć do tego domu?",
     "spaceInviteJoin": "Dołącz",
     "openLink": "Otwórz",
-    "scannedContent": "Zeskanowana zawartość"
+    "scannedContent": "Zeskanowana zawartość",
+    "qrBoxDesc": "Druga osoba go skanuje",
+    "alIdClaimed": "Pobrane z kodu — niesprawdzone przez Aregoland",
+    "autoRenew": "Ten kod wygasa po 5 minutach. Potem po prostu utwórz nowy przyciskiem „Utwórz ponownie”."
   },
   "links": {
     "blockedSelf": "Linki są wyłączone. Aby je włączyć: Ustawienia → Konto → Bezpieczeństwo.",
@@ -3833,9 +3849,16 @@
   },
   "childLock": {
     "addContactTitle": "Konto chronione",
-    "addContactBlocked": "Nowe kontakty może dodawać dla Ciebie tylko Twój opiekun. Poproś go, aby odblokował dla Ciebie ten kontakt."
+    "addContactBlocked": "Nowe kontakty może dodawać dla Ciebie tylko Twój opiekun. Poproś go, aby odblokował dla Ciebie ten kontakt.",
+    "contactAskButton": "Zapytaj opiekuna",
+    "contactAskQuestion": "Czy chcesz zapytać swojego opiekuna, czy ta osoba może zostać dodana do Twoich kontaktów?",
+    "contactAskedTitle": "Prośba wysłana",
+    "contactAskedDesc": "Jeśli się zgodzi, osoba pojawi się potem w Twoich kontaktach."
   },
-  "verifyWall": {},
+  "verifyWall": {
+    "socialBlocked": "W tym celu musimy raz sprawdzić Twój wiek — pokazujesz nam swój dowód, niczego nie musisz oddawać.",
+    "yourId": "Podaj nam przy tym ten numer:"
+  },
   "tasks": {
     "nudge": {
       "title1": "Krótki ping",

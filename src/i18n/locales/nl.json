@@ -898,7 +898,9 @@
     "scanQRHint": "Scan de QR-code van de andere persoon",
     "scanQrButton": "QR-code scannen",
     "generateNewCodes": "Nieuwe codes genereren",
-    "pairingDeliveryFailed": "Kon de andere kant niet bereiken, probeer het zo meteen nog eens."
+    "pairingDeliveryFailed": "Kon de andere kant niet bereiken, probeer het zo meteen nog eens.",
+    "serverRetryLater": "De server nam het nu niet aan. Probeer het over een minuut opnieuw.",
+    "qrOnlyHint": "Scan de QR-code van de andere persoon. Daarvoor moeten jullie samen zijn."
   },
   "contactDetail": {
     "groupDetails": "Groepsdetails",
@@ -1040,7 +1042,8 @@
     "editContact": "Contact bewerken",
     "contactType": "Type",
     "contactLabel": "Label",
-    "contactLabelPlaceholder": "bijv. Privé, Werk…"
+    "contactLabelPlaceholder": "bijv. Privé, Werk…",
+    "alIdUnknown": "AL-ID onbekend"
   },
   "settings": {
     "title": "Instellingen",
@@ -1676,8 +1679,18 @@
     "nestManualFailed_other": "{{count}} bestanden konden niet in het Nest worden gelegd ({{names}}) — er was geen ruimte op dit apparaat, of ze konden niet worden gelezen. Probeer het opnieuw.",
     "menschenPage": {
       "newTabTakenPreset": "Een vooraf ingestelde lijst heeft deze naam al.",
-      "newTabTakenTab": "Een van je tabbladen heeft deze naam al."
-    }
+      "newTabTakenTab": "Een van je tabbladen heeft deze naam al.",
+      "groupContacts": "Contacten",
+      "pageCalls": "Oproepen",
+      "pageChat": "Chat",
+      "pageContacts": "Contacten",
+      "pageList": "Lijst",
+      "pageVisibility": "Zichtbaarheid van profiel"
+    },
+    "fskMethodNone": "Nog niet gekozen",
+    "fskMethodParent": "Ingesteld door je voogden",
+    "fskSection": "FSK-niveau",
+    "nestRecoveryTitle": "Accountredding"
   },
   "startScreen": {
     "tilesReset": "Terugzetten naar standaard",
@@ -2165,7 +2178,10 @@
     "spaceInviteConfirmNoName": "Wil je je bij dit huis aansluiten?",
     "spaceInviteJoin": "Toetreden",
     "openLink": "Openen",
-    "scannedContent": "Gescande inhoud"
+    "scannedContent": "Gescande inhoud",
+    "qrBoxDesc": "De andere persoon scant hem",
+    "alIdClaimed": "Uit de code overgenomen — niet gecontroleerd door Aregoland",
+    "autoRenew": "Deze code verloopt na 5 minuten. Daarna maak je gewoon een nieuwe met „Opnieuw aanmaken“."
   },
   "links": {
     "blockedSelf": "Links staan uit. Om ze aan te zetten: Instellingen → Account → Beveiliging.",
@@ -3831,9 +3847,16 @@
   },
   "childLock": {
     "addContactTitle": "Beveiligd account",
-    "addContactBlocked": "Nieuwe contacten kan alleen je voogd voor je toevoegen. Vraag hem of haar om het contact voor je vrij te geven."
+    "addContactBlocked": "Nieuwe contacten kan alleen je voogd voor je toevoegen. Vraag hem of haar om het contact voor je vrij te geven.",
+    "contactAskButton": "Voogd vragen",
+    "contactAskQuestion": "Wil je je voogd vragen of deze persoon aan je contacten mag worden toegevoegd?",
+    "contactAskedTitle": "Verzoek verstuurd",
+    "contactAskedDesc": "Zegt je voogd ja, dan staat de persoon daarna in je contacten."
   },
-  "verifyWall": {},
+  "verifyWall": {
+    "socialBlocked": "Hiervoor moeten we één keer je leeftijd controleren — je laat ons je bewijs zien, je hoeft niets af te geven.",
+    "yourId": "Noem ons daarbij dit nummer:"
+  },
   "tasks": {
     "nudge": {
       "title1": "Even pingen",

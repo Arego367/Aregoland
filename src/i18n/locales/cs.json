@@ -898,7 +898,9 @@
     "scanQRHint": "Naskenuj QR kód druhé osoby",
     "scanQrButton": "Naskenovat QR kód",
     "generateNewCodes": "Vygenerovat nové kódy",
-    "pairingDeliveryFailed": "Nepodařilo se spojit s protistranou, zkus to za chvíli znovu."
+    "pairingDeliveryFailed": "Nepodařilo se spojit s protistranou, zkus to za chvíli znovu.",
+    "serverRetryLater": "Server to teď nepřijal. Zkus to znovu za minutu.",
+    "qrOnlyHint": "Naskenuj QR kód druhé osoby. K tomu musíte být spolu."
   },
   "contactDetail": {
     "groupDetails": "Podrobnosti skupiny",
@@ -1040,7 +1042,8 @@
     "editContact": "Upravit kontakt",
     "contactType": "Typ",
     "contactLabel": "Označení",
-    "contactLabelPlaceholder": "např. Osobní, Pracovní…"
+    "contactLabelPlaceholder": "např. Osobní, Pracovní…",
+    "alIdUnknown": "AL-ID neznámé"
   },
   "settings": {
     "title": "Nastavení",
@@ -1676,8 +1679,18 @@
     "nestManualFailed_other": "Soubory se nepodařilo vložit do Nestu ({{count}}: {{names}}) — na tomto zařízení nebylo místo nebo je nešlo přečíst. Zkus to znovu.",
     "menschenPage": {
       "newTabTakenPreset": "Tento název už má přednastavený seznam.",
-      "newTabTakenTab": "Tento název už má jedna z tvých záložek."
-    }
+      "newTabTakenTab": "Tento název už má jedna z tvých záložek.",
+      "groupContacts": "Kontakty",
+      "pageCalls": "Hovory",
+      "pageChat": "Chat",
+      "pageContacts": "Kontakty",
+      "pageList": "Seznam",
+      "pageVisibility": "Viditelnost profilu"
+    },
+    "fskMethodNone": "Zatím nevybráno",
+    "fskMethodParent": "Nastaveno tvými opatrovníky",
+    "fskSection": "Stupeň FSK",
+    "nestRecoveryTitle": "Záchrana účtu"
   },
   "startScreen": {
     "tilesReset": "Obnovit výchozí nastavení",
@@ -2165,7 +2178,10 @@
     "spaceInviteConfirmNoName": "Chceš se připojit k tomuto domu?",
     "spaceInviteJoin": "Připojit se",
     "openLink": "Otevřít",
-    "scannedContent": "Naskenovaný obsah"
+    "scannedContent": "Naskenovaný obsah",
+    "qrBoxDesc": "Druhá osoba ho naskenuje",
+    "alIdClaimed": "Převzato z kódu — Aregoland to neověřil",
+    "autoRenew": "Tento kód vyprší po 5 minutách. Pak si jednoduše vytvoříš nový pomocí „Vytvořit znovu“."
   },
   "links": {
     "blockedSelf": "Odkazy jsou vypnuté. Zapneš je v: Nastavení → Účet → Zabezpečení.",
@@ -3832,9 +3848,16 @@
   },
   "childLock": {
     "addContactTitle": "Chráněný účet",
-    "addContactBlocked": "Nové kontakty ti může přidat jen tvůj opatrovník. Popros ho, aby ti kontakt schválil."
+    "addContactBlocked": "Nové kontakty ti může přidat jen tvůj opatrovník. Popros ho, aby ti kontakt schválil.",
+    "contactAskButton": "Zeptat se opatrovníka",
+    "contactAskQuestion": "Chceš se zeptat svého opatrovníka, jestli může být tato osoba přidána do tvých kontaktů?",
+    "contactAskedTitle": "Žádost odeslána",
+    "contactAskedDesc": "Pokud řekne ano, osoba pak bude v tvých kontaktech."
   },
-  "verifyWall": {},
+  "verifyWall": {
+    "socialBlocked": "K tomu musíme jednou ověřit tvůj věk — ukážeš nám svůj doklad, nic odevzdávat nemusíš.",
+    "yourId": "Řekni nám přitom toto číslo:"
+  },
   "tasks": {
     "nudge": {
       "title1": "Malé připomenutí",

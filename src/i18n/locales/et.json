@@ -899,7 +899,9 @@
     "scanQRHint": "Skanni teise isiku QR-koodi",
     "scanQrButton": "Skaneeri QR-kood",
     "generateNewCodes": "Genereeri uued koodid",
-    "pairingDeliveryFailed": "Teise osapoolega ei õnnestunud ühendust saada, proovin kohe uuesti."
+    "pairingDeliveryFailed": "Teise osapoolega ei õnnestunud ühendust saada, proovin kohe uuesti.",
+    "serverRetryLater": "Server ei võtnud seda praegu vastu. Proovi minuti pärast uuesti.",
+    "qrOnlyHint": "Skanni teise inimese QR-kood. Selleks peate koos olema."
   },
   "contactDetail": {
     "groupDetails": "Grupi üksikasjad",
@@ -1041,7 +1043,8 @@
     "editContact": "Muuda kontakti",
     "contactType": "Tüüp",
     "contactLabel": "Nimetus",
-    "contactLabelPlaceholder": "nt Isiklik, Töö…"
+    "contactLabelPlaceholder": "nt Isiklik, Töö…",
+    "alIdUnknown": "AL-ID teadmata"
   },
   "settings": {
     "title": "Seaded",
@@ -1678,8 +1681,18 @@
     "nestManualFailed_other": "{{count}} faili ei õnnestunud Nesti panna ({{names}}) — selles seadmes polnud ruumi või neid ei saanud lugeda. Proovi uuesti.",
     "menschenPage": {
       "newTabTakenPreset": "Eelseadistatud loendil on juba see nimi.",
-      "newTabTakenTab": "Ühel sinu vahekaardil on juba see nimi."
-    }
+      "newTabTakenTab": "Ühel sinu vahekaardil on juba see nimi.",
+      "groupContacts": "Kontaktid",
+      "pageCalls": "Kõned",
+      "pageChat": "Vestlus",
+      "pageContacts": "Kontaktid",
+      "pageList": "Loend",
+      "pageVisibility": "Profiili nähtavus"
+    },
+    "fskMethodNone": "Veel valimata",
+    "fskMethodParent": "Määratud sinu eestkostjate poolt",
+    "fskSection": "FSK tase",
+    "nestRecoveryTitle": "Konto päästmine"
   },
   "startScreen": {
     "tilesReset": "Lähtesta vaikeseadetele",
@@ -2167,7 +2180,10 @@
     "spaceInviteConfirmNoName": "Kas soovid selle majaga liituda?",
     "spaceInviteJoin": "Liitu",
     "openLink": "Ava",
-    "scannedContent": "Skannitud sisu"
+    "scannedContent": "Skannitud sisu",
+    "qrBoxDesc": "Teine inimene skannib selle",
+    "alIdClaimed": "Võetud koodist — Aregoland pole seda kontrollinud",
+    "autoRenew": "See kood aegub 5 minuti pärast. Seejärel loo lihtsalt uus nupuga „Loo uuesti“."
   },
   "links": {
     "blockedSelf": "Lingid on välja lülitatud. Sisselülitamiseks: Seaded → Konto → Turvalisus.",
@@ -3835,9 +3851,16 @@
   },
   "childLock": {
     "addContactTitle": "Kaitstud konto",
-    "addContactBlocked": "Uusi kontakte saab sinu jaoks lisada ainult sinu eestkostja. Palu tal see kontakt sinu jaoks avada."
+    "addContactBlocked": "Uusi kontakte saab sinu jaoks lisada ainult sinu eestkostja. Palu tal see kontakt sinu jaoks avada.",
+    "contactAskButton": "Küsi eestkostjalt",
+    "contactAskQuestion": "Kas soovid küsida oma eestkostjalt, kas selle inimese võib sinu kontaktidesse lisada?",
+    "contactAskedTitle": "Palve saadetud",
+    "contactAskedDesc": "Kui ta ütleb jah, on inimene pärast seda sinu kontaktides."
   },
-  "verifyWall": {},
+  "verifyWall": {
+    "socialBlocked": "Selleks peame korra sinu vanust kontrollima — näitad meile oma tõendit, midagi ära andma ei pea.",
+    "yourId": "Ütle meile see number:"
+  },
   "tasks": {
     "nudge": {
       "title1": "Väike meeldetuletus",

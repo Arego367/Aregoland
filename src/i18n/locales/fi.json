@@ -899,7 +899,9 @@
     "scanQRHint": "Skannaa toisen henkilön QR-koodi (tai lyhytkoodi)",
     "scanQrButton": "Skannaa QR-koodi",
     "generateNewCodes": "Luo uudet koodit",
-    "pairingDeliveryFailed": "Toista osapuolta ei tavoitettu, yritä kohta uudelleen."
+    "pairingDeliveryFailed": "Toista osapuolta ei tavoitettu, yritä kohta uudelleen.",
+    "serverRetryLater": "Palvelin ei ottanut sitä juuri nyt vastaan. Yritä uudelleen minuutin päästä.",
+    "qrOnlyHint": "Skannaa toisen henkilön QR-koodi. Sitä varten teidän täytyy olla yhdessä."
   },
   "contactDetail": {
     "groupDetails": "Ryhmän tiedot",
@@ -1041,7 +1043,8 @@
     "editContact": "Muokkaa yhteystietoa",
     "contactType": "Tyyppi",
     "contactLabel": "Nimike",
-    "contactLabelPlaceholder": "esim. Henkilökohtainen, Työ…"
+    "contactLabelPlaceholder": "esim. Henkilökohtainen, Työ…",
+    "alIdUnknown": "AL-ID tuntematon"
   },
   "settings": {
     "title": "Asetukset",
@@ -1678,8 +1681,18 @@
     "nestManualFailed_other": "{{count}} tiedostoa ei voitu lisätä Nestiin ({{names}}) — tällä laitteella ei ollut tilaa tai niitä ei voitu lukea. Yritä uudelleen.",
     "menschenPage": {
       "newTabTakenPreset": "Esiasetetulla listalla on jo tämä nimi.",
-      "newTabTakenTab": "Yhdellä välilehdelläsi on jo tämä nimi."
-    }
+      "newTabTakenTab": "Yhdellä välilehdelläsi on jo tämä nimi.",
+      "groupContacts": "Yhteystiedot",
+      "pageCalls": "Puhelut",
+      "pageChat": "Chat",
+      "pageContacts": "Yhteystiedot",
+      "pageList": "Luettelo",
+      "pageVisibility": "Profiilin näkyvyys"
+    },
+    "fskMethodNone": "Ei vielä valittu",
+    "fskMethodParent": "Huoltajiesi asettama",
+    "fskSection": "FSK-taso",
+    "nestRecoveryTitle": "Tilin pelastus"
   },
   "startScreen": {
     "tilesReset": "Palauta oletukset",
@@ -2168,7 +2181,9 @@
     "spaceInviteConfirmNoName": "Haluatko liittyä tähän tilaan?",
     "spaceInviteJoin": "Liity",
     "openLink": "Avaa",
-    "scannedContent": "Skannattu sisältö"
+    "scannedContent": "Skannattu sisältö",
+    "qrBoxDesc": "Toinen henkilö skannaa sen",
+    "alIdClaimed": "Otettu koodista — Aregoland ei ole tarkistanut"
   },
   "links": {
     "blockedSelf": "Linkit on pois päältä. Ottaaksesi käyttöön: Asetukset → Tili → Turvallisuus.",
@@ -3836,9 +3851,16 @@
   },
   "childLock": {
     "addContactTitle": "Suojattu tili",
-    "addContactBlocked": "Uusia yhteystietoja voi lisätä puolestasi vain huoltajasi. Pyydä häntä avaamaan yhteystieto sinulle."
+    "addContactBlocked": "Uusia yhteystietoja voi lisätä puolestasi vain huoltajasi. Pyydä häntä avaamaan yhteystieto sinulle.",
+    "contactAskButton": "Kysy huoltajalta",
+    "contactAskQuestion": "Haluatko kysyä huoltajaltasi, saako tämän henkilön lisätä yhteystietoihisi?",
+    "contactAskedTitle": "Pyyntö lähetetty",
+    "contactAskedDesc": "Jos hän sanoo kyllä, henkilö on sen jälkeen yhteystiedoissasi."
   },
-  "verifyWall": {},
+  "verifyWall": {
+    "socialBlocked": "Tätä varten meidän täytyy tarkistaa ikäsi kerran — näytät meille todisteesi, mitään ei tarvitse luovuttaa.",
+    "yourId": "Kerro meille tämä numero:"
+  },
   "tasks": {
     "nudge": {
       "title1": "Pieni muistutus",

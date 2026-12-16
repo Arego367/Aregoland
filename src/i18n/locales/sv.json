@@ -898,7 +898,9 @@
     "scanQRHint": "Skanna den andra personens QR-kod",
     "scanQrButton": "Skanna QR-kod",
     "generateNewCodes": "Generera nya koder",
-    "pairingDeliveryFailed": "Kunde inte nå motparten, försöker igen om en stund."
+    "pairingDeliveryFailed": "Kunde inte nå motparten, försöker igen om en stund.",
+    "serverRetryLater": "Servern tog inte emot det just nu. Försök igen om en minut.",
+    "qrOnlyHint": "Skanna den andra personens QR-kod. Då måste ni vara tillsammans."
   },
   "contactDetail": {
     "groupDetails": "Gruppdetaljer",
@@ -1040,7 +1042,8 @@
     "editContact": "Redigera kontakt",
     "contactType": "Typ",
     "contactLabel": "Etikett",
-    "contactLabelPlaceholder": "t.ex. Privat, Arbete…"
+    "contactLabelPlaceholder": "t.ex. Privat, Arbete…",
+    "alIdUnknown": "AL-ID okänt"
   },
   "settings": {
     "title": "Inställningar",
@@ -1676,8 +1679,18 @@
     "nestManualFailed_other": "{{count}} filer kunde inte läggas i Nestet ({{names}}) — det fanns inget utrymme på den här enheten, eller så gick de inte att läsa. Försök igen.",
     "menschenPage": {
       "newTabTakenPreset": "En förinställd lista har redan det här namnet.",
-      "newTabTakenTab": "En av dina flikar har redan det här namnet."
-    }
+      "newTabTakenTab": "En av dina flikar har redan det här namnet.",
+      "groupContacts": "Kontakter",
+      "pageCalls": "Samtal",
+      "pageChat": "Chatt",
+      "pageContacts": "Kontakter",
+      "pageList": "Lista",
+      "pageVisibility": "Profilsynlighet"
+    },
+    "fskMethodNone": "Inte valt ännu",
+    "fskMethodParent": "Satt av dina vårdnadshavare",
+    "fskSection": "FSK-nivå",
+    "nestRecoveryTitle": "Kontoräddning"
   },
   "startScreen": {
     "tilesReset": "Återställ till standard",
@@ -2165,7 +2178,10 @@
     "spaceInviteConfirmNoName": "Vill du gå med i det här huset?",
     "spaceInviteJoin": "Gå med",
     "openLink": "Öppna",
-    "scannedContent": "Skannat innehåll"
+    "scannedContent": "Skannat innehåll",
+    "qrBoxDesc": "Den andra personen skannar den",
+    "alIdClaimed": "Hämtat från koden — inte kontrollerat av Aregoland",
+    "autoRenew": "Den här koden går ut efter 5 minuter. Sedan skapar du helt enkelt en ny med ”Skapa ny”."
   },
   "links": {
     "blockedSelf": "Länkar är avstängda. För att slå på: Inställningar → Konto → Säkerhet.",
@@ -3831,9 +3847,16 @@
   },
   "childLock": {
     "addContactTitle": "Skyddat konto",
-    "addContactBlocked": "Nya kontakter kan bara din vårdnadshavare lägga till åt dig. Be din vårdnadshavare att låsa upp kontakten åt dig."
+    "addContactBlocked": "Nya kontakter kan bara din vårdnadshavare lägga till åt dig. Be din vårdnadshavare att låsa upp kontakten åt dig.",
+    "contactAskButton": "Fråga vårdnadshavare",
+    "contactAskQuestion": "Vill du fråga din vårdnadshavare om den här personen får läggas till bland dina kontakter?",
+    "contactAskedTitle": "Förfrågan skickad",
+    "contactAskedDesc": "Säger din vårdnadshavare ja finns personen sedan bland dina kontakter."
   },
-  "verifyWall": {},
+  "verifyWall": {
+    "socialBlocked": "För detta måste vi kontrollera din ålder en gång — du visar oss ditt bevis, du behöver inte lämna ifrån dig något.",
+    "yourId": "Uppge detta nummer för oss:"
+  },
   "tasks": {
     "nudge": {
       "title1": "Liten påminnelse",

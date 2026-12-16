@@ -898,7 +898,9 @@
     "scanQRHint": "Skeniraj QR kodo druge osebe",
     "scanQrButton": "Skeniraj QR-kodo",
     "generateNewCodes": "Generiraj nove kode",
-    "pairingDeliveryFailed": "Druge strani ni bilo mogoče doseči, poskusi takoj znova."
+    "pairingDeliveryFailed": "Druge strani ni bilo mogoče doseči, poskusi takoj znova.",
+    "serverRetryLater": "Strežnik tega trenutno ni sprejel. Poskusi znova čez minuto.",
+    "qrOnlyHint": "Skeniraj kodo QR druge osebe. Za to morata biti skupaj."
   },
   "contactDetail": {
     "groupDetails": "Podrobnosti skupine",
@@ -1040,7 +1042,8 @@
     "editContact": "Uredi stik",
     "contactType": "Vrsta",
     "contactLabel": "Oznaka",
-    "contactLabelPlaceholder": "npr. Zasebno, Delo…"
+    "contactLabelPlaceholder": "npr. Zasebno, Delo…",
+    "alIdUnknown": "AL-ID neznan"
   },
   "settings": {
     "title": "Nastavitve",
@@ -1676,8 +1679,18 @@
     "nestManualFailed_other": "Datotek ni bilo mogoče položiti v Nest ({{count}}: {{names}}) — na tej napravi ni bilo prostora ali jih ni bilo mogoče prebrati. Poskusi znova.",
     "menschenPage": {
       "newTabTakenPreset": "To ime že ima vnaprej nastavljen seznam.",
-      "newTabTakenTab": "To ime že ima eden od tvojih zavihkov."
-    }
+      "newTabTakenTab": "To ime že ima eden od tvojih zavihkov.",
+      "groupContacts": "Stiki",
+      "pageCalls": "Klici",
+      "pageChat": "Klepet",
+      "pageContacts": "Stiki",
+      "pageList": "Seznam",
+      "pageVisibility": "Vidnost profila"
+    },
+    "fskMethodNone": "Še ni izbrano",
+    "fskMethodParent": "Nastavili tvoji skrbniki",
+    "fskSection": "Stopnja FSK",
+    "nestRecoveryTitle": "Reševanje računa"
   },
   "startScreen": {
     "tilesReset": "Ponastavi na privzeto",
@@ -2165,7 +2178,10 @@
     "spaceInviteConfirmNoName": "Ali se želiš pridružiti tej hiši?",
     "spaceInviteJoin": "Pridruži se",
     "openLink": "Odpri",
-    "scannedContent": "Skenirana vsebina"
+    "scannedContent": "Skenirana vsebina",
+    "qrBoxDesc": "Druga oseba ga skenira",
+    "alIdClaimed": "Prevzeto iz kode — Aregoland tega ni preveril",
+    "autoRenew": "Ta koda poteče po 5 minutah. Nato preprosto ustvari novo z „Ustvari znova“."
   },
   "links": {
     "blockedSelf": "Povezave so izklopljene. Za vklop: Nastavitve → Račun → Varnost.",
@@ -3833,9 +3849,16 @@
   },
   "childLock": {
     "addContactTitle": "Zaščiten račun",
-    "addContactBlocked": "Nove stike lahko zate doda samo tvoj skrbnik. Prosi ga, naj stik zate odblokira."
+    "addContactBlocked": "Nove stike lahko zate doda samo tvoj skrbnik. Prosi ga, naj stik zate odblokira.",
+    "contactAskButton": "Vprašaj skrbnika",
+    "contactAskQuestion": "Ali želiš vprašati svojega skrbnika, ali sme biti ta oseba dodana med tvoje stike?",
+    "contactAskedTitle": "Prošnja poslana",
+    "contactAskedDesc": "Če reče da, bo oseba nato med tvojimi stiki."
   },
-  "verifyWall": {},
+  "verifyWall": {
+    "socialBlocked": "Za to moramo enkrat preveriti tvojo starost — pokažeš nam svoje dokazilo, ničesar ti ni treba oddati.",
+    "yourId": "Povej nam pri tem to številko:"
+  },
   "tasks": {
     "nudge": {
       "title1": "Kratko opozorilo",

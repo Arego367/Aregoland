@@ -898,7 +898,9 @@
     "scanQRHint": "Skann QR-koden til den andre personen",
     "scanQrButton": "Skann QR-kode",
     "generateNewCodes": "Generer nye koder",
-    "pairingDeliveryFailed": "Fikk ikke kontakt med motparten, prøver igjen med en gang."
+    "pairingDeliveryFailed": "Fikk ikke kontakt med motparten, prøver igjen med en gang.",
+    "serverRetryLater": "Serveren tok ikke imot det akkurat nå. Prøv igjen om et minutt.",
+    "qrOnlyHint": "Skann QR-koden til den andre personen. Da må dere være sammen."
   },
   "contactDetail": {
     "groupDetails": "Gruppedetaljer",
@@ -1040,7 +1042,8 @@
     "editContact": "Rediger kontakt",
     "contactType": "Type",
     "contactLabel": "Betegnelse",
-    "contactLabelPlaceholder": "f.eks. Privat, Jobb…"
+    "contactLabelPlaceholder": "f.eks. Privat, Jobb…",
+    "alIdUnknown": "AL-ID ukjent"
   },
   "settings": {
     "title": "Innstillinger",
@@ -1676,8 +1679,18 @@
     "nestManualFailed_other": "{{count}} filer kunne ikke legges i Nestet ({{names}}) — det var ikke plass på denne enheten, eller de kunne ikke leses. Prøv igjen.",
     "menschenPage": {
       "newTabTakenPreset": "En forhåndsinnstilt liste har allerede dette navnet.",
-      "newTabTakenTab": "En av fanene dine har allerede dette navnet."
-    }
+      "newTabTakenTab": "En av fanene dine har allerede dette navnet.",
+      "groupContacts": "Kontakter",
+      "pageCalls": "Anrop",
+      "pageChat": "Chat",
+      "pageContacts": "Kontakter",
+      "pageList": "Liste",
+      "pageVisibility": "Profilsynlighet"
+    },
+    "fskMethodNone": "Ikke valgt ennå",
+    "fskMethodParent": "Satt av vergene dine",
+    "fskSection": "FSK-nivå",
+    "nestRecoveryTitle": "Kontoredning"
   },
   "startScreen": {
     "tilesReset": "Tilbakestill til standard",
@@ -2165,7 +2178,10 @@
     "spaceInviteConfirmNoName": "Vil du bli med i dette huset?",
     "spaceInviteJoin": "Bli med",
     "openLink": "Åpne",
-    "scannedContent": "Skannet innhold"
+    "scannedContent": "Skannet innhold",
+    "qrBoxDesc": "Den andre personen skanner den",
+    "alIdClaimed": "Hentet fra koden — ikke kontrollert av Aregoland",
+    "autoRenew": "Denne koden utløper etter 5 minutter. Etter det lager du bare en ny med «Opprett på nytt»."
   },
   "links": {
     "blockedSelf": "Lenker er slått av. For å slå på: Innstillinger → Konto → Sikkerhet.",
@@ -3831,9 +3847,16 @@
   },
   "childLock": {
     "addContactTitle": "Beskyttet konto",
-    "addContactBlocked": "Bare vergen din kan legge til nye kontakter for deg. Be vergen din om å låse opp kontakten for deg."
+    "addContactBlocked": "Bare vergen din kan legge til nye kontakter for deg. Be vergen din om å låse opp kontakten for deg.",
+    "contactAskButton": "Spør vergen",
+    "contactAskQuestion": "Vil du spørre vergen din om denne personen kan legges til i kontaktene dine?",
+    "contactAskedTitle": "Forespørsel sendt",
+    "contactAskedDesc": "Sier vergen ja, står personen deretter i kontaktene dine."
   },
-  "verifyWall": {},
+  "verifyWall": {
+    "socialBlocked": "For dette må vi sjekke alderen din én gang — du viser oss beviset ditt, du trenger ikke å levere fra deg noe.",
+    "yourId": "Oppgi dette nummeret til oss:"
+  },
   "tasks": {
     "nudge": {
       "title1": "Liten påminnelse",

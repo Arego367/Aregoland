@@ -899,7 +899,9 @@
     "scanQRHint": "Scanne le code QR (ou le code court) de l'autre personne",
     "scanQrButton": "Scanner le code QR",
     "generateNewCodes": "Générer de nouveaux codes",
-    "pairingDeliveryFailed": "Impossible de joindre l'autre partie, nouvelle tentative dans un instant."
+    "pairingDeliveryFailed": "Impossible de joindre l'autre partie, nouvelle tentative dans un instant.",
+    "serverRetryLater": "Le serveur ne l'a pas accepté pour l'instant. Réessaie dans une minute.",
+    "qrOnlyHint": "Scanne le code QR de l'autre personne. Pour cela, vous devez être ensemble."
   },
   "contactDetail": {
     "groupDetails": "Détails du groupe",
@@ -1041,7 +1043,8 @@
     "editContact": "Modifier le contact",
     "contactType": "Type",
     "contactLabel": "Libellé",
-    "contactLabelPlaceholder": "p. ex. Personnel, Travail…"
+    "contactLabelPlaceholder": "p. ex. Personnel, Travail…",
+    "alIdUnknown": "AL-ID inconnu"
   },
   "settings": {
     "title": "Paramètres",
@@ -1678,8 +1681,18 @@
     "nestManualFailed_other": "{{count}} fichiers n’ont pas pu être mis dans le Nest ({{names}}) — il n’y avait pas de place sur cet appareil, ou ils n’ont pas pu être lus. Réessaie.",
     "menschenPage": {
       "newTabTakenPreset": "Une liste prédéfinie porte déjà ce nom.",
-      "newTabTakenTab": "Un de tes onglets porte déjà ce nom."
-    }
+      "newTabTakenTab": "Un de tes onglets porte déjà ce nom.",
+      "groupContacts": "Contacts",
+      "pageCalls": "Appels",
+      "pageChat": "Chat",
+      "pageContacts": "Contacts",
+      "pageList": "Liste",
+      "pageVisibility": "Visibilité du profil"
+    },
+    "fskMethodNone": "Pas encore choisi",
+    "fskMethodParent": "Défini par tes tuteurs",
+    "fskSection": "Niveau FSK",
+    "nestRecoveryTitle": "Sauvetage du compte"
   },
   "startScreen": {
     "tilesReset": "Rétablir les valeurs par défaut",
@@ -2168,7 +2181,9 @@
     "spaceInviteConfirmNoName": "Veux-tu rejoindre cet espace ?",
     "spaceInviteJoin": "Rejoindre",
     "openLink": "Ouvrir",
-    "scannedContent": "Contenu scanné"
+    "scannedContent": "Contenu scanné",
+    "qrBoxDesc": "L'autre personne le scanne",
+    "alIdClaimed": "Repris du code — non vérifié par Aregoland"
   },
   "links": {
     "blockedSelf": "Les liens sont désactivés. Pour les activer : Paramètres → Compte → Sécurité.",
@@ -3836,9 +3851,16 @@
   },
   "childLock": {
     "addContactTitle": "Compte protégé",
-    "addContactBlocked": "Seul ton tuteur peut ajouter de nouveaux contacts pour toi. Demande-lui de débloquer le contact pour toi."
+    "addContactBlocked": "Seul ton tuteur peut ajouter de nouveaux contacts pour toi. Demande-lui de débloquer le contact pour toi.",
+    "contactAskButton": "Demander au tuteur",
+    "contactAskQuestion": "Veux-tu demander à ton tuteur si cette personne peut être ajoutée à tes contacts ?",
+    "contactAskedTitle": "Demande envoyée",
+    "contactAskedDesc": "S'il dit oui, la personne figurera ensuite dans tes contacts."
   },
-  "verifyWall": {},
+  "verifyWall": {
+    "socialBlocked": "Pour cela, nous devons vérifier ton âge une fois — tu nous montres ta preuve, tu n'as rien à remettre.",
+    "yourId": "Indique-nous ce numéro :"
+  },
   "tasks": {
     "nudge": {
       "title1": "Petit rappel",

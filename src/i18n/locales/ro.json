@@ -948,7 +948,9 @@
     "scanQRHint": "Scanează codul QR (sau codul scurt) al celeilalte persoane",
     "scanQrButton": "Scanează codul QR",
     "generateNewCodes": "Generează coduri noi",
-    "pairingDeliveryFailed": "Nu am putut contacta cealaltă parte, se încearcă din nou imediat."
+    "pairingDeliveryFailed": "Nu am putut contacta cealaltă parte, se încearcă din nou imediat.",
+    "serverRetryLater": "Serverul nu a acceptat acum. Încearcă din nou peste un minut.",
+    "qrOnlyHint": "Scanează codul QR al celeilalte persoane. Pentru asta trebuie să fiți împreună."
   },
   "contactDetail": {
     "groupDetails": "Detalii grup",
@@ -1123,7 +1125,8 @@
     "editContact": "Editează contact",
     "contactType": "Tip",
     "contactLabel": "Etichetă",
-    "contactLabelPlaceholder": "de ex. Personal, Serviciu…"
+    "contactLabelPlaceholder": "de ex. Personal, Serviciu…",
+    "alIdUnknown": "AL-ID necunoscut"
   },
   "settings": {
     "title": "Setări",
@@ -2038,8 +2041,17 @@
     "nestManualFailed_other": "Fișierele nu au putut fi puse în Nest ({{count}}: {{names}}) — pe acest dispozitiv nu era loc sau nu au putut fi citite. Încearcă din nou.",
     "menschenPage": {
       "newTabTakenPreset": "O listă predefinită are deja acest nume.",
-      "newTabTakenTab": "Una dintre filele tale are deja acest nume."
-    }
+      "newTabTakenTab": "Una dintre filele tale are deja acest nume.",
+      "groupContacts": "Contacte",
+      "pageCalls": "Apeluri",
+      "pageChat": "Chat",
+      "pageContacts": "Contacte",
+      "pageList": "Listă",
+      "pageVisibility": "Vizibilitatea profilului"
+    },
+    "fskMethodNone": "Încă neales",
+    "fskMethodParent": "Stabilit de tutorii tăi",
+    "fskSection": "Nivel FSK"
   },
   "startScreen": {
     "tilesReset": "Resetează la valorile implicite",
@@ -2566,7 +2578,9 @@
     "spaceInviteConfirmNoName": "Vrei să te alături acestui spațiu?",
     "spaceInviteJoin": "Alătură-te",
     "openLink": "Deschide",
-    "scannedContent": "Conținut scanat"
+    "scannedContent": "Conținut scanat",
+    "qrBoxDesc": "Cealaltă persoană îl scanează",
+    "alIdClaimed": "Preluat din cod — neverificat de Aregoland"
   },
   "links": {
     "blockedSelf": "Linkurile sunt dezactivate. Pentru a le activa: Setări → Cont → Securitate.",
@@ -4332,9 +4346,16 @@
   },
   "childLock": {
     "addContactTitle": "Cont protejat",
-    "addContactBlocked": "Doar tutorele tău poate adăuga contacte noi pentru tine. Roagă-l să deblocheze contactul pentru tine."
+    "addContactBlocked": "Doar tutorele tău poate adăuga contacte noi pentru tine. Roagă-l să deblocheze contactul pentru tine.",
+    "contactAskButton": "Întreabă tutorele",
+    "contactAskQuestion": "Vrei să-ți întrebi tutorele dacă această persoană poate fi adăugată la contactele tale?",
+    "contactAskedTitle": "Cerere trimisă",
+    "contactAskedDesc": "Dacă spune da, persoana va fi apoi în contactele tale."
   },
-  "verifyWall": {},
+  "verifyWall": {
+    "socialBlocked": "Pentru asta trebuie să-ți verificăm vârsta o singură dată — ne arăți dovada ta, nu trebuie să predai nimic.",
+    "yourId": "Spune-ne acest număr:"
+  },
   "tasks": {
     "nudge": {
       "title1": "Un mic ghiont",

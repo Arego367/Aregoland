@@ -898,7 +898,9 @@
     "scanQRHint": "Noskenē otras personas QR kodu",
     "scanQrButton": "Skenēt QR kodu",
     "generateNewCodes": "Ģenerēt jaunus kodus",
-    "pairingDeliveryFailed": "Neizdevās sasniegt otru pusi, mēģini vēlreiz pēc brīža."
+    "pairingDeliveryFailed": "Neizdevās sasniegt otru pusi, mēģini vēlreiz pēc brīža.",
+    "serverRetryLater": "Serveris to pašlaik nepieņēma. Mēģini vēlreiz pēc minūtes.",
+    "qrOnlyHint": "Noskenē otras personas QR kodu. Tam jums jābūt kopā."
   },
   "contactDetail": {
     "groupDetails": "Grupas informācija",
@@ -1040,7 +1042,8 @@
     "editContact": "Rediģēt kontaktu",
     "contactType": "Tips",
     "contactLabel": "Apzīmējums",
-    "contactLabelPlaceholder": "piem. Personīgais, Darba…"
+    "contactLabelPlaceholder": "piem. Personīgais, Darba…",
+    "alIdUnknown": "AL-ID nezināms"
   },
   "settings": {
     "title": "Iestatījumi",
@@ -1677,8 +1680,18 @@
     "nestManualFailed_other": "Failus nevarēja ievietot Nest ({{count}}: {{names}}) — šajā ierīcē nebija vietas vai tos nevarēja nolasīt. Mēģini vēlreiz.",
     "menschenPage": {
       "newTabTakenPreset": "Iepriekš iestatītam sarakstam jau ir šis nosaukums.",
-      "newTabTakenTab": "Vienai no tavām cilnēm jau ir šis nosaukums."
-    }
+      "newTabTakenTab": "Vienai no tavām cilnēm jau ir šis nosaukums.",
+      "groupContacts": "Kontakti",
+      "pageCalls": "Zvani",
+      "pageChat": "Tērzēšana",
+      "pageContacts": "Kontakti",
+      "pageList": "Saraksts",
+      "pageVisibility": "Profila redzamība"
+    },
+    "fskMethodNone": "Vēl nav izvēlēts",
+    "fskMethodParent": "Iestatījuši tavi aizbildņi",
+    "fskSection": "FSK līmenis",
+    "nestRecoveryTitle": "Konta glābšana"
   },
   "startScreen": {
     "tilesReset": "Atiestatīt uz noklusējumu",
@@ -2166,7 +2179,10 @@
     "spaceInviteConfirmNoName": "Vai vēlies pievienoties šai mājai?",
     "spaceInviteJoin": "Pievienoties",
     "openLink": "Atvērt",
-    "scannedContent": "Noskenēts saturs"
+    "scannedContent": "Noskenēts saturs",
+    "qrBoxDesc": "Otra persona to noskenē",
+    "alIdClaimed": "Ņemts no koda — Aregoland nav pārbaudījis",
+    "autoRenew": "Šis kods beidzas pēc 5 minūtēm. Pēc tam vienkārši izveido jaunu ar „Izveidot no jauna“."
   },
   "links": {
     "blockedSelf": "Saites ir izslēgtas. Lai ieslēgtu: Iestatījumi → Konts → Drošība.",
@@ -3833,9 +3849,16 @@
   },
   "childLock": {
     "addContactTitle": "Aizsargāts konts",
-    "addContactBlocked": "Jaunus kontaktus tev var pievienot tikai tavs aizbildnis. Lūdz viņam atbloķēt šo kontaktu."
+    "addContactBlocked": "Jaunus kontaktus tev var pievienot tikai tavs aizbildnis. Lūdz viņam atbloķēt šo kontaktu.",
+    "contactAskButton": "Jautāt aizbildnim",
+    "contactAskQuestion": "Vai vēlies pajautāt savam aizbildnim, vai šo personu drīkst pievienot taviem kontaktiem?",
+    "contactAskedTitle": "Lūgums nosūtīts",
+    "contactAskedDesc": "Ja viņš piekritīs, persona pēc tam būs tavos kontaktos."
   },
-  "verifyWall": {},
+  "verifyWall": {
+    "socialBlocked": "Šim nolūkam mums vienreiz jāpārbauda tavs vecums — tu parādi mums savu pierādījumu, neko nodot nav jānodod.",
+    "yourId": "Nosauc mums šo numuru:"
+  },
   "tasks": {
     "nudge": {
       "title1": "Mazs pamudinājums",

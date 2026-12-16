@@ -899,7 +899,9 @@
     "scanQRHint": "Skennja l-Kodiċi QR (jew il-kodiċi qasir) tal-persuna l-oħra",
     "scanQrButton": "Skennja l-Kodiċi QR",
     "generateNewCodes": "Iġġenera kodiċijiet ġodda",
-    "pairingDeliveryFailed": "Ma stajtx nilħaq lin-naħa l-oħra, se nerġa’ nipprova ftit ieħor."
+    "pairingDeliveryFailed": "Ma stajtx nilħaq lin-naħa l-oħra, se nerġa’ nipprova ftit ieħor.",
+    "serverRetryLater": "Is-server ma aċċettahx bħalissa. Erġa' pprova fi ftit minuti.",
+    "qrOnlyHint": "Skennja l-kodiċi QR tal-persuna l-oħra. Għal dan trid tkunu flimkien."
   },
   "contactDetail": {
     "groupDetails": "Dettalji tal-Grupp",
@@ -1041,7 +1043,8 @@
     "editContact": "Editja kuntatt",
     "contactType": "Tip",
     "contactLabel": "Deskrizzjoni",
-    "contactLabelPlaceholder": "eż. Personali, Xogħol…"
+    "contactLabelPlaceholder": "eż. Personali, Xogħol…",
+    "alIdUnknown": "AL-ID mhux magħruf"
   },
   "settings": {
     "title": "Issettjar",
@@ -1678,8 +1681,18 @@
     "nestManualFailed_other": "Il-fajls ma setgħux jitqiegħdu fin-Nest ({{count}}: {{names}}) — ma kienx hemm spazju fuq dan it-tagħmir, jew ma setgħux jinqraw. Erġa’ pprova.",
     "menschenPage": {
       "newTabTakenPreset": "Lista preżistenti diġà għandha dan l-isem.",
-      "newTabTakenTab": "Waħda mit-tabs tiegħek diġà għandha dan l-isem."
-    }
+      "newTabTakenTab": "Waħda mit-tabs tiegħek diġà għandha dan l-isem.",
+      "groupContacts": "Kuntatti",
+      "pageCalls": "Sejħiet",
+      "pageChat": "Chat",
+      "pageContacts": "Kuntatti",
+      "pageList": "Lista",
+      "pageVisibility": "Viżibbiltà tal-profil"
+    },
+    "fskMethodNone": "Għadu ma ntgħażilx",
+    "fskMethodParent": "Issettjat mill-kustodji tiegħek",
+    "fskSection": "Livell FSK",
+    "nestRecoveryTitle": "Salvataġġ tal-kont"
   },
   "startScreen": {
     "tilesReset": "Irrisettja għall-istandard",
@@ -2168,7 +2181,9 @@
     "spaceInviteConfirmNoName": "Trid tissieħeb f’dan l-ispazju?",
     "spaceInviteJoin": "Issieħeb",
     "openLink": "Iftaħ",
-    "scannedContent": "Kontenut skenjat"
+    "scannedContent": "Kontenut skenjat",
+    "qrBoxDesc": "Il-persuna l-oħra tiskennjah",
+    "alIdClaimed": "Meħud mill-kodiċi — mhux ivverifikat minn Aregoland"
   },
   "links": {
     "blockedSelf": "Il-links huma mitfija. Biex tixgħelhom: Issettjar → Kont → Sigurtà.",
@@ -3836,9 +3851,16 @@
   },
   "childLock": {
     "addContactTitle": "Kont protett",
-    "addContactBlocked": "Kuntatti ġodda jista’ jżidhomlok biss il-kustodju tiegħek. Itolbu japprovalek il-kuntatt."
+    "addContactBlocked": "Kuntatti ġodda jista’ jżidhomlok biss il-kustodju tiegħek. Itolbu japprovalek il-kuntatt.",
+    "contactAskButton": "Staqsi lill-kustodju",
+    "contactAskQuestion": "Trid tistaqsi lill-kustodju tiegħek jekk din il-persuna tistax tiżdied mal-kuntatti tiegħek?",
+    "contactAskedTitle": "It-talba ntbagħtet",
+    "contactAskedDesc": "Jekk jgħid iva, il-persuna mbagħad tkun fil-kuntatti tiegħek."
   },
-  "verifyWall": {},
+  "verifyWall": {
+    "socialBlocked": "Għal dan irridu nivverifikaw l-età tiegħek darba — turina l-prova tiegħek, ma għandek tagħti xejn.",
+    "yourId": "Għidilna dan in-numru:"
+  },
   "tasks": {
     "nudge": {
       "title1": "Tfakkira qasira",

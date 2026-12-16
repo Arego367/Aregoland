@@ -898,7 +898,9 @@
     "scanQRHint": "Scan den anden persons QR-kode",
     "scanQrButton": "Scan QR-kode",
     "generateNewCodes": "Generer nye koder",
-    "pairingDeliveryFailed": "Kunne ikke nå modparten, prøver igen om lidt."
+    "pairingDeliveryFailed": "Kunne ikke nå modparten, prøver igen om lidt.",
+    "serverRetryLater": "Serveren tog ikke imod det lige nu. Prøv igen om et minut.",
+    "qrOnlyHint": "Scan den anden persons QR-kode. Det kræver, at I er sammen."
   },
   "contactDetail": {
     "groupDetails": "Gruppedetaljer",
@@ -1040,7 +1042,8 @@
     "editContact": "Rediger kontakt",
     "contactType": "Type",
     "contactLabel": "Betegnelse",
-    "contactLabelPlaceholder": "f.eks. Privat, Arbejde…"
+    "contactLabelPlaceholder": "f.eks. Privat, Arbejde…",
+    "alIdUnknown": "AL-ID ukendt"
   },
   "settings": {
     "title": "Indstillinger",
@@ -1676,8 +1679,18 @@
     "nestManualFailed_other": "{{count}} filer kunne ikke lægges i Nestet ({{names}}) — der var ikke plads på denne enhed, eller de kunne ikke læses. Prøv igen.",
     "menschenPage": {
       "newTabTakenPreset": "En forudindstillet liste har allerede dette navn.",
-      "newTabTakenTab": "En af dine faner har allerede dette navn."
-    }
+      "newTabTakenTab": "En af dine faner har allerede dette navn.",
+      "groupContacts": "Kontakter",
+      "pageCalls": "Opkald",
+      "pageChat": "Chat",
+      "pageContacts": "Kontakter",
+      "pageList": "Liste",
+      "pageVisibility": "Profilsynlighed"
+    },
+    "fskMethodNone": "Ikke valgt endnu",
+    "fskMethodParent": "Sat af dine værger",
+    "fskSection": "FSK-niveau",
+    "nestRecoveryTitle": "Kontoredning"
   },
   "startScreen": {
     "tilesReset": "Nulstil til standard",
@@ -2165,7 +2178,10 @@
     "spaceInviteConfirmNoName": "Vil du deltage i dette hus?",
     "spaceInviteJoin": "Deltag",
     "openLink": "Åbn",
-    "scannedContent": "Scannet indhold"
+    "scannedContent": "Scannet indhold",
+    "qrBoxDesc": "Den anden person scanner den",
+    "alIdClaimed": "Taget fra koden — ikke kontrolleret af Aregoland",
+    "autoRenew": "Denne kode udløber efter 5 minutter. Derefter laver du bare en ny med „Opret ny“."
   },
   "links": {
     "blockedSelf": "Links er slået fra. Sådan slår du dem til: Indstillinger → Konto → Sikkerhed.",
@@ -3831,9 +3847,16 @@
   },
   "childLock": {
     "addContactTitle": "Beskyttet konto",
-    "addContactBlocked": "Kun din værge kan tilføje nye kontakter for dig. Bed din værge om at frigive kontakten for dig."
+    "addContactBlocked": "Kun din værge kan tilføje nye kontakter for dig. Bed din værge om at frigive kontakten for dig.",
+    "contactAskButton": "Spørg værge",
+    "contactAskQuestion": "Vil du spørge din værge, om denne person må komme på dine kontakter?",
+    "contactAskedTitle": "Anmodning sendt",
+    "contactAskedDesc": "Siger din værge ja, står personen derefter på dine kontakter."
   },
-  "verifyWall": {},
+  "verifyWall": {
+    "socialBlocked": "Til det skal vi tjekke din alder én gang — du viser os dit bevis, du skal ikke aflevere noget.",
+    "yourId": "Oplys os dette nummer:"
+  },
   "tasks": {
     "nudge": {
       "title1": "Et lille puf",

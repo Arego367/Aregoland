@@ -898,7 +898,9 @@
     "scanQRHint": "Skeniraj QR-kod druge osobe",
     "scanQrButton": "Skeniraj QR-kod",
     "generateNewCodes": "Generiraj nove kodove",
-    "pairingDeliveryFailed": "Nije bilo moguće doći do druge strane, pokušaj ponovno odmah."
+    "pairingDeliveryFailed": "Nije bilo moguće doći do druge strane, pokušaj ponovno odmah.",
+    "serverRetryLater": "Poslužitelj to trenutno nije prihvatio. Pokušaj ponovno za minutu.",
+    "qrOnlyHint": "Skeniraj QR kod druge osobe. Za to morate biti zajedno."
   },
   "contactDetail": {
     "groupDetails": "Detalji grupe",
@@ -1040,7 +1042,8 @@
     "editContact": "Uredi kontakt",
     "contactType": "Vrsta",
     "contactLabel": "Oznaka",
-    "contactLabelPlaceholder": "npr. Privatno, Posao…"
+    "contactLabelPlaceholder": "npr. Privatno, Posao…",
+    "alIdUnknown": "AL-ID nepoznat"
   },
   "settings": {
     "title": "Postavke",
@@ -1676,8 +1679,18 @@
     "nestManualFailed_other": "Datoteke se nisu mogle staviti u Nest ({{count}}: {{names}}) — na ovom uređaju nije bilo mjesta ili se nisu mogle pročitati. Pokušaj ponovno.",
     "menschenPage": {
       "newTabTakenPreset": "Unaprijed zadani popis već ima ovaj naziv.",
-      "newTabTakenTab": "Jedna od tvojih kartica već ima ovaj naziv."
-    }
+      "newTabTakenTab": "Jedna od tvojih kartica već ima ovaj naziv.",
+      "groupContacts": "Kontakti",
+      "pageCalls": "Pozivi",
+      "pageChat": "Chat",
+      "pageContacts": "Kontakti",
+      "pageList": "Popis",
+      "pageVisibility": "Vidljivost profila"
+    },
+    "fskMethodNone": "Još nije odabrano",
+    "fskMethodParent": "Postavili tvoji skrbnici",
+    "fskSection": "FSK razina",
+    "nestRecoveryTitle": "Spašavanje računa"
   },
   "startScreen": {
     "tilesReset": "Vrati na zadano",
@@ -2165,7 +2178,10 @@
     "spaceInviteConfirmNoName": "Želiš li se pridružiti ovoj kući?",
     "spaceInviteJoin": "Pridruži se",
     "openLink": "Otvori",
-    "scannedContent": "Skenirani sadržaj"
+    "scannedContent": "Skenirani sadržaj",
+    "qrBoxDesc": "Druga osoba ga skenira",
+    "alIdClaimed": "Preuzeto iz koda — Aregoland nije provjerio",
+    "autoRenew": "Ovaj kod istječe nakon 5 minuta. Nakon toga jednostavno izradi novi pomoću „Stvori novi“."
   },
   "links": {
     "blockedSelf": "Poveznice su isključene. Za uključivanje: Postavke → Račun → Sigurnost.",
@@ -3832,9 +3848,16 @@
   },
   "childLock": {
     "addContactTitle": "Zaštićen račun",
-    "addContactBlocked": "Nove kontakte može dodati samo tvoj skrbnik. Zamoli ga da ti otključa kontakt."
+    "addContactBlocked": "Nove kontakte može dodati samo tvoj skrbnik. Zamoli ga da ti otključa kontakt.",
+    "contactAskButton": "Pitaj skrbnika",
+    "contactAskQuestion": "Želiš li pitati svog skrbnika smije li ova osoba biti dodana u tvoje kontakte?",
+    "contactAskedTitle": "Zahtjev je poslan",
+    "contactAskedDesc": "Ako kaže da, osoba će nakon toga biti u tvojim kontaktima."
   },
-  "verifyWall": {},
+  "verifyWall": {
+    "socialBlocked": "Za to moramo jednom provjeriti tvoju dob — pokažeš nam svoj dokaz, ništa ne moraš predati.",
+    "yourId": "Reci nam pritom ovaj broj:"
+  },
   "tasks": {
     "nudge": {
       "title1": "Mali podsjetnik",

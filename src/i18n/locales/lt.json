@@ -898,7 +898,9 @@
     "scanQRHint": "Nuskaitykite kito asmens QR kodą",
     "scanQrButton": "Nuskaityti QR kodą",
     "generateNewCodes": "Generuoti naujus kodus",
-    "pairingDeliveryFailed": "Nepavyko pasiekti kitos pusės, pabandykite dar kartą netrukus."
+    "pairingDeliveryFailed": "Nepavyko pasiekti kitos pusės, pabandykite dar kartą netrukus.",
+    "serverRetryLater": "Serveris šiuo metu to nepriėmė. Bandykite dar kartą po minutės.",
+    "qrOnlyHint": "Nuskaitykite kito asmens QR kodą. Tam turite būti kartu."
   },
   "contactDetail": {
     "groupDetails": "Grupės informacija",
@@ -1040,7 +1042,8 @@
     "editContact": "Redaguoti kontaktą",
     "contactType": "Tipas",
     "contactLabel": "Pavadinimas",
-    "contactLabelPlaceholder": "pvz. Asmeninis, Darbas…"
+    "contactLabelPlaceholder": "pvz. Asmeninis, Darbas…",
+    "alIdUnknown": "AL-ID nežinomas"
   },
   "settings": {
     "title": "Nustatymai",
@@ -1677,8 +1680,18 @@
     "nestManualFailed_other": "Failų nepavyko įdėti į Nest ({{count}}: {{names}}) — šiame įrenginyje nebuvo vietos arba jų nepavyko perskaityti. Bandyk dar kartą.",
     "menschenPage": {
       "newTabTakenPreset": "Iš anksto nustatytas sąrašas jau turi šį pavadinimą.",
-      "newTabTakenTab": "Vienas iš tavo skirtukų jau turi šį pavadinimą."
-    }
+      "newTabTakenTab": "Vienas iš tavo skirtukų jau turi šį pavadinimą.",
+      "groupContacts": "Kontaktai",
+      "pageCalls": "Skambučiai",
+      "pageChat": "Pokalbis",
+      "pageContacts": "Kontaktai",
+      "pageList": "Sąrašas",
+      "pageVisibility": "Profilio matomumas"
+    },
+    "fskMethodNone": "Dar nepasirinkta",
+    "fskMethodParent": "Nustatė jūsų globėjai",
+    "fskSection": "FSK lygis",
+    "nestRecoveryTitle": "Paskyros gelbėjimas"
   },
   "startScreen": {
     "tilesReset": "Atstatyti į numatytuosius",
@@ -2166,7 +2179,10 @@
     "spaceInviteConfirmNoName": "Ar norite prisijungti prie šios erdvės?",
     "spaceInviteJoin": "Prisijungti",
     "openLink": "Atidaryti",
-    "scannedContent": "Nuskaitytas turinys"
+    "scannedContent": "Nuskaitytas turinys",
+    "qrBoxDesc": "Kitas asmuo jį nuskaito",
+    "alIdClaimed": "Paimta iš kodo — Aregoland nepatikrino",
+    "autoRenew": "Šis kodas nustoja galioti po 5 minučių. Po to tiesiog sukurkite naują mygtuku „Sukurti iš naujo“."
   },
   "links": {
     "blockedSelf": "Nuorodos išjungtos. Norėdami įjungti: Nustatymai → Paskyra → Saugumas.",
@@ -3834,9 +3850,16 @@
   },
   "childLock": {
     "addContactTitle": "Apsaugota paskyra",
-    "addContactBlocked": "Naujus kontaktus jums gali pridėti tik jūsų globėjas. Paprašykite jo atrakinti kontaktą jums."
+    "addContactBlocked": "Naujus kontaktus jums gali pridėti tik jūsų globėjas. Paprašykite jo atrakinti kontaktą jums.",
+    "contactAskButton": "Klausti globėjo",
+    "contactAskQuestion": "Ar norite paklausti savo globėjo, ar šį asmenį galima pridėti prie jūsų kontaktų?",
+    "contactAskedTitle": "Prašymas išsiųstas",
+    "contactAskedDesc": "Jei jis sutiks, asmuo po to bus jūsų kontaktuose."
   },
-  "verifyWall": {},
+  "verifyWall": {
+    "socialBlocked": "Tam turime vieną kartą patikrinti jūsų amžių — parodote mums savo įrodymą, nieko atiduoti nereikia.",
+    "yourId": "Nurodykite mums šį numerį:"
+  },
   "tasks": {
     "nudge": {
       "title1": "Trumpas priminimas",

@@ -899,7 +899,9 @@
     "scanQRHint": "Olvasd be a másik személy QR-kódját (vagy rövidkódját)",
     "scanQrButton": "QR-kód beolvasása",
     "generateNewCodes": "Új kódok generálása",
-    "pairingDeliveryFailed": "A másik felet nem sikerült elérni, mindjárt újra próbálkozom."
+    "pairingDeliveryFailed": "A másik felet nem sikerült elérni, mindjárt újra próbálkozom.",
+    "serverRetryLater": "A szerver most nem fogadta el. Próbáld újra egy perc múlva.",
+    "qrOnlyHint": "Olvasd be a másik személy QR-kódját. Ehhez együtt kell lennetek."
   },
   "contactDetail": {
     "groupDetails": "Csoport részletei",
@@ -1041,7 +1043,8 @@
     "editContact": "Kapcsolat szerkesztése",
     "contactType": "Típus",
     "contactLabel": "Megnevezés",
-    "contactLabelPlaceholder": "pl. Magán, Munka…"
+    "contactLabelPlaceholder": "pl. Magán, Munka…",
+    "alIdUnknown": "AL-ID ismeretlen"
   },
   "settings": {
     "title": "Beállítások",
@@ -1678,8 +1681,18 @@
     "nestManualFailed_other": "{{count}} fájl nem került a Nestbe ({{names}}) — ezen az eszközön nem volt hely, vagy nem lehetett beolvasni őket. Próbáld újra.",
     "menschenPage": {
       "newTabTakenPreset": "Egy előre megadott lista már viseli ezt a nevet.",
-      "newTabTakenTab": "Az egyik lapod már viseli ezt a nevet."
-    }
+      "newTabTakenTab": "Az egyik lapod már viseli ezt a nevet.",
+      "groupContacts": "Névjegyek",
+      "pageCalls": "Hívások",
+      "pageChat": "Csevegés",
+      "pageContacts": "Névjegyek",
+      "pageList": "Lista",
+      "pageVisibility": "Profil láthatósága"
+    },
+    "fskMethodNone": "Még nincs kiválasztva",
+    "fskMethodParent": "A gondviselőid állították be",
+    "fskSection": "FSK-szint",
+    "nestRecoveryTitle": "Fiókmentés"
   },
   "startScreen": {
     "tilesReset": "Visszaállítás alapértelmezettre",
@@ -2168,7 +2181,9 @@
     "spaceInviteConfirmNoName": "Szeretnél csatlakozni ehhez a térhez?",
     "spaceInviteJoin": "Csatlakozás",
     "openLink": "Megnyitás",
-    "scannedContent": "Beolvasott tartalom"
+    "scannedContent": "Beolvasott tartalom",
+    "qrBoxDesc": "A másik személy beolvassa",
+    "alIdClaimed": "A kódból átvéve — az Aregoland nem ellenőrizte"
   },
   "links": {
     "blockedSelf": "A linkek ki vannak kapcsolva. Bekapcsolás: Beállítások → Fiók → Biztonság.",
@@ -3836,9 +3851,16 @@
   },
   "childLock": {
     "addContactTitle": "Védett fiók",
-    "addContactBlocked": "Új névjegyet csak a gondviselőd adhat hozzá helyetted. Kérd meg, hogy engedélyezze neked ezt a névjegyet."
+    "addContactBlocked": "Új névjegyet csak a gondviselőd adhat hozzá helyetted. Kérd meg, hogy engedélyezze neked ezt a névjegyet.",
+    "contactAskButton": "Gondviselő megkérdezése",
+    "contactAskQuestion": "Szeretnéd megkérdezni a gondviselődet, hogy felveheted-e ezt a személyt a névjegyeid közé?",
+    "contactAskedTitle": "Kérés elküldve",
+    "contactAskedDesc": "Ha igent mond, a személy ezután a névjegyeid között lesz."
   },
-  "verifyWall": {},
+  "verifyWall": {
+    "socialBlocked": "Ehhez egyszer ellenőriznünk kell az életkorodat — megmutatod a igazolásodat, semmit sem kell átadnod.",
+    "yourId": "Közöld velünk ezt a számot:"
+  },
   "tasks": {
     "nudge": {
       "title1": "Gyors emlékeztető",
