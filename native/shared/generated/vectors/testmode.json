@@ -26797,6 +26797,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.group-events-card",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.free-colour",
             "st": "reihe"
           },
@@ -28084,6 +28088,10 @@
           },
           {
             "id": "calendar.event-places",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.group-events-card",
             "st": "reihe"
           },
           {
@@ -29430,6 +29438,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.group-events-card",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.free-colour",
             "st": "reihe"
           },
@@ -30719,6 +30731,10 @@
             "st": "reihe"
           },
           {
+            "id": "calendar.group-events-card",
+            "st": "reihe"
+          },
+          {
             "id": "calendar.free-colour",
             "st": "reihe"
           },
@@ -31995,6 +32011,10 @@
           },
           {
             "id": "calendar.event-places",
+            "st": "reihe"
+          },
+          {
+            "id": "calendar.group-events-card",
             "st": "reihe"
           },
           {
@@ -32462,6 +32482,7 @@
           "calendar.task-places",
           "calendar.task-window",
           "calendar.event-places",
+          "calendar.group-events-card",
           "calendar.free-colour",
           "calendar.colour-everywhere",
           "calendar.viewers",
@@ -32718,6 +32739,7 @@
           "calendar.task-places",
           "calendar.task-window",
           "calendar.event-places",
+          "calendar.group-events-card",
           "calendar.free-colour",
           "calendar.colour-everywhere",
           "calendar.viewers",
@@ -32985,6 +33007,7 @@
           "calendar.task-places",
           "calendar.task-window",
           "calendar.event-places",
+          "calendar.group-events-card",
           "calendar.free-colour",
           "calendar.colour-everywhere",
           "calendar.viewers",
@@ -33257,6 +33280,7 @@
           "calendar.task-places",
           "calendar.task-window",
           "calendar.event-places",
+          "calendar.group-events-card",
           "calendar.free-colour",
           "calendar.colour-everywhere",
           "calendar.viewers",
@@ -33544,6 +33568,7 @@
           "calendar.task-places",
           "calendar.task-window",
           "calendar.event-places",
+          "calendar.group-events-card",
           "calendar.free-colour",
           "calendar.colour-everywhere",
           "calendar.viewers",
@@ -38493,6 +38518,18 @@
         "house",
         "received",
         "texts"
+      ]
+    },
+    {
+      "category": "calendar",
+      "id": "calendar.group-events-card",
+      "needs": [],
+      "sections": [
+        "0.1.121"
+      ],
+      "steps": [
+        "rows",
+        "english"
       ]
     },
     {
