@@ -26909,6 +26909,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.web-events",
+            "st": "reihe"
+          },
+          {
             "id": "house.page-text",
             "st": "reihe"
           },
@@ -28204,6 +28208,10 @@
           },
           {
             "id": "house.absence-sick-consent",
+            "st": "reihe"
+          },
+          {
+            "id": "house.web-events",
             "st": "reihe"
           },
           {
@@ -29562,6 +29570,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.web-events",
+            "st": "reihe"
+          },
+          {
             "id": "house.page-text",
             "st": "reihe"
           },
@@ -30859,6 +30871,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.web-events",
+            "st": "reihe"
+          },
+          {
             "id": "house.call-questions",
             "st": "reihe"
           },
@@ -32143,6 +32159,10 @@
           },
           {
             "id": "house.family",
+            "st": "reihe"
+          },
+          {
+            "id": "house.web-events",
             "st": "reihe"
           },
           {
@@ -32533,6 +32553,7 @@
           "house.absence-sick-consent",
           "house.testhaus",
           "house.testhaus-pair",
+          "house.web-events",
           "house.page-text",
           "house.mls-remove",
           "house.version-sync",
@@ -32792,6 +32813,7 @@
           "house.call",
           "house.testhaus",
           "house.testhaus-pair",
+          "house.web-events",
           "house.page-text",
           "house.mls-remove",
           "house.version-sync",
@@ -33061,6 +33083,7 @@
           "house.family",
           "house.testhaus",
           "house.testhaus-pair",
+          "house.web-events",
           "house.page-text",
           "house.mls-remove",
           "house.version-sync",
@@ -33336,6 +33359,7 @@
           "house.call",
           "house.testhaus",
           "house.testhaus-pair",
+          "house.web-events",
           "house.call-questions",
           "house.page-text",
           "house.mls-remove",
@@ -33625,6 +33649,7 @@
           "house.call",
           "house.testhaus",
           "house.testhaus-pair",
+          "house.web-events",
           "house.call-questions",
           "house.page-text",
           "house.mls-remove",
@@ -37214,6 +37239,23 @@
         "redeem",
         "claim",
         "anchor"
+      ]
+    },
+    {
+      "category": "house",
+      "everyMs": 86400000,
+      "id": "house.web-events",
+      "needs": [],
+      "sections": [
+        "6.55",
+        "6.102"
+      ],
+      "steps": [
+        "page",
+        "blocks",
+        "on",
+        "off",
+        "tidy"
       ]
     },
     {
