@@ -4388,7 +4388,7 @@ const taskFormRepeat = scenarioOf({
  */
 const timesPerDay = scenarioOf({
   id: 'calendar.times-per-day',
-  timeoutMs: 30_000,
+  timeoutMs: 45_000,
   async run(ctx) {
     await whenCards();
     const day = '2026-11-04';
@@ -4439,13 +4439,19 @@ const timesPerDay = scenarioOf({
         if (child.parentTaskId !== parentId) throw new Error('the sub-task does not hang under its parent');
         const prefix = `task-rem:${child.id}:`;
         const planned = async () => (await readAllReminders()).filter((r) => r.eventId.startsWith(prefix)).length;
+        // 6399e: 15 s, not 5 — on kind the boot after a build switch (page
+        // 70 % blocked, the start's whole replan ahead in the plan line) let a
+        // sub-task's plan land after 5 s; a red then names late from lost.
         const wait = async (want: (n: number) => boolean) => {
-          const until = Date.now() + 5_000;
+          const until = Date.now() + 15_000;
           let n = await planned();
           while (!want(n) && Date.now() < until) { await new Promise((r) => setTimeout(r, 100)); n = await planned(); }
           return n;
         };
-        if (await wait((n) => n > 0) === 0) throw new Error('the sub-task\'s reminder at 10:00 was never planned');
+        if (await wait((n) => n > 0) === 0) {
+          const would = (await previewTaskReminders([child])).filter((r) => r.eventId.startsWith(prefix)).length;
+          throw new Error(`the sub-task's reminder at 10:00 was never planned within 15 s (the planner would put ${would}: ${would ? 'lost or still queued' : 'the plan itself has none'})`);
+        }
         removeTask(parentId);
         const left = loadTasks().filter((t) => t.id === parentId || t.id === childId);
         if (left.length) throw new Error(`after deleting the parent still stands: ${left.map((t) => `${t.title} (${t.status})`).join(', ')}`);
