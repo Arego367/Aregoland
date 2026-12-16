@@ -49,3 +49,9 @@ fi
 mkdir -p "$HOME/Applications"
 install -m 755 "$f" "$target" || exit 1
 echo "installed $(basename "$f") as $target ($(sha256sum "$target" | cut -d' ' -f1))"
+# 6480i: laying the file does not touch a running app — kind2's test app kept
+# its old shell for hours after an install (it reported `shell unknown`).
+if [ "$want" = test ] && pgrep -f 'aregoland-desktop' >/dev/null 2>&1; then
+	echo "NOTE: the running test app is still the OLD one — it takes this file only after"
+	echo "      start-test-app <role> (e.g. kind2) ends and starts it anew"
+fi
