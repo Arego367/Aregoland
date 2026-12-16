@@ -34,7 +34,7 @@
 
 import { loadIdentity, getSigningKey, getVerwalter, defaultDeviceName, buildWhoamiUrl, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
-import { isChildAccount } from "@/app/lib/child-lock";
+import { isChildAccount, loadFskLevel } from "@/app/lib/child-lock";
 import { encryptStringForRecipient, decryptStringFromSender, isEncryptedRecipientName } from "@/app/lib/cross-owner-crypto";
 import { getOpeningKey } from "@/app/lib/device-seal-key";
 import { relayToInbox } from "@/app/lib/inbox-relay";
@@ -43,6 +43,9 @@ import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { guardianName, guardianShareableName } from "@/app/lib/guardian-name";
 import type { ShareableName } from "@/app/lib/shareable-name";
 import type { DeviceAddQr } from "@/app/lib/device-pairing";
+
+/** The level the server asks of a guardian (server.js `GUARDIAN_MIN_FSK`). */
+const GUARDIAN_LEVEL = 18;
 
 /** Was der Server zu einem Gerät sagt (`POST /identity/device-hold`). */
 export type DeviceHoldStatus = "free" | "pending" | "approved" | "linked" | "none";
@@ -425,12 +428,15 @@ async function postChildDeviceHolds(body: Record<string, unknown>, signed: (id: 
 
 /** Die wartenden Geräte aller eigenen Kinder unter 12. `null`: keine Antwort. */
 export async function fetchChildDeviceHolds(): Promise<ChildDeviceHold[] | null> {
-  // 5734p: a child account is nobody's guardian — the server refuses it
-  // (`guardian_not_confirmed`, 403). Asked anyway by „Familie & Kinder“, which
-  // reads „child account?“ once at mount: a child that links itself there
-  // (scan of the guardian's code) became a child with the screen still open,
-  // and the list asked the server on the next refresh. Never asked as a child.
-  if (isChildAccount()) return [];
+  // 5734p/x: only a confirmed adult is anybody's guardian — the server answers
+  // everyone else `403 guardian_not_confirmed` (`isConfirmedAdultAccount`,
+  // account level >= GUARDIAN_MIN_FSK 18). A child that had just linked itself
+  // in „Familie & Kinder“ asked anyway: the screen reads „child account?“ once
+  // at mount, and the child flag itself reaches the page only seconds after
+  // the link (5734x: 403 ~8 s after linking with the 5734p child check live).
+  // The level is known from the start (0 for a fresh account, never above
+  // the server-confirmed one), so it is the gate: below 18 nothing is asked.
+  if (isChildAccount() || loadFskLevel() < GUARDIAN_LEVEL) return [];
   try {
     const resp = await postChildDeviceHolds({ action: "list" }, (id, ts) => signedString("list", id, ts));
     if (!resp) return null;
