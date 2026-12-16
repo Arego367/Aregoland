@@ -333,6 +333,7 @@ class PeerLinks(
         l.handshakeAt = SystemClock.elapsedRealtime()
         l.status = "handshake"
         l.step = if (initiator) "session (offerer)" else "session (answerer)"
+        log(l, "build ${if (initiator) "offerer" else "answerer"} gen=$gen")
         val key = runCatching { PeerKey.fresh() }.getOrElse { log(l, "no ephemeral key ${it::class.simpleName}"); l.status = "waiting"; return }
         l.key = key
         l.step = "ICE servers"

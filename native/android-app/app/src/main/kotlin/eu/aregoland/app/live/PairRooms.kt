@@ -74,6 +74,8 @@ class PairRooms(
             Log.w(TAG, "no room list: ${it::class.simpleName}")
             emptyList()
         }
+        // 6147hf: which pair rooms this start joins (tag PairRooms), so „no channel“ reads as no room, no peer or no offer.
+        Log.i(TAG, "start: ${plan.size} pair rooms")
         for ((room, delayMs) in plan) {
             rooms[room] = Room()
             pending += timer.schedule({ joinIfWanted(room) }, delayMs, TimeUnit.MILLISECONDS)
@@ -102,6 +104,7 @@ class PairRooms(
         val want = runCatching { wanted().toSet() }.getOrElse { return }
         for (room in want - rooms.keys) {
             rooms[room] = Room()
+            Log.i(TAG, "${room.takeLast(8)} new chat: join")
             line.join(room)
         }
         for (room in rooms.keys - want) {
@@ -124,7 +127,10 @@ class PairRooms(
 
     @Synchronized
     private fun joinIfWanted(room: String) {
-        if (running && rooms[room]?.shut == null) line.join(room)
+        if (running && rooms[room]?.shut == null) {
+            Log.i(TAG, "${room.takeLast(8)} join")
+            line.join(room)
+        }
     }
 
     /** One note of the line, on its reader thread. */
@@ -133,7 +139,10 @@ class PairRooms(
             is PairNote.Joined -> count(note.room, "joined", note.peers, note.otherSide, joined = true)
             is PairNote.PeerJoined -> count(note.room, "peerJoined", note.peers, note.otherSide)
             is PairNote.PeerLeft -> count(note.room, "peerLeft", note.peers, null)
-            is PairNote.Refused -> rooms.computeIfPresent(note.room) { _, r -> r.copy(joined = false, shut = "refused") }
+            is PairNote.Refused -> {
+                Log.i(TAG, "${note.room.takeLast(8)} join refused")
+                rooms.computeIfPresent(note.room) { _, r -> r.copy(joined = false, shut = "refused") }
+            }
             is PairNote.Rejected -> rooms.computeIfPresent(note.room) { _, r -> r.copy(joined = false, shut = note.reason) }
             // The line is gone: nobody stands in a room until it is back (the line rejoins them itself).
             is PairNote.LineDown -> rooms.replaceAll { _, r -> r.copy(joined = false, peersInRoom = null, otherSideOnLine = null) }
@@ -149,6 +158,7 @@ class PairRooms(
             .put("gegenseite", other ?: JSONObject.NULL)
             .put("before", before.peersInRoom ?: JSONObject.NULL)
         val answer = runCatching { lineAsk(q) as JSONObject }.getOrNull() ?: return
+        Log.i(TAG, "${room.takeLast(8)} $event peers=${answer.opt("peersInRoom")} otherSide=${answer.opt("otherSideOnLine")}")
         rooms.computeIfPresent(room) { _, r ->
             r.copy(
                 joined = r.joined || joined,

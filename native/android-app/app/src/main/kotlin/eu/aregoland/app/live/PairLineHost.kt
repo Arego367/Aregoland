@@ -79,6 +79,12 @@ class PairLineHost(
     private fun read(of: PairLine) {
         while (!of.isClosed()) {
             for (note in of.nextNotes(READ_WAIT_MS.toULong())) {
+                // 6147hf: the line's own state in logcat (tag PairLine), so a capture with no peer traffic can be read.
+                when (note) {
+                    is PairNote.LineOpen -> Log.i(TAG, "line open")
+                    is PairNote.LineDown -> Log.i(TAG, "line down")
+                    else -> Unit
+                }
                 for (l in listeners) {
                     try {
                         l(note)
