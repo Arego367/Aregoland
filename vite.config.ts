@@ -15,7 +15,7 @@ import type { Plugin } from 'vite'
 import { devServerPort, DEV_SERVER_ROOT_PATH } from './dev-server'
 import { completeLocale, type LocaleNode } from './src/i18n/locale-complete'
 // Die erzeugte Sprach-Liste — eine Quelle für Bau und Prüfung (Card 0.30).
-import { forBundle, schreiben as schreibeLocalesManifest, SOURCE as LOCALE_SOURCE } from './scripts/gen-locales'
+import { forBundle, schreiben as schreibeLocalesManifest, SOURCE as LOCALE_SOURCE, withFilledFromSource } from './scripts/gen-locales'
 // Der eingebettete Bedienungs-Index — ebenfalls eine Quelle fuer Bau und Pruefung.
 import { schreiben as schreibeBedienungIndex } from './scripts/gen-bedienung-index'
 // The third-party list for the „Lizenzen" page (3640f).
@@ -175,7 +175,10 @@ function i18nLocalesPlugin(testApp: boolean): Plugin {
       if (!match) return null;
       // 3653c: the test texts only in the test app's bundle (gen-locales.ts forBundle).
       if (match[1] === LOCALE_SOURCE) return testApp ? null : { code: JSON.stringify(forBundle(JSON.parse(source) as LocaleNode, false)), map: null };
-      const { merged } = completeLocale(readLocale(LOCALE_SOURCE), JSON.parse(source) as LocaleNode);
+      const { merged, filledKeys } = completeLocale(readLocale(LOCALE_SOURCE), JSON.parse(source) as LocaleNode);
+      // 6503: English is the source (rule 25) — the test app's English bundle names
+      // what it had to take from German, for the scenario connection.english-source.
+      if (testApp && match[1] === 'en') withFilledFromSource(merged, filledKeys);
       return { code: JSON.stringify(forBundle(merged, testApp)), map: null };
     },
     configureServer(server) {

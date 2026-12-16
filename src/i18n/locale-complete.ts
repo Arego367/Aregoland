@@ -3,12 +3,18 @@
  *
  * Seit die App nur noch EINE Sprache lädt (Card 0.30), gibt es keine
  * Rückfall-Sprache im Speicher mehr. Vorher stand `fallbackLng: 'de'` dafür
- * gerade: fehlte einer Übersetzung ein Text, kam der deutsche. Das ist kein
- * Randfall — neue UI-Texte entstehen bewusst NUR auf Deutsch (die anderen 26
- * zieht der Wartungs-Loop nach), heute (Stand 2912) fehlen den meisten
- * Übersetzungen etwa 2100 der rund 6400 Texte, gut ein Drittel (ro etwa 1500).
- * Ohne Ersatz stünde an all diesen Stellen der rohe Schlüsselname
- * auf dem Schirm (`welcome.title`), und die Sprachausgabe läse ihn vor.
+ * gerade: fehlte einer Übersetzung ein Text, kam der deutsche.
+ *
+ * English is the source language (rule 25): a new interface text is written
+ * in English first, in en.json, and the other languages follow from it. This
+ * fill is only the safety net for a text a language does not have yet — the
+ * translations trail behind, and without the fill the raw key name
+ * (`welcome.title`) would stand on the screen and the speech output would read
+ * it aloud. The fill still takes the German file (`SOURCE` in
+ * scripts/gen-locales.ts), because German is the one file that holds every key.
+ * English itself must not need it: the test app's English bundle names every
+ * key filled from German (`testmode.filledFromSource`, 6503), and the scenario
+ * `connection.english-source` goes red on any of them.
  *
  * Statt dafür ein zweites (deutsches) Bündel mitzuladen — das wäre genau der
  * Ballast, den wir loswerden wollen —, bekommt jede Sprachdatei ihre fehlenden
@@ -46,6 +52,8 @@ export interface CompleteResult {
   merged: LocaleNode;
   /** Wie viele Texte eingesetzt wurden (Bau-Ausgabe, Prüfungen). */
   filled: number;
+  /** 6503: the dotted key of every filled place (a whole branch counts once, by its own key). */
+  filledKeys: string[];
   /**
    * Stellen, an denen Quelle und Übersetzung verschiedene Formen haben (dort
    * steht in der einen ein Text, in der anderen ein Unterbaum). Da wird nichts
@@ -98,6 +106,7 @@ function completeNode(base: LocaleNode, target: LocaleNode, path: string, result
     // nicht schon selbst bedient (siehe Kopf).
     if (covered.has(group(key))) continue;
     out[key] = clone(from);
+    result.filledKeys.push(here);
     if (isNode(from)) {
       // Ein ganzer Zweig: für die Zählung interessiert, wie viele Texte drin sind.
       result.filled += countLeaves(from);
@@ -123,7 +132,7 @@ function countLeaves(node: LocaleNode): number {
  * Vorhandenes wird NIE überschrieben.
  */
 export function completeLocale(base: LocaleNode, target: LocaleNode): CompleteResult {
-  const result: CompleteResult = { merged: {}, filled: 0, conflicts: [] };
+  const result: CompleteResult = { merged: {}, filled: 0, filledKeys: [], conflicts: [] };
   result.merged = completeNode(base, target, "", result);
   return result;
 }

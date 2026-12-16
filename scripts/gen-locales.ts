@@ -41,6 +41,19 @@ export function forBundle(tree: LocaleNode, testApp: boolean): LocaleNode {
 export const LOCALES_REL = 'src/i18n/locales';
 
 /**
+ * 6503: inside the test texts, the keys a language took from the German file at
+ * build (`testmode.filledFromSource`). Only the test app's bundle has the test
+ * branch, so the store bundles never carry the list. Keys of the test branch
+ * itself are left out — the test branch is no interface text a person reads.
+ */
+export const FILLED_FROM_SOURCE_KEY = 'filledFromSource';
+export function withFilledFromSource(tree: LocaleNode, filledKeys: string[]): void {
+  const branch = (tree[TEST_TEXTS_KEY] ?? {}) as LocaleNode;
+  branch[FILLED_FROM_SOURCE_KEY] = filledKeys.filter((key) => key !== TEST_TEXTS_KEY && !key.startsWith(`${TEST_TEXTS_KEY}.`));
+  tree[TEST_TEXTS_KEY] = branch;
+}
+
+/**
  * Rechnet die Liste aus und gibt ihren Text zurueck — ohne zu schreiben.
  * Gibt `null`, wenn es den Sprach-Ordner gar nicht gibt (dasselbe Nichtstun wie
  * bisher im Plugin).
