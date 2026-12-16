@@ -69,6 +69,7 @@ import eu.aregoland.app.nest.OwnNestRest
 import eu.aregoland.app.live.PeerLinks
 import eu.aregoland.app.people.ContactBans
 import eu.aregoland.app.people.PairingReceive
+import eu.aregoland.app.people.RequestPolicy
 import eu.aregoland.app.people.RequestReceive
 import eu.aregoland.app.people.PairingSend
 import eu.aregoland.app.people.PeopleList
@@ -350,7 +351,8 @@ class MainActivity : ComponentActivity() {
                 remember(core) { SecurityStatus.of(context, keys) },
                 // 4477dm: my own contact code registers over the same session (route code-create).
                 remember(core) { MyCode(core, OwnContactCode(core, keys, seal) { route, body -> session.call(route, emptyList(), "[]", body, requestId = null) }) },
-                remember(core) { SettingsFacts(core) },
+                // 6515: with „Kontakt-Anfragen von Unbekannten" (signed push and fetch over the line).
+                remember(core) { SettingsFacts(core, RequestPolicy(core, keys, line)) },
                 redeem,
                 // 4477ew: the one reader for what the camera reads.
                 remember(core) { ScanClassify(core, redeem) },

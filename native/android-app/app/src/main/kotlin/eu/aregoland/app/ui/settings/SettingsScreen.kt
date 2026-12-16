@@ -28,6 +28,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -36,17 +37,23 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
+import eu.aregoland.app.people.RequestPolicy
 import eu.aregoland.app.settings.AppSettings
 import eu.aregoland.app.settings.SettingsFacts
 import eu.aregoland.app.ui.dashboard.AvatarMenu
@@ -65,6 +72,7 @@ import eu.aregoland.app.ui.theme.tone
 import eu.aregoland.tokens.AccentTone
 import eu.aregoland.tokens.ModuleTones
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /*
@@ -83,8 +91,9 @@ import kotlinx.coroutines.withContext
  * Liste, Chat, Kontakte, Profil-Sichtbarkeit, Anrufe in the Menschen tone; of
  * them only Kontakte is native — its group „Kontakte" holds the button
  * „Kontakt hinzufügen" (a locked child: the disabled line, wrapping), which
- * opens the page of [addContact] (4477eb). The rest of that group and the
- * other groups come with 4476b.
+ * opens the page of [addContact] (4477eb) — and below it the switch
+ * „Kontakt-Anfragen von Unbekannten" (6515, not for a child below 12). The
+ * rest of that group and the other groups come with 4476b.
  *
  * Back: a page → the list it came from → Einstellungen → where it came from.
  * The avatar menu's „Einstellungen" on a settings page leads to the list.
@@ -124,8 +133,8 @@ private enum class MenschenPage(@StringRes val label: Int, @DrawableRes val glyp
     CALLS(R.string.settings__menschenPage__pageCalls, R.drawable.ic_phone),
 }
 
-/** What the settings list knows when it opens (read off the main thread). */
-private class ListFacts(val modules: Set<SettingsRow>, val levelLine: SettingsFacts.LevelLine, val childLocked: Boolean)
+/** What the settings list knows when it opens (read off the main thread); [requestsRow] as [SettingsFacts.requestsRow]. */
+private class ListFacts(val modules: Set<SettingsRow>, val levelLine: SettingsFacts.LevelLine, val childLocked: Boolean, val requestsRow: Boolean?)
 
 /**
  * Einstellungen with its pages. The open pages are a saveable stack of keys:
@@ -153,6 +162,7 @@ fun SettingsHost(
                 MODULE_ROWS.filter { row -> facts.moduleAllowed(row.tile!!) }.toSet(),
                 facts.levelLine(),
                 facts.childLocked(),
+                facts.requestsRow(),
             )
         }
     }
@@ -167,7 +177,7 @@ fun SettingsHost(
             }
         }
         top == "menschen" -> MenschenList(back, menu) { page -> open("menschen:${page.name}") }
-        top == "menschen:${MenschenPage.CONTACTS.name}" -> ContactsPage(known?.childLocked ?: true, back, menu) { open("add") }
+        top == "menschen:${MenschenPage.CONTACTS.name}" -> ContactsPage(known?.childLocked ?: true, facts.requests?.takeIf { known?.requestsRow != null }, known?.requestsRow == true, back, menu) { open("add") }
         top == "add" -> addContact(back)
         // 6422f: „App Einstellungen" — the language and the start screen.
         top == "row:${SettingsRow.APP.name}" && app != null -> AppSettingsPage(app, back, menu)
@@ -310,9 +320,20 @@ private fun MenschenList(onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, open: 
     }
 }
 
-/** Menschen › Kontakte: the group „Kontakte" with „Kontakt hinzufügen" at its top. */
+/**
+ * Menschen › Kontakte: the group „Kontakte" with „Kontakt hinzufügen" at its
+ * top and below it the switch „Kontakt-Anfragen von Unbekannten" (6515) —
+ * [requests] null: not shown (a child below 12, the guardian decides).
+ */
 @Composable
-private fun ContactsPage(childLocked: Boolean, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onAdd: () -> Unit) {
+private fun ContactsPage(
+    childLocked: Boolean,
+    requests: RequestPolicy?,
+    requestsEnabled: Boolean,
+    onBack: () -> Unit,
+    onMenu: (MenuEntry) -> Unit,
+    onAdd: () -> Unit,
+) {
     HelpPageFrame(label(R.string.settings__menschenPage__pageContacts), onBack, onMenu) {
         MenuGroup(R.string.settings__menschenPage__groupContacts) {
             Box(Modifier.padding(12.dp)) {
@@ -329,6 +350,45 @@ private fun ContactsPage(childLocked: Boolean, onBack: () -> Unit, onMenu: (Menu
                     )
                 }
             }
+            if (requests != null) RequestsSwitchRow(requests, requestsEnabled)
         }
     }
+}
+
+/**
+ * „Kontakt-Anfragen von Unbekannten" (card 4 4.30, the web's SwitchRow on
+ * MenschenSettingsTab): the stored value at once, the server's when it
+ * answers (the source of truth, also on a fresh device). A tap flips the
+ * switch, then the signed push; when it fails, the inline error stands under
+ * the row until the next try succeeds (0.1.56) and the switch goes back to the
+ * server's value. No success toast.
+ */
+@Composable
+private fun RequestsSwitchRow(requests: RequestPolicy, enabled: Boolean) {
+    val c = Aregoland.colors
+    val scope = rememberCoroutineScope()
+    var allowed by remember(requests) { mutableStateOf<Boolean?>(null) }
+    var failed by remember(requests) { mutableStateOf(false) }
+    LaunchedEffect(requests) {
+        allowed = withContext(Dispatchers.IO) { requests.load() } == RequestPolicy.ALLOW
+        withContext(Dispatchers.IO) { requests.fetch() }?.let { allowed = it == RequestPolicy.ALLOW }
+    }
+    val on = allowed ?: return
+    val text = label(R.string.settings__menschenPage__requestsSwitch)
+    ListItem(
+        headlineContent = { Text(text) },
+        supportingContent = if (failed) {
+            { Text(label(R.string.settings__contactRequestPolicySyncFailed), color = c.danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
+        } else null,
+        trailingContent = { Switch(checked = on, onCheckedChange = null, enabled = enabled) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.heightIn(min = 48.dp).toggleable(value = on, enabled = enabled, role = Role.Switch) { next ->
+            allowed = next
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) { requests.set(if (next) RequestPolicy.ALLOW else RequestPolicy.BLOCK) }
+                failed = !ok
+                if (!ok) withContext(Dispatchers.IO) { requests.fetch() }?.let { allowed = it == RequestPolicy.ALLOW }
+            }
+        },
+    )
 }
