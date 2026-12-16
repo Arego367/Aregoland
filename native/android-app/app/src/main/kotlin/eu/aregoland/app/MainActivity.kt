@@ -335,7 +335,11 @@ class MainActivity : ComponentActivity() {
                 remember(core) { DashboardTiles(core) },
                 remember(core) {
                     // 4477cf: the chat's send goes through the line's delivery door.
-                    PeopleList(core, PeopleList.Texts.of(context), bans, pairing, reports, keep) { contact, text, msgId, sentAt -> lineOutbox.sendText(contact, text, msgId, sentAt) }
+                    PeopleList(
+                        core, PeopleList.Texts.of(context), bans, pairing, reports, keep,
+                        sendText = { contact, text, msgId, sentAt -> lineOutbox.sendText(contact, text, msgId, sentAt) },
+                        chatSigns = { room, sent -> lineOutbox.chatSigns(room, sent) },
+                    )
                 },
                 tickets,
                 reportsLock,

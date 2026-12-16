@@ -360,8 +360,35 @@ private fun Bubble(m: ChatView.Message, media: (ChatView.Message) -> ByteArray?,
             ) {
                 if (m.edited) Text(label(R.string.chat__edited), fontSize = 10.sp, fontStyle = FontStyle.Italic, color = ink.copy(alpha = 0.8f))
                 Text(clockText(m.clock), fontSize = 10.sp, color = ink.copy(alpha = 0.8f))
+                if (m.mine) m.sign?.let { SendingSign(it, ink.copy(alpha = 0.8f)) }
             }
         }
+    }
+}
+
+/**
+ * 4477fy, the web's `SendingSign` (0.1.68, 6290): the glyph behind an own
+ * message's time — X not delivered, one tick sent (a Nest of the recipient
+ * holds it), two ticks delivered, the clock with its word „undeliverable"
+ * standing visibly (rule 146); the others are named for the screen reader.
+ */
+@Composable
+private fun SendingSign(kind: String, ink: androidx.compose.ui.graphics.Color) {
+    val (glyph, word) = when (kind) {
+        "not-delivered" -> R.drawable.ic_x to R.string.chat__delivery__notDelivered
+        "sent" -> R.drawable.ic_check to R.string.chat__delivery__sent
+        "delivered" -> R.drawable.ic_check_check to R.string.chat__delivery__delivered
+        "undeliverable" -> R.drawable.ic_clock to R.string.chat__delivery__undeliverable
+        else -> return
+    }
+    val text = label(word)
+    if (kind == "undeliverable") {
+        Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Glyph(glyph, contentDescription = null, tint = ink, size = 13.dp)
+            Text(text, fontSize = 10.sp, color = ink)
+        }
+    } else {
+        Glyph(glyph, contentDescription = text, tint = ink, size = 13.dp)
     }
 }
 

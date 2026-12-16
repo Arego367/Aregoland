@@ -37,7 +37,10 @@ import org.json.JSONTokener
  * [AppCore.mediaReadWindow]; card 0.133), else from the `fileData` the
  * message still carries itself (the web's `useMediaUrl`) — [bytes].
  *
- * Not here: the send state shown behind an own message (0.1.68), replies,
+ * The sign behind an own message's time (0.1.68, 6290, 4477fy): [signs] =
+ * `LineOutbox.chatSigns`, folded by the core.
+ *
+ * Not here: replies,
  * editing, the draft kept over leaving, sending media.
  */
 class ChatView(
@@ -45,6 +48,8 @@ class ChatView(
     private val me: () -> String?,
     /** `LineOutbox.sendText(contact, text, msgId, sentAt)`: the door's outcome, null when nothing could be tried. */
     private val sendText: ((String, String, String, Long) -> JSONObject?)? = null,
+    /** `LineOutbox.chatSigns(room, msgId → sent at)`: the core's `srState` answer, null when no line stands. */
+    private val signs: ((String, Map<String, Long>) -> JSONObject?)? = null,
 ) {
 
     /** Whether this chat can send at all (a line stands behind it). */
@@ -74,6 +79,8 @@ class ChatView(
         val fileMime: String? = null,
         /** Its moment (`at`, ms), when it has one; the day bars are cut by it (4.124). */
         val at: Long? = null,
+        /** 4477fy: the sign behind an own message's time — `not-delivered`, `sent`, `delivered`, `undeliverable` — or null. */
+        val sign: String? = null,
     )
 
     /** What the chat shows; [roomId] null when no room can be named (no own device id yet). */
@@ -84,7 +91,25 @@ class ChatView(
         val room = room(id) ?: return Shown(id, null, emptyList())
         val text = core.ask(CARD_PEOPLE, "history", JSONObject().put("q", "load").put("room", room)) as? String ?: "[]"
         val all = JSONArray(text)
-        return Shown(id, room, (0 until all.length()).mapNotNull { all.optJSONObject(it) }.map(::message))
+        val messages = (0 until all.length()).mapNotNull { all.optJSONObject(it) }.map(::message)
+        return Shown(id, room, withSigns(room, messages))
+    }
+
+    /** The web's `sendingSignOf`: not-delivered first, else the core's sign (no offline mark yet). */
+    private fun withSigns(room: String, messages: List<Message>): List<Message> {
+        val ask = signs ?: return messages
+        val sent = LinkedHashMap<String, Long>()
+        for (m in messages) if (m.mine && m.kind != "call" && m.kind != "task_discussion_marker") sent[m.id] = m.at ?: 0L
+        if (sent.isEmpty()) return messages
+        val answer = runCatching { ask(room, sent) }.getOrNull() ?: return messages
+        val states = HashMap<String, String>()
+        answer.optJSONArray("states")?.let { a -> for (i in 0 until a.length()) a.optJSONArray(i)?.let { states[it.optString(0)] = it.optString(1) } }
+        val kinds = HashMap<String, String>()
+        answer.optJSONArray("signs")?.let { a -> for (i in 0 until a.length()) a.optJSONArray(i)?.let { p -> p.optJSONObject(1)?.optString("kind")?.ifEmpty { null }?.let { kinds[p.optString(0)] = it } } }
+        return messages.map { m ->
+            val sign = if (states[m.id] == "not-delivered") "not-delivered" else kinds[m.id]
+            if (sign == null) m else m.copy(sign = sign)
+        }
     }
 
     /** The room of the chat with [id]: its stored row's, else the pair room. */

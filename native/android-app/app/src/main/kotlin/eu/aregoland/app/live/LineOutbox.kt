@@ -4,6 +4,7 @@ import android.util.Log
 import eu.aregoland.app.core.CARD_APP
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
+import eu.aregoland.app.core.local
 import eu.aregoland.app.core.orNull
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.PeerPacket
@@ -105,6 +106,60 @@ class LineOutbox(
         runCatching { timer.submit<JSONObject?> { deliver(contact, Text(msgId, text, sentAt, reply, callback)) }.get(DOOR_WAIT_S, TimeUnit.SECONDS) }
             .onFailure { Log.w(TAG, "text not delivered: ${it::class.simpleName}") }
             .getOrNull()
+
+    /**
+     * 4477fy, the web's `readChatSendingStates` for texts (card 0 0.89, 6290):
+     * the state and sign of my own messages [sent] (msgId → sent at) in
+     * [room]. Brings the core what it folds — the room target's waiting text
+     * orders naming them, their ledger records (`chat:<msgId>`), the mails a
+     * Nest holds for them (`aregoland_nest_mail_held`) and when each was sent —
+     * and returns its `srState` answer (`states`, `signs`, `nextChangeAt`).
+     * Not yet: the held deadline of an absent recipient and the devices of
+     * one person (both card 4's answers on the web).
+     */
+    fun chatSigns(room: String, sent: Map<String, Long>): JSONObject? =
+        if (sent.isEmpty()) null
+        else runCatching { timer.submit<JSONObject?> { signsOf(room, sent) }.get(DOOR_WAIT_S, TimeUnit.SECONDS) }
+            .onFailure { Log.w(TAG, "send states not read: ${it::class.simpleName}") }
+            .getOrNull()
+
+    private fun signsOf(room: String, sent: Map<String, Long>): JSONObject? {
+        val target = targetOf(room)
+        val text = JSONArray()
+        if (target != null) {
+            val orders = queue(JSONObject().put("op", "qLoadOf").put("target", target).put("family", "text")) as? JSONArray
+            for (i in 0 until (orders?.length() ?: 0)) {
+                val o = orders!!.optJSONObject(i) ?: continue
+                val receipt = o.optString("receipt")
+                if (receipt !in sent) continue
+                val out = JSONObject().put("target", o.optString("target", target)).put("receipt", receipt)
+                o.opt("triesUntil").orNull()?.let { out.put("triesUntil", it) }
+                o.optJSONObject("order")?.optString("kind")?.ifEmpty { null }?.let { out.put("kind", it) }
+                text.put(out)
+            }
+        }
+        val records = JSONObject()
+        for (m in sent.keys) {
+            val r = ledger(JSONObject().put("op", "ledgerGet").put("id", "chat:$m"))
+            records.put(m, if (r is JSONObject) r.toString() else JSONObject.NULL)
+        }
+        val held = JSONArray()
+        if (target != null) {
+            val list = core.local(NEST_HELD_KEY)?.let { runCatching { JSONArray(it) }.getOrNull() }
+            for (i in 0 until (list?.length() ?: 0)) {
+                val h = list!!.optJSONObject(i) ?: continue
+                if (h.optString("roomId") != room) continue
+                val ids = h.optJSONArray("msgIds") ?: continue
+                for (j in 0 until ids.length()) ids.optString(j).takeIf { it in sent }?.let { held.put(JSONArray().put(it).put(target)) }
+            }
+        }
+        val times = JSONArray()
+        for ((m, at) in sent) times.put(JSONArray().put(m).put(at))
+        return ask(
+            JSONObject().put("q", "srState").put("kind", "chat").put("msgs", JSONArray(sent.keys.toList())).put("records", records)
+                .put("text", text).put("files", JSONArray()).put("held", held).put("sent", times).put("same", JSONArray()).put("now", now()),
+        ) as? JSONObject
+    }
 
     /**
      * `clearPendingMessages` for a chat cleared on both ends (6147bk): its
@@ -558,6 +613,8 @@ class LineOutbox(
     private companion object {
         const val TAG = "LineOutbox"
         const val KIND = "message"
+        /** NestMailRoute's held mails (`heldSave`), the web's `aregoland_nest_mail_held`. */
+        const val NEST_HELD_KEY = "aregoland_nest_mail_held"
         const val DOOR_WAIT_S = 10L
         const val SAVE_DELAY_MS = 2_000L
         const val RECHECK_MS = 15_000L
