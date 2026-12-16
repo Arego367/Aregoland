@@ -570,6 +570,26 @@ impl HouseCallMachine {
         self.apply_moderators(msg, out);
         // 2956: before the keys go out — the bridge sends a guest's key its own way.
         self.apply_guests(msg, out);
+        // 6512: a re-join after the call's server line closed — whoever left while
+        // the line was down sent a leave this side never got (kind2, WebKitGTK:
+        // the mesh line to a caller who hung up stayed „connected", the caller
+        // stood in the call 75 s on). The server's roster is the truth: who is
+        // no longer in it is gone, as with a leave.
+        let gone: Vec<String> = if self.state == State::Active {
+            self.participants
+                .iter()
+                .filter(|p| Some(*p) != self.my_device_id.as_ref() && !participants.contains(p))
+                .cloned()
+                .collect()
+        } else {
+            Vec::new()
+        };
+        for id in &gone {
+            let mut o = cmd("peerGone");
+            o.set("id", Jv::s(id));
+            o.set("why", Jv::s("nicht mehr im Raum beim Wiederbeitritt"));
+            done(o, out);
+        }
         self.participants = participants.clone();
         // 3278: an SFU lost mid-call stays lost for this call.
         self.sfu_available = !self.sfu_lost && msg.get("sfuAvailable").is_some_and(Jv::truthy);
@@ -586,6 +606,16 @@ impl HouseCallMachine {
             self.reconnecting_out(false, out);
         }
         let others: Vec<String> = participants.into_iter().filter(|p| Some(p) != self.my_device_id.as_ref()).collect();
+        // 6512: forward secrecy as on a leave — the rotation goes to all others.
+        // The frame carries the mark so the roster step pushes the rotated key on.
+        if self.e2ee && !gone.is_empty() && !others.is_empty() {
+            let mut frame = msg.clone();
+            if let Jv::Obj(o) = &mut frame {
+                o.set("rotatedAfterGone", Jv::Bool(true));
+            }
+            self.roster_keys(frame, None, Some(&others), out);
+            return;
+        }
         let distribute = (self.e2ee && !others.is_empty()).then_some(others);
         self.roster_keys(msg.clone(), distribute.as_deref(), None, out);
     }
@@ -615,6 +645,10 @@ impl HouseCallMachine {
                     }
                 } else if self.mode == Mode::Sfu {
                     done(cmd("refreshSfuKeys"), out);
+                }
+                // 6512: the own key rotated for peers gone at a re-join — pushed as after a leave.
+                if self.e2ee && self.mode == Mode::Mesh && frame.get("rotatedAfterGone").is_some_and(Jv::truthy) {
+                    done(cmd("refreshMeshKeys"), out);
                 }
             }
             Some("space_call_participant_joined") => {

@@ -834,7 +834,7 @@ export class SpaceCallManager {
           const peer = this.meshPeers.get(cmd.id);
           if (peer) {
             // 5345: a line closed here leaves no state change behind — say it.
-            logCallDiag('Haus-Anruf Teilnehmer gegangen, Leitung zu', `an=${cmd.id.slice(0, 12)}… ${this.leftWhy.get(cmd.id) ?? 'grund=?'}`);
+            logCallDiag('Haus-Anruf Teilnehmer gegangen, Leitung zu', `an=${cmd.id.slice(0, 12)}… ${this.leftWhy.get(cmd.id) ?? (cmd.why ? `grund=${cmd.why}` : 'grund=?')}`);
             this.terminatePeerWorkers(peer);
             peer.pc.close();
             this.meshPeers.delete(cmd.id);

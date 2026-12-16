@@ -108,7 +108,7 @@ export type SpaceCallCommand =
   /** A roster frame's keys: distribute ours to `distribute`, or rotate and distribute to `rotate`; then `rosterKeysOut`. */
   | { c: 'rosterKeys'; frame: unknown; distribute: string[] | null; rotate: string[] | null }
   /** A peer left: close its connection, drop its streams and early candidates. */
-  | { c: 'peerGone'; id: string }
+  | { c: 'peerGone'; id: string; why?: string }
   /** Offer to these peers (those without a connection), one after another. */
   | { c: 'meshOffers'; ids: string[] }
   | { c: 'refreshSfuKeys' }
