@@ -47,6 +47,7 @@ import { isListening, whenListening } from '@/app/lib/listen-latch';
 import { noteLineElsewhere, SIGNALING_LINE_TAKEOVER_EVENT } from '@/app/lib/signaling-line-state';
 import { lineAsk } from '@/app/lib/core/line-core';
 import { muxAskLock, muxBoot, muxConnectDrop, muxDropLock, muxEnsure, muxProbe, muxReconnectGate, muxResets, muxResume, muxStale, muxWake } from '@/app/lib/mux-care';
+import { muxDispatchWatched, noteMuxDispatch } from '@/app/lib/mux-dispatch-watch';
 
 
 // 4454c — the line's policy is the core's (card 0's part `line`, questions
@@ -636,7 +637,10 @@ export class SignalingMux {
       if (this.destroyed || this.ws !== ws) return;
       let msg: any;
       try { msg = JSON.parse(typeof data === 'string' ? data : String(data)); } catch { return; }
-      this.dispatch(msg);
+      // 6491d: the page-load measure names the frames that hold the page.
+      if (!muxDispatchWatched()) { this.dispatch(msg); return; }
+      const t0 = performance.now();
+      try { this.dispatch(msg); } finally { noteMuxDispatch(msg?.type, performance.now() - t0); }
     };
 
     ws.onerror = () => {

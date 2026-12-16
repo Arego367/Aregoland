@@ -80,6 +80,7 @@
 import type { ScenarioResult } from '@/app/lib/testmode/runner';
 import { storeCallDiff, storeCallSnapshot, type StoreCallCount } from '@/app/lib/native/store-call-stats';
 import { setDeliveryActWatch } from '@/app/lib/core/delivery-act-watch';
+import { setMuxDispatchWatch } from '@/app/lib/mux-dispatch-watch';
 
 /** When a window is reported, from the page's start; the last one repeats. */
 export const PAGE_LOAD_REPORT_AT_MS = [60_000, 120_000, 300_000] as const;
@@ -151,6 +152,10 @@ export interface PageLoadWindow {
   setFrom: Map<string, Count>;
   /** Scripts in the browser's long frames, their time in `chars` (3867). */
   scriptFrom: Map<string, Count>;
+  /** 6491d: the mux line's frames that ran {@link MUX_SLOW_MS} or longer, per type, their time in `chars`. */
+  mux?: Map<string, Count>;
+  /** 6491d: the longest of them. */
+  muxLongest?: { type: string; ms: number } | null;
   storeChars: number;
   /** The measure's own ticks whose body ran long, their time in `chars` (4402). */
   slowTicks: Count;
@@ -161,6 +166,20 @@ export interface PageLoadWindow {
    * page in all, and the mirror's writes per page key (most held first).
    */
   store?: { total: StoreCallCount; keys: [string, StoreCallCount][]; areas?: [string, StoreCallCount][] };
+}
+
+/** 6491d: a line frame handled in less time is not counted. */
+export const MUX_SLOW_MS = 20;
+
+/** 6491d: the line's slow frames — `Leitung: joined×40/12.3s, … (längster joined 2.4s); `, or nothing under a second in all. */
+export function slowFrames(w: Pick<PageLoadWindow, 'mux' | 'muxLongest'>, k: number): string {
+  if (!w.mux || w.mux.size === 0) return '';
+  const all = [...w.mux.values()].reduce((a, c) => a + c.chars, 0);
+  if (all < 1000) return '';
+  const list = [...w.mux.entries()].sort((a, b) => b[1].chars - a[1].chars).slice(0, k)
+    .map(([type, c]) => `${type}×${c.n}/${(c.chars / 1000).toFixed(1)}s`).join(', ');
+  const longest = w.muxLongest ? ` (längster ${w.muxLongest.type} ${(w.muxLongest.ms / 1000).toFixed(1)}s)` : '';
+  return `Leitung: ${list}${longest}; `;
 }
 
 function add(map: Map<string, Count>, key: string, chars: number): void {
@@ -344,6 +363,7 @@ export function windowResult(w: PageLoadWindow, at: number): ScenarioResult {
     + (w.longestBlockCalls !== null && w.longestBlockMs > 0 ? `, darin ${w.longestBlockCalls} Zugriffe` : '')
     + (w.longestBlockFirst && w.longestBlockMs > 0 ? `; erster Puls wartete ${(w.longestBlockFirst.waitMs / 1000).toFixed(1)} s, bis dahin ${w.longestBlockFirst.calls} Zugriffe` : '') + '); '
     + (w.scriptFrom.size > 0 ? `lange Skripte: ${topScripts(w.scriptFrom, Math.min(k, 2))}; ` : '')
+    + slowFrames(w, Math.min(k, 3))
     + (w.hiddenMs > 0 ? `verborgen ${Math.round(w.hiddenMs / 1000)} s; ` : '')
     + (w.pausedMs > 0 ? `angehalten ${Math.round(w.pausedMs / 1000)} s; ` : '')
     + (w.heldMs > 0 ? `vom System gehalten ${Math.round(w.heldMs / 1000)} s; ` : '')
@@ -565,7 +585,7 @@ export function startPageLoad(
 ): () => void {
   if (running || typeof window === 'undefined' || typeof Storage === 'undefined') return () => {};
   running = true;
-  const fresh = (): PageLoadWindow => ({ ms: 0, hiddenMs: 0, pausedMs: 0, heldMs: 0, blockedMs: 0, longestBlockMs: 0, longestBlockCalls: null, longestBlockFirst: null, gets: new Map(), getFrom: new Map(), acts: new Map(), actFrom: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, parseFrom: new Map(), setFrom: new Map(), scriptFrom: new Map(), storeChars: 0, slowTicks: { n: 0, chars: 0 }, heap: null });
+  const fresh = (): PageLoadWindow => ({ ms: 0, hiddenMs: 0, pausedMs: 0, heldMs: 0, blockedMs: 0, longestBlockMs: 0, longestBlockCalls: null, longestBlockFirst: null, gets: new Map(), getFrom: new Map(), acts: new Map(), actFrom: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, parseFrom: new Map(), setFrom: new Map(), scriptFrom: new Map(), mux: new Map(), muxLongest: null, storeChars: 0, slowTicks: { n: 0, chars: 0 }, heap: null });
   let w = fresh();
   // 4518: the native store's calls since the window began.
   let storeAt = storeCallSnapshot();
@@ -614,6 +634,12 @@ export function startPageLoad(
     return set.call(this, key, value);
   };
   // 6435: the delivery part's actions by op, their callers sampled ({@link actCaller}).
+  // 6491d: the mux line's slow frames by type.
+  setMuxDispatchWatch((type, ms) => {
+    if (measuring || ms < MUX_SLOW_MS) return;
+    if (w.mux) add(w.mux, type, ms);
+    if (!w.muxLongest || ms > w.muxLongest.ms) w.muxLongest = { type, ms };
+  });
   setDeliveryActWatch((op) => {
     if (measuring) return;
     const c = w.acts?.get(op);
@@ -811,6 +837,7 @@ export function startPageLoad(
     proto.setItem = set;
     JSON.parse = parse;
     setDeliveryActWatch(null);
+    setMuxDispatchWatch(null);
     running = false;
   };
 }
