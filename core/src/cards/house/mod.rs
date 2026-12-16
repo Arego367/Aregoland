@@ -103,6 +103,7 @@ pub mod server;
 pub mod look;
 pub mod mls_group;
 pub mod mls_switch;
+pub mod mls_welcome_travel;
 pub mod node_grants;
 pub mod node_line;
 pub mod node_list;

@@ -21,6 +21,17 @@ import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sy
 import { enqueueOrder, loadOrders, removeOrders } from "@/app/lib/delivery-queue";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
+import {
+  welcomeAdoptNewer,
+  welcomeAdoptShape,
+  welcomeHeld,
+  welcomeMirrorDiff,
+  welcomeOrder,
+  welcomePotId as potIdOf,
+  welcomePotSplit,
+  welcomeReceipt as receiptOf,
+  welcomeTravelTarget,
+} from "./welcome-travel";
 /*
  * 4018a: the outbox's stored text — one Welcome per house, a fresher one replacing the older — is the core's
  * (`core/src/cards/house/mls_group.rs`, card 6 6.141 part 11); the store and its key stay here.
@@ -83,7 +94,7 @@ let adoptingWelcome = false;
 
 /** The pot id of a waiting welcome. */
 export function welcomePotId(w: Pick<TravellingWelcome, "target" | "key">): string {
-  return `${w.target}|${w.key}`;
+  return potIdOf(w.target, w.key);
 }
 
 /** The waiting welcomes of the page's own rooms, by target (a profile's room stays out). */
@@ -93,10 +104,9 @@ function ownWelcomes(): Omit<TravellingWelcome, "at">[] {
   const out: Omit<TravellingWelcome, "at">[] = [];
   for (const name of listLocalKeys(PENDING_PREFIX)) {
     const roomId = name.slice(PENDING_PREFIX.length);
-    const parts = roomId.split(":");
-    if (parts.length !== 2 || !parts.includes(me)) continue;
-    const target = parts[0] === me ? parts[1] : parts[0];
-    if (!target || target === me) continue;
+    // 5986d: which room travels and to whom is the core's (`welcome-travel.ts`).
+    const target = welcomeTravelTarget(roomId, me);
+    if (!target) continue;
     try {
       for (const item of loadWelcomePending(roomId)) out.push({ target, key: item.key, inner: item.inner });
     } catch { /* an unreadable room stays where it is */ }
@@ -113,15 +123,17 @@ export function travellingWelcomes(): TravellingWelcome[] {
 function mirrorWelcomes(): void {
   if (!welcomePotWired) return;
   const now = new Map(ownWelcomes().map((w) => [welcomePotId(w), w]));
-  for (const [id, w] of now) {
-    const text = JSON.stringify(w.inner);
-    if (mirroredWelcomes.get(id)?.text === text) continue;
+  const diff = welcomeMirrorDiff(
+    [...now].map(([id, w]) => [id, JSON.stringify(w.inner)]),
+    [...mirroredWelcomes].map(([id, m]) => [id, m.text]),
+  );
+  for (const id of diff.upsert) {
+    const w = now.get(id)!;
     const at = new Date().toISOString();
-    mirroredWelcomes.set(id, { text, at });
+    mirroredWelcomes.set(id, { text: JSON.stringify(w.inner), at });
     if (!adoptingWelcome) syncUpsert(POT_WELCOME, { ...w, at });
   }
-  for (const id of [...mirroredWelcomes.keys()]) {
-    if (now.has(id)) continue;
+  for (const id of diff.remove) {
     mirroredWelcomes.delete(id);
     if (!adoptingWelcome) syncRemove(POT_WELCOME, id);
   }
@@ -135,11 +147,9 @@ function mirrorWelcomes(): void {
  */
 export function adoptSiblingWelcome(w: TravellingWelcome): boolean {
   const me = loadIdentity()?.deviceId ?? "";
-  if (!me || !w || typeof w.target !== "string" || !w.target || w.target === me || typeof w.key !== "string" || !w.key) return false;
-  if (!w.inner || typeof w.inner !== "object" || typeof w.inner.welcome !== "string" || !w.inner.welcome) return false;
+  if (!welcomeAdoptShape(me, w)) return false;
   const roomId = deriveRoomId(me, w.target);
-  const here = loadWelcomePending(roomId).find((i) => i.key === w.key);
-  if (here && Number(here.inner?.epoch) >= Number(w.inner.epoch)) return false;
+  if (!welcomeAdoptNewer(loadWelcomePending(roomId), w.key, w.inner.epoch)) return false;
   adoptingWelcome = true;
   try {
     addWelcomePending(roomId, w.inner);
@@ -147,7 +157,7 @@ export function adoptSiblingWelcome(w: TravellingWelcome): boolean {
   } finally {
     adoptingWelcome = false;
   }
-  const taken = loadWelcomePending(roomId).some((i) => i.key === w.key && Number(i.inner?.epoch) === Number(w.inner.epoch));
+  const taken = welcomeHeld(loadWelcomePending(roomId), w.key, { epoch: w.inner.epoch });
   if (taken && typeof window !== "undefined") {
     try { window.dispatchEvent(new CustomEvent(WELCOME_ADOPTED_EVENT, { detail: { roomId } })); } catch { /* noop */ }
   }
@@ -157,19 +167,18 @@ export function adoptSiblingWelcome(w: TravellingWelcome): boolean {
 /** 4351e: a sister device delivered this welcome (or ended it). */
 export function forgetSiblingWelcome(potId: string): boolean {
   const me = loadIdentity()?.deviceId ?? "";
-  const cut = String(potId ?? "").indexOf("|");
-  if (!me || cut <= 0) return false;
-  const target = potId.slice(0, cut);
-  const key = potId.slice(cut + 1);
+  const split = welcomePotSplit(potId, me);
+  if (!split) return false;
+  const { target, key } = split;
   const roomId = deriveRoomId(me, target);
-  if (!loadWelcomePending(roomId).some((i) => i.key === key)) return false;
+  if (!welcomeHeld(loadWelcomePending(roomId), key)) return false;
   adoptingWelcome = true;
   try {
     removeWelcomePending(roomId, key);
   } finally {
     adoptingWelcome = false;
   }
-  return !loadWelcomePending(roomId).some((i) => i.key === key);
+  return !welcomeHeld(loadWelcomePending(roomId), key);
 }
 
 /** 4351e: the waiting welcomes' pot at the device sync. Idempotent; called once at app start. */
@@ -209,33 +218,32 @@ export function initWelcomePendingSync(): void {
  *    before its next send (`welcomeGoneViaNest`), so it is not sent twice.
  */
 const WELCOME_ORDER_POT = "delivery_order";
-const prefixOf = (spaceId: string) => `mls:${spaceId}:`;
+// 5986d: the receipt, the older epochs and the tombstone id are the core's (`welcome-travel.ts`).
+const orderOf = (target: string, inner: MlsWelcomeInner) =>
+  welcomeOrder(target, inner, target ? loadOrders(target).map((o) => o.receipt) : []);
 
 /** The receipt of the order that carries this welcome. */
 export function welcomeReceipt(inner: Pick<MlsWelcomeInner, "spaceId" | "epoch">): string {
-  return `${prefixOf(inner.spaceId)}${Number(inner.epoch) || 0}`;
+  return receiptOf(inner);
 }
 
 /** Park the order for this welcome (older epochs of the house go). Its receipt, or null. */
 export function parkWelcomeOrder(target: string, inner: MlsWelcomeInner): string | null {
-  if (!target || !inner?.spaceId) return null;
-  const receipt = welcomeReceipt(inner);
-  const older = loadOrders(target).filter((o) => o.receipt.startsWith(prefixOf(inner.spaceId)) && o.receipt !== receipt).map((o) => o.receipt);
-  if (older.length) removeOrders(target, older);
-  return enqueueOrder("relay", null, target, receipt, { source: "mls-welcome", spaceId: inner.spaceId, epoch: inner.epoch }) ? receipt : null;
+  const order = orderOf(target, inner);
+  if (!order) return null;
+  if (order.older.length) removeOrders(target, order.older);
+  return enqueueOrder("relay", null, target, order.receipt, { source: "mls-welcome", spaceId: inner.spaceId, epoch: inner.epoch }) ? order.receipt : null;
 }
 
 /** The welcome went directly: its order goes. */
 export function dropWelcomeOrder(target: string, inner: MlsWelcomeInner): void {
-  if (!target || !inner?.spaceId) return;
-  const receipt = welcomeReceipt(inner);
-  if (loadOrders(target).some((o) => o.receipt === receipt)) removeOrders(target, [receipt]);
+  const order = orderOf(target, inner);
+  if (order?.held) removeOrders(target, [order.receipt]);
 }
 
 /** Did my Nest deliver this welcome (its order left with a receipt)? */
 export function welcomeGoneViaNest(target: string, inner: MlsWelcomeInner): boolean {
-  if (!target || !inner?.spaceId) return false;
-  const receipt = welcomeReceipt(inner);
-  if (loadOrders(target).some((o) => o.receipt === receipt)) return false;
-  return tombstonedAt(WELCOME_ORDER_POT, `${target}|${receipt}`) > 0;
+  const order = orderOf(target, inner);
+  if (!order || order.held) return false;
+  return tombstonedAt(WELCOME_ORDER_POT, order.tombstone) > 0;
 }
