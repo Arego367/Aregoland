@@ -55,6 +55,7 @@ import { actCard, cardsReady, queryCard, queryCardOr, whenCards, CoreCard } from
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from '@/app/lib/sync-engine';
 import { loadSpaceFilePlain, spaceFileIn } from '@/app/lib/space-cloud-api';
 import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
+import { xoBytesWay, xoCarryDeadline, xoCarryDone, xoCarryMay, xoCarryReceipt, xoCarryRetryMs, xoChunkLast, xoFlushCarries, xoFlushTakes, xoHoldsBytes, xoMayAttempt, xoRebuiltFits, xoReplySettles, xoReplyVerdict, xoTravels } from '@/app/lib/cross-owner-send-rules';
 
 // ── Parameter ────────────────────────────────────────────────────────────────
 //
@@ -350,7 +351,7 @@ const POT_OUTBOX = definePot<CrossOwnerOutboxItem>('cross_owner_outbox');
 
 /** May this parked copy travel to the own devices? Not one of a house joined as a further identity. */
 function copyTravels(item: CrossOwnerOutboxItem): boolean {
-  return !!item.spaceId && myDeviceIdIn(item.spaceId) === myDeviceId();
+  return xoTravels({ spaceId: item.spaceId ?? '', me: myDeviceId(), meIn: item.spaceId ? myDeviceIdIn(item.spaceId) : '' });
 }
 
 /** The travelling form: the entry without its bytes (a sister rebuilds them). */
@@ -454,12 +455,10 @@ export async function rebuildCopyBytes(item: CrossOwnerOutboxItem): Promise<Uint
 /** 4896: the tag of the carried packet (`nest-carry-receive.ts` COPY_CARRY_TAG). */
 export const COPY_CARRY_TAG = 'space_file_copy';
 const COPY_ORDER_POT = 'delivery_order';
-/** The carry order's deadline: the outbox's 30 days. */
-const COPY_CARRY_MS = 30 * 24 * 60 * 60 * 1000;
 
-/** The receipt of the order that carries this copy. */
+/** The receipt of the order that carries this copy (5987b: the core's). */
 export function copyCarryReceipt(deliveryId: string): string {
-  return `xo:${deliveryId}`;
+  return xoCarryReceipt(deliveryId);
 }
 
 /** Bytes of a carry this run put up once already (per order id) — not listed again. */
@@ -474,10 +473,9 @@ export let lastCopyPut: Promise<boolean> = Promise.resolve(false);
  * left the outbox meanwhile.
  */
 export async function carryCopyForOwnNest(item: CrossOwnerOutboxItem, bytes: Uint8Array): Promise<boolean> {
-  if (!copyTravels(item) || item.status !== 'pending') return false;
   const me = loadIdentity();
   const target = item.recipientDeviceId;
-  if (!me?.deviceId || !target || target === me.deviceId) return false;
+  if (!xoCarryMay({ travels: copyTravels(item), status: item.status, target: target ?? '', me: me?.deviceId ?? '' }) || !me) return false;
   const { getOwnNestCard } = await import('@/app/lib/nest/nest-card');
   if (!cardsReady()) await whenCards(); // 4459g: the own card is read by the core
   const own = getOwnNestCard();
@@ -487,7 +485,7 @@ export async function carryCopyForOwnNest(item: CrossOwnerOutboxItem, bytes: Uin
   const had = queue.loadOrders(target).find((o) => o.receipt === receipt);
   if (had?.carry) { await putCopyBody(had.id, bytes).catch(() => false); return true; }
   const { tombstonedAt } = await import('@/app/lib/device-sync-tombstones');
-  if (!had && tombstonedAt(COPY_ORDER_POT, queue.orderId(target, receipt)) > 0) return false; // my Nest delivered it already
+  if (!had && xoCarryDone({ recipient: target, hasOrder: false, tombstonedAt: tombstonedAt(COPY_ORDER_POT, queue.orderId(target, receipt)) })) return false; // my Nest delivered it already
   const { loadSpaces } = await import('@/app/lib/spaces-domain');
   const { rosterDeviceKey } = await import('@/app/lib/space-leave-sync');
   const jwk = await rosterDeviceKey(loadSpaces().find((sp) => sp.id === item.spaceId) ?? null, target);
@@ -515,7 +513,7 @@ export async function carryCopyForOwnNest(item: CrossOwnerOutboxItem, bytes: Uin
   // The copy may have left meanwhile (a live answer came during the sealing).
   if (!loadOutbox().some((i) => i.deliveryId === item.deliveryId)) return false;
   if (!had && !queue.enqueueOrder('relay', null, target, receipt, { source: 'space-file-copy', spaceId: item.spaceId, deliveryId: item.deliveryId })) return false;
-  queue.setOrderDeadlines(target, (Number.isFinite(item.queuedAt) ? item.queuedAt : Date.now()) + COPY_CARRY_MS, receipt);
+  queue.setOrderDeadlines(target, xoCarryDeadline(item.queuedAt, Date.now()), receipt);
   // Never taken out again here when this fails: an order gone reads as delivered
   // on every own device ({@link settleCarriedCopies}) — it waits without a carry for the next round.
   if (!queue.attachCarry(target, [receipt], carry)) return false;
@@ -523,7 +521,7 @@ export async function carryCopyForOwnNest(item: CrossOwnerOutboxItem, bytes: Uin
   const o = queue.loadOrders(target).find((x) => x.receipt === receipt);
   if (o) {
     lastCopyPut = putCopyBody(o.id, bytes, blob, sha).catch(() => false).then((ok) => {
-      if (!ok) setTimeout(() => { void putCopyBody(o.id, bytes, blob, sha).catch(() => false); }, 65_000);
+      if (!ok) setTimeout(() => { void putCopyBody(o.id, bytes, blob, sha).catch(() => false); }, xoCarryRetryMs());
       return ok;
     });
   }
@@ -574,8 +572,9 @@ export async function settleCarriedCopies(): Promise<number> {
   let n = 0;
   for (const item of loadOutbox()) {
     const receipt = copyCarryReceipt(item.deliveryId);
-    if (!item.recipientDeviceId || queue.loadOrders(item.recipientDeviceId).some((o) => o.receipt === receipt)) continue;
-    if (tombstonedAt(COPY_ORDER_POT, queue.orderId(item.recipientDeviceId, receipt)) <= 0) continue;
+    const recipient = item.recipientDeviceId ?? '';
+    const hasOrder = !!recipient && queue.loadOrders(recipient).some((o) => o.receipt === receipt);
+    if (!xoCarryDone({ recipient, hasOrder, tombstonedAt: recipient && !hasOrder ? tombstonedAt(COPY_ORDER_POT, queue.orderId(recipient, receipt)) : 0 })) continue;
     console.info(`[Cross-Owner-4896] Kopie ${item.deliveryId} von meinem Nest zugestellt — aus der Outbox.`);
     removeOutbox(item.deliveryId);
     n++;
@@ -690,8 +689,7 @@ export async function sendCrossOwnerCopy(args: {
 async function attemptDelivery(item: CrossOwnerOutboxItem, knownBytes?: Uint8Array): Promise<DeliveryResult> {
   if (!cardsReady()) await whenCards();
   const target = item.recipientDeviceId;
-  if (!target || target === myDeviceId() || target === myDeviceIdIn(item.spaceId)) return 'queued_offline';
-  if (inFlight.has(item.deliveryId)) return 'queued_offline';
+  if (!xoMayAttempt({ target: target ?? '', me: myDeviceId(), meIn: myDeviceIdIn(item.spaceId), running: inFlight.has(item.deliveryId) })) return 'queued_offline';
   inFlight.add(item.deliveryId);
   try {
     // Die Bytes VOR dem Angebot holen — nichts anbieten, was nicht mehr da ist.
@@ -699,12 +697,11 @@ async function attemptDelivery(item: CrossOwnerOutboxItem, knownBytes?: Uint8Arr
     // 4350g: an entry that came from an own device holds no bytes here — rebuild
     // them from the house file; when that is not possible here, it stays for its
     // author (never removed for it: that would end it on every own device).
-    const travelled = !item.blobInIdb && !item.blobB64;
     let bytes = own;
-    if (!bytes && travelled) {
+    if (xoBytesWay({ own: !!own, holds: xoHoldsBytes(item) }) === 'rebuild') {
       const rebuilt = await rebuildCopyBytes(item);
       if (!rebuilt) return 'queued_offline';
-      if (rebuilt.length !== item.totalBytes) {
+      if (!xoRebuiltFits(rebuilt.length, item.totalBytes)) {
         console.warn(`[Cross-Owner-4350g] neu gebaute Kopie ${item.deliveryId} hat ${rebuilt.length} statt ${item.totalBytes} Bytes — bleibt für ihr Ursprungsgerät.`);
         return 'queued_offline';
       }
@@ -723,17 +720,16 @@ async function attemptDelivery(item: CrossOwnerOutboxItem, knownBytes?: Uint8Arr
       const finish = (r: AcceptMsg | RejectMsg | AckMsg | null) => { if (!settled) { settled = true; resolve(r); } };
       senderTransfers.set(item.deliveryId, {
         target,
-        onReply: (m) => { if (m.op === 'accept' || m.op === 'reject' || m.op === 'ack') finish(m); },
+        onReply: (m) => { if (xoReplySettles('offer', m.op)) finish(m as AcceptMsg | RejectMsg | AckMsg); },
       });
       send(target, crossOwnerRules.offerMessage(item));
       setTimeout(() => finish(null), crossOwnerRules.timing().offerWaitMs);
     });
-    if (!reply) { return 'queued_offline'; }            // offline → in der Outbox lassen
-    if (reply.op === 'ack') { removeOutbox(item.deliveryId); return 'sent'; } // schon da
-    if (reply.op === 'reject') {
-      if (reply.reason === 'no_cloud') { setOutboxStatus(item.deliveryId, 'no_cloud'); return 'no_cloud'; }
-      return 'queued_offline';                          // transienter Fehler → erneut versuchen
-    }
+    // 5987b: what the answer comes to is the core's — none (offline) or a
+    // passing refusal keeps the copy, an `ack` (stored already) ends it, no
+    // own cloud marks it; an accept streams the chunks.
+    const offered = xoReplyVerdict('offer', reply);
+    if (offered.next === 'done') return settleOutbox(item.deliveryId, offered);
     // 2) Chunks streamen.
     const plan = crossOwnerRules.plan(bytes.length);
     const totalChunks = plan.chunks;
@@ -742,7 +738,7 @@ async function attemptDelivery(item: CrossOwnerOutboxItem, knownBytes?: Uint8Arr
       const finish = (r: AckMsg | FailMsg | CancelMsg | null) => { if (!settled) { settled = true; resolve(r); } };
       senderTransfers.set(item.deliveryId, {
         target,
-        onReply: (m) => { if (m.op === 'ack' || m.op === 'fail' || m.op === 'cancel') finish(m); },
+        onReply: (m) => { if (xoReplySettles('stream', m.op)) finish(m as AckMsg | FailMsg | CancelMsg); },
       });
       setTimeout(() => finish(null), plan.ackWaitMs);
     });
@@ -751,18 +747,22 @@ async function attemptDelivery(item: CrossOwnerOutboxItem, knownBytes?: Uint8Arr
       const slice = bytes.subarray(start, Math.min(start + plan.chunkSize, bytes.length));
       await sendSeq(target, {
         ...crossOwnerRules.chunkHead(item.spaceId, item.deliveryId, seq),
-        data: encodeBase64(slice), last: seq === totalChunks - 1,
+        data: encodeBase64(slice), last: xoChunkLast(seq, totalChunks),
       });
     }
     // 3) Auf Bestätigung warten.
-    const ack = await ackPromise;
-    if (ack && ack.op === 'ack') { removeOutbox(item.deliveryId); return 'sent'; }
-    if (ack && ack.op === 'fail' && ack.error === 'no_cloud') { setOutboxStatus(item.deliveryId, 'no_cloud'); return 'no_cloud'; }
-    return 'queued_offline';
+    return settleOutbox(item.deliveryId, xoReplyVerdict('stream', await ackPromise));
   } finally {
     senderTransfers.delete(item.deliveryId);
     inFlight.delete(item.deliveryId);
   }
+}
+
+/** A try's end as the core judged it: the parked copy leaves, is marked „no own cloud“, or stays. */
+function settleOutbox(deliveryId: string, v: { result: DeliveryResult | null; outbox: 'remove' | 'noCloud' | 'keep' }): DeliveryResult {
+  if (v.outbox === 'remove') removeOutbox(deliveryId);
+  else if (v.outbox === 'noCloud') setOutboxStatus(deliveryId, 'no_cloud');
+  return v.result ?? 'queued_offline';
 }
 
 /**
@@ -776,14 +776,14 @@ export async function flushCrossOwnerOutbox(onlineDeviceId?: string): Promise<vo
   await settleCarriedCopies().catch(() => 0);
   // 4896: a copy whose bytes lie here and that my Nest does not carry yet (no
   // Nest card at the time, the member's key learned since) gets its carry now.
-  if (!onlineDeviceId) {
+  if (xoFlushCarries(onlineDeviceId)) {
     for (const item of loadOutbox()) {
-      if (!item.blobInIdb && !item.blobB64) continue;
+      if (!xoHoldsBytes(item)) continue;
       const bytes = await loadOutboxBytes(item);
       if (bytes) await carryCopyForOwnNest(item, bytes).catch(() => false);
     }
   }
-  const items = loadOutbox().filter((i) => !onlineDeviceId || i.recipientDeviceId === onlineDeviceId);
+  const items = loadOutbox().filter((i) => xoFlushTakes(i.recipientDeviceId ?? '', onlineDeviceId));
   for (const item of items) {
     if (inFlight.has(item.deliveryId)) continue;
     try { await attemptDelivery(item); } catch { /* nächster Versuch beim nächsten Online-Fenster */ }

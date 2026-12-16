@@ -33,7 +33,7 @@ use super::secrets::{extract, secret_fields, slot_id, strip, Secrets};
 use super::wallet::{parts_of, Changed, Wallet};
 use super::storage::{self, S3Config};
 use super::nest_auth::{Health, Plan, Session};
-use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, backup_transfer as bt, backup_chunks as bch, restore_answer, offload, holders, transfer, desktop_relay, cross_owner as xo, cross_owner_outbox as xob, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
+use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, backup_transfer as bt, backup_chunks as bch, restore_answer, offload, holders, transfer, desktop_relay, cross_owner as xo, cross_owner_outbox as xob, cross_owner_send as xos, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
 
 pub(super) fn part(p: &str) -> &'static str {
     match p {
@@ -1067,6 +1067,52 @@ fn outbox_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError> {
             let (space, id) = (m.string("spaceId").map_err(bad)?, m.string("deliveryId").map_err(bad)?);
             Value::String(xob::chunk_head(&space, &id, num_of(m.value("seq"))).text())
         }
+        // 5987b: the sender's rules (`cross_owner_send.rs`).
+        "mayAttempt" => {
+            let (target, me, me_in, running) = (m.string("target").map_err(bad)?, m.string("me").map_err(bad)?, m.string("meIn").map_err(bad)?, m.bool("running").map_err(bad)?);
+            Value::Bool(xos::may_attempt(&target, &me, &me_in, running))
+        }
+        "holdsBytes" => Value::Bool(xos::holds_bytes(&opt_jv(m, "item")?.unwrap_or(Jv::Null))),
+        "bytesWay" => {
+            let (own, holds) = (m.bool("own").map_err(bad)?, m.bool("holds").map_err(bad)?);
+            Value::String(xos::bytes_way(own, holds).into())
+        }
+        "rebuiltFits" => Value::Bool(xos::rebuilt_fits(num_of(m.value("len")), num_of(m.value("total")))),
+        "replySettles" => {
+            let (stage, op) = (m.string("stage").map_err(bad)?, m.string("op").map_err(bad)?);
+            Value::Bool(xos::reply_settles(&stage, &op))
+        }
+        "replyVerdict" => {
+            let stage = m.string("stage").map_err(bad)?;
+            let reply = opt_jv(m, "reply")?;
+            let (next, result, outbox) = xos::reply_verdict(&stage, reply.as_ref());
+            json!({ "next": next, "result": result, "outbox": outbox })
+        }
+        "chunkLast" => Value::Bool(xos::chunk_last(num_of(m.value("seq")), num_of(m.value("chunks")))),
+        "travels" => {
+            let (space, me, me_in) = (m.string("spaceId").map_err(bad)?, m.string("me").map_err(bad)?, m.string("meIn").map_err(bad)?);
+            Value::Bool(xos::travels(&space, &me, &me_in))
+        }
+        "carryMay" => {
+            let travels = m.bool("travels").map_err(bad)?;
+            let (status, target, me) = (m.string("status").map_err(bad)?, m.string("target").map_err(bad)?, m.string("me").map_err(bad)?);
+            Value::Bool(xos::carry_may(travels, &status, &target, &me))
+        }
+        "carryReceipt" => Value::String(xos::carry_receipt(&m.string("id").map_err(bad)?)),
+        "carryDeadline" => {
+            let at = opt_jv(m, "queuedAt")?;
+            num_value(xos::carry_deadline(at.as_ref(), num_of(m.value("now"))))
+        }
+        "carryRetryMs" => num_value(xos::carry_retry_ms()),
+        "carryDone" => {
+            let (recipient, has) = (m.string("recipient").map_err(bad)?, m.bool("hasOrder").map_err(bad)?);
+            Value::Bool(xos::carry_done(&recipient, has, num_of(m.value("tombstonedAt"))))
+        }
+        "flushTakes" => {
+            let (recipient, online) = (m.string("recipient").map_err(bad)?, m.opt_string("online").map_err(bad)?);
+            Value::Bool(xos::flush_takes(&recipient, online.as_deref()))
+        }
+        "flushCarries" => Value::Bool(xos::flush_carries(m.opt_string("online").map_err(bad)?.as_deref())),
         other => return Err(bad(format!("cloud crossOwnerOutbox question: unknown variant `{other}`"))),
     })
 }

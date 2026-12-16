@@ -1,0 +1,1073 @@
+{
+  "cases": [
+    {
+      "args": "{\"target\":\"\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-A\",\"running\":false}",
+      "fn": "xoMayAttempt",
+      "name": "attempt: target none meIn AC-DEV-A running false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"target\":\"\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-A\",\"running\":true}",
+      "fn": "xoMayAttempt",
+      "name": "attempt: target none meIn AC-DEV-A running true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"target\":\"\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"running\":false}",
+      "fn": "xoMayAttempt",
+      "name": "attempt: target none meIn AC-DEV-H running false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"target\":\"\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"running\":true}",
+      "fn": "xoMayAttempt",
+      "name": "attempt: target none meIn AC-DEV-H running true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"target\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-A\",\"running\":false}",
+      "fn": "xoMayAttempt",
+      "name": "attempt: target AC-DEV-A meIn AC-DEV-A running false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"target\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-A\",\"running\":true}",
+      "fn": "xoMayAttempt",
+      "name": "attempt: target AC-DEV-A meIn AC-DEV-A running true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"target\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"running\":false}",
+      "fn": "xoMayAttempt",
+      "name": "attempt: target AC-DEV-A meIn AC-DEV-H running false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"target\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"running\":true}",
+      "fn": "xoMayAttempt",
+      "name": "attempt: target AC-DEV-A meIn AC-DEV-H running true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"target\":\"AC-DEV-H\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-A\",\"running\":false}",
+      "fn": "xoMayAttempt",
+      "name": "attempt: target AC-DEV-H meIn AC-DEV-A running false",
+      "ret": "true"
+    },
+    {
+      "args": "{\"target\":\"AC-DEV-H\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-A\",\"running\":true}",
+      "fn": "xoMayAttempt",
+      "name": "attempt: target AC-DEV-H meIn AC-DEV-A running true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"target\":\"AC-DEV-H\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"running\":false}",
+      "fn": "xoMayAttempt",
+      "name": "attempt: target AC-DEV-H meIn AC-DEV-H running false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"target\":\"AC-DEV-H\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"running\":true}",
+      "fn": "xoMayAttempt",
+      "name": "attempt: target AC-DEV-H meIn AC-DEV-H running true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"target\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-A\",\"running\":false}",
+      "fn": "xoMayAttempt",
+      "name": "attempt: target AC-DEV-B meIn AC-DEV-A running false",
+      "ret": "true"
+    },
+    {
+      "args": "{\"target\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-A\",\"running\":true}",
+      "fn": "xoMayAttempt",
+      "name": "attempt: target AC-DEV-B meIn AC-DEV-A running true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"target\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"running\":false}",
+      "fn": "xoMayAttempt",
+      "name": "attempt: target AC-DEV-B meIn AC-DEV-H running false",
+      "ret": "true"
+    },
+    {
+      "args": "{\"target\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"running\":true}",
+      "fn": "xoMayAttempt",
+      "name": "attempt: target AC-DEV-B meIn AC-DEV-H running true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"target\":\"AC-DEV-B\",\"me\":\"\",\"meIn\":\"\",\"running\":false}",
+      "fn": "xoMayAttempt",
+      "name": "attempt: no identity",
+      "ret": "true"
+    },
+    {
+      "args": "{}",
+      "fn": "xoHoldsBytes",
+      "name": "holds: none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"blobInIdb\":true}",
+      "fn": "xoHoldsBytes",
+      "name": "holds: idb",
+      "ret": "true"
+    },
+    {
+      "args": "{\"blobInIdb\":false}",
+      "fn": "xoHoldsBytes",
+      "name": "holds: idb false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"blobB64\":\"UFd2MQ==\"}",
+      "fn": "xoHoldsBytes",
+      "name": "holds: b64",
+      "ret": "true"
+    },
+    {
+      "args": "{\"blobB64\":\"\"}",
+      "fn": "xoHoldsBytes",
+      "name": "holds: b64 empty",
+      "ret": "false"
+    },
+    {
+      "args": "{\"blobInIdb\":true,\"blobB64\":\"UFd2MQ==\"}",
+      "fn": "xoHoldsBytes",
+      "name": "holds: both",
+      "ret": "true"
+    },
+    {
+      "args": "{\"blobInIdb\":1}",
+      "fn": "xoHoldsBytes",
+      "name": "holds: idb 1",
+      "ret": "true"
+    },
+    {
+      "args": "{\"blobInIdb\":0}",
+      "fn": "xoHoldsBytes",
+      "name": "holds: idb 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"blobInIdb\":null}",
+      "fn": "xoHoldsBytes",
+      "name": "holds: idb null",
+      "ret": "false"
+    },
+    {
+      "args": "{\"blobB64\":{}}",
+      "fn": "xoHoldsBytes",
+      "name": "holds: b64 object",
+      "ret": "true"
+    },
+    {
+      "args": "{\"blobInIdb\":\"yes\"}",
+      "fn": "xoHoldsBytes",
+      "name": "holds: idb text",
+      "ret": "true"
+    },
+    {
+      "args": "{\"own\":false,\"holds\":false}",
+      "fn": "xoBytesWay",
+      "name": "bytes: own false holds false",
+      "ret": "\"rebuild\""
+    },
+    {
+      "args": "{\"own\":false,\"holds\":true}",
+      "fn": "xoBytesWay",
+      "name": "bytes: own false holds true",
+      "ret": "\"missing\""
+    },
+    {
+      "args": "{\"own\":true,\"holds\":false}",
+      "fn": "xoBytesWay",
+      "name": "bytes: own true holds false",
+      "ret": "\"own\""
+    },
+    {
+      "args": "{\"own\":true,\"holds\":true}",
+      "fn": "xoBytesWay",
+      "name": "bytes: own true holds true",
+      "ret": "\"own\""
+    },
+    {
+      "args": "{\"len\":107,\"total\":107}",
+      "fn": "xoRebuiltFits",
+      "name": "rebuilt: 107 of 107",
+      "ret": "true"
+    },
+    {
+      "args": "{\"len\":106,\"total\":107}",
+      "fn": "xoRebuiltFits",
+      "name": "rebuilt: 106 of 107",
+      "ret": "false"
+    },
+    {
+      "args": "{\"len\":108,\"total\":107}",
+      "fn": "xoRebuiltFits",
+      "name": "rebuilt: 108 of 107",
+      "ret": "false"
+    },
+    {
+      "args": "{\"len\":0,\"total\":0}",
+      "fn": "xoRebuiltFits",
+      "name": "rebuilt: 0 of 0",
+      "ret": "true"
+    },
+    {
+      "args": "{\"len\":0,\"total\":1}",
+      "fn": "xoRebuiltFits",
+      "name": "rebuilt: 0 of 1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"op\":\"offer\"}",
+      "fn": "xoReplySettles",
+      "name": "settles: offer offer",
+      "ret": "false"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"op\":\"accept\"}",
+      "fn": "xoReplySettles",
+      "name": "settles: offer accept",
+      "ret": "true"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"op\":\"reject\"}",
+      "fn": "xoReplySettles",
+      "name": "settles: offer reject",
+      "ret": "true"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"op\":\"chunk\"}",
+      "fn": "xoReplySettles",
+      "name": "settles: offer chunk",
+      "ret": "false"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"op\":\"ack\"}",
+      "fn": "xoReplySettles",
+      "name": "settles: offer ack",
+      "ret": "true"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"op\":\"fail\"}",
+      "fn": "xoReplySettles",
+      "name": "settles: offer fail",
+      "ret": "false"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"op\":\"cancel\"}",
+      "fn": "xoReplySettles",
+      "name": "settles: offer cancel",
+      "ret": "false"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"op\":\"\"}",
+      "fn": "xoReplySettles",
+      "name": "settles: offer empty",
+      "ret": "false"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"op\":\"ACK\"}",
+      "fn": "xoReplySettles",
+      "name": "settles: offer ACK",
+      "ret": "false"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"reply\":null}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: offer none",
+      "ret": "{\"next\":\"done\",\"result\":\"queued_offline\",\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"reply\":{\"op\":\"accept\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: offer accept",
+      "ret": "{\"next\":\"stream\",\"result\":null,\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"reply\":{\"op\":\"ack\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: offer ack",
+      "ret": "{\"next\":\"done\",\"result\":\"sent\",\"outbox\":\"remove\"}"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"reply\":{\"op\":\"reject\",\"reason\":\"no_cloud\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: offer reject no_cloud",
+      "ret": "{\"next\":\"done\",\"result\":\"no_cloud\",\"outbox\":\"noCloud\"}"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"reply\":{\"op\":\"reject\",\"reason\":\"error\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: offer reject error",
+      "ret": "{\"next\":\"done\",\"result\":\"queued_offline\",\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"reply\":{\"op\":\"reject\",\"reason\":\"quota\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: offer reject quota",
+      "ret": "{\"next\":\"done\",\"result\":\"queued_offline\",\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"reply\":{\"op\":\"reject\",\"reason\":\"too_large\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: offer reject too_large",
+      "ret": "{\"next\":\"done\",\"result\":\"queued_offline\",\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"reply\":{\"op\":\"reject\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: offer reject no reason",
+      "ret": "{\"next\":\"done\",\"result\":\"queued_offline\",\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"reply\":{\"op\":\"reject\",\"error\":\"no_cloud\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: offer reject error no_cloud",
+      "ret": "{\"next\":\"done\",\"result\":\"queued_offline\",\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"reply\":{\"op\":\"fail\",\"error\":\"no_cloud\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: offer fail no_cloud",
+      "ret": "{\"next\":\"stream\",\"result\":null,\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"reply\":{\"op\":\"fail\",\"error\":\"too_large\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: offer fail too_large",
+      "ret": "{\"next\":\"stream\",\"result\":null,\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"reply\":{\"op\":\"fail\",\"error\":\"store_failed\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: offer fail store_failed",
+      "ret": "{\"next\":\"stream\",\"result\":null,\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"reply\":{\"op\":\"fail\",\"reason\":\"no_cloud\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: offer fail reason no_cloud",
+      "ret": "{\"next\":\"stream\",\"result\":null,\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"reply\":{\"op\":\"fail\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: offer fail no error",
+      "ret": "{\"next\":\"stream\",\"result\":null,\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"reply\":{\"op\":\"cancel\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: offer cancel",
+      "ret": "{\"next\":\"stream\",\"result\":null,\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"reply\":{\"op\":\"chunk\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: offer chunk",
+      "ret": "{\"next\":\"stream\",\"result\":null,\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"stream\",\"op\":\"offer\"}",
+      "fn": "xoReplySettles",
+      "name": "settles: stream offer",
+      "ret": "false"
+    },
+    {
+      "args": "{\"stage\":\"stream\",\"op\":\"accept\"}",
+      "fn": "xoReplySettles",
+      "name": "settles: stream accept",
+      "ret": "false"
+    },
+    {
+      "args": "{\"stage\":\"stream\",\"op\":\"reject\"}",
+      "fn": "xoReplySettles",
+      "name": "settles: stream reject",
+      "ret": "false"
+    },
+    {
+      "args": "{\"stage\":\"stream\",\"op\":\"chunk\"}",
+      "fn": "xoReplySettles",
+      "name": "settles: stream chunk",
+      "ret": "false"
+    },
+    {
+      "args": "{\"stage\":\"stream\",\"op\":\"ack\"}",
+      "fn": "xoReplySettles",
+      "name": "settles: stream ack",
+      "ret": "true"
+    },
+    {
+      "args": "{\"stage\":\"stream\",\"op\":\"fail\"}",
+      "fn": "xoReplySettles",
+      "name": "settles: stream fail",
+      "ret": "true"
+    },
+    {
+      "args": "{\"stage\":\"stream\",\"op\":\"cancel\"}",
+      "fn": "xoReplySettles",
+      "name": "settles: stream cancel",
+      "ret": "true"
+    },
+    {
+      "args": "{\"stage\":\"stream\",\"op\":\"\"}",
+      "fn": "xoReplySettles",
+      "name": "settles: stream empty",
+      "ret": "false"
+    },
+    {
+      "args": "{\"stage\":\"stream\",\"op\":\"ACK\"}",
+      "fn": "xoReplySettles",
+      "name": "settles: stream ACK",
+      "ret": "false"
+    },
+    {
+      "args": "{\"stage\":\"stream\",\"reply\":null}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: stream none",
+      "ret": "{\"next\":\"done\",\"result\":\"queued_offline\",\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"stream\",\"reply\":{\"op\":\"accept\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: stream accept",
+      "ret": "{\"next\":\"done\",\"result\":\"queued_offline\",\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"stream\",\"reply\":{\"op\":\"ack\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: stream ack",
+      "ret": "{\"next\":\"done\",\"result\":\"sent\",\"outbox\":\"remove\"}"
+    },
+    {
+      "args": "{\"stage\":\"stream\",\"reply\":{\"op\":\"reject\",\"reason\":\"no_cloud\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: stream reject no_cloud",
+      "ret": "{\"next\":\"done\",\"result\":\"queued_offline\",\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"stream\",\"reply\":{\"op\":\"reject\",\"reason\":\"error\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: stream reject error",
+      "ret": "{\"next\":\"done\",\"result\":\"queued_offline\",\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"stream\",\"reply\":{\"op\":\"reject\",\"reason\":\"quota\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: stream reject quota",
+      "ret": "{\"next\":\"done\",\"result\":\"queued_offline\",\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"stream\",\"reply\":{\"op\":\"reject\",\"reason\":\"too_large\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: stream reject too_large",
+      "ret": "{\"next\":\"done\",\"result\":\"queued_offline\",\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"stream\",\"reply\":{\"op\":\"reject\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: stream reject no reason",
+      "ret": "{\"next\":\"done\",\"result\":\"queued_offline\",\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"stream\",\"reply\":{\"op\":\"reject\",\"error\":\"no_cloud\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: stream reject error no_cloud",
+      "ret": "{\"next\":\"done\",\"result\":\"queued_offline\",\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"stream\",\"reply\":{\"op\":\"fail\",\"error\":\"no_cloud\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: stream fail no_cloud",
+      "ret": "{\"next\":\"done\",\"result\":\"no_cloud\",\"outbox\":\"noCloud\"}"
+    },
+    {
+      "args": "{\"stage\":\"stream\",\"reply\":{\"op\":\"fail\",\"error\":\"too_large\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: stream fail too_large",
+      "ret": "{\"next\":\"done\",\"result\":\"queued_offline\",\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"stream\",\"reply\":{\"op\":\"fail\",\"error\":\"store_failed\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: stream fail store_failed",
+      "ret": "{\"next\":\"done\",\"result\":\"queued_offline\",\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"stream\",\"reply\":{\"op\":\"fail\",\"reason\":\"no_cloud\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: stream fail reason no_cloud",
+      "ret": "{\"next\":\"done\",\"result\":\"queued_offline\",\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"stream\",\"reply\":{\"op\":\"fail\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: stream fail no error",
+      "ret": "{\"next\":\"done\",\"result\":\"queued_offline\",\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"stream\",\"reply\":{\"op\":\"cancel\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: stream cancel",
+      "ret": "{\"next\":\"done\",\"result\":\"queued_offline\",\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"stage\":\"stream\",\"reply\":{\"op\":\"chunk\"}}",
+      "fn": "xoReplyVerdict",
+      "name": "verdict: stream chunk",
+      "ret": "{\"next\":\"done\",\"result\":\"queued_offline\",\"outbox\":\"keep\"}"
+    },
+    {
+      "args": "{\"seq\":0,\"chunks\":1}",
+      "fn": "xoChunkLast",
+      "name": "last: 0 of 1",
+      "ret": "true"
+    },
+    {
+      "args": "{\"seq\":0,\"chunks\":2}",
+      "fn": "xoChunkLast",
+      "name": "last: 0 of 2",
+      "ret": "false"
+    },
+    {
+      "args": "{\"seq\":1,\"chunks\":2}",
+      "fn": "xoChunkLast",
+      "name": "last: 1 of 2",
+      "ret": "true"
+    },
+    {
+      "args": "{\"seq\":2,\"chunks\":2}",
+      "fn": "xoChunkLast",
+      "name": "last: 2 of 2",
+      "ret": "false"
+    },
+    {
+      "args": "{\"seq\":401,\"chunks\":402}",
+      "fn": "xoChunkLast",
+      "name": "last: 401 of 402",
+      "ret": "true"
+    },
+    {
+      "args": "{\"seq\":-1,\"chunks\":0}",
+      "fn": "xoChunkLast",
+      "name": "last: -1 of 0",
+      "ret": "true"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-A\"}",
+      "fn": "xoTravels",
+      "name": "travels: space none meIn AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\"}",
+      "fn": "xoTravels",
+      "name": "travels: space none meIn AC-DEV-H",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"me\":\"AC-DEV-A\",\"meIn\":\"\"}",
+      "fn": "xoTravels",
+      "name": "travels: space none meIn none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-A\"}",
+      "fn": "xoTravels",
+      "name": "travels: space sp-1 meIn AC-DEV-A",
+      "ret": "true"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\"}",
+      "fn": "xoTravels",
+      "name": "travels: space sp-1 meIn AC-DEV-H",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"me\":\"AC-DEV-A\",\"meIn\":\"\"}",
+      "fn": "xoTravels",
+      "name": "travels: space sp-1 meIn none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":false,\"status\":\"pending\",\"target\":\"\",\"me\":\"\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels false pending target none me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":false,\"status\":\"pending\",\"target\":\"\",\"me\":\"AC-DEV-A\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels false pending target none me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":false,\"status\":\"pending\",\"target\":\"AC-DEV-A\",\"me\":\"\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels false pending target AC-DEV-A me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":false,\"status\":\"pending\",\"target\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels false pending target AC-DEV-A me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":false,\"status\":\"pending\",\"target\":\"AC-DEV-B\",\"me\":\"\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels false pending target AC-DEV-B me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":false,\"status\":\"pending\",\"target\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels false pending target AC-DEV-B me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":false,\"status\":\"no_cloud\",\"target\":\"\",\"me\":\"\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels false no_cloud target none me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":false,\"status\":\"no_cloud\",\"target\":\"\",\"me\":\"AC-DEV-A\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels false no_cloud target none me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":false,\"status\":\"no_cloud\",\"target\":\"AC-DEV-A\",\"me\":\"\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels false no_cloud target AC-DEV-A me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":false,\"status\":\"no_cloud\",\"target\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels false no_cloud target AC-DEV-A me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":false,\"status\":\"no_cloud\",\"target\":\"AC-DEV-B\",\"me\":\"\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels false no_cloud target AC-DEV-B me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":false,\"status\":\"no_cloud\",\"target\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels false no_cloud target AC-DEV-B me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":false,\"status\":\"\",\"target\":\"\",\"me\":\"\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels false nostatus target none me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":false,\"status\":\"\",\"target\":\"\",\"me\":\"AC-DEV-A\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels false nostatus target none me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":false,\"status\":\"\",\"target\":\"AC-DEV-A\",\"me\":\"\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels false nostatus target AC-DEV-A me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":false,\"status\":\"\",\"target\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels false nostatus target AC-DEV-A me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":false,\"status\":\"\",\"target\":\"AC-DEV-B\",\"me\":\"\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels false nostatus target AC-DEV-B me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":false,\"status\":\"\",\"target\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels false nostatus target AC-DEV-B me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":true,\"status\":\"pending\",\"target\":\"\",\"me\":\"\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels true pending target none me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":true,\"status\":\"pending\",\"target\":\"\",\"me\":\"AC-DEV-A\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels true pending target none me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":true,\"status\":\"pending\",\"target\":\"AC-DEV-A\",\"me\":\"\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels true pending target AC-DEV-A me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":true,\"status\":\"pending\",\"target\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels true pending target AC-DEV-A me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":true,\"status\":\"pending\",\"target\":\"AC-DEV-B\",\"me\":\"\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels true pending target AC-DEV-B me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":true,\"status\":\"pending\",\"target\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels true pending target AC-DEV-B me AC-DEV-A",
+      "ret": "true"
+    },
+    {
+      "args": "{\"travels\":true,\"status\":\"no_cloud\",\"target\":\"\",\"me\":\"\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels true no_cloud target none me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":true,\"status\":\"no_cloud\",\"target\":\"\",\"me\":\"AC-DEV-A\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels true no_cloud target none me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":true,\"status\":\"no_cloud\",\"target\":\"AC-DEV-A\",\"me\":\"\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels true no_cloud target AC-DEV-A me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":true,\"status\":\"no_cloud\",\"target\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels true no_cloud target AC-DEV-A me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":true,\"status\":\"no_cloud\",\"target\":\"AC-DEV-B\",\"me\":\"\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels true no_cloud target AC-DEV-B me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":true,\"status\":\"no_cloud\",\"target\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels true no_cloud target AC-DEV-B me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":true,\"status\":\"\",\"target\":\"\",\"me\":\"\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels true nostatus target none me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":true,\"status\":\"\",\"target\":\"\",\"me\":\"AC-DEV-A\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels true nostatus target none me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":true,\"status\":\"\",\"target\":\"AC-DEV-A\",\"me\":\"\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels true nostatus target AC-DEV-A me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":true,\"status\":\"\",\"target\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels true nostatus target AC-DEV-A me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":true,\"status\":\"\",\"target\":\"AC-DEV-B\",\"me\":\"\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels true nostatus target AC-DEV-B me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"travels\":true,\"status\":\"\",\"target\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\"}",
+      "fn": "xoCarryMay",
+      "name": "carry: travels true nostatus target AC-DEV-B me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"id\":\"d-1\"}",
+      "fn": "xoCarryReceipt",
+      "name": "receipt: d-1",
+      "ret": "\"xo:d-1\""
+    },
+    {
+      "args": "{\"id\":\"\"}",
+      "fn": "xoCarryReceipt",
+      "name": "receipt: empty",
+      "ret": "\"xo:\""
+    },
+    {
+      "args": "{\"id\":\"a:b\"}",
+      "fn": "xoCarryReceipt",
+      "name": "receipt: a:b",
+      "ret": "\"xo:a:b\""
+    },
+    {
+      "args": "{\"id\":\"ü-ß\"}",
+      "fn": "xoCarryReceipt",
+      "name": "receipt: ü-ß",
+      "ret": "\"xo:ü-ß\""
+    },
+    {
+      "args": "{\"queuedAt\":\"1792584000000\",\"now\":1792584000000}",
+      "fn": "xoCarryDeadline",
+      "name": "deadline: now",
+      "ret": "1795176000000"
+    },
+    {
+      "args": "{\"queuedAt\":\"1792497600000\",\"now\":1792584000000}",
+      "fn": "xoCarryDeadline",
+      "name": "deadline: a day ago",
+      "ret": "1795089600000"
+    },
+    {
+      "args": "{\"queuedAt\":\"0\",\"now\":1792584000000}",
+      "fn": "xoCarryDeadline",
+      "name": "deadline: zero",
+      "ret": "2592000000"
+    },
+    {
+      "args": "{\"queuedAt\":\"1792670400000\",\"now\":1792584000000}",
+      "fn": "xoCarryDeadline",
+      "name": "deadline: future",
+      "ret": "1795262400000"
+    },
+    {
+      "args": "{\"queuedAt\":\"\\\"1792584000000\\\"\",\"now\":1792584000000}",
+      "fn": "xoCarryDeadline",
+      "name": "deadline: text",
+      "ret": "1795176000000"
+    },
+    {
+      "args": "{\"queuedAt\":\"null\",\"now\":1792584000000}",
+      "fn": "xoCarryDeadline",
+      "name": "deadline: NaN",
+      "ret": "1795176000000"
+    },
+    {
+      "args": "{\"queuedAt\":\"null\",\"now\":1792584000000}",
+      "fn": "xoCarryDeadline",
+      "name": "deadline: Infinity",
+      "ret": "1795176000000"
+    },
+    {
+      "args": "{\"queuedAt\":null,\"now\":1792584000000}",
+      "fn": "xoCarryDeadline",
+      "name": "deadline: none",
+      "ret": "1795176000000"
+    },
+    {
+      "args": "{\"queuedAt\":\"null\",\"now\":1792584000000}",
+      "fn": "xoCarryDeadline",
+      "name": "deadline: null",
+      "ret": "1795176000000"
+    },
+    {
+      "args": "{\"queuedAt\":\"1792584000000.5\",\"now\":1792584000000}",
+      "fn": "xoCarryDeadline",
+      "name": "deadline: fraction",
+      "ret": "1795176000000.5"
+    },
+    {
+      "args": "{}",
+      "fn": "xoCarryRetryMs",
+      "name": "retry",
+      "ret": "65000"
+    },
+    {
+      "args": "{\"recipient\":\"\",\"hasOrder\":false,\"tombstonedAt\":0}",
+      "fn": "xoCarryDone",
+      "name": "done: recipient none order false tomb 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"recipient\":\"\",\"hasOrder\":false,\"tombstonedAt\":-5}",
+      "fn": "xoCarryDone",
+      "name": "done: recipient none order false tomb -5",
+      "ret": "false"
+    },
+    {
+      "args": "{\"recipient\":\"\",\"hasOrder\":false,\"tombstonedAt\":1}",
+      "fn": "xoCarryDone",
+      "name": "done: recipient none order false tomb 1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"recipient\":\"\",\"hasOrder\":false,\"tombstonedAt\":1792584000000}",
+      "fn": "xoCarryDone",
+      "name": "done: recipient none order false tomb 1792584000000",
+      "ret": "false"
+    },
+    {
+      "args": "{\"recipient\":\"\",\"hasOrder\":true,\"tombstonedAt\":0}",
+      "fn": "xoCarryDone",
+      "name": "done: recipient none order true tomb 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"recipient\":\"\",\"hasOrder\":true,\"tombstonedAt\":-5}",
+      "fn": "xoCarryDone",
+      "name": "done: recipient none order true tomb -5",
+      "ret": "false"
+    },
+    {
+      "args": "{\"recipient\":\"\",\"hasOrder\":true,\"tombstonedAt\":1}",
+      "fn": "xoCarryDone",
+      "name": "done: recipient none order true tomb 1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"recipient\":\"\",\"hasOrder\":true,\"tombstonedAt\":1792584000000}",
+      "fn": "xoCarryDone",
+      "name": "done: recipient none order true tomb 1792584000000",
+      "ret": "false"
+    },
+    {
+      "args": "{\"recipient\":\"AC-DEV-B\",\"hasOrder\":false,\"tombstonedAt\":0}",
+      "fn": "xoCarryDone",
+      "name": "done: recipient AC-DEV-B order false tomb 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"recipient\":\"AC-DEV-B\",\"hasOrder\":false,\"tombstonedAt\":-5}",
+      "fn": "xoCarryDone",
+      "name": "done: recipient AC-DEV-B order false tomb -5",
+      "ret": "false"
+    },
+    {
+      "args": "{\"recipient\":\"AC-DEV-B\",\"hasOrder\":false,\"tombstonedAt\":1}",
+      "fn": "xoCarryDone",
+      "name": "done: recipient AC-DEV-B order false tomb 1",
+      "ret": "true"
+    },
+    {
+      "args": "{\"recipient\":\"AC-DEV-B\",\"hasOrder\":false,\"tombstonedAt\":1792584000000}",
+      "fn": "xoCarryDone",
+      "name": "done: recipient AC-DEV-B order false tomb 1792584000000",
+      "ret": "true"
+    },
+    {
+      "args": "{\"recipient\":\"AC-DEV-B\",\"hasOrder\":true,\"tombstonedAt\":0}",
+      "fn": "xoCarryDone",
+      "name": "done: recipient AC-DEV-B order true tomb 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"recipient\":\"AC-DEV-B\",\"hasOrder\":true,\"tombstonedAt\":-5}",
+      "fn": "xoCarryDone",
+      "name": "done: recipient AC-DEV-B order true tomb -5",
+      "ret": "false"
+    },
+    {
+      "args": "{\"recipient\":\"AC-DEV-B\",\"hasOrder\":true,\"tombstonedAt\":1}",
+      "fn": "xoCarryDone",
+      "name": "done: recipient AC-DEV-B order true tomb 1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"recipient\":\"AC-DEV-B\",\"hasOrder\":true,\"tombstonedAt\":1792584000000}",
+      "fn": "xoCarryDone",
+      "name": "done: recipient AC-DEV-B order true tomb 1792584000000",
+      "ret": "false"
+    },
+    {
+      "args": "{\"recipient\":\"AC-DEV-B\",\"online\":null}",
+      "fn": "xoFlushTakes",
+      "name": "flush takes: AC-DEV-B online all",
+      "ret": "true"
+    },
+    {
+      "args": "{\"recipient\":\"\",\"online\":null}",
+      "fn": "xoFlushTakes",
+      "name": "flush takes: none online all",
+      "ret": "true"
+    },
+    {
+      "args": "{\"online\":null}",
+      "fn": "xoFlushCarries",
+      "name": "flush carries: online all",
+      "ret": "true"
+    },
+    {
+      "args": "{\"recipient\":\"AC-DEV-B\",\"online\":\"\"}",
+      "fn": "xoFlushTakes",
+      "name": "flush takes: AC-DEV-B online ",
+      "ret": "true"
+    },
+    {
+      "args": "{\"recipient\":\"\",\"online\":\"\"}",
+      "fn": "xoFlushTakes",
+      "name": "flush takes: none online ",
+      "ret": "true"
+    },
+    {
+      "args": "{\"online\":\"\"}",
+      "fn": "xoFlushCarries",
+      "name": "flush carries: online ",
+      "ret": "true"
+    },
+    {
+      "args": "{\"recipient\":\"AC-DEV-B\",\"online\":\"AC-DEV-B\"}",
+      "fn": "xoFlushTakes",
+      "name": "flush takes: AC-DEV-B online AC-DEV-B",
+      "ret": "true"
+    },
+    {
+      "args": "{\"recipient\":\"\",\"online\":\"AC-DEV-B\"}",
+      "fn": "xoFlushTakes",
+      "name": "flush takes: none online AC-DEV-B",
+      "ret": "false"
+    },
+    {
+      "args": "{\"online\":\"AC-DEV-B\"}",
+      "fn": "xoFlushCarries",
+      "name": "flush carries: online AC-DEV-B",
+      "ret": "false"
+    },
+    {
+      "args": "{\"recipient\":\"AC-DEV-B\",\"online\":\"AC-DEV-C\"}",
+      "fn": "xoFlushTakes",
+      "name": "flush takes: AC-DEV-B online AC-DEV-C",
+      "ret": "false"
+    },
+    {
+      "args": "{\"recipient\":\"\",\"online\":\"AC-DEV-C\"}",
+      "fn": "xoFlushTakes",
+      "name": "flush takes: none online AC-DEV-C",
+      "ret": "false"
+    },
+    {
+      "args": "{\"online\":\"AC-DEV-C\"}",
+      "fn": "xoFlushCarries",
+      "name": "flush carries: online AC-DEV-C",
+      "ret": "false"
+    }
+  ],
+  "note": "Cross-owner sender rules (5987b): every case is one function of cross-owner-send-rules.ts with its arguments (args, JSON text) and its answer (ret, JSON text)."
+}
