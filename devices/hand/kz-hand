@@ -62,7 +62,7 @@ window's height (a sheet's list, not its header), at that element
 (`swipe up <label>`) or at that point (`swipe up|down <x> <y>`), always kept
 inside the window — over the list of an open sheet, since the page behind a
 sheet is locked; a tap by label wheels near the edge its target lies beyond. `swipe left|right` at an element or point is
-the sideways wheel (6405: a readout box that does not wrap shows its long lines' end). `swipe <x1> <y1> <x2> <y2>` stays a
+the sideways wheel (6405: for a box that scrolls sideways; a labelled target is wheeled into the window first). `swipe <x1> <y1> <x2> <y2>` stays a
 mouse drag there: it selects, it scrolls no web page or list. macOS's privacy questions
 („… möchte Zugriff auf …") are dialogs of `--app questions`; `alert Erlauben`
 finds them as well. The test app opens on

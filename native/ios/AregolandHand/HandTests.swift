@@ -467,25 +467,34 @@ final class Hand {
         }
         let dir = c["dir"] as? String ?? ""
         if let label = c["label"] as? String, !label.isEmpty {
+            #if os(macOS)
+            // 6405d: a wheel at an element below the window landed on the page
+            // above it (the centre clamped into the window) — bring it in first,
+            // as a tap does
+            if ["up", "down", "left", "right"].contains(dir) { intoView(c, app) }
+            #endif
             guard let e = find(label, in: app, nth: c["nth"] as? Int ?? 0), let f = e["frame"] as? [Int] else {
                 return ["ok": false, "app": bundle, "error": notFound(c)]
             }
             #if os(macOS)
             // 5112c: on the Mac up/down is the wheel at the element (kept inside
-            // the window) — a drag there selects, it scrolls no list
+            // the window) — a drag there selects, it scrolls no list. 6405d: at
+            // the centre of the element's VISIBLE part, never beside it
+            let window = app.windows.firstMatch
+            let win = window.exists ? window.frame : CGRect(x: 0, y: 0, width: 800, height: 600)
+            let seen = CGRect(x: f[0], y: f[1], width: f[2], height: f[3]).intersection(win)
+            let wx = seen.isNull ? CGFloat(f[0]) + CGFloat(f[2]) / 2 : seen.midX
+            let wy = seen.isNull ? CGFloat(f[1]) + CGFloat(f[3]) / 2 : seen.midY
             if dir == "up" || dir == "down" {
-                let window = app.windows.firstMatch
-                let h = window.exists ? window.frame.height * 0.6 : 400
-                wheelAt(app, x: CGFloat(f[0]) + CGFloat(f[2]) / 2, y: CGFloat(f[1]) + CGFloat(f[3]) / 2)
-                    .scroll(byDeltaX: 0, deltaY: dir == "up" ? -h : h)
+                let h = win.height * 0.6
+                wheelAt(app, x: wx, y: wy).scroll(byDeltaX: 0, deltaY: dir == "up" ? -h : h)
                 return ["ok": true, "app": bundle, "element": e]
             }
-            // 6405: left/right is the sideways wheel at the element — a readout box
-            // that does not wrap (0.1.46) shows the end of its long lines this way
+            // 6405: left/right is the sideways wheel at the element (a box that
+            // scrolls sideways; drag there selects text)
             if dir == "left" || dir == "right" {
                 let w = CGFloat(max(f[2], 100)) * 0.8
-                wheelAt(app, x: CGFloat(f[0]) + CGFloat(f[2]) / 2, y: CGFloat(f[1]) + CGFloat(f[3]) / 2)
-                    .scroll(byDeltaX: dir == "left" ? -w : w, deltaY: 0)
+                wheelAt(app, x: wx, y: wy).scroll(byDeltaX: dir == "left" ? -w : w, deltaY: 0)
                 return ["ok": true, "app": bundle, "element": e]
             }
             #endif
