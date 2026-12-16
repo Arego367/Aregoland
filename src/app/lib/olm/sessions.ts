@@ -42,7 +42,8 @@ import { CoreCard, actCard, queryCard } from '@/app/lib/core/app-core';
  * 4930c: the decisions of this module are the core's (card App part `olm`,
  * `core/src/cards/app/olm_rules.rs`, card 0 0.134.8): the trust rule, the
  * re-anchor, which session encrypts, a message's kind, a stale fallback key,
- * the restart, the sessions kept, the repair gate, the first-use grants (5306)
+ * the restart, the sessions kept (5986g: the cap cut and the front move), the
+ * repair gate, the first-use grants (5306)
  * and the text envelope's form. Here stay the vodozemac calls, the pickles
  * and their store and the per-peer chain.
  */
@@ -54,8 +55,29 @@ function olmAct(op: string, a: Record<string, unknown>): void {
 }
 
 /** Sessions kept per peer; the oldest goes when a new one opens (the core's value). */
-export const OLM_SESSIONS_KEPT = 5;
-const sessionsKept = (): number => olmAsk<number>('kept', {});
+export const olmSessionsKept = (): number => olmAsk<number>('kept', {});
+
+/**
+ * 5986g: the cap cut before a save — how many of the peer's sessions (newest
+ * first) stay, and the `lastUsed` stamp each kept one is stored with.
+ */
+export function olmSessionCut(count: number, now: number): { keep: number; lastUsed: number[] } {
+  return olmAsk<{ keep: number; lastUsed: number[] }>('cut', { count, now });
+}
+
+/**
+ * 5986g: the front move — the order of the peer's sessions after the one at
+ * `at` read a message (that one first, the rest as they stood).
+ */
+export function olmSessionFront(count: number, at: number): number[] {
+  return olmAsk<number[]>('front', { count, at });
+}
+/** Puts the session at `at` first, in place (the live map holds this list). */
+function moveFront(sessions: OlmSession[], at: number): void {
+  const order = olmSessionFront(sessions.length, at);
+  const next = order.map((j) => sessions[j]);
+  sessions.splice(0, sessions.length, ...next);
+}
 
 /** No session and no bundle with Olm keys for that peer — nothing to open one with. */
 export class OlmNoSessionError extends Error {
@@ -168,13 +190,12 @@ async function loadSessions(id: OlmIdentity, peer: string): Promise<OlmSession[]
 }
 
 async function saveSessions(id: OlmIdentity, peer: string, sessions: OlmSession[]): Promise<void> {
-  const cap = sessionsKept();
-  const kept = sessions.slice(0, cap);
-  for (const dropped of sessions.slice(cap)) dropped.free();
+  const cut = olmSessionCut(sessions.length, Date.now());
+  const kept = sessions.slice(0, cut.keep);
+  for (const dropped of sessions.slice(cut.keep)) dropped.free();
   sessions.length = kept.length;
   live.set(`${id.dbName}\u0000${peer}`, sessions);
-  const now = Date.now();
-  const rec: OlmPeerSessions = { sessions: kept.map((s, i) => ({ pickle: s.pickle(id.record.pickleKey), lastUsed: now - i })) };
+  const rec: OlmPeerSessions = { sessions: kept.map((s, i) => ({ pickle: s.pickle(id.record.pickleKey), lastUsed: cut.lastUsed[i] })) };
   await olmPut(id.dbName, OLM_STORES.sessions, peer, rec);
 }
 
@@ -275,8 +296,8 @@ export async function olmPeerState(peer: string, identityId: string | null = ide
  * it lacks: re-using that one, the repair itself stayed unreadable (measured
  * 13.11.2026, several pairs, `sessions=2`).
  *
- * 5269c: the sessions we hold STAY (only the cap of OLM_SESSIONS_KEPT cuts the
- * oldest). Until then the fresh start dropped them all — and with them the one
+ * 5269c: the sessions we hold STAY (only the cap, `olmSessionsKept()`, cuts
+ * the oldest). Until then the fresh start dropped them all — and with them the one
  * the peer was about to send on. Measured 22.11.2026 (reports #297, #299–#301,
  * Emma ↔ 1002X during a video call): the call's signals go over the server
  * relay, the repair over the data channel, and the two are not ordered. A
@@ -320,7 +341,7 @@ export async function olmStartFresh(peer: string, identityId: string | null = id
  * each other, and calls and receipts on that line went down meanwhile.
  *
  * So: while the peer's own new session is younger than
- * OLM_PEER_NEW_SESSION_KEEP_MS, a frame on a session we lack is a leftover —
+ * `olmPeerNewSessionKeepMs()`, a frame on a session we lack is a leftover —
  * the session the peer opened stays, nothing is dropped. The peer's newest
  * session is what it sends on; what went on its old one the receipts resend.
  *
@@ -328,8 +349,8 @@ export async function olmStartFresh(peer: string, identityId: string | null = id
  * reopen the drop — on #263 the channel came back 35 s after the peer's
  * restart and the repair dropped its session again.
  */
-/** How long a session the peer opened on us is safe from our fresh start. */
-export const OLM_PEER_NEW_SESSION_KEEP_MS = 60_000;
+/** How long a session the peer opened on us is safe from our fresh start (the core's value). */
+export const olmPeerNewSessionKeepMs = (): number => olmAsk<number>('keepMs', {});
 
 /** The peer opened a session on us (a pre-key frame of it opened, new or known). */
 export function notePeerOpenedSession(identityId: string | null | undefined, peer: string, now: number): void {
@@ -428,7 +449,7 @@ export async function olmDecrypt(
       for (let i = 0; i < sessions.length; i++) {
         let plain: Uint8Array;
         try { plain = sessions[i].decrypt(OLM_NORMAL, message.body); } catch { continue; }
-        if (i > 0) sessions.unshift(...sessions.splice(i, 1));
+        moveFront(sessions, i);
         await saveSessions(id, peer, sessions);
         return plain;
       }
@@ -438,7 +459,7 @@ export async function olmDecrypt(
     for (let i = 0; i < sessions.length; i++) {
       if (!sessions[i].matchesPreKey(message.body)) continue;
       const plain = sessions[i].decrypt(OLM_PRE_KEY, message.body);
-      if (i > 0) sessions.unshift(...sessions.splice(i, 1));
+      moveFront(sessions, i);
       await saveSessions(id, peer, sessions);
       return plain;
     }

@@ -8,7 +8,8 @@
  * sessions kept per peer (5), a pre-key message on a fallback key rotated away
  * (`OlmStaleKeyError`), a new session beside standing ones (`restarted`), the
  * repair gate (5034c: a session the peer opened stays 60 s), the fresh start
- * (4703v/5269c) and the text envelope's form.
+ * (4703v/5269c), the text envelope's form, and (5986g) the cap cut before a
+ * save (how many stay, their `lastUsed` stamps) and the front move after a read.
  *
  * Two parts:
  *  - `cases`: the pure rules, each with its function (`fn`), arguments (`args`,
@@ -92,8 +93,19 @@ export async function build() {
       if (kind === 'note') add(`repair gate: ${label}`, 'peerOpened', { id, peer, now: at }, () => S.notePeerOpenedSession(id, peer, at));
       else add(`repair gate: ${label}`, 'repair', { id, peer, now: at }, () => S.olmRepairFor(id, peer, at));
     }
-    add('kept per peer', 'kept', {}, () => S.OLM_SESSIONS_KEPT);
-    add('keep window', 'keepMs', {}, () => S.OLM_PEER_NEW_SESSION_KEEP_MS);
+    add('kept per peer', 'kept', {}, () => S.olmSessionsKept());
+    add('keep window', 'keepMs', {}, () => S.olmPeerNewSessionKeepMs());
+    // 5986g: the cap cut before a save and the front move after a read.
+    for (const count of [0, 1, 2, 4, 5, 6, 7, 10]) {
+      for (const at of [1_700_000_000_000, 0, 3, 2.5]) {
+        add(`cap cut: ${count} sessions at ${at}`, 'cut', { count, now: at }, () => S.olmSessionCut(count, at));
+      }
+    }
+    for (const count of [1, 2, 3, 5, 6]) {
+      for (let at = 0; at < count; at++) {
+        add(`front move: ${count} sessions, read on ${at}`, 'front', { count, at }, () => S.olmSessionFront(count, at));
+      }
+    }
 
     // ── the line ───────────────────────────────────────────────────────────
     const line: Array<Record<string, unknown>> = [];

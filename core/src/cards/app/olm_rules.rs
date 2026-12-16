@@ -25,6 +25,11 @@
 //! * **restarted** (4703s): a new session opened beside standing ones — the
 //!   peer started over;
 //! * **kept**: [`SESSIONS_KEPT`] sessions per peer, the newest first;
+//! * **the cap cut** (5986g, [`cut`]): before a save, how many of a peer's
+//!   sessions stay and the `lastUsed` stamp each kept one is stored with
+//!   (`now`, `now - 1`, … newest first);
+//! * **the front move** (5986g, [`front`]): after a session read a message,
+//!   that one goes first, the rest keep their order;
 //! * **the repair gate** (5034c): a session the peer opened on us is safe
 //!   from our fresh start for [`PEER_NEW_SESSION_KEEP_MS`] — per own identity
 //!   and peer, a clock gone back never holds it;
@@ -43,9 +48,9 @@ use crate::jsv::jv::Jv;
 use crate::jsv::wire::Members;
 use crate::viewmodel::CoreError;
 
-/// `OLM_SESSIONS_KEPT`: sessions kept per peer; the oldest goes when a new one opens.
+/// `olmSessionsKept()`: sessions kept per peer; the oldest goes when a new one opens.
 pub const SESSIONS_KEPT: f64 = 5.0;
-/// `OLM_PEER_NEW_SESSION_KEEP_MS`: how long a session the peer opened is safe from our fresh start.
+/// `olmPeerNewSessionKeepMs()`: how long a session the peer opened is safe from our fresh start.
 pub const PEER_NEW_SESSION_KEEP_MS: f64 = 60_000.0;
 /// `FIRST_USE_TTL_MS` (2943 C4): how long a first-use grant for a live pair-room peer stands.
 pub const FIRST_USE_TTL_MS: f64 = 30_000.0;
@@ -173,7 +178,32 @@ pub fn inbound_error(text: &[u16]) -> &'static str {
 
 /// Whether the decision may be asked by this module.
 pub fn asks(q: &str) -> bool {
-    matches!(q, "trust" | "isText" | "repair" | "firstUse" | "firstUseMs" | "anchor" | "encPlan" | "kind" | "inboundError" | "restarted" | "usable" | "kept" | "keepMs")
+    matches!(
+        q,
+        "trust" | "isText" | "repair" | "firstUse" | "firstUseMs" | "anchor" | "encPlan" | "kind" | "inboundError" | "restarted" | "usable" | "kept" | "keepMs" | "cut" | "front"
+    )
+}
+
+/// `olmSessionCut(count, now)`: of `count` sessions (newest first) the first
+/// [`SESSIONS_KEPT`] stay; the kept ones are stamped `now - i`.
+pub fn cut(count: f64, now: f64) -> Value {
+    let keep = if count < SESSIONS_KEPT { count } else { SESSIONS_KEPT };
+    let keep = if keep > 0.0 { keep as usize } else { 0 };
+    let stamps: Vec<Value> = (0..keep).map(|i| json!(now - i as f64)).collect();
+    json!({ "keep": keep, "lastUsed": stamps })
+}
+
+/// `olmSessionFront(count, at)`: the order after the session at `at` read a
+/// message — that one first, the rest as they stood; `at` 0 (or none of the
+/// sessions) leaves the order.
+pub fn front(count: f64, at: f64) -> Value {
+    let n = if count > 0.0 { count as usize } else { 0 };
+    let mut order: Vec<usize> = (0..n).collect();
+    if at > 0.0 && at.fract() == 0.0 && (at as usize) < n {
+        let one = order.remove(at as usize);
+        order.insert(0, one);
+    }
+    json!(order)
 }
 
 fn args(m: &mut Members) -> Result<Jv, CoreError> {
@@ -257,6 +287,8 @@ impl OlmRules {
             "usable" => json!(if a.get("bundle").is_some_and(Jv::truthy) { "yes" } else { "sessions" }),
             "kept" => json!(SESSIONS_KEPT as u64),
             "keepMs" => json!(PEER_NEW_SESSION_KEEP_MS as u64),
+            "cut" => cut(to_num(a.get("count")), to_num(a.get("now"))),
+            "front" => front(to_num(a.get("count")), to_num(a.get("at"))),
             other => return Err(bad(format!("olm: no question `{other}`"))),
         };
         Ok(out)
