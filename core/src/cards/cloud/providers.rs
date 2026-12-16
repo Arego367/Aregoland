@@ -33,7 +33,7 @@ use super::secrets::{extract, secret_fields, slot_id, strip, Secrets};
 use super::wallet::{parts_of, Changed, Wallet};
 use super::storage::{self, S3Config};
 use super::nest_auth::{Health, Plan, Session};
-use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, backup_transfer as bt, backup_chunks as bch, restore_answer, offload, holders, transfer, desktop_relay, cross_owner as xo, cross_owner_outbox as xob, cross_owner_send as xos, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
+use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, backup_transfer as bt, backup_chunks as bch, restore_answer, offload, holders, transfer, desktop_relay, cross_owner as xo, cross_owner_outbox as xob, cross_owner_send as xos, cross_owner_receive as xor, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
 
 pub(super) fn part(p: &str) -> &'static str {
     match p {
@@ -1113,6 +1113,52 @@ fn outbox_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError> {
             Value::Bool(xos::flush_takes(&recipient, online.as_deref()))
         }
         "flushCarries" => Value::Bool(xos::flush_carries(m.opt_string("online").map_err(bad)?.as_deref())),
+        // 5987c: the receiver's rules (`cross_owner_receive.rs`).
+        "incomingGate" => {
+            let (sender, me, me_in) = (m.string("sender").map_err(bad)?, m.string("me").map_err(bad)?, m.string("meIn").map_err(bad)?);
+            let msg = opt_jv(m, "msg")?;
+            let env = m.opt_string("envelopeSpace").map_err(bad)?;
+            Value::Bool(xor::incoming_gate(&sender, &me, &me_in, msg.as_ref(), env.as_deref()))
+        }
+        "replyRoute" => {
+            let (op, running, sender) = (m.string("op").map_err(bad)?, m.opt_string("running").map_err(bad)?, m.string("sender").map_err(bad)?);
+            Value::String(xor::reply_route(&op, running.as_deref(), &sender).into())
+        }
+        "shares" => {
+            let (space, sender, me) = (m.string("spaceId").map_err(bad)?, m.string("sender").map_err(bad)?, m.string("me").map_err(bad)?);
+            let (mm, sm, sr) = (m.bool("meMember").map_err(bad)?, m.bool("senderMember").map_err(bad)?, m.bool("senderRemoved").map_err(bad)?);
+            Value::Bool(xor::shares(&space, &sender, &me, mm, sm, sr))
+        }
+        "transferFrom" => {
+            let (running, sender) = (m.opt_string("running").map_err(bad)?, m.string("sender").map_err(bad)?);
+            Value::Bool(xor::transfer_from(running.as_deref(), &sender))
+        }
+        "chunksWhole" => {
+            let last = match m.value("lastSeq") {
+                Some(Jv::Num(n)) => Some(n),
+                _ => None,
+            };
+            Value::Bool(xor::chunks_whole(last, num_of(m.value("count"))))
+        }
+        "fileCheck" => {
+            let (identity, shares, pwcv1) = (m.bool("identity").map_err(bad)?, m.bool("shares").map_err(bad)?, m.bool("pwcv1").map_err(bad)?);
+            Value::String(xor::file_check(identity, shares, num_of(m.value("len")), num_of(m.value("total")), pwcv1).into())
+        }
+        "reseal" => {
+            let (house, me) = (m.string("house").map_err(bad)?, m.string("me").map_err(bad)?);
+            Value::Bool(xor::reseal(&house, &me))
+        }
+        "filed" => Value::String(xor::filed(m.bool("stored").map_err(bad)?).into()),
+        "finalAnswer" => Value::String(xor::final_answer(m.opt_string("out").map_err(bad)?.as_deref()).into()),
+        "carriedGate" => {
+            let (me, sender, me_in) = (m.string("me").map_err(bad)?, m.string("sender").map_err(bad)?, m.string("meIn").map_err(bad)?);
+            let offer = opt_jv(m, "offer")?;
+            Value::Bool(xor::carried_gate(&me, &sender, &me_in, offer.as_ref(), num_of(m.value("size"))))
+        }
+        "carriedAnswer" => {
+            let (stage, answer) = (m.string("stage").map_err(bad)?, m.opt_string("answer").map_err(bad)?);
+            Value::String(xor::carried_answer(&stage, answer.as_deref()).into())
+        }
         other => return Err(bad(format!("cloud crossOwnerOutbox question: unknown variant `{other}`"))),
     })
 }

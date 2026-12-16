@@ -54,6 +54,7 @@ pub mod desktop_relay;
 pub mod cross_owner;
 pub mod cross_owner_outbox;
 pub mod cross_owner_send;
+pub mod cross_owner_receive;
 pub mod house_index;
 pub mod house_index_sync;
 pub mod house_keys;

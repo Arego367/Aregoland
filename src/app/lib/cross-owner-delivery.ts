@@ -55,6 +55,7 @@ import { actCard, cardsReady, queryCard, queryCardOr, whenCards, CoreCard } from
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from '@/app/lib/sync-engine';
 import { loadSpaceFilePlain, spaceFileIn } from '@/app/lib/space-cloud-api';
 import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
+import { xoCarriedAnswer, xoCarriedGate, xoChunksWhole, xoFileCheck, xoFiled, xoFinalAnswer, xoIncomingGate, xoReplyRoute, xoReseal, xoShares, xoTransferFrom } from '@/app/lib/cross-owner-receive-rules';
 import { xoBytesWay, xoCarryDeadline, xoCarryDone, xoCarryMay, xoCarryReceipt, xoCarryRetryMs, xoChunkLast, xoFlushCarries, xoFlushTakes, xoHoldsBytes, xoMayAttempt, xoRebuiltFits, xoReplySettles, xoReplyVerdict, xoTravels } from '@/app/lib/cross-owner-send-rules';
 
 // ── Parameter ────────────────────────────────────────────────────────────────
@@ -127,6 +128,9 @@ interface CancelMsg extends DeliveryBase { op: 'cancel' }
 export type CrossOwnerDeliveryMessage =
   | OfferMsg | AcceptMsg | RejectMsg | ChunkMsg | AckMsg | FailMsg | CancelMsg;
 
+/** Its kind and a delivery id — the wire form, read at once by the inbox
+ *  (before the cards module may stand); the core reads it alike for a
+ *  carried copy (5987c, `cross_owner_receive.rs` `is_delivery`). */
 export function isCrossOwnerDeliveryMessage(payload: unknown): payload is CrossOwnerDeliveryMessage {
   return (
     !!payload &&
@@ -859,11 +863,14 @@ function localSpaceName(spaceId: string): string {
 
 /** Darf `sender` mir aus dem Haus `spaceId` eine Kopie zustellen? */
 function senderSharesSpace(spaceId: string, sender: string, me: string): boolean {
-  if (!spaceId || !sender || !me) return false;
-  if (!isSpaceMemberDevice(spaceId, me)) return false;          // ich kenne/bin in dem Haus nicht
-  if (!isSpaceMemberDevice(spaceId, sender)) return false;      // Absender ist kein Mitglied
-  if (isRemovedFromSpace(spaceId, sender)) return false;        // entfernt (Grabstein)
-  return true;
+  // 5987c: the rule is the core's; the roster facts are card 6's.
+  const known = !!spaceId && !!sender && !!me;
+  return xoShares({
+    spaceId: spaceId ?? '', sender: sender ?? '', me: me ?? '',
+    meMember: known && isSpaceMemberDevice(spaceId, me),
+    senderMember: known && isSpaceMemberDevice(spaceId, sender),
+    senderRemoved: known && isRemovedFromSpace(spaceId, sender),
+  });
 }
 
 function activeTransfersFrom(sender: string): number {
@@ -887,22 +894,20 @@ export async function applyIncomingCrossOwnerDelivery(
   senderDeviceId: string,
   envelope?: { spaceId?: string },
 ): Promise<void> {
-  const me = myDeviceId();
-  if (!senderDeviceId || senderDeviceId === me) return;
-  if (!msg || typeof msg.deliveryId !== 'string') return;
-  if (senderDeviceId === myDeviceIdIn(msg.space_id)) return;
-  if (envelope?.spaceId && msg.space_id !== envelope.spaceId) return;
   // 3642: the receive side reads the own cloud index (card 10, the core's cards
   // module) — a delivery that comes before the module stands waits for it.
+  // 5987c: so do its rules — whether it is looked at is the core's (a sender,
+  // not this device under either id, a delivery id, the envelope's house).
   if (!cardsReady()) await whenCards();
+  const me = myDeviceId();
+  if (!xoIncomingGate({ sender: senderDeviceId ?? '', me, meIn: msg ? myDeviceIdIn(msg.space_id) : '', msg, envelopeSpace: envelope?.spaceId })) return;
 
   // ── Sender-Seite: Antwort des Empfängers auf eine eigene laufende Sendung ──
   // 2949: nur der Empfänger selbst darf antworten.
   const own = senderTransfers.get(msg.deliveryId);
-  if (own && (msg.op === 'accept' || msg.op === 'reject' || msg.op === 'ack' || msg.op === 'fail' || msg.op === 'cancel')) {
-    if (own.target === senderDeviceId) own.onReply(msg);
-    return;
-  }
+  const route = xoReplyRoute({ op: msg.op, running: own ? own.target : null, sender: senderDeviceId });
+  if (route === 'deliver' && own) { own.onReply(msg as AcceptMsg | RejectMsg | AckMsg | FailMsg | CancelMsg); return; }
+  if (route === 'drop') return;
 
   // ── Empfänger-Seite: Sendung eines Haus-Geräts ──
   if (msg.op === 'offer') {
@@ -937,7 +942,7 @@ export async function applyIncomingCrossOwnerDelivery(
   }
   if (msg.op === 'chunk') {
     const st = receiverTransfers.get(msg.deliveryId);
-    if (!st || st.sender !== senderDeviceId) return;
+    if (!st || !xoTransferFrom(st.sender, senderDeviceId)) return;
     if (!crossOwnerRules.chunk(msg.seq, msg.data)) return;
     let bytes: Uint8Array;
     try { bytes = decodeBase64(msg.data); } catch { return; }
@@ -953,7 +958,7 @@ export async function applyIncomingCrossOwnerDelivery(
     if (msg.last) st.lastSeq = msg.seq;
     clearTimeout(st.timer);
     st.timer = setTimeout(() => clearReceiver(msg.deliveryId), crossOwnerRules.timing().idleMs);
-    if (st.lastSeq != null && st.chunks.size === st.lastSeq + 1) {
+    if (xoChunksWhole(st.lastSeq, st.chunks.size)) {
       clearReceiver(msg.deliveryId);
       await finalizeReceive(st, senderDeviceId);
     }
@@ -961,7 +966,7 @@ export async function applyIncomingCrossOwnerDelivery(
   }
   if (msg.op === 'cancel') {
     const st = receiverTransfers.get(msg.deliveryId);
-    if (st && st.sender === senderDeviceId) clearReceiver(msg.deliveryId);
+    if (st && xoTransferFrom(st.sender, senderDeviceId)) clearReceiver(msg.deliveryId);
     return;
   }
 }
@@ -976,8 +981,9 @@ async function finalizeReceive(st: ReceiverTransfer, sender: string): Promise<vo
   let pos = 0;
   for (let i = 0; i <= (st.lastSeq ?? -1); i++) { const c = st.chunks.get(i); if (c) { buf.set(c, pos); pos += c.length; } }
   const out = await fileCopy(st.meta, st.spaceId, sender, buf);
-  if (out === 'ack') send(sender, crossOwnerRules.reply(st.spaceId, deliveryId, 'ack'));
-  else if (out) send(sender, crossOwnerRules.reply(st.spaceId, deliveryId, 'fail', out));
+  const answer = xoFinalAnswer(out);
+  if (answer === 'ack') send(sender, crossOwnerRules.reply(st.spaceId, deliveryId, 'ack'));
+  else if (answer === 'fail' && out) send(sender, crossOwnerRules.reply(st.spaceId, deliveryId, 'fail', out));
 }
 
 /**
@@ -996,14 +1002,21 @@ async function fileCopy(meta: OfferMsg, spaceId: string, sender: string, buf: Ui
     // page's identity, so the bytes are sealed again for it before they land.
     const house = hausIdentity(spaceId);
     const houseOpeningKey = getOpeningKey(house);
-    if (!id?.deviceId || !house?.deviceId || !houseOpeningKey) return 'no_identity';
-    // Die Haus-Grenze noch einmal — der Absender kann WÄHREND der Übertragung
-    // entfernt worden sein.
-    if (!senderSharesSpace(spaceId, sender, house.deviceId)) return null;
-    if (buf.length !== meta.totalBytes) return 'size_mismatch';
-    if (!isPwcv1Blob(buf)) return 'bad_blob';
+    // 5987c: the checks and their order are the core's — the identity, the
+    // house border once more (the sender may have been removed DURING the
+    // transfer; no answer then), the announced length, the sealed form.
+    const identity = !!id?.deviceId && !!house?.deviceId && !!houseOpeningKey;
+    const check = xoFileCheck({
+      identity,
+      shares: identity && senderSharesSpace(spaceId, sender, house!.deviceId),
+      len: buf.length, total: meta.totalBytes,
+      pwcv1: isPwcv1Blob(buf),
+    });
+    if (check === 'silent') return null;
+    if (check !== 'go') return check;
+    if (!id || !house || !houseOpeningKey) return 'no_identity';
     let blob = new Blob([buf], { type: 'application/octet-stream' });
-    if (house.deviceId !== id.deviceId) {
+    if (xoReseal(house.deviceId, id.deviceId)) {
       const plain = await decryptFromSender(houseOpeningKey, house.deviceId, blob);
       // The page's own sealing key: its software key, else its seal key (2952).
       const ownKey = await getOwnSealingKey(id);
@@ -1019,7 +1032,7 @@ async function fileCopy(meta: OfferMsg, spaceId: string, sender: string, buf: Ui
       sourceSpaceId: spaceId, sourceSpaceFileId: meta.sourceSpaceFileId,
       sourceSpaceName: localSpaceName(spaceId),
     });
-    if (!stored) return 'no_cloud'; // Wolke zwischenzeitlich weg
+    if (xoFiled(!!stored) === 'no_cloud') return 'no_cloud'; // Wolke zwischenzeitlich weg
     crossOwnerRules.markReceived(deliveryId); // VOR dem ack — übersteht ein verlorenes ack
     return 'ack';
   } catch {
@@ -1043,11 +1056,12 @@ async function fileCopy(meta: OfferMsg, spaceId: string, sender: string, buf: Ui
  */
 export async function takeCarriedCrossOwnerCopy(offer: unknown, senderDeviceId: string, sealedCopy: Blob): Promise<'filed' | 'no_cloud' | 'refused' | 'not-filed'> {
   const id = loadIdentity();
-  if (!id?.deviceId || !senderDeviceId || senderDeviceId === id.deviceId) return 'refused';
-  if (!isCrossOwnerDeliveryMessage(offer) || offer.op !== 'offer' || typeof offer.space_id !== 'string') return 'refused';
-  if (senderDeviceId === myDeviceIdIn(offer.space_id)) return 'refused';
   if (!cardsReady()) await whenCards();
-  if (sealedCopy.size !== offer.totalBytes) return 'refused';
+  // 5987c: the gates are the core's — a sender other than this device, an
+  // offer with its house, not this device under its house id, the announced size.
+  const space = offer && typeof offer === 'object' ? (offer as { space_id?: unknown }).space_id : undefined;
+  if (!xoCarriedGate({ me: id?.deviceId ?? '', sender: senderDeviceId ?? '', meIn: typeof space === 'string' ? myDeviceIdIn(space) : '', offer, size: sealedCopy.size })) return 'refused';
+  if (!id || !isCrossOwnerDeliveryMessage(offer) || offer.op !== 'offer') return 'refused';
   const answer = crossOwnerRules.offer(offer, senderDeviceId, {
     shares: senderSharesSpace(offer.space_id, senderDeviceId, myDeviceIdIn(offer.space_id)),
     hasCloud: hasOwnCloudInbox(id.deviceId),
@@ -1055,14 +1069,11 @@ export async function takeCarriedCrossOwnerCopy(offer: unknown, senderDeviceId: 
     fromSender: activeTransfersFrom(senderDeviceId),
     total: receiverTransfers.size,
   });
-  if (answer === null) return 'refused';
-  if (answer === 'ack') return 'filed';
-  if (answer === 'no_cloud') return 'no_cloud';
-  if (answer !== 'accept') return 'not-filed';
+  const taken = xoCarriedAnswer('offer', answer);
+  if (taken !== 'file') return taken;
   const out = await fileCopy(offer, offer.space_id, senderDeviceId, new Uint8Array(await sealedCopy.arrayBuffer()));
-  if (out === 'ack') return 'filed';
-  if (out === 'no_cloud') return 'no_cloud';
-  return out === null ? 'refused' : 'not-filed';
+  const filed = xoCarriedAnswer('file', out);
+  return filed === 'file' ? 'not-filed' : filed;
 }
 
 // ── 3835cb: the rules, one call each (the core's part `crossOwnerOutbox`) ────

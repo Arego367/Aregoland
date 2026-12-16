@@ -1,0 +1,1931 @@
+{
+  "cases": [
+    {
+      "args": "{\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":\"sp-1\"}}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: none good envelope none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":\"sp-1\"},\"envelopeSpace\":\"\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: none good envelope ",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":\"sp-1\"},\"envelopeSpace\":\"sp-1\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: none good envelope sp-1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":\"sp-2\"}}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: none other house envelope none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":\"sp-2\"},\"envelopeSpace\":\"\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: none other house envelope ",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":\"sp-2\"},\"envelopeSpace\":\"sp-1\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: none other house envelope sp-1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\"}}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: none no house envelope none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\"},\"envelopeSpace\":\"\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: none no house envelope ",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\"},\"envelopeSpace\":\"sp-1\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: none no house envelope sp-1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":5}}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: none house number envelope none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":5},\"envelopeSpace\":\"\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: none house number envelope ",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":5},\"envelopeSpace\":\"sp-1\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: none house number envelope sp-1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":5,\"space_id\":\"sp-1\"}}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: none id number envelope none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":5,\"space_id\":\"sp-1\"},\"envelopeSpace\":\"\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: none id number envelope ",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":5,\"space_id\":\"sp-1\"},\"envelopeSpace\":\"sp-1\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: none id number envelope sp-1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"space_id\":\"sp-1\"}}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: none no id envelope none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"space_id\":\"sp-1\"},\"envelopeSpace\":\"\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: none no id envelope ",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"space_id\":\"sp-1\"},\"envelopeSpace\":\"sp-1\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: none no id envelope sp-1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":\"sp-1\"}}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-A good envelope none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":\"sp-1\"},\"envelopeSpace\":\"\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-A good envelope ",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":\"sp-1\"},\"envelopeSpace\":\"sp-1\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-A good envelope sp-1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":\"sp-2\"}}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-A other house envelope none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":\"sp-2\"},\"envelopeSpace\":\"\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-A other house envelope ",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":\"sp-2\"},\"envelopeSpace\":\"sp-1\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-A other house envelope sp-1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\"}}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-A no house envelope none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\"},\"envelopeSpace\":\"\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-A no house envelope ",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\"},\"envelopeSpace\":\"sp-1\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-A no house envelope sp-1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":5}}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-A house number envelope none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":5},\"envelopeSpace\":\"\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-A house number envelope ",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":5},\"envelopeSpace\":\"sp-1\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-A house number envelope sp-1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":5,\"space_id\":\"sp-1\"}}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-A id number envelope none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":5,\"space_id\":\"sp-1\"},\"envelopeSpace\":\"\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-A id number envelope ",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":5,\"space_id\":\"sp-1\"},\"envelopeSpace\":\"sp-1\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-A id number envelope sp-1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"space_id\":\"sp-1\"}}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-A no id envelope none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"space_id\":\"sp-1\"},\"envelopeSpace\":\"\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-A no id envelope ",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"space_id\":\"sp-1\"},\"envelopeSpace\":\"sp-1\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-A no id envelope sp-1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-H\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":\"sp-1\"}}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-H good envelope none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-H\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":\"sp-1\"},\"envelopeSpace\":\"\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-H good envelope ",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-H\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":\"sp-1\"},\"envelopeSpace\":\"sp-1\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-H good envelope sp-1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-H\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":\"sp-2\"}}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-H other house envelope none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-H\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":\"sp-2\"},\"envelopeSpace\":\"\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-H other house envelope ",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-H\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":\"sp-2\"},\"envelopeSpace\":\"sp-1\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-H other house envelope sp-1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-H\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\"}}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-H no house envelope none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-H\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\"},\"envelopeSpace\":\"\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-H no house envelope ",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-H\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\"},\"envelopeSpace\":\"sp-1\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-H no house envelope sp-1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-H\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":5}}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-H house number envelope none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-H\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":5},\"envelopeSpace\":\"\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-H house number envelope ",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-H\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":5},\"envelopeSpace\":\"sp-1\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-H house number envelope sp-1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-H\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":5,\"space_id\":\"sp-1\"}}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-H id number envelope none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-H\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":5,\"space_id\":\"sp-1\"},\"envelopeSpace\":\"\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-H id number envelope ",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-H\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":5,\"space_id\":\"sp-1\"},\"envelopeSpace\":\"sp-1\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-H id number envelope sp-1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-H\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"space_id\":\"sp-1\"}}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-H no id envelope none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-H\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"space_id\":\"sp-1\"},\"envelopeSpace\":\"\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-H no id envelope ",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-H\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"space_id\":\"sp-1\"},\"envelopeSpace\":\"sp-1\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-H no id envelope sp-1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":\"sp-1\"}}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-B good envelope none",
+      "ret": "true"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":\"sp-1\"},\"envelopeSpace\":\"\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-B good envelope ",
+      "ret": "true"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":\"sp-1\"},\"envelopeSpace\":\"sp-1\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-B good envelope sp-1",
+      "ret": "true"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":\"sp-2\"}}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-B other house envelope none",
+      "ret": "true"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":\"sp-2\"},\"envelopeSpace\":\"\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-B other house envelope ",
+      "ret": "true"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":\"sp-2\"},\"envelopeSpace\":\"sp-1\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-B other house envelope sp-1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\"}}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-B no house envelope none",
+      "ret": "true"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\"},\"envelopeSpace\":\"\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-B no house envelope ",
+      "ret": "true"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\"},\"envelopeSpace\":\"sp-1\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-B no house envelope sp-1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":5}}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-B house number envelope none",
+      "ret": "true"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":5},\"envelopeSpace\":\"\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-B house number envelope ",
+      "ret": "true"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":\"d-1\",\"space_id\":5},\"envelopeSpace\":\"sp-1\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-B house number envelope sp-1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":5,\"space_id\":\"sp-1\"}}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-B id number envelope none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":5,\"space_id\":\"sp-1\"},\"envelopeSpace\":\"\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-B id number envelope ",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"deliveryId\":5,\"space_id\":\"sp-1\"},\"envelopeSpace\":\"sp-1\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-B id number envelope sp-1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"space_id\":\"sp-1\"}}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-B no id envelope none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"space_id\":\"sp-1\"},\"envelopeSpace\":\"\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-B no id envelope ",
+      "ret": "false"
+    },
+    {
+      "args": "{\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"msg\":{\"space_id\":\"sp-1\"},\"envelopeSpace\":\"sp-1\"}",
+      "fn": "xoIncomingGate",
+      "name": "incoming: AC-DEV-B no id envelope sp-1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"op\":\"offer\",\"running\":null,\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoReplyRoute",
+      "name": "route: offer running none",
+      "ret": "\"receive\""
+    },
+    {
+      "args": "{\"op\":\"offer\",\"running\":\"AC-DEV-B\",\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoReplyRoute",
+      "name": "route: offer running AC-DEV-B",
+      "ret": "\"receive\""
+    },
+    {
+      "args": "{\"op\":\"offer\",\"running\":\"AC-DEV-C\",\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoReplyRoute",
+      "name": "route: offer running AC-DEV-C",
+      "ret": "\"receive\""
+    },
+    {
+      "args": "{\"op\":\"accept\",\"running\":null,\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoReplyRoute",
+      "name": "route: accept running none",
+      "ret": "\"receive\""
+    },
+    {
+      "args": "{\"op\":\"accept\",\"running\":\"AC-DEV-B\",\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoReplyRoute",
+      "name": "route: accept running AC-DEV-B",
+      "ret": "\"deliver\""
+    },
+    {
+      "args": "{\"op\":\"accept\",\"running\":\"AC-DEV-C\",\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoReplyRoute",
+      "name": "route: accept running AC-DEV-C",
+      "ret": "\"drop\""
+    },
+    {
+      "args": "{\"op\":\"reject\",\"running\":null,\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoReplyRoute",
+      "name": "route: reject running none",
+      "ret": "\"receive\""
+    },
+    {
+      "args": "{\"op\":\"reject\",\"running\":\"AC-DEV-B\",\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoReplyRoute",
+      "name": "route: reject running AC-DEV-B",
+      "ret": "\"deliver\""
+    },
+    {
+      "args": "{\"op\":\"reject\",\"running\":\"AC-DEV-C\",\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoReplyRoute",
+      "name": "route: reject running AC-DEV-C",
+      "ret": "\"drop\""
+    },
+    {
+      "args": "{\"op\":\"chunk\",\"running\":null,\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoReplyRoute",
+      "name": "route: chunk running none",
+      "ret": "\"receive\""
+    },
+    {
+      "args": "{\"op\":\"chunk\",\"running\":\"AC-DEV-B\",\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoReplyRoute",
+      "name": "route: chunk running AC-DEV-B",
+      "ret": "\"receive\""
+    },
+    {
+      "args": "{\"op\":\"chunk\",\"running\":\"AC-DEV-C\",\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoReplyRoute",
+      "name": "route: chunk running AC-DEV-C",
+      "ret": "\"receive\""
+    },
+    {
+      "args": "{\"op\":\"ack\",\"running\":null,\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoReplyRoute",
+      "name": "route: ack running none",
+      "ret": "\"receive\""
+    },
+    {
+      "args": "{\"op\":\"ack\",\"running\":\"AC-DEV-B\",\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoReplyRoute",
+      "name": "route: ack running AC-DEV-B",
+      "ret": "\"deliver\""
+    },
+    {
+      "args": "{\"op\":\"ack\",\"running\":\"AC-DEV-C\",\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoReplyRoute",
+      "name": "route: ack running AC-DEV-C",
+      "ret": "\"drop\""
+    },
+    {
+      "args": "{\"op\":\"fail\",\"running\":null,\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoReplyRoute",
+      "name": "route: fail running none",
+      "ret": "\"receive\""
+    },
+    {
+      "args": "{\"op\":\"fail\",\"running\":\"AC-DEV-B\",\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoReplyRoute",
+      "name": "route: fail running AC-DEV-B",
+      "ret": "\"deliver\""
+    },
+    {
+      "args": "{\"op\":\"fail\",\"running\":\"AC-DEV-C\",\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoReplyRoute",
+      "name": "route: fail running AC-DEV-C",
+      "ret": "\"drop\""
+    },
+    {
+      "args": "{\"op\":\"cancel\",\"running\":null,\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoReplyRoute",
+      "name": "route: cancel running none",
+      "ret": "\"receive\""
+    },
+    {
+      "args": "{\"op\":\"cancel\",\"running\":\"AC-DEV-B\",\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoReplyRoute",
+      "name": "route: cancel running AC-DEV-B",
+      "ret": "\"deliver\""
+    },
+    {
+      "args": "{\"op\":\"cancel\",\"running\":\"AC-DEV-C\",\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoReplyRoute",
+      "name": "route: cancel running AC-DEV-C",
+      "ret": "\"drop\""
+    },
+    {
+      "args": "{\"op\":\"\",\"running\":null,\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoReplyRoute",
+      "name": "route: empty running none",
+      "ret": "\"receive\""
+    },
+    {
+      "args": "{\"op\":\"\",\"running\":\"AC-DEV-B\",\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoReplyRoute",
+      "name": "route: empty running AC-DEV-B",
+      "ret": "\"receive\""
+    },
+    {
+      "args": "{\"op\":\"\",\"running\":\"AC-DEV-C\",\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoReplyRoute",
+      "name": "route: empty running AC-DEV-C",
+      "ret": "\"receive\""
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"\",\"me\":\"\",\"meMember\":false,\"senderMember\":false,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: nohouse nosender nome me false sender false removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"\",\"me\":\"\",\"meMember\":false,\"senderMember\":false,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: nohouse nosender nome me false sender false removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"\",\"me\":\"\",\"meMember\":false,\"senderMember\":true,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: nohouse nosender nome me false sender true removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"\",\"me\":\"\",\"meMember\":false,\"senderMember\":true,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: nohouse nosender nome me false sender true removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"\",\"me\":\"\",\"meMember\":true,\"senderMember\":false,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: nohouse nosender nome me true sender false removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"\",\"me\":\"\",\"meMember\":true,\"senderMember\":false,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: nohouse nosender nome me true sender false removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"\",\"me\":\"\",\"meMember\":true,\"senderMember\":true,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: nohouse nosender nome me true sender true removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"\",\"me\":\"\",\"meMember\":true,\"senderMember\":true,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: nohouse nosender nome me true sender true removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meMember\":false,\"senderMember\":false,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: nohouse nosender AC-DEV-A me false sender false removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meMember\":false,\"senderMember\":false,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: nohouse nosender AC-DEV-A me false sender false removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meMember\":false,\"senderMember\":true,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: nohouse nosender AC-DEV-A me false sender true removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meMember\":false,\"senderMember\":true,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: nohouse nosender AC-DEV-A me false sender true removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meMember\":true,\"senderMember\":false,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: nohouse nosender AC-DEV-A me true sender false removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meMember\":true,\"senderMember\":false,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: nohouse nosender AC-DEV-A me true sender false removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meMember\":true,\"senderMember\":true,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: nohouse nosender AC-DEV-A me true sender true removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meMember\":true,\"senderMember\":true,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: nohouse nosender AC-DEV-A me true sender true removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"AC-DEV-B\",\"me\":\"\",\"meMember\":false,\"senderMember\":false,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: nohouse AC-DEV-B nome me false sender false removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"AC-DEV-B\",\"me\":\"\",\"meMember\":false,\"senderMember\":false,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: nohouse AC-DEV-B nome me false sender false removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"AC-DEV-B\",\"me\":\"\",\"meMember\":false,\"senderMember\":true,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: nohouse AC-DEV-B nome me false sender true removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"AC-DEV-B\",\"me\":\"\",\"meMember\":false,\"senderMember\":true,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: nohouse AC-DEV-B nome me false sender true removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"AC-DEV-B\",\"me\":\"\",\"meMember\":true,\"senderMember\":false,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: nohouse AC-DEV-B nome me true sender false removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"AC-DEV-B\",\"me\":\"\",\"meMember\":true,\"senderMember\":false,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: nohouse AC-DEV-B nome me true sender false removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"AC-DEV-B\",\"me\":\"\",\"meMember\":true,\"senderMember\":true,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: nohouse AC-DEV-B nome me true sender true removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"AC-DEV-B\",\"me\":\"\",\"meMember\":true,\"senderMember\":true,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: nohouse AC-DEV-B nome me true sender true removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meMember\":false,\"senderMember\":false,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: nohouse AC-DEV-B AC-DEV-A me false sender false removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meMember\":false,\"senderMember\":false,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: nohouse AC-DEV-B AC-DEV-A me false sender false removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meMember\":false,\"senderMember\":true,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: nohouse AC-DEV-B AC-DEV-A me false sender true removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meMember\":false,\"senderMember\":true,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: nohouse AC-DEV-B AC-DEV-A me false sender true removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meMember\":true,\"senderMember\":false,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: nohouse AC-DEV-B AC-DEV-A me true sender false removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meMember\":true,\"senderMember\":false,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: nohouse AC-DEV-B AC-DEV-A me true sender false removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meMember\":true,\"senderMember\":true,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: nohouse AC-DEV-B AC-DEV-A me true sender true removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"\",\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meMember\":true,\"senderMember\":true,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: nohouse AC-DEV-B AC-DEV-A me true sender true removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"\",\"me\":\"\",\"meMember\":false,\"senderMember\":false,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 nosender nome me false sender false removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"\",\"me\":\"\",\"meMember\":false,\"senderMember\":false,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 nosender nome me false sender false removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"\",\"me\":\"\",\"meMember\":false,\"senderMember\":true,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 nosender nome me false sender true removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"\",\"me\":\"\",\"meMember\":false,\"senderMember\":true,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 nosender nome me false sender true removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"\",\"me\":\"\",\"meMember\":true,\"senderMember\":false,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 nosender nome me true sender false removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"\",\"me\":\"\",\"meMember\":true,\"senderMember\":false,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 nosender nome me true sender false removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"\",\"me\":\"\",\"meMember\":true,\"senderMember\":true,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 nosender nome me true sender true removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"\",\"me\":\"\",\"meMember\":true,\"senderMember\":true,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 nosender nome me true sender true removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meMember\":false,\"senderMember\":false,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 nosender AC-DEV-A me false sender false removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meMember\":false,\"senderMember\":false,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 nosender AC-DEV-A me false sender false removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meMember\":false,\"senderMember\":true,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 nosender AC-DEV-A me false sender true removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meMember\":false,\"senderMember\":true,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 nosender AC-DEV-A me false sender true removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meMember\":true,\"senderMember\":false,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 nosender AC-DEV-A me true sender false removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meMember\":true,\"senderMember\":false,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 nosender AC-DEV-A me true sender false removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meMember\":true,\"senderMember\":true,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 nosender AC-DEV-A me true sender true removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"\",\"me\":\"AC-DEV-A\",\"meMember\":true,\"senderMember\":true,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 nosender AC-DEV-A me true sender true removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"AC-DEV-B\",\"me\":\"\",\"meMember\":false,\"senderMember\":false,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 AC-DEV-B nome me false sender false removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"AC-DEV-B\",\"me\":\"\",\"meMember\":false,\"senderMember\":false,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 AC-DEV-B nome me false sender false removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"AC-DEV-B\",\"me\":\"\",\"meMember\":false,\"senderMember\":true,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 AC-DEV-B nome me false sender true removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"AC-DEV-B\",\"me\":\"\",\"meMember\":false,\"senderMember\":true,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 AC-DEV-B nome me false sender true removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"AC-DEV-B\",\"me\":\"\",\"meMember\":true,\"senderMember\":false,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 AC-DEV-B nome me true sender false removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"AC-DEV-B\",\"me\":\"\",\"meMember\":true,\"senderMember\":false,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 AC-DEV-B nome me true sender false removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"AC-DEV-B\",\"me\":\"\",\"meMember\":true,\"senderMember\":true,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 AC-DEV-B nome me true sender true removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"AC-DEV-B\",\"me\":\"\",\"meMember\":true,\"senderMember\":true,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 AC-DEV-B nome me true sender true removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meMember\":false,\"senderMember\":false,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 AC-DEV-B AC-DEV-A me false sender false removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meMember\":false,\"senderMember\":false,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 AC-DEV-B AC-DEV-A me false sender false removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meMember\":false,\"senderMember\":true,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 AC-DEV-B AC-DEV-A me false sender true removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meMember\":false,\"senderMember\":true,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 AC-DEV-B AC-DEV-A me false sender true removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meMember\":true,\"senderMember\":false,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 AC-DEV-B AC-DEV-A me true sender false removed false",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meMember\":true,\"senderMember\":false,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 AC-DEV-B AC-DEV-A me true sender false removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meMember\":true,\"senderMember\":true,\"senderRemoved\":false}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 AC-DEV-B AC-DEV-A me true sender true removed false",
+      "ret": "true"
+    },
+    {
+      "args": "{\"spaceId\":\"sp-1\",\"sender\":\"AC-DEV-B\",\"me\":\"AC-DEV-A\",\"meMember\":true,\"senderMember\":true,\"senderRemoved\":true}",
+      "fn": "xoShares",
+      "name": "shares: sp-1 AC-DEV-B AC-DEV-A me true sender true removed true",
+      "ret": "false"
+    },
+    {
+      "args": "{\"running\":null,\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoTransferFrom",
+      "name": "transfer: running none sender AC-DEV-B",
+      "ret": "false"
+    },
+    {
+      "args": "{\"running\":null,\"sender\":\"\"}",
+      "fn": "xoTransferFrom",
+      "name": "transfer: running none sender none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"running\":\"AC-DEV-B\",\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoTransferFrom",
+      "name": "transfer: running AC-DEV-B sender AC-DEV-B",
+      "ret": "true"
+    },
+    {
+      "args": "{\"running\":\"AC-DEV-B\",\"sender\":\"\"}",
+      "fn": "xoTransferFrom",
+      "name": "transfer: running AC-DEV-B sender none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"running\":\"AC-DEV-C\",\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoTransferFrom",
+      "name": "transfer: running AC-DEV-C sender AC-DEV-B",
+      "ret": "false"
+    },
+    {
+      "args": "{\"running\":\"AC-DEV-C\",\"sender\":\"\"}",
+      "fn": "xoTransferFrom",
+      "name": "transfer: running AC-DEV-C sender none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"running\":\"\",\"sender\":\"AC-DEV-B\"}",
+      "fn": "xoTransferFrom",
+      "name": "transfer: running  sender AC-DEV-B",
+      "ret": "false"
+    },
+    {
+      "args": "{\"running\":\"\",\"sender\":\"\"}",
+      "fn": "xoTransferFrom",
+      "name": "transfer: running  sender none",
+      "ret": "true"
+    },
+    {
+      "args": "{\"lastSeq\":null,\"count\":0}",
+      "fn": "xoChunksWhole",
+      "name": "whole: last none count 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"lastSeq\":null,\"count\":3}",
+      "fn": "xoChunksWhole",
+      "name": "whole: last none count 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"lastSeq\":0,\"count\":1}",
+      "fn": "xoChunksWhole",
+      "name": "whole: last 0 count 1",
+      "ret": "true"
+    },
+    {
+      "args": "{\"lastSeq\":0,\"count\":0}",
+      "fn": "xoChunksWhole",
+      "name": "whole: last 0 count 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"lastSeq\":2,\"count\":3}",
+      "fn": "xoChunksWhole",
+      "name": "whole: last 2 count 3",
+      "ret": "true"
+    },
+    {
+      "args": "{\"lastSeq\":2,\"count\":2}",
+      "fn": "xoChunksWhole",
+      "name": "whole: last 2 count 2",
+      "ret": "false"
+    },
+    {
+      "args": "{\"lastSeq\":2,\"count\":4}",
+      "fn": "xoChunksWhole",
+      "name": "whole: last 2 count 4",
+      "ret": "false"
+    },
+    {
+      "args": "{\"lastSeq\":401,\"count\":402}",
+      "fn": "xoChunksWhole",
+      "name": "whole: last 401 count 402",
+      "ret": "true"
+    },
+    {
+      "args": "{\"identity\":false,\"shares\":false,\"len\":107,\"total\":107,\"pwcv1\":false}",
+      "fn": "xoFileCheck",
+      "name": "file: identity false shares false 107/107 pwcv1 false",
+      "ret": "\"no_identity\""
+    },
+    {
+      "args": "{\"identity\":false,\"shares\":false,\"len\":107,\"total\":107,\"pwcv1\":true}",
+      "fn": "xoFileCheck",
+      "name": "file: identity false shares false 107/107 pwcv1 true",
+      "ret": "\"no_identity\""
+    },
+    {
+      "args": "{\"identity\":false,\"shares\":false,\"len\":106,\"total\":107,\"pwcv1\":false}",
+      "fn": "xoFileCheck",
+      "name": "file: identity false shares false 106/107 pwcv1 false",
+      "ret": "\"no_identity\""
+    },
+    {
+      "args": "{\"identity\":false,\"shares\":false,\"len\":106,\"total\":107,\"pwcv1\":true}",
+      "fn": "xoFileCheck",
+      "name": "file: identity false shares false 106/107 pwcv1 true",
+      "ret": "\"no_identity\""
+    },
+    {
+      "args": "{\"identity\":false,\"shares\":false,\"len\":0,\"total\":0,\"pwcv1\":false}",
+      "fn": "xoFileCheck",
+      "name": "file: identity false shares false 0/0 pwcv1 false",
+      "ret": "\"no_identity\""
+    },
+    {
+      "args": "{\"identity\":false,\"shares\":false,\"len\":0,\"total\":0,\"pwcv1\":true}",
+      "fn": "xoFileCheck",
+      "name": "file: identity false shares false 0/0 pwcv1 true",
+      "ret": "\"no_identity\""
+    },
+    {
+      "args": "{\"identity\":false,\"shares\":true,\"len\":107,\"total\":107,\"pwcv1\":false}",
+      "fn": "xoFileCheck",
+      "name": "file: identity false shares true 107/107 pwcv1 false",
+      "ret": "\"no_identity\""
+    },
+    {
+      "args": "{\"identity\":false,\"shares\":true,\"len\":107,\"total\":107,\"pwcv1\":true}",
+      "fn": "xoFileCheck",
+      "name": "file: identity false shares true 107/107 pwcv1 true",
+      "ret": "\"no_identity\""
+    },
+    {
+      "args": "{\"identity\":false,\"shares\":true,\"len\":106,\"total\":107,\"pwcv1\":false}",
+      "fn": "xoFileCheck",
+      "name": "file: identity false shares true 106/107 pwcv1 false",
+      "ret": "\"no_identity\""
+    },
+    {
+      "args": "{\"identity\":false,\"shares\":true,\"len\":106,\"total\":107,\"pwcv1\":true}",
+      "fn": "xoFileCheck",
+      "name": "file: identity false shares true 106/107 pwcv1 true",
+      "ret": "\"no_identity\""
+    },
+    {
+      "args": "{\"identity\":false,\"shares\":true,\"len\":0,\"total\":0,\"pwcv1\":false}",
+      "fn": "xoFileCheck",
+      "name": "file: identity false shares true 0/0 pwcv1 false",
+      "ret": "\"no_identity\""
+    },
+    {
+      "args": "{\"identity\":false,\"shares\":true,\"len\":0,\"total\":0,\"pwcv1\":true}",
+      "fn": "xoFileCheck",
+      "name": "file: identity false shares true 0/0 pwcv1 true",
+      "ret": "\"no_identity\""
+    },
+    {
+      "args": "{\"identity\":true,\"shares\":false,\"len\":107,\"total\":107,\"pwcv1\":false}",
+      "fn": "xoFileCheck",
+      "name": "file: identity true shares false 107/107 pwcv1 false",
+      "ret": "\"silent\""
+    },
+    {
+      "args": "{\"identity\":true,\"shares\":false,\"len\":107,\"total\":107,\"pwcv1\":true}",
+      "fn": "xoFileCheck",
+      "name": "file: identity true shares false 107/107 pwcv1 true",
+      "ret": "\"silent\""
+    },
+    {
+      "args": "{\"identity\":true,\"shares\":false,\"len\":106,\"total\":107,\"pwcv1\":false}",
+      "fn": "xoFileCheck",
+      "name": "file: identity true shares false 106/107 pwcv1 false",
+      "ret": "\"silent\""
+    },
+    {
+      "args": "{\"identity\":true,\"shares\":false,\"len\":106,\"total\":107,\"pwcv1\":true}",
+      "fn": "xoFileCheck",
+      "name": "file: identity true shares false 106/107 pwcv1 true",
+      "ret": "\"silent\""
+    },
+    {
+      "args": "{\"identity\":true,\"shares\":false,\"len\":0,\"total\":0,\"pwcv1\":false}",
+      "fn": "xoFileCheck",
+      "name": "file: identity true shares false 0/0 pwcv1 false",
+      "ret": "\"silent\""
+    },
+    {
+      "args": "{\"identity\":true,\"shares\":false,\"len\":0,\"total\":0,\"pwcv1\":true}",
+      "fn": "xoFileCheck",
+      "name": "file: identity true shares false 0/0 pwcv1 true",
+      "ret": "\"silent\""
+    },
+    {
+      "args": "{\"identity\":true,\"shares\":true,\"len\":107,\"total\":107,\"pwcv1\":false}",
+      "fn": "xoFileCheck",
+      "name": "file: identity true shares true 107/107 pwcv1 false",
+      "ret": "\"bad_blob\""
+    },
+    {
+      "args": "{\"identity\":true,\"shares\":true,\"len\":107,\"total\":107,\"pwcv1\":true}",
+      "fn": "xoFileCheck",
+      "name": "file: identity true shares true 107/107 pwcv1 true",
+      "ret": "\"go\""
+    },
+    {
+      "args": "{\"identity\":true,\"shares\":true,\"len\":106,\"total\":107,\"pwcv1\":false}",
+      "fn": "xoFileCheck",
+      "name": "file: identity true shares true 106/107 pwcv1 false",
+      "ret": "\"size_mismatch\""
+    },
+    {
+      "args": "{\"identity\":true,\"shares\":true,\"len\":106,\"total\":107,\"pwcv1\":true}",
+      "fn": "xoFileCheck",
+      "name": "file: identity true shares true 106/107 pwcv1 true",
+      "ret": "\"size_mismatch\""
+    },
+    {
+      "args": "{\"identity\":true,\"shares\":true,\"len\":0,\"total\":0,\"pwcv1\":false}",
+      "fn": "xoFileCheck",
+      "name": "file: identity true shares true 0/0 pwcv1 false",
+      "ret": "\"bad_blob\""
+    },
+    {
+      "args": "{\"identity\":true,\"shares\":true,\"len\":0,\"total\":0,\"pwcv1\":true}",
+      "fn": "xoFileCheck",
+      "name": "file: identity true shares true 0/0 pwcv1 true",
+      "ret": "\"go\""
+    },
+    {
+      "args": "{\"house\":\"AC-DEV-A\",\"me\":\"AC-DEV-A\"}",
+      "fn": "xoReseal",
+      "name": "reseal: AC-DEV-A for AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"house\":\"AC-DEV-H\",\"me\":\"AC-DEV-A\"}",
+      "fn": "xoReseal",
+      "name": "reseal: AC-DEV-H for AC-DEV-A",
+      "ret": "true"
+    },
+    {
+      "args": "{\"house\":\"\",\"me\":\"AC-DEV-A\"}",
+      "fn": "xoReseal",
+      "name": "reseal: none for AC-DEV-A",
+      "ret": "true"
+    },
+    {
+      "args": "{\"stored\":false}",
+      "fn": "xoFiled",
+      "name": "filed: false",
+      "ret": "\"no_cloud\""
+    },
+    {
+      "args": "{\"stored\":true}",
+      "fn": "xoFiled",
+      "name": "filed: true",
+      "ret": "\"ack\""
+    },
+    {
+      "args": "{\"out\":\"ack\"}",
+      "fn": "xoFinalAnswer",
+      "name": "answer: ack",
+      "ret": "\"ack\""
+    },
+    {
+      "args": "{\"out\":\"no_cloud\"}",
+      "fn": "xoFinalAnswer",
+      "name": "answer: no_cloud",
+      "ret": "\"fail\""
+    },
+    {
+      "args": "{\"out\":\"size_mismatch\"}",
+      "fn": "xoFinalAnswer",
+      "name": "answer: size_mismatch",
+      "ret": "\"fail\""
+    },
+    {
+      "args": "{\"out\":\"bad_blob\"}",
+      "fn": "xoFinalAnswer",
+      "name": "answer: bad_blob",
+      "ret": "\"fail\""
+    },
+    {
+      "args": "{\"out\":\"store_failed\"}",
+      "fn": "xoFinalAnswer",
+      "name": "answer: store_failed",
+      "ret": "\"fail\""
+    },
+    {
+      "args": "{\"out\":\"no_identity\"}",
+      "fn": "xoFinalAnswer",
+      "name": "answer: no_identity",
+      "ret": "\"fail\""
+    },
+    {
+      "args": "{\"out\":\"\"}",
+      "fn": "xoFinalAnswer",
+      "name": "answer: ",
+      "ret": "\"none\""
+    },
+    {
+      "args": "{\"out\":null}",
+      "fn": "xoFinalAnswer",
+      "name": "answer: none",
+      "ret": "\"none\""
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: good from AC-DEV-B size 107 me AC-DEV-A",
+      "ret": "true"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: good from AC-DEV-B size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":106}",
+      "fn": "xoCarriedGate",
+      "name": "carried: good from AC-DEV-B size 106 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":106}",
+      "fn": "xoCarriedGate",
+      "name": "carried: good from AC-DEV-B size 106 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: good from AC-DEV-A size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: good from AC-DEV-A size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-H\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: good from AC-DEV-H size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-H\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: good from AC-DEV-H size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: good from none size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: good from none size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"chunk\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: chunk from AC-DEV-B size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"chunk\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: chunk from AC-DEV-B size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"chunk\\\",\\\"totalBytes\\\":107}\",\"size\":106}",
+      "fn": "xoCarriedGate",
+      "name": "carried: chunk from AC-DEV-B size 106 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"chunk\\\",\\\"totalBytes\\\":107}\",\"size\":106}",
+      "fn": "xoCarriedGate",
+      "name": "carried: chunk from AC-DEV-B size 106 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"chunk\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: chunk from AC-DEV-A size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"chunk\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: chunk from AC-DEV-A size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-H\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"chunk\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: chunk from AC-DEV-H size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-H\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"chunk\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: chunk from AC-DEV-H size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"chunk\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: chunk from none size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"chunk\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: chunk from none size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":5,\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: house number from AC-DEV-B size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":5,\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: house number from AC-DEV-B size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":5,\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":106}",
+      "fn": "xoCarriedGate",
+      "name": "carried: house number from AC-DEV-B size 106 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":5,\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":106}",
+      "fn": "xoCarriedGate",
+      "name": "carried: house number from AC-DEV-B size 106 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":5,\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: house number from AC-DEV-A size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":5,\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: house number from AC-DEV-A size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-H\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":5,\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: house number from AC-DEV-H size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-H\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":5,\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: house number from AC-DEV-H size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":5,\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: house number from none size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":5,\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: house number from none size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: no house from AC-DEV-B size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: no house from AC-DEV-B size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":106}",
+      "fn": "xoCarriedGate",
+      "name": "carried: no house from AC-DEV-B size 106 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":106}",
+      "fn": "xoCarriedGate",
+      "name": "carried: no house from AC-DEV-B size 106 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: no house from AC-DEV-A size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: no house from AC-DEV-A size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-H\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: no house from AC-DEV-H size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-H\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: no house from AC-DEV-H size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: no house from none size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: no house from none size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"x\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: other kind from AC-DEV-B size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"x\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: other kind from AC-DEV-B size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"x\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":106}",
+      "fn": "xoCarriedGate",
+      "name": "carried: other kind from AC-DEV-B size 106 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"x\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":106}",
+      "fn": "xoCarriedGate",
+      "name": "carried: other kind from AC-DEV-B size 106 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"x\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: other kind from AC-DEV-A size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"x\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: other kind from AC-DEV-A size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-H\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"x\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: other kind from AC-DEV-H size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-H\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"x\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: other kind from AC-DEV-H size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"x\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: other kind from none size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"x\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: other kind from none size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: no id from AC-DEV-B size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: no id from AC-DEV-B size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":106}",
+      "fn": "xoCarriedGate",
+      "name": "carried: no id from AC-DEV-B size 106 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":106}",
+      "fn": "xoCarriedGate",
+      "name": "carried: no id from AC-DEV-B size 106 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: no id from AC-DEV-A size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: no id from AC-DEV-A size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-H\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: no id from AC-DEV-H size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-H\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: no id from AC-DEV-H size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: no id from none size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":107}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: no id from none size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":\\\"107\\\"}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: size text from AC-DEV-B size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":\\\"107\\\"}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: size text from AC-DEV-B size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":\\\"107\\\"}\",\"size\":106}",
+      "fn": "xoCarriedGate",
+      "name": "carried: size text from AC-DEV-B size 106 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":\\\"107\\\"}\",\"size\":106}",
+      "fn": "xoCarriedGate",
+      "name": "carried: size text from AC-DEV-B size 106 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":\\\"107\\\"}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: size text from AC-DEV-A size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":\\\"107\\\"}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: size text from AC-DEV-A size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-H\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":\\\"107\\\"}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: size text from AC-DEV-H size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-H\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":\\\"107\\\"}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: size text from AC-DEV-H size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":\\\"107\\\"}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: size text from none size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"\",\"meIn\":\"AC-DEV-H\",\"offer\":\"{\\\"kind\\\":\\\"cross-owner-delivery\\\",\\\"space_id\\\":\\\"sp-1\\\",\\\"deliveryId\\\":\\\"d-1\\\",\\\"op\\\":\\\"offer\\\",\\\"totalBytes\\\":\\\"107\\\"}\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: size text from none size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"null\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: null from AC-DEV-B size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"null\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: null from AC-DEV-B size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"null\",\"size\":106}",
+      "fn": "xoCarriedGate",
+      "name": "carried: null from AC-DEV-B size 106 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"null\",\"size\":106}",
+      "fn": "xoCarriedGate",
+      "name": "carried: null from AC-DEV-B size 106 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"offer\":\"null\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: null from AC-DEV-A size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"offer\":\"null\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: null from AC-DEV-A size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-H\",\"meIn\":\"AC-DEV-H\",\"offer\":\"null\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: null from AC-DEV-H size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-H\",\"meIn\":\"AC-DEV-H\",\"offer\":\"null\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: null from AC-DEV-H size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"\",\"meIn\":\"AC-DEV-H\",\"offer\":\"null\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: null from none size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"\",\"meIn\":\"AC-DEV-H\",\"offer\":\"null\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: null from none size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"\\\"offer\\\"\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: text from AC-DEV-B size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"\\\"offer\\\"\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: text from AC-DEV-B size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"\\\"offer\\\"\",\"size\":106}",
+      "fn": "xoCarriedGate",
+      "name": "carried: text from AC-DEV-B size 106 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-B\",\"meIn\":\"AC-DEV-H\",\"offer\":\"\\\"offer\\\"\",\"size\":106}",
+      "fn": "xoCarriedGate",
+      "name": "carried: text from AC-DEV-B size 106 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"offer\":\"\\\"offer\\\"\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: text from AC-DEV-A size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-A\",\"meIn\":\"AC-DEV-H\",\"offer\":\"\\\"offer\\\"\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: text from AC-DEV-A size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"AC-DEV-H\",\"meIn\":\"AC-DEV-H\",\"offer\":\"\\\"offer\\\"\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: text from AC-DEV-H size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"AC-DEV-H\",\"meIn\":\"AC-DEV-H\",\"offer\":\"\\\"offer\\\"\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: text from AC-DEV-H size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"AC-DEV-A\",\"sender\":\"\",\"meIn\":\"AC-DEV-H\",\"offer\":\"\\\"offer\\\"\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: text from none size 107 me AC-DEV-A",
+      "ret": "false"
+    },
+    {
+      "args": "{\"me\":\"\",\"sender\":\"\",\"meIn\":\"AC-DEV-H\",\"offer\":\"\\\"offer\\\"\",\"size\":107}",
+      "fn": "xoCarriedGate",
+      "name": "carried: text from none size 107 me none",
+      "ret": "false"
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"answer\":null}",
+      "fn": "xoCarriedAnswer",
+      "name": "carried answer: offer none",
+      "ret": "\"refused\""
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"answer\":\"accept\"}",
+      "fn": "xoCarriedAnswer",
+      "name": "carried answer: offer accept",
+      "ret": "\"file\""
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"answer\":\"ack\"}",
+      "fn": "xoCarriedAnswer",
+      "name": "carried answer: offer ack",
+      "ret": "\"filed\""
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"answer\":\"no_cloud\"}",
+      "fn": "xoCarriedAnswer",
+      "name": "carried answer: offer no_cloud",
+      "ret": "\"no_cloud\""
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"answer\":\"quota\"}",
+      "fn": "xoCarriedAnswer",
+      "name": "carried answer: offer quota",
+      "ret": "\"not-filed\""
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"answer\":\"too_large\"}",
+      "fn": "xoCarriedAnswer",
+      "name": "carried answer: offer too_large",
+      "ret": "\"not-filed\""
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"answer\":\"size_mismatch\"}",
+      "fn": "xoCarriedAnswer",
+      "name": "carried answer: offer size_mismatch",
+      "ret": "\"not-filed\""
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"answer\":\"store_failed\"}",
+      "fn": "xoCarriedAnswer",
+      "name": "carried answer: offer store_failed",
+      "ret": "\"not-filed\""
+    },
+    {
+      "args": "{\"stage\":\"offer\",\"answer\":\"\"}",
+      "fn": "xoCarriedAnswer",
+      "name": "carried answer: offer ",
+      "ret": "\"not-filed\""
+    },
+    {
+      "args": "{\"stage\":\"file\",\"answer\":null}",
+      "fn": "xoCarriedAnswer",
+      "name": "carried answer: file none",
+      "ret": "\"refused\""
+    },
+    {
+      "args": "{\"stage\":\"file\",\"answer\":\"accept\"}",
+      "fn": "xoCarriedAnswer",
+      "name": "carried answer: file accept",
+      "ret": "\"not-filed\""
+    },
+    {
+      "args": "{\"stage\":\"file\",\"answer\":\"ack\"}",
+      "fn": "xoCarriedAnswer",
+      "name": "carried answer: file ack",
+      "ret": "\"filed\""
+    },
+    {
+      "args": "{\"stage\":\"file\",\"answer\":\"no_cloud\"}",
+      "fn": "xoCarriedAnswer",
+      "name": "carried answer: file no_cloud",
+      "ret": "\"no_cloud\""
+    },
+    {
+      "args": "{\"stage\":\"file\",\"answer\":\"quota\"}",
+      "fn": "xoCarriedAnswer",
+      "name": "carried answer: file quota",
+      "ret": "\"not-filed\""
+    },
+    {
+      "args": "{\"stage\":\"file\",\"answer\":\"too_large\"}",
+      "fn": "xoCarriedAnswer",
+      "name": "carried answer: file too_large",
+      "ret": "\"not-filed\""
+    },
+    {
+      "args": "{\"stage\":\"file\",\"answer\":\"size_mismatch\"}",
+      "fn": "xoCarriedAnswer",
+      "name": "carried answer: file size_mismatch",
+      "ret": "\"not-filed\""
+    },
+    {
+      "args": "{\"stage\":\"file\",\"answer\":\"store_failed\"}",
+      "fn": "xoCarriedAnswer",
+      "name": "carried answer: file store_failed",
+      "ret": "\"not-filed\""
+    },
+    {
+      "args": "{\"stage\":\"file\",\"answer\":\"\"}",
+      "fn": "xoCarriedAnswer",
+      "name": "carried answer: file ",
+      "ret": "\"not-filed\""
+    }
+  ],
+  "note": "Cross-owner receiver rules (5987c): every case is one function of cross-owner-receive-rules.ts with its arguments (args, JSON text) and its answer (ret, JSON text)."
+}
