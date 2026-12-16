@@ -27,6 +27,7 @@ import { WISH_ROSTER_RULES } from "@/app/lib/space-wishes";
 import { SITE_RULES, siteAsk } from "@/app/lib/space-site-store";
 import { publicDownloadsWire } from "@/app/lib/space-download-publish";
 import { houseRoles, houseRolesAsync, houseText as HT, houseWishesAct, type HouseSyncRules } from "@/app/lib/core/house-core";
+import { isEventOnWeb, type SpacePost } from "@/app/lib/spaces-domain";
 
 // 4016f: which device gives the page, what the packet carries, which events
 // are kept for it and what the page tab says about the node run on the core
@@ -46,6 +47,27 @@ export type SiteEvent = {
   post_id: string; title: string; event_date: string; event_time?: string | null; event_location?: string | null;
   event_end_time?: string | null; description?: string | null; rrule?: string | null; public?: boolean;
 };
+
+/**
+ * The house's event posts as the page packet takes them — every dated event,
+ * each with its web flag as `public` (3399: the web flag, not the guest flag).
+ * Only the flagged ones leave the device (`buildSitePacket` on the core); the
+ * node keeps only `public` ones again. One mapping for the founder's screen
+ * and the test-device scenario `house.web-events` (6299).
+ */
+export function siteEventsOf(posts: ReadonlyArray<SpacePost>): SiteEvent[] {
+  return posts
+    .filter((p) => p.badge === "event" && p.eventDate)
+    .map((p) => ({
+      post_id: p.id,
+      title: p.title,
+      event_date: p.eventDate!,
+      event_time: p.eventTime ?? null,
+      event_location: p.eventLocation ?? null,
+      description: p.text ?? null,
+      public: isEventOnWeb(p),
+    }));
+}
 
 /** Keeps the founder's public events for the next page packet (see {@link publishSiteEvents}). */
 export function noteSiteEvents(spaceId: string, events: ReadonlyArray<SiteEvent>): void {

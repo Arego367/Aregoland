@@ -34,7 +34,7 @@
 #   kz-device nest start <folder> testknoten tunnel status | off
 #   kz-device nest start <folder> testknoten page on | off | status
 #       the Testhaus' public page (6299, card 6 P67): the node's page door on
-#       the VM's 127.0.0.1:8780 with PUBLIC_PAGE_URL=https://testknoten.aregoland.de
+#       the VM's 127.0.0.1:8790 with PUBLIC_PAGE_URL=https://testknoten.aregoland.de
 #       and a second reverse forward of the tunnel (app server 127.0.0.1:8461),
 #       to which the app server's nginx hands every plain request but
 #       /house-line. Only the page's data, calendar.ics and reports — no page
@@ -72,8 +72,10 @@ TUNNEL_DIR=/etc/aregoland-testknoten
 TUNNEL_HOST=46.225.115.51
 TUNNEL_USER=knotentunnel
 TUNNEL_PORT=8460
-# 6299: the page's door on the VM and its far end on the app server.
-PAGE_PORT=8780
+# 6299: the page's door on the VM and its far end on the app server. Not 8780:
+# that is the Nest's own fallback port on this VM (daemon/nest/nest-home.js) —
+# the node died at start on EADDRINUSE (6299d, 16.12).
+PAGE_PORT=8790
 TUNNEL_PAGE_PORT=8461
 
 journal() { $S journalctl -u "$UNIT" --since "@$1" -o cat --no-pager 2>/dev/null || true; }
@@ -149,8 +151,8 @@ wait_healthy() {
 	for _ in $(seq 1 30); do
 		sleep 2
 		log=$(journal "$ab")
-		if grep -qE 'node_auth_error|aus dem Haus entfernt|ERR_MODULE_NOT_FOUND|Pflicht|gehören zusammen|muss eine' <<<"$log"; then
-			grep -m3 -E 'node_auth_error|aus dem Haus entfernt|ERR_MODULE_NOT_FOUND|Pflicht|gehören zusammen|muss eine' <<<"$log"; return 1
+		if grep -qE 'node_auth_error|aus dem Haus entfernt|ERR_MODULE_NOT_FOUND|EADDRINUSE|Pflicht|gehören zusammen|muss eine' <<<"$log"; then
+			grep -m3 -E 'node_auth_error|aus dem Haus entfernt|ERR_MODULE_NOT_FOUND|EADDRINUSE|Pflicht|gehören zusammen|muss eine' <<<"$log"; return 1
 		fi
 		if grep -qE '^ +[A-Z2-9]( [A-Z2-9])+ – [A-Z2-9]( [A-Z2-9])+ *$' <<<"$log"; then
 			echo "healthy: unpaired, Code S shown (testknoten code)"; return 0
@@ -341,6 +343,10 @@ page)
 	[ -f "$ENVF" ] || { echo "testknoten: update first"; exit 2; }
 	case "${2:-status}" in
 	on|off)
+		if [ "$2" = on ] && ! $S grep -q '^PUBLIC_PAGE_PORT=' "$ENVF" && ss -ltnH "( sport = :$PAGE_PORT )" 2>/dev/null | grep -q .; then
+			echo "testknoten: 127.0.0.1:$PAGE_PORT is taken on this VM — nothing changed:"; $S ss -ltnpH "( sport = :$PAGE_PORT )" 2>/dev/null || true
+			exit 1
+		fi
 		if [ "$2" = on ]; then
 			env_page "PUBLIC_PAGE_PORT=$PAGE_PORT
 PUBLIC_PAGE_HOST=127.0.0.1
@@ -350,7 +356,14 @@ PUBLIC_PAGE_KEEP_REPORTS=0"
 			env_page ""
 		fi
 		ab=$(date +%s); $S systemctl restart "$UNIT"
-		wait_healthy "$ab" || exit 1
+		if ! wait_healthy "$ab"; then
+			# 6299d: never leave the node down for the page — the house line comes first
+			if [ "$2" = on ]; then
+				echo "testknoten: the node does not start with the page — page off again"
+				env_page ""; ab=$(date +%s); $S systemctl restart "$UNIT"; wait_healthy "$ab" || true
+			fi
+			exit 1
+		fi
 		if $S test -f "/etc/systemd/system/$TUNNEL_UNIT.service"; then
 			write_tunnel_unit
 			$S systemctl restart "$TUNNEL_UNIT"

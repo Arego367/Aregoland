@@ -109,7 +109,7 @@ import { founderAclsOf, nodeKeepsHouseLists } from "@/app/lib/space-acl";
 import { toDateStr, parseDate, todayLocal } from "@/app/lib/calendar-grid";
 import { loadLinkedChildPersons } from "@/app/lib/guardian-children";
 import { PAY_ENFORCEMENT_ENABLED, PAY_TOP_UP_PRICE, formatDateDE as formatPayDateDE, daysUntilIso } from "@/app/lib/pay-status";
-import { publishSiteEvents } from "@/app/lib/space-site-node";
+import { publishSiteEvents, siteEventsOf } from "@/app/lib/space-site-node";
 import { SeenSet, SpaceVersionStore, buildDigest, computeBackfill, computeGapAnswer, gapStillMissing, BACKFILL_END_TYPE, mergeGapReport, heldIdSet, somethingArrivedSince, parseHaveSketch, parseWantFrom, gapWantFrom, DigestTrigger, AskBackGate, askerHoldsWhatIMiss, followUpMay, gossipLimits, randomBackfillDelay, BackfillThrottle, BackfillReceiveLimiter, GossipForwardGate, sanitizeOriginPeerId, type SpaceVersionMeta } from "@/app/lib/gossip";
 import { LaterAnswer } from "@/app/lib/sync-answer-later";
 import { restoreHistoryFloor } from "@/app/lib/restore-choice";
@@ -302,7 +302,6 @@ import {
   ROLE_COLORS,
   offeredTemplates,
   migrateEventWebPublic,
-  isEventOnWeb,
   // Types
   type Space,
   type SpaceMember,
@@ -2920,18 +2919,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           const identity = meIn(s.id);
           if (!identity || !actsForFounder(s, identity)) continue; // 3510ab: the acting founder device
           // 3399: raw storage — the web flag migration of loadSpaces runs here too.
-          const events = migrateEventWebPublic(s.posts ?? [], s.visibility)
-            .filter((p: SpacePost) => p.badge === "event" && p.eventDate)
-            .map((p: SpacePost) => ({
-              post_id: p.id,
-              title: p.title,
-              event_date: p.eventDate!,
-              event_time: p.eventTime ?? null,
-              event_location: p.eventLocation ?? null,
-              description: p.text ?? null,
-              // 3399: the web flag, not the guest flag — only these leave the device.
-              public: isEventOnWeb(p),
-            }));
+          // 3399: the web flag, not the guest flag — only these leave the device.
+          const events = siteEventsOf(migrateEventWebPublic(s.posts ?? [], s.visibility));
           if (events.length > 0) publishSiteEvents(s.id, events);
         }
       } catch { /* ignore */ }
@@ -5937,20 +5926,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const identity = meIn(space.id); // 3301 (H1)
     // Aufgabe 155b: nur der Gründer gibt die Seite an den Knoten.
     if (!identity || !isFounderDevice(space, identity)) return; // 3510ab: any founder device
-    const events = (space.posts ?? [])
-      .filter(p => p.badge === "event" && p.eventDate)
-      .map(p => ({
-        post_id: p.id,
-        title: p.title,
-        event_date: p.eventDate!,
-        event_time: p.eventTime ?? null,
-        event_location: p.eventLocation ?? null,
-        description: p.text ?? null,
-        // 3399: the web flag, not the guest flag (steuert Sichtbarkeit auf
-        // der Seite des Knotens und in seinem calendar.ics).
-        public: isEventOnWeb(p),
-      }));
-    publishSiteEvents(space.id, events);
+    // 3399: the web flag, not the guest flag (steuert Sichtbarkeit auf
+    // der Seite des Knotens und in seinem calendar.ics).
+    publishSiteEvents(space.id, siteEventsOf(space.posts ?? []));
   }, [meIn]);
 
   // 213g: Reagieren-Recht (Liken/Kommentieren/Zusagen). Default (kein

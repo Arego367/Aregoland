@@ -11034,6 +11034,16 @@
             "line": "Die Leitung dieses Geräts zum Knoten steht"
           }
         },
+        "web-events": {
+          "title": "Nur Termine mit Webseiten-Schalter stehen auf der Haus-Seite",
+          "steps": {
+            "page": "Das Testhaus hat einen Seiten-Knoten mit eigener Adresse, online",
+            "blocks": "Impressum und Baustein „Termine“ sind eingeschaltet",
+            "on": "Seite und calendar.ics zeigen „Prüf-Web“, nie „Prüf-Intern“",
+            "off": "Schalter aus: „Prüf-Web“ verschwindet von Seite und Kalender",
+            "tidy": "Die Seite trägt wieder nur die echten Termine des Hauses"
+          }
+        },
         "testhaus-pair": {
           "title": "Testknoten mit dem Testhaus koppeln",
           "steps": {

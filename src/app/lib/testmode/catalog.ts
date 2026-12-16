@@ -260,6 +260,8 @@ import { buildIceServers } from '@/app/lib/turn-credentials';
 import type { LocalKey } from '@/app/lib/local-store';
 import { receivedGroupId } from '@/app/lib/received-group';
 import { calendarEventToHouseInput, houseEventToCalendarEvent, houseWebFields } from '@/app/components/house-event-post';
+import { noteSiteEvents, pageNodeState, publishSiteToNodes, siteEventsOf } from '@/app/lib/space-site-node';
+import { fetchSiteBlocks, publishSiteBlock } from '@/app/lib/space-site-publish';
 import { houseTaskFields, houseTaskOwn } from '@/app/components/house-task-split';
 import type { TaskEditorPatch } from '@/app/components/TaskEditorModal';
 import { loadRoomTaskOwn, setRoomTaskOwn } from '@/app/lib/room-tasks';
@@ -318,7 +320,7 @@ import {
   type OnlineWorld, type VirtualServer, type HouseSigner, type CodedHouse,
 } from '@/app/lib/testmode/virtual-accounts';
 import { closeHouse, issueHouseInvite, newHouseRecord, tryOwnerAuth } from '@/app/lib/house-actions';
-import { buildSyncPayload, canSeeChannel, canSeeContent, filterChannelsForRecipient, filterChildConfigsForRecipient as careFor6178, filterReportsForRecipient, getTemplate, isEventOnWeb, loadSpaces, memberHasDevice, memberRoleList, mergeIncomingReports, mergeSpaceChannels, mergeSpaceMembers, mergeSpaceRoster, removeRoleFromSpace, renameRoleInSpace, saveSpaces, spaceSyncSenderAuthority, spaceSyncSenderMay, syncPayloadForRecipient, memberCanModerateBlocks, computeModerateAcl, type CustomRole, type Space, type SpaceChannel, type SpaceMember } from '@/app/lib/spaces-domain';
+import { buildSyncPayload, canSeeChannel, canSeeContent, filterChannelsForRecipient, filterChildConfigsForRecipient as careFor6178, filterReportsForRecipient, getTemplate, isEventOnWeb, loadSpaces, memberHasDevice, memberRoleList, mergeIncomingReports, mergeSpaceChannels, mergeSpaceMembers, mergeSpaceRoster, removeRoleFromSpace, renameRoleInSpace, saveSpaces, spaceSyncSenderAuthority, spaceSyncSenderMay, syncPayloadForRecipient, memberCanModerateBlocks, computeModerateAcl, type CustomRole, type Space, type SpaceChannel, type SpaceMember, type SpacePost } from '@/app/lib/spaces-domain';
 import { canonicalRoleMatrix, resolveIncomingRoleMatrix, roleMatrixSenderBehind } from '@/app/lib/space-role-matrix-signature';
 import { boundedVersionMeta, MAX_PRIVILEGED_VERSION_JUMP, sanitizeIncomingVersionMeta, SPACE_VERSIONS_KEY, SpaceVersionStore, type SpaceVersionMeta } from '@/app/lib/gossip';
 import { selectSpaceWakeTargets } from '@/app/lib/space-wake';
@@ -15282,6 +15284,130 @@ const houseTesthausPair = scenarioOf({
 });
 
 /**
+ * 6299 (card 6 P67, 6.55 + 6.102): „Auf der Webseite zeigen" puts a house
+ * appointment onto the house's public page and its calendar.ics — and only
+ * that one. Runs on the Testhaus' founder (chrome-laptop) against the test
+ * node, which serves the Testhaus page at its own address
+ * (https://testknoten.aregoland.de, `testknoten page on`, card 6.73):
+ *  - `page`: the house has a page node with its own address, online
+ *    (`pageNodeState`, as „Webseite" reads it);
+ *  - `blocks`: the Impressum (§ 5 DDG — without it the node takes no page)
+ *    and the block „Termine" stand switched on; what is missing is published
+ *    as the founder's sheet does (`publishSiteBlock`), and stays;
+ *  - `on`: two probe appointments built with the window's own flag fields
+ *    (`houseWebFields`) — „Prüf-Web" with the switch on, „Prüf-Intern"
+ *    without — go to the node through the founder's one mapping
+ *    (`siteEventsOf`, `publishSiteToNodes`) beside the house's real events;
+ *    fetched from the node's address: the page data and calendar.ics carry
+ *    „Prüf-Web", never „Prüf-Intern";
+ *  - `off`: the switch off on „Prüf-Web" → gone from both;
+ *  - `tidy`: the page gets the house's real events back (also after a red).
+ * The probe appointments are never saved into the house: nothing reaches its
+ * members, only the node's page shows them for the length of the run.
+ */
+const WEB_EVENTS_ID = 'house.web-events';
+const WEB_EVENTS_WAIT_MS = 45_000;
+
+const houseWebEvents = scenarioOf({
+  id: WEB_EVENTS_ID,
+  timeoutMs: 180_000,
+  async run(ctx) {
+    const steps = ['page', 'blocks', 'on', 'off', 'tidy'];
+    if (ctx.role !== TESTHAUS_FOUNDER_ROLE) {
+      for (const step of steps) ctx.skip(step, `only the Testhaus' founder (${TESTHAUS_FOUNDER_ROLE}) gives its page`);
+      return;
+    }
+    const { identity } = getTestBridge();
+    const house = standingTesthaus(identity.deviceId);
+    if (!house) {
+      for (const step of steps) ctx.skip(step, 'no Testhaus on this device yet — house.testhaus founds it');
+      return;
+    }
+    const realEvents = () => siteEventsOf(loadSpaces().find((sp) => sp.id === house.id)?.posts ?? []);
+    const give = async (events: ReturnType<typeof siteEventsOf>) => {
+      noteSiteEvents(house.id, events);
+      const n = await publishSiteToNodes(house.id);
+      if (n < 1) throw new Error('die Seite ging an keinen Knoten des Testhauses');
+    };
+    const base = await ctx.step('page', async () => {
+      const st = await pageNodeState(house.id);
+      if (!st) throw new Error('die Knotenliste des Testhauses war nicht lesbar');
+      if (st.kind !== 'domain') throw new Error(`das Testhaus hat keinen Knoten mit eigener Adresse (${st.kind}) — testknoten page on (Karte 6.73)`);
+      if (!st.online) throw new Error(`der Seiten-Knoten ${st.name} ist nicht online`);
+      return st.url.replace(/\/+$/, '');
+    });
+    let published = 0;
+    await ctx.step('blocks', async () => {
+      const { blocks, impressumSnapshot } = await fetchSiteBlocks(house.id);
+      const imp = blocks.impressum?.enabled ? blocks.impressum.payload : impressumSnapshot;
+      if (!imp?.name?.trim() || !imp?.address?.trim() || !imp?.contact?.trim()) {
+        const r = await publishSiteBlock(house.id, 'impressum', true, {
+          name: 'Testhaus der Testgeräte (dev)', address: 'Testgerät, nur dev.aregoland.de', contact: 'test@aregoland.de',
+        });
+        if (!r.ok) throw new Error(`das Impressum wurde nicht genommen (${r.code})`);
+        published++;
+      }
+      if (!blocks.termine?.enabled) {
+        const r = await publishSiteBlock(house.id, 'termine', true, {});
+        if (!r.ok) throw new Error(`der Baustein „Termine" wurde nicht eingeschaltet (${r.code})`);
+        published++;
+      }
+    });
+    const nonce = Date.now().toString(36);
+    const day = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const probe = (id: string, title: string, web: boolean) => ({
+      id, title, text: '', badge: 'event', eventDate: day, eventTime: '18:00',
+      authorId: identity.deviceId, authorName: 'Test', authorRole: 'founder', pinned: false, upvotes: [], comments: [], createdAt: new Date().toISOString(),
+      ...houseWebFields(web),
+    }) as unknown as SpacePost;
+    const webTitle = `Prüf-Web ${nonce}`;
+    const internTitle = `Prüf-Intern ${nonce}`;
+    const intern = probe(`post-i${nonce}`, internTitle, false);
+    // What the node shows now: the page data's event titles and the calendar's text.
+    const read = async () => {
+      const root = await fetch(`${base}/public-root`, { cache: 'no-store', signal: ctx.signal }).then((r) => r.json()).catch(() => null) as { slug?: string } | null;
+      const slug = root?.slug ?? '';
+      const data = slug
+        ? await fetch(`${base}/public-space/${encodeURIComponent(slug)}`, { cache: 'no-store', signal: ctx.signal }).then((r) => (r.ok ? r.json() : null)).catch(() => null) as { events?: Array<{ title?: string }> } | null
+        : null;
+      const ics = await fetch(`${base}/calendar.ics`, { cache: 'no-store', signal: ctx.signal }).then((r) => (r.ok ? r.text() : '')).catch(() => '');
+      return { slug, titles: (data?.events ?? []).map((e) => e.title ?? ''), ics, page: !!data };
+    };
+    const until = async (want: (r: Awaited<ReturnType<typeof read>>) => boolean, what: string) => {
+      const end = Date.now() + WEB_EVENTS_WAIT_MS;
+      let last = await read();
+      while (!want(last)) {
+        if (Date.now() > end) {
+          throw new Error(`${what} (${WEB_EVENTS_WAIT_MS / 1000} s gewartet; Seite ${last.page ? `„${last.slug}" mit ${last.titles.length} Terminen` : 'nicht lesbar'}, calendar.ics ${last.ics ? `${last.ics.length} Zeichen` : 'leer'})`);
+        }
+        await new Promise((r) => setTimeout(r, 2_000));
+        if (ctx.signal.aborted) throw new Error('abgebrochen');
+        last = await read();
+      }
+      return last;
+    };
+    try {
+      await ctx.step('on', async () => {
+        await give([...realEvents(), ...siteEventsOf([probe(`post-w${nonce}`, webTitle, true), intern])]);
+        const r = await until((x) => x.titles.includes(webTitle) && x.ics.includes(webTitle), `„${webTitle}" kam nicht auf die Seite und in calendar.ics`);
+        if (r.titles.includes(internTitle)) throw new Error(`„${internTitle}" ohne Webseiten-Schalter steht auf der Seite`);
+        if (r.ics.includes(internTitle)) throw new Error(`„${internTitle}" ohne Webseiten-Schalter steht in calendar.ics`);
+      });
+      await ctx.step('off', async () => {
+        await give([...realEvents(), ...siteEventsOf([probe(`post-w${nonce}`, webTitle, false), intern])]);
+        await until((x) => x.page && !x.titles.includes(webTitle) && !x.ics.includes(webTitle), `„${webTitle}" blieb nach dem Ausschalten auf der Seite oder in calendar.ics`);
+      });
+    } finally {
+      await ctx.step('tidy', async () => {
+        await give(realEvents());
+        await until((x) => !x.titles.some((t) => t.endsWith(nonce)) && !x.ics.includes(nonce), 'die Prüf-Termine blieben nach dem Aufräumen auf der Seite');
+      });
+    }
+    ctx.figures?.({ published });
+  },
+});
+
+/**
  * 3400da (cards 0.1.102 piece 8, 0.1.28 „box", 0.1.25): a founder formats a
  * long text of the house page. Runs on the device's own engine: the bar's
  * writing (hint box, its colour), how the page reads it (box, kept line, no
@@ -19432,6 +19558,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseCall,
   houseTesthaus,
   houseTesthausPair,
+  houseWebEvents,
   houseCallQuestions,
   familyChildSetup,
   familyGuardianRelay,
