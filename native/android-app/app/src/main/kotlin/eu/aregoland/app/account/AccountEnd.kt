@@ -4,7 +4,9 @@ import android.util.Log
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.help.NetProbe
+import eu.aregoland.core.AppCore
 import eu.aregoland.core.CoreFault
 import eu.aregoland.core.ServerLine
 import org.json.JSONObject
@@ -34,8 +36,20 @@ import org.json.JSONTokener
  * surface that tells the person. Nothing is wiped: the local deletion is the
  * person's own press. Held in memory only — every start asks again, as the
  * web does, because a refused session at the next start wakes it once more.
+ *
+ * THE OWN AL-ID (cover 6506, the web's `askAccountTruth` after `auth_ok` with
+ * `saveAlId`, 376q/1245). The server names the account's AL-ID only in this
+ * proven answer, so the same ask learns it: once at start, again at every
+ * sign-in (`auth_ok`, a forced change 2.1.19 shows there), at most every
+ * [LEARN_GAP_MS] once it is known; an ask without answer is tried again after
+ * [LEARN_RETRY_MS].
+ * The core reads the body (card 2 `truth` ask `alId`) and keeps it (card 2
+ * `identity` `saveAlId`); the own QR card, the own code's `al_id` and the
+ * kept reports read it from there. No answer or no AL-ID in it: the stored one
+ * stays (S10).
  */
 class AccountEnd(
+    private val core: AppCore,
     private val keys: DeviceKeys,
     private val line: ServerLine,
     private val session: OwnSession,
@@ -54,9 +68,22 @@ class AccountEnd(
     @Volatile
     private var pinged = false
 
-    /** The line's roomless frames ([ServerFrames]): only the `account_deleted` ping. */
+    /** A sign-in came (or the run started): the watch learns the own AL-ID anew. */
+    @Volatile
+    private var learnWanted = true
+
+    @Volatile
+    private var lastLearn = 0L
+
+    @Volatile
+    private var learnt = false
+
+    /** The line's roomless frames ([ServerFrames]): the `account_deleted` ping and the sign-in answer. */
     fun onFrame(type: String, @Suppress("UNUSED_PARAMETER") frame: JSONObject) {
-        if (type == "account_deleted") pinged = true
+        when (type) {
+            "account_deleted" -> pinged = true
+            "auth_ok" -> learnWanted = true
+        }
     }
 
     /** Starts the watch on the session's refusal, once. */
@@ -79,6 +106,8 @@ class AccountEnd(
                 check(why = "ping")
             } else if (session.refusal() == "account_deleted") {
                 check(why = "auth_error")
+            } else {
+                learnOwnAlId()
             }
             Thread.sleep(WATCH_EVERY_MS)
         }
@@ -91,7 +120,7 @@ class AccountEnd(
         val now = System.currentTimeMillis()
         if (now - lastAsk < ASK_GAP_MS) return
         lastAsk = now
-        when (val truth = ask()) {
+        when (val truth = ask().first) {
             Truth.DELETED -> {
                 Log.w(TAG, "account gone (410 account_deleted after $why): session ends, data stays")
                 session.end()
@@ -112,7 +141,7 @@ class AccountEnd(
      * everything as it is. Blocking: off the main thread.
      */
     fun recheck(): Truth {
-        val truth = ask()
+        val (truth, body) = ask()
         Log.i(TAG, "recheck: $truth")
         if (truth == Truth.LIVES) {
             synchronized(this) {
@@ -120,26 +149,69 @@ class AccountEnd(
                 lastAsk = 0L
                 ended = false
             }
+            keepAlId(body)
         }
         return truth
     }
 
-    /** `askAccountTruth` (account-truth.ts) as far as the end needs it. Blocking. */
-    private fun ask(): Truth {
-        val identity = keys.current() ?: return Truth.UNKNOWN
+    /** Learns the own AL-ID when a sign-in or the start asks for it (see the class head). */
+    private fun learnOwnAlId() {
+        val now = System.currentTimeMillis()
+        val gap = if (learnt) LEARN_GAP_MS else LEARN_RETRY_MS
+        if (!learnWanted) return
+        if (now - lastLearn < gap) return
+        lastLearn = now
+        val (truth, body) = ask()
+        if (truth == Truth.DELETED) {
+            // A 410 with the server's body outside a refusal: the watch's own path decides.
+            pinged = true
+            return
+        }
+        if (truth != Truth.LIVES) {
+            Log.i(TAG, "own AL-ID not learnt: $truth")
+            return
+        }
+        // A proven answer: asked again only at the next sign-in (even without an AL-ID in it).
+        learnWanted = false
+        learnt = keepAlId(body) || learnt
+    }
+
+    /** The core reads the proven body (card 2 `truth` `alId`) and keeps it (`identity` `saveAlId`); whether an AL-ID stood in it. */
+    private fun keepAlId(body: String?): Boolean {
+        body ?: return false
+        return try {
+            val question = JSONObject().put("truth", JSONObject().put("ask", "alId").put("body", body))
+            val read = JSONTokener(core.query(CARD_ACCOUNT, question.toString())).nextValue() as? String ?: run {
+                Log.i(TAG, "own AL-ID: none in the proven answer, the stored one stays")
+                return false
+            }
+            val alId = JSONTokener(read).nextValue() as? String ?: return false
+            val action = JSONObject().put("identity", JSONObject().put("op", "saveAlId").put("value", alId))
+            val done = JSONTokener(core.act(CARD_ACCOUNT, action.toString())).nextValue()
+            Log.i(TAG, "own AL-ID learnt (changed: ${(done as? JSONObject)?.opt("ret") ?: done})")
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "own AL-ID not kept: ${e.javaClass.simpleName}")
+            false
+        }
+    }
+
+    /** `askAccountTruth` (account-truth.ts): the truth, and the body of a 2xx (JSON text). Blocking. */
+    private fun ask(): Pair<Truth, String?> {
+        val identity = keys.current() ?: return Truth.UNKNOWN to null
         val answer = try {
             NetProbe.timed("whoami-proof", "[]") {
                 line.call("whoami-proof", identity.deviceId, listOf(identity.deviceId), "[]", "[]", identity.publicKeyJwk, null, keys.signer(identity))
             }
         } catch (_: CoreFault) {
-            return Truth.UNKNOWN
+            return Truth.UNKNOWN to null
         }
         val status = answer.status.toInt()
         if (status == 410) {
             val body = runCatching { JSONTokener(answer.body).nextValue() }.getOrNull() as? JSONObject
-            return if (body?.optString("error") == "account_deleted") Truth.DELETED else Truth.UNKNOWN
+            return (if (body?.optString("error") == "account_deleted") Truth.DELETED else Truth.UNKNOWN) to null
         }
-        return if (status in 200..299) Truth.LIVES else Truth.UNKNOWN
+        return if (status in 200..299) Truth.LIVES to answer.body else Truth.UNKNOWN to null
     }
 
     private companion object {
@@ -150,5 +222,11 @@ class AccountEnd(
 
         /** One ask per refusal episode: a refused line that keeps knocking asks at most this often. */
         const val ASK_GAP_MS = 5 * 60_000L
+
+        /** A known AL-ID is asked again at a sign-in, not more often than this. */
+        const val LEARN_GAP_MS = 10 * 60_000L
+
+        /** While the AL-ID is not known: the next try after this. */
+        const val LEARN_RETRY_MS = 60_000L
     }
 }

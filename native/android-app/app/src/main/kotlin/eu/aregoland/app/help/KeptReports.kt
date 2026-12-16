@@ -161,7 +161,9 @@ class KeptReports(private val core: AppCore) {
             alId = target.opt("alId").orNull() as? String,
             reasons = (0 until (reasons?.length() ?: 0)).map { reasons!!.optString(it) },
             note = o.optString("note"),
-            reporterAlId = reporter.opt("alId").orNull() as? String,
+            // 6506: a report kept before the native app knew its AL-ID names the one the server confirmed the proof for.
+            reporterAlId = (reporter.opt("alId").orNull() as? String)?.ifEmpty { null }
+                ?: (o.optJSONObject("proof")?.opt("confirmedAlId")?.orNull() as? String)?.ifEmpty { null },
             device = o.optString("device"),
             proof = o.optJSONObject("proof")?.let { p ->
                 Proof(p.optString("fingerprint"), (p.opt("confirmedAt").orNull() as? Number)?.toLong())
