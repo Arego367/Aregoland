@@ -258,7 +258,7 @@ import { resendFromQueue } from "@/app/lib/delivery-resend";
 import { flushReceiptQueue, type ReceiptQueueOps, type WithReceipt } from "@/app/lib/circle-receipts";
 import {
   areaSwitchReceipts, attachmentReceipts, budgetReceipts, bringReceipts, foodReceipts, mealSuggestionReceipts, costReceipts, groupEventReceipts, momentReceipts, pinboardReceipts, pollReceipts,
-  circleSendingsAnsweredBy, removeCirclePendingByAckIds, timetableReceipts, circleQueueLive, circleQueueLiveRooms,
+  clearCircleAnswered, timetableReceipts, circleQueueLive, circleQueueLiveRooms,
 } from "@/app/lib/circle-receipt-queues";
 import type { SendRoom } from "@/app/lib/send-room";
 
@@ -5693,8 +5693,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       else void whenCards().then(calendarReached).catch((err: unknown) => console.warn("[p2p] calendar receipt failed", err));
       // 2754 (0.1.68): a moment or an area object this receipt answers is
       // reached — read before the queues below clear their entries.
-      for (const weg of circleSendingsAnsweredBy(roomId, ackIds)) noteSendingReached(weg.sending, weg.target, weg.receipt);
-      removeCirclePendingByAckIds(roomId, ackIds); // 1758l: Kreis-Bereiche und Momente
+      // 6491: one walk — each queue loaded once for both.
+      clearCircleAnswered(roomId, ackIds, (weg) => noteSendingReached(weg.sending, weg.target, weg.receipt)); // 1758l: Kreis-Bereiche und Momente
       removeChatSignalsByAckIds(roomId, ackIds); // 4349: Bearbeiten, Löschen, „Für beide löschen", Rückholung (4349b)
       removeHouseRelaysByAckIds(roomId, ackIds); // 4350a: Haus-Buchung und -Abwesenheit
       removeRoomTasksByAckIds(roomId, ackIds); // 4350b: Raum-Aufgaben

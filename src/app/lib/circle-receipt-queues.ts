@@ -33,7 +33,7 @@
  */
 import { registerAskSource } from "@/app/lib/delivery-ask";
 import {
-  announceCirclePending, receiptQueue, type CircleQueueName, type CircleReceiptKind, type ReceiptQueueOps, type ReceiptQueueStore, type ReceiptRules,
+  announceCirclePending, answeredAndClear, receiptQueue, type CircleQueueName, type CircleReceiptKind, type ReceiptQueueOps, type ReceiptQueueStore, type ReceiptRules,
   type WithReceipt,
 } from "@/app/lib/circle-receipts";
 import { moveLegacyPinboardPending, listPinboardPendingRooms, loadPinboardPending, writePinboardPending, type PinboardEntry } from "@/app/lib/pinboard";
@@ -60,7 +60,7 @@ import { CoreCard, cardsReady, queryCardOr } from "@/app/lib/core/app-core";
 function lazyQueue<T extends object>(name: CircleQueueName, kind: CircleReceiptKind, store: ReceiptQueueStore<T>): ReceiptQueueOps<T> {
   let ops: ReceiptQueueOps<T> | null = null;
   const real = (): ReceiptQueueOps<T> => (ops ??= receiptQueue(kind, store, name));
-  return {
+  const lazy: ReceiptQueueOps<T> = {
     kind,
     ...(store.mayDeliver ? { mayDeliver: (roomId: string, item: WithReceipt<T>, ack: boolean) => store.mayDeliver!(roomId, item, ack) } : {}),
     removeByAckIds: (roomId, ackIds) => real().removeByAckIds(roomId, ackIds),
@@ -76,7 +76,12 @@ function lazyQueue<T extends object>(name: CircleQueueName, kind: CircleReceiptK
     sweep: (roomId, target, rules, now) => real().sweep(roomId, target, rules, now),
     sendingsAnsweredBy: (roomId, ackIds) => real().sendingsAnsweredBy(roomId, ackIds),
   };
+  STORES.set(lazy as unknown as ReceiptQueueOps<object>, store as unknown as ReceiptQueueStore<object>);
+  return lazy;
 }
+
+/** 6491: each queue's store, for the receipt's one walk ({@link clearCircleAnswered}). */
+const STORES = new Map<ReceiptQueueOps<object>, ReceiptQueueStore<object>>();
 
 export const pinboardReceipts = lazyQueue<PinboardEntry>("pinboard", "group-area", {
   load: (roomId) => loadPinboardPending(roomId) as WithReceipt<PinboardEntry>[],
@@ -181,6 +186,26 @@ export function migrateLegacyCircleQueues(): number {
 export function removeCirclePendingByAckIds(roomId: string, ackIds: readonly string[]): number {
   let n = 0;
   for (const q of CIRCLE_RECEIPT_QUEUES) n += q.removeByAckIds(roomId, ackIds);
+  return n;
+}
+
+/**
+ * 6491: a receipt came back on this line — ONE walk over the queues: each
+ * line loaded once, the ledger records it answers handed to `reached` (all of
+ * them, before anything is cleared — the order {@link circleSendingsAnsweredBy}
+ * then {@link removeCirclePendingByAckIds} kept), then the answered entries
+ * cleared. Returns how many went.
+ */
+export function clearCircleAnswered(
+  roomId: string,
+  ackIds: readonly string[],
+  reached: (weg: { sending: string; target: string; receipt: string }) => void,
+): number {
+  if (ackIds.length === 0) return 0;
+  const walks = CIRCLE_RECEIPT_QUEUES.map((q) => answeredAndClear(STORES.get(q)!, roomId, ackIds));
+  for (const w of walks) for (const weg of w.answered) reached(weg);
+  let n = 0;
+  for (const w of walks) n += w.clear();
   return n;
 }
 

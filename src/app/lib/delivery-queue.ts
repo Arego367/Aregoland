@@ -62,7 +62,7 @@
 import { definePot, registerSyncPot, syncUpsert, syncRemove, syncRemoveMany, type SyncPotSpec } from "@/app/lib/sync-engine";
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { localKey, readLocal } from "@/app/lib/local-store";
-import { deliveryAct, deliveryActText, deliveryAsk, deliveryChanges } from "@/app/lib/core/delivery-core";
+import { deliveryAct, deliveryActText, deliveryAsk } from "@/app/lib/core/delivery-core";
 import { coreEpoch } from "@/app/lib/core/app-core";
 import { loadIdentity } from "@/app/auth/identity";
 import type { OrderCarry } from "@/app/lib/nest/nest-carry-send";
@@ -303,20 +303,39 @@ const readCache = new Map<string, { text: string; done: QueueDone<unknown>; base
 /**
  * 6435: what the read cache's answers were read against — the stored queue
  * text (the vault hands out the same string while nobody wrote it, so the
- * check is a pointer compare), the count of changing delivery actions and the
- * core. While all three stand, a read takes its cached answer without asking
- * the core. kind (Android) asked the core ~10 times a second for minutes
- * after each page start: every receipt walks every circle queue twice
- * (`circleSendingsAnsweredBy`, `removeCirclePendingByAckIds`) and the other
- * receipt queues besides — one `qQueueOrders` per queue and receipt, each a
- * crossing into the core with its stamp read, its query and its JSON answer.
+ * check is a pointer compare), the count of actions that changed the order
+ * list and the core. While all three stand, a read takes its cached answer
+ * without asking the core. kind (Android) asked the core ~10 times a second
+ * for minutes after each page start: every receipt walks every circle queue
+ * twice (`circleSendingsAnsweredBy`, `removeCirclePendingByAckIds`) and the
+ * other receipt queues besides — one `qQueueOrders` per queue and receipt,
+ * each a crossing into the core with its stamp read, its query and its JSON
+ * answer.
+ *
+ * 6491: the count is of the actions whose answer says the order list changed
+ * (`changed > 0`: the core counts every write and every held write of the
+ * list, `order.rs` `place` / `held_written`), not of every `q…` action. The
+ * hold before each incoming message (`qHold`), the gate and the brake before
+ * each resent entry (`qMayDeliver`, `qBrakeTurn`), an introduction or a
+ * receipt that cleared nothing leave the list as it was — counted, they threw
+ * the cache away between any two receipts, and kind was back at 1,300–2,400
+ * `qQueueOrders` in five minutes (16.12 06:39–07:38Z).
  */
+let listChanges = 0;
 let readBase: { stored: string | null; changes: number; epoch: number; id: number } | null = null;
+
+/**
+ * 6491: the reads that answer from the order list (and the device). The
+ * introductions (`qIntros`) lie under a key of their own, which the base does
+ * not watch: that read always asks the core (its answer is still parsed once
+ * per text).
+ */
+const LIST_READS = new Set(["qAll", "qLoad", "qLoadOf", "qOfFamily", "qQueueOrders", "qQueueOrdersMany", "qPotState", "qTargets", "qRoomsOf", "qTargetsWithQueue"]);
 
 /** The id of the base the reads now stand on; a new one whenever one of the three moved. */
 function currentReadBase(): number {
   const stored = readLocal(DELIVERY_QUEUE_STORAGE_KEY);
-  const changes = deliveryChanges();
+  const changes = listChanges;
   const epoch = coreEpoch();
   if (readBase && readBase.stored === stored && readBase.changes === changes && readBase.epoch === epoch) return readBase.id;
   readBase = { stored, changes, epoch, id: (readBase?.id ?? 0) + 1 };
@@ -329,10 +348,10 @@ function queueAct<T>(action: Record<string, unknown>): T {
   let done: QueueDone<T>;
   if (READS.has(String(action.op))) {
     const key = JSON.stringify(sent);
-    const base = currentReadBase();
+    const base = LIST_READS.has(String(action.op)) ? currentReadBase() : -1;
     const known = readCache.get(key);
     // Read on this base already: the core would answer the same text.
-    const text = known && known.base === base ? known.text : deliveryActText(sent);
+    const text = known && base >= 0 && known.base === base ? known.text : deliveryActText(sent);
     if (known && known.text === text) {
       done = known.done as QueueDone<T>;
       known.base = base;
@@ -344,6 +363,7 @@ function queueAct<T>(action: Record<string, unknown>): T {
     done = { ...done, ret: (Array.isArray(ret) ? ret.slice() : ret) as T };
   } else {
     done = deliveryAct<QueueDone<T>>(sent);
+    if (done.changed > 0) listChanges += 1;
   }
   if (done.schedule) {
     // The core arranges a wait exactly when none ran — the web's timer was gone then.

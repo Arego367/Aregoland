@@ -321,6 +321,42 @@ export function receiptQueue<T extends object>(kind: CircleReceiptKind, store: R
 }
 
 /**
+ * 6491: one receipt over one queue with ONE load of its line — the ledger
+ * records the receipt answers (as {@link ReceiptQueueOps.sendingsAnsweredBy})
+ * and the clearing (as {@link ReceiptQueueOps.removeByAckIds}), the clearing
+ * handed back to run once the caller noted the records reached. Until 6491
+ * each receipt loaded every circle queue twice, each load a pair-room lookup,
+ * a queue read and a crossing into the core; kind (Android) made 1,300–2,400
+ * queue reads in five minutes of receipts after a page start. An empty line
+ * asks nothing more.
+ */
+export function answeredAndClear<T extends object>(
+  store: ReceiptQueueStore<T>,
+  roomId: string,
+  ackIds: readonly string[],
+): { answered: Array<{ sending: string; target: string; receipt: string }>; clear: () => number } {
+  const none = { answered: [], clear: () => 0 };
+  if (ackIds.length === 0) return none;
+  const items = store.load(roomId);
+  if (items.length === 0) return none;
+  const list = JSON.stringify(items);
+  const acks = JSON.stringify(ackIds);
+  const target = targetOfRoom(roomId);
+  const answered = target
+    ? receiptsAsk<Array<{ sending: string; receipt: string }>>({ q: "answered", items: list, ackIds: acks }).map((a) => ({ sending: a.sending, target, receipt: a.receipt }))
+    : [];
+  return {
+    answered,
+    clear: () => {
+      const d = receiptsAsk<{ items: string | null; n: number }>({ q: "remove", items: list, ackIds: acks });
+      if (d.items === null) return 0;
+      store.write(roomId, JSON.parse(d.items) as WithReceipt<T>[]);
+      return d.n;
+    },
+  };
+}
+
+/**
  * RESEND ONE CIRCLE QUEUE — the one loop all seven queues run.
  *
  * Per entry, in order: an entry whose trying ended is left lying and skipped
