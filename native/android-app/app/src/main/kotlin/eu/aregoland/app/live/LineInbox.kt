@@ -354,7 +354,7 @@ class LineInbox(
     private fun untagged(room: String, me: String, text: String) {
         val kind = JSONObject(app("chatrx", JSONObject().put("q", "fallback").put("a", JSONObject().put("text", text).toString())).toString())
         when (kind.optString("v")) {
-            "drop" -> return
+            "drop" -> run { log(room, "chat frame dropped by the core (chatrx fallback)"); return }
             "plain" -> file(room, me, JSONObject().put("text", text), null, kind)
             "msg" -> {
                 val p = JSONObject(text)

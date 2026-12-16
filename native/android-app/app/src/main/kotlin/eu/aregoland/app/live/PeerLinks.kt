@@ -564,8 +564,12 @@ class PeerLinks(
                 if (got.intro.caps != null) l.caps = got.intro.caps
             }
             is PeerGot.Frame -> {
-                log(l, "frame opened: ${got.appType ?: "chat"} ${got.text.length} chars")
-                tell(Note.Frame(l.room, got.appType, got.text))
+                // 6147if: the core names the untagged chat envelope `sig` (`p2p_receive` `opened_packed` /
+                // `opened_olm_text`, the web's `innerMsg.t === 'sig'`); on this line that is the plain
+                // chat text, which the readers after it know as no app type.
+                val appType = got.appType?.takeUnless { it == "sig" }
+                log(l, "frame opened: ${appType ?: "chat"} ${got.text.length} chars")
+                tell(Note.Frame(l.room, appType, got.text))
             }
             is PeerGot.Held -> log(l, "introduction held (no line key yet)")
             is PeerGot.Dropped -> log(l, "introduction dropped (four held)")
