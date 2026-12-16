@@ -55,7 +55,7 @@ ARCHS=(arm64-v8a x86_64)
 # Release, no tests/examples/tools/protobuf; the RTC event log goes with protobuf.
 GN_ARGS='rtc_include_tests=false rtc_build_examples=false rtc_build_tools=false rtc_enable_protobuf=false treat_warnings_as_errors=false'
 # Bump when the recipe changes in a way that needs a new build of the same commit.
-BUILD_MARK="r1 $GN_ARGS"
+BUILD_MARK="r2 $GN_ARGS" # r2: the jni_zero glue (6147hq)
 
 CACHE="${WEBRTC_CACHE:-/mnt/HC_Volume_106260231/cache/libwebrtc-android}"
 JOBS="${WEBRTC_JOBS:-6}" # 15 GB RAM: the links need ~2 GB each
@@ -136,16 +136,102 @@ python3 tools_webrtc/android/build_aar.py \
 	--extra-gn-args $GN_ARGS \
 	>"$CACHE/build.log" 2>&1 || { tail -n 60 "$CACHE/build.log"; fail "build_aar.py"; }
 
-# ── checks before `current` moves ─────────────────────────────────────────
+# ── the JNI glue build_aar.py leaves out (6147hq) ─────────────────────────
+# Since jni_zero, the Java side reaches the library through generated
+# classes: one `<Class>Jni` per `<Class>.Natives` interface, and
+# org.jni_zero.GEN_JNI / J.N, whose native names are the hashed
+# `Java_J_N_M…` symbols libjingle_peerconnection_so.so exports
+# (`--use-proxy-hash`). Chromium generates them only for an APK (the
+# shared library's `__jni_registration`), and build_aar.py's dist_jar keeps
+# only the placeholders out of classes.jar — so the AAR of 6147ac had none,
+# and every PeerConnectionFactory call ended in NoClassDefFoundError
+# org/webrtc/PeerConnectionFactoryJni on the Galaxy (6147hq). Here they
+# are generated from the same build, compiled against classes.jar and put
+# into it; the check below refuses an AAR where one is missing.
 AAR="$DEST.tmp/libwebrtc.aar"
+FIRST="$OUT/${ARCHS[0]}"
+REG="gen/sdk/android/libjingle_peerconnection_so__jni_registration.srcjar"
+log "jni registration"
+ninja -C "$FIRST" "$REG" >>"$CACHE/build.log" 2>&1 || { tail -n 40 "$CACHE/build.log"; fail "jni registration"; }
+GLUE="$CACHE/jni-glue"
+rm -rf "$GLUE"; mkdir -p "$GLUE/src" "$GLUE/classes"
+ANDROID_JAR="$(ls -d "$SRCROOT"/src/third_party/android_sdk/public/platforms/android-*/android.jar | sort -V | tail -1)"
+[ -f "$ANDROID_JAR" ] || fail "no android.jar in the checkout"
+python3 - "$AAR" "$FIRST" "$REG" "$GLUE" <<'PY' || fail "jni glue sources"
+import sys, zipfile, glob, os
+aar, first, reg, glue = sys.argv[1:5]
+import io
+jar = zipfile.ZipFile(io.BytesIO(zipfile.ZipFile(aar).read("classes.jar")))
+names = set(jar.namelist())
+natives = {n[: -len("$Natives.class")] for n in names if n.endswith("$Natives.class")}
+jar.extractall(os.path.join(glue, "jar"))
+taken = {}
+for srcjar in sorted(glob.glob(os.path.join(first, "gen", "**", "*_jni.srcjar"), recursive=True)):
+    if "placeholder" in srcjar:
+        continue
+    z = zipfile.ZipFile(srcjar)
+    for p in z.namelist():
+        if p.endswith("Jni.java") and p[: -len("Jni.java")] in natives:
+            taken[p] = z.read(p)
+z = zipfile.ZipFile(os.path.join(first, reg))
+for p in z.namelist():
+    if p.endswith(".java"):
+        taken[p] = z.read(p)  # the final registration wins over any copy
+for p, data in taken.items():
+    dest = os.path.join(glue, "src", p)
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    open(dest, "wb").write(data)
+missing = sorted(n for n in natives if n + "Jni.java" not in taken)
+if missing:
+    print("no generated Jni source for:", ", ".join(missing[:20])); sys.exit(1)
+print(f"jni glue: {len(taken)} sources for {len(natives)} Natives interfaces")
+PY
+JDK="$SRCROOT/src/third_party/jdk/current/bin"
+find "$GLUE/src" -name '*.java' >"$GLUE/sources.txt"
+"$JDK/javac" --release 11 -nowarn -encoding UTF-8 -proc:none \
+	-cp "$GLUE/jar:$ANDROID_JAR" -d "$GLUE/classes" @"$GLUE/sources.txt" \
+	>>"$CACHE/build.log" 2>&1 || { tail -n 40 "$CACHE/build.log"; fail "jni glue javac"; }
+python3 - "$AAR" "$GLUE/classes" <<'PY' || fail "jni glue into classes.jar"
+import sys, zipfile, io, os
+aar, classes = sys.argv[1:3]
+src = zipfile.ZipFile(aar)
+old = zipfile.ZipFile(io.BytesIO(src.read("classes.jar")))
+added = {}
+for root, _, files in os.walk(classes):
+    for f in files:
+        full = os.path.join(root, f)
+        added[os.path.relpath(full, classes).replace(os.sep, "/")] = open(full, "rb").read()
+buf = io.BytesIO()
+with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as new:
+    for info in old.infolist():
+        if info.filename not in added:
+            new.writestr(info, old.read(info.filename))
+    for name, data in sorted(added.items()):
+        new.writestr(name, data)
+out = aar + ".new"
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
+    for info in src.infolist():
+        dst.writestr(info, buf.getvalue() if info.filename == "classes.jar" else src.read(info.filename))
+os.replace(out, aar)
+print(f"jni glue: {len(added)} classes into classes.jar")
+PY
+rm -rf "$GLUE"
+
+# ── checks before `current` moves ─────────────────────────────────────────
 python3 - "$AAR" "${ARCHS[@]}" <<'PY' || fail "the AAR is incomplete"
-import sys, zipfile
+import sys, zipfile, io
 aar, archs = sys.argv[1], sys.argv[2:]
-names = set(zipfile.ZipFile(aar).namelist())
+z = zipfile.ZipFile(aar)
+names = set(z.namelist())
 need = ["classes.jar", "AndroidManifest.xml"] + [f"jni/{a}/libjingle_peerconnection_so.so" for a in archs]
 missing = [n for n in need if n not in names]
+if not missing:
+    # 6147hq: every Natives interface needs its generated Jni class, and the hashed proxy needs GEN_JNI and J.N.
+    classes = set(zipfile.ZipFile(io.BytesIO(z.read("classes.jar"))).namelist())
+    missing += [n[: -len("$Natives.class")] + "Jni.class" for n in classes if n.endswith("$Natives.class") and n[: -len("$Natives.class")] + "Jni.class" not in classes]
+    missing += [n for n in ("org/jni_zero/GEN_JNI.class", "J/N.class", "org/webrtc/PeerConnectionFactoryJni.class") if n not in classes]
 if missing:
-    print("missing:", ", ".join(missing)); sys.exit(1)
+    print("missing:", ", ".join(missing[:20])); sys.exit(1)
 PY
 # Nothing in the library may name a reporting service (Aras' condition). A
 # hit stops the build; Google's public STUN host is only reported — the app
