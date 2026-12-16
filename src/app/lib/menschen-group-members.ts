@@ -373,6 +373,25 @@ export function isVouchedGroupCoMember(
 }
 
 /**
+ * 6510 — the vouch of ONE example group, asked of the core's rule without
+ * reading or writing the store (test seam for the scenario
+ * `calendar.group-invite`, step `formercontact`): `members` the roster,
+ * `meta` its meta (`arrival` counts), `mine`/`known` the ids that are mine and
+ * that I know.
+ */
+export function groupVouchesRule(
+  deviceId: string,
+  members: readonly GroupMember[],
+  meta: Partial<GroupMeta>,
+  mine: readonly string[],
+  known: readonly string[],
+): boolean {
+  return groupsAsk<boolean>({
+    q: "vouchedRule", device: deviceId, members: JSON.stringify(members), meta: JSON.stringify(meta), mine: [...mine], known: [...known],
+  });
+}
+
+/**
  * 301-Gruppen-Ausnahme (4.12): Post-Decrypt-Filter. Erkennt anhand des inneren
  * `_t`-Typs, ob ein entschlüsseltes P2P-Paket ein Gruppen-Paket ist
  * (`group_msg`, `group_file_start`, `group_file_chunk`, `group_event`, seit

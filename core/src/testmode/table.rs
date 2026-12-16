@@ -542,7 +542,8 @@ pub const SCENARIOS: &[Row] = &[
     // 4020: card 5's shopping household on the core (5.62, 5.75), local only.
     row("calendar.shopping-household", "calendar", &[], &["5.62", "5.75"], &["roster", "ticks", "stranger", "refused"], None),
     // 4113: a fellow group member's Termin invitation skips the consent question (4.81, 11.5), local only.
-    row("calendar.group-invite", "calendar", &[], &["5.6", "11.5", "4.81", "4.12"], &["member", "stranger", "ended", "noncontact"], None),
+    // 6510: step formercontact — a group owner I removed as contact stays vouched (4.12).
+    row("calendar.group-invite", "calendar", &[], &["5.6", "11.5", "4.81", "4.12"], &["member", "stranger", "ended", "noncontact", "formercontact"], None),
     // 4021: card 5's reminder plan on the core (5.36 task nudges, 5.76), local only.
     row("calendar.task-nudge", "calendar", &[], &["5.36", "5.76"], &["daily", "snooze", "stranger", "off"], None),
     row("calendar.ics-core", "calendar", &[], &["5.19", "5.42", "5.77"], &["import", "reimport", "export"], None),

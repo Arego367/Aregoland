@@ -112,6 +112,9 @@ pub enum GroupsQuery {
     /// `isVouchedGroupCoMember(deviceId, checks)` — the ids that are mine and
     /// known, once the core named them.
     Vouched { device: String, mine: Option<Vec<String>>, known: Option<Vec<String>> },
+    /// 6510: the vouch of one example group (roster and meta as JSON text),
+    /// nothing read from the store — the scenario's question.
+    VouchedRule { device: String, members: String, meta: String, mine: Vec<String>, known: Vec<String> },
     /// `isGroupTraffic(text)`.
     Traffic { text: String },
     /// One group as it travels to my other devices (`collectGroup`).
@@ -228,6 +231,13 @@ impl GroupsQuery {
             "any" => GroupsQuery::Any { device: m.string("device")? },
             "rosterName" => GroupsQuery::RosterName { device: m.string("device")? },
             "vouched" => GroupsQuery::Vouched { device: m.string("device")?, mine: opt_strings(&mut m, "mine")?, known: opt_strings(&mut m, "known")? },
+            "vouchedRule" => GroupsQuery::VouchedRule {
+                device: m.string("device")?,
+                members: m.string("members")?,
+                meta: m.string("meta")?,
+                mine: opt_strings(&mut m, "mine")?.unwrap_or_default(),
+                known: opt_strings(&mut m, "known")?.unwrap_or_default(),
+            },
             "traffic" => GroupsQuery::Traffic { text: m.string("text")? },
             "collect" => GroupsQuery::Collect { id: m.string("id")? },
             "state" => GroupsQuery::State {},
@@ -814,7 +824,8 @@ fn delete_from(cx: &Context, key: &LocalKey, id: &str) -> Result<bool, CoreError
 
 /// `isVouchedGroupCoMember` (2950e): `None` until the web said which ids are
 /// mine and known — then a co-member counts only in a group I still stand in,
-/// whose membership did not end, and whose owner is me or someone I know.
+/// whose membership did not end, and whose owner is me or someone I know, or
+/// whose owner brought me into it while he was my contact (`arrival`, 6510).
 fn vouched(cx: &Context, device: &str, mine: Option<&[String]>, known: Option<&[String]>) -> Result<Result<bool, Vec<String>>, CoreError> {
     if device.is_empty() {
         return Ok(Ok(false));
@@ -842,6 +853,22 @@ fn vouched(cx: &Context, device: &str, mine: Option<&[String]>, known: Option<&[
         }
         return Ok(Err(ids));
     };
+    for (gid, members) in entries(&all)? {
+        let meta = || -> Result<Jv, CoreError> { Ok(or(get(&meta_all(cx), &gid)?, Jv::Null)) };
+        if group_vouches(array(Some(&members))?, &meta, device, mine, known)? {
+            return Ok(Ok(true));
+        }
+    }
+    Ok(Ok(false))
+}
+
+/// One group's answer to the vouch (2950e, 6510): `device` stands in the
+/// roster, I stand in it too, my membership did not end — and the owner is me
+/// or someone I know, or the owner brought me into it while he was my contact.
+/// Pure over the roster and the meta (read only once both roster checks
+/// passed, as before), so the scenario asks exactly this rule with example
+/// records (`vouchedRule`, nothing stored).
+fn group_vouches(list: &[Jv], meta_of: &dyn Fn() -> Result<Jv, CoreError>, device: &str, mine: &[String], known: &[String]) -> Result<bool, CoreError> {
     let is = |set: &[String], v: Option<&Jv>| v.and_then(Jv::as_str).is_some_and(|s| set.iter().any(|x| x.encode_utf16().eq(s.iter().copied())));
     // `members.some(f)`: stops at the first hit; a `null` before it throws.
     let some = |list: &[Jv], f: &dyn Fn(&Jv) -> Result<bool, CoreError>| -> Result<bool, CoreError> {
@@ -855,30 +882,39 @@ fn vouched(cx: &Context, device: &str, mine: Option<&[String]>, known: Option<&[
         }
         Ok(false)
     };
-    for (gid, members) in entries(&all)? {
-        let list = array(Some(&members))?;
-        if !some(list, &|m| Ok(js::is_text(member(m, "deviceId")?.as_ref(), device)))? {
-            continue;
-        }
-        if !some(list, &|m| Ok(is(mine, member(m, "deviceId")?.as_ref())))? {
-            continue;
-        }
-        let meta = or(get(&meta_all(cx), &gid)?, Jv::Null);
-        if js::truthy(chain(Some(&meta), "membershipEndedAt")?.as_ref()) {
-            continue;
-        }
-        let owned = some(list, &|m| {
-            if !js::is_text(member(m, "role")?.as_ref(), "owner") {
-                return Ok(false);
-            }
-            let d = member(m, "deviceId")?;
-            Ok(is(mine, d.as_ref()) || is(known, d.as_ref()))
-        })?;
-        if owned {
-            return Ok(Ok(true));
+    if !some(list, &|m| Ok(js::is_text(member(m, "deviceId")?.as_ref(), device)))? {
+        return Ok(false);
+    }
+    if !some(list, &|m| Ok(is(mine, member(m, "deviceId")?.as_ref())))? {
+        return Ok(false);
+    }
+    let meta = meta_of()?;
+    if js::truthy(chain(Some(&meta), "membershipEndedAt")?.as_ref()) {
+        return Ok(false);
+    }
+    // 6510: the group's owner brought me into it while he was my contact
+    // (`arrival`, written once when the group came here, never from the wire,
+    // 3509s) — he and his roster stay vouched when he is no contact any more.
+    // Removing a contact ends the 1:1 relation, not a shared circle (1875e);
+    // before, an owner I removed as contact read as a stranger, and his group
+    // messages and Termin invitations were acknowledged and dropped. Only the
+    // owner himself: a group a member brought me into still needs an owner I
+    // know (no hearsay, 2950e).
+    let arrival = chain(Some(&meta), "arrival")?;
+    let brought_by_contact = matches!(chain(arrival.as_ref(), "byContact")?, Some(Jv::Bool(true)));
+    let by = chain(arrival.as_ref(), "by")?.filter(|b| matches!(b, Jv::Str(_)));
+    if let (true, Some(b)) = (brought_by_contact, &by) {
+        if some(list, &|m| Ok(js::is_text(member(m, "role")?.as_ref(), "owner") && member(m, "deviceId")?.is_some_and(|d| d.strict_eq(b))))? {
+            return Ok(true);
         }
     }
-    Ok(Ok(false))
+    some(list, &|m| {
+        if !js::is_text(member(m, "role")?.as_ref(), "owner") {
+            return Ok(false);
+        }
+        let d = member(m, "deviceId")?;
+        Ok(is(mine, d.as_ref()) || is(known, d.as_ref()))
+    })
 }
 
 /// `groupRosterNameOf(deviceId)` (2943cz): the first real name a roster holds.
@@ -1111,6 +1147,11 @@ pub fn query(cx: &Context, q: GroupsQuery) -> Result<Value, CoreError> {
             None => Value::Null,
             Some(n) => n.to_value(),
         },
+        GroupsQuery::VouchedRule { device, members, meta, mine, known } => {
+            let members = js::parse(&members)?;
+            let meta = js::parse(&meta)?;
+            json!(group_vouches(array(Some(&members))?, &|| Ok(meta.clone()), &device, &mine, &known)?)
+        }
         GroupsQuery::Vouched { device, mine, known } => match vouched(cx, &device, mine.as_deref(), known.as_deref())? {
             Ok(b) => json!(b),
             Err(ids) => json!({ "need": ids }),
