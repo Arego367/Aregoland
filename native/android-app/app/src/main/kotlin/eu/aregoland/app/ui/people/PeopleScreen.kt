@@ -162,12 +162,12 @@ fun PeopleHost(people: PeopleList, onBack: () -> Unit, onMenu: (MenuEntry) -> Un
     var chatOpen by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     if (contactOpen == null) chatOpen?.let { (id, name) ->
         BackHandler { chatOpen = null }
-        ChatHost(chat, id, name, people::subscribe, onDetail = { contactOpen = id }, onBack = { chatOpen = null })
+        ChatHost(chat, id, name, people::subscribe, onDetail = { contactOpen = id }, onBack = { chatOpen = null }, onMenu = onMenu)
         return
     }
     contactOpen?.let { id ->
         BackHandler { contactOpen = null }
-        ContactDetailHost(detail, id, visible.firstOrNull { it.optString("id") == id }, people::subscribe, onBack = { contactOpen = null })
+        ContactDetailHost(detail, id, visible.firstOrNull { it.optString("id") == id }, people::subscribe, onBack = { contactOpen = null }, onMenu = onMenu)
         return
     }
     PeopleScreen(

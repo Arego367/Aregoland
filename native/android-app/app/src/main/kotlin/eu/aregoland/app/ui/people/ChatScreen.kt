@@ -1,6 +1,7 @@
 package eu.aregoland.app.ui.people
 
 import android.graphics.BitmapFactory
+import androidx.activity.compose.BackHandler
 import java.text.SimpleDateFormat
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.Image
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,6 +66,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.people.ChatView
+import eu.aregoland.app.ui.dashboard.AvatarMenu
+import eu.aregoland.app.ui.dashboard.MenuEntry
+import eu.aregoland.app.ui.dashboard.ModulePlaceholderScreen
+import eu.aregoland.app.ui.dashboard.PlaceholderPage
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
@@ -110,7 +116,15 @@ import java.util.Locale
 
 /** The chat with its data: read off the main thread, again whenever a card changes; opening it reads it. */
 @Composable
-fun ChatHost(chat: ChatView, id: String, name: String, subscribe: (() -> Unit) -> () -> Unit, onDetail: () -> Unit, onBack: () -> Unit) {
+fun ChatHost(
+    chat: ChatView,
+    id: String,
+    name: String,
+    subscribe: (() -> Unit) -> () -> Unit,
+    onDetail: () -> Unit,
+    onBack: () -> Unit,
+    onMenu: (MenuEntry) -> Unit,
+) {
     var tick by remember { mutableIntStateOf(0) }
     DisposableEffect(id) {
         val stop = subscribe { tick++ }
@@ -131,7 +145,14 @@ fun ChatHost(chat: ChatView, id: String, name: String, subscribe: (() -> Unit) -
             tick++
         }
     }
-    ChatScreen(shown, name, onDetail, onBack, send) { m -> chat.bytes(m) }
+    // 4477gc: the record button opens the placeholder page (4477i) until voice is native.
+    var recording by rememberSaveable(id) { mutableStateOf(false) }
+    if (recording) {
+        BackHandler { recording = false }
+        ModulePlaceholderScreen(PlaceholderPage(label(R.string.chat__startRecording), R.drawable.ic_mic, tone = null), onBack = { recording = false }, onMenu = onMenu)
+        return
+    }
+    ChatScreen(shown, name, onDetail, onBack, onMenu, send, onRecord = { recording = true }) { m -> chat.bytes(m) }
 }
 
 /** The screen itself; [shown] null while the first read runs. */
@@ -142,7 +163,9 @@ fun ChatScreen(
     name: String,
     onDetail: () -> Unit,
     onBack: () -> Unit,
+    onMenu: (MenuEntry) -> Unit,
     onSend: ((String) -> Unit)? = null,
+    onRecord: () -> Unit = {},
     media: (ChatView.Message) -> ByteArray? = { null },
 ) {
     var large by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -163,10 +186,12 @@ fun ChatScreen(
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())
                     }
                 },
+                // 4477gb: the AppHeader's avatar menu (Vision rule 173), as on every native page.
+                actions = { AvatarMenu(onMenu) },
             )
         },
         bottomBar = {
-            if (onSend != null && shown?.roomId != null) Composer(onSend)
+            if (onSend != null && shown?.roomId != null) Composer(onSend, onRecord)
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { inner ->
@@ -252,7 +277,7 @@ private fun DayBar(at: Long, today: Int) {
 
 /** The input row: the multi-line field and, with something typed, the send button. */
 @Composable
-private fun Composer(onSend: (String) -> Unit) {
+private fun Composer(onSend: (String) -> Unit, onRecord: () -> Unit) {
     val c = Aregoland.colors
     var text by rememberSaveable { mutableStateOf("") }
     Row(
@@ -280,6 +305,11 @@ private fun Composer(onSend: (String) -> Unit) {
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = c.accent, contentColor = c.accentFg),
             ) {
                 Glyph(R.drawable.ic_send, label(R.string.chat__send), modifier = Modifier.mirrorInRtl())
+            }
+        } else {
+            // The web's secondary button with the microphone („Sprachnachricht aufnehmen", chat.startRecording).
+            OutlinedIconButton(onClick = onRecord, modifier = Modifier.size(48.dp)) {
+                Glyph(R.drawable.ic_mic, label(R.string.chat__startRecording))
             }
         }
     }

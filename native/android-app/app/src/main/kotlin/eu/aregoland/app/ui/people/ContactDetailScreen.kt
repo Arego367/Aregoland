@@ -68,6 +68,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
+import eu.aregoland.app.ui.dashboard.AvatarMenu
+import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.people.ContactDetail
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
@@ -126,7 +128,14 @@ import org.json.JSONObject
 
 /** The detail with its data: read off the main thread, again whenever a card it reads changes. */
 @Composable
-fun ContactDetailHost(detail: ContactDetail, id: String, row: JSONObject?, subscribe: (() -> Unit) -> () -> Unit, onBack: () -> Unit) {
+fun ContactDetailHost(
+    detail: ContactDetail,
+    id: String,
+    row: JSONObject?,
+    subscribe: (() -> Unit) -> () -> Unit,
+    onBack: () -> Unit,
+    onMenu: (MenuEntry) -> Unit,
+) {
     var tick by remember { mutableIntStateOf(0) }
     DisposableEffect(id) {
         val stop = subscribe { tick++ }
@@ -149,6 +158,7 @@ fun ContactDetailHost(detail: ContactDetail, id: String, row: JSONObject?, subsc
     ContactDetailScreen(
         shown,
         onBack,
+        onMenu = onMenu,
         onNote = { field, value ->
             detail.saveNote(id, field, value)
             tick++
@@ -198,6 +208,7 @@ data class ShareState(val open: Boolean = false, val busy: String? = null, val d
 fun ContactDetailScreen(
     shown: ContactDetail.Shown?,
     onBack: () -> Unit,
+    onMenu: (MenuEntry) -> Unit = {},
     onNote: (String, String) -> Unit = { _, _ -> },
     onBlock: () -> Unit = {},
     onRemove: () -> Unit = {},
@@ -235,6 +246,8 @@ fun ContactDetailScreen(
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())
                     }
                 },
+                // 4477gd: the AppHeader's avatar menu (Vision rule 173), as on every native page.
+                actions = { AvatarMenu(onMenu) },
             )
         },
         containerColor = MaterialTheme.colorScheme.background,
