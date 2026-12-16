@@ -143,6 +143,12 @@ class OwnSession(
         signOut()
     }
 
+    /** 6463j: the server answered for this account after all (the notice's recheck): sessions may start again. */
+    @Synchronized
+    fun reopen() {
+        gone = false
+    }
+
     /** 6463: the server's `auth_error` word while the session stands refused, else null. */
     fun refusal(): String? = (current()?.state() as? SessionState.Refused)?.error
 

@@ -318,6 +318,11 @@ class MainActivity : ComponentActivity() {
             val keep = remember(core) { ReportKeep(core, kept, reportsLock, reports.device) }
             // 4477eb: a typed or scanned short code redeemed over the same session (route code-redeem, GET /code/<code>).
             val redeem = remember(core) { ShortCodeRedeem(core, RequestAnswer(core, bans, pairing), guardianRelay) { code, presence -> session.redeemCode(code, presence) } }
+            // 6463j: a proven end covers the app (2.4.27a); its recheck alone takes it back.
+            if (accountEnd.ended) {
+                eu.aregoland.app.ui.start.AccountEndedScreen(accountEnd::recheck)
+                return
+            }
             AppHome(
                 remember(core) { DashboardTiles(core) },
                 remember(core) {

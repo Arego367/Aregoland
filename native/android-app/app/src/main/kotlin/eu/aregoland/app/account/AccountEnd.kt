@@ -70,8 +70,10 @@ class AccountEnd(
     }
 
     private fun watch() {
-        while (!ended) {
-            if (pinged) {
+        while (true) {
+            if (ended) {
+                pinged = false
+            } else if (pinged) {
                 pinged = false
                 lastAsk = 0L
                 check(why = "ping")
@@ -99,7 +101,28 @@ class AccountEnd(
         }
     }
 
-    private enum class Truth { DELETED, LIVES, UNKNOWN }
+    /** What the server said about this account, read as `askAccountTruth` reads it. */
+    enum class Truth { DELETED, LIVES, UNKNOWN }
+
+    /**
+     * „Beim Server erneut nachfragen" on the notice (6463j, the web's
+     * `AccountEndedScreen` `recheck`): asks once more. Only [Truth.LIVES] —
+     * which needs the owner proof — takes the end back: the session may start
+     * again and the notice goes. [Truth.DELETED] and [Truth.UNKNOWN] leave
+     * everything as it is. Blocking: off the main thread.
+     */
+    fun recheck(): Truth {
+        val truth = ask()
+        Log.i(TAG, "recheck: $truth")
+        if (truth == Truth.LIVES) {
+            synchronized(this) {
+                session.reopen()
+                lastAsk = 0L
+                ended = false
+            }
+        }
+        return truth
+    }
 
     /** `askAccountTruth` (account-truth.ts) as far as the end needs it. Blocking. */
     private fun ask(): Truth {
