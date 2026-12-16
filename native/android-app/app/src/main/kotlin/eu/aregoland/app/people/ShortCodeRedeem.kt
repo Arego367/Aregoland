@@ -8,6 +8,7 @@ import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
 import eu.aregoland.core.AppCore
+import eu.aregoland.core.CoreFault
 import eu.aregoland.core.ServerAnswer
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -106,7 +107,15 @@ class ShortCodeRedeem(
         if (proof == null && inPersonOnly()) return Fetched.Refused(QR_ONLY)
         val normalized = code.uppercase().replace(Regex("\\s"), "")
         if (normalized.length != CODE_LENGTH) return Fetched.Refused(NOT_FOUND)
-        val res = runCatching { call(normalized, proof) }.getOrElse { return Fetched.Refused(OFFLINE) }
+        // Only a failed connection is „no connection" (the web's fetch throwing);
+        // a call the app could not send (no login yet) is „try again shortly" (4477fq).
+        val res = try {
+            call(normalized, proof)
+        } catch (_: CoreFault.Net) {
+            return Fetched.Refused(OFFLINE)
+        } catch (_: Exception) {
+            return Fetched.Refused(RETRY_LATER)
+        }
         val status = res.status.toInt()
         if (status == 0) return Fetched.Refused(OFFLINE)
         if (status == 404) return Fetched.Refused(NOT_FOUND)

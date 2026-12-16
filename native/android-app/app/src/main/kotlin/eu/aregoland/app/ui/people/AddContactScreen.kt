@@ -118,7 +118,8 @@ fun AddContactScreen(
         if (f == null) return@HelpPageFrame
         if (f.childLocked) ChildLockedCard()
         if (f.unverified) VerifyWallNotice(f.wallId)
-        var open by rememberSaveable { mutableStateOf(if (f.showOwnCode) "code" else "add") }
+        // Each visit starts anew, as the web (4477fq).
+        var open by remember { mutableStateOf(if (f.showOwnCode) "code" else "add") }
         val toggle: (String) -> Unit = { section -> open = if (open == section) "" else section }
         if (f.showOwnCode && my != null) {
             OwnQrFold(rememberOwnCode(my), open == "code") { toggle("code") }

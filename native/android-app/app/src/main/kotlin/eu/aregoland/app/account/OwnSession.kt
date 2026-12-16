@@ -86,7 +86,13 @@ class OwnSession(
             NetProbe.timed("code-redeem", "[]") { s.redeemCode(code, presence) }
         } catch (f: CoreFault.Refused) {
             NetProbe.notSent("code-redeem", "${f.rule}, session ${word(s)}")
-            throw f
+            // 4477fq: the token can go between taps (a relogin after another
+            // call's 401); wait for the new login once instead of answering
+            // a typed code with „no connection".
+            if (f.rule != "session" || waitMs <= 0) throw f
+            s.waitToken(waitMs.toULong())
+            if (s.token() == null) throw f
+            NetProbe.timed("code-redeem", "[]") { s.redeemCode(code, presence) }
         }
     }
 

@@ -358,7 +358,7 @@ internal fun HelpPageFrame(title: String, onBack: () -> Unit, onMenu: (MenuEntry
         topBar = {
             Column {
                 TopAppBar(
-                    title = { Text(title, maxLines = 1) },
+                    title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     navigationIcon = {
                         IconButton(onClick = onBack) {
                             Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())

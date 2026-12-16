@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.settings.AppSettings
@@ -197,7 +198,7 @@ private fun SettingsList(known: ListFacts?, onBack: () -> Unit, onMenu: (MenuEnt
         topBar = {
             Column {
                 TopAppBar(
-                    title = { Text(label(R.string.settings__title), maxLines = 1) },
+                    title = { Text(label(R.string.settings__title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     navigationIcon = {
                         IconButton(onClick = onBack) {
                             Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())

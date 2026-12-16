@@ -69,6 +69,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
@@ -247,12 +248,13 @@ private fun QrScreen(
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
 ) {
-    var open by rememberSaveable { mutableStateOf<String?>("qr") }
+    // Each visit starts with the QR card open, as the web (4477fq).
+    var open by remember { mutableStateOf<String?>("qr") }
     var scanning by rememberSaveable { mutableStateOf(ui == null || (startOnScan && scanner != null)) }
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(label(R.string.qrScreen__title), maxLines = 1) },
+                title = { Text(label(R.string.qrScreen__title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())
