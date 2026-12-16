@@ -236,7 +236,14 @@ class MainActivity : ComponentActivity() {
                     f.start()
                 }
             }
-            val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox, guardianRelay) }
+            val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox, guardianRelay) { type ->
+                    when (type) {
+                        "image" -> context.getString(R.string.chat__messageText__image)
+                        "audio" -> context.getString(R.string.chat__messageText__voice)
+                        "file" -> context.getString(R.string.chat__file__fallbackName)
+                        else -> null
+                    }
+                } }
             // 6473: an incoming contact request (and a pairing without evidence the server let through) —
             // shown in People, handed to the guardians on a locked child, answered at once for a held contact.
             val requestReceive = remember(core) {

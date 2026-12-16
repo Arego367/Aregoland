@@ -58,6 +58,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -382,13 +383,15 @@ private fun SendingSign(kind: String, ink: androidx.compose.ui.graphics.Color) {
         else -> return
     }
     val text = label(word)
+    // 4477go: the glyph grows with the font like the time beside it (13 at the base size).
+    val size = with(LocalDensity.current) { 13.sp.toDp() }
     if (kind == "undeliverable") {
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-            Glyph(glyph, contentDescription = null, tint = ink, size = 13.dp)
+            Glyph(glyph, contentDescription = null, tint = ink, size = size)
             Text(text, fontSize = 10.sp, color = ink)
         }
     } else {
-        Glyph(glyph, contentDescription = text, tint = ink, size = 13.dp)
+        Glyph(glyph, contentDescription = text, tint = ink, size = size)
     }
 }
 

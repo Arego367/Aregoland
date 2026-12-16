@@ -53,6 +53,12 @@ class LineInbox(
     private val outbox: LineOutbox? = null,
     /** The guardians' queue a stranger's request to a child account goes to (4477cr); the app shares it with the send (4477dx). */
     private val relay: GuardianRelay = GuardianRelay(core) { self.me() },
+    /**
+     * 4477go: the list row's word for a medium (the web's `previewFor`):
+     * `image` → „Bild“, `audio` → „Sprachnachricht“, `file` → the fallback
+     * file name; read from the language files at the moment of filing.
+     */
+    private val mediaWord: (String) -> String? = { null },
 ) {
     private val own = OwnFacts(core)
     private val names = NameFacts(core)
@@ -522,8 +528,15 @@ class LineInbox(
         if (id != null) receipt(room, listOf(id), "yes", id)
         log(room, "message filed ${msgId.takeLast(6)}${if (chat == null) " (no chat row)" else ""}")
         val chatId = chat?.optString("id")?.ifEmpty { null } ?: return
-        act("chats", JSONObject().put("op", "update").put("id", chatId).put("text", JSONObject.quote(preview(body, p, kind))).put("at", at).put("me", me).put("now", now), label = true)
+        val rowText = if (media == null) preview(body, p, kind) else mediaPreview(stored, body)
+        act("chats", JSONObject().put("op", "update").put("id", chatId).put("text", JSONObject.quote(rowText)).put("at", at).put("me", me).put("now", now), label = true)
         act("chats", JSONObject().put("op", "unread").put("id", chatId))
+    }
+
+    /** The web's `previewFor` for a medium: picture and voice by their word, a file by its name. */
+    private fun mediaPreview(stored: JSONObject, body: String): String = when (val type = stored.optString("type")) {
+        "image", "audio" -> mediaWord(type) ?: body
+        else -> (stored.opt("fileName") as? String)?.ifEmpty { null } ?: mediaWord("file") ?: body
     }
 
     /** What the row shows of it (`updateChatLastMessage`'s text). */
