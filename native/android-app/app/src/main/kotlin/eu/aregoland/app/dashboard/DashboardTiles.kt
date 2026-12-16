@@ -79,19 +79,33 @@ class DashboardTiles(private val core: AppCore) {
      * everywhere with FSK). An old stored name is written back renamed.
      */
     fun startTile(): String? = runCatching {
-        val inputs = gateInputs().json()
-        val choices = ask(CARD_DASHBOARD, JSONObject().put("start", JSONObject().put("q", "choices"))) as JSONArray
-        val reachable = JSONArray()
-        for (n in 0 until choices.length()) {
-            val screen = choices.getString(n)
-            val blocked = ask(CARD_APP, JSONObject().put("fsk", JSONObject().put("q", "screenBlocked").put("screen", screen))) == true
-            val reached = ask(CARD_APP, JSONObject().put("fsk", JSONObject().put("q", "tileReachable").put("screen", screen).put("inputs", inputs))) == true
-            if (!blocked && reached) reachable.put(screen)
-        }
+        val reachable = JSONArray(startChoices())
         val boot = JSONTokener(core.act(CARD_DASHBOARD, JSONObject().put("start", JSONObject().put("op", "boot").put("reachable", reachable)).toString())).nextValue() as JSONObject
         if (!boot.optBoolean("chosen")) return@runCatching null
         ask(CARD_APP, JSONObject().put("fsk", JSONObject().put("q", "tileForScreen").put("screen", boot.getString("screen")))) as? String
     }.onFailure { Log.w(TAG, "start screen unread", it) }.getOrNull()
+
+    /**
+     * The start screens this account may open, in card 3's order: its choices
+     * the age level does not block and the gate lets through (`screenBlocked`,
+     * `tileReachable`) — the app start's list and the settings page's
+     * („App öffnet mit", 6422f: a refused screen is not offered at all).
+     */
+    fun startChoices(): List<String> {
+        val inputs = gateInputs().json()
+        val choices = ask(CARD_DASHBOARD, JSONObject().put("start", JSONObject().put("q", "choices"))) as JSONArray
+        return (0 until choices.length()).map(choices::getString).filter { screen ->
+            ask(CARD_APP, JSONObject().put("fsk", JSONObject().put("q", "screenBlocked").put("screen", screen))) != true &&
+                ask(CARD_APP, JSONObject().put("fsk", JSONObject().put("q", "tileReachable").put("screen", screen).put("inputs", inputs))) == true
+        }
+    }
+
+    /** The stored start screen through the shelf (`savedStartScreen`); null when none. */
+    fun savedStartScreen(): String? = ask(CARD_DASHBOARD, JSONObject().put("start", JSONObject().put("q", "saved"))) as? String
+
+    /** The person's own choice (`saveStartScreen`); true when it landed in the store. */
+    fun saveStartScreen(screen: String): Boolean =
+        JSONTokener(core.act(CARD_DASHBOARD, JSONObject().put("start", JSONObject().put("op", "save").put("screen", screen)).toString())).nextValue() == true
 
     private fun GateInputs.json(): JSONObject = JSONObject()
         .put("childWorldOff", childWorldOff)

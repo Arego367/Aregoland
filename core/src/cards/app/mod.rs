@@ -27,6 +27,9 @@ pub mod app_lock;
 /// 4477w: the native app's store read (`local_read.rs`).
 #[cfg(not(target_arch = "wasm32"))]
 pub mod local_read;
+/// 6417: the native app's own language choice (`language_save.rs`).
+#[cfg(not(target_arch = "wasm32"))]
+pub mod language_save;
 pub mod fsk;
 // The live line's beat (4454b): a start-module part, the lines run from the first second.
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
@@ -228,6 +231,9 @@ pub enum AppAction {
     AppLock(app_lock::AppLockAction),
     #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
     Reports(reports::ReportsAction),
+    /// 6417: the native app's own language choice (`language_save.rs`).
+    #[cfg(not(target_arch = "wasm32"))]
+    Language(language_save::LanguageAction),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Diag(diag::DiagAction),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
@@ -605,6 +611,8 @@ impl ViewModel for App {
             AppAction::Echo(a) => echo::handle(cx, &a, true)?,
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AppAction::Reports(a) => serde_json::to_value(self.reports.act(cx, a)?).map_err(|e| CoreError::Format(e.to_string()))?,
+            #[cfg(not(target_arch = "wasm32"))]
+            AppAction::Language(a) => language_save::act(cx, a)?,
         };
         cx.changes.changed(Card::App);
         Ok(done)

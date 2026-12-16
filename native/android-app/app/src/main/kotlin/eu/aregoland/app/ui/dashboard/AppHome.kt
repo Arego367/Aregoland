@@ -25,6 +25,7 @@ import eu.aregoland.app.people.MyCode
 import eu.aregoland.app.people.ScanClassify
 import eu.aregoland.app.people.PeopleList
 import eu.aregoland.app.people.ShortCodeRedeem
+import eu.aregoland.app.settings.AppSettings
 import eu.aregoland.app.settings.SettingsFacts
 import eu.aregoland.app.ui.help.HelpHost
 import eu.aregoland.app.ui.people.PeopleHost
@@ -122,6 +123,7 @@ fun AppHome(
     settings: SettingsFacts? = null,
     redeem: ShortCodeRedeem? = null,
     scan: ScanClassify? = null,
+    appSettings: AppSettings? = null,
 ) {
     var saved by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val held = rememberSaveableStateHolder()
@@ -188,7 +190,7 @@ fun AppHome(
             onWeather = { open(Place.Weather) },
         )
         else -> held.SaveableStateProvider(top.key) {
-            PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, scan, onBack = back, onMenu = onMenu, onOpen = open)
+            PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, scan, appSettings, onBack = back, onMenu = onMenu, onOpen = open)
         }
     }
 }
@@ -209,6 +211,7 @@ private fun PlaceView(
     settings: SettingsFacts?,
     redeem: ShortCodeRedeem?,
     scan: ScanClassify?,
+    appSettings: AppSettings?,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
     onOpen: (Place) -> Unit,
@@ -227,7 +230,7 @@ private fun PlaceView(
         return
     }
     if (place == Place.Menu(MenuEntry.SETTINGS) && settings != null) {
-        SettingsHost(settings, onBack, onMenu) { back ->
+        SettingsHost(settings, appSettings, onBack, onMenu) { back ->
             // 4477eb: „Kontakt hinzufügen"; its scan button opens the QR screen on „Scannen" (4477ew).
             if (redeem != null) AddContactScreen(redeem, myCode, back, onMenu, onScan = { onOpen(Place.QrScan) })
         }

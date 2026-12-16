@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
+import eu.aregoland.app.settings.AppSettings
 import eu.aregoland.app.settings.SettingsFacts
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -74,7 +75,8 @@ import kotlinx.coroutines.withContext
  * Benachrichtigungen) and Module (one row per module whose tile the level
  * reaches, in the start page's order); the version line under them.
  *
- * Every row whose page is not native yet opens the placeholder page with its
+ * „App Einstellungen" opens its page of language and start screen (6422f,
+ * AppSettingsPage). Every other row whose page is not native yet opens the placeholder page with its
  * name, glyph and tone (as 4477i); 4476b swaps them. „Profile" leads to Mein
  * Profil, as on the web. „Menschen" opens its list of five pages (5812bw):
  * Liste, Chat, Kontakte, Profil-Sichtbarkeit, Anrufe in the Menschen tone; of
@@ -131,6 +133,7 @@ private class ListFacts(val modules: Set<SettingsRow>, val levelLine: SettingsFa
 @Composable
 fun SettingsHost(
     facts: SettingsFacts,
+    app: AppSettings? = null,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
     addContact: @Composable (onBack: () -> Unit) -> Unit,
@@ -165,6 +168,8 @@ fun SettingsHost(
         top == "menschen" -> MenschenList(back, menu) { page -> open("menschen:${page.name}") }
         top == "menschen:${MenschenPage.CONTACTS.name}" -> ContactsPage(known?.childLocked ?: true, back, menu) { open("add") }
         top == "add" -> addContact(back)
+        // 6422f: „App Einstellungen" — the language and the start screen.
+        top == "row:${SettingsRow.APP.name}" && app != null -> AppSettingsPage(app, back, menu)
         top.startsWith("menschen:") -> {
             val page = MenschenPage.entries.firstOrNull { it.name == top.removePrefix("menschen:") } ?: MenschenPage.LIST
             ModulePlaceholderScreen(PlaceholderPage(label(page.label), page.glyph, ModuleTones["menschen"]), back, menu)

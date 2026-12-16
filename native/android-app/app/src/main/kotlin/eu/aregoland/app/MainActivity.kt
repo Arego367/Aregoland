@@ -76,6 +76,7 @@ import eu.aregoland.app.people.RequestAnswer
 import eu.aregoland.app.people.ScanClassify
 import eu.aregoland.app.people.ShortCodeRedeem
 import eu.aregoland.app.settings.AppLanguage
+import eu.aregoland.app.settings.AppSettings
 import eu.aregoland.app.settings.SettingsFacts
 import eu.aregoland.app.system.HardwareKeyStore
 import eu.aregoland.app.ui.onboarding.FirstRun
@@ -336,6 +337,8 @@ class MainActivity : ComponentActivity() {
                 redeem,
                 // 4477ew: the one reader for what the camera reads.
                 remember(core) { ScanClassify(core, redeem) },
+                // 6422f: „App Einstellungen" — language and start screen.
+                remember(core) { AppSettings(core) },
             )
             return
         }
