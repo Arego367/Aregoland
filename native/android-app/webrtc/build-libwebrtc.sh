@@ -152,7 +152,9 @@ AAR="$DEST.tmp/libwebrtc.aar"
 FIRST="$OUT/${ARCHS[0]}"
 REG="gen/sdk/android/libjingle_peerconnection_so__jni_registration.srcjar"
 log "jni registration"
-ninja -C "$FIRST" "$REG" >>"$CACHE/build.log" 2>&1 || { tail -n 40 "$CACHE/build.log"; fail "jni registration"; }
+# The same builder build_aar.py runs (siso in ninja mode) — depot_tools' own
+# `ninja` wrapper wants a bootstrapped depot_tools python, which we never set up.
+"$SRCROOT/src/third_party/siso/cipd/siso" ninja -C "$FIRST" "$REG" >>"$CACHE/build.log" 2>&1 || { tail -n 40 "$CACHE/build.log"; fail "jni registration"; }
 GLUE="$CACHE/jni-glue"
 rm -rf "$GLUE"; mkdir -p "$GLUE/src" "$GLUE/classes"
 ANDROID_JAR="$(ls -d "$SRCROOT"/src/third_party/android_sdk/public/platforms/android-*/android.jar | sort -V | tail -1)"
