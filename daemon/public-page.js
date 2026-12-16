@@ -251,6 +251,24 @@ export function readPageReport(body, page) {
 }
 
 /**
+ * 6476: the reports of the page leave after REPORT_KEEP_MS (90 days, the
+ * privacy statement's word) — also when no new report comes and also when the
+ * page is off: the daemon calls this at start and every hour, page on or not.
+ * No table (the page never ran here): nothing to do.
+ * @param {import('better-sqlite3').Database} db
+ * @returns {number} the rows removed
+ */
+export function prunePageReports(db, now = Date.now()) {
+  const has = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'public_page_reports'").get();
+  if (!has) return 0;
+  const old = db.prepare('DELETE FROM public_page_reports WHERE received_at < ?').run(now - REPORT_KEEP_MS).changes;
+  const over = db.prepare(`DELETE FROM public_page_reports WHERE id IN
+    (SELECT id FROM public_page_reports ORDER BY received_at DESC LIMIT -1 OFFSET ?)`).run(REPORTS_MAX_ROWS).changes;
+  return old + over;
+}
+export const REPORT_PRUNE_EVERY_MS = 60 * 60 * 1000;
+
+/**
  * @param {object} o
  * @param {import('better-sqlite3').Database} o.db
  * @param {string} o.nodeId
@@ -282,9 +300,6 @@ export function createPublicPage({ db, nodeId, spaceId, privateKeyJwk, publicKey
   const putReport = db.prepare('INSERT INTO public_page_reports (id, received_at, json) VALUES (?, ?, ?)');
   const countReportsSince = db.prepare('SELECT COUNT(*) AS n FROM public_page_reports WHERE received_at > ?');
   const allReports = db.prepare('SELECT json FROM public_page_reports ORDER BY received_at');
-  const pruneOld = db.prepare('DELETE FROM public_page_reports WHERE received_at < ?');
-  const pruneOver = db.prepare(`DELETE FROM public_page_reports WHERE id IN
-    (SELECT id FROM public_page_reports ORDER BY received_at DESC LIMIT -1 OFFSET ?)`);
 
   let served = null; // { body, etag } — the page as it goes out, signed once per change
   // 3510da: the house's own fields from the house state the node holds (house-state.js):
@@ -295,10 +310,7 @@ export function createPublicPage({ db, nodeId, spaceId, privateKeyJwk, publicKey
   function row() { return getRow.get(spaceId) ?? null; }
   function page() { const r = row(); return r?.json ? JSON.parse(r.json) : null; }
   function reportTo() { const r = row(); return r ? JSON.parse(r.report_to) : []; }
-  function prune() {
-    pruneOld.run(now() - REPORT_KEEP_MS);
-    pruneOver.run(REPORTS_MAX_ROWS);
-  }
+  function prune() { prunePageReports(db, now()); }
   prune();
 
   function sealAndSend(device, payload) {

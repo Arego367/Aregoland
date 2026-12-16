@@ -30,7 +30,7 @@ import { createLoadMeter } from './load.js';
 import { importPrivateKey } from './identity.js';
 import { createWishes } from './wishes.js';
 import { startWishesSocket } from './wishes-socket.js';
-import { createPublicPage, startPublicPageServer } from './public-page.js';
+import { createPublicPage, startPublicPageServer, prunePageReports, REPORT_PRUNE_EVERY_MS } from './public-page.js';
 import { openSync, closeSync } from 'fs';
 import { startUpkeep, UPKEEP_EVERY_MS } from './upkeep.js';
 import { createNodeOlm } from './node-olm.js';
@@ -202,6 +202,17 @@ async function main() {
     log,
   }) : null;
   if (cfg.publicPage && !publicPage) log('[daemon] PUBLIC_PAGE_PORT set, but this node is scoped to rooms — no public page');
+  // 6476: page reports leave after 90 days even with no new report and with
+  // the page off (reports a page took before stay in the house db).
+  const pruneReports = () => {
+    try {
+      const n = prunePageReports(houseDb.db);
+      if (n) log(`[page] ${n} reports past their time removed`);
+    } catch (e) { log(`[page] report prune failed: ${e?.message ?? e}`); }
+  };
+  pruneReports();
+  const reportPruneTimer = setInterval(pruneReports, REPORT_PRUNE_EVERY_MS);
+  reportPruneTimer.unref?.();
 
   // 3510cn: a main node for the whole house gets its own Olm account — the
   // members' 1:1 line to it (they verify its bundle against the house grant).
@@ -470,6 +481,7 @@ async function main() {
     stopUpkeep?.();
     clearInterval(rotateTimer);
     clearInterval(mlsTimer);
+    clearInterval(reportPruneTimer);
     nodeMls?.wipe();
     wipeNodeKeys({ db: store.db, dataDir: cfg.dataDir, identity, nodeId: pairing.node_id, nodeOlm, log });
     // 3400: a node out of the house serves no page of it any more — the
@@ -560,6 +572,7 @@ async function main() {
     stopUpkeep?.();
     clearInterval(rotateTimer);
     clearInterval(mlsTimer);
+    clearInterval(reportPruneTimer);
     diag?.stop();
     void wishesSocket?.close();
     pageServer?.close();
