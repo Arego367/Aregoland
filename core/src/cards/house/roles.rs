@@ -162,6 +162,8 @@ pub(super) fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<V
             super::mls_switch::run(op, m)
         } else if super::mls_welcome_travel::OPS.contains(&op) {
             super::mls_welcome_travel::run(op, m)
+        } else if super::mls_welcome_hold::OPS.contains(&op) {
+            super::mls_welcome_hold::run(op, m)
         } else if super::node_state::OPS.contains(&op) {
             super::node_state::run(&mut r, op, m)
         } else if super::node_line::OPS.contains(&op) {

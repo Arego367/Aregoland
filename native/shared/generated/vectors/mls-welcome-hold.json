@@ -1,0 +1,227 @@
+{
+  "cases": [
+    {
+      "args": "{}",
+      "fn": "welcomeHoldLimits",
+      "name": "limits",
+      "ret": "{\"ms\":600000,\"max\":20}"
+    },
+    {
+      "args": "{\"held\":[],\"spaceId\":\"space-a\",\"sender\":\"dev-0\",\"now\":0}",
+      "fn": "welcomeHoldAdd",
+      "name": "hold: empty",
+      "ret": "{\"replace\":-1,\"shift\":0,\"until\":600000}"
+    },
+    {
+      "args": "{\"held\":[[\"space-0\",\"dev-0\"],[\"space-1\",\"dev-1\"],[\"space-2\",\"dev-2\"]],\"spaceId\":\"space-a\",\"sender\":\"dev-0\",\"now\":0}",
+      "fn": "welcomeHoldAdd",
+      "name": "hold: a new house",
+      "ret": "{\"replace\":-1,\"shift\":0,\"until\":600000}"
+    },
+    {
+      "args": "{\"held\":[[\"space-0\",\"dev-0\"],[\"space-1\",\"dev-1\"],[\"space-2\",\"dev-2\"]],\"spaceId\":\"space-1\",\"sender\":\"dev-1\",\"now\":0}",
+      "fn": "welcomeHoldAdd",
+      "name": "hold: same house and sender",
+      "ret": "{\"replace\":1,\"shift\":0,\"until\":600000}"
+    },
+    {
+      "args": "{\"held\":[[\"space-0\",\"dev-0\"],[\"space-1\",\"dev-1\"],[\"space-2\",\"dev-2\"]],\"spaceId\":\"space-1\",\"sender\":\"dev-2\",\"now\":0}",
+      "fn": "welcomeHoldAdd",
+      "name": "hold: same house, other sender",
+      "ret": "{\"replace\":-1,\"shift\":0,\"until\":600000}"
+    },
+    {
+      "args": "{\"held\":[[\"space-0\",\"dev-0\"],[\"space-1\",\"dev-1\"],[\"space-2\",\"dev-2\"],[\"space-3\",\"dev-0\"],[\"space-4\",\"dev-1\"],[\"space-5\",\"dev-2\"],[\"space-6\",\"dev-0\"],[\"space-7\",\"dev-1\"],[\"space-8\",\"dev-2\"],[\"space-9\",\"dev-0\"],[\"space-10\",\"dev-1\"],[\"space-11\",\"dev-2\"],[\"space-12\",\"dev-0\"],[\"space-13\",\"dev-1\"],[\"space-14\",\"dev-2\"],[\"space-15\",\"dev-0\"],[\"space-16\",\"dev-1\"],[\"space-17\",\"dev-2\"],[\"space-18\",\"dev-0\"]],\"spaceId\":\"space-a\",\"sender\":\"dev-0\",\"now\":0}",
+      "fn": "welcomeHoldAdd",
+      "name": "hold: 19 held",
+      "ret": "{\"replace\":-1,\"shift\":0,\"until\":600000}"
+    },
+    {
+      "args": "{\"held\":[[\"space-0\",\"dev-0\"],[\"space-1\",\"dev-1\"],[\"space-2\",\"dev-2\"],[\"space-3\",\"dev-0\"],[\"space-4\",\"dev-1\"],[\"space-5\",\"dev-2\"],[\"space-6\",\"dev-0\"],[\"space-7\",\"dev-1\"],[\"space-8\",\"dev-2\"],[\"space-9\",\"dev-0\"],[\"space-10\",\"dev-1\"],[\"space-11\",\"dev-2\"],[\"space-12\",\"dev-0\"],[\"space-13\",\"dev-1\"],[\"space-14\",\"dev-2\"],[\"space-15\",\"dev-0\"],[\"space-16\",\"dev-1\"],[\"space-17\",\"dev-2\"],[\"space-18\",\"dev-0\"],[\"space-19\",\"dev-1\"]],\"spaceId\":\"space-a\",\"sender\":\"dev-0\",\"now\":0}",
+      "fn": "welcomeHoldAdd",
+      "name": "hold: 20 held",
+      "ret": "{\"replace\":-1,\"shift\":1,\"until\":600000}"
+    },
+    {
+      "args": "{\"held\":[[\"space-0\",\"dev-0\"],[\"space-1\",\"dev-1\"],[\"space-2\",\"dev-2\"],[\"space-3\",\"dev-0\"],[\"space-4\",\"dev-1\"],[\"space-5\",\"dev-2\"],[\"space-6\",\"dev-0\"],[\"space-7\",\"dev-1\"],[\"space-8\",\"dev-2\"],[\"space-9\",\"dev-0\"],[\"space-10\",\"dev-1\"],[\"space-11\",\"dev-2\"],[\"space-12\",\"dev-0\"],[\"space-13\",\"dev-1\"],[\"space-14\",\"dev-2\"],[\"space-15\",\"dev-0\"],[\"space-16\",\"dev-1\"],[\"space-17\",\"dev-2\"],[\"space-18\",\"dev-0\"],[\"space-19\",\"dev-1\"]],\"spaceId\":\"space-5\",\"sender\":\"dev-2\",\"now\":0}",
+      "fn": "welcomeHoldAdd",
+      "name": "hold: 20 held, one replaced",
+      "ret": "{\"replace\":5,\"shift\":0,\"until\":600000}"
+    },
+    {
+      "args": "{\"held\":[[\"space-0\",\"dev-0\"],[\"space-1\",\"dev-1\"],[\"space-2\",\"dev-2\"],[\"space-3\",\"dev-0\"],[\"space-4\",\"dev-1\"],[\"space-5\",\"dev-2\"],[\"space-6\",\"dev-0\"],[\"space-7\",\"dev-1\"],[\"space-8\",\"dev-2\"],[\"space-9\",\"dev-0\"],[\"space-10\",\"dev-1\"],[\"space-11\",\"dev-2\"],[\"space-12\",\"dev-0\"],[\"space-13\",\"dev-1\"],[\"space-14\",\"dev-2\"],[\"space-15\",\"dev-0\"],[\"space-16\",\"dev-1\"],[\"space-17\",\"dev-2\"],[\"space-18\",\"dev-0\"],[\"space-19\",\"dev-1\"],[\"space-20\",\"dev-2\"],[\"space-21\",\"dev-0\"],[\"space-22\",\"dev-1\"],[\"space-23\",\"dev-2\"],[\"space-24\",\"dev-0\"]],\"spaceId\":\"space-a\",\"sender\":\"dev-0\",\"now\":0}",
+      "fn": "welcomeHoldAdd",
+      "name": "hold: 25 held",
+      "ret": "{\"replace\":-1,\"shift\":6,\"until\":600000}"
+    },
+    {
+      "args": "{\"held\":[[\"space-1\",\"dev-1\"],[\"space-1\",\"dev-1\"]],\"spaceId\":\"space-1\",\"sender\":\"dev-1\",\"now\":0}",
+      "fn": "welcomeHoldAdd",
+      "name": "hold: twice the same pair",
+      "ret": "{\"replace\":0,\"shift\":0,\"until\":600000}"
+    },
+    {
+      "args": "{\"until\":-1,\"now\":0}",
+      "fn": "welcomeHoldExpired",
+      "name": "expired: until -1",
+      "ret": "true"
+    },
+    {
+      "args": "{\"until\":0,\"now\":0}",
+      "fn": "welcomeHoldExpired",
+      "name": "expired: until 0",
+      "ret": "false"
+    },
+    {
+      "args": "{\"until\":1,\"now\":0}",
+      "fn": "welcomeHoldExpired",
+      "name": "expired: until 1",
+      "ret": "false"
+    },
+    {
+      "args": "{\"until\":600000,\"now\":0}",
+      "fn": "welcomeHoldExpired",
+      "name": "expired: until 600000",
+      "ret": "false"
+    },
+    {
+      "args": "{\"verdict\":\"founder\",\"held\":false}",
+      "fn": "welcomeVerdictAct",
+      "name": "verdict: founder",
+      "ret": "\"join\""
+    },
+    {
+      "args": "{\"verdict\":\"founder\",\"held\":true}",
+      "fn": "welcomeVerdictAct",
+      "name": "verdict: founder held",
+      "ret": "\"join\""
+    },
+    {
+      "args": "{\"verdict\":\"not-founder\",\"held\":false}",
+      "fn": "welcomeVerdictAct",
+      "name": "verdict: not-founder",
+      "ret": "\"ignore\""
+    },
+    {
+      "args": "{\"verdict\":\"not-founder\",\"held\":true}",
+      "fn": "welcomeVerdictAct",
+      "name": "verdict: not-founder held",
+      "ret": "\"ignore\""
+    },
+    {
+      "args": "{\"verdict\":\"unknown-space\",\"held\":false}",
+      "fn": "welcomeVerdictAct",
+      "name": "verdict: unknown-space",
+      "ret": "\"hold\""
+    },
+    {
+      "args": "{\"verdict\":\"unknown-space\",\"held\":true}",
+      "fn": "welcomeVerdictAct",
+      "name": "verdict: unknown-space held",
+      "ret": "\"hold\""
+    },
+    {
+      "args": "{\"verdict\":\"other\",\"held\":false}",
+      "fn": "welcomeVerdictAct",
+      "name": "verdict: other",
+      "ret": "\"join\""
+    },
+    {
+      "args": "{\"verdict\":\"other\",\"held\":true}",
+      "fn": "welcomeVerdictAct",
+      "name": "verdict: other held",
+      "ret": "\"ignore\""
+    },
+    {
+      "args": "{\"verdict\":\"\",\"held\":false}",
+      "fn": "welcomeVerdictAct",
+      "name": "verdict: (empty)",
+      "ret": "\"join\""
+    },
+    {
+      "args": "{\"verdict\":\"\",\"held\":true}",
+      "fn": "welcomeVerdictAct",
+      "name": "verdict: (empty) held",
+      "ret": "\"ignore\""
+    },
+    {
+      "args": "{\"shapeOk\":true,\"from\":\"pair\",\"senderDeviceId\":\"dev-0\"}",
+      "fn": "welcomeTakeGate",
+      "name": "take: pair, whole",
+      "ret": "true"
+    },
+    {
+      "args": "{\"shapeOk\":true,\"from\":\"pair\",\"senderDeviceId\":\"\"}",
+      "fn": "welcomeTakeGate",
+      "name": "take: pair, no sender",
+      "ret": "false"
+    },
+    {
+      "args": "{\"shapeOk\":true,\"from\":\"pair\"}",
+      "fn": "welcomeTakeGate",
+      "name": "take: pair, sender missing",
+      "ret": "false"
+    },
+    {
+      "args": "{\"shapeOk\":false,\"from\":\"pair\",\"senderDeviceId\":\"dev-0\"}",
+      "fn": "welcomeTakeGate",
+      "name": "take: pair, bad form",
+      "ret": "false"
+    },
+    {
+      "args": "{\"shapeOk\":true,\"from\":\"node\",\"innerSpaceId\":\"space-1\",\"spaceId\":\"space-1\"}",
+      "fn": "welcomeTakeGate",
+      "name": "take: node, its house",
+      "ret": "true"
+    },
+    {
+      "args": "{\"shapeOk\":true,\"from\":\"node\",\"innerSpaceId\":\"space-2\",\"spaceId\":\"space-1\"}",
+      "fn": "welcomeTakeGate",
+      "name": "take: node, another house",
+      "ret": "false"
+    },
+    {
+      "args": "{\"shapeOk\":false,\"from\":\"node\",\"innerSpaceId\":\"space-1\",\"spaceId\":\"space-1\"}",
+      "fn": "welcomeTakeGate",
+      "name": "take: node, bad form",
+      "ret": "false"
+    },
+    {
+      "args": "{\"shapeOk\":true,\"from\":\"node\",\"innerSpaceId\":\"1\",\"spaceId\":1}",
+      "fn": "welcomeTakeGate",
+      "name": "take: node, house as number",
+      "ret": "false"
+    },
+    {
+      "args": "{\"at\":\"identity\",\"myDeviceId\":\"dev-0\",\"houseDeviceId\":\"dev-0\"}",
+      "fn": "welcomeJoinGate",
+      "name": "join: this identity",
+      "ret": "\"go\""
+    },
+    {
+      "args": "{\"at\":\"identity\",\"myDeviceId\":\"dev-0\",\"houseDeviceId\":\"dev-9\"}",
+      "fn": "welcomeJoinGate",
+      "name": "join: another identity",
+      "ret": "\"other-identity\""
+    },
+    {
+      "args": "{\"at\":\"identity\",\"myDeviceId\":\"dev-0\",\"houseDeviceId\":null}",
+      "fn": "welcomeJoinGate",
+      "name": "join: no identity in the house",
+      "ret": "\"other-identity\""
+    },
+    {
+      "args": "{\"at\":\"group\",\"hasGroup\":true}",
+      "fn": "welcomeJoinGate",
+      "name": "join: group held",
+      "ret": "\"held\""
+    },
+    {
+      "args": "{\"at\":\"group\",\"hasGroup\":false}",
+      "fn": "welcomeJoinGate",
+      "name": "join: no group",
+      "ret": "\"go\""
+    }
+  ],
+  "note": "Welcome hold rules (5986e): every case is one function of mls/welcome-hold.ts with its arguments (args, JSON text) and its answer (ret, JSON text); times as offsets from the call's now."
+}

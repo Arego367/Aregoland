@@ -13,6 +13,7 @@
 // Weck-Ruf bringt den Empfänger online) — konsistent mit 379a/d.
 
 import { houseRoles, houseText as T } from '@/app/lib/core/house-core';
+import { welcomeHoldAdd, welcomeHoldExpired, welcomeJoinGate, welcomeTakeGate, welcomeVerdictAct } from './welcome-hold';
 /*
  * 4018a: the Welcome's form and its sender's verdict are the core's (`core/src/cards/house/mls_group.rs`, card 6 6.141 part 11,
  * start module); the hold, the join, the Signal store and the MLS state stay here.
@@ -49,8 +50,7 @@ export function isMlsWelcomeInner(value: unknown): value is MlsWelcomeInner {
 // held in memory and judged when the house list changes, for a limited time.
 
 const SPACES_KEY = 'aregoland_spaces';
-const HOLD_MS = 10 * 60 * 1000;
-const HOLD_MAX = 20;
+// 5986e: the hold's time and size, and what each verdict leads to, are the core's (`welcome-hold.ts`).
 
 type SenderVerdict = 'founder' | 'not-founder' | 'unknown-space';
 
@@ -69,11 +69,11 @@ interface HeldWelcome { inner: MlsWelcomeInner; myDeviceId: string; senderDevice
 const held: HeldWelcome[] = [];
 let unsubscribeHeld: (() => void) | null = null;
 
-async function holdUntilHouseKnown(item: HeldWelcome): Promise<void> {
-  const dup = held.findIndex((h) => h.inner.spaceId === item.inner.spaceId && h.senderDeviceId === item.senderDeviceId);
-  if (dup >= 0) held.splice(dup, 1);
-  held.push(item);
-  while (held.length > HOLD_MAX) held.shift();
+async function holdUntilHouseKnown(item: Omit<HeldWelcome, 'until'>): Promise<void> {
+  const plan = welcomeHoldAdd(held.map((h) => [h.inner.spaceId, h.senderDeviceId]), item.inner.spaceId, item.senderDeviceId, Date.now());
+  if (plan.replace >= 0) held.splice(plan.replace, 1);
+  held.push({ ...item, until: plan.until });
+  held.splice(0, plan.shift);
   if (unsubscribeHeld) return;
   const { subscribeSpacesChanged } = await import('@/app/lib/spaces-events');
   unsubscribeHeld = subscribeSpacesChanged(() => { void retryHeld(); });
@@ -83,10 +83,10 @@ async function retryHeld(): Promise<void> {
   const now = Date.now();
   const due = held.splice(0, held.length);
   for (const h of due) {
-    if (h.until < now) continue;
-    const verdict = await judgeWelcomeSender(h.inner.spaceId, h.senderDeviceId);
-    if (verdict === 'unknown-space') { held.push(h); continue; }
-    if (verdict === 'founder') await joinWelcome(h.inner, h.myDeviceId);
+    if (welcomeHoldExpired(h.until, now)) continue;
+    const act = welcomeVerdictAct(await judgeWelcomeSender(h.inner.spaceId, h.senderDeviceId), true);
+    if (act === 'hold') { held.push(h); continue; }
+    if (act === 'join') await joinWelcome(h.inner, h.myDeviceId);
     else console.warn('[mls/welcome] welcome from a non-founder ignored', h.inner.spaceId);
   }
   if (held.length === 0 && unsubscribeHeld) { unsubscribeHeld(); unsubscribeHeld = null; }
@@ -104,15 +104,15 @@ export async function handleIncomingWelcome(
   myDeviceId: string,
   senderDeviceId: string,
 ): Promise<boolean> {
-  if (!isMlsWelcomeInner(inner) || !senderDeviceId) return false;
+  if (!welcomeTakeGate({ shapeOk: isMlsWelcomeInner(inner), from: 'pair', senderDeviceId })) return false;
   try {
-    const verdict = await judgeWelcomeSender(inner.spaceId, senderDeviceId);
-    if (verdict === 'not-founder') {
+    const act = welcomeVerdictAct(await judgeWelcomeSender(inner.spaceId, senderDeviceId), false);
+    if (act === 'ignore') {
       console.warn('[mls/welcome] welcome from a non-founder ignored', inner.spaceId);
       return false;
     }
-    if (verdict === 'unknown-space') {
-      await holdUntilHouseKnown({ inner, myDeviceId, senderDeviceId, until: Date.now() + HOLD_MS });
+    if (act === 'hold') {
+      await holdUntilHouseKnown({ inner, myDeviceId, senderDeviceId });
       return false;
     }
   } catch (err) {
@@ -129,7 +129,8 @@ export async function handleIncomingWelcome(
  * the house's node with an active grant; here the shape and the house.
  */
 export async function joinWelcomeFromHouseNode(inner: unknown, spaceId: string, myDeviceId: string): Promise<boolean> {
-  if (!isMlsWelcomeInner(inner) || inner.spaceId !== spaceId) return false;
+  const shapeOk = isMlsWelcomeInner(inner);
+  if (!welcomeTakeGate({ shapeOk, from: 'node', innerSpaceId: shapeOk ? inner.spaceId : undefined, spaceId }) || !shapeOk) return false;
   return joinWelcome(inner, myDeviceId);
 }
 
@@ -139,7 +140,7 @@ async function joinWelcome(inner: MlsWelcomeInner, myDeviceId: string): Promise<
     // 3301 (H2): the group runs on the store of the identity this device is in
     // that Haus — and only that identity may take the Welcome.
     const { hausSignalScope, hausDeviceId } = await import('@/app/lib/identities/haus-identity');
-    if (myDeviceId !== hausDeviceId(inner.spaceId)) {
+    if (welcomeJoinGate({ at: 'identity', myDeviceId, houseDeviceId: hausDeviceId(inner.spaceId) }) === 'other-identity') {
       console.warn('[mls/welcome] welcome for another identity of this device ignored', inner.spaceId);
       return false;
     }
@@ -149,7 +150,7 @@ async function joinWelcome(inner: MlsWelcomeInner, myDeviceId: string): Promise<
     // Idempotent: schon Mitglied (Welcome doppelt zugestellt / veraltete Epoch)
     // → kein zweiter Beitritt, kein zweiter PrivateKeyPackage-Konsum. Ein
     // bestehender State wird nie durch ein Welcome ersetzt.
-    if (await hasGroupForSpace(inner.spaceId, registrationId)) return true;
+    if (welcomeJoinGate({ at: 'group', hasGroup: await hasGroupForSpace(inner.spaceId, registrationId) }) === 'held') return true;
     await joinFromWelcome({
       myDeviceId,
       registrationId,
