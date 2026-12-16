@@ -24,6 +24,7 @@ import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypt
 import { addPendingChildRequest, addPendingChildSpaceJoinRequest, addPendingChildGroupJoinRequest, addPendingChildGroupCreateRequest, withdrawPendingChildGroupCreateRequest, addPendingChildCalendarInviteRequest, withdrawPendingChildCalendarInviteRequest } from "@/app/lib/parent-inbox";
 import { openGuardianRelay } from "@/app/lib/guardian-relay-crypto";
 import { logGuardianAnswerIn, logGuardianIn, relayKind } from "@/app/lib/guardian-bridge-diag";
+import { shortId } from "@/app/lib/diagnostics";
 import { sendGuardianRelayAck, dropGuardianRelaysGuardianshipEnded } from "@/app/lib/guardian-relay-outbox";
 import { sendSymPairing } from "@/app/lib/contact-pairing";
 import { SIGNED_NOTICE_KINDS, checkChildNotice } from "@/app/lib/child-notice-signing";
@@ -392,6 +393,12 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       logGuardianAnswerIn(SORTE, 'no_subject');
       return false;
     }
+    // 5734az: every line below names the contact by its short id (the same
+    // cut the call diagnosis uses), so two `applied` lines read as two
+    // contacts or as one contact taken twice. Never the name (368g).
+    const contactTag = `Kontakt ${shortId(contactId)}`;
+    const said = (result: string, detail?: string): void =>
+      logGuardianAnswerIn(SORTE, result, detail ? `${detail} · ${contactTag}` : contactTag);
 
     // ── Echtheitsprüfung der Verwalter-Freigabe ──
     const parentId = typeof payload.parent_id === 'string' ? payload.parent_id : null;
@@ -400,12 +407,12 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // child_id muss — wenn mitgeliefert — dieses Konto sein.
     if (typeof payload.child_id === 'string' && payload.child_id !== identity.deviceId) {
       console.warn('[467] applyApprovedContact: child_id der Freigabe passt nicht zur eigenen Geräte-ID — verworfen', { payloadChildId: payload.child_id, self: identity.deviceId });
-      logGuardianAnswerIn(SORTE, 'not_for_me');
+      said('not_for_me');
       return false;
     }
     if (!parentId || !signature || !timestamp) {
       console.warn('[297] child_contact_approved ohne Signatur verworfen');
-      logGuardianAnswerIn(SORTE, 'unsigned');
+      said('unsigned');
       // 3356b: this package can never pass — said back, so it is not sent again for good.
       void refuseGuardianDelivery(identity, { guardianId: parentId, key: contactDeliveryKey(contactId), deliveryAt: payload.delivery_at, reason: 'unsigned' });
       return false;
@@ -413,7 +420,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // parent_id muss ein Verwalter dieses Kindes sein — oder sein bewiesenes Zweitgerät (3329).
     if (!isMyGuardianDevice(parentId)) {
       console.warn('[297] child_contact_approved von Nicht-Verwalter verworfen');
-      logGuardianAnswerIn(SORTE, 'not_my_guardian');
+      said('not_my_guardian');
       refuseUnknownSigner(SORTE, {
         guardianId: parentId, key: contactDeliveryKey(contactId), deliveryAt: payload.delivery_at,
         proof: {
@@ -426,7 +433,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // 2943 D4: an unconfirmed guardian (1346) approves nothing — same bolt as
     // at the group approvals.
     if (!isVerwalterConfirmedByServer()) {
-      logGuardianAnswerIn(SORTE, 'guardian_not_confirmed');
+      said('guardian_not_confirmed');
       return false;
     }
     // 467: Verwalter-Public-Key auch aus der mitgelieferten `parent_public_key_jwk`
@@ -436,7 +443,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const guardianKey = await resolveGuardianPublicKey(parentId, guardianFallback);
     if (!guardianKey) {
       console.warn('[297] Verwalter-Public-Key nicht auflösbar — Freigabe verworfen');
-      logGuardianAnswerIn(SORTE, 'no_guardian_key');
+      said('no_guardian_key');
       return false;
     }
     // Der verschlüsselte Anzeigename hängt mit in der Signatur — er muss also VOR
@@ -451,7 +458,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const valid = await verifyAnyIdentitySignature(guardianKey, signature, dataToVerify);
     if (!valid) {
       console.warn('[297] child_contact_approved mit ungültiger Signatur verworfen');
-      logGuardianAnswerIn(SORTE, 'bad_signature');
+      said('bad_signature');
       return false;
     }
 
@@ -465,7 +472,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // zugelassen (idempotente Wiederholung → Quittung). Siehe guardian-grant-ledger.ts.
     if (!admitGuardianGrant(contactGrantSubject(contactId), timestamp)) {
       console.warn('[835] child_contact_approved älter als der zuletzt verarbeitete Verwalter-Stand — Replay verworfen');
-      logGuardianAnswerIn(SORTE, 'replay');
+      said('replay');
       ackSuperseded(SORTE, parentId, contactDeliveryKey(contactId), payload.delivery_at, payload.via);
       return false;
     }
@@ -480,7 +487,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const running = takingApprovals.get(takenKey);
     if (running) await running;
     if (takenApprovals.has(takenKey) && loadContacts().some((c) => c.deviceId === contactId) && isContactVerwalterApproved(contactId)) {
-      logGuardianAnswerIn(SORTE, 'acked', 'repeat');
+      said('acked', 'repeat');
       void sendGuardianDeliveryAck(identity, parentId, contactDeliveryKey(contactId), payload.delivery_at, payload.via);
       return true;
     }
@@ -510,7 +517,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       try {
         const dec = await decryptGuardianSettingPayload(openingKey, identity.deviceId, encName);
         if (dec) { displayName = dec; nameFromGuardian = true; }
-      } catch { logGuardianAnswerIn(SORTE, 'name_not_opened'); /* → Kontakt-ID */ }
+      } catch { said('name_not_opened'); /* → Kontakt-ID */ }
     }
     // 2943cz: an approval without the key (a guardian app from before the fix,
     // or a request forwarded without it) took the contact nowhere — the child
@@ -540,7 +547,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // exactly the copy that drifts. Now through the one door.
       if (!(await isKeySelfCertifying(contactId, publicKeyJwk))) {
         console.warn('[454af] child_contact_approved: Kontakt-Schlüssel passt nicht zur Arego-ID — Freigabe verworfen');
-        logGuardianAnswerIn(SORTE, 'contact_key_mismatch');
+        said('contact_key_mismatch');
         return false;
       }
       // 478: Schlüssel↔ID ist hier self-zertifizierend bestätigt → als gelernten
@@ -561,7 +568,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // made the guardian stop delivering — while the contact never came (4:P25).
     // Not stored → no notice, no ack; the guardian's outbox keeps delivering.
     if (!alreadyKnown && !publicKeyJwk) {
-      logGuardianAnswerIn(SORTE, 'contact_not_stored', 'no_key');
+      said('contact_not_stored', 'no_key');
       return false;
     }
     // 3329as: the contact stands already, under an identifier (it came in
@@ -570,7 +577,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     if (alreadyKnown && nameFromGuardian) {
       const was = (existingContacts.find(c => c.deviceId === contactId)?.displayName ?? '').trim();
       if ((!was || /^AL-/i.test(was) || isDeviceId(was)) && updateContactDisplayName(contactId, displayName)) {
-        logGuardianAnswerIn(SORTE, 'name_updated');
+        said('name_updated');
       }
     }
     if (!alreadyKnown && publicKeyJwk) {
@@ -581,10 +588,10 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         addedAt: new Date().toISOString(),
       });
       if (!stored) {
-        logGuardianAnswerIn(SORTE, 'contact_not_stored', 'store_refused');
+        said('contact_not_stored', 'store_refused');
         return false;
       }
-      logGuardianAnswerIn(SORTE, 'contact_stored');
+      said('contact_stored');
       updateContactStatus(contactId, 'mutual');
       // 437: Beidseitig verbinden. Der Verwalter hat diesen Kontakt beim Kind
       // eingefügt (oder eine Anfrage angenommen) — damit auch die Gegenseite das
@@ -631,8 +638,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // 4014bm: a guardian's own device approved as a contact (its own approval
     // when it first reaches the child, 506/3023n) says so. Without it, that yes
     // and the yes for a stranger read as one `applied` line twice within a
-    // second (4:P75) — the line names no contact (368g), so nobody could tell
-    // two contacts from one contact taken twice.
+    // second (4:P75); since 5734az every line also carries `Kontakt <short id>`.
     const appliedDetail = [
       ...(isClaimedGuardianDevice(contactId) || getVerwalter().includes(contactId)
         // 6460: which guardian device signed — the device itself (its own
@@ -640,17 +646,21 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         // Names nobody (R2): only whether signer and contact are the same.
         ? ['Verwalter-Gerät', parentId === contactId ? 'selbst signiert' : 'Schwester signiert'] : []),
       ...(displayName ? [] : ['ohne Namen']),
+      // 5734az: the time the yes was signed (UTC, as the diagnosis reads):
+      // the same contact with two times is two signatures, one time twice a
+      // repeat the take-once guard (5734i) should have caught.
+      ...(/T(\d\d:\d\d:\d\d(?:\.\d{1,3})?)/.exec(timestamp ?? '')?.slice(1, 2).map((t) => `signiert ${t}`) ?? []),
     ].join(' · ');
-    logGuardianAnswerIn(SORTE, 'applied', appliedDetail || undefined);
+    said('applied', appliedDetail || undefined);
     if (localWriteRejections() === rejectionsAtStart) {
-      logGuardianAnswerIn(SORTE, 'acked');
+      said('acked');
       takenApprovals.add(takenKey);
       void sendGuardianDeliveryAck(identity, parentId, contactDeliveryKey(contactId), payload.delivery_at, payload.via);
     } else {
       // The store refused a write in between: the yes is taken but not proven
       // to lie anywhere, so it is NOT acknowledged and the guardian's outbox
       // keeps delivering (**P16**). That is the state the two lines apart.
-      logGuardianAnswerIn(SORTE, 'not_acked');
+      said('not_acked');
     }
     // 1707: Die Freigabe steht jetzt — jeder Verwalter soll sie sehen und
     // zurücknehmen können, nicht nur der, der sie erteilt hat.
