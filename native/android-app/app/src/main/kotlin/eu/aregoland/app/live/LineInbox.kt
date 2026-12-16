@@ -160,12 +160,14 @@ class LineInbox(
     // ── one frame ──────────────────────────────────────────────────────────
 
     private fun take(room: String, appType: String?, text: String) {
-        val me = self.me() ?: return
+        // 6147ib: each exit of a frame that is not filed says so in logcat (tag LineInbox).
+        val me = self.me() ?: run { log(room, "frame ${appType ?: "chat"} not taken: no own identity"); return }
         val verdict = sender(room, me)
-        if (verdict == "blocked") return
-        when (gate("frame", JSONObject().put("verdict", verdict).put("t", appType ?: JSONObject.NULL).put("text", text))) {
-            "drop" -> return
+        if (verdict == "blocked") run { log(room, "frame ${appType ?: "chat"} not taken: sender blocked"); return }
+        when (val g = gate("frame", JSONObject().put("verdict", verdict).put("t", appType ?: JSONObject.NULL).put("text", text))) {
+            "drop" -> run { log(room, "frame ${appType ?: "chat"} dropped by the gate (sender $verdict)"); return }
             "ack", "ackRing" -> {
+                log(room, "frame ${appType ?: "chat"} from a stranger: $g only")
                 ackStranger(room, text)
                 return
             }
@@ -453,8 +455,8 @@ class LineInbox(
 
     /** The message into the history and the row; its receipt once it stands. */
     private fun file(room: String, me: String, p: JSONObject, id: String?, kind: JSONObject, media: JSONObject? = null) {
-        val peer = peerOf(room, me) ?: return
-        val body = p.opt("text") as? String ?: return
+        val peer = peerOf(room, me) ?: run { log(room, "message not filed: room names no peer"); return }
+        val body = p.opt("text") as? String ?: run { log(room, "message not filed: no text"); return }
         var chat = row(room)
         if (chat == null) {
             // 4.9: a stranger's message to a child account never reaches this device's history.
@@ -482,6 +484,7 @@ class LineInbox(
         }
         val msgId = id ?: "p2p-${System.currentTimeMillis()}-${(Math.random() * 1_679_616).toLong().toString(36)}"
         if (has(room, msgId)) {
+            log(room, "message ${msgId.takeLast(6)} already filed: receipt again")
             receipt(room, listOf(msgId), "yes", msgId)
             return
         }
@@ -517,6 +520,7 @@ class LineInbox(
             return
         }
         if (id != null) receipt(room, listOf(id), "yes", id)
+        log(room, "message filed ${msgId.takeLast(6)}${if (chat == null) " (no chat row)" else ""}")
         val chatId = chat?.optString("id")?.ifEmpty { null } ?: return
         act("chats", JSONObject().put("op", "update").put("id", chatId).put("text", JSONObject.quote(preview(body, p, kind))).put("at", at).put("me", me).put("now", now), label = true)
         act("chats", JSONObject().put("op", "unread").put("id", chatId))

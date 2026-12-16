@@ -121,6 +121,8 @@ class PeerLinks(
     private class Link(val room: String) {
         var pc: PeerConnection? = null
         var channel: DataChannel? = null
+        /** The channel whose open work ran ([opened]), so a late open change does not run it twice. */
+        var openedChannel: DataChannel? = null
         var key: PeerKey? = null
         var intro: PeerIntro? = null
         /** The peer's capabilities from its introduction (JSON text, `readIdCaps` shape). */
@@ -487,24 +489,43 @@ class PeerLinks(
             override fun onStateChange() {
                 val state = runCatching { ch.state() }.getOrNull() ?: return
                 onThread(l, gen) {
-                    if (state == DataChannel.State.OPEN) {
-                        log(l, "data channel open")
-                        cancelRenegotiate(l, true)
-                        l.status = "connected"
-                        // `idAgain` „open": the introduction goes again on the open channel.
-                        if (idFrame("idAgain", JSONObject().put("why", "open").put("channelOpen", true).put("session", introOf(l).onOlm())) == true) sendIntro(l)
-                        flushOut(l)
-                        tell(Note.Open(l.room))
-                    } else if (state == DataChannel.State.CLOSED) channelClosed(l, ch)
+                    if (state == DataChannel.State.OPEN) opened(l, ch)
+                    else if (state == DataChannel.State.CLOSED) channelClosed(l, ch)
                 }
             }
 
             override fun onMessage(buffer: DataChannel.Buffer) {
                 val bytes = ByteArray(buffer.data.remaining()).also { buffer.data.get(it) }
                 val text = !buffer.binary
-                runCatching { thread.execute { if (l.channel === ch) heardBytes(l, bytes, text) } }
+                runCatching {
+                    thread.execute {
+                        // 6147ib: every channel frame in logcat (size and kind only), and one of a channel no longer ours.
+                        if (l.channel === ch) {
+                            log(l, "channel frame in ${bytes.size} B ${if (text) "text" else "binary"}")
+                            heardBytes(l, bytes, text)
+                        } else log(l, "channel frame in on an old channel: dropped")
+                    }
+                }
             }
         })
+        // 6147ib: the answerer's channel can already stand OPEN when onDataChannel reaches this thread —
+        // its open change then came before the observer and never fires; the open work runs here instead.
+        val now = runCatching { ch.state() }.getOrNull()
+        log(l, "data channel bound ${now?.name?.lowercase()}")
+        if (now == DataChannel.State.OPEN) opened(l, ch)
+    }
+
+    /** The channel of [l] stands open: the line's work for it, once per channel. */
+    private fun opened(l: Link, ch: DataChannel) {
+        if (l.channel !== ch || l.openedChannel === ch) return
+        l.openedChannel = ch
+        log(l, "data channel open")
+        cancelRenegotiate(l, true)
+        l.status = "connected"
+        // `idAgain` „open": the introduction goes again on the open channel.
+        if (idFrame("idAgain", JSONObject().put("why", "open").put("channelOpen", true).put("session", introOf(l).onOlm())) == true) sendIntro(l)
+        flushOut(l)
+        tell(Note.Open(l.room))
     }
 
     /** A channel frame, taken by the core. */
@@ -542,7 +563,10 @@ class PeerLinks(
                 log(l, self.introduced(got.intro))
                 if (got.intro.caps != null) l.caps = got.intro.caps
             }
-            is PeerGot.Frame -> tell(Note.Frame(l.room, got.appType, got.text))
+            is PeerGot.Frame -> {
+                log(l, "frame opened: ${got.appType ?: "chat"} ${got.text.length} chars")
+                tell(Note.Frame(l.room, got.appType, got.text))
+            }
             is PeerGot.Held -> log(l, "introduction held (no line key yet)")
             is PeerGot.Dropped -> log(l, "introduction dropped (four held)")
             is PeerGot.Twin -> Unit
