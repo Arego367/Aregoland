@@ -53,6 +53,15 @@ pub enum RoundQuery {
     /// `mine` the authors that are this member's account. Answers the
     /// positions to send.
     CatchUp { items: Vec<CatchUpItem>, mine: Vec<String> },
+    /// 5987d: TS `pickCatchUp` with the items as they stand — `author` a
+    /// text (none when empty or no text), `audience` a list (its length;
+    /// anything else none), `deleted` only when `true`.
+    CatchUpOwed { items: Vec<Value>, mine: Vec<String> },
+    /// 5987d: the reach of my moments, appointments and lists of the group
+    /// (5192c–e): `members` the group's device ids, `askerId` the asking
+    /// device, `mine` the ids of my account, `proven` the pairs one device
+    /// proved of the other's account (card 4's), `today` as `YYYY-MM-DD`.
+    CatchUpReach { kind: String, members: Vec<String>, asker_id: String, today: String, mine: Vec<String>, proven: Vec<(String, String)>, items: Vec<Value> },
 }
 
 #[derive(Debug, Clone)]
@@ -117,6 +126,29 @@ impl RoundQuery {
                     items.push(CatchUpItem { author, audience, deleted });
                 }
                 RoundQuery::CatchUp { items, mine: m.strings("mine")? }
+            }
+            "catchUpOwed" => {
+                let Value::Array(items) = m.required("items")? else { return Err("round question: `items` is no list".into()) };
+                RoundQuery::CatchUpOwed { items, mine: m.strings("mine")? }
+            }
+            "catchUpReach" => {
+                let kind = m.string("kind")?;
+                if !matches!(kind.as_str(), "moment" | "event" | "list") {
+                    return Err(format!("round question: unknown catch-up kind `{kind}`"));
+                }
+                let Value::Array(pairs) = m.required("proven")? else { return Err("round question: `proven` is no list".into()) };
+                let mut proven = Vec::with_capacity(pairs.len());
+                for p in pairs {
+                    match p {
+                        Value::Array(xy) if xy.len() == 2 => match (&xy[0], &xy[1]) {
+                            (Value::String(x), Value::String(y)) => proven.push((x.clone(), y.clone())),
+                            _ => return Err("round question: a proven pair holds a non-text".into()),
+                        },
+                        _ => return Err("round question: a proven pair is no pair".into()),
+                    }
+                }
+                let Value::Array(items) = m.required("items")? else { return Err("round question: `items` is no list".into()) };
+                RoundQuery::CatchUpReach { kind, members: m.strings("members")?, asker_id: m.string("askerId")?, today: m.string("today")?, mine: m.strings("mine")?, proven, items }
             }
             "keepGroup" => RoundQuery::KeepGroup { known: m.bool("known")?, ended: m.bool("ended")?, member: m.bool("member")? },
             other => return Err(format!("round question: unknown variant `{other}`")),
@@ -190,6 +222,102 @@ pub fn catch_up(items: &[CatchUpItem], mine: &[String]) -> Vec<usize> {
         .collect()
 }
 
+/// `!!v` of a JSON value.
+fn truthy(v: Option<&Value>) -> bool {
+    match v {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|f| f != 0.0 && !f.is_nan()),
+        Some(Value::String(t)) => !t.is_empty(),
+        Some(_) => true,
+    }
+}
+
+/// 5987d: an item as `pickCatchUp` reads it.
+fn owed_item(v: &Value) -> CatchUpItem {
+    let author = match v.get("author") {
+        Some(Value::String(a)) if !a.is_empty() => Some(a.clone()),
+        _ => None,
+    };
+    let audience = match v.get("audience") {
+        Some(Value::Array(a)) => a.len(),
+        _ => 0,
+    };
+    CatchUpItem { author, audience, deleted: matches!(v.get("deleted"), Some(Value::Bool(true))) }
+}
+
+/// 5987d (5192c–e): which of my moments, appointments and lists of a group a
+/// newcomer gets, and how it joins them. The asker is the first member of
+/// its account; the others are the members neither mine nor the asker. An
+/// item one of the others is not reached by (a recipient, an invitee, a
+/// viewer, a list member — of the same account) was made for chosen people
+/// and does not go; neither does a removed moment, a shielded or past
+/// appointment (no series, its end or day before today), a withdrawn list or
+/// one I only see. Without the asker among the members no appointment or
+/// list goes. The newcomer is added to a moment's recipients; an appointment
+/// or list that reaches it already goes as it is, else it joins as a viewer
+/// where there are viewers, else as an invitee (appointment) or list member.
+pub fn catch_up_reach(kind: &str, members: &[String], asker_id: &str, today: &str, mine: &[String], proven: &[(String, String)], items: &[Value]) -> Value {
+    let same = |x: &str, y: &str| x == y || proven.iter().any(|(a, b)| (a == x && b == y) || (a == y && b == x));
+    let is_mine: HashSet<&str> = mine.iter().map(String::as_str).collect();
+    let asker = members.iter().position(|m| same(m, asker_id));
+    if kind != "moment" && asker.is_none() {
+        return json!({ "asker": Value::Null, "picks": [] });
+    }
+    let others: Vec<&str> = members.iter().enumerate().filter(|(i, m)| !is_mine.contains(m.as_str()) && Some(*i) != asker).map(|(_, m)| m.as_str()).collect();
+    let reached = |it: &Value| -> Vec<String> {
+        match it.get("reached") {
+            Some(Value::Array(a)) => a.iter().filter_map(|r| r.as_str().map(str::to_string)).collect(),
+            _ => Vec::new(),
+        }
+    };
+    let deleted = |it: &Value| -> bool {
+        match kind {
+            "moment" => truthy(it.get("removed")),
+            "event" => {
+                let end = match it.get("endDate") {
+                    None | Some(Value::Null) => it.get("date"),
+                    e => e,
+                };
+                truthy(it.get("shielded")) || (!truthy(it.get("rrule")) && matches!(end, Some(Value::String(d)) if d.as_str() < today))
+            }
+            _ => truthy(it.get("revoked")) || truthy(it.get("viewer")),
+        }
+    };
+    let owed: Vec<CatchUpItem> = items
+        .iter()
+        .map(|it| {
+            let r = reached(it);
+            let missing = others.iter().filter(|&&o| !r.iter().any(|x| same(o, x))).count();
+            let author = match it.get("author") {
+                Some(Value::String(a)) if !a.is_empty() => Some(a.clone()),
+                _ => None,
+            };
+            CatchUpItem { author, audience: usize::from(missing > 0), deleted: deleted(it) }
+        })
+        .collect();
+    let own: Vec<String> = owed.iter().filter_map(|o| o.author.clone()).filter(|a| is_mine.contains(a.as_str())).collect();
+    let picks: Vec<Value> = catch_up(&owed, &own)
+        .into_iter()
+        .map(|i| {
+            let it = &items[i];
+            let join = if kind == "moment" {
+                "add"
+            } else if asker.is_some_and(|k| reached(it).iter().any(|r| same(&members[k], r))) {
+                "none"
+            } else if it.get("viewers").and_then(Value::as_f64).is_some_and(|v| v > 0.0) {
+                "viewer"
+            } else if kind == "event" {
+                "invitee"
+            } else {
+                "member"
+            };
+            json!({ "i": i, "join": join })
+        })
+        .collect();
+    json!({ "asker": asker, "picks": picks })
+}
+
 pub fn query(_cx: &Context, q: RoundQuery) -> Result<Value, CoreError> {
     Ok(match q {
         RoundQuery::InRound { ids, round, mine } => json!(in_round(&ids, &round, &mine)),
@@ -198,5 +326,7 @@ pub fn query(_cx: &Context, q: RoundQuery) -> Result<Value, CoreError> {
         RoundQuery::AlltagShown { grouped, stage, attending, view_only } => json!(alltag_shown(grouped, stage.as_deref(), attending, view_only)),
         RoundQuery::KeepGroup { known, ended, member } => json!(keep_group(known, ended, member)),
         RoundQuery::CatchUp { items, mine } => json!(catch_up(&items, &mine)),
+        RoundQuery::CatchUpOwed { items, mine } => json!(catch_up(&items.iter().map(owed_item).collect::<Vec<_>>(), &mine)),
+        RoundQuery::CatchUpReach { kind, members, asker_id, today, mine, proven, items } => catch_up_reach(&kind, &members, &asker_id, &today, &mine, &proven, &items),
     })
 }

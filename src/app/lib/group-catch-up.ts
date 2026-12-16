@@ -55,7 +55,7 @@ import { announceBringList, loadBringLists } from "@/app/lib/bring-list";
 import { announceFoodOffer, loadFoodOffers } from "@/app/lib/food-offers";
 import { announceTimetablePlan, loadTimetablePlans } from "@/app/lib/group-timetable";
 import { isSenderAccountProven } from "@/app/lib/task-invitations";
-import { queryCard, CoreCard } from "@/app/lib/core/app-core";
+import { catchUpReach, pickCatchUp, type CatchUpItem, type ReachItem } from "@/app/lib/group-catch-up-rules";
 import { addMomentRecipient, loadMoments, type Moment } from "@/app/lib/moments";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { NO_NAME } from "@/app/lib/shareable-name";
@@ -81,31 +81,15 @@ export function askGroupCatchUp(groupId: string): void {
   }, 0);
 }
 
-/** What the catch-up needs of an item: its author, its audience, whether it is gone. */
-export interface CatchUpItem {
-  audience?: readonly string[] | null;
-  deleted?: boolean;
-}
-
 /**
- * The items one member owes a newcomer: made for the whole group (no audience,
- * card 11.13), not deleted, and made by this member (`mine(author)`). The rule
- * is the core's (card 11, part `round`, `catchUp`, start module); the web
- * answers which authors are this member's account. The test-mode scenario
+ * The items one member owes a newcomer (5987d: the core's, card 11 part
+ * `round`, in `group-catch-up-rules.ts`). The test-mode scenario
  * `family.group-catch-up` asks it with made-up items.
  */
-export function pickCatchUp<T extends CatchUpItem>(items: readonly T[], authorOf: (item: T) => string | undefined, mine: (author: string) => boolean): T[] {
-  const authors = items.map((it) => { const a = authorOf(it); return typeof a === "string" && a ? a : null; });
-  const own = [...new Set(authors.filter((a): a is string => a !== null && mine(a)))];
-  const picked = queryCard<number[]>(CoreCard.Circle, {
-    round: {
-      q: "catchUp",
-      items: items.map((it, i) => ({ author: authors[i], audience: Array.isArray(it.audience) ? it.audience.length : null, deleted: it.deleted === true })),
-      mine: own,
-    },
-  });
-  return picked.map((i) => items[i]);
-}
+export { pickCatchUp, type CatchUpItem };
+
+/** The account facts the reach asks: whether a device proved another's account (card 4). */
+const proven = (x: string, y: string): boolean => isSenderAccountProven(x, y);
 
 /** How many items of each area went to the asker. */
 export interface CatchUpSent {
@@ -156,16 +140,15 @@ export function answerGroupCatchUp(groupId: string, askerDeviceId: string, me: s
  */
 function answerMoments(groupId: string, askerDeviceId: string, me: string, mine: (author: string) => boolean): number {
   const members = loadGroupMembers(groupId);
-  const same = (a: string, b: string) => a === b || isSenderAccountProven(a, b) || isSenderAccountProven(b, a);
-  const asker = members.find((m) => same(m.deviceId, askerDeviceId));
-  const others = members.filter((m) => !mine(m.deviceId) && m !== asker);
   const ofGroup = loadMoments().filter((m) => m.groupId === groupId && !m.family);
-  const missing = (m: Moment) => others.filter((o) => !(m.recipients ?? []).some((r) => same(o.deviceId, r.deviceId))).length;
-  const items = ofGroup.map((m) => ({ m, audience: missing(m) > 0 ? ["assigned"] : null, deleted: !!m.removedBy }));
-  const picked = pickCatchUp(items, (i) => i.m.authorDeviceId, mine);
+  const reach = catchUpReach("moment", {
+    members: members.map((m) => m.deviceId), askerId: askerDeviceId, today: todayIso(), mine, proven,
+    items: ofGroup.map((m): ReachItem => ({ author: m.authorDeviceId, reached: (m.recipients ?? []).map((r) => r.deviceId), viewers: 0, removed: m.removedBy })),
+  });
+  const asker = reach.asker === null ? undefined : members[reach.asker];
   if (typeof window === "undefined") return 0;
   let n = 0;
-  for (const { m } of picked) {
+  for (const m of reach.picks.map((p) => ofGroup[p.i] as Moment)) {
     const moment = addMomentRecipient(m.id, { deviceId: askerDeviceId, name: asker?.displayName ?? NO_NAME });
     if (!moment) continue;
     try {
@@ -196,23 +179,20 @@ function todayIso(): string {
  */
 function answerEvents(groupId: string, askerDeviceId: string, mine: (author: string) => boolean): number {
   const members = loadGroupMembers(groupId);
-  const same = (a: string, b: string) => a === b || isSenderAccountProven(a, b) || isSenderAccountProven(b, a);
-  const asker = members.find((m) => same(m.deviceId, askerDeviceId));
-  if (!asker) return 0;
-  const others = members.filter((m) => !mine(m.deviceId) && m !== asker);
-  const today = todayIso();
   const all = loadCalendarEvents();
   const reached = (ev: CalendarEvent) => [...(ev.invitees ?? []).map((i) => i.deviceId), ...(ev.viewers ?? [])];
-  const missing = (ev: CalendarEvent) => others.filter((o) => !reached(ev).some((r) => same(o.deviceId, r))).length;
-  const past = (ev: CalendarEvent) => !ev.rrule && (ev.endDate ?? ev.date) < today;
   const ofGroup = all.filter((ev) => ev.groupId === groupId);
-  const items = ofGroup.map((ev) => ({ ev, audience: missing(ev) > 0 ? ["chosen"] : null, deleted: !!ev.shielded || past(ev) }));
-  const picked = pickCatchUp(items, (i) => i.ev.organizerDeviceId, mine);
-  if (picked.length === 0 || typeof window === "undefined") return 0;
+  const reach = catchUpReach("event", {
+    members: members.map((m) => m.deviceId), askerId: askerDeviceId, today: todayIso(), mine, proven,
+    items: ofGroup.map((ev): ReachItem => ({ author: ev.organizerDeviceId, reached: reached(ev), viewers: ev.viewers?.length ?? 0, shielded: ev.shielded, rrule: ev.rrule, date: ev.date, endDate: ev.endDate })),
+  });
+  const asker = reach.asker === null ? undefined : members[reach.asker];
+  if (!asker || reach.picks.length === 0 || typeof window === "undefined") return 0;
   const changed = new Map<string, CalendarEvent>();
-  for (const { ev } of picked) {
-    if (reached(ev).some((r) => same(asker.deviceId, r))) { changed.set(ev.id, ev); continue; }
-    const next = (ev.viewers?.length ?? 0) > 0
+  for (const { i, join } of reach.picks) {
+    const ev = ofGroup[i];
+    if (join === "none") { changed.set(ev.id, ev); continue; }
+    const next = join === "viewer"
       ? { ...ev, viewers: [...(ev.viewers ?? []), asker.deviceId] }
       : { ...ev, invitees: [...(ev.invitees ?? []), { deviceId: asker.deviceId, displayName: asker.displayName ?? NO_NAME, status: "pending" as const }] };
     changed.set(ev.id, stampUpdatedAt(next));
@@ -244,20 +224,19 @@ function answerEvents(groupId: string, askerDeviceId: string, mine: (author: str
  */
 function answerLists(groupId: string, askerDeviceId: string, me: string, mine: (author: string) => boolean): number {
   const members = loadGroupMembers(groupId);
-  const same = (a: string, b: string) => a === b || isSenderAccountProven(a, b) || isSenderAccountProven(b, a);
-  const asker = members.find((m) => same(m.deviceId, askerDeviceId));
-  if (!asker) return 0;
-  const others = members.filter((m) => !mine(m.deviceId) && m !== asker);
   const reached = (l: TaskList) => [...(l.invitedMembers ?? []).map((m) => m.deviceId), ...(l.viewers ?? [])];
-  const missing = (l: TaskList) => others.filter((o) => !reached(l).some((r) => same(o.deviceId, r))).length;
   const ofGroup = loadTaskLists().filter((l) => l.groupId === groupId);
-  const items = ofGroup.map((l) => ({ l, audience: missing(l) > 0 ? ["chosen"] : null, deleted: !!l.revoked || !!l.viewer }));
-  const picked = pickCatchUp(items, (i) => i.l.invitedBy ?? me, mine);
-  if (picked.length === 0 || typeof window === "undefined") return 0;
+  const reach = catchUpReach("list", {
+    members: members.map((m) => m.deviceId), askerId: askerDeviceId, today: todayIso(), mine, proven,
+    items: ofGroup.map((l): ReachItem => ({ author: l.invitedBy ?? me, reached: reached(l), viewers: l.viewers?.length ?? 0, revoked: l.revoked, viewer: l.viewer })),
+  });
+  const asker = reach.asker === null ? undefined : members[reach.asker];
+  if (!asker || reach.picks.length === 0 || typeof window === "undefined") return 0;
   let n = 0;
-  for (const { l } of picked) {
-    if (!reached(l).some((r) => same(asker.deviceId, r))) {
-      if ((l.viewers?.length ?? 0) > 0) updateTaskList(l.id, { viewers: [...(l.viewers ?? []), asker.deviceId] });
+  for (const { i, join } of reach.picks) {
+    const l = ofGroup[i];
+    if (join !== "none") {
+      if (join === "viewer") updateTaskList(l.id, { viewers: [...(l.viewers ?? []), asker.deviceId] });
       else setListMembers(l.id, [...(l.invitedMembers ?? []), { deviceId: asker.deviceId, name: asker.displayName ?? NO_NAME, role: "editor" }]);
     }
     const list = loadTaskLists().find((x) => x.id === l.id);
