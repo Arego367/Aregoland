@@ -138,12 +138,30 @@ export interface MirrorStartStats {
   restless: number;
   /** Names the list on disk carries now. */
   ledgerNow: number;
+  /** 6437p: minutes since the mirror started in this page — so pages of different age compare. */
+  pageMin: number;
+  /** 6437p: page time held by list writes, ms (the harm, not the count). */
+  ledgerHeldMs: number;
+  /** 6437p: page time held by the start sweep's file writes, ms. */
+  sweepHeldMs: number;
 }
-const startStats: MirrorStartStats = { ledgerAtLoad: -1, sweepDone: false, sweepLive: 0, sweepWritten: 0, ledgerWrites: 0, ledgerAhead: 0, ledgerQuiet: 0, restless: 0, ledgerNow: 0 };
+const startStats: MirrorStartStats = { ledgerAtLoad: -1, sweepDone: false, sweepLive: 0, sweepWritten: 0, ledgerWrites: 0, ledgerAhead: 0, ledgerQuiet: 0, restless: 0, ledgerNow: 0, pageMin: 0, ledgerHeldMs: 0, sweepHeldMs: 0 };
+/** 6437p: when the mirror started in this page. */
+let mirrorStartedAt = 0;
+/** 6437p: names the start sweep marked, until their write went through. */
+const sweepMarked = new Set<string>();
 export function mirrorStartStats(): MirrorStartStats {
   let restless = 0;
   for (const key of takenOff.keys()) if (isRestless(key)) restless += 1;
-  return { ...startStats, restless, ledgerNow: onDisk.size };
+  const pageMin = mirrorStartedAt ? Math.round((Date.now() - mirrorStartedAt) / 60_000) : 0;
+  return {
+    ...startStats,
+    restless,
+    ledgerNow: onDisk.size,
+    pageMin,
+    ledgerHeldMs: Math.round(startStats.ledgerHeldMs),
+    sweepHeldMs: Math.round(startStats.sweepHeldMs),
+  };
 }
 
 /** 6437: checksum of a stored value (cyrb53 over its UTF-16 units, with its length). */
@@ -199,6 +217,9 @@ const LEDGER_QUIET_MS = 5 * 60_000;
 /** 6437j: when each name was last written into the mirror in this page. */
 const writtenAt = new Map<string, number>();
 let quietTimer: ReturnType<typeof setTimeout> | null = null;
+/** 6437p: at most one put-back of quiet names this often. */
+const LEDGER_QUIET_GAP_MS = 15 * 60_000;
+let lastQuietAt = 0;
 
 /**
  * 6437m: how often a name was taken off the disk list ahead of a write in this
@@ -247,7 +268,9 @@ async function writeLedger(mode: LedgerMode = 'all'): Promise<boolean> {
     }
     return true;
   } finally {
-    noteMirrorWrite('(Spiegel-Liste)', bytes.length, storeHeldMs() - held);
+    const heldMs = storeHeldMs() - held;
+    startStats.ledgerHeldMs += heldMs;
+    noteMirrorWrite('(Spiegel-Liste)', bytes.length, heldMs);
   }
   onDisk = names;
   if (mode === 'all') ledgerStale = false;
@@ -278,6 +301,10 @@ function armQuiet(): void {
     due = Math.min(due, (writtenAt.get(key) ?? 0) + LEDGER_QUIET_MS);
   }
   if (due === Infinity) return;
+  // 6437p: put-backs at most every LEDGER_QUIET_GAP_MS — nearly every put-back
+  // was followed by a write ahead of a change (6437n: ahead ≈ quiet, 127–140
+  // list writes in a page life); one batch per gap halves that pairing.
+  due = Math.max(due, lastQuietAt + LEDGER_QUIET_GAP_MS);
   quietTimer = setTimeout(() => {
     quietTimer = null;
     void persistQuiet();
@@ -299,6 +326,7 @@ async function persistQuiet(): Promise<void> {
   if (any) {
     const run = (async () => {
       startStats.ledgerQuiet += 1;
+      lastQuietAt = Date.now();
       await writeLedger('quiet');
     })();
     flushRunning = run;
@@ -528,7 +556,9 @@ async function flush(): Promise<void> {
         // Writes run one after another, so the held time since `held` is this key's
         // (another caller of the store inside the wait would be booked here too).
         // 6437: a name the page never told this session comes from the start sweep.
-        noteMirrorWrite(pageNames.get(key) ?? '(Start-Abgleich)', size, storeHeldMs() - held);
+        const heldMs = storeHeldMs() - held;
+        if (sweepMarked.delete(key)) startStats.sweepHeldMs += heldMs;
+        noteMirrorWrite(pageNames.get(key) ?? '(Start-Abgleich)', size, heldMs);
       } catch {
         // Einzel-Fehler (IPC-Ruckler): Schlüssel zurücklegen, nächster Anlass
         // versucht es erneut. Kein Lärm — der localStorage-Stand ist ja da.
@@ -573,6 +603,7 @@ async function fullSweep(): Promise<void> {
       const value = known === undefined ? null : vaultRawGet(key);
       if (known === undefined || value === null || mirrorChecksum(value) !== known) {
         dirty.add(key);
+        sweepMarked.add(key);
         startStats.sweepWritten += 1;
       }
       startStats.sweepLive += 1;
@@ -636,6 +667,7 @@ export function initStorageMirror(): void {
     return;
   }
 
+  mirrorStartedAt = Date.now();
   // 6437: before anything is written, the list on disk is known.
   ledgerReady = loadLedger();
   onVaultRawChange(markDirty);
