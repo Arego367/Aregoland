@@ -26069,6 +26069,12 @@
             "t": 900
           },
           {
+            "id": "connection.held-wake-hidden",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.call-diagnostics",
             "s": "4.*",
             "st": "vorn",
@@ -27348,6 +27354,12 @@
           },
           {
             "id": "connection.seal-cert",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.held-wake-hidden",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -28626,6 +28638,12 @@
             "t": 900
           },
           {
+            "id": "connection.held-wake-hidden",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.call-diagnostics",
             "s": "4.*",
             "st": "vorn",
@@ -29874,6 +29892,12 @@
           },
           {
             "id": "connection.seal-cert",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.held-wake-hidden",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -31131,6 +31155,12 @@
           },
           {
             "id": "connection.seal-cert",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.held-wake-hidden",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -32317,6 +32347,7 @@
           "connection.delivery-queue",
           "connection.ended-orders",
           "connection.give-up-device",
+          "connection.held-wake-hidden",
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
@@ -32572,6 +32603,7 @@
           "connection.delivery-queue",
           "connection.ended-orders",
           "connection.give-up-device",
+          "connection.held-wake-hidden",
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
@@ -32827,6 +32859,7 @@
           "connection.delivery-queue",
           "connection.ended-orders",
           "connection.give-up-device",
+          "connection.held-wake-hidden",
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
@@ -33097,6 +33130,7 @@
           "connection.delivery-queue",
           "connection.ended-orders",
           "connection.give-up-device",
+          "connection.held-wake-hidden",
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
@@ -33380,6 +33414,7 @@
           "connection.delivery-queue",
           "connection.ended-orders",
           "connection.give-up-device",
+          "connection.held-wake-hidden",
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
@@ -35663,6 +35698,21 @@
         "decide",
         "mark",
         "remove"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.held-wake-hidden",
+      "needs": [],
+      "sections": [
+        "2.4.10",
+        "4.92"
+      ],
+      "steps": [
+        "revoke-last",
+        "covered",
+        "old-notice",
+        "flushed"
       ]
     },
     {
