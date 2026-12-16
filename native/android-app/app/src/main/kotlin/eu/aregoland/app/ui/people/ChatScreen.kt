@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -202,8 +203,15 @@ fun ChatScreen(
         // 4.124: a day bar opens at the first message of a day (the web's dayBarCuts);
         // a message without a moment opens none and does not end the running day.
         val bars = remember(messages) { dayBarCuts(messages) }
+        // 4477gu: follow to the newest message as the web's scrollToBottom on every new
+        // message; the reversed list otherwise keeps the old newest in view and the new
+        // bubble lands behind the composer.
+        val listState = rememberLazyListState()
+        val newest = messages.lastOrNull()?.id
+        LaunchedEffect(newest) { if (newest != null) listState.animateScrollToItem(0) }
         LazyColumn(
             Modifier.fillMaxSize().padding(inner),
+            state = listState,
             reverseLayout = true,
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
