@@ -8,6 +8,7 @@ import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.PairNote
+import eu.aregoland.core.PairSend
 import eu.aregoland.core.PeerAgain
 import eu.aregoland.core.PeerGot
 import eu.aregoland.core.PeerIntro
@@ -339,8 +340,25 @@ class PeerLinks(
         l.step = "ICE servers"
         // The credentials may need the login: fetched off the links' thread.
         Thread({
+            val asked = SystemClock.elapsedRealtime()
             val servers = ice.get()
-            runCatching { thread.execute { if (l.gen == gen) buildWith(l, gen, initiator, offer, key, servers) } }
+            // 6147hl: how many servers came and how long the fetch took — a slow fetch outlived by a newer build reads here.
+            log(l, "ICE servers ${servers.size} (${SystemClock.elapsedRealtime() - asked} ms) gen=$gen")
+            runCatching {
+                thread.execute {
+                    if (l.gen != gen) {
+                        log(l, "build gen=$gen skipped: newer gen=${l.gen}")
+                        return@execute
+                    }
+                    // 6147hl: the executor swallows a throw — a build that fails must say so.
+                    try {
+                        buildWith(l, gen, initiator, offer, key, servers)
+                    } catch (t: Throwable) {
+                        log(l, "build failed ${t::class.simpleName}: ${t.message.orEmpty().take(120)}")
+                        l.status = "waiting"
+                    }
+                }
+            }
         }, "aregoland-ice").apply { isDaemon = true }.start()
     }
 
@@ -359,7 +377,7 @@ class PeerLinks(
             l.step = "build offer"
             pc.createOffer(created(l, gen, "createOffer") { desc ->
                 pc.setLocalDescription(set(l, gen, "setLocal") {
-                    sendRoom(l, peerSdpFrame(PeerSdpKind.OFFER, desc.description, key.publicJwk(), false))
+                    sendRoom(l, peerSdpFrame(PeerSdpKind.OFFER, desc.description, key.publicJwk(), false), "offer")
                     l.step = "offer sent, answer open"
                 }, desc)
             }, MediaConstraints())
@@ -373,7 +391,7 @@ class PeerLinks(
                 flushIce(l)
                 pc.createAnswer(created(l, gen, "createAnswer") { desc ->
                     pc.setLocalDescription(set(l, gen, "setLocal") {
-                        sendRoom(l, peerSdpFrame(PeerSdpKind.ANSWER, desc.description, key.publicJwk(), false))
+                        sendRoom(l, peerSdpFrame(PeerSdpKind.ANSWER, desc.description, key.publicJwk(), false), "answer")
                         l.step = "answer sent"
                     }, desc)
                 }, MediaConstraints())
@@ -407,9 +425,11 @@ class PeerLinks(
         val candidate = IceCandidate(c.optString("sdpMid", ""), c.optInt("sdpMLineIndex", 0), c.optString("candidate"))
         val pc = l.pc
         if (pc != null && l.hasRemote) {
+            log(l, "ICE candidate in: added ${candidateType(candidate.sdp)}")
             pc.addIceCandidate(candidate)
             return
         }
+        log(l, "ICE candidate in: held ${candidateType(candidate.sdp)} (no remote description yet)")
         val drop = (idFrame("iceHold", JSONObject().put("held", l.pendingIce.size)) as? Number)?.toInt() ?: 0
         repeat(drop.coerceAtMost(l.pendingIce.size)) { l.pendingIce.removeFirst() }
         l.pendingIce.addLast(candidate)
@@ -424,7 +444,7 @@ class PeerLinks(
         override fun onIceCandidate(c: IceCandidate) = onThread(l, gen) {
             if (c.serverUrl?.startsWith("turn") == true) log(l, "ICE relay (TURN)")
             val json = JSONObject().put("candidate", c.sdp).put("sdpMid", c.sdpMid).put("sdpMLineIndex", c.sdpMLineIndex)
-            sendRoom(l, peerIceFrame(json.toString()))
+            sendRoom(l, peerIceFrame(json.toString()), "ICE candidate out ${candidateType(c.sdp)}")
         }
 
         override fun onConnectionChange(state: PeerConnection.PeerConnectionState) = onThread(l, gen) {
@@ -447,9 +467,10 @@ class PeerLinks(
         override fun onDataChannel(dc: DataChannel) = onThread(l, gen) { bind(l, gen, dc) }
 
         override fun onSignalingChange(state: PeerConnection.SignalingState) = Unit
-        override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) = Unit
+        // 6147hl: ICE in logcat — gathering and checking, so a link that never connects names where it stopped.
+        override fun onIceConnectionChange(state: PeerConnection.IceConnectionState) = onThread(l, gen) { log(l, "ICE state ${state.name.lowercase()}") }
         override fun onIceConnectionReceivingChange(receiving: Boolean) = Unit
-        override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) = Unit
+        override fun onIceGatheringChange(state: PeerConnection.IceGatheringState) = onThread(l, gen) { log(l, "ICE gathering ${state.name.lowercase()}") }
         override fun onIceCandidatesRemoved(candidates: Array<out IceCandidate>) = Unit
         override fun onAddStream(stream: MediaStream) = Unit
         override fun onRemoveStream(stream: MediaStream) = Unit
@@ -742,8 +763,15 @@ class PeerLinks(
     private fun signalingState(pc: PeerConnection): String =
         pc.signalingState().name.lowercase().replace('_', '-')
 
-    private fun sendRoom(l: Link, frame: String) {
-        line.send(l.room, frame)
+    private fun sendRoom(l: Link, frame: String, what: String? = null) {
+        val sent = line.send(l.room, frame)
+        // 6147hl: what went to the room, and a frame the line did not take.
+        if (what != null) log(l, "$what ${sent.name.lowercase()}") else if (sent != PairSend.SENT) log(l, "room frame ${sent.name.lowercase()}")
+    }
+
+    /** The candidate's `typ` (host, srflx, relay, prflx) — never its address. */
+    private fun candidateType(sdp: String): String {
+        return Regex(" typ ([a-z]+)").find(sdp)?.groupValues?.get(1) ?: "?"
     }
 
     private fun tell(note: Note) {
@@ -758,7 +786,14 @@ class PeerLinks(
 
     /** A WebRTC callback handed to the links' thread; a stale build's is dropped. */
     private fun onThread(l: Link, gen: Int, work: () -> Unit) {
-        runCatching { thread.execute { if (l.gen == gen && links[l.room] === l) work() } }
+        runCatching {
+            thread.execute {
+                if (l.gen == gen && links[l.room] === l) {
+                    // 6147hl: the executor swallows a throw; a callback that fails says so.
+                    try { work() } catch (t: Throwable) { log(l, "callback failed ${t::class.simpleName}: ${t.message.orEmpty().take(120)}") }
+                }
+            }
+        }
     }
 
     /** Creating an offer or answer; the description goes on on the links' thread, a failure lets the ladder take over. */
