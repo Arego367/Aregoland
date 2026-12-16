@@ -34,6 +34,7 @@
 
 import { loadIdentity, getSigningKey, getVerwalter, defaultDeviceName, buildWhoamiUrl, type UserIdentity } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
+import { isChildAccount } from "@/app/lib/child-lock";
 import { encryptStringForRecipient, decryptStringFromSender, isEncryptedRecipientName } from "@/app/lib/cross-owner-crypto";
 import { getOpeningKey } from "@/app/lib/device-seal-key";
 import { relayToInbox } from "@/app/lib/inbox-relay";
@@ -424,6 +425,12 @@ async function postChildDeviceHolds(body: Record<string, unknown>, signed: (id: 
 
 /** Die wartenden Geräte aller eigenen Kinder unter 12. `null`: keine Antwort. */
 export async function fetchChildDeviceHolds(): Promise<ChildDeviceHold[] | null> {
+  // 5734p: a child account is nobody's guardian — the server refuses it
+  // (`guardian_not_confirmed`, 403). Asked anyway by „Familie & Kinder“, which
+  // reads „child account?“ once at mount: a child that links itself there
+  // (scan of the guardian's code) became a child with the screen still open,
+  // and the list asked the server on the next refresh. Never asked as a child.
+  if (isChildAccount()) return [];
   try {
     const resp = await postChildDeviceHolds({ action: "list" }, (id, ts) => signedString("list", id, ts));
     if (!resp) return null;
