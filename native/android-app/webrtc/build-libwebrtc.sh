@@ -179,14 +179,32 @@ z = zipfile.ZipFile(os.path.join(first, reg))
 for p in z.namelist():
     if p.endswith(".java"):
         taken[p] = z.read(p)  # the final registration wins over any copy
+# A Natives interface whose native half is not linked into
+# libjingle_peerconnection_so.so (e.g. LibaomAv1Encoder) has no entry in the
+# registration's GEN_JNI: its Jni class is left out — a call to it could not
+# reach native code in this library anyway. The list goes into BUILD.txt.
+import re
+gen = next((d.decode() for p, d in taken.items() if p.endswith("org/jni_zero/GEN_JNI.java")), None)
+if gen is None:
+    print("the registration wrote no org/jni_zero/GEN_JNI.java"); sys.exit(1)
+known = set(re.findall(r"\b(\w+)\s*\(", gen))
+skipped = []
+for p in sorted(taken):
+    if not p.endswith("Jni.java"):
+        continue
+    used = set(re.findall(r"GEN_JNI\.(\w+)\s*\(", taken[p].decode()))
+    if used - known:
+        skipped.append(p[: -len(".java")])
+        del taken[p]
+open(os.path.join(glue, "skipped.txt"), "w").write("".join(n + "\n" for n in skipped))
 for p, data in taken.items():
     dest = os.path.join(glue, "src", p)
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     open(dest, "wb").write(data)
-missing = sorted(n for n in natives if n + "Jni.java" not in taken)
+missing = sorted(n for n in natives if n + "Jni.java" not in taken and n + "Jni" not in skipped)
 if missing:
     print("no generated Jni source for:", ", ".join(missing[:20])); sys.exit(1)
-print(f"jni glue: {len(taken)} sources for {len(natives)} Natives interfaces")
+print(f"jni glue: {len(taken)} sources for {len(natives)} Natives interfaces; left out (no native half in the .so): {', '.join(skipped) or 'none'}")
 PY
 JDK="$SRCROOT/src/third_party/jdk/current/bin"
 find "$GLUE/src" -name '*.java' >"$GLUE/sources.txt"
@@ -217,12 +235,14 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
 os.replace(out, aar)
 print(f"jni glue: {len(added)} classes into classes.jar")
 PY
+cp "$GLUE/skipped.txt" "$DEST.tmp/jni-skipped.txt"
 rm -rf "$GLUE"
 
 # ── checks before `current` moves ─────────────────────────────────────────
-python3 - "$AAR" "${ARCHS[@]}" <<'PY' || fail "the AAR is incomplete"
+python3 - "$AAR" "$DEST.tmp/jni-skipped.txt" "${ARCHS[@]}" <<'PY' || fail "the AAR is incomplete"
 import sys, zipfile, io
-aar, archs = sys.argv[1], sys.argv[2:]
+aar, skipped_file, archs = sys.argv[1], sys.argv[2], sys.argv[3:]
+skipped = {l.strip() + ".class" for l in open(skipped_file) if l.strip()}
 z = zipfile.ZipFile(aar)
 names = set(z.namelist())
 need = ["classes.jar", "AndroidManifest.xml"] + [f"jni/{a}/libjingle_peerconnection_so.so" for a in archs]
@@ -230,7 +250,7 @@ missing = [n for n in need if n not in names]
 if not missing:
     # 6147hq: every Natives interface needs its generated Jni class, and the hashed proxy needs GEN_JNI and J.N.
     classes = set(zipfile.ZipFile(io.BytesIO(z.read("classes.jar"))).namelist())
-    missing += [n[: -len("$Natives.class")] + "Jni.class" for n in classes if n.endswith("$Natives.class") and n[: -len("$Natives.class")] + "Jni.class" not in classes]
+    missing += [n[: -len("$Natives.class")] + "Jni.class" for n in classes if n.endswith("$Natives.class") and n[: -len("$Natives.class")] + "Jni.class" not in classes and n[: -len("$Natives.class")] + "Jni.class" not in skipped]
     missing += [n for n in ("org/jni_zero/GEN_JNI.class", "J/N.class", "org/webrtc/PeerConnectionFactoryJni.class") if n not in classes]
 if missing:
     print("missing:", ", ".join(missing[:20])); sys.exit(1)
@@ -267,6 +287,7 @@ rm -f "$CACHE/scan-strings.txt"
 	echo "aar sha256: $(sha256sum "$AAR" | cut -d' ' -f1)"
 	echo "aar bytes: $(stat -c %s "$AAR")"
 	for a in "${ARCHS[@]}"; do echo "so $a bytes: $(stat -c %s "$SCAN/jni/$a/libjingle_peerconnection_so.so")"; done
+	echo "jni classes left out (no native half in the .so): $(tr '\n' ' ' <"$DEST.tmp/jni-skipped.txt")"
 	echo "reporting services named: none"
 	echo "google stun hosts named in the library (never used by the app): ${STUN_NOTE:-none}"
 } >"$DEST.tmp/BUILD.txt"
