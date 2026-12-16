@@ -200,13 +200,14 @@ async function main() {
     signKey: await importPrivateKey(identity.privateKeyJwk),
     send: (frame) => wsClientRef?.send(frame) ?? false,
     log,
+    keepReports: cfg.publicPage.keepReports,
   }) : null;
   if (cfg.publicPage && !publicPage) log('[daemon] PUBLIC_PAGE_PORT set, but this node is scoped to rooms — no public page');
   // 6476: page reports leave after 90 days even with no new report and with
   // the page off (reports a page took before stay in the house db).
   const pruneReports = () => {
     try {
-      const n = prunePageReports(houseDb.db);
+      const n = prunePageReports(houseDb.db, Date.now(), { keep: cfg.publicPage?.keepReports ?? true });
       if (n) log(`[page] ${n} reports past their time removed`);
     } catch (e) { log(`[page] report prune failed: ${e?.message ?? e}`); }
   };

@@ -134,6 +134,9 @@ export function loadConfig() {
         url: pageUrl,
         assetsDir: resolve(process.env.PUBLIC_PAGE_ASSETS ?? resolve(__dirname, 'public-page')),
         tls: tlsCert ? { certFile: resolve(tlsCert), keyFile: resolve(tlsKey) } : null,
+        // 6476 (Aras, question 1736): `PUBLIC_PAGE_KEEP_REPORTS=0` — the node keeps
+        // no report; it only seals each one to the founder's devices (the test house).
+        keepReports: String(process.env.PUBLIC_PAGE_KEEP_REPORTS ?? '1') !== '0',
       }
     : null;
   // 3510aj (Aras 3510t): `NODE_KIND=traffic` — this node only passes sealed

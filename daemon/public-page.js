@@ -254,13 +254,15 @@ export function readPageReport(body, page) {
  * 6476: the reports of the page leave after REPORT_KEEP_MS (90 days, the
  * privacy statement's word) — also when no new report comes and also when the
  * page is off: the daemon calls this at start and every hour, page on or not.
- * No table (the page never ran here): nothing to do.
+ * No table (the page never ran here): nothing to do. `keep: false` removes every row.
  * @param {import('better-sqlite3').Database} db
  * @returns {number} the rows removed
  */
-export function prunePageReports(db, now = Date.now()) {
+export function prunePageReports(db, now = Date.now(), { keep = true } = {}) {
   const has = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'public_page_reports'").get();
   if (!has) return 0;
+  // 6476: a node that keeps no reports (PUBLIC_PAGE_KEEP_REPORTS=0) drops what an earlier run kept.
+  if (!keep) return db.prepare('DELETE FROM public_page_reports').run().changes;
   const old = db.prepare('DELETE FROM public_page_reports WHERE received_at < ?').run(now - REPORT_KEEP_MS).changes;
   const over = db.prepare(`DELETE FROM public_page_reports WHERE id IN
     (SELECT id FROM public_page_reports ORDER BY received_at DESC LIMIT -1 OFFSET ?)`).run(REPORTS_MAX_ROWS).changes;
@@ -278,7 +280,7 @@ export const REPORT_PRUNE_EVERY_MS = 60 * 60 * 1000;
  * @param {CryptoKey} o.signKey          the node key as ECDSA signing key
  * @param {(frame: object) => boolean} o.send  a frame over the node line
  */
-export function createPublicPage({ db, nodeId, spaceId, privateKeyJwk, publicKeyJwk, signKey, send, log = () => {}, now = () => Date.now() }) {
+export function createPublicPage({ db, nodeId, spaceId, privateKeyJwk, publicKeyJwk, signKey, send, log = () => {}, now = () => Date.now(), keepReports = true }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS public_page (
       space_id   TEXT PRIMARY KEY,
@@ -310,7 +312,14 @@ export function createPublicPage({ db, nodeId, spaceId, privateKeyJwk, publicKey
   function row() { return getRow.get(spaceId) ?? null; }
   function page() { const r = row(); return r?.json ? JSON.parse(r.json) : null; }
   function reportTo() { const r = row(); return r ? JSON.parse(r.report_to) : []; }
-  function prune() { prunePageReports(db, now()); }
+  function prune() { prunePageReports(db, now(), { keep: keepReports }); }
+  // 6476: without keeping, the rate limit counts in memory only (times, no content).
+  const takenAt = [];
+  function countSince(since) {
+    if (keepReports) return countReportsSince.get(since).n;
+    while (takenAt.length && takenAt[0] <= since) takenAt.shift();
+    return takenAt.length;
+  }
   prune();
 
   function sealAndSend(device, payload) {
@@ -423,17 +432,18 @@ export function createPublicPage({ db, nodeId, spaceId, privateKeyJwk, publicKey
       return true;
     },
 
-    /** A report from the page's form: kept, sealed to the founder. `{ ok, id }` or `{ ok: false, error }`. */
+    /** A report from the page's form: kept (unless keepReports is off, 6476), sealed to the founder. `{ ok, id }` or `{ ok: false, error }`. */
     async report(body) {
       const p = page();
       if (!p) return { ok: false, error: 'not_found' };
       const t = now();
-      if (countReportsSince.get(t - REPORT_LIMIT.windowMs).n >= REPORT_LIMIT.max) return { ok: false, error: 'rate_limit' };
+      if (countSince(t - REPORT_LIMIT.windowMs) >= REPORT_LIMIT.max) return { ok: false, error: 'rate_limit' };
       const r = readPageReport(body, p);
       if (!r.ok) return r;
       const quote = pageQuote(p, r.value.target).slice(0, 500);
       const report = { id: randomUUID(), received_at: new Date(t).toISOString(), slug: p.slug, ...r.value, quote };
-      putReport.run(report.id, t, JSON.stringify(report));
+      if (keepReports) putReport.run(report.id, t, JSON.stringify(report));
+      else takenAt.push(t);
       prune();
       const sent = await sendReport(report);
       log(`[page] report ${report.id.slice(0, 8)} taken, ${sent} frames to the founder`);

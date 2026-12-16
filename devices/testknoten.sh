@@ -38,7 +38,9 @@
 #       and a second reverse forward of the tunnel (app server 127.0.0.1:8461),
 #       to which the app server's nginx hands every plain request but
 #       /house-line. Only the page's data, calendar.ics and reports — no page
-#       files are laid, so `/` answers 503 page_files_missing. Needs the tunnel
+#       files are laid, so `/` answers 503 page_files_missing. Reports are only
+#       sealed on to the founder, never kept (PUBLIC_PAGE_KEEP_REPORTS=0, Aras
+#       question 1736 in 6476). Needs the tunnel
 #       key's permitlisten to name 127.0.0.1:8461 too; without it the tunnel
 #       cannot start, and `page on` takes the page back off so the house line stays.
 #   kz-device nest start <folder> testknoten log [n]      the node's last n journal lines
@@ -97,7 +99,7 @@ diag_read() {
 # The env file: written once, its HOUSE_LINE_URL / _TLS_ lines kept on every update.
 write_env() {
 	local keep=""
-	[ -f "$ENVF" ] && keep=$($S grep -E '^(HOUSE_LINE_(URL|TLS_CERT|TLS_KEY)|PUBLIC_PAGE_(PORT|HOST|URL))=' "$ENVF" || true)
+	[ -f "$ENVF" ] && keep=$($S grep -E '^(HOUSE_LINE_(URL|TLS_CERT|TLS_KEY)|PUBLIC_PAGE_(PORT|HOST|URL|KEEP_REPORTS))=' "$ENVF" || true)
 	$S tee "$ENVF.neu" >/dev/null <<EOF
 # The test devices' node (cover 5793) — talks to dev only, never live.
 AREGOLAND_SERVER_URL=$DEV
@@ -190,7 +192,7 @@ page_answer() { curl -s -m 5 "http://127.0.0.1:$PAGE_PORT/public-root" 2>/dev/nu
 # The env file without the page's lines, plus $1 (more lines, or nothing).
 env_page() {
 	local lines
-	lines=$($S grep -vE '^PUBLIC_PAGE_(PORT|HOST|URL)=' "$ENVF")
+	lines=$($S grep -vE '^PUBLIC_PAGE_(PORT|HOST|URL|KEEP_REPORTS)=' "$ENVF")
 	[ -n "$1" ] && lines="$lines
 $1"
 	printf '%s\n' "$lines" | $S tee "$ENVF.neu" >/dev/null
@@ -342,7 +344,8 @@ page)
 		if [ "$2" = on ]; then
 			env_page "PUBLIC_PAGE_PORT=$PAGE_PORT
 PUBLIC_PAGE_HOST=127.0.0.1
-PUBLIC_PAGE_URL=https://$NAME"
+PUBLIC_PAGE_URL=https://$NAME
+PUBLIC_PAGE_KEEP_REPORTS=0"
 		else
 			env_page ""
 		fi
