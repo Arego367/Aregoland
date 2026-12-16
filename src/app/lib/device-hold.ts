@@ -408,9 +408,14 @@ export interface ChildDeviceHold {
   state: "pending" | "unconfirmed";
 }
 
+/** 5734x: how often this page asked the server for the list (the test devices read it, card 11.47). */
+let listAsks = 0;
+export function childDeviceHoldListAsks(): number { return listAsks; }
+
 async function postChildDeviceHolds(body: Record<string, unknown>, signed: (id: string, ts: string) => string): Promise<Response | null> {
   const self = loadIdentity();
   if (!self) return null;
+  if (body.action === "list") listAsks++;
   const timestamp = newTimestamp();
   const signature = await signData(getSigningKey(self), signed(self.deviceId, timestamp));
   return fetch("/child-settings/device-holds", {

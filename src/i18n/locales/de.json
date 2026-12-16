@@ -10439,6 +10439,7 @@
             "search": "Suche findet eine Person, sonst nichts",
             "add": "Kontakt hinzufügen folgt der Altersstufe",
             "pairing": "Gesperrtes Kind nimmt Kopplung nur vom Verwalter oder Freigegebenen",
+            "holds": "Geräte-Liste der Kinder nur als Verwalter ab Stufe 18 erfragt",
             "visibility": "Profil-Sichtbarkeit folgt der Stufe"
           }
         },

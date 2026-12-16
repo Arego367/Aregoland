@@ -335,6 +335,7 @@ import { loadMomentKeepRule, MOMENT_KEEP_AGES, MOMENT_KEEP_FREE_GB, MOMENT_KEEP_
 import { loadOnThisDayOn, loadOnThisDayHidden } from '@/app/lib/moment-on-this-day';
 import { loadMomentsHidden } from '@/app/lib/moment-hidden';
 import { isChildAccount } from '@/app/lib/child-lock';
+import { fetchChildDeviceHolds, childDeviceHoldListAsks } from '@/app/lib/device-hold';
 import { clearDeathPending, isSpaceDead } from '@/app/lib/space-death';
 import { tidyTestDeaths } from '@/app/lib/testmode/death-tidy';
 import { getDeviceSync } from '@/app/lib/device-sync';
@@ -9374,6 +9375,18 @@ const peopleList = scenarioOf({
       for (const guardian of locked ? getVerwalter().filter((g) => isGuardianAnchored(g)) : []) {
         if (!lockedChildTakesPairingFrom(guardian)) throw new Error(`a locked child refuses its guardian's pairing (${guardian.slice(0, 6)})`);
       }
+    });
+    // 5734x (card 11.47): the list of the children's new devices is asked only
+    // by a possible guardian (level 18, no child account) — anyone else gets
+    // an empty list and the server is never asked (else 403 guardian_not_confirmed).
+    await ctx.step('holds', async () => {
+      const gated = isChildAccount() || loadFskLevel() < 18;
+      const before = childDeviceHoldListAsks();
+      const list = await fetchChildDeviceHolds();
+      const asked = childDeviceHoldListAsks() > before;
+      if (gated && asked) throw new Error(`at level ${loadFskLevel()}${isChildAccount() ? ' (child account)' : ''} the guardian-only device list was asked at the server`);
+      if (gated && (!list || list.length)) throw new Error('below level 18 the device list is not empty');
+      if (!gated && !asked) throw new Error('a level-18 account did not ask for its children\'s new devices');
     });
     await ctx.step('visibility', async () => {
       const vis = loadPrivacyVisibility();
