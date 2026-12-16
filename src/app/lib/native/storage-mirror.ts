@@ -134,12 +134,16 @@ export interface MirrorStartStats {
   ledgerAhead: number;
   /** 6437j: of those, the writes that put back names quiet for 5 min. */
   ledgerQuiet: number;
+  /** 6437m: names this page keeps off the quiet put-back (taken off twice). */
+  restless: number;
   /** Names the list on disk carries now. */
   ledgerNow: number;
 }
-const startStats: MirrorStartStats = { ledgerAtLoad: -1, sweepDone: false, sweepLive: 0, sweepWritten: 0, ledgerWrites: 0, ledgerAhead: 0, ledgerQuiet: 0, ledgerNow: 0 };
+const startStats: MirrorStartStats = { ledgerAtLoad: -1, sweepDone: false, sweepLive: 0, sweepWritten: 0, ledgerWrites: 0, ledgerAhead: 0, ledgerQuiet: 0, restless: 0, ledgerNow: 0 };
 export function mirrorStartStats(): MirrorStartStats {
-  return { ...startStats, ledgerNow: onDisk.size };
+  let restless = 0;
+  for (const key of takenOff.keys()) if (isRestless(key)) restless += 1;
+  return { ...startStats, restless, ledgerNow: onDisk.size };
 }
 
 /** 6437: checksum of a stored value (cyrb53 over its UTF-16 units, with its length). */
@@ -196,8 +200,23 @@ const LEDGER_QUIET_MS = 5 * 60_000;
 const writtenAt = new Map<string, number>();
 let quietTimer: ReturnType<typeof setTimeout> | null = null;
 
+/**
+ * 6437m: how often a name was taken off the disk list ahead of a write in this
+ * page. A name taken off {@link RESTLESS_TAKES} times changes every few
+ * minutes: putting it back when quiet only buys one more list write at its
+ * next change (6437k: 62–101 list writes per page life, about half each way).
+ * It stays off until the page is hidden or closes; at a start after a kill it
+ * is among the few keys rewritten — it would have changed anyway.
+ */
+const takenOff = new Map<string, number>();
+const RESTLESS_TAKES = 2;
+
+function isRestless(key: string): boolean {
+  return (takenOff.get(key) ?? 0) >= RESTLESS_TAKES;
+}
+
 function isQuiet(key: string, now: number): boolean {
-  return now - (writtenAt.get(key) ?? 0) >= LEDGER_QUIET_MS;
+  return !isRestless(key) && now - (writtenAt.get(key) ?? 0) >= LEDGER_QUIET_MS;
 }
 
 async function writeLedger(mode: LedgerMode = 'all'): Promise<boolean> {
@@ -255,7 +274,7 @@ function armQuiet(): void {
   if (quietTimer || silenced) return;
   let due = Infinity;
   for (const key of mirrored.keys()) {
-    if (onDisk.has(key) || dirty.has(key) || slowWaiting.has(key)) continue;
+    if (onDisk.has(key) || dirty.has(key) || slowWaiting.has(key) || isRestless(key)) continue;
     due = Math.min(due, (writtenAt.get(key) ?? 0) + LEDGER_QUIET_MS);
   }
   if (due === Infinity) return;
@@ -462,7 +481,10 @@ async function flush(): Promise<void> {
     let leaving = false;
     for (const key of work) {
       mirrored.delete(key);
-      if (onDisk.has(key)) leaving = true;
+      if (onDisk.has(key)) {
+        leaving = true;
+        takenOff.set(key, (takenOff.get(key) ?? 0) + 1);
+      }
     }
     if (leaving) startStats.ledgerAhead += 1;
     if (leaving && !(await writeLedger('take'))) {
