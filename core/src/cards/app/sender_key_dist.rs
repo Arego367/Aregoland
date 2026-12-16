@@ -23,7 +23,15 @@
 //! * **revoked readers** (`revoked`, 182j): the channels a reader dropped out
 //!   of between before and after (a new channel takes nobody's access);
 //! * **the reader watch's pass** (`watch`, 3510cf): every stored house with an
-//!   id, its own and its rooms' channels with a text id.
+//!   id, its own and its rooms' channels with a text id;
+//! * **how a share is carried** (`shareCopy`, `shareResult`, 5644a/5645a,
+//!   5986f) — one rule for a channel key to a member and an Olm message to the
+//!   house's node (`key-share-route.ts`): the house line gets a copy always
+//!   when our server is out of reach, after an answer for a member only when
+//!   the server took it, for the node unless the server refused it (below
+//!   400); a member share counts when the server took it or, out of reach,
+//!   when the line took the copy (else it failed); a node share counts when
+//!   the server said it put it on the node's line or the line took the copy.
 
 use std::collections::HashSet;
 
@@ -109,6 +117,36 @@ fn holder_left(own: Option<&Jv>, readers: &[Jv], me: Option<&Jv>) -> (bool, Opti
         }
         Some(v) if v.truthy() => (false, None),
         _ => (false, Some(readers.iter().filter(|r| !me.is_some_and(|me| r.strict_eq(me))).cloned().collect())),
+    }
+}
+
+/// The answer's status: `None` = our server out of reach.
+fn status_of(a: &Jv) -> Option<f64> {
+    match a.get("status") {
+        Some(Jv::Num(n)) => Some(*n),
+        _ => None,
+    }
+}
+
+/// `keyShareCopy(way, status)`.
+pub fn share_copy(node: bool, status: Option<f64>) -> bool {
+    match status {
+        None => true,
+        Some(s) if node => s < 400.0,
+        Some(s) => (200.0..300.0).contains(&s),
+    }
+}
+
+/// `keyShareResult(args)`: `delivered`, `skipped` or `failed`.
+pub fn share_result(node: bool, status: Option<f64>, copied: bool, server: bool) -> &'static str {
+    let ok = status.is_some_and(|s| (200.0..300.0).contains(&s));
+    let either = |yes: bool| if yes { "delivered" } else { "skipped" };
+    if node {
+        return if ok { either(server || copied) } else { either(copied) };
+    }
+    match status {
+        None => if copied { "delivered" } else { "failed" },
+        Some(_) => either(ok),
     }
 }
 
@@ -222,6 +260,13 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
                 out.push(json!({ "id": id.to_value(), "channels": chans, "members": h.get("members").map(Jv::to_value).unwrap_or(json!([])) }));
             }
             Value::Array(out)
+        }
+        "shareCopy" => json!(share_copy(a.get("way").is_some_and(|w| w.is_str("node")), status_of(&a))),
+        "shareResult" => {
+            let node = a.get("way").is_some_and(|w| w.is_str("node"));
+            let copied = a.get("copied").is_some_and(Jv::truthy);
+            let server = a.get("serverDelivered").is_some_and(Jv::truthy);
+            json!(share_result(node, status_of(&a), copied, server))
         }
         other => return Err(bad(format!("skdist: no question `{other}`"))),
     })

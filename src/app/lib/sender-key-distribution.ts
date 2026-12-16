@@ -39,6 +39,7 @@
 // (`memberCanReadChannel`) — ein Gerät erbt genau die Sicht seines Mitglieds,
 // nie mehr.
 
+import { keyShareCopy, keyShareResult } from '@/app/lib/key-share-route';
 import {
   generateSenderKeyBase64,
   signData,
@@ -258,6 +259,8 @@ export async function distributeOwnSenderKey(args: {
       // 5644a: the house's node carries the key too (house-sync-line.ts):
       // after the server took it, or alone when our server is out of reach —
       // a refusal of the server (its gates) holds for both ways.
+      // 5986f: whether the house line gets a copy and what counts as
+      // delivered is the core's one rule for both share ways (`key-share-route.ts`).
       let res: Response;
       try {
         res = await fetch(`${SIGNALING_BASE_URL}/space-sender-key-share`, {
@@ -266,11 +269,12 @@ export async function distributeOwnSenderKey(args: {
           body: JSON.stringify({ target_user_id: target, payload: envelope, ...shareProof }),
         });
       } catch (err) {
-        if (copyKeyShareToHouseLine(args.spaceId, target, envelope)) { result.delivered.push(target); continue; }
+        const copied = keyShareCopy('member') && copyKeyShareToHouseLine(args.spaceId, target, envelope);
+        if (keyShareResult({ way: 'member', copied }) === 'delivered') { result.delivered.push(target); continue; }
         throw err;
       }
-      if (res.ok) copyKeyShareToHouseLine(args.spaceId, target, envelope);
-      if (res.ok) result.delivered.push(target);
+      const copied = keyShareCopy('member', res.status) && copyKeyShareToHouseLine(args.spaceId, target, envelope);
+      if (keyShareResult({ way: 'member', status: res.status, copied }) === 'delivered') result.delivered.push(target);
       else {
         // 1273 Schritt C: Seit der Endpunkt einen Absender-Nachweis verlangt,
         // gibt es einen NEUEN Grund zu scheitern — ein abgelaufener

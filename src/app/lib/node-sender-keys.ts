@@ -16,6 +16,7 @@
  * signed bundle travels along: the node opens a first message only from the
  * key that bundle carries (daemon/node-olm.js).
  */
+import { keyShareCopy, keyShareResult } from "@/app/lib/key-share-route";
 import { getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { hausSessionToken, ownIdentityForDevice, signalStoreScope } from "@/app/lib/identities/haus-identity";
@@ -184,15 +185,18 @@ export async function sendToNodeOverOlm(args: {
   // 5645a: the same Olm message over the house line to that node
   // (house-node-line.ts) — unless the server refused it; the node drops the
   // copy that reaches it second, so it opens once.
+  // 5986f: the copy and the outcome follow the core's one rule for both share ways (`key-share-route.ts`).
+  let res: Response;
   try {
-    const res = await fetch(`${BASE}/space-node/olm`, { method: "POST", headers, body });
-    const copied = res.status < 400 && copyOlmToHouseLine(args.spaceId, args.nodeId, args.myDeviceId, body);
-    if (!res.ok) return copied;
-    return nodeOlmDelivered(await res.json().catch(() => null)) || copied;
+    res = await fetch(`${BASE}/space-node/olm`, { method: "POST", headers, body });
   } catch {
     // Our server out of reach: the house line alone carries it.
-    return copyOlmToHouseLine(args.spaceId, args.nodeId, args.myDeviceId, body);
+    const copied = keyShareCopy("node") && copyOlmToHouseLine(args.spaceId, args.nodeId, args.myDeviceId, body);
+    return keyShareResult({ way: "node", copied }) === "delivered";
   }
+  const copied = keyShareCopy("node", res.status) && copyOlmToHouseLine(args.spaceId, args.nodeId, args.myDeviceId, body);
+  const serverDelivered = res.ok ? nodeOlmDelivered(await res.json().catch(() => null)) : false;
+  return keyShareResult({ way: "node", status: res.status, copied, serverDelivered }) === "delivered";
 }
 
 /**
