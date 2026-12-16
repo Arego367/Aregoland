@@ -217,8 +217,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val childPulls = remember(core) { ChildPulls(core, session, guardianRelay, { lineSelf.me() }).also { p -> LineRoster.onProven = p::onProven } }
+            // 6463: a refused session or the `account_deleted` ping asks whoami with the owner proof; a proven 410 ends the session, the data stays.
+            val accountEnd = remember(core) { eu.aregoland.app.account.AccountEnd(keys, line, session).also { it.start() } }
             val serverFrames = remember(core) {
                 ServerFrames(session).also { f ->
+                    f.listen(accountEnd::onFrame)
                     f.listen(childStatus::onFrame)
                     f.listen(relaySend::onFrame)
                     f.listen(childRevoke::onFrame)

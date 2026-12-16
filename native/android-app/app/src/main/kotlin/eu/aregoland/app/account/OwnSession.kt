@@ -32,9 +32,14 @@ class OwnSession(
 ) {
     private var session: ServerSession? = null
 
+    /** 6463: the server proved this account gone ([end]); no session starts again in this run. */
+    @Volatile
+    private var gone = false
+
     /** The running session; started when there is an identity and none runs. */
     @Synchronized
     fun ensure(): ServerSession? {
+        if (gone) return null
         session?.takeIf { it.state() !is SessionState.Closed }?.let { return it }
         val identity = keys.current() ?: return null
         // 6331: the own seal certificate (made once, silently; null on a locked
@@ -59,7 +64,7 @@ class OwnSession(
      * the same id on a retry gets the ticket that already stands (6095).
      */
     fun call(route: String, path: List<String>, query: String, body: String, publicJwk: String? = null, waitMs: Long = LOGIN_WAIT_MS, requestId: String? = null): ServerAnswer {
-        val s = ensure() ?: throw notSent(route, "no identity")
+        val s = ensure() ?: throw notSent(route, if (gone) "account gone" else "no identity")
         if (s.token() == null && waitMs > 0) s.waitToken(waitMs.toULong())
         return try {
             NetProbe.timed(route, body) { s.call(route, path, query, body, publicJwk, requestId) }
@@ -125,6 +130,21 @@ class OwnSession(
         session?.signOut()
         session = null
     }
+
+    /**
+     * 6463: the account is proven gone ([AccountEnd]): signed out, and [ensure]
+     * starts nothing more in this run — every call is `Refused("sign")` as
+     * without an identity, and the line stops knocking at a server that
+     * refuses it. The data stays (2099d).
+     */
+    @Synchronized
+    fun end() {
+        gone = true
+        signOut()
+    }
+
+    /** 6463: the server's `auth_error` word while the session stands refused, else null. */
+    fun refusal(): String? = (current()?.state() as? SessionState.Refused)?.error
 
     @Synchronized
     private fun current(): ServerSession? = session
