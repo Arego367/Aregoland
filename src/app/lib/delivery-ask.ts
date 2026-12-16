@@ -51,9 +51,8 @@
 
 import type { DeliveryKind } from "@/app/lib/delivery-pipeline";
 import { deliveryAsk } from "@/app/lib/core/delivery-core";
+import { askCandidate, askEnough, askNames, askPeer, askRoute } from "@/app/lib/contact-ask-rules";
 import {
-  ASK_MAX_ITEMS,
-  ASK_TIMEOUT_MS,
   beginHaveAsk,
   openHaveAsk,
   settleHaveAsk,
@@ -118,7 +117,7 @@ function withDeadline<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
 /**
  * Sammelt, wonach in diesem Raum gefragt wird: jeder wartende Eintrag, dessen
  * Zeile fragt und nach dem nicht gerade erst gefragt wurde — höchstens
- * {@link ASK_MAX_ITEMS}. Was darüber liegt, geht ohne Frage raus wie vorher.
+ * `askNames().maxItems`. Was darüber liegt, geht ohne Frage raus wie vorher.
  *
  * Jede Quelle hat dafür dieselbe Frist wie die Frage selbst: eine Warteschlange,
  * die nicht aufgeht (IndexedDB), hielte sonst jeden Nachsende-Weg des Raums an.
@@ -140,16 +139,17 @@ export async function collectAskItems(roomId: string): Promise<HaveItem[]> { // 
   for (const source of askSources().values()) {
     let list: AskCandidate[];
     try {
-      list = await withDeadline(Promise.resolve().then(() => source(roomId)), ASK_TIMEOUT_MS, []);
+      list = await withDeadline(Promise.resolve().then(() => source(roomId)), askNames().timeoutMs, []);
     } catch {
       continue;
     }
     for (const c of list) {
-      if (!c?.kind || typeof c.id !== "string" || c.id.length === 0) continue;
+      // 5987g: whether an entry is one at all, and when the later sources stay shut, are the core's.
+      if (!askCandidate(c)) continue;
       candidates.push({ kind: c.kind, id: c.id, recent: wasAskedRecently(roomId, c.id) });
     }
     // Enough asking entries already: the later sources are not opened (as before).
-    if (candidates.length >= ASK_MAX_ITEMS && deliveryAsk<HaveItem[]>({ q: "askItems", candidates }).length >= ASK_MAX_ITEMS) break;
+    if (askEnough(candidates)) break;
   }
   return deliveryAsk<HaveItem[]>({ q: "askItems", candidates });
 }
@@ -200,12 +200,13 @@ export function askBeforeResend(port: AskPort, roomId: string): Promise<AskOutco
 }
 
 async function runAsk(port: AskPort, roomId: string): Promise<AskOutcome | null> {
-  if (!roomId.includes(":")) return null;
+  // 5987g: whether this room is asked is the core's (`askRoute`): a pair room
+  // only, an open ask answers instead, a peer that understands the ask.
   const open = openHaveAsk(roomId);
-  if (open) return open;
-  if (!port.peerSupportsHaveAsk(roomId)) {
-    if (!port.awaitHaveCapability || !(await port.awaitHaveCapability(roomId))) return null;
-  }
+  let route = askRoute(roomId, !!open, port.peerSupportsHaveAsk(roomId), !!port.awaitHaveCapability);
+  if (route === "open") return open;
+  if (route === "await") route = askRoute(roomId, false, false, true, await port.awaitHaveCapability!(roomId));
+  if (route !== "ask") return null;
   const items = await collectAskItems(roomId);
   if (items.length === 0) return null;
   const { pid, done } = beginHaveAsk(roomId, items);
@@ -217,8 +218,7 @@ async function runAsk(port: AskPort, roomId: string): Promise<AskOutcome | null>
 }
 
 function peerOf(roomId: string): string | null {
-  const me = loadIdentity()?.deviceId;
-  return roomId.split(":").find((p) => p !== me) ?? null;
+  return askPeer(roomId, loadIdentity()?.deviceId);
 }
 
 // ── Die Quellen der Chat-Warteschlangen (Text und Datei) ──

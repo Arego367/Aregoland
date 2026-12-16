@@ -39,6 +39,7 @@
 import { localKey, localKeyFamily } from "@/app/lib/local-store";
 import { deliveryAct } from "@/app/lib/core/delivery-core";
 import { RESEND_SPACING_MAX_MS, resendSpacingMs } from "@/app/lib/resend-spacing";
+import { askClear, askNames, askNotSent, askPidMatch } from "@/app/lib/contact-ask-rules";
 const HIST_PREFIX = 'aregoland_contact_hist_';
 const PEER_SEQ_KEY = localKey("aregoland_contact_peer_seq", {
   stays: "transport",
@@ -50,7 +51,7 @@ const PEER_SEQ_KEY = localKey("aregoland_contact_peer_seq", {
 // `HIST_CAP_KEEP` = 400 — the core's (`transport::delivery::contact`, 4454ah).
 
 /** Höchstzahl Pakete in EINER Delta-Antwort (Rest holt die nächste Anfrage). */
-export const DELIVERY_BATCH_MAX = 50;
+// `DELIVERY_BATCH_MAX` = 50 — the core's (`transport::delivery::contact`; 5987g: `askNames().batchMax`).
 
 /**
  * DER DECKEL STEHT NICHT MEHR HIER (1831).
@@ -326,7 +327,7 @@ export interface HaveItem {
  * gefragt und geht wie bisher raus — die Frage kappt, sie verschluckt nichts.
  * Dieselbe Obergrenze gilt beim Empfänger für das, was er überhaupt liest.
  */
-export const ASK_MAX_ITEMS = 200;
+// `ASK_MAX_ITEMS` = 200 — the core's (`transport::delivery::contact`; 5987g: `askNames().maxItems`).
 
 /**
  * So lange wartet der Absender auf die Antwort. Danach gilt „keine Antwort ist
@@ -336,7 +337,7 @@ export const ASK_MAX_ITEMS = 200;
  * Antwort und das Einsammeln davor: keine der drei Stufen darf die
  * Nachsende-Wege des Raums länger aufhalten.
  */
-export const ASK_TIMEOUT_MS = 5_000;
+// `ASK_TIMEOUT_MS` = 5_000 — the core's (`transport::delivery::contact`; 5987g: `askNames().timeoutMs`).
 
 /**
  * Nach so langer Zeit wird nach derselben Kennung wieder gefragt. Vorher nicht:
@@ -344,7 +345,7 @@ export const ASK_TIMEOUT_MS = 5_000;
  * worden, und eine zweite Frage käme vor der Quittung an. Derselbe Takt wie die
  * Delta-Anfrage.
  */
-export const ASK_REPEAT_MS = 60_000;
+// `ASK_REPEAT_MS` = 60_000 — the core's (`transport::delivery::contact`; 5987g: `askNames().repeatMs`).
 
 /**
  * Höchstens eine Antwort je Raum in diesem Abstand. Die Antwort ist billig (ein
@@ -421,7 +422,7 @@ export function hasIssuedAck(roomId: string, id: string): boolean { // test seam
 
 /**
  * Liest die Frage der Gegenseite — nur, was die Form erfüllt, höchstens
- * {@link ASK_MAX_ITEMS}. Eine fremde Form ist keine Frage.
+ * `askNames().maxItems`. Eine fremde Form ist keine Frage.
  */
 export function parseHaveItems(raw: unknown): HaveItem[] {
   return deliveryAct<HaveItem[]>({ op: "cParse", raw: raw === undefined ? null : raw });
@@ -475,14 +476,14 @@ export function openHaveAsk(roomId: string): Promise<AskOutcome> | null {
   return openAsks.get(roomId)?.done ?? null;
 }
 
-/** Wurde nach dieser Kennung in diesem Raum gerade erst gefragt ({@link ASK_REPEAT_MS})? */
+/** Wurde nach dieser Kennung in diesem Raum gerade erst gefragt (`askNames().repeatMs`)? */
 export function wasAskedRecently(roomId: string, id: string): boolean {
   return deliveryAct<boolean>({ op: "cAsked", room: roomId, id, now: Date.now() });
 }
 
 /**
  * Legt die Frage an: vergibt die Kennung, merkt die Einträge und stellt die Uhr.
- * `done` löst sich spätestens nach {@link ASK_TIMEOUT_MS} — ohne Antwort mit
+ * `done` löst sich spätestens nach `askNames().timeoutMs` — ohne Antwort mit
  * `answered: false`, und dann räumt niemand etwas.
  */
 export function beginHaveAsk(roomId: string, items: readonly HaveItem[]): { pid: string; done: Promise<AskOutcome> } {
@@ -495,7 +496,7 @@ export function beginHaveAsk(roomId: string, items: readonly HaveItem[]): { pid:
   const done = new Promise<AskOutcome>((resolve) => { finish = resolve; });
   const timer = setTimeout(
     () => settleHaveAsk(roomId, begun.pid, { answered: false, asked: begun.asked, why: "timeout", ms: Date.now() - now }),
-    ASK_TIMEOUT_MS,
+    askNames().timeoutMs,
   );
   (timer as { unref?: () => void }).unref?.();
   openAsks.set(roomId, { pid: begun.pid, done, finish, timer });
@@ -510,11 +511,12 @@ export function beginHaveAsk(roomId: string, items: readonly HaveItem[]): { pid:
  */
 export function settleHaveAsk(roomId: string, pid: string, outcome: AskOutcome): void {
   const open = openAsks.get(roomId);
-  if (!open || open.pid !== pid) return;
+  // 5987g: whether the settle belongs to the open ask, and what gives its ids back, are the core's.
+  if (!open || !askPidMatch(open.pid, pid)) return;
   clearTimeout(open.timer);
   openAsks.delete(roomId);
   // An ask that never went out gives its ids back to be asked again (the core's memory).
-  deliveryAct({ op: "cSettle", room: roomId, pid, notSent: !outcome.answered && outcome.why === "not-sent" });
+  deliveryAct({ op: "cSettle", room: roomId, pid, notSent: askNotSent(outcome) });
   open.finish(outcome);
 }
 
@@ -541,7 +543,7 @@ export interface HaveReceipts {
  * Leitung reicht sie herein. Sie werden abgewartet, bevor die Frage als erledigt
  * gilt — sonst liefe das Nachsenden los, während der Eintrag gerade erst
  * geräumt wird, und schickte ihn doch. Abgewartet wird aber höchstens
- * {@link ASK_TIMEOUT_MS}: ein hängendes Räumen (IndexedDB) hielte sonst jeden
+ * `askNames().timeoutMs`: ein hängendes Räumen (IndexedDB) hielte sonst jeden
  * Nachsende-Weg dieses Raums bis zum Neustart an. Läuft die Frist ab, wird
  * nachgesendet — das doppelt schlimmstenfalls, und die Gegenseite räumt das
  * Doppel beim Ablegen weg.
@@ -556,30 +558,30 @@ export async function applyHaveAnswer(
   },
 ): Promise<boolean> {
   const open = openAsks.get(roomId);
-  if (!open || typeof pid !== "string" || open.pid !== pid) return false;
+  if (!open || !askPidMatch(open.pid, pid)) return false;
   const split = deliveryAct<{ messageIds: string[]; packetIds: string[]; asked: number; t0: number } | null>({
     op: "cApply", room: roomId, pid, have: have === undefined ? null : have,
   });
   if (!split) return false;
-  const receipts: HaveReceipts = { messageIds: split.messageIds, packetIds: split.packetIds };
+  // 5987g: the order the answer clears in is the core's (`askClear`).
+  const clear = askClear(split.messageIds, split.packetIds);
   clearTimeout(open.timer);
   const raeumen = (async () => {
-    if (receipts.messageIds.length) await Promise.resolve(sinks.messages(receipts.messageIds)).catch(() => undefined);
-    if (receipts.packetIds.length) await Promise.resolve(sinks.packets(receipts.packetIds)).catch(() => undefined);
+    for (const [way, ids] of clear.steps) await Promise.resolve(sinks[way](ids)).catch(() => undefined);
   })();
   let frist: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
     raeumen,
     new Promise<void>((resolve) => {
-      frist = setTimeout(resolve, ASK_TIMEOUT_MS);
+      frist = setTimeout(resolve, askNames().timeoutMs);
       (frist as { unref?: () => void }).unref?.();
     }),
   ]);
   if (frist) clearTimeout(frist);
-  settleHaveAsk(roomId, pid, {
+  settleHaveAsk(roomId, pid as string, {
     answered: true,
     asked: split.asked,
-    have: receipts.messageIds.length + receipts.packetIds.length,
+    have: clear.have,
     ms: Date.now() - split.t0,
   });
   return true;

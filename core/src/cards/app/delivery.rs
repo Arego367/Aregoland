@@ -341,6 +341,10 @@ impl Delivery {
                 only(o, &["q"], "endedFamilies")?;
                 ids_text(&ended::FAMILIES.iter().map(|f| f.to_string()).collect::<Vec<_>>())
             }
+            "askNames" | "askCandidate" | "askEnough" | "askRoute" | "askPeer" | "askPidMatch" | "askNotSent" | "askClear" => match super::delivery_contact::query(what.as_str(), o)? {
+                Some(t) => t,
+                None => return Err(bad("unknown question")),
+            },
             // ── the ask before a resend (4454w, `delivery-ask.ts`) ──
             // The candidates of every source in their order; whether an id was
             // asked about recently is the platform's ask memory and comes along.
