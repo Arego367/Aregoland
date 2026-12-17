@@ -35,7 +35,7 @@ import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 type Facts = Record<string, unknown>;
 const NAMES_MAX_ROUNDS = 10;
 
-function namesAsk<T>(q: string, a: Record<string, unknown>, read: (fact: string) => unknown): T {
+export function namesAsk<T>(q: string, a: Record<string, unknown>, read: (fact: string) => unknown): T {
   const f: Facts = {};
   for (let round = 0; round < NAMES_MAX_ROUNDS; round++) {
     let out: { v?: T; need?: string[] };
@@ -54,7 +54,7 @@ function namesAsk<T>(q: string, a: Record<string, unknown>, read: (fact: string)
 }
 
 /** The facts about one device the name cascades read. */
-function deviceFacts(id: string): (fact: string) => unknown {
+export function deviceFacts(id: string): (fact: string) => unknown {
   return (fact) => {
     switch (fact) {
       case "nick": return getContactNote(id);

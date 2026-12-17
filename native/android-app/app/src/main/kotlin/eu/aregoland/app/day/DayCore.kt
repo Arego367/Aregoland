@@ -2,6 +2,7 @@ package eu.aregoland.app.day
 
 import eu.aregoland.app.core.CARD_DAY
 import eu.aregoland.core.AppCore
+import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 
@@ -25,3 +26,19 @@ fun isUndef(v: Any?): Boolean = v is JSONObject && v.length() == 1 && v.has("\u0
 
 /** A member as the screens read it: missing, null and the `undefined` mark are all absent. */
 fun JSONObject.member(k: String): Any? = opt(k)?.takeUnless { it == JSONObject.NULL || isUndef(it) }
+
+/** The border's mark for `undefined`, as the web's `dayText` writes it. */
+fun undefMark(): JSONObject = JSONObject().put("\u0000u", 1)
+
+/**
+ * `foreign(v, levels)` (`day-wire-guard.ts`): a foreign value as it crosses to
+ * the core — a key starting with U+0000 gets one more in front, and a
+ * container at the last level crosses empty.
+ */
+fun foreign(v: Any?, levels: Int): Any? = when (v) {
+    is JSONArray -> JSONArray().also { out -> if (levels > 1) for (i in 0 until v.length()) out.put(foreign(v.opt(i), levels - 1) ?: JSONObject.NULL) }
+    is JSONObject -> JSONObject().also { out ->
+        if (levels > 1) for (k in v.keys()) out.put(if (k.startsWith("\u0000")) "\u0000$k" else k, foreign(v.opt(k), levels - 1) ?: JSONObject.NULL)
+    }
+    else -> v
+}

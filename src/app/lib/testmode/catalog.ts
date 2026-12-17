@@ -76,7 +76,7 @@ import { loadLabels, removeLabel, saveLabels } from '@/app/lib/calendar-labels';
 import { formatDurationClock, formatDurationWords } from '@/app/lib/duration-presets';
 import type { CalendarEvent, ChildScheduleConfig, Task, TimeBlock } from '@/app/types';
 import { getScheduleSummary as careSummary6178 } from '@/app/lib/school-schedule';
-import { groupMemberLabel, ownShareableName, resolveContactDetailName, resolvePeerName } from '@/app/lib/app-helpers';
+import { deviceFacts, groupMemberLabel, namesAsk, ownShareableName, resolveContactDetailName, resolvePeerLabel, resolvePeerName } from '@/app/lib/app-helpers';
 import { loadCallLog } from '@/app/lib/calls';
 import { CHAT_CALL_PIECE_WAIT_MS, chunkPhase } from '@/app/lib/chunk-phase';
 import { callDiagnosticsTrail, callKeyLinesSince, getCallDiagnosticsText, iceTallySince, isCallDiagnosticsEnabled, logCallDiag, setCallDiagnosticsEnabled, trailTail } from '@/app/lib/call-diagnostics';
@@ -10800,6 +10800,60 @@ const dashboard = scenarioOf({
   },
 });
 
+/** The name facts the Kotlin side answers otherwise (`NameFacts.fact`); the rest as the web reads them. */
+function nativeFact(id: string, web: (fact: string) => unknown): (fact: string) => unknown {
+  return (fact) => {
+    if (fact === 'further' || fact === 'furtherNick' || fact === 'furtherAlId') return null;
+    if (fact === 'givenName') return queryCard(CoreCard.People, { family: { q: 'givenName', id, aliases: '{}' } });
+    return web(fact);
+  };
+}
+
+/**
+ * 4477ik (card 4 4.140): the native Android app builds Menschen on the core
+ * and reads the same stores, but its Kotlin side answers some of the name
+ * cascade's facts differently on purpose — no further identities yet, a
+ * child's given name without the server's alias list. The native app has no
+ * test runner of its own (parity point 15), so here the web test app asks
+ * the core exactly as the Kotlin side does (`NameFacts.kt`) and holds that
+ * it reads the same people and the same labels the web reads — where only
+ * the named native gaps differ, the contact is counted, not compared.
+ * Nothing is written.
+ */
+const nativePeople = scenarioOf({
+  id: 'connection.native-people',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    const contacts = loadContacts();
+    await ctx.step('contacts', async () => {
+      // `NameFacts.contacts`: card 4 `contacts` `list` with the own device, without the heal write.
+      const me = loadIdentity()?.deviceId ?? null;
+      const raw = queryCard<{ list: string }>(CoreCard.People, { contacts: { q: 'list', me } });
+      const native = (JSON.parse(raw.list) as Array<{ deviceId?: string }>).map((c) => c.deviceId ?? '').sort();
+      const web = contacts.map((c) => c.deviceId).sort();
+      if (native.join('|') !== web.join('|')) throw new Error(`native reads ${native.length} contacts, the web ${web.length}`);
+    });
+    if (contacts.length === 0) { ctx.skip('labels', 'no contact on this device'); return; }
+    const unknown = i18n.t('menschen.unknownLabel');
+    // The contacts the named native gaps leave out are counted, not compared.
+    const compared = contacts.slice(0, 30).filter((c) => {
+      const web = deviceFacts(c.deviceId);
+      const same = (fact: string): boolean => JSON.stringify(nativeFact(c.deviceId, web)(fact) ?? null) === JSON.stringify(web(fact) ?? null);
+      return same('further') && same('givenName');
+    });
+    if (compared.length === 0) { ctx.skip('labels', 'every contact stands in a named native gap (further identity, child alias)'); return; }
+    await ctx.step('labels', async () => {
+      for (const c of compared) {
+        const a: Record<string, unknown> = { id: c.deviceId, unknown };
+        if (c.displayName !== undefined) a.wire = c.displayName;
+        const native = namesAsk<string>('peerLabel', a, nativeFact(c.deviceId, deviceFacts(c.deviceId)));
+        const label = resolvePeerLabel(c.deviceId, c.displayName);
+        if (native !== label) throw new Error(`a contact reads „${native.slice(0, 40)}" on native, „${label.slice(0, 40)}" on the web`);
+      }
+    });
+  },
+});
+
 /**
  * 4872 (card 0.17, 2.4.35): after a restart the app opens what the setting
  * „Startseite" names, never the last place. The remembered place carries the
@@ -20062,6 +20116,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   readingListProbe,
   loadTimes,
   dashboard,
+  nativePeople,
   startAfterRestart,
   diary,
   vault,

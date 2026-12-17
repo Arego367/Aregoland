@@ -10,6 +10,7 @@ import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.local
 import eu.aregoland.app.people.NameFacts
+import eu.aregoland.app.people.myDeviceId
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.ChangeListener
 import org.json.JSONArray
@@ -41,12 +42,15 @@ class DayView(
      * The days of [rangeStart]..[rangeEnd] (YYYY-MM-DD) with their entries, in
      * the order the core names them. The sources in the web's order: the own
      * appointments, the house layers and the invitations (expanded), then at
-     * their day the room tasks and a child's room tasks (not yet native,
-     * 4477hz: empty) and the done tasks — last but one, behind the real
-     * appointments (Forgejo #63).
+     * their day the room tasks, a child's room tasks, the done tasks — last
+     * but one, behind the real appointments (Forgejo #63) — and the cancelled
+     * appointments' Nachklang. The Nachklang is a snapshot this device keeps
+     * only while its own withdrawal is on its way (`aregoland_withdrawal_echo`,
+     * stays on the device); the native app withdraws nothing yet, so that
+     * source stands empty, as on a web device that withdrew nothing.
      */
     fun days(rangeStart: String, rangeEnd: String): Map<String, List<JSONObject>> {
-        val sources = listOf(ownShown(), houseRecords(), invitations(), emptyList(), emptyList(), doneTasks(rangeStart, rangeEnd))
+        val sources = listOf(ownShown(), houseRecords(), invitations(), roomTasks(), childRoomTasks(), doneTasks(rangeStart, rangeEnd), emptyList())
         val sent = JSONArray()
         sources.forEachIndexed { i, list -> sent.put(JSONObject().put("expand", i < EXPANDED).put("list", JSONArray(list))) }
         val answer = core.askDay("frame", "dayMap", JSONObject().put("sources", sent).put("rangeStart", rangeStart).put("rangeEnd", rangeEnd)) as? JSONArray
@@ -101,6 +105,94 @@ class DayView(
         }
         val list = core.askDay("birthdays", "shown", JSONObject().put("contacts", contacts)) as? JSONArray ?: return emptyList()
         return (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+    }
+
+    /**
+     * `buildRoomTaskCalendarEvents`: the open room tasks assigned to me with a
+     * due date (card 6 `roles` `loadMyAssignedRoomTasks`), each as card 5
+     * `rooms` `event` with the task's own title and due date.
+     */
+    internal fun roomTasks(): List<JSONObject> {
+        val me = core.myDeviceId() ?: return emptyList()
+        val list = houseRoles("loadMyAssignedRoomTasks", JSONObject().put("myId", JSONObject.quote(me))) as? JSONArray ?: return emptyList()
+        return (0 until list.length()).mapNotNull { list.optJSONObject(it)?.let { e -> roomEvent(e, null) } }
+    }
+
+    /**
+     * `buildChildRoomTaskCalendarEvents`: my linked children's open room tasks
+     * in houses we share (card 6 `roles` `loadChildrenAssignedRoomTasks` over
+     * card 4 `family` `children`), each as card 5 `rooms` `childEvent`.
+     */
+    internal fun childRoomTasks(): List<JSONObject> {
+        val me = core.myDeviceId() ?: return emptyList()
+        val text = core.ask(CARD_PEOPLE, "family", JSONObject().put("q", "children")) as? String ?: return emptyList()
+        val children = runCatching { JSONArray(text) }.getOrNull() ?: return emptyList()
+        val bundles = houseRoles("loadChildrenAssignedRoomTasks", JSONObject().put("myId", JSONObject.quote(me)).put("children", text)) as? JSONArray
+            ?: return emptyList()
+        val out = ArrayList<JSONObject>()
+        for (i in 0 until bundles.length()) {
+            val b = bundles.optJSONObject(i) ?: continue
+            val child = children.opt(b.optInt("child", -1)) ?: continue
+            val items = b.optJSONArray("items") ?: continue
+            for (n in 0 until items.length()) items.optJSONObject(n)?.let { roomEvent(it, child) }?.let(out::add)
+        }
+        return out
+    }
+
+    /** `entryOf`: the core's entry for a room task, with the record's own title and due date. */
+    private fun roomEvent(entry: JSONObject, child: Any?): JSONObject? {
+        val task = entry.optJSONObject("task")
+        val crossed = JSONObject()
+            .put("task", slim(entry.opt("task"), mapOf("id" to ID_LEVELS, "title" to 1, "dueDate" to 1)))
+            .put("space", slim(entry.opt("space"), mapOf("id" to ID_LEVELS, "color" to 1)))
+        if (child != null) crossed.put("child", slim(child, mapOf("childId" to ID_LEVELS)))
+        val ev = core.askDay("rooms", if (child != null) "childEvent" else "event", JSONObject().put("entry", crossed)) as? JSONObject ?: return null
+        ev.put("title", task?.opt("title") ?: undefMark())
+        ev.put("date", task?.opt("dueDate") ?: undefMark())
+        return ev
+    }
+
+    /** `slim`: only the named members of a record, each crossed at its depth. */
+    private fun slim(o: Any?, members: Map<String, Int>): Any? {
+        if (o !is JSONObject && o !is JSONArray) return o ?: JSONObject.NULL
+        val out = JSONObject()
+        for ((k, levels) in members) out.put(k, (o as? JSONObject)?.opt(k)?.let { foreign(it, levels) } ?: undefMark())
+        return out
+    }
+
+    /**
+     * `houseRoles`: card 6 part `roles`, asked again with the answers to what
+     * it needs — `myIdIn` (my id in a house: native binds no profile to a
+     * house and has no active profile, so it is card 6 `houseOwnId` over the
+     * page id) and `collate` (the platform's collation, as `localeCompare`).
+     * [args] hold JSON texts, as the web's `houseText`.
+     */
+    internal fun houseRoles(op: String, args: JSONObject): Any? {
+        val answers = JSONObject()
+        repeat(MAX_ROUNDS) {
+            val q = JSONObject(args.toString()).put("q", op).put("clock", System.currentTimeMillis().toString()).put("answers", answers)
+            val done = core.ask(CARD_HOUSE, "roles", q)
+            val need = (done as? JSONObject)?.optJSONArray("need")
+            if (need == null) return (done as? String)?.let { runCatching { JSONTokener(it).nextValue() }.getOrNull() }
+            for (i in 0 until need.length()) {
+                val n = need.getJSONObject(i)
+                val a = n.optJSONArray("args") ?: JSONArray()
+                val arg = { k: Int -> a.opt(k)?.takeUnless { it == JSONObject.NULL }?.let { JSONTokener(it as String).nextValue() } }
+                answers.put(
+                    n.getString("key"),
+                    when (n.getString("fn")) {
+                        "myIdIn" -> houseRoles(
+                            "houseOwnId",
+                            JSONObject().put("bound", "null").put("active", "null").put("boundDevice", "null")
+                                .put("pageId", a.opt(1)?.takeUnless { it == JSONObject.NULL } ?: "null"),
+                        ) ?: JSONObject.NULL
+                        "collate" -> collate(arg(0) as? JSONArray ?: JSONArray())
+                        else -> throw IllegalStateException("house roles: no answer for ${n.getString("fn")}")
+                    },
+                )
+            }
+        }
+        return null
     }
 
     /**
@@ -250,6 +342,24 @@ class DayView(
         /** The sources the day map expands (own, house, invitations); the rest stand at their day. */
         private const val EXPANDED = 3
         private const val MAX_ROUNDS = 10
+        /** How deep an id is read (`ID_LEVELS`, calendar-room-tasks-bridge.ts). */
+        private const val ID_LEVELS = 16
+
+        /** `collate`: the rank of each text in the platform's order, one rank for texts it calls equal. */
+        internal fun collate(texts: JSONArray): JSONArray {
+            val c = java.text.Collator.getInstance(java.util.Locale.getDefault())
+            val list = (0 until texts.length()).map { texts.optString(it) }
+            val sorted = list.sortedWith { a, b -> c.compare(a, b) }
+            val rank = HashMap<String, Int>()
+            var r = -1
+            var prev: String? = null
+            for (t in sorted) {
+                if (prev == null || c.compare(prev, t) != 0) r++
+                rank.putIfAbsent(t, r)
+                prev = t
+            }
+            return JSONArray(list.map { rank[it] })
+        }
         private val UNDEF: JSONObject get() = JSONObject().put("\u0000u", 1)
 
         /**

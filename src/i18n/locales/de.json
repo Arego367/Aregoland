@@ -9672,6 +9672,13 @@
             "names": "Alte und fremde Namen führen nicht in die Irre"
           }
         },
+        "native-people": {
+          "title": "Native Menschen: dieselben Kontakte und Namen",
+          "steps": {
+            "contacts": "Native liest dieselben Kontakte",
+            "labels": "Native nennt jeden Kontakt wie das Web"
+          }
+        },
         "start-after-restart": {
           "title": "Neustart: Startseite statt letzter Stelle",
           "steps": {
