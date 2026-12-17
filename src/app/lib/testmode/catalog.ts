@@ -15689,7 +15689,9 @@ const houseNodeCall = scenarioOf({
         // the key claim, the node's echo, the own view.
         const where = async (): Promise<string> => {
           const own = view.questions.filter((q) => q.mine);
-          return `Server zählt ${await houseCallInfo(sp.id) ?? '?'} im Anruf; Knoten: Schlüssel ${nodeKey ?? 'nicht bestätigt'}, ${nodeIds.length} Fragen zurück; eigene Liste: ${view.questions.length} Fragen, ${own.length} eigene, ${own.filter((q) => q.text !== null).length} lesbar`;
+          // 6540: whose questions the call read — the server's seat on THIS line, its question frames, the node's view.
+          const way = m.questionsWay();
+          return `Server zählt ${await houseCallInfo(sp.id) ?? '?'} im Anruf, diese Leitung ${way.serverSeated ? 'gesetzt' : 'nicht gesetzt'}, ${way.serverQaFrames} Frage-Rahmen vom Server; Knoten: Schlüssel ${nodeKey ?? 'nicht bestätigt'}, ${nodeIds.length} Fragen zurück${way.fromHouse ? ', Fragen aus dem Knoten' : ''}; eigene Liste: ${view.questions.length} Fragen, ${own.length} eigene, ${own.filter((q) => q.text !== null).length} lesbar${view.refused ? `, abgelehnt: ${view.refused}` : ''}`;
         };
         try {
           if (!await qs.ask(NODE_CALL_QUESTION_TEXT, false)) throw new Error(`die Frage ging nicht hinaus (${view.refused ?? 'keine Leitung'})`);

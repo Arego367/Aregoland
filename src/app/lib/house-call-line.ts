@@ -38,7 +38,9 @@
  * {@link onHouseQuestionFrame}; which of them the questions take
  * ({@link takeHouseQuestionFrame}): a key request or a key share always (a
  * device whose server line is down asks the holders over the node only), the
- * rest only while the server's line is down — until the cut the server's
+ * rest only while the server's line is down or has not seated this device in
+ * the call (6540: the server drops the question frames of a line without a
+ * seat, so an open line alone answers nothing) — until the cut the server's
  * questions stand, and the node's take over when it is gone.
  *
  * 5764a — THE CALL'S RELAY: a house whose node holds a line takes its call
@@ -223,7 +225,8 @@ export function onHouseCallFrame(
 /**
  * 5659a: does the call's questions take this node question frame? A key
  * request or share always (the asker may reach us over the node only; the
- * questions open a key once), the rest only while our server's line is down.
+ * questions open a key once), the rest only while our server's line is down
+ * or holds no seat for this device (6540: `serverLineOpen` = open AND seated).
  */
 export function takeHouseQuestionFrame(type: unknown, serverLineOpen: boolean): boolean {
   if (type === 'space_call_qa_key_request' || type === 'space_call_qa_key_share') return true;

@@ -458,6 +458,15 @@ export class SpaceCallManager {
   private houseQaOff: (() => void) | null = null;
   /** 5659a: the questions read the node's view (our server's line was down) since its last snapshot. */
   private questionsFromHouse = false;
+  /**
+   * 6540: our server seated THIS line in the call (its own `space_call_joined`
+   * came on it). An open line alone is not a seat: the server drops every
+   * question frame of a line that holds no seat (`holdsCallSeat`), so until it
+   * seats us the call's questions are the node's.
+   */
+  private serverSeated = false;
+  /** 6540: question frames our server sent on the call's line since the join (diagnostics). */
+  private serverQaFrames = 0;
   private houseDedupe: HouseCallDedupe | null = null;
   /**
    * 6087: why the server (or the house line) said a participant left — its
@@ -530,6 +539,10 @@ export class SpaceCallManager {
   isModerator(): boolean { return this.machine.read().isModerator; }
   /** 556: the questions of the running call, or null (no call, or no consumer for them). */
   getQuestions(): CallQuestions | null { return this.questions; }
+  /** 6540: whose questions the call reads — our server's seat on this line, its question frames, the node's view. */
+  questionsWay(): { serverSeated: boolean; serverQaFrames: number; fromHouse: boolean } {
+    return { serverSeated: this.serverSeated, serverQaFrames: this.serverQaFrames, fromHouse: this.questionsFromHouse };
+  }
   getGuestIds(): string[] { return this.machine.read().guestIds; }
   isGuest(deviceId: string): boolean { return this.machine.read().guestIds.includes(deviceId); }
   getLocalStream(): MediaStream | null { return this.media.getStream(); }
@@ -869,6 +882,7 @@ export class SpaceCallManager {
         case 'questions':
           // 5659a: the server's questions again — the node's view is left.
           this.questionsFromHouse = false;
+          this.serverQaFrames++;
           this.questions?.handleFrame(cmd.frame as any);
           break;
         case 'kicked':
@@ -988,10 +1002,13 @@ export class SpaceCallManager {
       }, deviceId);
       // 5659a: the node's questions — read while our server's line is down (house-call-line.ts).
       this.questionsFromHouse = false;
+      this.serverSeated = false;
+      this.serverQaFrames = 0;
       this.houseQaOff?.();
       this.houseQaOff = onHouseQuestionFrame(spaceId, (frame) => {
         if (this.state === 'idle' || !this.questions) return;
-        const serverOpen = this.ws?.readyState === WebSocket.OPEN;
+        // 6540: the server's questions stand only once it seated this line.
+        const serverOpen = this.ws?.readyState === WebSocket.OPEN && this.serverSeated;
         if (!takeHouseQuestionFrame(frame.type, serverOpen)) return;
         // The first of the node's views since the server's: its whole state, then the changes.
         if (!serverOpen && !this.questionsFromHouse && frame.type !== 'space_call_qa_snapshot') {
@@ -1081,6 +1098,8 @@ export class SpaceCallManager {
   ) {
     const ws = new WebSocket(signalingWsUrl());
     this.ws = ws;
+    // 6540: a new line holds no seat until the server's joined comes on it.
+    this.serverSeated = false;
 
     // 3799: a line that neither opens nor fails is dropped after the limit.
     const openTimer = setTimeout(() => {
@@ -1175,11 +1194,22 @@ export class SpaceCallManager {
       }
       if (msg?.type === 'space_call_error') console.error('[SpaceCallManager] Server-Fehler:', msg.error);
       // 5658a: the server seated us — the join is settled even when the node's joined came first.
-      if (msg?.type === 'space_call_joined') this.settleJoin = null;
+      if (msg?.type === 'space_call_joined') {
+        this.settleJoin = null;
+        // 6540: the server's questions from here on.
+        if (this.ws === ws) this.serverSeated = true;
+      }
       // 5657a: the house line brought this one first.
       if (msg && this.houseDedupe && !this.houseDedupe.pass('server', msg)) {
         this.noteLeft(msg, 'server', false);
-        if (msg.type === 'space_call_joined') resolveJoin?.();
+        if (msg.type === 'space_call_joined') {
+          resolveJoin?.();
+          // 6540: the node's joined came first — the call's question sync went
+          // while our server had not seated this line yet (dropped there), and
+          // this joined is no news to the call. Ask the server for its questions
+          // now, on its own line only.
+          if (this.questions && this.ws === ws) this.wsTrySend({ type: 'space_call_qa_sync', spaceId });
+        }
         return;
       }
 
