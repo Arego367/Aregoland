@@ -164,7 +164,8 @@ class DayView(
      * `houseRoles`: card 6 part `roles`, asked again with the answers to what
      * it needs — `myIdIn` (my id in a house: native binds no profile to a
      * house and has no active profile, so it is card 6 `houseOwnId` over the
-     * page id) and `collate` (the platform's collation, as `localeCompare`).
+     * page id), `collate` (the platform's collation, as `localeCompare`) and
+     * `movedTo` (a moved group's new id, card 6 `groupMovedTo`).
      * [args] hold JSON texts, as the web's `houseText`.
      */
     internal fun houseRoles(op: String, args: JSONObject): Any? {
@@ -187,6 +188,9 @@ class DayView(
                                 .put("pageId", a.opt(1)?.takeUnless { it == JSONObject.NULL } ?: "null"),
                         ) ?: JSONObject.NULL
                         "collate" -> collate(arg(0) as? JSONArray ?: JSONArray())
+                        // `groupMovedTo(from)` as JSON text, as `rulesOf` hands it (group-move.ts).
+                        "movedTo" -> (houseRoles("groupMovedTo", JSONObject().put("from", a.opt(0)?.takeUnless { it == JSONObject.NULL } ?: "null")) as? String)
+                            ?.let { JSONObject.quote(it) } ?: JSONObject.NULL
                         else -> throw IllegalStateException("house roles: no answer for ${n.getString("fn")}")
                     },
                 )
@@ -268,8 +272,8 @@ class DayView(
     /**
      * `eventShownInAlltag`: the rule is card 11's; only the person's stage for
      * the group is looked up here (a group without a chosen stage reads
-     * „mine", 5004). Not yet native: a moved group's new id (`currentGroupId`)
-     * — the stage of the stored id is read.
+     * „mine", 5004). A moved group's stage stands under its new id
+     * (`currentGroupId`, card 6 `roles`).
      */
     private fun shownInAlltag(ev: JSONObject, groups: JSONObject?): Boolean {
         val gid = ev.member("groupId")
@@ -278,11 +282,15 @@ class DayView(
             .put("attending", ev.member("organizerAttending") != false)
             .put("viewOnly", ev.member("viewOnly") == true)
         if (grouped) {
-            val stage = groups?.optJSONObject(gid.toString())?.opt("stage")
+            val stage = groups?.optJSONObject(currentGroupId(gid.toString()))?.opt("stage")
             q.put("stage", if (stage is String && stage in STAGES) stage else "mine")
         }
         return core.ask(CARD_CIRCLE, "round", q) == true
     }
+
+    /** `currentGroupId(id)`: the group's id after a move (card 6 `roles`), else [id]. */
+    private fun currentGroupId(id: String): String =
+        houseRoles("currentGroupId", JSONObject().put("id", JSONObject.quote(id))) as? String ?: id
 
     /** The stored task places' `eventGroups` (`aregoland_task_places`); unreadable reads as none. */
     private fun eventGroups(): JSONObject? =
