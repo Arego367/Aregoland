@@ -103,6 +103,7 @@ import {
   eventSegments,
   expandEventSegments,
   segmentToDisplayEvent,
+  buildDayMap,
   hasSpan,
   fromMinutes,
   MINUTES_PER_DAY,
@@ -1772,95 +1773,23 @@ export default function CalendarScreen({
   }, []);
   const eventsMap = useMemo(() => {
     const keepDeclined = new Set(keepDeclinedKey ? keepDeclinedKey.split(",") : []);
-    const m = new Map<string, DisplayEvent[]>();
-    // Wiederholung UND Spanne in einem Durchgang (5.4.4): ein mehrtägiger
-    // Termin liefert je Tag ein Stück, ein Fenster über Mitternacht auch am
-    // Folgetag. Jedes Stück ist eine Anzeige-Kopie mit eigener Uhrzeit/Dauer —
-    // die `id` bleibt die des echten Termins, Antippen trifft die ganze Spanne.
-    for (const ev of events) {
-      // Nur für andere gestellt (5.66, 3336): steht nur in der Gruppe.
-      if (!eventShownInAlltag(ev, eventPlaces, currentGroupId)) continue;
-      const segs = expandEventSegments(ev, expansionRange.start, expansionRange.end);
-      if (segs.length === 0) {
-        // Nichts im sichtbaren Bereich. Einmal-Termine liegen trotzdem an ihrem
-        // Tag in der Karte — so war es immer, und Abfragen jenseits des
-        // Bereichs (z.B. im Tag-Reiter) verlassen sich darauf.
-        if (!ev.rrule) {
-          const list = m.get(ev.date) ?? [];
-          list.push(ev);
-          m.set(ev.date, list);
-        }
-        continue;
-      }
-      for (const seg of segs) {
-        const list = m.get(seg.date) ?? [];
-        list.push(segmentToDisplayEvent(ev, seg));
-        m.set(seg.date, list);
-      }
-    }
-    // Merge visible space events (space-…) — shared with the slot-picker via
-    // buildSpaceEvents.
-    // Wie die eigenen Termine aufgefächert: Haus-Termine tragen Wiederholung
-    // und Ende (2944c #10).
-    for (const calEv of buildSpaceEvents(spaceEvents, shownLayers)) {
-      const segs = expandEventSegments(calEv, expansionRange.start, expansionRange.end);
-      if (segs.length === 0 && !calEv.rrule) {
-        const list = m.get(calEv.date) ?? [];
-        list.push(calEv);
-        m.set(calEv.date, list);
-      }
-      for (const seg of segs) {
-        const list = m.get(seg.date) ?? [];
-        list.push(segmentToDisplayEvent(calEv, seg));
-        m.set(seg.date, list);
-      }
-    }
-    // Merge received invitations (not declined). Sie tragen Serie und Spanne
-    // (2944c #9) und werden darum wie die Haus-Termine aufgefächert (3190).
-    for (const invEv of invitationsToEvents(invitations, (id) => keepDeclined.has(id))) {
-      const segs = expandEventSegments(invEv, expansionRange.start, expansionRange.end);
-      if (segs.length === 0 && !invEv.rrule) {
-        const list = m.get(invEv.date) ?? [];
-        list.push(invEv);
-        m.set(invEv.date, list);
-      }
-      for (const seg of segs) {
-        const list = m.get(seg.date) ?? [];
-        list.push(segmentToDisplayEvent(invEv, seg));
-        m.set(seg.date, list);
-      }
-    }
-    // 1158d — Räume-Aufgaben mit Fälligkeit als virtuelle Allday-Events.
-    // Render-Variante erkennt die Bridge-Events am `room-task:`-ID-Präfix.
-    for (const rtEv of roomTaskEvents) {
-      const list = m.get(rtEv.date) ?? [];
-      list.push(rtEv);
-      m.set(rtEv.date, list);
-    }
-    // 1158f — Kind-RoomTasks mit Fälligkeit im Eltern-Kalender.
-    // Eigenes ID-Präfix `room-task-child:` für Render-Differenzierung.
-    for (const rtEv of childRoomTaskEvents) {
-      const list = m.get(rtEv.date) ?? [];
-      list.push(rtEv);
-      m.set(rtEv.date, list);
-    }
-    // Forgejo #63 — erledigte Aufgaben als virtuelle Allday-Events am
-    // Erledigungstag. Bewusst als LETZTE gemerged, damit sie in der Tageszelle
-    // hinter den echten Terminen stehen (klar getrennt, nicht vermischt).
-    // Render-Variante erkennt sie am `done-task:`-ID-Präfix (Haken +
-    // Durchstreichung); Konflikt-Erkennung ignoriert Allday ohnehin.
-    for (const dtEv of buildDoneTaskCalendarEvents(expansionRange.start, expansionRange.end)) {
-      const list = m.get(dtEv.date) ?? [];
-      list.push(dtEv);
-      m.set(dtEv.date, list);
-    }
-    // 2076 (0.1.68): cancelled appointments whose cancellation is not over
-    // there yet — the Nachklang, at their day and time.
-    for (const wEv of withdrawnCalendarEntries(echoes)) {
-      const list = m.get(wEv.date) ?? [];
-      list.push(wEv);
-      m.set(wEv.date, list);
-    }
+    // 4477gz: which entries stand on which day is the core's (card 5 `frame`
+    // `dayMap`), the same answer the native app reads. Sources in this order:
+    // Wiederholung UND Spanne in einem Durchgang (5.4.4) for the own
+    // appointments (only those shown in Alltag, 5.66/3336/4699), the house
+    // layers (2944c #10) and the not-declined invitations (2944c #9, 3190);
+    // then at their day the room tasks (1158d), a child's room tasks (1158f),
+    // the done tasks — deliberately last but one, behind the real appointments
+    // (Forgejo #63) — and the cancelled appointments' Nachklang (2076).
+    const m = buildDayMap([
+      { expand: true, list: events.filter((ev) => eventShownInAlltag(ev, eventPlaces, currentGroupId)) },
+      { expand: true, list: buildSpaceEvents(spaceEvents, shownLayers) },
+      { expand: true, list: invitationsToEvents(invitations, (id) => keepDeclined.has(id)) },
+      { expand: false, list: roomTaskEvents },
+      { expand: false, list: childRoomTaskEvents },
+      { expand: false, list: buildDoneTaskCalendarEvents(expansionRange.start, expansionRange.end) },
+      { expand: false, list: withdrawnCalendarEntries(echoes) },
+    ], expansionRange.start, expansionRange.end);
     return m;
     // tasksVersion zieht das Memo bei Aufgaben-Änderungen nach (Bridge liest localStorage).
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -315,3 +315,30 @@ export function expandEventDisplay(
   const pieces = askDay<Array<[DaySegment, DisplayPatch]>>("span", "display", { ev: spanFields(ev), rangeStart, rangeEnd });
   return pieces.map(([seg, patch]) => displayCopy(ev, seg, patch));
 }
+
+/** One source of the Alltag day map: its records and whether they are fanned out (recurrence, span). */
+export interface DayMapSource {
+  list: readonly CalendarEvent[];
+  expand: boolean;
+}
+
+/**
+ * What stands on each day of the Alltag views (`eventsMap`, 4477gz): the core
+ * (card 5 `frame` `dayMap`) names for each day the sources' places in order —
+ * an expanded record's pieces in the range, a one-time record without a piece
+ * at its day, an unexpanded record at its `date`. Only the members the rules
+ * read cross; the entries are the callers' own records or their display
+ * copies, as `segmentToDisplayEvent` makes them.
+ */
+export function buildDayMap(sources: readonly DayMapSource[], rangeStart: string, rangeEnd: string): Map<string, DisplayEvent[]> {
+  const sent = sources.map((s) => ({ expand: s.expand, list: s.list.map((ev) => (s.expand ? spanFields(ev) : { date: ev.date })) }));
+  const days = askDay<Array<[string, Array<[number, number, DaySegment | null, DisplayPatch]>]>>("frame", "dayMap", { sources: sent, rangeStart, rangeEnd });
+  const m = new Map<string, DisplayEvent[]>();
+  for (const [date, places] of days) {
+    m.set(date, places.map(([s, i, seg, patch]) => {
+      const ev = sources[s].list[i];
+      return seg === null ? ev : displayCopy(ev, seg, patch);
+    }));
+  }
+  return m;
+}

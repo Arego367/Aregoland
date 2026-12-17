@@ -361,6 +361,62 @@ pub fn rolling(anchor: Option<&Jv>, count: Option<&Jv>, days: Option<&Jv>, back:
     out
 }
 
+// ── the day map of the Alltag views ─────────────────────────────────────────
+
+fn seg_date(seg: &Jv) -> Jv {
+    match seg {
+        Jv::Obj(o) => o.get("date").cloned().unwrap_or(Jv::Null),
+        _ => Jv::Null,
+    }
+}
+
+/// What stands on each day of the Alltag views (`eventsMap` of
+/// `CalendarScreen.tsx`, 4477gz): the sources in their order, each
+/// `{list, expand}`. An expanded source gives each record's pieces in the
+/// range (recurrence, span and skipped days in one pass, 5.4.4); a one-time
+/// record with no piece in the range still stands at its day. A source that
+/// is not expanded (room tasks, done tasks, cancelled entries) stands at each
+/// record's `date`. Answers `[[date, [[source, index, piece, change]…]]…]` in
+/// the order the days were first met — the places, not copies, so the caller
+/// hands out its own record where nothing changes (`piece` null) and else
+/// its display copy (`displayCopy` with the piece and the change).
+pub fn day_map(sources: Option<&Jv>, range_start: Option<&Jv>, range_end: Option<&Jv>) -> R<Jv> {
+    let mut days: Vec<(Jv, Vec<Jv>)> = Vec::new();
+    let mut put = |date: Jv, entry: Jv| {
+        if let Some(slot) = days.iter_mut().find(|(d, _)| same(Some(d), Some(&date))) {
+            slot.1.push(entry);
+        } else {
+            days.push((date, vec![entry]));
+        }
+    };
+    let place = |s: usize, i: usize, seg: Jv, change: Jv| Jv::Arr(vec![Jv::Num(s as f64), Jv::Num(i as f64), seg, change]);
+    for (s, src) in array_or_empty(sources, "sources.forEach")?.iter().enumerate() {
+        let expand = truthy(get(Some(src), "expand")?);
+        for (i, ev) in array_or_empty(get(Some(src), "list")?, "list.forEach")?.iter().enumerate() {
+            let date = get(Some(ev), "date")?.cloned().unwrap_or(Jv::Null);
+            if !expand {
+                put(date, place(s, i, Jv::Null, Jv::Null));
+                continue;
+            }
+            let pieces = span::display(Some(ev), range_start, range_end)?;
+            if pieces.is_empty() {
+                if !truthy(get(Some(ev), "rrule")?) {
+                    put(date, place(s, i, Jv::Null, Jv::Null));
+                }
+                continue;
+            }
+            for piece in pieces {
+                if let Jv::Arr(pair) = piece {
+                    let mut pair = pair.into_iter();
+                    let (seg, change) = (pair.next().unwrap_or(Jv::Null), pair.next().unwrap_or(Jv::Null));
+                    put(seg_date(&seg), place(s, i, seg, change));
+                }
+            }
+        }
+    }
+    Ok(Jv::Arr(days.into_iter().map(|(d, l)| Jv::Arr(vec![d, Jv::Arr(l)])).collect()))
+}
+
 // ── the cancelled appointment's entry ───────────────────────────────────────
 
 const WITHDRAWN_PREFIX: &str = "withdrawn-event:";
