@@ -36,6 +36,14 @@ import { callRoomAllowed, readCallContacts, type CallContactsLite } from "./sw-c
 
 declare const self: ServiceWorkerGlobalScope;
 
+// 5526i: the same worker also runs as a house's push registration
+// (`/house-push/<house>/`, house-push.ts) — a browser holds one push
+// subscription per registration, and a house's node wakes with its own key.
+// That instance serves no page; it only takes the node's wakes. It runs no
+// reminder pass (the app's own worker does — twice would ring twice), and a
+// wake without a kind is a house wake (`space`, „Neues aus dem Haus").
+const HOUSE_PUSH_WORKER = new URL(self.registration.scope).pathname.startsWith("/house-push/");
+
 // ── Navigation Routing: domain-aware ─────────────────────────────────────────
 // aregoland.de (public website): Netz holt public.html via nginx — kein SW-Intercept.
 // dev.aregoland.de (App): Netz-first, offline-Fallback auf gecachte /index.html.
@@ -976,6 +984,7 @@ const ACTIVATE_REMINDER_BOUND_MS = 3_000;
 
 async function activateWorker(): Promise<void> {
   await self.clients.claim();
+  if (HOUSE_PUSH_WORKER) return;
   const pass = (async () => {
     await fireDueReminders();
     await scheduleNextCheck();
@@ -1311,7 +1320,9 @@ self.addEventListener("push", (event) => {
     // 350c/d). Nur wenn nichts sichtbar wurde (keine Erinnerung gefeuert, App
     // nicht offen) das generische Wecksignal zeigen — userVisibleOnly verlangt
     // eine Notification.
-    const firedReminders = await fireDueReminders();
+    // 5526i: a house's push registration fires no reminder and reads a keyless wake as the house's.
+    if (HOUSE_PUSH_WORKER && typeof data.kind !== "string") data.kind = "space";
+    const firedReminders = HOUSE_PUSH_WORKER ? 0 : await fireDueReminders();
     // 956: Weck-Typ und Paar-Raum mitgeben — damit weiß die offene App, WER sie
     // erreichen will, zieht genau diese Leitung hoch und weckt den Absender
     // zurück. Der Raum steht hier im Klartext, weil die Web-Push-Nutzlast nach

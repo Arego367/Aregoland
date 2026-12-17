@@ -451,7 +451,10 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
         // 5524a: the line to each house's node (card 6.73) — dialled beside the server line until the cut.
         // 5714a: the server-signed call cap ticket the node line's call join carries — kept fresh from the first line opening on.
         runInit(() => import("@/app/lib/call-cap-ticket").then((m) => m.startCallCapTickets()));
-        runInit(() => import("@/app/lib/house-line").then((m) => m.startHouseLines()));
+        // 5526i: the houses' browser push hangs on the line's opening — started before the lines.
+        runInit(() => import("@/app/lib/house-push").then((p) => p.startHousePush())
+          .catch(() => { /* best effort */ })
+          .then(() => import("@/app/lib/house-line")).then((m) => m.startHouseLines()));
         // 3301 (H5e): every profile stand into the one view — after every pot
         // is registered and the engine is wired, so what it adds is announced.
         runInit(() => import("@/app/lib/identities/one-view").then((m) => m.mergeProfileStandsIntoOneView()));
