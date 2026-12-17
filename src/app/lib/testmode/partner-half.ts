@@ -40,6 +40,7 @@ import { readHouseInviteText, readTrailText, trailText } from '@/app/lib/testmod
 import { askTestCore, num } from '@/app/lib/testmode/testmode-core';
 import { NODE_CALL_JOIN_SCENARIO, NODE_CALL_LEAVE_SCENARIO, nodeCallJoin, nodeCallLeave } from '@/app/lib/testmode/node-call-partner';
 import { MEMBER_AWAY_SCENARIO, memberAwayFounder } from '@/app/lib/testmode/member-away-partner';
+import { MEMBER_JOIN_SCENARIO, MEMBER_JOIN_WELCOME_SCENARIO, memberJoinFounder, memberJoinWelcome } from '@/app/lib/testmode/member-join-partner';
 import { NODE_WAKE_SCENARIO, nodeWakeFounder } from '@/app/lib/testmode/node-wake-partner';
 import { checkHouseCallHold, clearClosedTestHouses, houseNote, joinOnInvite, joinTestHouseCall, leaveTestHouses, leaveTrailReport, reportArrivals } from '@/app/lib/testmode/house-partner';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
@@ -990,6 +991,19 @@ async function answerTexts(): Promise<void> {
       if (t.scenario === MEMBER_AWAY_SCENARIO) {
         const nonce = t.nonce;
         void memberAwayFounder(peer, nonce).catch(() => answered.delete(nonce));
+        continue;
+      }
+      // 6525m: J asks the founder for a code and to step off while it joins
+      // under a fresh profile (P186); J asks a member for the sealed welcome.
+      // Not awaited, as above.
+      if (t.scenario === MEMBER_JOIN_SCENARIO) {
+        const nonce = t.nonce;
+        void memberJoinFounder(peer, nonce).catch(() => answered.delete(nonce));
+        continue;
+      }
+      if (t.scenario === MEMBER_JOIN_WELCOME_SCENARIO) {
+        const nonce = t.nonce;
+        void memberJoinWelcome(peer, nonce).catch(() => answered.delete(nonce));
         continue;
       }
       // 5526f: a Testhaus member steps away and asks the founder to send it
