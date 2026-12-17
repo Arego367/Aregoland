@@ -27194,6 +27194,13 @@
             "st": "nicht"
           },
           {
+            "id": "house.member-join-away",
+            "needs": [
+              "partner"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "house.node-wake",
             "needs": [
               "partner",
@@ -28543,6 +28550,13 @@
             "st": "nicht"
           },
           {
+            "id": "house.member-join-away",
+            "needs": [
+              "partner"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "house.node-wake",
             "needs": [
               "partner",
@@ -28732,6 +28746,12 @@
           },
           {
             "id": "house.member-away",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
+            "id": "house.member-join-away",
             "s": "6.73",
             "st": "vorn",
             "t": 800
@@ -30062,6 +30082,12 @@
             "t": 800
           },
           {
+            "id": "house.member-join-away",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
             "id": "connection.line-proof",
             "s": "4.*",
             "st": "vorn",
@@ -31367,6 +31393,12 @@
           },
           {
             "id": "house.member-away",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
+            "id": "house.member-join-away",
             "s": "6.73",
             "st": "vorn",
             "t": 800
@@ -33339,6 +33371,7 @@
           "house.testhaus-pair",
           "house.transport",
           "house.member-away",
+          "house.member-join-away",
           "house.line-online",
           "house.web-events",
           "house.page-text",
@@ -33622,6 +33655,7 @@
           "house.transport",
           "house.node-call",
           "house.member-away",
+          "house.member-join-away",
           "house.line-online",
           "house.web-events",
           "house.call-questions",
@@ -33919,6 +33953,7 @@
           "house.transport",
           "house.node-call",
           "house.member-away",
+          "house.member-join-away",
           "house.node-wake",
           "house.line-online",
           "house.web-events",
@@ -37612,6 +37647,28 @@
         "away",
         "node",
         "founder-back"
+      ]
+    },
+    {
+      "category": "house",
+      "everyMs": 86400000,
+      "id": "house.member-join-away",
+      "needs": [
+        "partner"
+      ],
+      "sections": [
+        "6.73",
+        "6.27"
+      ],
+      "steps": [
+        "line",
+        "order",
+        "leave",
+        "join",
+        "mls",
+        "welcome",
+        "founder-back",
+        "back"
       ]
     },
     {
