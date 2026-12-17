@@ -417,6 +417,148 @@ pub fn day_map(sources: Option<&Jv>, range_start: Option<&Jv>, range_end: Option
     Ok(Jv::Arr(days.into_iter().map(|(d, l)| Jv::Arr(vec![d, Jv::Arr(l)])).collect()))
 }
 
+// ── the conflicts of the Alltag views ───────────────────────────────────────
+
+/// The screen's own `toMinutes` (not the span part's): `t.split(":")` read as
+/// numbers, a missing or zero minute part counts 0, no clamp.
+fn view_minutes(t: Option<&Jv>) -> R<f64> {
+    let parts = js::split(js::string(t, "split")?, b':' as u16);
+    let h = js::str_to_num(parts.first().map(|p| p.as_slice()).unwrap_or(&[]));
+    let m = parts.get(1).map(|p| js::str_to_num(p)).unwrap_or(f64::NAN);
+    Ok(h * 60.0 + if m.is_nan() || m == 0.0 { 0.0 } else { m })
+}
+
+/// The screen's own `durationMinutes`: the presets, all day 0, custom its
+/// minutes or 60; anything else is no number (NaN, as `undefined` in a sum).
+fn view_duration(d: Option<&Jv>, custom: Option<&Jv>) -> f64 {
+    let Some(Jv::Str(s)) = def(d) else { return f64::NAN };
+    match String::from_utf16_lossy(s).as_str() {
+        "15min" => 15.0,
+        "30min" => 30.0,
+        "1h" => 60.0,
+        "2h" => 120.0,
+        "allday" => 0.0,
+        "custom" => match def(custom) {
+            None | Some(Jv::Null) => 60.0,
+            Some(c) => to_num(Some(c)),
+        },
+        _ => f64::NAN,
+    }
+}
+
+/// A member of the display copy: the piece's change before the record.
+fn shown<'a>(ev: &'a Jv, change: &'a Jv, k: &str) -> R<Option<&'a Jv>> {
+    if let Jv::Obj(c) = change {
+        if c.get("allDay").is_none() {
+            if k == "startTime" {
+                return Ok(def(c.get("startTime")));
+            }
+            if let Some(Jv::Obj(d)) = c.get("dur") {
+                if k == "duration" || k == "customDurationMinutes" {
+                    return Ok(def(d.get(k)));
+                }
+            }
+        }
+    }
+    get(Some(ev), k)
+}
+
+/// What the conflict pill finds (`conflictDays` + `conflicts` of
+/// `CalendarScreen.tsx`, audit P6-4, 4477hl): over the window from `from`
+/// for `days` days, the sources' pieces (the own appointments and the
+/// not-declined invitations) per day; on a day with two or more, the ones
+/// that hold the person's time — not all day, not cancelled or withdrawn,
+/// no house layer (`space-`) or old subscription (`sub-`), not made only for
+/// others (5.66) — in start order, and every pair whose windows overlap,
+/// unless its key (`a|b|date`, the smaller id first) was dismissed. Each pair
+/// answers `{date, a, b, kind, key}` with `a`/`b` as places
+/// `[source, index, piece, change]` like the day map, `kind`
+/// `fixed_vs_fixed`, `flexible_vs_flexible` or `fixed_vs_flexible` (only
+/// `priority` „fixed" is fixed, 3382cg).
+pub fn conflicts(sources: Option<&Jv>, from: Option<&Jv>, days: Option<&Jv>, dismissed: Option<&Jv>) -> R<Vec<Jv>> {
+    let to = Jv::Str(span::shift_date(from, Some(&Jv::Num(to_num(days) - 1.0)))?);
+    let dismissed: Vec<Jv> = array_or_empty(dismissed, "dismissed")?.to_vec();
+    let mut per_day: Vec<(Jv, Vec<(Jv, Jv, Jv)>)> = Vec::new(); // date → (place, record, change)
+    for (s, src) in array_or_empty(sources, "sources")?.iter().enumerate() {
+        for (i, ev) in array_or_empty(get(Some(src), "list")?, "list")?.iter().enumerate() {
+            for piece in span::display(Some(ev), from, Some(&to))? {
+                let Jv::Arr(pair) = piece else { continue };
+                let mut pair = pair.into_iter();
+                let (seg, change) = (pair.next().unwrap_or(Jv::Null), pair.next().unwrap_or(Jv::Null));
+                let date = seg_date(&seg);
+                let place = Jv::Arr(vec![Jv::Num(s as f64), Jv::Num(i as f64), seg, change.clone()]);
+                match per_day.iter_mut().find(|(d, _)| same(Some(d), Some(&date))) {
+                    Some(slot) => slot.1.push((place, ev.clone(), change)),
+                    None => per_day.push((date, vec![(place, ev.clone(), change)])),
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for (date, list) in per_day {
+        if list.len() < 2 {
+            continue;
+        }
+        let mut personal = Vec::new();
+        for (place, ev, change) in list {
+            let id = to_str(get(Some(&ev), "id")?);
+            let starts = |p: &str| id.starts_with(&u16s(p));
+            if shown(&ev, &change, "duration")?.is_some_and(|d| d.is_str("allday"))
+                || truthy(get(Some(&ev), "withdrawal")?)
+                || truthy(get(Some(&ev), "revoked")?)
+                || starts("space-")
+                || starts("sub-")
+                || get(Some(&ev), "organizerAttending")?.is_some_and(|a| matches!(a, Jv::Bool(false)))
+            {
+                continue;
+            }
+            let start = shown(&ev, &change, "startTime")?.cloned().unwrap_or_else(js::undef);
+            let mins = view_minutes(Some(&start))?;
+            let len = view_duration(shown(&ev, &change, "duration")?, shown(&ev, &change, "customDurationMinutes")?);
+            let fixed = get(Some(&ev), "priority")?.is_some_and(|p| p.is_str("fixed"));
+            personal.push((to_str(Some(&start)), mins, len, id, fixed, place));
+        }
+        // `a.startTime.localeCompare(b.startTime)`, stable — times as HH:mm.
+        personal.sort_by(|a, b| a.0.cmp(&b.0));
+        for x in 0..personal.len() {
+            let (a_start, a_end) = (personal[x].1, personal[x].1 + personal[x].2);
+            for y in x + 1..personal.len() {
+                let b_start = personal[y].1;
+                if b_start >= a_end {
+                    break;
+                }
+                let b_end = b_start + personal[y].2;
+                if b_end <= a_start {
+                    continue;
+                }
+                let (ai, bi) = (&personal[x].3, &personal[y].3);
+                let (lo, hi) = if ai < bi { (ai, bi) } else { (bi, ai) };
+                let mut key = lo.clone();
+                key.push(b'|' as u16);
+                key.extend(hi.iter());
+                key.push(b'|' as u16);
+                key.extend(to_str(Some(&date)));
+                if dismissed.iter().any(|d| d.as_str() == Some(key.as_slice())) {
+                    continue;
+                }
+                let kind = match (personal[x].4, personal[y].4) {
+                    (true, true) => "fixed_vs_fixed",
+                    (false, false) => "flexible_vs_flexible",
+                    _ => "fixed_vs_flexible",
+                };
+                out.push(obj(vec![
+                    ("date", date.clone()),
+                    ("a", personal[x].5.clone()),
+                    ("b", personal[y].5.clone()),
+                    ("kind", Jv::s(kind)),
+                    ("key", Jv::Str(key)),
+                ]));
+            }
+        }
+    }
+    Ok(out)
+}
+
 // ── the house layers of the Alltag views ────────────────────────────────────
 
 /// `loadSpaceEvents` (`CalendarScreen.tsx`, 4477hj): the event posts of the

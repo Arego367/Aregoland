@@ -334,11 +334,40 @@ export function buildDayMap(sources: readonly DayMapSource[], rangeStart: string
   const sent = sources.map((s) => ({ expand: s.expand, list: s.list.map((ev) => (s.expand ? spanFields(ev) : { date: ev.date })) }));
   const days = askDay<Array<[string, Array<[number, number, DaySegment | null, DisplayPatch]>]>>("frame", "dayMap", { sources: sent, rangeStart, rangeEnd });
   const m = new Map<string, DisplayEvent[]>();
-  for (const [date, places] of days) {
-    m.set(date, places.map(([s, i, seg, patch]) => {
-      const ev = sources[s].list[i];
-      return seg === null ? ev : displayCopy(ev, seg, patch);
-    }));
-  }
+  for (const [date, places] of days) m.set(date, places.map((place) => displayAt(sources, place)));
   return m;
+}
+
+/** A place the core named, `[source, index, piece, change]`: the record itself, or its display copy for the piece. */
+type DayPlace = [number, number, DaySegment | null, DisplayPatch];
+
+function displayAt(sources: readonly DayMapSource[], [s, i, seg, patch]: DayPlace): DisplayEvent {
+  const ev = sources[s].list[i];
+  return seg === null ? ev : displayCopy(ev, seg, patch);
+}
+
+/** Two appointments whose windows overlap on a day (the Alltag conflict pill, audit P6-4). */
+export interface DayConflict {
+  date: string;
+  a: DisplayEvent;
+  b: DisplayEvent;
+  kind: "fixed_vs_flexible" | "fixed_vs_fixed" | "flexible_vs_flexible";
+  key: string;
+}
+
+/**
+ * The conflicts over `days` days from `from` (4477hl): the core (card 5
+ * `frame` `conflicts`) fans the sources out, keeps what holds the person's
+ * time and names every overlapping pair that was not dismissed; `a`/`b` are
+ * the callers' records or their display copies.
+ */
+export function findConflicts(sources: readonly CalendarEvent[][], from: string, days: number, dismissed: ReadonlySet<string>): DayConflict[] {
+  const src = sources.map((list) => ({ list, expand: true }));
+  const sent = sources.map((list) => ({ list: list.map((ev) => ({
+    ...spanFields(ev), id: ev.id, withdrawal: (ev as DisplayEvent).withdrawal, revoked: ev.revoked,
+    organizerAttending: ev.organizerAttending, priority: ev.priority,
+  })) }));
+  const found = askDay<Array<{ date: string; a: DayPlace; b: DayPlace; kind: DayConflict["kind"]; key: string }>>(
+    "frame", "conflicts", { sources: sent, from, days, dismissed: [...dismissed] });
+  return found.map((c) => ({ date: c.date, a: displayAt(src, c.a), b: displayAt(src, c.b), kind: c.kind, key: c.key }));
 }

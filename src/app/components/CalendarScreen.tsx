@@ -102,8 +102,8 @@ import {
   resolveSpan,
   eventSegments,
   expandEventSegments,
-  segmentToDisplayEvent,
   buildDayMap,
+  findConflicts,
   hasSpan,
   fromMinutes,
   MINUTES_PER_DAY,
@@ -1146,11 +1146,6 @@ function saveConflictDismissals(dismissals: Set<string>) {
   writeLocal(CONFLICT_DISMISSAL_KEY, JSON.stringify(Array.from(dismissals)));
 }
 
-/** Konflikt-Pärchen-Schlüssel: stabile Sortierung der IDs + Datum. */
-function conflictPairKey(aId: string, bId: string, date: string): string {
-  return aId < bId ? `${aId}|${bId}|${date}` : `${bId}|${aId}|${date}`;
-}
-
 type ConflictKind = 'fixed_vs_flexible' | 'fixed_vs_fixed' | 'flexible_vs_flexible';
 
 interface EventConflict {
@@ -1165,14 +1160,6 @@ interface EventConflict {
 // from the former slot requests (3300j) included, is flexible.
 function eventPriority(ev: CalendarEvent): 'fixed' | 'flexible' {
   return ev.priority === 'fixed' ? 'fixed' : 'flexible';
-}
-
-function classifyConflict(a: CalendarEvent, b: CalendarEvent): ConflictKind {
-  const pa = eventPriority(a);
-  const pb = eventPriority(b);
-  if (pa === 'fixed' && pb === 'fixed') return 'fixed_vs_fixed';
-  if (pa === 'flexible' && pb === 'flexible') return 'flexible_vs_flexible';
-  return 'fixed_vs_flexible';
 }
 
 // Auf welchem Event können Ablehnen/Alternative überhaupt etwas bewirken?
@@ -1749,54 +1736,12 @@ export default function CalendarScreen({
   // Überschneidungen standen sonst für immer in der Pille). Eigene Termine und
   // nicht abgesagte Einladungen; Haus, Abos und Aufgaben belegen meine Zeit nicht.
   const conflictFrom = toDateStr(new Date());
-  const conflictDays = useMemo(() => {
-    const to = shiftDate(conflictFrom, CONFLICT_WINDOW_DAYS - 1);
-    const m = new Map<string, DisplayEvent[]>();
-    for (const ev of [...events, ...invitationsToEvents(invitations)]) {
-      for (const seg of expandEventSegments(ev, conflictFrom, to)) {
-        const list = m.get(seg.date) ?? [];
-        list.push(segmentToDisplayEvent(ev, seg));
-        m.set(seg.date, list);
-      }
-    }
-    return m;
-  }, [events, invitations, conflictFrom]);
-
-  const conflicts = useMemo<EventConflict[]>(() => {
-    const all: EventConflict[] = [];
-    for (const [date, dayEvs] of conflictDays.entries()) {
-      if (dayEvs.length < 2) continue;
-      const personal = dayEvs.filter((e) =>
-        e.duration !== 'allday' &&
-        !e.withdrawal &&
-        // 3785: a cancelled invitation waiting for Behalten/Löschen no longer
-        // holds the time.
-        !e.revoked &&
-        !e.id.startsWith('space-') &&
-        !e.id.startsWith('sub-') &&
-        // Selbst-Teilnahme (5.66): ein Termin, den ich nur für andere gestellt
-        // habe, belegt meine Zeit nicht — er kann mit nichts kollidieren.
-        e.organizerAttending !== false
-      );
-      personal.sort((a, b) => a.startTime.localeCompare(b.startTime));
-      for (let i = 0; i < personal.length; i++) {
-        const a = personal[i];
-        const aStart = toMinutes(a.startTime);
-        const aEnd = aStart + durationMinutes(a.duration, a.customDurationMinutes);
-        for (let j = i + 1; j < personal.length; j++) {
-          const b = personal[j];
-          const bStart = toMinutes(b.startTime);
-          if (bStart >= aEnd) break;
-          const bEnd = bStart + durationMinutes(b.duration, b.customDurationMinutes);
-          if (bEnd <= aStart) continue;
-          const key = conflictPairKey(a.id, b.id, date);
-          if (conflictDismissals.has(key)) continue;
-          all.push({ date, a, b, kind: classifyConflict(a, b), key });
-        }
-      }
-    }
-    return all;
-  }, [conflictDays, conflictDismissals]);
+  // 4477hl: which appointments collide is the core's (card 5 `frame`
+  // `conflicts`), the same answer the native app reads.
+  const conflicts = useMemo<EventConflict[]>(
+    () => findConflicts([events, invitationsToEvents(invitations)], conflictFrom, CONFLICT_WINDOW_DAYS, conflictDismissals),
+    [events, invitations, conflictFrom, conflictDismissals],
+  );
 
   const conflictEventIds = useMemo(() => {
     const ids = new Set<string>();
