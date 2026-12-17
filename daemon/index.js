@@ -55,6 +55,7 @@ import { createDiag } from './diag.js';
 import { startHouseLineServer, isHouseDevice } from './house-line-server.js';
 import { createHouseRooms, restrictedReaders } from './house-rooms.js';
 import { createHouseSyncLine } from './house-sync-line.js';
+import { createHouseWake } from './house-wake.js';
 import { createHouseBlocks } from './house-blocks.js';
 import { createHouseKeysLine } from './house-keys-line.js';
 import { createHouseNodeLine } from './house-node-line.js';
@@ -382,7 +383,13 @@ async function main() {
       onLines: diag ? (c) => diag.setState('house_lines', String(c.lines)) : () => {},
       log,
     });
-    houseSyncLine = createHouseSyncLine({ spaceId: pairing.space_id, linesOf: (id) => houseLine.linesOf(id), blockOf, log });
+    // 5526a: … and a target its line did not reach is woken through our server.
+    const houseWake = createHouseWake({
+      spaceId: pairing.space_id, log,
+      isMember: (id) => isHouseDevice(heldHouseState, houseAnchor, id),
+      send: (f) => wsClientRef?.send(f) ?? false,
+    });
+    houseSyncLine = createHouseSyncLine({ spaceId: pairing.space_id, linesOf: (id) => houseLine.linesOf(id), blockOf, missed: (id) => houseWake.wake(id), log });
     // 5644a: … the house's channel keys and sync asks, under the server's gates (house-keys-line.js).
     houseKeysLine = createHouseKeysLine({
       spaceId: pairing.space_id, linesOf: (id) => houseLine.linesOf(id), log,

@@ -12235,6 +12235,11 @@ function knockPairRoomOnSeat(roomKey, seatHex) {
 // Anstehende nach, und das hält die FCM/WebPush-Endpoints locker. Fire-and-
 // forget: die Pushes laufen asynchron, der Aufrufer wartet nicht.
 const lastWakeupByTarget = new Map();
+// 5526a: the wake asks of house nodes (`node_wake`), per node and minute. A
+// node asks once per missed target and minute itself (daemon/house-wake.js,
+// 120 a minute); this is the bar for a node that does not hold to it.
+const nodeWakeRateLimit = new Map();
+const NODE_WAKE_PER_MIN = 240;
 /**
  * @param gate 2943 (B MED 8): optional, asked only when the per-target throttle
  *   would let this wake-up through — returns null (no wake-up, the throttle
@@ -35155,6 +35160,44 @@ wss.on('connection', (ws, req) => {
       const delivered = sendToProvenSessions(target, out, { attest: true });
       hausRelay.count('node_olm', out.length, delivered ? 1 : 0);
       if (!delivered) wakeupTargetDevices(target);
+      return;
+    }
+
+    // ── 5526a: a node asks the wake of a member its house line missed ───────
+    //
+    // `{ type:'node_wake', space_id, target_device_id }` from an authenticated
+    // node socket (daemon/house-wake.js): a house envelope on the node's own
+    // line found no open line of its target. The native wake needs our keys
+    // (Aras Q755), so the node asks it here, under the gates of
+    // `node_olm_send`: a main house-wide node, not revoked, with an active
+    // grant (read per frame), for its own house, to a device the house holds
+    // and has not banned. Then the wake `/space-sync` gives a missed target
+    // (379a): content-free, one per target and minute — the same gap, so the
+    // server's copy and the node's ask wake once. A target sitting on its line
+    // here got the server's copy and is not woken. Per node at most
+    // NODE_WAKE_PER_MIN asks a minute. No answer: the node learns nothing of
+    // the target.
+    if (msg.type === 'node_wake') {
+      const nodeSession = wsNodeSessions.get(ws);
+      if (!nodeSession || nodeSession.revoked || nodeSession.kind === 'traffic') return;
+      const spaceId = typeof msg.space_id === 'string' ? msg.space_id : '';
+      const target = typeof msg.target_device_id === 'string' ? msg.target_device_id.slice(0, 64) : '';
+      if (!spaceId || !target || spaceId !== nodeSession.space_id) return;
+      const node = findNodeById(nodeSession.node_id);
+      if (!node || node.status !== 'active' || node.kind === 'traffic' || (Array.isArray(node.scoped_rooms) && node.scoped_rooms.length > 0)) return;
+      let grantActive = false;
+      try {
+        const r = db.exec(`SELECT grant_active FROM space_nodes WHERE id = ?`, [String(nodeSession.node_id)]);
+        grantActive = r[0]?.values?.[0]?.[0] === 1;
+      } catch {}
+      if (!grantActive) return;
+      if (!hausGeraetPruefer(spaceId)(target)) return;
+      if (!takeRateSlot(nodeWakeRateLimit, String(nodeSession.node_id), NODE_WAKE_PER_MIN, 60_000)) {
+        console.log('[node_wake] refused=rate_limit');
+        return;
+      }
+      if (inboxSeated(target)) return;
+      wakeupTargetDevices(target);
       return;
     }
 

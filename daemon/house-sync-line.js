@@ -47,6 +47,10 @@
 // The house's paused subscription (1168c) is the server's matter: a node the
 // house runs itself carries on.
 //
+// 5526a: an envelope that found no open line of its target asks the
+// target's wake (`missed(target)`, house-wake.js) — the wake the server gave
+// on `/space-sync` until here (379a), now from the node that saw the miss.
+//
 // What it keeps: per sending device the times of its last minute's frames,
 // in memory; nothing on disk, no envelope.
 
@@ -71,7 +75,7 @@ function idHex(id) {
  * The house sync of one house on the node's line. `linesOf(deviceId)` gives
  * the open lines of a device (the line server's map).
  */
-export function createHouseSyncLine({ spaceId, linesOf, blockOf = () => null, log = () => {}, now = Date.now }) {
+export function createHouseSyncLine({ spaceId, linesOf, blockOf = () => null, missed = () => {}, log = () => {}, now = Date.now }) {
   /** sender hex → times of its frames in the last minute */
   const recent = new Map();
 
@@ -109,6 +113,9 @@ export function createHouseSyncLine({ spaceId, linesOf, blockOf = () => null, lo
       if ((peer.bufferedAmount ?? 0) > RECIPIENT_BUFFER_MAX) { log('[line] Haus-Sync übersprungen: Empfänger liest nicht'); continue; }
       try { peer.send(text); n++; } catch { /* gone */ }
     }
+    // 5526a: nobody took it — as the server did for a missed target (a
+    // clogged line counts as missed, as there).
+    if (n === 0) { try { missed(msg.target); } catch { /* best effort */ } }
     return n;
   }
 
