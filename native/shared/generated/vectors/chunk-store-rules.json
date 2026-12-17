@@ -1,0 +1,2339 @@
+{
+  "cases": [
+    {
+      "args": "{\"have\":0,\"partCount\":0}",
+      "fn": "finishParts",
+      "name": "parts: 0 of 0",
+      "ret": "true"
+    },
+    {
+      "args": "{\"blobSize\":0,\"size\":0}",
+      "fn": "finishSize",
+      "name": "size: 0 for 0",
+      "ret": "true"
+    },
+    {
+      "args": "{\"have\":3,\"partCount\":3}",
+      "fn": "finishParts",
+      "name": "parts: 3 of 3",
+      "ret": "true"
+    },
+    {
+      "args": "{\"blobSize\":3,\"size\":3}",
+      "fn": "finishSize",
+      "name": "size: 3 for 3",
+      "ret": "true"
+    },
+    {
+      "args": "{\"have\":2,\"partCount\":3}",
+      "fn": "finishParts",
+      "name": "parts: 2 of 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"blobSize\":2,\"size\":3}",
+      "fn": "finishSize",
+      "name": "size: 2 for 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"have\":4,\"partCount\":3}",
+      "fn": "finishParts",
+      "name": "parts: 4 of 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"blobSize\":4,\"size\":3}",
+      "fn": "finishSize",
+      "name": "size: 4 for 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"have\":1.5,\"partCount\":1.5}",
+      "fn": "finishParts",
+      "name": "parts: 1.5 of 1.5",
+      "ret": "true"
+    },
+    {
+      "args": "{\"blobSize\":1.5,\"size\":1.5}",
+      "fn": "finishSize",
+      "name": "size: 1.5 for 1.5",
+      "ret": "true"
+    },
+    {
+      "args": "{\"have\":1.5,\"partCount\":2}",
+      "fn": "finishParts",
+      "name": "parts: 1.5 of 2",
+      "ret": "false"
+    },
+    {
+      "args": "{\"blobSize\":1.5,\"size\":2}",
+      "fn": "finishSize",
+      "name": "size: 1.5 for 2",
+      "ret": "false"
+    },
+    {
+      "args": "{\"have\":\"NaN\",\"partCount\":3}",
+      "fn": "finishParts",
+      "name": "parts: NaN of 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"blobSize\":\"NaN\",\"size\":3}",
+      "fn": "finishSize",
+      "name": "size: NaN for 3",
+      "ret": "false"
+    },
+    {
+      "args": "{\"have\":3,\"partCount\":\"NaN\"}",
+      "fn": "finishParts",
+      "name": "parts: 3 of NaN",
+      "ret": "false"
+    },
+    {
+      "args": "{\"blobSize\":3,\"size\":\"NaN\"}",
+      "fn": "finishSize",
+      "name": "size: 3 for NaN",
+      "ret": "false"
+    },
+    {
+      "args": "{\"have\":\"NaN\",\"partCount\":\"NaN\"}",
+      "fn": "finishParts",
+      "name": "parts: NaN of NaN",
+      "ret": "false"
+    },
+    {
+      "args": "{\"blobSize\":\"NaN\",\"size\":\"NaN\"}",
+      "fn": "finishSize",
+      "name": "size: NaN for NaN",
+      "ret": "false"
+    },
+    {
+      "args": "{\"have\":-1,\"partCount\":-1}",
+      "fn": "finishParts",
+      "name": "parts: -1 of -1",
+      "ret": "true"
+    },
+    {
+      "args": "{\"blobSize\":-1,\"size\":-1}",
+      "fn": "finishSize",
+      "name": "size: -1 for -1",
+      "ret": "true"
+    },
+    {
+      "args": "{\"have\":4194304000,\"partCount\":4194304000}",
+      "fn": "finishParts",
+      "name": "parts: 4194304000 of 4194304000",
+      "ret": "true"
+    },
+    {
+      "args": "{\"blobSize\":4194304000,\"size\":4194304000}",
+      "fn": "finishSize",
+      "name": "size: 4194304000 for 4194304000",
+      "ret": "true"
+    },
+    {
+      "args": "{\"wanted\":false,\"live\":false,\"now\":1800000000000,\"updatedAt\":1799999999000}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted false, running false, fresh",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":false,\"live\":false,\"now\":1800000000000,\"updatedAt\":1799395200000}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted false, running false, at the week",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":false,\"live\":false,\"now\":1800000000000,\"updatedAt\":1799395199999}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted false, running false, just past the week",
+      "ret": "true"
+    },
+    {
+      "args": "{\"wanted\":false,\"live\":false,\"now\":1800000000000,\"updatedAt\":1793952000000}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted false, running false, long ago",
+      "ret": "true"
+    },
+    {
+      "args": "{\"wanted\":false,\"live\":false,\"now\":1800000000000,\"updatedAt\":1800604800000}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted false, running false, in the future",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":false,\"live\":false,\"now\":1800000000000,\"updatedAt\":0}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted false, running false, zero",
+      "ret": "true"
+    },
+    {
+      "args": "{\"wanted\":false,\"live\":false,\"now\":1800000000000,\"updatedAt\":null}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted false, running false, missing",
+      "ret": "true"
+    },
+    {
+      "args": "{\"wanted\":false,\"live\":false,\"now\":1800000000000,\"updatedAt\":null}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted false, running false, null",
+      "ret": "true"
+    },
+    {
+      "args": "{\"wanted\":false,\"live\":false,\"now\":1800000000000,\"updatedAt\":\"2020-01-01\"}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted false, running false, a text",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":false,\"live\":false,\"now\":1800000000000,\"updatedAt\":true}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted false, running false, a flag",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":false,\"live\":true,\"now\":1800000000000,\"updatedAt\":1799999999000}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted false, running true, fresh",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":false,\"live\":true,\"now\":1800000000000,\"updatedAt\":1799395200000}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted false, running true, at the week",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":false,\"live\":true,\"now\":1800000000000,\"updatedAt\":1799395199999}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted false, running true, just past the week",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":false,\"live\":true,\"now\":1800000000000,\"updatedAt\":1793952000000}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted false, running true, long ago",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":false,\"live\":true,\"now\":1800000000000,\"updatedAt\":1800604800000}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted false, running true, in the future",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":false,\"live\":true,\"now\":1800000000000,\"updatedAt\":0}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted false, running true, zero",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":false,\"live\":true,\"now\":1800000000000,\"updatedAt\":null}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted false, running true, missing",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":false,\"live\":true,\"now\":1800000000000,\"updatedAt\":null}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted false, running true, null",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":false,\"live\":true,\"now\":1800000000000,\"updatedAt\":\"2020-01-01\"}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted false, running true, a text",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":false,\"live\":true,\"now\":1800000000000,\"updatedAt\":true}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted false, running true, a flag",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":true,\"live\":false,\"now\":1800000000000,\"updatedAt\":1799999999000}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted true, running false, fresh",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":true,\"live\":false,\"now\":1800000000000,\"updatedAt\":1799395200000}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted true, running false, at the week",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":true,\"live\":false,\"now\":1800000000000,\"updatedAt\":1799395199999}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted true, running false, just past the week",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":true,\"live\":false,\"now\":1800000000000,\"updatedAt\":1793952000000}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted true, running false, long ago",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":true,\"live\":false,\"now\":1800000000000,\"updatedAt\":1800604800000}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted true, running false, in the future",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":true,\"live\":false,\"now\":1800000000000,\"updatedAt\":0}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted true, running false, zero",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":true,\"live\":false,\"now\":1800000000000,\"updatedAt\":null}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted true, running false, missing",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":true,\"live\":false,\"now\":1800000000000,\"updatedAt\":null}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted true, running false, null",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":true,\"live\":false,\"now\":1800000000000,\"updatedAt\":\"2020-01-01\"}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted true, running false, a text",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":true,\"live\":false,\"now\":1800000000000,\"updatedAt\":true}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted true, running false, a flag",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":true,\"live\":true,\"now\":1800000000000,\"updatedAt\":1799999999000}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted true, running true, fresh",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":true,\"live\":true,\"now\":1800000000000,\"updatedAt\":1799395200000}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted true, running true, at the week",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":true,\"live\":true,\"now\":1800000000000,\"updatedAt\":1799395199999}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted true, running true, just past the week",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":true,\"live\":true,\"now\":1800000000000,\"updatedAt\":1793952000000}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted true, running true, long ago",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":true,\"live\":true,\"now\":1800000000000,\"updatedAt\":1800604800000}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted true, running true, in the future",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":true,\"live\":true,\"now\":1800000000000,\"updatedAt\":0}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted true, running true, zero",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":true,\"live\":true,\"now\":1800000000000,\"updatedAt\":null}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted true, running true, missing",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":true,\"live\":true,\"now\":1800000000000,\"updatedAt\":null}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted true, running true, null",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":true,\"live\":true,\"now\":1800000000000,\"updatedAt\":\"2020-01-01\"}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted true, running true, a text",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":true,\"live\":true,\"now\":1800000000000,\"updatedAt\":true}",
+      "fn": "sweepTakes",
+      "name": "sweep: wanted true, running true, a flag",
+      "ret": "false"
+    },
+    {
+      "args": "{\"wanted\":false,\"live\":false,\"now\":\"NaN\",\"updatedAt\":0}",
+      "fn": "sweepTakes",
+      "name": "sweep: now NaN",
+      "ret": "false"
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":0,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 0 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":0,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 0 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":0,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 0 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":0,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 0 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":0,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 0 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":1,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 1 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":1,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 1 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":1,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 1 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":1,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 1 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":1,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 1 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":100,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 100 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":100,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 100 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":100,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 100 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":100,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 100 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":100,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 100 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":4200000,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 4200000 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":4200000,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 4200000 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":4200000,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 4200000 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":4200000,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 4200000 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":4200000,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 4200000 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":4200001,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 4200001 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":4200001,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 4200001 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":4200001,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 4200001 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":4200001,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 4200001 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":4200001,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 4200001 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":-5,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, -5 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":-5,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, -5 freed, 1 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":-5,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, -5 freed, 3 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":-5,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, -5 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":-5,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, -5 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":0.5,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 0.5 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":0.5,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 0.5 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":0.5,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 0.5 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":0.5,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 0.5 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":0.5,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, 0.5 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":\"NaN\",\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, NaN freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":\"NaN\",\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, NaN freed, 1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":\"NaN\",\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, NaN freed, 3 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":\"NaN\",\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, NaN freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":0,\"freed\":\"NaN\",\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 0 to free, NaN freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":0,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 0 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":0,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 0 freed, 1 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":0,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 0 freed, 3 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":0,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 0 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":0,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 0 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":1,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 1 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":1,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 1 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":1,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 1 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":1,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 1 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":1,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 1 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":100,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 100 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":100,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 100 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":100,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 100 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":100,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 100 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":100,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 100 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":4200000,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 4200000 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":4200000,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 4200000 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":4200000,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 4200000 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":4200000,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 4200000 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":4200000,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 4200000 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":4200001,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 4200001 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":4200001,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 4200001 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":4200001,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 4200001 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":4200001,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 4200001 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":4200001,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 4200001 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":-5,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, -5 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":-5,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, -5 freed, 1 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":-5,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, -5 freed, 3 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":-5,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, -5 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":-5,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, -5 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":0.5,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 0.5 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":0.5,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 0.5 freed, 1 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":0.5,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 0.5 freed, 3 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":0.5,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 0.5 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":0.5,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, 0.5 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":\"NaN\",\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, NaN freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":\"NaN\",\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, NaN freed, 1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":\"NaN\",\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, NaN freed, 3 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":\"NaN\",\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, NaN freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":1,\"freed\":\"NaN\",\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 1 to free, NaN freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":0,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 0 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":0,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 0 freed, 1 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":0,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 0 freed, 3 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":0,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 0 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":0,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 0 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":1,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 1 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":1,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 1 freed, 1 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":1,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 1 freed, 3 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":1,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 1 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":1,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 1 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":100,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 100 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":100,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 100 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":100,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 100 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":100,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 100 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":100,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 100 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":4200000,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 4200000 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":4200000,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 4200000 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":4200000,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 4200000 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":4200000,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 4200000 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":4200000,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 4200000 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":4200001,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 4200001 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":4200001,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 4200001 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":4200001,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 4200001 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":4200001,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 4200001 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":4200001,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 4200001 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":-5,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, -5 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":-5,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, -5 freed, 1 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":-5,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, -5 freed, 3 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":-5,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, -5 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":-5,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, -5 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":0.5,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 0.5 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":0.5,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 0.5 freed, 1 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":0.5,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 0.5 freed, 3 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":0.5,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 0.5 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":0.5,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, 0.5 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":\"NaN\",\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, NaN freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":\"NaN\",\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, NaN freed, 1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":\"NaN\",\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, NaN freed, 3 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":\"NaN\",\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, NaN freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":100,\"freed\":\"NaN\",\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 100 to free, NaN freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":0,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 0 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":0,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 0 freed, 1 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":0,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 0 freed, 3 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":0,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 0 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":0,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 0 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":1,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 1 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":1,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 1 freed, 1 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":1,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 1 freed, 3 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":1,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 1 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":1,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 1 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":100,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 100 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":100,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 100 freed, 1 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":100,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 100 freed, 3 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":100,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 100 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":100,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 100 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":4200000,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 4200000 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":4200000,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 4200000 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":4200000,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 4200000 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":4200000,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 4200000 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":4200000,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 4200000 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":4200001,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 4200001 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":4200001,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 4200001 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":4200001,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 4200001 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":4200001,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 4200001 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":4200001,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 4200001 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":-5,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, -5 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":-5,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, -5 freed, 1 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":-5,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, -5 freed, 3 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":-5,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, -5 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":-5,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, -5 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":0.5,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 0.5 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":0.5,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 0.5 freed, 1 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":0.5,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 0.5 freed, 3 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":0.5,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 0.5 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":0.5,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, 0.5 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":\"NaN\",\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, NaN freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":\"NaN\",\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, NaN freed, 1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":\"NaN\",\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, NaN freed, 3 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":\"NaN\",\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, NaN freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200000,\"freed\":\"NaN\",\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 4200000 to free, NaN freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":0,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 0 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":0,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 0 freed, 1 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":0,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 0 freed, 3 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":0,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 0 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":0,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 0 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":1,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 1 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":1,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 1 freed, 1 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":1,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 1 freed, 3 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":1,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 1 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":1,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 1 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":100,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 100 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":100,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 100 freed, 1 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":100,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 100 freed, 3 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":100,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 100 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":100,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 100 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":4200000,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 4200000 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":4200000,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 4200000 freed, 1 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":4200000,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 4200000 freed, 3 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":4200000,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 4200000 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":4200000,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 4200000 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":4200001,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 4200001 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":4200001,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 4200001 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":4200001,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 4200001 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":4200001,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 4200001 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":4200001,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 4200001 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":-5,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, -5 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":-5,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, -5 freed, 1 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":-5,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, -5 freed, 3 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":-5,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, -5 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":-5,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, -5 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":0.5,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 0.5 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":0.5,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 0.5 freed, 1 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":0.5,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 0.5 freed, 3 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":0.5,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 0.5 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":0.5,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, 0.5 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":\"NaN\",\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, NaN freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":\"NaN\",\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, NaN freed, 1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":\"NaN\",\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, NaN freed, 3 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":\"NaN\",\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, NaN freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":4200001,\"freed\":\"NaN\",\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 4200001 to free, NaN freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":0,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 0 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":0,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 0 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":0,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 0 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":0,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 0 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":0,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 0 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":1,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 1 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":1,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 1 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":1,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 1 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":1,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 1 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":1,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 1 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":100,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 100 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":100,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 100 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":100,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 100 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":100,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 100 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":100,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 100 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":4200000,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 4200000 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":4200000,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 4200000 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":4200000,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 4200000 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":4200000,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 4200000 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":4200000,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 4200000 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":4200001,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 4200001 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":4200001,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 4200001 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":4200001,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 4200001 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":4200001,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 4200001 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":4200001,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 4200001 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":-5,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, -5 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":-5,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, -5 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":-5,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, -5 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":-5,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, -5 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":-5,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, -5 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":0.5,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 0.5 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":0.5,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 0.5 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":0.5,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 0.5 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":0.5,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 0.5 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":0.5,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, 0.5 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":\"NaN\",\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, NaN freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":\"NaN\",\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, NaN freed, 1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":\"NaN\",\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, NaN freed, 3 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":\"NaN\",\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, NaN freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":-5,\"freed\":\"NaN\",\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: -5 to free, NaN freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":0,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 0 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":0,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 0 freed, 1 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":0,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 0 freed, 3 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":0,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 0 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":0,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 0 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":1,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 1 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":1,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 1 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":1,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 1 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":1,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 1 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":1,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 1 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":100,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 100 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":100,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 100 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":100,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 100 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":100,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 100 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":100,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 100 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":4200000,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 4200000 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":4200000,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 4200000 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":4200000,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 4200000 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":4200000,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 4200000 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":4200000,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 4200000 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":4200001,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 4200001 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":4200001,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 4200001 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":4200001,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 4200001 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":4200001,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 4200001 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":4200001,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 4200001 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":-5,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, -5 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":-5,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, -5 freed, 1 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":-5,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, -5 freed, 3 parts",
+      "ret": "\"cut\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":-5,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, -5 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":-5,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, -5 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":0.5,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 0.5 freed, 0 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":0.5,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 0.5 freed, 1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":0.5,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 0.5 freed, 3 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":0.5,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 0.5 freed, -1 parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":0.5,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, 0.5 freed, NaN parts",
+      "ret": "\"stop\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":\"NaN\",\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, NaN freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":\"NaN\",\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, NaN freed, 1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":\"NaN\",\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, NaN freed, 3 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":\"NaN\",\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, NaN freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":0.5,\"freed\":\"NaN\",\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: 0.5 to free, NaN freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":0,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 0 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":0,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 0 freed, 1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":0,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 0 freed, 3 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":0,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 0 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":0,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 0 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":1,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 1 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":1,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 1 freed, 1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":1,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 1 freed, 3 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":1,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 1 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":1,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 1 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":100,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 100 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":100,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 100 freed, 1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":100,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 100 freed, 3 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":100,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 100 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":100,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 100 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":4200000,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 4200000 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":4200000,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 4200000 freed, 1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":4200000,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 4200000 freed, 3 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":4200000,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 4200000 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":4200000,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 4200000 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":4200001,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 4200001 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":4200001,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 4200001 freed, 1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":4200001,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 4200001 freed, 3 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":4200001,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 4200001 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":4200001,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 4200001 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":-5,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, -5 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":-5,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, -5 freed, 1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":-5,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, -5 freed, 3 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":-5,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, -5 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":-5,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, -5 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":0.5,\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 0.5 freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":0.5,\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 0.5 freed, 1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":0.5,\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 0.5 freed, 3 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":0.5,\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 0.5 freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":0.5,\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, 0.5 freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":\"NaN\",\"parts\":0}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, NaN freed, 0 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":\"NaN\",\"parts\":1}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, NaN freed, 1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":\"NaN\",\"parts\":3}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, NaN freed, 3 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":\"NaN\",\"parts\":-1}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, NaN freed, -1 parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"toFree\":\"NaN\",\"freed\":\"NaN\",\"parts\":\"NaN\"}",
+      "fn": "evictNext",
+      "name": "evict: NaN to free, NaN freed, NaN parts",
+      "ret": "\"end\""
+    },
+    {
+      "args": "{\"parts\":0}",
+      "fn": "evictDrop",
+      "name": "drop: 0 parts",
+      "ret": "true"
+    },
+    {
+      "args": "{\"parts\":1}",
+      "fn": "evictDrop",
+      "name": "drop: 1 parts",
+      "ret": "false"
+    },
+    {
+      "args": "{\"parts\":3}",
+      "fn": "evictDrop",
+      "name": "drop: 3 parts",
+      "ret": "false"
+    },
+    {
+      "args": "{\"parts\":-1}",
+      "fn": "evictDrop",
+      "name": "drop: -1 parts",
+      "ret": "false"
+    },
+    {
+      "args": "{\"parts\":0.5}",
+      "fn": "evictDrop",
+      "name": "drop: 0.5 parts",
+      "ret": "false"
+    },
+    {
+      "args": "{\"parts\":\"NaN\"}",
+      "fn": "evictDrop",
+      "name": "drop: NaN parts",
+      "ret": "false"
+    }
+  ],
+  "note": "Incoming file store rules (5988c): every case is one function of chunk-store-rules.ts with its arguments (args, JSON text; odd numbers as text) and its answer (ret, JSON text)."
+}

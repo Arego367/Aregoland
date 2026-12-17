@@ -25,6 +25,15 @@
 //! * **eviction** (`evictOrder`, `partBytes`): parts of transfers that are not
 //!   running go coldest first; a part holds 400 chunks, the last the rest.
 //! * **stale** (`stale`): a transfer untouched for more than seven days.
+//! * **finish** (`finishParts`, `finishSize`; 5988c): a finished transfer
+//!   counts only when every stored part was read back and the assembled file
+//!   has its announced size.
+//! * **sweep** (`sweepTakes`; 5988c, 870p): a started transfer goes only when
+//!   nobody wants it any more, it is not running and it is stale; an
+//!   unreadable age keeps it.
+//! * **eviction's cut** (`evictNext`, `evictDrop`; 5988c, 870p): stop once
+//!   enough is free, cut parts from the back while some are left, drop a
+//!   transfer left with none. Numbers compare as JavaScript's do.
 //!
 //! The bytes, IndexedDB, the reorder buffer and the storage estimate stay on
 //! the web; the core only decides.
@@ -177,6 +186,11 @@ fn num(a: &Map<String, Value>, k: &str) -> Result<f64, CoreError> {
     number(a.get(k)).ok_or_else(|| bad(format!("`{k}` is no number")))
 }
 
+/// A number as JavaScript reads it after JSON (`NaN` crossed as `null`).
+fn loose(a: &Map<String, Value>, k: &str) -> f64 {
+    number(a.get(k)).unwrap_or(f64::NAN)
+}
+
 fn object<'a>(a: &'a Map<String, Value>, k: &str) -> Result<Option<&'a Map<String, Value>>, CoreError> {
     match a.get(k) {
         None | Some(Value::Null) => Ok(None),
@@ -239,6 +253,29 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
             Ok(Value::Array(out.into_iter().map(|(_, t)| t).collect()))
         }
         "stale" => Ok(json!(num(&a, "now")? - updated_at(&a)? > STALE_MS)),
+        "finishParts" => Ok(json!(loose(&a, "have") == loose(&a, "partCount"))),
+        "finishSize" => Ok(json!(loose(&a, "blobSize") == loose(&a, "size"))),
+        "sweepTakes" => {
+            let flag = |k: &str| matches!(a.get(k), Some(Value::Bool(true)));
+            if flag("wanted") || flag("live") {
+                return Ok(json!(false));
+            }
+            Ok(json!(match (num(&a, "now"), updated_at(&a)) {
+                (Ok(now), Ok(at)) => now - at > STALE_MS,
+                _ => false,
+            }))
+        }
+        "evictNext" => {
+            let (to_free, freed, parts) = (loose(&a, "toFree"), loose(&a, "freed"), loose(&a, "parts"));
+            Ok(json!(if freed >= to_free {
+                "stop"
+            } else if parts > 0.0 && freed < to_free {
+                "cut"
+            } else {
+                "end"
+            }))
+        }
+        "evictDrop" => Ok(json!(loose(&a, "parts") == 0.0)),
         other => Err(bad(format!("no question `{other}`"))),
     }
 }

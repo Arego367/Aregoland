@@ -101,6 +101,8 @@ export async function build() {
 
     const scope: Record<string, unknown> = {
       queryCard: core.queryCard, CoreCard: core.CoreCard,
+      // 5988c: the adapter's rules (the sweep's take, the eviction's cut), named as the file imports them.
+      ...(await import('../../../src/app/lib/chunk-store-rules')),
       Number, String, Math, JSON, Error, Object, Array, Map, Set, Promise, Uint8Array,
       Date: { now: () => FIXED_NOW },
       IncomingRefusedError,

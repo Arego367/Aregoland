@@ -34,6 +34,7 @@
  */
 
 import { CoreCard, queryCard } from "@/app/lib/core/app-core";
+import { evictDrop, evictNext, finishParts, finishSize, sweepTakes } from "@/app/lib/chunk-store-rules";
 
 /**
  * 4933f: the decisions — plausibility, the size caps (4 GiB, 256 MiB without an
@@ -116,18 +117,10 @@ export function isPlausibleIncoming(size: unknown, totalChunks: unknown): boolea
   return ask<boolean>("plausible", { size, totalChunks });
 }
 
-/**
- * 2943 (I MED 4): the largest file this device takes in at all, whatever the
- * sender announces — a fixed bound, independent of the storage estimate.
- */
-export const MAX_INCOMING_FILE_BYTES = 4 * 1024 * 1024 * 1024;
-
-/**
- * 2943 (I MED 4): without a storage estimate (old engine, private mode) only
- * files up to this size are taken — a larger one is refused (fail closed)
- * instead of filling the disk blind.
- */
-export const NO_ESTIMATE_MAX_BYTES = 256 * 1024 * 1024;
+// 2943 (I MED 4): the largest incoming file (4 GiB) and the bound without a
+// storage estimate (256 MiB) are the core's (`MAX_INCOMING_FILE_BYTES`,
+// `NO_ESTIMATE_MAX_BYTES` in file_chunk_store.rs; `admit`, `room`); the web's
+// copies are gone (5988c).
 
 /** 2943 (I MED 4): why an incoming transfer was refused (told to the sender). */
 export type IncomingRefusal = "invalid" | "too_large" | "no_storage";
@@ -590,9 +583,9 @@ export async function finishIncoming(tid: string): Promise<Blob | null> {
     const meta = await getMeta(db, tid);
     if (!meta) return null;
     const parts = await getParts(db, tid, meta.partCount);
-    if (parts.length !== meta.partCount) return null;
+    if (!finishParts(parts.length, meta.partCount)) return null;
     const blob = new Blob(parts as BlobPart[], { type: meta.fileMime || "application/octet-stream" });
-    if (blob.size !== meta.size) return null;
+    if (!finishSize(blob.size, meta.size)) return null;
     return blob;
   } catch {
     return null;
@@ -606,14 +599,6 @@ export async function dropIncoming(tid: string): Promise<void> {
     const db = await openDb();
     await deleteTransfer(db, tid);
   } catch { /* nichts abzuräumen */ }
-}
-
-function isStale(now: number, updatedAt: unknown): boolean {
-  try {
-    return ask<boolean>("stale", { now, updatedAt });
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -645,8 +630,7 @@ export async function sweepStaleIncoming(
       const cur = req.result;
       if (!cur) { resolve(out); return; }
       const m = cur.value as StoredMeta;
-      const wanted = keepTids?.has(m.tid) ?? false;
-      if (!wanted && !live.has(m.tid) && isStale(now, m.updatedAt)) out.push(m.tid);
+      if (sweepTakes(keepTids?.has(m.tid) ?? false, live.has(m.tid), now, m.updatedAt)) out.push(m.tid);
       cur.continue();
     };
     req.onerror = () => resolve(out);
@@ -676,7 +660,7 @@ export async function sweepStaleIncoming(
  * Gibt die tatsächlich freigemachten Bytes zurück.
  */
 export async function evictColdestIncomingParts(toFree: number): Promise<number> {
-  if (toFree <= 0) return 0;
+  if (evictNext(toFree, 0, 0) === "stop") return 0;
   let db: IDBDatabase;
   try { db = await openDb(); } catch { return 0; }
   const metas: StoredMeta[] = await new Promise((resolve) => {
@@ -700,9 +684,9 @@ export async function evictColdestIncomingParts(toFree: number): Promise<number>
   for (const tid of order) {
     const meta = byTid.get(tid);
     if (!meta) continue;
-    if (freed >= toFree) break;
+    if (evictNext(toFree, freed, meta.partCount) === "stop") break;
     let parts = meta.partCount;
-    while (parts > 0 && freed < toFree) {
+    while (evictNext(toFree, freed, parts) === "cut") {
       const part = parts - 1;
       // Der letzte Teil kann kürzer sein als die anderen; für die Buchführung
       // genügt die Regel-Größe (der Rest ist Rundung, kein Loch).
@@ -729,7 +713,7 @@ export async function evictColdestIncomingParts(toFree: number): Promise<number>
         break;
       }
     }
-    if (parts === 0) await deleteTransfer(db, meta.tid).catch(() => {});
+    if (evictDrop(parts)) await deleteTransfer(db, meta.tid).catch(() => {});
   }
   return freed;
 }
