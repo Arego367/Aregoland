@@ -17241,7 +17241,8 @@ const houseListDelete = scenarioOf({
       }), 'channels');
       if (!may(th.founder)) throw new Error('der Gründer des Testhauses darf die Chat-Liste nicht ändern');
       // A guest of the Testhaus as the sender without the right; with none, a made-up one (the right is missing either way).
-      const guest = (sp.members ?? []).find((m) => m.deviceId !== th.founder && m.role === 'guest')?.deviceId ?? `pruef-gast-${newNonce()}`;
+      // 6541: never this device's own row — a sync from one of my own devices counts as mine (`self`) and may everything.
+      const guest = (sp.members ?? []).find((m) => th.others.includes(m.deviceId) && m.deviceId !== th.founder && m.role === 'guest')?.deviceId ?? `pruef-gast-${newNonce()}`;
       const guestMay = may(guest);
       if (guestMay) throw new Error('ein Gast des Testhauses darf die Chat-Liste ändern');
       const none = { channelIds: [] as string[], roomIds: [] as string[] };
