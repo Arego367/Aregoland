@@ -59,21 +59,39 @@
 # emulator up at least $StarveUpMin minutes whose 5-minute load average is at
 # least $StarveLoad (its 4 cores busy) is cold-restarted, too - at most once in
 # $StarveBoundMin minutes, and only between jobs and hand walks like the rest.
+# 6564: the third Galaxy silence after a hand walk (6508, 6511, 17.12 6470aj:
+# the native app left at Menschen, android-erwachsen silent 05:08-05:57 UTC,
+# a hand relaunch the cure each time). Two causes: every hand line reset the
+# quiet bound, a bare look (screen, log, ping, wait) too - the walk's last
+# touch was 05:32 UTC, but looks at 05:34 and 05:48 pushed the keeper past the
+# hand's relaunch at 05:55; and the bound was one for all three devices (a walk
+# on emu2 held the Galaxy too). So a device's quiet bound runs from ITS last
+# touching hand command ($Hands: hand name = serial). And a walk that is done
+# says so: `kz-device laptop release` runs `galaxy-keeper return <cover>`
+# first, which puts the test app back on every role device at once (no
+# silence or hand bound) and logs the app that stood in front and the cover
+# sheet - so the walk that left it is named.
 #
 #   kz-device laptop start <folder> galaxy-keeper install   lays this file as
 #       C:\kz\galaxy-keeper.ps1 with the task KZ-Galaxy-Keeper and runs one round
 #   kz-device laptop start <folder> galaxy-keeper state     what a round would
 #       see (silence, front app, hand and job), nothing changed; the log's tail
 #   kz-device laptop start <folder> galaxy-keeper log       its last 40 lines
+#   kz-device laptop job galaxy-keeper return <cover>        the test app back in
+#       front on every role device now (bin/kz-device's `release` calls it)
 #   (no word)                                               one round - the task's call
 #
 # ASCII ONLY: Windows PowerShell 5.1 reads a file without BOM as ANSI (3273n).
-param([string]$Mode = '')
+param([string]$Mode = '', [string]$Who = '')
 $ErrorActionPreference = 'Continue'
 $Base = 'C:\kz'
 # serial = the role its test app holds (6326: Galaxy android-erwachsen,
 # emulator-5554 kind; emulator-5556 holds none - only the real app C, 6302)
 $Devices = [ordered]@{ 'RZGL618P50X' = 'android-erwachsen'; 'emulator-5554' = 'kind' }
+# 6564: the hand's device names (devices/hand/kz-hand.ps1) - its log line is
+# "<date> <time> <hand> <command>"; a look does not count as a touch
+$Hands = @{ 'galaxy' = 'RZGL618P50X'; 'emu1' = 'emulator-5554'; 'emu2' = 'emulator-5556' }
+$Looks = @('screen', 'log', 'ping', 'wait')
 $Serial = ''
 $Role = ''
 $Package = 'eu.aregoland.app.test'
@@ -163,6 +181,19 @@ function Age-Min([string]$file) {
 	if (-not (Test-Path $file)) { return [int]::MaxValue }
 	return [int][Math]::Floor(((Get-Date) - (Get-Item $file).LastWriteTime).TotalMinutes)
 }
+# 6564: minutes since the last hand command that TOUCHED this serial (a look
+# does not count); MaxValue when none stands in the log's tail
+function Hand-Min([string]$serial) {
+	$lines = @(Get-Content $HandLog -Tail 2000 -ErrorAction SilentlyContinue)
+	for ($i = $lines.Count - 1; $i -ge 0; $i--) {
+		if ($lines[$i] -notmatch '^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d) (\S+) (\S+)') { continue }
+		if ($Hands[$Matches[2]] -ne $serial -or $Looks -contains $Matches[3]) { continue }
+		$at = [datetime]::MinValue
+		if (-not [datetime]::TryParseExact($Matches[1], 'yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$at)) { continue }
+		return [int][Math]::Floor(((Get-Date) - $at).TotalMinutes)
+	}
+	return [int]::MaxValue
+}
 
 switch ($Mode) {
 	'install' {
@@ -187,6 +218,7 @@ switch ($Mode) {
 		foreach ($d in $Devices.GetEnumerator()) {
 			$script:Serial = $d.Key; $script:Role = $d.Value
 			"- $Serial ($Role)"
+			"  last touching hand command: $(Hand-Min $Serial) min ago (quiet bound $HandQuietMin; looks do not count)"
 			"  $Role silent: $(Silent-Min) min (bound $SilentMin)"
 			"  front: $(if ($adb) { Front-Pkg } else { 'no adb' })"
 			"  test app has an activity: $(if ($adb) { Has-Activity } else { 'no adb' }) (none = launched without the silence bound)"
@@ -201,16 +233,18 @@ switch ($Mode) {
 		exit 0
 	}
 	'' { }
-	default { 'galaxy-keeper install | state | log | (no word = one round)'; exit 2 }
+	'return' { }
+	default { 'galaxy-keeper install | state | log | return <cover> | (no word = one round)'; exit 2 }
 }
 
-# a job drives the devices right now - its own fronts are its business (5666)
-if (Test-Path $RunnerCurrent) { exit 0 }
-# a hand walk in progress - perhaps the real app in front on purpose
-if ((Age-Min $HandLog) -lt $HandQuietMin) { exit 0 }
+# a job drives the devices right now - its own fronts are its business (5666);
+# `return` IS a job (kz-device release queues it), so it goes on
+if ($Mode -ne 'return' -and (Test-Path $RunnerCurrent)) { exit 0 }
 if (-not $adb) { Say 'no adb'; exit 0 }
 
 function Keep-Round {
+# a hand walk in progress on this device - perhaps the real app in front on purpose
+if ((Hand-Min $Serial) -lt $HandQuietMin) { return }
 $state = (& $adb -s $Serial get-state 2>&1 | Out-String).Trim()
 if ($state -ne 'device') { Say "$Serial not on adb: $state"; return }
 # 3501as: a job swiped the test app away on purpose and the next job needs it
@@ -237,6 +271,12 @@ $ended = -not (Has-Activity)
 if (-not $ended -and ($null -eq $silent -or $silent -lt $SilentMin)) { return }
 $startedFile = Started-File $Serial
 if ((Age-Min $startedFile) -lt $BoundMin) { return }
+Bring-Back $front "silent $silent min$(if ($ended) { ', test app ended (no activity)' })"
+}
+
+# wake, unlock, close the test app's ANR dialog, launch it; one log line
+function Bring-Back([string]$front, [string]$why) {
+$startedFile = Started-File $Serial
 $power = Adb shell dumpsys power
 if ($power -match 'mWakefulness=(Asleep|Dozing)') { Adb shell input keyevent 224 | Out-Null; Start-Sleep -Seconds 2 }
 # 3202dn (Aras): a phone at its PIN keypad keeps every launch behind the lock
@@ -274,7 +314,7 @@ Adb shell monkey -p $Package -c android.intent.category.LAUNCHER 1 | Out-Null
 Set-Content -Path $startedFile -Value (Get-Date -Format s) -Encoding ASCII
 Start-Sleep -Seconds 6
 $now = Front-Pkg
-Say "$Serial $Role silent $silent min$(if ($ended) { ', test app ended (no activity)' }), front was $(if ($front) { $front } else { 'none' }) - launched ${Package}$locked$anr, front now $(if ($now) { $now } else { 'none' })$(if ($now -ne $Package) { ' (NOT back - locked?)' })"
+Say "$Serial $Role $why, front was $(if ($front) { $front } else { 'none' }) - launched ${Package}$locked$anr, front now $(if ($now) { $now } else { 'none' })$(if ($now -ne $Package) { ' (NOT back - locked?)' })"
 # 6458: a starved emulator - a system ANR dialog or no focus at all after the launch
 if ($now -ne $Package -and $Serial -match '^emulator-\d+$') {
 	$sysAnr = (Adb shell dumpsys window) -match 'mCurrentFocus=Window\{[^}]*Not Responding: (system|com\.android\.)'
@@ -285,8 +325,21 @@ if ($now -ne $Package -and $Serial -match '^emulator-\d+$') {
 }
 }
 
+# 6564: a walk is done (kz-device laptop release) - the test app back now
+function Return-Round {
+	$state = (& $adb -s $Serial get-state 2>&1 | Out-String).Trim()
+	if ($state -ne 'device') { "$Serial ($Role): not on adb: $state"; return }
+	$offFile = Join-Path $Base "keeper-off-$Serial.txt"
+	$offUntil = [datetime]::MinValue
+	if ((Test-Path $offFile) -and [datetime]::TryParse((Get-Content $offFile -TotalCount 1), [ref]$offUntil) -and $offUntil -gt (Get-Date)) { "$Serial ($Role): left alone (keeper-off until $offUntil)"; return }
+	$front = Front-Pkg
+	if ($front -eq $Package) { "$Serial ($Role): test app in front already"; return }
+	Bring-Back $front "returned at the release by $(if ($Who) { $Who } else { 'an unnamed holder' })"
+	"$Serial ($Role): $((Get-Content $Log -Tail 1).Substring(20))"
+}
+
 foreach ($d in $Devices.GetEnumerator()) {
 	$script:Serial = $d.Key; $script:Role = $d.Value
-	Keep-Round
+	if ($Mode -eq 'return') { Return-Round } else { Keep-Round }
 }
 exit 0
