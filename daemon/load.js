@@ -39,7 +39,7 @@ function memberOf(frame) {
   }
 }
 
-export function createLoadMeter({ dbPath = null, now = () => Date.now() } = {}) {
+export function createLoadMeter({ dbPath = null, now = () => Date.now(), health = null } = {}) {
   const startedAt = new Date(now()).toISOString();
   let received = 0;
   let sent = 0;
@@ -65,7 +65,10 @@ export function createLoadMeter({ dbPath = null, now = () => Date.now() } = {}) 
       if (members.size < MEMBERS_REMEMBERED) members.add(member);
     },
     statusFrame() {
-      return { type: 'node_status', started_at: startedAt, received, sent, members: members.size, storage_bytes: storageBytes() };
+      const frame = { type: 'node_status', started_at: startedAt, received, sent, members: members.size, storage_bytes: storageBytes() };
+      // 5528b: the node's own health (health.js) rides along.
+      if (health) frame.health = health.frame();
+      return frame;
     },
   };
 }

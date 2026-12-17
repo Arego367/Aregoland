@@ -109,6 +109,18 @@ async function askServer(serverUrl, url, timeoutMs) {
 }
 
 /**
+ * 5528b: asks our server once whether the house line is reachable from outside
+ * (the line itself or the pairing's bare door must answer) and keeps a fresh
+ * answer. The answer cut to what may travel, or null (not asked through).
+ */
+export async function askReach({ houseLine, serverUrl, dataDir, timeoutMs = 20_000 }) {
+  if (!houseLine?.url) return null;
+  const fresh = cleanReach(await askServer(serverUrl, houseLine.url, timeoutMs), houseLine.url);
+  if (fresh) keepReach(dataDir, fresh);
+  return fresh;
+}
+
+/**
  * The house line's outside check for the pairing: `{url, reach}` (reach null =
  * unknown), or null when this node has no house line (a traffic node, none set
  * up). A fresh answer is kept; without one the kept answer for the same
@@ -119,11 +131,10 @@ export async function pairingReach({ houseLine, serverUrl, dataDir, log, timeout
   const close = await openBareDoor(houseLine);
   let fresh = null;
   try {
-    fresh = cleanReach(await askServer(serverUrl, houseLine.url, timeoutMs), houseLine.url);
+    fresh = await askReach({ houseLine, serverUrl, dataDir, timeoutMs });
   } finally {
     await close?.();
   }
-  if (fresh) keepReach(dataDir, fresh);
   const reach = fresh ?? readKeptReach(dataDir, houseLine.url);
   if (!reach) log('[pairing] Von außen: konnte nicht geprüft werden — die App sagt „unbekannt“.');
   else if (reach.reachable && reach.tls === 'valid') log('[pairing] Von außen: die Haus-Leitung ist erreichbar, ihr Zertifikat ist gültig.');

@@ -62,6 +62,10 @@ export interface SpaceNode {
   // node's setter; anyone else gets no field. `null` counts: the node has not
   // said yet (just connected, or a daemon from before 3510j).
   load?: SpaceNodeLoad | null;
+  // 5528b: house monitoring — the node's own health as it last told it (also
+  // while offline; absent when it told nothing since the server's start). Same
+  // people as `load`.
+  health?: SpaceNodeHealth | null;
   // 3510cn: the node's Olm bundle (its public 1:1 keys), as the node posted it.
   // Worth nothing before `verifyNodeOlmBundle` (node-olm-bundle.ts) checked it
   // against the house grant.
@@ -81,6 +85,23 @@ export interface SpaceNodeLoad {
   members: number | null;
   storage_bytes: number | null;
   reported_at: string | null;
+}
+
+/** 5528b: a node's own health (daemon/health.js, server `cleanNodeHealth`). */
+export interface SpaceNodeHealth {
+  /** Whether members reach its house line from outside (null: never checked). */
+  reach: {
+    at: string | null;
+    reachable: boolean;
+    tls: 'valid' | 'expired' | 'wrong_name' | 'untrusted' | 'none' | null;
+    notAfter: string | null;
+    reason: 'name_unknown' | 'name_elsewhere' | 'closed' | 'no_tls' | 'not_house_line' | null;
+  } | null;
+  /** Its house line certificate (null: no house line on this node). */
+  cert: { state: 'valid' | 'renew_late' | 'expired' | 'unreadable' | 'none'; notAfter: string | null } | null;
+  /** Its own line to our server: breaks in the last 24 hours. */
+  line: { drops_24h: number | null };
+  reported_at: string;
 }
 
 export interface ClaimSpaceNodeInput {

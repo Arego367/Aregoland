@@ -46,7 +46,7 @@ export function canonicalNodeHouseLineString(nodeId, url) {
   return `${nodeId}:node-house-line:v1:${url}`;
 }
 
-export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDelayMs, log, livekit = null, pageUrl = null, houseLineUrl = null, heartbeatMs = HEARTBEAT_MS, pongTimeoutMs = PONG_TIMEOUT_MS, loginTimeoutMs = LOGIN_TIMEOUT_MS, onAuthOk = null, onRevoked = null, load = null, statusEveryMs = STATUS_EVERY_MS, kind = 'main', onOut = null }) {
+export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDelayMs, log, livekit = null, pageUrl = null, houseLineUrl = null, heartbeatMs = HEARTBEAT_MS, pongTimeoutMs = PONG_TIMEOUT_MS, loginTimeoutMs = LOGIN_TIMEOUT_MS, onAuthOk = null, onRevoked = null, load = null, statusEveryMs = STATUS_EVERY_MS, kind = 'main', onOut = null, onLineDown = null }) {
   let ws = null;
   let stopped = false;
   let signKey = null;
@@ -246,6 +246,8 @@ export function createWsClient({ wsUrl, identity, pairing, handlers, reconnectDe
       loginTimer = null;
       stopHeartbeat();
       log(`[ws] Leitung weg (${why})`);
+      // 5528b: a line that was up and broke counts for house monitoring.
+      if (opened) { try { onLineDown?.(); } catch { /* counted nothing */ } }
       scheduleReconnect();
     };
     const drop = (why) => {

@@ -5907,6 +5907,40 @@ function nodeLoadOf(nodeId) {
   };
 }
 
+// 5528b: house monitoring — a node's own health as it last told it
+// (`node_status.health`, daemon/health.js). RAM only, kept past the line's end
+// so an offline node still shows its last known state; gone with a restart.
+const NODE_HEALTH_KEPT = 10_000;
+const nodeHealthById = new Map();
+const NODE_REACH_TLS = new Set(['valid', 'expired', 'wrong_name', 'untrusted', 'none']);
+const NODE_REACH_REASONS = new Set(['name_unknown', 'name_elsewhere', 'closed', 'no_tls', 'not_house_line']);
+const NODE_CERT_STATES = new Set(['valid', 'renew_late', 'expired', 'unreadable', 'none']);
+
+function cleanNodeHealth(raw) {
+  if (!raw || typeof raw !== 'object' || raw.v !== 1) return null;
+  const iso = (v) => (typeof v === 'string' && v.length <= 40 && Number.isFinite(Date.parse(v)) ? new Date(Date.parse(v)).toISOString() : null);
+  const zahl = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);
+  const r = raw.reach;
+  const reach = r && typeof r === 'object' && typeof r.reachable === 'boolean'
+    ? { at: iso(r.at), reachable: r.reachable, tls: NODE_REACH_TLS.has(r.tls) ? r.tls : null, notAfter: iso(r.notAfter), reason: NODE_REACH_REASONS.has(r.reason) ? r.reason : null }
+    : null;
+  const c = raw.cert;
+  const cert = c && typeof c === 'object' && NODE_CERT_STATES.has(c.state) ? { state: c.state, notAfter: iso(c.notAfter) } : null;
+  const line = { drops_24h: zahl(raw.line?.drops_24h) };
+  return { reach, cert, line };
+}
+
+function rememberNodeHealth(nodeId, health) {
+  nodeHealthById.delete(nodeId);
+  nodeHealthById.set(nodeId, { ...health, reported_at: new Date().toISOString() });
+  if (nodeHealthById.size > NODE_HEALTH_KEPT) nodeHealthById.delete(nodeHealthById.keys().next().value);
+}
+
+/** The node's last told health, or null (never told since our start). */
+function nodeHealthOf(nodeId) {
+  return nodeHealthById.get(String(nodeId)) ?? null;
+}
+
 function findNodeById(nodeId) {
   if (!db || !nodeId) return null;
   const res = db.exec(
@@ -22076,7 +22110,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         // sync) — someone who asks to join seals the request for the node with
         // the key the grant names, checked against the founder it asks.
         const grant = n.status === 'active' ? joinResponseNodeFields(n.id).node_grant : null;
-        return { ...n, is_online: online, ...(zeigtLast ? { load: nodeLoadOf(n.id) } : {}), ...(olmBundle ? { olm_bundle: olmBundle } : {}), ...(grant ? { grant } : {}) };
+        // 5528b: its health (house monitoring) for the same people, also while offline.
+        const health = darfLast && n.status === 'active' ? nodeHealthOf(n.id) : null;
+        return { ...n, is_online: online, ...(zeigtLast ? { load: nodeLoadOf(n.id) } : {}), ...(health ? { health } : {}), ...(olmBundle ? { olm_bundle: olmBundle } : {}), ...(grant ? { grant } : {}) };
       });
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ nodes: enriched }));
@@ -22280,6 +22316,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         [nowIso, String(revokedBy), nodeId]
       );
       cutRevokedNodeLines(nodeId);
+      nodeHealthById.delete(String(nodeId)); // 5528b
       // Live-Update für den Setzer: UI in den Haus-Einstellungen zieht die
       // Liste sofort nach. Anderen Admins ihres Haus reicht der nächste Tab-
       // Open — Haus-weiter Broadcast kostet zu viel Last für so eine seltene
@@ -35257,7 +35294,8 @@ wss.on('connection', (ws, req) => {
 
     // ── 3510j: a node says how much it carries ──────────────────────────────
     //
-    // `{ type:'node_status', started_at, received, sent, members, storage_bytes }`
+    // `{ type:'node_status', started_at, received, sent, members, storage_bytes, health? }`
+    // (5528b: `health` = the node's own check, daemon/health.js, kept by `rememberNodeHealth`)
     // from an authenticated node socket, right after its login and then every
     // minute: counts since the daemon started, in the node's words. The server
     // keeps only the latest one on the node's line (RAM, gone with the line —
@@ -35302,6 +35340,9 @@ wss.on('connection', (ws, req) => {
         storage_bytes: zahl(msg.storage_bytes),
         at: new Date().toISOString(),
       };
+      // 5528b: the node's own health (daemon/health.js), cut to fixed words.
+      const health = cleanNodeHealth(msg.health);
+      if (health) rememberNodeHealth(String(nodeSession.node_id), health);
       return;
     }
 

@@ -28,6 +28,7 @@ import { createStorageAdapter } from './storage.js';
 import { createHandlers } from './handlers.js';
 import { createWsClient } from './ws-client.js';
 import { createLoadMeter } from './load.js';
+import { createHealth } from './health.js';
 import { importPrivateKey } from './identity.js';
 import { createWishes } from './wishes.js';
 import { startWishesSocket } from './wishes-socket.js';
@@ -364,7 +365,14 @@ async function main() {
   // 5566: the installer's certificate hook sends SIGHUP after a renewal. Taken
   // always, so a node without a house line (scoped, no state yet) is never
   // ended by it — Node's default for SIGHUP is to exit.
-  process.on('SIGHUP', () => houseLine?.reload());
+  // 5528b: the node's own health for house monitoring (health.js) — the
+  // house line's reach and certificate only where this node opens it.
+  const health = createHealth({
+    houseLine: cfg.houseLine && houseState ? cfg.houseLine : null,
+    serverUrl: cfg.serverUrl, dataDir: cfg.dataDir, log,
+  });
+  health.start();
+  process.on('SIGHUP', () => { houseLine?.reload(); health.renewed(); });
 
   // 5523a: the node's own door for the house's members — a main node for the
   // whole house only (it holds the house state that says who is a member).
@@ -510,6 +518,7 @@ async function main() {
     wsClientRef?.stop();
     callNet?.stop();
     stopUpkeep?.();
+    health.stop();
     clearInterval(rotateTimer);
     clearInterval(mlsTimer);
     clearInterval(reportPruneTimer);
@@ -551,7 +560,8 @@ async function main() {
     // the node's own door (only when this node opened its house line).
     houseLineUrl: houseLine && cfg.houseLine?.url ? cfg.houseLine.url : null,
     // 3510j: what this node carries, for house settings → „Knoten".
-    load: createLoadMeter({ dbPath: store.path }),
+    load: createLoadMeter({ dbPath: store.path, health }),
+    onLineDown: () => health.noteLineDrop(),
     kind: cfg.kind,
     // 2702x / 3400u: once the line is up, the node asks the founder for what it
     // keeps for him — the Wünsche, and the house's public page.
@@ -601,6 +611,7 @@ async function main() {
     wsClient.stop();
     callNet?.stop();
     stopUpkeep?.();
+    health.stop();
     clearInterval(rotateTimer);
     clearInterval(mlsTimer);
     clearInterval(reportPruneTimer);
