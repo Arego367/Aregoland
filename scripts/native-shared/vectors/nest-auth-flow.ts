@@ -13,19 +13,25 @@
  * request, a status out of range, headers that are no text, an answer
  * without a body). Each with what came back and the requests seen.
  *
+ * 6116co: the envelope is v2 — each stand-in Nest has a key of its own the
+ * app knows (as after its checked health); its door opens the request and
+ * seals the answer under the request's answer key. `envelopes` are answers
+ * opened as the app opens them (`openV2Answer`): only a head `v: 2` under the
+ * right key opens. The v1 envelope under the account token is gone.
+ *
  * Since 5200g the file is an adapter over the core (card 10 part
  * `nestAuthFlow`), so writing this file runs the core — the committed file is
  * the web app's behaviour from before the switch
  * (`core/tests/vectors_nest_auth_flow.rs`).
  */
-// @ts-expect-error — the daemon is plain JavaScript without types.
-import * as daemon from '../../../daemon/nest/nest-byte-crypto.js';
 import { FIXED_NOW, installEnv } from './env';
+import { openStandInRequest, sealStandInAnswer, standInNest, type StandInNest } from '../../../src/app/lib/testmode/nest-v2-standin';
 
 const T0 = FIXED_NOW;
 const MIN = 60_000;
 type Answer = { status: number; body?: unknown; text?: string } | 'throw';
 const REST_KEY = 'aregoland_nest_rest_origins';
+const SEAL2_KEY = 'aregoland_nest_seal2';
 
 // `health`: the sealed health's answer; `plainHealth`: the open one; `noDoor`: no sealed door.
 interface RestStep { name: string; port: number; health?: Answer; plainHealth?: Answer; noDoor?: boolean; after?: number; stored?: string | null }
@@ -78,7 +84,7 @@ const SEALED: SealStep[] = [
   { name: 'headers not text', port: 56, head: { status: 200, headers: { a: 5, b: null, c: 'ok', 'bad header': 'x' } }, body: 'b' },
   { name: 'headers a list', port: 57, head: { status: 200, headers: ['a'] }, body: 'b' },
   { name: '204 with a body', port: 58, head: { status: 204 }, body: 'x' },
-  { name: 'head v 2', port: 59, head: { v: 2, status: 200 } },
+  { name: 'head v 1', port: 59, head: { v: 1, status: 200 } },
   { name: 'another key', port: 60, head: { status: 200 }, wrongKey: true },
   { name: 'door refuses', port: 61, raw: 401 },
   { name: 'door busy', port: 62, raw: 429 },
@@ -96,8 +102,20 @@ export async function build() {
   (globalThis as { Date: DateConstructor }).Date = ClockDate as unknown as DateConstructor;
   const calls: string[] = [];
   const token = 'token-5200g';
-  const key = daemon.sealedKey(token);
-  const wrong = daemon.sealedKey('another-token');
+  // 6116co: one stand-in identity per Nest origin; the app knows its key (laid back per step).
+  const nests = new Map<string, StandInNest>();
+  const nestOf = async (origin: string): Promise<StandInNest> => {
+    let n = nests.get(origin);
+    if (!n) { n = await standInNest(`AC-VECTOR-FLOW-${nests.size + 1}`); nests.set(origin, n); }
+    return n;
+  };
+  const knowKey = async (origin: string) => {
+    let all: Record<string, unknown> = {};
+    try { all = JSON.parse(localStorage.getItem(SEAL2_KEY) || '{}') as Record<string, unknown>; } catch { all = {}; }
+    all[origin] = (await nestOf(origin)).key;
+    localStorage.setItem(SEAL2_KEY, JSON.stringify(all));
+  };
+  const otherKey = () => crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   const respond = (a: Answer) => {
     if (a === 'throw') throw new TypeError('Failed to fetch');
     return new Response(a.text !== undefined ? a.text : a.body === undefined ? null : JSON.stringify(a.body), { status: a.status });
@@ -116,24 +134,26 @@ export async function build() {
     }
     if (u.pathname !== '/nest/sealed') { calls.push(`plain ${u.pathname}`); return new Response(null, { status: 404 }); }
     if (world.noDoor) { calls.push('sealed (no door)'); return new Response(null, { status: 404 }); }
-    const opened = daemon.openEnvelope(key, Buffer.from(init?.body as Uint8Array)) as { head: { id: string; path: string } } | null;
+    const opened = await openStandInRequest(await nestOf(u.origin), new Uint8Array(init?.body as Uint8Array));
     if (!opened) return new Response(null, { status: 401 });
-    calls.push(`sealed ${opened.head.path}`);
+    const inner = opened.head as { id: string; path: string };
+    calls.push(`sealed ${inner.path}`);
     const s = world.sealed;
     if (s) {
       if (s.raw) return new Response(null, { status: s.raw });
-      const head = { v: 1, id: opened.head.id, ...s.head };
-      return new Response(daemon.sealEnvelope(s.wrongKey ? wrong : key, head, Buffer.from(s.body ?? '')), { status: 200 });
+      const head = { id: inner.id, ...s.head } as { id: unknown; status: number; headers?: Record<string, string> };
+      return new Response(await sealStandInAnswer(s.wrongKey ? await otherKey() : opened.answerKey, head, new TextEncoder().encode(s.body ?? '')) as BlobPart, { status: 200 });
     }
-    const a = opened.head.path === '/nest/health' ? world.health ?? { status: 200, body: { rest: 1 } } : (world.answers ?? []).shift() ?? { status: 599 };
+    const a = inner.path === '/nest/health' ? world.health ?? { status: 200, body: { rest: 1 } } : (world.answers ?? []).shift() ?? { status: 599 };
     if (a === 'throw') throw new TypeError('Failed to fetch');
-    const body = a.text !== undefined ? Buffer.from(a.text) : a.body === undefined ? Buffer.alloc(0) : Buffer.from(JSON.stringify(a.body));
-    return new Response(daemon.sealEnvelope(key, { v: 1, id: opened.head.id, status: a.status, headers: {} }, body), { status: 200 });
+    const body = a.text !== undefined ? new TextEncoder().encode(a.text) : a.body === undefined ? new Uint8Array(0) : new TextEncoder().encode(JSON.stringify(a.body));
+    return new Response(await sealStandInAnswer(opened.answerKey, { id: inner.id, status: a.status, headers: {} }, body) as BlobPart, { status: 200 });
   }) as typeof fetch;
   try {
     const core = await import('../../../src/app/lib/core/app-core');
     await core.whenCards();
     const auth = await import('../../../src/app/lib/nest/nest-auth');
+    const { openV2Answer } = await import('../../../src/app/lib/nest/nest-seal2');
     const errName = (e: unknown) => (e as Error)?.name ?? String(e);
 
     const rest = [];
@@ -144,6 +164,7 @@ export async function build() {
       world = { health: s.health, plainHealth: s.plainHealth, noDoor: s.noDoor };
       auth.resetNestReachability();
       const origin = `http://192.168.1.50:${s.port}`;
+      await knowKey(origin);
       let ret: unknown;
       try { ret = await auth.nestTakesRest(`${origin}/x`, token); } catch (e) { ret = { throws: errName(e) }; }
       rest.push({ name: s.name, ret, known: auth.nestKnownRest(origin), stored: localStorage.getItem(REST_KEY), calls: [...calls] });
@@ -155,6 +176,7 @@ export async function build() {
       clock += MIN;
       world = { answers: [...s.answers], healthDown: s.healthDown };
       auth.resetNestReachability();
+      await knowKey(`http://192.168.1.51:${s.port}`);
       const ctl = new AbortController();
       if (s.abort) ctl.abort();
       let ret: unknown;
@@ -171,6 +193,7 @@ export async function build() {
       clock += MIN;
       world = { sealed: s };
       auth.resetNestReachability();
+      await knowKey(`http://192.168.1.52:${s.port}`);
       let ret: unknown;
       try {
         const res = await auth.nestFetch(`http://192.168.1.52:${s.port}/nest/objects`, {}, token);
@@ -179,17 +202,24 @@ export async function build() {
       sealed.push({ name: s.name, ret, calls: [...calls] });
     }
 
-    // Envelopes opened as the app opens a Nest's answer.
+    // 6116co: answers opened as the app opens a Nest's answer to its v2 request (`openV2Answer`).
+    const { cardsWasm } = await import('../../../src/app/lib/core/app-core');
+    const answerKey = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    const sealAnswer = async (k: CryptoKey, headText: string, body: Uint8Array): Promise<Uint8Array> => {
+      const front = (await cardsWasm()).nest_envelope_front(headText);
+      const plain = new Uint8Array([...front, ...body]);
+      const iv = new Uint8Array(12).fill(7);
+      return new Uint8Array([...iv, ...new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, plain))]);
+    };
     const env2 = [];
     for (const [name, head, k] of [
-      ['right', { v: 1, id: 'a' }, key], ['v 2', { v: 2 }, key], ['no v', { id: 'a' }, key], ['a list', [1], key],
-      ['a text', 'x', key], ['null', null, key], ['another key', { v: 1 }, wrong],
-    ] as Array<[string, unknown, Buffer]>) {
-      const sealedBytes = new Uint8Array(daemon.sealEnvelope(k, head, Buffer.from('body')));
-      const o = await auth.openEnvelope(token, sealedBytes);
+      ['right', { v: 2, id: 'a' }, answerKey], ['v 1', { v: 1 }, answerKey], ['no v', { id: 'a' }, answerKey], ['a list', [1], answerKey],
+      ['a text', 'x', answerKey], ['null', null, answerKey], ['another key', { v: 2 }, await otherKey()],
+    ] as Array<[string, unknown, CryptoKey]>) {
+      const o = await openV2Answer(answerKey, await sealAnswer(k, JSON.stringify(head), new TextEncoder().encode('body')));
       env2.push({ name, ret: o ? { head: o.head, body: new TextDecoder().decode(o.body) } : null });
     }
-    const cut = await auth.openEnvelope(token, new Uint8Array(daemon.sealEnvelope(key, { v: 1 }, Buffer.from('b'))).subarray(0, 20));
+    const cut = await openV2Answer(answerKey, (await sealAnswer(answerKey, JSON.stringify({ v: 2 }), new TextEncoder().encode('b'))).subarray(0, 20));
     env2.push({ name: 'cut', ret: cut });
     return { about: 'the Nest auth flow (5200g, card 10): rest at rest said and remembered, a request\'s single retry and the 401 hand-over, the sealed envelope\'s checks', rest, retry, sealed, envelopes: env2 };
   } finally {

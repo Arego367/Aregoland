@@ -7,12 +7,12 @@
         "body": "body",
         "head": {
           "id": "a",
-          "v": 1
+          "v": 2
         }
       }
     },
     {
-      "name": "v 2",
+      "name": "v 1",
       "ret": null
     },
     {
@@ -457,7 +457,7 @@
         "sealed /nest/objects",
         "sealed /nest/objects"
       ],
-      "name": "head v 2",
+      "name": "head v 1",
       "ret": {
         "throws": "NestSealedAnswerError"
       }

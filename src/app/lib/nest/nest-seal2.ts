@@ -46,6 +46,16 @@ const SEAL2_KEY = localKey("aregoland_nest_seal2", {
 const MAGIC = new Uint8Array([0x4e, 0x53, 0x76, 0x32]); // "NSv2"
 const ASK_EVERY_MS = 10 * 60 * 1000;
 const asked = new Map<string, number>();
+/**
+ * 6116co: an address whose health named a self-certified key that is only
+ * not on this account's device list yet (a Nest paired a moment ago, before
+ * the server's list shows it) is asked again after 30 s, not 10 minutes —
+ * without the envelope v1 nothing else reaches it meanwhile. At most 10 such
+ * quick asks in a row (a stranger's Nest never gets listed); then 10 minutes.
+ */
+const ASK_SOON_MS = 30 * 1000;
+const ASK_SOON_MAX = 10;
+const notListedYet = new Map<string, number>();
 
 function stored(): Record<string, Seal2Key> {
   try {
@@ -95,10 +105,11 @@ export async function noteSeal2(origin: string, body: unknown): Promise<Seal2Key
     const derived = await deriveDeviceIdFromJwk({ kty: "EC", crv: "P-256", x: k.x, y: k.y });
     if (!deviceIdSelfCertifies(derived, k.deviceId)) return null;
     const cluster = await readOwnClusterDevices();
-    if (!cluster.devices.some((d) => d.deviceId === k.deviceId && d.isStorageDevice)) return null;
+    if (!cluster.devices.some((d) => d.deviceId === k.deviceId && d.isStorageDevice)) { notListedYet.set(origin, (notListedYet.get(origin) ?? 0) + 1); return null; }
   } catch {
     return null;
   }
+  notListedYet.delete(origin);
   keep(origin, k);
   return k;
 }
@@ -117,7 +128,8 @@ export async function askSeal2(origin: string, health: () => Promise<unknown>, p
   // every 10 minutes) — an updated Nest then says so; until then it stands.
   if (known && known.plain === 1) return known;
   const last = asked.get(origin) ?? 0;
-  if (Date.now() - last < ASK_EVERY_MS) return known;
+  const soon = (notListedYet.get(origin) ?? 0) > 0 && (notListedYet.get(origin) ?? 0) <= ASK_SOON_MAX;
+  if (Date.now() - last < (soon ? ASK_SOON_MS : ASK_EVERY_MS)) return known;
   asked.set(origin, Date.now());
   try {
     // 6116as: no extra call while this account has no Nest of its own at all —

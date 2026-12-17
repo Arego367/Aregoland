@@ -300,12 +300,10 @@
             "shelf": {},
             "store": {}
           },
-          "events": [
-            "aregoland-nest-seen {\"nestId\":null}"
-          ],
+          "events": [],
           "now": 1792584060000,
           "op": "noMailbox",
-          "ret": "{\"out\":[{\"taken\":0,\"left\":0},{\"taken\":0,\"left\":0}],\"asked\":5}",
+          "ret": "{\"out\":[{\"taken\":0,\"left\":0},{\"taken\":0,\"left\":0}],\"asked\":3}",
           "status": "500"
         }
       ]

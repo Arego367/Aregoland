@@ -10,21 +10,27 @@
  *     sets (and the one repeat), the repeat after a dead keep-alive line;
  *   * always sealed (4308, 5130): every request but the open health goes
  *     inside the envelope (`POST /nest/sealed`), whatever the health said —
- *     the stand-in opens it with the token and seals its answer back, and
- *     `calls` records the request as it went inside (`sealed: true`); the
+ *     6116co: the envelope v2 to the Nest's own key (each stand-in has one,
+ *     known to the app as after its checked health), opened and answered
+ *     like the Nest's door, and `calls` records the request as it went
+ *     inside (`sealed: true`) with its `X-Nest-Sig2` time (`sig2`, the
+ *     signature itself is random) — no `Authorization` line any more; the
  *     old list of sealing origins means nothing any more;
  *   * the unreachable backoff: 30 s doubling to 15 minutes, held calls
  *     counted, `force`, any answer ends it, going online resets it, and the
  *     two diagnostics lines (the Nest named `nest#<n>`).
  *
  * The Nests are stand-ins (`fetch` answers per call); every request the web
- * sent is recorded (`calls`) with its Authorization line, so are the
+ * sent is recorded (`calls`) with its sign-in line, so are the
  * diagnostics lines and the stored signed origins. Since 3835k these are
  * adapters over the core, so writing this file runs the core — and the
  * committed file is the web app's behaviour from before the switch
  * (`core/tests/vectors_cloud_nest_auth.rs`).
  */
+// @ts-expect-error — the daemon is plain JavaScript without types.
+import * as daemon from '../../../daemon/nest/nest-byte-crypto.js';
 import { FIXED_NOW, installEnv } from './env';
+import { openStandInRequest, sealStandInAnswer, standInNest, type StandInNest } from '../../../src/app/lib/testmode/nest-v2-standin';
 
 const SEC = 1000;
 const MIN = 60 * SEC;
@@ -32,6 +38,10 @@ const T0 = FIXED_NOW;
 const KEY = 'aregoland_nest_signed_origins';
 const SEALED_KEY = 'aregoland_nest_sealed_origins';
 const TOKEN = 'tok-AbC_123';
+const SEAL2_KEY = 'aregoland_nest_seal2';
+
+/** The time part of a `Nest-Sig2` line (`Nest-Sig2 t=<ms>`); its `s` is a fresh ECDSA signature each time. */
+const sig2Time = (line: string | undefined): string | null => (line ? line.slice(0, line.indexOf(',s=')) : null);
 
 type Answer = { status?: number; body?: string; headers?: Record<string, string>; fail?: true };
 type Step = Record<string, unknown> & { op: string; now: number };
@@ -150,18 +160,27 @@ export async function build() {
   const realFetch = globalThis.fetch;
   const calls: string[] = [];
   let answers: Answer[] = [];
-  // 5130: the envelope is opened and answered like the Nest's door does.
-  let sealing: typeof import('../../../src/app/lib/nest/nest-auth') | null = null;
+  // 5130/6116co: the envelope v2 is opened and answered like the Nest's door does, with each origin's own key.
+  const nests = new Map<string, StandInNest>();
+  const nestOf = async (origin: string): Promise<StandInNest> => {
+    let n = nests.get(origin);
+    if (!n) { n = await standInNest(`AC-VECTOR-AUTH-${nests.size + 1}`); nests.set(origin, n); }
+    return n;
+  };
+  // The app knows A's and B's key, as after a checked health (the store is emptied per scenario).
+  const knowKeys = async () => {
+    localStorage.setItem(SEAL2_KEY, JSON.stringify({ [A]: (await nestOf(A)).key, [B]: (await nestOf(B)).key }));
+  };
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     const u = new URL(url);
-    if (u.pathname === '/nest/sealed' && sealing) {
-      const opened = await sealing.openEnvelope(TOKEN, new Uint8Array(init?.body as Uint8Array));
+    if (u.pathname === '/nest/sealed') {
+      const opened = await openStandInRequest(await nestOf(u.origin), new Uint8Array(init?.body as Uint8Array));
       if (!opened) throw new Error('cloud-nest-auth vectors: the envelope did not open');
       const inner = opened.head as { id: string; method: string; path: string; headers: Record<string, string> };
-      calls.push(JSON.stringify({ url: `${u.origin}${inner.path}`, method: inner.method, authorization: inner.headers.authorization ?? null, sealed: true }));
+      calls.push(JSON.stringify({ url: `${u.origin}${inner.path}`, method: inner.method, authorization: inner.headers.authorization ?? null, sig2: sig2Time(inner.headers['x-nest-sig2']), sealed: true }));
       const a = answers.shift() ?? { fail: true };
       if (a.fail) throw new TypeError('Failed to fetch');
-      const back = await sealing.sealEnvelope(TOKEN, { v: 1, id: inner.id, status: a.status ?? 200, headers: a.headers ?? {} }, new TextEncoder().encode(a.body ?? ''));
+      const back = await sealStandInAnswer(opened.answerKey, { id: inner.id, status: a.status ?? 200, headers: a.headers ?? {} }, new TextEncoder().encode(a.body ?? ''));
       return new Response(back as BlobPart, { status: 200 });
     }
     const h = (init?.headers ?? {}) as Record<string, string>;
@@ -175,13 +194,13 @@ export async function build() {
     const core = await import('../../../src/app/lib/core/app-core');
     await core.whenCards();
     const auth = await import('../../../src/app/lib/nest/nest-auth');
-    sealing = auth;
     const diag = await import('../../../src/app/lib/diagnostics');
     diag.setProbeEnabled('sync', true);
     const diagLines = () => diag.getProbeText('sync', 'Sync').split('\n').filter((l) => / nest (un)?reachable/.test(l)).map((l) => l.slice(l.indexOf('nest ')));
     const scenarios = [];
     for (const sc of SCENARIOS) {
       localStorage.clear();
+      await knowKeys();
       auth.resetNestReachability();
       const out = [];
       for (const step of sc.steps) {
@@ -200,7 +219,13 @@ export async function build() {
             }
             case 'signs': ret = await auth.nestSigns(s.url); break;
             case 'seals': ret = await auth.nestSeals(s.url); break;
-            case 'signature': ret = await auth.nestSignature(TOKEN, s.method, s.url); break;
+            case 'signature': {
+              // 6116co: the only sign-in line, `X-Nest-Sig2`, checked as the Nest checks it — with the verifier alone.
+              const line = await auth.nestSignature2(TOKEN, s.method, s.url);
+              const u = new URL(s.url);
+              ret = { line: sig2Time(line), verifies: daemon.signatureV2Matches(daemon.nestVerifierFromToken(TOKEN), line, String(s.method).toUpperCase(), `${u.pathname}${u.search}`, clock) };
+              break;
+            }
             case 'unreachable': ret = auth.nestUnreachable(s.url); break;
             case 'reset': auth.resetNestReachability(); ret = null; break;
             case 'raw': localStorage.setItem(s.key, s.value); ret = null; break;
@@ -236,6 +261,8 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
         const sealed = (call as { sealed?: boolean }).sealed === true;
         if (!sealed && new URL(call.url).pathname !== '/nest/health') problems.push(`cloud-nest-auth: a plain request went out (${sc.name}, ${call.url})`);
         if (!sealed && call.authorization) problems.push(`cloud-nest-auth: an Authorization line went plain (${sc.name}, ${call.url})`);
+        // 6116co: the v1 line is gone — every sealed request carries only `X-Nest-Sig2`.
+        if (sealed && (call.authorization || !(call as { sig2?: string | null }).sig2)) problems.push(`cloud-nest-auth: a sealed request without the v2 line alone (${sc.name}, ${call.url})`);
       }
     }
   }

@@ -9,7 +9,7 @@
 import { createHmac } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
-import { nestSignature } from '../../../src/app/lib/nest/nest-auth';
+import { CoreCard, queryCard, whenCards } from '../../../src/app/lib/core/app-core';
 import {
   decryptBytes, decryptString, deriveNestByteMaterial, encryptBytes, encryptString, sha256Hex,
 } from '../../../src/app/lib/nest/nest-byte-crypto';
@@ -30,7 +30,8 @@ type Material = Awaited<ReturnType<typeof deriveNestByteMaterial>>;
 /**
  * A Nest as `fetch` sees it, for the app's piece client: `/nest/health` says
  * it signs, every other request must carry a signature the daemon accepts
- * (else a failure sentence goes to `bad`), and `route` answers it.
+ * (else a failure sentence goes to `bad`), and `route` answers it. 6116co:
+ * the app signs only `X-Nest-Sig2`, checked with the verifier alone.
  */
 function fakeNest(token: string, bad: string[], label: string, route: (path: string) => Response | null): () => void {
   const real = globalThis.fetch;
@@ -38,15 +39,26 @@ function fakeNest(token: string, bad: string[], label: string, route: (path: str
   globalThis.fetch = sealedDoor(token, async (input: string | URL | Request, init?: RequestInit) => {
     const u = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
     if (u.pathname === '/nest/health') return Response.json({ ok: true, sig: 1 });
-    const auth = (init?.headers as Record<string, string> | undefined)?.Authorization ?? '';
+    const sig2 = (init?.headers as Record<string, string> | undefined)?.['x-nest-sig2'] ?? '';
     const method = (init?.method ?? 'GET').toUpperCase();
-    if (daemon.signatureMatches(token, auth, method, `${u.pathname}${u.search}`, Date.now()) !== true) {
+    if (daemon.signatureV2Matches(daemon.nestVerifierFromToken(token), sig2, method, `${u.pathname}${u.search}`, Date.now()) !== true) {
       bad.push(`${label}: the app's request to ${u.pathname} carries no signature the Nest accepts`);
     }
     return route(`${u.pathname}${u.search}`) ?? new Response(null, { status: 404 });
   });
   return () => { globalThis.fetch = real; };
 }
+
+/**
+ * The v1 `Authorization: Nest-Sig` line as the core writes it (the record the
+ * native app still reads until it drops v1, 6116cp; the web app sends only
+ * `X-Nest-Sig2` since 6116co).
+ */
+const nestSignature = async (token: string, method: string, url: string): Promise<string> => {
+  await whenCards();
+  const u = new URL(url);
+  return queryCard<string>(CoreCard.Cloud, { nestAuth: { q: 'signature', origin: u.origin, token, method, target: `${u.pathname}${u.search}`, now: Date.now() } });
+};
 
 /** The proof the Nest writes for GET /nest/held (`byte-server.js`). */
 const daemonHeldProof = (token: string, hash: string, nonce: string): string =>

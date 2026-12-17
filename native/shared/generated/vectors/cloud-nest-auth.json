@@ -18,7 +18,7 @@
           ],
           "calls": [
             "{\"url\":\"http://192.168.1.20:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
-            "{\"url\":\"http://192.168.1.20:7443/nest/settings?x=1&y=%C3%A4\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792584000000,s=d37061d22f5cb61adf087bd6cd429147fc7b2ceb531479f83e1dda16037f32c0\",\"sealed\":true}"
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings?x=1&y=%C3%A4\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=1792584000000\",\"sealed\":true}"
           ],
           "diag": [],
           "method": "get",
@@ -38,7 +38,7 @@
             }
           ],
           "calls": [
-            "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"authorization\":\"Nest-Sig t=1792584060000,s=6622c2911fd40e4134d033266299216fe9600436207d26020dbfc0b25e7c76af\",\"sealed\":true}"
+            "{\"url\":\"http://192.168.1.20:7443/nest/upload\",\"method\":\"POST\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=1792584060000\",\"sealed\":true}"
           ],
           "diag": [],
           "method": "POST",
@@ -63,7 +63,7 @@
           ],
           "calls": [
             "{\"url\":\"https://nest.example:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
-            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792584000000,s=42a8efe7fd9681687fee9d00e478f92c9dabe4a2ffa9b03ef8143297a6a5edb3\",\"sealed\":true}"
+            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=1792584000000\",\"sealed\":true}"
           ],
           "diag": [],
           "now": 1792584000000,
@@ -82,7 +82,7 @@
             }
           ],
           "calls": [
-            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792584540000,s=a5b30a864cd39fdaa359303460b848457bd65571cc08143547e71c8d1eb1d161\",\"sealed\":true}"
+            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=1792584540000\",\"sealed\":true}"
           ],
           "diag": [],
           "now": 1792584540000,
@@ -106,7 +106,7 @@
           ],
           "calls": [
             "{\"url\":\"https://nest.example:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
-            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792584600000,s=6613d16e6f86c097aa2e029971b12e6a1450f4bfc6bb269ea341a218dd1ee7af\",\"sealed\":true}"
+            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=1792584600000\",\"sealed\":true}"
           ],
           "diag": [],
           "now": 1792584600000,
@@ -125,7 +125,7 @@
             }
           ],
           "calls": [
-            "{\"url\":\"https://nest.example:7443/nest/held/h\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792584660000,s=fd55d56c9dc07db456650fe9fe14b0ad99f3317f92383f35c3f35e8e3a2eabaf\",\"sealed\":true}"
+            "{\"url\":\"https://nest.example:7443/nest/held/h\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=1792584660000\",\"sealed\":true}"
           ],
           "diag": [],
           "now": 1792584660000,
@@ -410,7 +410,7 @@
             }
           ],
           "calls": [
-            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792584720000,s=cb2e89f5df55954da043a9a47024db6e61fa0ac7c215fe0df79933be742e0905\",\"sealed\":true}"
+            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=1792584720000\",\"sealed\":true}"
           ],
           "diag": [],
           "now": 1792584720000,
@@ -534,7 +534,10 @@
           "method": "PUT",
           "now": 1792584000000,
           "op": "signature",
-          "ret": "Nest-Sig t=1792584000000,s=6aca221e59b4a087b373062df5603c66f12ea2c02cde51b098209b8e29b6a1ee",
+          "ret": {
+            "line": "Nest-Sig2 t=1792584000000",
+            "verifies": true
+          },
           "url": "http://192.168.1.20:7443/nest/upload/abc?piece=2#frag"
         },
         {
@@ -557,8 +560,8 @@
           ],
           "calls": [
             "{\"url\":\"http://192.168.1.20:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
-            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792584000000,s=42a8efe7fd9681687fee9d00e478f92c9dabe4a2ffa9b03ef8143297a6a5edb3\",\"sealed\":true}",
-            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792584090000,s=e3ab30119714a19c2a352d7cc863f02dbdbb3b2451c91e8bfcc7ed81f3177c68\",\"sealed\":true}"
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=1792584000000\",\"sealed\":true}",
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=1792584090000\",\"sealed\":true}"
           ],
           "diag": [],
           "now": 1792584000000,
@@ -575,7 +578,10 @@
           "method": "GET",
           "now": 1792584001000,
           "op": "signature",
-          "ret": "Nest-Sig t=1792584091000,s=d6bac124ab8e2620f0244bcb39abbca21b98fe8ebee3e8bae65ed3002d9d75c1",
+          "ret": {
+            "line": "Nest-Sig2 t=1792584091000",
+            "verifies": true
+          },
           "url": "http://192.168.1.20:7443/nest/held/h?n=00"
         },
         {
@@ -589,7 +595,7 @@
             }
           ],
           "calls": [
-            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792584092000,s=077b8851688a9aa16a8d45d753d1f59269a5bcecc92dcede0f249f1cc7dd8f3c\",\"sealed\":true}"
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=1792584092000\",\"sealed\":true}"
           ],
           "diag": [],
           "now": 1792584002000,
@@ -610,7 +616,7 @@
             }
           ],
           "calls": [
-            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792584093000,s=e35b66c3477441c658f3eac5b7a84006c2197ccc2e83198fe07478b06919361c\",\"sealed\":true}"
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=1792584093000\",\"sealed\":true}"
           ],
           "diag": [],
           "now": 1792584003000,
@@ -635,8 +641,8 @@
             }
           ],
           "calls": [
-            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792584094000,s=f70ddcd5f8238b023650611dcf27a00fa6289e84078931043d4dfe2ae6fb59fb\",\"sealed\":true}",
-            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=16,s=b16c3ef62bd6ef8decf02a09c94b799975b04b1b754fc01ff35dc43cd9e6c3a3\",\"sealed\":true}"
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=1792584094000\",\"sealed\":true}",
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=16\",\"sealed\":true}"
           ],
           "diag": [],
           "now": 1792584004000,
@@ -658,8 +664,8 @@
             }
           ],
           "calls": [
-            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1016,s=3ff3d32a7f90acc10abc4a2968da3da20738eb39541081043ec19d14cabbadd6\",\"sealed\":true}",
-            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1016,s=3ff3d32a7f90acc10abc4a2968da3da20738eb39541081043ec19d14cabbadd6\",\"sealed\":true}"
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=1016\",\"sealed\":true}",
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=1016\",\"sealed\":true}"
           ],
           "diag": [],
           "now": 1792584005000,
@@ -681,7 +687,7 @@
           ],
           "calls": [
             "{\"url\":\"https://nest.example:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
-            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792584000000,s=42a8efe7fd9681687fee9d00e478f92c9dabe4a2ffa9b03ef8143297a6a5edb3\",\"sealed\":true}"
+            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=1792584000000\",\"sealed\":true}"
           ],
           "diag": [
             "nest unreachable  host=nest#1 retry=30s"
@@ -737,7 +743,7 @@
           ],
           "calls": [
             "{\"url\":\"http://192.168.1.20:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
-            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=-3984,s=56f0873b658853f592f3a83c89dcecd37a41c81219117b2e3445e7ec3bbb62ea\",\"sealed\":true}"
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=-3984\",\"sealed\":true}"
           ],
           "diag": [
             "nest unreachable  host=nest#2 retry=30s"
@@ -800,7 +806,7 @@
           ],
           "calls": [
             "{\"url\":\"http://192.168.1.20:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
-            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=8016,s=8c422be7a405e00d9686019d878553d2fb89035b74dab9f279f9c638d67762af\",\"sealed\":true}"
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=8016\",\"sealed\":true}"
           ],
           "diag": [],
           "force": true,
@@ -825,7 +831,7 @@
           ],
           "calls": [
             "{\"url\":\"http://192.168.1.20:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
-            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=26016,s=4d2398c29ce452e33e1e173b4e3400ac06d26a2150dd4f939e00c0e6843bcaf4\",\"sealed\":true}"
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=26016\",\"sealed\":true}"
           ],
           "diag": [],
           "now": 1792584030000,
@@ -858,7 +864,7 @@
           ],
           "calls": [
             "{\"url\":\"http://192.168.1.20:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
-            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=87016,s=88c737f3f6bb43c3fd932edba2326044db36eb5dba9d129e80bcebd063f56caf\",\"sealed\":true}"
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=87016\",\"sealed\":true}"
           ],
           "diag": [],
           "now": 1792584091000,
@@ -882,7 +888,7 @@
           ],
           "calls": [
             "{\"url\":\"http://192.168.1.20:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
-            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=207016,s=79a9a49da495fffe8ed39eae3f34725124fd77b7a42683d8d66bb3f97ad99421\",\"sealed\":true}"
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=207016\",\"sealed\":true}"
           ],
           "diag": [],
           "now": 1792584211000,
@@ -906,7 +912,7 @@
           ],
           "calls": [
             "{\"url\":\"http://192.168.1.20:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
-            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=448016,s=bb603cf7f38dd43b20275a0c739ba0d7b259f78461834b44de496f29df9ef7fd\",\"sealed\":true}"
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=448016\",\"sealed\":true}"
           ],
           "diag": [],
           "now": 1792584452000,
@@ -930,7 +936,7 @@
           ],
           "calls": [
             "{\"url\":\"http://192.168.1.20:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
-            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=929016,s=a86263d09e6197a78187ba2e8f5bca25d8581592ca8e9ddad92742938830fd7d\",\"sealed\":true}"
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=929016\",\"sealed\":true}"
           ],
           "diag": [],
           "now": 1792584933000,
@@ -954,7 +960,7 @@
           ],
           "calls": [
             "{\"url\":\"http://192.168.1.20:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
-            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1830016,s=64d89a68618ea989eaed1d3bbe06b52682f85cabc5b58a7652065896e00d5549\",\"sealed\":true}"
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=1830016\",\"sealed\":true}"
           ],
           "diag": [],
           "now": 1792585834000,
@@ -975,8 +981,8 @@
           ],
           "calls": [
             "{\"url\":\"http://192.168.1.20:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
-            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=2731016,s=69dc6217b250687f718a4ce659eea456ad3f4e9ae3f985def8080bab86212d7f\",\"sealed\":true}",
-            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=2731016,s=69dc6217b250687f718a4ce659eea456ad3f4e9ae3f985def8080bab86212d7f\",\"sealed\":true}"
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=2731016\",\"sealed\":true}",
+            "{\"url\":\"http://192.168.1.20:7443/nest/settings\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=2731016\",\"sealed\":true}"
           ],
           "diag": [],
           "now": 1792586735000,
@@ -1009,7 +1015,7 @@
           ],
           "calls": [
             "{\"url\":\"https://nest.example:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
-            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792586736000,s=726dff4d526892549096fef015ee002728803aca7777289ba5128bcbc48b8a8c\",\"sealed\":true}"
+            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=1792586736000\",\"sealed\":true}"
           ],
           "diag": [
             "nest unreachable  host=nest#1 retry=30s"
@@ -1068,7 +1074,7 @@
           ],
           "calls": [
             "{\"url\":\"https://nest.example:7443/nest/health\",\"method\":\"GET\",\"authorization\":null}",
-            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":\"Nest-Sig t=1792586738000,s=6f4f65e7476a63e2133b74f8c8be759594353629f7c4b7e5d1974e4b46764c1e\",\"sealed\":true}"
+            "{\"url\":\"https://nest.example:7443/nest/settings\",\"method\":\"GET\",\"authorization\":null,\"sig2\":\"Nest-Sig2 t=1792586738000\",\"sealed\":true}"
           ],
           "diag": [],
           "now": 1792586738000,
