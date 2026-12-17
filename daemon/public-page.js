@@ -501,7 +501,7 @@ const CORS_REPORT = {
   'Access-Control-Allow-Headers': 'Content-Type',
   'Access-Control-Max-Age': '600',
 };
-/** The calendar to subscribe to is read-only: GET and HEAD from every origin. */
+/** The calendar to subscribe to and `/public-root` are read-only: GET and HEAD from every origin. */
 const CORS_CALENDAR = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, HEAD' };
 /** The page build's own files (public.html, assets/, the icons) — nothing else under the folder answers. */
 const ASSET_PATH = /^\/(?:assets\/[A-Za-z0-9._-]+|favicon\.ico|apple-touch-icon\.png|public-theme\.js|og-image\.jpg|twitter-card\.jpg|404\.html)$/;
@@ -581,8 +581,12 @@ export function startPublicPageServer({ publicPage, port, host = '0.0.0.0', asse
       }
       if (req.method !== 'GET' && req.method !== 'HEAD') { json(res, 405, { error: 'method_not_allowed' }, { Allow: 'GET, HEAD, POST' }); return; }
 
+      // 6585: every origin reads which house stands here — the app's „Melden"
+      // in „Häuser entdecken" (fetchNodePage) and the test devices ask it
+      // from the app's own address before the page data. Without the header
+      // the browser hid the answer and the page read as „nicht lesbar".
       if (path === '/public-root') {
-        json(res, 200, { slug: publicPage.page()?.slug ?? '' });
+        json(res, 200, { slug: publicPage.page()?.slug ?? '' }, CORS_CALENDAR);
         return;
       }
       const dataMatch = path.match(/^\/public-space\/([A-Za-z0-9_-]+)$/);
