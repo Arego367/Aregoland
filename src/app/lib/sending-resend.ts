@@ -27,6 +27,7 @@ import type { TaskInviteMessage, TaskListInviteMessage } from "@/app/lib/p2p-man
 import { deliveryAsk } from "@/app/lib/core/delivery-core";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { groupMembershipEnded } from "@/app/lib/group-membership-ended";
+import { recordDevices, reparkShape } from "@/app/lib/sending-rules";
 
 /** Asks the resend flush to run for these pair rooms (`use-p2p-handlers.ts`). */
 export const SENDING_RESEND_EVENT = "aregoland-sending-resend";
@@ -106,10 +107,11 @@ async function reparkLeftSending(msgId: string): Promise<string[]> {
     for (const chat of loadPersistedChats()) {
       const m = loadHistory(chat.roomId).find((x) => x.id === msgId);
       if (!m) continue;
-      const plainText = m.type === "text" && !m.mediaId && !m.fileData;
-      const file = m.sender === "me" && !plainText && !!(m.mediaId || m.fileData)
+      const shape = reparkShape(m); // 5987h: mine, plain text, bytes wanted — the core's
+      const plainText = shape.plainText;
+      const file = shape.wantsBytes
         && await pendingFileHasBytes({ mediaId: m.mediaId, fileData: m.fileData, parkedHere: true });
-      found = { mine: m.sender === "me", plainText, ...(file ? { file: true as const } : {}), group: chat.isGroup ? chat.id : null };
+      found = { mine: shape.mine, plainText, ...(file ? { file: true as const } : {}), group: chat.isGroup ? chat.id : null };
       message = m;
       groupId = chat.isGroup ? chat.id : undefined;
       break;
@@ -281,7 +283,7 @@ function resendLeftTaskInvitation(
     readSending(taskInvitationSending(object, id)),
     ...(object === "task" ? [readSending(taskStatusSending(id))] : readSendingsWithPrefix(listItemStatusPrefix(id))),
   ];
-  const devices = [...new Set([...members, ...records.flatMap((r) => (r ? [...Object.keys(r.parked ?? {}), ...Object.keys(r.ended ?? {})] : []))].filter(Boolean))];
+  const devices = [...new Set([...members, ...recordDevices(records, false)].filter(Boolean))];
   const same: string[][] = [];
   for (const a of devices) for (const b of devices) if (a !== b && samePerson(a, b)) same.push([a, b]);
   const targets = deliveryAsk<string[]>({ q: "sa", part: "taskLeft", records: records.map((r) => (r ? JSON.stringify(r) : null)), members: [...members], same });

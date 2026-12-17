@@ -357,7 +357,7 @@ function runStep(m: Mods, s: Op): unknown {
     case 'reached': m.l.noteSendingReached(a.id, a.target, a.receipt); return null;
     case 'ended': return m.l.noteSendingEnded(a.target, a.receipt);
     case 'endedTargets': return m.l.endedTargetsOf(m.l.readSending(a.id));
-    case 'sweep': return m.l.sweepSendingLedger((id) => (a.shown as string[]).includes(id), (r) => (a.allReached as string[]).includes(r.id));
+    case 'sweep': return m.l.sweepSendingLedger(a.shown as string[], [], (cands) => cands.filter((r) => (a.allReached as string[]).includes(r.id)).map((r) => r.id));
     case 'lUpsert': return m.l.sendingLedgerPot.applyUpsert(structuredClone(a.item));
     case 'lRemove': return m.l.sendingLedgerPot.applyRemove(a.id);
     case 'lPotState': return JSON.stringify(m.l.sendingLedgerPot.readState());

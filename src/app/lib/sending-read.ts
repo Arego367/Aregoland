@@ -31,6 +31,7 @@ import { heldTriesUntil, knownKind, tryingEnded, tryingEndedFor } from "@/app/li
 import type { CalendarEvent } from "@/app/types";
 import { deliveryAsk, deliveryNum } from "@/app/lib/core/delivery-core";
 import { nestHeldTargets } from "@/app/lib/nest/nest-mail-held";
+import { chatSendingIds, kreisLineNames, kreisNamesKey, kreisWhatKey, ordersNaming as ordersNamingIndex, recordDevices } from "@/app/lib/sending-rules";
 
 function earliest(a: number | null, b: number | null): number | null {
   if (a === null) return b;
@@ -70,12 +71,8 @@ function coreOrder(o: { target: string; receipt: string; triesUntil?: number; or
 
 /** The orders of a family that name this object in one of their id fields. */
 function ordersNaming(family: "calendar" | "task", id: string): CoreOrder[] {
-  return loadOrdersOfFamily(family)
-    .filter((o) => {
-      const q = (o.order ?? {}) as Record<string, unknown>;
-      return q.eventId === id || q.taskId === id || q.listId === id;
-    })
-    .map((o) => coreOrder(o));
+  const orders = loadOrdersOfFamily(family);
+  return ordersNamingIndex(orders.map((o) => o.order), id).map((i) => coreOrder(orders[i]));
 }
 
 /** Which of these devices are one person — card 4's answer, as ordered pairs. */
@@ -89,7 +86,7 @@ function samePairs(devices: Iterable<string | null | undefined>): string[][] {
 }
 
 function devicesOf(...records: Array<SendingRecord | null | undefined>): string[] {
-  return records.flatMap((r) => (r ? [...Object.keys(r.parked ?? {}), ...Object.keys(r.reached ?? {}), ...Object.keys(r.ended ?? {})] : []));
+  return recordDevices(records, true);
 }
 
 /**
@@ -159,14 +156,16 @@ export async function readChatSendingStates(
   });
   const ledger = readSendingLedger(); // 3948: one read for the whole fold
   const records: Record<string, string | null> = {};
-  for (const m of wanted) records[m] = recordText(ledger.get(chatSending(m)));
+  const chatIds = chatSendingIds([...wanted]); // 5987h: the ids are the core's, asked once for the fold
+  const ids = new Map([...wanted].map((m, i) => [m, chatIds[i]] as const));
+  for (const m of wanted) records[m] = recordText(ledger.get(ids.get(m)!));
   // 6290: which of them a Nest holds for its owner (accepted on the way) and when each was sent.
   const held = nestHeldTargets(wanted);
   const sent: Array<[string, number]> = [];
   if (sentAtOf) for (const m of wanted) { const at = sentAtOf(m); if (typeof at === "number" && Number.isFinite(at)) sent.push([m, at]); }
   const r = deliveryAsk<{ states: Array<[string, SendingState]>; signs?: Array<[string, ChatSign]>; check: Array<[string, number[]]>; nextChangeAt: number | null }>({
     q: "srState", kind: "chat", msgs: [...wanted], records, text, files, held, sent,
-    same: samePairs([...text.map((o) => o.target), ...files.map((f) => f.target), ...[...wanted].flatMap((m) => devicesOf(ledger.get(chatSending(m))))]),
+    same: samePairs([...text.map((o) => o.target), ...files.map((f) => f.target), ...devicesOf(...[...wanted].map((m) => ledger.get(ids.get(m)!)))]),
     now,
   });
   for (const [m, s] of r.states) states.set(m, s);
@@ -183,7 +182,7 @@ export async function readChatSendingStates(
       if (state !== "not-delivered" || checked.has(m) || pending.some(({ file }) => file.msgId === m)) continue;
       const medium = mediumOf(m);
       if (!medium || !(medium.mediaId || medium.fileData)) continue;
-      if (endedTargetsOf(ledger.get(chatSending(m)) ?? null).length === 0) continue;
+      if (endedTargetsOf(ledger.get(ids.get(m) ?? chatSending(m)) ?? null).length === 0) continue;
       const have = [await pendingFileHasBytes({ ...medium, parkedHere: true })];
       if (deliveryAsk<boolean>({ q: "srBytesGone", have })) bytesGone.add(m);
     }
@@ -539,35 +538,17 @@ export function circleSendingWhat(queue: CircleQueueName, item: object, look: Wh
   const w = deliveryAsk<{ title: string | null; stamp: string | null; momentId: string | null; attachmentId: string | null }>({
     q: "srRows", part: "kreisWhat", queue, item: JSON.stringify(item ?? null) ?? "null",
   });
-  switch (queue) {
-    case "moment": {
-      const day = dayMonth(w.stamp) ?? (w.momentId !== null ? look.momentDay(w.momentId) : null);
-      return day ? t("kreis.sendingLineMoment", { date: day }) : t("kreis.sendingLineMomentBare");
-    }
-    case "pinboard":
-      return w.title ? t("kreis.sendingLinePinboard", { title: w.title }) : t("kreis.sendingLinePinboardBare");
-    case "attachment": {
-      const title = w.attachmentId !== null ? look.pinboardOfAttachment(groupId, w.attachmentId) : null;
-      return title ? t("kreis.sendingLinePinboard", { title }) : t("kreis.sendingLinePinboardBare");
-    }
-    case "bring": return w.title ? t("kreis.sendingLineBring", { title: w.title }) : t("kreis.sendingLineBringBare");
-    case "food": return w.title ? t("kreis.sendingLineFood", { title: w.title }) : t("kreis.sendingLineFoodBare");
-    case "meal": return w.title ? t("kreis.sendingLineMeal", { title: w.title }) : t("kreis.sendingLineMealBare");
-    case "poll": return w.title ? t("kreis.sendingLinePoll", { title: w.title }) : t("kreis.sendingLinePollBare");
-    case "timetable": return t("kreis.sendingLineTimetable");
-    case "cost": return w.title ? t("kreis.sendingLineCost", { title: w.title }) : t("kreis.sendingLineCostBare");
-    case "budget": return t("kreis.sendingLineBudget");
-    case "areas": return t("kreis.sendingLineAreas");
-    case "timeline": return t("kreis.sendingLineTimeline");
-  }
+  // 5987h: which text the line takes is the core's (`kreisWhatKey`); the day of a stamp (local time) and the lookups stay here.
+  const day = queue === "moment" ? dayMonth(w.stamp) ?? (w.momentId !== null ? look.momentDay(w.momentId) : null) : null;
+  const title = queue === "attachment" ? (w.attachmentId !== null ? look.pinboardOfAttachment(groupId, w.attachmentId) : null) : w.title;
+  const k = kreisWhatKey(queue, title, day);
+  return (k ? t(k.key, k.vars) : undefined) as string;
 }
 
 /** „Karin" · „Karin und Emma" · „Karin, Emma und Mia" · „Karin, Emma und 2 weitere". Pure. */
 export function circleSendingNames(names: readonly string[], t: T): string {
-  if (names.length <= 1) return names[0] ?? "";
-  if (names.length === 2) return t("kreis.sendingNamesTwo", { a: names[0], b: names[1] });
-  if (names.length === 3) return t("kreis.sendingNamesThree", { a: names[0], b: names[1], c: names[2] });
-  return t("kreis.sendingNamesMore", { a: names[0], b: names[1], count: names.length - 2 });
+  const k = kreisNamesKey(names); // 5987h: the form by the count is the core's
+  return "text" in k ? k.text : t(k.key, k.vars);
 }
 
 
@@ -604,8 +585,7 @@ export function readCircleGroupLines(groupId: string, t: T, now: number = Date.n
   };
   // The word for a member where the core found no name; each once, as the core counted.
   return lines.map((l) => {
-    const names: string[] = [];
-    for (const n of l.names.map((x) => x ?? t("kreis.sendingNameMember"))) if (!names.includes(n)) names.push(n);
+    const names = kreisLineNames(l.names, t("kreis.sendingNameMember"));
     const e = entries[l.first];
     return { id: `${groupId}|${l.key}`, what: circleSendingWhat(e.queue, e.item, look, t, groupId), names };
   });

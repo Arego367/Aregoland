@@ -28,6 +28,7 @@
 import { definePot, registerSyncPot, syncRemoveMany, syncUpsert, type SyncPotSpec } from "@/app/lib/sync-engine";
 import { localKey } from "@/app/lib/local-store";
 import { deliveryAct, deliveryActText, deliveryAsk } from "@/app/lib/core/delivery-core";
+import { sendingId, sweepPick } from "@/app/lib/sending-rules";
 
 /** The ledger's key — the core reads and writes it through the store door (4454p). */
 export const LEDGER_KEY = localKey("aregoland_sending_ledger", {
@@ -74,17 +75,17 @@ export interface SendingRecord {
 
 /** A chat sending — text or file, 1:1 or circle. Its receipt is the `msgId`. */
 export function chatSending(msgId: string): string {
-  return `chat:${msgId}`;
+  return sendingId("chat", msgId);
 }
 
 /** The invitation of an appointment — the version currently on its way. */
 export function invitationSending(eventId: string): string {
-  return `invite:${eventId}`;
+  return sendingId("invite", eventId);
 }
 
 /** My answer to an invitation. */
 export function answerSending(eventId: string): string {
-  return `answer:${eventId}`;
+  return sendingId("answer", eventId);
 }
 
 /**
@@ -95,7 +96,7 @@ export function answerSending(eventId: string): string {
  * only to choose the word of the line, „Einladung" or „Änderung".
  */
 export function firstInvitationSending(eventId: string): string {
-  return `invite-first:${eventId}`;
+  return sendingId("inviteFirst", eventId);
 }
 
 /** What a withdrawal withdraws — an appointment, a task, a task list. */
@@ -107,7 +108,7 @@ export type WithdrawalObject = "event" | "task" | "task-list";
  * every target it was ever sent to is in it.
  */
 export function withdrawalSending(object: WithdrawalObject, id: string): string {
-  return `withdraw:${object}:${id}`;
+  return sendingId("withdraw", object, id);
 }
 
 /** What a task line folds — a task or a task list (2755, 0.1.68). */
@@ -119,7 +120,7 @@ export type TaskObject = "task" | "task-list";
  * appointment's ({@link invitationSending}).
  */
 export function taskInvitationSending(object: TaskObject, id: string): string {
-  return object === "task" ? `task-invite:${id}` : `list-invite:${id}`;
+  return sendingId("taskInvite", object, id);
 }
 
 /**
@@ -127,12 +128,12 @@ export function taskInvitationSending(object: TaskObject, id: string): string {
  * job as {@link firstInvitationSending}: it decides „Einladung" or „Änderung".
  */
 export function firstTaskInvitationSending(object: TaskObject, id: string): string {
-  return object === "task" ? `task-invite-first:${id}` : `list-invite-first:${id}`;
+  return sendingId("taskInviteFirst", object, id);
 }
 
 /** The state a task sends on — „erledigt", „wieder offen" (2755). */
 export function taskStatusSending(taskId: string): string {
-  return `task-status:${taskId}`;
+  return sendingId("taskStatus", taskId);
 }
 
 /**
@@ -141,12 +142,12 @@ export function taskStatusSending(taskId: string): string {
  * must not make the first one's receipt stale.
  */
 export function listItemStatusSending(listId: string, taskId: string): string {
-  return `${listItemStatusPrefix(listId)}${taskId}`;
+  return sendingId("listItemStatus", listId, taskId);
 }
 
 /** The common start of every entry record of one list — see {@link readSendingsWithPrefix}. */
 export function listItemStatusPrefix(listId: string): string {
-  return `list-item-status:${listId}:`;
+  return sendingId("listItemPrefix", listId);
 }
 
 /**
@@ -162,7 +163,7 @@ export type CircleObject = "moment" | "pinboard" | "bring" | "food" | "poll" | "
  * later send re-parks it with a new receipt, like an appointment's invitation.
  */
 export function circleSending(object: CircleObject, id: string): string {
-  return `circle:${object}:${id}`;
+  return sendingId("circle", object, id);
 }
 
 function emitChanged(): void {
@@ -299,17 +300,22 @@ export function mergeSendingRecords(mine: SendingRecord, theirs: SendingRecord):
 
 /**
  * The start sweep: records no longer shown go (locally, no deletion note); a
- * chat record that reached everyone folds to `done`. The two questions are the
- * caller's (`sending-sweep.ts`); the ledger asks them for its own records.
+ * chat record that reached everyone folds to `done`. What counts as shown is
+ * the caller's (`sending-sweep.ts`: the ids and prefixes the core named); which
+ * records are shown and which shown chat sendings are still to fold is the
+ * core's (5987h `sweepPick`); whether those reached everyone the caller asks
+ * (`allReached`, handed the candidates, answering their ids).
  */
 export function sweepSendingLedger(
-  shown: (id: string) => boolean,
-  allReached: (record: SendingRecord) => boolean,
+  shown: readonly string[],
+  prefixes: readonly string[],
+  allReached: (candidates: SendingRecord[]) => string[],
 ): { removed: number; folded: number } {
-  const records = [...readSendingLedger().values()];
-  const shownIds = records.filter((r) => shown(r.id)).map((r) => r.id);
-  const reachedIds = records.filter((r) => !r.done && r.id.startsWith("chat:") && shownIds.includes(r.id) && allReached(r)).map((r) => r.id);
-  return ledgerAct<{ removed: number; folded: number }>({ op: "sweep", shown: shownIds, allReached: reachedIds });
+  const ledger = readSendingLedger();
+  const pick = sweepPick([...ledger.values()], shown, prefixes);
+  const candidates = pick.candidates.map((id) => ledger.get(id)).filter((r): r is SendingRecord => !!r);
+  const reachedIds = candidates.length > 0 ? allReached(candidates) : [];
+  return ledgerAct<{ removed: number; folded: number }>({ op: "sweep", shown: pick.shown, allReached: reachedIds });
 }
 
 /** Register the pot with the device sync (App.tsx, the registration chain). */

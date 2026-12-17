@@ -1,0 +1,2165 @@
+{
+  "cases": [
+    {
+      "args": "{\"kind\":\"chat\",\"a\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: chat · \"m1\"",
+      "ret": "\"chat:m1\""
+    },
+    {
+      "args": "{\"kind\":\"chat\",\"a\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: chat · \"\"",
+      "ret": "\"chat:\""
+    },
+    {
+      "args": "{\"kind\":\"chat\",\"a\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: chat · \"a:b\"",
+      "ret": "\"chat:a:b\""
+    },
+    {
+      "args": "{\"kind\":\"chat\",\"a\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: chat · \"Grüße-ß\"",
+      "ret": "\"chat:Grüße-ß\""
+    },
+    {
+      "args": "{\"kind\":\"chat\",\"a\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: chat · \"12\"",
+      "ret": "\"chat:12\""
+    },
+    {
+      "args": "{\"kind\":\"invite\",\"a\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: invite · \"m1\"",
+      "ret": "\"invite:m1\""
+    },
+    {
+      "args": "{\"kind\":\"invite\",\"a\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: invite · \"\"",
+      "ret": "\"invite:\""
+    },
+    {
+      "args": "{\"kind\":\"invite\",\"a\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: invite · \"a:b\"",
+      "ret": "\"invite:a:b\""
+    },
+    {
+      "args": "{\"kind\":\"invite\",\"a\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: invite · \"Grüße-ß\"",
+      "ret": "\"invite:Grüße-ß\""
+    },
+    {
+      "args": "{\"kind\":\"invite\",\"a\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: invite · \"12\"",
+      "ret": "\"invite:12\""
+    },
+    {
+      "args": "{\"kind\":\"answer\",\"a\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: answer · \"m1\"",
+      "ret": "\"answer:m1\""
+    },
+    {
+      "args": "{\"kind\":\"answer\",\"a\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: answer · \"\"",
+      "ret": "\"answer:\""
+    },
+    {
+      "args": "{\"kind\":\"answer\",\"a\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: answer · \"a:b\"",
+      "ret": "\"answer:a:b\""
+    },
+    {
+      "args": "{\"kind\":\"answer\",\"a\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: answer · \"Grüße-ß\"",
+      "ret": "\"answer:Grüße-ß\""
+    },
+    {
+      "args": "{\"kind\":\"answer\",\"a\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: answer · \"12\"",
+      "ret": "\"answer:12\""
+    },
+    {
+      "args": "{\"kind\":\"inviteFirst\",\"a\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: inviteFirst · \"m1\"",
+      "ret": "\"invite-first:m1\""
+    },
+    {
+      "args": "{\"kind\":\"inviteFirst\",\"a\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: inviteFirst · \"\"",
+      "ret": "\"invite-first:\""
+    },
+    {
+      "args": "{\"kind\":\"inviteFirst\",\"a\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: inviteFirst · \"a:b\"",
+      "ret": "\"invite-first:a:b\""
+    },
+    {
+      "args": "{\"kind\":\"inviteFirst\",\"a\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: inviteFirst · \"Grüße-ß\"",
+      "ret": "\"invite-first:Grüße-ß\""
+    },
+    {
+      "args": "{\"kind\":\"inviteFirst\",\"a\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: inviteFirst · \"12\"",
+      "ret": "\"invite-first:12\""
+    },
+    {
+      "args": "{\"kind\":\"taskStatus\",\"a\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: taskStatus · \"m1\"",
+      "ret": "\"task-status:m1\""
+    },
+    {
+      "args": "{\"kind\":\"taskStatus\",\"a\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: taskStatus · \"\"",
+      "ret": "\"task-status:\""
+    },
+    {
+      "args": "{\"kind\":\"taskStatus\",\"a\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: taskStatus · \"a:b\"",
+      "ret": "\"task-status:a:b\""
+    },
+    {
+      "args": "{\"kind\":\"taskStatus\",\"a\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: taskStatus · \"Grüße-ß\"",
+      "ret": "\"task-status:Grüße-ß\""
+    },
+    {
+      "args": "{\"kind\":\"taskStatus\",\"a\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: taskStatus · \"12\"",
+      "ret": "\"task-status:12\""
+    },
+    {
+      "args": "{\"kind\":\"listItemPrefix\",\"a\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: listItemPrefix · \"m1\"",
+      "ret": "\"list-item-status:m1:\""
+    },
+    {
+      "args": "{\"kind\":\"listItemPrefix\",\"a\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: listItemPrefix · \"\"",
+      "ret": "\"list-item-status::\""
+    },
+    {
+      "args": "{\"kind\":\"listItemPrefix\",\"a\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: listItemPrefix · \"a:b\"",
+      "ret": "\"list-item-status:a:b:\""
+    },
+    {
+      "args": "{\"kind\":\"listItemPrefix\",\"a\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: listItemPrefix · \"Grüße-ß\"",
+      "ret": "\"list-item-status:Grüße-ß:\""
+    },
+    {
+      "args": "{\"kind\":\"listItemPrefix\",\"a\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: listItemPrefix · \"12\"",
+      "ret": "\"list-item-status:12:\""
+    },
+    {
+      "args": "{\"kind\":\"withdraw\",\"a\":\"event\",\"b\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: withdraw · \"event\" · \"m1\"",
+      "ret": "\"withdraw:event:m1\""
+    },
+    {
+      "args": "{\"kind\":\"withdraw\",\"a\":\"event\",\"b\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: withdraw · \"event\" · \"\"",
+      "ret": "\"withdraw:event:\""
+    },
+    {
+      "args": "{\"kind\":\"withdraw\",\"a\":\"event\",\"b\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: withdraw · \"event\" · \"a:b\"",
+      "ret": "\"withdraw:event:a:b\""
+    },
+    {
+      "args": "{\"kind\":\"withdraw\",\"a\":\"event\",\"b\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: withdraw · \"event\" · \"Grüße-ß\"",
+      "ret": "\"withdraw:event:Grüße-ß\""
+    },
+    {
+      "args": "{\"kind\":\"withdraw\",\"a\":\"event\",\"b\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: withdraw · \"event\" · \"12\"",
+      "ret": "\"withdraw:event:12\""
+    },
+    {
+      "args": "{\"kind\":\"withdraw\",\"a\":\"task\",\"b\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: withdraw · \"task\" · \"m1\"",
+      "ret": "\"withdraw:task:m1\""
+    },
+    {
+      "args": "{\"kind\":\"withdraw\",\"a\":\"task\",\"b\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: withdraw · \"task\" · \"\"",
+      "ret": "\"withdraw:task:\""
+    },
+    {
+      "args": "{\"kind\":\"withdraw\",\"a\":\"task\",\"b\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: withdraw · \"task\" · \"a:b\"",
+      "ret": "\"withdraw:task:a:b\""
+    },
+    {
+      "args": "{\"kind\":\"withdraw\",\"a\":\"task\",\"b\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: withdraw · \"task\" · \"Grüße-ß\"",
+      "ret": "\"withdraw:task:Grüße-ß\""
+    },
+    {
+      "args": "{\"kind\":\"withdraw\",\"a\":\"task\",\"b\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: withdraw · \"task\" · \"12\"",
+      "ret": "\"withdraw:task:12\""
+    },
+    {
+      "args": "{\"kind\":\"withdraw\",\"a\":\"task-list\",\"b\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: withdraw · \"task-list\" · \"m1\"",
+      "ret": "\"withdraw:task-list:m1\""
+    },
+    {
+      "args": "{\"kind\":\"withdraw\",\"a\":\"task-list\",\"b\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: withdraw · \"task-list\" · \"\"",
+      "ret": "\"withdraw:task-list:\""
+    },
+    {
+      "args": "{\"kind\":\"withdraw\",\"a\":\"task-list\",\"b\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: withdraw · \"task-list\" · \"a:b\"",
+      "ret": "\"withdraw:task-list:a:b\""
+    },
+    {
+      "args": "{\"kind\":\"withdraw\",\"a\":\"task-list\",\"b\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: withdraw · \"task-list\" · \"Grüße-ß\"",
+      "ret": "\"withdraw:task-list:Grüße-ß\""
+    },
+    {
+      "args": "{\"kind\":\"withdraw\",\"a\":\"task-list\",\"b\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: withdraw · \"task-list\" · \"12\"",
+      "ret": "\"withdraw:task-list:12\""
+    },
+    {
+      "args": "{\"kind\":\"taskInvite\",\"a\":\"task\",\"b\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: taskInvite · \"task\" · \"m1\"",
+      "ret": "\"task-invite:m1\""
+    },
+    {
+      "args": "{\"kind\":\"taskInvite\",\"a\":\"task\",\"b\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: taskInvite · \"task\" · \"\"",
+      "ret": "\"task-invite:\""
+    },
+    {
+      "args": "{\"kind\":\"taskInvite\",\"a\":\"task\",\"b\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: taskInvite · \"task\" · \"a:b\"",
+      "ret": "\"task-invite:a:b\""
+    },
+    {
+      "args": "{\"kind\":\"taskInvite\",\"a\":\"task\",\"b\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: taskInvite · \"task\" · \"Grüße-ß\"",
+      "ret": "\"task-invite:Grüße-ß\""
+    },
+    {
+      "args": "{\"kind\":\"taskInvite\",\"a\":\"task\",\"b\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: taskInvite · \"task\" · \"12\"",
+      "ret": "\"task-invite:12\""
+    },
+    {
+      "args": "{\"kind\":\"taskInvite\",\"a\":\"task-list\",\"b\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: taskInvite · \"task-list\" · \"m1\"",
+      "ret": "\"list-invite:m1\""
+    },
+    {
+      "args": "{\"kind\":\"taskInvite\",\"a\":\"task-list\",\"b\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: taskInvite · \"task-list\" · \"\"",
+      "ret": "\"list-invite:\""
+    },
+    {
+      "args": "{\"kind\":\"taskInvite\",\"a\":\"task-list\",\"b\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: taskInvite · \"task-list\" · \"a:b\"",
+      "ret": "\"list-invite:a:b\""
+    },
+    {
+      "args": "{\"kind\":\"taskInvite\",\"a\":\"task-list\",\"b\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: taskInvite · \"task-list\" · \"Grüße-ß\"",
+      "ret": "\"list-invite:Grüße-ß\""
+    },
+    {
+      "args": "{\"kind\":\"taskInvite\",\"a\":\"task-list\",\"b\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: taskInvite · \"task-list\" · \"12\"",
+      "ret": "\"list-invite:12\""
+    },
+    {
+      "args": "{\"kind\":\"taskInvite\",\"a\":\"other\",\"b\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: taskInvite · \"other\" · \"m1\"",
+      "ret": "\"list-invite:m1\""
+    },
+    {
+      "args": "{\"kind\":\"taskInvite\",\"a\":\"other\",\"b\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: taskInvite · \"other\" · \"\"",
+      "ret": "\"list-invite:\""
+    },
+    {
+      "args": "{\"kind\":\"taskInvite\",\"a\":\"other\",\"b\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: taskInvite · \"other\" · \"a:b\"",
+      "ret": "\"list-invite:a:b\""
+    },
+    {
+      "args": "{\"kind\":\"taskInvite\",\"a\":\"other\",\"b\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: taskInvite · \"other\" · \"Grüße-ß\"",
+      "ret": "\"list-invite:Grüße-ß\""
+    },
+    {
+      "args": "{\"kind\":\"taskInvite\",\"a\":\"other\",\"b\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: taskInvite · \"other\" · \"12\"",
+      "ret": "\"list-invite:12\""
+    },
+    {
+      "args": "{\"kind\":\"taskInviteFirst\",\"a\":\"task\",\"b\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: taskInviteFirst · \"task\" · \"m1\"",
+      "ret": "\"task-invite-first:m1\""
+    },
+    {
+      "args": "{\"kind\":\"taskInviteFirst\",\"a\":\"task\",\"b\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: taskInviteFirst · \"task\" · \"\"",
+      "ret": "\"task-invite-first:\""
+    },
+    {
+      "args": "{\"kind\":\"taskInviteFirst\",\"a\":\"task\",\"b\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: taskInviteFirst · \"task\" · \"a:b\"",
+      "ret": "\"task-invite-first:a:b\""
+    },
+    {
+      "args": "{\"kind\":\"taskInviteFirst\",\"a\":\"task\",\"b\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: taskInviteFirst · \"task\" · \"Grüße-ß\"",
+      "ret": "\"task-invite-first:Grüße-ß\""
+    },
+    {
+      "args": "{\"kind\":\"taskInviteFirst\",\"a\":\"task\",\"b\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: taskInviteFirst · \"task\" · \"12\"",
+      "ret": "\"task-invite-first:12\""
+    },
+    {
+      "args": "{\"kind\":\"taskInviteFirst\",\"a\":\"task-list\",\"b\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: taskInviteFirst · \"task-list\" · \"m1\"",
+      "ret": "\"list-invite-first:m1\""
+    },
+    {
+      "args": "{\"kind\":\"taskInviteFirst\",\"a\":\"task-list\",\"b\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: taskInviteFirst · \"task-list\" · \"\"",
+      "ret": "\"list-invite-first:\""
+    },
+    {
+      "args": "{\"kind\":\"taskInviteFirst\",\"a\":\"task-list\",\"b\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: taskInviteFirst · \"task-list\" · \"a:b\"",
+      "ret": "\"list-invite-first:a:b\""
+    },
+    {
+      "args": "{\"kind\":\"taskInviteFirst\",\"a\":\"task-list\",\"b\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: taskInviteFirst · \"task-list\" · \"Grüße-ß\"",
+      "ret": "\"list-invite-first:Grüße-ß\""
+    },
+    {
+      "args": "{\"kind\":\"taskInviteFirst\",\"a\":\"task-list\",\"b\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: taskInviteFirst · \"task-list\" · \"12\"",
+      "ret": "\"list-invite-first:12\""
+    },
+    {
+      "args": "{\"kind\":\"taskInviteFirst\",\"a\":\"\",\"b\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: taskInviteFirst · \"\" · \"m1\"",
+      "ret": "\"list-invite-first:m1\""
+    },
+    {
+      "args": "{\"kind\":\"taskInviteFirst\",\"a\":\"\",\"b\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: taskInviteFirst · \"\" · \"\"",
+      "ret": "\"list-invite-first:\""
+    },
+    {
+      "args": "{\"kind\":\"taskInviteFirst\",\"a\":\"\",\"b\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: taskInviteFirst · \"\" · \"a:b\"",
+      "ret": "\"list-invite-first:a:b\""
+    },
+    {
+      "args": "{\"kind\":\"taskInviteFirst\",\"a\":\"\",\"b\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: taskInviteFirst · \"\" · \"Grüße-ß\"",
+      "ret": "\"list-invite-first:Grüße-ß\""
+    },
+    {
+      "args": "{\"kind\":\"taskInviteFirst\",\"a\":\"\",\"b\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: taskInviteFirst · \"\" · \"12\"",
+      "ret": "\"list-invite-first:12\""
+    },
+    {
+      "args": "{\"kind\":\"listItemStatus\",\"a\":\"L1\",\"b\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: listItemStatus · \"L1\" · \"m1\"",
+      "ret": "\"list-item-status:L1:m1\""
+    },
+    {
+      "args": "{\"kind\":\"listItemStatus\",\"a\":\"L1\",\"b\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: listItemStatus · \"L1\" · \"\"",
+      "ret": "\"list-item-status:L1:\""
+    },
+    {
+      "args": "{\"kind\":\"listItemStatus\",\"a\":\"L1\",\"b\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: listItemStatus · \"L1\" · \"a:b\"",
+      "ret": "\"list-item-status:L1:a:b\""
+    },
+    {
+      "args": "{\"kind\":\"listItemStatus\",\"a\":\"L1\",\"b\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: listItemStatus · \"L1\" · \"Grüße-ß\"",
+      "ret": "\"list-item-status:L1:Grüße-ß\""
+    },
+    {
+      "args": "{\"kind\":\"listItemStatus\",\"a\":\"L1\",\"b\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: listItemStatus · \"L1\" · \"12\"",
+      "ret": "\"list-item-status:L1:12\""
+    },
+    {
+      "args": "{\"kind\":\"listItemStatus\",\"a\":\"\",\"b\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: listItemStatus · \"\" · \"m1\"",
+      "ret": "\"list-item-status::m1\""
+    },
+    {
+      "args": "{\"kind\":\"listItemStatus\",\"a\":\"\",\"b\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: listItemStatus · \"\" · \"\"",
+      "ret": "\"list-item-status::\""
+    },
+    {
+      "args": "{\"kind\":\"listItemStatus\",\"a\":\"\",\"b\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: listItemStatus · \"\" · \"a:b\"",
+      "ret": "\"list-item-status::a:b\""
+    },
+    {
+      "args": "{\"kind\":\"listItemStatus\",\"a\":\"\",\"b\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: listItemStatus · \"\" · \"Grüße-ß\"",
+      "ret": "\"list-item-status::Grüße-ß\""
+    },
+    {
+      "args": "{\"kind\":\"listItemStatus\",\"a\":\"\",\"b\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: listItemStatus · \"\" · \"12\"",
+      "ret": "\"list-item-status::12\""
+    },
+    {
+      "args": "{\"kind\":\"listItemStatus\",\"a\":\"L:ü\",\"b\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: listItemStatus · \"L:ü\" · \"m1\"",
+      "ret": "\"list-item-status:L:ü:m1\""
+    },
+    {
+      "args": "{\"kind\":\"listItemStatus\",\"a\":\"L:ü\",\"b\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: listItemStatus · \"L:ü\" · \"\"",
+      "ret": "\"list-item-status:L:ü:\""
+    },
+    {
+      "args": "{\"kind\":\"listItemStatus\",\"a\":\"L:ü\",\"b\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: listItemStatus · \"L:ü\" · \"a:b\"",
+      "ret": "\"list-item-status:L:ü:a:b\""
+    },
+    {
+      "args": "{\"kind\":\"listItemStatus\",\"a\":\"L:ü\",\"b\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: listItemStatus · \"L:ü\" · \"Grüße-ß\"",
+      "ret": "\"list-item-status:L:ü:Grüße-ß\""
+    },
+    {
+      "args": "{\"kind\":\"listItemStatus\",\"a\":\"L:ü\",\"b\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: listItemStatus · \"L:ü\" · \"12\"",
+      "ret": "\"list-item-status:L:ü:12\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"moment\",\"b\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"moment\" · \"m1\"",
+      "ret": "\"circle:moment:m1\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"moment\",\"b\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"moment\" · \"\"",
+      "ret": "\"circle:moment:\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"moment\",\"b\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"moment\" · \"a:b\"",
+      "ret": "\"circle:moment:a:b\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"moment\",\"b\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"moment\" · \"Grüße-ß\"",
+      "ret": "\"circle:moment:Grüße-ß\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"moment\",\"b\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"moment\" · \"12\"",
+      "ret": "\"circle:moment:12\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"pinboard\",\"b\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"pinboard\" · \"m1\"",
+      "ret": "\"circle:pinboard:m1\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"pinboard\",\"b\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"pinboard\" · \"\"",
+      "ret": "\"circle:pinboard:\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"pinboard\",\"b\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"pinboard\" · \"a:b\"",
+      "ret": "\"circle:pinboard:a:b\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"pinboard\",\"b\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"pinboard\" · \"Grüße-ß\"",
+      "ret": "\"circle:pinboard:Grüße-ß\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"pinboard\",\"b\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"pinboard\" · \"12\"",
+      "ret": "\"circle:pinboard:12\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"bring\",\"b\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"bring\" · \"m1\"",
+      "ret": "\"circle:bring:m1\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"bring\",\"b\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"bring\" · \"\"",
+      "ret": "\"circle:bring:\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"bring\",\"b\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"bring\" · \"a:b\"",
+      "ret": "\"circle:bring:a:b\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"bring\",\"b\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"bring\" · \"Grüße-ß\"",
+      "ret": "\"circle:bring:Grüße-ß\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"bring\",\"b\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"bring\" · \"12\"",
+      "ret": "\"circle:bring:12\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"food\",\"b\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"food\" · \"m1\"",
+      "ret": "\"circle:food:m1\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"food\",\"b\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"food\" · \"\"",
+      "ret": "\"circle:food:\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"food\",\"b\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"food\" · \"a:b\"",
+      "ret": "\"circle:food:a:b\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"food\",\"b\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"food\" · \"Grüße-ß\"",
+      "ret": "\"circle:food:Grüße-ß\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"food\",\"b\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"food\" · \"12\"",
+      "ret": "\"circle:food:12\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"poll\",\"b\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"poll\" · \"m1\"",
+      "ret": "\"circle:poll:m1\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"poll\",\"b\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"poll\" · \"\"",
+      "ret": "\"circle:poll:\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"poll\",\"b\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"poll\" · \"a:b\"",
+      "ret": "\"circle:poll:a:b\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"poll\",\"b\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"poll\" · \"Grüße-ß\"",
+      "ret": "\"circle:poll:Grüße-ß\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"poll\",\"b\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"poll\" · \"12\"",
+      "ret": "\"circle:poll:12\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"timetable\",\"b\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"timetable\" · \"m1\"",
+      "ret": "\"circle:timetable:m1\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"timetable\",\"b\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"timetable\" · \"\"",
+      "ret": "\"circle:timetable:\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"timetable\",\"b\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"timetable\" · \"a:b\"",
+      "ret": "\"circle:timetable:a:b\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"timetable\",\"b\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"timetable\" · \"Grüße-ß\"",
+      "ret": "\"circle:timetable:Grüße-ß\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"timetable\",\"b\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"timetable\" · \"12\"",
+      "ret": "\"circle:timetable:12\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"cost\",\"b\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"cost\" · \"m1\"",
+      "ret": "\"circle:cost:m1\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"cost\",\"b\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"cost\" · \"\"",
+      "ret": "\"circle:cost:\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"cost\",\"b\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"cost\" · \"a:b\"",
+      "ret": "\"circle:cost:a:b\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"cost\",\"b\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"cost\" · \"Grüße-ß\"",
+      "ret": "\"circle:cost:Grüße-ß\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"cost\",\"b\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"cost\" · \"12\"",
+      "ret": "\"circle:cost:12\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"budget\",\"b\":\"m1\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"budget\" · \"m1\"",
+      "ret": "\"circle:budget:m1\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"budget\",\"b\":\"\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"budget\" · \"\"",
+      "ret": "\"circle:budget:\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"budget\",\"b\":\"a:b\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"budget\" · \"a:b\"",
+      "ret": "\"circle:budget:a:b\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"budget\",\"b\":\"Grüße-ß\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"budget\" · \"Grüße-ß\"",
+      "ret": "\"circle:budget:Grüße-ß\""
+    },
+    {
+      "args": "{\"kind\":\"circle\",\"a\":\"budget\",\"b\":\"12\"}",
+      "fn": "sendingId",
+      "name": "id: circle · \"budget\" · \"12\"",
+      "ret": "\"circle:budget:12\""
+    },
+    {
+      "args": "{\"ids\":[]}",
+      "fn": "chatSendingIds",
+      "name": "chat ids: []",
+      "ret": "[]"
+    },
+    {
+      "args": "{\"ids\":[\"m1\"]}",
+      "fn": "chatSendingIds",
+      "name": "chat ids: [\"m1\"]",
+      "ret": "[\"chat:m1\"]"
+    },
+    {
+      "args": "{\"ids\":[\"m1\",\"m2\",\"\",\"Grüße\",\"m1\"]}",
+      "fn": "chatSendingIds",
+      "name": "chat ids: [\"m1\",\"m2\",\"\",\"Grüße\",\"m1\"]",
+      "ret": "[\"chat:m1\",\"chat:m2\",\"chat:\",\"chat:Grüße\",\"chat:m1\"]"
+    },
+    {
+      "args": "{\"records\":[{\"id\":\"chat:m1\"},{\"id\":\"chat:m2\",\"done\":true},{\"id\":\"chat:m3\"},{\"id\":\"invite:e1\"},{\"id\":\"list-item-status:L1:t1\"},{\"id\":\"list-item-status:L2:t1\"},{\"id\":\"circle:moment:x\"},{\"id\":\"chat:\"},{\"id\":\"chatm4\"},{\"id\":\"withdraw:task:t9\",\"done\":true}],\"shown\":[],\"prefixes\":[]}",
+      "fn": "sweepPick",
+      "name": "sweep pick: nothing shown",
+      "ret": "{\"shown\":[],\"candidates\":[]}"
+    },
+    {
+      "args": "{\"records\":[{\"id\":\"chat:m1\"},{\"id\":\"chat:m2\",\"done\":true},{\"id\":\"chat:m3\"},{\"id\":\"invite:e1\"},{\"id\":\"list-item-status:L1:t1\"},{\"id\":\"list-item-status:L2:t1\"},{\"id\":\"circle:moment:x\"},{\"id\":\"chat:\"},{\"id\":\"chatm4\"},{\"id\":\"withdraw:task:t9\",\"done\":true}],\"shown\":[\"chat:m1\",\"chat:m2\",\"invite:e1\",\"gone:1\"],\"prefixes\":[]}",
+      "fn": "sweepPick",
+      "name": "sweep pick: ids",
+      "ret": "{\"shown\":[\"chat:m1\",\"chat:m2\",\"invite:e1\"],\"candidates\":[\"chat:m1\"]}"
+    },
+    {
+      "args": "{\"records\":[{\"id\":\"chat:m1\"},{\"id\":\"chat:m2\",\"done\":true},{\"id\":\"chat:m3\"},{\"id\":\"invite:e1\"},{\"id\":\"list-item-status:L1:t1\"},{\"id\":\"list-item-status:L2:t1\"},{\"id\":\"circle:moment:x\"},{\"id\":\"chat:\"},{\"id\":\"chatm4\"},{\"id\":\"withdraw:task:t9\",\"done\":true}],\"shown\":[],\"prefixes\":[\"list-item-status:L1:\",\"chat:\"]}",
+      "fn": "sweepPick",
+      "name": "sweep pick: prefixes",
+      "ret": "{\"shown\":[\"chat:m1\",\"chat:m2\",\"chat:m3\",\"list-item-status:L1:t1\",\"chat:\"],\"candidates\":[\"chat:m1\",\"chat:m3\",\"chat:\"]}"
+    },
+    {
+      "args": "{\"records\":[{\"id\":\"chat:m1\"},{\"id\":\"chat:m2\",\"done\":true},{\"id\":\"chat:m3\"},{\"id\":\"invite:e1\"},{\"id\":\"list-item-status:L1:t1\"},{\"id\":\"list-item-status:L2:t1\"},{\"id\":\"circle:moment:x\"},{\"id\":\"chat:\"},{\"id\":\"chatm4\"},{\"id\":\"withdraw:task:t9\",\"done\":true}],\"shown\":[\"chat:m3\",\"circle:moment:x\"],\"prefixes\":[\"list-item-status:L2:\"]}",
+      "fn": "sweepPick",
+      "name": "sweep pick: both",
+      "ret": "{\"shown\":[\"chat:m3\",\"list-item-status:L2:t1\",\"circle:moment:x\"],\"candidates\":[\"chat:m3\"]}"
+    },
+    {
+      "args": "{\"records\":[{\"id\":\"chat:m1\"},{\"id\":\"chat:m2\",\"done\":true},{\"id\":\"chat:m3\"},{\"id\":\"invite:e1\"},{\"id\":\"list-item-status:L1:t1\"},{\"id\":\"list-item-status:L2:t1\"},{\"id\":\"circle:moment:x\"},{\"id\":\"chat:\"},{\"id\":\"chatm4\"},{\"id\":\"withdraw:task:t9\",\"done\":true}],\"shown\":[],\"prefixes\":[\"\"]}",
+      "fn": "sweepPick",
+      "name": "sweep pick: empty prefix",
+      "ret": "{\"shown\":[\"chat:m1\",\"chat:m2\",\"chat:m3\",\"invite:e1\",\"list-item-status:L1:t1\",\"list-item-status:L2:t1\",\"circle:moment:x\",\"chat:\",\"chatm4\",\"withdraw:task:t9\"],\"candidates\":[\"chat:m1\",\"chat:m3\",\"chat:\"]}"
+    },
+    {
+      "args": "{\"records\":[{\"id\":\"chat:m1\"},{\"id\":\"chat:m2\",\"done\":true},{\"id\":\"chat:m3\"},{\"id\":\"invite:e1\"},{\"id\":\"list-item-status:L1:t1\"},{\"id\":\"list-item-status:L2:t1\"},{\"id\":\"circle:moment:x\"},{\"id\":\"chat:\"},{\"id\":\"chatm4\"},{\"id\":\"withdraw:task:t9\",\"done\":true}],\"shown\":[\"chat:m1\",\"chat:m2\",\"chat:m3\",\"invite:e1\",\"list-item-status:L1:t1\",\"list-item-status:L2:t1\",\"circle:moment:x\",\"chat:\",\"chatm4\",\"withdraw:task:t9\"],\"prefixes\":[]}",
+      "fn": "sweepPick",
+      "name": "sweep pick: all ids",
+      "ret": "{\"shown\":[\"chat:m1\",\"chat:m2\",\"chat:m3\",\"invite:e1\",\"list-item-status:L1:t1\",\"list-item-status:L2:t1\",\"circle:moment:x\",\"chat:\",\"chatm4\",\"withdraw:task:t9\"],\"candidates\":[\"chat:m1\",\"chat:m3\",\"chat:\"]}"
+    },
+    {
+      "args": "{\"records\":[],\"shown\":[\"chat:m1\"],\"prefixes\":[\"chat:\"]}",
+      "fn": "sweepPick",
+      "name": "sweep pick: no records",
+      "ret": "{\"shown\":[],\"candidates\":[]}"
+    },
+    {
+      "args": "{\"records\":[{\"id\":\"chat:a\",\"parked\":{\"D1\":\"a\",\"D2\":\"a\"},\"reached\":{\"D1\":\"a\",\"D2\":\"a\"},\"updatedAt\":\"2026-12-17T00:00:00.000Z\"}],\"same\":[],\"now\":1800000000000}",
+      "fn": "sweepReached",
+      "name": "sweep reached: all reached",
+      "ret": "[\"chat:a\"]"
+    },
+    {
+      "args": "{\"records\":[{\"id\":\"chat:b\",\"parked\":{\"D1\":\"b\",\"D2\":\"b\"},\"reached\":{\"D1\":\"b\"},\"updatedAt\":\"2026-12-17T00:00:00.000Z\"}],\"same\":[],\"now\":1800000000000}",
+      "fn": "sweepReached",
+      "name": "sweep reached: one missing",
+      "ret": "[]"
+    },
+    {
+      "args": "{\"records\":[{\"id\":\"chat:c\",\"parked\":{\"D1\":\"c\"},\"reached\":{\"D1\":\"x\"},\"updatedAt\":\"2026-12-17T00:00:00.000Z\"}],\"same\":[],\"now\":1800000000000}",
+      "fn": "sweepReached",
+      "name": "sweep reached: wrong receipt",
+      "ret": "[]"
+    },
+    {
+      "args": "{\"records\":[{\"id\":\"chat:d\",\"parked\":{\"D1\":\"d\",\"D2\":\"d\"},\"reached\":{\"D1\":\"d\",\"D3\":\"d\"},\"updatedAt\":\"2026-12-17T00:00:00.000Z\"}],\"same\":[[\"D2\",\"D3\"],[\"D3\",\"D2\"]],\"now\":1800000000000}",
+      "fn": "sweepReached",
+      "name": "sweep reached: sister reached",
+      "ret": "[]"
+    },
+    {
+      "args": "{\"records\":[{\"id\":\"chat:e\",\"parked\":{\"D1\":\"e\",\"D2\":\"e\"},\"reached\":{\"D1\":\"e\",\"D3\":\"e\"},\"updatedAt\":\"2026-12-17T00:00:00.000Z\"}],\"same\":[],\"now\":1800000000000}",
+      "fn": "sweepReached",
+      "name": "sweep reached: sister unpaired",
+      "ret": "[]"
+    },
+    {
+      "args": "{\"records\":[{\"id\":\"chat:f\",\"parked\":{},\"reached\":{},\"updatedAt\":\"2026-12-17T00:00:00.000Z\"}],\"same\":[],\"now\":1800000000000}",
+      "fn": "sweepReached",
+      "name": "sweep reached: no one parked",
+      "ret": "[]"
+    },
+    {
+      "args": "{\"records\":[{\"id\":\"chat:g\",\"parked\":{\"D1\":\"g\"},\"reached\":{},\"ended\":{\"D1\":\"g\"},\"updatedAt\":\"2026-12-17T00:00:00.000Z\"}],\"same\":[],\"now\":1800000000000}",
+      "fn": "sweepReached",
+      "name": "sweep reached: ended",
+      "ret": "[]"
+    },
+    {
+      "args": "{\"records\":[{\"id\":\"chat:h\",\"parked\":{\"7\":\"h\",\"D1\":\"h\"},\"reached\":{\"7\":\"h\",\"D1\":\"h\"},\"updatedAt\":\"2026-12-17T00:00:00.000Z\"}],\"same\":[],\"now\":1800000000000}",
+      "fn": "sweepReached",
+      "name": "sweep reached: index keys",
+      "ret": "[\"chat:h\"]"
+    },
+    {
+      "args": "{\"records\":[{\"id\":\"chat:a\",\"parked\":{\"D1\":\"a\"},\"reached\":{\"D1\":\"a\"},\"updatedAt\":\"2026-12-17T00:00:00.000Z\"},{\"id\":\"chat:b\",\"parked\":{\"D1\":\"b\"},\"reached\":{},\"updatedAt\":\"2026-12-17T00:00:00.000Z\"},{\"id\":\"chat:c\",\"parked\":{\"D1\":\"c\",\"D2\":\"c\"},\"reached\":{\"D2\":\"c\",\"D1\":\"c\"},\"updatedAt\":\"2026-12-17T00:00:00.000Z\"}],\"same\":[],\"now\":1800000000000}",
+      "fn": "sweepReached",
+      "name": "sweep reached: mixed",
+      "ret": "[\"chat:a\",\"chat:c\"]"
+    },
+    {
+      "args": "{\"records\":[],\"same\":[],\"now\":1800000000000}",
+      "fn": "sweepReached",
+      "name": "sweep reached: none",
+      "ret": "[]"
+    },
+    {
+      "args": "{\"orders\":[{\"eventId\":\"E1\"},{\"taskId\":\"E1\"},{\"listId\":\"E1\"},{\"eventId\":\"E2\",\"taskId\":\"E1\"},{\"eventId\":\"E2\"},null,null,\"E1\",{\"eventId\":7},{\"listId\":[\"E1\"]},{},{\"kind\":\"x\",\"taskId\":\"\"},[]],\"id\":\"E1\"}",
+      "fn": "ordersNaming",
+      "name": "orders naming: \"E1\"",
+      "ret": "[0,1,2,3]"
+    },
+    {
+      "args": "{\"orders\":[{\"eventId\":\"E1\"},{\"taskId\":\"E1\"},{\"listId\":\"E1\"},{\"eventId\":\"E2\",\"taskId\":\"E1\"},{\"eventId\":\"E2\"},null,null,\"E1\",{\"eventId\":7},{\"listId\":[\"E1\"]},{},{\"kind\":\"x\",\"taskId\":\"\"},[]],\"id\":\"E2\"}",
+      "fn": "ordersNaming",
+      "name": "orders naming: \"E2\"",
+      "ret": "[3,4]"
+    },
+    {
+      "args": "{\"orders\":[{\"eventId\":\"E1\"},{\"taskId\":\"E1\"},{\"listId\":\"E1\"},{\"eventId\":\"E2\",\"taskId\":\"E1\"},{\"eventId\":\"E2\"},null,null,\"E1\",{\"eventId\":7},{\"listId\":[\"E1\"]},{},{\"kind\":\"x\",\"taskId\":\"\"},[]],\"id\":\"\"}",
+      "fn": "ordersNaming",
+      "name": "orders naming: \"\"",
+      "ret": "[11]"
+    },
+    {
+      "args": "{\"orders\":[{\"eventId\":\"E1\"},{\"taskId\":\"E1\"},{\"listId\":\"E1\"},{\"eventId\":\"E2\",\"taskId\":\"E1\"},{\"eventId\":\"E2\"},null,null,\"E1\",{\"eventId\":7},{\"listId\":[\"E1\"]},{},{\"kind\":\"x\",\"taskId\":\"\"},[]],\"id\":\"nope\"}",
+      "fn": "ordersNaming",
+      "name": "orders naming: \"nope\"",
+      "ret": "[]"
+    },
+    {
+      "args": "{\"orders\":[],\"id\":\"E1\"}",
+      "fn": "ordersNaming",
+      "name": "orders naming: none",
+      "ret": "[]"
+    },
+    {
+      "args": "{\"records\":[],\"reached\":true}",
+      "fn": "recordDevices",
+      "name": "record devices: none · true",
+      "ret": "[]"
+    },
+    {
+      "args": "{\"records\":[],\"reached\":false}",
+      "fn": "recordDevices",
+      "name": "record devices: none · false",
+      "ret": "[]"
+    },
+    {
+      "args": "{\"records\":[null,null],\"reached\":true}",
+      "fn": "recordDevices",
+      "name": "record devices: nulls · true",
+      "ret": "[]"
+    },
+    {
+      "args": "{\"records\":[null,null],\"reached\":false}",
+      "fn": "recordDevices",
+      "name": "record devices: nulls · false",
+      "ret": "[]"
+    },
+    {
+      "args": "{\"records\":[{\"id\":\"chat:a\",\"parked\":{\"D1\":\"a\",\"D2\":\"a\"},\"reached\":{\"D3\":\"a\"},\"ended\":{\"D2\":\"a\"},\"updatedAt\":\"2026-12-17T00:00:00.000Z\"}],\"reached\":true}",
+      "fn": "recordDevices",
+      "name": "record devices: one · true",
+      "ret": "[\"D1\",\"D2\",\"D3\",\"D2\"]"
+    },
+    {
+      "args": "{\"records\":[{\"id\":\"chat:a\",\"parked\":{\"D1\":\"a\",\"D2\":\"a\"},\"reached\":{\"D3\":\"a\"},\"ended\":{\"D2\":\"a\"},\"updatedAt\":\"2026-12-17T00:00:00.000Z\"}],\"reached\":false}",
+      "fn": "recordDevices",
+      "name": "record devices: one · false",
+      "ret": "[\"D1\",\"D2\",\"D2\"]"
+    },
+    {
+      "args": "{\"records\":[{\"id\":\"chat:b\",\"parked\":{\"3\":\"b\",\"12\":\"b\",\"D1\":\"b\"},\"reached\":{\"5\":\"b\",\"D9\":\"b\"},\"ended\":{\"0\":\"b\"},\"updatedAt\":\"2026-12-17T00:00:00.000Z\"}],\"reached\":true}",
+      "fn": "recordDevices",
+      "name": "record devices: index keys · true",
+      "ret": "[\"3\",\"12\",\"D1\",\"5\",\"D9\",\"0\"]"
+    },
+    {
+      "args": "{\"records\":[{\"id\":\"chat:b\",\"parked\":{\"3\":\"b\",\"12\":\"b\",\"D1\":\"b\"},\"reached\":{\"5\":\"b\",\"D9\":\"b\"},\"ended\":{\"0\":\"b\"},\"updatedAt\":\"2026-12-17T00:00:00.000Z\"}],\"reached\":false}",
+      "fn": "recordDevices",
+      "name": "record devices: index keys · false",
+      "ret": "[\"3\",\"12\",\"D1\",\"0\"]"
+    },
+    {
+      "args": "{\"records\":[{\"id\":\"x:1\",\"parked\":{\"A\":\"1\"},\"reached\":{\"B\":\"1\"},\"updatedAt\":\"2026-12-17T00:00:00.000Z\"},null,{\"id\":\"x:2\",\"parked\":{\"A\":\"2\"},\"reached\":{},\"ended\":{\"C\":\"2\"},\"updatedAt\":\"2026-12-17T00:00:00.000Z\"}],\"reached\":true}",
+      "fn": "recordDevices",
+      "name": "record devices: several · true",
+      "ret": "[\"A\",\"B\",\"A\",\"C\"]"
+    },
+    {
+      "args": "{\"records\":[{\"id\":\"x:1\",\"parked\":{\"A\":\"1\"},\"reached\":{\"B\":\"1\"},\"updatedAt\":\"2026-12-17T00:00:00.000Z\"},null,{\"id\":\"x:2\",\"parked\":{\"A\":\"2\"},\"reached\":{},\"ended\":{\"C\":\"2\"},\"updatedAt\":\"2026-12-17T00:00:00.000Z\"}],\"reached\":false}",
+      "fn": "recordDevices",
+      "name": "record devices: several · false",
+      "ret": "[\"A\",\"A\",\"C\"]"
+    },
+    {
+      "args": "{\"records\":[{\"id\":\"chat:z\",\"updatedAt\":\"2026-12-17T00:00:00.000Z\"}],\"reached\":true}",
+      "fn": "recordDevices",
+      "name": "record devices: maps missing · true",
+      "ret": "[]"
+    },
+    {
+      "args": "{\"records\":[{\"id\":\"chat:z\",\"updatedAt\":\"2026-12-17T00:00:00.000Z\"}],\"reached\":false}",
+      "fn": "recordDevices",
+      "name": "record devices: maps missing · false",
+      "ret": "[]"
+    },
+    {
+      "args": "{\"type\":\"text\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"text\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":true,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"type\":\"text\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"text\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":true,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"type\":\"text\",\"fileData\":\"\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"text\",\"fileData\":\"\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":true,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"type\":\"text\",\"fileData\":\"\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"text\",\"fileData\":\"\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":true,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"type\":\"text\",\"fileData\":\"data:x,AAAA\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"text\",\"fileData\":\"data:x,AAAA\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":false,\"wantsBytes\":true}"
+    },
+    {
+      "args": "{\"type\":\"text\",\"fileData\":\"data:x,AAAA\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"text\",\"fileData\":\"data:x,AAAA\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"type\":\"text\",\"mediaId\":\"\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"text\",\"mediaId\":\"\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":true,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"type\":\"text\",\"mediaId\":\"\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"text\",\"mediaId\":\"\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":true,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"type\":\"text\",\"mediaId\":\"\",\"fileData\":\"\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"text\",\"mediaId\":\"\",\"fileData\":\"\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":true,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"type\":\"text\",\"mediaId\":\"\",\"fileData\":\"\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"text\",\"mediaId\":\"\",\"fileData\":\"\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":true,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"type\":\"text\",\"mediaId\":\"\",\"fileData\":\"data:x,AAAA\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"text\",\"mediaId\":\"\",\"fileData\":\"data:x,AAAA\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":false,\"wantsBytes\":true}"
+    },
+    {
+      "args": "{\"type\":\"text\",\"mediaId\":\"\",\"fileData\":\"data:x,AAAA\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"text\",\"mediaId\":\"\",\"fileData\":\"data:x,AAAA\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"type\":\"text\",\"mediaId\":\"med1\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"text\",\"mediaId\":\"med1\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":false,\"wantsBytes\":true}"
+    },
+    {
+      "args": "{\"type\":\"text\",\"mediaId\":\"med1\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"text\",\"mediaId\":\"med1\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"type\":\"text\",\"mediaId\":\"med1\",\"fileData\":\"\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"text\",\"mediaId\":\"med1\",\"fileData\":\"\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":false,\"wantsBytes\":true}"
+    },
+    {
+      "args": "{\"type\":\"text\",\"mediaId\":\"med1\",\"fileData\":\"\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"text\",\"mediaId\":\"med1\",\"fileData\":\"\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"type\":\"text\",\"mediaId\":\"med1\",\"fileData\":\"data:x,AAAA\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"text\",\"mediaId\":\"med1\",\"fileData\":\"data:x,AAAA\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":false,\"wantsBytes\":true}"
+    },
+    {
+      "args": "{\"type\":\"text\",\"mediaId\":\"med1\",\"fileData\":\"data:x,AAAA\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"text\",\"mediaId\":\"med1\",\"fileData\":\"data:x,AAAA\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"type\":\"image\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"image\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"type\":\"image\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"image\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"type\":\"image\",\"fileData\":\"\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"image\",\"fileData\":\"\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"type\":\"image\",\"fileData\":\"\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"image\",\"fileData\":\"\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"type\":\"image\",\"fileData\":\"data:x,AAAA\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"image\",\"fileData\":\"data:x,AAAA\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":false,\"wantsBytes\":true}"
+    },
+    {
+      "args": "{\"type\":\"image\",\"fileData\":\"data:x,AAAA\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"image\",\"fileData\":\"data:x,AAAA\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"type\":\"image\",\"mediaId\":\"\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"image\",\"mediaId\":\"\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"type\":\"image\",\"mediaId\":\"\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"image\",\"mediaId\":\"\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"type\":\"image\",\"mediaId\":\"\",\"fileData\":\"\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"image\",\"mediaId\":\"\",\"fileData\":\"\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"type\":\"image\",\"mediaId\":\"\",\"fileData\":\"\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"image\",\"mediaId\":\"\",\"fileData\":\"\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"type\":\"image\",\"mediaId\":\"\",\"fileData\":\"data:x,AAAA\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"image\",\"mediaId\":\"\",\"fileData\":\"data:x,AAAA\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":false,\"wantsBytes\":true}"
+    },
+    {
+      "args": "{\"type\":\"image\",\"mediaId\":\"\",\"fileData\":\"data:x,AAAA\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"image\",\"mediaId\":\"\",\"fileData\":\"data:x,AAAA\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"type\":\"image\",\"mediaId\":\"med1\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"image\",\"mediaId\":\"med1\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":false,\"wantsBytes\":true}"
+    },
+    {
+      "args": "{\"type\":\"image\",\"mediaId\":\"med1\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"image\",\"mediaId\":\"med1\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"type\":\"image\",\"mediaId\":\"med1\",\"fileData\":\"\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"image\",\"mediaId\":\"med1\",\"fileData\":\"\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":false,\"wantsBytes\":true}"
+    },
+    {
+      "args": "{\"type\":\"image\",\"mediaId\":\"med1\",\"fileData\":\"\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"image\",\"mediaId\":\"med1\",\"fileData\":\"\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"type\":\"image\",\"mediaId\":\"med1\",\"fileData\":\"data:x,AAAA\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"image\",\"mediaId\":\"med1\",\"fileData\":\"data:x,AAAA\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":false,\"wantsBytes\":true}"
+    },
+    {
+      "args": "{\"type\":\"image\",\"mediaId\":\"med1\",\"fileData\":\"data:x,AAAA\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"type\":\"image\",\"mediaId\":\"med1\",\"fileData\":\"data:x,AAAA\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"fileData\":\"\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"fileData\":\"\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"fileData\":\"\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"fileData\":\"\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"fileData\":\"data:x,AAAA\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"fileData\":\"data:x,AAAA\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":false,\"wantsBytes\":true}"
+    },
+    {
+      "args": "{\"fileData\":\"data:x,AAAA\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"fileData\":\"data:x,AAAA\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"mediaId\":\"\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"mediaId\":\"\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"mediaId\":\"\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"mediaId\":\"\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"mediaId\":\"\",\"fileData\":\"\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"mediaId\":\"\",\"fileData\":\"\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"mediaId\":\"\",\"fileData\":\"\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"mediaId\":\"\",\"fileData\":\"\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"mediaId\":\"\",\"fileData\":\"data:x,AAAA\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"mediaId\":\"\",\"fileData\":\"data:x,AAAA\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":false,\"wantsBytes\":true}"
+    },
+    {
+      "args": "{\"mediaId\":\"\",\"fileData\":\"data:x,AAAA\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"mediaId\":\"\",\"fileData\":\"data:x,AAAA\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"mediaId\":\"med1\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"mediaId\":\"med1\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":false,\"wantsBytes\":true}"
+    },
+    {
+      "args": "{\"mediaId\":\"med1\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"mediaId\":\"med1\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"mediaId\":\"med1\",\"fileData\":\"\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"mediaId\":\"med1\",\"fileData\":\"\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":false,\"wantsBytes\":true}"
+    },
+    {
+      "args": "{\"mediaId\":\"med1\",\"fileData\":\"\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"mediaId\":\"med1\",\"fileData\":\"\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"mediaId\":\"med1\",\"fileData\":\"data:x,AAAA\",\"sender\":\"me\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"mediaId\":\"med1\",\"fileData\":\"data:x,AAAA\",\"sender\":\"me\"}",
+      "ret": "{\"mine\":true,\"plainText\":false,\"wantsBytes\":true}"
+    },
+    {
+      "args": "{\"mediaId\":\"med1\",\"fileData\":\"data:x,AAAA\",\"sender\":\"them\"}",
+      "fn": "reparkShape",
+      "name": "repark: {\"mediaId\":\"med1\",\"fileData\":\"data:x,AAAA\",\"sender\":\"them\"}",
+      "ret": "{\"mine\":false,\"plainText\":false,\"wantsBytes\":false}"
+    },
+    {
+      "args": "{\"queue\":\"moment\",\"title\":null,\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: moment · null · null",
+      "ret": "{\"key\":\"kreis.sendingLineMomentBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"moment\",\"title\":null,\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: moment · null · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineMomentBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"moment\",\"title\":null,\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: moment · null · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineMoment\",\"vars\":{\"date\":\"17.12.\"}}"
+    },
+    {
+      "args": "{\"queue\":\"moment\",\"title\":\"\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: moment · \"\" · null",
+      "ret": "{\"key\":\"kreis.sendingLineMomentBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"moment\",\"title\":\"\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: moment · \"\" · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineMomentBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"moment\",\"title\":\"\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: moment · \"\" · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineMoment\",\"vars\":{\"date\":\"17.12.\"}}"
+    },
+    {
+      "args": "{\"queue\":\"moment\",\"title\":\"Einkauf „Grün“\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: moment · \"Einkauf „Grün“\" · null",
+      "ret": "{\"key\":\"kreis.sendingLineMomentBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"moment\",\"title\":\"Einkauf „Grün“\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: moment · \"Einkauf „Grün“\" · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineMomentBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"moment\",\"title\":\"Einkauf „Grün“\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: moment · \"Einkauf „Grün“\" · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineMoment\",\"vars\":{\"date\":\"17.12.\"}}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"title\":null,\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: pinboard · null · null",
+      "ret": "{\"key\":\"kreis.sendingLinePinboardBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"title\":null,\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: pinboard · null · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLinePinboardBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"title\":null,\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: pinboard · null · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLinePinboardBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"title\":\"\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: pinboard · \"\" · null",
+      "ret": "{\"key\":\"kreis.sendingLinePinboardBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"title\":\"\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: pinboard · \"\" · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLinePinboardBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"title\":\"\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: pinboard · \"\" · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLinePinboardBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"title\":\"Einkauf „Grün“\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: pinboard · \"Einkauf „Grün“\" · null",
+      "ret": "{\"key\":\"kreis.sendingLinePinboard\",\"vars\":{\"title\":\"Einkauf „Grün“\"}}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"title\":\"Einkauf „Grün“\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: pinboard · \"Einkauf „Grün“\" · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLinePinboard\",\"vars\":{\"title\":\"Einkauf „Grün“\"}}"
+    },
+    {
+      "args": "{\"queue\":\"pinboard\",\"title\":\"Einkauf „Grün“\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: pinboard · \"Einkauf „Grün“\" · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLinePinboard\",\"vars\":{\"title\":\"Einkauf „Grün“\"}}"
+    },
+    {
+      "args": "{\"queue\":\"attachment\",\"title\":null,\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: attachment · null · null",
+      "ret": "{\"key\":\"kreis.sendingLinePinboardBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"attachment\",\"title\":null,\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: attachment · null · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLinePinboardBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"attachment\",\"title\":null,\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: attachment · null · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLinePinboardBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"attachment\",\"title\":\"\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: attachment · \"\" · null",
+      "ret": "{\"key\":\"kreis.sendingLinePinboardBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"attachment\",\"title\":\"\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: attachment · \"\" · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLinePinboardBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"attachment\",\"title\":\"\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: attachment · \"\" · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLinePinboardBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"attachment\",\"title\":\"Einkauf „Grün“\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: attachment · \"Einkauf „Grün“\" · null",
+      "ret": "{\"key\":\"kreis.sendingLinePinboard\",\"vars\":{\"title\":\"Einkauf „Grün“\"}}"
+    },
+    {
+      "args": "{\"queue\":\"attachment\",\"title\":\"Einkauf „Grün“\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: attachment · \"Einkauf „Grün“\" · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLinePinboard\",\"vars\":{\"title\":\"Einkauf „Grün“\"}}"
+    },
+    {
+      "args": "{\"queue\":\"attachment\",\"title\":\"Einkauf „Grün“\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: attachment · \"Einkauf „Grün“\" · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLinePinboard\",\"vars\":{\"title\":\"Einkauf „Grün“\"}}"
+    },
+    {
+      "args": "{\"queue\":\"bring\",\"title\":null,\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: bring · null · null",
+      "ret": "{\"key\":\"kreis.sendingLineBringBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"bring\",\"title\":null,\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: bring · null · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineBringBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"bring\",\"title\":null,\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: bring · null · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineBringBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"bring\",\"title\":\"\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: bring · \"\" · null",
+      "ret": "{\"key\":\"kreis.sendingLineBringBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"bring\",\"title\":\"\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: bring · \"\" · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineBringBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"bring\",\"title\":\"\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: bring · \"\" · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineBringBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"bring\",\"title\":\"Einkauf „Grün“\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: bring · \"Einkauf „Grün“\" · null",
+      "ret": "{\"key\":\"kreis.sendingLineBring\",\"vars\":{\"title\":\"Einkauf „Grün“\"}}"
+    },
+    {
+      "args": "{\"queue\":\"bring\",\"title\":\"Einkauf „Grün“\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: bring · \"Einkauf „Grün“\" · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineBring\",\"vars\":{\"title\":\"Einkauf „Grün“\"}}"
+    },
+    {
+      "args": "{\"queue\":\"bring\",\"title\":\"Einkauf „Grün“\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: bring · \"Einkauf „Grün“\" · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineBring\",\"vars\":{\"title\":\"Einkauf „Grün“\"}}"
+    },
+    {
+      "args": "{\"queue\":\"food\",\"title\":null,\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: food · null · null",
+      "ret": "{\"key\":\"kreis.sendingLineFoodBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"food\",\"title\":null,\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: food · null · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineFoodBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"food\",\"title\":null,\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: food · null · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineFoodBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"food\",\"title\":\"\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: food · \"\" · null",
+      "ret": "{\"key\":\"kreis.sendingLineFoodBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"food\",\"title\":\"\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: food · \"\" · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineFoodBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"food\",\"title\":\"\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: food · \"\" · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineFoodBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"food\",\"title\":\"Einkauf „Grün“\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: food · \"Einkauf „Grün“\" · null",
+      "ret": "{\"key\":\"kreis.sendingLineFood\",\"vars\":{\"title\":\"Einkauf „Grün“\"}}"
+    },
+    {
+      "args": "{\"queue\":\"food\",\"title\":\"Einkauf „Grün“\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: food · \"Einkauf „Grün“\" · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineFood\",\"vars\":{\"title\":\"Einkauf „Grün“\"}}"
+    },
+    {
+      "args": "{\"queue\":\"food\",\"title\":\"Einkauf „Grün“\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: food · \"Einkauf „Grün“\" · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineFood\",\"vars\":{\"title\":\"Einkauf „Grün“\"}}"
+    },
+    {
+      "args": "{\"queue\":\"meal\",\"title\":null,\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: meal · null · null",
+      "ret": "{\"key\":\"kreis.sendingLineMealBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"meal\",\"title\":null,\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: meal · null · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineMealBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"meal\",\"title\":null,\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: meal · null · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineMealBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"meal\",\"title\":\"\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: meal · \"\" · null",
+      "ret": "{\"key\":\"kreis.sendingLineMealBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"meal\",\"title\":\"\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: meal · \"\" · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineMealBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"meal\",\"title\":\"\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: meal · \"\" · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineMealBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"meal\",\"title\":\"Einkauf „Grün“\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: meal · \"Einkauf „Grün“\" · null",
+      "ret": "{\"key\":\"kreis.sendingLineMeal\",\"vars\":{\"title\":\"Einkauf „Grün“\"}}"
+    },
+    {
+      "args": "{\"queue\":\"meal\",\"title\":\"Einkauf „Grün“\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: meal · \"Einkauf „Grün“\" · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineMeal\",\"vars\":{\"title\":\"Einkauf „Grün“\"}}"
+    },
+    {
+      "args": "{\"queue\":\"meal\",\"title\":\"Einkauf „Grün“\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: meal · \"Einkauf „Grün“\" · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineMeal\",\"vars\":{\"title\":\"Einkauf „Grün“\"}}"
+    },
+    {
+      "args": "{\"queue\":\"poll\",\"title\":null,\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: poll · null · null",
+      "ret": "{\"key\":\"kreis.sendingLinePollBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"poll\",\"title\":null,\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: poll · null · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLinePollBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"poll\",\"title\":null,\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: poll · null · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLinePollBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"poll\",\"title\":\"\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: poll · \"\" · null",
+      "ret": "{\"key\":\"kreis.sendingLinePollBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"poll\",\"title\":\"\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: poll · \"\" · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLinePollBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"poll\",\"title\":\"\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: poll · \"\" · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLinePollBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"poll\",\"title\":\"Einkauf „Grün“\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: poll · \"Einkauf „Grün“\" · null",
+      "ret": "{\"key\":\"kreis.sendingLinePoll\",\"vars\":{\"title\":\"Einkauf „Grün“\"}}"
+    },
+    {
+      "args": "{\"queue\":\"poll\",\"title\":\"Einkauf „Grün“\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: poll · \"Einkauf „Grün“\" · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLinePoll\",\"vars\":{\"title\":\"Einkauf „Grün“\"}}"
+    },
+    {
+      "args": "{\"queue\":\"poll\",\"title\":\"Einkauf „Grün“\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: poll · \"Einkauf „Grün“\" · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLinePoll\",\"vars\":{\"title\":\"Einkauf „Grün“\"}}"
+    },
+    {
+      "args": "{\"queue\":\"timetable\",\"title\":null,\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: timetable · null · null",
+      "ret": "{\"key\":\"kreis.sendingLineTimetable\"}"
+    },
+    {
+      "args": "{\"queue\":\"timetable\",\"title\":null,\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: timetable · null · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineTimetable\"}"
+    },
+    {
+      "args": "{\"queue\":\"timetable\",\"title\":null,\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: timetable · null · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineTimetable\"}"
+    },
+    {
+      "args": "{\"queue\":\"timetable\",\"title\":\"\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: timetable · \"\" · null",
+      "ret": "{\"key\":\"kreis.sendingLineTimetable\"}"
+    },
+    {
+      "args": "{\"queue\":\"timetable\",\"title\":\"\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: timetable · \"\" · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineTimetable\"}"
+    },
+    {
+      "args": "{\"queue\":\"timetable\",\"title\":\"\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: timetable · \"\" · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineTimetable\"}"
+    },
+    {
+      "args": "{\"queue\":\"timetable\",\"title\":\"Einkauf „Grün“\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: timetable · \"Einkauf „Grün“\" · null",
+      "ret": "{\"key\":\"kreis.sendingLineTimetable\"}"
+    },
+    {
+      "args": "{\"queue\":\"timetable\",\"title\":\"Einkauf „Grün“\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: timetable · \"Einkauf „Grün“\" · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineTimetable\"}"
+    },
+    {
+      "args": "{\"queue\":\"timetable\",\"title\":\"Einkauf „Grün“\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: timetable · \"Einkauf „Grün“\" · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineTimetable\"}"
+    },
+    {
+      "args": "{\"queue\":\"cost\",\"title\":null,\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: cost · null · null",
+      "ret": "{\"key\":\"kreis.sendingLineCostBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"cost\",\"title\":null,\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: cost · null · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineCostBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"cost\",\"title\":null,\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: cost · null · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineCostBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"cost\",\"title\":\"\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: cost · \"\" · null",
+      "ret": "{\"key\":\"kreis.sendingLineCostBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"cost\",\"title\":\"\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: cost · \"\" · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineCostBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"cost\",\"title\":\"\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: cost · \"\" · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineCostBare\"}"
+    },
+    {
+      "args": "{\"queue\":\"cost\",\"title\":\"Einkauf „Grün“\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: cost · \"Einkauf „Grün“\" · null",
+      "ret": "{\"key\":\"kreis.sendingLineCost\",\"vars\":{\"title\":\"Einkauf „Grün“\"}}"
+    },
+    {
+      "args": "{\"queue\":\"cost\",\"title\":\"Einkauf „Grün“\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: cost · \"Einkauf „Grün“\" · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineCost\",\"vars\":{\"title\":\"Einkauf „Grün“\"}}"
+    },
+    {
+      "args": "{\"queue\":\"cost\",\"title\":\"Einkauf „Grün“\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: cost · \"Einkauf „Grün“\" · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineCost\",\"vars\":{\"title\":\"Einkauf „Grün“\"}}"
+    },
+    {
+      "args": "{\"queue\":\"budget\",\"title\":null,\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: budget · null · null",
+      "ret": "{\"key\":\"kreis.sendingLineBudget\"}"
+    },
+    {
+      "args": "{\"queue\":\"budget\",\"title\":null,\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: budget · null · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineBudget\"}"
+    },
+    {
+      "args": "{\"queue\":\"budget\",\"title\":null,\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: budget · null · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineBudget\"}"
+    },
+    {
+      "args": "{\"queue\":\"budget\",\"title\":\"\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: budget · \"\" · null",
+      "ret": "{\"key\":\"kreis.sendingLineBudget\"}"
+    },
+    {
+      "args": "{\"queue\":\"budget\",\"title\":\"\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: budget · \"\" · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineBudget\"}"
+    },
+    {
+      "args": "{\"queue\":\"budget\",\"title\":\"\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: budget · \"\" · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineBudget\"}"
+    },
+    {
+      "args": "{\"queue\":\"budget\",\"title\":\"Einkauf „Grün“\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: budget · \"Einkauf „Grün“\" · null",
+      "ret": "{\"key\":\"kreis.sendingLineBudget\"}"
+    },
+    {
+      "args": "{\"queue\":\"budget\",\"title\":\"Einkauf „Grün“\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: budget · \"Einkauf „Grün“\" · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineBudget\"}"
+    },
+    {
+      "args": "{\"queue\":\"budget\",\"title\":\"Einkauf „Grün“\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: budget · \"Einkauf „Grün“\" · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineBudget\"}"
+    },
+    {
+      "args": "{\"queue\":\"areas\",\"title\":null,\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: areas · null · null",
+      "ret": "{\"key\":\"kreis.sendingLineAreas\"}"
+    },
+    {
+      "args": "{\"queue\":\"areas\",\"title\":null,\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: areas · null · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineAreas\"}"
+    },
+    {
+      "args": "{\"queue\":\"areas\",\"title\":null,\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: areas · null · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineAreas\"}"
+    },
+    {
+      "args": "{\"queue\":\"areas\",\"title\":\"\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: areas · \"\" · null",
+      "ret": "{\"key\":\"kreis.sendingLineAreas\"}"
+    },
+    {
+      "args": "{\"queue\":\"areas\",\"title\":\"\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: areas · \"\" · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineAreas\"}"
+    },
+    {
+      "args": "{\"queue\":\"areas\",\"title\":\"\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: areas · \"\" · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineAreas\"}"
+    },
+    {
+      "args": "{\"queue\":\"areas\",\"title\":\"Einkauf „Grün“\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: areas · \"Einkauf „Grün“\" · null",
+      "ret": "{\"key\":\"kreis.sendingLineAreas\"}"
+    },
+    {
+      "args": "{\"queue\":\"areas\",\"title\":\"Einkauf „Grün“\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: areas · \"Einkauf „Grün“\" · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineAreas\"}"
+    },
+    {
+      "args": "{\"queue\":\"areas\",\"title\":\"Einkauf „Grün“\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: areas · \"Einkauf „Grün“\" · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineAreas\"}"
+    },
+    {
+      "args": "{\"queue\":\"timeline\",\"title\":null,\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: timeline · null · null",
+      "ret": "{\"key\":\"kreis.sendingLineTimeline\"}"
+    },
+    {
+      "args": "{\"queue\":\"timeline\",\"title\":null,\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: timeline · null · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineTimeline\"}"
+    },
+    {
+      "args": "{\"queue\":\"timeline\",\"title\":null,\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: timeline · null · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineTimeline\"}"
+    },
+    {
+      "args": "{\"queue\":\"timeline\",\"title\":\"\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: timeline · \"\" · null",
+      "ret": "{\"key\":\"kreis.sendingLineTimeline\"}"
+    },
+    {
+      "args": "{\"queue\":\"timeline\",\"title\":\"\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: timeline · \"\" · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineTimeline\"}"
+    },
+    {
+      "args": "{\"queue\":\"timeline\",\"title\":\"\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: timeline · \"\" · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineTimeline\"}"
+    },
+    {
+      "args": "{\"queue\":\"timeline\",\"title\":\"Einkauf „Grün“\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: timeline · \"Einkauf „Grün“\" · null",
+      "ret": "{\"key\":\"kreis.sendingLineTimeline\"}"
+    },
+    {
+      "args": "{\"queue\":\"timeline\",\"title\":\"Einkauf „Grün“\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: timeline · \"Einkauf „Grün“\" · \"\"",
+      "ret": "{\"key\":\"kreis.sendingLineTimeline\"}"
+    },
+    {
+      "args": "{\"queue\":\"timeline\",\"title\":\"Einkauf „Grün“\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: timeline · \"Einkauf „Grün“\" · \"17.12.\"",
+      "ret": "{\"key\":\"kreis.sendingLineTimeline\"}"
+    },
+    {
+      "args": "{\"queue\":\"other\",\"title\":null,\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: other · null · null",
+      "ret": "null"
+    },
+    {
+      "args": "{\"queue\":\"other\",\"title\":null,\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: other · null · \"\"",
+      "ret": "null"
+    },
+    {
+      "args": "{\"queue\":\"other\",\"title\":null,\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: other · null · \"17.12.\"",
+      "ret": "null"
+    },
+    {
+      "args": "{\"queue\":\"other\",\"title\":\"\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: other · \"\" · null",
+      "ret": "null"
+    },
+    {
+      "args": "{\"queue\":\"other\",\"title\":\"\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: other · \"\" · \"\"",
+      "ret": "null"
+    },
+    {
+      "args": "{\"queue\":\"other\",\"title\":\"\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: other · \"\" · \"17.12.\"",
+      "ret": "null"
+    },
+    {
+      "args": "{\"queue\":\"other\",\"title\":\"Einkauf „Grün“\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what: other · \"Einkauf „Grün“\" · null",
+      "ret": "null"
+    },
+    {
+      "args": "{\"queue\":\"other\",\"title\":\"Einkauf „Grün“\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: other · \"Einkauf „Grün“\" · \"\"",
+      "ret": "null"
+    },
+    {
+      "args": "{\"queue\":\"other\",\"title\":\"Einkauf „Grün“\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what: other · \"Einkauf „Grün“\" · \"17.12.\"",
+      "ret": "null"
+    },
+    {
+      "args": "{\"queue\":\"\",\"title\":null,\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what:  · null · null",
+      "ret": "null"
+    },
+    {
+      "args": "{\"queue\":\"\",\"title\":null,\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what:  · null · \"\"",
+      "ret": "null"
+    },
+    {
+      "args": "{\"queue\":\"\",\"title\":null,\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what:  · null · \"17.12.\"",
+      "ret": "null"
+    },
+    {
+      "args": "{\"queue\":\"\",\"title\":\"\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what:  · \"\" · null",
+      "ret": "null"
+    },
+    {
+      "args": "{\"queue\":\"\",\"title\":\"\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what:  · \"\" · \"\"",
+      "ret": "null"
+    },
+    {
+      "args": "{\"queue\":\"\",\"title\":\"\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what:  · \"\" · \"17.12.\"",
+      "ret": "null"
+    },
+    {
+      "args": "{\"queue\":\"\",\"title\":\"Einkauf „Grün“\",\"day\":null}",
+      "fn": "kreisWhatKey",
+      "name": "what:  · \"Einkauf „Grün“\" · null",
+      "ret": "null"
+    },
+    {
+      "args": "{\"queue\":\"\",\"title\":\"Einkauf „Grün“\",\"day\":\"\"}",
+      "fn": "kreisWhatKey",
+      "name": "what:  · \"Einkauf „Grün“\" · \"\"",
+      "ret": "null"
+    },
+    {
+      "args": "{\"queue\":\"\",\"title\":\"Einkauf „Grün“\",\"day\":\"17.12.\"}",
+      "fn": "kreisWhatKey",
+      "name": "what:  · \"Einkauf „Grün“\" · \"17.12.\"",
+      "ret": "null"
+    },
+    {
+      "args": "{\"names\":[]}",
+      "fn": "kreisNamesKey",
+      "name": "names: 0",
+      "ret": "{\"text\":\"\"}"
+    },
+    {
+      "args": "{\"names\":[\"Karin\"]}",
+      "fn": "kreisNamesKey",
+      "name": "names: 1",
+      "ret": "{\"text\":\"Karin\"}"
+    },
+    {
+      "args": "{\"names\":[\"Karin\",\"Emma\"]}",
+      "fn": "kreisNamesKey",
+      "name": "names: 2",
+      "ret": "{\"key\":\"kreis.sendingNamesTwo\",\"vars\":{\"a\":\"Karin\",\"b\":\"Emma\"}}"
+    },
+    {
+      "args": "{\"names\":[\"Karin\",\"Emma\",\"Mia\"]}",
+      "fn": "kreisNamesKey",
+      "name": "names: 3",
+      "ret": "{\"key\":\"kreis.sendingNamesThree\",\"vars\":{\"a\":\"Karin\",\"b\":\"Emma\",\"c\":\"Mia\"}}"
+    },
+    {
+      "args": "{\"names\":[\"Karin\",\"Emma\",\"Mia\",\"Jörg\"]}",
+      "fn": "kreisNamesKey",
+      "name": "names: 4",
+      "ret": "{\"key\":\"kreis.sendingNamesMore\",\"vars\":{\"a\":\"Karin\",\"b\":\"Emma\",\"count\":2}}"
+    },
+    {
+      "args": "{\"names\":[\"Karin\",\"Emma\",\"Mia\",\"Jörg\",\"Lea\"]}",
+      "fn": "kreisNamesKey",
+      "name": "names: 5",
+      "ret": "{\"key\":\"kreis.sendingNamesMore\",\"vars\":{\"a\":\"Karin\",\"b\":\"Emma\",\"count\":3}}"
+    },
+    {
+      "args": "{\"names\":[\"\"]}",
+      "fn": "kreisNamesKey",
+      "name": "names: one empty",
+      "ret": "{\"text\":\"\"}"
+    },
+    {
+      "args": "{\"names\":[],\"fallback\":\"Mitglied\"}",
+      "fn": "kreisLineNames",
+      "name": "line names: none",
+      "ret": "[]"
+    },
+    {
+      "args": "{\"names\":[\"Karin\",\"Emma\"],\"fallback\":\"Mitglied\"}",
+      "fn": "kreisLineNames",
+      "name": "line names: plain",
+      "ret": "[\"Karin\",\"Emma\"]"
+    },
+    {
+      "args": "{\"names\":[null,\"Karin\",null],\"fallback\":\"Mitglied\"}",
+      "fn": "kreisLineNames",
+      "name": "line names: unknown",
+      "ret": "[\"Mitglied\",\"Karin\"]"
+    },
+    {
+      "args": "{\"names\":[\"Karin\",\"Emma\",\"Karin\",\"Emma\",\"Mia\"],\"fallback\":\"Mitglied\"}",
+      "fn": "kreisLineNames",
+      "name": "line names: repeats",
+      "ret": "[\"Karin\",\"Emma\",\"Mia\"]"
+    },
+    {
+      "args": "{\"names\":[\"Mitglied\",null,\"Karin\"],\"fallback\":\"Mitglied\"}",
+      "fn": "kreisLineNames",
+      "name": "line names: fallback a name",
+      "ret": "[\"Mitglied\",\"Karin\"]"
+    },
+    {
+      "args": "{\"names\":[\"\",null,\"\"],\"fallback\":\"\"}",
+      "fn": "kreisLineNames",
+      "name": "line names: empty",
+      "ret": "[\"\"]"
+    }
+  ],
+  "note": "Sending rules (5987h): every case is one function of sending-rules.ts with its arguments (args, JSON text) and its answer (ret, JSON text)."
+}

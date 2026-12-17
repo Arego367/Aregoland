@@ -12,7 +12,7 @@
  */
 
 import { sweepSendingLedger } from "@/app/lib/sending-ledger";
-import { foldSendingState } from "@/app/lib/sending-state";
+import { recordDevices, sweepReached } from "@/app/lib/sending-rules";
 import { listHistoryRoomIds, loadHistory, loadPersistedChats } from "@/app/lib/chats";
 import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { loadInvitations } from "@/app/lib/calendar-invitations";
@@ -75,20 +75,16 @@ export function sweepSendingLedgerAtStart(): { removed: number; folded: number }
       pending: readCirclePending().map((e) => e.key),
     },
   });
-  const shown = new Set(ids);
-  let index: ReturnType<typeof buildDeliveryIndex> | null = null;
-  return sweepSendingLedger(
-    (id) => shown.has(id) || prefixes.some((p) => id.startsWith(p)),
+  return sweepSendingLedger(ids, prefixes, (candidates) => {
     // Every parked person reached, read without any order: a person without a
     // receipt comes out unknown and holds the fold back — so „delivered" here
-    // means exactly „everyone acknowledged".
-    (record) => foldSendingState({
-      recipients: Object.keys(record.parked),
-      parked: record.parked,
-      reached: record.reached,
-      orders: [],
-      samePerson: (a, b) => (index ??= buildDeliveryIndex()).sameAccount(a, b),
-      now: Date.now(),
-    }).state === "delivered",
-  );
+    // means exactly „everyone acknowledged" (the core's `sweepReached`, 5987h).
+    const devices = [...new Set(recordDevices(candidates, true).filter(Boolean))];
+    const same: string[][] = [];
+    if (devices.length > 1) {
+      const index = buildDeliveryIndex();
+      for (const x of devices) for (const y of devices) if (x !== y && index.sameAccount(x, y)) same.push([x, y]);
+    }
+    return sweepReached(candidates, same, Date.now());
+  });
 }

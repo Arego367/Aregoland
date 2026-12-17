@@ -9,11 +9,24 @@
 //! `now`), `srFits` (does an ended order of a task's line still fit the
 //! members), `srBytesGone` (the bytes answer of a chat sending's ended files).
 //! Every answer is JSON text.
+//!
+//! 5987h, the sending rules that were still the web's (`sending-ledger.ts`,
+//! `sending-read.ts`, `sending-resend.ts`, `sending-sweep.ts`; adapter
+//! `sending-rules.ts`), as questions without state:
+//! * `sendingId`, `chatSendingIds` — a sending's ledger id (`ledger::*_sending`);
+//! * `sweepPick` — the start sweep's shown records and the shown chat
+//!   sendings not yet folded; `sweepReached` — those every parked person
+//!   acknowledged (the fold without orders);
+//! * `ordersNaming` — the order payloads that name an event, task or list;
+//! * `recordDevices` — the devices records name (parked, reached, ended);
+//! * `reparkShape` — a left chat message: mine, plain text, bytes wanted;
+//! * `kreisWhatKey`, `kreisNamesKey`, `kreisLineNames` — a circle sending
+//!   line's text key and the names it lists.
 
 use serde_json::Value;
 
 use crate::js::{js_num, js_str};
-use crate::transport::delivery::json::js;
+use crate::transport::delivery::json::{js, Json};
 use crate::transport::delivery::ledger::Record;
 use crate::transport::delivery::sending_read::{self as sr, CircleEntry, File, Order};
 use crate::transport::delivery::undelivered as sr_rows;
@@ -211,6 +224,7 @@ pub fn query(what: &str, o: &O) -> Result<Option<String>, CoreError> {
         "srState" => state(o)?,
         "srRows" => rows(o)?,
         "sa" => send_again(o)?,
+        "sendingId" | "chatSendingIds" | "sweepPick" | "sweepReached" | "ordersNaming" | "recordDevices" | "reparkShape" | "kreisWhatKey" | "kreisNamesKey" | "kreisLineNames" => rules(what, o)?,
         _ => return Ok(None),
     }))
 }
@@ -662,5 +676,209 @@ pub fn send_again(o: &O) -> Result<String, CoreError> {
             list(&sa::task_left(&recs, &texts(o, "members")?, &same))
         }
         _ => return Err(bad("part")),
+    })
+}
+
+// ── 5987h: the sending rules without state ──
+
+/// A JSON string list.
+fn texts_or_null(o: &O, k: &str) -> Result<Vec<Option<String>>, CoreError> {
+    o.get(k)
+        .and_then(Value::as_array)
+        .ok_or_else(|| bad(k))?
+        .iter()
+        .map(|v| match v {
+            Value::Null => Ok(None),
+            Value::String(t) => Ok(Some(t.clone())),
+            _ => Err(bad(k)),
+        })
+        .collect()
+}
+
+fn flag(o: &O, k: &str) -> Result<bool, CoreError> {
+    o.get(k).and_then(Value::as_bool).ok_or_else(|| bad(k))
+}
+
+/// A record's map as text pairs (a value that is no text is no record of the ledger).
+fn text_map(r: &Record, part: &str) -> Result<Vec<(String, String)>, CoreError> {
+    let m = match r.0.field(part) {
+        None => return Ok(vec![]),
+        Some(Json::Obj(m)) => m,
+        Some(_) => return Err(bad(part)),
+    };
+    m.iter()
+        .map(|(k, v)| match v {
+            Json::Str(t) => Ok((k.clone(), t.clone())),
+            _ => Err(bad(part)),
+        })
+        .collect()
+}
+
+/// The keys of a record's map (none when it has no such map).
+fn map_keys(r: &Record, part: &str) -> Vec<String> {
+    match r.0.field(part) {
+        Some(Json::Obj(m)) => m.iter().map(|(k, _)| k.clone()).collect(),
+        _ => vec![],
+    }
+}
+
+fn rules(what: &str, o: &O) -> Result<String, CoreError> {
+    use crate::transport::delivery::ledger as l;
+    Ok(match what {
+        "sendingId" => {
+            only(o, &["q", "kind", "a", "b"], "sendingId")?;
+            let a = text(o, "a")?;
+            let b = || -> Result<String, CoreError> { text(o, "b") };
+            js_str(&match text(o, "kind")?.as_str() {
+                "chat" => l::chat_sending(&a),
+                "invite" => l::invitation_sending(&a),
+                "answer" => l::answer_sending(&a),
+                "inviteFirst" => l::first_invitation_sending(&a),
+                "withdraw" => l::withdrawal_sending(&a, &b()?),
+                "taskInvite" => l::task_invitation_sending(&a, &b()?),
+                "taskInviteFirst" => l::first_task_invitation_sending(&a, &b()?),
+                "taskStatus" => l::task_status_sending(&a),
+                "listItemStatus" => l::list_item_status_sending(&a, &b()?),
+                "listItemPrefix" => l::list_item_status_prefix(&a),
+                "circle" => l::circle_sending(&a, &b()?),
+                _ => return Err(bad("kind")),
+            })
+        }
+        "chatSendingIds" => {
+            only(o, &["q", "ids"], "chatSendingIds")?;
+            list(&texts(o, "ids")?.iter().map(|m| l::chat_sending(m)).collect::<Vec<_>>())
+        }
+        "sweepPick" => {
+            only(o, &["q", "records", "shown", "prefixes"], "sweepPick")?;
+            let recs: Vec<(String, bool)> = o
+                .get("records")
+                .and_then(Value::as_array)
+                .ok_or_else(|| bad("records"))?
+                .iter()
+                .map(|p| match p.as_array().map(Vec::as_slice) {
+                    Some([Value::String(id), Value::Bool(done)]) => Ok((id.clone(), *done)),
+                    _ => Err(bad("records")),
+                })
+                .collect::<Result<_, _>>()?;
+            let shown: std::collections::HashSet<String> = texts(o, "shown")?.into_iter().collect();
+            let prefixes = texts(o, "prefixes")?;
+            let is_shown = |id: &str| shown.contains(id) || prefixes.iter().any(|p| id.starts_with(p.as_str()));
+            let shown_ids: Vec<String> = recs.iter().filter(|(id, _)| is_shown(id)).map(|(id, _)| id.clone()).collect();
+            let candidates: Vec<String> = recs
+                .iter()
+                .filter(|(id, done)| !*done && id.starts_with("chat:") && is_shown(id))
+                .map(|(id, _)| id.clone())
+                .collect();
+            format!("{{\"shown\":{},\"candidates\":{}}}", list(&shown_ids), list(&candidates))
+        }
+        "sweepReached" => {
+            only(o, &["q", "records", "same", "now"], "sweepReached")?;
+            let same = same_pairs(o)?;
+            let is_same = |a: &str, b: &str| same.iter().any(|(x, y)| x == a && y == b);
+            let now = num(o, "now")? as crate::transport::Millis;
+            let mut out = vec![];
+            for r in records(o, "records")? {
+                let parked = text_map(&r, "parked")?;
+                let reached = text_map(&r, "reached")?;
+                let recipients: Vec<String> = parked.iter().map(|(k, _)| k.clone()).collect();
+                let f = crate::transport::delivery::state::fold(&crate::transport::delivery::state::FoldInput {
+                    recipients: &recipients,
+                    parked: &parked,
+                    reached: &reached,
+                    ended: &[],
+                    done: false,
+                    orders: &[],
+                    same_person: &is_same,
+                    now,
+                });
+                if f.state == Some(SendingState::Delivered) {
+                    out.push(r.id().to_string());
+                }
+            }
+            list(&out)
+        }
+        "ordersNaming" => {
+            only(o, &["q", "orders", "id"], "ordersNaming")?;
+            let id = text(o, "id")?;
+            let mut out = vec![];
+            for (i, row) in o.get("orders").and_then(Value::as_array).ok_or_else(|| bad("orders"))?.iter().enumerate() {
+                let names = row.as_array().ok_or_else(|| bad("orders"))?;
+                if names.iter().any(|v| v.as_str() == Some(id.as_str())) {
+                    out.push(i.to_string());
+                }
+            }
+            format!("[{}]", out.join(","))
+        }
+        "recordDevices" => {
+            only(o, &["q", "records", "reached"], "recordDevices")?;
+            let with_reached = flag(o, "reached")?;
+            let mut out = vec![];
+            for t in texts_or_null(o, "records")?.into_iter().flatten() {
+                let r = Record(js::parse(&t).ok_or_else(|| bad("records"))?);
+                out.extend(map_keys(&r, "parked"));
+                if with_reached {
+                    out.extend(map_keys(&r, "reached"));
+                }
+                out.extend(map_keys(&r, "ended"));
+            }
+            list(&out)
+        }
+        "reparkShape" => {
+            only(o, &["q", "text", "media", "file", "mine"], "reparkShape")?;
+            let (is_text, media, file, mine) = (flag(o, "text")?, flag(o, "media")?, flag(o, "file")?, flag(o, "mine")?);
+            let plain = is_text && !media && !file;
+            format!("{{\"mine\":{mine},\"plainText\":{plain},\"wantsBytes\":{}}}", mine && !plain && (media || file))
+        }
+        "kreisWhatKey" => {
+            only(o, &["q", "queue", "title", "day"], "kreisWhatKey")?;
+            let title = opt_text(o, "title")?.filter(|t| !t.is_empty());
+            let day = opt_text(o, "day")?.filter(|t| !t.is_empty());
+            let titled = |key: &str| match &title {
+                Some(t) => format!("{{\"key\":\"kreis.sendingLine{key}\",\"vars\":{{\"title\":{}}}}}", js_str(t)),
+                None => format!("{{\"key\":\"kreis.sendingLine{key}Bare\"}}"),
+            };
+            let bare = |key: &str| format!("{{\"key\":\"kreis.sendingLine{key}\"}}");
+            match text(o, "queue")?.as_str() {
+                "moment" => match &day {
+                    Some(d) => format!("{{\"key\":\"kreis.sendingLineMoment\",\"vars\":{{\"date\":{}}}}}", js_str(d)),
+                    None => bare("MomentBare"),
+                },
+                "pinboard" | "attachment" => titled("Pinboard"),
+                "bring" => titled("Bring"),
+                "food" => titled("Food"),
+                "meal" => titled("Meal"),
+                "poll" => titled("Poll"),
+                "timetable" => bare("Timetable"),
+                "cost" => titled("Cost"),
+                "budget" => bare("Budget"),
+                "areas" => bare("Areas"),
+                "timeline" => bare("Timeline"),
+                _ => "null".to_string(),
+            }
+        }
+        "kreisNamesKey" => {
+            only(o, &["q", "names"], "kreisNamesKey")?;
+            let n = texts(o, "names")?;
+            match n.len() {
+                0 => "{\"text\":\"\"}".to_string(),
+                1 => format!("{{\"text\":{}}}", js_str(&n[0])),
+                2 => format!("{{\"key\":\"kreis.sendingNamesTwo\",\"vars\":{{\"a\":{},\"b\":{}}}}}", js_str(&n[0]), js_str(&n[1])),
+                3 => format!("{{\"key\":\"kreis.sendingNamesThree\",\"vars\":{{\"a\":{},\"b\":{},\"c\":{}}}}}", js_str(&n[0]), js_str(&n[1]), js_str(&n[2])),
+                k => format!("{{\"key\":\"kreis.sendingNamesMore\",\"vars\":{{\"a\":{},\"b\":{},\"count\":{}}}}}", js_str(&n[0]), js_str(&n[1]), k - 2),
+            }
+        }
+        "kreisLineNames" => {
+            only(o, &["q", "names", "fallback"], "kreisLineNames")?;
+            let fallback = text(o, "fallback")?;
+            let mut out: Vec<String> = vec![];
+            for n in texts_or_null(o, "names")? {
+                let n = n.unwrap_or_else(|| fallback.clone());
+                if !out.contains(&n) {
+                    out.push(n);
+                }
+            }
+            list(&out)
+        }
+        _ => return Err(bad("unknown question")),
     })
 }
