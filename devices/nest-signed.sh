@@ -4,7 +4,7 @@
 # the Linux VM's live account; it is never reset, only pointed and put back).
 #
 # The job serves a local copy of the live delivery on the VM's loopback
-# (http://127.0.0.1:8790: nest/nest-version.json, nest/nest-bundle.tar.gz,
+# (http://127.0.0.1:<a free port the system picks>: nest/nest-version.json, nest/nest-bundle.tar.gz,
 # SHA256SUMS, SHA256SUMS.minisig — fetched fresh from aregoland.eu and
 # app.aregoland.eu each run), points /etc/aregoland-nest.env at it
 # (NEST_UPDATE_MANIFEST_URL / _BUNDLE_URL / _SUMS_URL, read by nest-updater.js)
@@ -46,8 +46,10 @@ STATUS=/var/lib/aregoland-nest-update/status.json
 UNIT=aregoland-nest-update.service
 KEEP=/var/lib/aregoland-nest-signed     # root's: the backups of env and sha
 W=/var/tmp/nest-signed                  # ours: live copy, served files, server log
-PORT=8790
-BASE="http://127.0.0.1:$PORT"
+# 6116cz: no fixed port — 8790 is the test node's (its tunnel forwards to it
+# since 16.12), our server died with EADDRINUSE and the updater asked the node
+# (HTTP 404). The server takes a free port the system picks; BASE follows it.
+BASE=""
 ZEROS=0000000000000000000000000000000000000000000000000000000000000000
 SERVER_PID=""
 
@@ -95,12 +97,21 @@ createServer((req, res) => {
   if (!st?.isFile()) { res.writeHead(404); res.end(); return; }
   res.writeHead(200, { 'content-length': st.size });
   createReadStream(f).pipe(res);
-}).listen(Number(port), '127.0.0.1');
+}).listen(0, '127.0.0.1', function () { appendFileSync(port, String(this.address().port)); });
 JS
 	: > "$W/served.log"
-	node "$W/serve.mjs" "$1" "$PORT" "$W/served.log" </dev/null >"$W/serve.out" 2>&1 &
+	rm -f "$W/port"
+	node "$W/serve.mjs" "$1" "$W/port" "$W/served.log" </dev/null >"$W/serve.out" 2>&1 &
 	SERVER_PID=$!
-	for _ in $(seq 1 20); do curl -s -m 2 -o /dev/null "$BASE/" && return 0; sleep 0.5; done
+	# Ours only: the port our server wrote, and its own log shows the probe.
+	for _ in $(seq 1 20); do
+		if [ -s "$W/port" ]; then
+			BASE="http://127.0.0.1:$(cat "$W/port")"
+			curl -s -m 2 -o /dev/null "$BASE/" && grep -q ' GET / ' "$W/served.log" && { : > "$W/served.log"; say "serving on $BASE"; return 0; }
+		fi
+		kill -0 "$SERVER_PID" 2>/dev/null || break
+		sleep 0.5
+	done
 	echo "error: the local server did not come up"; cat "$W/serve.out"; exit 1
 }
 stop_serve() { [ -n "$SERVER_PID" ] && kill "$SERVER_PID" 2>/dev/null || true; SERVER_PID=""; }
@@ -148,8 +159,7 @@ do_bend() {
 	bent=$(sha256sum "$W/served/nest/nest-bundle.tar.gz" | cut -d' ' -f1)
 	node -e 'const fs=require("fs");const m=JSON.parse(fs.readFileSync(process.argv[1]));m.sha256=process.argv[2];fs.writeFileSync(process.argv[1],JSON.stringify(m))' "$W/served/nest/nest-version.json" "$bent"
 	say "BENT: one byte appended, bundle sha256 $bent, served nest-version.json $(cat "$W/served/nest/nest-version.json")"
-	keep_originals; point_env; zero_sha
-	serve "$W/served"
+	keep_originals; serve "$W/served"; point_env; zero_sha
 	run_unit
 	stop_serve
 	if grep -q "nest-bundle.tar.gz" "$W/served.log"; then say "BEND: RED — the bent bundle was requested"; else say "BEND: nothing downloaded"; fi
@@ -159,10 +169,9 @@ do_bend() {
 do_good() {
 	fetch_live
 	rm -rf "$W/served"; cp -a "$W/live" "$W/served"
-	keep_originals; point_env; zero_sha
+	keep_originals; serve "$W/served"; point_env; zero_sha
 	# The request „Jetzt aktualisieren" lays — so no update policy holds it back.
 	$S sh -c "mkdir -p '$DATA/update' && date -u +%FT%TZ > '$DATA/update/now'"
-	serve "$W/served"
 	run_unit
 	stop_serve
 	if $S grep -q '"state": *"idle"' "$STATUS" && $S grep -q '"signedAt": *[0-9]' "$STATUS" && [ "$(installed_sha)" != "$ZEROS" ]; then say "GOOD: applied as P86 expects"; else say "GOOD: RED — not applied"; fi
