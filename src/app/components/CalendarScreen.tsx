@@ -107,9 +107,7 @@ import {
   hasSpan,
   fromMinutes,
   MINUTES_PER_DAY,
-  occurrenceSkipDays,
   skippedDaySet,
-  withMovedSkipDays,
   type DisplayEvent,
   type SpanInput,
 } from "@/app/lib/event-span";
@@ -200,7 +198,7 @@ import { CALENDAR_EVENTS_KEY as STORAGE_KEY, loadCalendarEvents } from "@/app/li
 import { eventShownInAlltag, loadTaskPlaces, TASK_PLACES_EVENT } from "@/app/lib/task-places";
 import { currentGroupId } from "@/app/lib/group-move";
 import { calendarShownText, logShownOnce } from "@/app/lib/day-shown-diag";
-import { duplicateAt, occurrenceStartOf, seriesHasOccurrences, shiftRRuleAnchors, splitSeriesAt, truncateSeriesBefore } from "@/app/lib/rrule-split";
+import { duplicateAt, occurrenceStartOf, seriesHasOccurrences, shiftRRuleAnchors, truncateSeriesBefore } from "@/app/lib/rrule-split";
 import { generateId as generateRandomId } from "@/app/lib/random-id";
 import { showAppToast } from "@/app/lib/app-toast";
 import { FormGroup, FormPart } from "./FormGroup";
@@ -2297,127 +2295,31 @@ export default function CalendarScreen({
       }));
     };
 
-    if (scope !== 'all' && opts?.instanceDate && opts?.originalMasterId) {
-      // 'one' / 'future' arbeiten am ursprünglichen Master. Nächster Stand aus
-      // dem aktuellen, speichern, setzen — die Nebenwirkungen danach (2944b #7).
-      const prev = eventsRef.current;
-      const idx = prev.findIndex((e) => e.id === opts.originalMasterId);
-      setShowForm(false);
-      setEditingEvent(null);
-      setEditingInstanceDate(null);
-      if (idx < 0) {
-        // Die Serie wurde inzwischen gelöscht (anderes Gerät, Audit P6-7) —
-        // das Getippte geht nicht stumm verloren: es wird ein einzelner Termin
-        // mit eigener ID (die alte trägt den Grabstein der Serie), und ein
-        // Hinweis sagt es.
-        const standalone: CalendarEvent = stampUpdatedAt({
-          ...ev,
-          id: generateId(),
-          rrule: undefined,
-          exdates: undefined,
-          skipDays: undefined,
-          organizerDeviceId: ev.organizerDeviceId ?? myDeviceId,
-        });
-        commitEvents([...prev, standalone]);
-        scheduleSWReminder(standalone);
-        broadcastEventUpsert(standalone, 'add');
-        notifyInvitees(standalone);
-        showAppToast({ text: i18n.t('calendar.seriesGoneSavedSingle'), type: 'warning' });
-        return;
-      }
-      const master = prev[idx];
-      // Das VORKOMMEN, nicht der angetippte Tag einer mehrtägigen Instanz
-      // (2944b #22) — Ausfall-Tag und Schnitt hängen an seinem Anfang.
-      const instanceDate = occurrenceStartOf(master, opts.instanceDate);
-      const organizerDeviceId = ev.organizerDeviceId ?? master.organizerDeviceId ?? myDeviceId;
-      const next = [...prev];
-      // Was danach gesendet/geplant wird: geänderte und neue Termine.
-      const changed: { event: CalendarEvent; before?: CalendarEvent }[] = [];
-
-      if (scope === 'one') {
-        // Datum, Bis-Datum und Uhrzeit kommen aus der Maske bzw. dem Zug
-        // (2944b #1) — nicht mehr stur das angetippte Vorkommen.
-        const exdates = Array.from(new Set([...(master.exdates ?? []), instanceDate])).sort();
-        const reducedMaster: CalendarEvent = { ...master, exdates };
-        if (seriesHasOccurrences(reducedMaster)) {
-          // (1) Master: das Vorkommen fällt aus. (2) Neuer Einzeltermin mit den
-          // geänderten Werten — eigene ID, ohne rrule/exdates.
-          next[idx] = stampUpdatedAt(reducedMaster);
-          const standalone: CalendarEvent = stampUpdatedAt({
-            ...ev,
-            id: generateId(),
-            rrule: undefined,
-            exdates: undefined,
-            // Die ausgefallenen Tage DIESES Vorkommens wandern mit (3196).
-            skipDays: occurrenceSkipDays(master, instanceDate, ev.date),
-            organizerDeviceId,
-            // 3195f: der Eingeladene kennt die Serie — keine zweite Abfrage.
-            splitFrom: master.id,
-          });
-          next.push(standalone);
-          changed.push({ event: next[idx], before: master }, { event: standalone });
-        } else {
-          // Das war das letzte sichtbare Vorkommen — dann wird die Serie selbst
-          // zu diesem Termin (gleiche ID), statt als leere Hülle weiterzureisen.
-          next[idx] = stampUpdatedAt({
-            ...ev, id: master.id, rrule: undefined, exdates: undefined,
-            skipDays: occurrenceSkipDays(master, instanceDate, ev.date), organizerDeviceId,
-          });
-          changed.push({ event: next[idx], before: master });
-        }
-      } else if (scope === 'future') {
-        // Schnitt mit allem, was dazugehört (2944b #5): Ausfall-Tage nach dem
-        // Schnitt wandern mit, COUNT zählt weiter statt neu, und ab dem ersten
-        // Vorkommen gibt es keinen leeren Kopf — die Serie ändert sich dann
-        // einfach selbst.
-        const { head, tail } = splitSeriesAt(master, instanceDate, { ...ev, organizerDeviceId }, generateId());
-        if (head) {
-          next[idx] = stampUpdatedAt(head);
-          const newMaster = stampUpdatedAt({ ...tail, splitFrom: master.id });
-          next.push(newMaster);
-          changed.push({ event: next[idx], before: master }, { event: newMaster });
-        } else {
-          next[idx] = stampUpdatedAt(tail);
-          changed.push({ event: next[idx], before: master });
-        }
-      }
-      commitEvents(next);
-      for (const { event, before } of changed) {
-        if (before) replan(event); else scheduleSWReminder(event);
-        // 1079: Multi-Device-Sync.
-        broadcastEventUpsert(event, before ? 'update' : 'add');
-        // 2944b #6: die Eingeladenen erfahren auch die Änderung am Master
-        // (Ausfall-Tag, Ende der Serie) — nicht nur den neuen Termin.
-        notifyInvitees(event);
-        if (before && before.id === event.id) cancelForRemoved(event, before);
-      }
-      return;
-    }
-
-    // scope === 'all' (Default für non-recurring & "Alle Termine der Serie")
-    // 1079: updatedAt-Stempel als Last-Write-Wins-Anker für Multi-Device-Sync.
-    let eventWithOrganizer: CalendarEvent = stampUpdatedAt(
-      ev.organizerDeviceId ? ev : { ...ev, organizerDeviceId: myDeviceId }
+    // 4477js: which records the list holds after this save, and which changed,
+    // is the core's (card 5 `events upsertPlan`, the native form asks the
+    // same): 'one'/'future' at a series instance work on the original master
+    // (a master gone meanwhile → a single appointment and the notice), 'all'
+    // stamps the record, names the organizer and moves its skipped days.
+    // Written here through the commit (the time-block pauses follow), the
+    // side effects after it per changed record (2944b #7).
+    const plan = askDay<{ next: CalendarEvent[]; changed: { event: CalendarEvent; before?: CalendarEvent }[]; seriesGone: boolean }>(
+      "events", "upsertPlan", {
+        ev, scope, instanceDate: opts?.instanceDate, originalMasterId: opts?.originalMasterId,
+        me: myDeviceId, newId: generateId(), events: eventsRef.current,
+      },
     );
-
-    const prev = eventsRef.current;
-    const exists = prev.findIndex((e) => e.id === ev.id);
-    const before = exists >= 0 ? prev[exists] : undefined;
-    // Ausgefallene Tage kommen vom gespeicherten Stand und rücken mit dem
-    // Anfang (Audit P7-12) — vorher blieben sie am alten Datum stehen, und
-    // nach dem Verschieben fiel ein anderer Tag aus.
-    if (before) eventWithOrganizer = withMovedSkipDays(before, eventWithOrganizer);
-    commitEvents(exists >= 0
-      ? prev.map((e, i) => (i === exists ? eventWithOrganizer : e))
-      : [...prev, eventWithOrganizer]);
-    scheduleSWReminder(eventWithOrganizer);
-    broadcastEventUpsert(eventWithOrganizer, before ? 'update' : 'add');
-    // 142b: An ALLE aktuellen Eingeladenen senden — neu Eingeladene werden
-    // eingeladen, bereits Eingeladene bekommen Datum/Uhrzeit-Änderungen (der
-    // Empfänger upsertet seine Einladung per eventId, RSVP-Status bleibt erhalten).
-    notifyInvitees(eventWithOrganizer);
-    // Beim Bearbeiten entfernte Eingeladene erhalten eine Absage.
-    cancelForRemoved(eventWithOrganizer, before);
+    commitEvents(plan.next);
+    for (const { event, before } of plan.changed) {
+      if (before) replan(event); else scheduleSWReminder(event);
+      // 1079: Multi-Device-Sync.
+      broadcastEventUpsert(event, before ? 'update' : 'add');
+      // 142b / 2944b #6: an ALLE aktuellen Eingeladenen — neu Eingeladene werden
+      // eingeladen, bereits Eingeladene erfahren die Änderung (auch am Master).
+      notifyInvitees(event);
+      // Beim Bearbeiten entfernte Eingeladene erhalten eine Absage.
+      if (before && before.id === event.id) cancelForRemoved(event, before);
+    }
+    if (plan.seriesGone) showAppToast({ text: i18n.t('calendar.seriesGoneSavedSingle'), type: 'warning' });
 
     setShowForm(false);
     setEditingEvent(null);

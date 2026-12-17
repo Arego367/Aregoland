@@ -170,3 +170,180 @@ pub fn rsvp(cx: &Context, event_id: Option<&Jv>, status: Option<&Jv>, proven: Op
     o.set("ev", written);
     Ok(Jv::Obj(o))
 }
+
+/// One changed appointment of [`upsert_plan`]: the record as it is to be
+/// written and the stored one it replaces (`None` = new).
+fn changed(event: &Jv, before: Option<&Jv>) -> Jv {
+    let mut o = JsObject::new();
+    o.set("event", event.clone());
+    o.set("before", js::or_undef(before.cloned()));
+    Jv::Obj(o)
+}
+
+/// `{...ev, updatedAt: now}` (`stampUpdatedAt`, the last-write-wins anchor of
+/// the own-devices sync, 1079).
+fn stamped(mut o: JsObject<Jv>, now: &str) -> Jv {
+    o.set("updatedAt", Jv::s(now));
+    Jv::Obj(o)
+}
+
+/// `events upsertPlan` (4477js): the store half of the form's save
+/// (`addOrUpdateEvent`, card 5 5.4/5.5) — which records the list holds after
+/// `ev` is saved with `scope` (`all` default, `one`, `future`), and which of
+/// them changed. Nothing is written: the caller writes `next` (the web through
+/// its commit, which also lets the time-block pauses follow) and does the side
+/// effects per changed record — reminders, the own devices, the invitees.
+///
+/// * `one` / `future` at a series instance work on the ORIGINAL master
+///   (`originalMasterId`), at the occurrence's start (`occurrenceStart`, not
+///   the tapped day of a multi-day piece). A master gone meanwhile (another
+///   device deleted the series) turns the typed values into a single
+///   appointment with `newId` — `seriesGone` says so, the caller shows the
+///   notice.
+/// * `one`: the occurrence becomes an exdate of the master and a single
+///   appointment of its own (`newId`, its skipped days moved, `splitFrom`);
+///   when that was the last visible occurrence the series itself becomes the
+///   appointment (same id).
+/// * `future`: `series split` — a head stays, the tail is new (`newId`,
+///   `splitFrom`); without head the series itself changes.
+/// * `all`: the organizer is `me` when the record names none, the record is
+///   stamped, an existing one keeps its skipped days moved with the start
+///   (`withMovedSkipDays`).
+///
+/// `events` is the list to work on (the web passes its screen's list); without
+/// it the stored one is read.
+pub fn upsert_plan(cx: &Context, a: &Jv) -> R<Jv> {
+    use super::{series, span};
+    let g = |n: &str| def(match a {
+        Jv::Obj(o) => o.get(n),
+        _ => None,
+    });
+    let ev = g("ev").ok_or_else(|| type_error("Cannot read properties of undefined (reading 'organizerDeviceId')"))?;
+    let me = g("me");
+    let new_id = g("newId");
+    let scope = match g("scope") {
+        Some(s) if s.is_str("one") => "one",
+        Some(s) if s.is_str("future") => "future",
+        _ => "all",
+    };
+    let now = iso(cx.clock.now());
+    let mut next: Vec<Jv> = match g("events") {
+        Some(Jv::Arr(list)) => list.clone(),
+        _ => load(cx),
+    };
+    let mut out = JsObject::new();
+    let mut changes: Vec<Jv> = Vec::new();
+    let instance = g("instanceDate").filter(|v| truthy(Some(v)));
+    let master_id = g("originalMasterId").filter(|v| truthy(Some(v)));
+
+    if let (true, Some(instance), Some(master_id)) = (scope != "all", instance, master_id) {
+        let organizer = |m: Option<&Jv>| -> R<Jv> {
+            let from_ev = get(Some(ev), "organizerDeviceId")?.filter(|v| !matches!(v, Jv::Null));
+            let from_master = match m {
+                Some(m) => get(Some(m), "organizerDeviceId")?.filter(|v| !matches!(v, Jv::Null)),
+                None => None,
+            };
+            Ok(js::or_undef(from_ev.or(from_master).or(me).cloned()))
+        };
+        let Some(idx) = next.iter().position(|e| same(e.get("id"), Some(master_id))) else {
+            let mut o = ev.spread();
+            o.set("id", js::or_undef(new_id.cloned()));
+            o.set("rrule", js::undef());
+            o.set("exdates", js::undef());
+            o.set("skipDays", js::undef());
+            o.set("organizerDeviceId", organizer(None)?);
+            let standalone = stamped(o, &now);
+            next.push(standalone.clone());
+            changes.push(changed(&standalone, None));
+            out.set("seriesGone", Jv::Bool(true));
+            out.set("next", Jv::Arr(next));
+            out.set("changed", Jv::Arr(changes));
+            return Ok(Jv::Obj(out));
+        };
+        let master = next[idx].clone();
+        let inst = series::occurrence_start(Some(&master), Some(instance))?.unwrap_or_else(|| instance.clone());
+        let organizer_id = organizer(Some(&master))?;
+        let ev_date = get(Some(ev), "date")?;
+        if scope == "one" {
+            let mut ex: Vec<Jv> = array_or_empty(get(Some(&master), "exdates")?, "exdates")?.into_owned();
+            ex.push(inst.clone());
+            let ex = js::default_sort(js::unique(ex));
+            let mut reduced = master.spread();
+            reduced.set("exdates", Jv::Arr(ex));
+            let reduced = Jv::Obj(reduced);
+            let skip = js::or_undef(span::occurrence_skip(Some(&master), Some(&inst), ev_date)?);
+            if series::has_occurrences(Some(&reduced))? {
+                let Jv::Obj(r) = reduced else { unreachable!() };
+                next[idx] = stamped(r, &now);
+                let mut o = ev.spread();
+                o.set("id", js::or_undef(new_id.cloned()));
+                o.set("rrule", js::undef());
+                o.set("exdates", js::undef());
+                o.set("skipDays", skip);
+                o.set("organizerDeviceId", organizer_id);
+                o.set("splitFrom", js::or_undef(get(Some(&master), "id")?.cloned()));
+                let standalone = stamped(o, &now);
+                next.push(standalone.clone());
+                changes.push(changed(&next[idx], Some(&master)));
+                changes.push(changed(&standalone, None));
+            } else {
+                let mut o = ev.spread();
+                o.set("id", js::or_undef(get(Some(&master), "id")?.cloned()));
+                o.set("rrule", js::undef());
+                o.set("exdates", js::undef());
+                o.set("skipDays", skip);
+                o.set("organizerDeviceId", organizer_id);
+                next[idx] = stamped(o, &now);
+                changes.push(changed(&next[idx], Some(&master)));
+            }
+        } else {
+            let mut edited = ev.spread();
+            edited.set("organizerDeviceId", organizer_id);
+            let split = series::split_at(Some(&master), Some(&inst), Some(&Jv::Obj(edited)), new_id)?;
+            let head = get(Some(&split), "head")?.cloned().unwrap_or(Jv::Null);
+            let tail = get(Some(&split), "tail")?.cloned().unwrap_or(Jv::Null);
+            match head {
+                Jv::Obj(h) => {
+                    next[idx] = stamped(h, &now);
+                    let mut t = tail.spread();
+                    t.set("splitFrom", js::or_undef(get(Some(&master), "id")?.cloned()));
+                    let tail = stamped(t, &now);
+                    next.push(tail.clone());
+                    changes.push(changed(&next[idx], Some(&master)));
+                    changes.push(changed(&tail, None));
+                }
+                _ => {
+                    next[idx] = stamped(tail.spread(), &now);
+                    changes.push(changed(&next[idx], Some(&master)));
+                }
+            }
+        }
+        out.set("seriesGone", Jv::Bool(false));
+        out.set("next", Jv::Arr(next));
+        out.set("changed", Jv::Arr(changes));
+        return Ok(Jv::Obj(out));
+    }
+
+    // scope all (and every appointment that is no series instance).
+    let has_organizer = truthy(get(Some(ev), "organizerDeviceId")?);
+    let mut o = ev.spread();
+    if !has_organizer {
+        o.set("organizerDeviceId", js::or_undef(me.cloned()));
+    }
+    let mut record = stamped(o, &now);
+    let id = get(Some(ev), "id")?;
+    let exists = next.iter().position(|e| same(e.get("id"), id));
+    let before = exists.map(|i| next[i].clone());
+    if let Some(b) = &before {
+        record = span::with_moved(Some(b), Some(&record))?;
+    }
+    match exists {
+        Some(i) => next[i] = record.clone(),
+        None => next.push(record.clone()),
+    }
+    changes.push(changed(&record, before.as_ref()));
+    out.set("seriesGone", Jv::Bool(false));
+    out.set("next", Jv::Arr(next));
+    out.set("changed", Jv::Arr(changes));
+    Ok(Jv::Obj(out))
+}
