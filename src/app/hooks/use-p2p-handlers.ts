@@ -6085,6 +6085,12 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     let lastNestKindWakeMs = 0;
     const wakeForIncomingDelivery = (source: string, kind?: string) => {
       const now = Date.now();
+      // 5526c: a house's node woke us — a house wake (`space`), or the keyless
+      // native wake our server sends for the node (`node_wake`). Wake the house
+      // lines and ask the houses what is new (house-wake-pull.ts, own gap).
+      if (kind === 'space' || !kind) {
+        void import('@/app/lib/house-wake-pull').then((m) => m.pullHousesOnWake(`${source} ${kind ?? '-'}`)).catch(() => { /* next round */ });
+      }
       // 5562: the Nest woke us (a new reason for „Dein Nest braucht deine
       // Aufmerksamkeit"). Nothing a contact sent — no catch-up, no mail; only
       // ask the Nest and settle the shell's coarse notice. Its own short beat.

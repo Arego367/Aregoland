@@ -277,6 +277,38 @@ export function startHouseLines(): void {
   void reconcileHouseLines(false);
 }
 
+/** 5526c: after a wake, an open line that does not answer a ping by then is dialled again at once. */
+export const HOUSE_LINE_WAKE_PONG_MS = 5_000;
+
+/**
+ * 5526c: a wake came (the house's node missed this device). A line in its
+ * reconnect wait dials now instead of at the end of its wait; an open line —
+ * which may be a socket the sleep left dead — is pinged at once and dialled
+ * again when no `pong` comes within {@link HOUSE_LINE_WAKE_PONG_MS}. Then the
+ * wanted lines are reconciled (a house the wake found without a line dials).
+ */
+export function wakeHouseLines(why: string): void {
+  for (const line of lines.values()) {
+    if (line.ended) continue;
+    if (line.state === 'waiting') {
+      logDiag('connection', 'house-line:wake', houseLineDetail(line.spaceId, line.nodeId, why));
+      line.attempts = 0;
+      plan(line, 0);
+      continue;
+    }
+    if (line.state !== 'open' || !line.ws) continue;
+    try { line.ws.send(JSON.stringify({ type: 'ping' })); } catch { plan(line, 0); continue; }
+    if (line.pongTimer) continue;
+    line.pongTimer = setTimeout(() => {
+      line.pongTimer = null;
+      logDiag('connection', 'house-line:no-pong', houseLineDetail(line.spaceId, line.nodeId, `wake ${why}`));
+      line.attempts = 0;
+      plan(line, 0);
+    }, HOUSE_LINE_WAKE_PONG_MS);
+  }
+  void reconcileHouseLines(false);
+}
+
 /** Hears every house frame that is not the line's own (login, ping). Returns the unsubscribe. */
 export function onHouseLineFrame(handler: HouseLineHandler): () => void {
   handlers.add(handler);
