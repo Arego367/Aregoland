@@ -219,6 +219,45 @@ class DayView(
         return emptyList()
     }
 
+    /** Two appointments whose windows overlap on a day (`DayConflict`): records or their display copies. */
+    data class Conflict(val date: String, val a: JSONObject, val b: JSONObject, val kind: String, val key: String)
+
+    /**
+     * The conflicts over [days] days from [from] (the web's `conflicts` memo,
+     * audit P6-4: one fixed window from today, in every view): card 5 `frame`
+     * `conflicts` over all own appointments and the invitations not declined —
+     * the core fans them out, keeps what holds the person's time and names
+     * every overlapping pair not dismissed. The dismissals are the stored
+     * keys (`aregoland_calendar_conflict_dismissals`, a decision of the person
+     * on this device); an unreadable store reads as none.
+     */
+    fun conflicts(from: String = today(), days: Int = CONFLICT_WINDOW_DAYS): List<Conflict> {
+        val own = core.askDay("events", "load") as? JSONArray
+        val sources = listOf((0 until (own?.length() ?: 0)).mapNotNull { own?.optJSONObject(it) }, invitations())
+        val sent = JSONArray()
+        for (list in sources) {
+            val l = JSONArray()
+            for (ev in list) {
+                val o = JSONObject()
+                for (k in SPAN_FIELDS) ev.opt(k)?.takeUnless { isUndef(it) }?.let { o.put(k, it) }
+                for (k in CONFLICT_FIELDS) o.put(k, ev.opt(k) ?: undefMark())
+                l.put(o)
+            }
+            sent.put(JSONObject().put("list", l))
+        }
+        val dismissed = runCatching { JSONArray(core.local(DISMISSALS) ?: "[]") }.getOrNull() ?: JSONArray()
+        val found = core.askDay(
+            "frame", "conflicts",
+            JSONObject().put("sources", sent).put("from", from).put("days", days).put("dismissed", dismissed),
+        ) as? JSONArray ?: return emptyList()
+        return (0 until found.length()).mapNotNull { i ->
+            val c = found.optJSONObject(i) ?: return@mapNotNull null
+            val a = c.optJSONArray("a")?.let { at(sources, it) } ?: return@mapNotNull null
+            val b = c.optJSONArray("b")?.let { at(sources, it) } ?: return@mapNotNull null
+            Conflict(c.optString("date"), a, b, c.optString("kind"), c.optString("key"))
+        }
+    }
+
     /** The own appointments (card 5 `events` `load`) that stand in Alltag. */
     internal fun ownShown(): List<JSONObject> {
         val events = core.askDay("events", "load") as? JSONArray ?: return emptyList()
@@ -342,6 +381,16 @@ class DayView(
         /** The sources the day map expands (own, house, invitations); the rest stand at their day. */
         private const val EXPANDED = 3
         private const val MAX_ROUNDS = 10
+        /** Days from today the conflict check looks over (`CONFLICT_WINDOW_DAYS`, audit P6-4). */
+        const val CONFLICT_WINDOW_DAYS = 90
+        private const val DISMISSALS = "aregoland_calendar_conflict_dismissals"
+        /** `SPAN_FIELDS` (day-core.ts): what the span and recurrence rules read of an appointment. */
+        private val SPAN_FIELDS = listOf("date", "startTime", "duration", "endDate", "customDurationMinutes", "spanMode", "rrule", "exdates", "skipDays")
+        /** The other members `findConflicts` hands over, an absent one as the `undefined` mark. */
+        private val CONFLICT_FIELDS = listOf("id", "withdrawal", "revoked", "organizerAttending", "priority")
+
+        /** Today on this device's clock (YYYY-MM-DD), as the web's `toDateStr(new Date())`. */
+        fun today(): String = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date())
         /** How deep an id is read (`ID_LEVELS`, calendar-room-tasks-bridge.ts). */
         private const val ID_LEVELS = 16
 
