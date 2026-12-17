@@ -23,6 +23,7 @@ import { loadConfig, LIVEKIT_SECRET_MIN_LENGTH } from './config.js';
 import { loadOrCreateIdentity } from './identity.js';
 import { openDaemonStore } from './store.js';
 import { runPairing } from './pairing.js';
+import { pairingReach } from './pairing-reach.js';
 import { createStorageAdapter } from './storage.js';
 import { createHandlers } from './handlers.js';
 import { createWsClient } from './ws-client.js';
@@ -111,7 +112,11 @@ async function main() {
   let pairing = store.loadPairingSnapshot();
   if (!pairing) {
     log('[daemon] Noch nicht gepairt — Pairing-Flow startet …');
+    // 5527d: a main node's house line checked from outside before Code S.
+    const houseLine = cfg.kind === 'traffic' ? null
+      : await pairingReach({ houseLine: cfg.houseLine, serverUrl: cfg.serverUrl, dataDir: cfg.dataDir, log }).catch(() => null);
     const node = await runPairing({
+      houseLine,
       serverUrl: cfg.serverUrl,
       wsUrl: cfg.wsUrl,
       publicKeyJwk: identity.publicKeyJwk,

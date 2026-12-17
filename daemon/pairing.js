@@ -61,8 +61,11 @@ export function readNodePairAnchor(obj) {
 }
 
 /** What the app shows before the founder accepts — and the token, which only travels sealed. */
-function nodeInfo({ token, kind, proposedLabel }) {
+function nodeInfo({ token, kind, proposedLabel, houseLine = null }) {
   return {
+    // 5527d: the house line's address and its outside check (pairing-reach.js),
+    // so the app can warn before the founder connects (Aras Q756).
+    ...(houseLine?.url ? { house_line: houseLine.url, reach: houseLine.reach ?? null } : {}),
     kind: 'house-node',
     node_kind: kind === 'traffic' ? 'traffic' : 'main',
     name: proposedLabel || null,
@@ -125,7 +128,7 @@ function printCodeS(code, keyHalf, codeAFile, log) {
  * container) — see `confirmCodeA` in nest/account-pairing.js.
  */
 export async function runPairing({
-  serverUrl, wsUrl, publicKeyJwk, privateKeyJwk, proposedLabel, kind = 'main', pollMs, codeAFile = null, log,
+  serverUrl, wsUrl, publicKeyJwk, privateKeyJwk, proposedLabel, kind = 'main', pollMs, codeAFile = null, houseLine = null, log,
 }) {
   const token = generatePairingToken();
   // Auth (Aufgabe 1220b): Signatur über `announce|<token>|<timestamp>` mit dem
@@ -144,7 +147,7 @@ export async function runPairing({
 
   const deviceId = await deriveDeviceIdFromJwk(publicKeyJwk);
   const code = await registerRendezvous({
-    serverUrl, deviceId, publicKeyJwk, info: nodeInfo({ token, kind, proposedLabel }), log,
+    serverUrl, deviceId, publicKeyJwk, info: nodeInfo({ token, kind, proposedLabel, houseLine }), log,
   });
   printCodeS(code, await nestKeyHalf(publicKeyJwk, code), codeAFile, log);
 

@@ -203,8 +203,35 @@ fn pair_redeemed(second: Option<&Jv>, half: Option<&Jv>, opened: Option<&Jv>) ->
         ("host", str_or_none(i("host")?)),
         ("os", str_or_none(i("os")?)),
         ("ts", str_or_none(i("ts")?)),
+        // 5527d: the house line's address and its outside check (daemon/pairing-reach.js).
+        ("houseLine", str_or_none(i("house_line")?)),
+        ("reach", pair_reach(i("reach")?.as_ref())?),
     ]);
     Ok(obj(vec![("kind", Some(Jv::s("ok"))), ("info", Some(out))]))
+}
+
+/// 5527d: the node's outside check as the app reads it — `reachable` a
+/// boolean, the rest a known word or a text, anything else left out; no
+/// check at all (or a broken one) is `None` (the app says „unknown").
+fn pair_reach(raw: Option<&Jv>) -> S<Option<Jv>> {
+    let Some(r @ Jv::Obj(_)) = raw else { return Ok(None) };
+    let reachable = match dot(Some(r), "reachable")? {
+        Some(Jv::Bool(b)) => b,
+        _ => return Ok(None),
+    };
+    let word = |k: &str, allowed: &[&str]| -> S<Option<Jv>> {
+        Ok(dot(Some(r), k)?.filter(|v| allowed.iter().any(|w| pjs::is_text(Some(v), w))))
+    };
+    let tls = word("tls", &["valid", "expired", "wrong_name", "untrusted", "none"])?;
+    let reason = word("reason", &["name_unknown", "name_elsewhere", "closed", "no_tls", "not_house_line"])?;
+    let short = |v: Option<Jv>| str_or_none(v).filter(|v| matches!(v, Jv::Str(s) if s.len() <= 40));
+    Ok(Some(obj(vec![
+        ("reachable", Some(Jv::Bool(reachable))),
+        ("tls", tls),
+        ("reason", reason),
+        ("notAfter", short(dot(Some(r), "notAfter")?)),
+        ("at", short(dot(Some(r), "at")?)),
+    ])))
 }
 
 /// The anchor sealed to the node (as JSON text): Code A, the house, the name.

@@ -43,6 +43,35 @@ export interface NodePairInfo {
   host?: string;
   os?: string;
   ts?: string;
+  /** 5527d: the house line address the node will open (`wss://host:port`); none for a traffic node or one without a line. */
+  houseLine?: string;
+  /** 5527d: the node's outside check of that line; absent = unknown (no answer from our server). */
+  reach?: NodeReach;
+}
+
+/**
+ * 5527d: what our server saw of the node's house line from outside
+ * (`POST /house-line-reach`, asked by the node itself while it pairs —
+ * `daemon/pairing-reach.js`). Not reachable is a warning, never a refusal
+ * (Aras Q756).
+ */
+export interface NodeReach {
+  /** The house line itself answered from outside. */
+  reachable: boolean;
+  /** The certificate as a browser saw it. */
+  tls?: "valid" | "expired" | "wrong_name" | "untrusted" | "none";
+  /** Why it was not reached: the name unknown, pointing elsewhere, the port closed, no TLS, another service. */
+  reason?: "name_unknown" | "name_elsewhere" | "closed" | "no_tls" | "not_house_line";
+  /** The certificate's end (ISO). */
+  notAfter?: string;
+  /** When the node asked (ISO). */
+  at?: string;
+}
+
+/** 5527d: does the node's outside check call for the plain warning? (unknown does not; it is said as unknown) */
+export function nodeReachWarns(info: Pick<NodePairInfo, "reach">): boolean {
+  const r = info.reach;
+  return !!r && (!r.reachable || r.tls !== "valid");
 }
 
 export type NodePairRedeem =
