@@ -153,6 +153,15 @@ kind_wasm_write() {
 	( cd "$REPO_ROOT" && pnpm install --frozen-lockfile >/dev/null && pnpm generate >/dev/null && pnpm exec tsx scripts/native-shared/run.ts --write --no-verify doors vectors ) \
 		|| echo "[native-shared] doors/vectors not regenerated (see above) — the committed copies stay"
 	"$REPO_ROOT/scripts/core-wasm.sh" || return 1
+	# 6582 — the pass above ran the web writers against the modules lying in
+	# the tree (on a land rebuild: not the ones from these sources), so every
+	# writer that asks a new core question wrote "throws Error" for all its
+	# cases (media-pressure-rules.json, 5988c). The vectors are written again
+	# with the modules core-wasm.sh just built; the first pass stays only for
+	# build.rs's inputs (local-keys.json, delivery-rules.json — both from the
+	# web's own tables, so this pass writes them the same).
+	( cd "$REPO_ROOT" && pnpm exec tsx scripts/native-shared/run.ts --write --no-verify vectors ) \
+		|| echo "[native-shared] vectors not rewritten on the new modules (see above) — the first pass's files stay"
 	# 4953p — the scenario table lives in the test-mode module, and
 	# vectors/testmode.json is read from it: rebuilt with the modules, carried
 	# in the zip as `vectors-testmode.json` (CC lays it in place with them).
