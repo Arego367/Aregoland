@@ -27177,6 +27177,13 @@
             "st": "nicht"
           },
           {
+            "id": "house.member-away",
+            "needs": [
+              "partner"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "house.call-questions",
             "needs": [
               "calls",
@@ -28501,6 +28508,13 @@
             "st": "nicht"
           },
           {
+            "id": "house.member-away",
+            "needs": [
+              "partner"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "house.call-questions",
             "needs": [
               "partner"
@@ -28676,6 +28690,12 @@
           },
           {
             "id": "house.transport",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
+            "id": "house.member-away",
             "s": "6.73",
             "st": "vorn",
             "t": 800
@@ -29983,6 +30003,12 @@
             "t": 800
           },
           {
+            "id": "house.member-away",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
             "id": "connection.line-proof",
             "s": "4.*",
             "st": "vorn",
@@ -31265,6 +31291,12 @@
           },
           {
             "id": "house.node-call",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
+            "id": "house.member-away",
             "s": "6.73",
             "st": "vorn",
             "t": 800
@@ -33215,6 +33247,7 @@
           "house.testhaus",
           "house.testhaus-pair",
           "house.transport",
+          "house.member-away",
           "house.web-events",
           "house.page-text",
           "house.mls-remove",
@@ -33495,6 +33528,7 @@
           "house.testhaus-pair",
           "house.transport",
           "house.node-call",
+          "house.member-away",
           "house.web-events",
           "house.call-questions",
           "house.page-text",
@@ -33789,6 +33823,7 @@
           "house.testhaus-pair",
           "house.transport",
           "house.node-call",
+          "house.member-away",
           "house.web-events",
           "house.call-questions",
           "house.page-text",
@@ -37444,6 +37479,25 @@
         "signals",
         "member-left",
         "leave"
+      ]
+    },
+    {
+      "category": "house",
+      "everyMs": 86400000,
+      "id": "house.member-away",
+      "needs": [
+        "partner"
+      ],
+      "sections": [
+        "6.73",
+        "6.34"
+      ],
+      "steps": [
+        "line",
+        "order",
+        "away",
+        "node",
+        "founder-back"
       ]
     },
     {
