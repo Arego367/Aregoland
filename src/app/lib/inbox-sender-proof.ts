@@ -450,8 +450,15 @@ function lineOf(auth?: InboxProofContext | null) {
  * hears them on its own room handler and checks the Nest's signature itself.
  * The inbox keeps refusing them (no row, nothing runs here) but writes no
  * „inbox refused" line for them — that line read as a lost answer (P324).
+ *
+ * 6558: the same holds for the server's own frames on the inbox line — the
+ * join answer (`joined`) and the nonce for the ownership proof
+ * (`auth_challenge`, read by the proof's own listener in `ownership-proof.ts`).
+ * They came on every line start and filled every report with
+ * „inbox refused auth_challenge/joined no-entry" (#420, 61 lines in 60 reports),
+ * which read as a refused delivery.
  */
-const OTHER_EAR_TYPES: ReadonlySet<string> = new Set(["nest_mail_ack", "nest_mail_held", "nest_mail_undeliverable"]);
+const OTHER_EAR_TYPES: ReadonlySet<string> = new Set(["nest_mail_ack", "nest_mail_held", "nest_mail_undeliverable", "joined", "auth_challenge"]);
 
 /**
  * Der Riegel selbst. Läuft ganz oben in `handleMessage`, vor dem ersten Zweig.

@@ -1827,6 +1827,22 @@ const nestCarry = scenarioOf({
         const a = admitInboxMessage(type, {});
         if (!a.pass) throw new Error(`der Eingang lässt ${type} nicht durch (${a.reason})`);
       }
+      // 6558: the server's own line frames are refused without a line on the
+      // Diagnose page (they came at every line start and read as a refused
+      // delivery); a type nobody knows still writes its line.
+      const wasOn = isProbeEnabled('delivery');
+      if (!wasOn) setProbeEnabled('delivery', true);
+      try {
+        const since = Date.now() - 1;
+        for (const type of ['joined', 'auth_challenge', 'testlauf_6558_unknown']) admitInboxMessage(type, { serverFrame: true });
+        const lines = getProbeText('delivery', 'delivery', since);
+        for (const type of ['joined', 'auth_challenge']) {
+          if (lines.includes(`inbox refused  ${type} `) || lines.includes(`inbox refused ${type} `)) throw new Error(`der Eingang schreibt für den Server-Rahmen ${type} „inbox refused"`);
+        }
+        if (!lines.includes('testlauf_6558_unknown')) throw new Error('ein unbekannter Typ schrieb keine „inbox refused"-Zeile — die Prüfung liest nichts');
+      } finally {
+        if (!wasOn) setProbeEnabled('delivery', false);
+      }
     });
     await ctx.step('none', async () => {
       const self = await buildCarry({ roomId: deriveRoomId(me.deviceId, me.deviceId), target: me.deviceId, tag: 'testlauf', payload: 'x' });
