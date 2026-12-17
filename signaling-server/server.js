@@ -12246,7 +12246,11 @@ const NODE_WAKE_PER_MIN = 240;
  *   stays untouched) or `{ quiet }`. The open inbox relay passes its pots here
  *   (`relayWakeGate`), so a throttled wake-up costs the sender no slot.
  */
-function wakeupTargetDevices(targetDeviceId, gate = null) {
+// 5526d: `kind` (optional) names the wake for the device — only `node_wake`
+// passes one (`space`), so a house's node wakes with „Neues aus dem Haus" on a
+// phone whose app is gone and an alert-capable wake on Apple; every other
+// caller stays keyless as before.
+function wakeupTargetDevices(targetDeviceId, gate = null, kind = null) {
   if (!targetDeviceId) return;
   const now = Date.now();
   const last = lastWakeupByTarget.get(targetDeviceId) ?? 0;
@@ -12267,13 +12271,13 @@ function wakeupTargetDevices(targetDeviceId, gate = null) {
           // 876: Totes FCM-Token (404 UNREGISTERED — App weg / Gerät zurückgesetzt)
           // sofort abräumen, wie beim Web-Push. Sonst weckt der Server jahrelang
           // eine Identität, die es auf keinem Gerät mehr gibt.
-          const r = await sendFcmWakeup(token, null, false, null, quiet);
+          const r = await sendFcmWakeup(token, kind, false, null, quiet);
           if (r?.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [targetDeviceId, token]);
         } else if (isApnsProvider(provider)) {
-          const r = await sendApnsWake(provider, token, { quiet });
+          const r = await sendApnsWake(provider, token, kind ? { kind, quiet } : { quiet });
           if (r.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [targetDeviceId, token]);
         } else if (provider === 'webpush' && vapidKeys) {
-          const r = await sendWebPush(JSON.parse(token), quiet ? { _t: 'wakeup', quiet: true } : { _t: 'wakeup' }, vapidKeys);
+          const r = await sendWebPush(JSON.parse(token), { _t: 'wakeup', ...(kind ? { kind } : {}), ...(quiet ? { quiet: true } : {}) }, vapidKeys);
           // Erloschenes Abo (404/410) sofort entfernen — hält die Tabelle sauber.
           if (r.gone) db.run(`DELETE FROM push_tokens WHERE device_id = ? AND token = ?`, [targetDeviceId, token]);
         }
@@ -35197,7 +35201,12 @@ wss.on('connection', (ws, req) => {
         return;
       }
       if (inboxSeated(target)) return;
-      wakeupTargetDevices(target);
+      // 5526d: a house wake (`space`) — the device shows „Neues aus dem Haus"
+      // under its Häuser switch even when no page is left to pull; its sound
+      // counts in the target's house pot, as a member's own house wake does.
+      wakeupTargetDevices(target, () => ({
+        quiet: !takeRateSlot(wakeupAudibleByTarget, `${WAKEUP_SOUND_POT.space}|${target}`, WAKEUP_AUDIBLE_PER_TARGET, WAKEUP_AUDIBLE_WINDOW_MS),
+      }), 'space');
       return;
     }
 
