@@ -97,6 +97,17 @@ export function getSealingKey(deviceId: string, identityJwk: JsonWebKey): JsonWe
   return seal === null ? identityJwk : JSON.parse(seal) as JsonWebKey;
 }
 
+/**
+ * 6473n: the verified seal cert this device keeps for `deviceId` and exactly
+ * `identityJwk`, or null — handed on in a recommendation (`recSealCert`), since
+ * the server gives a stranger no cert. The receiver verifies it again.
+ */
+export function getLearnedSealCert(deviceId: string, identityJwk: JsonWebKey): unknown {
+  if (!deviceId || !identityJwk) return null;
+  const c = keysAsk<string | null>({ q: "sealCert", device: deviceId, identity: wire(identityJwk) });
+  return c === null ? null : JSON.parse(c) as unknown;
+}
+
 /** Gelernter Identitäts-Schlüssel einer Geräte-ID, oder null. */
 export function getLearnedIdentityKey(deviceId: string): JsonWebKey | null {
   if (!deviceId) return null;

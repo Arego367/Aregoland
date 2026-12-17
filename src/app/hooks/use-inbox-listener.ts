@@ -206,7 +206,7 @@ import { onContactTargetOnline, flushContactOutbox, startContactRequestResends, 
 import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED, CONTACT_OUTBOX_EXPIRED, CONTACT_OUTBOX_DROPPED, type ContactOutboxItem } from "@/app/lib/contact-outbox";
 import { presenceWatchList } from "@/app/lib/presence-watch-list";
 import { HOUSE_MEMBER_WATCH_CHANGED } from "@/app/lib/house-member-watch";
-import { learnIdentityKeyFromPresence, getLearnedIdentityKey, isKeySelfCertifying, learnPresenceKeyAndSealCert } from "@/app/lib/learned-identity-keys";
+import { learnIdentityKeyFromPresence, getLearnedIdentityKey, isKeySelfCertifying, learnPresenceKeyAndSealCert, learnSealCert } from "@/app/lib/learned-identity-keys";
 import { getOwnSealCert, getOpeningKey } from "@/app/lib/device-seal-key";
 import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { provenAccountAnchor, carriedAccountAnchor } from "@/app/lib/account-key-cert";
@@ -4764,6 +4764,8 @@ export function useInboxListener(args: InboxListenerArgs) {
             // 1377f: der Schlüssel der empfohlenen Person reist mit (s. unten).
             let recKey: unknown = null;
             let recAlId: string | null = null;
+            // 6473n: the recommended person's seal cert, as the recommender keeps it.
+            let recSealCert: unknown = null;
 
             const openingKey = getOpeningKey(identity);
             if (sealed && openingKey) {
@@ -4772,7 +4774,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                   openingKey, identity.deviceId, sealed,
                 );
                 const parsed = JSON.parse(json) as {
-                  fromDisplayName?: unknown; recId?: unknown; recName?: unknown; recKey?: unknown; recAlId?: unknown;
+                  fromDisplayName?: unknown; recId?: unknown; recName?: unknown; recKey?: unknown; recAlId?: unknown; recSealCert?: unknown;
                 };
                 if (typeof parsed.fromDisplayName === 'string' && parsed.fromDisplayName) {
                   fromDisplayName = parsed.fromDisplayName;
@@ -4780,6 +4782,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 recId = typeof parsed.recId === 'string' ? parsed.recId : null;
                 recName = typeof parsed.recName === 'string' ? parsed.recName : null;
                 recKey = parsed.recKey ?? null;
+                recSealCert = parsed.recSealCert ?? null;
                 // Display only — kept when it looks like an AL-ID, else dropped.
                 recAlId = typeof parsed.recAlId === 'string' && /^AL-[A-Za-z0-9-]{1,40}$/.test(parsed.recAlId.trim())
                   ? parsed.recAlId.trim() : null;
@@ -4805,6 +4808,12 @@ export function useInboxListener(args: InboxListenerArgs) {
             // versiegeln.
             const recKeyOk = recKey && typeof recKey === 'object'
               && await isKeySelfCertifying(recId, recKey as JsonWebKey);
+            // 6473n: the seal cert learned only when the core verifies it against
+            // that key — then my request to the person is sealed to its seal key,
+            // which a native app (hardware identity key) can open.
+            if (recKeyOk && recSealCert) {
+              try { await learnSealCert(recId, recKey as JsonWebKey, recSealCert); } catch { /* not learned: sealed to the identity key as before */ }
+            }
             addContactShare({
               recommendedDeviceId: recId,
               recommendedDisplayName: wireName(recName),

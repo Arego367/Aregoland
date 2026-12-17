@@ -61,7 +61,8 @@ pub enum Query {
     Share { from_outbox: bool, locked: bool },
     RecKey { passed: bool, contact: bool, learned: bool },
     /// `name`, `recName`, `recKey`: JSON text (a key's members keep their order; `null` for none).
-    ShareSealed { personal: bool, name: String, rec_id: String, rec_name: String, rec_key: String, rec_al_id: Option<String> },
+    /// `recSealCert` (6473n): the recommended person's seal cert as the recommender keeps it (JSON text), or absent.
+    ShareSealed { personal: bool, name: String, rec_id: String, rec_name: String, rec_key: String, rec_al_id: Option<String>, rec_seal_cert: Option<String> },
     Sym { active: bool },
     SymAfter { active: bool, ok: bool, delivered: Value, touch: bool },
     Deliver { kind: String, has_key: bool },
@@ -133,6 +134,7 @@ pub fn query_of(q: &str, m: &mut Members) -> Result<Query, String> {
         "shareSealed" => Query::ShareSealed {
             personal: flag(m, "personal")?, name: m.string("name")?, rec_id: m.string("recId")?,
             rec_name: m.string("recName")?, rec_key: m.string("recKey")?, rec_al_id: opt_text(m, "recAlId"),
+            rec_seal_cert: opt_text(m, "recSealCert"),
         },
         "sym" => Query::Sym { active: flag(m, "active")? },
         "symAfter" => Query::SymAfter { active: flag(m, "active")?, ok: flag(m, "ok")?, delivered: m.value("delivered").unwrap_or(Value::Null), touch: flag(m, "touch")? },
@@ -196,17 +198,24 @@ pub fn rec_key(passed: bool, contact: bool, learned: bool) -> Value {
 }
 
 /// The sealed content of a recommendation, in the web's member order.
-pub fn share_sealed(personal: bool, name: &str, rec_id: &str, rec_name: &str, rec_key: &str, rec_al_id: Option<&str>) -> Result<String, CoreError> {
+pub fn share_sealed(personal: bool, name: &str, rec_id: &str, rec_name: &str, rec_key: &str, rec_al_id: Option<&str>, rec_seal_cert: Option<&str>) -> Result<String, CoreError> {
     let mut o = crate::js::JsObject::new();
     o.set("fromDisplayName", if personal { js::parse(name)? } else { Jv::s("") });
     o.set("recId", Jv::s(rec_id));
     o.set("recName", js::parse(rec_name)?);
     let key = js::parse(rec_key)?;
-    if !matches!(key, Jv::Null) {
+    let has_key = !matches!(key, Jv::Null);
+    if has_key {
         o.set("recKey", key);
     }
     if let Some(a) = rec_al_id.map(|a| String::from_utf16_lossy(&js::trim(&crate::jsv::jv::u16s(a)))).filter(|a| !a.is_empty()) {
         o.set("recAlId", Jv::s(&a));
+    }
+    // 6473n: only beside the key it was verified for — the receiver verifies it again against `recKey`.
+    if has_key {
+        if let Some(c) = rec_seal_cert.map(js::parse).transpose()?.filter(Jv::truthy) {
+            o.set("recSealCert", c);
+        }
     }
     Ok(Jv::Obj(o).text())
 }
@@ -317,7 +326,9 @@ pub fn query(q: Query) -> Result<Value, CoreError> {
         Query::RequestAfter { ok, status, error, delivered } => request_after(ok, status, error.as_deref(), &delivered),
         Query::Share { from_outbox, locked } => json!({ "restart": !from_outbox, "refuse": locked }),
         Query::RecKey { passed, contact, learned } => rec_key(passed, contact, learned),
-        Query::ShareSealed { personal, name, rec_id, rec_name, rec_key, rec_al_id } => json!(share_sealed(personal, &name, &rec_id, &rec_name, &rec_key, rec_al_id.as_deref())?),
+        Query::ShareSealed { personal, name, rec_id, rec_name, rec_key, rec_al_id, rec_seal_cert } => {
+            json!(share_sealed(personal, &name, &rec_id, &rec_name, &rec_key, rec_al_id.as_deref(), rec_seal_cert.as_deref())?)
+        }
         Query::Sym { active } => json!({ "restart": active }),
         Query::SymAfter { active, ok, delivered, touch } => {
             let again = delivered == Value::Bool(false) || (delivered.is_null() && !touch);

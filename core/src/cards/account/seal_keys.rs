@@ -65,6 +65,9 @@ pub enum Query {
     Issue { device: Option<String>, has_private: bool, key_type: Option<String> },
     /// TS `getSealingKey`: the seal key's JSON text, or null for the identity key.
     Sealing { device: String, identity: Jv },
+    /// TS `getLearnedSealCert` (6473n): the verified seal cert kept for this
+    /// device and exactly this identity key (JSON text), or null.
+    SealCert { device: String, identity: Jv },
     /// TS `getLearnedIdentityKey` (JSON text or null).
     Learned { device: String },
     /// TS `getLearnedIdentityName`.
@@ -118,6 +121,7 @@ impl Query {
             "verify" => Query::Verify { device: m.string("device")?, identity: jv(&mut m, "identity")?, cert: jv(&mut m, "cert")? },
             "issue" => Query::Issue { device: m.opt_string("device")?, has_private: m.bool("hasPrivate")?, key_type: m.opt_string("keyType")? },
             "sealing" => Query::Sealing { device: m.string("device")?, identity: jv(&mut m, "identity")? },
+            "sealCert" => Query::SealCert { device: m.string("device")?, identity: jv(&mut m, "identity")? },
             "learned" => Query::Learned { device: m.string("device")? },
             "learnedName" => Query::LearnedName { device: m.string("device")? },
             "hex" => Query::Hex { id: m.string("id")? },
@@ -379,6 +383,9 @@ fn store(cx: &Context, device: &str, jwk: &Jv, name: Option<&str>, drop_name: bo
             if let Some(at) = p.get("sealAt").filter(|a| a.truthy()) {
                 o.set("sealAt", at.clone());
             }
+            if let Some(c) = p.get("sealCert").filter(|c| c.truthy()) {
+                o.set("sealCert", c.clone());
+            }
         }
     }
     map.set(device, Jv::Obj(o));
@@ -399,7 +406,8 @@ fn learn_seal(lineage: &Lineage, cx: &Context, device: &str, identity: &Jv, cert
     }
     let map = load_map(cx);
     if let Some(known) = entry(&map, device).filter(|k| k.truthy()) {
-        if same_key(known.get("jwk"), Some(identity)) {
+        // 6473n: an entry learned before the cert was kept takes the same cert once more, so it can be passed on.
+        if same_key(known.get("jwk"), Some(identity)) && known.get("sealCert").is_some_and(Jv::truthy) {
             if let (Some(known_at), Some(Jv::Num(at))) = (seal_at(known), cert.get("at")) {
                 if *at <= known_at {
                     return (false, false);
@@ -412,7 +420,8 @@ fn learn_seal(lineage: &Lineage, cx: &Context, device: &str, identity: &Jv, cert
     let prev = entry(&map, device).cloned();
     let prev = prev.filter(|p| !matches!(p, Jv::Null));
     if let Some(p) = &prev {
-        if p.truthy() && same_key(p.get("jwk"), Some(identity)) && seal_at(p).is_some_and(|k| at <= k) {
+        let has_cert = p.get("sealCert").is_some_and(Jv::truthy);
+        if p.truthy() && same_key(p.get("jwk"), Some(identity)) && seal_at(p).is_some_and(|k| at < k || (at <= k && has_cert)) {
             return (false, false);
         }
     }
@@ -426,6 +435,8 @@ fn learn_seal(lineage: &Lineage, cx: &Context, device: &str, identity: &Jv, cert
     o.set("ts", ts.unwrap_or(Jv::Num(cx.clock.now() as f64)));
     o.set("sealJwk", jwk.clone());
     o.set("sealAt", Jv::Num(at));
+    // 6473n: the verified cert itself, so a recommendation can hand it on (a stranger gets no cert from the server).
+    o.set("sealCert", cert.clone());
     map.set(device, Jv::Obj(o));
     save_map(cx, &map);
     let new_seal = !prev.as_ref().and_then(|p| p.get("sealJwk")).is_some_and(Jv::truthy) || !same_key(prev.as_ref().and_then(|p| p.get("sealJwk")), Some(&jwk));
@@ -454,6 +465,17 @@ pub fn query(lineage: &Lineage, cx: &Context, q: Query) -> Result<Value, CoreErr
                 let map = load_map(cx);
                 match entry(&map, &device) {
                     Some(e) if e.get("sealJwk").is_some_and(Jv::truthy) && same_key(e.get("jwk"), Some(&identity)) => json!(e.get("sealJwk").map(Jv::text)),
+                    _ => Value::Null,
+                }
+            }
+        }
+        Query::SealCert { device, identity } => {
+            if device.is_empty() || !identity.truthy() {
+                Value::Null
+            } else {
+                let map = load_map(cx);
+                match entry(&map, &device) {
+                    Some(e) if e.get("sealCert").is_some_and(Jv::truthy) && same_key(e.get("jwk"), Some(&identity)) => json!(e.get("sealCert").map(Jv::text)),
                     _ => Value::Null,
                 }
             }

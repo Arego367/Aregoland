@@ -42,7 +42,7 @@ import { createSharePayload, encodePayload, serverVisiblePayload, sentPayloadTtl
 import { loadContacts } from "@/app/auth/contacts";
 import { profileFieldsVisibleTo } from "@/app/lib/shared-contact-profiles";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
-import { getLearnedIdentityKey, isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
+import { getLearnedIdentityKey, getLearnedSealCert, isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { sendWakeup } from "@/app/lib/signal/push-wakeup";
 import {
   type ContactOutboxItem,
@@ -686,6 +686,13 @@ interface ContactShareSealed {
   /** Public AL-ID of the recommended person, if the recommender has it —
    *  shown under the name in the receiver's dialog. Display only. */
   recAlId?: string;
+  /** 6473n: the recommended person's seal cert as the recommender keeps it
+   *  (beside `recKey` only). A device whose identity key cannot open a seal
+   *  (the native app's hardware key) opens only with its seal key, and the
+   *  server gives a stranger no cert — without it the receiver's request to
+   *  that person cannot be read there („Unbekannt"). Verified again by the
+   *  receiver against `recKey` before it is learned. */
+  recSealCert?: unknown;
 }
 
 /** 1377f: Der Schlüssel der empfohlenen Person, wie der Empfehlende ihn hat. */
@@ -767,6 +774,7 @@ export async function sendContactShare(
         recName: JSON.stringify(recommended.displayName),
         recKey: JSON.stringify(recKey ?? null),
         recAlId: loadContacts().find((c) => c.deviceId === recommended.deviceId)?.alId ?? null,
+        recSealCert: recKey ? JSON.stringify(getLearnedSealCert(recommended.deviceId, recKey)) : null,
       });
       const sealed = await encryptStringForRecipient(targetDeviceId, target.publicKeyJwk, sealedContent);
       const body = JSON.stringify({
