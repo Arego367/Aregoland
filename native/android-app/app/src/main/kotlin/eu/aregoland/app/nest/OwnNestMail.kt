@@ -110,7 +110,7 @@ class OwnNestMail(
         var first: JSONObject? = null
         for (page in 0 until pages()) {
             val res = try {
-                nest.fetch("$base/nest/mail?since=${num(since)}${if (sealed != null) "&v=2" else ""}", keys, piece = OwnNest.Piece(answer = true))
+                nest.fetch("$base/nest/mail?since=${num(since)}${if (sealed != null) "&v=2" else ""}", keys, plain = true)
             } catch (e: Exception) {
                 Log.i(TAG, "list failed: ${e::class.simpleName}")
                 break
@@ -195,7 +195,7 @@ class OwnNestMail(
         val body = JSONObject().put("jwk", JSONObject().put("kty", "EC").put("crv", "P-256").put("x", x).put("y", y)).put("wrapped", wrapped)
             .toString().toByteArray(Charsets.UTF_8)
         val r = runCatching {
-            nest.fetch("$base/nest/mail/key", keys, method = "POST", headers = mapOf("Content-Type" to "application/octet-stream"), body = body, piece = OwnNest.Piece())
+            nest.fetch("$base/nest/mail/key", keys, method = "POST", headers = mapOf("Content-Type" to "application/octet-stream"), body = body, plain = true)
         }.getOrNull()
         // 409: another device laid one first — this round reads nothing sealed, the next opens that one.
         if (r?.ok != true) {
@@ -300,7 +300,7 @@ class OwnNestMail(
             if (runCatching { core.mediaReadWindow(medium, idx.toUInt()) }.getOrNull()?.size == len) continue
             if (tally.budget <= 0) return null
             val res = runCatching {
-                nest.fetch("$base/nest/mail/body?id=${URLEncoder.encode(id, "UTF-8")}&from=${w.getLong("from")}&len=$len", keys, piece = OwnNest.Piece(answer = true))
+                nest.fetch("$base/nest/mail/body?id=${URLEncoder.encode(id, "UTF-8")}&from=${w.getLong("from")}&len=$len", keys, plain = true)
             }.getOrNull() ?: return null
             if (!res.ok || res.body.size != len) return null
             core.mediaPutWindow(medium, idx.toUInt(), res.body)
@@ -446,7 +446,7 @@ class OwnNestMail(
         if (done.isEmpty()) return 0
         val body = JSONObject().put("ids", JSONArray(done)).toString().toByteArray(Charsets.UTF_8)
         val r = runCatching {
-            nest.fetch("$base/nest/mail/taken", keys, method = "POST", headers = mapOf("Content-Type" to "application/octet-stream"), body = body, piece = OwnNest.Piece())
+            nest.fetch("$base/nest/mail/taken", keys, method = "POST", headers = mapOf("Content-Type" to "application/octet-stream"), body = body, plain = true)
         }.getOrNull()
         return if (r?.ok == true) done.size else 0
     }

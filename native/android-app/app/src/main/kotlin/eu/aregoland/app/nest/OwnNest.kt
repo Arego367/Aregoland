@@ -23,14 +23,16 @@ import java.security.SecureRandom
  * 6256, part 6256e) — the web's `nestFetch` (`nest-auth.ts`) with its piece
  * seal, for native callers (6147di takes mail from it, 6147dh carries for it).
  *
- * Every request is signed (`Authorization: Nest-Sig …` and `X-Nest-Sig2`, card
- * 10 `nestAuth` `signature`/`signature2`, the clock offset there too) and goes
- * inside ONE sealed envelope, `POST /nest/sealed`: v2 to the Nest's own key
- * when its open health names one that certifies itself and is the Nest the
- * account's address list binds to that address (`aregoland_nest_endpoints`),
- * else v1 under the key from the account token ([NestKeys]). A piece route
- * ([Piece]) seals its body with the account's byte key — plain inside a v2
- * envelope to a Nest that says `plain: 1` — and opens the answer the same way.
+ * Every request is signed with `X-Nest-Sig2` alone (card 10 `nestAuth`
+ * `signature2`, the clock offset there too) and goes inside ONE sealed
+ * envelope v2, `POST /nest/sealed`, to the Nest's own key when its open health
+ * names one that certifies itself and is the Nest the account's address list
+ * binds to that address (`aregoland_nest_endpoints`). 6116cp: the envelope v1
+ * under the account token, the `Authorization: Nest-Sig` line and the byte
+ * key's body layer are gone (Nest 1.96 keeps none of that, rule draft 831);
+ * without a known key the request does not go (503 `x-nest-seal2: unknown`).
+ * A route that once had the byte-key layer (`plain`) goes with `plain: 1`,
+ * its body and answer plain inside the envelope.
  * A Nest that reached nothing is held back (card 10 `nestAuth` `held`,
  * 30 s doubling to 15 min); `force` asks anyway. A 401 with `X-Nest-Time`
  * signs once more with the corrected clock; a dead keep-alive line is tried
@@ -46,9 +48,6 @@ class OwnNest(private val core: AppCore) {
     /** One own Nest address (`aregoland_nest_endpoints`, guests' places left out). */
     data class Endpoint(val url: String, val deviceId: String?)
 
-    /** A piece route: the body sealed with the byte key; `answer` opens a 2xx answer too. */
-    data class Piece(val answer: Boolean = false)
-
     /** An answer of the Nest (the inner request's, when sealed). Header names in lower case. */
     class Answer(val status: Int, val headers: Map<String, String>, val body: ByteArray) {
         val ok: Boolean get() = status in 200..299
@@ -61,8 +60,6 @@ class OwnNest(private val core: AppCore) {
 
     /** A sealed answer that did not open, or answers another request (`NestSealedAnswerError`). */
     class SealedAnswerUnreadable : IOException("nest sealed answer unreadable")
-
-    private class PieceCall(val raw: ByteArray?, var plainWay: Boolean = false)
 
     private val random = SecureRandom()
     /** When each origin was last asked for its v2 key (at most every 10 minutes). */
@@ -96,7 +93,7 @@ class OwnNest(private val core: AppCore) {
     }
 
     /**
-     * `nestFetch(url, init, authToken, {force, piece})`: the request to the own
+     * `nestFetch(url, init, authToken, {force, plain})`: the request to the own
      * Nest at `url` (its base plus path and query). Throws [Unreachable] while
      * the Nest is held back, [SealedAnswerUnreadable], or the [IOException] of
      * a request that reached nothing.
@@ -107,24 +104,17 @@ class OwnNest(private val core: AppCore) {
         method: String = "GET",
         headers: Map<String, String> = emptyMap(),
         body: ByteArray? = null,
-        piece: Piece? = null,
+        plain: Boolean = false,
         force: Boolean = false,
         timeoutMs: Int = DEFAULT_TIMEOUT_MS,
-    ): Answer {
-        val call = if (piece != null) PieceCall(body) else null
-        val sent = if (piece != null && body != null) keys.sealPiece(body) else body
-        val res = fetchWay(url, keys, method.uppercase(), headers, sent, force, call, timeoutMs)
-        if (piece == null || !piece.answer || !res.ok || call?.plainWay == true) return res
-        val plain = keys.openPiece(res.body) ?: return Answer(502, mapOf("x-nest-piece" to "unopened"), ByteArray(0))
-        return Answer(res.status, res.headers, plain)
-    }
+    ): Answer = fetchWay(url, keys, method.uppercase(), headers, body, force, plain, timeoutMs)
 
-    private fun fetchWay(url: String, keys: NestKeys, method: String, headers: Map<String, String>, body: ByteArray?, force: Boolean, call: PieceCall?, timeoutMs: Int): Answer {
+    private fun fetchWay(url: String, keys: NestKeys, method: String, headers: Map<String, String>, body: ByteArray?, force: Boolean, plain: Boolean, timeoutMs: Int): Answer {
         val origin = originOf(url)
         val retryAt = auth(JSONObject().put("q", "held").put("origin", origin).put("now", now()).put("force", force), act = true)
         if (retryAt is Number) throw Unreachable(origin, retryAt.toLong())
         try {
-            val res = signedFetch(url, keys, method, headers, body, call, timeoutMs)
+            val res = signedFetch(url, keys, method, headers, body, plain, timeoutMs)
             log(authAct(JSONObject().put("op", "reachable").put("origin", origin).put("now", now())))
             return res
         } catch (e: IOException) {
@@ -133,15 +123,11 @@ class OwnNest(private val core: AppCore) {
         }
     }
 
-    private fun signedFetch(url: String, keys: NestKeys, method: String, headers: Map<String, String>, body: ByteArray?, call: PieceCall?, timeoutMs: Int): Answer {
+    private fun signedFetch(url: String, keys: NestKeys, method: String, headers: Map<String, String>, body: ByteArray?, plain: Boolean, timeoutMs: Int): Answer {
         val origin = originOf(url)
         val healthDown = probe(origin)
-        val sealed = auth(JSONObject().put("q", "seals").put("origin", origin).put("now", now())) == true
-        val once = {
-            val authorization = signature(keys, method, url)
-            if (sealed) sealedFetch(url, keys, method, headers, body, authorization, call, timeoutMs)
-            else http(url, method, headers + mapOf("authorization" to authorization) + sig2Header(keys, method, url), body, timeoutMs)
-        }
+        // 4308/5130/6116cp: every request goes inside the envelope v2.
+        val once = { sealedFetch(url, keys, method, headers, body, plain, timeoutMs) }
         var res = try {
             once()
         } catch (e: IOException) {
@@ -171,11 +157,6 @@ class OwnNest(private val core: AppCore) {
         return out?.optBoolean("healthDown") ?: false
     }
 
-    private fun signature(keys: NestKeys, method: String, url: String): String {
-        val u = URL(url)
-        return auth(JSONObject().put("q", "signature").put("origin", originOf(url)).put("token", keys.authToken()).put("method", method).put("target", target(u)).put("now", now())) as String
-    }
-
     private fun sig2Header(keys: NestKeys, method: String, url: String): Map<String, String> {
         val sig2 = runCatching {
             auth(JSONObject().put("q", "signature2").put("origin", originOf(url)).put("token", keys.authToken()).put("method", method).put("target", target(URL(url))).put("now", now())) as? String
@@ -183,40 +164,25 @@ class OwnNest(private val core: AppCore) {
         return if (sig2.isNullOrEmpty()) emptyMap() else mapOf("x-nest-sig2" to sig2)
     }
 
-    /** `sealedFetch`: the request inside the envelope — v2 to the Nest's key when known, else v1. */
-    private fun sealedFetch(url: String, keys: NestKeys, method: String, headers: Map<String, String>, body: ByteArray?, authorization: String, call: PieceCall?, timeoutMs: Int): Answer {
+    /**
+     * `sealedFetch`: the request inside the envelope v2 to the Nest's key.
+     * 6116cp: no v1 — without a known key nothing goes (503 `x-nest-seal2:
+     * unknown`); a door that does not open it (401) makes the key forgotten.
+     */
+    private fun sealedFetch(url: String, keys: NestKeys, method: String, headers: Map<String, String>, body: ByteArray?, plain: Boolean, timeoutMs: Int): Answer {
         val origin = originOf(url)
+        val nest2 = seal2(origin) ?: return Answer(503, mapOf("x-nest-seal2" to "unknown"), ByteArray(0))
         val id = ByteArray(12).also { random.nextBytes(it) }.joinToString("") { "%02x".format(it.toInt() and 0xff) }
         val inner = JSONObject()
         headers.forEach { (k, v) -> inner.put(k.lowercase(), v) }
-        inner.put("authorization", authorization)
         sig2Header(keys, method, url).forEach { (k, v) -> inner.put(k, v) }
-        fun head(v: Int, plain: Boolean) = JSONObject().put("v", v).apply { if (plain) put("plain", 1) }
+        val head = JSONObject().put("v", 2).apply { if (plain) put("plain", 1) }
             .put("id", id).put("method", method).put("path", target(URL(url))).put("headers", inner)
-        val bytes = body ?: ByteArray(0)
-        val post = { envelope: ByteArray -> http("$origin/nest/sealed", "POST", mapOf("content-type" to "application/octet-stream"), envelope, timeoutMs) }
-
-        var opened: NestOpened? = null
-        call?.plainWay = false
-        val nest2 = seal2(origin)
-        if (nest2 != null) {
-            val plainWay = call != null && nest2.optInt("plain") == 1
-            val v2 = keys.sealV2(nest2.getString("deviceId"), nest2.getString("x"), nest2.getString("y"), head(2, plainWay).toString(), if (plainWay) call?.raw ?: ByteArray(0) else bytes)
-            val res = post(v2.sealed)
-            if (res.status == 401) {
-                forgetSeal2(origin)
-            } else {
-                if (plainWay) call?.plainWay = true
-                if (res.status != 200) return res
-                opened = v2.answer.open(res.body) ?: throw SealedAnswerUnreadable()
-            }
-        }
-        if (opened == null) {
-            val res = post(keys.sealV1(head(1, false).toString(), bytes))
-            if (res.status != 200) return res
-            opened = keys.openV1(res.body) ?: throw SealedAnswerUnreadable()
-            if (flow("envelopeHead", JSONObject().put("head", opened.head)) != true) throw SealedAnswerUnreadable()
-        }
+        val v2 = keys.sealV2(nest2.getString("deviceId"), nest2.getString("x"), nest2.getString("y"), head.toString(), body ?: ByteArray(0))
+        val res = http("$origin/nest/sealed", "POST", mapOf("content-type" to "application/octet-stream"), v2.sealed, timeoutMs)
+        if (res.status == 401) forgetSeal2(origin)
+        if (res.status != 200) return res
+        val opened = v2.answer.open(res.body) ?: throw SealedAnswerUnreadable()
         return answerOf(opened, id)
     }
 

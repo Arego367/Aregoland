@@ -131,7 +131,7 @@ class OwnNestRest(private val core: AppCore, private val nest: OwnNest) {
 
     /** The wraps the Nest holds, or null when it cannot be asked now. */
     private fun readWraps(url: String, keys: NestKeys): JSONArray? = try {
-        val res = nest.fetch("${base(url)}/nest/rest-wraps", keys, piece = OwnNest.Piece(answer = true))
+        val res = nest.fetch("${base(url)}/nest/rest-wraps", keys, plain = true)
         if (!res.ok) null else (seal("wraps", JSONObject().put("body", res.text())) as? String)?.let { JSONArray(it) }
     } catch (_: IOException) {
         null
@@ -143,7 +143,7 @@ class OwnNestRest(private val core: AppCore, private val nest: OwnNest) {
         val body = JSONObject().put("kid", w.kid).put("wrapped", w.wrapped).put("create", create).toString().toByteArray(Charsets.UTF_8)
         val res = nest.fetch(
             "${base(url)}/nest/rest-wrap", keys, method = "POST",
-            headers = mapOf("content-type" to "application/octet-stream"), body = body, piece = OwnNest.Piece(),
+            headers = mapOf("content-type" to "application/octet-stream"), body = body, plain = true,
         )
         when {
             res.ok -> "ok"
@@ -156,7 +156,7 @@ class OwnNestRest(private val core: AppCore, private val nest: OwnNest) {
 
     /** Does R open the sealed objects the Nest lists (or does it list none)? */
     private fun opensThisNest(url: String, keys: NestKeys, rest: NestRestKeys): Boolean = try {
-        val res = nest.fetch("${base(url)}/nest/objects", keys, piece = OwnNest.Piece(answer = true))
+        val res = nest.fetch("${base(url)}/nest/objects", keys, plain = true)
         val text = if (res.ok) seal("sealedMetas", JSONObject().put("body", res.text())) as? String else null
         val metas = text?.let { JSONArray(it) }
         metas != null && (metas.length() == 0 || (0 until metas.length()).any { rest.openMeta(metas.optString(it)) != null })
