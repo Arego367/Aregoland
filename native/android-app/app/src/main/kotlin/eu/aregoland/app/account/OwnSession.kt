@@ -36,10 +36,19 @@ class OwnSession(
     @Volatile
     private var gone = false
 
+    /**
+     * 6573: this session's screen was torn down ([shut]); a fresh composition
+     * (activity recreate: language, rotation, leaving and reopening) makes its
+     * own. Never opened again, so a late caller of the old screen cannot start
+     * a second signed-in line of the same device.
+     */
+    @Volatile
+    private var shutDown = false
+
     /** The running session; started when there is an identity and none runs. */
     @Synchronized
     fun ensure(): ServerSession? {
-        if (gone) return null
+        if (gone || shutDown) return null
         session?.takeIf { it.state() !is SessionState.Closed }?.let { return it }
         val identity = keys.current() ?: return null
         // 6331: the own seal certificate (made once, silently; null on a locked
@@ -146,6 +155,19 @@ class OwnSession(
     @Synchronized
     fun end() {
         gone = true
+        signOut()
+    }
+
+    /**
+     * 6573: the screen that made this session is gone — the line closes and
+     * [ensure] never starts it again. Without it every activity recreate left
+     * the old signed-in line standing beside the new one; the server hands a
+     * live frame (`contact_request`, `sym_pairing`, …) to EVERY line of the
+     * device (`onlineUsers` is a set), and each line's reader took it again.
+     */
+    @Synchronized
+    fun shut() {
+        shutDown = true
         signOut()
     }
 

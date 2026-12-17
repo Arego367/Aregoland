@@ -263,6 +263,15 @@ class MainActivity : ComponentActivity() {
                 NestCarryIn(core, { lineSelf.me() }, sealKey::openingKey, lineSelf::sign, lineSelf::publicJwk, lineInbox::fromNest) { t, f -> session.relayToInbox(t, f, once = true) }
                     .also { serverFrames.listen(it::onFrame) }
             }
+            // 6573: this composition's signed-in line and its reader end with it. An activity recreate
+            // (language, rotation, leaving and reopening) composes anew while the core stays open; without
+            // this the old line stood beside the new one and every live frame arrived once per line.
+            DisposableEffect(serverFrames) {
+                onDispose {
+                    serverFrames.stop()
+                    session.shut()
+                }
+            }
             // 6147fr: the plain mail my own Nest kept, taken at every start.
             val ownNestMail = remember(core) { OwnNest(core).let { n -> OwnNestMail(core, n, OwnNestRest(core, n), { lineSelf.me() }, lineInbox::fromNest).also { it.bodySink = lineInbox::fromNestBody } } }
             DisposableEffect(pairRooms) {

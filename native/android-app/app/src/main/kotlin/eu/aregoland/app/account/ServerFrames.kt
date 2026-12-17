@@ -20,6 +20,10 @@ class ServerFrames(private val session: OwnSession) {
     @Volatile
     private var thread: Thread? = null
 
+    /** 6573: the screen is gone ([stop]); the reader ends after its current wait. */
+    @Volatile
+    private var stopped = false
+
     /** [listener] gets every frame as (type, frame). */
     fun listen(listener: (String, JSONObject) -> Unit) {
         listeners.add(listener)
@@ -35,8 +39,19 @@ class ServerFrames(private val session: OwnSession) {
         }
     }
 
+    /**
+     * 6573: ends the reader and forgets the listeners — called when the
+     * composition that made this reader is disposed, together with
+     * [OwnSession.shut], so a recreated activity does not leave a second
+     * reader (and its listeners) behind.
+     */
+    fun stop() {
+        stopped = true
+        listeners.clear()
+    }
+
     private fun loop() {
-        while (true) {
+        while (!stopped) {
             val began = System.currentTimeMillis()
             val frames = runCatching { session.nextFrames(WAIT_MS) }.getOrDefault(emptyList())
             for (text in frames) {
@@ -51,7 +66,7 @@ class ServerFrames(private val session: OwnSession) {
                 }
             }
             // No session (no identity yet) or a closed one answers at once: do not spin.
-            if (frames.isEmpty() && System.currentTimeMillis() - began < IDLE_MS) Thread.sleep(IDLE_MS)
+            if (frames.isEmpty() && !stopped && System.currentTimeMillis() - began < IDLE_MS) Thread.sleep(IDLE_MS)
         }
     }
 
