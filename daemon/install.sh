@@ -39,6 +39,9 @@
 #      das Zertifikat von Actalis erneuert sich selbst (der Haken sagt es
 #      dem Knoten mit SIGHUP). Port 8443 (AREGOLAND_HOUSE_LINE_PORT), in der
 #      Firewall offen; am Ende fragt er die Tür unter ihrem Namen (/house-line).
+#      Danach fragt er den Aregoland-Server, ob sie VON AUSSEN erreichbar ist
+#      (POST /house-line-reach, 5527c) — nicht erreichbar wird klar gewarnt,
+#      nie abgebrochen (Aras Q756); die Antwort bleibt für das Koppeln liegen.
 #   2f. Relay (5660, nur mit Haus-Leitung): ein eigener Relay-Server für die
 #      Anrufe des Hauses (coturn aus der Paketverwaltung, wie beim Nest), damit
 #      kein Haus-Anruf über den Aregoland-Server läuft. Unter dem Namen der
@@ -590,7 +593,7 @@ if [[ "$KIND" != "traffic" && -z "$LINE_LINES" ]]; then
     HD="$(ask_tty "Name für die Haus-Leitung (Enter = $VIDEO_NAME): " AREGOLAND_HOUSE_LINE_DOMAIN | tr 'A-Z' 'a-z')"
     HD="${HD:-$VIDEO_NAME}"
   else
-    HD="$(ask_tty 'Name für die Haus-Leitung (leer = ohne): ' AREGOLAND_HOUSE_LINE_DOMAIN | tr 'A-Z' 'a-z')"
+    HD="$(ask_tty 'Name für die Haus-Leitung (leer = ohne — dann funktioniert das Haus nicht): ' AREGOLAND_HOUSE_LINE_DOMAIN | tr 'A-Z' 'a-z')"
   fi
   if [[ -n "$HD" ]] && ! [[ "$HD" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$ ]]; then
     say "Haus-Leitung: „$HD“ ist kein gültiger Name — ohne Haus-Leitung weiter."
@@ -1124,10 +1127,66 @@ if [[ -n "$LINE_URL" ]]; then
     sleep 1
   done
   if [[ "$LINE_OK" -eq 1 ]]; then
-    say "Haus-Leitung: antwortet unter $LINE_URL."
+    say "Haus-Leitung: antwortet auf diesem Server unter $LINE_URL."
   else
-    say "Haus-Leitung: unter $LINE_URL antwortet (noch) nichts — ist Port $LINE_PORT von außen erreichbar?"
+    say "Haus-Leitung: unter $LINE_URL antwortet auf diesem Server (noch) nichts."
     say "       Nachsehen:  journalctl -u $SERVICE | grep line"
+  fi
+  # 5527b/c: the same question FROM OUTSIDE — our server knocks on the line
+  # (POST /house-line-reach), but only when the name points at the address
+  # this server asks from; so ask over IPv4 when the name has an IPv4 address.
+  # Not reachable is said plainly and never stops the install (Aras Q756).
+  # The answer is kept for the pairing (5527d): $DATADIR/house-line-reach.json.
+  LINE_HOST="${LINE_URL#wss://}"; LINE_HOST="${LINE_HOST%:*}"
+  REACH_FAM="-4"
+  if ! getent ahostsv4 "$LINE_HOST" >/dev/null 2>&1 && getent ahostsv6 "$LINE_HOST" >/dev/null 2>&1; then REACH_FAM="-6"; fi
+  REACH_JSON="$(curl -sS "$REACH_FAM" --max-time 20 -X POST -H 'Content-Type: application/json' \
+    --data "{\"url\":\"$LINE_URL\"}" "$SERVER_URL/house-line-reach" 2>/dev/null || true)"
+  read -r R_REACH R_TLS R_REASON R_UNTIL <<< "$(node -e '
+    let a = {}; try { a = JSON.parse(process.argv[1] || "{}"); } catch {}
+    const w = (v) => (v === undefined || v === null || v === "" ? "-" : String(v).replace(/\s/g, ""));
+    console.log([a.reachable === true ? "yes" : (a.reachable === false ? "no" : "-"), w(a.tls), w(a.reason || a.error), w(a.notAfter && a.notAfter.slice(0, 10))].join(" "));
+  ' "$REACH_JSON" 2>/dev/null || echo "- - - -")"
+  if [[ "$R_REACH" == "yes" || "$R_REACH" == "no" ]]; then
+    ( umask 077; node -e '
+      let a = {}; try { a = JSON.parse(process.argv[1]); } catch {}
+      process.stdout.write(JSON.stringify({ v: 1, url: process.argv[2], at: new Date().toISOString(),
+        reachable: a.reachable === true, tls: a.tls ?? null, notAfter: a.notAfter ?? null, reason: a.reason ?? null }) + "\n");
+    ' "$REACH_JSON" "$LINE_URL" > "$DATADIR/house-line-reach.json" 2>/dev/null ) || true
+    chown "$NODE_USER":"$NODE_USER" "$DATADIR/house-line-reach.json" 2>/dev/null || true
+  fi
+  REACH_WARN=0
+  if [[ "$R_REACH" == "yes" && "$R_TLS" == "valid" ]]; then
+    say "Von außen: die Haus-Leitung ist aus dem Internet erreichbar, ihr Zertifikat ist gültig (bis $R_UNTIL)."
+  elif [[ "$R_REACH" == "yes" ]]; then
+    REACH_WARN=1
+    case "$R_TLS" in
+      expired)    say "WARNUNG — von außen: die Haus-Leitung ist erreichbar, aber ihr Zertifikat ist abgelaufen (bis $R_UNTIL)." ;;
+      wrong_name) say "WARNUNG — von außen: die Haus-Leitung ist erreichbar, aber ihr Zertifikat gilt nicht für $LINE_HOST." ;;
+      *)          say "WARNUNG — von außen: die Haus-Leitung ist erreichbar, aber ihrem Zertifikat vertraut kein Browser." ;;
+    esac
+    say "       Browser und Apps verbinden sich so nicht. Ein gültiges Zertifikat holt der Installer beim nächsten Lauf."
+  elif [[ "$R_REACH" == "no" ]]; then
+    REACH_WARN=1
+    case "$R_REASON" in
+      name_unknown)   say "WARNUNG — von außen: den Namen $LINE_HOST gibt es im Internet nicht." ;;
+      name_elsewhere) say "WARNUNG — von außen: der Name $LINE_HOST zeigt nicht auf die Adresse, mit der dieser Server ins Internet geht"
+                      say "       (hinter einem Router: dessen öffentliche Adresse; A-Eintrag beim Anbieter der Domain prüfen)." ;;
+      closed)         say "WARNUNG — von außen: an Port $LINE_PORT antwortet nichts. Der Port ist zu — am Router (Weiterleitung"
+                      say "       von Port $LINE_PORT auf diesen Server einrichten) oder in einer Firewall des Anbieters." ;;
+      no_tls)         say "WARNUNG — von außen: an Port $LINE_PORT antwortet etwas ohne Verschlüsselung — nicht die Haus-Leitung"
+                      say "       (leitet der Router den Port auf ein anderes Gerät?)." ;;
+      *)              say "WARNUNG — von außen: an Port $LINE_PORT antwortet nicht die Haus-Leitung (leitet der Router den Port"
+                      say "       auf ein anderes Gerät?)." ;;
+    esac
+  else
+    say "Von außen: konnte nicht geprüft werden (der Aregoland-Server antwortete nicht: ${R_REASON:--})."
+    say "       Die Prüfung läuft beim nächsten Lauf des Installers noch einmal."
+  fi
+  if [[ "$REACH_WARN" -eq 1 ]]; then
+    say "       Der Knoten läuft trotzdem. Solange er von außen nicht erreichbar ist, haben die Mitglieder"
+    say "       Verbindungsprobleme mit dem Haus: Nachrichten, Abgleich und Anrufe kommen nicht an."
+    say "       Danach den Installer einfach noch einmal starten — er prüft von außen erneut."
   fi
   LINE_CERT_NOW="$(sed -n 's/^HOUSE_LINE_TLS_CERT=//p' <<< "$LINE_LINES")"
   LINE_RENEWS=0
@@ -1143,7 +1202,9 @@ if [[ -n "$LINE_URL" ]]; then
     say "Relay: die Anrufe des Hauses laufen über diesen Server ($RELAY_NAME, Ports 3478, 5349, 49152–49251)."
   fi
 elif [[ "$KIND" != "traffic" ]]; then
-  say "Haus-Leitung: aus — die Mitglieder erreichen das Haus weiter über den Aregoland-Server."
-  say "       Einrichten: den Installer mit einem Namen noch einmal starten."
+  # 5527c: no house without its node and no fallback over our server (Aras Q768).
+  say "WARNUNG — Haus-Leitung: aus. Ohne sie erreichen die Mitglieder das Haus nicht, und das Haus"
+  say "       funktioniert nicht: Nachrichten, Abgleich und Anrufe eines Hauses laufen nur über seinen Knoten."
+  say "       Einrichten: den Installer mit einem Namen für diesen Server noch einmal starten."
 fi
 say "Status:  systemctl status $SERVICE      Logs:  journalctl -u $SERVICE -f"
