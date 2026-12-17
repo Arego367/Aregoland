@@ -33,6 +33,7 @@
  */
 
 import { getTestBridge } from '@/app/lib/testmode/app-bridge';
+import type { TestRoleName } from '@/app/lib/testmode/roles-api';
 import { holdForHouseCall, isRoundBusy } from '@/app/lib/testmode/partner-half';
 import { historyWith, receiptText, sendText } from '@/app/lib/testmode/peer';
 import { readTrailText, trailText } from '@/app/lib/testmode/test-text';
@@ -45,7 +46,7 @@ import { issueHouseInvite } from '@/app/lib/house-actions';
 export const MEMBER_JOIN_SCENARIO = 'house.member-join-away';
 export const MEMBER_JOIN_WELCOME_SCENARIO = 'house.member-join-welcome';
 /** The member who writes the welcome (Prüf-B). */
-export const MEMBER_JOIN_WRITER_ROLE = 'firefox';
+export const MEMBER_JOIN_WRITER_ROLE: TestRoleName = 'firefox-laptop';
 /** How long the founder waits for its own round to end before it takes the order. */
 export const MEMBER_JOIN_FREE_WAIT_MS = 4 * 60_000;
 /** How long the founder waits for J's main identity to leave. */

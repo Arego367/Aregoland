@@ -74,6 +74,17 @@ export async function takeRoleOnServer(role: string, deviceLabel: string): Promi
   }
 }
 
+/**
+ * 6525av: the role names a device can take, name for name as `TEST_ROLES` in
+ * signaling-server/testgeraete.js. Every role a scenario names in code is
+ * typed with it, so a name the server does not know (6525: „firefox" for
+ * „firefox-laptop" — the scenario then never found its partner and ran
+ * nowhere) is a type error, not a silent skip.
+ */
+export type TestRoleName =
+  | 'kind' | 'elternteil' | 'freund' | 'grosseltern' | 'kind2' | 'android-erwachsen'
+  | 'safari-mac' | 'firefox-laptop' | 'edge-laptop' | 'chrome-laptop';
+
 export interface Partner {
   role: string;
   deviceId: string;

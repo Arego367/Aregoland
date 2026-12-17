@@ -21,13 +21,14 @@
  * local server.
  */
 
+import type { TestRoleName } from '@/app/lib/testmode/roles-api';
 import { deriveDeviceIdFromJwk } from '@/app/auth/crypto';
 import { pushSignedStringV2, PUSH_SIG_V2 } from '@/app/lib/signal/push-wakeup';
 import { createSpaceId } from '@/app/lib/space-id';
 import { socketCensus } from '@/app/lib/socket-census';
 
 /** The device that keeps the scenario accounts and runs their scenarios. */
-export const VIRTUAL_HOST_ROLE = 'elternteil';
+export const VIRTUAL_HOST_ROLE: TestRoleName = 'elternteil';
 
 /** The hidden roles, name for name as `TEST_SCENARIO_ROLES` on the server. */
 export const VIRTUAL_ROLES = {

@@ -83,7 +83,7 @@ import { loadCallLog } from '@/app/lib/calls';
 import { CHAT_CALL_PIECE_WAIT_MS, chunkPhase } from '@/app/lib/chunk-phase';
 import { callDiagnosticsTrail, callKeyLinesSince, getCallDiagnosticsText, iceTallySince, isCallDiagnosticsEnabled, logCallDiag, setCallDiagnosticsEnabled, trailTail } from '@/app/lib/call-diagnostics';
 import { announceGaveUpText, callErrorText, houseInviteText, type AnnounceWaits, isTestHouseName, readTrailText, testHouseName, trailText, TEST_PDF_B64 } from '@/app/lib/testmode/test-text';
-import { answerOrder, fetchOrder, type Partner } from '@/app/lib/testmode/roles-api';
+import { answerOrder, fetchOrder, type Partner, type TestRoleName } from '@/app/lib/testmode/roles-api';
 import { orderStands } from '@/app/lib/testmode/order';
 import { isLinkedChildSelfDetermined, isMyChild, loadLinkedChildren, saveLinkedChildrenFromServer } from '@/app/lib/guardian-children';
 import { issueChildLinkTicket } from '@/app/lib/child-link-tickets';
@@ -15371,7 +15371,7 @@ async function closeTestHouseTidy(identity: UserIdentity, space: Space): Promise
  *    diagnosis (the line's own entries `house-line:<state>` stand beside it).
  * Once a day per device (`every_ms` DAY in core/src/testmode/table.rs).
  */
-export const TESTHAUS_FOUNDER_ROLE = 'chrome-laptop';
+export const TESTHAUS_FOUNDER_ROLE: TestRoleName = 'chrome-laptop';
 export const TESTHAUS_NAME = 'Testhaus';
 const TESTHAUS_LEVELS: SpaceFskLevel[] = [6, 12, 16, 18];
 /** How long the founder waits for a partner's join request, and then for the house to stand there. */
@@ -16127,7 +16127,7 @@ const houseNodeCall = scenarioOf({
  * scenarios in that window may wait). Figures: `nodeMs` (from this device's
  * return to the node's task and comment), `asks`.
  */
-const MEMBER_AWAY_ROLE = 'firefox';
+const MEMBER_AWAY_ROLE: TestRoleName = 'firefox-laptop';
 
 const houseMemberAway = scenarioOf({
   id: 'house.member-away',
@@ -16263,7 +16263,7 @@ const houseMemberAway = scenarioOf({
  * window may wait. Figures: `joinMs` (knock → house here), `groupMs` (house
  * here → group held).
  */
-const MEMBER_JOIN_ROLE = 'edge-laptop';
+const MEMBER_JOIN_ROLE: TestRoleName = 'edge-laptop';
 
 /** Lines the page writes while the scenario runs, for the 6553 marks. */
 function catchMlsLines(): { lines: string[]; stop: () => void } {
