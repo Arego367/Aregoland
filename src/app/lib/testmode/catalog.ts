@@ -29,7 +29,7 @@ import { isBringSenderMember } from '@/app/lib/bring-list';
 import { isPollSenderMember, loadPollPending, writePollPending } from '@/app/lib/poll';
 import { isFoodSenderMember } from '@/app/lib/food-offers';
 import { isBudgetItemMalformed, isBudgetSenderMember } from '@/app/lib/group-budget';
-import { scenarioOf, type Scenario } from '@/app/lib/testmode/scenarios';
+import { scenarioOf, type Scenario, type ScenarioContext } from '@/app/lib/testmode/scenarios';
 import { topOverlayForBack } from '@/app/components/ui/overlay';
 import { columnCount, columnLayout, COLUMN_MEMORY_KEY, EMPTY_MEMORY, loadColumnMemory, resizePair, saveColumnMemory, withEqualWidths, withHidden } from '@/app/lib/column-frame';
 import { audienceOf, audienceRecipients } from '@/app/lib/item-audience';
@@ -386,7 +386,7 @@ import { s3EndpointProblem } from '@/app/lib/s3-endpoint';
 import { walletCreateProblem } from '@/app/lib/cloud-provider-api';
 import { ContactDeleteQuestion, contactDeleteWords } from '@/app/components/ContactDeleteQuestion';
 import RoomTaskTemplatesSection from '@/app/components/RoomTaskTemplatesSection';
-import { createTemplate, loadTemplatesForSpace, saveTemplates } from '@/app/lib/room-task-templates';
+import { createTemplate, deleteTemplate, getTemplate as getRoomTaskTemplate, loadTemplatesForSpace } from '@/app/lib/room-task-templates';
 import { AdaptiveSheet, CenteredDialog, DialogTitle } from '@/app/components/ui/AppDialog';
 import type { ModuleGearId } from '@/app/components/AppHeader';
 import { Smile } from 'lucide-react';
@@ -4141,19 +4141,25 @@ const taskPlaces = scenarioOf({
  * …" are the viewer's own. Saving the editor splits them off: the house task
  * (what goes to the house and its members) gets none of them, they lie in
  * this device's map only (reach „stays: device"), and another member's device
- * — which reads its own map — shows none of mine. With a made-up house; the
- * own map is put back as it was at the end.
+ * — which reads its own map — shows none of mine.
+ * 6525: in the standing Testhaus (card 6.73) — the own choices of one
+ * „Prüf-…" task lie in the Testhaus' own map on this device and only that
+ * entry is taken out at the end; nothing goes to the house. The other
+ * device's map stays a made-up key: this device holds no map but its own.
  */
 const houseTaskOwnScenario = scenarioOf({
   id: 'house.task-own',
-  timeoutMs: 10_000,
-  async run(ctx) {
+  timeoutMs: 20_000,
+  async run(outer) {
+    const th = await testhausInput(outer, 'house.task-own', ['fields', 'own', 'other']);
+    if (!th) return;
+    const { ctx } = th;
     const nonce = newNonce();
-    const H = `testlauf-${nonce}`;
+    const H = th.sp.id;
     const other = `testlauf-${nonce}-anderes`;
-    const T = 'tm-aufgabe';
+    const T = `pruef-aufgabe-${nonce}`;
     const patch = {
-      title: 'Testlauf: Müll rausbringen', listId: 'tm-liste', timeBlockId: 'tm-block',
+      title: 'Prüf-Aufgabe: Müll rausbringen', listId: 'tm-liste', timeBlockId: 'tm-block',
       dependsOn: [{ sourceTaskId: 'tm-eigene' }], priority: 7, color: 'teal', visibleToAll: true,
     } as unknown as TaskEditorPatch;
     try {
@@ -11532,6 +11538,11 @@ const timetableCopy = scenarioOf({
  * so the test house is emptied as a whole, at the start (a leftover of an
  * earlier run) and at the end, never by the one id. A refusal names what fills
  * the store ({@link storeNotSaved}), as 3606 did for the house list.
+ *
+ * 6525: `refused` … `gone` keep their test house no device knows: emptying
+ * the shelf as a whole (4850) under the standing Testhaus' id would take the
+ * real reports of its members with it. The Testhaus itself is walked in
+ * `founder`, where the report goes the real way and is withdrawn by its id.
  */
 const absenceSickConsent = scenarioOf({
   id: 'house.absence-sick-consent',
@@ -11648,16 +11659,26 @@ const circleCore = scenarioOf({
  * 1173b); a guest may not change the chat list, a role with „Chats verwalten"
  * may; a received chat list is a union, never carries a preview and never a
  * time from the future; a removed member stays out, the founder never, and a
- * child flag never comes from the wire. Pure: made-up houses, nothing of the
- * person's is read or written.
+ * child flag never comes from the wire. Nothing of the person's is read or
+ * written.
+ * 6525: on the standing Testhaus (card 6.73) — its id, its founder (A) and a
+ * guest of it (C). The member with „Chats verwalten" (B) is a probe row with
+ * a probe role: the Testhaus keeps no role of its own, and giving a real
+ * member one would change the standing house. The chats are „pruef-…" ones
+ * of this run, the removal and the child flag a merge in memory, never applied.
  */
 const houseSyncCore = scenarioOf({
   id: 'connection.house-sync-core',
   timeoutMs: 20_000,
-  async run(ctx) {
+  async run(outer) {
     if (!appCoreStarted()) throw new Error('the start module of the core is not running');
+    const th = await testhausInput(outer, 'connection.house-sync-core', ['audience', 'merge', 'roster']);
+    if (!th) return;
+    const { ctx, sp } = th;
     const nonce = newNonce();
-    const [A, B, C] = ['a', 'b', 'c'].map((x) => `testlauf-${nonce}-${x}`);
+    const A = th.founder;
+    const B = `pruef-helfer-${nonce}`;
+    const C = (sp.members ?? []).find((m) => m.deviceId !== A && m.role === 'guest')?.deviceId ?? `pruef-gast-${nonce}`;
     const now = Date.now();
     const at = new Date(now).toISOString();
     const far = '9999-01-01T00:00:00.000Z';
@@ -11667,12 +11688,12 @@ const houseSyncCore = scenarioOf({
       { deviceId: C, role: 'guest', roles: ['guest'] },
     ];
     const chat = (id: string, readRoles: string[], extra: Partial<SpaceChannel> = {}): SpaceChannel =>
-      ({ id, spaceId: `testlauf-${nonce}`, name: id, isGlobal: id === 'global', readRoles, writeRoles: [], createdAt: at, unreadCount: 0, ...extra });
+      ({ id, spaceId: sp.id, name: id, isGlobal: id === 'pruef-global', readRoles, writeRoles: [], createdAt: at, unreadCount: 0, ...extra });
     await ctx.step('audience', async () => {
-      const chats = [chat('global', []), chat('helfer', ['Helfer']), chat('beide', ['founder', 'Helfer'])];
+      const chats = [chat('pruef-global', []), chat('pruef-helfer', ['Helfer']), chat('pruef-beide', ['founder', 'Helfer'])];
       const ids = (to: string) => filterChannelsForRecipient(chats, to, members as never).map((c) => c.id).join(',');
-      if (ids(C) !== 'global') throw new Error(`a guest gets ${ids(C)}`);
-      if (ids(A) !== 'global,beide') throw new Error(`the founder gets ${ids(A)}`);
+      if (ids(C) !== 'pruef-global') throw new Error(`a guest gets ${ids(C)}`);
+      if (ids(A) !== 'pruef-global,pruef-beide') throw new Error(`the founder gets ${ids(A)}`);
       const may = (from: string) => spaceSyncSenderMay(spaceSyncSenderAuthority({
         members: members as never,
         customRoles: [{ id: 'helfer', name: 'Helfer', color: '#888888', permissions: { manageChats: true } }] as never,
@@ -11682,8 +11703,8 @@ const houseSyncCore = scenarioOf({
       if (may(C)) throw new Error('a guest may change the chat list');
     });
     await ctx.step('merge', async () => {
-      const merged = mergeSpaceChannels([chat('global', [])], [chat('global', []), chat('neu', ['Helfer'], { lastMessage: 'geschmuggelt', lastMessageTime: far })], now);
-      if (merged.map((c) => c.id).join(',') !== 'global,neu') throw new Error(`the union holds ${merged.map((c) => c.id).join(',')}`);
+      const merged = mergeSpaceChannels([chat('pruef-global', [])], [chat('pruef-global', []), chat('pruef-neu', ['Helfer'], { lastMessage: 'geschmuggelt', lastMessageTime: far })], now);
+      if (merged.map((c) => c.id).join(',') !== 'pruef-global,pruef-neu') throw new Error(`the union holds ${merged.map((c) => c.id).join(',')}`);
       const neu = merged[1];
       if (neu.lastMessage !== undefined) throw new Error('a preview came from the wire');
       const t = Date.parse(neu.lastMessageTime ?? '');
@@ -15103,6 +15124,69 @@ export function standingTesthaus(founderId: string): Space | null {
   return all.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))[0] ?? null;
 }
 
+/**
+ * 6525 (5795, card 6.73 „The test house on dev"): the standing Testhaus as a
+ * moved card-6 check reads it — the house, its founder, this device's row in
+ * it and the other members' rows (founder first). When this device is not a
+ * member yet, every step is skipped with that reason (not a finding, as
+ * `house.transport`) and the answer is null. The returned context names the
+ * house line to the node in the diagnosis per step
+ * (`testhaus:<scenario>:<step> line-<state>`), as `house.transport` does.
+ * Probe objects of a moved check carry „Prüf-…" names and go at the end of
+ * the run; nothing ends a member's or the founder's place.
+ */
+interface TesthausInput {
+  sp: Space;
+  /** The founder's device id. */
+  founder: string;
+  /** This device's row id in the roster. */
+  me: string;
+  /** The other rows' device ids, the founder first. */
+  others: string[];
+  /** A member that is neither founder nor this device, or null. */
+  member: string | null;
+  ctx: ScenarioContext;
+}
+
+async function testhausInput(ctx: ScenarioContext, scenario: string, steps: readonly string[]): Promise<TesthausInput | null> {
+  const { identity } = getTestBridge();
+  const founderId = ctx.role === TESTHAUS_FOUNDER_ROLE
+    ? identity.deviceId
+    : (await partners()).find((p) => p.role === TESTHAUS_FOUNDER_ROLE)?.deviceId;
+  const sp = founderId ? standingTesthaus(founderId) : null;
+  const row = (sp?.members ?? []).find((m) => memberHasDevice(m, identity.deviceId));
+  if (!sp || !row) {
+    for (const step of steps) ctx.skip(step, `not a member of ${TESTHAUS_FOUNDER_ROLE}'s Testhaus yet — house.testhaus takes it in`);
+    return null;
+  }
+  const others = (sp.members ?? []).map((m) => m.deviceId).filter((id) => id && id !== row.deviceId)
+    .sort((a, b) => (a === sp.founderId ? -1 : b === sp.founderId ? 1 : a.localeCompare(b)));
+  const short = scenario.replace(/^[a-z]+\./, '');
+  const lined: ScenarioContext = {
+    role: ctx.role,
+    signal: ctx.signal,
+    skip: (name, why) => ctx.skip(name, why),
+    ...(ctx.figures ? { figures: (m: Readonly<Record<string, number | null>>) => ctx.figures!(m) } : {}),
+    step: (name, fn) => ctx.step(name, () => {
+      const line = houseLineOpen(sp.id) ? 'open' : (houseLineStates().find((l) => l.space === shortId(sp.id))?.state ?? 'none');
+      testhausDiag(`${short}:${name} line-${line}`, sp.id);
+      return fn();
+    }),
+  };
+  return { sp, founder: sp.founderId, me: row.deviceId, others, member: others.find((id) => id !== sp.founderId) ?? null, ctx: lined };
+}
+
+/**
+ * 6525: `n` rows of the Testhaus other than this device's, the founder
+ * first; where the house has fewer, „pruef-…" probe rows fill up (they live
+ * only in the calling step).
+ */
+function testhausRows(th: TesthausInput, n: number): string[] {
+  const rows = th.others.slice(0, n);
+  while (rows.length < n) rows.push(`pruef-mitglied-${rows.length}-${newNonce()}`);
+  return rows;
+}
+
 /** 5794: what the upkeep did, in the device's diagnosis. */
 function testhausDiag(what: string, spaceId?: string): void {
   logDiag('connection', `testhaus:${what}`, spaceId ? `house=${shortId(spaceId)}` : undefined);
@@ -15846,33 +15930,45 @@ const housePageText = scenarioOf({
  * „Stumm" never, at most the house's two calls, never oneself), what may come
  * into a house (a member yes; a stranger and a sync without an authenticated
  * sender no) and the founder-only fields of a newer sync (a member without
- * the right holds the house version back). On made-up houses in memory:
- * nothing is stored, sent or woken — the decisions only.
+ * the right holds the house version back). Nothing is stored, sent or
+ * woken — the decisions only.
+ * 6525: on the standing Testhaus (card 6.73) — its id and its rows as this
+ * device holds them: `wake` gives this device's row and three others each a
+ * wake setting for this call only (nobody's own setting is read or changed),
+ * `admit` takes a sync from a real member of the house (the founder, or a
+ * member when this device is the founder) against its roster. The stranger
+ * and the sync without a sender stay made up: the house has neither to give.
  */
 const houseLine = scenarioOf({
   id: 'house.line',
   timeoutMs: 20_000,
-  async run(ctx) {
+  async run(outer) {
+    const th = await testhausInput(outer, 'house.line', ['wake', 'admit', 'gated']);
+    if (!th) return;
+    const { ctx, sp } = th;
     await ctx.step('wake', async () => {
+      const [alle, stumm, erwaehnung] = testhausRows(th, 3);
       const house = {
-        id: 'testlauf-haus-leitung',
+        id: sp.id,
         members: [
-          { deviceId: 'tl-ich', wake: 'all' as const },
-          { deviceId: 'tl-alle', wake: 'all' as const },
-          { deviceId: 'tl-stumm', wake: 'muted' as const },
-          { deviceId: 'tl-erwaehnung', wake: 'mentions' as const },
+          { deviceId: th.me, wake: 'all' as const },
+          { deviceId: alle, wake: 'all' as const },
+          { deviceId: stumm, wake: 'muted' as const },
+          { deviceId: erwaehnung, wake: 'mentions' as const },
         ],
       };
-      const picked = selectSpaceWakeTargets(house, 'tl-ich', { important: ['tl-stumm', 'tl-erwaehnung', 'tl-ich'], chat: ['tl-alle', 'tl-stumm', 'tl-erwaehnung'] }, 0, 2);
-      if (JSON.stringify(picked) !== JSON.stringify({ devices: ['tl-erwaehnung', 'tl-alle'], people: 2 })) {
+      const picked = selectSpaceWakeTargets(house, th.me, { important: [stumm, erwaehnung, th.me], chat: [alle, stumm, erwaehnung] }, 0, 2);
+      if (JSON.stringify(picked) !== JSON.stringify({ devices: [erwaehnung, alle], people: 2 })) {
         throw new Error(`falsch geweckt: ${JSON.stringify(picked)}`);
       }
     });
     await ctx.step('admit', async () => {
-      const base = { spaceId: 'testlauf-haus-leitung', myDeviceId: 'tl-ich', myAccountKeyJwk: null, localSpace: { members: [{ deviceId: 'tl-gruender' }, { deviceId: 'tl-ich' }], founderId: 'tl-gruender' }, incomingMembers: undefined, hasOwnJoinIntent: false };
-      const member = await admitSpaceSync({ ...base, senderDeviceId: 'tl-gruender' });
+      const sender = th.me === th.founder ? th.member : th.founder;
+      if (!sender) throw new Error('das Testhaus hat außer dem Gründer kein Mitglied, dessen Sync es nehmen könnte');
+      const base = { spaceId: sp.id, myDeviceId: th.me, myAccountKeyJwk: null, localSpace: { members: sp.members, founderId: sp.founderId }, incomingMembers: undefined, hasOwnJoinIntent: false };
+      const member = await admitSpaceSync({ ...base, senderDeviceId: sender });
       if (!member.ok) throw new Error(`das Mitglied wurde abgewiesen (${member.reason})`);
-      const stranger = await admitSpaceSync({ ...base, senderDeviceId: 'tl-fremd' });
+      const stranger = await admitSpaceSync({ ...base, senderDeviceId: `pruef-fremd-${newNonce()}` });
       if (stranger.ok || stranger.reason !== 'not-a-member') throw new Error(`ein Fremder kam herein (${stranger.reason})`);
       const nobody = await admitSpaceSync({ ...base, senderDeviceId: '' });
       if (nobody.ok || nobody.reason !== 'no-sender') throw new Error(`ein Sync ohne Absender kam herein (${nobody.reason})`);
@@ -16186,7 +16282,9 @@ const houseAttachmentStorage = scenarioOf({
 /**
  * 6177 (card 6.81): there is no „zuletzt hier" any more (Aras) — no device
  * stores, sends or shows when someone was in a house. On this device's core,
- * made-up members only, nothing stored or sent: `merge` — a roster merge drops
+ * on the standing Testhaus (6525, card 6.73: its founder and members, its
+ * state as this device holds it, a „zuletzt hier" stamp put on for the call
+ * only), nothing stored or sent: `merge` — a roster merge drops
  * the sign of life `lastSeen` of the incoming AND the local entries, also from
  * an old sender's full replacement; `payload` — a house's state as it travels
  * carries no `lastSeen` on any member, and (6189, card 6.26) no founder's
@@ -16197,11 +16295,16 @@ const houseAttachmentStorage = scenarioOf({
 const houseNoLastSeen = scenarioOf({
   id: 'house.no-last-seen',
   timeoutMs: 20_000,
-  async run(ctx) {
+  async run(outer) {
+    const th = await testhausInput(outer, 'house.no-last-seen', ['merge', 'payload', 'words']);
+    if (!th) return;
+    const { ctx, sp } = th;
     const at = new Date(Date.now() - 60 * 60_000).toISOString();
-    const A = 'tm-ls-founder';
-    const B = 'tm-ls-member';
-    const C = 'tm-ls-local';
+    // 6525: the Testhaus' founder and two of its members (probe rows where it has fewer).
+    const A = th.founder;
+    const rest = [th.me, ...th.others].filter((id) => id !== A);
+    while (rest.length < 2) rest.push(`pruef-mitglied-${rest.length}-${newNonce()}`);
+    const [B, C] = rest;
     const m = (deviceId: string, role: string) => ({ deviceId, displayName: deviceId, role, roles: [role], joinedAt: at, updatedAt: at, lastSeen: at }) as unknown as SpaceMember;
     const seen = (list: readonly unknown[]) => list.filter((x) => x && typeof x === 'object' && 'lastSeen' in (x as object)).map((x) => (x as SpaceMember).deviceId);
     await ctx.step('merge', async () => {
@@ -16213,7 +16316,8 @@ const houseNoLastSeen = scenarioOf({
       if (oldLeft.length) throw new Error(`ein alter Absender hinterließ „zuletzt hier" bei ${oldLeft.join(',')}`);
     });
     await ctx.step('payload', async () => {
-      const house = { id: `tm-ls-house-${newNonce()}`, name: 'Prüfhaus', founderId: A, members: [m(A, 'founder'), m(B, 'guest')], channels: [], rooms: [], customRoles: [], founderLastSeen: new Date(Date.now() - 60 * 60_000).toISOString() } as unknown as Space;
+      // The Testhaus as this device holds it, every row with a „zuletzt hier" stamp put on for this call.
+      const house = { ...sp, members: (sp.members ?? []).map((r) => ({ ...r, lastSeen: at })), founderLastSeen: at } as unknown as Space;
       // A state goes out only to a named recipient (no recipient = nothing goes out, null).
       const out = buildSyncPayload(house, B);
       if (!out) throw new Error('kein Hausstand gebaut');
@@ -16324,12 +16428,15 @@ const houseMemberRemoveLabel = scenarioOf({
  * `CustomEmojiDeleteDialog` with a made-up emoji — stage 1 shows its picture
  * and `:kürzel:`, „Abbrechen" keeps it, „Löschen" leads to „Bist du sicher?"
  * with the sentence, and only „Ja, löschen" deletes, once. `template`: the
- * real `RoomTaskTemplatesSection` of a made-up house with one made-up template
- * on this device — the bin asks „Vorlage „…“ löschen?", „Abbrechen" keeps it,
- * stage 2 says it is gone after, „Ja, löschen" removes it from the store.
- * Nothing of the person's is read or written; the made-up house's template
- * shelf is emptied at the end whatever happens, the dialog stands off-screen
- * for a moment only. `house` (6251p, card 6 P38): the real `HouseDeleteDialog`
+ * real `RoomTaskTemplatesSection` of the standing Testhaus (6525, card 6.73;
+ * skipped with the reason while this device is no member) with one
+ * „Prüf-Vorlage-…" on its shelf on this device beside whatever it holds —
+ * the probe's bin asks „Vorlage „…“ löschen?", „Abbrechen" keeps it, stage 2
+ * says it is gone after, „Ja, löschen" removes it from the store and leaves
+ * every other template standing. Nothing of the person's is read or written;
+ * the probe is taken off the shelf at the end whatever happens (never the
+ * shelf as a whole), nothing is sent, the dialog stands off-screen for a
+ * moment only. `house` (6251p, card 6 P38): the real `HouseDeleteDialog`
  * — stage 1 asks and offers „Ja, übertragen", „Abbrechen" keeps the house,
  * „Haus löschen" leads to „Bist du sicher?" with „… für alle geschlossen …",
  * its „Abbrechen" keeps it too, and only „Ja, Haus löschen" deletes, once.
@@ -16401,22 +16508,30 @@ const houseDeleteStages = scenarioOf({
       }
     });
 
-    await ctx.step('template', async () => {
-      const spaceId = `testlauf-haus-${newNonce()}`;
-      const name = 'Prüf-Vorlage';
+    const th = await testhausInput(ctx, 'house.delete-stages', ['template']);
+    if (th) await th.ctx.step('template', async () => {
+      const spaceId = th.sp.id;
+      const name = `Prüf-Vorlage-${newNonce().slice(0, 6)}`;
       const { host, root, done } = probeRoot(ctx.signal, 'position:fixed;left:-10000px;top:0;width:360px;');
+      const others = loadTemplatesForSpace(spaceId).length;
+      const probes = () => loadTemplatesForSpace(spaceId).filter((t) => t.name === name);
+      let made: string | null = null;
       try {
-        createTemplate(spaceId, { name, items: [{ title: 'Prüf-Schritt' }], createdBy: 'testlauf' });
-        if (loadTemplatesForSpace(spaceId).length !== 1) throw new Error('die erfundene Vorlage ließ sich nicht anlegen');
+        made = createTemplate(spaceId, { name, items: [{ title: 'Prüf-Schritt' }], createdBy: th.me }).id;
+        if (probes().length !== 1) throw new Error('die Prüf-Vorlage ließ sich im Testhaus nicht anlegen');
         flushSync(() => root.render(createElement(RoomTaskTemplatesSection, {
-          spaceId, myDeviceId: 'testlauf', members: [], customRoleNames: [], canManage: true,
+          spaceId, myDeviceId: th.me,
+          members: (th.sp.members ?? []).map((m) => ({ deviceId: m.deviceId, displayName: m.displayName ?? '', role: m.role })),
+          customRoleNames: [], canManage: true,
         })));
         const head = host.querySelector<HTMLButtonElement>('button[aria-expanded]');
         if (!head) throw new Error('die Vorlagen-Sektion hat keinen Kopf');
         flushSync(() => head.click());
         await settle();
-        const bin = (): HTMLButtonElement | undefined => Array.from(host.querySelectorAll<HTMLButtonElement>('button'))
-          .find((b) => b.textContent?.trim() === i18n.t('spaces.taskTemplates.delete') || b.getAttribute('aria-label') === i18n.t('spaces.taskTemplates.delete'));
+        // The probe's own card — the Testhaus may hold other templates beside it.
+        const bin = (): HTMLButtonElement | undefined => Array.from(host.querySelectorAll<HTMLElement>('div.rounded-xl'))
+          .find((card) => card.querySelector('.font-semibold')?.textContent === name)
+          ?.querySelector<HTMLButtonElement>(`button[aria-label="${i18n.t('spaces.taskTemplates.delete')}"]`) ?? undefined;
         const b1 = bin();
         if (!b1) throw new Error('die Vorlage hat keinen Mülleimer');
         b1.click();
@@ -16426,7 +16541,7 @@ const houseDeleteStages = scenarioOf({
         if (!keep) throw new Error('Stufe 1 hat kein „Abbrechen"');
         keep.click();
         await settle();
-        if (loadTemplatesForSpace(spaceId).length !== 1) throw new Error('„Abbrechen" hat die Vorlage gelöscht');
+        if (probes().length !== 1) throw new Error('„Abbrechen" hat die Vorlage gelöscht');
         const b2 = bin();
         if (!b2) throw new Error('nach „Abbrechen" ist der Mülleimer weg');
         b2.click();
@@ -16435,16 +16550,18 @@ const houseDeleteStages = scenarioOf({
         if (!first) throw new Error('Stufe 1 hat kein „Löschen"');
         first.click();
         await settle();
-        if (loadTemplatesForSpace(spaceId).length !== 1) throw new Error('schon Stufe 1 hat gelöscht');
+        if (probes().length !== 1) throw new Error('schon Stufe 1 hat gelöscht');
         if (!dialogText().includes(i18n.t('spaces.taskTemplates.deleteFinal', { name }))) throw new Error('Stufe 2 sagt nicht, was danach weg ist');
         const second = dialogButton(yes);
         if (!second) throw new Error(`Stufe 2 hat kein „${yes}"`);
         second.click();
         await settle();
-        if (loadTemplatesForSpace(spaceId).length !== 0) throw new Error(`„${yes}" hat die Vorlage nicht gelöscht`);
+        if (probes().length !== 0) throw new Error(`„${yes}" hat die Vorlage nicht gelöscht`);
+        if (loadTemplatesForSpace(spaceId).length !== others) throw new Error('das Löschen der Prüf-Vorlage nahm eine andere Vorlage des Testhauses mit');
       } finally {
         done();
-        saveTemplates(spaceId, []);
+        for (const t of probes()) deleteTemplate(spaceId, t.id);
+        if (made && getRoomTaskTemplate(spaceId, made)) deleteTemplate(spaceId, made);
       }
     });
 
@@ -16865,64 +16982,75 @@ const houseMemberContinue = scenarioOf({
 });
 
 /**
- * 4882f (card 6.12): Buchungs-Slots on this device's core — a made-up
- * Vorlage in a Haus that does not exist (nothing is distributed, nothing
- * leaves the device), removed again at the end. The date reads like the
- * form, a booking can be cancelled and frees its slot, the moderator's view
- * names who booked while another member sees it anonymous, a Gegenvorschlag
- * taken by booking its slot is „angenommen", and a new member or a changed
- * role is due for the view.
+ * 4882f (card 6.12): Buchungs-Slots on this device's core. The date reads
+ * like the form, a booking can be cancelled and frees its slot, the
+ * moderator's view names who booked while another member sees it anonymous,
+ * a Gegenvorschlag taken by booking its slot is „angenommen", and a new
+ * member or a changed role is due for the view.
+ * 6525: in the standing Testhaus (card 6.73) — a „Prüf-Buchung" Vorlage of
+ * the Testhaus' founder on this device's shelf, booked by this device's row
+ * and seen by another member's; it is not distributed and is removed at the
+ * end whatever happens (its requests go with it). The new member of `join`
+ * is a probe row (the Testhaus takes nobody in for it).
  */
 const houseBooking = scenarioOf({
   id: 'house.booking',
   timeoutMs: 20_000,
-  async run(ctx) {
+  async run(outer) {
+    const th = await testhausInput(outer, 'house.booking', ['date', 'book', 'cancel', 'counter', 'join']);
+    if (!th) return;
+    const { ctx } = th;
+    const F = th.founder;
+    const me = th.me;
+    const other = th.others.find((id) => id !== me) ?? `pruef-mitglied-${newNonce()}`;
+    const fresh = `pruef-neu-${newNonce()}`;
     await ctx.step('date', async () => {
       const de = formatIsoDateIn('2026-11-20', 'de');
       if (de !== '20.11.2026') throw new Error(`das Datum steht als ${de}`);
     });
     const tmpl = addBookingTemplate({
-      spaceId: 'testlauf-haus-buchung', title: 'Testlauf', createdBy: 'tl-gruender', date: '2026-11-20',
+      spaceId: th.sp.id, title: 'Prüf-Buchung', createdBy: F, date: '2026-11-20',
       startTime: '17:00', endTime: '18:00', slotDuration: 30, slotFlex: 'flexible', breakBetween: 0, maxBookingsPerMember: 1,
     });
     try {
       const [a, b] = tmpl.slots;
       if (!a || !b) throw new Error('die Vorlage hat keine zwei Slots');
       await ctx.step('book', async () => {
-        const booked = applyBookSlot(tmpl.id, a.id, 'tl-lena');
+        const booked = applyBookSlot(tmpl.id, a.id, me);
         // 5341c: no_template = the Vorlage's write was refused (a full store, 5348).
         if (!booked.ok && booked.reason === 'no_template') throw storeNotSaved('die Buchungs-Vorlage', 'aregoland_booking_templates');
         if (!booked.ok) throw new Error(`Buchen schlug fehl (${booked.reason ?? 'ohne Grund'})`);
         const full = getBookingTemplate(tmpl.id);
-        if (full?.slots.find((x) => x.id === a.id)?.bookedBy !== 'tl-lena') throw new Error('der Moderator sieht nicht, wer gebucht hat');
-        const other = filterTemplateForMember(full!, 'tl-tom').slots.find((x) => x.id === a.id);
-        if (other?.status !== 'booked' || other.bookedBy) throw new Error('ein anderes Mitglied sieht, wer gebucht hat');
+        if (full?.slots.find((x) => x.id === a.id)?.bookedBy !== me) throw new Error('der Moderator sieht nicht, wer gebucht hat');
+        const seen = filterTemplateForMember(full!, other).slots.find((x) => x.id === a.id);
+        if (seen?.status !== 'booked' || seen.bookedBy) throw new Error('ein anderes Mitglied sieht, wer gebucht hat');
       });
       await ctx.step('cancel', async () => {
-        if (applyCancelSlot(tmpl.id, a.id, 'tl-tom').ok) throw new Error('eine fremde Buchung ließ sich absagen');
-        if (!applyCancelSlot(tmpl.id, a.id, 'tl-lena').ok) throw new Error('die eigene Buchung ließ sich nicht absagen');
+        if (applyCancelSlot(tmpl.id, a.id, other).ok) throw new Error('eine fremde Buchung ließ sich absagen');
+        if (!applyCancelSlot(tmpl.id, a.id, me).ok) throw new Error('die eigene Buchung ließ sich nicht absagen');
         if (getBookingTemplate(tmpl.id)?.slots.find((x) => x.id === a.id)?.status !== 'free') throw new Error('der Slot ist nach der Absage nicht frei');
       });
       await ctx.step('counter', async () => {
-        const req = { id: 'testlauf-anfrage', templateId: tmpl.id, requestedBy: 'tl-lena', status: 'pending' as const, createdAt: new Date().toISOString() };
+        const req = { id: `pruef-anfrage-${newNonce()}`, templateId: tmpl.id, requestedBy: me, status: 'pending' as const, createdAt: new Date().toISOString() };
         upsertRequest(req);
         setBookingRequest(req.id, 'counter', b.id);
-        if (!applyBookSlot(tmpl.id, b.id, 'tl-lena').ok) throw new Error('der Gegenvorschlag ließ sich nicht buchen');
-        if (!settleCounterRequest(tmpl.id, b.id, 'tl-lena')) throw new Error('die Anfrage wurde nicht angenommen');
+        if (!applyBookSlot(tmpl.id, b.id, me).ok) throw new Error('der Gegenvorschlag ließ sich nicht buchen');
+        if (!settleCounterRequest(tmpl.id, b.id, me)) throw new Error('die Anfrage wurde nicht angenommen');
         const now = getRequestsByTemplate(tmpl.id).find((r) => r.id === req.id)?.status;
         if (now !== 'accepted') throw new Error(`die Anfrage steht auf ${now}`);
         // 4913e: sagt sie die Buchung ab, ist die Anfrage abgesagt — nicht mehr „Angenommen".
-        if (!applyCancelSlot(tmpl.id, b.id, 'tl-lena').ok) throw new Error('die Buchung aus der Anfrage ließ sich nicht absagen');
-        if (!cancelRequestOfSlot(tmpl.id, b.id, 'tl-lena')) throw new Error('die Absage fand ihre Anfrage nicht');
+        if (!applyCancelSlot(tmpl.id, b.id, me).ok) throw new Error('die Buchung aus der Anfrage ließ sich nicht absagen');
+        if (!cancelRequestOfSlot(tmpl.id, b.id, me)) throw new Error('die Absage fand ihre Anfrage nicht');
         const gone = getRequestsByTemplate(tmpl.id).find((r) => r.id === req.id)?.status;
         if (gone !== 'cancelled') throw new Error(`nach der Absage steht die Anfrage auf ${gone}`);
       });
       await ctx.step('join', async () => {
-        const before = new Map([['tl-gruender', 'founder|founder'], ['tl-lena', 'guest|guest']]);
-        const after = new Map([['tl-gruender', 'founder|founder'], ['tl-lena', 'Spieler|Spieler'], ['tl-neu', 'guest|guest']]);
-        const due = changedMembers(before, after, 'tl-gruender');
-        if (JSON.stringify(due) !== JSON.stringify(['tl-lena', 'tl-neu'])) throw new Error(`falsch fällig: ${JSON.stringify(due)}`);
-        if (changedMembers(undefined, after, 'tl-gruender').length !== 0) throw new Error('der erste Blick hat schon verteilt');
+        const changed = me === F ? other : me;
+        const before = new Map([[F, 'founder|founder'], [changed, 'guest|guest']]);
+        const after = new Map([[F, 'founder|founder'], [changed, 'Spieler|Spieler'], [fresh, 'guest|guest']]);
+        const due = [...changedMembers(before, after, F)].sort();
+        if (JSON.stringify(due) !== JSON.stringify([changed, fresh].sort())) throw new Error(`falsch fällig: ${JSON.stringify(due)}`);
+        if (changedMembers(undefined, after, F).length !== 0) throw new Error('der erste Blick hat schon verteilt');
       });
     } finally {
       removeBookingTemplate(tmpl.id);
@@ -16943,6 +17071,9 @@ const houseBooking = scenarioOf({
  * devices MLS runs only in a house above the threshold (default 1000
  * members), which no test house reaches; what a device adds here is that its
  * engine runs the group's crypto and the removal locks out.
+ * 6525: stays in memory — the standing Testhaus (card 6.73) stands far below
+ * the MLS threshold, so it has no MLS group to remove a device from; a group
+ * made for it would be one the house never uses.
  */
 const MLS_ENGINE_WAIT_MS = 20_000;
 const houseMlsRemove = scenarioOf({
@@ -16994,15 +17125,23 @@ const houseMlsRemove = scenarioOf({
  * member, a stranger of a listed house and a stranger of an unlisted house
  * get, and how a removal travels through the roster merge.
  *
- * In memory, on one device: a made-up house id whose version entry is taken
- * out again at the end; nothing is sent, no house is founded. Between devices
- * the sync runs in `house.family` (join, roster); what a device adds here is
- * that its engine decides the version order and the cuts as the card says.
+ * 6525: `cut` and `removal` read the standing Testhaus (card 6.73) — its
+ * name, roster and founder; the stranger is made up (the house has none to
+ * give) and the removal is a merge in memory, never applied. `order` keeps a
+ * made-up house id whose version entry is taken out again at the end: the
+ * version store is the one the real house's syncs are measured against, and
+ * a probe version 5 under the Testhaus' id would turn its next real sync
+ * away. Nothing is sent, no house is founded. Between devices the sync runs
+ * in `house.family` (join, roster); what a device adds here is that its
+ * engine decides the version order and the cuts as the card says.
  */
 const houseVersionSync = scenarioOf({
   id: 'house.version-sync',
   timeoutMs: 30_000,
-  async run(ctx) {
+  async run(outer) {
+    const th = await testhausInput(outer, 'house.version-sync', ['order', 'bounded', 'cut', 'removal']);
+    if (!th) return;
+    const { ctx, sp } = th;
     const spaceId = `testlauf-version-${newNonce()}`;
     const at = '2026-12-01T10:00:00.000Z';
     const meta = (version: number, role: string, by = 'AC-0000-0000-0001'): SpaceVersionMeta => ({ version, lastChangedBy: by, lastChangedRole: role, lastChangedAt: at });
@@ -17024,24 +17163,28 @@ const houseVersionSync = scenarioOf({
         if (founder.version !== 5 + MAX_PRIVILEGED_VERSION_JUMP) throw new Error(`der Gründer springt die Version auf ${founder.version} statt höchstens um ${MAX_PRIVILEGED_VERSION_JUMP}`);
       });
       await ctx.step('cut', async () => {
+        // The Testhaus' own name and roster; a probe role (the Testhaus keeps none of its own).
         const full = {
-          name: 'Testhaus', description: 'nur im Speicher', visibility: 'public',
-          members: [{ deviceId: 'AC-0000-0000-000A', displayName: 'Anna', role: 'member' }],
-          customRoles: [{ name: 'Lehrer' }], roleDelegations: [{ role: 'Lehrer' }],
-          versionMeta: meta(5, 'founder', 'AC-0000-0000-000F'),
+          name: sp.name, description: 'nur im Speicher', visibility: 'public',
+          members: sp.members,
+          customRoles: [{ name: 'Prüf-Rolle' }], roleDelegations: [{ role: 'Prüf-Rolle' }],
+          versionMeta: meta(5, 'founder', th.founder),
         } as unknown as SpaceSyncPayload;
-        const roster = [{ deviceId: 'AC-0000-0000-000A' }] as unknown as Space['members'];
-        if (syncPayloadForRecipient(full, { members: roster, visibility: 'private' }, 'AC-0000-0000-000A') !== full) throw new Error('ein Mitglied bekommt nicht den ganzen Hausstand');
-        if (syncPayloadForRecipient(full, { members: roster, visibility: 'private' }, 'AC-0000-0000-000Z') !== null) throw new Error('ein Fremder bekommt etwas von einem nicht gelisteten Haus');
-        const guest = syncPayloadForRecipient(full, { members: roster, visibility: 'public' }, 'AC-0000-0000-000Z') as Record<string, unknown> | null;
-        if (!guest || guest.name !== 'Testhaus') throw new Error('ein Fremder bekommt vom gelisteten Haus nicht einmal das Schaufenster');
+        const roster = sp.members;
+        const stranger = `pruef-fremd-${newNonce()}`;
+        if (syncPayloadForRecipient(full, { members: roster, visibility: 'private' }, th.me) !== full) throw new Error('ein Mitglied des Testhauses bekommt nicht den ganzen Hausstand');
+        if (syncPayloadForRecipient(full, { members: roster, visibility: 'private' }, stranger) !== null) throw new Error('ein Fremder bekommt etwas von einem nicht gelisteten Haus');
+        const guest = syncPayloadForRecipient(full, { members: roster, visibility: 'public' }, stranger) as Record<string, unknown> | null;
+        if (!guest || guest.name !== sp.name) throw new Error('ein Fremder bekommt vom gelisteten Haus nicht einmal das Schaufenster');
         if ('visibility' in guest || 'roleDelegations' in guest) throw new Error('ein Fremder bekommt Felder außerhalb der Gästeliste');
         if (Array.isArray(guest.customRoles) && guest.customRoles.length) throw new Error('ein Fremder bekommt die eigenen Rollen des Hauses');
         if ((guest.versionMeta as SpaceVersionMeta | undefined)?.lastChangedBy) throw new Error('ein Fremder erfährt, wer das Haus zuletzt geändert hat');
       });
       await ctx.step('removal', async () => {
-        const founder = { deviceId: 'AC-0000-0000-000F', role: 'founder', roles: ['founder'], joinedAt: '2026-12-01T09:00:00.000Z', updatedAt: '2026-12-01T09:00:00.000Z' } as unknown as SpaceMember;
-        const ben = { deviceId: 'AC-0000-0000-000B', role: 'member', roles: ['member'], joinedAt: '2026-12-01T09:00:00.000Z', updatedAt: '2026-12-01T09:00:00.000Z' } as unknown as SpaceMember;
+        // The Testhaus' founder and one of its members; the removal stays in this merge.
+        const benId = [th.me, ...th.others].find((id) => id !== th.founder) ?? `pruef-mitglied-${newNonce()}`;
+        const founder = { deviceId: th.founder, role: 'founder', roles: ['founder'], joinedAt: '2026-12-01T09:00:00.000Z', updatedAt: '2026-12-01T09:00:00.000Z' } as unknown as SpaceMember;
+        const ben = { deviceId: benId, role: 'member', roles: ['member'], joinedAt: '2026-12-01T09:00:00.000Z', updatedAt: '2026-12-01T09:00:00.000Z' } as unknown as SpaceMember;
         const local = { members: [founder, ben], removedMembers: [] };
         const after = (removedAt: string | null) => mergeSpaceRoster(local, { members: [founder], removedMembers: removedAt ? [{ deviceId: ben.deviceId, removedAt }] : [] }, founder.deviceId, founder.deviceId)
           .members.some((m) => m.deviceId === ben.deviceId);
@@ -17070,26 +17213,46 @@ const houseVersionSync = scenarioOf({
  * an unanswered ask lets the next one out (5976), an answered one holds the
  * return gap.
  *
- * In memory, on one device: made-up house ids and chats, the ask is a stand-in
- * that only counts (nothing goes out). Between devices the deletion runs in
- * checklist point 6:P10.
+ * 6525: in the standing Testhaus (card 6.73). `named` reads the Testhaus'
+ * chats as this device holds them plus one „Prüf-Kanal" that lives only in
+ * this step (nothing is stored or deleted), and the senders' rights from its
+ * roster: the founder may change the chat list, a guest member may not.
+ * `return` keeps a made-up house id: the ask gate's clock is kept per house
+ * on this device, and the stand-in asks (which only count, nothing goes out)
+ * would hold the real Testhaus' ask for five minutes. Between devices the
+ * deletion runs in checklist point 6:P10.
  */
 const houseListDelete = scenarioOf({
   id: 'house.list-delete',
   timeoutMs: 30_000,
-  async run(ctx) {
+  async run(outer) {
+    const th = await testhausInput(outer, 'house.list-delete', ['named', 'return']);
+    if (!th) return;
+    const { ctx, sp } = th;
     await ctx.step('named', async () => {
-      const held = [{ id: 'ch-test-weg', name: 'Prüf-Kanal' }, { id: 'ch-test-bleibt', name: 'Allgemein' }];
+      const probe = `pruef-kanal-${newNonce()}`;
+      const kept = (sp.channels ?? []).map((c) => ({ id: c.id, name: c.name }));
+      if (!kept.length) throw new Error('das Testhaus hält auf diesem Gerät keinen Chat');
+      const held = [{ id: probe, name: 'Prüf-Kanal' }, ...kept];
+      const may = (sender: string) => spaceSyncSenderMay(spaceSyncSenderAuthority({
+        members: sp.members, customRoles: sp.customRoles, founderId: sp.founderId, senderDeviceId: sender, myDeviceId: th.me,
+      }), 'channels');
+      if (!may(th.founder)) throw new Error('der Gründer des Testhauses darf die Chat-Liste nicht ändern');
+      // A guest of the Testhaus as the sender without the right; with none, a made-up one (the right is missing either way).
+      const guest = (sp.members ?? []).find((m) => m.deviceId !== th.founder && m.role === 'guest')?.deviceId ?? `pruef-gast-${newNonce()}`;
+      const guestMay = may(guest);
+      if (guestMay) throw new Error('ein Gast des Testhauses darf die Chat-Liste ändern');
       const none = { channelIds: [] as string[], roomIds: [] as string[] };
-      const byRight = deletedBySender(none, ['ch-test-weg'], true, true, held, []);
-      if (!byRight.channelIds.includes('ch-test-weg')) throw new Error('ein vom Gründer gelöschter Chat bleibt beim Mitglied stehen');
-      if (byRight.channelIds.includes('ch-test-bleibt')) throw new Error('ein nicht genannter Chat wurde mitgelöscht');
-      const noRight = deletedBySender(none, ['ch-test-weg'], false, false, held, []);
+      const byRight = deletedBySender(none, [probe], true, true, held, []);
+      if (!byRight.channelIds.includes(probe)) throw new Error('ein vom Gründer gelöschter Chat bleibt beim Mitglied stehen');
+      const swept = kept.filter((c) => byRight.channelIds.includes(c.id)).map((c) => c.name);
+      if (swept.length) throw new Error(`ein nicht genannter Chat des Testhauses wurde mitgelöscht (${swept.join(', ')})`);
+      const noRight = deletedBySender(none, [probe], guestMay, guestMay, held, []);
       if (noRight.channelIds.length) throw new Error('ein Mitglied ohne das Recht „Chats verwalten“ hat einen Chat gelöscht');
     });
     await ctx.step('return', async () => {
       const house = `testlauf-zurueck-${newNonce()}`;
-      const founder = 'AC-0000-0000-000F';
+      const founder = th.founder;
       let asked = 0;
       const lost = async () => { asked += 1; return false; };
       const taken = async () => { asked += 1; return true; };
@@ -17122,34 +17285,46 @@ const houseListDelete = scenarioOf({
  * shows it again; a stale copy that still carries the chat does not bring it
  * back while the sight is lost.
  *
- * In memory, on one device: made-up chat ids, nothing stored or sent.
- * Between devices the chat made visible again runs in checklist point P323.
+ * 6525: in the standing Testhaus (card 6.73) — the chats that stay are the
+ * Testhaus' own as this device holds them; the chat that goes out of sight
+ * and the one deleted are „Prüf-…" ids that live only in this run. Nothing
+ * is stored or sent. Between devices the chat made visible again runs in
+ * checklist point P323.
  */
 const houseListSightBack = scenarioOf({
   id: 'house.list-sight-back',
   timeoutMs: 30_000,
-  async run(ctx) {
+  async run(outer) {
+    const th = await testhausInput(outer, 'house.list-sight-back', ['split', 'back', 'stale']);
+    if (!th) return;
+    const { ctx, sp } = th;
+    const stays = (sp.channels ?? []).map((c) => c.id);
+    const nonce = newNonce();
+    const unseenId = `pruef-unsichtbar-${nonce}`;
+    const goneId = `pruef-weg-${nonce}`;
     await ctx.step('split', async () => {
-      const removed = { channelIds: ['ch-test-unsichtbar', 'ch-test-weg'], roomIds: [] as string[] };
-      const named = { channelIds: ['ch-test-weg'], roomIds: [] as string[] };
+      if (!stays.length) throw new Error('das Testhaus hält auf diesem Gerät keinen Chat');
+      const removed = { channelIds: [unseenId, goneId], roomIds: [] as string[] };
+      const named = { channelIds: [goneId], roomIds: [] as string[] };
       const { deleted, unseen } = splitSyncRemovals(removed, named);
-      if (deleted.includes('ch-test-unsichtbar')) throw new Error('ein nur nicht mehr sichtbarer Chat wurde als gelöscht vermerkt');
-      if (!unseen.includes('ch-test-unsichtbar')) throw new Error('ein nicht mehr sichtbarer Chat fehlt im Vermerk „nicht sichtbar“');
-      if (!deleted.includes('ch-test-weg') || unseen.includes('ch-test-weg')) throw new Error('ein vom Gründer gelöschter Chat zählt nicht als gelöscht');
+      if (deleted.includes(unseenId)) throw new Error('ein nur nicht mehr sichtbarer Chat wurde als gelöscht vermerkt');
+      if (!unseen.includes(unseenId)) throw new Error('ein nicht mehr sichtbarer Chat fehlt im Vermerk „nicht sichtbar“');
+      if (!deleted.includes(goneId) || unseen.includes(goneId)) throw new Error('ein vom Gründer gelöschter Chat zählt nicht als gelöscht');
     });
     await ctx.step('back', async () => {
-      const lost = noteListUnseen(undefined, ['ch-test-unsichtbar'], ['ch-test-bleibt']);
-      if (!lost?.includes('ch-test-unsichtbar')) throw new Error('der Sichtverlust wurde nicht vermerkt');
-      const again = noteListUnseen(lost, [], ['ch-test-bleibt', 'ch-test-unsichtbar']);
-      if (again?.includes('ch-test-unsichtbar')) throw new Error('ein wieder gezeigter Chat bleibt als nicht sichtbar vermerkt');
+      const lost = noteListUnseen(undefined, [unseenId], stays);
+      if (!lost?.includes(unseenId)) throw new Error('der Sichtverlust wurde nicht vermerkt');
+      if (stays.some((id) => lost.includes(id))) throw new Error('ein gezeigter Chat des Testhauses wurde als nicht sichtbar vermerkt');
+      const again = noteListUnseen(lost, [], [...stays, unseenId]);
+      if (again?.includes(unseenId)) throw new Error('ein wieder gezeigter Chat bleibt als nicht sichtbar vermerkt');
     });
     await ctx.step('stale', async () => {
-      const held = [{ id: 'ch-test-bleibt' }];
-      const incoming = [{ id: 'ch-test-bleibt' }, { id: 'ch-test-unsichtbar' }];
-      const stale = listEntriesNewToDevice({ localChannels: held, localRooms: [], incomingChannels: incoming, incomingRooms: [], deleted: new Set(['ch-test-unsichtbar']) });
-      if (stale.channels.some(c => c.id === 'ch-test-unsichtbar')) throw new Error('eine alte Kopie bringt einen nicht mehr sichtbaren Chat zurück');
+      const held = stays.map((id) => ({ id }));
+      const incoming = [...held, { id: unseenId }];
+      const stale = listEntriesNewToDevice({ localChannels: held, localRooms: [], incomingChannels: incoming, incomingRooms: [], deleted: new Set([unseenId]) });
+      if (stale.channels.some(c => c.id === unseenId)) throw new Error('eine alte Kopie bringt einen nicht mehr sichtbaren Chat zurück');
       const fresh = listEntriesNewToDevice({ localChannels: held, localRooms: [], incomingChannels: incoming, incomingRooms: [], deleted: new Set() });
-      if (!fresh.channels.some(c => c.id === 'ch-test-unsichtbar')) throw new Error('ein neuer sichtbarer Chat kommt nicht an');
+      if (!fresh.channels.some(c => c.id === unseenId)) throw new Error('ein neuer sichtbarer Chat kommt nicht an');
     });
   },
 });
@@ -17160,21 +17335,28 @@ const houseListSightBack = scenarioOf({
  * device keeps the blocks it set from reports (and only the running ones),
  * and what a packet under the report mark may carry past a posting block.
  *
- * In memory, on one device: made-up blocks of a made-up house; the
- * moderator's kept map is put back as it was at the end; nothing is sent.
+ * 6525: in the standing Testhaus (card 6.73) — the blocks name its id, its
+ * founder as the setter and one of its members as the blocked one. They are
+ * probe blocks („sb-pruef-…") that live only in this run: none is set on the
+ * server or sent, the moderator's kept map is put back as it was at the end.
  * Between devices the block runs in the checklist points (P1, P36, P65, P77);
  * what a device adds here is that its engine reads a block as the card says.
  */
 const houseSoftBlock = scenarioOf({
   id: 'house.soft-block',
   timeoutMs: 30_000,
-  async run(ctx) {
-    const house = `testlauf-sperre-${newNonce()}`;
+  async run(outer) {
+    const th = await testhausInput(outer, 'house.soft-block', ['active', 'self', 'kept', 'mark']);
+    if (!th) return;
+    const { ctx } = th;
+    const house = th.sp.id;
+    const F = th.founder;
+    const C = [th.me, ...th.others].find((id) => id !== F) ?? `pruef-mitglied-${newNonce()}`;
     const now = Date.now();
     const iso = (ms: number) => new Date(now + ms).toISOString();
     const block = (over: Partial<SoftBlock> = {}): SoftBlock => ({
-      id: `sb-test-${newNonce()}`, device_id: 'AC-0000-0000-000C', scope: 'space-post', scope_target: house,
-      reason: '', reason_sealed: null, set_by: 'AC-0000-0000-000F', set_at: iso(-60_000), expires_at: iso(86_400_000),
+      id: `sb-pruef-${newNonce()}`, device_id: C, scope: 'space-post', scope_target: house,
+      reason: '', reason_sealed: null, set_by: F, set_at: iso(-60_000), expires_at: iso(86_400_000),
       status: 'active', ...over,
     });
     await ctx.step('active', async () => {
@@ -17185,14 +17367,14 @@ const houseSoftBlock = scenarioOf({
       if (findActiveBlock([block({ status: 'revoked' })], 'space-post', house, now)) throw new Error('ein widerrufener Block sperrt noch');
     });
     await ctx.step('self', async () => {
-      if (!isSelfBlockTarget('AC-0000-0000-000F', 'AC-0000-0000-000F')) throw new Error('jemand kann sich selbst sperren');
-      if (isSelfBlockTarget('AC-0000-0000-000C', 'AC-0000-0000-000F')) throw new Error('ein Block auf jemand anderen gilt als Selbst-Sperre');
-      if (!isSelfBlockTarget('AC-0000-0000-000C', 'AC-0000-0000-000F', 'AC-0000-0000-000C')) throw new Error('ein Gesperrter darf seinen eigenen Block anfassen');
+      if (!isSelfBlockTarget(F, F)) throw new Error('jemand kann sich selbst sperren');
+      if (isSelfBlockTarget(C, F)) throw new Error('ein Block auf jemand anderen gilt als Selbst-Sperre');
+      if (!isSelfBlockTarget(C, F, C)) throw new Error('ein Gesperrter darf seinen eigenen Block anfassen');
     });
     await ctx.step('kept', async () => {
       const before = loadBlocksSetFromReports(now);
-      const live = `report-test-${newNonce()}`;
-      const old = `report-test-${newNonce()}`;
+      const live = `report-pruef-${newNonce()}`;
+      const old = `report-pruef-${newNonce()}`;
       try {
         saveBlocksSetFromReports({ ...before, [live]: block(), [old]: block({ expires_at: iso(-60_000) }) }, now);
         const kept = loadBlocksSetFromReports(now);
@@ -17217,42 +17399,50 @@ const houseSoftBlock = scenarioOf({
  * „Meldungen“), one without it drops his copy at the next merge; the founder
  * is no holder of a custom role. The sync hands each recipient only the
  * reports for his roles, and the report message of its own keeps its mark.
- * A made-up house in memory — nothing stored or sent.
+ * 6525: in the standing Testhaus (card 6.73) — its id, its roster as this
+ * device holds it (the founder, a member without a role of the house) and
+ * one probe row „Prüf-Helfer" holding the probe role: the Testhaus keeps no
+ * role of its own, and giving a real member one would change the standing
+ * house. The reports live only in this run — nothing stored or sent.
  */
 const houseReports = scenarioOf({
   id: 'house.reports',
   timeoutMs: 30_000,
-  async run(ctx) {
-    const house = `testlauf-meldung-${newNonce()}`;
-    const F = 'AC-0000-0000-000F';
-    const H = 'AC-0000-0000-000H';
-    const C = 'AC-0000-0000-000C';
+  async run(outer) {
+    const th = await testhausInput(outer, 'house.reports', ['role', 'recipient', 'message']);
+    if (!th) return;
+    const { ctx, sp } = th;
+    const house = sp.id;
+    const F = th.founder;
+    const H = `pruef-helfer-${newNonce()}`;
+    // A guest of the Testhaus — a member without any role of the house.
+    const C = (sp.members ?? []).find((m) => m.deviceId !== F && m.role === 'guest')?.deviceId ?? `pruef-mitglied-${newNonce()}`;
     const members = [
-      { deviceId: F, role: 'founder' },
-      { deviceId: H, role: 'member', roles: ['Helfer'] },
-      { deviceId: C, role: 'member' },
+      ...(sp.members ?? []),
+      ...((sp.members ?? []).some((m) => m.deviceId === C) ? [] : [{ deviceId: C, role: 'guest' }]),
+      { deviceId: H, role: 'guest', roles: ['Prüf-Helfer'] },
     ] as SpaceMember[];
     const rep = (target: string, by: string): SpaceReport => ({
-      id: `rep-test-${newNonce()}`, spaceId: house, type: 'member', targetId: C, targetRoleId: target,
+      id: `rep-pruef-${newNonce()}`, spaceId: house, type: 'member', targetId: C, targetRoleId: target,
       reporterId: by, reporterAnonymous: false, createdAt: new Date().toISOString(),
     });
     await ctx.step('role', async () => {
-      if (mergeIncomingReports([rep('Helfer', H)], [], H, members).reports.length !== 1) throw new Error('wer die Ziel-Rolle selbst hat, verliert seine eigene Meldung');
-      if (mergeIncomingReports([rep('Helfer', C)], [], C, members).reports.length !== 0) throw new Error('wer die Ziel-Rolle nicht hat, behält seine eigene Meldung');
-      if (mergeIncomingReports([], [rep('Helfer', C)], F, members).reports.length !== 0) throw new Error('der Gründer bekommt eine Meldung an eine eigene Rolle, die er nicht hat');
+      if (mergeIncomingReports([rep('Prüf-Helfer', H)], [], H, members).reports.length !== 1) throw new Error('wer die Ziel-Rolle selbst hat, verliert seine eigene Meldung');
+      if (mergeIncomingReports([rep('Prüf-Helfer', C)], [], C, members).reports.length !== 0) throw new Error('wer die Ziel-Rolle nicht hat, behält seine eigene Meldung');
+      if (mergeIncomingReports([], [rep('Prüf-Helfer', C)], F, members).reports.length !== 0) throw new Error('der Gründer bekommt eine Meldung an eine eigene Rolle, die er nicht hat');
       const toFounder = mergeIncomingReports([], [rep('founder', C)], F, members);
       if (toFounder.reports.length !== 1 || toFounder.added.length !== 1) throw new Error('eine Meldung an den Gründer kommt bei ihm nicht an');
     });
     await ctx.step('recipient', async () => {
-      const helper = rep('Helfer', C);
+      const helper = rep('Prüf-Helfer', C);
       const founder = rep('founder', C);
       const sees = (id: string) => filterReportsForRecipient([helper, founder], id, members).map(r => r.id).join(',');
-      if (sees(H) !== helper.id) throw new Error(`der Helfer bekommt ${JSON.stringify(sees(H))} statt nur der Meldung an „Helfer“`);
+      if (sees(H) !== helper.id) throw new Error(`der Prüf-Helfer bekommt ${JSON.stringify(sees(H))} statt nur der Meldung an „Prüf-Helfer“`);
       if (sees(F) !== founder.id) throw new Error(`der Gründer bekommt ${JSON.stringify(sees(F))} statt nur der Meldung an ihn`);
-      if (sees(C) !== '' || sees('AC-0000-0000-000X') !== '') throw new Error('ein Mitglied ohne Rolle oder ein Fremder bekommt eine Meldung');
+      if (sees(C) !== '' || sees(`pruef-fremd-${newNonce()}`) !== '') throw new Error('ein Mitglied ohne Rolle oder ein Fremder bekommt eine Meldung');
     });
     await ctx.step('message', async () => {
-      const msg = spaceReportMessage(house, rep('Helfer', H));
+      const msg = spaceReportMessage(house, rep('Prüf-Helfer', H));
       if (!isSpaceReportMessage(msg)) throw new Error('die eigene Meldungs-Nachricht wird nicht als Meldung erkannt');
       if (msg.space_id !== house || msg.reports.length !== 1 || msg.versionMeta.version !== -1) throw new Error(`die Meldungs-Nachricht trägt nicht ihr Haus, ihre Meldung und die Version -1: ${JSON.stringify(msg).slice(0, 200)}`);
       if (isSpaceReportMessage({ name: 'Testhaus', members: [] })) throw new Error('ein ganzer Hausstand gilt als Meldungs-Nachricht');
