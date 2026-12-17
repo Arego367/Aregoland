@@ -6133,6 +6133,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // a contact handed in.
       if (kind !== 'deliver' && kind !== 'seen' && kind !== 'sync') {
         void import('@/app/lib/nest/nest-sync-bridge').then((m) => m.takeNestMailOnWake()).catch(() => { /* next round */ });
+        // 6595d: and what a contact laid on the relay mailbox for this device (no Nest).
+        void import('@/app/lib/relay-mailbox').then((m) => m.takeRelayMailOnWake()).catch(() => { /* next round */ });
       }
     };
 

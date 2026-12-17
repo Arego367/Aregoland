@@ -42,6 +42,8 @@ figures every minute for KZ's server monitor.
 
 DOORS (https://relay.aregoland.eu:8443):
     GET    /mailbox/v1/key                 -> {"v":1,"key":{kty,crv,x,y}}
+    HEAD   /mailbox/v1/box/<box>/<id>      200 already there | 404 not (no body: a
+             sender asks before it uploads a parcel it may have laid already)
     PUT    /mailbox/v1/box/<box>/<id>      body = the sealed parcel (octets)
              201 stored | 200 already there | 413 too large | 507 full | 429 slow down
     POST   /mailbox/v1/open                {"box","key":{"x","y"},"at","proof"}
@@ -319,7 +321,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _cors(self):
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, PUT, POST, DELETE, OPTIONS")
+        self.send_header("Access-Control-Allow-Methods", "GET, HEAD, PUT, POST, DELETE, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
         self.send_header("Access-Control-Max-Age", "600")
         self.send_header("Cache-Control", "no-store")
@@ -378,6 +380,17 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(plain)
             return
         self._json(404, {"error": "no such door"})
+
+    def do_HEAD(self):
+        p = self.path.split("?", 1)[0]
+        m = re.match(r"^/mailbox/v1/box/([0-9a-f]{64})/([0-9a-f]{64})$", p)
+        code = 404
+        if m and os.path.exists(parcel_path(m.group(1), m.group(2))):
+            code = 200
+        self.send_response(code)
+        self._cors()
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def do_PUT(self):
         p = self.path.split("?", 1)[0]

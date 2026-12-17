@@ -375,7 +375,13 @@ export function createNestMailRoute(deps: {
     }): Promise<boolean> {
       await whenCards();
       const nest = nestForPeer(args.peerId);
-      if (!nest) { handLine(args.peerId, "none", "no Nest card of this person"); return false; }
+      if (!nest) {
+        handLine(args.peerId, "none", "no Nest card of this person");
+        // 6595c: no Nest — the sealed send goes to the relay mailbox beside the
+        // live path; the queue goes on unchanged (the answer stays „not taken").
+        void toRelayMailbox(args);
+        return false;
+      }
       const idsText = mail<string | null>("offerIds", { receipt: jt(args.receipt), tag: args.tag, payload: args.payload });
       if (idsText === null) return false;
       const ids = JSON.parse(idsText) as { msgIds: string[]; packetIds: string[] };
@@ -456,3 +462,39 @@ export function createNestMailRoute(deps: {
 }
 
 export type NestMailRoute = ReturnType<typeof createNestMailRoute>;
+
+/**
+ * 6595c (Aras 6583o): a person without a Nest card — lay the send, sealed to
+ * the recipient device, on the relay mailbox (`relay-mailbox.ts`). The same
+ * item as a Nest mail, signed with the recipient device in the Nest's place,
+ * so the pickup checks it the way it checks a Nest mail. Only what the Nest
+ * would have taken: a packet with a receipt to clear, never a body (a file
+ * above 8 MiB stays with the sender), and only a line of my own identity
+ * without a touch to sign. Never throws; the queue goes on whatever happens.
+ */
+async function toRelayMailbox(args: { roomId: string; peerId: string; tag: string; payload: string; receipt?: { msgIds: string[]; packetIds: string[] }; body?: LineBody | null }): Promise<void> {
+  try {
+    if (args.body) return;
+    if (mail<string | null>("offerIds", { receipt: jt(args.receipt), tag: args.tag, payload: args.payload }) === null) return;
+    const identity = loadIdentity();
+    if (!identity) return;
+    const me = identity.deviceId;
+    if (!mail<boolean>("offerMay", { me: jt(me), touch: requiresTouchToSign(identity), nestId: args.peerId, roomId: args.roomId })) return;
+    const { getLearnedIdentityKey } = await import("@/app/lib/learned-identity-keys");
+    const peerJwk = getLearnedIdentityKey(args.peerId);
+    if (!peerJwk?.x || !peerJwk?.y) { handLine(args.peerId, "none", "relay mailbox: no key of this device"); return; }
+    const inner = JSON.stringify({ tag: args.tag, payload: args.payload });
+    const id = mail<string>("mailId", { roomId: args.roomId, inner });
+    const sig = await signData(getSigningKey(identity), nestMailSignedData(args.peerId, me, id, hex(await sha256(inner))));
+    const { kty, crv, x, y } = identity.publicKeyJwk;
+    const { depositRelayMail } = await import("@/app/lib/relay-mailbox");
+    await depositRelayMail({
+      peerId: args.peerId,
+      peerJwk,
+      mailId: id,
+      item: { id, from: me, jwk: { kty, crv, x, y }, inner, sig, to: args.peerId, kind: args.tag, at: new Date().toISOString() },
+    });
+  } catch {
+    /* the queue goes on as before */
+  }
+}

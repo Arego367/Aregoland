@@ -4118,8 +4118,17 @@ export class P2PManager {
       // contact has one.
       const { getOwnNestCard } = await import('@/app/lib/nest/nest-card');
       const myNest = !!getOwnNestCard();
-      if (!nestReadFrames({ theirNest, myNest })) return false; // no Nest on either side — the frames are not even read
-      const frames = await build();
+      // 6595c (Aras 6583o): the person has no Nest — the frames as one sealed
+      // parcel on the relay mailbox (the route lays it, `relay-mailbox.ts`; a
+      // file whose frames are too large inline stays with me as before).
+      let built: NestFrame[] | null | undefined;
+      const buildOnce = async () => (built !== undefined ? built : (built = await build()));
+      if (!theirNest && this.nestRoute) {
+        const frames = await buildOnce();
+        if (frames?.length) await this.nestRoute.offer({ roomId, peerId, tag: NEST_FRAMES_TAG, payload: JSON.stringify(frames), receipt });
+      }
+      if (!nestReadFrames({ theirNest, myNest })) return false; // no Nest on either side — the frames are not read again
+      const frames = await buildOnce();
       const framesFit = !!frames?.length;
       const payload = framesFit ? JSON.stringify(frames) : '';
       const steps = nestSteps({ theirNest, myNest, framesFit, bodyForm: !!bodyForm, theirLine: !!nestForPeer(peerId)?.line });

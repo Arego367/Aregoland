@@ -137,6 +137,16 @@ export async function nestMailItemHolds(item: NestMailItem, nestId: string): Pro
 }
 
 /**
+ * 6595d: the packet inside a mail's `inner` ({tag, payload}), or null when it
+ * is not one — the core's (`innerPacket`). The relay mailbox files its parcels
+ * through the same check (`relay-mailbox.ts`).
+ */
+export async function nestMailInnerPacket(inner: string): Promise<{ tag: string; payload: string } | null> {
+  await whenCards();
+  return take<{ tag: string; payload: string } | null>("innerPacket", { inner });
+}
+
+/**
  * 5129: is this Nest id in my own device list as a storage device? Only such a
  * Nest gets my signed card. The mail answer comes from whoever holds the Nest
  * token at that address — without this, a token holder could name a key of its
