@@ -80,7 +80,7 @@
 import type { ScenarioResult } from '@/app/lib/testmode/runner';
 import { storeCallDiff, storeCallSnapshot, type StoreCallCount } from '@/app/lib/native/store-call-stats';
 import { setDeliveryActWatch } from '@/app/lib/core/delivery-act-watch';
-import { setMuxDispatchWatch } from '@/app/lib/mux-dispatch-watch';
+import { setMuxDispatchWatch, setMuxPartWatch } from '@/app/lib/mux-dispatch-watch';
 
 /** When a window is reported, from the page's start; the last one repeats. */
 export const PAGE_LOAD_REPORT_AT_MS = [60_000, 120_000, 300_000] as const;
@@ -156,6 +156,8 @@ export interface PageLoadWindow {
   mux?: Map<string, Count>;
   /** 6491d: the longest of them. */
   muxLongest?: { type: string; ms: number } | null;
+  /** 6491k: pieces inside the line's frames (the closes, the status, the session load) of {@link MUX_SLOW_MS} or longer, their time in `chars`. */
+  muxParts?: Map<string, Count>;
   storeChars: number;
   /** The measure's own ticks whose body ran long, their time in `chars` (4402). */
   slowTicks: Count;
@@ -172,14 +174,16 @@ export interface PageLoadWindow {
 export const MUX_SLOW_MS = 20;
 
 /** 6491d: the line's slow frames — `Leitung: joined×40/12.3s, … (längster joined 2.4s); `, or nothing under a second in all. */
-export function slowFrames(w: Pick<PageLoadWindow, 'mux' | 'muxLongest'>, k: number): string {
+export function slowFrames(w: Pick<PageLoadWindow, 'mux' | 'muxLongest' | 'muxParts'>, k: number): string {
   if (!w.mux || w.mux.size === 0) return '';
   const all = [...w.mux.values()].reduce((a, c) => a + c.chars, 0);
   if (all < 1000) return '';
-  const list = [...w.mux.entries()].sort((a, b) => b[1].chars - a[1].chars).slice(0, k)
+  const counted = (m: Map<string, Count>): string => [...m.entries()].sort((a, b) => b[1].chars - a[1].chars).slice(0, k)
     .map(([type, c]) => `${type}×${c.n}/${(c.chars / 1000).toFixed(1)}s`).join(', ');
   const longest = w.muxLongest ? ` (längster ${w.muxLongest.type} ${(w.muxLongest.ms / 1000).toFixed(1)}s)` : '';
-  return `Leitung: ${list}${longest}; `;
+  // 6491k: which piece of the frames held the page.
+  const parts = w.muxParts && w.muxParts.size > 0 ? ` darin ${counted(w.muxParts)}` : '';
+  return `Leitung: ${counted(w.mux)}${longest}${parts}; `;
 }
 
 function add(map: Map<string, Count>, key: string, chars: number): void {
@@ -585,7 +589,7 @@ export function startPageLoad(
 ): () => void {
   if (running || typeof window === 'undefined' || typeof Storage === 'undefined') return () => {};
   running = true;
-  const fresh = (): PageLoadWindow => ({ ms: 0, hiddenMs: 0, pausedMs: 0, heldMs: 0, blockedMs: 0, longestBlockMs: 0, longestBlockCalls: null, longestBlockFirst: null, gets: new Map(), getFrom: new Map(), acts: new Map(), actFrom: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, parseFrom: new Map(), setFrom: new Map(), scriptFrom: new Map(), mux: new Map(), muxLongest: null, storeChars: 0, slowTicks: { n: 0, chars: 0 }, heap: null });
+  const fresh = (): PageLoadWindow => ({ ms: 0, hiddenMs: 0, pausedMs: 0, heldMs: 0, blockedMs: 0, longestBlockMs: 0, longestBlockCalls: null, longestBlockFirst: null, gets: new Map(), getFrom: new Map(), acts: new Map(), actFrom: new Map(), sets: new Map(), parses: { n: 0, chars: 0 }, parseFrom: new Map(), setFrom: new Map(), scriptFrom: new Map(), mux: new Map(), muxLongest: null, muxParts: new Map(), storeChars: 0, slowTicks: { n: 0, chars: 0 }, heap: null });
   let w = fresh();
   // 4518: the native store's calls since the window began.
   let storeAt = storeCallSnapshot();
@@ -639,6 +643,10 @@ export function startPageLoad(
     if (measuring || ms < MUX_SLOW_MS) return;
     if (w.mux) add(w.mux, type, ms);
     if (!w.muxLongest || ms > w.muxLongest.ms) w.muxLongest = { type, ms };
+  });
+  setMuxPartWatch((part, ms) => {
+    if (measuring || ms < MUX_SLOW_MS) return;
+    if (w.muxParts) add(w.muxParts, part, ms);
   });
   setDeliveryActWatch((op) => {
     if (measuring) return;
@@ -838,6 +846,7 @@ export function startPageLoad(
     JSON.parse = parse;
     setDeliveryActWatch(null);
     setMuxDispatchWatch(null);
+    setMuxPartWatch(null);
     running = false;
   };
 }

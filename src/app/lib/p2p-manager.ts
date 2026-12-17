@@ -76,6 +76,7 @@ const SLOT_REQUEST_GONE_WHY = 'Terminanfragen gibt es nicht mehr (3300g) — ein
 import { findContactByDevice } from '@/app/lib/contact-device-rosters';
 import type { HistoryVerdict } from '@/app/lib/chats';
 import { getSignalingMux, type SignalingMux, type MuxRoomHandlers } from '@/app/lib/signaling-mux';
+import { timedMuxPart } from '@/app/lib/mux-dispatch-watch';
 import { isUnknownSender, shouldDropFromUnknown, shouldDropIncomingFrom } from '@/app/lib/menschen-unknown';
 import { isVouchedGroupCoMember, isGroupTraffic } from '@/app/lib/menschen-group-members';
 import { isHouseCoMember } from '@/app/lib/house-co-member';
@@ -5760,7 +5761,8 @@ export class P2PManager {
     if (c.destroyed) return;
     c.status = status;
     c.error = error;
-    this.statusCb?.(c.roomId, status, error);
+    const cb = this.statusCb;
+    if (cb) timedMuxPart('status', () => cb(c.roomId, status, error)); // 6491k
   }
 
   /**
@@ -6079,7 +6081,7 @@ export class P2PManager {
     // Eisernen Regel), statt dass ein Anruf am gesperrten/kalten Gerät endlos
     // klingelt, weil der Responder fail-closed verwirft.
     c.isInitiator = isInitiator;
-    if (!c.signalSession) await this.ensureSignalSessionLoaded(c);
+    if (!c.signalSession) await timedMuxPart('session-load', () => this.ensureSignalSessionLoaded(c));
     if (superseded()) return;
 
     step('Schlüssel');
@@ -7399,9 +7401,12 @@ export class P2PManager {
     const flags = c as unknown as Record<string, unknown>;
     for (const k of peerCaps()) if (k.teardown) flags[k.flag] = undefined;
     c.signalProven = undefined; // 2943 (G MED 8): a new channel starts open again
-    c.channel?.close();
+    // 6491k: both closes are timed for the page-load measure (kind: `reoffer` held the page).
+    const channel = c.channel;
+    if (channel) timedMuxPart('channel.close', () => channel.close());
     c.channel = null;
-    c.pc?.close();
+    const pc = c.pc;
+    if (pc) timedMuxPart('pc.close', () => pc.close());
     c.pc = null;
     c.sessionKey = null;
     c._ephKP = null;

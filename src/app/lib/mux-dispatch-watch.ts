@@ -24,3 +24,26 @@ export function muxDispatchWatched(): boolean {
 export function noteMuxDispatch(type: unknown, ms: number): void {
   if (watch) watch(typeof type === 'string' ? type.slice(0, 24) : '?', ms);
 }
+
+/**
+ * 6491k: the pieces inside a slow frame. kind's red named `reoffer` (×16,
+ * 9.2 s, the longest 4.8 s); the frame's own work is a few core questions,
+ * then the old line's teardown (`channel.close`, `pc.close` — in Chromium a
+ * blocking call into the WebRTC threads) and the start of the signal session's
+ * load. Each is timed here so the red says which of them holds the page.
+ */
+export type MuxPartWatch = (part: string, ms: number) => void;
+
+let partWatch: MuxPartWatch | null = null;
+
+/** The measure's watcher of the pieces, or `null` to end it. */
+export function setMuxPartWatch(fn: MuxPartWatch | null): void {
+  partWatch = fn;
+}
+
+/** Run `fn` and, while somebody watches, hand its time to the watch as `part`. */
+export function timedMuxPart<T>(part: string, fn: () => T): T {
+  if (!partWatch) return fn();
+  const t0 = performance.now();
+  try { return fn(); } finally { partWatch?.(part, performance.now() - t0); }
+}
