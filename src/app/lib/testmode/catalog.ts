@@ -1676,7 +1676,8 @@ const groupAttachment = scenarioOf({
  * touch) — the door for a member who holds no card of my Nest opens only with
  * that member's key, names exactly my Nest and the door key my Nest keeps for
  * that member (5146j, never the shared card key), and its signature
- * is this device's and holds for nothing changed.
+ * is this device's and holds for nothing changed. An own Nest that is a
+ * leaving guest place (6602, 10.81) takes no new door key: `door` is skipped.
  */
 const memberCopy = scenarioOf({
   id: 'media.member-copy',
@@ -1716,6 +1717,9 @@ const memberCopy = scenarioOf({
     const card = getOwnNestCard();
     const notHere = !card?.line?.key ? 'no own Nest with its line key entered on this device' : requiresTouchToSign(me) ? 'the identity needs a touch to sign' : null;
     if (notHere) { ctx.skip('door', notHere); return; }
+    // 6602: a leaving guest place takes nothing new (10.81) — its door key is refused (409 place_leaving).
+    const leaving = await ownNestLeavingReason(card!.nestId);
+    if (leaving) { ctx.skip('door', leaving); return; }
     await ctx.step('door', async () => {
       const door = await buildNestDoor({ target: member, targetJwk: memberJwk, space: 'testlauf-haus' });
       if (!door) throw new Error('mit eigenem Nest wurde keine Tür gebaut');
