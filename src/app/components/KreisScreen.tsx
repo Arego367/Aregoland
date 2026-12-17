@@ -6649,8 +6649,9 @@ function EventDateTile({ date }: { date: string }) {
 }
 
 /**
- * Echter Kreis-Termin (5003, card 0.1.121): links das Datumsblatt, Titel und
- * „Mi · 15:00 – 16:00“, rechts die Zuordnung (Bilder bzw. „Alle“/„Ich selbst“).
+ * A real circle appointment (5003, card 0.1.121): the date tile on the left;
+ * the title line ends with the audience (pictures or „Alle“/„Ich selbst“, 6516);
+ * below it „Wed · 15:00 – 16:00“.
  */
 function CircleEventRow({ item, tag, onOpen }: { item: CircleEventItem; tag: AudienceTag; onOpen?: () => void }) {
   const { t } = useTranslation();
@@ -6664,11 +6665,15 @@ function CircleEventRow({ item, tag, onOpen }: { item: CircleEventItem; tag: Aud
     <>
       <EventDateTile date={item.date} />
       <span className="flex-1 min-w-0">
-        <span className="block text-sm font-medium text-fg truncate">{item.title}</span>
+        {/* 6516 (0.1.121): the audience ends the title line, so the time line
+            below has the full width beside the date tile and is read whole. */}
+        <span className="flex items-center gap-2">
+          <span className="flex-1 min-w-0 text-sm font-medium text-fg truncate">{item.title}</span>
+          <AudienceChip tag={tag} />
+        </span>
         <span className="block text-xs text-fg-muted truncate" aria-hidden="true">{when}</span>
         <span id={descId} className="sr-only">{`${fullDate} · ${time}`}</span>
       </span>
-      <AudienceChip tag={tag} />
     </>
   );
   // 4699 (card 0.1.121): only its creator may open it („Termin bearbeiten");
