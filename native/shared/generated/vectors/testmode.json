@@ -27184,6 +27184,14 @@
             "st": "nicht"
           },
           {
+            "id": "house.node-wake",
+            "needs": [
+              "partner",
+              "push"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "house.call-questions",
             "needs": [
               "calls",
@@ -28511,6 +28519,14 @@
             "id": "house.member-away",
             "needs": [
               "partner"
+            ],
+            "st": "nicht"
+          },
+          {
+            "id": "house.node-wake",
+            "needs": [
+              "partner",
+              "push"
             ],
             "st": "nicht"
           },
@@ -29869,6 +29885,13 @@
             "st": "nicht"
           },
           {
+            "id": "house.node-wake",
+            "needs": [
+              "push"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "house.call-questions",
             "needs": [
               "calls"
@@ -31202,6 +31225,13 @@
             "st": "nicht"
           },
           {
+            "id": "house.node-wake",
+            "needs": [
+              "push"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "media.moment-capture",
             "needs": [
               "microphone"
@@ -31297,6 +31327,12 @@
           },
           {
             "id": "house.member-away",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
+            "id": "house.node-wake",
             "s": "6.73",
             "st": "vorn",
             "t": 800
@@ -33824,6 +33860,7 @@
           "house.transport",
           "house.node-call",
           "house.member-away",
+          "house.node-wake",
           "house.web-events",
           "house.call-questions",
           "house.page-text",
@@ -37500,6 +37537,28 @@
         "away",
         "node",
         "founder-back"
+      ]
+    },
+    {
+      "category": "house",
+      "everyMs": 86400000,
+      "id": "house.node-wake",
+      "needs": [
+        "partner",
+        "push"
+      ],
+      "sections": [
+        "6.73",
+        "4.68"
+      ],
+      "steps": [
+        "line",
+        "subscribed",
+        "order",
+        "away",
+        "wake",
+        "pull",
+        "founder"
       ]
     },
     {
