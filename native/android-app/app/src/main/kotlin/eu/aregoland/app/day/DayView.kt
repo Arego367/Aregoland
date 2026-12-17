@@ -37,11 +37,18 @@ class DayView(
     private val own = OwnFacts(core)
     private val names = NameFacts(core)
 
-    /** The days of [rangeStart]..[rangeEnd] (YYYY-MM-DD) with their entries, in the order the core names them. */
+    /**
+     * The days of [rangeStart]..[rangeEnd] (YYYY-MM-DD) with their entries, in
+     * the order the core names them. The sources in the web's order: the own
+     * appointments, the house layers and the invitations (expanded), then at
+     * their day the room tasks and a child's room tasks (not yet native,
+     * 4477hz: empty) and the done tasks — last but one, behind the real
+     * appointments (Forgejo #63).
+     */
     fun days(rangeStart: String, rangeEnd: String): Map<String, List<JSONObject>> {
-        val sources = listOf(ownShown(), houseRecords(), invitations())
+        val sources = listOf(ownShown(), houseRecords(), invitations(), emptyList(), emptyList(), doneTasks(rangeStart, rangeEnd))
         val sent = JSONArray()
-        for (list in sources) sent.put(JSONObject().put("expand", true).put("list", JSONArray(list)))
+        sources.forEachIndexed { i, list -> sent.put(JSONObject().put("expand", i < EXPANDED).put("list", JSONArray(list))) }
         val answer = core.askDay("frame", "dayMap", JSONObject().put("sources", sent).put("rangeStart", rangeStart).put("rangeEnd", rangeEnd)) as? JSONArray
             ?: return emptyMap()
         val out = LinkedHashMap<String, List<JSONObject>>()
@@ -51,6 +58,73 @@ class DayView(
             out[day.optString(0)] = (0 until places.length()).mapNotNull { n -> places.optJSONArray(n)?.let { at(sources, it) } }
         }
         return out
+    }
+
+    /**
+     * The birthdays per day of [rangeStart]..[rangeEnd] (`birthdaysMap`): the
+     * shown ones (card 5 `birthdays` `shown` — nothing while birthdays are
+     * switched off) and on which day each stands (`birthdays` `byDay`).
+     */
+    fun birthdays(rangeStart: String, rangeEnd: String): Map<String, List<JSONObject>> {
+        val shown = shownBirthdays()
+        if (shown.isEmpty()) return emptyMap()
+        val sent = JSONArray()
+        for (bd in shown) sent.put(JSONObject().put("date", bd.opt("date") ?: UNDEF).put("year", bd.opt("year") ?: UNDEF))
+        val days = core.askDay("birthdays", "byDay", JSONObject().put("birthdays", sent).put("rangeStart", rangeStart).put("rangeEnd", rangeEnd)) as? JSONArray
+            ?: return emptyMap()
+        val out = LinkedHashMap<String, List<JSONObject>>()
+        for (i in 0 until days.length()) {
+            val day = days.optJSONArray(i) ?: continue
+            val idx = day.optJSONArray(1) ?: continue
+            out[day.optString(0)] = (0 until idx.length()).mapNotNull { shown.getOrNull(idx.optInt(it, -1)) }
+        }
+        return out
+    }
+
+    /**
+     * `shownBirthdays`: card 5 `birthdays` `shown` over the contacts as
+     * `contactSources` hands them — the name through the shared label, the
+     * own note's birthday (card 4 `notes` `map`) and the shared profile's.
+     */
+    internal fun shownBirthdays(): List<JSONObject> {
+        val notes = runCatching { JSONObject(core.ask(CARD_PEOPLE, "notes", JSONObject().put("q", "map")) as String) }.getOrNull()
+        val shared = runCatching { JSONObject(core.local(NameFacts.SHARED_PROFILES) ?: "{}") }.getOrNull()
+        val contacts = JSONArray()
+        for (c in names.contacts()) {
+            val id = c.optString("deviceId")
+            contacts.put(
+                JSONObject().put("deviceId", id)
+                    .put("name", names.peerLabel(id, unknownName, c.member("displayName") as? String))
+                    .put("note", notes?.optJSONObject(id)?.opt("birthday") ?: UNDEF)
+                    .put("shared", shared?.optJSONObject(id)?.opt("birthday") ?: UNDEF),
+            )
+        }
+        val list = core.askDay("birthdays", "shown", JSONObject().put("contacts", contacts)) as? JSONArray ?: return emptyList()
+        return (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+    }
+
+    /**
+     * `buildDoneTaskCalendarEvents`: the done tasks on their day (card 5
+     * `tasks` `doneEvents`). The core asks back the local day of a stored
+     * stamp (the web's `toDateStr(new Date(t))`), answered by [localDay].
+     */
+    internal fun doneTasks(rangeStart: String, rangeEnd: String): List<JSONObject> {
+        val days = JSONObject()
+        repeat(MAX_ROUNDS) {
+            val clock = JSONObject().put("walls", JSONObject()).put("days", days).put("parses", JSONObject())
+            val done = core.askDay("tasks", "doneEvents", JSONObject().put("rangeStart", rangeStart).put("rangeEnd", rangeEnd).put("clock", clock)) as? JSONObject
+                ?: return emptyList()
+            val need = done.optJSONArray("need")
+            if (need == null) {
+                val ret = done.optJSONArray("ret") ?: return emptyList()
+                return (0 until ret.length()).mapNotNull { ret.optJSONObject(it) }
+            }
+            for (i in 0 until need.length()) {
+                val t = need.optJSONObject(i)?.member("t") as? String ?: continue
+                days.put(t, localDay(t) ?: JSONObject.NULL)
+            }
+        }
+        return emptyList()
     }
 
     /** The own appointments (card 5 `events` `load`) that stand in Alltag. */
@@ -173,6 +247,34 @@ class DayView(
         private const val SPACES = "aregoland_spaces"
         private const val LAYERS = "aregoland_calendar_layers"
         private val STAGES = setOf("none", "mine", "all")
+        /** The sources the day map expands (own, house, invitations); the rest stand at their day. */
+        private const val EXPANDED = 3
+        private const val MAX_ROUNDS = 10
+        private val UNDEF: JSONObject get() = JSONObject().put("\u0000u", 1)
+
+        /**
+         * The local day (YYYY-MM-DD) of a date text as `new Date(t)` reads the
+         * shapes the app stores: an ISO stamp with `Z` or an offset (with or
+         * without milliseconds), a date-time without zone (local time) and a
+         * date alone (UTC midnight); null where it does not read. A platform
+         * clock answer, no rule.
+         */
+        internal fun localDay(t: String): String? {
+            val utc = java.util.TimeZone.getTimeZone("UTC")
+            val shapes = listOf(
+                "yyyy-MM-dd'T'HH:mm:ss.SSSXXX" to null, "yyyy-MM-dd'T'HH:mm:ssXXX" to null, "yyyy-MM-dd'T'HH:mmXXX" to null,
+                "yyyy-MM-dd'T'HH:mm:ss.SSS" to java.util.TimeZone.getDefault(), "yyyy-MM-dd'T'HH:mm:ss" to java.util.TimeZone.getDefault(),
+                "yyyy-MM-dd'T'HH:mm" to java.util.TimeZone.getDefault(), "yyyy-MM-dd" to utc,
+            )
+            for ((shape, zone) in shapes) {
+                val f = java.text.SimpleDateFormat(shape, java.util.Locale.ROOT).apply { isLenient = false; if (zone != null) timeZone = zone }
+                val pos = java.text.ParsePosition(0)
+                val at = f.parse(t, pos) ?: continue
+                if (pos.index != t.length) continue
+                return java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(at)
+            }
+            return null
+        }
         private val WATCHED = setOf(CARD_APP, CARD_ACCOUNT, CARD_PEOPLE, CARD_DAY, CARD_HOUSE, CARD_CIRCLE)
 
         /**
