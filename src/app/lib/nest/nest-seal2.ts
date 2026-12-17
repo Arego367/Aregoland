@@ -120,17 +120,21 @@ export async function noteSeal2(origin: string, body: unknown): Promise<Seal2Key
  * names a key that is not ours (6116ap: a guest's place), `placeHealth` (the
  * open health of the place with that device id, 6116cv) is asked for each
  * other storage device of this account until one passes. A Nest from before
- * (no `seal2`) or a foreign one: `null`.
+ * (no `seal2`) or a foreign one: `null`. `way` (6587): "line" when `health`
+ * goes over the Nest's line — its own wait, apart from the address's.
  */
-export async function askSeal2(origin: string, health: () => Promise<unknown>, placeHealth?: (deviceId: string) => Promise<unknown>): Promise<Seal2Key | null> {
+export async function askSeal2(origin: string, health: () => Promise<unknown>, placeHealth?: (deviceId: string) => Promise<unknown>, way: "address" | "line" = "address"): Promise<Seal2Key | null> {
   const known = seal2For(origin);
   // 6116ba: a key kept before the Nest said `plain: 1` is asked again (at most
   // every 10 minutes) — an updated Nest then says so; until then it stands.
   if (known && known.plain === 1) return known;
-  const last = asked.get(origin) ?? 0;
+  // 6587: the line (`GET /nest/rotate` over `nr`) waits apart from the address
+  // health — a failed address ask must not hold back the line right after it.
+  const slot = way === "line" ? `${origin} line` : origin;
+  const last = asked.get(slot) ?? 0;
   const soon = (notListedYet.get(origin) ?? 0) > 0 && (notListedYet.get(origin) ?? 0) <= ASK_SOON_MAX;
   if (Date.now() - last < (soon ? ASK_SOON_MS : ASK_EVERY_MS)) return known;
-  asked.set(origin, Date.now());
+  asked.set(slot, Date.now());
   try {
     // 6116as: no extra call while this account has no Nest of its own at all —
     // a stranger's address (or a stand-in) is never asked for a key.

@@ -280,9 +280,19 @@ async function nestFetchWay(
   }
   try {
     const res = await signedFetch(url, init, authToken, plain);
+    // 6587: no key known (its health did not answer, or named no key of ours):
+    // nothing went — its internet address and its line may still carry it
+    // (the line learns the key itself, `lineSeal2`).
+    if (keyUnknown(res)) {
+      const viaNet = await overNet(url, init, authToken, force, plain);
+      if (viaNet && !keyUnknown(viaNet)) return viaNet;
+      const viaLine = await overLineHanded(url, init, authToken, plain);
+      if (viaLine) { noteNestAnswer(url, Date.now(), "line"); return viaLine; }
+      return res;
+    }
     log(act({ op: "reachable", origin, now: Date.now() }));
     // 4220bb: any answer = the Nest runs — 5316: not one from something that is no Nest.
-    if (!notNestOrigins.has(origin) && !keyUnknown(res)) noteNestAnswer(url, Date.now(), "address");
+    if (!notNestOrigins.has(origin)) noteNestAnswer(url, Date.now(), "address");
     return res;
   } catch (err) {
     if (isUnreachableFailure(err, init.signal)) {
@@ -493,7 +503,7 @@ export function nestHasLineRoute(): boolean {
 async function overLine(url: string, init: RequestInit, authToken: string, plain: boolean): Promise<Response | null> {
   if (!lineSealedRoute) return null;
   const origin = new URL(url).origin;
-  const nest2 = seal2For(origin);
+  const nest2 = seal2For(origin) ?? await lineSeal2(origin);
   if (!nest2) return null;
   try {
     const { sealed, answerKey, id } = await sealRequest(nest2, url, init, authToken, plain);
@@ -509,6 +519,28 @@ async function overLine(url: string, init: RequestInit, authToken: string, plain
     if (err instanceof NestSealedAnswerError) throw err;
     return null;
   }
+}
+
+/**
+ * 6587: the v2 key of a Nest this page reaches only over its line (an http
+ * home Nest under an https page, an address out of reach). Its open health
+ * needs the address, so the key was never learned there, and without the key
+ * the line carries nothing (6116co, the old frame is gone). The line's own
+ * hand-over door names it: `GET /nest/rotate` over the frame `nr` (Nest 1.94+,
+ * which also takes plain bodies inside the envelope) answers the Nest's device
+ * id and identity key. It goes through the same two checks as the health
+ * (`askSeal2`), with a wait of its own. null = no line, no answer, or not ours.
+ */
+async function lineSeal2(origin: string): Promise<Seal2Key | null> {
+  const rotate = lineRotateRoute;
+  if (!rotate) return null;
+  return askSeal2(origin, async () => {
+    const r = await rotate(`${origin}/nest/rotate`, "GET", null, flowJson<{ healthMs: number }>("limits").healthMs);
+    if (!r || r.status !== 200) return null;
+    const b = JSON.parse(new TextDecoder().decode(r.body)) as { deviceId?: unknown; publicKeyJwk?: { x?: unknown; y?: unknown } } | null;
+    if (!b || typeof b.deviceId !== "string" || typeof b.publicKeyJwk?.x !== "string" || typeof b.publicKeyJwk?.y !== "string") return null;
+    return { seal2: { deviceId: b.deviceId, x: b.publicKeyJwk.x, y: b.publicKeyJwk.y, plain: 1 } };
+   }, undefined, "line");
 }
 
 /** 4308 `nestSeals`: does every request to this Nest go inside the sealed envelope? */
