@@ -21,7 +21,10 @@
 //
 // THE SUBSCRIPTIONS are house data (which member device is woken where): the
 // house table `node_push_subs` (house-db.js, memory + the house's sealed S3),
-// one per device, written only by that device's own proven line.
+// one per device, written only by that device's own proven line. It leaves
+// when the device withdraws it (`subscription: null` — push switched off or
+// the permission gone), when the push service calls it gone, and when the
+// house state no longer names the device (`prune`, at every new state).
 //
 // THE FRAMES on the house line (a member's proven line only):
 //   in:  {type:'push_key_ask', space_id}
@@ -189,6 +192,17 @@ export function createNodeWebPush({ db, keys, subject, spaceId, isMember, send =
       put.run(deviceId, JSON.stringify(sub), Date.now());
       answer(line, { type: 'push_subscribe_ok', kept: true });
       return true;
+    },
+    /**
+     * 5526p: drops the subscription of every device the house no longer
+     * holds — called with each new house state, so a member who left loses
+     * it then, not only at the next wake.
+     */
+    prune() {
+      const gone = db.prepare('SELECT device_id FROM node_push_subs').all().map((r) => r.device_id).filter((id) => !isMember(id));
+      for (const id of gone) drop.run(id);
+      if (gone.length) log(`[push] ${gone.length} Abo(s) von Geräten außerhalb des Hauses entfernt`);
+      return gone.length;
     },
     /** Wakes `target`'s browser if it handed the node a subscription. */
     async wake(target) {

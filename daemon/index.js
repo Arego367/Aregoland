@@ -275,6 +275,7 @@ async function main() {
           houseLists?.setHouseState(state); // 3510db
           houseLine?.setHouseState(state); // 5523a: a member gone loses the line
           heldHouseState = state;
+          nodeWebPush?.prune(); // 5526p: … and the node's push address for it
           houseRooms?.setHouseState(state); // 5642a: … and a reader gone loses the channel
           await welcomes?.retry();
           void mlsCommitter?.reconcile(); // 3510dd

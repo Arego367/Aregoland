@@ -173,6 +173,8 @@ export async function disableWebPushSubscription(
   publicKeyJwk: JsonWebKey,
 ): Promise<void> {
   if (registerRetryTimer) { clearTimeout(registerRetryTimer); registerRetryTimer = null; }
+  // 5526p: the houses' own subscriptions with their nodes go with ours.
+  try { await (await import('@/app/lib/house-push')).withdrawAllHousePush(); } catch { /* best effort */ }
   try {
     if (!isWebPushSupported()) return;
     const reg = await navigator.serviceWorker.ready;

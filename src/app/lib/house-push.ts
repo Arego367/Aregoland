@@ -161,6 +161,25 @@ export async function sweepHousePush(): Promise<void> {
   }
 }
 
+/**
+ * 5526p: push was switched off (or the account reset) — every house's node is
+ * told `subscription: null` where its line is open, and every house push
+ * registration is removed at once, so its push address dies with it (a node
+ * that could not be told gets „gone" from the push service at its next wake
+ * and drops it then).
+ */
+export async function withdrawAllHousePush(): Promise<void> {
+  if (!isWebPushSupported()) return;
+  let regs: readonly ServiceWorkerRegistration[];
+  try { regs = await navigator.serviceWorker.getRegistrations(); } catch { return; }
+  for (const reg of regs) {
+    const spaceId = houseOfPushScope(reg.scope);
+    if (!spaceId) continue;
+    sendOnHouseLine(spaceId, { type: 'push_subscribe', space_id: spaceId, subscription: null });
+    try { await reg.unregister(); } catch { /* next round */ }
+  }
+}
+
 let started = false;
 
 /** Starts the houses' push subscriptions once; they follow the house lines. */
