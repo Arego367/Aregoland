@@ -106,6 +106,7 @@
 
 import { totalmem } from 'node:os';
 import { knockRelay, publicAddress, readReachPorts } from './relay-reach.js';
+import { checkHouseLineReach, readHouseLineTarget } from './house-line-reach.js';
 import { createServer } from 'http';
 import { WebSocketServer, PreparedFrame, FanOutBudget, ReceiveBudget } from './websocket-server.js';
 // 5674: cover frames for a line that asks (a child's place on a guardian's Nest).
@@ -7785,6 +7786,12 @@ const relayReachIpRateLimit = new Map();     // ip → [timestamp, ...]
 const relayReachDeviceRateLimit = new Map(); // device id → [timestamp, ...]
 const RELAY_REACH_PER_WINDOW = 6;
 const RELAY_REACH_WINDOW_MS = 10 * 60_000;
+// 5527b: POST /house-line-reach — the outside check of a node's house line
+// costs the server a name lookup and up to 5 s of one TLS connection; no
+// session (an installer has none yet), so only the address brake.
+const houseLineReachIpRateLimit = new Map(); // ip → [timestamp, ...]
+const HOUSE_LINE_REACH_PER_WINDOW = 6;
+const HOUSE_LINE_REACH_WINDOW_MS = 10 * 60_000;
 const ATTESTATION_CHALLENGES_PER_MINUTE = 20;
 const ATTESTATION_CHALLENGES_MAX = 20_000;
 
@@ -9842,6 +9849,7 @@ setInterval(() => {
   pruneStampMap(attestationChallengeIpRateLimit, 60_000, now);
   pruneStampMap(relayReachIpRateLimit, RELAY_REACH_WINDOW_MS, now);
   pruneStampMap(relayReachDeviceRateLimit, RELAY_REACH_WINDOW_MS, now);
+  pruneStampMap(houseLineReachIpRateLimit, HOUSE_LINE_REACH_WINDOW_MS, now);
   const minuteAgo  = now - 60_000;
   const hourAgo    = now - 3_600_000;
   const dayAgo     = now - 24 * 60 * 60 * 1000;
@@ -17760,6 +17768,39 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       return;
     }
     const answer = await knockRelay({ ip: addr.ip, family: addr.family, ...ports });
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify({ ...answer, family: addr.family === 6 ? 'ipv6' : 'ipv4' }));
+    return;
+  }
+
+  // 5527b: POST /house-line-reach {url} — the outside check of a node's house
+  // line (card 6.73): resolves the name, knocks only when it points at the
+  // CALLER's own public address (never one of someone else, never a private
+  // one), reads the certificate as a browser would and asks GET /house-line.
+  // Answers {reachable, tls, notAfter, reason, family}. No session — the
+  // installer asks before its node is paired; nothing stored, no address
+  // logged (house-line-reach.js). Not reachable is an answer, never a refusal.
+  if (req.method === 'POST' && req.url === '/house-line-reach') {
+    if (!takeRateSlot(houseLineReachIpRateLimit, callerIp(req), HOUSE_LINE_REACH_PER_WINDOW, HOUSE_LINE_REACH_WINDOW_MS)) {
+      req.resume();
+      res.writeHead(429, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ error: 'rate_limited' }));
+      return;
+    }
+    let target = null;
+    try { target = readHouseLineTarget(JSON.parse(await readBody(req, 1024))); } catch { target = null; }
+    if (!target) {
+      res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ error: 'bad_url' }));
+      return;
+    }
+    const addr = publicAddress(callerIp(req));
+    if (!addr) {
+      res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ error: 'not_public' }));
+      return;
+    }
+    const answer = await checkHouseLineReach({ target, callerAddr: addr });
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify({ ...answer, family: addr.family === 6 ? 'ipv6' : 'ipv4' }));
     return;
