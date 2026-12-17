@@ -190,6 +190,10 @@ export async function build() {
     // ── The guardian ──
     const guardian = await make('Papa');
     be(guardian, 'guardian');
+    // 5734p/x: below the guardian level (18) nothing is asked — no request, an empty list.
+    st({ op: 'list', label: 'list below the guardian level' }, () => H.fetchChildDeviceHolds());
+    // 6576: a confirmed adult from here on, so the list's reading is still walked.
+    raw('aregoland_fsk', JSON.stringify({ level: 18, verified: true, verifiedAt: '2026-11-01T00:00:00.000Z', method: 'eudi', setAt: '2026-11-01T00:00:00.000Z' }));
     for (const a of [
       { status: 403 } as Answer,
       { status: 500 },

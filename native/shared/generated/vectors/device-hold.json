@@ -2418,6 +2418,35 @@
       "value": "{\"deviceId\":\"1a8fbdd5d578f88298cd1a23\",\"publicKeyJwk\":{\"key_ops\":[\"verify\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"n_iZ6WaJNTkyj3Px2MrO6IL0HlnHnnsCItMoUj58GVQ\",\"y\":\"B-epcSwDrIdXd1GDFKlpWE9YvdpBSEawohc1m1isdDk\",\"crv\":\"P-256\"},\"privateKeyJwk\":{\"key_ops\":[\"sign\"],\"ext\":true,\"kty\":\"EC\",\"x\":\"n_iZ6WaJNTkyj3Px2MrO6IL0HlnHnnsCItMoUj58GVQ\",\"y\":\"B-epcSwDrIdXd1GDFKlpWE9YvdpBSEawohc1m1isdDk\",\"crv\":\"P-256\",\"d\":\"YsOpLE4yy0q_noj5HLXLwdP9x9sbUyo7s4AyGLq_Qbo\"},\"displayName\":\"Papa\",\"keyType\":\"jwk\",\"createdAt\":\"2026-01-01T00:00:00.000Z\"}"
     },
     {
+      "error": null,
+      "events": [],
+      "label": "list below the guardian level",
+      "now": 1794304869500,
+      "op": "list",
+      "requests": [],
+      "ret": [],
+      "stores": {
+        "sent": null,
+        "waiting": null
+      },
+      "timers": []
+    },
+    {
+      "error": null,
+      "events": [],
+      "key": "aregoland_fsk",
+      "now": 1794304869500,
+      "op": "raw",
+      "requests": [],
+      "ret": null,
+      "stores": {
+        "sent": null,
+        "waiting": null
+      },
+      "timers": [],
+      "value": "{\"level\":18,\"verified\":true,\"verifiedAt\":\"2026-11-01T00:00:00.000Z\",\"method\":\"eudi\",\"setAt\":\"2026-11-01T00:00:00.000Z\"}"
+    },
+    {
       "answers": [
         {
           "status": 403
@@ -2441,7 +2470,27 @@
       "label": "list {\"status\":403}",
       "now": 1794304869500,
       "op": "list",
-      "requests": [],
+      "requests": [
+        {
+          "body": {
+            "action": "list",
+            "guardian_id": "1a8fbdd5d578f88298cd1a23",
+            "guardian_public_key_jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "n_iZ6WaJNTkyj3Px2MrO6IL0HlnHnnsCItMoUj58GVQ",
+              "y": "B-epcSwDrIdXd1GDFKlpWE9YvdpBSEawohc1m1isdDk"
+            },
+            "signature": "ydjwxDxq0gIaTnH1kJ83AjNIPvO/iCIjxdoIamLYuKZPWudFweI8P4/7nh+E9wG4Nf7IDLP5mqLucRHZr8+Bvg==",
+            "timestamp": "2026-11-10T10:01:09.500Z"
+          },
+          "url": "/child-settings/device-holds"
+        }
+      ],
       "ret": [],
       "stores": {
         "sent": null,
@@ -2473,8 +2522,28 @@
       "label": "list {\"status\":500}",
       "now": 1794304869500,
       "op": "list",
-      "requests": [],
-      "ret": [],
+      "requests": [
+        {
+          "body": {
+            "action": "list",
+            "guardian_id": "1a8fbdd5d578f88298cd1a23",
+            "guardian_public_key_jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "n_iZ6WaJNTkyj3Px2MrO6IL0HlnHnnsCItMoUj58GVQ",
+              "y": "B-epcSwDrIdXd1GDFKlpWE9YvdpBSEawohc1m1isdDk"
+            },
+            "signature": "ydjwxDxq0gIaTnH1kJ83AjNIPvO/iCIjxdoIamLYuKZPWudFweI8P4/7nh+E9wG4Nf7IDLP5mqLucRHZr8+Bvg==",
+            "timestamp": "2026-11-10T10:01:09.500Z"
+          },
+          "url": "/child-settings/device-holds"
+        }
+      ],
+      "ret": null,
       "stores": {
         "sent": null,
         "waiting": null
@@ -2506,8 +2575,28 @@
       "label": "list {\"status\":200,\"raw\":\"kaputt\"}",
       "now": 1794304869500,
       "op": "list",
-      "requests": [],
-      "ret": [],
+      "requests": [
+        {
+          "body": {
+            "action": "list",
+            "guardian_id": "1a8fbdd5d578f88298cd1a23",
+            "guardian_public_key_jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "n_iZ6WaJNTkyj3Px2MrO6IL0HlnHnnsCItMoUj58GVQ",
+              "y": "B-epcSwDrIdXd1GDFKlpWE9YvdpBSEawohc1m1isdDk"
+            },
+            "signature": "ydjwxDxq0gIaTnH1kJ83AjNIPvO/iCIjxdoIamLYuKZPWudFweI8P4/7nh+E9wG4Nf7IDLP5mqLucRHZr8+Bvg==",
+            "timestamp": "2026-11-10T10:01:09.500Z"
+          },
+          "url": "/child-settings/device-holds"
+        }
+      ],
+      "ret": null,
       "stores": {
         "sent": null,
         "waiting": null
@@ -2541,8 +2630,28 @@
       "label": "list {\"status\":200,\"body\":{\"holds\":",
       "now": 1794304869500,
       "op": "list",
-      "requests": [],
-      "ret": [],
+      "requests": [
+        {
+          "body": {
+            "action": "list",
+            "guardian_id": "1a8fbdd5d578f88298cd1a23",
+            "guardian_public_key_jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "n_iZ6WaJNTkyj3Px2MrO6IL0HlnHnnsCItMoUj58GVQ",
+              "y": "B-epcSwDrIdXd1GDFKlpWE9YvdpBSEawohc1m1isdDk"
+            },
+            "signature": "ydjwxDxq0gIaTnH1kJ83AjNIPvO/iCIjxdoIamLYuKZPWudFweI8P4/7nh+E9wG4Nf7IDLP5mqLucRHZr8+Bvg==",
+            "timestamp": "2026-11-10T10:01:09.500Z"
+          },
+          "url": "/child-settings/device-holds"
+        }
+      ],
+      "ret": null,
       "stores": {
         "sent": null,
         "waiting": null
@@ -2598,8 +2707,43 @@
       "label": "list {\"status\":200,\"body\":{\"holds\":",
       "now": 1794304869500,
       "op": "list",
-      "requests": [],
-      "ret": [],
+      "requests": [
+        {
+          "body": {
+            "action": "list",
+            "guardian_id": "1a8fbdd5d578f88298cd1a23",
+            "guardian_public_key_jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "n_iZ6WaJNTkyj3Px2MrO6IL0HlnHnnsCItMoUj58GVQ",
+              "y": "B-epcSwDrIdXd1GDFKlpWE9YvdpBSEawohc1m1isdDk"
+            },
+            "signature": "ydjwxDxq0gIaTnH1kJ83AjNIPvO/iCIjxdoIamLYuKZPWudFweI8P4/7nh+E9wG4Nf7IDLP5mqLucRHZr8+Bvg==",
+            "timestamp": "2026-11-10T10:01:09.500Z"
+          },
+          "url": "/child-settings/device-holds"
+        }
+      ],
+      "ret": [
+        {
+          "childId": "K1",
+          "deviceId": "D1",
+          "deviceName": null,
+          "requestedAt": "",
+          "state": "pending"
+        },
+        {
+          "childId": "K1",
+          "deviceId": "D2",
+          "deviceName": "Tablet",
+          "requestedAt": "2026-11-10T09:00:00.000Z",
+          "state": "unconfirmed"
+        }
+      ],
       "stores": {
         "sent": null,
         "waiting": null
@@ -2631,8 +2775,28 @@
       "label": "list {\"status\":200,\"fail\":\"offline\"",
       "now": 1794304869500,
       "op": "list",
-      "requests": [],
-      "ret": [],
+      "requests": [
+        {
+          "body": {
+            "action": "list",
+            "guardian_id": "1a8fbdd5d578f88298cd1a23",
+            "guardian_public_key_jwk": {
+              "crv": "P-256",
+              "ext": true,
+              "key_ops": [
+                "verify"
+              ],
+              "kty": "EC",
+              "x": "n_iZ6WaJNTkyj3Px2MrO6IL0HlnHnnsCItMoUj58GVQ",
+              "y": "B-epcSwDrIdXd1GDFKlpWE9YvdpBSEawohc1m1isdDk"
+            },
+            "signature": "ydjwxDxq0gIaTnH1kJ83AjNIPvO/iCIjxdoIamLYuKZPWudFweI8P4/7nh+E9wG4Nf7IDLP5mqLucRHZr8+Bvg==",
+            "timestamp": "2026-11-10T10:01:09.500Z"
+          },
+          "url": "/child-settings/device-holds"
+        }
+      ],
+      "ret": null,
       "stores": {
         "sent": null,
         "waiting": null
@@ -2663,7 +2827,9 @@
       "child": "K1",
       "device": "D2",
       "error": null,
-      "events": [],
+      "events": [
+        "aregoland-child-device-holds-changed"
+      ],
       "label": "answer true {\"status\":200,\"body\":{}}",
       "now": 1794304869500,
       "op": "answer",
@@ -2692,8 +2858,7 @@
         }
       ],
       "ret": {
-        "error": "http_403",
-        "ok": false
+        "ok": true
       },
       "stores": {
         "sent": null,
@@ -2725,7 +2890,9 @@
       "child": "K1",
       "device": "D2",
       "error": null,
-      "events": [],
+      "events": [
+        "aregoland-child-device-holds-changed"
+      ],
       "label": "answer false {\"status\":200,\"body\":{}}",
       "now": 1794304869500,
       "op": "answer",
@@ -2754,8 +2921,7 @@
         }
       ],
       "ret": {
-        "error": "http_500",
-        "ok": false
+        "ok": true
       },
       "stores": {
         "sent": null,
@@ -2789,9 +2955,7 @@
       "child": "K1",
       "device": "D2",
       "error": null,
-      "events": [
-        "aregoland-child-device-holds-changed"
-      ],
+      "events": [],
       "label": "answer true {\"status\":403,\"body\":{\"error\":",
       "now": 1794304869500,
       "op": "answer",
@@ -2820,7 +2984,8 @@
         }
       ],
       "ret": {
-        "ok": true
+        "error": "not_guardian",
+        "ok": false
       },
       "stores": {
         "sent": null,
@@ -2852,9 +3017,7 @@
       "child": "K1",
       "device": "D2",
       "error": null,
-      "events": [
-        "aregoland-child-device-holds-changed"
-      ],
+      "events": [],
       "label": "answer true {\"status\":409,\"raw\":\"kaputt\"}",
       "now": 1794304869500,
       "op": "answer",
@@ -2883,7 +3046,8 @@
         }
       ],
       "ret": {
-        "ok": true
+        "error": "http_409",
+        "ok": false
       },
       "stores": {
         "sent": null,
@@ -2915,9 +3079,7 @@
       "child": "K1",
       "device": "D2",
       "error": null,
-      "events": [
-        "aregoland-child-device-holds-changed"
-      ],
+      "events": [],
       "label": "answer false {\"status\":200,\"fail\":\"offline\"",
       "now": 1794304869500,
       "op": "answer",
@@ -2946,7 +3108,8 @@
         }
       ],
       "ret": {
-        "ok": true
+        "error": "network:offline",
+        "ok": false
       },
       "stores": {
         "sent": null,
