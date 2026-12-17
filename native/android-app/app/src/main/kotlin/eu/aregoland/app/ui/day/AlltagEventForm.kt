@@ -83,7 +83,9 @@ import java.util.Locale
  * to change (Nur diesen Termin / Diesen und alle zukünftigen / Alle Termine
  * der Serie). Saved through the core ([DayView.saveEvent], 4477js).
  *
- * Not yet here (their own steps of cover 4477): Wiederholung (4477ju),
+ * Under „Wann" also the Wiederholung ([RepeatPart], 4477ju).
+ *
+ * Not yet here (their own steps of cover 4477):
  * Erinnerung (4477jv), Farbe & Label (4477jw), Priorität and the time-block
  * hint (4477jx), „Für wen" with the invitees (4477he), Löschen and
  * Duplizieren (4477ji), the gear to the form's settings. A stored value of
@@ -93,8 +95,50 @@ import java.util.Locale
 /** Where the form starts: an own appointment ([eventId], at the tapped [instanceDate] of a series) or a new one at [date]/[startTime]. */
 data class FormStart(val eventId: String?, val date: String, val startTime: String? = null, val instanceDate: String? = null)
 
-/** What the form reads before it opens: the stored appointment (null = new), the start duration and the duration choices. */
-private class FormRead(val initial: JSONObject?, val duration: String, val choices: List<Int>)
+/**
+ * What the form reads before it opens: the stored appointment (null = new),
+ * the start duration, the duration choices, the repeat fields it starts with
+ * and — for a stored rule the fields cannot express — that rule's words.
+ */
+private class FormRead(val initial: JSONObject?, val duration: String, val choices: List<Int>, val repeat: RepeatValue, val lockedRule: List<Pair<String, String?>>?)
+
+/** The repeat fields a form starts with (`RepeatPart` `fromRule` / the defaults), read off the main thread. */
+private fun startRepeat(day: DayView, initial: JSONObject?, base: String): Pair<RepeatValue, List<Pair<String, String?>>?> {
+    val preset = listOfNotNull(weekdayCodeOf(base))
+    val rule = (initial?.member("rrule") as? String).orEmpty()
+    if (rule.isNotEmpty()) {
+        val p = day.parseRule(rule)
+        if (p != null) {
+            val unit = DayView.UNIT_FREQ.entries.firstOrNull { it.value == p.optString("freq") }?.key ?: "weeks"
+            val byday = p.optJSONArray("byday")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+            val value = RepeatValue(
+                on = true,
+                n = maxOf(1, p.optInt("interval", 1)),
+                unit = unit,
+                weekdays = byday.ifEmpty { preset },
+                end = if (p.has("count")) "count" else if (p.has("until")) "until" else "never",
+                count = if (p.has("count")) p.optInt("count") else 10,
+                until = p.optString("until"),
+            )
+            return value to (if (day.ruleEditable(rule)) null else day.ruleLabel(rule))
+        }
+        // A rule the core cannot read at all stays as it is, shown locked.
+        return RepeatValue(false, 1, "weeks", preset, "never", 10, "") to day.ruleLabel(rule)
+    }
+    val d = if (initial == null) day.formRepeat() else null
+    val unit = d?.let { (_, freq) -> DayView.UNIT_FREQ.entries.firstOrNull { it.value == freq }?.key } ?: "weeks"
+    return RepeatValue(d != null, d?.first ?: 1, unit, preset, "never", 10, "") to null
+}
+
+/** The repeat fields across a configuration change, as one line of text. */
+private val RepeatSaver = androidx.compose.runtime.saveable.Saver<RepeatValue, String>(
+    save = { v -> JSONObject().put("on", v.on).put("n", v.n).put("unit", v.unit).put("wd", org.json.JSONArray(v.weekdays)).put("end", v.end).put("count", v.count).put("until", v.until).toString() },
+    restore = { t ->
+        val o = JSONObject(t)
+        val wd = o.optJSONArray("wd")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+        RepeatValue(o.optBoolean("on"), o.optInt("n", 1), o.optString("unit", "weeks"), wd, o.optString("end", "never"), o.optInt("count", 10), o.optString("until"))
+    },
+)
 
 @Composable
 fun AlltagEventForm(day: DayView, start: FormStart, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit) {
@@ -102,7 +146,10 @@ fun AlltagEventForm(day: DayView, start: FormStart, onDone: () -> Unit, onMenu: 
     LaunchedEffect(start) {
         read = withContext(Dispatchers.Default) {
             val initial = start.eventId?.let { runCatching { day.ownEvent(it) }.getOrNull() }
-            FormRead(initial, runCatching { day.formDuration() }.getOrDefault("1h"), runCatching { day.durationChoices() }.getOrDefault(listOf(15, 30, 60, 120)))
+            val base = start.instanceDate?.takeIf { initial != null } ?: (initial?.member("date") as? String ?: start.date)
+            val (repeat, locked) = runCatching { startRepeat(day, initial, base) }
+                .getOrDefault(RepeatValue(false, 1, "weeks", emptyList(), "never", 10, "") to null)
+            FormRead(initial, runCatching { day.formDuration() }.getOrDefault("1h"), runCatching { day.durationChoices() }.getOrDefault(listOf(15, 30, 60, 120)), repeat, locked)
         }
     }
     BackHandler { onDone() }
@@ -153,6 +200,8 @@ private fun EventForm(day: DayView, start: FormStart, r: FormRead, onDone: () ->
     var customOpen by rememberSaveable { mutableStateOf(false) }
     var address by rememberSaveable { mutableStateOf(initial?.member("address") as? String ?: "") }
     var note by rememberSaveable { mutableStateOf(initial?.member("note") as? String ?: "") }
+    var rep by rememberSaveable(stateSaver = RepeatSaver) { mutableStateOf(r.repeat) }
+    val ruleLocked = r.lockedRule != null
     var triedSave by rememberSaveable { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -169,7 +218,17 @@ private fun EventForm(day: DayView, start: FormStart, r: FormRead, onDone: () ->
     val endDateInvalid = isDate(date) && isDate(endDate) && endDate < date
     val dateMissing = !isDate(date)
     val timeMissing = !allDay && !TIME.matches(startTime)
-    val canSave = !dateMissing && !timeMissing && !endDateInvalid
+    // Series end „am Datum" (2944b #21): without a date an endless series, before the start one without any occurrence.
+    val untilError = if (!ruleLocked && rep.on && rep.end == "until") {
+        when {
+            !isDate(rep.until) -> label(R.string.calendar__recurEndUntilMissing)
+            isDate(date) && rep.until < date -> label(R.string.calendar__recurEndUntilBeforeStart)
+            else -> null
+        }
+    } else {
+        null
+    }
+    val canSave = !dateMissing && !timeMissing && !endDateInvalid && untilError == null
 
     val draft = JSONObject().put("date", date).put("startTime", startTime).put("duration", duration)
     if (isDate(endDate) && endDate > date) draft.put("endDate", endDate)
@@ -185,10 +244,18 @@ private fun EventForm(day: DayView, start: FormStart, r: FormRead, onDone: () ->
     if (pick != null) {
         BackHandler { picking = null }
         AlltagDatePage(
-            value = if (pick == "end") endDate.takeIf(::isDate) ?: date else date.takeIf(::isDate) ?: DayView.today(),
+            value = when (pick) {
+                "end" -> endDate.takeIf(::isDate) ?: date
+                "until" -> rep.until.takeIf(::isDate) ?: date
+                else -> date
+            }.takeIf(::isDate) ?: DayView.today(),
             pickMonth = false,
             onPick = { iso ->
-                if (pick == "end") endDate = iso else changeDate(iso)
+                when (pick) {
+                    "end" -> endDate = iso
+                    "until" -> rep = rep.copy(until = iso)
+                    else -> changeDate(iso)
+                }
                 picking = null
             },
             onBack = { picking = null },
@@ -228,12 +295,26 @@ private fun EventForm(day: DayView, start: FormStart, r: FormRead, onDone: () ->
         putOrDrop("note", note.trim().ifEmpty { null })
         // 'one' → a single appointment without the series rule; the core splits it off.
         val chosen = seriesScope ?: "all"
-        if (chosen == "one") ev.remove("rrule")
         if (chosen != "all") ev.remove("exdates")
         val series = isSeriesInstance
+        val storedRule = (initial?.member("rrule") as? String)?.takeIf { ruleLocked }
+        val repeat = rep
         scope.launch {
             val gone = withContext(Dispatchers.Default) {
                 runCatching {
+                    // A locked rule stays as stored; else the fields build it (BYDAY only for weeks, Monday first).
+                    val rule = when {
+                        storedRule != null -> storedRule
+                        repeat.on -> day.buildRule(
+                            DayView.UNIT_FREQ.getValue(repeat.unit),
+                            repeat.n,
+                            repeat.count.coerceAtLeast(1).takeIf { repeat.end == "count" },
+                            repeat.until.takeIf { repeat.end == "until" && it.isNotEmpty() },
+                            if (repeat.unit == "weeks") BYDAY_ORDER.filter { it in repeat.weekdays } else emptyList(),
+                        )
+                        else -> null
+                    }
+                    putOrDrop("rrule", rule.takeIf { chosen != "one" })
                     day.saveEvent(ev, if (series) chosen else null, if (series) instanceDate else null, if (series) initial?.optString("id") else null)
                 }.getOrDefault(false)
             }
@@ -344,6 +425,17 @@ private fun EventForm(day: DayView, start: FormStart, r: FormRead, onDone: () ->
                     }
                     span?.let { s -> spanSentence(s)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.textMuted) } }
                     if (endDateInvalid) Text(label(R.string.calendar__endDateBeforeStart), style = MaterialTheme.typography.bodySmall, color = colors.danger)
+                    HorizontalDivider(color = colors.line)
+                    val locked = r.lockedRule
+                    if (locked != null) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(label(R.string.calendar__recurrence), style = MaterialTheme.typography.labelMedium, color = colors.textMuted)
+                            Text(recurText(locked), style = MaterialTheme.typography.bodyMedium, color = colors.text)
+                            Text(label(R.string.calendar__recurLockedHint), style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+                        }
+                    } else {
+                        RepeatPart(rep, date, untilError, onPickUntil = { picking = "until" }) { rep = it }
+                    }
                 }
                 Group(label(R.string.calendar__form__groupWhereWhat)) {
                     OutlinedTextField(
@@ -427,7 +519,7 @@ private fun Group(title: String, padded: Boolean = true, content: @Composable ()
 
 /** A date typed as „TT.MM.JJJJ" (0.1.37), the calendar glyph opens the day grid; holds `YYYY-MM-DD`. */
 @Composable
-private fun DateField(name: String, iso: String, onChange: (String) -> Unit, onPick: () -> Unit, error: String?, modifier: Modifier) {
+internal fun DateField(name: String, iso: String, onChange: (String) -> Unit, onPick: () -> Unit, error: String?, modifier: Modifier) {
     val mask = listOf(R.string.common__dateMaskDay, R.string.common__dateMaskMonth, R.string.common__dateMaskYear).map { label(it) }.joinToString(".")
     var text by remember { mutableStateOf(shownDate(iso)) }
     // A date set from outside (the day grid, the moved start) shows; a half-typed one stays as typed.

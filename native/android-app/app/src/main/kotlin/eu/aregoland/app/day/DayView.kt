@@ -422,14 +422,7 @@ class DayView(
         val start = pieces?.optJSONObject(0)?.optString("instanceDate")?.takeIf { it.isNotEmpty() } ?: master.optString("date")
         val span = core.askDay("span", "resolve", JSONObject().put("ev", ev).put("instanceDate", start)) as? JSONObject
         val hint = core.askDay("span", "resolve", JSONObject().put("ev", ev)) as? JSONObject
-        val recur = (master.member("rrule") as? String)?.takeIf { it.isNotEmpty() }?.let { rule ->
-            val parts = core.askDay("rrule", "label", JSONObject().put("rrule", rule)) as? JSONArray ?: JSONArray()
-            (0 until parts.length()).mapNotNull { i ->
-                val p = parts.optJSONArray(i) ?: return@mapNotNull null
-                val params = p.optJSONObject(1)
-                p.optString(0) to params?.keys()?.asSequence()?.firstOrNull()?.let { params.opt(it)?.toString() }
-            }
-        }.orEmpty()
+        val recur = (master.member("rrule") as? String)?.takeIf { it.isNotEmpty() }?.let(::ruleLabel).orEmpty()
         val invitees = master.optJSONArray("invitees")?.let { list ->
             (0 until list.length()).mapNotNull { list.optJSONObject(it) }.map { inv ->
                 val wire = inv.member("displayName") as? String
@@ -598,6 +591,49 @@ class DayView(
      */
     fun proposesToGuardian(): Boolean = own.childAccount() && !own.selfDetermined()
 
+    /** A repeat rule in words (core `rrule` `label`): text keys, each with its one argument. */
+    fun ruleLabel(rule: String): List<Pair<String, String?>> {
+        val parts = core.askDay("rrule", "label", JSONObject().put("rrule", rule)) as? JSONArray ?: JSONArray()
+        return (0 until parts.length()).mapNotNull { i ->
+            val p = parts.optJSONArray(i) ?: return@mapNotNull null
+            val params = p.optJSONObject(1)
+            p.optString(0) to params?.keys()?.asSequence()?.firstOrNull()?.let { params.opt(it)?.toString() }
+        }
+    }
+
+    /** `parseRRule` (core `rrule` `parse`): freq, interval, count, until, byday … — null for no rule. */
+    fun parseRule(rule: String): JSONObject? = core.askDay("rrule", "parse", JSONObject().put("rrule", rule)) as? JSONObject
+
+    /** `isRRuleEditableInForm` (core `rrule` `editable`): false = the form shows the rule locked. */
+    fun ruleEditable(rule: String): Boolean = core.askDay("rrule", "editable", JSONObject().put("rrule", rule)) != false
+
+    /** `buildRRule` (core `rrule` `build`). */
+    fun buildRule(freq: String, interval: Int, count: Int?, until: String?, byday: List<String>): String {
+        val opts = JSONObject().put("freq", freq)
+        if (interval > 1) opts.put("interval", interval)
+        if (count != null) opts.put("count", count)
+        if (until != null) opts.put("until", until)
+        if (byday.isNotEmpty()) opts.put("byday", JSONArray(byday))
+        return core.askDay("rrule", "build", JSONObject().put("opts", opts)) as? String ?: "FREQ=$freq"
+    }
+
+    /**
+     * How a new appointment's repeat starts (`loadDefaults()` recurrence):
+     * off, or the stored freq / own interval and unit. Pair of (interval, freq); null = off.
+     */
+    fun formRepeat(): Pair<Int, String>? {
+        val d = runCatching { JSONObject(core.local(EVENT_DEFAULTS) ?: "{}") }.getOrNull() ?: return null
+        return when (val r = d.member("recurrence") as? String) {
+            null, "none" -> null
+            "custom" -> {
+                val unit = UNIT_FREQ[d.member("customRecurrenceUnit") as? String] ?: "WEEKLY"
+                maxOf(1, (d.member("customRecurrenceInterval") as? Number)?.toInt() ?: 1) to unit
+            }
+            in UNIT_FREQ.values -> 1 to r
+            else -> null
+        }
+    }
+
     /** An own appointment as stored (core `events` `load`), or null. */
     fun ownEvent(id: String): JSONObject? {
         val all = core.askDay("events", "load") as? JSONArray ?: return null
@@ -680,6 +716,8 @@ class DayView(
     companion object {
         private const val EVENT_DEFAULTS = "aregoland_calendar_event_defaults"
         private const val DURATION_PRESETS = "aregoland_calendar_duration_presets"
+        /** The form's repeat units and their rule frequency (`recurrenceUnitToFreq`). */
+        val UNIT_FREQ = linkedMapOf("days" to "DAILY", "weeks" to "WEEKLY", "months" to "MONTHLY", "years" to "YEARLY")
         private val DURATIONS = setOf("15min", "30min", "1h", "2h", "allday", "custom")
         private const val TASK_PLACES = "aregoland_task_places"
         private const val SPACES = "aregoland_spaces"

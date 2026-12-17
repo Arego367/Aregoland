@@ -294,7 +294,7 @@ private fun reminderText(r: EventCard.Reminder): String {
 
 /** `rruleLabel`: the core's parts in their order, joined by „ · ". */
 @Composable
-private fun recurText(parts: List<Pair<String, String?>>): String {
+internal fun recurText(parts: List<Pair<String, String?>>): String {
     val context = LocalContext.current
     return parts.joinToString(" · ") { (key, arg) ->
         val id = LegalPages.resId(context, key)
