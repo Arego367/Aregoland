@@ -67,6 +67,46 @@ interface Line {
   ping: ReturnType<typeof setInterval> | null;
   pongTimer: ReturnType<typeof setTimeout> | null;
   ended: boolean;
+  /** 5528c: what went wrong since the line was last open, told to the node at the next open. */
+  trouble: LineTrouble | null;
+}
+
+/**
+ * 5528c — HOUSE MONITORING: the member's side. A browser does not say why a
+ * socket failed (DNS, refused port and certificate look the same), so three
+ * words only: `unreached` (the line never opened — node down, or not
+ * reachable from outside), `login_failed` (it opened but no login came
+ * through in time) and `dropped` (an open line broke or stopped answering).
+ * Nothing is counted while the device itself is off the network. Memory only.
+ */
+export interface LineTrouble {
+  unreached: number;
+  login_failed: number;
+  dropped: number;
+  first_at: number;
+  last_at: number;
+}
+export type LineTroubleWord = 'unreached' | 'login_failed' | 'dropped';
+/** One count stops growing here (a line left failing for days). */
+const TROUBLE_MAX = 10_000;
+
+function noteTrouble(line: Line, word: LineTroubleWord): void {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+  const now = Date.now();
+  const t = line.trouble ?? { unreached: 0, login_failed: 0, dropped: 0, first_at: now, last_at: now };
+  if (t[word] < TROUBLE_MAX) t[word] += 1;
+  t.last_at = now;
+  line.trouble = t;
+}
+
+/** 5528c: the frame that tells the node what went wrong, or null when nothing did. */
+export function lineTroubleFrame(t: LineTrouble | null): HouseLineFrame | null {
+  if (!t || t.unreached + t.login_failed + t.dropped === 0) return null;
+  return {
+    type: 'line_trouble', v: 1,
+    unreached: t.unreached, login_failed: t.login_failed, dropped: t.dropped,
+    first_at: new Date(t.first_at).toISOString(), last_at: new Date(t.last_at).toISOString(),
+  };
 }
 
 const lines = new Map<string, Line>();
@@ -136,6 +176,7 @@ function dial(line: Line): void {
   setState(line, 'connecting');
   line.timer = setTimeout(() => {
     logDiag('connection', 'house-line:login-timeout', houseLineDetail(line.spaceId, line.nodeId));
+    noteTrouble(line, line.state === 'connecting' ? 'unreached' : 'login_failed');
     plan(line);
   }, HOUSE_LINE_LOGIN_WAIT_MS);
 
@@ -164,6 +205,12 @@ function dial(line: Line): void {
         if (line.timer) { clearTimeout(line.timer); line.timer = null; }
         line.attempts = 0;
         setState(line, 'open');
+        // 5528c: what went wrong since the last open goes to the node (house monitoring).
+        {
+          const told = lineTroubleFrame(line.trouble);
+          line.trouble = null;
+          if (told) { try { ws.send(JSON.stringify(told)); } catch { /* lost, like the line */ } }
+        }
         // 5642a: whoever sits in a room of this house joins it again on the fresh line.
         for (const h of openHandlers) {
           try { h(line.spaceId); } catch (err) { console.warn('[house-line] open handler failed', err); }
@@ -172,6 +219,7 @@ function dial(line: Line): void {
           try { ws.send(JSON.stringify({ type: 'ping' })); } catch { return; }
           if (!line.pongTimer) line.pongTimer = setTimeout(() => {
             logDiag('connection', 'house-line:no-pong', houseLineDetail(line.spaceId, line.nodeId));
+            noteTrouble(line, 'dropped');
             plan(line);
           }, HOUSE_LINE_PONG_WAIT_MS);
         }, HOUSE_LINE_PING_MS);
@@ -196,6 +244,10 @@ function dial(line: Line): void {
   ws.onclose = () => {
     if (line.ws !== ws) return;
     if (line.state === 'open') logDiag('connection', 'house-line:closed', houseLineDetail(line.spaceId, line.nodeId));
+    // 5528c: counted for house monitoring (a refused line is the node's own no, not trouble).
+    if (line.state === 'open') noteTrouble(line, 'dropped');
+    else if (line.state === 'connecting') noteTrouble(line, 'unreached');
+    else if (line.state === 'proving') noteTrouble(line, 'login_failed');
     if (line.state !== 'refused') plan(line);
   };
 }
@@ -254,7 +306,7 @@ export async function reconcileHouseLines(refusedToo = false): Promise<void> {
       if (refusedToo && line.state === 'refused') { line.attempts = 0; plan(line, 0); }
       continue;
     }
-    const fresh: Line = { spaceId, nodeId: want.nodeId, url: want.url, ws: null, state: 'waiting', attempts: 0, timer: null, ping: null, pongTimer: null, ended: false };
+    const fresh: Line = { spaceId, nodeId: want.nodeId, url: want.url, ws: null, state: 'waiting', attempts: 0, timer: null, ping: null, pongTimer: null, ended: false, trouble: null };
     lines.set(spaceId, fresh);
     dial(fresh);
   }

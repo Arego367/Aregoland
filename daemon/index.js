@@ -394,6 +394,8 @@ async function main() {
       spaceId: pairing.space_id, nodeId: pairing.node_id,
       houseState: () => houseState.current(), anchor: () => houseAnchor,
       onFrame: (deviceId, msg, line, text) => {
+        // 5528c: a member's app tells what went wrong on its way here (house monitoring).
+        if (msg?.type === 'line_trouble') { health.noteMemberTrouble(deviceId, msg); return; }
         // 5526b: the node's push key and a member's browser subscription.
         if (nodeWebPush?.onFrame(deviceId, msg, line)) return;
         // 5643a: a sealed house sync goes to its target's lines; everything else is a room frame.

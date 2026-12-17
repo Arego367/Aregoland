@@ -101,6 +101,13 @@ export interface SpaceNodeHealth {
   cert: { state: 'valid' | 'renew_late' | 'expired' | 'unreadable' | 'none'; notAfter: string | null } | null;
   /** Its own line to our server: breaks in the last 24 hours. */
   line: { drops_24h: number | null };
+  /**
+   * 5528c: what members' apps told the node about their way to it in the last
+   * 24 h — how many devices, the sum per word (`unreached`: never opened,
+   * `login_failed`, `dropped`: an open line broke), the last time. Null from a
+   * node before 5528c.
+   */
+  members_24h?: { devices: number | null; unreached: number | null; login_failed: number | null; dropped: number | null; last_at: string | null } | null;
   reported_at: string;
 }
 

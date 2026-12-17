@@ -12,7 +12,12 @@
 //    file at start and after every renewal (the hook's SIGHUP). Fewer than
 //    20 days left means the renewal is late — the installer's hook renews
 //    30 days ahead;
-//  * line — how often its own line to our server broke in the last 24 hours.
+//  * line — how often its own line to our server broke in the last 24 hours;
+//  * members — what the members' apps told over the house line on their next
+//    open (5528c, `line_trouble`): how many member devices had trouble in the last
+//    24 hours, the sum per word (`unreached` — the line never opened,
+//    `login_failed`, `dropped` — an open line broke) and the last time. Which
+//    member stays in RAM only for the count and is never told.
 //
 // Only words from fixed lists, times and counts: never an id, a name or
 // content. The house line's address is not repeated — the server knows it.
@@ -28,6 +33,10 @@ export const RENEW_LATE_DAYS = 20;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Beyond this many breaks a day the count stops growing (a flapping line). */
 const DROPS_KEPT = 1000;
+/** Beyond this many members with trouble a day the count stops growing exactly. */
+const TROUBLED_KEPT = 100_000;
+const TROUBLE_MAX = 10_000;
+const TROUBLE_WORDS = ['unreached', 'login_failed', 'dropped'];
 
 /** `{state, notAfter}` of a certificate file: valid | renew_late | expired | unreadable. */
 export function certState(certFile, now = Date.now()) {
@@ -58,6 +67,8 @@ export function createHealth({ houseLine = null, serverUrl, dataDir, log = () =>
   let reach = withLine ? readKeptReach(dataDir, houseLine.url) : null;
   let cert = null;
   let drops = [];
+  /** deviceId → { at, unreached, login_failed, dropped, last } — RAM only, never told. */
+  const troubled = new Map();
   let reachTimer = null;
   let firstTimer = null;
   let asking = false;
@@ -111,15 +122,42 @@ export function createHealth({ houseLine = null, serverUrl, dataDir, log = () =>
       drops = drops.filter((d) => t - d < DAY_MS);
       if (drops.length < DROPS_KEPT) drops.push(t);
     },
+    /** 5528c: a member's `line_trouble` (counts and times only; a broken one is dropped). */
+    noteMemberTrouble(deviceId, msg) {
+      if (typeof deviceId !== 'string' || !deviceId || msg?.v !== 1) return;
+      const t = now();
+      const count = (v) => (Number.isSafeInteger(v) && v >= 0 ? Math.min(v, TROUBLE_MAX) : 0);
+      const last = Date.parse(typeof msg.last_at === 'string' && msg.last_at.length <= 40 ? msg.last_at : '');
+      const at = Number.isFinite(last) && last <= t && t - last < DAY_MS ? last : null;
+      if (at === null) return; // nothing of the last day
+      const sum = TROUBLE_WORDS.reduce((n, w) => n + count(msg[w]), 0);
+      if (sum === 0) return;
+      const had = troubled.get(deviceId);
+      if (!had && troubled.size >= TROUBLED_KEPT) return;
+      const row = had ?? { unreached: 0, login_failed: 0, dropped: 0, last: 0 };
+      for (const w of TROUBLE_WORDS) row[w] = Math.min(row[w] + count(msg[w]), TROUBLE_MAX);
+      row.last = Math.max(row.last, at);
+      troubled.set(deviceId, row);
+      log(`[health] Ein Mitglied hatte Verbindungsprobleme zur Haus-Leitung (${TROUBLE_WORDS.filter((w) => count(msg[w]) > 0).join(', ')}).`);
+    },
     /** What goes into `node_status`. */
     frame() {
       const t = now();
       drops = drops.filter((d) => t - d < DAY_MS);
+      for (const [id, row] of troubled) if (t - row.last >= DAY_MS) troubled.delete(id);
+      const members = { devices: troubled.size, unreached: 0, login_failed: 0, dropped: 0, last_at: null };
+      let lastAt = 0;
+      for (const row of troubled.values()) {
+        for (const w of TROUBLE_WORDS) members[w] = Math.min(members[w] + row[w], 1_000_000_000);
+        lastAt = Math.max(lastAt, row.last);
+      }
+      if (lastAt) members.last_at = new Date(lastAt).toISOString();
       return {
         v: 1,
         reach: reach ? { at: reach.at, reachable: reach.reachable, tls: reach.tls, notAfter: reach.notAfter, reason: reach.reason } : null,
         cert: cert && cert.notAfter ? certStateAt(cert.notAfter, t) : cert ? { ...cert } : null,
         line: { drops_24h: drops.length },
+        members_24h: members,
       };
     },
   };

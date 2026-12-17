@@ -5927,7 +5927,12 @@ function cleanNodeHealth(raw) {
   const c = raw.cert;
   const cert = c && typeof c === 'object' && NODE_CERT_STATES.has(c.state) ? { state: c.state, notAfter: iso(c.notAfter) } : null;
   const line = { drops_24h: zahl(raw.line?.drops_24h) };
-  return { reach, cert, line };
+  // 5528c: what the members' apps told the node about their way to it (counts only).
+  const m = raw.members_24h;
+  const members_24h = m && typeof m === 'object'
+    ? { devices: zahl(m.devices), unreached: zahl(m.unreached), login_failed: zahl(m.login_failed), dropped: zahl(m.dropped), last_at: iso(m.last_at) }
+    : null;
+  return { reach, cert, line, members_24h };
 }
 
 function rememberNodeHealth(nodeId, health) {
