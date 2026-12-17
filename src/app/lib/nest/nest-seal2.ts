@@ -20,9 +20,10 @@
  * 6116ap: a guest's place on someone else's Nest has its OWN identity, linked
  * as a storage device under the guest's account (place-claim.js). The open
  * health there names the owner's Nest (not ours — it fails the check); then
- * the place itself is asked for its health inside the v1 envelope, and its
- * `seal2` passes the same check. The guest seals to the place's key; the
- * Nest's door finds the place whose key opens it.
+ * the place itself is asked for its open health by its device id
+ * (`/nest/health?place=<id>`, 6116cv — before Nest 1.96 inside the v1
+ * envelope), and its `seal2` passes the same check. The guest seals to the
+ * place's key; the Nest's door finds the place whose key opens it.
  */
 import { cardsWasm } from "@/app/lib/core/app-core";
 import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
@@ -94,10 +95,11 @@ export async function noteSeal2(origin: string, body: unknown): Promise<Seal2Key
  * The v2 key of this address; while none is known, `health` (the open health
  * call, made by `nest-auth.ts`) is asked at most every 10 minutes. When it
  * names a key that is not ours (6116ap: a guest's place), `placeHealth` (the
- * same call inside the v1 envelope, answered by the place) is asked once
- * more. A Nest from before (no `seal2`) or a foreign one: `null`.
+ * open health of the place with that device id, 6116cv) is asked for each
+ * other storage device of this account until one passes. A Nest from before
+ * (no `seal2`) or a foreign one: `null`.
  */
-export async function askSeal2(origin: string, health: () => Promise<unknown>, placeHealth?: () => Promise<unknown>): Promise<Seal2Key | null> {
+export async function askSeal2(origin: string, health: () => Promise<unknown>, placeHealth?: (deviceId: string) => Promise<unknown>): Promise<Seal2Key | null> {
   const known = seal2For(origin);
   // 6116ba: a key kept before the Nest said `plain: 1` is asked again (at most
   // every 10 minutes) — an updated Nest then says so; until then it stands.
@@ -108,11 +110,18 @@ export async function askSeal2(origin: string, health: () => Promise<unknown>, p
   try {
     // 6116as: no extra call while this account has no Nest of its own at all —
     // a stranger's address (or a stand-in) is never asked for a key.
-    if (!(await readOwnClusterDevices()).devices.some((d) => d.isStorageDevice)) return known;
+    const storage = (await readOwnClusterDevices()).devices.filter((d) => d.isStorageDevice);
+    if (!storage.length) return known;
     const open = await health();
     const k = await noteSeal2(origin, open);
-    if (k || !placeHealth || !(open as { seal2?: unknown } | null)?.seal2) return k ?? known;
-    return (await noteSeal2(origin, await placeHealth())) ?? known;
+    const openId = (open as { seal2?: { deviceId?: unknown } } | null)?.seal2?.deviceId;
+    if (k || !placeHealth || !openId) return k ?? known;
+    for (const d of storage) {
+      if (d.deviceId === openId) continue;
+      const placed = await noteSeal2(origin, await placeHealth(d.deviceId).catch(() => null));
+      if (placed) return placed;
+    }
+    return known;
   } catch {
     return known;
   }

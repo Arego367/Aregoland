@@ -511,6 +511,17 @@ export function startByteListener({ cfg, places, throttle = createAuthThrottle()
     const raw = req.headers['x-nest-place'];
     const tag = typeof raw === 'string' ? raw.trim() : '';
     const owner = places.owner();
+    // 6116cv: a guest's device learns its place's v2 key from the place's own
+    // open health, asked by the place's device id (public, self-certifying —
+    // the same the guest's device list names). Before 1.96 it asked inside the
+    // v1 envelope, which no Nest opens any more. An id no guest place carries
+    // gets the owner's health, as without the query.
+    const placeHealth = req.method === 'GET' && typeof req.url === 'string' ? /^\/nest\/health\?place=([A-Za-z0-9_-]{8,128})$/.exec(req.url) : null;
+    if (placeHealth) {
+      const p = places.all().find((x) => x && !x.owner && x.handle && x.deviceId === placeHealth[1]);
+      req.url = '/nest/health';
+      return (p ?? owner).handle(req, res);
+    }
     if (!tag) return owner.handle(req, res);
     if (req.method === 'OPTIONS' || (req.method === 'GET' && req.url === '/nest/health')) return owner.handle(req, res);
     // 5670: the guest's claim of an invitation (place-claim.js) — the place does not run yet.

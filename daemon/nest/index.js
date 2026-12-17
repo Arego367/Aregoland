@@ -414,6 +414,8 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
   return {
     tag,
     owner,
+    // 6116cv: the place's own device id — its open health is asked by it (`/nest/health?place=`).
+    deviceId: account.deviceId,
     get handle() { return byteServer.handle; },
     // 6116ap: the place's own v2 opener (its identity) for the one sealed door.
     openV2: (sealed) => (byteServer.openV2 ? byteServer.openV2(sealed) : null),

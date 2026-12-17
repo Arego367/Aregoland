@@ -8790,6 +8790,13 @@ const nestInviteAccept = scenarioOf({
           const res = await fetch(`${base}/nest/sealed`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: v2.sealed as BlobPart as BodyInit, signal: AbortSignal.timeout(15_000) });
           return { res, answerKey: v2.answerKey, id };
         };
+        // 6116cv (10.93): a guest device learns its place's key from the open
+        // health asked by the place's device id — the same key the invitation carries.
+        const [hm, hn] = String(health?.version ?? '').split('.').map(Number);
+        if (hm > 1 || (hm === 1 && hn >= 97)) {
+          const ph = await fetch(`${base}/nest/health?place=${encodeURIComponent(placeDeviceId)}`, { signal: AbortSignal.timeout(10_000) }).then((r) => r.json() as Promise<{ seal2?: Partial<Seal2Key> }>).catch(() => null);
+          if (ph?.seal2?.deviceId !== placeDeviceId || ph.seal2.x !== placeJwk.x || ph.seal2.y !== placeJwk.y) throw new Error('die offene Auskunft nach der Kennung des Gast-Platzes nennt nicht dessen Schlüssel');
+        }
         const atPlace = await send({ deviceId: placeDeviceId, x: placeJwk.x, y: placeJwk.y });
         if (atPlace.res.status !== 200) throw new Error(`das Nest öffnete den Umschlag an den Schlüssel des Gast-Platzes nicht (${atPlace.res.status})`);
         const opened = await openV2Answer(atPlace.answerKey, new Uint8Array(await atPlace.res.arrayBuffer()));
