@@ -21,6 +21,13 @@ fun AppCore.askDay(part: String, q: String, args: JSONObject = JSONObject()): An
     return answer.opt("v")
 }
 
+/** One action of a part of card 5 (the web's `actDay`); its answer `v` (null when absent). */
+fun AppCore.actDay(part: String, q: String, args: JSONObject = JSONObject()): Any? {
+    val action = JSONObject().put(part, JSONObject().put("q", q).put("args", args.toString()))
+    val answer = JSONTokener(act(CARD_DAY, action.toString())).nextValue() as? JSONObject ?: return null
+    return answer.opt("v")
+}
+
 /** The border's mark for a member the web held `undefined`. */
 fun isUndef(v: Any?): Boolean = v is JSONObject && v.length() == 1 && v.has("\u0000u")
 

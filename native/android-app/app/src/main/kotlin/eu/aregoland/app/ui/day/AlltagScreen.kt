@@ -162,10 +162,35 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         card = if (e == null) null else withContext(Dispatchers.Default) { runCatching { day.card(e, e.event.optString("date")) }.getOrNull() }
         if (e != null && card == null) opened = null
     }
+    // 4477jt: the form — a new appointment (free slot) or the own one from its card.
+    var form by remember { mutableStateOf<FormStart?>(null) }
+    var proposes by remember { mutableStateOf(true) }
+    LaunchedEffect(day, tick) { proposes = withContext(Dispatchers.Default) { runCatching { day.proposesToGuardian() }.getOrDefault(true) } }
+    val formStart = form
+    if (formStart != null) {
+        AlltagEventForm(day, formStart, onDone = { form = null }, onMenu = onMenu)
+        return
+    }
     val shownCard = card
     if (opened != null && shownCard != null) {
         BackHandler { opened = null }
-        AlltagEventPage(shownCard, paint, onBack = { opened = null }, onMenu = onMenu)
+        val own = opened?.source == DaySource.OWN
+        AlltagEventPage(
+            shownCard, paint, onBack = { opened = null }, onMenu = onMenu,
+            onEdit = if (!own) null else {
+                {
+                    val ev = shownCard.event
+                    // The occurrence, not the tapped day of a span instance (2944b #22).
+                    val inst = if ((ev.member("rrule") as? String).orEmpty().isNotEmpty()) {
+                        runCatching { day.occurrenceStart(ev, shownCard.date) }.getOrDefault(shownCard.date)
+                    } else {
+                        null
+                    }
+                    opened = null
+                    form = FormStart(ev.optString("id"), ev.optString("date"), instanceDate = inst)
+                }
+            },
+        )
         return
     }
     if (picking) {
@@ -182,7 +207,10 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         )
         return
     }
-    androidx.compose.runtime.CompositionLocalProvider(LocalOpenEntry provides { e -> card = null; opened = e }) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalOpenEntry provides { e -> card = null; opened = e },
+        LocalNewAt provides { date, time -> if (!proposes) form = FormStart(null, date, time) },
+    ) {
     AlltagScreen(
         view = view,
         ladder = { locale -> if (view == VIEW_MONTH) monthLadder(locale, shown) else weekLadder(locale, weekShown) },
@@ -639,6 +667,9 @@ internal fun EntryPill(
  * a room's tasks, the done task's day, a Nachklang — come with their steps.
  */
 internal val LocalOpenEntry = androidx.compose.runtime.staticCompositionLocalOf<((DayEntry) -> Unit)?> { null }
+
+/** 4477jt: opens „Neuer Termin" at a day (`YYYY-MM-DD`) and a start time (`HH:mm`). */
+internal val LocalNewAt = androidx.compose.runtime.staticCompositionLocalOf<((String, String) -> Unit)?> { null }
 
 private val CARD_SOURCES = setOf(DaySource.OWN, DaySource.HOUSE, DaySource.INVITATION)
 

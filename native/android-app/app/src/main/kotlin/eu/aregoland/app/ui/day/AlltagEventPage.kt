@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -18,11 +19,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -65,13 +68,15 @@ import java.util.Locale
  * case of 1389 never sent the invitation). Everything read from the core
  * ([eu.aregoland.app.day.DayView.card]).
  *
- * Not yet here (their own steps of cover 4477): the bottom bar (Bearbeiten,
+ * The bottom bar holds „Bearbeiten" (4477jt, the form).
+ *
+ * Not yet here (their own steps of cover 4477): the bottom bar's rest (
  * Löschen with the series scope, Duplizieren, a span day's skip and its
  * restore), the answer row of a received invitation with its sending line,
  * the withdrawn invitation's banner, the own invitation's sending line.
  */
 @Composable
-fun AlltagEventPage(card: EventCard, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+fun AlltagEventPage(card: EventCard, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onEdit: (() -> Unit)? = null) {
     val colors = Aregoland.colors
     val ev = card.event
     Scaffold(
@@ -85,6 +90,23 @@ fun AlltagEventPage(card: EventCard, paint: DayPaint, onBack: () -> Unit, onMenu
                 },
                 actions = { AvatarMenu(onMenu) },
             )
+        },
+        bottomBar = {
+            // The bottom bar (0.1.124), only at the own appointment: „Bearbeiten" the
+            // main action, full width (Löschen · Duplizieren join it in 4477ji).
+            if (onEdit != null) {
+                Surface(color = colors.surface) {
+                    Column {
+                        HorizontalDivider(color = colors.line)
+                        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                            Button(onClick = onEdit, modifier = Modifier.widthIn(max = 512.dp).fillMaxWidth().heightIn(min = 48.dp)) {
+                                Glyph(R.drawable.ic_pencil, null, size = 16.dp)
+                                Text(" " + label(R.string.common__edit), fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { inner ->

@@ -589,7 +589,98 @@ class DayView(
         return { core.unsubscribe(id) }
     }
 
+    /* ------------------------------------------------ the form (4477jt) */
+
+    /**
+     * `proposesToGuardian`: a child not yet deciding for themselves proposes an
+     * appointment to the guardian instead of making it (5.30) — that form is
+     * 4477he, so the plain form stays shut for them until then.
+     */
+    fun proposesToGuardian(): Boolean = own.childAccount() && !own.selfDetermined()
+
+    /** An own appointment as stored (core `events` `load`), or null. */
+    fun ownEvent(id: String): JSONObject? {
+        val all = core.askDay("events", "load") as? JSONArray ?: return null
+        return (0 until all.length()).mapNotNull { all.optJSONObject(it) }.firstOrNull { it.optString("id") == id }
+    }
+
+    /**
+     * The duration a new appointment starts with (`loadDefaults().duration`):
+     * the person's stored defaults over the built-in „1h". Only read here —
+     * the defaults are set in the form's settings (`aregoland_calendar_event_defaults`).
+     */
+    fun formDuration(): String {
+        val stored = runCatching { JSONObject(core.local(EVENT_DEFAULTS) ?: "{}") }.getOrNull()
+        return (stored?.member("duration") as? String)?.takeIf { it in DURATIONS } ?: "1h"
+    }
+
+    /** The duration field's choices in minutes, built-in and own (core `choices` `all`). */
+    fun durationChoices(): List<Int> {
+        val raw = core.local(DURATION_PRESETS) ?: "[]"
+        val parsed: Any = runCatching { JSONTokener(raw).nextValue() }.getOrNull() ?: undefMark()
+        val all = core.askDay("choices", "all", JSONObject().put("raw", parsed)) as? JSONArray ?: return listOf(15, 30, 60, 120)
+        return (0 until all.length()).map { all.optInt(it) }
+    }
+
+    /** A duration as the field shows it, like a clock (core `choices` `clock`, „01:30"). */
+    fun durationClock(minutes: Int): String = core.askDay("choices", "clock", JSONObject().put("mins", minutes)) as? String ?: ""
+
+    /** A duration written out, as hour and minute parts (core `choices` `words`: `["h", 1], ["m", 30]`). */
+    fun durationWords(minutes: Int): List<Pair<Boolean, Int>> {
+        val parts = core.askDay("choices", "words", JSONObject().put("mins", minutes)) as? JSONArray ?: return emptyList()
+        return (0 until parts.length()).mapNotNull { parts.optJSONArray(it) }.map { (it.optString(0) == "h") to it.optInt(1) }
+    }
+
+    /** `durationMinutes(duration, customMinutes)` (core `span` `durationMinutes`; all day = 0). */
+    fun durationMinutes(duration: String, custom: Int?): Int {
+        val args = JSONObject().put("duration", duration).put("customMinutes", custom ?: undefMark())
+        return (core.askDay("span", "durationMinutes", args) as? Number)?.toInt() ?: 0
+    }
+
+    /** `minutesToDuration(mins)` (core `span` `durationFrom`): the stored duration and its custom minutes. */
+    fun durationFrom(minutes: Int): Pair<String, Int?> {
+        val d = core.askDay("span", "durationFrom", JSONObject().put("mins", minutes)) as? JSONObject ?: return "custom" to minutes
+        return d.optString("duration", "custom") to (d.member("customDurationMinutes") as? Number)?.toInt()
+    }
+
+    /** The span of a draft as the form reads it (core `span` `resolve`), for its sentence. */
+    fun draftSpan(draft: JSONObject): JSONObject? {
+        val ev = JSONObject()
+        for (k in SPAN_FIELDS) draft.opt(k)?.takeUnless { isUndef(it) || it == JSONObject.NULL }?.let { ev.put(k, it) }
+        return core.askDay("span", "resolve", JSONObject().put("ev", ev)) as? JSONObject
+    }
+
+    /** The start of the occurrence a tapped day belongs to (core `series` `occurrenceStart`). */
+    fun occurrenceStart(master: JSONObject, day: String): String =
+        core.askDay("series", "occurrenceStart", JSONObject().put("ev", master).put("pieceDate", day)) as? String ?: day
+
+    /**
+     * Saves an appointment from the form (`addOrUpdateEvent`'s store half,
+     * 4477js): the core plans the list (`events` `upsertPlan` — scope, the
+     * original master, organizer, stamp, moved skipped days) and it is
+     * written as planned (`events` `save`). True when the series had gone
+     * meanwhile and the values became a single appointment (the notice).
+     *
+     * Not done here yet: the reminders' planning (cover 4480), telling the
+     * own devices (the card 5 sync on the native app) and the invitees (4477he).
+     */
+    fun saveEvent(ev: JSONObject, scope: String?, instanceDate: String?, masterId: String?): Boolean {
+        val args = JSONObject()
+            .put("ev", ev)
+            .put("scope", scope ?: undefMark())
+            .put("instanceDate", instanceDate ?: undefMark())
+            .put("originalMasterId", masterId ?: undefMark())
+            .put("me", core.myDeviceId() ?: undefMark())
+            .put("newId", java.util.UUID.randomUUID().toString())
+        val plan = core.askDay("events", "upsertPlan", args) as? JSONObject ?: return false
+        core.actDay("events", "save", JSONObject().put("events", plan.opt("next")))
+        return plan.optBoolean("seriesGone")
+    }
+
     companion object {
+        private const val EVENT_DEFAULTS = "aregoland_calendar_event_defaults"
+        private const val DURATION_PRESETS = "aregoland_calendar_duration_presets"
+        private val DURATIONS = setOf("15min", "30min", "1h", "2h", "allday", "custom")
         private const val TASK_PLACES = "aregoland_task_places"
         private const val SPACES = "aregoland_spaces"
         private const val LAYERS = "aregoland_calendar_layers"

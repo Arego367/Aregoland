@@ -5,6 +5,7 @@ import android.icu.text.DateIntervalFormat
 import android.icu.util.DateInterval
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -169,9 +171,9 @@ internal fun WeekView(shown: List<String>, today: String, startHour: Int, endHou
             val height = maxHeight
             Row(Modifier.fillMaxSize()) {
                 TimeGutter(window.first, window.second, height)
-                perDay.forEachIndexed { i, (_, timed, blocks) ->
+                perDay.forEachIndexed { i, (ds, timed, blocks) ->
                     Box(Modifier.weight(1f).fillMaxHeight()) {
-                        DayColumn(timed, blocks, window, height, compact = !oneDay, paint = paint)
+                        DayColumn(ds, timed, blocks, window, height, compact = !oneDay, paint = paint)
                     }
                     if (i < perDay.size - 1) Box(Modifier.width(1.dp).fillMaxHeight().background(colors.line))
                 }
@@ -271,7 +273,7 @@ private fun TimeGutter(startMin: Int, endMin: Int, height: Dp) {
 
 /** One day's column: the blocks' bands, the half-hour lines, the appointments in their lanes. */
 @Composable
-private fun DayColumn(timed: List<Timed>, blocks: List<JSONObject>, window: Pair<Int, Int>, height: Dp, compact: Boolean, paint: DayPaint) {
+private fun DayColumn(date: String, timed: List<Timed>, blocks: List<JSONObject>, window: Pair<Int, Int>, height: Dp, compact: Boolean, paint: DayPaint) {
     val colors = Aregoland.colors
     val (startMin, endMin) = window
     val range = endMin - startMin
@@ -280,7 +282,15 @@ private fun DayColumn(timed: List<Timed>, blocks: List<JSONObject>, window: Pair
     fun y(m: Int): Dp = ((m.coerceIn(startMin, endMin) - startMin) * perMin).dp
     var widthPx by remember { mutableStateOf(0) }
     val density = LocalDensity.current
-    Box(Modifier.fillMaxSize().onSizeChanged { widthPx = it.width }) {
+    // 4477jt: a tap on a free spot of the day opens „Neuer Termin" at that day and full hour (`onClickFreeSlot`).
+    val newAt = LocalNewAt.current
+    val tap = if (newAt == null) Modifier else Modifier.pointerInput(date, startMin, perMin) {
+        detectTapGestures { at ->
+            val minute = startMin + (at.y / density.density / perMin).toInt()
+            newAt(date, "%02d:00".format(Locale.ROOT, (minute / 60).coerceIn(0, 23)))
+        }
+    }
+    Box(Modifier.fillMaxSize().onSizeChanged { widthPx = it.width }.then(tap)) {
         // The bands: drawn in reverse, so the block that ranks first lies on top — what shows is what holds.
         blocks.asReversed().forEach { tb ->
             val s = maxOf(minutesOf(tb.optString("startTime")), startMin)

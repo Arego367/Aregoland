@@ -1,0 +1,659 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package eu.aregoland.app.ui.day
+
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import eu.aregoland.app.R
+import eu.aregoland.app.day.DayDates
+import eu.aregoland.app.day.DayView
+import eu.aregoland.app.day.member
+import eu.aregoland.app.ui.dashboard.AvatarMenu
+import eu.aregoland.app.ui.dashboard.MenuEntry
+import eu.aregoland.app.ui.gallery.Glyph
+import eu.aregoland.app.ui.gallery.label
+import eu.aregoland.app.ui.gallery.mirrorInRtl
+import eu.aregoland.app.ui.theme.Aregoland
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.util.Locale
+
+/*
+ * „Neuer Termin" / „Termin bearbeiten" (card 5 5.4, `EventFormModal`; a page
+ * of its own since 3693, 0.1.113), native 4477jt — its base: under „Wann" the
+ * title, Datum | Bis-Datum (the span, 5.4.4), Uhrzeit | Bis | Dauer (the day
+ * window; a typed „Bis" makes the duration custom, past midnight included),
+ * „Eigene Dauer …" for this one appointment, the one sentence on what the
+ * values mean together (`spanHintText`), the red line for a Bis-Datum before
+ * the Datum; under „Wo & Was" the address and the note; the main action at
+ * the bottom outside the list („Termin erstellen" / „Speichern"), never
+ * greyed — without a title the entry is saved as „Termin", a missing date or
+ * time says so at its field. At a series instance the page first asks what
+ * to change (Nur diesen Termin / Diesen und alle zukünftigen / Alle Termine
+ * der Serie). Saved through the core ([DayView.saveEvent], 4477js).
+ *
+ * Not yet here (their own steps of cover 4477): Wiederholung (4477ju),
+ * Erinnerung (4477jv), Farbe & Label (4477jw), Priorität and the time-block
+ * hint (4477jx), „Für wen" with the invitees (4477he), Löschen and
+ * Duplizieren (4477ji), the gear to the form's settings. A stored value of
+ * these parts is kept as it is when the appointment is edited here.
+ */
+
+/** Where the form starts: an own appointment ([eventId], at the tapped [instanceDate] of a series) or a new one at [date]/[startTime]. */
+data class FormStart(val eventId: String?, val date: String, val startTime: String? = null, val instanceDate: String? = null)
+
+/** What the form reads before it opens: the stored appointment (null = new), the start duration and the duration choices. */
+private class FormRead(val initial: JSONObject?, val duration: String, val choices: List<Int>)
+
+@Composable
+fun AlltagEventForm(day: DayView, start: FormStart, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+    var read by remember { mutableStateOf<FormRead?>(null) }
+    LaunchedEffect(start) {
+        read = withContext(Dispatchers.Default) {
+            val initial = start.eventId?.let { runCatching { day.ownEvent(it) }.getOrNull() }
+            FormRead(initial, runCatching { day.formDuration() }.getOrDefault("1h"), runCatching { day.durationChoices() }.getOrDefault(listOf(15, 30, 60, 120)))
+        }
+    }
+    BackHandler { onDone() }
+    val r = read ?: return
+    if (start.eventId != null && r.initial == null) {
+        // The appointment went meanwhile (another device): nothing to edit.
+        LaunchedEffect(Unit) { onDone() }
+        return
+    }
+    EventForm(day, start, r, onDone, onMenu)
+}
+
+@Composable
+private fun EventForm(day: DayView, start: FormStart, r: FormRead, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+    val colors = Aregoland.colors
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val initial = r.initial
+    val instanceDate = start.instanceDate?.takeIf { initial != null }
+    val isSeriesInstance = initial != null && (initial.member("rrule") as? String).orEmpty().isNotEmpty() && instanceDate != null
+    // null = not chosen yet → the scope page; 'one'/'future'/'all' decide the save.
+    var seriesScope by rememberSaveable { mutableStateOf(if (isSeriesInstance) null else "all") }
+
+    val base = if (isSeriesInstance) instanceDate!! else (initial?.member("date") as? String ?: start.date)
+    var title by rememberSaveable { mutableStateOf(initial?.member("title") as? String ?: "") }
+    var date by rememberSaveable { mutableStateOf(base) }
+    var endDate by rememberSaveable {
+        mutableStateOf(
+            run {
+                val d0 = initial?.member("date") as? String
+                val e0 = initial?.member("endDate") as? String
+                if (d0 == null || e0 == null || e0 <= d0) base else DayDates.plus(base, daysBetween(d0, e0))
+            },
+        )
+    }
+    var startTime by rememberSaveable { mutableStateOf(initial?.member("startTime") as? String ?: start.startTime ?: "09:00") }
+    var duration by rememberSaveable { mutableStateOf(initial?.member("duration") as? String ?: r.duration) }
+    var customMins by rememberSaveable { mutableStateOf((initial?.member("customDurationMinutes") as? Number)?.toInt() ?: 60) }
+    var endInput by rememberSaveable {
+        mutableStateOf(
+            if (initial != null && initial.member("duration") == "custom" && initial.member("customDurationMinutes") != null) {
+                endOf(initial.optString("startTime"), customMins)
+            } else {
+                ""
+            },
+        )
+    }
+    var customOpen by rememberSaveable { mutableStateOf(false) }
+    var address by rememberSaveable { mutableStateOf(initial?.member("address") as? String ?: "") }
+    var note by rememberSaveable { mutableStateOf(initial?.member("note") as? String ?: "") }
+    var triedSave by rememberSaveable { mutableStateOf(false) }
+    var picking by rememberSaveable { mutableStateOf<String?>(null) }
+
+    /** The start date moved: the end date moves with it, so a set span length stays. */
+    fun changeDate(next: String) {
+        val len = if (isDate(date) && isDate(endDate) && endDate > date) daysBetween(date, endDate) else 0
+        date = next
+        endDate = if (len > 0 && isDate(next)) DayDates.plus(next, len) else next
+    }
+
+    val allDay = duration == "allday"
+    val durMins = if (allDay) null else day.durationMinutes(duration, customMins)
+    val endShown = endInput.ifEmpty { durMins?.let { endOf(startTime, it) } ?: "" }
+    val endDateInvalid = isDate(date) && isDate(endDate) && endDate < date
+    val dateMissing = !isDate(date)
+    val timeMissing = !allDay && !TIME.matches(startTime)
+    val canSave = !dateMissing && !timeMissing && !endDateInvalid
+
+    val draft = JSONObject().put("date", date).put("startTime", startTime).put("duration", duration)
+    if (isDate(endDate) && endDate > date) draft.put("endDate", endDate)
+    if (duration == "custom") draft.put("customDurationMinutes", customMins)
+    initial?.member("spanMode")?.let { draft.put("spanMode", it) }
+    var span by remember { mutableStateOf<JSONObject?>(null) }
+    val draftKey = draft.toString()
+    LaunchedEffect(draftKey, endDateInvalid) {
+        span = if (endDateInvalid || dateMissing) null else withContext(Dispatchers.Default) { runCatching { day.draftSpan(draft) }.getOrNull() }
+    }
+
+    val pick = picking
+    if (pick != null) {
+        BackHandler { picking = null }
+        AlltagDatePage(
+            value = if (pick == "end") endDate.takeIf(::isDate) ?: date else date.takeIf(::isDate) ?: DayView.today(),
+            pickMonth = false,
+            onPick = { iso ->
+                if (pick == "end") endDate = iso else changeDate(iso)
+                picking = null
+            },
+            onBack = { picking = null },
+            onMenu = onMenu,
+        )
+        return
+    }
+
+    if (seriesScope == null) {
+        ScopePage(
+            onPick = { s ->
+                seriesScope = s
+                if (s == "all") (initial?.member("date") as? String)?.let(::changeDate) else changeDate(instanceDate!!)
+            },
+            onBack = onDone,
+            onMenu = onMenu,
+        )
+        return
+    }
+
+    fun save() {
+        if (!canSave) {
+            triedSave = true
+            return
+        }
+        val ev = if (initial != null) JSONObject(initial.toString()) else JSONObject()
+        ev.put("id", initial?.optString("id")?.takeIf { it.isNotEmpty() } ?: java.util.UUID.randomUUID().toString())
+        ev.put("title", title.trim().ifEmpty { context.getString(R.string.calendar__form__untitled) })
+        ev.put("date", date)
+        // An absent value is left out of the stored appointment (the web's `undefined`).
+        fun putOrDrop(k: String, v: Any?) { if (v == null) ev.remove(k) else ev.put(k, v) }
+        putOrDrop("endDate", endDate.takeIf { isDate(it) && it > date })
+        ev.put("startTime", startTime)
+        ev.put("duration", duration)
+        putOrDrop("customDurationMinutes", customMins.takeIf { duration == "custom" })
+        putOrDrop("address", address.trim().ifEmpty { null })
+        putOrDrop("note", note.trim().ifEmpty { null })
+        // 'one' → a single appointment without the series rule; the core splits it off.
+        val chosen = seriesScope ?: "all"
+        if (chosen == "one") ev.remove("rrule")
+        if (chosen != "all") ev.remove("exdates")
+        val series = isSeriesInstance
+        scope.launch {
+            val gone = withContext(Dispatchers.Default) {
+                runCatching {
+                    day.saveEvent(ev, if (series) chosen else null, if (series) instanceDate else null, if (series) initial?.optString("id") else null)
+                }.getOrDefault(false)
+            }
+            if (gone) Toast.makeText(context, R.string.calendar__seriesGoneSavedSingle, Toast.LENGTH_LONG).show()
+            onDone()
+        }
+    }
+
+    val editing = initial != null
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(label(if (editing) R.string.calendar__editEvent else R.string.calendar__newEvent)) },
+                navigationIcon = {
+                    IconButton(onClick = onDone) {
+                        Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())
+                    }
+                },
+                actions = { AvatarMenu(onMenu) },
+            )
+        },
+        bottomBar = {
+            // The main action stays in sight, outside the scrolling list (0.1.113).
+            Surface(color = colors.surface) {
+                Column {
+                    HorizontalDivider(color = colors.line)
+                    Box(Modifier.fillMaxWidth().imePadding().padding(16.dp), contentAlignment = Alignment.Center) {
+                        Button(onClick = ::save, modifier = Modifier.widthIn(max = 512.dp).fillMaxWidth().heightIn(min = 48.dp)) {
+                            if (editing) {
+                                Glyph(R.drawable.ic_check, null, size = 16.dp)
+                                Text(" " + label(R.string.common__save))
+                            } else {
+                                Text(label(R.string.calendar__createEvent))
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        containerColor = MaterialTheme.colorScheme.background,
+    ) { inner ->
+        Box(Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                Group(label(R.string.calendar__form__groupWhen)) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text(label(R.string.calendar__eventTitle)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DateField(
+                            label(R.string.calendar__date), date, ::changeDate, { picking = "date" },
+                            error = if (triedSave && dateMissing) label(R.string.calendar__form__dateMissing) else null,
+                            modifier = Modifier.weight(1f),
+                        )
+                        DateField(label(R.string.calendar__endDate), endDate, { endDate = it }, { picking = "end" }, error = null, modifier = Modifier.weight(1f))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TimeField(
+                            label(R.string.calendar__time), if (allDay) "00:00" else startTime, enabled = !allDay,
+                            error = if (triedSave && timeMissing) label(R.string.calendar__form__timeMissing) else null,
+                            modifier = Modifier.weight(1f),
+                        ) { startTime = it }
+                        TimeField(label(R.string.calendar__endTime), if (allDay) day.durationClock(DAY_MIN) else endShown, enabled = !allDay, error = null, modifier = Modifier.weight(1f)) { next ->
+                            endInput = next
+                            // A Bis before the start is the window past midnight (20:00–06:00 = 10 h, 5.4.4).
+                            val mins = if (TIME.matches(next) && TIME.matches(startTime)) windowMinutes(startTime, next) else 0
+                            if (mins > 0) {
+                                duration = "custom"
+                                customMins = mins
+                                customOpen = false
+                            }
+                        }
+                    }
+                    DurationField(
+                        day = day,
+                        choices = r.choices,
+                        duration = duration,
+                        selected = durMins,
+                        customOpen = customOpen,
+                        onPick = { v ->
+                            when (v) {
+                                ALL_DAY -> {
+                                    customOpen = false
+                                    duration = "allday"
+                                    endInput = ""
+                                }
+                                CUSTOM -> customOpen = true
+                                else -> {
+                                    customOpen = false
+                                    val (d, c) = day.durationFrom(v.toInt())
+                                    duration = d
+                                    if (d == "custom") customMins = c ?: v.toInt()
+                                    endInput = ""
+                                }
+                            }
+                        },
+                    )
+                    if (customOpen && !allDay) {
+                        CustomDuration(durMins ?: 60) { mins ->
+                            val (d, c) = day.durationFrom(mins)
+                            duration = d
+                            if (d == "custom") customMins = c ?: mins
+                            endInput = ""
+                        }
+                    }
+                    span?.let { s -> spanSentence(s)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.textMuted) } }
+                    if (endDateInvalid) Text(label(R.string.calendar__endDateBeforeStart), style = MaterialTheme.typography.bodySmall, color = colors.danger)
+                }
+                Group(label(R.string.calendar__form__groupWhereWhat)) {
+                    OutlinedTextField(
+                        value = address,
+                        onValueChange = { address = it },
+                        label = { Text(label(R.string.calendar__addressOptional)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = note,
+                        onValueChange = { note = it },
+                        label = { Text(label(R.string.calendar__noteOptional)) },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** „Wiederkehrenden Termin bearbeiten": what to change, before the form (0.1.124). */
+@Composable
+private fun ScopePage(onPick: (String) -> Unit, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+    val colors = Aregoland.colors
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(label(R.string.calendar__recurEditPrompt)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())
+                    }
+                },
+                actions = { AvatarMenu(onMenu) },
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background,
+    ) { inner ->
+        Box(Modifier.fillMaxSize().padding(inner), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp)) {
+                Group(label(R.string.calendar__recurEditPromptHint), padded = false) {
+                    listOf("one" to R.string.calendar__recurScopeOne, "future" to R.string.calendar__recurScopeFuture, "all" to R.string.calendar__recurScopeAll)
+                        .forEachIndexed { i, (s, text) ->
+                            if (i > 0) HorizontalDivider(color = colors.line)
+                            Text(
+                                label(text),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(role = Role.Button) { onPick(s) }.padding(12.dp),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.text,
+                            )
+                        }
+                }
+            }
+        }
+    }
+}
+
+/** A heading over one card holding the fields (`FormGroup`). */
+@Composable
+private fun Group(title: String, padded: Boolean = true, content: @Composable () -> Unit) {
+    val colors = Aregoland.colors
+    Column {
+        Text(
+            title.uppercase(),
+            modifier = Modifier.padding(horizontal = 8.dp).padding(bottom = 8.dp).semantics { heading() },
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = colors.textMuted,
+        )
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(colors.surface, RoundedCornerShape(16.dp))
+                .border(1.dp, colors.line, RoundedCornerShape(16.dp))
+                .then(if (padded) Modifier.padding(12.dp) else Modifier),
+            verticalArrangement = Arrangement.spacedBy(if (padded) 12.dp else 0.dp),
+        ) { content() }
+    }
+}
+
+/** A date typed as „TT.MM.JJJJ" (0.1.37), the calendar glyph opens the day grid; holds `YYYY-MM-DD`. */
+@Composable
+private fun DateField(name: String, iso: String, onChange: (String) -> Unit, onPick: () -> Unit, error: String?, modifier: Modifier) {
+    val mask = listOf(R.string.common__dateMaskDay, R.string.common__dateMaskMonth, R.string.common__dateMaskYear).map { label(it) }.joinToString(".")
+    var text by remember { mutableStateOf(shownDate(iso)) }
+    // A date set from outside (the day grid, the moved start) shows; a half-typed one stays as typed.
+    LaunchedEffect(iso) { if ((isoOf(text) ?: "") != iso) text = shownDate(iso) }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { t ->
+            text = t
+            onChange(isoOf(t) ?: "")
+        },
+        label = { Text(name) },
+        placeholder = { Text(mask) },
+        singleLine = true,
+        isError = error != null,
+        supportingText = error?.let { { Text(it) } },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        trailingIcon = { IconButton(onClick = onPick) { Glyph(R.drawable.ic_calendar, label(R.string.common__pickDate)) } },
+        modifier = modifier,
+    )
+}
+
+/** A time typed as „HH:MM". */
+@Composable
+private fun TimeField(name: String, value: String, enabled: Boolean, error: String?, modifier: Modifier, onChange: (String) -> Unit) {
+    var text by remember { mutableStateOf(value) }
+    LaunchedEffect(value) { if ((normalTime(text) ?: text) != value) text = value }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { t ->
+            text = t
+            onChange(normalTime(t) ?: t)
+        },
+        label = { Text(name) },
+        singleLine = true,
+        enabled = enabled,
+        isError = error != null,
+        supportingText = error?.let { { Text(it) } },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier = modifier,
+    )
+}
+
+/**
+ * The duration field (0.1.32): the field shows it like a clock, its list
+ * writes it out; „Ganztägig" and „Eigene Dauer …" at the end. A duration not
+ * in the list (a typed Bis) stands in it as its own choice.
+ */
+@Composable
+private fun DurationField(day: DayView, choices: List<Int>, duration: String, selected: Int?, customOpen: Boolean, onPick: (String) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val mins = (if (selected == null) choices else choices + selected).toSortedSet().toList()
+    val value = when {
+        duration == "allday" -> ALL_DAY
+        customOpen -> CUSTOM
+        selected == null -> null
+        else -> selected.toString()
+    }
+    val shown = when (value) {
+        null -> ""
+        ALL_DAY -> day.durationClock(DAY_MIN)
+        CUSTOM -> selected?.let(day::durationClock) ?: ""
+        else -> day.durationClock(value.toInt())
+    }
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
+        OutlinedTextField(
+            value = shown,
+            onValueChange = {},
+            readOnly = true,
+            label = { Text(label(R.string.calendar__duration)) },
+            placeholder = { Text(label(R.string.calendar__durationCustom)) },
+            trailingIcon = { Glyph(if (expanded) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, contentDescription = null) },
+            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable, true),
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            val options = mins.map { it.toString() to durationWords(day, it) } +
+                listOf(ALL_DAY to label(R.string.calendar__allDay), CUSTOM to label(R.string.calendar__durationCustom))
+            options.forEach { (id, text) ->
+                DropdownMenuItem(
+                    text = { Text(text) },
+                    trailingIcon = if (id == value) {
+                        { Glyph(R.drawable.ic_check, contentDescription = null, tint = Aregoland.colors.accent, size = 18.dp) }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        expanded = false
+                        onPick(id)
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** „Eigene Dauer …": hours and minutes for this one appointment (0.1.18), 1 minute to 24 hours. */
+@Composable
+private fun CustomDuration(minutes: Int, onChange: (Int) -> Unit) {
+    var hours by remember { mutableStateOf((minutes / 60).toString()) }
+    var mins by remember { mutableStateOf((minutes % 60).toString()) }
+    fun push() {
+        val total = (hours.toIntOrNull() ?: 0) * 60 + (mins.toIntOrNull() ?: 0)
+        if (total in 1..DAY_MIN) onChange(total)
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = hours,
+            onValueChange = { hours = it.filter(Char::isDigit).take(2); push() },
+            label = { Text(label(R.string.common__durationUnitHours)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.weight(1f),
+        )
+        OutlinedTextField(
+            value = mins,
+            onValueChange = { mins = it.filter(Char::isDigit).take(2); push() },
+            label = { Text(label(R.string.common__durationUnitMinutes)) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/** „1 Stunde 30 Minuten" — the core names the parts, the words come from here with their number forms. */
+@Composable
+private fun durationWords(day: DayView, minutes: Int): String =
+    day.durationWords(minutes).map { (hours, n) ->
+        pluralStringResource(if (hours) R.plurals.calendar__durationHoursLong else R.plurals.calendar__durationMinutesLong, n, n)
+    }.joinToString(" ")
+
+/** `spanHintText` over the draft's span. */
+@Composable
+private fun spanSentence(s: JSONObject): String? {
+    val days = s.optInt("dayCount", 1)
+    val from = hhmm(s.optInt("startMin"))
+    val to = hhmm(s.optInt("endMin"))
+    val allDay = s.optBoolean("allDay")
+    val continuous = s.optBoolean("continuous")
+    val overnight = s.optBoolean("overnight")
+    if (days > 1) {
+        return when {
+            allDay -> label(R.string.calendar__spanAllDayHint, days.toString())
+            continuous -> label(R.string.calendar__spanContinuousHint, days.toString(), from, to)
+            overnight -> label(R.string.calendar__spanOvernightHint, (days - 1).toString(), from, to)
+            else -> label(R.string.calendar__spanDailyHint, days.toString(), from, to)
+        }
+    }
+    if (overnight || (continuous && !allDay && s.optInt("endMin") <= s.optInt("startMin"))) return label(R.string.calendar__overnightHint, to)
+    return null
+}
+
+/* ------------------------------------------------------------- helpers */
+
+private const val ALL_DAY = "allday"
+private const val CUSTOM = "custom"
+private const val DAY_MIN = 24 * 60
+private val TIME = Regex("^\\d{2}:\\d{2}$")
+private val DATE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
+
+private fun isDate(v: String): Boolean = DATE.matches(v)
+
+/** „18.11.2026" of `2026-11-18` (empty for no date). */
+private fun shownDate(iso: String): String {
+    if (!isDate(iso)) return ""
+    val (y, m, d) = iso.split("-")
+    return "$d.$m.$y"
+}
+
+/** `2026-11-18` of „18.11.2026" (also „18.11.26" is not read), null for anything else. */
+private fun isoOf(text: String): String? {
+    val p = text.trim().split(".")
+    if (p.size != 3) return null
+    val d = p[0].toIntOrNull() ?: return null
+    val m = p[1].toIntOrNull() ?: return null
+    val y = p[2].toIntOrNull()?.takeIf { p[2].length == 4 } ?: return null
+    if (m !in 1..12 || d !in 1..31) return null
+    val iso = "%04d-%02d-%02d".format(Locale.ROOT, y, m, d)
+    // A day the month does not have („31.02.") is no date.
+    return iso.takeIf { DayDates.plus(it, 0) == it }
+}
+
+/** „9:30" → „09:30"; null when it is no time. */
+private fun normalTime(t: String): String? {
+    val p = t.trim().split(":")
+    if (p.size != 2 || p[1].length != 2) return null
+    val h = p[0].toIntOrNull() ?: return null
+    val m = p[1].toIntOrNull() ?: return null
+    if (h !in 0..23 || m !in 0..59) return null
+    return "%02d:%02d".format(Locale.ROOT, h, m)
+}
+
+private fun minutesOf(t: String): Int {
+    val p = t.split(":")
+    return (p.getOrNull(0)?.toIntOrNull() ?: 0) * 60 + (p.getOrNull(1)?.toIntOrNull() ?: 0)
+}
+
+private fun hhmm(minutes: Int): String {
+    val m = minutes.coerceIn(0, DAY_MIN)
+    return "%02d:%02d".format(Locale.ROOT, m / 60, m % 60)
+}
+
+/** `dayWindowEndTime`: the Bis of a window — past midnight the next morning's time. */
+private fun endOf(start: String, minutes: Int): String {
+    val total = minutesOf(start) + maxOf(0, minutes)
+    return hhmm(if (total > DAY_MIN) total - DAY_MIN else total)
+}
+
+/** `dayWindowMinutes`: the length from a start to a Bis, past midnight when the Bis lies before. */
+private fun windowMinutes(start: String, end: String): Int {
+    val s = minutesOf(start)
+    val e = minutesOf(end)
+    return when {
+        e > s -> e - s
+        e < s -> e + DAY_MIN - s
+        else -> 0
+    }
+}
+
+/** Whole days from [a] to [b] (`YYYY-MM-DD`). */
+private fun daysBetween(a: String, b: String): Int {
+    var n = 0
+    var d = a
+    while (d < b && n < 3660) {
+        d = DayDates.plus(d, 1)
+        n++
+    }
+    return n
+}
