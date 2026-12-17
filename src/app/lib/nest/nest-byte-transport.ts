@@ -1800,7 +1800,23 @@ export class NestByteTransport {
 
   // ── Speicher-Geräte-Adressen (lokal, P2P-synchronisierbar) ───────────────────
 
+  /**
+   * 6590: the Nests this device USES — the stored list plus the stand-ins for
+   * the account's Nests it lacks (6280d). Every reader that talks to a Nest
+   * (the mail round and the own card, the pots, bytes, recovery, the call
+   * relay) reads this: a Nest the page shows as the person's own is also the
+   * one the app works with. Before, the stand-in was only shown — Aras'
+   * re-paired Nest stood „online" on the Geräte page while no round ever asked
+   * it for mail and no card named it (6590). Whoever WRITES the list reads
+   * {@link getStoredEndpoints}, so a stand-in never travels by accident.
+   */
   getEndpoints(): NestDeviceEndpoint[] {
+    const stored = this.getStoredEndpoints();
+    return [...stored, ...nestStandIns(stored, this.standIns.map((e) => e.deviceId!))];
+  }
+
+  /** The list as stored on this device (and travelling to the sisters, 4237t) — for writers only (6590). */
+  getStoredEndpoints(): NestDeviceEndpoint[] {
     // Durch die Lese-Tür (2916f): liegt die Adresse nach einem vollen Speicher
     // nur auf dem Nachhol-Brett, sieht der nächste Leser sie trotzdem.
     try {
@@ -1825,15 +1841,14 @@ export class NestByteTransport {
    */
   private standIns: NestDeviceEndpoint[] = [];
 
-  /** The stored list plus the stand-ins for account Nests it lacks (6280d). */
+  /** The stored list plus the stand-ins for account Nests it lacks (6280d) — since 6590 the same as {@link getEndpoints}. */
   getShownEndpoints(): NestDeviceEndpoint[] {
-    const stored = this.getEndpoints();
-    return [...stored, ...nestStandIns(stored, this.standIns.map((e) => e.deviceId!))];
+    return this.getEndpoints();
   }
 
   /** 6280d: true = `url` is a stand-in, not a stored address. */
   isStandIn(url: string): boolean {
-    return !this.getEndpoints().some((e) => e.url === url) && this.standIns.some((e) => e.url === url);
+    return !this.getStoredEndpoints().some((e) => e.url === url) && this.standIns.some((e) => e.url === url);
   }
 
   /** 6280d: the account's storage devices as the server listed them (a
@@ -1874,7 +1889,7 @@ export class NestByteTransport {
    *  Erst mit bekannter Geräte-ID lädt der Byte-Transport an dieses Speicher-Gerät
    *  (distribute prüft `ep.deviceId ∈ targets`). Persistiert nur bei Änderung. */
   private bindEndpointDeviceId(url: string, deviceId: string): void {
-    const list = this.getEndpoints();
+    const list = this.getStoredEndpoints();
     let changed = false;
     const next = list.map((e) => {
       if (e.url === url && e.deviceId !== deviceId) { changed = true; return { ...e, deviceId }; }
@@ -1898,7 +1913,7 @@ export class NestByteTransport {
    * behind `url`. The list travels to the own devices. false = not stored.
    */
   setNetUrl(url: string, netUrl: string | null): boolean {
-    const list = this.getEndpoints();
+    const list = this.getStoredEndpoints();
     // 6280d: a stand-in becomes a stored entry once it carries an address
     // someone typed — that one is worth travelling; an empty field stores nothing.
     const standIn = this.isStandIn(url) ? this.standIns.find((e) => e.url === url) : undefined;
@@ -1914,7 +1929,7 @@ export class NestByteTransport {
 
   bindPairedNest(nestDeviceId: string): boolean {
     const hex = (id: string) => id.replace(/^AC-/i, "").replace(/-/g, "").toUpperCase();
-    const list = this.getEndpoints();
+    const list = this.getStoredEndpoints();
     if (list.some((e) => !!e.deviceId && hex(e.deviceId) === hex(nestDeviceId))) return false;
     const unbound = list.filter((e) => !e.deviceId);
     if (unbound.length !== 1) return false;
@@ -1937,7 +1952,7 @@ export class NestByteTransport {
    */
   storePairedNest(nestDeviceId: string, addr?: { name: string | null; ip: string | null; port: number }): boolean {
     const hex = (id: string) => id.replace(/^AC-/i, "").replace(/-/g, "").toUpperCase();
-    const list = this.getEndpoints();
+    const list = this.getStoredEndpoints();
     if (list.some((e) => !!e.deviceId && hex(e.deviceId) === hex(nestDeviceId))) return false;
     // Last: a name of this Nest's own (6264i) — it resolves nowhere, the
     // line finds the Nest by its id; else a second Nest whose only candidate

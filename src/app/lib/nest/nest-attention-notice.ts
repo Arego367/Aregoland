@@ -38,6 +38,8 @@ import i18n from "@/i18n/i18n";
 import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 import { getNestByteTransport, type NestDeviceEndpoint, type NestSettings } from "@/app/lib/nest/nest-byte-transport";
 import { nestFullReports } from "@/app/lib/nest/nest-upload-queue";
+import { nestMailReasons, nestMailView, readNestMail } from "@/app/lib/nest/nest-mail-state";
+import { knownNestName } from "@/app/lib/nest/nest-name";
 import { NEST_ATTENTION_HIDDEN_EVENT, nestAttentionKey, noteNestReasons, readNestHidden } from "@/app/lib/nest/nest-attention-sync";
 import { attentionReasons, guestNestName, guestPlaceGone, guestPlaceOf, leavingUntil } from "@/app/components/cloud/nest-state";
 import { nestNoticeDecision, nestNoticeTag } from "@/app/components/cloud/nest-notice";
@@ -97,7 +99,7 @@ export function noteGuestPlace(ep: NestDeviceEndpoint, r: { kind: string; settin
   if (kind === "ok") writeGuestLeaving(id, until);
   if (!guestPlaceGone(kind, until, readGuestLeaving()[id] ?? null, now)) return false;
   const transport = getNestByteTransport();
-  const list = transport.getEndpoints();
+  const list = transport.getStoredEndpoints();
   const next = list.filter((e) => !(e.guest && e.url === ep.url && e.placeId === ep.placeId));
   if (next.length !== list.length && !transport.setEndpoints(next)) return false;
   writeGuestLeaving(id, null);
@@ -210,25 +212,41 @@ let running: Promise<NestAttentionRound> | null = null;
  * unanswered round neither posts nor closes. A call while a round runs waits
  * for that round instead of starting a second one.
  */
-export function checkNestAttention(endpoints: readonly NestDeviceEndpoint[]): Promise<NestAttentionRound> {
+export function checkNestAttention(endpoints: readonly NestDeviceEndpoint[], notAsked: (ep: NestDeviceEndpoint) => boolean = () => false): Promise<NestAttentionRound> {
   if (running) return running;
-  running = runRound(endpoints).finally(() => { running = null; });
+  running = runRound(endpoints, notAsked).finally(() => { running = null; });
   return running;
 }
 
-async function runRound(endpoints: readonly NestDeviceEndpoint[]): Promise<NestAttentionRound> {
+/** `notAsked` (6590): a Nest in its refusal pause is not asked its settings — only its mail state counts. */
+async function runRound(endpoints: readonly NestDeviceEndpoint[], notAsked: (ep: NestDeviceEndpoint) => boolean): Promise<NestAttentionRound> {
   const round: NestAttentionRound = { answered: 0, posted: false };
   wireHiddenListener();
   const transport = getNestByteTransport();
   for (const ep of endpoints) {
-    const r = await transport.fetchNestSettingsState(ep.url).catch(() => null);
+    const r = notAsked(ep) ? null : await transport.fetchNestSettingsState(ep.url).catch(() => null);
     // 5740: a guest place notes its end; once wiped it leaves the list (and is not read on).
     if (ep.guest && noteGuestPlace(ep, r)) continue;
-    if (!r || r.kind !== "ok") continue;
+    // 6590: the own Nest's mail state (this device's rounds) is the box's first
+    // reason — and it counts also when the Nest does not answer its settings,
+    // which is just when its mail is not picked up.
+    const mail = ep.guest ? [] : nestMailReasons(nestMailView(readNestMail(ep.deviceId)), (key, o) => i18n.t(key, o)).map((x) => x.key);
+    if (!r || r.kind !== "ok") {
+      if (!mail.length || !ep.deviceId) continue;
+      const nestKey = nestAttentionKey(ep.deviceId, ep.url);
+      const before = known.get(nestKey);
+      // Not answering: the other reasons stand as last seen, only the mail reason is new.
+      const keys = [...mail, ...(before?.keys ?? []).filter((x) => !x.startsWith("mail:"))];
+      const hidden = noteNestReasons(nestKey, ep.url, keys);
+      const k: Known = { url: ep.url, name: before?.name ?? knownNestName(ep.deviceId) ?? ep.url, keys };
+      known.set(nestKey, k);
+      if (settle(nestKey, k, hidden)) round.posted = true;
+      continue;
+    }
     round.answered++;
     const nestKey = nestAttentionKey(ep.deviceId || r.settings.deviceId, ep.url);
     const full = !!nestFullReports().get(ep.url);
-    const keys = attentionReasons(r.settings, full, (key, o) => i18n.t(key, o), Date.now(), guestPlaceOf(ep)).map((x) => x.key);
+    const keys = [...mail, ...attentionReasons(r.settings, full, (key, o) => i18n.t(key, o), Date.now(), guestPlaceOf(ep)).map((x) => x.key)];
     const hidden = noteNestReasons(nestKey, ep.url, keys);
     const k: Known = { url: ep.url, name: nameOf(r.settings, ep), keys };
     known.set(nestKey, k);

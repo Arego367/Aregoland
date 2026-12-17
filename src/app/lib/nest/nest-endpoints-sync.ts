@@ -75,7 +75,7 @@ function backfillEndpoints(triesLeft: number): void {
     return;
   }
   syncBackfillOnce(pot, () => {
-    const list = getNestByteTransport().getEndpoints();
+    const list = getNestByteTransport().getStoredEndpoints();
     if (!list.length) return [];
     const at = readLocal(SYNC_AT_KEY) || NO_STAMP;
     logDiag("sync", "nest addresses offered once", `n=${list.length} stamp=${at === NO_STAMP ? "none" : "own"}`);
@@ -91,7 +91,7 @@ export function initNestEndpointsSync(): void {
     pot: POT_NEST_ENDPOINTS,
     atKey: SYNC_AT_KEY,
     read: () => {
-      const list = getNestByteTransport().getEndpoints();
+      const list = getNestByteTransport().getStoredEndpoints();
       return list.length ? list : null;
     },
     apply: (value) => {

@@ -63,8 +63,9 @@ import {
   NEST_ATTENTION_HIDDEN_EVENT, nestAttentionKey, readNestHidden, readNestSeenReasons, writeNestHidden, writeNestSeenReasons,
 } from "@/app/lib/nest/nest-attention-sync";
 import { formatDeviceLastSeen } from "../settings/device-list-parts";
+import { NEST_MAIL_STATE_EVENT, nestMailReasons, nestMailSinceText, nestMailView, readNestMail, type NestMailView } from "@/app/lib/nest/nest-mail-state";
 import {
-  Activity, CircleCheck, Cpu, PhoneCall, FolderOpen, Globe, HardDrive, History, House, Image as ImageIcon, KeyRound, Loader2, Package,
+  Activity, CircleCheck, Cpu, Mail, PhoneCall, FolderOpen, Globe, HardDrive, History, House, Image as ImageIcon, KeyRound, Loader2, Package,
   Power, RefreshCw, Server, ShieldAlert, ShieldCheck, SlidersHorizontal,
   TriangleAlert, User, Users, CalendarDays, Video, FileText, ChevronRight, Folder, Monitor, Trash2,
   type LucideIcon, type LucideProps,
@@ -327,9 +328,14 @@ function useNestAttention(nestId: string | null, url: string, settings: NestSett
   const { t } = useTranslation();
   const nestKey = nestAttentionKey(nestId, url);
   const guestName = guest?.ownerName ?? null;
+  // 6590: the own Nest's mail state is the first reason — also while the page cannot read the Nest's settings.
+  const mail = useNestMail(guest ? null : nestId);
   const reasons = useMemo(
-    () => (settings ? attentionReasons(settings, full, t, Date.now(), guestName === null ? null : { ownerName: guestName }) : []),
-    [settings, full, t, guestName],
+    () => [
+      ...nestMailReasons(mail, t),
+      ...(settings ? attentionReasons(settings, full, t, Date.now(), guestName === null ? null : { ownerName: guestName }) : []),
+    ],
+    [mail, settings, full, t, guestName],
   );
   const readHidden = useCallback(() => readNestHidden(nestKey, url), [nestKey, url]);
   const [hidden, setHidden] = useState<string[]>(readHidden);
@@ -353,6 +359,48 @@ function useNestAttention(nestId: string | null, url: string, settings: NestSett
   const shown = attentionShown(box, hidden);
   const hide = useCallback(() => { writeNestHidden(nestKey, reasons.map((r) => r.key)); }, [nestKey, reasons]);
   return { reasons: box, shown, hide };
+}
+
+/**
+ * 6590 (Aras Q1811): does this Nest's box „Braucht deine Aufmerksamkeit" show a
+ * reason not hidden on this device — any reason. The Geräte row reads it, as
+ * the Wolke card does.
+ */
+export function useNestAttentionShown(endpoint: NestDeviceEndpoint, state: NestDeviceState): boolean {
+  const queue = useNestQueue(endpoint.url);
+  return useNestAttention(nestIdOf(endpoint, state), endpoint.url, state.kind === "ok" ? state.settings : null, !!queue.full, guestPlaceOf(endpoint)).shown;
+}
+
+/**
+ * 6590: what this device knows of its own Nest's mail (`nest-mail-state.ts`) —
+ * read again when a round notes something and every minute (the 30-minute
+ * threshold passes without an event). null for a guest place or before the
+ * first round of this device ended at the Nest.
+ */
+export function useNestMail(nestId: string | null | undefined): NestMailView | null {
+  const read = useCallback(() => nestMailView(readNestMail(nestId)), [nestId]);
+  const [view, setView] = useState<NestMailView | null>(read);
+  useEffect(() => {
+    const update = () => setView((prev) => {
+      const next = read();
+      return JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
+    });
+    update();
+    window.addEventListener(NEST_MAIL_STATE_EVENT, update);
+    const timer = window.setInterval(update, 60_000);
+    return () => { window.removeEventListener(NEST_MAIL_STATE_EVENT, update); window.clearInterval(timer); };
+  }, [read]);
+  return view;
+}
+
+/** 6590: the value of the row „Post" — warn on every disturbance. */
+export function nestMailRowValue(view: NestMailView, t: TFn, now = Date.now()): { value: string; warn: boolean } {
+  switch (view.kind) {
+    case "taking": return { value: t("cloud.nestPage.mailTaking", { when: formatDeviceLastSeen(new Date(view.okAt).toISOString(), t, i18n.language) ?? "" }), warn: false };
+    case "off": return { value: t("cloud.nestPage.mailOff", { since: nestMailSinceText(view.since, t, now) }), warn: true };
+    case "refused": return { value: t("cloud.nestPage.mailRefused"), warn: true };
+    case "nocard": return { value: t("cloud.nestPage.mailNoCard"), warn: true };
+  }
 }
 
 /**
@@ -555,6 +603,8 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
   const queue = useNestQueue(endpoint.url);
   // 5121: „Braucht deine Aufmerksamkeit", „Verbindung", Einstellungen closed.
   const attention = useNestAttention(nestIdOf(endpoint, state), endpoint.url, settings, !!queue.full, guest);
+  const mailView = useNestMail(guest ? null : nestIdOf(endpoint, state));
+  const mailRow = mailView ? nestMailRowValue(mailView, t) : null;
   const route = useNestRoute(endpoint.url);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -863,6 +913,9 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
                 <p className="text-xs text-fg-muted px-1 mt-2">{pageSeenText}</p>
               )}
             </LiveRegion>
+
+            {/* 6590: „Post" — does my Nest take mail for me, as this device's rounds know it (own Nest only, also when it does not answer now). */}
+            {mailRow && <StateRow icon={Mail} label={t("cloud.nestPage.mailRow")} value={mailRow.value} warn={mailRow.warn} />}
 
             {state.kind === "unauthorized" && !guest && handResult !== "not_own" && (
               <div className="space-y-1">

@@ -462,7 +462,7 @@ pub const SCENARIOS: &[Row] = &[
     // row and its page in the app, also without a saved address — a stand-in
     // by its id, never written to the travelling list; the second stage of
     // „Gerät entfernen“ on the Nest page has its texts.
-    row("connection.nest-stand-in", "connection", &[], &["10.66", "2.7.9"], &["rule", "local", "row", "words"], None),
+    row("connection.nest-stand-in", "connection", &[], &["10.66", "2.7.9"], &["rule", "local", "row", "used", "words"], None),
     // 6266 (card 10 10.27, 10.72): the secret hand-over by the line — the
     // own Nest's `/nest/rotate` door answers over its line (frame `nr`, Nest
     // 1.94): its key for this account, a broken hand-over refused there.
@@ -598,7 +598,7 @@ pub const SCENARIOS: &[Row] = &[
     // 4951i: Einstellungen › Welt as read on this device — nothing set.
     row("connection.world-settings", "connection", &[], &["7.20"], &["display", "start", "words"], None),
     // 5121n: the Wolke's „Hinzufügen" and the Nest page's „Zustand" rules, local only.
-    row("connection.nest-view", "connection", &[], &["10.60", "10.1", "10.84"], &["attention", "guest", "kind", "route", "words"], None),
+    row("connection.nest-view", "connection", &[], &["10.60", "10.1", "10.84"], &["attention", "mail", "guest", "kind", "route", "words"], None),
     // 5355: the Nest page's card „Diagnose" — reader, rows, the sent text, words; local only.
     row("connection.nest-diag", "connection", &[], &["10.85"], &["reader", "rows", "text", "words"], None),
     // 5927o/z: one-code Nest pairing as read here — a pasted Nest code, the device row's name, a Nest's keep mode, words; local only.

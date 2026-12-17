@@ -1989,7 +1989,8 @@ const nestAddress = scenarioOf({
  * stand-ins are never written — the saved list (which travels to the sister
  * devices) stays exactly as it was. `row`: every storage device of the
  * account stands in the list the Geräte page and the Wolke read (app only;
- * skipped without a Nest in the account). `words`: the second stage of
+ * skipped without a Nest in the account). `used` (6590): and in the list the
+ * rounds read (mail, own card, pots) — shown is used. `words`: the second stage of
  * „Gerät entfernen“ on the Nest page has its three texts, the old address
  * „Entfernen“ texts are gone. The two confirmations themselves: P339.
  */
@@ -2008,10 +2009,10 @@ const nestStandIn = scenarioOf({
     });
     const transport = getNestByteTransport();
     await ctx.step('local', async () => {
-      const before = JSON.stringify(transport.getEndpoints());
+      const before = JSON.stringify(transport.getStoredEndpoints());
       const shown = transport.getShownEndpoints();
-      if (JSON.stringify(transport.getEndpoints()) !== before) throw new Error('das Lesen hat die gespeicherte Liste verändert');
-      const stored = transport.getEndpoints();
+      if (JSON.stringify(transport.getStoredEndpoints()) !== before) throw new Error('das Lesen hat die gespeicherte Liste verändert');
+      const stored = transport.getStoredEndpoints();
       if (JSON.stringify(shown.slice(0, stored.length)) !== JSON.stringify(stored)) throw new Error('die gezeigte Liste beginnt nicht mit der gespeicherten');
       for (const e of shown.slice(stored.length)) {
         if (!transport.isStandIn(e.url)) throw new Error(`gezeigter Eintrag ${e.url} ist weder gespeichert noch Ersatz`);
@@ -2032,6 +2033,16 @@ const nestStandIn = scenarioOf({
           const shown = transport.getShownEndpoints();
           const missing = nests.filter((id) => !shown.some((e) => !!e.deviceId && hex(e.deviceId) === hex(id)));
           if (missing.length) throw new Error(`${missing.length} Nest(s) des Kontos ohne Zeile und Seite`);
+        });
+        // 6590: the Nest the page shows is also the one the rounds use — the
+        // mail round, the own card, the pots read getEndpoints(). Before, a
+        // re-paired Nest without a stored address stood on the page while no
+        // round ever asked it for mail and no card named it.
+        await ctx.step('used', async () => {
+          const hex = (id: string) => id.replace(/^AC-/i, '').replace(/-/g, '').toUpperCase();
+          const used = transport.getEndpoints();
+          const unused = nests.filter((id) => !used.some((e) => !!e.deviceId && hex(e.deviceId) === hex(id)));
+          if (unused.length) throw new Error(`${unused.length} Nest(s) des Kontos gezeigt, aber von keiner Runde benutzt`);
         });
       }
     }
@@ -19152,6 +19163,9 @@ const worldSettings = scenarioOf({
  * `full` and `leaving:<until>` (never the owner's machine), its end stands
  * apart from the box, and it leaves the Nest list at its end or when it stops
  * answering after it was seen ending — never on a refusal alone.
+ * `mail` (6590, 10.60): the row „Post" and the box's mail reason from this
+ * device's mail rounds — nothing yet = no row, „nicht erreicht" only after 30
+ * minutes, refused and card missing at once, keys `mail:off|refused|nocard`.
  * `words`: the new texts stand, „Neu" of the old menu is gone.
  * Nothing is sent and nothing of the person's is written.
  */
@@ -19254,6 +19268,31 @@ const nestView = scenarioOf({
     // 5740 (card 10 10.84): a place on someone else's Nest — „Nest von {Name}",
     // only its own reasons (full, leaving), its end apart from the box, and
     // when it leaves the Nest list by itself.
+    // 6590: does my Nest take mail for me — the row „Post" and the box's mail
+    // reason from this device's rounds (nest-mail-state.ts). Pure, nothing written.
+    await ctx.step('mail', async () => {
+      const m = await import('@/app/lib/nest/nest-mail-state');
+      const now = Date.now();
+      const rec = (o: Partial<{ okAt: number | null; failSince: number | null; refused: boolean; card: boolean }>) => ({ okAt: null, failSince: null, refused: false, card: false, ...o });
+      const kind = (r: ReturnType<typeof rec> | null) => m.nestMailView(r, now)?.kind ?? 'none';
+      if (kind(null) !== 'none') throw new Error('no round yet must show no row');
+      if (kind(rec({ okAt: now - 60_000 })) !== 'taking') throw new Error('a Nest that answered is not „nimmt an"');
+      if (kind(rec({ okAt: now - 60_000, failSince: now - m.NEST_MAIL_OFF_AFTER_MS + 60_000 })) !== 'taking') throw new Error('a fail under 30 min already counts as not reached');
+      const off = m.nestMailView(rec({ failSince: now - m.NEST_MAIL_OFF_AFTER_MS - 60_000 }), now);
+      if (off?.kind !== 'off') throw new Error(`31 min without a round is not „nicht erreicht": ${off?.kind}`);
+      if (kind(rec({ okAt: now, refused: true })) !== 'refused') throw new Error('a refusal does not count at once');
+      if (kind(rec({ okAt: now, card: true })) !== 'nocard') throw new Error('a missing card does not count at once');
+      if (kind(rec({ card: true, failSince: now - m.NEST_MAIL_OFF_AFTER_MS - 1 })) !== 'off') throw new Error('not reached must come before a missing card');
+      const keys = (v: ReturnType<typeof m.nestMailView>) => m.nestMailReasons(v, (k) => k, now).map((r) => r.key).join();
+      if (keys({ kind: 'taking', okAt: now }) !== '') throw new Error('taking mail is no reason');
+      const got = [keys(off), keys({ kind: 'refused' }), keys({ kind: 'nocard' })].join('|');
+      if (got !== 'mail:off|mail:refused|mail:nocard') throw new Error(`wrong reason keys: ${got}`);
+      for (const k of ['mailRow', 'mailTaking', 'mailOff', 'mailRefused', 'mailNoCard', 'mailReasonOff', 'mailReasonRefused', 'mailReasonNoCard']) {
+        if (!i18n.exists(`cloud.nestPage.${k}`)) throw new Error(`text cloud.nestPage.${k} is missing`);
+      }
+      const since = m.nestMailSinceText(now - 2 * 3_600_000, (k, o) => i18n.t(k, o), now);
+      if (!since.includes('2')) throw new Error(`the duration does not name its number: ${since}`);
+    });
     await ctx.step('guest', async () => {
       const { boxReasons, guestNestName, guestPlaceGone, guestPlaceOf, leavingDate, leavingUntil } = await import('@/app/components/cloud/nest-state');
       if (guestPlaceOf({ url: 'https://n', deviceId: 'd' } as never)) throw new Error('an own Nest reads as a guest place');

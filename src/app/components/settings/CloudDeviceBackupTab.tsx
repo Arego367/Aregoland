@@ -125,7 +125,7 @@ import TextField from "../TextField";
 import { TransferRateBody } from "./TransferRateCard";
 import { TransferPriorityBody } from "./TransferSettingsTab";
 // 4225y: the Nest's row in the device frame, and this device's capture switches.
-import { useNestDevice, useNestSeen, nestSeenText } from "../cloud/NestPage";
+import { useNestDevice, useNestSeen, nestSeenText, useNestAttentionShown } from "../cloud/NestPage";
 import { guestNestName, guestPlaceOf } from "../cloud/nest-state";
 import { NestCaptureControls } from "../cloud/NestCapture";
 import type { NestDeviceEndpoint } from "@/app/lib/nest/nest-byte-transport";
@@ -1607,12 +1607,18 @@ function NestDeviceRow({ endpoint, onOpen }: { endpoint: NestDeviceEndpoint; onO
         ? [nestSeenText(seen, t) ?? stateText, t('settings.deviceArtNest')].join(' · ')
         // A refusal is a problem of its own, not „offline" — it stays named.
         : [stateText, nestSeenText(seen, t)].filter(Boolean).join(' · ');
+  // 6590 (Aras Q1811): while the Nest's box has a reason not hidden here — „Braucht deine Aufmerksamkeit", like its Wolke card.
+  const attention = useNestAttentionShown(endpoint, state);
   const inner = (
     <>
       <SectionTile icon={Server} tone="blue" />
       <div className="flex-1 min-w-0">
         <div className="font-medium text-fg truncate">{name}</div>
-        <div className="text-xs text-fg-muted truncate">{line}</div>
+        {attention ? (
+          <div className="text-xs truncate text-warning font-medium" data-nest-attention-row="">{t('cloud.nestPage.attentionTitle')}</div>
+        ) : (
+          <div className="text-xs text-fg-muted truncate">{line}</div>
+        )}
       </div>
       {onOpen ? <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" /> : null}
     </>

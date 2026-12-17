@@ -372,6 +372,8 @@ export async function takeNestMail(
   known: string[],
   /** 5145: the Nest's at-rest keys (`nestRestKeysFor`) — the mail key lies under them. */
   restKeys?: () => Promise<NestRestKeys | null>,
+  /** 6590: the status of the first mail list answer (the Nest reached or not) — for `nest-mail-state.ts`. */
+  onList?: (status: number) => void,
 ): Promise<{ taken: number; left: number }> {
   const sink = getNestMailSink();
   const me = loadIdentity()?.deviceId;
@@ -439,6 +441,7 @@ export async function takeNestMail(
     let first: MailAnswer | null = null;
     for (let page = 0; page < NEST_MAIL_PAGES_PER_ROUND; page++) {
       const res = await nestFetch(`${base}/nest/mail?since=${encodeURIComponent(String(since))}${sealed ? "&v=2" : ""}`, {}, material.authToken, { plain: true });
+      if (page === 0 && !sealed) onList?.(res.status);
       if (!res.ok) {
         // An older Nest has no mailbox (404) — nothing to take, nothing to say,
         // and nothing to ask for the next hour (4564c).

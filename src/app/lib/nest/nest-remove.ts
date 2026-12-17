@@ -41,7 +41,7 @@ export async function removeOwnNest(nestId: string, label: string): Promise<Nest
   if (out.kind !== "done") return { kind: "houses", houses: out.houses };
   if (!out.removed.length) return { kind: "failed" };
   const t = getNestByteTransport();
-  const rest = t.getEndpoints().filter((e) => !(e.deviceId && sameDeviceId(e.deviceId, nestId)));
+  const rest = t.getStoredEndpoints().filter((e) => !(e.deviceId && sameDeviceId(e.deviceId, nestId)));
   t.setEndpoints(rest);
   t.forgetStandIn(nestId);
   const urls = t.getShownEndpoints().map((e) => e.url);

@@ -43,10 +43,13 @@ import { exportChangesSince, newerOwnCopies, type NestChangeEntry } from "@/app/
 import { deriveNestByteMaterial, type NestByteMaterial } from "@/app/lib/nest/nest-byte-crypto";
 import { BYTE_MESH_PEER_UP_EVENT, getNestByteTransport, waitForNestInBrowser, type NestDeviceEndpoint } from "@/app/lib/nest/nest-byte-transport";
 import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
-import { logDiag } from "@/app/lib/diagnostics";
+import { logDiag, shortId as diagShortId } from "@/app/lib/diagnostics";
+import { diagErrorText } from "@/app/lib/diag-error";
 import { nestFetch, nestUnreachable, nestHasLineRoute } from "@/app/lib/nest/nest-auth";
 import { writeLocal, type LocalKey, localKey } from "@/app/lib/local-store";
 import { takeNestMail, dropOwnCardIfNoNest } from "@/app/lib/nest/nest-mail-take";
+import { noteNestMailRound, noteNestMailCard } from "@/app/lib/nest/nest-mail-state";
+import { getOwnNestCard } from "@/app/lib/nest/nest-card";
 import { noteNestAttentionWake, noteNestWakeTake } from "@/app/lib/wake-marks";
 import { checkNestAttention, settleNestWake } from "@/app/lib/nest/nest-attention-notice";
 
@@ -237,7 +240,8 @@ export class NestSyncBridge {
       await this.refreshMaterial();
       // 5561: in front of the round, whether a Nest newly needs the person
       // („Braucht deine Aufmerksamkeit" as a notification) — no wake-up of its own.
-      await checkNestAttention(this.endpoints().filter((ep) => !this.isRefused(ep))).catch(() => { /* next round */ });
+      // 6590: a Nest in its refusal pause is not asked, but its mail state still counts.
+      await checkNestAttention(this.endpoints(), (ep) => this.isRefused(ep)).catch(() => { /* next round */ });
       // 4220ba: first what contacts handed to the Nest while I was away.
       await this.takeMailAll();
       await this.pushAll();
@@ -318,13 +322,40 @@ export class NestSyncBridge {
     for (const ep of eps) {
       // 4564c: a Nest in its pause after a refusal is left alone here too — the
       // mail list got the same 401 every minute (#198 „nest mail list 401/429").
-      if (this.isRefused(ep)) continue;
+      // 6590: what the owner sees (row „Post", box reason) — own Nests only.
+      const own = !ep.guest ? ep.deviceId ?? null : null;
+      if (this.isRefused(ep)) { noteNestMailRound(own, "refused"); continue; }
       // 3361: an address in its backoff waits it out — 4220ba: unless the line can carry it.
-      if (nestUnreachable(ep.url) && !nestHasLineRoute()) continue;
+      if (nestUnreachable(ep.url) && !nestHasLineRoute()) { noteNestMailRound(own, "off"); continue; }
+      let listed: number | null = null;
       // 5145: with the Nest's at-rest keys — the mail key lies under them.
-      await takeNestMail(ep, this.material, known, () => this.restKeys(ep)).catch(() => { /* next round */ });
+      // 6590: a round that breaks names itself once (and its way back) — before,
+      // a Nest that never took mail left no line at all.
+      const key = markerKey(ep);
+      await takeNestMail(ep, this.material, known, () => this.restKeys(ep), (status) => { listed = status; }).then(() => {
+        if (this.mailBroken.delete(key)) logDiag("sync", "nest mail round back", `peer=${ep.deviceId ? diagShortId(ep.deviceId) : "unbound"}`);
+        // No list asked (no sink yet, a Nest without mailbox in its hour): nothing learned.
+        if (listed === null) return;
+        if (listed === 401) { noteNestMailRound(own, "refused"); return; }
+        if ((listed >= 200 && listed < 300) || listed === 404) {
+          noteNestMailRound(own, "ok");
+          // The card is signed in this round (keepOwnCard) — none at all = my contacts know no Nest of mine.
+          noteNestMailCard(own, !getOwnNestCard());
+        } else {
+          noteNestMailRound(own, "off");
+        }
+      }, (err) => {
+        noteNestMailRound(own, "off");
+        const why = diagErrorText(err, 80);
+        if (this.mailBroken.get(key) === why) return;
+        this.mailBroken.set(key, why);
+        logDiag("sync", "nest mail round failed", `peer=${ep.deviceId ? diagShortId(ep.deviceId) : "unbound"} ${why}`);
+      });
     }
   }
+
+  /** 6590: the Nests whose last mail round broke, with why (logged once per change). */
+  private mailBroken = new Map<string, string>();
 
   // ── PUSH: lokale Änderungen ans Nest ─────────────────────────────────────────
 

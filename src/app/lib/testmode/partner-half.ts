@@ -1160,7 +1160,7 @@ async function answerNestInvites(): Promise<void> {
       if (await acceptNestInvite(inv.id) !== 'taken') continue;
       const { getNestByteTransport } = await import('@/app/lib/nest/nest-byte-transport');
       const t = getNestByteTransport();
-      t.setEndpoints(t.getEndpoints().filter((e) => e.deviceId !== inv.deviceId));
+      t.setEndpoints(t.getStoredEndpoints().filter((e) => e.deviceId !== inv.deviceId));
     } finally {
       nestAccepting.delete(inv.id);
     }

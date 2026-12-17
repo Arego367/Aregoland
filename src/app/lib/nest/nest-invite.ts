@@ -443,7 +443,7 @@ async function realDoors(): Promise<NestPlaceDoors> {
     addEndpoint(ep) {
       const t = getNestByteTransport();
       // An entry under the same address without a device id, or this place's, is replaced; any other stays.
-      const rest = t.getEndpoints().filter((e) => !(e.url === ep.url && (!e.deviceId || e.deviceId === ep.deviceId)));
+      const rest = t.getStoredEndpoints().filter((e) => !(e.url === ep.url && (!e.deviceId || e.deviceId === ep.deviceId)));
       if (rest.some((e) => e.url === ep.url)) return false;
       return t.setEndpoints([...rest, ep]);
     },
