@@ -15328,6 +15328,56 @@ function keepTesthausAlId(house: Space, alId: string | null | undefined): Space 
   return { ...house, alId };
 }
 
+/**
+ * 6525l (Aras Q1777, P186): the standing Testhaus runs on MLS — the
+ * encryption of large houses — although it stands far below the threshold
+ * (1000), so a member joining while the founder is away is taken into the
+ * house group by the node (6.27, 3510dd). Only this one house: the founder
+ * runs the switch for it alone (`runMlsBootstrapForSpace` with
+ * `belowThreshold`), the device's threshold stays, no other house switches.
+ * The switch cannot be taken back (Aras knew it, Q1777). On the founder:
+ * switched once and locked (`encryptionProtocol` 'mls', `testhaus:mls-switched`);
+ * green when its copy says MLS and it holds the group. On a member: green
+ * when its copy says MLS (the founder's sync or the node carry the mark,
+ * 6553) and it holds the group; while the mark or its Welcome has not come
+ * yet the step is skipped with that reason (`testhaus:mls-waiting`).
+ */
+async function testhausMls(ctx: ScenarioContext, sp: Space): Promise<void> {
+  const { identity } = getTestBridge();
+  const groupHere = async () => {
+    const signal = await import('@/app/lib/signal');
+    const { hausSignalScope } = await import('@/app/lib/identities/haus-identity');
+    const { registrationId } = await signal.initializeSignal(hausSignalScope(sp.id));
+    const { hasGroupForSpace } = await import('@/app/lib/mls/group-manager');
+    return hasGroupForSpace(sp.id, registrationId);
+  };
+  if (ctx.role !== TESTHAUS_FOUNDER_ROLE) {
+    const now = loadSpaces().find((s) => s.id === sp.id) ?? sp;
+    if (now.encryptionProtocol !== 'mls' || !(await groupHere())) {
+      testhausDiag('mls-waiting', sp.id);
+      ctx.skip('mls', now.encryptionProtocol !== 'mls'
+        ? "this device's copy of the Testhaus does not say MLS yet — the founder's sync or the node brings the mark"
+        : 'the Testhaus runs on MLS, this device waits for its Welcome into the group');
+      return;
+    }
+    await ctx.step('mls', async () => { testhausDiag('mls', sp.id); });
+    return;
+  }
+  await ctx.step('mls', async () => {
+    const now = loadSpaces().find((s) => s.id === sp.id) ?? sp;
+    if (now.encryptionProtocol !== 'mls') {
+      const { runMlsBootstrapForSpace } = await import('@/app/lib/mls/auto-switch');
+      const r = await runMlsBootstrapForSpace({ space: now as never, identity: hausIdentity(sp.id) ?? identity, belowThreshold: true });
+      if (!(await groupHere())) throw new Error(`der Wechsel des Testhauses auf MLS kam nicht zustande (${r.reason})`);
+      if (!saveSpaces(loadSpaces().map((s) => (s.id === sp.id ? { ...s, encryptionProtocol: 'mls' as const } : s)))) throw houseNotSaved();
+      testhausDiag(`mls-switched:${r.addedDevices ?? 0}`, sp.id);
+      return;
+    }
+    if (!(await groupHere())) throw new Error('das Testhaus steht auf MLS, aber der Gründer hält die Gruppe nicht');
+    testhausDiag('mls', sp.id);
+  });
+}
+
 const houseTesthaus = scenarioOf({
   id: 'house.testhaus',
   // 5794e: the founder may take several roles in at once (each up to 150 s + 120 s).
@@ -15342,12 +15392,14 @@ const houseTesthaus = scenarioOf({
         testhausDiag('not-member', sp?.id);
         ctx.skip('members', `not yet a member — ${TESTHAUS_FOUNDER_ROLE} takes this device in on its own run`);
         ctx.skip('line', 'no line without membership');
+        ctx.skip('mls', 'no group without membership');
         return;
       }
       await ctx.step('members', async () => {
         testhausDiag('member', sp.id);
       });
       await ctx.step('line', () => testhausLine(sp.id, ctx.signal));
+      await testhausMls(ctx, sp);
       return;
     }
     let founded = 0;
@@ -15443,6 +15495,7 @@ const houseTesthaus = scenarioOf({
       }
     });
     await ctx.step('line', () => testhausLine(house.id, ctx.signal));
+    await testhausMls(ctx, house);
     ctx.figures?.({ founded, levelSet, granted, joined });
   },
 });

@@ -11047,7 +11047,8 @@
             "level": "Das Testhaus gilt ab 6 Jahren",
             "node": "Der Testknoten ist dem Haus zugeordnet und erreichbar",
             "members": "Jede Testrolle ist Mitglied",
-            "line": "Die Leitung dieses Geräts zum Knoten steht"
+            "line": "Die Leitung dieses Geräts zum Knoten steht",
+            "mls": "Das Testhaus läuft auf MLS und dieses Gerät ist in der Gruppe"
           }
         },
         "node-call": {

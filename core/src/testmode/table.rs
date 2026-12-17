@@ -319,7 +319,7 @@ pub const SCENARIOS: &[Row] = &[
     // 4893: camera-on/-off — the own camera on and off in the running house voice call.
     row("house.call", "house", &["calls"], &["6.25"], &["found", "free", "join", "seated", "camera-on", "camera-off", "leave", "close"], Some(HOUR)),
     // 5794: the standing test house on dev — upkeep, once a day; chrome-laptop founds and holds it.
-    row("house.testhaus", "house", &[], &["6.73", "6.22"], &["house", "level", "node", "members", "line"], Some(DAY)),
+    row("house.testhaus", "house", &[], &["6.73", "6.22", "6.27"], &["house", "level", "node", "members", "line", "mls"], Some(DAY)),
     // 5794j: pairs the test node with the Testhaus — only on the tester's order (Code S in, Code A out).
     row("house.testhaus-pair", "house", &[], &["6.73"], &["order", "redeem", "claim", "anchor"], None),
     // 5646: the house's frames over the Testhaus' node line both ways — room join, node backfill, sync from the founder.

@@ -417,10 +417,18 @@ export type { GeneratedKeyPackage };
 export async function runMlsBootstrapForSpace(args: {
   space: SpaceLike & { id: string; founderId?: string; members: ResolvableMember[] };
   identity: UserIdentity;
+  /**
+   * 6525l (Aras Q1777): the standing Testhaus of the test devices goes to MLS
+   * below the threshold, by the test mode's upkeep (`house.testhaus` step
+   * `mls`) — only for that one house; the device's threshold stays as it is,
+   * so no other house of the device switches.
+   */
+  belowThreshold?: boolean;
 }): Promise<MlsSwitchResult> {
   // 3510ac: the founder device that acts right now, not only the main one.
   const acting = actsForFounder(args.space, args.identity);
-  const stop = mlsSwitchGate({ run: 'bootstrap', acting, eligible: acting && shouldRunSwitch({ space: args.space, acting }) });
+  const due = args.belowThreshold ? args.space.encryptionProtocol !== 'mls' : shouldRunSwitch({ space: args.space, acting });
+  const stop = mlsSwitchGate({ run: 'bootstrap', acting, eligible: acting && due });
   if (stop) return stop;
   const signal = await import('@/app/lib/signal');
   // 3301 (H2): the store of the identity this device is in that Haus.
