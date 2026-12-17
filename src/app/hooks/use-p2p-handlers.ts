@@ -211,6 +211,7 @@ import { applyCardAvatarToIdentity, applyCardToIdentity } from "@/app/lib/identi
 import { sendIdentityCardOver } from "@/app/hooks/use-profile-broadcast";
 import { isHiddenConversation } from "@/app/lib/identities/hidden-identities";
 import { announceDayWake } from "@/app/lib/day-wake-notice";
+import { isNamedWakeKind, nameWakeNotice } from "@/app/lib/wake-sender-notice";
 import { applyIncomingGroupCallKey, isGroupCallSpaceId } from "@/app/lib/group-call";
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer } from "@/app/lib/pocket-money";
 import { flushPocketMoneyPendingQueue, removePocketMoneyByAckIds } from "@/app/lib/pocket-money-requests";
@@ -2849,12 +2850,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         setToast({
           text: i18n.t('settings.notifToastNewCalendar'),
           type: 'info',
-          onClick: () => deliverNotificationTarget({ screen: 'calendar' }),
+          onClick: () => deliverNotificationTarget({ screen: 'calendar', eventId: `invite-${invite.eventId}` }),
         });
         // 4393: with the app not visible, the system notice says who and what (preview level).
         announceDayWake('calendar', 'calendar', {
           senderDeviceId: invite.organizerDeviceId, senderName: invite.organizerName, objectTitle: invite.title,
-          named: me.deviceId === loadIdentity()?.deviceId, target: { screen: 'calendar' },
+          // 6583: the tap opens this invitation, not only the day view.
+          named: me.deviceId === loadIdentity()?.deviceId, target: { screen: 'calendar', eventId: `invite-${invite.eventId}` },
         });
       }
       // Ein Termin vom eigenen Verwalter geht als zugesagt rein — nur wenn noch offen,
@@ -3172,12 +3174,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         setToast({
           text: i18n.t(isListItem ? 'settings.notifToastNewListItem' : 'settings.notifToastNewTask'),
           type: 'info',
-          onClick: () => deliverNotificationTarget({ screen: 'calendar' }),
+          onClick: () => deliverNotificationTarget(isListItem ? { screen: 'calendar' } : { screen: 'calendar', taskId: msg.taskId }),
         });
         // 4393: a list entry travels in the `task` row — it woke as `task`.
         announceDayWake('task', isListItem ? 'listItem' : 'task', {
           senderDeviceId: peerId, senderName: msg.senderName, objectTitle: msg.task.title,
-          named: me.deviceId === loadIdentity()?.deviceId, target: { screen: 'calendar' },
+          // 6583: the tap opens this task (a list entry: the day view, as before).
+          named: me.deviceId === loadIdentity()?.deviceId, target: isListItem ? { screen: 'calendar' } : { screen: 'calendar', taskId: msg.taskId },
         });
       }
       // 1844: dieselbe Frage, die die Meldung oben schon stellt — liegt sie
@@ -6144,6 +6147,13 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const room = await resolveWakeupRoom(routing);
       wakeTrace(room ? 'room-ok' : 'room-none');
       if (!room) return;
+      // 6583: name the shell's coarse notice now — who woke us is known from
+      // the room, the content may stay on a sleeping sender's phone (4.132).
+      if (isNamedWakeKind(routing.kind)) {
+        void nameWakeNotice(routing, room, { visible: appIsVisible, enrich: nativeEnrichWakeup })
+          .then((out) => logDiag('push', 'wake named', `kind=${routing.kind} ${typeof out === 'string' ? `nicht: ${out}` : 'ja'}`))
+          .catch(() => { /* the coarse notice stays */ });
+      }
       // 1924: Wer uns weckt, ist wach — ein Lebenszeichen. Das Nachlassen der
       // Weckrufe an ihn springt sofort auf das erste Fenster zurück.
       const waker = getPeerIdFromRoomId(room, ownIdentityForRoom(room)?.deviceId);

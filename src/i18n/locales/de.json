@@ -10064,6 +10064,15 @@
             "flushed": "Ein beim Verbergen der App losgeschickter Nachschlag wartet keine Pause ab"
           }
         },
+        "wake-names-sender": {
+          "title": "Die Weck-Meldung nennt, wer geschrieben hat",
+          "steps": {
+            "message": "Nachricht und Datei nennen den Absender, eine Gruppe ihren Namen, der Tap führt in den Chat",
+            "day": "Termin, Aufgabe und Liste nennen den Absender und die Art, ohne ein Ziel vor dem Inhalt",
+            "held": "Vorschau aus, Schalter aus, weitere Identität, unbekannter Absender und stille Arten bleiben ohne Namen",
+            "item": "Das Ziel einer Aufgabe und einer Einladung kommt unversehrt beim Tap an"
+          }
+        },
         "p2p-frames": {
           "title": "P2P-Rahmen laufen im Kern",
           "steps": {
