@@ -74,6 +74,18 @@ export function forgetSeal2(origin: string): void {
   asked.set(origin, Date.now());
 }
 
+/**
+ * 6116co: a scenario's stand-in Nest at a `.invalid` address (it never
+ * resolves, so nothing real is reached) keeps its key here without the two
+ * checks — a stand-in is neither self-certified nor in the own device list.
+ * Any other address is refused. `forgetSeal2` takes it back.
+ */
+export function keepSeal2StandIn(origin: string, k: Seal2Key): boolean {
+  try { if (!new URL(origin).hostname.endsWith(".invalid")) return false; } catch { return false; }
+  keep(origin, k);
+  return true;
+}
+
 /** Takes `seal2` from a health answer when it passes both checks. */
 export async function noteSeal2(origin: string, body: unknown): Promise<Seal2Key | null> {
   const s = (body as { seal2?: unknown } | null)?.seal2 as Partial<Seal2Key> | undefined;
@@ -127,7 +139,8 @@ export async function askSeal2(origin: string, health: () => Promise<unknown>, p
   }
 }
 
-async function keysFor(shared: ArrayBuffer, nestDeviceId: string): Promise<{ req: CryptoKey; ans: CryptoKey }> {
+/** The request and answer keys of one v2 envelope (both sides derive the same; a stand-in door uses it too). */
+export async function seal2Keys(shared: ArrayBuffer, nestDeviceId: string): Promise<{ req: CryptoKey; ans: CryptoKey }> {
   const ikm = await crypto.subtle.importKey("raw", shared, "HKDF", false, ["deriveKey"]);
   const k = (what: string) => crypto.subtle.deriveKey(
     { name: "HKDF", hash: "SHA-256", salt: new Uint8Array(0), info: new TextEncoder().encode(`aregoland/nest-sealed/v2|${nestDeviceId}|${what}`) },
@@ -141,7 +154,7 @@ export async function sealV2(nest: Seal2Key, head: Record<string, unknown>, body
   const nestKey = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: nest.x, y: nest.y, ext: true }, { name: "ECDH", namedCurve: "P-256" }, false, []);
   const eph = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
   const shared = await crypto.subtle.deriveBits({ name: "ECDH", public: nestKey }, eph.privateKey, 256);
-  const keys = await keysFor(shared, nest.deviceId);
+  const keys = await seal2Keys(shared, nest.deviceId);
   const epk = new Uint8Array(await crypto.subtle.exportKey("raw", eph.publicKey));
   const front = (await cardsWasm()).nest_envelope_front(JSON.stringify(head));
   const plain = new Uint8Array(front.length + body.length);

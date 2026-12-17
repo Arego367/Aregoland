@@ -106,15 +106,16 @@ import { isDesktopFolderShell } from '@/app/lib/nest/folder-shell-desktop';
 import { folderLevel } from '@/app/lib/nest/folder-tree';
 import { getNestByteTransport, nestStandIns } from '@/app/lib/nest/nest-byte-transport';
 import { isWebPushSupported } from '@/app/lib/web-push';
-import { nestFetch, nestRotateFetch, nestSignature2, openEnvelope, sealEnvelope } from '@/app/lib/nest/nest-auth';
-import { noteSeal2, openV2Answer, sealV2, type Seal2Key } from '@/app/lib/nest/nest-seal2';
+import { nestFetch, nestRotateFetch, nestSignature2 } from '@/app/lib/nest/nest-auth';
+import { forgetSeal2, keepSeal2StandIn, noteSeal2, openV2Answer, sealV2, type Seal2Key } from '@/app/lib/nest/nest-seal2';
+import { openStandInRequest, sealStandInAnswer, standInNest, type StandInNest } from '@/app/lib/testmode/nest-v2-standin';
 import { inviteToNest, loadNestInvitePending, NEST_INVITES_SENT_EVENT, sentNestInvites, nestInviteId } from '@/app/lib/nest/nest-invite';
 import { CIRCLE_PENDING_CHANGED } from '@/app/lib/circle-receipts';
 import { matchesOrder } from '@/app/lib/file-order-fetch';
 import { getChatMediaBlob } from '@/app/lib/chat-media';
 import { nestRestKeys, nestRestNewSecret, nestRestOpenBlob, nestRestOpenMeta, nestRestOpenObject, nestRestSealMeta, nestRestSealObject, nestRestSealPiece, nestRestUnwrap, nestRestWrap } from '@/app/lib/nest/nest-rest-crypto';
 import { getAccountSecret } from '@/app/auth/account-secret';
-import { deriveNestByteMaterial, openPiece } from '@/app/lib/nest/nest-byte-crypto';
+import { deriveNestByteMaterial } from '@/app/lib/nest/nest-byte-crypto';
 import { forgetFolderState, newFolderId, syncFolderOnce, type FolderShell, type SyncedFolder } from '@/app/lib/nest/folder-sync';
 import { isNativeShell, readCallAudioRoutes, nativeSetCallAudioMode, nativeCallSourcesActive, hasTauriAndroidShell, getShellInfo, getTauriPushWakeKey, hasNativeHardwareKeyApi, invokeNativePlugin, isMissingNativeCommand, nativeDeleteHardwareKey, nativeGenerateHardwareKey, nativeNotificationPermissionState, nativeReverseGeocode, nativeSignWithHardwareKey } from '@/app/lib/native/bridge';
 import { notifCapability, refreshShellNotifPermission } from '@/app/lib/notif-capability';
@@ -7824,7 +7825,8 @@ const folderSyncRound = scenarioOf({
  * sealed (remembered for good; the health is not even asked).
  * `sign2` (6116d, 10.90): the request also carries the v2 line
  * `X-Nest-Sig2: Nest-Sig2 t=<ms>,s=<128 hex>` (inside the envelope's head,
- * opened here with the test token), its time now, another path a different
+ * opened here with the stand-in's own v2 key, 6116co: each stand-in has a key
+ * pair kept for its `.invalid` address only while the scenario runs), its time now, another path a different
  * signature. `verified`: the own Nest (Nest 1.78 or newer, reachable
  * now) takes a request inside the envelope v2 that carries ONLY the v2 line,
  * and refuses one whose v2 line comes from another token (6116bo: v2, as a
@@ -7866,6 +7868,15 @@ const nestSignIn = scenarioOf({
     const sealNest = 'https://nest-testlauf-sealed.invalid';
     type Seen = { url: string; method: string; auth: string; sig2: string; body: string; raw: Uint8Array | null };
     const seen: Seen[] = [];
+    // 6116co: every inner request the stand-ins opened (sign2 reads its v2 line there).
+    const inners: Seen[] = [];
+    const doors = new Map<string, StandInNest>([
+      [plainNest, await standInNest('AC-STANDIN-PLAIN')],
+      [sealNest, await standInNest('AC-STANDIN-SEALED')],
+    ]);
+    for (const [origin, d] of doors) {
+      if (!keepSeal2StandIn(origin, d.key)) throw new Error(`der Platzhalter ${origin} nimmt keinen Schlüssel`);
+    }
     let sealHealth = '{"ok":true,"sig":1,"seal":1}';
     const realFetch = globalThis.fetch;
     // 6116br: the power door — a restart is taken, a shutdown finds no updater.
@@ -7890,18 +7901,20 @@ const nestSignIn = scenarioOf({
       // 6208: since 5130 the power and emergency doors are asked inside the
       // envelope too — opened here (test token or the account's), noted as
       // the inner request and answered sealed back like the Nest does.
-      if (url.endsWith('/nest/sealed') && raw instanceof Uint8Array) {
-        for (const key of [token, ownToken].filter((k): k is string => !!k)) {
-          const inner = await openEnvelope(key, raw).catch(() => null);
-          const path = typeof inner?.head.path === 'string' ? inner.head.path : '';
-          const door = doorAnswer(path);
-          if (!inner || !door) continue;
-          const h = (inner.head.headers ?? {}) as Record<string, unknown>;
-          const text = (k: string) => (typeof h[k] === 'string' ? h[k] as string : '');
-          seen.push({ url: `${origin}${path}`, method: String(inner.head.method ?? 'GET').toUpperCase(), auth: text('authorization'), sig2: text('x-nest-sig2'), body: new TextDecoder('latin1').decode(inner.body), raw: inner.body });
-          const answer = await sealEnvelope(key, { v: 1, id: inner.head.id, status: door.status, headers: { 'content-type': 'application/json' } }, new TextEncoder().encode(door.body));
-          return new Response(answer as BlobPart as BodyInit, { status: 200 });
-        }
+      // 6116co: the stand-in opens the envelope v2 with its own key, as a Nest 1.96 does.
+      const door2 = doors.get(origin);
+      const inner = door2 && url.endsWith('/nest/sealed') && raw instanceof Uint8Array ? await openStandInRequest(door2, raw) : null;
+      if (inner) {
+        const path = typeof inner.head.path === 'string' ? inner.head.path : '';
+        const h = (inner.head.headers ?? {}) as Record<string, unknown>;
+        const text = (k: string) => (typeof h[k] === 'string' ? h[k] as string : '');
+        const one: Seen = { url: `${origin}${path}`, method: String(inner.head.method ?? 'GET').toUpperCase(), auth: text('authorization'), sig2: text('x-nest-sig2'), body: new TextDecoder('latin1').decode(inner.body), raw: inner.body };
+        inners.push(one);
+        const door = doorAnswer(path);
+        if (door) seen.push(one);
+        const out = door ?? { status: 200, body: '{}' };
+        const answer = await sealStandInAnswer(inner.answerKey, { id: inner.head.id, status: out.status, headers: { 'content-type': 'application/json' } }, new TextEncoder().encode(out.body));
+        return new Response(answer as BlobPart as BodyInit, { status: 200 });
       }
       // 401 without a known error: no clock repeat, no hand-over — the answer is enough.
       if (url.endsWith('/nest/sealed')) return new Response('{}', { status: 401 });
@@ -7947,14 +7960,10 @@ const nestSignIn = scenarioOf({
         // 6151: since 5130 every request goes sealed — the v2 line rides in the envelope's head.
         const sigOf = async (path: string) => {
           seen.length = 0;
+          inners.length = 0;
           await nestFetch(`${plainNest}${path}`, {}, token);
-          for (const c of seen) {
+          for (const c of [...seen, ...inners]) {
             if (c.url.endsWith(path)) return c.sig2;
-            if (!c.url.endsWith('/nest/sealed') || !c.raw) continue;
-            const opened = await openEnvelope(token, c.raw);
-            if (!opened || opened.head.path !== path) continue;
-            const h = (opened.head.headers ?? {}) as Record<string, unknown>;
-            return typeof h['x-nest-sig2'] === 'string' ? h['x-nest-sig2'] : '';
           }
           throw new Error(`die Anfrage ${path} ging nicht hinaus`);
         };
@@ -7990,8 +7999,8 @@ const nestSignIn = scenarioOf({
           const asked = seen.filter((c) => c.url.endsWith('/nest/emergency-code'));
           if (asked.length !== 1 || asked[0].method !== 'POST') throw new Error('die Tür wurde nicht genau einmal per POST gefragt');
           if (seen.some((c) => c.url.includes(code) || c.body.includes(code))) throw new Error('der Code selbst ging hinaus');
-          const m = await deriveNestByteMaterial(getEudiHash()!, getAccountSecret()!);
-          const opened = asked[0].raw ? await openPiece(m.key, asked[0].raw) : null;
+          // 6116co: plain inside the envelope v2 (head plain: 1) — the envelope alone hides it.
+          const opened = asked[0].raw;
           const body = (() => { try { return opened ? JSON.parse(new TextDecoder().decode(opened)) as { salt?: string; hash?: string; iterations?: number } : null; } catch { return null; } })();
           if (!body?.salt || !body.hash || !body.iterations) throw new Error('im Umschlag stand kein Hash mit Salz');
           if (body.iterations < 100_000) throw new Error(`zu wenige Runden (${body.iterations})`);
@@ -8005,6 +8014,7 @@ const nestSignIn = scenarioOf({
       }
     } finally {
       if (globalThis.fetch === standIn) globalThis.fetch = realFetch;
+      for (const origin of doors.keys()) forgetSeal2(origin);
     }
     // 10.90: the own Nest takes the v2 line alone.
     const secret = getAccountSecret();
