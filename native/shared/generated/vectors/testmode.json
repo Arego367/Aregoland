@@ -26093,6 +26093,12 @@
             "t": 900
           },
           {
+            "id": "connection.native-people",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.silent-keystore",
             "s": "4.*",
             "st": "vorn",
@@ -27415,6 +27421,12 @@
           },
           {
             "id": "connection.call-diagnostics",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.native-people",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -28723,6 +28735,12 @@
             "t": 900
           },
           {
+            "id": "connection.native-people",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.silent-keystore",
             "s": "4.*",
             "st": "vorn",
@@ -30019,6 +30037,12 @@
             "t": 900
           },
           {
+            "id": "connection.native-people",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.silent-keystore",
             "s": "4.*",
             "st": "vorn",
@@ -31307,6 +31331,12 @@
           },
           {
             "id": "connection.call-diagnostics",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.native-people",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -32516,6 +32546,7 @@
           "connection.reading-list",
           "connection.load-times",
           "connection.dashboard",
+          "connection.native-people",
           "connection.start-after-restart",
           "connection.diary",
           "connection.vault",
@@ -32777,6 +32808,7 @@
           "connection.reading-list",
           "connection.load-times",
           "connection.dashboard",
+          "connection.native-people",
           "connection.start-after-restart",
           "connection.diary",
           "connection.vault",
@@ -33039,6 +33071,7 @@
           "connection.reading-list",
           "connection.load-times",
           "connection.dashboard",
+          "connection.native-people",
           "connection.start-after-restart",
           "connection.diary",
           "connection.vault",
@@ -33315,6 +33348,7 @@
           "connection.reading-list",
           "connection.load-times",
           "connection.dashboard",
+          "connection.native-people",
           "connection.start-after-restart",
           "connection.diary",
           "connection.vault",
@@ -33605,6 +33639,7 @@
           "connection.reading-list",
           "connection.load-times",
           "connection.dashboard",
+          "connection.native-people",
           "connection.start-after-restart",
           "connection.diary",
           "connection.vault",
@@ -36127,6 +36162,18 @@
         "columns",
         "start",
         "names"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.native-people",
+      "needs": [],
+      "sections": [
+        "4.140"
+      ],
+      "steps": [
+        "contacts",
+        "labels"
       ]
     },
     {
