@@ -1,6 +1,7 @@
 /**
  * The relay mailbox — sealed sends for people without a Nest (task 6595; the
- * service is `deploy/relay-mailbox/relay-mailbox.py` on relay.aregoland.eu).
+ * service is kz-neu `deploy/hosts/relay-mailbox/relay-mailbox.py` on
+ * relay.aregoland.eu, laid by the keymaster part `relay-mailbox`).
  *
  * WHY. A send whose recipient device is not reachable waits in the sender's
  * queue and wakes the recipient. When the recipient has no Nest and the
