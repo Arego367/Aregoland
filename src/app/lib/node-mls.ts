@@ -111,7 +111,9 @@ export async function offerKeyPackageToHouseNodes(spaceId: string, myDeviceId: s
     if (await sendToNodeOverOlm({ myDeviceId, spaceId, nodeId, message: { kind: "mls_keypackage", spaceId, keyPackage: kp.encodedPublic } })) n++;
   }
   // 6553: the check aid for P186 (the app shows no encryption mode, card 4.46).
-  console.info(`[mls/6553] KeyPackage offered to the house's node: ${n} of ${nodes.length} reached`, spaceId);
+  // 6553i: warn, not info — under Node it goes to stderr; the isolated vector
+  // writer reads stdout as its JSON (scripts/native-shared/run.ts).
+  console.warn(`[mls/6553] KeyPackage offered to the house's node: ${n} of ${nodes.length} reached`, spaceId);
   return n;
 }
 
