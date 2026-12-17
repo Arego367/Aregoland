@@ -15,8 +15,10 @@
  * The clock is set per step. Each check records the peers' facts the check
  * read (last seen, marked deleted), the server questions in order, the
  * result, the stored ledger and the rooms whose trying ended. Since 4454aj
- * the decisions are the core's; the committed file is the web's behaviour
- * from before (`core/tests/vectors_outbox_stall.rs`).
+ * the decisions are the core's (`core/src/cards/app/delivery_stall.rs`); since
+ * 6359 the stored ledger carries `gaveUp` for peers waiting 30 days unseen.
+ * `run.ts --check vectors` compares the whole file, the stored ledger with it
+ * (6571: the file had been written before the plan stamped `gaveUp`).
  */
 import { FIXED_NOW, installEnv } from './env';
 

@@ -1,7 +1,6 @@
 {
   "about": "taking a whole answer in (4928f, card 4 part `sync`)",
   "selectable": [
-    "people",
     "chats",
     "tasks",
     "diary",
@@ -24,7 +23,7 @@
       "told": []
     },
     {
-      "args": "{\"op\":\"choose\",\"now\":1792584001000,\"groups\":[\"people\",\"chats\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30}",
+      "args": "{\"op\":\"choose\",\"now\":1792584001000,\"groups\":[\"chats\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\"],\"days\":30}",
       "fetchAsk": null,
       "lines": [],
       "lists": "{\"cal_ap\":[],\"ap\":[],\"apd\":[]}",
@@ -99,7 +98,7 @@
       "told": []
     },
     {
-      "args": "{\"op\":\"widen\",\"now\":1792584006000,\"groups\":[\"people\",\"chats\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"calendar\"],\"days\":null}",
+      "args": "{\"op\":\"widen\",\"now\":1792584006000,\"groups\":[\"chats\",\"tasks\",\"diary\",\"passwords\",\"money\",\"cloud\",\"world\",\"circles\",\"other\",\"calendar\"],\"days\":null}",
       "fetchAsk": "76187877-684c-4a1e-afe3-5b5389330228",
       "lines": [],
       "lists": "{\"cal_ap\":[{\"id\":\"k-none\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"}],\"ap\":[{\"id\":\"a-new\",\"updatedAt\":\"2026-10-21T12:00:00.000Z\"},{\"id\":\"a-old\",\"updatedAt\":\"2026-07-23T12:00:00.000Z\"}],\"apd\":[]}",

@@ -146,7 +146,11 @@ kind_wasm_write() {
 	# Written without the parts' verify (Rule 73: the build only builds); a
 	# writer that crashes leaves the tree's files as they are and is named in
 	# the log. They travel in the zip as native-doors-* / native-vectors-*.
-	( cd "$REPO_ROOT" && pnpm install --frozen-lockfile >/dev/null && pnpm exec tsx scripts/native-shared/run.ts --write --no-verify doors vectors ) \
+	# 6571: `pnpm generate` first — the writers import the app, and the app
+	# imports the ignored src/i18n/locales.generated.ts; without it every run
+	# crashed and committed vectors went stale (outbox-stall, account-seal-keys,
+	# device-hold, sync-apply).
+	( cd "$REPO_ROOT" && pnpm install --frozen-lockfile >/dev/null && pnpm generate >/dev/null && pnpm exec tsx scripts/native-shared/run.ts --write --no-verify doors vectors ) \
 		|| echo "[native-shared] doors/vectors not regenerated (see above) — the committed copies stay"
 	"$REPO_ROOT/scripts/core-wasm.sh" || return 1
 	# 4953p — the scenario table lives in the test-mode module, and
