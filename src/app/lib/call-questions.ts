@@ -392,6 +392,14 @@ export class CallQuestions {
   }
 
   private async claimNewKey(): Promise<void> {
+    // 6540: a claim still unconfirmed when a meta says „no key in use" never
+    // reached the one who sent that meta (a house call: it went to our server
+    // before the server seated this line, and only the node took it) — claim
+    // the same key again; a claim of the key in use is taken as a holder's.
+    if (this.claimed) {
+      this.deps.send(callQaOut("key", this.deps.spaceId, { keyId: this.claimed.keyId }));
+      return;
+    }
     if (!callQaGate({ what: "claim", claimed: !!this.claimed })) return;
     const key = crypto.getRandomValues(new Uint8Array(32));
     const keyId = await questionKeyId(key);
