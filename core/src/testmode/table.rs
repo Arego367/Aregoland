@@ -326,6 +326,8 @@ pub const SCENARIOS: &[Row] = &[
     row("house.testhaus", "house", &[], &["6.73", "6.22", "6.27"], &["house", "level", "node", "members", "line", "mls"], Some(DAY)),
     // 5794j: pairs the test node with the Testhaus — only on the tester's order (Code S in, Code A out).
     row("house.testhaus-pair", "house", &[], &["6.73"], &["order", "redeem", "claim", "anchor"], None),
+    // 6598e: takes a node off the Testhaus (the test node moved machines) — only on the tester's order.
+    row("house.testhaus-unpair", "house", &[], &["6.73"], &["order", "revoke", "grant"], None),
     // 5646: the house's frames over the Testhaus' node line both ways — room join, node backfill, sync from the founder.
     row("house.transport", "house", &[], &["6.73"], &["line", "room", "node", "sync"], Some(HOUR)),
     // 5661: a house call in the Testhaus over its node — joined, relay, a question under its id (P242), a member's signals and leave over the node (5661c), hung up.

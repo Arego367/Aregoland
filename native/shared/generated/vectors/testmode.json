@@ -26033,6 +26033,12 @@
             "t": 800
           },
           {
+            "id": "house.testhaus-unpair",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
             "id": "house.transport",
             "s": "6.73",
             "st": "vorn",
@@ -27393,6 +27399,12 @@
           },
           {
             "id": "house.testhaus-pair",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
+            "id": "house.testhaus-unpair",
             "s": "6.73",
             "st": "vorn",
             "t": 800
@@ -28751,6 +28763,12 @@
             "t": 800
           },
           {
+            "id": "house.testhaus-unpair",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
             "id": "house.transport",
             "s": "6.73",
             "st": "vorn",
@@ -30082,6 +30100,12 @@
             "t": 800
           },
           {
+            "id": "house.testhaus-unpair",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
             "id": "house.transport",
             "s": "6.73",
             "st": "vorn",
@@ -31399,6 +31423,12 @@
           },
           {
             "id": "house.testhaus-pair",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
+            "id": "house.testhaus-unpair",
             "s": "6.73",
             "st": "vorn",
             "t": 800
@@ -32859,6 +32889,7 @@
           "house.absence-sick-consent",
           "house.testhaus",
           "house.testhaus-pair",
+          "house.testhaus-unpair",
           "house.transport",
           "house.line-online",
           "house.web-events",
@@ -33125,6 +33156,7 @@
           "house.call",
           "house.testhaus",
           "house.testhaus-pair",
+          "house.testhaus-unpair",
           "house.transport",
           "house.node-call",
           "house.line-online",
@@ -33402,6 +33434,7 @@
           "house.family",
           "house.testhaus",
           "house.testhaus-pair",
+          "house.testhaus-unpair",
           "house.transport",
           "house.member-away",
           "house.member-join-away",
@@ -33686,6 +33719,7 @@
           "house.call",
           "house.testhaus",
           "house.testhaus-pair",
+          "house.testhaus-unpair",
           "house.transport",
           "house.node-call",
           "house.member-away",
@@ -33985,6 +34019,7 @@
           "house.call",
           "house.testhaus",
           "house.testhaus-pair",
+          "house.testhaus-unpair",
           "house.transport",
           "house.node-call",
           "house.member-away",
@@ -37640,6 +37675,19 @@
         "redeem",
         "claim",
         "anchor"
+      ]
+    },
+    {
+      "category": "house",
+      "id": "house.testhaus-unpair",
+      "needs": [],
+      "sections": [
+        "6.73"
+      ],
+      "steps": [
+        "order",
+        "revoke",
+        "grant"
       ]
     },
     {
