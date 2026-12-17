@@ -3644,8 +3644,15 @@ export function useInboxListener(args: InboxListenerArgs) {
                   && matrix925.via === 'incoming'
                   && canonicalRoleMatrix(localSpace.customRoles) === matrixSnapCanon925
                   && (localSpace.roleMatrix?.updated_at ?? null) === (snap863?.roleMatrix?.updated_at ?? null);
+                // 6553: the house's MLS mark passes the version gate too — it
+                // only ever turns on, and only from the founder's side (the
+                // house's node included); a node's catch-up after a join is
+                // mostly not newer than what the member holds.
+                const mlsMarked6553 = localSpace.encryptionProtocol !== 'mls'
+                  && msg.encryptionProtocol === 'mls'
+                  && !!localAuth2945 && spaceSyncSenderMay(localAuth2945, 'founderGoneAction');
                 const changed = rosterSig(authedMembers863, roster.removedMembers) !== rosterSig(localSpace.members ?? [], localSpace.removedMembers ?? []);
-                if (changed || delChanged863 || alIdChanged1107 || fskChanged1151 || folderPoliciesChanged2957 || nodeGrantsChanged3510 || matrixChanged5730) {
+                if (changed || delChanged863 || alIdChanged1107 || fskChanged1151 || folderPoliciesChanged2957 || nodeGrantsChanged3510 || matrixChanged5730 || mlsMarked6553) {
                   existing[idx] = {
                     ...localSpace,
                     members: authedMembers863,
@@ -3663,9 +3670,11 @@ export function useInboxListener(args: InboxListenerArgs) {
                     } : {}),
                     ...(folderPoliciesChanged2957 ? { folderSharePolicies: folderPoliciesNext2957! } : {}),
                     ...(nodeGrantsChanged3510 ? { nodeGrants: nodeGrantsNext3510! } : {}),
+                    ...(mlsMarked6553 ? { encryptionProtocol: 'mls' as const } : {}),
                   };
                   if (writeLocal(SPACES_KEY, JSON.stringify(existing))) {
                     noteMembersDropped(msg.space_id, localSpace.members, authedMembers863, localSpace.founderId, sender2945, 'gossip');
+                    if (mlsMarked6553) console.info('[mls/6553] house runs on MLS (mark taken from the founder\'s side)', msg.space_id);
                   }
                   notifySpacesChanged();
                 }
@@ -3875,6 +3884,10 @@ export function useInboxListener(args: InboxListenerArgs) {
             const reportMerge2961 = mergeIncomingReports(existing[idx]?.reports, msg.reports, identity?.deviceId, mergedMembers);
             // 4009bc: my posts this newer sync lacks (read before the merge).
             const ownMissing4009 = ownPostsMissingIn(local2945?.posts, (msg as any).posts, identity?.deviceId, local2945?.listDeletedIds);
+            // 6553: the check aid for P186 — the moment this device learns its house is on MLS.
+            if (msg.encryptionProtocol === 'mls' && may2945('founderGoneAction') && (idx < 0 || existing[idx]?.encryptionProtocol !== 'mls')) {
+              console.info('[mls/6553] house runs on MLS (mark taken from the founder\'s side)', msg.space_id);
+            }
             const mergedSpace = {
               ...(idx >= 0 ? existing[idx] : {}),
               id: msg.space_id,
@@ -3885,6 +3898,9 @@ export function useInboxListener(args: InboxListenerArgs) {
               template: take5937('template') ? (msg.template ?? 'community') : (local2945?.template ?? 'community'),
               color: (take5937('color') ? msg.color : undefined) ?? local2945?.color ?? 'from-purple-600 to-fuchsia-500',
               fieldStamps: pick5937.stamps,
+              // 6553: the house's MLS mark, from the founder's side (the house's
+              // node included); kept once set — the spread above holds it.
+              ...(msg.encryptionProtocol === 'mls' && may2945('founderGoneAction') ? { encryptionProtocol: 'mls' as const } : {}),
               // 863: den aufgelösten/geguardeten Gründer speichern, nicht den roh eingehenden.
               founderId: founderIdToStore863,
               members: mergedMembers,

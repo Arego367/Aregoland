@@ -1095,6 +1095,9 @@ export interface SpaceSyncPayload {
   template: string;
   color: string;
   founderId: string;
+  // 6553: set only when the house runs on MLS; a member keeps it once taken
+  // (from the founder's side or the house's node), never goes back.
+  encryptionProtocol?: "mls";
   // 3404: `is_child` is in no payload; an old device's one is dropped on receipt
   // (`sanitizeIncomingMember`). It stays in the wire type only for that.
   // 187i: `roles` = Multi-Role-Liste (Aufgabe 187). Optional für Abwärtskompat —

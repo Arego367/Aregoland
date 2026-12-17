@@ -111,6 +111,9 @@ export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId
   const asks = new Map(); // ask id → resolve
   let seq = 0;
   let running = null;
+  // 6553: members the node waits on for a KeyPackage, named once each in the
+  // log (not every 3 min), again when one came and went.
+  const waitingNamed = new Set();
 
   /**
    * Asks the server whether a founder device is online, and the newest commit
@@ -135,12 +138,24 @@ export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId
     const resolution = withHouseNodes(resolveSpaceMemberDevices(state.members), activeHouseNodes(state));
     const { missing, stale } = planMlsMembership({ myDeviceId: nodeId, resolution, currentLeaves: await nodeMls.leafIds() });
     const adds = [];
+    const waiting = [];
     for (const id of missing) {
       if (isNodeLeafId(id)) continue; // another node's KeyPackage comes from its bundle — the founder adds it
       const keyPackage = await nodeMls.memberKeyPackage(id);
       if (keyPackage && keyPackageNames(keyPackage, id)) adds.push({ deviceId: id, keyPackage });
+      else waiting.push(id);
     }
-    if (!adds.length && !stale.length) return { committed: false, reason: 'consistent' };
+    // 6553: a device of the house outside the group for which the node holds
+    // no KeyPackage is not „consistent" — before, this returned silently and a
+    // device that never offered one (its copy of the house not on MLS) looked
+    // like a group with nobody missing.
+    for (const id of waiting) {
+      if (waitingNamed.has(id)) continue;
+      waitingNamed.add(id);
+      log(`[mls] Haus-Gruppe: ${id.slice(0, 8)}… fehlt, kein KeyPackage von ihm da — wartet auf sein Angebot`);
+    }
+    for (const id of [...waitingNamed]) if (!waiting.includes(id)) waitingNamed.delete(id);
+    if (!adds.length && !stale.length) return { committed: false, reason: waiting.length ? 'no_key_package' : 'consistent', ...(waiting.length ? { waiting } : {}) };
     const server = await askServer();
     if (server.online) return { committed: false, reason: 'founder_online' };
     // A node that missed commits while away must not commit on its old epoch:

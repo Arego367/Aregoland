@@ -306,6 +306,8 @@ async function main() {
   let admissionRef = null;
   const houseSync = memberLine ? createHouseSync({
     houseState, memberLine, log,
+    // 6553: the node in the house's MLS group marks the members' view as MLS.
+    mlsActive: async () => !!(await nodeMls?.hasGroup()),
     afterAnswer: async (id) => { await roomTasks?.sendTo(id); await admissionRef?.showOpenTo(id); },
     // 3510gm: an admin opening the house gets the open join requests also when the house is not newer.
     onProbe: async (id) => { await admissionRef?.showOpenTo(id); },

@@ -32,11 +32,16 @@ import { founderSideOf } from './node-mls.js';
 export const PROBE_ANSWER_GAP_MS = 30_000;
 const PROBERS_REMEMBERED = 1000;
 
-export function createHouseSync({ houseState, memberLine, afterAnswer = async () => {}, onProbe = async () => {}, now = () => Date.now(), log = () => {} }) {
+export function createHouseSync({ houseState, memberLine, mlsActive = async () => false, afterAnswer = async () => {}, onProbe = async () => {}, now = () => Date.now(), log = () => {} }) {
   const lastProbe = new Map(); // device → when it was last answered
   async function sendView(state, deviceId) {
     const view = memberViewOf(state, deviceId);
     if (!view) return { sent: false, reason: 'no_view' };
+    // 6553: a node in the house's MLS group tells a member the house runs on
+    // MLS, also when the founder's view it holds predates the switch — the
+    // member then offers its KeyPackage (src/app/lib/node-mls.ts). Only a
+    // member's view (a guest's carries no `removedMembers`).
+    if ('removedMembers' in view && view.encryptionProtocol !== 'mls' && await mlsActive().catch(() => false)) view.encryptionProtocol = 'mls';
     return memberLine.sendTo(deviceId, { kind: 'house_sync', state: view });
   }
   return {

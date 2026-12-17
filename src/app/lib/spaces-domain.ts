@@ -2209,7 +2209,7 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
   const version = SpaceVersionStore.get(id) as unknown;
   // A store value under an `Object.prototype` name is a function: it reads like `{}`.
   const asObject = (v: unknown) => (v !== null && typeof v === "object" ? v : {});
-  return houseSyncValue<SpaceSyncPayload | null>("buildSyncPayload", {
+  const out = houseSyncValue<SpaceSyncPayload | null>("buildSyncPayload", {
     space: houseText(space),
     recipientId: houseText(recipientId),
     appearance: houseText(asObject(appearance)),
@@ -2221,6 +2221,15 @@ export function buildSyncPayload(space: Space, recipientId?: string): SpaceSyncP
     configs: houseText(configs),
     version: houseText(typeof version === "function" ? STORE_FUNCTION : version),
   }, { ...bundleRules(), ...childRules(audience) });
+  // 6553: a house on MLS says so to its members (a member's full payload
+  // carries `removedMembers`, a guest's never). Before, only the founder's
+  // own copy held the mark: a member device never read its house as MLS and
+  // never offered the house's node a KeyPackage, so a device that joined
+  // while no founder device was on stayed outside the group.
+  if (out && space.encryptionProtocol === "mls" && "removedMembers" in out) {
+    out.encryptionProtocol = "mls";
+  }
+  return out;
 }
 
 /**
