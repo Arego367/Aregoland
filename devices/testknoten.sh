@@ -43,6 +43,16 @@
 #       question 1736 in 6476). Needs the tunnel
 #       key's permitlisten to name 127.0.0.1:8461 too; without it the tunnel
 #       cannot start, and `page on` takes the page back off so the house line stays.
+#   kz-device nest start <folder> testknoten store on <file> | off | status
+#       the house store (6518): the node keeps the house's sealed channel posts
+#       only in an S3 bucket (house-store.js); without one it holds none and
+#       never answers a member's catch-up digest (scenario house.transport,
+#       step node). `on` takes S3_ENDPOINT/_REGION/_BUCKET/_ACCESS_KEY/
+#       _SECRET_KEY from <file> in the sent folder — the test S3 of card 10
+#       (5178, /srv/cc/pruef-s3.env on KZ) — into the env file (root:node 640,
+#       kept on every update), deletes <file> from the run folder at once and
+#       restarts; healthy = the node no longer says it has no house store,
+#       else the store comes off again so the house line stays.
 #   kz-device nest start <folder> testknoten log [n]      the node's last n journal lines
 #   kz-device nest start <folder> testknoten forget       stop, forget key + house (data
 #                                                          wiped), start unpaired again
@@ -101,7 +111,7 @@ diag_read() {
 # The env file: written once, its HOUSE_LINE_URL / _TLS_ lines kept on every update.
 write_env() {
 	local keep=""
-	[ -f "$ENVF" ] && keep=$($S grep -E '^(HOUSE_LINE_(URL|TLS_CERT|TLS_KEY)|PUBLIC_PAGE_(PORT|HOST|URL|KEEP_REPORTS))=' "$ENVF" || true)
+	[ -f "$ENVF" ] && keep=$($S grep -E '^(HOUSE_LINE_(URL|TLS_CERT|TLS_KEY)|PUBLIC_PAGE_(PORT|HOST|URL|KEEP_REPORTS)|S3_(ENDPOINT|REGION|BUCKET|ACCESS_KEY|SECRET_KEY))=' "$ENVF" || true)
 	$S tee "$ENVF.neu" >/dev/null <<EOF
 # The test devices' node (cover 5793) — talks to dev only, never live.
 AREGOLAND_SERVER_URL=$DEV
@@ -259,6 +269,7 @@ status)
 	else
 		echo "page: off (testknoten page on)"
 	fi
+	if $S grep -q '^S3_BUCKET=' "$ENVF" 2>/dev/null; then echo "store: on, bucket $($S sed -n 's/^S3_BUCKET=//p' "$ENVF")"; else echo "store: off — the node keeps no posts and answers no catch-up digest (testknoten store on <file>)"; fi
 	echo "from outside (https://$NAME/house-line): $(curl -s -m 8 "https://$NAME/house-line" 2>/dev/null || echo '(no answer)')"
 	diag_read
 	;;
@@ -394,6 +405,46 @@ PUBLIC_PAGE_KEEP_REPORTS=0"
 	*) echo "testknoten: page on | off | status"; exit 2 ;;
 	esac
 	;;
+store)
+	[ -f "$ENVF" ] || { echo "testknoten: update first"; exit 2; }
+	S3_KEYS='^S3_(ENDPOINT|REGION|BUCKET|ACCESS_KEY|SECRET_KEY)='
+	store_said() { journal "$1" | grep -E '\[store\]|\[storage\]' | tail -n 3 || true; }
+	case "${2:-status}" in
+	on)
+		f=${3:-}
+		[ -n "$f" ] && [ -f "$f" ] || { echo "testknoten: store on <file in the sent folder>"; exit 2; }
+		new=$(grep -E "$S3_KEYS" "$f" || true); rm -f "$f"
+		for n in ENDPOINT REGION BUCKET ACCESS_KEY SECRET_KEY; do
+			printf '%s\n' "$new" | grep -q "^S3_$n=." || { echo "testknoten: S3_$n missing in the file — nothing changed"; exit 2; }
+		done
+		lines=$($S grep -vE "$S3_KEYS" "$ENVF")
+		printf '%s\n%s\n' "$lines" "$new" | $S tee "$ENVF.neu" >/dev/null
+		$S chown root:"$USR" "$ENVF.neu"; $S chmod 640 "$ENVF.neu"; $S mv -f "$ENVF.neu" "$ENVF"
+		ab=$(date +%s); $S systemctl restart "$UNIT"
+		if ! wait_healthy "$ab" || journal "$ab" | grep -q 'kein Haus-Speicher'; then
+			store_said "$ab"
+			echo "testknoten: the node does not take the store — store off again"
+			lines=$($S grep -vE "$S3_KEYS" "$ENVF"); printf '%s\n' "$lines" | $S tee "$ENVF.neu" >/dev/null
+			$S chown root:"$USR" "$ENVF.neu"; $S chmod 640 "$ENVF.neu"; $S mv -f "$ENVF.neu" "$ENVF"
+			ab=$(date +%s); $S systemctl restart "$UNIT"; wait_healthy "$ab" || true
+			exit 1
+		fi
+		store_said "$ab"
+		echo "store: on, bucket $($S sed -n 's/^S3_BUCKET=//p' "$ENVF") at $($S sed -n 's/^S3_ENDPOINT=//p' "$ENVF")"
+		;;
+	off)
+		lines=$($S grep -vE "$S3_KEYS" "$ENVF"); printf '%s\n' "$lines" | $S tee "$ENVF.neu" >/dev/null
+		$S chown root:"$USR" "$ENVF.neu"; $S chmod 640 "$ENVF.neu"; $S mv -f "$ENVF.neu" "$ENVF"
+		ab=$(date +%s); $S systemctl restart "$UNIT"; wait_healthy "$ab" || exit 1
+		echo "store: off"
+		;;
+	status)
+		if $S grep -q '^S3_BUCKET=' "$ENVF"; then echo "store: on, bucket $($S sed -n 's/^S3_BUCKET=//p' "$ENVF") at $($S sed -n 's/^S3_ENDPOINT=//p' "$ENVF")"; else echo "store: off"; fi
+		$S journalctl -u "$UNIT" -o cat --no-pager -n 400 2>/dev/null | grep -E '\[store\]|\[storage\]' | tail -n 3 || true
+		;;
+	*) echo "testknoten: store on <file> | off | status"; exit 2 ;;
+	esac
+	;;
 log)
 	$S journalctl -u "$UNIT" -o short-iso --no-pager -n "${2:-60}"
 	;;
@@ -404,6 +455,6 @@ forget)
 	wait_healthy "$ab" || exit 1
 	;;
 *)
-	echo "testknoten: update | status | line … | tunnel … | page on|off|status | code | code-a <A> | log [n] | forget"; exit 2
+	echo "testknoten: update | status | line … | tunnel … | page on|off|status | store on <file>|off|status | code | code-a <A> | log [n] | forget"; exit 2
 	;;
 esac
