@@ -322,6 +322,8 @@ pub const SCENARIOS: &[Row] = &[
     row("house.testhaus-pair", "house", &[], &["6.73"], &["order", "redeem", "claim", "anchor"], None),
     // 5646: the house's frames over the Testhaus' node line both ways — room join, node backfill, sync from the founder.
     row("house.transport", "house", &[], &["6.73"], &["line", "room", "node", "sync"], Some(HOUR)),
+    // 5661: a house call in the Testhaus over its node — joined, relay, a question under its id (P242), hung up.
+    row("house.node-call", "house", &["calls"], &["6.25", "6.73"], &["line", "free", "join", "relay", "question", "leave"], Some(HOUR)),
     // 6299: P67 — „Auf der Webseite zeigen" puts only the flagged appointment onto the Testhaus page and calendar.ics (test node's page, 6.73).
     row("house.web-events", "house", &[], &["6.55", "6.102"], &["page", "blocks", "on", "off", "tidy"], Some(DAY)),
     // 3964: P152's held house call with a question standing — only on the

@@ -11043,6 +11043,17 @@
             "line": "Die Leitung dieses Geräts zum Knoten steht"
           }
         },
+        "node-call": {
+          "title": "Ein Haus-Anruf im Testhaus läuft über seinen Knoten",
+          "steps": {
+            "line": "Die Leitung dieses Geräts zum Knoten steht",
+            "free": "Das Mikrofon ist frei",
+            "join": "Der Knoten setzt das Gerät in den Anruf",
+            "relay": "Der Anruf nimmt das Relais des Hauses, nie unseres",
+            "question": "Eine Frage steht beim Knoten unter der Nummer des Fragenden",
+            "leave": "Nach dem Auflegen ist das Mikrofon frei"
+          }
+        },
         "transport": {
           "title": "Hausdaten laufen über den Knoten des Testhauses",
           "steps": {

@@ -135,6 +135,7 @@ import { claimSpaceNode, isNodeOnline, readSpaceNodes } from '@/app/lib/space-no
 import { maintainNodeGrants } from '@/app/lib/node-grant-duty';
 import { houseNodeReadersOf } from '@/app/lib/node-sender-keys';
 import { houseLineOpen, houseLineStates, onHouseLineFrame, reconcileHouseLines, sendOnHouseLine, type HouseLineFrame } from '@/app/lib/house-line';
+import { houseRelayFor } from '@/app/lib/house-call-line';
 import { houseRoomsHeld, sendToHouseRoom } from '@/app/lib/house-rooms';
 import { buildWhoamiUrl, createChildLinkPayload, electMainDeviceId, ensureEudiHashRegistered, EUDI_ANCHOR_CONFIRMED_KEY, getEudiHash, getOwnDeviceOrder, getSigningKey, getVerwalter, hasConfirmedVerwalter, isVerwalterConfirmedByServer, loadAlId, loadIdentity, ownDeviceOrder, readOwnClusterDevices, requiresTouchToSign, signStorageVoucher, type LinkedDevice, type UserIdentity } from '@/app/auth/identity';
 import { buildMyDeviceRosterMessage } from '@/app/lib/device-roster-share';
@@ -15476,6 +15477,137 @@ const houseTransport = scenarioOf({
 });
 
 /**
+ * 5661 (card 6.25/6.73 „A house call over the house's node", P242): the
+ * founder of the standing Testhaus (5794, chrome-laptop) holds a house call
+ * in it and reads, ON THE HOUSE LINE to the real test node (5793), that the
+ * node carries the call — not the server's way beside it:
+ *  - `line`: the line to the node stands open (as `house.testhaus` `line`);
+ *  - `free`: the microphone is free (as `house.call`);
+ *  - `join` (5658a): the call is joined as on the house screen
+ *    (`SpaceCallManager`); the node answers the join over the line with
+ *    `space_call_joined` for this house — the node seats the device;
+ *  - `relay` (5660a/5764a): the call's relay is the house's own — the node's
+ *    TURN (`node`) or none at all (`none`, the node has no relay) — and never
+ *    ours: `houseRelayFor` answers for a house with a node line, so our
+ *    server's relay is not asked (`buildIceServers` is not reached);
+ *  - `question` (5659a, P242): a question asked in the call comes back over
+ *    the line as the node's `space_call_qa_question` under the id the asker
+ *    gave it — the nonce of its sealed text, the same id under which this
+ *    device's own question view (the asker's) holds it;
+ *  - `leave`: hung up, the call is idle and holds no microphone.
+ * Alone in the call (as `house.call`): signals between two members over the
+ * node and media over the node's SFU are not walked here (see 5661's steps).
+ * Figures: `nodeFrames` (the node's call and question frames on the line),
+ * `relay` (1 = node, 0 = none).
+ */
+const NODE_CALL_QUESTION_TEXT = 'Prüf-Frage über den Knoten';
+const NODE_CALL_WAIT_MS = 30_000;
+
+const houseNodeCall = scenarioOf({
+  id: 'house.node-call',
+  timeoutMs: 480_000,
+  async run(ctx) {
+    const steps = ['line', 'free', 'join', 'relay', 'question', 'leave'];
+    if (ctx.role !== TESTHAUS_FOUNDER_ROLE) {
+      for (const step of steps) ctx.skip(step, `the Testhaus' founder ${TESTHAUS_FOUNDER_ROLE} holds this call`);
+      return;
+    }
+    const { identity, calls } = getTestBridge();
+    const sp = standingTesthaus(identity.deviceId);
+    if (!sp) {
+      for (const step of steps) ctx.skip(step, 'no Testhaus on this device yet — house.testhaus founds it');
+      return;
+    }
+    let nodeFrames = 0;
+    let relayVia: 'node' | 'none' | null = null;
+    const countOff = onHouseLineFrame((s, f) => {
+      if (s === sp.id && typeof f.type === 'string' && f.type.startsWith('space_call_')) nodeFrames++;
+    });
+    let mgr: SpaceCallManager | null = null;
+    try {
+      await ctx.step('line', () => testhausLine(sp.id, ctx.signal));
+      await ctx.step('free', async () => {
+        const giveUp = Date.now() + HOUSE_CALL_WAIT_MS;
+        while (servingPartnerCall() || calls.inCall() || pageHidden()) {
+          if (Date.now() >= giveUp || ctx.signal.aborted) {
+            throw new Error(`das Mikrofon wurde nicht frei (${Math.round(HOUSE_CALL_WAIT_MS / 1000)} s gewartet: ${pageHidden() ? 'App im Hintergrund' : 'ein Partner-Anruf läuft'})`);
+          }
+          await new Promise((r) => setTimeout(r, 2000));
+        }
+        setOwnCall('calling', null);
+      });
+      const errors: string[] = [];
+      let view: CallQuestionsView = EMPTY_CALL_QUESTIONS;
+      mgr = new SpaceCallManager({
+        onStateChange: () => {}, onParticipantsChange: () => {}, onLocalStream: () => {},
+        onError: (e) => { errors.push(e.code); },
+        onModeratorsChange: () => {},
+        onKicked: () => { errors.push('kicked'); }, onMutedByModerator: () => {}, onScreenShareChange: () => {},
+        onQuestionsChange: (v) => { view = v; },
+      });
+      const m = mgr;
+      await ctx.step('join', async () => {
+        if (hausIdentity(sp.id)?.deviceId !== identity.deviceId) throw new Error('die Hausleitung des Testhauses spricht hier nicht als dieses Gerät — der Knoten setzt es nicht in den Anruf');
+        await houseLineAnswer(sp.id,
+          (f) => f.type === 'space_call_joined' && f.spaceId === sp.id,
+          () => {
+            void m.join(sp.id, identity.deviceId, 'audio', houseCallE2EE(sp.id, identity.deviceId),
+              (ws: WebSocket) => getLineProof(ws, identity, 'auth').catch(() => null) as Promise<Record<string, unknown> | null>);
+          }, NODE_CALL_WAIT_MS, ctx.signal, 'die Zusage des Knotens für den Anruf');
+        const up = await pollFor(async () => m.getState() === 'active' || errors.length > 0, NODE_CALL_WAIT_MS, ctx.signal);
+        if (errors.length) throw new Error(`der Haus-Anruf meldete ${errors.join(', ')}`);
+        if (!up || m.getState() !== 'active') throw new Error(`der Haus-Anruf kam nicht zustande (Zustand ${m.getState()})`);
+        testhausDiag('node-call-joined', sp.id);
+      });
+      await ctx.step('relay', async () => {
+        const relay = await houseRelayFor(sp.id);
+        if (!relay) throw new Error('das Testhaus nimmt für den Anruf das Relais unseres Servers — es hat hier keine Hausleitung');
+        relayVia = relay.via;
+        testhausDiag(`node-call-relay-${relay.via}`, sp.id);
+      });
+      await ctx.step('question', async () => {
+        const qs = m.getQuestions();
+        if (!qs) throw new Error('der Anruf hat keine Fragen (kein Schlüssel)');
+        let asked: string | null = null;
+        const nodeIds: string[] = [];
+        const off = onHouseLineFrame((s, f) => {
+          if (s !== sp.id || f.type !== 'space_call_qa_question' || f.spaceId !== sp.id) return;
+          const q = f.question as { id?: unknown } | undefined;
+          if (typeof q?.id === 'string') nodeIds.push(q.id);
+        });
+        try {
+          if (!await qs.ask(NODE_CALL_QUESTION_TEXT, false)) throw new Error(`die Frage ging nicht hinaus (${view.refused ?? 'keine Leitung'})`);
+          const ok = await pollFor(async () => {
+            asked = view.questions.find((q) => q.mine && q.text === NODE_CALL_QUESTION_TEXT)?.id ?? null;
+            return !!asked && nodeIds.includes(asked);
+          }, NODE_CALL_WAIT_MS, ctx.signal);
+          if (!ok) {
+            if (!asked) throw new Error(`die eigene Frage steht nicht in der Fragenliste des Anrufs (${NODE_CALL_WAIT_MS / 1000} s gewartet)`);
+            throw new Error(nodeIds.length
+              ? `der Knoten nennt die Frage ${nodeIds.join(', ')} statt ${asked}`
+              : `die Frage ${asked} kam nicht über die Leitung des Knotens zurück (${NODE_CALL_WAIT_MS / 1000} s gewartet)`);
+          }
+        } finally {
+          off();
+        }
+        testhausDiag('node-call-question', sp.id);
+      });
+      await ctx.step('leave', async () => {
+        await m.leave();
+        if (m.getState() !== 'idle') throw new Error(`nach dem Auflegen steht der Anruf auf „${m.getState()}"`);
+        if (m.getLocalStream()) throw new Error('nach dem Auflegen hält der Anruf das Mikrofon noch');
+      });
+    } finally {
+      countOff();
+      if (mgr && mgr.getState() !== 'idle') await mgr.leave().catch(() => {});
+      mgr?.destroy();
+      setOwnCall(null);
+    }
+    ctx.figures?.({ nodeFrames, relay: relayVia === 'node' ? 1 : 0 });
+  },
+});
+
+/**
  * 6299 (card 6 P67, 6.55 + 6.102): „Auf der Webseite zeigen" puts a house
  * appointment onto the house's public page and its calendar.ics — and only
  * that one. Runs on the Testhaus' founder (chrome-laptop) against the test
@@ -19756,6 +19888,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseTesthaus,
   houseTesthausPair,
   houseTransport,
+  houseNodeCall,
   houseWebEvents,
   houseCallQuestions,
   familyChildSetup,
