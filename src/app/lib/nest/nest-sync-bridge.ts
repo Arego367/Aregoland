@@ -387,7 +387,7 @@ export class NestSyncBridge {
       method: "POST",
       headers: { "Content-Type": "application/octet-stream" },
       body: body as BodyInit,
-    }, authToken, { piece: { key: this.material!.key } });
+    }, authToken, { plain: true });
   }
 
   // ── PULL: Deltas vom Nest in die Merge-Pipeline ──────────────────────────────
@@ -427,7 +427,7 @@ export class NestSyncBridge {
       ep.url.replace(/\/+$/, "") + "/nest/sync/pull?v=2&since=" + encodeURIComponent(String(since)),
       {},
       this.material.authToken,
-      { piece: { key: this.material.key, answer: true } },
+      { plain: true },
     );
     this.noteAnswer(ep, res.status);
     if (!res.ok) {
@@ -543,7 +543,7 @@ export class NestSyncBridge {
     let gone = 0;
     let finished = false;
     for (let page = 0; page < PULL_PAGES_PER_RUN; page++) {
-      const res = await nestFetch(`${base}/nest/sync/pull?since=${since}`, {}, this.material.authToken, { piece: { key: this.material.key, answer: true } });
+      const res = await nestFetch(`${base}/nest/sync/pull?since=${since}`, {}, this.material.authToken, { plain: true });
       if (!res.ok) return null;
       const plain = await res.text();
       let payload: { maxSeq?: number; more?: boolean; changes?: NestChangeEntry[] };
@@ -555,7 +555,7 @@ export class NestSyncBridge {
         const push = await nestFetch(`${base}/nest/sync/push`, {
           method: "POST", headers: { "Content-Type": "application/octet-stream" },
           body: this.jsonBytes({ changes: sealed }) as BodyInit,
-        }, this.material.authToken, { piece: { key: this.material.key } });
+        }, this.material.authToken, { plain: true });
         if (!push.ok) return null;
         resealed += rows.length;
       }
@@ -564,7 +564,7 @@ export class NestSyncBridge {
         const done = await nestFetch(`${base}/nest/sync/plain-done`, {
           method: "POST", headers: { "Content-Type": "application/octet-stream" },
           body: this.jsonBytes({ upTo }) as BodyInit,
-        }, this.material.authToken, { piece: { key: this.material.key } });
+        }, this.material.authToken, { plain: true });
         if (!done.ok) return null;
         const d = await done.json().catch(() => null) as { gone?: number } | null;
         gone += Number(d?.gone) || 0;
@@ -603,7 +603,7 @@ export class NestSyncBridge {
     let rebound = 0;
     let finished = false;
     for (let page = 0; page < PULL_PAGES_PER_RUN; page++) {
-      const res = await nestFetch(`${base}/nest/sync/pull?v=2&rebind=1&since=${since}`, {}, this.material.authToken, { piece: { key: this.material.key, answer: true } });
+      const res = await nestFetch(`${base}/nest/sync/pull?v=2&rebind=1&since=${since}`, {}, this.material.authToken, { plain: true });
       if (!res.ok) return null;
       const plain = await res.text();
       let payload: { maxSeq?: number; more?: boolean; changes?: NestChangeEntry[] };
@@ -622,7 +622,7 @@ export class NestSyncBridge {
         const push = await nestFetch(`${base}/nest/sync/push`, {
           method: "POST", headers: { "Content-Type": "application/octet-stream" },
           body: this.jsonBytes({ changes: again }) as BodyInit,
-        }, this.material.authToken, { piece: { key: this.material.key } });
+        }, this.material.authToken, { plain: true });
         if (!push.ok) return null;
         rebound += again.length;
       }

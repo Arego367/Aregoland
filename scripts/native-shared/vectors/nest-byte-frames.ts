@@ -5,8 +5,9 @@
  *
  * Recorded: what a holder's reply to an offer means (it has it, it refuses,
  * it needs all or the windows it lacks — the pieces sent, the waits asked, the
- * end); a Nest's answer over the line (only from the Nest asked, its status,
- * body and headers); refusals of an asked medium; media offers (only from an
+ * end); refusals of an asked medium (6116co: a Nest's answer over the line
+ * under the account key, `http-r`, is gone — the line carries the envelope
+ * v2); media offers (only from an
  * asked device, only the first, only of the right form; whole or in windows);
  * offers of a file (the form, the area held or the content asked back, a
  * duplicate); pieces taken (whole and in windows, out of range, twice, a wrong
@@ -47,24 +48,6 @@ const REPLY: Scenario = {
     step('send', { size: 24_000 * 81, reply: { k: 'need', have: 'Ag==', win: 40 }, ack: true }),
     step('send', { size: 10, reply: null }),
     step('send', { size: 30_000_000, reply: { k: 'have' } }),
-  ],
-};
-
-const LINE: Scenario = {
-  name: "a Nest's answer over the line",
-  steps: [
-    step('line', { by: 'nest', status: 200, body: 'eyJvayI6dHJ1ZX0=', headers: { 'content-type': 'application/json' } }),
-    step('line', { by: 'other', status: 200, body: 'eA==' }),
-    step('line', { by: 'nest', status: 204, body: 'eA==' }),
-    step('line', { by: 'nest', status: 304 }),
-    step('line', { by: 'nest', status: 199 }),
-    step('line', { by: 'nest', status: 600 }),
-    step('line', { by: 'nest', status: 404.5 }),
-    step('line', { by: 'nest', status: '200' }),
-    step('line', { by: 'nest', status: 500, body: '' }),
-    step('line', { by: 'nest', status: 200, body: 5, headers: 'x' }),
-    step('line', { by: 'nest', status: 200, headers: ['a'] }),
-    step('line', { by: 'nest', unknown: true, status: 200 }),
   ],
 };
 
@@ -159,7 +142,7 @@ const REDUCE: Scenario = {
   ],
 };
 
-const SCENARIOS = [REPLY, LINE, MEDIA, OFFER, PIECES, HELD, REDUCE];
+const SCENARIOS = [REPLY, MEDIA, OFFER, PIECES, HELD, REDUCE];
 const CHUNK = 24_000;
 
 async function rigOps() {
@@ -211,7 +194,7 @@ async function rigOps() {
     if (mode) localStorage.setItem('aregoland_nest_placements', JSON.stringify({ me: { deviceId: 'me', placements: { documents: mode, photos: mode }, updatedAt: '2026-10-04T00:00:00Z' } }));
     if (a.consent !== undefined) localStorage.setItem('aregoland.media.reduce.consent.v1.me', '1');
     else localStorage.removeItem('aregoland.media.reduce.consent.v1.me');
-    t.incoming = new Map(); t.wanted = new Map(); t.wantedMedia = new Map(); t.lineRequests = new Map(); t.pending = new Map();
+    t.incoming = new Map(); t.wanted = new Map(); t.wantedMedia = new Map(); t.pending = new Map();
   };
   const wantMedia = (mediaId: string, asked: string[], from: string | null = null) => {
     const got: unknown[] = [];
@@ -251,16 +234,6 @@ async function rigOps() {
         let ok: boolean;
         try { ok = await t.sendToPeer('peer', 'h'.repeat(64), 'documents', { name: 'n', mime: 'application/pdf', blob }); } finally { fast = false; }
         return { ret: text({ ok, frames: frames.filter((f) => !f.includes(' chunk ')), chunks: frames.filter((f) => f.includes(' chunk ')).map((f) => Number(f.split(' ').pop())), last, waits }) };
-      }
-      case 'line': {
-        let got: Response | null | undefined;
-        if (a.unknown === undefined) t.lineRequests.set('r1', { from: 'nest', resolve: (r: Response | null) => { got = r; }, timer: 0 });
-        const msg: Record<string, unknown> = { k: 'http-r', id: 'r1', status: val(a.status) };
-        if (a.body !== undefined) msg.body = val(a.body);
-        if (a.headers !== undefined) msg.headers = val(a.headers);
-        await t.handleControl(msg, val(a.by));
-        const shown = got === undefined ? 'none' : got === null ? null : { status: got.status, body: await got.text(), headers: Object.fromEntries(got.headers.entries()) };
-        return { ret: text({ got: shown, open: t.lineRequests.has('r1') }) };
       }
       case 'mnone': {
         const got = a.none === undefined ? wantMedia('cm-0000000000000001', val(a.asked) as string[]) : [];
@@ -363,7 +336,7 @@ export async function build() {
     let played;
     try { played = await play(rig, SCENARIOS, () => false, run); } finally { close(); }
     return {
-      note: "Card 10 Nest byte frames (5200d): a holder's reply to an offer, a Nest's answer over the line, an asked medium refused or offered, offers of a file, pieces taken whole and in windows, which media are answered from which store, and the safety chain before an original is reduced to its preview — with the frames sent, what the caller got and what lies here after.",
+      note: "Card 10 Nest byte frames (5200d): a holder's reply to an offer, an asked medium refused or offered, offers of a file, pieces taken whole and in windows, which media are answered from which store, and the safety chain before an original is reduced to its preview — with the frames sent, what the caller got and what lies here after.",
       sources: ['src/app/lib/nest/nest-byte-transport.ts'],
       scenarios: played,
     };

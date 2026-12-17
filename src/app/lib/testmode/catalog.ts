@@ -8113,7 +8113,7 @@ const nestSignIn = scenarioOf({
     await ctx.step('held3', async () => {
       const nest2 = await noteSeal2(new URL(base).origin, baseHealth);
       if (!nest2) throw new Error('das Nest nennt keinen passenden Schlüssel');
-      const listRes = await nestFetch(`${base}/nest/objects`, { signal: AbortSignal.timeout(15_000) }, mat.authToken, { piece: { key: mat.key, answer: true } });
+      const listRes = await nestFetch(`${base}/nest/objects`, { signal: AbortSignal.timeout(15_000) }, mat.authToken, { plain: true });
       const objects = listRes.ok ? ((await listRes.json().catch(() => null)) as { objects?: Array<{ addr?: string; sizeBytes?: number; legacy?: number }> } | null)?.objects ?? [] : [];
       const small = objects.filter((o) => !o.legacy && typeof o.addr === 'string' && /^[0-9a-f]{64}$/.test(o.addr) && Number(o.sizeBytes) > 0 && Number(o.sizeBytes) <= 2_000_000)
         .sort((a, b) => Number(a.sizeBytes) - Number(b.sizeBytes))[0];
@@ -8129,7 +8129,7 @@ const nestSignIn = scenarioOf({
       if (!res.ok) throw new Error(`das Nest kennt die Frage v3 nicht (${res.status})`);
       const body = (await res.json().catch(() => null)) as { held?: unknown; proof?: unknown } | null;
       if (body?.held !== true || typeof body.proof !== 'string') throw new Error('das Nest nennt das Objekt aus seiner Liste nicht als gehalten');
-      const bytes = await nestFetch(`${base}/nest/object/${small.addr}?offset=0&length=${Number(small.sizeBytes)}`, { signal: AbortSignal.timeout(30_000) }, mat.authToken, { piece: { key: mat.key, answer: true } });
+      const bytes = await nestFetch(`${base}/nest/object/${small.addr}?offset=0&length=${Number(small.sizeBytes)}`, { signal: AbortSignal.timeout(30_000) }, mat.authToken, { plain: true });
       if (!bytes.ok) throw new Error(`die versiegelten Bytes kamen nicht (${bytes.status})`);
       const ctHash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await bytes.arrayBuffer())), (x) => x.toString(16).padStart(2, '0')).join('');
       if (!(await heldV3Matches(nest2, small.addr!, ctHash, nonce, body.proof))) throw new Error('der Beweis v3 passt nicht zum Schlüssel des Nests');
@@ -8387,7 +8387,7 @@ const nestGuestPlace = scenarioOf({
       headers: body == null ? {} : { 'Content-Type': 'application/octet-stream' },
       body: body == null ? undefined : new TextEncoder().encode(JSON.stringify(body)) as BodyInit,
       signal: AbortSignal.timeout(15_000),
-    }, mat.authToken, body == null ? {} : { piece: { key: mat.key, answer: method === 'POST' } });
+    }, mat.authToken, body == null ? {} : { plain: true });
     let opened: { base: string; id: string } | null = null;
     await ctx.step('open', async () => {
       for (const ep of endpoints) {
@@ -8553,7 +8553,7 @@ const nestChildPlace = scenarioOf({
       headers: body == null ? {} : { 'Content-Type': 'application/octet-stream' },
       body: body == null ? undefined : new TextEncoder().encode(JSON.stringify(body)) as BodyInit,
       signal: AbortSignal.timeout(15_000),
-    }, mat.authToken, body == null ? {} : { piece: { key: mat.key, answer: method === 'POST' } });
+    }, mat.authToken, body == null ? {} : { plain: true });
     let opened: { base: string; id: string } | null = null;
     await ctx.step('open', async () => {
       for (const ep of endpoints) {

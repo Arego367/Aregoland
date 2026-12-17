@@ -77,7 +77,7 @@ const base = (url: string) => url.replace(/\/+$/, "");
 
 async function readWraps(url: string, mat: Mat): Promise<Wrap[] | null> {
   try {
-    const res = await nestFetch(`${base(url)}/nest/rest-wraps`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }, mat.authToken, { piece: { key: mat.key, answer: true } });
+    const res = await nestFetch(`${base(url)}/nest/rest-wraps`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }, mat.authToken, { plain: true });
     if (!res.ok) return null;
     const plain = new Uint8Array(await res.arrayBuffer());
     const list = ask<string | null>("wraps", { body: new TextDecoder().decode(plain) });
@@ -96,7 +96,7 @@ async function postWrap(url: string, mat: Mat, w: Wrap, create: boolean): Promis
       headers: { "Content-Type": "application/octet-stream" },
       body: body as BodyInit,
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    }, mat.authToken, { piece: { key: mat.key } });
+    }, mat.authToken, { plain: true });
     if (res.ok) return "ok";
     if (res.status === 409) {
       const b = await res.json().catch(() => null) as { error?: unknown } | null;
@@ -111,7 +111,7 @@ async function postWrap(url: string, mat: Mat, w: Wrap, create: boolean): Promis
 /** Does R open the sealed objects the Nest lists (or does it list none)? */
 async function opensThisNest(url: string, mat: Mat, keys: NestRestKeys): Promise<boolean> {
   try {
-    const res = await nestFetch(`${base(url)}/nest/objects`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }, mat.authToken, { piece: { key: mat.key, answer: true } });
+    const res = await nestFetch(`${base(url)}/nest/objects`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }, mat.authToken, { plain: true });
     if (!res.ok) return false;
     const plain = new Uint8Array(await res.arrayBuffer());
     const text = ask<string | null>("sealedMetas", { body: new TextDecoder().decode(plain) });

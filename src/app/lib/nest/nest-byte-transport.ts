@@ -663,11 +663,11 @@ type ControlMsg =
   // sagt es (`mnone`), damit der Fragende nicht bis zur Frist wartet.
   | { k: "mreq"; id: string; mediaId: string }
   | { k: "mnone"; id: string; mediaId: string }
-  // 4220ax: a request to a Nest over the line (`nestFetch` when its address is
-  // out of reach) and its answer — the Nest runs it through its own HTTP
-  // handler (`daemon/nest/nest-line-http.js`). Bodies base64.
-  | { k: "http"; id: string; method: string; path: string; headers: Record<string, string>; body: string }
-  | { k: "http-r"; id: string; status: number; headers: Record<string, string>; body: string };
+  // 4220ax: `http`/`http-r` (a request to a Nest over the line under the
+  // account key) are gone with 6116co — the line carries the envelope v2
+  // (`nb2`) instead; such a frame is dropped (`handleControl`).
+  | { k: "http"; id: string }
+  | { k: "http-r"; id: string };
 
 interface ChunkPayload {
   id: string;
@@ -800,7 +800,6 @@ export class NestByteTransport {
   /** Medien-Anfragen (1830), je Kennung. */
   private wantedMedia = new Map<string, WantedMedia>();
   /** 4220ax: requests sent to a Nest over the line, waiting for their `http-r`. */
-  private lineRequests = new Map<string, { from: string; resolve: (r: Response | null) => void; timer: ReturnType<typeof setTimeout> }>();
   /** 6116bg: envelopes v2 sent over the line (`nb2`), by rid — answered only by the Nest asked. */
   private lineSealed = new Map<string, { from: string; resolve: (r: { status: number; body: Uint8Array } | null) => void; timer: ReturnType<typeof setTimeout> }>();
   /** 6266a: secret hand-overs sent over the line (`nr`), by rid — answered only by the Nest asked. */
@@ -840,7 +839,6 @@ export class NestByteTransport {
     if (!material) return;
     this.stopped = false;
     setNestLineRoute(
-      (url, init, authorization) => this.httpOverLine(url, init, authorization),
       (url, env) => this.sealedOverLine(url, env),
       (url, method, body, timeoutMs) => this.rotateOverLine(url, method, body, timeoutMs),
     );
@@ -884,8 +882,6 @@ export class NestByteTransport {
     this.stopped = true;
     setNestLineRoute(null);
     setNestIdResolver(null);
-    for (const r of this.lineRequests.values()) { clearTimeout(r.timer); r.resolve(null); }
-    this.lineRequests.clear();
     for (const r of this.lineSealed.values()) { clearTimeout(r.timer); r.resolve(null); }
     this.lineSealed.clear();
     for (const r of this.lineRotate.values()) { clearTimeout(r.timer); r.resolve(null); }
@@ -1345,34 +1341,6 @@ export class NestByteTransport {
   }
 
   /**
-   * 4220ax: a request to the Nest behind `url` over the direct line — only to a
-   * Nest whose address is entered with its device id and whose line is open
-   * now. Resolves the Nest's answer as a `Response`, or `null` (no line, no
-   * answer within LINE_HTTP_TIMEOUT_MS).
-   */
-  async httpOverLine(url: string, init: RequestInit, authorization: string): Promise<Response | null> {
-    if (this.stopped || !this.mesh) return null;
-    const u = new URL(url);
-    const ep = this.getShownEndpoints().find((e) => { try { return !!e.deviceId && new URL(e.url).origin === u.origin; } catch { return false; } });
-    if (!ep?.deviceId || !this.mesh.reachablePeerIds().includes(ep.deviceId)) return null;
-    const body = await lineBodyBase64(init.body);
-    if (body === null) return null;
-    const headers: Record<string, string> = {};
-    new Headers(init.headers as HeadersInit | undefined).forEach((v, k) => { headers[k] = v; });
-    headers["authorization"] = authorization;
-    const id = crypto.randomUUID();
-    const answer = new Promise<Response | null>((resolve) => {
-      const timer = setTimeout(() => { this.lineRequests.delete(id); resolve(null); }, LINE_HTTP_TIMEOUT_MS);
-      (timer as { unref?: () => void }).unref?.();
-      this.lineRequests.set(id, { from: ep.deviceId!, resolve, timer });
-    });
-    await this.sendControl(ep.deviceId, { k: "http", id, method: (init.method ?? "GET").toUpperCase(), path: `${u.pathname}${u.search}`, headers, body });
-    this.watchLineSilence(ep.deviceId);
-    logDiag("sync", "nest over line", `peer=${diagShortId(ep.deviceId)}`);
-    return answer;
-  }
-
-  /**
    * 6116bg: the envelope v2 to the Nest behind `url` over the line —
    * `{t:'nb2', sender, rid, env}` (Nest 1.82+). No account key: the envelope
    * is sealed to the Nest's identity, its answer comes back sealed as it is.
@@ -1438,13 +1406,13 @@ export class NestByteTransport {
   private checkLineSilence(peerId: string, sentAt: number): void {
     if (this.stopped || !this.mesh) return;
     if ((this.lastFrameAt.get(peerId) ?? 0) >= sentAt) return; // something came: the line lives
-    const waits = [...this.lineRequests.values(), ...this.lineSealed.values(), ...this.lineRotate.values()].some((r) => r.from === peerId);
+    const waits = [...this.lineSealed.values(), ...this.lineRotate.values()].some((r) => r.from === peerId);
     if (!waits) return; // answered meanwhile
     if (Date.now() - (this.renewedAt.get(peerId) ?? 0) < LINE_RENEW_GAP_MS) return;
     if (!this.mesh.renewLink(peerId)) return;
     this.renewedAt.set(peerId, Date.now());
     let ended = 0;
-    for (const map of [this.lineRequests, this.lineSealed, this.lineRotate] as Array<Map<string, { from: string; resolve: (r: null) => void; timer: ReturnType<typeof setTimeout> }>>) {
+    for (const map of [this.lineSealed, this.lineRotate] as Array<Map<string, { from: string; resolve: (r: null) => void; timer: ReturnType<typeof setTimeout> }>>) {
       for (const [k, r] of map) {
         if (r.from !== peerId) continue;
         map.delete(k);
@@ -1487,20 +1455,8 @@ export class NestByteTransport {
   private async handleControl(msg: ControlMsg, fromPeer: string): Promise<void> {
     // 5200d: what each frame may do is the core's (card 10 part `nestTransport`).
     if (!cardsReady()) await whenCards();
-    // 4220ax: the answer of a Nest to a request over the line — only from the Nest asked.
-    if (msg.k === "http-r") {
-      const r = this.lineRequests.get(msg.id);
-      const a = ruleJson<{ take: boolean; status: number; noBody: boolean; headers: boolean; body: boolean }>("lineAnswer", {
-        asked: jt(r ? r.from : null), by: fromPeer, status: jt(msg.status), headers: jt(msg.headers), body: jt(msg.body),
-      });
-      if (!r || !a.take) return;
-      this.lineRequests.delete(msg.id);
-      clearTimeout(r.timer);
-      const bytes = a.body ? base64ToBytes(msg.body as string) : new Uint8Array(0);
-      r.resolve(new Response(a.noBody ? null : (bytes as BlobPart), { status: a.status, headers: a.headers ? msg.headers : {} }));
-      return;
-    }
-    if (msg.k === "http") return; // only a Nest answers these
+    // 6116co: the old request over the line under the account key and its answer — no longer sent, dropped.
+    if (msg.k === "http" || msg.k === "http-r") return;
     // Antworten auf MEINE Offer (have/need/skip) + Ack.
     if (msg.k === "have" || msg.k === "skip") {
       this.pending.get(msg.id)?.reply.get(fromPeer)?.({ k: msg.k });
@@ -2066,7 +2022,7 @@ export class NestByteTransport {
         method: "POST", headers: { "Content-Type": "application/octet-stream" },
         body: new TextEncoder().encode(JSON.stringify({ refs: [ref], devices: { [ref]: devices }, ...(vault ? { vault } : {}) })) as BodyInit,
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken, { piece: { key: mat.key, answer: true } });
+      }, mat.authToken, { plain: true });
       let res = await send(null);
       // 6191: a child's place (5673) opens its register only with the vault key — once more with it.
       const { asksLineVault, lineVaultOf } = await import("@/app/lib/nest/nest-card");
@@ -2169,7 +2125,7 @@ export class NestByteTransport {
         headers: { "Content-Type": "application/octet-stream" },
         body: body as BodyInit,
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken, { piece: { key: mat.key } });
+      }, mat.authToken, { plain: true });
       if (!res.ok) return null;
       const s = await res.json() as NestSettings;
       if (s && typeof s.deviceId === "string" && s.deviceId) this.bindEndpointDeviceId(url, s.deviceId);
@@ -2197,7 +2153,7 @@ export class NestByteTransport {
         headers: { "Content-Type": "application/octet-stream" },
         body: body as BodyInit,
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken, { piece: { key: mat.key } });
+      }, mat.authToken, { plain: true });
       if (res.status === 400) {
         const e = await res.json().catch(() => null) as { error?: string } | null;
         return e?.error === "bad_relay" ? { kind: "bad" } : { kind: "failed" };
@@ -2257,7 +2213,7 @@ export class NestByteTransport {
     try {
       const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/turn-credentials", {
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken, { piece: { key: mat.key, answer: true } });
+      }, mat.authToken, { plain: true });
       if (res.status === 404) return { kind: "no", reason: "old_nest" };
       if (res.status === 403) return { kind: "no", reason: "owner_only" };
       if (!res.ok) return { kind: "unreachable" };
@@ -2307,7 +2263,7 @@ export class NestByteTransport {
         headers: { "Content-Type": "application/octet-stream" },
         body: body as BodyInit,
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken, { piece: { key: mat.key } });
+      }, mat.authToken, { plain: true });
       if (!res.ok) return null;
       return readNestGuestsView(await res.json());
     } catch {
@@ -2374,7 +2330,7 @@ export class NestByteTransport {
         headers: { "Content-Type": "application/octet-stream" },
         body: new TextEncoder().encode(JSON.stringify(body)) as BodyInit,
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken, { force: true, piece: { key: mat.key } });
+      }, mat.authToken, { force: true, plain: true });
       if (res.status === 409) return "no_updater";
       if (res.status === 404) return "old";
       if (!res.ok) return "unreachable";
@@ -2411,7 +2367,7 @@ export class NestByteTransport {
         headers: { "Content-Type": "application/octet-stream" },
         body: body as BodyInit,
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken, { piece: { key: mat.key } });
+      }, mat.authToken, { plain: true });
       if (res.ok) return "ok";
       return res.status === 409 ? "other_proof" : "failed";
     } catch {
@@ -2531,7 +2487,7 @@ export class NestByteTransport {
     try {
       const res = await nestFetch(`${url.replace(/\/+$/, "")}/nest/folder/${encodeURIComponent(nestId)}`, {
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken, { piece: { key: mat.key, answer: true } });
+      }, mat.authToken, { plain: true });
       if (!res.ok) return null;
       const plain = new Uint8Array(await res.arrayBuffer());
       if (!plain) return null;
@@ -2582,7 +2538,7 @@ export class NestByteTransport {
     try {
       const res = await nestFetch(`${url.replace(/\/+$/, "")}/nest/folders`, {
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken, { piece: { key: mat.key, answer: true } });
+      }, mat.authToken, { plain: true });
       if (!res.ok) return null;
       const plain = new Uint8Array(await res.arrayBuffer());
       if (!plain) return null;
@@ -2614,7 +2570,7 @@ export class NestByteTransport {
         headers: { "Content-Type": "application/octet-stream" },
         body: body as BodyInit,
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken, { piece: { key: mat.key } });
+      }, mat.authToken, { plain: true });
       if (!res.ok) return null;
       return await res.json() as { put?: number; removed?: number; missing?: string[]; refused?: string[] };
     } catch {
@@ -2768,7 +2724,7 @@ export class NestByteTransport {
         const res = await nestFetch(`${b}/nest/legacy/lease`, {
           method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: body as BodyInit,
           signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-        }, mat.authToken, { piece: { key: mat.key } });
+        }, mat.authToken, { plain: true });
         return res.ok;
       } catch {
         return false;
@@ -2779,7 +2735,7 @@ export class NestByteTransport {
     try {
       const plainJson = async (path: string): Promise<Record<string, unknown> | null> => {
         try {
-          const res = await nestFetch(`${b}${path}`, { signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS) }, mat.authToken, { piece: { key: mat.key, answer: true } });
+          const res = await nestFetch(`${b}${path}`, { signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS) }, mat.authToken, { plain: true });
           if (!res.ok) return null;
           const plain = new Uint8Array(await res.arrayBuffer());
           return plain ? JSON.parse(new TextDecoder().decode(plain)) as Record<string, unknown> : null;
@@ -2947,7 +2903,7 @@ export class NestByteTransport {
     try {
       const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/objects", {
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken, { piece: { key: mat.key, answer: true } });
+      }, mat.authToken, { plain: true });
       if (!res.ok) return;
       const plain = new Uint8Array(await res.arrayBuffer());
       if (!plain) return;
@@ -3022,7 +2978,7 @@ export class NestByteTransport {
       const q = area ? "?area=" + encodeURIComponent(area) : "";
       const res = await nestFetch(ep.url.replace(/\/+$/, "") + "/nest/objects" + q, {
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
-      }, mat.authToken, { piece: { key: mat.key, answer: true } });
+      }, mat.authToken, { plain: true });
       if (!res.ok) return [];
       const enc = new Uint8Array(await res.arrayBuffer());
       const plain = enc;
@@ -3266,17 +3222,6 @@ export async function readHeldMomentOriginal(momentId: string): Promise<{ bytes:
   });
   if (!media || !mm.ok) return null;
   return { bytes: base64ToBytes(dataUrl.slice(comma + ";base64,".length)), mime: mm.mime, gate: "kreis" };
-}
-
-/** 4220ax: a request body as base64 for the line; `null` = a body kind it cannot carry. */
-async function lineBodyBase64(body: BodyInit | null | undefined): Promise<string | null> {
-  if (body == null) return "";
-  if (typeof body === "string") return bytesToBase64(new TextEncoder().encode(body));
-  if (body instanceof Uint8Array) return bytesToBase64(body);
-  if (body instanceof ArrayBuffer) return bytesToBase64(new Uint8Array(body));
-  if (ArrayBuffer.isView(body)) return bytesToBase64(new Uint8Array(body.buffer, body.byteOffset, body.byteLength));
-  if (typeof Blob !== "undefined" && body instanceof Blob) return bytesToBase64(new Uint8Array(await body.arrayBuffer()));
-  return null;
 }
 
 function concatBytes(parts: Uint8Array[]): Uint8Array {

@@ -377,7 +377,7 @@ async function realDoors(): Promise<NestPlaceDoors> {
       body: body == null ? undefined : new TextEncoder().encode(JSON.stringify(body)) as BodyInit,
       signal: AbortSignal.timeout(15_000),
       // 6116ba: sealed with the byte key in `nestFetch` (plain inside v2); only opening a place answers sealed.
-    }, mat.authToken, { piece: { key: mat.key, answer: method === "POST" && /\/nest\/places$/.test(url) } });
+    }, mat.authToken, { plain: true });
   };
   return (doors = {
     endpoints: () => getNestByteTransport().getEndpoints().map((ep) => ({ url: ep.url, deviceId: ep.deviceId ?? null })),

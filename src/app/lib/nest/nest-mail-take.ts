@@ -263,7 +263,7 @@ async function mailKeyFor(
     method: "POST",
     headers: { "Content-Type": "application/octet-stream" },
     body: body as BodyInit,
-  }, material.authToken, { piece: { key: material.key } });
+  }, material.authToken, { plain: true });
   // 409: another device laid one first — this round reads nothing sealed, the next opens that one.
   if (!r.ok) { logDiag("sync", "nest mail key", `state=refused status=${r.status}`); return null; }
   logDiag("sync", "nest mail key", "state=laid");
@@ -314,7 +314,7 @@ export async function fetchNestMailBody(
   for (const { w, from, len } of plan.windows) {
     if (have.has(w)) continue;
     if (budget.left <= 0) return null;
-    const res = await nestFetch(`${base}/nest/mail/body?id=${encodeURIComponent(id)}&from=${from}&len=${len}`, {}, material.authToken, { piece: { key: material.key, answer: true } });
+    const res = await nestFetch(`${base}/nest/mail/body?id=${encodeURIComponent(id)}&from=${from}&len=${len}`, {}, material.authToken, { plain: true });
     if (!res.ok) return null;
     const plain = new Uint8Array(await res.arrayBuffer());
     if (plain.length !== len) return null;
@@ -415,7 +415,7 @@ export async function takeNestMail(
       method: "POST",
       headers: { "Content-Type": "application/octet-stream" },
       body: body as BodyInit,
-    }, material.authToken, { piece: { key: material.key } });
+    }, material.authToken, { plain: true });
     if (r.ok) taken += done.length;
   };
 
@@ -428,7 +428,7 @@ export async function takeNestMail(
     let since = 0;
     let first: MailAnswer | null = null;
     for (let page = 0; page < NEST_MAIL_PAGES_PER_ROUND; page++) {
-      const res = await nestFetch(`${base}/nest/mail?since=${encodeURIComponent(String(since))}${sealed ? "&v=2" : ""}`, {}, material.authToken, { piece: { key: material.key, answer: true } });
+      const res = await nestFetch(`${base}/nest/mail?since=${encodeURIComponent(String(since))}${sealed ? "&v=2" : ""}`, {}, material.authToken, { plain: true });
       if (!res.ok) {
         // An older Nest has no mailbox (404) — nothing to take, nothing to say,
         // and nothing to ask for the next hour (4564c).

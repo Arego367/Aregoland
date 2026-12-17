@@ -231,7 +231,7 @@ export async function uploadToNest(
   // Unterschrieben je Anfrage (2916f) — das Token selbst geht nicht mit.
   const send = (u: string, i: RequestInit) => nestFetch(u, i, mat.authToken);
   // 6116ba: a body the byte key seals — in `nestFetch` (plain inside v2); the answers are plain.
-  const sendPiece = (u: string, i: RequestInit) => nestFetch(u, i, mat.authToken, { piece: { key: mat.key } });
+  const sendPiece = (u: string, i: RequestInit) => nestFetch(u, i, mat.authToken, { plain: true });
   let uploadId: string | null = job.uploadId ?? null;
   if (!cardsReady()) await whenCards(); // 5200f: every turn below is the core's
   const L = upJson<UploadLimits>("limits");
@@ -458,7 +458,7 @@ async function sealedRange(
 ): Promise<{ bytes: Uint8Array; total: number } | "missing" | null> {
   const res = await nestFetch(`${base(url)}/nest/object/${addr}?offset=${offset}&length=${length}`, {
     signal: AbortSignal.timeout(timeout),
-  }, mat.authToken, { piece: { key: mat.key, answer: true } });
+  }, mat.authToken, { plain: true });
   // 5200q: the answer and the size are the core's (`rangeAnswer`, `sizeHeader`).
   if (!cardsReady()) await whenCards();
   const read = up<"missing" | "fail" | "read">("rangeAnswer", { status: res.status, ok: res.ok });
@@ -610,7 +610,7 @@ async function legacyPlainRange(
   for (;;) {
     const res = await nestFetch(`${base(url)}/nest/object/${hash}?offset=${at}&length=${Math.min(NEST_PIECE_BYTES, end - at)}`, {
       signal: AbortSignal.timeout(timeout),
-    }, mat.authToken, { piece: { key: mat.key, answer: true } });
+    }, mat.authToken, { plain: true });
     const step = up<"end" | "fail" | "read">("legacyRangeStep", { status: res.status, ok: res.ok });
     if (step === "end") break;
     if (step === "fail") return null;
@@ -634,7 +634,7 @@ async function legacyPlainDownload(
   url: string, mat: NestPieceMaterial, hash: string, mime: string | undefined, timeout: number,
 ): Promise<Blob | null> {
   // Unterschrieben je Anfrage (2916f) — das Token selbst geht nicht mit.
-  const send = (u: string, i: RequestInit) => nestFetch(u, i, mat.authToken, { piece: { key: mat.key, answer: true } });
+  const send = (u: string, i: RequestInit) => nestFetch(u, i, mat.authToken, { plain: true });
   const hasher = await openSha256Stream();
   const parts: Blob[] = [];
   let offset = 0;
@@ -664,7 +664,7 @@ async function legacyPlainDownload(
 async function legacyDownload(
   url: string, mat: NestPieceMaterial, hash: string, mime: string | undefined, timeout: number,
 ): Promise<Blob | null> {
-  const send = (u: string, i: RequestInit) => nestFetch(u, i, mat.authToken, { piece: { key: mat.key, answer: true } });
+  const send = (u: string, i: RequestInit) => nestFetch(u, i, mat.authToken, { plain: true });
   const res = await send(`${base(url)}/nest/object/${hash}`, {
     signal: AbortSignal.timeout(timeout),
   });

@@ -451,7 +451,7 @@ export async function keepContactLines(
   const send = async (path: string, payload: unknown): Promise<Response> => nestFetch(`${base}${path}`, {
     method: "POST", headers: { "Content-Type": "application/octet-stream" },
     body: new TextEncoder().encode(JSON.stringify(payload)) as BodyInit,
-  }, material.authToken, { piece: { key: material.key, answer: path === "/nest/line/keys" } });
+  }, material.authToken, { plain: true });
   // 6191: a child's place answers 409 `vault_required` until a device handed
   // its vault key (after each start of the Nest) — then once more with it.
   let vault: string | null = null;

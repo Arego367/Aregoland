@@ -221,26 +221,20 @@ export async function nestVerifier(authToken: string): Promise<{ x: string; y: s
 }
 
 /**
- * 6116ba: a route whose body (and 2xx answer, when `answer`) the Nest once
- * sealed with the account's byte key. 6116co: that layer is gone (Nest 1.96
- * keeps no byte key, rule draft 831) — such a request goes inside the
- * envelope v2 with `plain: 1`, its body and answer plain; the envelope alone
- * hides them. `key` is no longer used.
- */
-export type NestPiece = { key: Uint8Array; answer?: boolean };
-
-/**
  * `fetch` an das eigene Nest — immer unterschrieben (5124), immer versiegelt (5130).
  *
  * 3361: while the Nest waits out its backoff this throws
  * {@link NestUnreachableError} without a request; `force` asks anyway.
  * 6116co: only the envelope v2 to the Nest's own key; an own Nest whose key
  * is not known (yet) gets nothing and answers 503 `x-nest-seal2: unknown`.
+ * `plain` marks a route whose body (and answer) the Nest once sealed with the
+ * account's byte key (6116ba): it goes with `plain: 1` inside the envelope,
+ * both plain — the envelope alone hides them; Nest 1.96 keeps no byte key.
  */
 export async function nestFetch(
-  url: string, init: RequestInit, authToken: string, opts: { force?: boolean; piece?: NestPiece } = {},
+  url: string, init: RequestInit, authToken: string, opts: { force?: boolean; plain?: boolean } = {},
 ): Promise<Response> {
-  return nestFetchWay(url, init, authToken, opts.force, !!opts.piece);
+  return nestFetchWay(url, init, authToken, opts.force, !!opts.plain);
 }
 
 /**
@@ -347,15 +341,8 @@ export function addressBlockedHere(url: string): boolean {
 }
 
 /**
- * 4220ax: the way to a Nest over its direct werift line (Stage 1, cover 4220)
- * — set by the byte transport, which holds the line. `null` = no open line to
- * the Nest behind this address; then `nestFetch` fails as before.
- */
-export type NestLineRoute = (url: string, init: RequestInit, authorization: string) => Promise<Response | null>;
-let lineRoute: NestLineRoute | null = null;
-
-/**
- * 6116bg: the envelope v2 over the line — the frame `{t:'nb2', sender, rid,
+ * 4220ax/6116bg: the way to a Nest over its direct werift line (Stage 1,
+ * cover 4220), set by the byte transport, which holds the line: the envelope v2 over the line — the frame `{t:'nb2', sender, rid,
  * env}` (Nest 1.82+, `nest-line-http.js`): the request sealed to the Nest's
  * identity exactly as `POST /nest/sealed` takes it, no account key on the
  * line. Resolves the door's status and the (sealed) answer bytes, or `null`
@@ -424,11 +411,14 @@ async function overNet(url: string, init: RequestInit, authToken: string, force:
   }
 }
 
-/** The byte transport registers (or clears) the way over the line. */
-export function setNestLineRoute(route: NestLineRoute | null, sealedRoute: NestLineSealedRoute | null = null, rotateRoute: NestLineRotateRoute | null = null): void {
-  lineRoute = route;
-  lineSealedRoute = route ? sealedRoute : null;
-  lineRotateRoute = route ? rotateRoute : null;
+/**
+ * The byte transport registers (or clears, `null`) the way over the line.
+ * 6116co: only the envelope v2 (`nb2`) and the hand-over (`nr`) — the old
+ * frame with the account token's envelope is gone.
+ */
+export function setNestLineRoute(sealedRoute: NestLineSealedRoute | null, rotateRoute: NestLineRotateRoute | null = null): void {
+  lineSealedRoute = sealedRoute;
+  lineRotateRoute = sealedRoute ? rotateRoute : null;
 }
 
 /** 6266a: which way the hand-over's call went — the next call of the same hand-over takes it again. */
@@ -490,7 +480,7 @@ export async function nestRotateFetch(
  * line, and answers at once when that is not open either.
  */
 export function nestHasLineRoute(): boolean {
-  return lineRoute !== null;
+  return lineSealedRoute !== null;
 }
 
 /**
@@ -501,7 +491,7 @@ export function nestHasLineRoute(): boolean {
  * health is asked first: it would need the very address that is out of reach.
  */
 async function overLine(url: string, init: RequestInit, authToken: string, plain: boolean): Promise<Response | null> {
-  if (!lineRoute || !lineSealedRoute) return null;
+  if (!lineSealedRoute) return null;
   const origin = new URL(url).origin;
   const nest2 = seal2For(origin);
   if (!nest2) return null;
