@@ -39,9 +39,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -74,9 +77,13 @@ import eu.aregoland.app.ui.theme.Aregoland
  * twelve years at a time, paged by twelve, or a typed year 1–9999. A picked
  * year returns to the month tiles; a picked month shows that month (the same
  * day, held to the month's last).
+ *
+ * In Woche (4477hb, [pickMonth] false) the card holds the day grid instead
+ * („Tag wählen“): ‹ month ›, the month title the door to the year view, six
+ * week rows; a picked day shows the days from it on.
  */
 @Composable
-fun AlltagDatePage(value: String, onPick: (String) -> Unit, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+fun AlltagDatePage(value: String, pickMonth: Boolean, onPick: (String) -> Unit, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
     var cursor by rememberSaveable { mutableStateOf(value) }
     var years by rememberSaveable { mutableStateOf(false) }
     var yearBase by rememberSaveable { mutableStateOf(yearPageStart(calendarOf(value).get(Calendar.YEAR))) }
@@ -105,7 +112,7 @@ fun AlltagDatePage(value: String, onPick: (String) -> Unit, onBack: () -> Unit, 
         Box(Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp)) {
                 Text(
-                    label(if (years) R.string.common__pickYear else R.string.common__pickMonth).uppercase(),
+                    label(if (years) R.string.common__pickYear else if (pickMonth) R.string.common__pickMonth else R.string.common__pickDay).uppercase(),
                     modifier = Modifier.padding(horizontal = 8.dp).padding(bottom = 8.dp).semantics { heading() },
                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                     color = Aregoland.colors.textMuted,
@@ -127,6 +134,18 @@ fun AlltagDatePage(value: String, onPick: (String) -> Unit, onBack: () -> Unit, 
                                 cursor = withYear(cursor, y)
                                 years = false
                             },
+                        )
+                    } else if (!pickMonth) {
+                        DaysView(
+                            cursor = cursor,
+                            value = value,
+                            today = today,
+                            onMonthStep = { dir -> withMonthStep(cursor, dir)?.let { cursor = it } },
+                            onYears = {
+                                yearBase = yearPageStart(calendarOf(cursor).get(Calendar.YEAR))
+                                years = true
+                            },
+                            onDay = onPick,
                         )
                     } else {
                         MonthView(
@@ -188,6 +207,106 @@ private fun MonthView(cursor: String, today: String, onYearStep: (Int) -> Unit, 
             onTap = onMonth,
         )
     }
+}
+
+/**
+ * The day grid (`DatePickerSheet` days): ‹ month › — the month title the
+ * door to the year view —, the weekday heads, always six week rows; the
+ * chosen day accent, today accent-soft and ringed, each day 44 dp high and
+ * read out as its full date.
+ */
+@Composable
+private fun DaysView(cursor: String, value: String, today: String, onMonthStep: (Int) -> Unit, onYears: () -> Unit, onDay: (String) -> Unit) {
+    val colors = Aregoland.colors
+    val locale = appFormatLocale()
+    val at = calendarOf(cursor)
+    val title = remember(cursor.take(7), locale) { DateFormat.getInstanceForSkeleton("yMMMM", locale).format(at.time) }
+    val year = at.get(Calendar.YEAR)
+    NavRow(
+        backLabel = label(R.string.common__previousMonth),
+        nextLabel = label(R.string.common__nextMonth),
+        backEnabled = !(year == YEAR_FIRST && at.get(Calendar.MONTH) == 0),
+        nextEnabled = !(year == YEAR_LAST && at.get(Calendar.MONTH) == 11),
+        onBack = { onMonthStep(-1) },
+        onNext = { onMonthStep(1) },
+    ) {
+        val spoken = label(R.string.common__pickYearOf, title)
+        TextButton(onClick = onYears, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).semantics { contentDescription = spoken }) {
+            Text(
+                title,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.text,
+                maxLines = 1,
+            )
+        }
+    }
+    val weekdays = stringArrayResource(R.array.calendar__weekdaysShort)
+    Row(Modifier.fillMaxWidth().clearAndSetSemantics { }) {
+        weekdays.forEach { wd ->
+            Text(
+                wd,
+                modifier = Modifier.weight(1f).padding(vertical = 4.dp),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.textMuted,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+            )
+        }
+    }
+    val rows = remember(cursor.take(7)) { daysGrid(cursor) }
+    rows.forEach { row ->
+        Row(Modifier.fillMaxWidth()) {
+            row.forEach { ds ->
+                Box(Modifier.weight(1f).heightIn(min = 44.dp), contentAlignment = Alignment.Center) {
+                    if (ds != null) {
+                        val on = ds == value
+                        val now = ds == today
+                        val shape = RoundedCornerShape(8.dp)
+                        val spoken = remember(ds, locale) { DateFormat.getInstanceForSkeleton("EEEEdMMMMy", locale).format(calendarOf(ds).time) }
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 44.dp)
+                                .background(if (on) colors.accent else if (now) colors.accentSoft else Color.Transparent, shape)
+                                .then(if (!on && now) Modifier.border(1.dp, colors.accent, shape) else Modifier)
+                                .selectable(selected = on, role = Role.Button, onClick = { onDay(ds) })
+                                .semantics { contentDescription = spoken },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                calendarOf(ds).get(Calendar.DAY_OF_MONTH).toString(),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = if (on || now) FontWeight.SemiBold else FontWeight.Normal),
+                                color = if (on) colors.accentFg else if (now) colors.accent else colors.text,
+                                maxLines = 1,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The month of [cursor] as six rows of seven days, Monday first, the days outside the month null (`PICKER_WEEK_ROWS`). */
+private fun daysGrid(cursor: String): List<List<String?>> {
+    val c = calendarOf("${cursor.take(7)}-01")
+    val pad = (c.get(Calendar.DAY_OF_WEEK) + 5) % 7
+    val days = c.getActualMaximum(Calendar.DAY_OF_MONTH)
+    val cells = ArrayList<String?>()
+    repeat(pad) { cells += null }
+    for (d in 1..days) {
+        c.set(Calendar.DAY_OF_MONTH, d)
+        cells += dateOf(c)
+    }
+    while (cells.size < 42) cells += null
+    return cells.chunked(7)
+}
+
+/** One month on or back (the same day, held to the month's last); null beyond 1..9999. */
+private fun withMonthStep(date: String, dir: Int): String? {
+    val next = stepMonth(date, dir)
+    return if (next == date) null else next
 }
 
 @Composable

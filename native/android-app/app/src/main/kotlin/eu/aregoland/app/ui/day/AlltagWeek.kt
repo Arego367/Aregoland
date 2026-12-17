@@ -1,0 +1,463 @@
+package eu.aregoland.app.ui.day
+
+import android.icu.text.DateFormat
+import android.icu.text.DateIntervalFormat
+import android.icu.util.DateInterval
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import eu.aregoland.app.R
+import eu.aregoland.app.day.DayDates
+import eu.aregoland.app.day.DayEntry
+import eu.aregoland.app.day.DayPaint
+import eu.aregoland.app.day.member
+import eu.aregoland.app.ui.gallery.Glyph
+import eu.aregoland.app.ui.gallery.label
+import eu.aregoland.app.ui.theme.Aregoland
+import eu.aregoland.app.ui.theme.solid
+import eu.aregoland.app.ui.theme.tone
+import kotlinx.coroutines.delay
+import org.json.JSONObject
+import java.util.Locale
+
+/*
+ * Alltag's Woche view (card 5 5.2, „Tage"), native 4477hb: the shown days
+ * side by side (how many, which weekdays and which hours: Settings → Alltag,
+ * the core's `days` `config`; the days themselves the core's `grid`
+ * `rolling`). Over the grid the day heads (today in an accent circle), the
+ * birthdays' row and the all-day row (5.26: a span over several days runs
+ * through, round only at its real start and end; a done task on its day,
+ * 5.57, struck through and dimmed). The grid: the hours in their own column,
+ * a line every half hour, the time blocks as bands with their name, the
+ * appointments as pills on their minutes — overlapping ones side by side
+ * (`assignLanes`) —, and the „jetzt" line over all days while today is shown.
+ * The hour window grows so every appointment and block outside it shows
+ * whole (`computeDaysWindow`). Pill shape: `weekPillShape` (4927).
+ *
+ * Not yet here (their own steps of cover 4477): the tap on a pill (4477hc),
+ * the tap on a free time and moving a pill by drag (4477hd).
+ */
+
+/** What the shown days carry: their entries, birthdays, the children's names, the time blocks per day. */
+internal data class WeekRead(
+    val key: String,
+    val days: Map<String, List<DayEntry>>,
+    val birthdays: Map<String, List<JSONObject>>,
+    val childNames: Map<String, String>,
+    val blocks: Map<String, List<JSONObject>>,
+)
+
+@Composable
+internal fun WeekView(shown: List<String>, today: String, startHour: Int, endHour: Int, read: WeekRead?, paint: DayPaint) {
+    val colors = Aregoland.colors
+    val weekdays = stringArrayResource(R.array.calendar__weekdaysShort)
+    val oneDay = shown.size <= 1
+    val perDay = shown.map { ds ->
+        val timed = read?.days?.get(ds).orEmpty().filter { it.event.optString("duration") != "allday" }
+        Triple(ds, timedOf(timed), read?.blocks?.get(ds).orEmpty())
+    }
+    val window = remember(perDay, startHour, endHour) {
+        val bounds = ArrayList<Pair<Int, Int>>()
+        perDay.forEach { (_, timed, blocks) ->
+            timed.forEach { bounds += it.start to it.end }
+            blocks.forEach { bounds += minutesOf(it.optString("startTime")) to minutesOf(it.optString("endTime")) }
+        }
+        daysWindow(startHour, endHour, bounds)
+    }
+    Column(Modifier.fillMaxSize()) {
+        // The day heads.
+        Row(Modifier.fillMaxWidth()) {
+            Box(Modifier.width(GUTTER_W))
+            shown.forEach { ds ->
+                val isToday = ds == today
+                Column(Modifier.weight(1f).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        weekdays.getOrElse(DayDates.weekdayMon(ds)) { "" }.uppercase(),
+                        style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.Medium),
+                        color = if (isToday) colors.accent else colors.textMuted,
+                        maxLines = 1,
+                    )
+                    val day = ds.takeLast(2).trimStart('0')
+                    if (isToday) {
+                        Box(Modifier.size(28.dp).background(colors.accent, CircleShape), contentAlignment = Alignment.Center) {
+                            Text(day, style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold), color = colors.accentFg, maxLines = 1)
+                        }
+                    } else {
+                        Text(day, style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Bold, lineHeight = 18.sp), color = colors.textMuted, maxLines = 1)
+                    }
+                }
+            }
+        }
+        // The birthdays.
+        if (shown.any { read?.birthdays?.get(it).orEmpty().isNotEmpty() }) {
+            Row(Modifier.fillMaxWidth().background(colors.iconPinkSoft)) {
+                Box(Modifier.width(GUTTER_W))
+                shown.forEach { ds ->
+                    val year = ds.take(4).toIntOrNull() ?: 0
+                    Column(Modifier.weight(1f).padding(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        read?.birthdays?.get(ds).orEmpty().forEach { bd ->
+                            val born = bd.optInt("year", 0)
+                            val text = if (born > 0 && year >= born) "${bd.optString("name")} (${year - born})" else bd.optString("name")
+                            BirthdayPill(bd, paint, text)
+                        }
+                    }
+                }
+            }
+        }
+        // The all-day row.
+        if (shown.any { ds -> read?.days?.get(ds).orEmpty().any { it.event.optString("duration") == "allday" } }) {
+            Row(Modifier.fillMaxWidth()) {
+                Box(Modifier.width(GUTTER_W))
+                shown.forEach { ds ->
+                    Column(Modifier.weight(1f).padding(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        read?.days?.get(ds).orEmpty().filter { it.event.optString("duration") == "allday" }.forEach { e ->
+                            val seg = e.event.optJSONObject("segment")
+                            val start = seg?.optBoolean("startsHere", true) ?: true
+                            val end = seg?.optBoolean("endsHere", true) ?: true
+                            val r = 4.dp
+                            val corner = RoundedCornerShape(
+                                topStart = if (start) r else 0.dp, bottomStart = if (start) r else 0.dp,
+                                topEnd = if (end) r else 0.dp, bottomEnd = if (end) r else 0.dp,
+                            )
+                            EntryPill(e, null, read?.childNames.orEmpty(), paint, corner)
+                        }
+                    }
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(colors.line))
+        }
+        // The grid.
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val height = maxHeight
+            Row(Modifier.fillMaxSize()) {
+                TimeGutter(window.first, window.second, height)
+                perDay.forEachIndexed { i, (_, timed, blocks) ->
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        DayColumn(timed, blocks, window, height, compact = !oneDay, paint = paint)
+                    }
+                    if (i < perDay.size - 1) Box(Modifier.width(1.dp).fillMaxHeight().background(colors.line))
+                }
+            }
+            if (shown.contains(today)) NowLine(window, height)
+        }
+    }
+}
+
+/** An appointment of the grid on its minutes. */
+private data class Timed(val entry: DayEntry, val start: Int, val end: Int)
+
+/** `timedEventsOf`: the timed entries on their minutes, by start then end. */
+private fun timedOf(entries: List<DayEntry>): List<Timed> = entries.map { e ->
+    val start = minutesOf(e.event.optString("startTime"))
+    val end = minOf(DAY_MIN, start + maxOf(1, durationMinutes(e.event)))
+    Timed(e, start, end)
+}.sortedWith(compareBy<Timed> { it.start }.thenBy { it.end })
+
+/** `durationMinutes`: the presets, a custom length (60 when none), all-day 0. */
+private fun durationMinutes(ev: JSONObject): Int = when (ev.optString("duration")) {
+    "15min" -> 15
+    "30min" -> 30
+    "1h" -> 60
+    "2h" -> 120
+    "allday" -> 0
+    "custom" -> (ev.member("customDurationMinutes") as? Number)?.toInt() ?: 60
+    else -> 0
+}
+
+/** `toMinutes`: „HH:mm" → minute of the day. */
+private fun minutesOf(t: String): Int {
+    val p = t.split(":")
+    return (p.getOrNull(0)?.toIntOrNull() ?: 0) * 60 + (p.getOrNull(1)?.toIntOrNull() ?: 0)
+}
+
+/** `computeDaysWindow`: the set window, grown over everything outside it, its edges on half hours. */
+private fun daysWindow(startHour: Int, endHour: Int, bounds: List<Pair<Int, Int>>): Pair<Int, Int> {
+    var s = startHour * 60
+    var e = endHour * 60
+    bounds.forEach { (a, b) ->
+        if (a < s) s = a
+        if (b > e) e = b
+    }
+    s = maxOf(0, Math.floorDiv(s, SLOT_MIN) * SLOT_MIN)
+    e = minOf(DAY_MIN, ((e + SLOT_MIN - 1) / SLOT_MIN) * SLOT_MIN)
+    return if (e <= s) 0 to DAY_MIN else s to e
+}
+
+/** `assignLanes`: overlapping appointments side by side — each its lane and its cluster's lane count. */
+private fun lanesOf(timed: List<Timed>): List<Triple<Timed, Int, Int>> {
+    val out = ArrayList<Triple<Timed, Int, Int>>()
+    var cluster = ArrayList<Pair<Timed, Int>>()
+    var clusterEnd = -1
+    fun flush() {
+        val lanes = cluster.maxOfOrNull { it.second + 1 } ?: 1
+        cluster.forEach { out += Triple(it.first, it.second, lanes) }
+        cluster = ArrayList()
+        clusterEnd = -1
+    }
+    for (t in timed) {
+        if (cluster.isNotEmpty() && t.start >= clusterEnd) flush()
+        val used = cluster.filter { it.first.end > t.start }.map { it.second }.toSet()
+        var lane = 0
+        while (lane in used) lane++
+        cluster += t to lane
+        clusterEnd = maxOf(clusterEnd, t.end)
+    }
+    if (cluster.isNotEmpty()) flush()
+    return out
+}
+
+/** The hours in their own column: each number centred on its line, the window's edges without one. */
+@Composable
+private fun TimeGutter(startMin: Int, endMin: Int, height: Dp) {
+    val range = endMin - startMin
+    Box(Modifier.width(GUTTER_W).fillMaxHeight().clearAndSetSemantics { }) {
+        if (range <= 0 || height <= 0.dp) return@Box
+        val perMin = height.value / range
+        val step = maxOf(1, kotlin.math.ceil(LABEL_GAP / maxOf(1f, 60 * perMin)).toInt())
+        val first = startMin / 60 + 1
+        var h = first
+        while (h * 60 < endMin) {
+            if ((h - first) % step == 0) {
+                Text(
+                    "%02d".format(Locale.ROOT, h),
+                    modifier = Modifier.align(Alignment.TopEnd).offset(y = ((h * 60 - startMin) * perMin).dp - 6.dp).padding(end = 4.dp),
+                    style = TextStyle(fontSize = 10.sp, lineHeight = 12.sp),
+                    color = Aregoland.colors.textMuted,
+                    maxLines = 1,
+                )
+            }
+            h++
+        }
+    }
+}
+
+/** One day's column: the blocks' bands, the half-hour lines, the appointments in their lanes. */
+@Composable
+private fun DayColumn(timed: List<Timed>, blocks: List<JSONObject>, window: Pair<Int, Int>, height: Dp, compact: Boolean, paint: DayPaint) {
+    val colors = Aregoland.colors
+    val (startMin, endMin) = window
+    val range = endMin - startMin
+    if (range <= 0 || height <= 0.dp) return
+    val perMin = height.value / range
+    fun y(m: Int): Dp = ((m.coerceIn(startMin, endMin) - startMin) * perMin).dp
+    var widthPx by remember { mutableStateOf(0) }
+    val density = LocalDensity.current
+    Box(Modifier.fillMaxSize().onSizeChanged { widthPx = it.width }) {
+        // The bands: drawn in reverse, so the block that ranks first lies on top — what shows is what holds.
+        blocks.asReversed().forEach { tb ->
+            val s = maxOf(minutesOf(tb.optString("startTime")), startMin)
+            val e = minOf(minutesOf(tb.optString("endTime")), endMin)
+            if (e > s) {
+                val (ground, ink) = blockPaint(paint, tb.member("color") as? String)
+                Box(Modifier.fillMaxWidth().offset(y = y(s)).height(((e - s) * perMin).dp).background(ground)) {
+                    Text(
+                        tb.optString("name"),
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        style = TextStyle(fontSize = 10.sp, lineHeight = 10.sp),
+                        color = ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        // The half-hour lines.
+        Canvas(Modifier.fillMaxSize()) {
+            var m = startMin
+            while (m < endMin) {
+                val py = (m - startMin) * perMin * density.density
+                drawLine(colors.line, Offset(0f, py), Offset(size.width, py), strokeWidth = 1f)
+                m += SLOT_MIN
+            }
+        }
+        // The pills.
+        lanesOf(timed).forEach { (t, lane, lanes) ->
+            val s = maxOf(t.start, startMin)
+            val e = minOf(t.end, endMin)
+            val h = maxOf(MIN_PILL_H, ((e - s) * perMin))
+            val w = if (widthPx > 0) with(density) { widthPx.toDp().value } / lanes - 2f else 0f
+            val left = if (widthPx > 0) with(density) { widthPx.toDp().value } * lane / lanes else 0f
+            GridPill(t.entry, Modifier.offset(x = left.dp, y = y(s)).width(maxOf(0f, w).dp).height(h.dp), h, w, compact, paint)
+        }
+    }
+}
+
+/** A block's band: the soft tint of its colour, the name in the colour (`tbColor`). */
+@Composable
+private fun blockPaint(paint: DayPaint, color: String?): Pair<Color, Color> {
+    val colors = Aregoland.colors
+    val p = remember(color) { paint.of(color) }
+    return when (p) {
+        is DayPaint.Paint.Tone -> colors.tone(toneOf(p.tone)).let { (glyph, soft) -> soft to glyph }
+        is DayPaint.Paint.Free -> Color(0xFF000000.toInt() or p.rgb).copy(alpha = 0.3f) to colors.text
+    }
+}
+
+/** `weekPillShape` (4927, Q793): the time before the name where it fits, the place as a second line where high enough, the name over the lines left. */
+private data class GridShape(val time: Boolean, val place: Boolean, val fontSp: Int, val lines: Int)
+
+private fun gridShape(heightDp: Float, widthDp: Float, hasPlace: Boolean, compact: Boolean): GridShape {
+    val time = heightDp >= 26 && widthDp >= PILL_TIME_MIN_W
+    val place = hasPlace && heightDp >= PILL_PLACE_MIN_H
+    val base = if (compact) 11 else 12
+    val max = if (compact) 15 else 18
+    val font = Math.round(minOf(max.toFloat(), maxOf(base.toFloat(), heightDp * 0.16f)))
+    val lines = maxOf(1, ((heightDp - 4 - (if (place) PILL_PLACE_LINE_H else 0f)) / (font * 1.25f)).toInt())
+    return GridShape(time, place, font, lines)
+}
+
+/** An appointment on the grid. */
+@Composable
+private fun GridPill(entry: DayEntry, modifier: Modifier, heightDp: Float, widthDp: Float, compact: Boolean, paint: DayPaint) {
+    val colors = Aregoland.colors
+    val ev = entry.event
+    val title = ev.optString("title")
+    val place = ev.optString("address").trim()
+    val withdrawal = ev.member("withdrawal") as? String
+    val shape = gridShape(heightDp, widthDp, place.isNotEmpty(), compact)
+    val (ground, ink) = if (withdrawal != null) {
+        colors.surface2 to colors.text
+    } else {
+        when (val p = remember(ev) { paint.of(ev.member("color")) }) {
+            is DayPaint.Paint.Tone -> colors.solid(toneOf(p.tone)) to Color.White
+            is DayPaint.Paint.Free -> Color(0xFF000000.toInt() or p.rgb) to (if (p.whiteInk) Color.White else Color.Black)
+        }
+    }
+    val spoken = if (withdrawal != null) {
+        label(if (withdrawal == "not-delivered") R.string.calendar__withdrawnPillNotDelivered else R.string.calendar__withdrawnPillInDelivery, title)
+    } else {
+        "${ev.optString("startTime")} $title"
+    }
+    val style = TextStyle(fontSize = shape.fontSp.sp, lineHeight = (shape.fontSp * 1.25f).sp, fontWeight = FontWeight.SemiBold)
+    Column(
+        modifier
+            .background(ground, RoundedCornerShape(6.dp))
+            .padding(horizontal = if (compact) 4.dp else 6.dp, vertical = 2.dp)
+            .semantics(mergeDescendants = true) { contentDescription = spoken },
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            if (withdrawal != null) {
+                Glyph(if (withdrawal == "in-delivery") R.drawable.ic_clock else R.drawable.ic_x, null, tint = colors.textMuted, size = maxOf(10, shape.fontSp - 1).dp, modifier = Modifier.padding(end = 4.dp))
+            }
+            Text(
+                if (shape.time) "${ev.optString("startTime")} $title" else title,
+                style = style.copy(textDecoration = if (withdrawal != null) TextDecoration.LineThrough else null),
+                color = ink,
+                maxLines = shape.lines,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (shape.place) {
+            Text("📍 $place", style = TextStyle(fontSize = 10.sp, lineHeight = 13.sp), color = ink.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** The „jetzt" line over all days while today is shown and the time lies in the window: a dot at its start, the time in a box at its end. */
+@Composable
+private fun NowLine(window: Pair<Int, Int>, height: Dp) {
+    val colors = Aregoland.colors
+    var now by remember { mutableStateOf(nowMinute()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000L - System.currentTimeMillis() % 60_000L)
+            now = nowMinute()
+        }
+    }
+    val (startMin, endMin) = window
+    val range = endMin - startMin
+    if (range <= 0 || now < startMin || now >= endMin) return
+    val top = ((now - startMin) * height.value / range).dp
+    val time = "%02d:%02d".format(Locale.ROOT, now / 60, now % 60)
+    val spoken = label(R.string.calendar__nowLineLabel, time)
+    Box(Modifier.fillMaxWidth().padding(start = GUTTER_W).offset(y = top - 7.dp).height(14.dp).semantics { contentDescription = spoken }) {
+        Box(Modifier.fillMaxWidth().height(2.dp).align(Alignment.CenterStart).background(colors.accent))
+        Box(Modifier.size(8.dp).align(Alignment.CenterStart).offset(x = (-4).dp).background(colors.accent, CircleShape))
+        Box(Modifier.align(Alignment.CenterEnd).background(colors.accent, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp, vertical = 1.dp)) {
+            Text(time, style = TextStyle(fontSize = 10.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold), color = colors.accentFg, maxLines = 1)
+        }
+    }
+}
+
+private fun nowMinute(): Int {
+    val c = android.icu.util.Calendar.getInstance()
+    return c.get(android.icu.util.Calendar.HOUR_OF_DAY) * 60 + c.get(android.icu.util.Calendar.MINUTE)
+}
+
+/* ------------------------------------------------------------- the bar's dates for Woche */
+
+/**
+ * The Woche ladder (`barLadder` for Woche, 4927/4927o): the shown span in
+ * every day step with ‹ ›, then the same without, the numeric span, the first
+ * day short and numeric. One shown day is the day ladder. The language's own
+ * forms (ICU skeletons and interval formats, as `Intl` `formatRange`).
+ */
+internal fun weekLadder(locale: Locale, shown: List<String>): List<Rung> {
+    val a = shown.firstOrNull() ?: return emptyList()
+    val b = shown.last()
+    val at = calendarOf(a).time
+    val to = calendarOf(b).time
+    val numeric = DateFormat.getInstanceForSkeleton("ddMM", locale)
+    if (a == b) {
+        val growth = DAY_SKELETONS.map { DateFormat.getInstanceForSkeleton(it, locale).format(at) }.filter { it.isNotEmpty() }.distinct()
+        return growth.map { Rung(it, true) } + (growth + numeric.format(at)).distinct().map { Rung(it, false) }
+    }
+    val growth = DAY_SKELETONS.map { sk ->
+        DateIntervalFormat.getInstance(sk, locale).format(DateInterval(at.time, to.time), StringBuffer(), java.text.FieldPosition(0)).toString()
+    }.filter { it.isNotEmpty() }.distinct()
+    val first = numeric.format(at)
+    val last = numeric.format(to)
+    val span = if (first == last) first else "$first–$last"
+    val firstShort = DateFormat.getInstanceForSkeleton(DAY_SKELETONS.last(), locale).format(at)
+    return growth.map { Rung(it, true) } + (growth + span + firstShort + first).distinct().map { Rung(it, false) }
+}
+
+/** `DAY_STEPS` as ICU skeletons, longest first. */
+private val DAY_SKELETONS = listOf("EEEEdMMMMy", "EdMMMMy", "dMMMMy", "dMMMMyy", "dMMMyy", "dMMM")
+
+private val GUTTER_W = 28.dp
+private const val SLOT_MIN = 30
+private const val DAY_MIN = 24 * 60
+private const val MIN_PILL_H = 16f
+private const val LABEL_GAP = 26f
+private const val PILL_TIME_MIN_W = 72f
+private const val PILL_PLACE_MIN_H = 42f
+private const val PILL_PLACE_LINE_H = 13f

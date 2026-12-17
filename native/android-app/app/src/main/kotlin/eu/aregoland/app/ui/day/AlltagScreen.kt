@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -45,6 +46,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
@@ -61,7 +63,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
+import eu.aregoland.app.day.DayDates
 import eu.aregoland.app.day.DayEntry
+import eu.aregoland.app.day.DaysConfig
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DaySource
 import eu.aregoland.app.day.DayView
@@ -94,52 +98,117 @@ import java.util.Locale
  * one), else one line each and „+N weitere". Everything that stands on a day
  * comes from [DayView] (the core's day map); the colours from [DayPaint].
  *
- * Not yet on this screen (each its own step of cover 4477): the view tabs
- * Woche/Tag and the tap on a day (4477hb), the appointment card (4477hc),
- * the search and the gear (4477hg), a birthday's tap.
+ * The bar's tabs switch to Woche (4477hb, [WeekView]); a tap on a day of
+ * the month opens that one day in Woche for this visit (3382ce).
+ *
+ * Not yet on this screen (each its own step of cover 4477): the tab „Tag“
+ * (Alltag, 4477hf), the appointment card (4477hc), the search and the gear
+ * (4477hg), a birthday's tap.
  */
 
-/** The screen with its data: the shown month's days, read off the main thread and again on every change. */
+/** The screen with its data: the shown month's or days' entries, read off the main thread and again on every change. */
 @Composable
 fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+    var view by rememberSaveable { mutableStateOf(VIEW_MONTH) }
     var shown by rememberSaveable { mutableStateOf(DayView.today()) }
+    // Woche: the first shown day; null = from today on (`weekAnchor`).
+    var anchor by rememberSaveable { mutableStateOf<String?>(null) }
+    // 3382ce: a day tapped in Monat opens that ONE day — for this visit only; the tab brings the saved count back.
+    var oneDay by rememberSaveable { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
     DisposableEffect(day) {
         val stop = day.subscribe { tick++ }
         onDispose { stop() }
     }
+    val today = DayView.today()
+    var config by remember { mutableStateOf<DaysConfig?>(null) }
+    LaunchedEffect(day, tick, view) {
+        config = withContext(Dispatchers.Default) { runCatching { day.daysConfig() }.getOrNull() }
+    }
+    val cfg = config?.let { if (oneDay) it.copy(count = 1) else it }
+    var weekShown by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(day, cfg, anchor, today) {
+        if (cfg != null) weekShown = withContext(Dispatchers.Default) { runCatching { day.rolling(anchor ?: today, cfg) }.getOrDefault(emptyList()) }
+    }
     val month = shown.take(7)
     var read by remember { mutableStateOf<MonthRead?>(null) }
-    LaunchedEffect(day, month, tick) {
-        read = withContext(Dispatchers.Default) {
-            val (first, last) = monthRange(month)
-            val days = runCatching { day.days(first, last) }.getOrDefault(emptyMap())
-            val birthdays = runCatching { day.birthdays(first, last) }.getOrDefault(emptyMap())
-            val children = days.values.flatten().filter { it.source == DaySource.CHILD_TASK }
-                .associate { (it.event.optString("id")) to runCatching { day.childName(it) }.getOrDefault("") }
-            MonthRead(month, days.mapValues { (_, list) -> sortCell(list) }, birthdays, children)
+    var weekRead by remember { mutableStateOf<WeekRead?>(null) }
+    LaunchedEffect(day, view, month, weekShown, tick) {
+        if (view == VIEW_MONTH) {
+            read = withContext(Dispatchers.Default) {
+                val (first, last) = monthRange(month)
+                val (days, birthdays, children) = readRange(day, first, last)
+                MonthRead(month, days, birthdays, children)
+            }
+        } else if (weekShown.isNotEmpty()) {
+            val key = weekShown.joinToString(",")
+            weekRead = withContext(Dispatchers.Default) {
+                val (days, birthdays, children) = readRange(day, weekShown.first(), weekShown.last())
+                val all = runCatching { day.timeBlocks() }.getOrDefault(emptyList())
+                val blocks = weekShown.associateWith { ds -> runCatching { day.blocksOn(ds, all) }.getOrDefault(emptyList()) }
+                WeekRead(key, days, birthdays, children, blocks)
+            }
         }
     }
     if (picking) {
         BackHandler { picking = false }
         AlltagDatePage(
-            value = shown,
-            onPick = { shown = it; picking = false },
+            value = if (view == VIEW_MONTH) shown else anchor ?: today,
+            pickMonth = view == VIEW_MONTH,
+            onPick = { iso ->
+                if (view == VIEW_MONTH) shown = iso else anchor = iso.takeUnless { it == today }
+                picking = false
+            },
             onBack = { picking = false },
             onMenu = onMenu,
         )
         return
     }
     AlltagScreen(
-        shown = shown,
-        read = read?.takeIf { it.month == month },
-        paint = paint,
-        onShown = { shown = it },
+        view = view,
+        ladder = { locale -> if (view == VIEW_MONTH) monthLadder(locale, shown) else weekLadder(locale, weekShown) },
+        ladderKey = if (view == VIEW_MONTH) month else weekShown.joinToString(","),
+        showsToday = if (view == VIEW_MONTH) month == today.take(7) else anchor == null || anchor == today,
+        onView = { v ->
+            if (v == VIEW_WEEK) oneDay = false
+            view = v
+        },
+        onToday = { if (view == VIEW_MONTH) shown = today else anchor = null },
+        onStep = { dir ->
+            if (view == VIEW_MONTH) {
+                shown = stepMonth(shown, dir)
+            } else if (cfg != null && weekShown.isNotEmpty()) {
+                if (dir > 0) {
+                    anchor = DayDates.plus(weekShown.last(), 1)
+                } else {
+                    runCatching { day.rolling(anchor ?: today, cfg, before = true) }.getOrNull()?.firstOrNull()?.let { anchor = it }
+                }
+            }
+        },
         onPickDate = { picking = true },
         onBack = onBack,
         onMenu = onMenu,
-    )
+    ) {
+        if (view == VIEW_MONTH) {
+            MonthGrid(shown, today, read?.takeIf { it.month == month }, paint) { date ->
+                oneDay = true
+                anchor = date
+                view = VIEW_WEEK
+            }
+        } else if (cfg != null) {
+            WeekView(weekShown, today, cfg.startHour, cfg.endHour, weekRead?.takeIf { it.key == weekShown.joinToString(",") }, paint)
+        }
+    }
+}
+
+/** A range's entries in cell order, its birthdays and the names of the children's tasks. */
+private fun readRange(day: DayView, first: String, last: String): Triple<Map<String, List<DayEntry>>, Map<String, List<JSONObject>>, Map<String, String>> {
+    val days = runCatching { day.days(first, last) }.getOrDefault(emptyMap())
+    val birthdays = runCatching { day.birthdays(first, last) }.getOrDefault(emptyMap())
+    val children = days.values.flatten().filter { it.source == DaySource.CHILD_TASK }
+        .associate { (it.event.optString("id")) to runCatching { day.childName(it) }.getOrDefault("") }
+    return Triple(days.mapValues { (_, list) -> sortCell(list) }, birthdays, children)
 }
 
 /** What the month shows: its days' entries in cell order, its birthdays, the names of children's tasks. */
@@ -152,15 +221,18 @@ private data class MonthRead(
 
 @Composable
 private fun AlltagScreen(
-    shown: String,
-    read: MonthRead?,
-    paint: DayPaint,
-    onShown: (String) -> Unit,
+    view: String,
+    ladder: (Locale) -> List<Rung>,
+    ladderKey: String,
+    showsToday: Boolean,
+    onView: (String) -> Unit,
+    onToday: () -> Unit,
+    onStep: (Int) -> Unit,
     onPickDate: () -> Unit,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
+    content: @Composable () -> Unit,
 ) {
-    val today = DayView.today()
     Scaffold(
         topBar = {
             TopAppBar(
@@ -176,22 +248,16 @@ private fun AlltagScreen(
         containerColor = MaterialTheme.colorScheme.background,
     ) { inner ->
         Column(Modifier.fillMaxSize().padding(inner)) {
-            MonthBar(
-                shown = shown,
-                showsToday = shown.take(7) == today.take(7),
-                onToday = { onShown(today) },
-                onStep = { onShown(stepMonth(shown, it)) },
-                onPickDate = onPickDate,
-            )
+            AlltagBar(view, ladder, ladderKey, showsToday, onView, onToday, onStep, onPickDate)
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-            // 5.68: a horizontal swipe over the month pages one month, as ‹ ›.
+            // 5.68: a horizontal swipe over the content pages one step, as ‹ ›.
             Box(
                 Modifier
                     .weight(1f)
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp)
                     .padding(bottom = 8.dp)
-                    .pointerInput(shown, rtl) {
+                    .pointerInput(ladderKey, view, rtl) {
                         var dragged = 0f
                         detectHorizontalDragGestures(
                             onDragStart = { dragged = 0f },
@@ -199,13 +265,13 @@ private fun AlltagScreen(
                             onDragEnd = {
                                 if (kotlin.math.abs(dragged) > SWIPE_PX) {
                                     val back = (dragged > 0) != rtl
-                                    onShown(stepMonth(shown, if (back) -1 else 1))
+                                    onStep(if (back) -1 else 1)
                                 }
                             },
                         )
                     },
             ) {
-                MonthGrid(shown, today, read, paint)
+                content()
             }
         }
     }
@@ -214,14 +280,25 @@ private fun AlltagScreen(
 /* ------------------------------------------------------------------ the bar */
 
 /**
- * The bar under the header (5.3): „Heute" and the date, the date the longest
- * rung of the ladder that fits wholly in the row — with ‹ › first, then
- * without (`barLadder`). A tap on the date opens the month choice.
+ * The bar under the header (5.3, one line, 4111): the view tabs as symbols
+ * (Monat · Woche; their name read out), „Heute" and the date, the date the
+ * longest rung of the ladder that fits wholly in the row — with ‹ › first,
+ * then without (`barLadder`). A tap on the date opens the date choice
+ * (in Monat the month choice).
  */
 @Composable
-private fun MonthBar(shown: String, showsToday: Boolean, onToday: () -> Unit, onStep: (Int) -> Unit, onPickDate: () -> Unit) {
+private fun AlltagBar(
+    view: String,
+    ladderOf: (Locale) -> List<Rung>,
+    ladderKey: String,
+    showsToday: Boolean,
+    onView: (String) -> Unit,
+    onToday: () -> Unit,
+    onStep: (Int) -> Unit,
+    onPickDate: () -> Unit,
+) {
     val locale = appFormatLocale()
-    val ladder = remember(shown.take(7), locale) { monthLadder(locale, shown) }
+    val ladder = remember(ladderKey, view, locale) { ladderOf(locale) }
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val dateStyle = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
@@ -230,13 +307,14 @@ private fun MonthBar(shown: String, showsToday: Boolean, onToday: () -> Unit, on
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
         val room = constraints.maxWidth
         val rung = with(density) {
-            val todayW = measurer.measure(todayText, todayStyle).size.width + (BAR_TODAY_PAD * 2 + BAR_GAP).roundToPx()
+            val fixedW = measurer.measure(todayText, todayStyle).size.width + (BAR_TODAY_PAD * 2 + BAR_GAP + TAB_W * VIEWS.size + BAR_GAP).roundToPx()
             ladder.firstOrNull { r ->
                 val dateW = measurer.measure(r.label, dateStyle).size.width + (BAR_DATE_PAD * 2).roundToPx()
-                todayW + dateW + (if (r.arrows) (BAR_ARROW * 2).roundToPx() else 0) <= room
-            } ?: ladder.last()
+                fixedW + dateW + (if (r.arrows) (BAR_ARROW * 2).roundToPx() else 0) <= room
+            } ?: ladder.lastOrNull()
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            ViewTabs(view, onView)
             val todaySpoken = label(R.string.calendar__todayJump)
             TextButton(
                 onClick = onToday,
@@ -245,25 +323,26 @@ private fun MonthBar(shown: String, showsToday: Boolean, onToday: () -> Unit, on
                 Text(todayText, style = todayStyle, color = Aregoland.colors.accent, maxLines = 1)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                if (rung.arrows) {
+                if (rung?.arrows == true) {
                     IconButton(onClick = { onStep(-1) }, modifier = Modifier.size(BAR_ARROW)) {
                         Glyph(R.drawable.ic_chevron_left, label(R.string.common__previous), modifier = Modifier.mirrorInRtl(), size = 18.dp)
                     }
                 }
-                val spoken = label(R.string.calendar__pickDateFor, rung.label)
+                val text = rung?.label.orEmpty()
+                val spoken = label(R.string.calendar__pickDateFor, text)
                 TextButton(
                     onClick = onPickDate,
                     modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = spoken },
                 ) {
                     Text(
-                        rung.label,
+                        text,
                         style = dateStyle,
                         color = if (showsToday) Aregoland.colors.accent else Aregoland.colors.text,
                         maxLines = 1,
                         softWrap = false,
                     )
                 }
-                if (rung.arrows) {
+                if (rung?.arrows == true) {
                     IconButton(onClick = { onStep(1) }, modifier = Modifier.size(BAR_ARROW)) {
                         Glyph(R.drawable.ic_chevron_right, label(R.string.common__next), modifier = Modifier.mirrorInRtl(), size = 18.dp)
                     }
@@ -273,8 +352,34 @@ private fun MonthBar(shown: String, showsToday: Boolean, onToday: () -> Unit, on
     }
 }
 
+/** The view tabs as symbols (`Tabs` compact, symbolsOnly): the chosen one on accent-soft; the name is read out. */
+@Composable
+private fun ViewTabs(view: String, onView: (String) -> Unit) {
+    val colors = Aregoland.colors
+    val tabsLabel = label(R.string.calendar__viewTabs)
+    Row(
+        Modifier.background(colors.surface2, RoundedCornerShape(10.dp)).padding(2.dp).semantics { contentDescription = tabsLabel },
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        VIEWS.forEach { (v, icon, name) ->
+            val on = v == view
+            val spoken = label(name)
+            Box(
+                Modifier
+                    .size(TAB_W, 40.dp)
+                    .background(if (on) colors.surface else Color.Transparent, RoundedCornerShape(8.dp))
+                    .selectable(selected = on, role = Role.Tab, onClick = { onView(v) })
+                    .semantics { contentDescription = spoken },
+                contentAlignment = Alignment.Center,
+            ) {
+                Glyph(icon, null, tint = if (on) colors.accent else colors.textMuted, size = 18.dp)
+            }
+        }
+    }
+}
+
 /** One rung of the bar's ladder: a date, with or without ‹ › beside it. */
-private data class Rung(val label: String, val arrows: Boolean)
+internal data class Rung(val label: String, val arrows: Boolean)
 
 /**
  * The month's ladder (`barLadder` for Monat): „November 2026" · „November 26"
@@ -291,7 +396,7 @@ private fun monthLadder(locale: Locale, shown: String): List<Rung> {
 /* ----------------------------------------------------------------- the grid */
 
 @Composable
-private fun MonthGrid(shown: String, today: String, read: MonthRead?, paint: DayPaint) {
+private fun MonthGrid(shown: String, today: String, read: MonthRead?, paint: DayPaint, onDay: (String) -> Unit) {
     val weekdays = stringArrayResource(R.array.calendar__weekdaysShort)
     val rows = remember(shown.take(7)) { monthGrid(shown) }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(CELL_GAP)) {
@@ -320,6 +425,7 @@ private fun MonthGrid(shown: String, today: String, read: MonthRead?, paint: Day
                                 birthdays = read?.birthdays?.get(date).orEmpty(),
                                 childNames = read?.childNames.orEmpty(),
                                 paint = paint,
+                                onTap = { onDay(date) },
                             )
                         }
                     }
@@ -338,6 +444,7 @@ private fun DayCell(
     birthdays: List<JSONObject>,
     childNames: Map<String, String>,
     paint: DayPaint,
+    onTap: () -> Unit,
 ) {
     val colors = Aregoland.colors
     val hasBirthday = birthdays.isNotEmpty()
@@ -355,6 +462,7 @@ private fun DayCell(
             .fillMaxSize()
             .background(ground, shape)
             .then(if (isToday) Modifier.border(1.dp, colors.accent, shape) else Modifier)
+            .clickable(role = Role.Button, onClick = onTap)
             .semantics { contentDescription = spoken }
             .padding(CELL_PAD),
     ) {
@@ -402,7 +510,7 @@ private fun pillStyle(): TextStyle = TextStyle(fontSize = 11.sp, lineHeight = 12
 
 /** A birthday: the soft tint of its colour (pink when it has none), the border in the colour, its name. */
 @Composable
-private fun BirthdayPill(bd: JSONObject, paint: DayPaint) {
+internal fun BirthdayPill(bd: JSONObject, paint: DayPaint, text: String = bd.optString("name")) {
     val colors = Aregoland.colors
     val p = remember(bd) { paint.of(bd.member("color")?.takeUnless { it == "" } ?: "pink") }
     val (ground, edge, ink) = when (p) {
@@ -416,18 +524,23 @@ private fun BirthdayPill(bd: JSONObject, paint: DayPaint) {
         Modifier.fillMaxWidth().heightIn(min = ONE_LINE_H).background(ground, RoundedCornerShape(4.dp)).border(1.dp, edge, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Text(bd.optString("name"), style = pillStyle(), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, style = pillStyle(), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
 /** An appointment, a task or a cancelled appointment's Nachklang in the cell. */
 @Composable
-private fun EntryPill(entry: DayEntry, shape: PillShape?, childNames: Map<String, String>, paint: DayPaint) {
+internal fun EntryPill(
+    entry: DayEntry,
+    shape: PillShape?,
+    childNames: Map<String, String>,
+    paint: DayPaint,
+    corner: androidx.compose.ui.graphics.Shape = RoundedCornerShape(4.dp),
+) {
     val colors = Aregoland.colors
     val ev = entry.event
     val title = ev.optString("title")
     val withdrawal = ev.member("withdrawal") as? String
-    val corner = RoundedCornerShape(4.dp)
     if (withdrawal != null) {
         val spoken = label(
             if (withdrawal == "not-delivered") R.string.calendar__withdrawnPillNotDelivered else R.string.calendar__withdrawnPillInDelivery,
@@ -514,10 +627,10 @@ private fun ChildMark(name: String) {
 /* ----------------------------------------------------- the cell's fall-back ladder */
 
 /** Where a pill's start time stands. */
-private enum class TimePlace { NONE, ABOVE, BEFORE }
+internal enum class TimePlace { NONE, ABOVE, BEFORE }
 
 /** How a pill is drawn: its lines and its time. */
-private data class PillShape(val lines: Int, val time: TimePlace)
+internal data class PillShape(val lines: Int, val time: TimePlace)
 
 /** A cell's room in dp, from its measured size, and the web's budgets (5.1 `slotsFit`, `slotsWithOverflow`). */
 private data class MonthMetrics(val available: Float, val textW: Float, val lineH: Float, val eventH: Float, val slotsFit: Int, val slotsWithOverflow: Int) {
@@ -656,6 +769,14 @@ internal fun stepMonth(shown: String, dir: Int): String {
 internal fun toneOf(name: String): AccentTone = AccentTone.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: AccentTone.BLUE
 
 private val MONTH_SKELETONS = listOf("yMMMM", "yyMMMM", "yyMMM")
+private const val VIEW_MONTH = "month"
+private const val VIEW_WEEK = "week"
+/** The tabs (4111 symbols): Monat · Woche; „Tag" (Alltag, 5.37) comes with 4477hf. */
+private val VIEWS = listOf(
+    Triple(VIEW_MONTH, R.drawable.ic_calendar, R.string.calendar__month),
+    Triple(VIEW_WEEK, R.drawable.ic_columns_3, R.string.calendar__viewWeek),
+)
+private val TAB_W = 40.dp
 private val CELL_GAP = 4.dp
 private val CELL_PAD = 2.dp
 private val PILL_GAP = 2.dp

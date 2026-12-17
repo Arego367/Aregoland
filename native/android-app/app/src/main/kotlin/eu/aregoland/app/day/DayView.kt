@@ -36,6 +36,33 @@ enum class DaySource { OWN, HOUSE, INVITATION, ROOM_TASK, CHILD_TASK, DONE_TASK,
 /** One entry of a day: the appointment (or its piece of the day) and its source. */
 data class DayEntry(val event: JSONObject, val source: DaySource)
 
+/** The Woche view's settings (`DaysConfig`): days side by side, weekdays (0 = Monday), hour window. */
+data class DaysConfig(val count: Int, val selectedDays: List<Int>, val startHour: Int, val endHour: Int)
+
+/** Calendar arithmetic on `YYYY-MM-DD` texts on this device's clock. */
+object DayDates {
+    /** Monday-based weekday (0 = Monday … 6 = Sunday). */
+    fun weekdayMon(date: String): Int {
+        val c = at(date)
+        return (c.get(android.icu.util.Calendar.DAY_OF_WEEK) + 5) % 7
+    }
+
+    /** [date] moved by [days] days. */
+    fun plus(date: String, days: Int): String {
+        val c = at(date)
+        c.add(android.icu.util.Calendar.DAY_OF_MONTH, days)
+        return "%04d-%02d-%02d".format(java.util.Locale.ROOT, c.get(android.icu.util.Calendar.YEAR), c.get(android.icu.util.Calendar.MONTH) + 1, c.get(android.icu.util.Calendar.DAY_OF_MONTH))
+    }
+
+    private fun at(date: String): android.icu.util.Calendar {
+        val p = date.split("-").mapNotNull { it.toIntOrNull() }
+        return android.icu.util.Calendar.getInstance().apply {
+            clear()
+            set(p.getOrElse(0) { 2000 }, p.getOrElse(1) { 1 } - 1, p.getOrElse(2) { 1 })
+        }
+    }
+}
+
 class DayView(
     private val core: AppCore,
     private val unknownName: String,
@@ -284,6 +311,63 @@ class DayView(
         }
     }
 
+    /**
+     * How the Woche view looks (5.2, `loadDaysConfig`): days side by side
+     * (1–7), the weekdays (0 = Monday), the hour window — read and made whole
+     * by the core (card 5 `days` `config`), set in Settings → Alltag.
+     */
+    fun daysConfig(): DaysConfig {
+        val c = core.askDay("days", "config") as? JSONObject ?: JSONObject()
+        val days = c.optJSONArray("selectedDays")
+        return DaysConfig(
+            count = c.optInt("count", 3),
+            selectedDays = (0 until (days?.length() ?: 0)).map { days!!.optInt(it) },
+            startHour = c.optInt("startHour", 0),
+            endHour = c.optInt("endHour", 24),
+        )
+    }
+
+    /**
+     * The days a Woche page shows from [anchor] on (`computeRollingDates`), or
+     * the page before it (`computeRollingDatesBefore`, [before]) — the core
+     * counts them (card 5 `grid` `rolling`/`rollingBefore`).
+     */
+    fun rolling(anchor: String, config: DaysConfig, before: Boolean = false): List<String> {
+        val args = JSONObject().put("anchor", anchor).put("count", config.count).put("days", JSONArray(config.selectedDays))
+        val list = core.askDay("grid", if (before) "rollingBefore" else "rolling", args) as? JSONArray ?: return emptyList()
+        return (0 until list.length()).map { list.optString(it) }
+    }
+
+    /**
+     * The time blocks that hold on [date] (`blocksOnDate`): the stored list
+     * (card 5 `blocks` `storedList`, in rank order), the weekday filter, the
+     * exceptions and their substitutes (`blocks` `onDate`). The first that
+     * covers a minute wins.
+     */
+    fun blocksOn(date: String, all: List<JSONObject> = timeBlocks()): List<JSONObject> {
+        if (all.isEmpty()) return emptyList()
+        val weekday = (DayDates.weekdayMon(date))
+        val sent = JSONArray()
+        all.forEach { sent.put(it) }
+        val r = core.askDay("blocks", "onDate", JSONObject().put("all", sent).put("date", date).put("weekday", weekday)) as? JSONArray
+            ?: return emptyList()
+        return (0 until r.length()).mapNotNull { i ->
+            when (val x = r.opt(i)) {
+                is Number -> all.getOrNull(x.toInt())
+                is JSONObject -> x
+                else -> null
+            }
+        }
+    }
+
+    /** The stored time blocks in rank order (`loadTimeBlocks`). */
+    fun timeBlocks(): List<JSONObject> {
+        val args = JSONObject()
+        core.local(TIME_BLOCKS)?.let { args.put("raw", it) }
+        val list = core.askDay("blocks", "storedList", args) as? JSONArray ?: return emptyList()
+        return (0 until list.length()).mapNotNull { list.optJSONObject(it) }
+    }
+
     /** The own appointments (card 5 `events` `load`) that stand in Alltag. */
     internal fun ownShown(): List<JSONObject> {
         val events = core.askDay("events", "load") as? JSONArray ?: return emptyList()
@@ -407,6 +491,7 @@ class DayView(
         private const val TASK_PLACES = "aregoland_task_places"
         private const val SPACES = "aregoland_spaces"
         private const val LAYERS = "aregoland_calendar_layers"
+        private const val TIME_BLOCKS = "aregoland_calendar_time_blocks"
         private val STAGES = setOf("none", "mine", "all")
         /** The sources the day map expands (own, house, invitations); the rest stand at their day. */
         private const val EXPANDED = 3
