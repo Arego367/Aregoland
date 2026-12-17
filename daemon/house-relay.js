@@ -62,6 +62,9 @@ export const DENIED_PEER_RANGES = Object.freeze([
 const ASK = 'house_relay_ask';
 const ANSWER = 'house_relay';
 const NAME = /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
+// 6598c (Aras Q1799): a relay with no name of its own is named by its public
+// IPv4 address — then without TURN over TLS (no certificate for an address).
+const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
 
 function port(raw, fallback) {
   if (raw === undefined || String(raw).trim() === '') return fallback;
@@ -74,16 +77,22 @@ function port(raw, fallback) {
  * HOUSE_RELAY_SECRET (64 hex) and HOUSE_RELAY_HOST (the house line's name,
  * its certificate serves TURNS) turn it on; HOUSE_RELAY_PORT /
  * HOUSE_RELAY_TLS_PORT name other ports. Half of it set is an error.
+ * 6598c: HOUSE_RELAY_HOST may be a public IPv4 address and
+ * HOUSE_RELAY_TLS_PORT=0 means no TURN over TLS (`tlsPort` null) — an address
+ * must go with 0, it has no certificate.
  */
 export function houseRelayConfig(env) {
   const secret = env.HOUSE_RELAY_SECRET ? String(env.HOUSE_RELAY_SECRET) : '';
   const host = env.HOUSE_RELAY_HOST ? String(env.HOUSE_RELAY_HOST).toLowerCase() : '';
   if (!secret && !host) return null;
   if (!/^[0-9a-f]{64}$/.test(secret)) throw new Error('HOUSE_RELAY_SECRET muss 64 Hex-Zeichen sein');
-  if (!NAME.test(host)) throw new Error(`HOUSE_RELAY_HOST muss ein Name im Internet sein, hat ${host}`);
+  const byAddress = IPV4.test(host);
+  if (!byAddress && !NAME.test(host)) throw new Error(`HOUSE_RELAY_HOST muss ein Name im Internet oder eine IPv4-Adresse sein, hat ${host}`);
   const p = port(env.HOUSE_RELAY_PORT, RELAY_DEFAULT_PORTS.port);
-  const tlsPort = port(env.HOUSE_RELAY_TLS_PORT, RELAY_DEFAULT_PORTS.tlsPort);
-  if (!Number.isInteger(p) || !Number.isInteger(tlsPort) || p === tlsPort) {
+  const tlsOff = String(env.HOUSE_RELAY_TLS_PORT ?? '').trim() === '0';
+  if (byAddress && !tlsOff) throw new Error('HOUSE_RELAY_HOST als Adresse braucht HOUSE_RELAY_TLS_PORT=0 (kein Zertifikat für eine Adresse)');
+  const tlsPort = tlsOff ? null : port(env.HOUSE_RELAY_TLS_PORT, RELAY_DEFAULT_PORTS.tlsPort);
+  if (!Number.isInteger(p) || (tlsPort !== null && (!Number.isInteger(tlsPort) || p === tlsPort))) {
     throw new Error('HOUSE_RELAY_PORT / HOUSE_RELAY_TLS_PORT müssen zwei verschiedene Portnummern sein');
   }
   return { secret, host, port: p, tlsPort };
@@ -101,7 +110,7 @@ export function relayIceServers(relay, { now = Date.now(), nonce = randomBytes(8
     ttl,
     iceServers: [
       { urls: [`stun:${h}:${relay.port}`] },
-      { urls: [`turn:${h}:${relay.port}`, `turn:${h}:${relay.port}?transport=tcp`, `turns:${h}:${relay.tlsPort}?transport=tcp`], username, credential },
+      { urls: [`turn:${h}:${relay.port}`, `turn:${h}:${relay.port}?transport=tcp`, ...(relay.tlsPort ? [`turns:${h}:${relay.tlsPort}?transport=tcp`] : [])], username, credential },
     ],
   };
 }
