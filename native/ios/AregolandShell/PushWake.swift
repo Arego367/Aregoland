@@ -182,11 +182,23 @@ final class ShellAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificatio
     /// effort; otherwise the message comes on opening, as before). The wake-up
     /// goes into the page as Android's `pushWakeup` does: it reconnects, wakes the
     /// sender back, takes the message, and its receipt turns the sender's check
-    /// on. In front, `willPresent` above has handed it in already.
+    /// on. In front, `willPresent` above has handed in a wake with a line
+    /// already — but a background wake (`content-available` only, no `alert`:
+    /// the keyless sync wake, e.g. our server's `/space-sync` for a missed
+    /// house member, signaling-server/apns.js) never reaches `willPresent`, so
+    /// in front it goes into the page here, as Android's FCM data does (6579).
     func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
                      fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
         guard let payload = PushWake.wakePayload(userInfo) else { completionHandler(.noData); return }
-        if application.applicationState == .active { completionHandler(.noData); return }
+        if application.applicationState == .active {
+            let hasLine = (userInfo["aps"] as? [String: Any])?["alert"] != nil
+            if !hasLine {
+                print("push: background wake-up in front")
+                ShellEvents.shared.trigger("pushWakeup", payload)
+            }
+            completionHandler(.noData)
+            return
+        }
         print("push: background wake-up")
         // 5662: what the extension did and what stands now, for the console (content-free).
         let kind = payload["kind"] as? String ?? "-"
