@@ -6,8 +6,10 @@ import eu.aregoland.app.core.CARD_APP
 import eu.aregoland.app.core.CARD_CIRCLE
 import eu.aregoland.app.core.CARD_DAY
 import eu.aregoland.app.core.CARD_HOUSE
+import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.local
+import eu.aregoland.app.people.NameFacts
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.ChangeListener
 import org.json.JSONArray
@@ -24,17 +26,20 @@ import org.json.JSONTokener
  * (card 5 `frame` `dayMap`). Nothing is written: a read model.
  *
  * [guardians] answers the guardian device ids for a purpose (the web's
- * `guardianDevicesFor`, native `GuardianRelay.deviceIds`).
+ * `guardianDevicesFor`, native `GuardianRelay.deviceIds`). [unknownName] is
+ * the label of a person nothing names (`menschen.unknownLabel`).
  */
 class DayView(
     private val core: AppCore,
+    private val unknownName: String,
     private val guardians: (String) -> List<String> = { emptyList() },
 ) {
     private val own = OwnFacts(core)
+    private val names = NameFacts(core)
 
     /** The days of [rangeStart]..[rangeEnd] (YYYY-MM-DD) with their entries, in the order the core names them. */
     fun days(rangeStart: String, rangeEnd: String): Map<String, List<JSONObject>> {
-        val sources = listOf(ownShown(), houseRecords())
+        val sources = listOf(ownShown(), houseRecords(), invitations())
         val sent = JSONArray()
         for (list in sources) sent.put(JSONObject().put("expand", true).put("list", JSONArray(list)))
         val answer = core.askDay("frame", "dayMap", JSONObject().put("sources", sent).put("rangeStart", rangeStart).put("rangeEnd", rangeEnd)) as? JSONArray
@@ -77,6 +82,38 @@ class DayView(
     /** The stored task places' `eventGroups` (`aregoland_task_places`); unreadable reads as none. */
     private fun eventGroups(): JSONObject? =
         runCatching { JSONObject(core.local(TASK_PLACES) ?: return null).optJSONObject("eventGroups") }.getOrNull()
+
+    /**
+     * The received invitations as appointments (card 5 `invitations` `load`,
+     * `toEvents`): the core builds them — the shield's „Geblockt" window,
+     * series and spans — and asks back what it needs. „keep" is whether a
+     * declined invitation's answer is still on its way from this device
+     * (`readDeclinedAnswersOnTheirWay`): the native app sends no answer yet,
+     * so no answer of this device is on its way and a declined one stays out,
+     * as on a web device that sent none. „label" is the organizer's name
+     * through the shared label (`resolvePeerLabel`).
+     */
+    internal fun invitations(): List<JSONObject> {
+        val list = core.askDay("invitations", "load") as? JSONArray ?: return emptyList()
+        val args = JSONObject().put("list", list)
+        var answer = core.askDay("invitations", "toEvents", args)
+        val need = (answer as? JSONObject)?.takeIf { it.length() == 1 }?.optJSONArray("need")
+        if (need != null) {
+            val ans = JSONArray()
+            for (i in 0 until need.length()) {
+                val n = need.optJSONObject(i)
+                ans.put(
+                    when (n?.optString("k")) {
+                        "label" -> names.peerLabel(n.member("t") as? String ?: "", unknownName)
+                        else -> false
+                    },
+                )
+            }
+            answer = core.askDay("invitations", "toEvents", args.put("ans", ans))
+        }
+        val events = answer as? JSONArray ?: return emptyList()
+        return (0 until events.length()).mapNotNull { events.optJSONObject(it) }
+    }
 
     /** The visible house layers' records: `loadSpaceEvents` → the child filter → `buildSpaceEvents`. */
     internal fun houseRecords(): List<JSONObject> {
@@ -136,7 +173,7 @@ class DayView(
         private const val SPACES = "aregoland_spaces"
         private const val LAYERS = "aregoland_calendar_layers"
         private val STAGES = setOf("none", "mine", "all")
-        private val WATCHED = setOf(CARD_APP, CARD_ACCOUNT, CARD_DAY, CARD_HOUSE, CARD_CIRCLE)
+        private val WATCHED = setOf(CARD_APP, CARD_ACCOUNT, CARD_PEOPLE, CARD_DAY, CARD_HOUSE, CARD_CIRCLE)
 
         /**
          * A place the core named, `[source, index, piece, change]`: the record
