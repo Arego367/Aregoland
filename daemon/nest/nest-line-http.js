@@ -10,22 +10,14 @@
 // there is no second set of rules to keep in step.
 //
 // Frames, as the app's byte transport writes them (`nest-byte-transport.ts`):
-//   outer   {t:'nb', sender, iv, ct}      — sealed with the account material key
-//   inner   {k:'http', id, method, path, headers, body}   (body base64, may be '')
-//   answer  {k:'http-r', id, status, headers, body}
 //   v2      {t:'nb2', sender, rid, env} → {t:'nb2', sender, rid, status, env}
 //           (6116al): env = the envelope v2 of `POST /nest/sealed`, base64 —
-//           no account key on either side
+//           no account key on either side. 6116bo: the old frame `nb`
+//           (sealed with the account's byte key) is gone with that key.
 //   rotate  {t:'nr', sender, rid, m, b} → {t:'nr', sender, rid, status, b}
 //           (6266a): `GET`/`POST /nest/rotate` only, plain as at the address
 //           (b = body base64) — the one way in after a secret rotation
-//   media   {k:'mreq', id, mediaId} → {k:'mnone', id, mediaId}: the Nest holds no
-//           chat media or moment originals, so it says so at once instead of
-//           letting the asker wait out its timer
-// Sealing: AES-256-GCM, 12-byte iv, ct = ciphertext‖tag, both base64 — the
-// app's `encryptString` (the core's `formats::nest`, vector nest.json `control`).
 
-import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { EventEmitter } from 'node:events';
 
@@ -35,26 +27,6 @@ export const LINE_HTTP_MAX_BODY = 96 * 1024 * 1024;
 export const LINE_HTTP_TIMEOUT_MS = 120_000;
 /** 6266a: the largest hand-over (`nr`) either way, base64 chars — a hand-over is a few KB. */
 export const ROTATE_LINE_MAX_CHARS = 256 * 1024;
-
-export function sealControl(key, text) {
-  const iv = randomBytes(12);
-  const c = createCipheriv('aes-256-gcm', key, iv);
-  const ct = Buffer.concat([c.update(Buffer.from(text, 'utf8')), c.final(), c.getAuthTag()]);
-  return { iv: iv.toString('base64'), ct: ct.toString('base64') };
-}
-
-export function openControl(key, ivB64, ctB64) {
-  try {
-    const iv = Buffer.from(String(ivB64), 'base64');
-    const all = Buffer.from(String(ctB64), 'base64');
-    if (iv.length !== 12 || all.length < 16) return null;
-    const d = createDecipheriv('aes-256-gcm', key, iv);
-    d.setAuthTag(all.subarray(all.length - 16));
-    return Buffer.concat([d.update(all.subarray(0, all.length - 16)), d.final()]).toString('utf8');
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Runs one request through a Node HTTP handler `(req, res) => …` without a
@@ -123,18 +95,11 @@ export function runHandler(handle, { method, path, headers, body }, { peerId = '
 }
 
 /**
- * The mesh's frame handler on the Nest. `key()` → the current material key
- * (it changes with a secret rotation), `handle()` → the byte server's request
- * handler (null when the Nest has no storage yet), `sendTo(peerId, raw)` → the
- * mesh's send. Returns `onFrame(raw, peerId)`.
+ * The mesh's frame handler on the Nest. `handle()` → the byte server's
+ * request handler (null when the Nest has no storage yet), `sendTo(peerId,
+ * raw)` → the mesh's send. Returns `onFrame(raw, peerId)`.
  */
-export function createLineHttp({ nestId, key, handle, sendTo, log = () => {} }) {
-  const reply = (peerId, inner) => {
-    const k = key();
-    if (!k) return;
-    const sealed = sealControl(k, JSON.stringify(inner));
-    sendTo(peerId, JSON.stringify({ t: 'nb', sender: nestId, iv: sealed.iv, ct: sealed.ct }));
-  };
+export function createLineHttp({ nestId, handle, sendTo, log = () => {} }) {
   return async function onFrame(raw, peerId) {
     let outer;
     try { outer = JSON.parse(raw); } catch { return; }
@@ -158,8 +123,7 @@ export function createLineHttp({ nestId, key, handle, sendTo, log = () => {} }) 
     // → `{t:'nr', sender, rid, status, b}`, plain like the address's own
     // `/nest/rotate` door (GET is open there, POST carries its own seal to this
     // Nest's identity and the issuer's signature). Neither line frame above
-    // reaches a Nest after a rotation: `nb` needs the account key this Nest
-    // does not hold yet, `nb2` needs this Nest's identity key, which a Nest
+    // reaches a Nest after a rotation: `nb2` needs this Nest's identity key, which a Nest
     // reached only over the line never gave out — that key is what `GET` here
     // answers (the app checks it against the device id and its own account).
     // Only this one door runs; nothing else of the handler.
@@ -176,25 +140,5 @@ export function createLineHttp({ nestId, key, handle, sendTo, log = () => {} }) 
       log(`[nest-line-http] rotate ${method} → ${r.status}`);
       return;
     }
-    if (outer.t !== 'nb') return;
-    const k = key();
-    if (!k) return;
-    const plain = openControl(k, outer.iv, outer.ct);
-    if (plain === null) return;
-    let msg;
-    try { msg = JSON.parse(plain); } catch { return; }
-    if (!msg || typeof msg !== 'object') return;
-    if (msg.k === 'mreq' && typeof msg.mediaId === 'string') {
-      reply(peerId, { k: 'mnone', id: msg.id, mediaId: msg.mediaId });
-      return;
-    }
-    if (msg.k !== 'http' || typeof msg.id !== 'string' || !msg.id || typeof msg.path !== 'string' || !msg.path.startsWith('/nest/')) return;
-    const h = handle();
-    if (!h) { reply(peerId, { k: 'http-r', id: msg.id, status: 503, headers: {}, body: '' }); return; }
-    let body = Buffer.alloc(0);
-    if (typeof msg.body === 'string' && msg.body) body = Buffer.from(msg.body, 'base64');
-    const r = await runHandler(h, { method: msg.method, path: msg.path, headers: msg.headers, body }, { peerId });
-    reply(peerId, { k: 'http-r', id: msg.id, status: r.status, headers: r.headers, body: r.body.length ? r.body.toString('base64') : '' });
-    log(`[nest-line-http] ${String(msg.method || 'GET').toUpperCase()} ${msg.path.split('?')[0]} → ${r.status}`);
   };
 }

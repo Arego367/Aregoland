@@ -67,10 +67,26 @@ export async function build() {
     const T = getNestByteTransport();
     const t = T as unknown as { [k: string]: any };
 
-    const _calls: string[] = [];
+    // 6116bo: the Nest takes only the envelope v2, sealed to its own key —
+    // the device takes that key only for a Nest its device list holds as
+    // storage device: an identity here, the Nest's own, and the server's
+    // `/identity/list` stood in naming both.
+    const { createIdentity } = await import('../../../src/app/auth/identity');
+    const me = await createIdentity('Ich');
+    (await import('../../../src/app/auth/session-token')).setSessionToken('session-5200o');
+    const daemonIdentity = await import('../../../daemon/identity.js');
+    const idDir = scratchDir('nest-reseal-round-id-');
+    dirs.push(idDir);
+    const nestKeys = await daemonIdentity.loadOrCreateIdentity(idDir);
+    const nestId: string = await (await import('../../../daemon/nest/account-crypto.js')).deriveDeviceIdFromJwk(nestKeys.publicKeyJwk);
     globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-      const res = await realFetch(input as string, init);
-      return res;
+      if ((typeof input === 'string' ? input : input instanceof URL ? input.href : input.url) === '/identity/list') {
+        return new Response(JSON.stringify({ linked_identities: [
+          { device_id: me.deviceId, created_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-11-20T00:00:00Z' },
+          { device_id: nestId, is_storage_device: true, created_at: '2026-01-01T00:00:00Z', last_seen_at: '2026-11-20T00:00:00Z' },
+        ] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      return realFetch(input as string, init);
     }) as typeof fetch;
 
     // A fresh Nest in the old form for each case.
@@ -86,7 +102,7 @@ export async function build() {
       const { handle, port } = await listenOnFreePort((bytePort) => startByteServer({
         cfg: { bytePort, byteHost: '127.0.0.1', byteMaxBytes: 1 << 20, allowedOrigins: '', dataDir: join(dir, 'data') },
         // 6006: the server swallows its handler's errors into a 500 — note them here.
-        nestStorage: notingThrows(storage, 'storage', note), accountSecret: SECRET, store: notingThrows(store, 'store', note), account: { deviceId: 'AC-5200-O000', deviceName: 'Nest' },
+        nestStorage: notingThrows(storage, 'storage', note), accountSecret: SECRET, store: notingThrows(store, 'store', note), account: { deviceId: nestId, deviceName: 'Nest' }, identity: nestKeys,
         log: (line: string) => note(`server ${line}`),
       }));
       handle.server.prependListener('request', (req: IncomingMessage, res: ServerResponse) => {
@@ -95,7 +111,7 @@ export async function build() {
       handles.push({ close: () => { handle.close(); store.close(); } });
       const url = `http://127.0.0.1:${port}`;
       note(`case on ${url}`);
-      T.setEndpoints([{ url, deviceId: 'AC-5200-O000' }] as never);
+      T.setEndpoints([{ url, deviceId: nestId }] as never);
       t.ownDeviceId = 'device a/ü';
       t.stopped = false;
       auth.resetNestReachability();

@@ -114,7 +114,7 @@ import { matchesOrder } from '@/app/lib/file-order-fetch';
 import { getChatMediaBlob } from '@/app/lib/chat-media';
 import { nestRestKeys, nestRestNewSecret, nestRestOpenBlob, nestRestOpenMeta, nestRestOpenObject, nestRestSealMeta, nestRestSealObject, nestRestSealPiece, nestRestUnwrap, nestRestWrap } from '@/app/lib/nest/nest-rest-crypto';
 import { getAccountSecret } from '@/app/auth/account-secret';
-import { deriveNestByteMaterial, openPiece, sealPiece } from '@/app/lib/nest/nest-byte-crypto';
+import { deriveNestByteMaterial, openPiece } from '@/app/lib/nest/nest-byte-crypto';
 import { forgetFolderState, newFolderId, syncFolderOnce, type FolderShell, type SyncedFolder } from '@/app/lib/nest/folder-sync';
 import { isNativeShell, readCallAudioRoutes, nativeSetCallAudioMode, nativeCallSourcesActive, hasTauriAndroidShell, getShellInfo, getTauriPushWakeKey, hasNativeHardwareKeyApi, invokeNativePlugin, isMissingNativeCommand, nativeDeleteHardwareKey, nativeGenerateHardwareKey, nativeNotificationPermissionState, nativeReverseGeocode, nativeSignWithHardwareKey } from '@/app/lib/native/bridge';
 import { notifCapability, refreshShellNotifPermission } from '@/app/lib/notif-capability';
@@ -7822,17 +7822,19 @@ const folderSyncRound = scenarioOf({
  * `sign2` (6116d, 10.90): the request also carries the v2 line
  * `X-Nest-Sig2: Nest-Sig2 t=<ms>,s=<128 hex>` (inside the envelope's head,
  * opened here with the test token), its time now, another path a different
- * signature. `verified`: the own Nest (Nest 1.74 or newer, reachable
- * now) takes a request inside the envelope that carries ONLY the v2 line, and
- * refuses one whose v2 line comes from another token. No own Nest, an older
- * one or none reachable: `verified` is left out.
+ * signature. `verified`: the own Nest (Nest 1.78 or newer, reachable
+ * now) takes a request inside the envelope v2 that carries ONLY the v2 line,
+ * and refuses one whose v2 line comes from another token (6116bo: v2, as a
+ * Nest 1.96 opens no v1). No own Nest, an older one or none reachable:
+ * `verified` is left out.
  * `sealed2` (6116ao, 10.93): the own Nest (Nest 1.78 or newer) names in its
  * health a key that its device id certifies and this account lists as its
  * Nest; a request sealed to it as envelope v2 (only the v2 line inside)
  * answers 200 under the answer key, one sealed to a stranger's key gets 401.
  * `plain2` (6116ba, 10.93): the own Nest (1.81 or newer) says `plain: 1`; its
- * object list asked inside v2 with head `plain: 1` comes as plain JSON, asked
- * without it under the account's byte key (which opens it).
+ * object list asked inside v2 with head `plain: 1` comes as plain JSON;
+ * without it never open — 426 from a Nest without the byte key (1.96), the
+ * sealed list from one before (6116bo).
  * `power` (6116br, 10.94): „Neu starten" asks the stand-in's power door once,
  * signed, as POST and is taken (202); „Ausschalten" there finds no updater (409).
  * `emergency` (6116i, 10.95): a fresh emergency code reaches the stand-in's
@@ -8007,15 +8009,17 @@ const nestSignIn = scenarioOf({
     const own = getNestByteTransport().getEndpoints().filter((e) => !e.guest);
     if (!secret || !eudiHash || !own.length) return;
     const mat = await deriveNestByteMaterial(eudiHash, secret);
-    const inner = async (base: string, sig2: string): Promise<number | null> => {
+    // 6116bo: inside the envelope v2 (the Nest 1.96 opens no v1), sealed to the
+    // own Nest's checked key — the inner request carries only the v2 line.
+    const inner = async (base: string, nest2: Seal2Key, sig2: string): Promise<number | null> => {
       const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => x.toString(16).padStart(2, '0')).join('');
-      const envelope = await sealEnvelope(mat.authToken, { v: 1, id, method: 'GET', path: '/nest/settings', headers: { 'x-nest-sig2': sig2 } }, new Uint8Array(0));
+      const v2 = await sealV2(nest2, { v: 2, id, method: 'GET', path: '/nest/settings', headers: { 'x-nest-sig2': sig2 } }, new Uint8Array(0));
       let res: Response;
       try {
-        res = await fetch(`${base}/nest/sealed`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: envelope as BlobPart as BodyInit, signal: AbortSignal.timeout(15_000) });
+        res = await fetch(`${base}/nest/sealed`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: v2.sealed as BlobPart as BodyInit, signal: AbortSignal.timeout(15_000) });
       } catch { return null; }
       if (res.status !== 200) throw new Error(`der Umschlag öffnete nicht (${res.status})`);
-      const opened = await openEnvelope(mat.authToken, new Uint8Array(await res.arrayBuffer()));
+      const opened = await openV2Answer(v2.answerKey, new Uint8Array(await res.arrayBuffer()));
       if (!opened) throw new Error('die Antwort des Nests öffnet nicht');
       return Number(opened.head.status);
     };
@@ -8028,18 +8032,19 @@ const nestSignIn = scenarioOf({
     for (const ep of own) {
       const b = ep.url.replace(/\/+$/, '');
       const health = await fetch(`${b}/nest/health`, { signal: AbortSignal.timeout(10_000) }).then((r) => r.json() as Promise<{ version?: string; seal2?: unknown }>).catch(() => null);
-      if (atLeast(health?.version, 74)) { base = b; baseHealth = health; break; }
+      if (atLeast(health?.version, 78)) { base = b; baseHealth = health; break; }
     }
     if (!base) return;
     await ctx.step('verified', async () => {
-      const good = await inner(base, await nestSignature2(mat.authToken, 'GET', `${base}/nest/settings`));
+      const nest2 = await noteSeal2(new URL(base).origin, baseHealth);
+      if (!nest2) throw new Error('das Nest nennt keinen passenden Schlüssel');
+      const good = await inner(base, nest2, await nestSignature2(mat.authToken, 'GET', `${base}/nest/settings`));
       if (good === null) throw new Error('das eigene Nest ist nicht erreichbar');
       if (good !== 200) throw new Error(`das Nest nahm die v2-Unterschrift allein nicht an (${good})`);
-      const bad = await inner(base, await nestSignature2(`${mat.authToken}-fremd`, 'GET', `${base}/nest/settings`));
+      const bad = await inner(base, nest2, await nestSignature2(`${mat.authToken}-fremd`, 'GET', `${base}/nest/settings`));
       if (bad !== 401) throw new Error(`eine v2-Unterschrift unter fremdem Token kam durch (${bad})`);
     });
     // 10.93: the envelope v2, sealed to the own Nest's key (Nest 1.78 or newer).
-    if (!atLeast(baseHealth?.version, 78)) return;
     await ctx.step('sealed2', async () => {
       const nest2 = await noteSeal2(new URL(base).origin, baseHealth);
       if (!nest2) throw new Error(`das Nest nennt keinen Schlüssel, der zu seiner Geräte-ID und dieser Geräteliste passt (${JSON.stringify(baseHealth?.seal2 ?? null)})`);
@@ -8065,7 +8070,7 @@ const nestSignIn = scenarioOf({
       const nest2 = await noteSeal2(new URL(base).origin, baseHealth);
       if (!nest2) throw new Error('das Nest nennt keinen passenden Schlüssel');
       if (nest2.plain !== 1) throw new Error('das Nest sagt in seinem Zustand nicht plain: 1');
-      const ask = async (plain: boolean): Promise<Uint8Array> => {
+      const ask = async (plain: boolean): Promise<{ status: number; body: Uint8Array }> => {
         const id = Array.from(crypto.getRandomValues(new Uint8Array(12)), (x) => x.toString(16).padStart(2, '0')).join('');
         const sig2 = await nestSignature2(mat.authToken, 'GET', `${base}/nest/objects`);
         const head = { v: 2, ...(plain ? { plain: 1 } : {}), id, method: 'GET', path: '/nest/objects', headers: { 'x-nest-sig2': sig2 } };
@@ -8073,16 +8078,20 @@ const nestSignIn = scenarioOf({
         const res = await fetch(`${base}/nest/sealed`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: v2.sealed as BlobPart as BodyInit, signal: AbortSignal.timeout(15_000) });
         if (res.status !== 200) throw new Error(`das Nest öffnete den Umschlag v2 nicht (${res.status})`);
         const opened = await openV2Answer(v2.answerKey, new Uint8Array(await res.arrayBuffer()));
-        if (!opened || Number(opened.head.status) !== 200) throw new Error(`die Liste kam nicht (${String(opened?.head.status ?? 'öffnet nicht')})`);
-        return opened.body;
+        if (!opened) throw new Error('die Antwort auf den Umschlag v2 öffnet nicht');
+        return { status: Number(opened.head.status), body: opened.body };
       };
       const listOf = (bytes: Uint8Array | null): unknown => {
         try { return bytes ? (JSON.parse(new TextDecoder().decode(bytes)) as { objects?: unknown }).objects : undefined; } catch { return undefined; }
       };
-      if (!Array.isArray(listOf(await ask(true)))) throw new Error('mit plain: 1 kam die Liste nicht offen im Umschlag');
-      const sealed = await ask(false);
-      if (Array.isArray(listOf(sealed))) throw new Error('ohne plain: 1 kam die Liste ohne die Hülle des Byte-Schlüssels');
-      if (!Array.isArray(listOf(await openPiece(mat.key, sealed)))) throw new Error('ohne plain: 1 öffnet die Hülle des Byte-Schlüssels nicht');
+      const open = await ask(true);
+      if (open.status !== 200 || !Array.isArray(listOf(open.body))) throw new Error(`mit plain: 1 kam die Liste nicht offen im Umschlag (${open.status})`);
+      // 6116bo: without `plain: 1` the list never comes open — a Nest without
+      // the byte key (1.96, or once its material went) says 426; one from
+      // before that still holds it seals the list under it.
+      const old = await ask(false);
+      if (old.status === 200 && Array.isArray(listOf(old.body))) throw new Error('ohne plain: 1 kam die Liste offen');
+      if (old.status !== 200 && old.status !== 426) throw new Error(`ohne plain: 1 kam ${old.status}, weder 426 noch die versiegelte Liste`);
     });
     // 6116al/bg (10.93): held proof v3, signed with the Nest's own key (Nest 1.82 or newer).
     if (!atLeast(baseHealth?.version, 82)) return;
@@ -8356,12 +8365,14 @@ const nestGuestPlace = scenarioOf({
     const endpoints = getNestByteTransport().getEndpoints();
     if (!secret || !eudiHash || !endpoints.length) return;
     const mat = await deriveNestByteMaterial(eudiHash, secret);
-    const call = (url: string, method: string, body: unknown = null) => (async () => nestFetch(url, {
+    // 6116bo: a body (and the place's answer) through the piece option — plain
+    // inside the envelope v2; a Nest without the byte key (1.96) takes no other.
+    const call = (url: string, method: string, body: unknown = null) => nestFetch(url, {
       method,
       headers: body == null ? {} : { 'Content-Type': 'application/octet-stream' },
-      body: body == null ? undefined : await sealPiece(mat.key, new TextEncoder().encode(JSON.stringify(body))) as BodyInit,
+      body: body == null ? undefined : new TextEncoder().encode(JSON.stringify(body)) as BodyInit,
       signal: AbortSignal.timeout(15_000),
-    }, mat.authToken))();
+    }, mat.authToken, body == null ? {} : { piece: { key: mat.key, answer: method === 'POST' } });
     let opened: { base: string; id: string } | null = null;
     await ctx.step('open', async () => {
       for (const ep of endpoints) {
@@ -8375,8 +8386,7 @@ const nestGuestPlace = scenarioOf({
           throw new Error(`das Nest verweigert den Platz: ${e?.error ?? res.status}`);
         }
         if (!res.ok) throw new Error(`das Nest antwortet ${res.status} auf „Platz öffnen" (${base})`);
-        const plain = await openPiece(mat.key, new Uint8Array(await res.arrayBuffer()));
-        if (!plain) throw new Error('die Antwort öffnet nicht mit dem eigenen Byte-Schlüssel');
+        const plain = new Uint8Array(await res.arrayBuffer());
         const p = (JSON.parse(new TextDecoder().decode(plain)) as { place?: { id?: string; tag?: string; claim?: string; deviceId?: string; publicKeyJwk?: JsonWebKey; until?: number } }).place;
         if (!p?.id) throw new Error('die Antwort nennt keinen Platz');
         opened = { base, id: p.id };
@@ -8521,12 +8531,14 @@ const nestChildPlace = scenarioOf({
     const endpoints = getNestByteTransport().getEndpoints();
     if (!secret || !eudiHash || !endpoints.length) return;
     const mat = await deriveNestByteMaterial(eudiHash, secret);
-    const call = (url: string, method: string, body: unknown = null) => (async () => nestFetch(url, {
+    // 6116bo: a body (and the place's answer) through the piece option — plain
+    // inside the envelope v2; a Nest without the byte key (1.96) takes no other.
+    const call = (url: string, method: string, body: unknown = null) => nestFetch(url, {
       method,
       headers: body == null ? {} : { 'Content-Type': 'application/octet-stream' },
-      body: body == null ? undefined : await sealPiece(mat.key, new TextEncoder().encode(JSON.stringify(body))) as BodyInit,
+      body: body == null ? undefined : new TextEncoder().encode(JSON.stringify(body)) as BodyInit,
       signal: AbortSignal.timeout(15_000),
-    }, mat.authToken))();
+    }, mat.authToken, body == null ? {} : { piece: { key: mat.key, answer: method === 'POST' } });
     let opened: { base: string; id: string } | null = null;
     await ctx.step('open', async () => {
       for (const ep of endpoints) {
@@ -8540,8 +8552,7 @@ const nestChildPlace = scenarioOf({
           throw new Error(`das Nest verweigert den Kinder-Platz: ${e?.error ?? res.status}`);
         }
         if (!res.ok) throw new Error(`das Nest antwortet ${res.status} auf „Kinder-Platz öffnen" (${base})`);
-        const plain = await openPiece(mat.key, new Uint8Array(await res.arrayBuffer()));
-        if (!plain) throw new Error('die Antwort öffnet nicht mit dem eigenen Byte-Schlüssel');
+        const plain = new Uint8Array(await res.arrayBuffer());
         const p = (JSON.parse(new TextDecoder().decode(plain)) as { place?: { id?: string } }).place;
         if (!p?.id) throw new Error('die Antwort nennt keinen Platz');
         opened = { base, id: p.id };

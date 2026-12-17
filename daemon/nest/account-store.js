@@ -20,7 +20,7 @@
 import Database from 'better-sqlite3';
 import { mkdirSync, chmodSync } from 'fs';
 import { resolve } from 'path';
-import { deriveNestByteMaterial, materialFromWire, materialToWire, nestVerifierFromToken, verifierOk } from './nest-byte-crypto.js';
+import { deriveNestByteMaterial, materialFromWire, nestVerifierFromToken, verifierOk } from './nest-byte-crypto.js';
 
 export function openNestStore(dataDir) {
   mkdirSync(dataDir, { recursive: true });
@@ -92,21 +92,19 @@ export function openNestStore(dataDir) {
   }
 
   // 4307g: a Nest from before 4307g kept the ACCOUNT SECRET here, and with it
-  // every key of the account (card 10.64). Turn it into the two values this
-  // Nest needs, then wipe it — overwritten on delete, the WAL truncated and
+  // every key of the account (card 10.64). 6116bo: only the verifier is taken
+  // from it; then it is wiped — overwritten on delete, the WAL truncated and
   // the file rebuilt, so no old page keeps it.
   const held = db.prepare(`SELECT value FROM account WHERE key = 'account_secret'`).get()?.value ?? null;
   if (held !== null) {
-    if (held && !db.prepare(`SELECT value FROM account WHERE key = 'nest_byte_key'`).get()?.value) {
-      const w = materialToWire(deriveNestByteMaterial(held));
-      const put = db.prepare(`INSERT INTO account (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`);
-      db.transaction(() => { put.run('nest_byte_key', w.nest_key); put.run('nest_auth_token', w.nest_auth); })();
+    const hasVerifier = !!db.prepare(`SELECT value FROM account WHERE key = 'nest_verifier'`).get()?.value;
+    if (held && !hasVerifier) {
+      const v = nestVerifierFromToken(deriveNestByteMaterial(held).authToken);
+      db.prepare(`INSERT INTO account (key, value) VALUES ('nest_verifier', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
+        .run(JSON.stringify({ x: v.x, y: v.y }));
     }
     wipeAccountSecret(db);
   }
-
-  // 6116bn: the marks in memory, so a busy Nest does not write each request.
-  const materialMarks = { v2: null, used: null };
 
   return {
     db,
@@ -128,10 +126,6 @@ export function openNestStore(dataDir) {
       if (!this.isPaired()) return null;
       return {
         eudiHash: this.get('eudi_hash'),
-        // 4307g: the two derived values (byte key + token), never the account
-        // secret. null for a pairing from before 662 — then byte receive stays
-        // off until paired again.
-        material: this.loadMaterial(),
         // 2949f: when the secret held here came in by a rotation hand-over
         // (nest-rotation.js) — only a newer one may replace it. Empty after a
         // pairing: the pairing anchor carries no stamp.
@@ -142,14 +136,14 @@ export function openNestStore(dataDir) {
         linkedAt: this.get('linked_at') ?? '',
       };
     },
-    // 4307g: `material` (`{ key, authToken }`); an `accountSecret` (an app from
-    // before 4307g, tests) is turned into it at once and not kept.
+    // 4307g: `material` (`{ key, authToken }`) or an `accountSecret` (an app
+    // from before 4307g, tests). 6116bo: neither is kept — only the verifier
+    // the devices' `Nest-Sig2` is checked with (derived here when the app
+    // still hands the material, else the verifier it sends).
     saveAccount({ eudiHash, material, accountSecret, verifier = null, deviceId, deviceName, cloudDeviceMode, linkedAt }) {
       this.set('eudi_hash', eudiHash);
       const m = material ?? (accountSecret ? deriveNestByteMaterial(accountSecret) : null);
-      this.saveMaterial(m);
-      // 6116bm: an anchor with only the verifier — no material lies here at all.
-      if (!m && verifierOk(verifier)) this.saveVerifier(verifier);
+      this.saveVerifier(m ? nestVerifierFromToken(m.authToken) : verifier);
       this.set('account_secret_rotated_at', '');
       this.set('device_id', deviceId);
       this.set('device_name', deviceName ?? '');
@@ -158,41 +152,28 @@ export function openNestStore(dataDir) {
     },
 
     /**
-     * 2949f/4307g: the material of a newer account secret from a rotation
-     * hand-over (nest-rotation.js). 6116bm: a v3 hand-over brings only the new
-     * verifier — the old material goes (the removed device knew it).
+     * 2949f/4307g: a newer account secret from a rotation hand-over
+     * (nest-rotation.js). 6116bm/6116bo: only its verifier is kept — from the
+     * material a hand-over v2 brings, else the one a v3 hand-over names.
      */
     saveRotatedMaterial(material, rotatedAt, verifier = null) {
       db.transaction(() => {
-        this.saveMaterial(material);
-        if (!material && verifierOk(verifier)) this.saveVerifier(verifier);
+        this.saveVerifier(material ? nestVerifierFromToken(material.authToken) : verifier);
         this.set('account_secret_rotated_at', rotatedAt);
       })();
     },
 
-    /** 4307g: the byte key + token held here, or null. */
-    loadMaterial() {
-      return materialFromWire(this.get('nest_byte_key'), this.get('nest_auth_token'));
-    },
-    saveMaterial(material) {
-      const w = material ? materialToWire(material) : { nest_key: '', nest_auth: '' };
-      this.set('nest_byte_key', w.nest_key);
-      this.set('nest_auth_token', w.nest_auth);
-      // 6116d: the verifier goes with every new token (pairing, rotation).
-      this.saveVerifier(material ? nestVerifierFromToken(material.authToken) : null);
-    },
-
     /**
      * 6116d: the public half of the key the account's devices sign with
-     * (`Nest-Sig2`) — `{ x, y }` or null. A Nest from before keeps only its
-     * token: the verifier is derived from it once and kept, so the token can
-     * leave the disk (6116f) and v2 still checks.
+     * (`Nest-Sig2`) — `{ x, y }` or null. 6116bo: a Nest from before still
+     * holding byte key + token derives it once from the token (`dropMaterial`
+     * then takes them off the disk).
      */
     loadVerifier() {
       let v = null;
       try { v = JSON.parse(this.get('nest_verifier') || 'null'); } catch { v = null; }
       if (verifierOk(v)) return v;
-      const m = this.loadMaterial();
+      const m = materialFromWire(this.get('nest_byte_key'), this.get('nest_auth_token'));
       if (!m) return null;
       v = nestVerifierFromToken(m.authToken);
       this.saveVerifier(v);
@@ -201,46 +182,20 @@ export function openNestStore(dataDir) {
     saveVerifier(v) {
       this.set('nest_verifier', verifierOk(v) ? JSON.stringify({ x: v.x, y: v.y }) : '');
     },
-    // ── 6116bn: the material leaves the disk (Aras 5927 point 5) ───────────
-    // The Nest cannot tell the account's devices apart (Nest-Sig2 is one key
-    // of the account), so the gate is what it can see: when the first request
-    // in the envelope v2 came, and when a request last NEEDED the byte key or
-    // the token (v1 sign-in, Bearer, envelope v1, the byte-key body layer, held
-    // v1/v2, the old line frame). Quiet for MATERIAL_QUIET_MS after the first
-    // v2 — or MATERIAL_LAST_MS after it whatever comes — the material goes.
-
-    /** First v2 request seen (kept once). */
-    noteV2(now = Date.now()) {
-      if (materialMarks.v2 != null) return;
-      const held = Number(this.get('v2_first_at') || 0);
-      if (held > 0) { materialMarks.v2 = held; return; }
-      materialMarks.v2 = now;
-      this.set('v2_first_at', String(now));
-    },
-    /** A request needed the material — written at most once an hour. */
-    noteMaterialUse(now = Date.now()) {
-      if (materialMarks.used != null && now - materialMarks.used < MATERIAL_MARK_MS) return;
-      materialMarks.used = now;
-      this.set('material_used_at', String(now));
-    },
-    /** 'gone' | 'due' | 'held' (`at` = ms when it goes at the latest, or null before the first v2). */
-    materialGate(now = Date.now()) {
-      if (!this.loadMaterial() && !this.get('account_secret')) return { state: 'gone', at: null };
-      const v2 = Number(this.get('v2_first_at') || 0);
-      if (!(v2 > 0)) return { state: 'held', at: null };
-      const used = Math.max(v2, Number(this.get('material_used_at') || 0));
-      const at = Math.min(v2 + MATERIAL_LAST_MS, used + MATERIAL_QUIET_MS);
-      return { state: now >= at ? 'due' : 'held', at };
-    },
-    /**
-     * The byte key, the token and any account secret go for good — the
-     * verifier stays (v2 checks with it). Overwritten on delete
-     * (`secure_delete`), the WAL truncated, the file rebuilt.
-     */
+    // ── 6116bo: no material on the disk (Aras 5927 point 1) ─────────────────
+    // Nothing on this Nest opens or signs for the account: requests come in
+    // the envelope v2 to the Nest's own key and are checked with the verifier
+    // alone. A Nest from before that still holds the byte key, the token or
+    // the gate's marks (6116bn) loses them at its first start after the
+    // update — overwritten on delete (`secure_delete`), the WAL truncated,
+    // the file rebuilt. The verifier stays. → true when something went.
     dropMaterial() {
-      if (!this.loadVerifier()) return false;
+      const keys = ['nest_byte_key', 'nest_auth_token', 'account_secret', 'v2_first_at', 'material_used_at'];
+      const held = keys.some((k) => this.get(k) != null);
+      if (!held) return false;
+      this.loadVerifier();
       db.transaction(() => {
-        db.prepare(`DELETE FROM account WHERE key IN ('nest_byte_key', 'nest_auth_token', 'account_secret')`).run();
+        db.prepare(`DELETE FROM account WHERE key IN (${keys.map(() => '?').join(', ')})`).run(...keys);
         this.set('material_dropped_at', String(Date.now()));
       })();
       try {
@@ -506,13 +461,6 @@ export function openNestStore(dataDir) {
     },
   };
 }
-
-/** 6116bn: no request needed the material this long after the first v2 → it goes. */
-export const MATERIAL_QUIET_MS = 7 * 24 * 60 * 60 * 1000;
-/** 6116bn: at the latest this long after the first v2 (a device not updated by then needs an app update). */
-export const MATERIAL_LAST_MS = 30 * 24 * 60 * 60 * 1000;
-/** 6116bn: how often the „material used" mark is written at most. */
-export const MATERIAL_MARK_MS = 60 * 60 * 1000;
 
 /**
  * 4307g: removes the account secret from nest.db for good: SQLite overwrites

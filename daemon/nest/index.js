@@ -134,7 +134,7 @@ function placeClaimHead(head) {
  * contact line, carrier and attention. The owner's place is today's data dir
  * (no migration); a guest place later lies under `places/<id>/` with its own
  * identity and store. `cfg` is the place's own (its `dataDir`). Returns
- * `{ tag, owner, handle, sealedKey(), usage(), close() }` for the one listener.
+ * `{ tag, owner, handle, openV2(), usage(), close() }` for the one listener.
  * 5669: `registry` (places.js, in the owner's nest.db) splits the space: the
  * owner's place may fill its room (limit − the guests' shares), a guest place
  * (`placeId`) its share, read at every check.
@@ -265,7 +265,7 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
   let contactLine = null;
   // 5146: a contact's key dropped (or the shared key ended) closes its line at once.
   const byteServer = createPlaceHandler({
-    cfg, nestStorage, material: account.material, store, account, identity, syncStore, mailStore, onLineChange: () => contactLine?.sweepLanes(), owner, tag, sealedPlaces, throttle, log,
+    cfg, nestStorage, store, account, identity, syncStore, mailStore, onLineChange: () => contactLine?.sweepLanes(), owner, tag, sealedPlaces, throttle, log,
     // 5669: the owner's door to the guest list; a guest's sign-ins mark it online (memory only).
     // 5670: and to open, share and withdraw a place (place-claim.js).
     guests: owner ? { registry, usedOf, splitLimit: () => splitLimit(), get doors() { return placeDoors(); } } : null,
@@ -377,9 +377,6 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
       });
       const lineHttp = createLineHttp({
         nestId: account.deviceId,
-        // Read fresh each time: a rotation (POST /nest/rotate) replaces the material.
-        // 6116bn: the old frame needs the key — a use the material gate counts.
-        key: () => { const k = store.loadMaterial()?.key ?? null; if (k) store.noteMaterialUse?.(); return k; },
         handle: () => byteServer.handle ?? null,
         sendTo: (peerId, raw) => mesh.send(peerId, raw),
         log,
@@ -418,7 +415,6 @@ async function startPlace({ cfg, identity, store, account, owner, tag, sealedPla
     tag,
     owner,
     get handle() { return byteServer.handle; },
-    sealedKey: () => byteServer.sealedKey(),
     // 6116ap: the place's own v2 opener (its identity) for the one sealed door.
     openV2: (sealed) => (byteServer.openV2 ? byteServer.openV2(sealed) : null),
     // 5671: the place's own recovery vault — GET /nest/recovery looks across places.
@@ -466,8 +462,8 @@ async function main() {
     const identity = await loadOrCreateIdentity(cfg.dataDir);
     const store = openNestStore(cfg.dataDir);
     const existing = store.loadAccount();
-    // 6116bn: linked also once the material went — the verifier stays.
-    const linked = !!existing && (!!existing.material || !!store.loadVerifier?.());
+    // 6116bn/6116bo: linked = paired with a verifier (no material lies here).
+    const linked = !!existing && !!store.loadVerifier?.();
     // 5357: a linked Nest pairs anew only with a device of the SAME account
     // (take-over) — runNestPairing passes other accounts over.
     // 5927k: the installer no longer stops at „Schon gekoppelt — nichts zu tun“;

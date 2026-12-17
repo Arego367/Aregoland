@@ -9798,9 +9798,9 @@
             "sign2": "Anfrage trägt die neue Unterschrift (v2), je Weg eine andere",
             "power": "Neu starten fragt die Tür des Nests einmal unterschrieben, Ausschalten ohne Updater wird genannt",
             "emergency": "Notfall-Code: ans Nest geht nur sein Hash mit Salz, nie der Code",
-            "verified": "Eigenes Nest nimmt die v2-Unterschrift allein an, eine fremde nicht",
+            "verified": "Eigenes Nest nimmt im Umschlag v2 die v2-Unterschrift allein an, eine fremde nicht",
             "sealed2": "Umschlag an den eigenen Schlüssel des Nests: geht durch, an einen fremden nicht",
-            "plain2": "Im Umschlag v2 mit plain: 1 kommt die Antwort offen, ohne es unter dem Byte-Schlüssel",
+            "plain2": "Im Umschlag v2 mit plain: 1 kommt die Antwort offen, ohne es nie offen",
             "held3": "Beweis des Haltens v3 passt zum Schlüssel des Nests, zu einem geänderten Hash nicht",
             "material": "Zustand nennt, ob Byte-Schlüssel und Token noch da sind; ohne sie lehnt das Nest nur ab, was den Byte-Schlüssel braucht",
             "refs2": "Ein Kontakt-Schlüssel zieht auf einen Ref v2 um und bleibt gleich; der alte Ref ist weg"
