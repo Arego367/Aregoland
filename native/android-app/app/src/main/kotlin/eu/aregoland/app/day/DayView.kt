@@ -440,7 +440,7 @@ class DayView(
     }
 
     /** `multiReminderSummary` / `reminderSummary`: what „Erinnerung: …" names; null when the card shows no reminder line. */
-    private fun reminderOf(ev: JSONObject): EventCard.Reminder? {
+    internal fun reminderOf(ev: JSONObject): EventCard.Reminder? {
         val list = ev.optJSONArray("reminders")
         if (list != null && list.length() > 0) {
             if (list.length() > 1) return EventCard.Reminder.Many(list.length())
@@ -632,6 +632,36 @@ class DayView(
             in UNIT_FREQ.values -> 1 to r
             else -> null
         }
+    }
+
+    /** `fromCustomReminderMinutes` (core `reminders` `unitsFromMinutes`): the number and its unit (minutes/hours/days/weeks). */
+    fun reminderUnits(minutes: Int): Pair<Int, String> {
+        val u = core.askDay("reminders", "unitsFromMinutes", JSONObject().put("minutes", minutes)) as? JSONObject
+        return ((u?.opt("value") as? Number)?.toInt() ?: minutes) to (u?.optString("unit")?.takeIf { it.isNotEmpty() } ?: "minutes")
+    }
+
+    /** `toCustomReminderMinutes` (core `reminders` `unitsToMinutes`). */
+    fun reminderMinutes(value: Int, unit: String): Int =
+        (core.askDay("reminders", "unitsToMinutes", JSONObject().put("value", value).put("unit", unit)) as? Number)?.toInt() ?: value
+
+    /**
+     * The reminders a form starts with: the stored list, else the single
+     * legacy one, else for a new appointment the stored default (`loadDefaults`
+     * `reminder` / `customReminderMinutes`); „none" = no row. Each a pair of
+     * preset and its own minutes (custom only).
+     */
+    fun formReminders(initial: JSONObject?): List<Pair<String, Int?>> {
+        val list = initial?.optJSONArray("reminders")
+        if (list != null && list.length() > 0) {
+            return (0 until list.length()).mapNotNull { list.optJSONObject(it) }.map { r ->
+                r.optString("preset", "10min") to (r.member("customMinutes") as? Number)?.toInt()
+            }
+        }
+        val d = if (initial == null) runCatching { JSONObject(core.local(EVENT_DEFAULTS) ?: "{}") }.getOrNull() else null
+        val preset = (initial?.member("reminder") ?: d?.member("reminder")) as? String ?: "none"
+        if (preset == "none" || (preset !in PRESETS && preset != "custom")) return emptyList()
+        val custom = ((initial?.member("customReminderMinutes") ?: d?.member("customReminderMinutes")) as? Number)?.toInt()
+        return listOf(preset to custom)
     }
 
     /** An own appointment as stored (core `events` `load`), or null. */

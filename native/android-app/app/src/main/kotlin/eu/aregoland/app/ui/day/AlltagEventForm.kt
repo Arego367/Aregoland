@@ -85,8 +85,10 @@ import java.util.Locale
  *
  * Under „Wann" also the Wiederholung ([RepeatPart], 4477ju).
  *
+ * „Weitere Angaben" holds the Erinnerung rows ([ReminderPart], 4477jv).
+ *
  * Not yet here (their own steps of cover 4477):
- * Erinnerung (4477jv), Farbe & Label (4477jw), Priorität and the time-block
+ * Farbe & Label (4477jw), Priorität and the time-block
  * hint (4477jx), „Für wen" with the invitees (4477he), Löschen and
  * Duplizieren (4477ji), the gear to the form's settings. A stored value of
  * these parts is kept as it is when the appointment is edited here.
@@ -100,7 +102,7 @@ data class FormStart(val eventId: String?, val date: String, val startTime: Stri
  * the start duration, the duration choices, the repeat fields it starts with
  * and — for a stored rule the fields cannot express — that rule's words.
  */
-private class FormRead(val initial: JSONObject?, val duration: String, val choices: List<Int>, val repeat: RepeatValue, val lockedRule: List<Pair<String, String?>>?)
+private class FormRead(val initial: JSONObject?, val duration: String, val choices: List<Int>, val repeat: RepeatValue, val lockedRule: List<Pair<String, String?>>?, val reminders: List<ReminderRow>)
 
 /** The repeat fields a form starts with (`RepeatPart` `fromRule` / the defaults), read off the main thread. */
 private fun startRepeat(day: DayView, initial: JSONObject?, base: String): Pair<RepeatValue, List<Pair<String, String?>>?> {
@@ -130,6 +132,15 @@ private fun startRepeat(day: DayView, initial: JSONObject?, base: String): Pair<
     return RepeatValue(d != null, d?.first ?: 1, unit, preset, "never", 10, "") to null
 }
 
+/** The reminder rows across a configuration change, as one line of text. */
+private val ReminderSaver = androidx.compose.runtime.saveable.Saver<List<ReminderRow>, String>(
+    save = { rows -> org.json.JSONArray(rows.map { JSONObject().put("p", it.preset).put("m", it.minutes ?: JSONObject.NULL) }).toString() },
+    restore = { t ->
+        val a = org.json.JSONArray(t)
+        (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { o -> ReminderRow(o.optString("p", "10min"), if (o.isNull("m")) null else o.optInt("m")) }
+    },
+)
+
 /** The repeat fields across a configuration change, as one line of text. */
 private val RepeatSaver = androidx.compose.runtime.saveable.Saver<RepeatValue, String>(
     save = { v -> JSONObject().put("on", v.on).put("n", v.n).put("unit", v.unit).put("wd", org.json.JSONArray(v.weekdays)).put("end", v.end).put("count", v.count).put("until", v.until).toString() },
@@ -149,7 +160,8 @@ fun AlltagEventForm(day: DayView, start: FormStart, onDone: () -> Unit, onMenu: 
             val base = start.instanceDate?.takeIf { initial != null } ?: (initial?.member("date") as? String ?: start.date)
             val (repeat, locked) = runCatching { startRepeat(day, initial, base) }
                 .getOrDefault(RepeatValue(false, 1, "weeks", emptyList(), "never", 10, "") to null)
-            FormRead(initial, runCatching { day.formDuration() }.getOrDefault("1h"), runCatching { day.durationChoices() }.getOrDefault(listOf(15, 30, 60, 120)), repeat, locked)
+            val reminders = runCatching { day.formReminders(initial) }.getOrDefault(emptyList()).map { (p, m) -> ReminderRow(p, m) }
+            FormRead(initial, runCatching { day.formDuration() }.getOrDefault("1h"), runCatching { day.durationChoices() }.getOrDefault(listOf(15, 30, 60, 120)), repeat, locked, reminders)
         }
     }
     BackHandler { onDone() }
@@ -202,6 +214,8 @@ private fun EventForm(day: DayView, start: FormStart, r: FormRead, onDone: () ->
     var note by rememberSaveable { mutableStateOf(initial?.member("note") as? String ?: "") }
     var rep by rememberSaveable(stateSaver = RepeatSaver) { mutableStateOf(r.repeat) }
     val ruleLocked = r.lockedRule != null
+    var reminders by rememberSaveable(stateSaver = ReminderSaver) { mutableStateOf(r.reminders) }
+    var moreOpen by rememberSaveable { mutableStateOf(false) }
     var triedSave by rememberSaveable { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -293,6 +307,7 @@ private fun EventForm(day: DayView, start: FormStart, r: FormRead, onDone: () ->
         putOrDrop("customDurationMinutes", customMins.takeIf { duration == "custom" })
         putOrDrop("address", address.trim().ifEmpty { null })
         putOrDrop("note", note.trim().ifEmpty { null })
+        putReminders(ev, reminders)
         // 'one' → a single appointment without the series rule; the core splits it off.
         val chosen = seriesScope ?: "all"
         if (chosen != "all") ev.remove("exdates")
@@ -452,6 +467,11 @@ private fun EventForm(day: DayView, start: FormStart, r: FormRead, onDone: () ->
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                }
+                // „Weitere Angaben": its line names what is set (`moreSummary`; Farbe & Label and the priority join with 4477jw/jx).
+                val reminderLine = day.reminderOf(JSONObject().put("reminders", org.json.JSONArray(reminders.map { JSONObject().put("preset", it.preset).apply { if (it.minutes != null) put("customMinutes", it.minutes) } })))
+                MoreCard(reminderLine?.let { reminderText(it) } ?: label(R.string.calendar__remNone), moreOpen, { moreOpen = !moreOpen }) {
+                    ReminderPart(day, reminders) { reminders = it }
                 }
             }
         }

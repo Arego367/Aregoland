@@ -283,7 +283,7 @@ private fun spanHint(card: EventCard): String? {
 }
 
 @Composable
-private fun reminderText(r: EventCard.Reminder): String {
+internal fun reminderText(r: EventCard.Reminder): String {
     val context = LocalContext.current
     return when (r) {
         is EventCard.Reminder.Preset -> keyText(context, r.key)

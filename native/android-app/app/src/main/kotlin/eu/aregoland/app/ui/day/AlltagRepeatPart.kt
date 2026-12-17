@@ -158,7 +158,7 @@ internal fun RepeatPart(v: RepeatValue, anchorDate: String, untilError: String?,
 
 /** A whole number 1–999 typed in a small field (`NumberField`). */
 @Composable
-private fun NumberBox(value: Int, name: String, modifier: Modifier, onChange: (Int) -> Unit) {
+internal fun NumberBox(value: Int, name: String, modifier: Modifier, onChange: (Int) -> Unit) {
     var text by remember { mutableStateOf(value.toString()) }
     LaunchedEffect(value) { if (text.toIntOrNull() != value) text = value.toString() }
     OutlinedTextField(
