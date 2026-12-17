@@ -150,7 +150,8 @@ function relayProofKey(): Promise<CryptoKey> {
   return relayKey;
 }
 
-async function openProof(opening: JsonWebKey, box: string, at: number): Promise<string> {
+/** The proof that opens `box` at `at` (ms) — the HMAC of the ECDH secret with the relay's key (the scenario `connection.relay-mailbox` asks it too). */
+export async function relayOpenProof(opening: JsonWebKey, box: string, at: number): Promise<string> {
   const mine = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: opening.x, y: opening.y, d: opening.d }, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
   const shared = await crypto.subtle.deriveBits({ name: "ECDH", public: await relayProofKey() }, mine, 256);
   const ikm = await crypto.subtle.importKey("raw", shared, "HKDF", false, ["deriveBits"]);
@@ -185,7 +186,7 @@ async function takeRound(source: string): Promise<number> {
     const r = await fetch(`${RELAY_MAILBOX_URL}/open`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ box, key: { x: seal.x, y: seal.y }, at, proof: await openProof(opening, box, at) }),
+      body: JSON.stringify({ box, key: { x: seal.x, y: seal.y }, at, proof: await relayOpenProof(opening, box, at) }),
       cache: "no-store",
     });
     if (!r.ok) { logDiag("sync", "relay mailbox open", `source=${source} status=${r.status}`); return 0; }

@@ -26093,6 +26093,12 @@
             "t": 900
           },
           {
+            "id": "connection.relay-mailbox",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.call-diagnostics",
             "s": "4.*",
             "st": "vorn",
@@ -27453,6 +27459,12 @@
           },
           {
             "id": "connection.wake-names-sender",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.relay-mailbox",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -28811,6 +28823,12 @@
             "t": 900
           },
           {
+            "id": "connection.relay-mailbox",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "connection.call-diagnostics",
             "s": "4.*",
             "st": "vorn",
@@ -30137,6 +30155,12 @@
           },
           {
             "id": "connection.wake-names-sender",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.relay-mailbox",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -31471,6 +31495,12 @@
           },
           {
             "id": "connection.wake-names-sender",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "connection.relay-mailbox",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -32683,6 +32713,7 @@
           "connection.give-up-device",
           "connection.held-wake-hidden",
           "connection.wake-names-sender",
+          "connection.relay-mailbox",
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
@@ -32947,6 +32978,7 @@
           "connection.give-up-device",
           "connection.held-wake-hidden",
           "connection.wake-names-sender",
+          "connection.relay-mailbox",
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
@@ -33212,6 +33244,7 @@
           "connection.give-up-device",
           "connection.held-wake-hidden",
           "connection.wake-names-sender",
+          "connection.relay-mailbox",
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
@@ -33493,6 +33526,7 @@
           "connection.give-up-device",
           "connection.held-wake-hidden",
           "connection.wake-names-sender",
+          "connection.relay-mailbox",
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
@@ -33788,6 +33822,7 @@
           "connection.give-up-device",
           "connection.held-wake-hidden",
           "connection.wake-names-sender",
+          "connection.relay-mailbox",
           "connection.p2p-frames",
           "connection.sync-history",
           "connection.mesh-pieces",
@@ -36137,6 +36172,21 @@
         "day",
         "held",
         "item"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.relay-mailbox",
+      "needs": [],
+      "sections": [
+        "4.132",
+        "4.68"
+      ],
+      "steps": [
+        "deposit",
+        "refuse",
+        "take",
+        "empty"
       ]
     },
     {

@@ -13198,6 +13198,84 @@ const wakeNamesSender = scenarioOf({
 });
 
 /**
+ * 6595 (card 4 4.132, 4.68; Aras 6583o): the relay mailbox for people without
+ * a Nest, played against the real relay with this device as its own
+ * recipient — a made-up item, signed like a relay mail for this device, laid
+ * sealed (`depositRelayMail`), named by HEAD, opened with this device's proof,
+ * taken, opened and its signature checked (a changed one refused), a wrong
+ * proof refused, and the box empty again after the delete. Nothing is filed
+ * into a chat; the parcel is gone at the end. The two-device half (a sender
+ * whose app ends right after sending, the recipient's named notice and its
+ * tap) is the checklist's P358.
+ */
+const relayMailbox = scenarioOf({
+  id: 'connection.relay-mailbox',
+  timeoutMs: 60_000,
+  async run(ctx) {
+    const rm = await import('@/app/lib/relay-mailbox');
+    const { getOpeningKey, getOwnSealingKey } = await import('@/app/lib/device-seal-key');
+    const { nestMailItemHolds } = await import('@/app/lib/nest/nest-mail-take');
+    const identity = loadIdentity();
+    if (!identity?.deviceId) throw new Error('no identity on this device');
+    const me = identity.deviceId;
+    const opening = getOpeningKey(identity);
+    const seal = await getOwnSealingKey(identity);
+    if (!opening?.d || !seal?.x || !seal?.y) throw new Error('this device has no opening key');
+    const box = await rm.relayBoxOf(seal);
+    const mailId = `testlauf-${newNonce()}`;
+    const id = await rm.relayParcelIdOf(mailId);
+    const inner = JSON.stringify({ tag: 'testlauf:relay-mailbox', payload: mailId });
+    const sha = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(inner))), (b) => b.toString(16).padStart(2, '0')).join('');
+    const sig = await signData(getSigningKey(identity), nestMailSignedData(me, me, mailId, sha));
+    const { kty, crv, x, y } = identity.publicKeyJwk;
+    const item = { id: mailId, from: me, jwk: { kty, crv, x, y }, inner, sig, to: me, kind: 'testlauf:relay-mailbox', at: new Date().toISOString() };
+    const parcelUrl = `${rm.RELAY_MAILBOX_URL}/parcel/${id}`;
+    const open = async (at: number, proof?: string) => fetch(`${rm.RELAY_MAILBOX_URL}/open`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
+      body: JSON.stringify({ box, key: { x: seal.x, y: seal.y }, at, proof: proof ?? await rm.relayOpenProof(opening, box, at) }),
+    });
+    let token = '';
+    try {
+      await ctx.step('deposit', async () => {
+        const r = await rm.depositRelayMail({ peerId: me, peerJwk: seal, mailId, item });
+        if (r !== 'stored') throw new Error(`the relay answered ${r}, not stored`);
+        const head = await fetch(`${rm.RELAY_MAILBOX_URL}/box/${box}/${id}`, { method: 'HEAD', cache: 'no-store' });
+        if (head.status !== 200) throw new Error(`the laid parcel is not there (HEAD ${head.status})`);
+      });
+      await ctx.step('refuse', async () => {
+        const at = Date.now();
+        const wrong = await rm.relayOpenProof(opening, box, at + 1);
+        const r = await open(at, wrong);
+        if (r.status !== 403) throw new Error(`a wrong proof opened the box (${r.status})`);
+      });
+      await ctx.step('take', async () => {
+        const r = await open(Date.now());
+        if (!r.ok) throw new Error(`the own proof did not open the box (${r.status})`);
+        const body = (await r.json()) as { token: string; parcels: Array<{ id: string }> };
+        token = body.token;
+        if (!body.parcels.some((p) => p.id === id)) throw new Error('the laid parcel is not listed');
+        const got = await fetch(parcelUrl, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+        if (!got.ok) throw new Error(`the parcel did not come (${got.status})`);
+        const plain = await decryptFromSender(opening, me, new Blob([await got.arrayBuffer()]));
+        const back = JSON.parse(new TextDecoder().decode(plain)) as typeof item;
+        if (back.inner !== inner) throw new Error('the opened parcel is not the one laid');
+        if (!(await nestMailItemHolds({ ...back, seq: 0 }, me))) throw new Error('the sender signature does not hold for this device');
+        if (await nestMailItemHolds({ ...back, seq: 0, inner: `${inner} ` }, me)) throw new Error('a changed parcel still holds');
+      });
+      await ctx.step('empty', async () => {
+        const d = await fetch(parcelUrl, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' });
+        if (d.status !== 204) throw new Error(`the delete answered ${d.status}`);
+        const r = await open(Date.now());
+        const body = (await r.json()) as { parcels: Array<{ id: string }> };
+        if (body.parcels.some((p) => p.id === id)) throw new Error('the parcel is still on the relay after its delete');
+      });
+    } finally {
+      if (token) await fetch(parcelUrl, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }).catch(() => null);
+    }
+  },
+});
+
+/**
  * 3767i (0.134.6): the P2P line's frames on this device's core — the start
  * module, on the device's own engine (WebKit, the Android WebView, WebView2),
  * not only in the gate's browser. The compact frame packs and reads back a
@@ -20921,6 +20999,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   giveUpDeviceScenario,
   heldWakeHidden,
   wakeNamesSender,
+  relayMailbox,
   p2pFrames,
   syncHistory,
   meshPieces,

@@ -10087,6 +10087,15 @@
             "item": "Das Ziel einer Aufgabe und einer Einladung kommt unversehrt beim Tap an"
           }
         },
+        "relay-mailbox": {
+          "title": "Das Relay-Postfach hält eine Sendung für Menschen ohne Nest",
+          "steps": {
+            "deposit": "Eine versiegelte Sendung liegt im Postfach dieses Geräts auf dem Relay",
+            "refuse": "Ein falscher Nachweis öffnet das Postfach nicht",
+            "take": "Der eigene Nachweis öffnet es, die Sendung kommt, öffnet sich und ihre Unterschrift hält; eine veränderte nicht",
+            "empty": "Nach dem Löschen ist das Postfach leer"
+          }
+        },
         "p2p-frames": {
           "title": "P2P-Rahmen laufen im Kern",
           "steps": {
