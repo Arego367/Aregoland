@@ -1,7 +1,7 @@
 /**
  * Nest vectors: the byte-transport material (`src/app/lib/nest/nest-byte-crypto.ts`),
  * the sealed control messages and byte pieces, the request signature
- * (`nest-auth.ts`) and the held proof (`nest-piece-client.ts` `nestProvesHeld`).
+ * (`nest-auth.ts`) and the held proof v1 as the Nest and the core write it (6116co: the app takes only v3).
  * The Nest itself (`daemon/nest/nest-byte-crypto.js`, `byte-server.js`) is the
  * second reader: every vector is checked against it too, so the core has to
  * agree with both.
@@ -13,12 +13,12 @@ import { nestSignature } from '../../../src/app/lib/nest/nest-auth';
 import {
   decryptBytes, decryptString, deriveNestByteMaterial, encryptBytes, encryptString, sha256Hex,
 } from '../../../src/app/lib/nest/nest-byte-crypto';
-import { downloadFromNest, nestProvesHeld } from '../../../src/app/lib/nest/nest-piece-client';
+import { downloadFromNest } from '../../../src/app/lib/nest/nest-piece-client';
 import { nestRestKeys } from '../../../src/app/lib/nest/nest-rest-crypto';
 // @ts-expect-error — the daemon is plain JavaScript without types.
 import * as daemon from '../../../daemon/nest/nest-byte-crypto.js';
 import { FIXED_NOW, hex, installEnv, pattern, unb64, unhex } from './env';
-import { sealedDoor } from './nest-sealed-door';
+import { doorPieceKey, sealedDoor } from './nest-sealed-door';
 
 const EUDI_HASH = 'cd'.repeat(32);
 const ACCOUNT_SECRET = 'vector-account-secret-0002';
@@ -52,49 +52,13 @@ function fakeNest(token: string, bad: string[], label: string, route: (path: str
 const daemonHeldProof = (token: string, hash: string, nonce: string): string =>
   createHmac('sha256', token).update(`nest-held\n${hash}\n${nonce}`).digest('hex');
 
-/**
- * One `nestProvesHeld` round against a fake Nest. Without `given` the app
- * draws its nonce from the stand-in and the Nest answers as `byte-server.js`
- * does; with `given` the app is made to draw that nonce and the Nest answers
- * with that proof. Returns what went over the line and the app's verdict.
- */
-async function heldExchange(
-  mat: Material, hash: string, bad: string[], label: string, given: { nonceHex: string; proof: string } | null,
-): Promise<{ hash: string; nonceHex: string; proof: string; accepted: boolean }> {
-  let seen = { nonceHex: '', proof: '' };
-  const draw = crypto.getRandomValues;
-  if (given) {
-    const nonce = unhex(given.nonceHex);
-    // 5130: only the nonce's draw — the envelope (its id, its iv) draws too.
-    let given16 = false;
-    crypto.getRandomValues = (<T extends ArrayBufferView | null>(arr: T): T => {
-      if (!arr || given16 || arr.byteLength !== nonce.length) return draw.call(crypto, arr as never) as T;
-      given16 = true;
-      new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength).set(nonce);
-      return arr;
-    }) as typeof crypto.getRandomValues;
-  }
-  const restore = fakeNest(mat.authToken, bad, label, (path) => {
-    const m = /^\/nest\/held\/([0-9a-f]{64})\?n=([0-9a-f]+)$/.exec(path);
-    if (!m || m[1] !== hash) return null;
-    seen = { nonceHex: m[2], proof: given ? given.proof : daemonHeldProof(mat.authToken, hash, m[2]) };
-    return Response.json({ ok: true, held: true, proof: seen.proof });
-  });
-  try {
-    const accepted = await nestProvesHeld(HELD_NEST, { key: mat.key, authToken: mat.authToken }, hash);
-    return { hash, ...seen, accepted };
-  } finally {
-    restore();
-    crypto.getRandomValues = draw;
-  }
-}
-
 const wireOf = (s: { iv: string; ct: string }): string => hex(new Uint8Array([...unb64(s.iv), ...unb64(s.ct)]));
 
 export async function build() {
   const env = installEnv('nest');
   try {
     const mat = await deriveNestByteMaterial(EUDI_HASH, ACCOUNT_SECRET);
+    doorPieceKey(mat.key);
     const daemonMat = daemon.deriveNestByteMaterial(ACCOUNT_SECRET) as DaemonMaterial;
     const control = await encryptString(mat.key, JSON.stringify({ t: 'have', hash: 'ab'.repeat(32) }));
     const piece = pattern(1000, 9);
@@ -102,8 +66,12 @@ export async function build() {
     const url = 'https://nest.example:8443/bytes/photos/abc?part=2';
     const emptyPiece = await encryptBytes(mat.key, new Uint8Array(0));
     const bad: string[] = [];
-    const held = await heldExchange(mat, await sha256Hex(piece), bad, 'nest', null);
-    if (bad.length || !held.accepted) throw new Error(`vectors: the held round failed — ${bad.join('; ')}`);
+    // 6116co: the held proof v1 as the Nest wrote it (the core still writes it until the native app
+    // drops it); the app takes only the v3 proof now (nest-piece-client.ts, vectors nest-upload-flow).
+    const heldHash = await sha256Hex(piece);
+    const heldNonce = hex(crypto.getRandomValues(new Uint8Array(16)));
+    const held = { hash: heldHash, nonceHex: heldNonce, proof: daemonHeldProof(mat.authToken, heldHash, heldNonce) };
+    if (bad.length) throw new Error(`vectors: the nest round failed — ${bad.join('; ')}`);
     return {
       format: 'nest',
       sources: ['src/app/lib/nest/nest-byte-crypto.ts', 'src/app/lib/nest/nest-auth.ts', 'src/app/lib/nest/nest-piece-client.ts', 'daemon/nest/nest-byte-crypto.js', 'daemon/nest/byte-server.js'],
@@ -144,7 +112,6 @@ export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<str
     const u = new URL(doc.signature.url);
     if (daemon.signatureMatches(doc.material.authToken, doc.signature.header, doc.signature.method, `${u.pathname}${u.search}`, doc.signature.now) !== true) bad.push('nest: the Nest does not accept the signature');
     if (doc.held.proof !== daemonHeldProof(doc.material.authToken, doc.held.hash, doc.held.nonceHex)) bad.push('nest: the held proof is not the one the Nest writes');
-    if (!(await heldExchange(mat, doc.held.hash, bad, 'nest', doc.held)).accepted) bad.push('nest: the app does not take the held proof');
   } finally {
     env.restore();
   }
@@ -215,10 +182,6 @@ export async function checkCore(doc: CoreDoc): Promise<string[]> {
     if (daemon.signatureMatches(doc.material.authToken, doc.signature.header, doc.signature.method, `${u.pathname}${u.search}`, doc.signature.now) !== true) bad.push('nest-core: the Nest does not accept the core\'s signature');
     if (doc.signature.now !== FIXED_NOW || (await nestSignature(mat.authToken, doc.signature.method, doc.signature.url)) !== doc.signature.header) bad.push('nest-core: the app signs the same request otherwise');
 
-    // The held proof as the app checks it (`nestProvesHeld`), with the core's nonce drawn.
-    if (!(await heldExchange(mat, doc.held.hash, bad, 'nest-core', doc.held)).accepted) bad.push('nest-core: the app does not take the core\'s held proof');
-    const changed = { ...doc.held, proof: doc.held.proof.replace(/^./, (c) => (c === '0' ? '1' : '0')) };
-    if ((await heldExchange(mat, doc.held.hash, bad, 'nest-core', changed)).accepted) bad.push('nest-core: the app takes a changed held proof');
     if (doc.held.proof !== daemonHeldProof(doc.material.authToken, doc.held.hash, doc.held.nonceHex)) bad.push('nest-core: the Nest writes another held proof');
   } finally {
     env.restore();

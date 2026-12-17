@@ -20,7 +20,7 @@
  */
 import { createHash } from 'node:crypto';
 import { installEnv, pattern } from './env';
-import { sealedDoor } from './nest-sealed-door';
+import { doorPieceKey, sealedDoor } from './nest-sealed-door';
 
 const NEST = 'http://192.168.1.90:7443';
 const MIB = 1024 * 1024;
@@ -38,6 +38,7 @@ export async function build() {
     const nbc = await import('../../../src/app/lib/nest/nest-byte-crypto');
     const rc = await import('../../../src/app/lib/nest/nest-rest-crypto');
     const mat = { ...(await nbc.deriveNestByteMaterial('eudi-5200q', 'secret-5200q-0123456789')), rest: await rc.nestRestKeys('7a'.repeat(32)) };
+    doorPieceKey(mat.key);
     const calls: string[] = [];
     let held = new Map<string, Held>();
     const names = new Map<string, string>();

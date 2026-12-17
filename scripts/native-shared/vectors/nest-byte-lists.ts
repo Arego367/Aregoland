@@ -22,7 +22,7 @@
  * (`core/tests/vectors_nest_byte_lists.rs`).
  */
 import { type Scenario, type Step, play, problemsOf, text, throws, withRig } from './people';
-import { sealedDoor } from './nest-sealed-door';
+import { doorPieceKey, sealedDoor } from './nest-sealed-door';
 
 const j = (v: unknown) => JSON.stringify(v);
 const step = (op: string, args: Record<string, unknown> = {}): Step => {
@@ -126,6 +126,7 @@ async function rigOps() {
 
   const rest = await rc.nestRestKeys('6e'.repeat(32));
   const mat = { key: new Uint8Array(32).map((_, i) => i + 11), authToken: 'token-5200e', channelId: 'test', rest };
+  doorPieceKey(mat.key);
   const names = new Map<string, string>();
   for (let n = 1; n <= 9; n++) {
     names.set(await rc.nestRestAddress(rest, H(n)), `addr${n}`);

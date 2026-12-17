@@ -1,47 +1,43 @@
 {
-  "about": "the Nest upload flow (5200f, card 10): uploads against scripted Nest answers, the held proof v2 and its way without a sealed hash, object metas opened",
+  "about": "the Nest upload flow (5200f, card 10): uploads against scripted Nest answers, the held proof v3 (none without a sealed hash or rest keys), object metas opened",
   "held": [
     {
       "calls": [
-        "v2 addr"
+        "v3 addr"
       ],
       "kind": "right",
       "ret": true
     },
     {
       "calls": [
-        "v2 addr"
+        "v3 addr"
       ],
       "kind": "notHeld",
       "ret": false
     },
     {
       "calls": [
-        "v2 addr"
+        "v3 addr"
       ],
       "kind": "noProof",
       "ret": false
     },
     {
       "calls": [
-        "v2 addr"
+        "v3 addr"
       ],
       "kind": "notOk",
       "ret": false
     },
     {
-      "calls": [
-        "legacy hash"
-      ],
+      "calls": [],
       "kind": "legacyRight",
-      "ret": true
+      "ret": false
     },
     {
-      "calls": [
-        "legacy hash"
-      ],
+      "calls": [],
       "kind": "legacyNoRest",
-      "ret": true
+      "ret": false
     }
   ],
   "metas": [

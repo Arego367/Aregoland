@@ -20,7 +20,7 @@
  */
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { once } from 'node:events';
-import { sealedDoor } from './nest-sealed-door';
+import { doorPieceKey, sealedDoor } from './nest-sealed-door';
 import { type Scenario, type Step, MIN, T0, j, play, problemsOf, text, throws, withRig } from './people';
 
 const step = (op: string, args: Record<string, unknown> = {}): Step => {
@@ -189,6 +189,7 @@ async function rigOps() {
   for (let n = 1; n <= 9; n++) kidNames.set(await crypto2.nestRestWrapKid(secretOf(n)), `S${n}`);
 
   const mat = { key: new Uint8Array(32).map((_, i) => i + 1), authToken: 'token' };
+  doorPieceKey(mat.key);
   const wrongMat = { key: new Uint8Array(32).map((_, i) => 200 - i), authToken: 'token' };
 
   // A stand-in Nest: its wraps, its listed objects, and how it answers.

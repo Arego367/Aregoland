@@ -18,9 +18,8 @@
  * — and the committed file is the web app's behaviour from before
  * (`core/tests/vectors_cloud_nest_pieces.rs`).
  */
-import { createHmac } from 'node:crypto';
 import { FIXED_NOW, installEnv, pattern } from './env';
-import { sealedDoor } from './nest-sealed-door';
+import { doorPieceKey, heldV3Proof, sealedDoor } from './nest-sealed-door';
 
 const T0 = FIXED_NOW;
 const DAY = 86_400_000;
@@ -97,6 +96,7 @@ export async function build() {
     const daemonRot = await import('../../../daemon/nest/nest-rotation.js') as { handoverSignedData: (a: string, b: string, c: string, d: string) => string };
     const rc = await import('../../../src/app/lib/nest/nest-rest-crypto');
     const mat = { ...(await nbc.deriveNestByteMaterial(EUDI, SECRET)), rest: await rc.nestRestKeys('4307abababababababababababababababababababababababababababababab') };
+    doorPieceKey(mat.key);
     token = mat.authToken;
 
     // ── uploads ──
@@ -117,6 +117,7 @@ export async function build() {
 
     // ── held proof ──
     const held = [];
+    const HELD_CT = 'cd'.repeat(32);
     for (const kind of ['right', 'wrong', 'upper', 'notHeld', 'notOk']) {
       calls.length = 0;
       const h = 'ab'.repeat(32);
@@ -126,13 +127,15 @@ export async function build() {
         if (u.pathname === '/nest/health') return new Response(JSON.stringify({ sig: 1 }), { status: 200 });
         const nonce = u.searchParams.get('n') ?? '';
         calls.push(JSON.stringify({ url, method: 'GET', bodyBytes: null }));
-        const proof = createHmac('sha256', mat.authToken).update(`nest-held\n${h}\n${nonce}`).digest('hex');
+        // 6116co: the proof v3 over the object's address and its sealed hash, signed by the door's key.
+        const addr = u.pathname.split('/').pop() ?? '';
+        const proof = await heldV3Proof(u.origin, addr, HELD_CT, nonce);
         if (kind === 'notOk') return new Response('{}', { status: 404 });
-        const body = kind === 'right' ? { held: true, proof } : kind === 'wrong' ? { held: true, proof: proof.replace(/^./, proof[0] === '0' ? '1' : '0') }
-          : kind === 'upper' ? { held: true, proof: proof.toUpperCase() } : { held: false, proof };
+        const body = kind === 'right' ? { ok: true, held: true, proof } : kind === 'wrong' ? { ok: true, held: true, proof: proof.replace(/^./, proof[0] === 'A' ? 'B' : 'A') }
+          : kind === 'upper' ? { ok: true, held: true, proof: proof.toUpperCase() } : { ok: true, held: false, proof };
         return new Response(JSON.stringify(body), { status: 200 });
       });
-      held.push({ kind, hash: h, ret: await pc.nestProvesHeld(NEST, { key: mat.key, authToken: mat.authToken, rest: mat.rest } as never, h), calls: [...calls] });
+      held.push({ kind, hash: h, ret: await pc.nestProvesHeld(NEST, { key: mat.key, authToken: mat.authToken, rest: mat.rest } as never, h, HELD_CT), calls: [...calls] });
     }
 
     // ── partial windows ──

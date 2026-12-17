@@ -44,7 +44,7 @@ import { nestTakesRest } from "@/app/lib/nest/nest-auth";
 import {
   nestRestAddress, nestRestObjectKey, nestRestSealedLen, nestRestPlainLen, nestRestPieceAt,
   nestRestPiecesForRange, nestRestSealPiece, nestRestOpenPiece, nestRestSealMeta, nestRestOpenMeta,
-  nestRestHeldMatches, type NestRestKeys,
+  type NestRestKeys,
 } from "@/app/lib/nest/nest-rest-crypto";
 
 /** 3835l: the answers' rules are the core's (`core/src/cards/cloud/nest_pieces.rs`). */
@@ -404,45 +404,31 @@ export async function uploadToNest(
  * send it, and the app drops its local original on a confirmation.
  *
  * 4307h: with `ctHash` (from this device's own sealing, or the sealed meta an
- * account device wrote) the proof is v2 — over the object's address and the
- * hash of exactly the sealed bytes this device expects. Without it the plain
- * proof of an object from before (legacy, stored under its plain hash).
- * `false` for a Nest from before 2949f (it does not know the route).
+ * account device wrote) the proof is over the object's address and the hash
+ * of exactly the sealed bytes this device expects. 6116co: only the v3 proof
+ * (the Nest's own signature, {@link heldV3Matches}); the HMAC proofs v1/v2
+ * under the account token are gone with the token on the Nest (rule draft 831).
  */
 export async function nestProvesHeld(url: string, mat: NestPieceMaterial, hash: string, ctHash: string | null = null): Promise<boolean> {
   try {
     if (!cardsReady()) await whenCards();
+    // 6116co: only the proof v3 counts — signed by the Nest's own key, the one
+    // this device seals v2 to (Nest 1.82+; 1.96 answers v1/v2 with 410). It
+    // needs the sealed hash and the rest keys (the object's address); without
+    // them, or without the Nest's key, nothing proves the object is there.
+    if (up<string>("heldWay", { ctHash: !!ctHash, rest: !!mat.rest }) !== "v2") return false;
+    const nest2 = seal2For(new URL(url).origin);
+    if (!nest2) return false;
     const nonce = rules<string>({ q: "heldNonce" });
     const L = upJson<UploadLimits>("limits");
-    // 5200f: v2 over the sealed bytes with a sealed hash and rest keys, else the plain way (the core's `heldWay`).
-    if (up<string>("heldWay", { ctHash: !!ctHash, rest: !!mat.rest }) === "v2") {
-      const addr = await nestRestAddress(mat.rest!, hash);
-      // 6116bg: v3 — signed with the key this device seals v2 to (Nest 1.82+);
-      // a Nest that does not know it (not 200) gets v2 as before.
-      const nest2 = seal2For(new URL(url).origin);
-      if (nest2) {
-        const res = await nestFetch(`${base(url)}/nest/held/${addr}?n=${nonce}&v=3`, {
-          signal: AbortSignal.timeout(L.metaMs),
-        }, mat.authToken);
-        if (res.ok) {
-          const body = await readJson(res);
-          if (body?.ok !== true || body.held !== true || typeof body.proof !== "string") return false;
-          return await heldV3Matches(nest2, addr, ctHash!, nonce, body.proof);
-        }
-      }
-      const res = await nestFetch(`${base(url)}/nest/held/${addr}?n=${nonce}&v=2`, {
-        signal: AbortSignal.timeout(L.metaMs),
-      }, mat.authToken);
-      const body = res.ok ? await readJson(res) : null;
-      if (!up<boolean>("heldV2", { ok: res.ok, body: jt(body) })) return false;
-      return await nestRestHeldMatches(mat.authToken, addr, ctHash!, nonce, body!.proof as string);
-    }
-    const res = await nestFetch(`${base(url)}/nest/held/${hash}?n=${nonce}`, {
+    const addr = await nestRestAddress(mat.rest!, hash);
+    const res = await nestFetch(`${base(url)}/nest/held/${addr}?n=${nonce}&v=3`, {
       signal: AbortSignal.timeout(L.metaMs),
     }, mat.authToken);
     if (!res.ok) return false;
     const body = await readJson(res);
-    return rules<boolean>({ q: "heldAnswer", token: mat.authToken, hash, nonce, body: bodyText(body) });
+    if (body?.ok !== true || body.held !== true || typeof body.proof !== "string") return false;
+    return await heldV3Matches(nest2, addr, ctHash!, nonce, body.proof);
   } catch {
     return false;
   }

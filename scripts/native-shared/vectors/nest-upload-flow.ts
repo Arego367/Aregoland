@@ -11,18 +11,17 @@
  * folder file's pin, the finish and its verify poll (still checking, done,
  * refused, full, open again, failed, not answering), a finish of another
  * content, a piece that fails, a pause, a request that throws — each with
- * the outcome, the upload ids named and the requests; the held proof v2 (a
- * right proof, not held, no proof, not answering) and its way without a
- * sealed hash; and object metas opened (of the wrong form, moved).
+ * the outcome, the upload ids named and the requests; the held proof v3
+ * (6116co: a right proof, not held, no proof, not answering; without a sealed
+ * hash or rest keys nothing is asked and nothing proves); and object metas opened (of the wrong form, moved).
  *
  * Since 5200f the file is an adapter over the core (card 10 part
  * `nestUpload`), so writing this file runs the core — the committed file is
  * the web app's behaviour from before the switch
  * (`core/tests/vectors_nest_upload_flow.rs`).
  */
-import { createHmac } from 'node:crypto';
 import { FIXED_NOW, installEnv, pattern } from './env';
-import { sealedDoor } from './nest-sealed-door';
+import { doorKnown, doorPieceKey, heldV3Proof, sealedDoor } from './nest-sealed-door';
 
 const T0 = FIXED_NOW;
 type Answer = { status: number; body?: unknown } | 'throw';
@@ -121,6 +120,7 @@ export async function build() {
     const nbc = await import('../../../src/app/lib/nest/nest-byte-crypto');
     const rc = await import('../../../src/app/lib/nest/nest-rest-crypto');
     const mat = { ...(await nbc.deriveNestByteMaterial('eudi-5200f', 'secret-5200f-0123456789')), rest: await rc.nestRestKeys('5f'.repeat(32)) };
+    doorPieceKey(mat.key);
     token = mat.authToken;
 
     const uploads = [];
@@ -158,16 +158,16 @@ export async function build() {
         const u = new URL(url);
         if (u.pathname === '/nest/health') return new Response(JSON.stringify(REST), { status: 200 });
         const nonce = u.searchParams.get('n') ?? '';
-        const v2 = u.searchParams.get('v') === '2';
+        // 6116co: only the proof v3 (the door's own signature) is asked any more.
+        const v = u.searchParams.get('v') ?? '1';
         const addr = u.pathname.split('/').pop() ?? '';
-        calls.push(`${v2 ? 'v2' : 'legacy'} ${addr === h ? 'hash' : 'addr'}`);
+        calls.push(`v${v} ${addr === h ? 'hash' : 'addr'}`);
         if (kind === 'notOk') return new Response('{}', { status: 404 });
-        const proof = v2
-          ? createHmac('sha256', mat.authToken).update(`nest-held\nv2\n${addr}\n${ctHash}\n${nonce}`).digest('hex')
-          : createHmac('sha256', mat.authToken).update(`nest-held\n${h}\n${nonce}`).digest('hex');
-        const body = kind === 'notHeld' ? { held: false, proof } : kind === 'noProof' ? { held: true, proof: 5 } : { held: true, proof };
+        const proof = await heldV3Proof(u.origin, addr, ctHash ?? '', nonce);
+        const body = kind === 'notHeld' ? { ok: true, held: false, proof } : kind === 'noProof' ? { ok: true, held: true, proof: 5 } : { ok: true, held: true, proof };
         return new Response(JSON.stringify(body), { status: 200 });
       });
+      await doorKnown('http://192.168.1.41:7700');
       held.push({ kind, ret: await pc.nestProvesHeld('http://192.168.1.41:7700', { key: mat.key, authToken: mat.authToken, rest: restKeys } as never, h, ctHash), calls: [...calls] });
     }
 
@@ -186,7 +186,7 @@ export async function build() {
       const sealed = await rc.nestRestSealMeta(mat.rest, m);
       metas.push({ kind, ret: JSON.stringify(await pc.openObjectMeta(mat.rest, at, sealed)) });
     }
-    return { about: "the Nest upload flow (5200f, card 10): uploads against scripted Nest answers, the held proof v2 and its way without a sealed hash, object metas opened", uploads, held, metas };
+    return { about: "the Nest upload flow (5200f, card 10): uploads against scripted Nest answers, the held proof v3 (none without a sealed hash or rest keys), object metas opened", uploads, held, metas };
   } finally {
     (globalThis as { Date: DateConstructor }).Date = RealDate;
     globalThis.setTimeout = realSetTimeout;
@@ -198,7 +198,7 @@ export async function build() {
 export async function check(doc: Awaited<ReturnType<typeof build>>): Promise<string[]> {
   const problems: string[] = [];
   if (!doc.uploads.some((u) => u.outcome.includes('"kind":"ok"'))) problems.push('nest-upload-flow: no upload ended ok');
-  if (!doc.held.some((h) => h.kind === 'right' && h.ret === true)) problems.push('nest-upload-flow: a right v2 proof was not taken');
-  if (doc.held.some((h) => !['right', 'legacyRight', 'legacyNoRest'].includes(h.kind) && h.ret === true)) problems.push('nest-upload-flow: a wrong proof was taken');
+  if (!doc.held.some((h) => h.kind === 'right' && h.ret === true)) problems.push('nest-upload-flow: a right v3 proof was not taken');
+  if (doc.held.some((h) => h.kind !== 'right' && h.ret === true)) problems.push('nest-upload-flow: a wrong proof was taken');
   return problems;
 }

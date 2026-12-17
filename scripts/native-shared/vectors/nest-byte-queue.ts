@@ -23,10 +23,9 @@
  * file runs the core — the committed file is the web app's behaviour from
  * before the switch (`core/tests/vectors_nest_byte_queue.rs`).
  */
-import { createHmac } from 'node:crypto';
 import { type Scenario, type Step, MIN, T0, j, play, problemsOf, text, throws, withRig } from './people';
 import { pattern } from './env';
-import { sealedDoor } from './nest-sealed-door';
+import { doorKnown, doorReseed, doorPieceKey, heldV3Proof, sealedDoor } from './nest-sealed-door';
 
 const step = (op: string, args: Record<string, unknown> = {}): Step => {
   const out: Step = { op };
@@ -148,6 +147,8 @@ async function rigOps() {
     channelId: 'test',
     rest: await rc.nestRestKeys('5c'.repeat(32)),
   };
+  doorPieceKey(mat.key);
+  for (const origin of [N1, N2, N3]) await doorKnown(origin);
   const fileBytes = (n: number) => pattern(2048 + n * 17, n);
   const hashOf = new Map<string, string>();
   for (let n = 1; n <= 40; n++) hashOf.set(await sha256Hex(fileBytes(n)), `f${n}`);
@@ -158,7 +159,7 @@ async function rigOps() {
   let noKeys = new Set<string>();
   let calls: string[] = [];
 
-  // The held proof against a stand-in Nest (the daemon's v2 form).
+  // The held proof against a stand-in Nest (the daemon's v3 form, 6116co: signed with the door's key).
   const realFetch = globalThis.fetch;
   globalThis.fetch = sealedDoor(mat.authToken, async (url: string) => {
     const u = new URL(url);
@@ -167,7 +168,7 @@ async function rigOps() {
     calls.push(`GET ${nameOfUrl(u.origin)} ${m ? 'held' : u.pathname}`);
     if (!m) return new Response('', { status: 404 });
     const nonce = u.searchParams.get('n') ?? '';
-    const proof = createHmac('sha256', mat.authToken).update(`nest-held\nv2\n${m[1]}\n${CT}\n${nonce}`).digest('hex');
+    const proof = await heldV3Proof(u.origin, m[1], CT, nonce);
     return Response.json(cfg.proves ? { ok: true, held: true, proof } : { ok: true, held: false });
   }) as typeof fetch;
 
@@ -213,6 +214,7 @@ async function rigOps() {
     if (val(a.cellularAllowed) === true) localStorage.setItem('aregoland_auto_upload_cellular', 'true');
     else localStorage.removeItem('aregoland_auto_upload_cellular');
     auth.resetNestReachability();
+    doorReseed();
     calls = [];
   };
 
