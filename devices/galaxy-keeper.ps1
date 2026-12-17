@@ -50,6 +50,15 @@
 # while a system ANR dialog or no window at all has the focus ends in a cold
 # restart of that emulator (C:\kz\emulator-reboot.ps1, laid by install) - at
 # most once in $RebootBoundMin minutes. The Galaxy is never restarted.
+# 6552: an emulator can also starve while its test app stays in front and keeps
+# sending results - only red ones. 16.12 08:11Z (6493, up 12 h, load 14) and
+# 17.12 03:51Z (6552, up 19.5 h, load 6.4, 288 % sys, 3.7 of 4 GB used) every
+# kind call stayed in "connecting" with "Sammelfehler 701 (TURN host lookup
+# received error.)" - the WebView's DNS lookups starve - until a cold restart.
+# Neither case had a system ANR dialog, so the rule above never fired. So an
+# emulator up at least $StarveUpMin minutes whose 5-minute load average is at
+# least $StarveLoad (its 4 cores busy) is cold-restarted, too - at most once in
+# $StarveBoundMin minutes, and only between jobs and hand walks like the rest.
 #
 #   kz-device laptop start <folder> galaxy-keeper install   lays this file as
 #       C:\kz\galaxy-keeper.ps1 with the task KZ-Galaxy-Keeper and runs one round
@@ -72,6 +81,9 @@ $SilentMin = 20       # the longest scenario waits about 6 min on its partner
 $HandQuietMin = 20    # a hand walk waits on the phone between its commands
 $BoundMin = 30
 $RebootBoundMin = 60
+$StarveUpMin = 480    # 6552: a fresh emulator may be busy; starving came after 12-20 h
+$StarveLoad = 4.0     # 5-minute load average, the emulator's 4 cores
+$StarveBoundMin = 360
 $RolesUrl = 'https://dev.aregoland.eu/testgeraete/rollen'
 $Task = 'KZ-Galaxy-Keeper'
 $Log = Join-Path $Base 'galaxy-keeper.log'
@@ -128,6 +140,25 @@ function Has-Activity {
 	$a = Adb shell dumpsys activity activities
 	return $a -match ('ActivityRecord\{[^}]*' + [regex]::Escape($Package) + '/')
 }
+# 6552: the emulated Android's uptime (minutes) and 5-minute load average
+function Starve-State {
+	$up = (Adb shell cat /proc/uptime).Trim()
+	$ld = (Adb shell cat /proc/loadavg).Trim()
+	$upMin = -1; $load5 = -1.0
+	if ($up -match '^(\d+)') { $upMin = [int][Math]::Floor([double]$Matches[1] / 60) }
+	if ($ld -match '^\S+\s+(\d+(\.\d+)?)') { $load5 = [double]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture) }
+	return @{ UpMin = $upMin; Load5 = $load5 }
+}
+function Cold-Restart([string]$why, [string]$markFile) {
+	$script_ = Join-Path $Base 'emulator-reboot.ps1'
+	if (-not (Test-Path $script_)) { Say "$Serial $Role $why - NO emulator-reboot.ps1 laid"; return }
+	Set-Content -Path $markFile -Value (Get-Date -Format s) -Encoding ASCII
+	$env:KZ_RESULT = $env:TEMP
+	$out = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script_ $Serial cold 2>&1 | Out-String)
+	$last = (($out -split "`r?`n") | Where-Object { $_ -match 'booted|did not|emulator-reboot:' } | Select-Object -Last 1)
+	$after = Front-Pkg
+	Say "$Serial $Role $why - cold restart: $(if ($last) { $last.Trim() } else { 'no answer' }), front now $(if ($after) { $after } else { 'none' })"
+}
 function Age-Min([string]$file) {
 	if (-not (Test-Path $file)) { return [int]::MaxValue }
 	return [int][Math]::Floor(((Get-Date) - (Get-Item $file).LastWriteTime).TotalMinutes)
@@ -162,6 +193,7 @@ switch ($Mode) {
 			"  ANR dialog of the test app: $(if ($adb -and ((Adb shell dumpsys window) -match ('mCurrentFocus=Window\{[^}]*Not Responding: ' + [regex]::Escape($Package)))) { 'yes' } else { 'no' })"
 			"  last launch by the keeper: $(Age-Min (Started-File $Serial)) min ago (bound $BoundMin)"
 			if ($Serial -match '^emulator-') { "  last cold restart by the keeper: $(Age-Min (Join-Path $Base "galaxy-keeper-$Serial.rebooted")) min ago (bound $RebootBoundMin); script laid: $(Test-Path (Join-Path $Base 'emulator-reboot.ps1'))" }
+			if ($Serial -match '^emulator-' -and $adb) { $st = Starve-State; "  starving: up $($st.UpMin) min (bound $StarveUpMin), load5 $($st.Load5) (bound $StarveLoad), last starve restart $(Age-Min (Join-Path $Base "galaxy-keeper-$Serial.starved")) min ago (bound $StarveBoundMin)" }
 			$off = Join-Path $Base "keeper-off-$Serial.txt"
 			"  left alone by a job (keeper-off): $(if (Test-Path $off) { 'until ' + (Get-Content $off -TotalCount 1) } else { 'no' })"
 		}
@@ -188,6 +220,15 @@ if (Test-Path $offFile) {
 	$offUntil = [datetime]::MinValue
 	if ([datetime]::TryParse((Get-Content $offFile -TotalCount 1), [ref]$offUntil) -and $offUntil -gt (Get-Date)) { return }
 	Remove-Item -Path $offFile -ErrorAction SilentlyContinue
+}
+# 6552: a starving emulator, test app in front or not
+if ($Serial -match '^emulator-\d+$') {
+	$starveFile = Join-Path $Base "galaxy-keeper-$Serial.starved"
+	$st = Starve-State
+	if ($st.UpMin -ge $StarveUpMin -and $st.Load5 -ge $StarveLoad -and (Age-Min $starveFile) -ge $StarveBoundMin) {
+		Cold-Restart "starving (up $($st.UpMin) min, load5 $($st.Load5))" $starveFile
+		return
+	}
 }
 $front = Front-Pkg
 if ($front -eq $Package) { return }
@@ -238,14 +279,8 @@ Say "$Serial $Role silent $silent min$(if ($ended) { ', test app ended (no activ
 if ($now -ne $Package -and $Serial -match '^emulator-\d+$') {
 	$sysAnr = (Adb shell dumpsys window) -match 'mCurrentFocus=Window\{[^}]*Not Responding: (system|com\.android\.)'
 	$rebootFile = Join-Path $Base "galaxy-keeper-$Serial.rebooted"
-	$script_ = Join-Path $Base 'emulator-reboot.ps1'
-	if (($sysAnr -or -not $now) -and (Age-Min $rebootFile) -ge $RebootBoundMin -and (Test-Path $script_)) {
-		Set-Content -Path $rebootFile -Value (Get-Date -Format s) -Encoding ASCII
-		$env:KZ_RESULT = $env:TEMP
-		$out = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script_ $Serial cold 2>&1 | Out-String)
-		$last = (($out -split "`r?`n") | Where-Object { $_ -match 'booted|did not|emulator-reboot:' } | Select-Object -Last 1)
-		$after = Front-Pkg
-		Say "$Serial $Role $(if ($sysAnr) { 'system ANR dialog' } else { 'no window in focus' }) after the launch - cold restart: $(if ($last) { $last.Trim() } else { 'no answer' }), front now $(if ($after) { $after } else { 'none' })"
+	if (($sysAnr -or -not $now) -and (Age-Min $rebootFile) -ge $RebootBoundMin) {
+		Cold-Restart "$(if ($sysAnr) { 'system ANR dialog' } else { 'no window in focus' }) after the launch" $rebootFile
 	}
 }
 }
