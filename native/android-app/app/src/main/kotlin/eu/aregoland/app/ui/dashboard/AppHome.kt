@@ -13,6 +13,8 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import eu.aregoland.app.dashboard.DashboardTiles
+import eu.aregoland.app.day.DayPaint
+import eu.aregoland.app.day.DayView
 import eu.aregoland.app.help.KeptReports
 import eu.aregoland.app.help.LoadTimes
 import eu.aregoland.app.help.Diagnostics
@@ -27,6 +29,7 @@ import eu.aregoland.app.people.PeopleList
 import eu.aregoland.app.people.ShortCodeRedeem
 import eu.aregoland.app.settings.AppSettings
 import eu.aregoland.app.settings.SettingsFacts
+import eu.aregoland.app.ui.day.AlltagHost
 import eu.aregoland.app.ui.help.HelpHost
 import eu.aregoland.app.ui.people.PeopleHost
 import eu.aregoland.app.ui.people.AddContactScreen
@@ -45,7 +48,7 @@ import kotlinx.coroutines.withContext
  * Until a module's screen is native its place shows the placeholder page
  * (designer order 4477i); a native screen goes into [PlaceView] without
  * touching the stack — Menschen since 4477s, Hilfe since 6097b, Einstellungen
- * since 4477el. Each place keeps its own saved state while a place above it
+ * since 4477el, Alltag (its month view) since 4477ha. Each place keeps its own saved state while a place above it
  * stands (a settings page under the QR screen), and drops it when it is left.
  *
  * At the start of the app the stored start screen (cover 6417) is opened
@@ -124,6 +127,8 @@ fun AppHome(
     redeem: ShortCodeRedeem? = null,
     scan: ScanClassify? = null,
     appSettings: AppSettings? = null,
+    day: DayView? = null,
+    dayPaint: DayPaint? = null,
 ) {
     var saved by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val held = rememberSaveableStateHolder()
@@ -190,12 +195,12 @@ fun AppHome(
             onWeather = { open(Place.Weather) },
         )
         else -> held.SaveableStateProvider(top.key) {
-            PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, scan, appSettings, onBack = back, onMenu = onMenu, onOpen = open)
+            PlaceView(top, people, tickets, reportsLock, reportSettings, kept, manual, diagnostics, security, myCode, settings, redeem, scan, appSettings, day, dayPaint, onBack = back, onMenu = onMenu, onOpen = open)
         }
     }
 }
 
-/** What stands on a place: Menschen's native screen (4477s), Hilfe (6097b), the QR screen (4477dm), Einstellungen (4477el), else the placeholder page. */
+/** What stands on a place: Menschen's native screen (4477s), Hilfe (6097b), the QR screen (4477dm), Einstellungen (4477el), Alltag (4477ha), else the placeholder page. */
 @Composable
 private fun PlaceView(
     place: Place,
@@ -212,6 +217,8 @@ private fun PlaceView(
     redeem: ShortCodeRedeem?,
     scan: ScanClassify?,
     appSettings: AppSettings?,
+    day: DayView?,
+    dayPaint: DayPaint?,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
     onOpen: (Place) -> Unit,
@@ -227,6 +234,10 @@ private fun PlaceView(
     }
     if (place == Place.Module("menschen") && people != null) {
         PeopleHost(people, onBack, onMenu)
+        return
+    }
+    if (place == Place.Module("calendar") && day != null && dayPaint != null) {
+        AlltagHost(day, dayPaint, onBack, onMenu)
         return
     }
     if (place == Place.Menu(MenuEntry.SETTINGS) && settings != null) {

@@ -23,6 +23,8 @@
 //! What stays on the web: the CSS classes of a tone (presentation,
 //! `palette-color.ts`), the i18n texts, the legacy tone reading
 //! (`toPaletteTone`, a VIEW helper of the screens) and a cache per value.
+//! The native apps have no `palette-color.ts`: they leave `tone` out of
+//! `colorOf` and the core reads it the same way (`palette_tone`, 4477ha).
 
 use serde_json::{json, Value};
 
@@ -345,8 +347,113 @@ fn inner(a: &Jv, k: &str) -> Result<Option<Jv>, CoreError> {
     }
 }
 
+/// `FALLBACK_TONE`: the tone where nothing in a stored value names one.
+const FALLBACK_TONE: &str = "blue";
+
+/// Below this OKLCH chroma a colour is practically grey: its hue is noise.
+const GREY_CHROMA: f64 = 0.02;
+
+/// `PALETTE_HUES`: each tone's OKLCH hue (`--icon-<t>-h` in `theme.css`).
+const TONE_HUES: [(&str, f64); 8] = [
+    ("amber", 70.0),
+    ("green", 150.0),
+    ("teal", 180.0),
+    ("cyan", 215.0),
+    ("blue", 252.0),
+    ("indigo", 277.0),
+    ("violet", 300.0),
+    ("pink", 350.0),
+];
+
+/// `TAILWIND_NAME_TONE`: the legacy colour names (calendar, gradients) and their tone.
+fn tone_of_name(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "amber" | "yellow" | "orange" => "amber",
+        "green" | "emerald" | "lime" => "green",
+        "teal" => "teal",
+        "cyan" | "sky" => "cyan",
+        "blue" => "blue",
+        "indigo" => "indigo",
+        "violet" | "purple" | "fuchsia" => "violet",
+        "pink" | "rose" | "red" => "pink",
+        _ => return None,
+    })
+}
+
+/// `paletteToneFromGradient`: the name of the first `/from-([a-z]+)-\d/`.
+fn tone_of_gradient(s: &[u16]) -> &'static str {
+    let lower = |u: u16| (u16::from(b'a')..=u16::from(b'z')).contains(&u);
+    let from: Vec<u16> = "from-".encode_utf16().collect();
+    for i in 0..s.len() {
+        if !s[i..].starts_with(&from) {
+            continue;
+        }
+        let start = i + from.len();
+        let end = start + s[start..].iter().take_while(|&&u| lower(u)).count();
+        let digit = s.get(end + 1).is_some_and(|&u| (u16::from(b'0')..=u16::from(b'9')).contains(&u));
+        if end > start && s.get(end) == Some(&u16::from(b'-')) && digit {
+            return tone_of_name(&text(&s[start..end])).unwrap_or(FALLBACK_TONE);
+        }
+    }
+    FALLBACK_TONE
+}
+
+/// `parseHex` of `palette-color.ts`: `#abc` / `#aabbcc` / `aabbcc` as its three bytes.
+fn parse_hex(s: &[u16]) -> Option<[f64; 3]> {
+    let raw = trim(s);
+    let raw = raw.strip_prefix(&[u16::from(b'#')][..]).unwrap_or(raw);
+    let full: Vec<u16> = if raw.len() == 3 { raw.iter().flat_map(|&u| [u, u]).collect() } else { raw.to_vec() };
+    if full.len() != 6 || !full.iter().all(|&u| char::from_u32(u32::from(u)).is_some_and(|c| c.is_ascii_hexdigit())) {
+        return None;
+    }
+    let byte = |i: usize| f64::from(hex_digit(full[i]).unwrap_or(0) * 16 + hex_digit(full[i + 1]).unwrap_or(0));
+    Some([byte(0), byte(2), byte(4)])
+}
+
+/// `paletteToneFromHex`: the tone whose hue lies nearest in OKLCH; no hex or grey → the fallback.
+fn tone_of_hex(s: &[u16]) -> &'static str {
+    let Some([r, g, b]) = parse_hex(s) else { return FALLBACK_TONE };
+    let [r, g, b] = [r, g, b].map(lin);
+    let l = (0.412_221_470_8 * r + 0.536_332_536_3 * g + 0.051_445_992_9 * b).cbrt();
+    let m = (0.211_903_498_2 * r + 0.680_699_545_1 * g + 0.107_396_956_6 * b).cbrt();
+    let s = (0.088_302_461_9 * r + 0.281_718_837_6 * g + 0.629_978_700_5 * b).cbrt();
+    let a = 1.977_998_495_1 * l - 2.428_592_205 * m + 0.450_593_709_9 * s;
+    let bb = 0.025_904_037_1 * l + 0.782_771_766_2 * m - 0.808_675_766 * s;
+    if (a * a + bb * bb).sqrt() < GREY_CHROMA {
+        return FALLBACK_TONE;
+    }
+    let hue = (bb.atan2(a) * 180.0 / std::f64::consts::PI + 360.0) % 360.0;
+    let mut best = FALLBACK_TONE;
+    let mut best_distance = f64::INFINITY;
+    for (tone, h) in TONE_HUES {
+        let d = (hue - h).abs() % 360.0;
+        let d = if d > 180.0 { 360.0 - d } else { d };
+        if d < best_distance {
+            best_distance = d;
+            best = tone;
+        }
+    }
+    best
+}
+
+/// `toPaletteTone(stored)` (4477ha, for the native apps): a tone name stays,
+/// a gradient reads its `from-` name, a bare colour name its tone, the rest
+/// as hex. `lower` is `stored.trim().toLowerCase()`, handed in (the
+/// platform's Unicode case tables stay out of the start module).
+pub fn palette_tone(stored: Option<&Jv>, lower: &[u16]) -> &'static str {
+    let Some(Jv::Str(s)) = stored else { return FALLBACK_TONE };
+    if let Some(t) = TONES.iter().find(|t| t.encode_utf16().eq(s.iter().copied())) {
+        return *t;
+    }
+    let from: Vec<u16> = "from-".encode_utf16().collect();
+    if s.windows(from.len()).any(|w| w == from.as_slice()) {
+        return tone_of_gradient(s);
+    }
+    tone_of_name(&text(lower)).unwrap_or_else(|| tone_of_hex(s))
+}
+
 /// One colour question: `readyColors`; `colorOf` (`stored` as JSON text,
-/// `tone`); `colorFacts` (`value`, `upper` = `value.toUpperCase()`); `ink`
+/// `tone` — absent, the core reads it, with `lower`); `colorFacts` (`value`, `upper` = `value.toUpperCase()`); `ink`
 /// (`hex`); `normalizeHex` (`raw`); `toneAndColor` (`value`, `valueTone`);
 /// `tonedSource` (`color` as JSON text).
 pub fn ask(q: &str, a: &Jv) -> Result<Value, CoreError> {
@@ -354,7 +461,11 @@ pub fn ask(q: &str, a: &Jv) -> Result<Value, CoreError> {
         "readyColors" => ready_table(),
         "colorOf" => {
             let v = inner(a, "stored")?;
-            json!({ "value": value_of(v.as_ref(), &utf8(a, "tone")), "free": is_free(v.as_ref()) })
+            let tone = match a.get("tone") {
+                Some(_) => utf8(a, "tone"),
+                None => palette_tone(v.as_ref(), units(a, "lower")).to_string(),
+            };
+            json!({ "value": value_of(v.as_ref(), &tone), "free": is_free(v.as_ref()) })
         }
         "colorFacts" => facts(units(a, "value"), units(a, "upper")),
         "ink" => json!({ "ink": ink(units(a, "hex")), "outline": outline(units(a, "hex")) }),

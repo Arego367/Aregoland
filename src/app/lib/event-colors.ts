@@ -51,7 +51,7 @@ export type EventColor = PaletteTone | `#${string}`;
 // in OKLab, the words around its name), the lettering and outline of a free
 // colour, the records that keep a tone beside a free colour. Here: the CSS
 // classes of a tone (presentation), the i18n texts, the legacy tone reading
-// (`toPaletteTone`, a VIEW helper of the screens) and a cache per value —
+// (`toPaletteTone`, a VIEW helper of the screens; `colorOf` lets the core read it since 4477ha) and a cache per value —
 // every painted appointment asks, so each value is asked once.
 
 type Shade = "light" | "strong" | "dark" | "gray";
@@ -118,7 +118,8 @@ const colorOfs = memo<{ value: EventColor; free: boolean }>();
 function colorOf(stored: unknown): { value: EventColor; free: boolean } {
   const text = asText(stored);
   return colorOfs(text ?? "", () =>
-    askColor("colorOf", { stored: text, tone: toPaletteTone(stored as string | null | undefined) }));
+    // 4477ha: the core reads the legacy tone itself (`palette_tone`), as for the native apps.
+    askColor("colorOf", { stored: text, lower: typeof stored === "string" ? stored.trim().toLowerCase() : "" }));
 }
 
 /** Is the stored value a free colour (hex)? Tone names and legacy forms are not. */

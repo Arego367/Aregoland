@@ -30,6 +30,12 @@ import org.json.JSONTokener
  * `guardianDevicesFor`, native `GuardianRelay.deviceIds`). [unknownName] is
  * the label of a person nothing names (`menschen.unknownLabel`).
  */
+/** Where an entry of the day map came from — the sources of [DayView.days] in their order. */
+enum class DaySource { OWN, HOUSE, INVITATION, ROOM_TASK, CHILD_TASK, DONE_TASK, WITHDRAWN }
+
+/** One entry of a day: the appointment (or its piece of the day) and its source. */
+data class DayEntry(val event: JSONObject, val source: DaySource)
+
 class DayView(
     private val core: AppCore,
     private val unknownName: String,
@@ -49,19 +55,35 @@ class DayView(
      * stays on the device); the native app withdraws nothing yet, so that
      * source stands empty, as on a web device that withdrew nothing.
      */
-    fun days(rangeStart: String, rangeEnd: String): Map<String, List<JSONObject>> {
+    fun days(rangeStart: String, rangeEnd: String): Map<String, List<DayEntry>> {
         val sources = listOf(ownShown(), houseRecords(), invitations(), roomTasks(), childRoomTasks(), doneTasks(rangeStart, rangeEnd), emptyList())
         val sent = JSONArray()
         sources.forEachIndexed { i, list -> sent.put(JSONObject().put("expand", i < EXPANDED).put("list", JSONArray(list))) }
         val answer = core.askDay("frame", "dayMap", JSONObject().put("sources", sent).put("rangeStart", rangeStart).put("rangeEnd", rangeEnd)) as? JSONArray
             ?: return emptyMap()
-        val out = LinkedHashMap<String, List<JSONObject>>()
+        val out = LinkedHashMap<String, List<DayEntry>>()
         for (i in 0 until answer.length()) {
             val day = answer.optJSONArray(i) ?: continue
             val places = day.optJSONArray(1) ?: continue
-            out[day.optString(0)] = (0 until places.length()).mapNotNull { n -> places.optJSONArray(n)?.let { at(sources, it) } }
+            out[day.optString(0)] = (0 until places.length()).mapNotNull { n ->
+                val place = places.optJSONArray(n) ?: return@mapNotNull null
+                val ev = at(sources, place) ?: return@mapNotNull null
+                DayEntry(ev, DaySource.entries.getOrElse(place.optInt(0)) { DaySource.OWN })
+            }
         }
         return out
+    }
+
+    /**
+     * The name a child's room task carries (`getChildDisplayName`): the child
+     * of the entry's id (card 5 `rooms` `parseChild`) as card 4 `family`
+     * names it, else the unknown label — never the raw id (1101a).
+     */
+    fun childName(entry: DayEntry): String {
+        val parsed = core.askDay("rooms", "parseChild", JSONObject().put("id", foreign(entry.event.optString("id"), 1))) as? JSONObject
+        val child = parsed?.optString("childId")?.takeIf { it.isNotEmpty() } ?: return unknownName
+        val name = core.ask(CARD_PEOPLE, "family", JSONObject().put("q", "displayName").put("id", child))
+        return (name as? String)?.takeIf { it.isNotEmpty() } ?: unknownName
     }
 
     /**

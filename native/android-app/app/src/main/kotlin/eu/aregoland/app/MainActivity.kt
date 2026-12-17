@@ -41,6 +41,8 @@ import eu.aregoland.app.account.OwnLevel
 import eu.aregoland.app.core.CoreHost
 import eu.aregoland.app.core.CoreSession
 import eu.aregoland.app.dashboard.DashboardTiles
+import eu.aregoland.app.day.DayPaint
+import eu.aregoland.app.day.DayView
 import eu.aregoland.app.help.KeptReports
 import eu.aregoland.app.help.Diagnostics
 import eu.aregoland.app.help.NetProbe
@@ -365,6 +367,9 @@ class MainActivity : ComponentActivity() {
                 remember(core) { ScanClassify(core, redeem) },
                 // 6422f: „App Einstellungen" — language and start screen.
                 remember(core) { AppSettings(core) },
+                // 4477ha: Alltag's read model (the core's day map) and its colours.
+                remember(core) { DayView(core, context.getString(R.string.menschen__unknownLabel), guardianRelay::deviceIds) },
+                remember(core) { DayPaint(core) },
             )
             return
         }
