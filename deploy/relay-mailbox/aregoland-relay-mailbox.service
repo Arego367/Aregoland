@@ -1,0 +1,45 @@
+# Relay mailbox — sealed sends for people without a Nest (task 6595b).
+# Laid by deploy/relay-mailbox/einrichten.sh on relay.aregoland.eu.
+[Unit]
+Description=Aregoland relay mailbox (sealed sends, 7 days, port 8443)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=aregoland-mailbox
+Group=aregoland-mailbox
+ExecStart=/usr/bin/python3 -I /usr/local/lib/aregoland-mailbox/relay-mailbox.py
+Restart=always
+RestartSec=5
+# The parcels and the two keys; the figures for KZ (readable for `look`).
+StateDirectory=aregoland-mailbox
+StateDirectoryMode=0700
+RuntimeDirectory=aregoland-mailbox
+RuntimeDirectoryMode=0755
+Environment=MAILBOX_STATE=/var/lib/aregoland-mailbox
+Environment=MAILBOX_RUN=/run/aregoland-mailbox
+Environment=MAILBOX_TLS=/etc/aregoland-mailbox/tls
+Environment=MAILBOX_PORT=8443
+# Keeps nothing: no output of its own beyond the start line, the journal is volatile anyway.
+StandardOutput=journal
+StandardError=journal
+# Hardening.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LimitCORE=0
+MemoryMax=600M
+ReadOnlyPaths=/etc/aregoland-mailbox
+
+[Install]
+WantedBy=multi-user.target
