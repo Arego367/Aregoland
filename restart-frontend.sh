@@ -495,7 +495,7 @@ publish_target() {
     echo "  ✓ Signaling-Manifest: $signaling_manifest"
 
     # 1261d: Bundle-Commit ans Known-Commits-Log anhaengen (juengster oben,
-    # auf 20 Eintraege trimmen). Wird vom Signaling-/version-Handler gelesen
+    # auf 150 Eintraege trimmen, 6577: ein Monat Auslieferungen). Wird vom Signaling-/version-Handler gelesen
     # und vom Bundle-Integritaets-Check pro Request konsultiert. Skript-
     # Kiddie-Schutz, kein kryptografischer Schutz.
     local commits_log="$signaling_data/known-commits-$signaling_id.log"
@@ -504,7 +504,7 @@ publish_target() {
     {
       echo "$build_commit"
       [[ -f "$commits_log" ]] && grep -E '^[0-9a-f]{40}$' "$commits_log" | grep -v "^${build_commit}$" || true
-    } | sed -n 1,20p > "$tmp_log"
+    } | sed -n 1,150p > "$tmp_log"
     # 0644 statt mktemp-default 0600 — der Signaling-Container laeuft als
     # node-User und braucht Lesezugriff auf das Volume-File. Ohne diesen
     # chmod liefert /version eine leere known-commits-Liste (1261d).

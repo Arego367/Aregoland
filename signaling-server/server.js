@@ -215,7 +215,11 @@ const NATIVE_VERSION_PATH = `${NATIVE_VERSION_DIR}/native-version-${INSTANCE_ID}
 // alte Eintraege werden auf KNOWN_COMMITS_LIMIT getrimmt. Server liest pro
 // Request frisch (zwischengespeichert via mtime-Check, siehe readKnownCommits).
 const KNOWN_COMMITS_PATH = `${VERSION_DATA_DIR}/known-commits-${INSTANCE_ID}.log`;
-const KNOWN_COMMITS_LIMIT = 20;
+// 6577: 150, not 20 — an installed app runs its delivered build until its OTA
+// takes, and live delivers three to five times a day: 20 lasted under six days,
+// so a week-old live build read unknown ~1,340 times a day. 150 is about a
+// month; the receiver (CC deploy/hosts/aregoland-receive) keeps the same 150.
+const KNOWN_COMMITS_LIMIT = 150;
 // 2989: der Commit dieses Images, nur als volle Kennung (sonst null).
 const SIGNALING_COMMIT = /^[0-9a-f]{40}$/.test(process.env.SIGNALING_COMMIT || '') ? process.env.SIGNALING_COMMIT : null;
 const INACTIVITY_DAYS = 30;
