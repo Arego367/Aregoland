@@ -203,7 +203,11 @@ switch ($Mode) {
 		$reboot = Join-Path (Split-Path -Parent $PSCommandPath) 'emulator-reboot.ps1'
 		if (Test-Path $reboot) { Copy-Item -Force $reboot (Join-Path $Base 'emulator-reboot.ps1') } else { "galaxy-keeper: no emulator-reboot.ps1 beside it - a starved emulator is NOT restarted" }
 		$tr = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $Base\galaxy-keeper.ps1"
-		schtasks.exe /Create /TN $Task /SC MINUTE /MO 5 /TR $tr /F | Out-Null
+		# 6597: /RL HIGHEST - an emulator started by a job (the runner is elevated)
+		# is a process a plain task cannot read the command line of; the starve
+		# restart at 17.12 16:30Z then found "neither emulator.exe nor qemu-system
+		# runs avd Test_A", kind starved on and its calls went red (6176z twin).
+		schtasks.exe /Create /TN $Task /SC MINUTE /MO 5 /TR $tr /RL HIGHEST /F | Out-Null
 		"galaxy-keeper: task $Task $(if ($LASTEXITCODE -eq 0) { 'laid (every 5 min)' } else { "NOT laid (schtasks $LASTEXITCODE)" })"
 		Say 'installed'
 		& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $Base 'galaxy-keeper.ps1')
@@ -212,8 +216,8 @@ switch ($Mode) {
 	}
 	'log' { if (Test-Path $Log) { Get-Content $Log -Tail 40 } else { 'no log yet' }; exit 0 }
 	'state' {
-		schtasks.exe /Query /TN $Task 2>$null | Out-Null
-		"task $Task : $(if ($LASTEXITCODE -eq 0) { 'laid' } else { 'missing' })"
+		$q = (schtasks.exe /Query /TN $Task /XML 2>$null | Out-String)
+		"task $Task : $(if ($LASTEXITCODE -eq 0) { "laid, run level $(if ($q -match 'HighestAvailable') { 'highest' } else { 'LIMITED - cannot read emulator command lines, reinstall (6597)' })" } else { 'missing' })"
 		"job running: $(Test-Path $RunnerCurrent); last hand command: $(Age-Min $HandLog) min ago (quiet bound $HandQuietMin)"
 		foreach ($d in $Devices.GetEnumerator()) {
 			$script:Serial = $d.Key; $script:Role = $d.Value

@@ -75,7 +75,13 @@ if ($Mode -eq 'cold' -or $Mode -eq 'weak' -or $Mode -eq 'strong') {
 		# child runs the avd (emulator-5554 on 15.11). End that one and start
 		# emulator.exe again with qemu's own arguments.
 		$proc = Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'qemu-system*' -and $_.CommandLine -match "-avd\s+$([regex]::Escape($avd))(\s|$)" } | Select-Object -First 1
-		if (-not $proc) { "emulator-reboot: neither emulator.exe nor qemu-system runs avd $avd"; exit 1 }
+		if (-not $proc) {
+			# 6597: an emulator started from an elevated run shows a non-elevated
+			# caller no command line at all - say that instead of "not running"
+			$blind = @(Get-CimInstance Win32_Process | Where-Object { ($_.Name -eq 'emulator.exe' -or $_.Name -like 'qemu-system*') -and -not $_.CommandLine }).Count
+			if ($blind -gt 0) { "emulator-reboot: $blind emulator process(es) without a readable command line - this run is not elevated (run it from an elevated task or job)"; exit 1 }
+			"emulator-reboot: neither emulator.exe nor qemu-system runs avd $avd"; exit 1
+		}
 		$exe = Join-Path (Split-Path (Split-Path (Split-Path $proc.ExecutablePath))) 'emulator.exe'
 		if (-not (Test-Path $exe)) { "emulator-reboot: no emulator.exe at $exe"; exit 1 }
 		$cmd = '"' + $exe + '"' + ($proc.CommandLine -replace '^\s*("[^"]*"|\S+)', '')
