@@ -282,6 +282,41 @@ pub fn shown(cx: &Context, contacts: Option<&Jv>) -> R<Vec<Jv>> {
     Ok(out)
 }
 
+/// `birthdaysMap` (`CalendarScreen.tsx`, 4477hk): the birthdays on each day
+/// of the range — every year the range touches, none before the birth year,
+/// 29 February on the 28th in other years (`dateInYear`). Answers
+/// `[[date, [index…]]…]` in the order the days were first met; the caller
+/// hands out its own records.
+pub fn by_day(birthdays: Option<&Jv>, range_start: Option<&Jv>, range_end: Option<&Jv>) -> R<Jv> {
+    let list = js::array_or_empty(birthdays, "birthdays.length")?;
+    let mut days: Vec<(U16, Vec<Jv>)> = Vec::new();
+    if list.is_empty() {
+        return Ok(Jv::Arr(Vec::new()));
+    }
+    let (start, end) = (string(range_start, "slice")?, string(range_end, "slice")?);
+    let year_of = |s: &[u16]| parse_int(&s[..s.len().min(4)]);
+    let (first, last) = (year_of(start), year_of(end));
+    for (i, bd) in list.iter().enumerate() {
+        let birth = js::get(Some(bd), "year")?;
+        let mut y = first;
+        while y <= last {
+            let yj = Jv::Num(y);
+            y += 1.0;
+            if truthy(birth) && js::lt(Some(&yj), birth) {
+                continue;
+            }
+            let Some(ds) = date_in_year(js::get(Some(bd), "date")?, Some(&yj))? else { continue };
+            if ds.as_slice() >= start && ds.as_slice() <= end {
+                match days.iter_mut().find(|(d, _)| *d == ds) {
+                    Some(slot) => slot.1.push(Jv::Num(i as f64)),
+                    None => days.push((ds, vec![Jv::Num(i as f64)])),
+                }
+            }
+        }
+    }
+    Ok(Jv::Arr(days.into_iter().map(|(d, l)| Jv::Arr(vec![Jv::Str(d), Jv::Arr(l)])).collect()))
+}
+
 pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
     let g = |n: &str| arg(a, n);
     Ok(Some(match q {
@@ -294,6 +329,7 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "own" => Jv::Arr(own(cx)),
         "contacts" => Jv::Arr(from_contacts(g("contacts"))?),
         "shown" => Jv::Arr(shown(cx, g("contacts"))?),
+        "byDay" => by_day(g("birthdays"), g("rangeStart"), g("rangeEnd"))?,
         other => return Err(unknown("birthdays", other)),
     }))
 }

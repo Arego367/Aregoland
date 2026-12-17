@@ -116,7 +116,6 @@ import {
 import { blocksOnDate, resolveBlockOnDate } from "@/app/lib/block-substitute";
 import { reconcileEventPauses } from "@/app/lib/block-pause";
 import { blockAtMinute } from "@/app/lib/block-dnd";
-import { birthdayDateInYear } from "@/app/lib/calendar-birthdays";
 import {
   scheduleReminder as scheduleSWReminder,
   cancelReminder,
@@ -1816,24 +1815,17 @@ export default function CalendarScreen({
 
   // Build a map of date-string -> birthdays for the visible range
   const birthdaysMap = useMemo(() => {
+    // 4477hk: which birthday stands on which day is the core's (card 5
+    // `birthdays` `byDay`: every year of the range, none before the birth
+    // year, 29.02. on the 28th in other years), the native app reads the same.
     const m = new Map<string, CalendarBirthday[]>();
     if (birthdays.length === 0) return m;
-    // Determine year range from expansion range
-    const startYear = parseInt(expansionRange.start.slice(0, 4), 10);
-    const endYear = parseInt(expansionRange.end.slice(0, 4), 10);
-    for (const bd of birthdays) {
-      for (let y = startYear; y <= endYear; y++) {
-        // Before the birth year there is no birthday to show.
-        if (bd.year && y < bd.year) continue;
-        // bd.date ist MM-DD; der 29.02. steht in Nicht-Schaltjahren am 28.02.
-        const ds = birthdayDateInYear(bd.date, y);
-        if (ds && ds >= expansionRange.start && ds <= expansionRange.end) {
-          const list = m.get(ds) ?? [];
-          list.push(bd);
-          m.set(ds, list);
-        }
-      }
-    }
+    const days = askDay<Array<[string, number[]]>>("birthdays", "byDay", {
+      birthdays: birthdays.map((bd) => ({ date: bd.date, year: bd.year })),
+      rangeStart: expansionRange.start,
+      rangeEnd: expansionRange.end,
+    });
+    for (const [ds, idx] of days) m.set(ds, idx.map((i) => birthdays[i]));
     return m;
   }, [birthdays, expansionRange]);
 
