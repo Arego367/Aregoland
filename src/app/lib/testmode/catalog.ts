@@ -2106,6 +2106,23 @@ const nestRotateLine = scenarioOf({
 });
 
 /**
+ * 6600 (card 10 10.81): my own Nest is a guest place its owner removed — it
+ * leaves, read-only, and takes inbox mail without any answer (the sender keeps
+ * it). Then a probe mail can never be answered: the skip reason naming the
+ * end, else null (also when the settings do not answer — the step says so).
+ */
+async function ownNestLeavingReason(nestId: string): Promise<string | null> {
+  const t = getNestByteTransport();
+  const ep = t.getEndpoints().find((e) => !!e.deviceId && sameDeviceId(e.deviceId, nestId));
+  if (!ep) return null;
+  const st = await t.fetchNestSettingsState(ep.url, { force: true }).catch(() => null);
+  if (st?.kind !== 'ok') return null;
+  const { leavingUntil } = await import('@/app/components/cloud/nest-state');
+  const until = leavingUntil(st.settings);
+  return until == null ? null : `own Nest is a guest place leaving until ${new Date(until).toISOString().slice(0, 10)}: it takes no new mail (10.81)`;
+}
+
+/**
  * 5975 C6 (card 10 10.62 „Option C", card 0 0.80): my own Nest holds a mail
  * until one of my devices takes it. This device plays the contact and sends
  * its own Nest one probe mail marked `hold` (tag NEST_MAIL_PROBE_TAG — the
@@ -2135,6 +2152,11 @@ const nestMailHeld = scenarioOf({
       return;
     }
     const nestId = card.nestId;
+    const leaving = await ownNestLeavingReason(nestId);
+    if (leaving) {
+      for (const s of ['held', 'ask', 'taken', 'undeliverable']) ctx.skip(s, leaving);
+      return;
+    }
     const hex = async (t: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t))), (b) => b.toString(16).padStart(2, '0')).join('');
     const nestJwk = card.jwk;
     /** One probe mail with `hold`, sealed and signed as the Nest route does; `payload` is what the Nest may read of it. */
@@ -2269,6 +2291,11 @@ const nestMailWake = scenarioOf({
       return;
     }
     const nestId = card.nestId;
+    const leaving = await ownNestLeavingReason(nestId);
+    if (leaving) {
+      for (const s of ['kept', 'woken']) ctx.skip(s, leaving);
+      return;
+    }
     const pid = `tl-${Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('')}`;
     const inner = JSON.stringify({ tag: NEST_MAIL_PROBE_TAG, payload: 'wake' });
     const proof = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(inner))), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -8407,8 +8434,10 @@ const nestGuestPlace = scenarioOf({
         let res: Response;
         try { res = await call(`${base}/nest/places`, 'POST', { name: 'Testlauf' }); } catch { continue; } // not reachable now
         if (res.status === 404 || res.status === 405) continue; // a Nest before 1.48
-        if (res.status === 409) {
+        if (res.status === 403 || res.status === 409) {
           const e = await res.json().catch(() => null) as { error?: string } | null;
+          // 6600 (10.81): a guest place of mine (a stand-in since 6590) opens no place — leaving or not.
+          if (e?.error === 'owner_only' || e?.error === 'place_leaving') continue;
           if (e?.error === 'full' || e?.error === 'over_limit' || e?.error === 'no_limit' || e?.error === 'no_own_disk') continue; // no room for a guest now (6221: over_limit = the shares already given out leave too little)
           throw new Error(`das Nest verweigert den Platz: ${e?.error ?? res.status}`);
         }
@@ -8573,8 +8602,10 @@ const nestChildPlace = scenarioOf({
         let res: Response;
         try { res = await call(`${base}/nest/places`, 'POST', { name: 'Testlauf Kind', child: true }); } catch { continue; } // not reachable now
         if (res.status === 404 || res.status === 405) continue; // a Nest before 1.48
-        if (res.status === 409) {
+        if (res.status === 403 || res.status === 409) {
           const e = await res.json().catch(() => null) as { error?: string } | null;
+          // 6600 (10.81): a guest place of mine (a stand-in since 6590) opens no place — leaving or not.
+          if (e?.error === 'owner_only' || e?.error === 'place_leaving') continue;
           if (e?.error === 'full' || e?.error === 'over_limit' || e?.error === 'no_limit' || e?.error === 'no_own_disk') continue; // no room for a guest now (6221: over_limit = the shares already given out leave too little)
           throw new Error(`das Nest verweigert den Kinder-Platz: ${e?.error ?? res.status}`);
         }
