@@ -74,6 +74,8 @@
 #   kz-device mac start <folder> mac-app-keeper renew     a renewal at once
 #   kz-device mac start <folder> mac-app-keeper renew-safari   Safari ended and
 #       started anew at once, its network process with it (4625, 4910)
+#   kz-device mac start <folder> mac-app-keeper renew-audio    coreaudiod restarted,
+#       then the test app and Safari renewed (6554)
 #   (no word)                                             one round — launchd's call
 # Bash 3.2 (macOS): no associative arrays, no mapfile.
 set -uo pipefail
@@ -101,6 +103,10 @@ SPACING=3600
 ROLE=grosseltern
 SILENT_MIN=20
 ROLES_URL=https://dev.aregoland.eu/testgeraete/rollen
+# 6554: coreaudiod's microphone that hangs with the lid open — its own state,
+# how many 10 s timeline waits in 10 minutes count as hung (a healthy Mac logs none)
+AUDIO_STATE=$BASE/mac-app-keeper.audio-renewed
+AUDIO_BOUND=3
 
 say() {
 	echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >>"$LOG"
@@ -221,6 +227,59 @@ safari_round() {
 	renew_safari "$net" "$why"
 }
 
+# 6554: coreaudiod's 10 s microphone timeline waits over the last $1 (10m).
+timeline_waits() {
+	log show --last "${1:-10m}" --style compact --predicate 'process != "log" AND eventMessage CONTAINS "could not establish a timeline"' \
+		2>/dev/null | grep -c 'could not establish a timeline'
+}
+
+lid_closed() {
+	grep -q '"AppleClamshellState" = Yes' <<<"$(ioreg -r -k AppleClamshellState -d 4 2>/dev/null)"
+}
+
+# 6554: the fifth case — coreaudiod hangs with the lid OPEN. On 17.12 from
+# 02:30 to 04:30 UTC every capture start waited coreaudiod's 10 s for a
+# microphone timeline (37 waits, none after the restart; the Mac's log clock
+# reads UTC+1; `process != "log"` keeps log show's own argument lines out
+# of every count — they quote the search words) while the lid stood
+# open: grosseltern's and safari-mac's connection.page-load read ~10 s blocks
+# together, and media.moment-camera's recorder never fired its stop (6538
+# safari-mac 02:00Z, 6554 grosseltern 03:53Z). Same cure as 3899 and 4670d,
+# done by hand each time so far: coreaudiod restarted (launchd starts it
+# again; the job user's sudo needs no password), then both WebKit apps
+# renewed — their GPU processes hold the dead audio session. At AUDIO_BOUND
+# waits in 10 minutes with the lid open, at most once an hour. A closed lid
+# is a person's job (4670) and is only named.
+audio_round() {
+	local n now last app
+	n=$(timeline_waits 10m)
+	[ "${n:-0}" -ge "$AUDIO_BOUND" ] || return 0
+	if lid_closed; then
+		say "coreaudiod: $n microphone timeline waits in 10 min, lid CLOSED — a person opens it (4670)"
+		return 0
+	fi
+	now=$(date +%s)
+	last=$(cat "$AUDIO_STATE" 2>/dev/null || echo 0)
+	if [ $((now - last)) -lt "$SPACING" ]; then
+		say "coreaudiod: $n microphone timeline waits in 10 min — restarted $(((now - last) / 60)) min ago, waits"
+		return 0
+	fi
+	renew_audio "coreaudiod: $n microphone timeline waits in 10 min, lid open"
+}
+
+# 6554: coreaudiod restarted, then the test app and Safari renewed; $1 says why.
+renew_audio() {
+	local app out
+	date +%s >"$AUDIO_STATE"
+	if out=$(sudo -n killall coreaudiod 2>&1); then say "$1 — coreaudiod restarted"
+	else say "$1 — coreaudiod restart refused: $out"; return 0; fi
+	sleep 5
+	app=$(app_pid)
+	[ -n "$app" ] && renew "$app" "after the coreaudiod restart"
+	[ -n "$(safari_pid)" ] && renew_safari "$(net_pid "$SAFARI_BUNDLE")" "after the coreaudiod restart"
+	return 0
+}
+
 # Ends the test app $1 and starts it anew from where it ran; $2 says why.
 renew() {
 	local app=$1 path out
@@ -289,6 +348,25 @@ EOF
 		tail -3 "$LOG"
 		exit 0
 		;;
+	audio-log)
+		# 6554: the last timeline waits in full, and what the process that wrote
+		# the last one said in the 15 s before it (which device, who asked)
+		tl=$(log show --last 30m --style compact --predicate 'process != "log" AND eventMessage CONTAINS "could not establish a timeline"' 2>/dev/null | grep 'could not establish a timeline')
+		[ -n "$tl" ] || { echo "no timeline wait in the last 30 min"; exit 0; }
+		echo "$tl" | tail -5 | cut -c1-400
+		last=$(tail -1 <<<"$tl" | cut -c1-19)
+		pname=$(tail -1 <<<"$tl" | awk '{ sub(/\[.*/, "", $4); print $4 }')
+		start=$(date -j -v-15S -f '%Y-%m-%d %H:%M:%S' "$last" '+%Y-%m-%d %H:%M:%S')
+		echo "--- $pname from $start to $last:"
+		log show --start "$start" --end "$last" --style compact --predicate "process == \"$pname\"" \
+			2>/dev/null | grep -v '^Timestamp' | cut -c1-300 | tail -60
+		exit 0
+		;;
+	renew-audio)
+		renew_audio "asked by hand"
+		tail -4 "$LOG"
+		exit 0
+		;;
 	count)
 		echo "$ROLE silent for $(silent_minutes) min (bound $SILENT_MIN)"
 		echo "$SAFARI_ROLE silent for $(silent_minutes "$SAFARI_ROLE") min (bound $SILENT_MIN)"
@@ -299,15 +377,25 @@ EOF
 		if [ -n "$net" ]; then echo "Safari's network process $net: $(refusals "$net") refused flows in the last 10 minutes (bound $BOUND)"
 		else echo "no network process of Safari"; fi
 		# 4670: a closed lid cuts the built-in microphone off — every call's capture waits 10 s
-		if grep -q '"AppleClamshellState" = Yes' <<<"$(ioreg -r -k AppleClamshellState -d 4 2>/dev/null)"; then
+		if lid_closed; then
 			echo "lid: CLOSED — the built-in microphone is cut off; every call start holds the test app's page 10 s (4670); a person opens it, then sudo killall coreaudiod (on the Mac) and a renew"
 		else echo "lid: open"; fi
+		# 6554: the microphone can hang with the lid open too — coreaudiod's
+		# 10 s timeline waits, per hour of the last three, with the first and last
+		tl=$(log show --last 3h --style compact --predicate 'process != "log" AND eventMessage CONTAINS "could not establish a timeline"' 2>/dev/null | grep 'could not establish a timeline')
+		if [ -n "$tl" ]; then
+			echo "microphone timeline waits (10 s each) in the last 3 h: $(grep -c . <<<"$tl")"
+			awk '{ print substr($2, 1, 2) ":00" }' <<<"$tl" | sort | uniq -c | sed 's/^/  hour /'
+			echo "  first: $(sed -n 1p <<<"$tl" | cut -c1-23)  last: $(tail -1 <<<"$tl" | cut -c1-23)"
+		else echo "microphone timeline waits in the last 3 h: none"; fi
 		exit 0
 		;;
 esac
 
 # a job drives the devices right now — its own starts are its business
 [ -f "$BASE/runner.lock/current" ] && exit 0
+# 6554: a hung coreaudiod first — its cure renews both apps
+audio_round
 # 4625: Safari first — it does not depend on the test app running
 safari_round
 app=$(app_pid)
