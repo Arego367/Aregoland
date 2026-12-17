@@ -124,6 +124,7 @@ export async function build() {
     const mgr = ds.getDeviceSync() as unknown as { broadcast(ev: Record<string, unknown>): Promise<void> };
     mgr.broadcast = async (ev) => { announced.push([String(ev.op), String(ev.pot), String(ev.id), ev.op === 'upsert' ? JSON.stringify(ev.item) : null]); };
     const l = await import('../../../src/app/lib/sending-ledger');
+    const N = (await import('../../../src/app/lib/delivery-rest-rules')).deliveryNumbers(); // 5987i: the core's numbers
     l.initSendingLedgerSync();
 
     const scenarios = [];
@@ -159,7 +160,7 @@ export async function build() {
     const merges = MERGES.map(([mine, theirs]) => ({ mine: JSON.stringify(mine), theirs: JSON.stringify(theirs), ret: JSON.stringify(l.mergeSendingRecords(mine as never, theirs as never)) }));
     const ended = ENDED.map((rec) => ({ record: JSON.stringify(rec), ret: JSON.stringify(l.endedTargetsOf(rec as never)) }));
     void realDispatch;
-    return { about: 'the sending ledger beyond delivery-store.json (4454p, card 0 part `delivery`): write-behind, adopt, drop, merge, ended targets', saveDelayMs: l.LEDGER_SAVE_DELAY_MS, scenarios, merges, ended };
+    return { about: 'the sending ledger beyond delivery-store.json (4454p, card 0 part `delivery`): write-behind, adopt, drop, merge, ended targets', saveDelayMs: N.ledgerSaveDelayMs, scenarios, merges, ended };
   } finally {
     g.Date = RealDate;
     g.setTimeout = realSet;

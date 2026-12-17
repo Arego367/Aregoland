@@ -15,7 +15,7 @@
  * packet (`p2p-manager.ts` — blocked: dropped silently; stranger under
  * `block`: acknowledged and dropped; under `allow`: the „Unbekannt" entry).
  * Nothing is stored for the knock itself, and a room opened only for it is
- * left again after {@link PAIR_KNOCK_HOLD_MS} unless it became a room this
+ * left again after `PAIR_KNOCK_HOLD_MS` (the core's) unless it became a room this
  * device keeps anyway (a chat, a contact, a group co-member).
  *
  * 4454f: which room a knock is about, whether the room is kept anyway and
@@ -32,11 +32,11 @@ import { isProvenKinship } from "@/app/lib/group-actor-proof";
 import { isVouchedGroupCoMember } from "@/app/lib/menschen-group-members";
 import { isUnknownSender } from "@/app/lib/menschen-unknown";
 import { deliveryAsk } from "@/app/lib/core/delivery-core";
+import { deliveryNumbers } from "@/app/lib/delivery-rest-rules";
 
-/** How long a room opened only for a knock stays open after the last knock — the core's number, named here for callers. */
-export const PAIR_KNOCK_HOLD_MS = 90_000;
-/** At most this many rooms open only for knocks at once — a flood opens no more (the core's number). */
-export const PAIR_KNOCK_MAX_OPEN = 8;
+// 5987i: how long a knock holds its room open and how many rooms a knock may
+// hold are the core's (`delivery_wake`; `deliveryNumbers()`) — no copy here.
+
 
 /** The part of the P2P manager a knock needs. */
 export interface PairKnockLine {
@@ -107,7 +107,7 @@ function scheduleClose(line: PairKnockLine, roomId: string, peer: string, me: st
     // contact added meanwhile, a group): it stays.
     if (keptAnyway(roomId, peer, me)) return;
     line.disconnect(roomId);
-  }, PAIR_KNOCK_HOLD_MS);
+  }, deliveryNumbers().pairKnockHoldMs);
 }
 
 /** Test seam: forget every knock-opened room without touching the line. */

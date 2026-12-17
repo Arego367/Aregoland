@@ -43,6 +43,7 @@ pub mod delivery_contact;
 pub mod delivery_door;
 pub mod delivery_queue;
 pub mod delivery_rooms;
+pub mod delivery_rest;
 pub mod delivery_rules;
 pub mod delivery_stall;
 pub mod delivery_targets;

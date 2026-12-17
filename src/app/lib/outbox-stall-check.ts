@@ -6,7 +6,7 @@
  * niemand meldet ihn (Aras, 903c). Gefragt wird nur, wenn es drauf ankommt:
  * wenn etwas an diesen Kontakt seit TAGEN nicht rausgeht.
  *
- * Auslöser: eine Sendung, die seit mehr als {@link STALL_AFTER_MS} in der
+ * Auslöser: eine Sendung, die seit mehr als `stallAfterMs` (the core's, `deliveryNumbers()`) in der
  * lokalen Outbox liegt, ohne dass eine Verbindung zustande kam. Dann einmal
  * `GET /whoami/<id>` ({@link account-existence}); NUR bei einem eindeutigen
  * HTTP 410 wird der Kontakt als „Gelöschtes Konto" markiert
@@ -37,7 +37,7 @@
  * Der Stau-Zähler hängt am Kontakt (Geräte-ID), nicht an der einzelnen Nachricht:
  *  - taucht ein Kontakt neu in der Warte-Liste auf, startet seine Uhr,
  *  - geht irgendetwas an ihn raus (Outbox leer), fällt sein Eintrag weg,
- *  - nach einer eindeutigen Server-Antwort ruht er {@link RECHECK_AFTER_MS} lang.
+ *  - nach einer eindeutigen Server-Antwort ruht er `recheckAfterMs` (the core's) lang.
  * Die Uhr zählt also die Zeit, in der die App es wirklich versucht hat — eine
  * Woche mit geschlossener App ist kein Stau.
  *
@@ -73,20 +73,13 @@ import { loadOrders, removeOrders, targetDevice, targetsWithOrders } from "@/app
 import { noteSendingEnded } from "@/app/lib/sending-ledger";
 import { noteDeviceGivenUp } from "@/app/lib/delivery-diag";
 import { NO_RECEIPT, receiptOf } from "@/app/lib/circle-receipts";
+import { giveUpMarks, stallGrace } from "@/app/lib/delivery-rest-rules";
 
 const LEDGER_KEY = localKey("aregoland_outbox_stall", {
   stays: "transport",
   why: "Die Takt-Uhr dieses Geräts, seit wann eine Warteschlange an eine Gegenseite steht.",
 });
 
-/** „Einige Tage" (Aras): so lange muss etwas festhängen, bevor überhaupt gefragt wird — the core's number, named here for callers. */
-export const STALL_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
-/**
- * Frühestens so viel später wird derselbe Kontakt erneut gefragt. Der Stau
- * dauert an, die Frage soll trotzdem nicht bei jedem Wieder-Online rausgehen —
- * „wird damit keiner zugespammt" (Aras). The core's number, named here.
- */
-export const RECHECK_AFTER_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** Was das Gerät mit dem gespeicherten Merker tut: lassen, löschen (nichts wartet), schreiben. */
 type Save = "keep" | "remove" | "write";
@@ -106,7 +99,7 @@ const askedThisSession = new Set<string>();
  * at the first pass, before its line had a chance to stand (a standing line
  * marks the device seen, and a seen device is not given up).
  */
-export const GIVE_UP_SESSION_GRACE_MS = 10 * 60 * 1000;
+// 6359: the session grace itself is the core's (`deliveryNumbers().giveUpSessionGraceMs`, `stallGrace`).
 /** 6359: since when each peer waits in this session (first pass that named it). */
 const waitingThisSession = new Map<string, number>();
 
@@ -159,12 +152,11 @@ export async function checkStalledOutboxAccounts(
   const plan = deliveryAsk<{ ledger: string; save: Save; ask: string[]; giveUp: string[] }>({ q: "stallPlan", ledger: loadLedger(), now, peers });
   saveLedger(plan.save, plan.ledger);
   // 6359: a peer that waits no more starts its session grace afresh next time.
-  for (const peer of [...waitingThisSession.keys()]) if (!waiting.some((w) => w.peer === peer)) waitingThisSession.delete(peer);
-  for (const { peer } of waiting) if (!waitingThisSession.has(peer)) waitingThisSession.set(peer, now);
-  for (const peerId of plan.giveUp ?? []) {
-    if (now - (waitingThisSession.get(peerId) ?? now) < GIVE_UP_SESSION_GRACE_MS) continue;
-    // What is parked for it after this give-up gets the session grace again.
-    waitingThisSession.delete(peerId);
+  // 5987i: which peers wait since when, and which have waited long enough, is the core's (`stallGrace`).
+  const grace = stallGrace(waiting.map((w) => w.peer), [...waitingThisSession], plan.giveUp ?? [], now);
+  waitingThisSession.clear();
+  for (const [peer, since] of grace.held) waitingThisSession.set(peer, since);
+  for (const peerId of grace.giveUp) {
     try { noteDeviceGivenUp(peerId, giveUpDevice(peerId)); }
     catch (err) { console.error(`[6359] Giving up "${peerId}" failed — its orders wait on:`, err); }
   }
@@ -209,12 +201,10 @@ export function giveUpDevice(peerDeviceId: string): number {
     const orders = loadOrders(target).filter((o) => !!o.receipt);
     if (orders.length === 0) continue;
     for (const o of orders) {
-      const marks = new Set<string>([o.receipt]);
-      const order = (o.order ?? {}) as { queue?: unknown; item?: unknown; ackId?: unknown };
-      if (typeof order.ackId === "string" && order.ackId) marks.add(order.ackId);
-      if (typeof order.queue === "string" && order.item && typeof order.item === "object") {
-        try { marks.add(receiptOf(order.item).ackId ?? NO_RECEIPT); } catch { /* no marks — the slot id stands */ }
-      }
+      // 5987i: which marks the order ends is the core's (`giveUpMarks`); the circle entry's mark is read only when asked.
+      const marks = giveUpMarks(o.receipt, o.order, () => {
+        try { return receiptOf((o.order as { item?: unknown }).item).ackId ?? NO_RECEIPT; } catch { return null; /* no marks — the slot id stands */ }
+      });
       for (const m of marks) noteSendingEnded(target, m);
     }
     left += removeOrders(target, orders.map((o) => o.receipt)).length;

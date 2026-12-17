@@ -79,6 +79,7 @@ export async function build() {
   try {
     await (await import('../../../src/app/lib/core/app-core')).whenCards();
     const rw = await import('../../../src/app/lib/resend-wake');
+    const N = (await import('../../../src/app/lib/delivery-rest-rules')).deliveryNumbers(); // 5987i: the core's numbers
     let clock = T0;
     type Timer = { id: number; at: number; fn: () => Promise<void> };
     let timers: Timer[] = [];
@@ -143,8 +144,8 @@ export async function build() {
     }
     return {
       about: 'the resend wake (4454ax, card 0 part `delivery`)',
-      perMinute: rw.RESEND_WAKE_PER_MINUTE, perAbsence: rw.RESEND_KNOCKS_PER_ABSENCE, keepMs: rw.RESEND_COUNT_KEEP_MS, sweepMs: rw.RESEND_SWEEP_MS,
-      backoffFirstMs: rw.RESEND_BACKOFF_FIRST_MS, backoffMaxMs: rw.RESEND_BACKOFF_MAX_MS,
+      perMinute: N.resendWakePerMinute, perAbsence: N.resendKnocksPerAbsence, keepMs: N.resendCountKeepMs, sweepMs: N.resendSweepMs,
+      backoffFirstMs: N.resendBackoffFirstMs, backoffMaxMs: N.resendBackoffMaxMs,
       steps,
     };
   } finally {

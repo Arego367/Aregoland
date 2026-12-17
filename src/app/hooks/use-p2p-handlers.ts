@@ -184,7 +184,8 @@ import { groupEventForSend, loadGroupEventPending, removeGroupEventPending } fro
 import { deriveRoomId } from "@/app/auth/share";
 import { legacyRosterAnchors } from "@/app/lib/contact-device-rosters";
 import { sendMessageWakeup, clearMessageWakeupThrottle, sendWakeup, nextWakeDueAt, MESSAGE_WAKEUP_THROTTLE_MS } from "@/app/lib/signal/push-wakeup";
-import { createResendWaker, resendSpentLocalStore, RESEND_KNOCKS_PER_ABSENCE } from "@/app/lib/resend-wake";
+import { createResendWaker, resendSpentLocalStore } from "@/app/lib/resend-wake";
+import { deliveryNumbers } from "@/app/lib/delivery-rest-rules";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, applyArchivedMomentReaction, applyArchivedMomentComment, reactionFindsNoMoment, askMomentMedia, autoAskMomentMedia, endMomentPostTrying, fillMomentOriginal, inlineMomentMedia, isMomentCovered, isMomentMediaAsked, isMomentRemoved, loadMomentPending, loadMoments, momentHasMedia, momentInFeed, momentSmallForWire, momentsWaitingOn, removeMomentPending, sendingGroupIdOfMoment, type MomentDoorExit } from "@/app/lib/moments";
@@ -2468,7 +2469,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       knock: async (target, nth) => {
         // 3737b: which target and how far into its count — a series of
         // „wakeup gesendet typ=revoke" reads as N targets × the cap, and ends.
-        logDiag('push', 'resend knock', `ziel=${shortId(target)} ${nth}/${RESEND_KNOCKS_PER_ABSENCE}`);
+        logDiag('push', 'resend knock', `ziel=${shortId(target)} ${nth}/${deliveryNumbers().resendKnocksPerAbsence}`);
         const me = loadIdentity();
         if (!me) return 'keine Identität';
         return sendWakeup(me.deviceId, getSigningKey(me), target, me.publicKeyJwk, 'revoke');

@@ -10,7 +10,7 @@
  * start, every write sealing the whole key again; the page was busy for minutes
  * after each start.
  *
- * WHAT HAPPENS NOW. {@link ENDED_ORDER_KEEP_MS} after its end (the held end —
+ * WHAT HAPPENS NOW. `ENDED_ORDER_KEEP_MS` (the core's) after its end (the held end —
  * an absence that holds the clock holds this too) the order goes: first the
  * sending ledger notes, for exactly that target and receipt, that its order
  * ended (`noteSendingEnded`) — the „nicht zugestellt“ of the message stands
@@ -44,15 +44,11 @@ import { absencesOfPerson } from "@/app/lib/contact-absence-store";
 import { loadSharedContactProfiles } from "@/app/lib/shared-contact-profiles";
 import { buildDeliveryIndex } from "@/app/lib/delivery-targets";
 import { deliveryAsk, deliveryNum } from "@/app/lib/core/delivery-core";
+import { deliveryNumbers } from "@/app/lib/delivery-rest-rules";
 
-/** How long an ended order stays, for people — the core's numbers, named here for callers ({@link endedOrderKeepMs} asks the core). */
-export const ENDED_ORDER_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
-/** …and on the test devices (the test world, `dev.`). */
-export const ENDED_ORDER_KEEP_TEST_MS = 24 * 60 * 60 * 1000;
-/** How often the sweep looks again while the page runs. */
-export const ENDED_ORDER_SWEEP_EVERY_MS = 60 * 60 * 1000;
-/** The first look after start — not inside the busy start itself. */
-const FIRST_SWEEP_AFTER_MS = 60_000;
+// 5987i: how long an ended order stays (people, the test world), how often the
+// sweep looks and its first look after start are the core's numbers
+// (`transport::delivery::ended`; `deliveryNumbers()`, `endedOrderKeepMs`) — no copy here.
 
 /*
  * 4454s: which orders leave, and which families are swept, is the core's
@@ -106,6 +102,7 @@ export function startEndedOrderSweep(): void {
   const run = () => { try { sweepEndedOrders(); } catch { /* next hour */ } };
   // A timer that keeps nothing alive where that exists (node runs of this code).
   const loose = (t: unknown) => { (t as { unref?: () => void } | null)?.unref?.(); };
-  loose(setTimeout(run, FIRST_SWEEP_AFTER_MS));
-  loose(setInterval(run, ENDED_ORDER_SWEEP_EVERY_MS));
+  const n = deliveryNumbers();
+  loose(setTimeout(run, n.endedFirstSweepAfterMs));
+  loose(setInterval(run, n.endedSweepEveryMs));
 }

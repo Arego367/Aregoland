@@ -20,6 +20,9 @@ use crate::store::Store;
 use crate::transport::Millis;
 
 pub const POT_SENDING_LEDGER: &str = "sending_ledger";
+/// `LEDGER_SAVE_DELAY_MS` (5987i: was the web's copy): a changed list is written
+/// this long after the change, every read sees it at once.
+pub const LEDGER_SAVE_DELAY_MS: Millis = 2000;
 
 /// `chatSending`.
 pub fn chat_sending(msg_id: &str) -> String {

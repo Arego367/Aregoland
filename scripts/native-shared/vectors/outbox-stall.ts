@@ -93,6 +93,7 @@ export async function build() {
       return { status: a, ok: a === 200, json: async () => ({}) };
     };
     const stall = await import('../../../src/app/lib/outbox-stall-check');
+    const N = (await import('../../../src/app/lib/delivery-rest-rules')).deliveryNumbers(); // 5987i: the core's numbers
     const chats = await import('../../../src/app/lib/chats');
     const seen = await import('../../../src/app/lib/device-last-seen');
     const contacts = await import('../../../src/app/lib/shared-contact-profiles');
@@ -125,7 +126,7 @@ export async function build() {
       const ended = Object.keys(after).filter((r) => after[r] !== before[r]);
       steps.push({ args: JSON.stringify(s), facts, result, asked, ended, endedAt: ended.map((r) => after[r]), stored: localStorage.getItem('aregoland_outbox_stall') });
     }
-    return { about: 'the stalled-outbox check (4454aj, card 0 part `delivery`)', me: ME, answers: ANSWERS, stallAfterMs: stall.STALL_AFTER_MS, recheckAfterMs: stall.RECHECK_AFTER_MS, steps };
+    return { about: 'the stalled-outbox check (4454aj, card 0 part `delivery`)', me: ME, answers: ANSWERS, stallAfterMs: N.stallAfterMs, recheckAfterMs: N.recheckAfterMs, steps };
   } finally {
     g.Date = RealDate;
     g.fetch = realFetch;

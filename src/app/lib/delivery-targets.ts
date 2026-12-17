@@ -71,6 +71,7 @@
 import { getAttestedContactDevices } from "@/app/lib/contact-device-rosters";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { deliveryAsk } from "@/app/lib/core/delivery-core";
+import { bookNeed } from "@/app/lib/delivery-rest-rules";
 
 /**
  * Der Beweis-Index, aber nur mit den Fragen, die eine Sende-Seite stellen darf.
@@ -148,9 +149,11 @@ export function deliveryBook(
   callTargets: (anchor: string) => ReadonlyArray<{ deviceId: string; isMain: boolean; isKnown: boolean }>,
 ): Record<string, { calls?: unknown[]; devices?: unknown[]; main?: boolean }> {
   const book: Record<string, { calls?: unknown[]; devices?: unknown[]; main?: boolean }> = {};
-  if (how === "anchor-fanout") {
+  // 5987i: which facts the way needs is the core's (`bookNeed`).
+  const need = bookNeed(how);
+  if (need === "calls") {
     for (const a of anchors) if (a) book[a] = { calls: callTargets(a).map((t) => ({ deviceId: t.deviceId, isMain: t.isMain, isKnown: t.isKnown })) };
-  } else if (how === "person-devices") {
+  } else if (need === "devices") {
     const proven = buildPersonIndex({ provenOnly: true });
     for (const a of anchors) if (a) book[a] = { devices: proven.devicesOf(a), main: proven.isMain(a) };
   }

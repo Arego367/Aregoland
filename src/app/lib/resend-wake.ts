@@ -7,7 +7,7 @@
  * the sender — a day and more in Support #129 (2076d).
  *
  * WHEN. A wave hands it the rooms without a line (`consider`), and it also
- * looks by itself every {@link RESEND_SWEEP_MS} (`start`, 2076az): waves come
+ * looks by itself every `RESEND_SWEEP_MS` (the core's) (`start`, 2076az): waves come
  * only on start, network back, app in front, unlock or an incoming wake, so a
  * foreground app on a steady network could otherwise wait without end.
  *
@@ -36,7 +36,7 @@
  *     never ends bound 3, and the curve's pause stops growing at five minutes —
  *     a Windows guardian knocked its child's phone every five minutes for six
  *     hours and more (#48, #66). So a target gets at most
- *     {@link RESEND_KNOCKS_PER_ABSENCE} resend knocks while it stays away; the
+ *     `RESEND_KNOCKS_PER_ABSENCE` (the core's) resend knocks while it stays away; the
  *     count starts over once its room got the line again (3536c: no longer at
  *     an app start — see below). More knocks would not help either: Google keeps only the latest
  *     wake for a device that is off, web push drops one after a minute. A new
@@ -53,7 +53,7 @@
  *     every such start knocked its own absent targets twelve times again, and
  *     two frozen phones with an item for each other woke each other around the
  *     clock (#100: a silent wake every 30–60 s for hours, 21.10.). A kept count
- *     ends with the line as before (housekeeping: {@link RESEND_COUNT_KEEP_MS}).
+ *     ends with the line as before (housekeeping: `RESEND_COUNT_KEEP_MS` (the core's)).
  *
  * THE SENDER-WIDE CAP. The server takes 5 wake-ups per minute per SENDER
  * (ARE-345); since 3536c the silent kinds (`revoke`, `deliver`) count in a pot
@@ -61,13 +61,13 @@
  * a group message got 429 behind the knocks). The house path takes at most 2 of
  * the audible ones (880). Resend knocks are background traffic with nobody
  * waiting at that moment, so they still take at most
- * {@link RESEND_WAKE_PER_MINUTE}, leaving the silent pot to the wake-back. With
+ * `RESEND_WAKE_PER_MINUTE` (the core's), leaving the silent pot to the wake-back. With
  * several waiting targets this spreads the knocks out; the curve's times are
  * maxima, not a schedule.
  *
  * THE GAP PER TARGET (5579). Within one absence a target's knocks spread out:
- * the first goes at once, each further one waits {@link RESEND_BACKOFF_FIRST_MS}
- * after the last, doubling, up to {@link RESEND_BACKOFF_MAX_MS} (1, 2, 4, 8, 16,
+ * the first goes at once, each further one waits `RESEND_BACKOFF_FIRST_MS` (the core's)
+ * after the last, doubling, up to `RESEND_BACKOFF_MAX_MS` (the core's) (1, 2, 4, 8, 16,
  * 30, 30 … minutes; twelve knocks span about three and a half hours). Before,
  * the curve's flat first five minutes and the minute's budget knocked a dead
  * phone once a minute (#331: 13 pushes in 14 minutes to a phone whose app
@@ -86,23 +86,12 @@
 import type { PeerPresence } from "@/app/lib/delivery-diag";
 import { localKey, readLocal, writeLocalBackground } from "@/app/lib/local-store";
 import { deliveryAct } from "@/app/lib/core/delivery-core";
+import { deliveryNumbers } from "@/app/lib/delivery-rest-rules";
 
-/** Resend knocks per minute from this device, all targets together (see head) — the core's numbers, named here for callers. */
-export const RESEND_WAKE_PER_MINUTE = 1;
-/** Bound 6: resend knocks at one target while it stays off the line. */
-export const RESEND_KNOCKS_PER_ABSENCE = 12;
-/**
- * 3536c: how long a kept count holds after its first knock. It is housekeeping,
- * not a second round: a target gone for a week (a removed contact, a phone in a
- * drawer) should not leave its line behind for ever. Within it the count ends
- * only with the line — however often the app starts.
- */
-export const RESEND_COUNT_KEEP_MS = 7 * 24 * 60 * 60_000;
-
-/** 5579: the gap after a target's first knock of an absence; it doubles per knock — the core's number. */
-export const RESEND_BACKOFF_FIRST_MS = 60_000;
-/** 5579: the longest gap between two knocks at one target — the core's number. */
-export const RESEND_BACKOFF_MAX_MS = 30 * 60_000;
+// 5987i: the waker's numbers — knocks a minute, knocks per absence, how long a
+// kept count holds (3536c), the first and the longest gap (5579), the sweep
+// (2076az) — are the core's (`transport::delivery::resend_wake`), read through
+// `deliveryNumbers()` where a timer is armed or a count named; no copy here.
 
 /** 3536c: one kept count — the room it was spent at, how many knocks, since when; 5579: when the last one went. */
 export interface ResendSpent {
@@ -112,15 +101,6 @@ export interface ResendSpent {
   /** 5579: the last knock's time (a count kept before 5579 has none — it counts from `since`). */
   last?: number;
 }
-const MINUTE_MS = 60_000;
-
-/**
- * 2076az: how often the waker looks for waiting rooms by itself. A wave comes
- * only on start, network back, app in front, unlock or an incoming wake — a
- * foreground app on a steady network can go without one for as long as it stays
- * open. Sweeping more often than the waker may knock gains nothing.
- */
-export const RESEND_SWEEP_MS = MINUTE_MS / RESEND_WAKE_PER_MINUTE;
 
 export interface ResendWakeDeps {
   now(): number;
@@ -245,14 +225,14 @@ export function createResendWaker(deps: ResendWakeDeps): ResendWaker {
     const done = deliveryAct<{ save: Record<string, ResendSpent> | null }>({ op: "rwSweepDone", id, connected: spentRooms.map((r) => deps.connected(r)) });
     if (done.save) persist([done.save]);
     try { consider(await deps.listWaitingRooms()); } catch { /* the next sweep looks again */ }
-    if (!stopped) sweepTimer = deps.setTimer(sweep, RESEND_SWEEP_MS);
+    if (!stopped) sweepTimer = deps.setTimer(sweep, deliveryNumbers().resendSweepMs);
   };
 
   return {
     consider(roomIds) { if (!stopped) consider(roomIds); },
     start() {
       if (stopped || sweepTimer !== undefined) return;
-      sweepTimer = deps.setTimer(sweep, RESEND_SWEEP_MS);
+      sweepTimer = deps.setTimer(sweep, deliveryNumbers().resendSweepMs);
     },
     stop() {
       stopped = true;

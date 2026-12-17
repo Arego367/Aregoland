@@ -38,6 +38,9 @@ pub const STALL_AFTER_MS: f64 = 3.0 * 24.0 * 60.0 * 60.0 * 1000.0;
 pub const RECHECK_AFTER_MS: f64 = 7.0 * 24.0 * 60.0 * 60.0 * 1000.0;
 /// 6359: waiting this long and not seen in this time — the device is given up.
 pub const GIVE_UP_AFTER_MS: f64 = 30.0 * 24.0 * 60.0 * 60.0 * 1000.0;
+/// 6359 (5987i: was the web's copy): a peer is given up only after it waited
+/// this long within this session — a page that just started first hears it.
+pub const GIVE_UP_SESSION_GRACE_MS: f64 = 10.0 * 60.0 * 1000.0;
 /// The server's „this account was deleted".
 pub const GONE: i64 = 410;
 

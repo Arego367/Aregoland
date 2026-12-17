@@ -94,6 +94,7 @@ export async function build() {
     world();
     const wake = await import('../../../src/app/lib/wake-target-chat');
     const knock = await import('../../../src/app/lib/pair-knock');
+    const N = (await import('../../../src/app/lib/delivery-rest-rules')).deliveryNumbers(); // 5987i: the core's numbers
     const chats = await import('../../../src/app/lib/chats');
     const { resolveCallTargets } = await import('../../../src/app/lib/call-targets');
     const { wakeChatTag } = await import('../../../src/app/lib/signal/wake-chat-tag');
@@ -195,7 +196,7 @@ export async function build() {
       }
       knockSteps.push({ args: JSON.stringify(k), facts: f, result, calls, timers: timers.size, open: [...conns].sort() });
     }
-    return { about: 'who is woken and how, part 1 (4454f, card 0 part `delivery`)', me: ME, nonce: NONCE, holdMs: knock.PAIR_KNOCK_HOLD_MS, maxOpen: knock.PAIR_KNOCK_MAX_OPEN, keys, rows: rowFacts, tagOf, tags: tagSteps, knocks: knockSteps };
+    return { about: 'who is woken and how, part 1 (4454f, card 0 part `delivery`)', me: ME, nonce: NONCE, holdMs: N.pairKnockHoldMs, maxOpen: N.pairKnockMaxOpen, keys, rows: rowFacts, tagOf, tags: tagSteps, knocks: knockSteps };
   } finally {
     g.setTimeout = realSet;
     g.clearTimeout = realClear;

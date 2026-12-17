@@ -341,6 +341,10 @@ impl Delivery {
                 only(o, &["q"], "endedFamilies")?;
                 ids_text(&ended::FAMILIES.iter().map(|f| f.to_string()).collect::<Vec<_>>())
             }
+            "deliveryNumbers" | "stallGrace" | "giveUpMarks" | "bookNeed" => match super::delivery_rest::query(what.as_str(), o)? {
+                Some(t) => t,
+                None => return Err(bad("unknown question")),
+            },
             "askNames" | "askCandidate" | "askEnough" | "askRoute" | "askPeer" | "askPidMatch" | "askNotSent" | "askClear" => match super::delivery_contact::query(what.as_str(), o)? {
                 Some(t) => t,
                 None => return Err(bad("unknown question")),

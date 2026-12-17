@@ -29,6 +29,7 @@ import { definePot, registerSyncPot, syncRemoveMany, syncUpsert, type SyncPotSpe
 import { localKey } from "@/app/lib/local-store";
 import { deliveryAct, deliveryActText, deliveryAsk } from "@/app/lib/core/delivery-core";
 import { sendingId, sweepPick } from "@/app/lib/sending-rules";
+import { deliveryNumbers } from "@/app/lib/delivery-rest-rules";
 
 /** The ledger's key — the core reads and writes it through the store door (4454p). */
 export const LEDGER_KEY = localKey("aregoland_sending_ledger", {
@@ -183,8 +184,7 @@ function emitChanged(): void {
  * and the device sync's calls the core asks for.
  */
 
-/** 3858: how long a burst of changes waits before the ledger is written. A name; the core holds the list. */
-export const LEDGER_SAVE_DELAY_MS = 2000;
+// 5987i: `LEDGER_SAVE_DELAY_MS` is the core's (`ledger::LEDGER_SAVE_DELAY_MS`; `deliveryNumbers()`).
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -204,7 +204,7 @@ function ledgerAct<T>(action: Record<string, unknown>): T {
 function ledgerDone<T>(done: LedgerDone<T>): T {
   if (done.dropped && saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
   if (done.schedule && !saveTimer) {
-    saveTimer = setTimeout(flushSendingLedger, LEDGER_SAVE_DELAY_MS);
+    saveTimer = setTimeout(flushSendingLedger, deliveryNumbers().ledgerSaveDelayMs);
     (saveTimer as { unref?: () => void }).unref?.();
   }
   if (done.changed) emitChanged();

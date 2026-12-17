@@ -31,7 +31,7 @@
  *     break the very condition this design stands on.
  *  2. **The brake** ({@link takeBrakeTurn}) — not a lock. Whoever delivers counts
  *     the attempt in the entry; a sister device that sees that count rise holds
- *     off for {@link BRAKE_MS}, measured by ITS OWN clock — no decision between
+ *     off for `BRAKE_MS` (the core's), measured by ITS OWN clock — no decision between
  *     my devices hangs on a foreign clock. If the sync has not caught up, two
  *     devices deliver, and that costs bytes, not correctness. A brake that
  *     grips too late costs one delivery; a lock that opens too late costs THE
@@ -63,6 +63,7 @@ import { definePot, registerSyncPot, syncUpsert, syncRemove, syncRemoveMany, typ
 import { tombstonedAt } from "@/app/lib/device-sync-tombstones";
 import { localKey, readLocal } from "@/app/lib/local-store";
 import { deliveryAct, deliveryActText, deliveryAsk } from "@/app/lib/core/delivery-core";
+import { deliveryNumbers } from "@/app/lib/delivery-rest-rules";
 import { coreEpoch } from "@/app/lib/core/app-core";
 import { loadIdentity } from "@/app/auth/identity";
 import type { OrderCarry } from "@/app/lib/nest/nest-carry-send";
@@ -91,27 +92,7 @@ const POT_DELIVERY_INTRO = definePot<DeliveryIntro>("delivery_intro");
 /** Fires after every change — local or arrived over the sync. */
 export const DELIVERY_QUEUE_CHANGED = "aregoland-delivery-queue-changed";
 
-/**
- * How long a sister device keeps its hands off after it has SEEN someone else's
- * attempt — measured on its own clock, from the moment it looked.
- *
- * Derived, not chosen: what I see may be up to one self-heal tick old
- * (`PERIODIC_HEAL_MS`, 30 s), the other device may still be waiting for its
- * receipt — up to 30 s for a file (`FILE_DELIVERY_ACK_TIMEOUT_MS`) — and one
- * more tick as headroom. 30 + 30 + 30 is 90 s.
- *
- * Since 1817y this really is 90 s and not a span: the number used to be compared
- * against a timestamp a foreign device wrote, and a clock running fast or slow
- * turned it into anything between 0 and several minutes. Now only one clock
- * occurs.
- *
- * It sits BESIDE the local throttle in `contact-delivery.ts`
- * (`RESEND_THROTTLE_MS`, 15 s), it does not replace it: that one is in memory
- * and keyed by the pair room, so it carries the sender's own device id and
- * cannot travel. The local one grips first and guards against two resend paths
- * on the SAME device; this one guards against two DEVICES.
- */
-export const BRAKE_MS = 90_000;
+// 5987i: `BRAKE_MS` is the core's (`transport::delivery::order`; `deliveryNumbers()`).
 
 /**
  * Welche Warteschlange einen Auftrag fuehrt. 4348: `circle` — the circle queues
@@ -279,8 +260,7 @@ function myDeviceId(): string {
  * deletion note.
  */
 
-/** 3672: how long the counted attempts wait before they are written. A name; the core holds the list. */
-export const ATTEMPT_SAVE_DELAY_MS = 2000;
+// 5987i: `ATTEMPT_SAVE_DELAY_MS` is the core's (`transport::delivery::order`; `deliveryNumbers()`).
 
 let attemptSaveTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -368,7 +348,7 @@ function queueAct<T>(action: Record<string, unknown>): T {
   if (done.schedule) {
     // The core arranges a wait exactly when none ran — the web's timer was gone then.
     if (attemptSaveTimer) clearTimeout(attemptSaveTimer);
-    attemptSaveTimer = setTimeout(flushDeliveryAttempts, ATTEMPT_SAVE_DELAY_MS);
+    attemptSaveTimer = setTimeout(flushDeliveryAttempts, deliveryNumbers().attemptSaveDelayMs);
     (attemptSaveTimer as { unref?: () => void }).unref?.();
   }
   for (let n = 0; n < done.changed; n++) emitChanged();
