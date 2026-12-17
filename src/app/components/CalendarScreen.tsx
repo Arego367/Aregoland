@@ -1,4 +1,5 @@
 import { itemSpeakerOf } from "@/app/lib/identities/item-identity";
+import { askDay } from "@/app/lib/day-core";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect, useContext, type CSSProperties, type ReactNode } from "react";
 import SelectField from "./SelectField";
@@ -6,7 +7,6 @@ import TextField from "./TextField";
 import NumberField from "./NumberField";
 import EventColorField from "./EventColorField";
 import { readyColorOf, readyName, toEventColor, eventColorPaint, eventColorSurface, eventColorTint } from "@/app/lib/event-colors";
-import { isPaletteTone } from "@/app/lib/palette-color";
 import { useDraft } from "@/app/hooks/use-draft";
 import { useToday } from "@/app/hooks/use-today";
 import { useTranslation } from "@/i18n/react";
@@ -1105,66 +1105,11 @@ interface SpaceEventData {
 }
 
 function loadSpaceEvents(): SpaceEventData[] {
-  try {
-    const spaces = JSON.parse(readLocal("aregoland_spaces") ?? "[]");
-    const events: SpaceEventData[] = [];
-    for (const space of spaces) {
-      if (!space.posts) continue;
-      for (const post of space.posts) {
-        if (post.badge === "event" && post.eventDate) {
-          events.push({
-            spaceId: space.id,
-            spaceName: space.name,
-            spaceColor: space.color || "blue",
-            postId: post.id,
-            title: post.title,
-            date: post.eventDate,
-            // Ohne Uhrzeit ist der Haus-Termin ganztägig (wie im Feed, 2944c #10).
-            time: post.eventTime || undefined,
-            location: post.eventLocation,
-            ...(post.duration ? { duration: post.duration } : {}),
-            ...(post.customDurationMinutes ? { customDurationMinutes: post.customDurationMinutes } : {}),
-            ...(post.endDate ? { endDate: post.endDate } : {}),
-            ...(post.rrule ? { rrule: post.rrule } : {}),
-            ...(post.exdates ? { exdates: post.exdates } : {}),
-          });
-        }
-      }
-    }
-    return events;
-  } catch { return []; }
-}
-
-/** Map space color to a CalendarEvent-compatible color (hex pass-through). */
-function mapSpaceColor(spaceColor: string): string {
-  if (spaceColor.startsWith("#")) return spaceColor;
-  // 3382ar: a palette id (the house colour and the layer's own pick, e.g.
-  // „violet") is the event's colour as it is — the pill resolves it through
-  // `toPaletteTone`. Only the old colour names keep their old mapping; before,
-  // every palette id fell through to blue.
-  if (isPaletteTone(spaceColor)) return spaceColor;
-  const map: Record<string, string> = {
-    blue: "blue", red: "pink", green: "green", purple: "purple",
-    orange: "orange", teal: "teal", yellow: "orange", pink: "pink",
-  };
-  return map[spaceColor] || spaceColor || "blue";
-}
-
-/**
- * Start and length of a house event, read the way the feed writes it
- * (server.js buildSpaceIcs): no start time = all day; no (valid) end time =
- * one hour; an end at or before the start runs over midnight.
- */
-function houseEventTiming(
-  start: string | null | undefined,
-  end: string | null | undefined,
-): Pick<CalendarEvent, "startTime" | "duration" | "customDurationMinutes"> {
-  const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/;
-  if (!start || !hhmm.test(start)) return { startTime: "00:00", duration: "allday" };
-  if (!end || !hhmm.test(end)) return { startTime: start, duration: "1h" };
-  let minutes = toMinutes(end) - toMinutes(start);
-  if (minutes <= 0) minutes += MINUTES_PER_DAY;
-  return { startTime: start, duration: "custom", customDurationMinutes: minutes };
+  // 4477hj: which posts are house appointments is the core's (card 5 `frame`
+  // `housePosts`), the same answer the native app reads.
+  let spaces: unknown;
+  try { spaces = JSON.parse(readLocal("aregoland_spaces") ?? "[]"); } catch { return []; }
+  return askDay<SpaceEventData[]>("frame", "housePosts", { spaces });
 }
 
 /**
@@ -1178,29 +1123,9 @@ function buildSpaceEvents(
   spaceEvents: SpaceEventData[],
   layers: CalendarLayer[],
 ): CalendarEvent[] {
-  const out: CalendarEvent[] = [];
-  const layerBySpaceId = new Map(layers.map((l) => [l.spaceId, l]));
-  for (const se of spaceEvents) {
-    const layer = layerBySpaceId.get(se.spaceId);
-    if (!layer || !layer.visible) continue;
-    out.push({
-      id: `space-${se.spaceId}-${se.postId}`,
-      title: `[${se.spaceName}] ${se.title}`,
-      date: se.date,
-      // 4699y: a house appointment of the one window carries its own window;
-      // an older one is read the feed's way.
-      ...(se.duration
-        ? { startTime: se.duration === "allday" ? "00:00" : (se.time ?? "09:00"), duration: se.duration, ...(se.customDurationMinutes ? { customDurationMinutes: se.customDurationMinutes } : {}) }
-        : houseEventTiming(se.time, null)),
-      ...(se.endDate ? { endDate: se.endDate } : {}),
-      ...(se.rrule ? { rrule: se.rrule } : {}),
-      ...(se.exdates ? { exdates: se.exdates } : {}),
-      reminder: "none",
-      color: mapSpaceColor(layer.colorOverride ?? layer.color),
-      address: se.location,
-    });
-  }
-  return out;
+  // 4477hj: the records, their window and colour are the core's (card 5
+  // `frame` `houseRecords`).
+  return askDay<CalendarEvent[]>("frame", "houseRecords", { posts: spaceEvents, layers });
 }
 
 // ── Konflikt-Management (Welle D / 1080b) ─────────────────────────────────────

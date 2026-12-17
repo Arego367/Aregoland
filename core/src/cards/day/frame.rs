@@ -417,6 +417,151 @@ pub fn day_map(sources: Option<&Jv>, range_start: Option<&Jv>, range_end: Option
     Ok(Jv::Arr(days.into_iter().map(|(d, l)| Jv::Arr(vec![d, Jv::Arr(l)])).collect()))
 }
 
+// ── the house layers of the Alltag views ────────────────────────────────────
+
+/// `loadSpaceEvents` (`CalendarScreen.tsx`, 4477hj): the event posts of the
+/// stored houses (`aregoland_spaces`, handed in parsed) — a post with the
+/// badge „event" and a date. Whatever the web's loop tripped over (no list, a
+/// house or post list that is none, a null house) gives no posts at all, as
+/// its `catch` did.
+pub fn house_posts(spaces: Option<&Jv>) -> Jv {
+    Jv::Arr(house_posts_or_err(spaces).unwrap_or_default())
+}
+
+fn house_posts_or_err(spaces: Option<&Jv>) -> R<Vec<Jv>> {
+    let mut out = Vec::new();
+    for space in iterate(spaces)? {
+        let posts = get(Some(&space), "posts")?;
+        if !truthy(posts) {
+            continue;
+        }
+        for post in iterate(posts)? {
+            if !get(Some(&post), "badge")?.is_some_and(|b| b.is_str("event")) || !truthy(get(Some(&post), "eventDate")?) {
+                continue;
+            }
+            let m = |o: &Jv, k: &str| -> R<Jv> { Ok(or_undef(get(Some(o), k)?.cloned())) };
+            let color = get(Some(&space), "color")?;
+            let time = get(Some(&post), "eventTime")?;
+            let mut o = JsObject::new();
+            o.set("spaceId", m(&space, "id")?);
+            o.set("spaceName", m(&space, "name")?);
+            o.set("spaceColor", if truthy(color) { color.cloned().unwrap_or(Jv::Null) } else { Jv::s("blue") });
+            o.set("postId", m(&post, "id")?);
+            o.set("title", m(&post, "title")?);
+            o.set("date", m(&post, "eventDate")?);
+            o.set("time", if truthy(time) { time.cloned().unwrap_or(Jv::Null) } else { js::undef() });
+            o.set("location", m(&post, "eventLocation")?);
+            for k in ["duration", "customDurationMinutes", "endDate", "rrule", "exdates"] {
+                if let Some(v) = get(Some(&post), k)?.filter(|v| truthy(Some(v))) {
+                    o.set(k, v.clone());
+                }
+            }
+            out.push(Jv::Obj(o));
+        }
+    }
+    Ok(out)
+}
+
+/// `HH:mm` with hours 00–23 (`houseEventTiming`'s pattern).
+fn is_hhmm(s: &[u16]) -> bool {
+    let d = |u: u16| (0x30..=0x39).contains(&u);
+    s.len() == 5 && s[2] == 0x3a && d(s[0]) && d(s[1]) && d(s[3]) && d(s[4]) && s[3] <= 0x35 && (s[0] <= 0x31 || (s[0] == 0x32 && s[1] <= 0x33))
+}
+
+/// `mapSpaceColor`: a hex colour and a palette tone stay; the old colour names
+/// keep their mapping; anything else stays as it is, an empty one is blue.
+/// The web looked the old names up in an object literal, so a name of
+/// `Object.prototype` („constructor") answered a function; the core reads only
+/// the table's own names (as 4024 did for the room colours).
+fn house_color(c: Option<&Jv>) -> R<Jv> {
+    let s = js::string(c, "startsWith")?;
+    if s.first() == Some(&0x23) || crate::cards::app::color_row::TONES.iter().any(|t| js::eq_str(s, t)) {
+        return Ok(Jv::Str(s.to_vec()));
+    }
+    const OLD: [(&str, &str); 8] = [("blue", "blue"), ("red", "pink"), ("green", "green"), ("purple", "purple"), ("orange", "orange"), ("teal", "teal"), ("yellow", "orange"), ("pink", "pink")];
+    if let Some((_, to)) = OLD.iter().find(|(from, _)| js::eq_str(s, from)) {
+        return Ok(Jv::s(to));
+    }
+    Ok(if s.is_empty() { Jv::s("blue") } else { Jv::Str(s.to_vec()) })
+}
+
+/// `buildSpaceEvents` (`CalendarScreen.tsx`, 4477hj): the house posts of the
+/// visible layers as calendar records `space-<house>-<post>` — the house's
+/// name before the title, a post of the one window (4699y) with its own
+/// window, an older one read the feed's way (no time all day, else one hour),
+/// the layer's own colour before the house's. Feeds the day map (4477hi) and
+/// the slot picker's conflicts alike.
+pub fn house_records(posts: Option<&Jv>, layers: Option<&Jv>) -> R<Vec<Jv>> {
+    let layers = iterate(layers)?;
+    // `new Map(layers.map((l) => [l.spaceId, l]))`: read before any post, the last of one id wins.
+    let keys = layers.iter().map(|l| Ok(or_undef(get(Some(l), "spaceId")?.cloned()))).collect::<R<Vec<Jv>>>()?;
+    let mut out = Vec::new();
+    for se in iterate(posts)? {
+        let sid = get(Some(&se), "spaceId")?;
+        let want = or_undef(sid.cloned());
+        let layer = keys.iter().rposition(|k| same_value_zero(k, &want)).map(|i| &layers[i]);
+        let Some(layer) = layer else { continue };
+        if !truthy(get(Some(layer), "visible")?) {
+            continue;
+        }
+        let mut id = u16s("space-");
+        id.extend(to_str(sid));
+        id.extend(u16s("-"));
+        id.extend(to_str(get(Some(&se), "postId")?));
+        let mut title = u16s("[");
+        title.extend(to_str(get(Some(&se), "spaceName")?));
+        title.extend(u16s("] "));
+        title.extend(to_str(get(Some(&se), "title")?));
+        let mut o = JsObject::new();
+        o.set("id", Jv::Str(id));
+        o.set("title", Jv::Str(title));
+        o.set("date", or_undef(get(Some(&se), "date")?.cloned()));
+        let duration = get(Some(&se), "duration")?;
+        let time = get(Some(&se), "time")?;
+        if truthy(duration) {
+            let all_day = duration.is_some_and(|d| d.is_str("allday"));
+            let start = if all_day {
+                Jv::s("00:00")
+            } else {
+                match def(time) {
+                    None | Some(Jv::Null) => Jv::s("09:00"),
+                    Some(t) => t.clone(),
+                }
+            };
+            o.set("startTime", start);
+            o.set("duration", duration.cloned().unwrap_or(Jv::Null));
+            if let Some(c) = get(Some(&se), "customDurationMinutes")?.filter(|c| truthy(Some(c))) {
+                o.set("customDurationMinutes", c.clone());
+            }
+        } else {
+            // houseEventTiming(time, null): no end → one hour.
+            let timed = truthy(time) && is_hhmm(&to_str(time));
+            if timed {
+                o.set("startTime", time.cloned().unwrap_or(Jv::Null));
+                o.set("duration", Jv::s("1h"));
+            } else {
+                o.set("startTime", Jv::s("00:00"));
+                o.set("duration", Jv::s("allday"));
+            }
+        }
+        for k in ["endDate", "rrule", "exdates"] {
+            if let Some(v) = get(Some(&se), k)?.filter(|v| truthy(Some(v))) {
+                o.set(k, v.clone());
+            }
+        }
+        o.set("reminder", Jv::s("none"));
+        let over = get(Some(layer), "colorOverride")?;
+        let pick = match def(over) {
+            None | Some(Jv::Null) => get(Some(layer), "color")?,
+            Some(_) => over,
+        };
+        o.set("color", house_color(pick)?);
+        o.set("address", or_undef(get(Some(&se), "location")?.cloned()));
+        out.push(Jv::Obj(o));
+    }
+    Ok(out)
+}
+
 // ── the cancelled appointment's entry ───────────────────────────────────────
 
 const WITHDRAWN_PREFIX: &str = "withdrawn-event:";

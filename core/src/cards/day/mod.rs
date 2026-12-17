@@ -452,6 +452,8 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
         (Part::Grid, "rollingBefore") => Some(list(frame::rolling(g("anchor"), g("count"), g("days"), true))),
         (Part::Grid, "count") => Some(Jv::Num(frame::rolling_count(g("count")))),
         (Part::Grid, "days") => Some(list(frame::rolling_days(g("days")).into_iter().map(Jv::Num).collect())),
+        (Part::Frame, "housePosts") => Some(frame::house_posts(g("spaces"))),
+        (Part::Frame, "houseRecords") => Some(list(frame::house_records(g("posts"), g("layers"))?)),
         (Part::Frame, "dayMap") => Some(frame::day_map(g("sources"), g("rangeStart"), g("rangeEnd"))?),
         (Part::Frame, "withdrawn") => Some(list(frame::withdrawn(g("echoes"))?)),
         (Part::Frame, "withdrawnId") => frame::withdrawn_id(g("id"))?,
