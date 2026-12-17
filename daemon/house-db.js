@@ -19,7 +19,8 @@ import Database from 'better-sqlite3';
 /** The node's house tables (house data, never keys). */
 // 3510ef: `node_room_tasks` — the house's tasks the node keeps for who was away.
 // 5686a: `node_soft_blocks` — the house's posting and call blocks (house-blocks.js).
-export const HOUSE_TABLES = ['node_house_state', 'wish_records', 'wish_roster', 'public_page', 'public_page_reports', 'node_room_tasks', 'node_soft_blocks'];
+// 5526b: `node_push_subs` — the members' browser push subscriptions (node-web-push.js).
+export const HOUSE_TABLES = ['node_house_state', 'wish_records', 'wish_roster', 'public_page', 'public_page_reports', 'node_room_tasks', 'node_soft_blocks', 'node_push_subs'];
 export const FLUSH_EVERY_MS = 5000;
 const PART_BYTES = 1024 * 1024;
 

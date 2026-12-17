@@ -56,6 +56,7 @@ import { startHouseLineServer, isHouseDevice } from './house-line-server.js';
 import { createHouseRooms, restrictedReaders } from './house-rooms.js';
 import { createHouseSyncLine } from './house-sync-line.js';
 import { createHouseWake } from './house-wake.js';
+import { createNodeWebPush, loadOrCreateNodeVapid } from './node-web-push.js';
 import { createHouseBlocks } from './house-blocks.js';
 import { createHouseKeysLine } from './house-keys-line.js';
 import { createHouseNodeLine } from './house-node-line.js';
@@ -216,6 +217,17 @@ async function main() {
   const reportPruneTimer = setInterval(pruneReports, REPORT_PRUNE_EVERY_MS);
   reportPruneTimer.unref?.();
 
+  // 5526b: a node with a house line wakes its members' browsers itself (Web
+  // Push under its own VAPID key); its table is made before the house tables
+  // are read back (houseDb.restore below).
+  const nodeWebPush = cfg.houseLine && !traffic && pairing.scoped_rooms.length === 0
+    ? createNodeWebPush({
+        db: houseDb.db, keys: loadOrCreateNodeVapid(store.db, log), spaceId: pairing.space_id,
+        subject: cfg.houseLine.url || 'mailto:support@aregoland.de',
+        isMember: (id) => isHouseDevice(heldHouseState, houseAnchor, id), log,
+      })
+    : null;
+
   // 3510cn: a main node for the whole house gets its own Olm account — the
   // members' 1:1 line to it (they verify its bundle against the house grant).
   const nodeOlm = !traffic && pairing.scoped_rooms.length === 0
@@ -366,6 +378,8 @@ async function main() {
       spaceId: pairing.space_id, nodeId: pairing.node_id,
       houseState: () => houseState.current(), anchor: () => houseAnchor,
       onFrame: (deviceId, msg, line, text) => {
+        // 5526b: the node's push key and a member's browser subscription.
+        if (nodeWebPush?.onFrame(deviceId, msg, line)) return;
         // 5643a: a sealed house sync goes to its target's lines; everything else is a room frame.
         if (houseSyncLine?.onFrame(deviceId, msg, line, text)) return;
         // 5644a: a channel key to its reader's lines, a sync ask to the founder's.
@@ -388,6 +402,7 @@ async function main() {
       spaceId: pairing.space_id, log,
       isMember: (id) => isHouseDevice(heldHouseState, houseAnchor, id),
       send: (f) => wsClientRef?.send(f) ?? false,
+      webPush: nodeWebPush ? (id) => nodeWebPush.wake(id) : null,
     });
     houseSyncLine = createHouseSyncLine({ spaceId: pairing.space_id, linesOf: (id) => houseLine.linesOf(id), blockOf, missed: (id) => houseWake.wake(id), log });
     // 5644a: … the house's channel keys and sync asks, under the server's gates (house-keys-line.js).

@@ -27,6 +27,11 @@
 //     house founded at once must not flood our server's node line.
 // No answer comes back: the server tells the node nothing about the target.
 //
+// 5526b: within the same gates the node also wakes the target's browser
+// itself, with Web Push under its own VAPID key (`webPush(target)`,
+// node-web-push.js) — that wake needs nothing of ours, so it goes out even
+// when the node's line to our server is down.
+//
 // What it keeps: per target the time of its last ask, in memory; nothing on
 // disk.
 
@@ -39,7 +44,7 @@ export const WAKE_PER_MIN = 120;
  * The node's wake asks for one house. `send(frame)` puts a frame on the
  * node's line to our server (false = no line).
  */
-export function createHouseWake({ spaceId, isMember, send, log = () => {}, now = Date.now }) {
+export function createHouseWake({ spaceId, isMember, send, webPush = null, log = () => {}, now = Date.now }) {
   /** target → time of its last ask */
   const lastAsk = new Map();
   /** times of this minute's asks */
@@ -54,15 +59,20 @@ export function createHouseWake({ spaceId, isMember, send, log = () => {}, now =
       if (t - (lastAsk.get(target) ?? -Infinity) < WAKE_TARGET_GAP_MS) return 'recent';
       minute = minute.filter((x) => x > t - 60_000);
       if (minute.length >= WAKE_PER_MIN) return 'rate';
-      if (!send({ type: 'node_wake', space_id: spaceId, target_device_id: target })) {
-        log(`[wake] ${target.slice(0, 8)}… nicht geweckt (keine Leitung zum Server)`);
-        return 'no_line';
+      // 5526b: the browser's wake straight from the node, whatever our server's line does.
+      let pushed = false;
+      if (webPush) {
+        pushed = true;
+        Promise.resolve().then(() => webPush(target)).catch(() => { /* best effort */ });
       }
+      const asked = send({ type: 'node_wake', space_id: spaceId, target_device_id: target });
+      if (!asked) log(`[wake] ${target.slice(0, 8)}… nicht über den Server geweckt (keine Leitung zum Server)`);
+      if (!asked && !pushed) return 'no_line';
       lastAsk.set(target, t);
       minute.push(t);
       // The map holds one entry per target woken in the last gap only.
       if (lastAsk.size > 4096) for (const [k, v] of lastAsk) if (t - v >= WAKE_TARGET_GAP_MS) lastAsk.delete(k);
-      return 'asked';
+      return asked ? 'asked' : 'pushed';
     },
   };
 }
