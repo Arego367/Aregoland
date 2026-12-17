@@ -678,8 +678,14 @@ export function startSilentAutoUpdate(): void {
         restarting = true;
         const still = () => document.visibilityState === "visible"
           && !(silentRestartBusy?.() ?? true) && !pageHoldsTypedText();
+        // 6578: the stage is asked again first. `updateReady` stops the
+        // per-poll downloader run after the first stage, so a session left
+        // open for days restarted onto that first staged version (the Linux
+        // VM's real app: staged 65178962 on 14.12, live at 300063303 on
+        // 17.12) and needed another restart for the newest. `otaCheckNow`
+        // runs the downloader through (manifest, newer bundle) before it answers.
         const went = embedded
-          ? otaRestartShell()
+          ? otaCheckNow().then((staged) => (staged && staged !== storeInfo.localCommit && still() ? otaRestartShell() : false))
           : applyVersionUpdateIf(still);
         void went.then((ok) => { if (!ok) restarting = false; }, () => { restarting = false; });
       }, SILENT_RESTART_SETTLE_MS);

@@ -55,3 +55,10 @@ if [ "$want" = test ] && pgrep -f 'aregoland-desktop' >/dev/null 2>&1; then
 	echo "NOTE: the running test app is still the OLD one — it takes this file only after"
 	echo "      start-test-app <role> (e.g. kind2) ends and starts it anew"
 fi
+# 6578: a seat build in the REAL slot is a check build - it serves its own
+# embedded page and never takes live's web part (ota_assets CHECK_BUILD).
+if [ "$want" = store ] && ! [[ "${1:-}" =~ ^linux-v ]]; then
+	echo "NOTE: the REAL app (aregoland-check.AppImage) is now a seat check build: it takes NO"
+	echo "      web part update from live. When the check is done, put the release back:"
+	echo "      kz-device linux start <jobs> store-check-linux linux-v0.0.<newest>"
+fi

@@ -49,4 +49,12 @@ foreach ($exe in $ran) {
 	$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = "`"$exe`"" }
 	"started again: $exe (pid $($r.ProcessId), return $($r.ReturnValue))"
 }
+# 6578: a seat build in the REAL slot is a check build - it serves its own
+# embedded page and never takes live's web part (ota_assets CHECK_BUILD). The
+# laptop's real app stood that way from 08.12 to 17.12 on a 08.12 page.
+if (-not $test -and -not $release) {
+	'NOTE: the REAL app is now a seat check build: it takes NO web part update from live.'
+	'      When the check is done, put the release back:'
+	'      kz-device laptop start <jobs> store-check-windows windows-v0.0.<newest>'
+}
 exit $p.ExitCode
