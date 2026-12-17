@@ -68,8 +68,8 @@ export function toWaiting(s: { event: "lineOpen" | "joined"; channelOpen: boolea
  *   (680: both ends may live on silently in the room);
  * * `none` — any other state.
  */
-export function pcChange(s: { state: string; channelOpen: boolean }): "connected" | "connectedQuiet" | "drop" | "none" {
-  return lineAsk<"connected" | "connectedQuiet" | "drop" | "none">({ q: "pcChange", state: s.state, channelOpen: s.channelOpen });
+export function pcChange(s: { state: string; channelOpen: boolean }): "connected" | "connectedQuiet" | "hold" | "drop" | "none" {
+  return lineAsk<"connected" | "connectedQuiet" | "hold" | "drop" | "none">({ q: "pcChange", state: s.state, channelOpen: s.channelOpen });
 }
 
 /**

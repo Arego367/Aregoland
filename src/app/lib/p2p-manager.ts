@@ -765,6 +765,8 @@ interface Conn {
   signalProven?: boolean;
   pc: RTCPeerConnection | null;
   channel: RTCDataChannel | null;
+  /** 6491r: the grace timer of a `disconnected` pc (the core's `disconnectGraceMs`). */
+  disconnectHold?: ReturnType<typeof setTimeout>;
   /** The ECDH line key, held by the core (`p2p-crypto.ts`, N2 P2P step). */
   sessionKey: P2pSessionKey | null;
   /**
@@ -5706,6 +5708,7 @@ export class P2PManager {
     if (!c) return;
     c.destroyed = true;
     this.cancelRenegotiate(c, true); // 680
+    this.clearDisconnectHold(c); // 6491r
     c.channel?.close();
     c.pc?.close();
     this.mux.leaveRoom(roomId); // 740: Room von der gemeinsamen Leitung abmelden
@@ -6142,14 +6145,27 @@ export class P2PManager {
         // meldet hier weiter sofort.
         if (change === 'connected') this.setStatus(c, 'connected');
       }
-      if (change === 'drop') {
+      const drop = (): void => {
         this.teardownPeer(c);
         this.setStatus(c, 'waiting');
         // 680: Beide Enden können still im Room weiterleben (Leitung offen, WebRTC
         // tot) — dann kommt NIE wieder ein peer_joined und der Room bliebe für immer
         // in 'waiting' (Nachrichten stauen sich beidseitig lokal). Selbst anstoßen.
         this.scheduleRenegotiate(c);
+      };
+      // 6491r: `disconnected` is held for the core's grace — ICE mostly comes
+      // back by itself; only a line still disconnected (or failed) then drops.
+      if (change !== 'hold') this.clearDisconnectHold(c);
+      if (change === 'hold' && !c.disconnectHold) {
+        c.disconnectHold = setTimeout(() => {
+          c.disconnectHold = undefined;
+          if (c.destroyed || c.pc !== pc) return;
+          if (pc.connectionState !== 'disconnected' && pc.connectionState !== 'failed') return;
+          logDiag('connection', 'peer state held too long', `${pc.connectionState} room=${diagShortId(c.roomId)}`);
+          drop();
+        }, renegotiateNumbers().disconnectGraceMs);
       }
+      if (change === 'drop') drop();
     };
 
     pc.ondatachannel = ({ channel }) => { if (c.pc === pc) this.bindChannel(c, channel); };
@@ -7392,7 +7408,13 @@ export class P2PManager {
   }
 
   /** RTCPeerConnection + DataChannel aufräumen, WS bleibt offen */
+  /** 6491r: a held `disconnected` line's timer goes (state changed, line torn down). */
+  private clearDisconnectHold(c: Conn): void {
+    if (c.disconnectHold) { clearTimeout(c.disconnectHold); c.disconnectHold = undefined; }
+  }
+
   private teardownPeer(c: Conn) {
+    this.clearDisconnectHold(c);
     // 1816, 1758, 2943 (G LOW 9), card 0.70: what a peer can do holds for THIS
     // session — a stale „yes" towards a peer that now runs an older version
     // would send it what it shows as chat text or drops. Which capabilities a
@@ -7402,12 +7424,28 @@ export class P2PManager {
     for (const k of peerCaps()) if (k.teardown) flags[k.flag] = undefined;
     c.signalProven = undefined; // 2943 (G MED 8): a new channel starts open again
     // 6491k: both closes are timed for the page-load measure (kind: `reoffer` held the page).
+    // 6491s: the close blocks on the WebRTC threads (≈1 s each on a starved device), so it
+    // leaves the frame that tore down: the old pair goes deaf at once (no handler of it runs
+    // again) and is closed in a task of its own, after the new offer/answer went out.
     const channel = c.channel;
-    if (channel) timedMuxPart('channel.close', () => channel.close());
     c.channel = null;
     const pc = c.pc;
-    if (pc) timedMuxPart('pc.close', () => pc.close());
     c.pc = null;
+    if (channel) {
+      channel.onopen = channel.onclose = channel.onerror = channel.onmessage = null;
+      channel.onbufferedamountlow = null;
+    }
+    if (pc) {
+      pc.onicecandidate = pc.onicecandidateerror = pc.ondatachannel = pc.ontrack = null;
+      pc.onconnectionstatechange = pc.oniceconnectionstatechange = null;
+      pc.onicegatheringstatechange = pc.onsignalingstatechange = pc.onnegotiationneeded = null;
+    }
+    if (channel || pc) {
+      setTimeout(() => {
+        if (channel) timedMuxPart('channel.close', () => channel.close());
+        if (pc) timedMuxPart('pc.close', () => pc.close());
+      }, 0);
+    }
     c.sessionKey = null;
     c._ephKP = null;
     c.pendingIce = []; // 538: Trickle-ICE-Puffer für den nächsten Handshake leeren

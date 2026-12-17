@@ -78,6 +78,13 @@ pub const RENEGOTIATE_LATE_MS: f64 = 10_000.0;
 /// `RENEGOTIATE_BUILD_FRESH_MS` / `_HANG_MS` (4185).
 pub const RENEGOTIATE_BUILD_FRESH_MS: f64 = 20_000.0;
 pub const RENEGOTIATE_BUILD_HANG_MS: f64 = RENEGOTIATE_BUILD_FRESH_MS + 1_000.0;
+/// 6491r: how long a `disconnected` line is held before it counts as dropped.
+/// `disconnected` is ICE's passing state (its checks came late for a few
+/// seconds) and mostly returns to `connected` by itself; until 6491r every one
+/// tore the line down and built a new one. On kind's busy emulator each
+/// teardown's `pc.close` held the page ~1 s (×11 in 300 s, 8 of them from this
+/// state change) and each rebuild loaded the same WebRTC threads again.
+pub const DISCONNECT_GRACE_MS: f64 = 6_000.0;
 
 /// What the signaling server takes of a watch list (2943).
 pub const WATCH_MAX: usize = 200;
@@ -571,12 +578,15 @@ pub fn presence(known: bool, peers_in_room: Option<f64>, other: Option<bool>) ->
     }
 }
 
-/// `pcChange` (5984ax).
+/// `pcChange` (5984ax). 6491r: `disconnected` is held ([`DISCONNECT_GRACE_MS`]);
+/// the platform drops the line only when it still stands disconnected (or
+/// failed) once the grace is up. `failed` drops at once.
 pub fn pc_change(state: &str, channel_open: bool) -> &'static str {
     match state {
         "connected" if channel_open => "connected",
         "connected" => "connectedQuiet",
-        "disconnected" | "failed" => "drop",
+        "disconnected" => "hold",
+        "failed" => "drop",
         _ => "none",
     }
 }
@@ -602,11 +612,11 @@ fn answer(q: LineQuery) -> String {
         LineQuery::Names {} => {
             let delays: Vec<String> = RENEGOTIATE_DELAYS_MS.iter().map(|d| js_num(*d)).collect();
             format!(
-                "{{\"reconnect\":{{\"baseMs\":{},\"capMs\":{},\"stableMs\":{}}},\"stagger\":{{\"stepMs\":{},\"windowMs\":{}}},\"renegotiate\":{{\"delaysMs\":[{}],\"idleRetryMs\":{},\"idleRetryMaxMs\":{},\"cleanupMs\":{},\"lateMs\":{},\"buildFreshMs\":{},\"buildHangMs\":{}}},\"watchMax\":{}}}",
+                "{{\"reconnect\":{{\"baseMs\":{},\"capMs\":{},\"stableMs\":{}}},\"stagger\":{{\"stepMs\":{},\"windowMs\":{}}},\"renegotiate\":{{\"delaysMs\":[{}],\"idleRetryMs\":{},\"idleRetryMaxMs\":{},\"cleanupMs\":{},\"lateMs\":{},\"buildFreshMs\":{},\"buildHangMs\":{},\"disconnectGraceMs\":{}}},\"watchMax\":{}}}",
                 js_num(RECONNECT_BASE_MS), js_num(RECONNECT_CAP_MS), js_num(RECONNECT_STABLE_MS),
                 js_num(STAGGER_STEP_MS), js_num(STAGGER_WINDOW_MS),
                 delays.join(","), js_num(RENEGOTIATE_IDLE_RETRY_MS), js_num(RENEGOTIATE_IDLE_RETRY_MAX_MS),
-                js_num(RENEGOTIATE_CLEANUP_MS), js_num(RENEGOTIATE_LATE_MS), js_num(RENEGOTIATE_BUILD_FRESH_MS), js_num(RENEGOTIATE_BUILD_HANG_MS),
+                js_num(RENEGOTIATE_CLEANUP_MS), js_num(RENEGOTIATE_LATE_MS), js_num(RENEGOTIATE_BUILD_FRESH_MS), js_num(RENEGOTIATE_BUILD_HANG_MS), js_num(DISCONNECT_GRACE_MS),
                 WATCH_MAX,
             )
         }

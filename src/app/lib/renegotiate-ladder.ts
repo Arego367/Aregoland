@@ -55,6 +55,8 @@ export interface RenegotiateNumbers {
   buildFreshMs: number;
   /** 4185: when a build that has not opened its channel is looked at again (just past `buildFreshMs`). */
   buildHangMs: number;
+  /** 6491r: how long a `disconnected` line is held before it counts as dropped (6 s). */
+  disconnectGraceMs: number;
 }
 let numbersKnown: RenegotiateNumbers | null = null;
 /** 5984d: the ladder's numbers, read from the core (no web copy). */

@@ -140,6 +140,8 @@ class PeerLinks(
         var refused = false
         /** The timer of the next late receipt (6147j). */
         var lateTimer: ScheduledFuture<*>? = null
+        /** 6491r: the grace timer of a `disconnected` pc (the core's `disconnectGraceMs`). */
+        var holdTimer: ScheduledFuture<*>? = null
     }
 
     private val appContext = context.applicationContext
@@ -452,12 +454,27 @@ class PeerLinks(
         override fun onConnectionChange(state: PeerConnection.PeerConnectionState) = onThread(l, gen) {
             val s = state.name.lowercase()
             log(l, "peer state $s")
-            when (lineAsk(JSONObject().put("q", "pcChange").put("state", s).put("channelOpen", isOpen(l)))) {
+            val change = lineAsk(JSONObject().put("q", "pcChange").put("state", s).put("channelOpen", isOpen(l)))
+            // 6491r: `disconnected` is held for the core's grace; other states end the hold.
+            if (change != "hold") clearHold(l)
+            when (change) {
                 "connected" -> {
                     cancelRenegotiate(l, true)
                     l.status = "connected"
                 }
                 "connectedQuiet" -> cancelRenegotiate(l, true)
+                "hold" -> if (l.holdTimer == null) {
+                    l.holdTimer = thread.schedule({
+                        l.holdTimer = null
+                        if (links[l.room] !== l || l.gen != gen) return@schedule
+                        val now = l.pc?.connectionState()?.name?.lowercase()
+                        if (now != "disconnected" && now != "failed") return@schedule
+                        log(l, "peer state held too long $now")
+                        teardown(l)
+                        l.status = "waiting"
+                        scheduleRenegotiate(l)
+                    }, numbers.getLong("disconnectGraceMs"), TimeUnit.MILLISECONDS)
+                }
                 "drop" -> {
                     teardown(l)
                     l.status = "waiting"
@@ -763,7 +780,14 @@ class PeerLinks(
 
     private fun link(room: String): Link = links.getOrPut(room) { Link(room) }
 
+    /** 6491r: a held `disconnected` link's timer goes. */
+    private fun clearHold(l: Link) {
+        l.holdTimer?.cancel(false)
+        l.holdTimer = null
+    }
+
     private fun teardown(l: Link) {
+        clearHold(l)
         l.gen++
         l.channel?.let { ch ->
             runCatching { ch.unregisterObserver() }
