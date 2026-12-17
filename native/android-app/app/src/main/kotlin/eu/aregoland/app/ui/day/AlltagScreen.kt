@@ -66,6 +66,7 @@ import eu.aregoland.app.R
 import eu.aregoland.app.day.DayDates
 import eu.aregoland.app.day.DayEntry
 import eu.aregoland.app.day.DaysConfig
+import eu.aregoland.app.day.EventCard
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DaySource
 import eu.aregoland.app.day.DayView
@@ -101,9 +102,11 @@ import java.util.Locale
  * The bar's tabs switch to Woche (4477hb, [WeekView]); a tap on a day of
  * the month opens that one day in Woche for this visit (3382ce).
  *
+ * A tap on an appointment opens its card (4477hc, [AlltagEventPage]).
+ *
  * Not yet on this screen (each its own step of cover 4477): the tab „Tag“
- * (Alltag, 4477hf), the appointment card (4477hc), the search and the gear
- * (4477hg), a birthday's tap.
+ * (Alltag, 4477hf), the search and the gear (4477hg), a birthday's tap, the
+ * tap on a room task, a done task or a Nachklang.
  */
 
 /** The screen with its data: the shown month's or days' entries, read off the main thread and again on every change. */
@@ -151,6 +154,20 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
             }
         }
     }
+    // 4477hc: the appointment card of a tapped entry, read off the main thread and again on every change.
+    var opened by remember { mutableStateOf<DayEntry?>(null) }
+    var card by remember { mutableStateOf<EventCard?>(null) }
+    LaunchedEffect(day, opened, tick) {
+        val e = opened
+        card = if (e == null) null else withContext(Dispatchers.Default) { runCatching { day.card(e, e.event.optString("date")) }.getOrNull() }
+        if (e != null && card == null) opened = null
+    }
+    val shownCard = card
+    if (opened != null && shownCard != null) {
+        BackHandler { opened = null }
+        AlltagEventPage(shownCard, paint, onBack = { opened = null }, onMenu = onMenu)
+        return
+    }
     if (picking) {
         BackHandler { picking = false }
         AlltagDatePage(
@@ -165,6 +182,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         )
         return
     }
+    androidx.compose.runtime.CompositionLocalProvider(LocalOpenEntry provides { e -> card = null; opened = e }) {
     AlltagScreen(
         view = view,
         ladder = { locale -> if (view == VIEW_MONTH) monthLadder(locale, shown) else weekLadder(locale, weekShown) },
@@ -199,6 +217,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         } else if (cfg != null) {
             WeekView(weekShown, today, cfg.startHour, cfg.endHour, weekRead?.takeIf { it.key == weekShown.joinToString(",") }, paint)
         }
+    }
     }
 }
 
@@ -541,6 +560,7 @@ internal fun EntryPill(
     val ev = entry.event
     val title = ev.optString("title")
     val withdrawal = ev.member("withdrawal") as? String
+    val tap = openTap(entry)
     if (withdrawal != null) {
         val spoken = label(
             if (withdrawal == "not-delivered") R.string.calendar__withdrawnPillNotDelivered else R.string.calendar__withdrawnPillInDelivery,
@@ -567,7 +587,7 @@ internal fun EntryPill(
     val time = ev.optString("startTime")
     if (shape != null && (shape.lines > 1 || shape.time != TimePlace.NONE)) {
         val nameLines = if (shape.time == TimePlace.ABOVE) shape.lines - 1 else shape.lines
-        Column(Modifier.fillMaxWidth().background(ground, corner).padding(horizontal = 4.dp, vertical = 2.dp)) {
+        Column(tap.fillMaxWidth().background(ground, corner).padding(horizontal = 4.dp, vertical = 2.dp)) {
             if (shape.time == TimePlace.ABOVE) {
                 Text(time, style = pillStyle(), color = ink.copy(alpha = 0.8f), maxLines = 1)
             }
@@ -591,7 +611,7 @@ internal fun EntryPill(
         else -> title
     }
     Row(
-        Modifier
+        tap
             .fillMaxWidth()
             .heightIn(min = ONE_LINE_H)
             .background(ground.copy(alpha = if (done) 0.6f else 1f), corner)
@@ -611,6 +631,22 @@ internal fun EntryPill(
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/**
+ * Where a tap on an entry leads (`openDetail`): an appointment of the person,
+ * a house or an invitation opens its card (4477hc). The other entries' ways —
+ * a room's tasks, the done task's day, a Nachklang — come with their steps.
+ */
+internal val LocalOpenEntry = androidx.compose.runtime.staticCompositionLocalOf<((DayEntry) -> Unit)?> { null }
+
+private val CARD_SOURCES = setOf(DaySource.OWN, DaySource.HOUSE, DaySource.INVITATION)
+
+/** The tap of an entry that opens a card, read as a button; no tap for the others. */
+@Composable
+internal fun openTap(entry: DayEntry): Modifier {
+    val open = LocalOpenEntry.current
+    return if (open != null && entry.source in CARD_SOURCES) Modifier.clickable(role = Role.Button) { open(entry) } else Modifier
 }
 
 /** The child's mark on its task (`ChildAvatarPill`): the first letter of its name in a small circle. */

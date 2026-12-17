@@ -36,6 +36,34 @@ enum class DaySource { OWN, HOUSE, INVITATION, ROOM_TASK, CHILD_TASK, DONE_TASK,
 /** One entry of a day: the appointment (or its piece of the day) and its source. */
 data class DayEntry(val event: JSONObject, val source: DaySource)
 
+/**
+ * What the appointment card shows (5.25): the stored appointment, the tapped
+ * day, the occurrence's span and the appointment's own span (for the hint),
+ * the repeat as text keys with their one argument, the reminder, the
+ * invitees and whether the invitation was withheld (1389).
+ */
+data class EventCard(
+    val event: JSONObject,
+    val date: String,
+    val span: JSONObject?,
+    val ownSpan: JSONObject?,
+    val recur: List<Pair<String, String?>>,
+    val reminder: Reminder?,
+    val invitees: List<Invitee>,
+    val withheld: Boolean,
+) {
+    data class Invitee(val name: String, val status: String)
+
+    sealed interface Reminder {
+        /** A preset's text key. */
+        data class Preset(val key: String) : Reminder
+        /** „{value} {unit} vorher" with the unit's text key. */
+        data class Custom(val value: String, val unitKey: String) : Reminder
+        /** „N Erinnerungen". */
+        data class Many(val count: Int) : Reminder
+    }
+}
+
 /** The Woche view's settings (`DaysConfig`): days side by side, weekdays (0 = Monday), hour window. */
 data class DaysConfig(val count: Int, val selectedDays: List<Int>, val startHour: Int, val endHour: Int)
 
@@ -368,6 +396,80 @@ class DayView(
         return (0 until list.length()).mapNotNull { list.optJSONObject(it) }
     }
 
+    /**
+     * What the appointment card (5.25, `EventDetailModal`) shows for [entry]
+     * tapped on [date]: the stored appointment (an own one's master, else the
+     * entry itself), the span of the tapped occurrence (card 5 `span`
+     * `expand`/`resolve`), the repeat in words (`rrule` `label`), the
+     * reminder, the invitees through the shared label and whether the stock
+     * case of 1389 withheld the invitation (`invitations` `withheld`).
+     * Null for an entry that opens no card (room, child's and done tasks,
+     * a cancelled one's Nachklang).
+     */
+    fun card(entry: DayEntry, date: String): EventCard? {
+        if (entry.source in NO_CARD) return null
+        val shown = entry.event
+        val id = shown.optString("id")
+        val master = if (entry.source == DaySource.OWN) {
+            val all = core.askDay("events", "load") as? JSONArray
+            (0 until (all?.length() ?: 0)).mapNotNull { all?.optJSONObject(it) }.firstOrNull { it.optString("id") == id } ?: shown
+        } else {
+            shown
+        }
+        val ev = JSONObject()
+        for (k in SPAN_FIELDS) master.opt(k)?.takeUnless { isUndef(it) || it == JSONObject.NULL }?.let { ev.put(k, it) }
+        val pieces = core.askDay("span", "expand", JSONObject().put("ev", ev).put("rangeStart", date).put("rangeEnd", date)) as? JSONArray
+        val start = pieces?.optJSONObject(0)?.optString("instanceDate")?.takeIf { it.isNotEmpty() } ?: master.optString("date")
+        val span = core.askDay("span", "resolve", JSONObject().put("ev", ev).put("instanceDate", start)) as? JSONObject
+        val hint = core.askDay("span", "resolve", JSONObject().put("ev", ev)) as? JSONObject
+        val recur = (master.member("rrule") as? String)?.takeIf { it.isNotEmpty() }?.let { rule ->
+            val parts = core.askDay("rrule", "label", JSONObject().put("rrule", rule)) as? JSONArray ?: JSONArray()
+            (0 until parts.length()).mapNotNull { i ->
+                val p = parts.optJSONArray(i) ?: return@mapNotNull null
+                val params = p.optJSONObject(1)
+                p.optString(0) to params?.keys()?.asSequence()?.firstOrNull()?.let { params.opt(it)?.toString() }
+            }
+        }.orEmpty()
+        val invitees = master.optJSONArray("invitees")?.let { list ->
+            (0 until list.length()).mapNotNull { list.optJSONObject(it) }.map { inv ->
+                val wire = inv.member("displayName") as? String
+                EventCard.Invitee(names.peerLabel(inv.optString("deviceId"), unknownName, wire), inv.optString("status", "pending"))
+            }
+        }.orEmpty()
+        val withheld = !id.startsWith("invite-") && invitees.isNotEmpty() && core.askDay(
+            "invitations", "withheld",
+            JSONObject().put("ev", JSONObject().apply {
+                master.member("shielded")?.let { put("shielded", it) }
+                master.member("shieldedRecipients")?.let { put("shieldedRecipients", it) }
+            }),
+        ) == true
+        return EventCard(master, date, span, hint, recur, reminderOf(master), invitees, withheld)
+    }
+
+    /** `multiReminderSummary` / `reminderSummary`: what „Erinnerung: …" names; null when the card shows no reminder line. */
+    private fun reminderOf(ev: JSONObject): EventCard.Reminder? {
+        val list = ev.optJSONArray("reminders")
+        if (list != null && list.length() > 0) {
+            if (list.length() > 1) return EventCard.Reminder.Many(list.length())
+            val r = list.optJSONObject(0) ?: return EventCard.Reminder.Preset(REM_NONE)
+            return single(r.optString("preset"), (r.member("customMinutes") as? Number)?.toInt())
+        }
+        val reminder = ev.member("reminder") as? String
+        if (reminder == "none") return null
+        return single(reminder.orEmpty(), (ev.member("customReminderMinutes") as? Number)?.toInt())
+    }
+
+    private fun single(preset: String, custom: Int?): EventCard.Reminder {
+        if (preset == "custom") {
+            val u = core.askDay("reminders", "unitsFromMinutes", JSONObject().put("minutes", custom?.takeIf { it != 0 } ?: 15)) as? JSONObject
+            val unitKey = core.askDay("reminders", "unitKey", JSONObject().put("unit", u?.optString("unit").orEmpty())) as? String
+            val value = u?.opt("value")
+            val shownValue = (value as? Number)?.let { n -> if (n.toDouble() % 1.0 == 0.0) n.toLong().toString() else n.toString() } ?: value?.toString().orEmpty()
+            return EventCard.Reminder.Custom(shownValue, unitKey.orEmpty())
+        }
+        return EventCard.Reminder.Preset(PRESETS[preset] ?: REM_NONE)
+    }
+
     /** The own appointments (card 5 `events` `load`) that stand in Alltag. */
     internal fun ownShown(): List<JSONObject> {
         val events = core.askDay("events", "load") as? JSONArray ?: return emptyList()
@@ -492,6 +594,14 @@ class DayView(
         private const val SPACES = "aregoland_spaces"
         private const val LAYERS = "aregoland_calendar_layers"
         private const val TIME_BLOCKS = "aregoland_calendar_time_blocks"
+        /** Entries whose tap opens no appointment card (the web's `openDetail` sends them elsewhere). */
+        private val NO_CARD = setOf(DaySource.ROOM_TASK, DaySource.CHILD_TASK, DaySource.DONE_TASK, DaySource.WITHDRAWN)
+        private const val REM_NONE = "calendar.remNone"
+        /** `REMINDERS`: the presets and their texts. */
+        private val PRESETS = mapOf(
+            "none" to REM_NONE, "10min" to "calendar.rem10min", "30min" to "calendar.rem30min",
+            "1h" to "calendar.rem1h", "1day" to "calendar.rem1day",
+        )
         private val STAGES = setOf("none", "mine", "all")
         /** The sources the day map expands (own, house, invitations); the rest stand at their day. */
         private const val EXPANDED = 3

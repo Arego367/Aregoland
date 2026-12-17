@@ -1,0 +1,318 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package eu.aregoland.app.ui.day
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import eu.aregoland.app.R
+import eu.aregoland.app.day.DayPaint
+import eu.aregoland.app.day.EventCard
+import eu.aregoland.app.day.member
+import eu.aregoland.app.ui.dashboard.AvatarMenu
+import eu.aregoland.app.ui.dashboard.MenuEntry
+import eu.aregoland.app.ui.gallery.Glyph
+import eu.aregoland.app.ui.gallery.label
+import eu.aregoland.app.ui.gallery.mirrorInRtl
+import eu.aregoland.app.ui.legal.LegalPages
+import eu.aregoland.app.ui.theme.Aregoland
+import eu.aregoland.app.ui.theme.solid
+import eu.aregoland.app.ui.theme.tone
+import eu.aregoland.tokens.AccentTone
+import java.util.Locale
+
+/*
+ * The appointment card (card 5 5.25, `EventDetailModal`; a page of its own
+ * since 5812, 0.1.124), native 4477hc: the one header with the appointment's
+ * name (back closes), under the heading „Termin" one card — the colour bar,
+ * „Nur als „belegt“ gezeigt" for a shielded one, the date (with „um … Uhr"),
+ * the time window or „Ganztägig", a span's days and its sentence (5.4.4), the
+ * reminder, the label, the repeat, „Von dir gestellt" (5.66), then the place
+ * and the note each in their own part —, and under „Eingeladene" every
+ * invitee with a dot and the state of their answer (none where the stock
+ * case of 1389 never sent the invitation). Everything read from the core
+ * ([eu.aregoland.app.day.DayView.card]).
+ *
+ * Not yet here (their own steps of cover 4477): the bottom bar (Bearbeiten,
+ * Löschen with the series scope, Duplizieren, a span day's skip and its
+ * restore), the answer row of a received invitation with its sending line,
+ * the withdrawn invitation's banner, the own invitation's sending line.
+ */
+@Composable
+fun AlltagEventPage(card: EventCard, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+    val colors = Aregoland.colors
+    val ev = card.event
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(ev.optString("title"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())
+                    }
+                },
+                actions = { AvatarMenu(onMenu) },
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background,
+    ) { inner ->
+        Box(Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                Section(label(R.string.calendar__detailCardEvent)) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ColourBar(ev.member("color"), paint)
+                        if (ev.member("shielded") == true) {
+                            val (violet, _) = colors.tone(AccentTone.VIOLET)
+                            Line(R.drawable.ic_eye_off, label(R.string.calendar__shieldedBadge), tint = violet, textColor = violet)
+                        }
+                        Muted(dateLine(card))
+                        Line(R.drawable.ic_clock, timeLine(ev))
+                        spanRange(card)?.let { Line(R.drawable.ic_calendar_range, it) }
+                        spanHint(card)?.let { Muted(it, small = true) }
+                        card.reminder?.let { Muted(label(R.string.calendar__reminderLabel, reminderText(it))) }
+                        (ev.member("label") as? String)?.takeIf { it.isNotEmpty() }?.let { Line(R.drawable.ic_tag, it) }
+                        if (card.recur.isNotEmpty()) Line(R.drawable.ic_repeat, recurText(card.recur))
+                        if (ev.member("organizerAttending") == false) Line(R.drawable.ic_corner_down_right, label(R.string.calendar__eventAssignedByMe))
+                    }
+                    (ev.member("address") as? String)?.takeIf { it.isNotEmpty() }?.let { place ->
+                        HorizontalDivider(color = colors.line)
+                        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("📍", style = MaterialTheme.typography.bodyMedium)
+                            Text(place, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+                        }
+                    }
+                    (ev.member("note") as? String)?.takeIf { it.isNotEmpty() }?.let { note ->
+                        HorizontalDivider(color = colors.line)
+                        Text(note, modifier = Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+                    }
+                }
+                if (card.invitees.isNotEmpty()) {
+                    Section(label(R.string.calendar__invitees)) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            card.invitees.forEach { inv -> InviteeRow(inv, card.withheld) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A heading over a card (`heading` + `card` of the page pattern). */
+@Composable
+private fun Section(title: String, content: @Composable () -> Unit) {
+    val colors = Aregoland.colors
+    Column {
+        Text(
+            title.uppercase(),
+            modifier = Modifier.padding(horizontal = 8.dp).padding(bottom = 8.dp).semantics { heading() },
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = colors.textMuted,
+        )
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(colors.surface, RoundedCornerShape(16.dp))
+                .border(1.dp, colors.line, RoundedCornerShape(16.dp)),
+        ) { content() }
+    }
+}
+
+/** The colour bar: the appointment's colour (a tone's solid, a free colour itself). */
+@Composable
+private fun ColourBar(stored: Any?, paint: DayPaint) {
+    val colors = Aregoland.colors
+    val p = remember(stored) { paint.of(stored) }
+    val c = when (p) {
+        is DayPaint.Paint.Tone -> colors.solid(toneOf(p.tone))
+        is DayPaint.Paint.Free -> Color(0xFF000000.toInt() or p.rgb)
+    }
+    Box(Modifier.fillMaxWidth().height(6.dp).background(c, CircleShape))
+}
+
+@Composable
+private fun Line(icon: Int, text: String, tint: Color = Aregoland.colors.textMuted, textColor: Color = Aregoland.colors.textMuted) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Glyph(icon, null, tint = tint, size = 14.dp)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = textColor)
+    }
+}
+
+@Composable
+private fun Muted(text: String, small: Boolean = false) {
+    Text(
+        text,
+        style = if (small) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+        color = Aregoland.colors.textMuted,
+    )
+}
+
+/** An invitee: the dot in the colour of their answer, the name, the answer (left out where nothing was sent, 1389). */
+@Composable
+private fun InviteeRow(inv: EventCard.Invitee, withheld: Boolean) {
+    val colors = Aregoland.colors
+    val dot = when (inv.status) {
+        "accepted" -> colors.accent
+        "declined" -> colors.danger
+        "maybe" -> colors.warning
+        else -> colors.surface2
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(8.dp).background(dot, CircleShape))
+        Text(inv.name, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+        if (!withheld) {
+            val status = when (inv.status) {
+                "accepted" -> R.string.calendar__rsvpAccepted
+                "declined" -> R.string.calendar__rsvpDeclined
+                "maybe" -> R.string.calendar__rsvpMaybe
+                else -> R.string.calendar__rsvpPending
+            }
+            Text(label(status), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+        }
+    }
+}
+
+/* ------------------------------------------------------------- the texts */
+
+/** „18. November 2026 | 10:00 Uhr" — the tapped day (`d. <Monat> yyyy`), the start for a timed one. */
+@Composable
+private fun dateLine(card: EventCard): String {
+    val months = stringArrayResource(R.array.calendar__months)
+    val (y, m, d) = card.date.split("-").map { it.toIntOrNull() ?: 0 } + listOf(0, 0, 0)
+    val base = "$d. ${months.getOrElse(m - 1) { "" }} $y"
+    val ev = card.event
+    return if (ev.optString("duration") == "allday") base else "$base | ${label(R.string.calendar__atTime, ev.optString("startTime"))}"
+}
+
+/** „Ganztägig" or „10:00 – 11:00", the end the next morning's time when the window runs past midnight. */
+@Composable
+private fun timeLine(ev: org.json.JSONObject): String {
+    if (ev.optString("duration") == "allday") return label(R.string.calendar__allDay)
+    val start = ev.optString("startTime")
+    val total = minutesOf(start) + maxOf(0, durationOf(ev))
+    val end = if (total > DAY_MIN) total - DAY_MIN else total
+    return "$start – ${hhmm(end)}"
+}
+
+/** „Mehrtägig: 3. August bis 5. August (3 Tage)" / „Durchgehend: …" — only over several days. */
+@Composable
+private fun spanRange(card: EventCard): String? {
+    val s = card.span ?: return null
+    val days = s.optInt("dayCount", 1)
+    if (days <= 1) return null
+    val months = stringArrayResource(R.array.calendar__months)
+    val from = dayMonth(s.optString("startDate"), months)
+    val to = dayMonth(s.optString("endDate"), months)
+    return label(if (s.optBoolean("continuous")) R.string.calendar__spanRangeContinuous else R.string.calendar__spanRange, from, to, days.toString())
+}
+
+/** `spanHintText`: the one sentence on a span, or on a window past midnight. */
+@Composable
+private fun spanHint(card: EventCard): String? {
+    val s = card.ownSpan ?: return null
+    val days = s.optInt("dayCount", 1)
+    val from = hhmm(s.optInt("startMin"))
+    val to = hhmm(s.optInt("endMin"))
+    val allDay = s.optBoolean("allDay")
+    val continuous = s.optBoolean("continuous")
+    val overnight = s.optBoolean("overnight")
+    if (days > 1) {
+        return when {
+            allDay -> label(R.string.calendar__spanAllDayHint, days.toString())
+            continuous -> label(R.string.calendar__spanContinuousHint, days.toString(), from, to)
+            overnight -> label(R.string.calendar__spanOvernightHint, (days - 1).toString(), from, to)
+            else -> label(R.string.calendar__spanDailyHint, days.toString(), from, to)
+        }
+    }
+    if (overnight || (continuous && !allDay && s.optInt("endMin") <= s.optInt("startMin"))) return label(R.string.calendar__overnightHint, to)
+    return null
+}
+
+@Composable
+private fun reminderText(r: EventCard.Reminder): String {
+    val context = LocalContext.current
+    return when (r) {
+        is EventCard.Reminder.Preset -> keyText(context, r.key)
+        is EventCard.Reminder.Custom -> label(R.string.calendar__customReminderValue, r.value, keyText(context, r.unitKey))
+        is EventCard.Reminder.Many -> "${r.count} ${label(R.string.calendar__remMultiple)}"
+    }
+}
+
+/** `rruleLabel`: the core's parts in their order, joined by „ · ". */
+@Composable
+private fun recurText(parts: List<Pair<String, String?>>): String {
+    val context = LocalContext.current
+    return parts.joinToString(" · ") { (key, arg) ->
+        val id = LegalPages.resId(context, key)
+        when {
+            id == 0 -> ""
+            arg != null -> context.getString(id, arg)
+            else -> context.getString(id)
+        }
+    }
+}
+
+private fun keyText(context: android.content.Context, key: String): String {
+    val id = LegalPages.resId(context, key)
+    return if (id != 0) context.getString(id) else ""
+}
+
+/** „3. August" (`formatDayMonth`). */
+private fun dayMonth(date: String, months: Array<String>): String {
+    val p = date.split("-").map { it.toIntOrNull() ?: 0 }
+    return "${p.getOrElse(2) { 0 }}. ${months.getOrElse(p.getOrElse(1) { 1 } - 1) { "" }}".trim()
+}
+
+private fun minutesOf(t: String): Int {
+    val p = t.split(":")
+    return (p.getOrNull(0)?.toIntOrNull() ?: 0) * 60 + (p.getOrNull(1)?.toIntOrNull() ?: 0)
+}
+
+/** `durationMinutes`. */
+private fun durationOf(ev: org.json.JSONObject): Int = when (ev.optString("duration")) {
+    "15min" -> 15
+    "30min" -> 30
+    "1h" -> 60
+    "2h" -> 120
+    "custom" -> (ev.member("customDurationMinutes") as? Number)?.toInt() ?: 60
+    else -> 0
+}
+
+private fun hhmm(minutes: Int): String {
+    val m = minutes.coerceIn(0, DAY_MIN)
+    return "%02d:%02d".format(Locale.ROOT, m / 60, m % 60)
+}
+
+private const val DAY_MIN = 24 * 60

@@ -72,8 +72,8 @@ import java.util.Locale
  * The hour window grows so every appointment and block outside it shows
  * whole (`computeDaysWindow`). Pill shape: `weekPillShape` (4927).
  *
- * Not yet here (their own steps of cover 4477): the tap on a pill (4477hc),
- * the tap on a free time and moving a pill by drag (4477hd).
+ * A tap on a pill opens its card (4477hc). Not yet here (their own steps of
+ * cover 4477): the tap on a free time and moving a pill by drag (4477hd).
  */
 
 /** What the shown days carry: their entries, birthdays, the children's names, the time blocks per day. */
@@ -369,6 +369,7 @@ private fun GridPill(entry: DayEntry, modifier: Modifier, heightDp: Float, width
     val style = TextStyle(fontSize = shape.fontSp.sp, lineHeight = (shape.fontSp * 1.25f).sp, fontWeight = FontWeight.SemiBold)
     Column(
         modifier
+            .then(openTap(entry))
             .background(ground, RoundedCornerShape(6.dp))
             .padding(horizontal = if (compact) 4.dp else 6.dp, vertical = 2.dp)
             .semantics(mergeDescendants = true) { contentDescription = spoken },
