@@ -412,7 +412,14 @@ export async function build() {
     const lA = await lineRow(A, N1.privateKeyJwk!);
     const lA2 = await lineRow(A, N2.privateKeyJwk!);
     const lB = await lineRow(B, N2.privateKeyJwk!, 'wss://zweiter.example.org');
+    // 6598b: a path of plain segments is taken (a node behind a proxy path);
+    // a dot segment, an empty one, a trailing slash or a query are not.
     const lPath = await lineRow(A, N1.privateKeyJwk!, `${URL_A}/x`);
+    const lPath2 = await lineRow(A, N1.privateKeyJwk!, 'wss://aregoland.de/testknoten123/haus');
+    const lDots = await lineRow(A, N1.privateKeyJwk!, `${URL_A}/x/..`);
+    const lEmpty = await lineRow(A, N1.privateKeyJwk!, `${URL_A}//x`);
+    const lSlash = await lineRow(A, N1.privateKeyJwk!, `${URL_A}/x/`);
+    const lQuery = await lineRow(A, N1.privateKeyJwk!, `${URL_A}/x?a=1`);
     const lWs = await lineRow(A, N1.privateKeyJwk!, 'ws://haus.example.org:8443');
     const lUser = await lineRow(A, N1.privateKeyJwk!, 'wss://a@haus.example.org');
     const lLong = await lineRow(A, N1.privateKeyJwk!, `wss://${'a'.repeat(251)}`);
@@ -428,6 +435,11 @@ export async function build() {
     await vl('the address swapped', sp([gA]), [{ ...lA, house_line: { ...lA.house_line, url: 'wss://evil.example.org:8443' } }]);
     await vl('moved onto another node', sp([gA, gB]), [{ ...lA, id: B }]);
     await vl('a path', sp([gA]), [lPath]);
+    await vl('a path of two segments', sp([gA]), [lPath2]);
+    await vl('a path with a dot segment', sp([gA]), [lDots]);
+    await vl('a path with an empty segment', sp([gA]), [lEmpty]);
+    await vl('a path with a trailing slash', sp([gA]), [lSlash]);
+    await vl('a path with a query', sp([gA]), [lQuery]);
     await vl('plain ws', sp([gA]), [lWs]);
     await vl('credentials', sp([gA]), [lUser]);
     await vl('too long', sp([gA]), [lLong]);

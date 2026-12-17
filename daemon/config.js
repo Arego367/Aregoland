@@ -150,14 +150,25 @@ export function loadConfig() {
   // log in (house-line-server.js). Off unless `HOUSE_LINE_PORT` is set.
   // `HOUSE_LINE_TLS_CERT` + `HOUSE_LINE_TLS_KEY` (PEM files, the installer's
   // certificate from the EU CA Actalis, 5566/5760) make it speak HTTPS/WSS itself — both or
-  // neither. `HOUSE_LINE_URL` is the wss address members use (no path); it
-  // goes into the house record (5567).
+  // neither. `HOUSE_LINE_URL` is the wss address members use; it goes into
+  // the house record (5567). 6598b: it may carry a path (a node behind
+  // another server's proxy, e.g. wss://aregoland.de/testknoten123) — the
+  // proxy strips it, the door itself answers at /house-line as before.
   const houseLine = houseLineConfig(process.env);
   // 5660a: the house's own call relay (coturn, install.sh step 2f) — its
   // members get credentials over the house line (house-relay.js). Null = none.
   const houseRelay = houseRelayConfig(process.env);
   return { serverUrl, wsUrl, dataDir, proposedLabel, pairingPollMs, reconnectDelayMs, storage, livekit, publicPage, kind, pairCodeAFile, houseLine, houseRelay };
 }
+
+/**
+ * 5567/6598b: a house line address — wss://host[:port] and maybe a path of
+ * plain segments (letters, digits, `.`, `_`, `~`, `-`; no `.`/`..` segment, no
+ * trailing `/`), no query, fragment or credentials. Mirrors:
+ * signaling-server/server.js, signaling-server/house-line-reach.js, core
+ * node_grants.rs is_house_line_url.
+ */
+export const HOUSE_LINE_URL_RE = /^wss:\/\/[A-Za-z0-9.\-[\]][A-Za-z0-9.\-:[\]]*(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9._~-]+)*$/;
 
 /** 5523a: the house line's settings from the environment, or null (off). */
 export function houseLineConfig(env) {
@@ -173,8 +184,8 @@ export function houseLineConfig(env) {
     throw new Error('HOUSE_LINE_TLS_CERT und HOUSE_LINE_TLS_KEY gehören zusammen — beide setzen oder keins');
   }
   const url = env.HOUSE_LINE_URL ? String(env.HOUSE_LINE_URL).replace(/\/+$/, '') : null;
-  if (url && !/^wss:\/\/[^/\s?#]+$/.test(url)) {
-    throw new Error(`HOUSE_LINE_URL muss eine wss-Adresse ohne Pfad sein, hat ${url}`);
+  if (url && (url.length > 256 || !HOUSE_LINE_URL_RE.test(url))) {
+    throw new Error(`HOUSE_LINE_URL muss eine wss-Adresse sein (wss://host[:port][/pfad], ohne Abfrage, höchstens 256 Zeichen), hat ${url}`);
   }
   return {
     port,

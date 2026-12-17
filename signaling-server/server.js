@@ -9466,12 +9466,13 @@ function parseNodeKind(raw) {
 
 /**
  * 5567: the house line address a node names at `node_auth` (`house_line:
- * {url, sig}`, daemon `HOUSE_LINE_URL`): a bare `wss://host[:port]` (no path,
- * query or credentials, at most 256 characters) and the node key's signature
+ * {url, sig}`, daemon `HOUSE_LINE_URL`): `wss://host[:port]` with maybe a
+ * path of plain segments (6598b: a node behind a proxy path), no query or
+ * credentials, at most 256 characters and the node key's signature
  * over `<node>:node-house-line:v1:<url>`; else null. The signature is checked
  * at login (`verifyNodeSignature`) before the address is kept.
  */
-const HOUSE_LINE_URL_RE = /^wss:\/\/[A-Za-z0-9.\-[\]][A-Za-z0-9.\-:[\]]*$/;
+const HOUSE_LINE_URL_RE = /^wss:\/\/[A-Za-z0-9.\-[\]][A-Za-z0-9.\-:[\]]*(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9._~-]+)*$/;
 function parseNodeHouseLine(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const { url, sig } = raw;

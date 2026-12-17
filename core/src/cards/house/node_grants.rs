@@ -31,7 +31,7 @@
 //!   `<node>:node-mls-keypackages:v1:<kp>…`). That ECDSA check is the core's
 //!   own (`verifyAnyIdentitySignature`, the WebAuthn hull included).
 //! * **The node's house line address** (5567, card 6.73): a main node names
-//!   its own door (`HOUSE_LINE_URL`, a bare `wss://host[:port]`) at its login,
+//!   its own door (`HOUSE_LINE_URL`, `wss://host[:port]` and maybe a path, 6598b) at its login,
 //!   signed by its node key over `<node>:node-house-line:v1:<url>`. The server
 //!   keeps one per node and hands the list on; a member takes an address only
 //!   when the node key the house's current grant names signed exactly it.
@@ -549,20 +549,44 @@ fn line_canonical(node: Option<Jv>, url: Option<Jv>) -> U16 {
 /// The longest house line address taken.
 pub const MAX_HOUSE_LINE_URL: usize = 256;
 
-/// A bare `wss://` address: a host (letters, digits, `.`, `-`, an IPv6 in
-/// brackets) and maybe a port — no path, query, credentials or spaces.
+/// A `wss://` address: a host (letters, digits, `.`, `-`, an IPv6 in
+/// brackets), maybe a port, and (6598b, a node behind a proxy path) maybe a
+/// path of plain segments — letters, digits, `.`, `_`, `~`, `-`, no `.`/`..`
+/// segment, no empty segment, no trailing `/`. No query, credentials or
+/// spaces. Mirrors HOUSE_LINE_URL_RE (daemon/config.js, signaling-server).
 pub(super) fn is_house_line_url(u: &[u16]) -> bool {
     let head: Vec<u16> = "wss://".encode_utf16().collect();
     if u.len() > MAX_HOUSE_LINE_URL || u.len() <= head.len() || u[..head.len()] != head[..] {
         return false;
     }
     let rest = &u[head.len()..];
-    if rest[0] == u16::from(b':') {
+    if rest.iter().any(|&c| c >= 128) {
         return false;
     }
-    rest.iter().all(|&c| c < 128 && {
+    let slash = u16::from(b'/');
+    let cut = rest.iter().position(|&c| c == slash).unwrap_or(rest.len());
+    let (authority, path) = rest.split_at(cut);
+    if authority.is_empty() || authority[0] == u16::from(b':') {
+        return false;
+    }
+    let host_ok = authority.iter().all(|&c| {
         let b = c as u8;
         b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':' | b'[' | b']')
+    });
+    if !host_ok {
+        return false;
+    }
+    if path.is_empty() {
+        return true;
+    }
+    path[1..].split(|&c| c == slash).all(|seg| {
+        let dots = seg.iter().all(|&c| c == u16::from(b'.'));
+        !seg.is_empty()
+            && !(dots && seg.len() <= 2)
+            && seg.iter().all(|&c| {
+                let b = c as u8;
+                b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'~' | b'-')
+            })
     })
 }
 

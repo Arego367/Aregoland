@@ -705,6 +705,7 @@ LINE_FW=""
 RELAY_LINES=""
 if [[ -f "$ENV_FILE" ]]; then RELAY_LINES="$(grep -E '^HOUSE_RELAY_(SECRET|HOST|PORT|TLS_PORT)=' "$ENV_FILE" || true)"; fi
 RELAY_NAME="$(sed -n 's#^HOUSE_LINE_URL=wss://##p' <<< "$LINE_LINES")"
+RELAY_NAME="${RELAY_NAME%%/*}"
 RELAY_NAME="${RELAY_NAME%%:*}"
 RELAY_ON=0
 RELAY_FW=""

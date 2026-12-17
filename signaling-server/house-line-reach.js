@@ -23,22 +23,25 @@ import net from 'node:net';
 export const HOUSE_LINE_REACH_TIMEOUT_MS = 5000;
 
 // The house line address as the node names it (5567, server parseNodeHouseLine):
-// a bare wss://host[:port], no path, query or credentials, at most 256 characters.
-const HOUSE_LINE_URL_RE = /^wss:\/\/[A-Za-z0-9.\-[\]][A-Za-z0-9.\-:[\]]*$/;
+// wss://host[:port] and maybe a path of plain segments (6598b: a node behind a
+// proxy path — the door answers at <path>/house-line), no query or
+// credentials, at most 256 characters.
+const HOUSE_LINE_URL_RE = /^wss:\/\/[A-Za-z0-9.\-[\]][A-Za-z0-9.\-:[\]]*(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9._~-]+)*$/;
 
-/** `{ url, host, port }` from the request body, or null when it does not fit. */
+/** `{ url, host, port, path }` from the request body, or null when it does not fit (`path` '' or `/a/b`). */
 export function readHouseLineTarget(body) {
   if (!body || typeof body !== 'object') return null;
   const { url } = body;
   if (typeof url !== 'string' || url.length > 256 || !HOUSE_LINE_URL_RE.test(url)) return null;
   let u;
   try { u = new URL(url); } catch { return null; }
-  if (u.protocol !== 'wss:' || u.username || u.password || (u.pathname && u.pathname !== '/') || u.search || u.hash) return null;
+  if (u.protocol !== 'wss:' || u.username || u.password || u.search || u.hash) return null;
+  const path = u.pathname && u.pathname !== '/' ? u.pathname : '';
   const host = u.hostname.replace(/^\[|\]$/g, '');
   if (!host) return null;
   const port = u.port ? Number(u.port) : 443;
   if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
-  return { url, host, port };
+  return { url, host, port, path };
 }
 
 /** The addresses a name stands for (an address literal stands for itself). */
@@ -71,17 +74,17 @@ function tlsVerdict(code) {
 }
 
 /**
- * Asks GET /house-line at `<ip>:<port>` under the name `host` (SNI + Host).
+ * Asks GET <path>/house-line at `<ip>:<port>` under the name `host` (SNI + Host).
  * `{ answered, tls, notAfter, houseLine }` — answered false when no TLS
  * handshake came about (closed port, timeout, a plain-HTTP door).
  */
-export function askHouseLine({ ip, host, port, timeoutMs = HOUSE_LINE_REACH_TIMEOUT_MS }) {
+export function askHouseLine({ ip, host, port, path = '', timeoutMs = HOUSE_LINE_REACH_TIMEOUT_MS }) {
   return new Promise((resolve) => {
     let done = false;
     const finish = (v) => { if (done) return; done = true; clearTimeout(timer); resolve(v); };
     const servername = net.isIP(host) ? undefined : host;
     const req = https.request({
-      host: ip, port, path: '/house-line', method: 'GET',
+      host: ip, port, path: `${path}/house-line`, method: 'GET',
       servername, rejectUnauthorized: false, agent: false,
       headers: { Host: port === 443 ? host : `${net.isIPv6(host) ? `[${host}]` : host}:${port}`, Accept: 'application/json' },
     });
@@ -136,7 +139,7 @@ export async function checkHouseLineReach({ target, callerAddr, resolve = resolv
   const addrs = await resolve(target.host);
   if (!addrs.length) return { reachable: false, tls: null, notAfter: null, reason: 'name_unknown' };
   if (!addrs.some(a => sameAddress(a, callerAddr.ip))) return { reachable: false, tls: null, notAfter: null, reason: 'name_elsewhere' };
-  const r = await ask({ ip: callerAddr.ip, host: target.host, port: target.port, timeoutMs });
+  const r = await ask({ ip: callerAddr.ip, host: target.host, port: target.port, path: target.path ?? '', timeoutMs });
   if (r.tls === 'none') return { reachable: false, tls: 'none', notAfter: null, reason: 'no_tls' };
   if (r.tls === null) return { reachable: false, tls: null, notAfter: null, reason: 'closed' };
   if (!r.houseLine) return { reachable: false, tls: r.tls, notAfter: r.notAfter, reason: 'not_house_line' };
