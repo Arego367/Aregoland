@@ -26927,6 +26927,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.line-online",
+            "st": "reihe"
+          },
+          {
             "id": "house.web-events",
             "st": "reihe"
           },
@@ -28272,6 +28276,10 @@
           },
           {
             "id": "house.absence-sick-consent",
+            "st": "reihe"
+          },
+          {
+            "id": "house.line-online",
             "st": "reihe"
           },
           {
@@ -29673,6 +29681,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.line-online",
+            "st": "reihe"
+          },
+          {
             "id": "house.web-events",
             "st": "reihe"
           },
@@ -31018,6 +31030,10 @@
             "st": "reihe"
           },
           {
+            "id": "house.line-online",
+            "st": "reihe"
+          },
+          {
             "id": "house.web-events",
             "st": "reihe"
           },
@@ -32349,6 +32365,10 @@
           },
           {
             "id": "house.family",
+            "st": "reihe"
+          },
+          {
+            "id": "house.line-online",
             "st": "reihe"
           },
           {
@@ -32746,6 +32766,7 @@
           "house.testhaus",
           "house.testhaus-pair",
           "house.transport",
+          "house.line-online",
           "house.web-events",
           "house.page-text",
           "house.mls-remove",
@@ -33010,6 +33031,7 @@
           "house.testhaus-pair",
           "house.transport",
           "house.node-call",
+          "house.line-online",
           "house.web-events",
           "house.page-text",
           "house.mls-remove",
@@ -33284,6 +33306,7 @@
           "house.testhaus-pair",
           "house.transport",
           "house.member-away",
+          "house.line-online",
           "house.web-events",
           "house.page-text",
           "house.mls-remove",
@@ -33565,6 +33588,7 @@
           "house.transport",
           "house.node-call",
           "house.member-away",
+          "house.line-online",
           "house.web-events",
           "house.call-questions",
           "house.page-text",
@@ -33861,6 +33885,7 @@
           "house.node-call",
           "house.member-away",
           "house.node-wake",
+          "house.line-online",
           "house.web-events",
           "house.call-questions",
           "house.page-text",
@@ -37559,6 +37584,23 @@
         "wake",
         "pull",
         "founder"
+      ]
+    },
+    {
+      "category": "house",
+      "id": "house.line-online",
+      "needs": [],
+      "sections": [
+        "6.129",
+        "6.130"
+      ],
+      "steps": [
+        "grow",
+        "online",
+        "refused",
+        "visible",
+        "standing",
+        "window"
       ]
     },
     {
