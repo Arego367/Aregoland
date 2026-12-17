@@ -53,19 +53,22 @@ import { getNestByteTransport, reduceNestObjectToPreview } from "@/app/lib/nest/
 import { shouldMakePreview } from "@/app/lib/media-preview";
 import { mayReplaceOriginalWithPreview } from "@/app/lib/media-reduce-consent";
 import { queryCard, CoreCard } from "@/app/lib/core/app-core";
+import {
+  type ChatCategory, cacheStep, mirrorDevice, mirrorOrigins, mirrorStart, noticeGate, pressureNext, reducePick, sourceWanted,
+} from "@/app/lib/media-pressure-rules";
 
 /** Reduziert die Chat-Medien EINER Herkunft. Gibt zurück, wie viele reduziert wurden. */
-async function reduceMirrorChat(origin: ChatMediaOrigin): Promise<number> {
-  const category = origin === "direct" ? "chatMedia" : "spaceChatMedia";
+// 5988b: which medium may go, the device check, the pressure plan and the
+// cache eviction are the core's (`media-pressure-rules.ts`, card 10 part
+// `offload`, `core/src/cards/cloud/media_pressure.rs`).
+async function reduceMirrorChat(origin: ChatMediaOrigin, category: ChatCategory): Promise<number> {
   const ownInCloud = await listOwnBinaryItemIdsInCloud(category);
-  if (ownInCloud.size === 0) return 0;
+  if (!sourceWanted(ownInCloud.size)) return 0;
   let reduced = 0;
   for (const meta of await listChatMediaMeta(origin)) {
-    // Nur Foto/Video sind vorschaubar (Sprachnachricht/Datei nicht) — die Art
-    // steht im Index, also ohne die Bytes zu laden. Und nur, wenn das eigene
-    // Cloud-Exemplar da ist: erst dann ist Reduzieren sicher.
-    if (meta.kind !== "photo") continue;
-    if (!ownInCloud.has(meta.id)) continue;
+    // Nur Foto/Video sind vorschaubar — die Art steht im Index, also ohne die
+    // Bytes zu laden; und nur mit eigenem Cloud-Exemplar.
+    if (!reducePick("mirror", "chat", { kind: meta.kind, own: ownInCloud.has(meta.id) })) continue;
     if (await reduceChatMediaToPreview(meta.id)) reduced++;
   }
   return reduced;
@@ -74,13 +77,13 @@ async function reduceMirrorChat(origin: ChatMediaOrigin): Promise<number> {
 /** Reduziert die Tagebuch-Fotos. Gibt zurück, wie viele reduziert wurden. */
 async function reduceMirrorDiary(): Promise<number> {
   const ownInCloud = await listOwnBinaryItemIdsInCloud("diary");
-  if (ownInCloud.size === 0) return 0;
+  if (!sourceWanted(ownInCloud.size)) return 0;
   let reduced = 0;
   // Die Tagebuch-Liste trägt keine Art im Index — `reduceDiaryMediaToPreview`
   // filtert selbst (Sprachnotiz/zu klein bleibt liegen). Nur die mit eigenem
   // Cloud-Exemplar kommen überhaupt in Frage.
   for (const meta of await listDiaryMediaMeta()) {
-    if (!ownInCloud.has(meta.id)) continue;
+    if (!reducePick("mirror", "diary", { own: ownInCloud.has(meta.id) })) continue;
     if (await reduceDiaryMediaToPreview(meta.id)) reduced++;
   }
   return reduced;
@@ -96,16 +99,15 @@ async function reduceMirrorDiary(): Promise<number> {
  */
 async function isConfirmedMirrorDevice(): Promise<boolean> {
   const identity = loadIdentity();
-  if (!identity) return false;
+  if (!identity) return mirrorDevice({ identity: false, listed: false, found: false, mode: null });
   let devices;
   try {
     devices = await listLinkedDevices();
   } catch {
-    return false;
+    return mirrorDevice({ identity: true, listed: false, found: false, mode: null });
   }
   const own = devices.find((d) => d.deviceId === identity.deviceId);
-  if (!own) return false; // Liste leer / eigenes Gerät nicht gefunden → nicht reduzieren
-  return resolveCloudDeviceMode(own) === "mirror";
+  return mirrorDevice({ identity: true, listed: true, found: !!own, mode: own ? resolveCloudDeviceMode(own) : null });
 }
 
 /**
@@ -121,10 +123,9 @@ export async function reduceMirrorMedia(): Promise<void> {
     // nichts (kein Cloud-Abgleich, keine Medien-Liste). Die Wahl „nur Vorschau"
     // allein reicht nicht mehr: sie sagt nur noch, was ein Gerät von sich aus
     // vorab holt, nicht mehr, was es wieder abgibt.
-    if (!mayReplaceOriginalWithPreview()) return;
+    if (!mirrorStart(mayReplaceOriginalWithPreview())) return;
     if (!(await isConfirmedMirrorDevice())) return;
-    await reduceMirrorChat("direct");
-    await reduceMirrorChat("space");
+    for (const { origin, category } of mirrorOrigins()) await reduceMirrorChat(origin, category);
     await reduceMirrorDiary();
   } catch {
     /* Reduzieren ist eine Aufräum-Kür — nie auf Kosten eines Originals. */
@@ -164,24 +165,21 @@ export function coldestFirst<T extends { storedAt: string }>(candidates: T[]): T
  */
 async function collectPressureCandidates(): Promise<PressureCandidate[]> {
   const out: PressureCandidate[] = [];
-  for (const origin of ["direct", "space"] as const) {
-    const category = origin === "direct" ? "chatMedia" : "spaceChatMedia";
+  for (const { origin, category } of mirrorOrigins()) {
     const ownInCloud = await listOwnBinaryItemIdsInCloud(category);
-    if (ownInCloud.size === 0) continue;
+    if (!sourceWanted(ownInCloud.size)) continue;
     for (const meta of await listChatMediaMeta(origin)) {
-      if (meta.kind !== "photo") continue; // nur Foto/Video sind reduzierbar
-      if (!ownInCloud.has(meta.id)) continue;
+      if (!reducePick("pressure", "chat", { kind: meta.kind, own: ownInCloud.has(meta.id) })) continue;
       out.push({ storedAt: meta.storedAt, reduce: () => reduceChatMediaToPreview(meta.id) });
     }
   }
   const diaryOwn = await listOwnBinaryItemIdsInCloud("diary");
-  if (diaryOwn.size > 0) {
+  if (sourceWanted(diaryOwn.size)) {
     // Nur Fotos (die Tagebuch-Liste trägt kein `kind`) — sonst zöge der Druck-Lauf
     // jede kalte Sprachnotiz voll in den Speicher, nur um 0 zurückzugeben.
     const photoIds = await listDiaryPhotoIds();
     for (const meta of await listDiaryMediaMeta()) {
-      if (!photoIds.has(meta.id)) continue;
-      if (!diaryOwn.has(meta.id)) continue;
+      if (!reducePick("pressure", "diary", { photo: photoIds.has(meta.id), own: diaryOwn.has(meta.id) })) continue;
       out.push({ storedAt: meta.storedAt, reduce: () => reduceDiaryMediaToPreview(meta.id) });
     }
   }
@@ -200,8 +198,8 @@ async function collectPressureCandidates(): Promise<PressureCandidate[]> {
   // eiserne Regel für schon reduzierte Objekte.
   try {
     for (const o of await getNestByteTransport().listNestObjects()) {
-      if (!o.local) continue; // nicht lokal → nichts zu reduzieren
-      if (!shouldMakePreview(o.mime, o.sizeBytes)) continue; // nur Foto/Video ≥ 512 KB
+      // Nur lokal gehaltene Foto/Video ≥ 512 KB.
+      if (!reducePick("pressure", "nest", { local: !!o.local, preview: shouldMakePreview(o.mime, o.sizeBytes) })) continue;
       out.push({ storedAt: o.storedAt, reduce: () => reduceNestObjectToPreview(o.hash) });
     }
   } catch {
@@ -237,14 +235,16 @@ async function collectPressureCandidates(): Promise<PressureCandidate[]> {
  * gesetzten Limit; Stufe 1 stoppt nur NEUE Cache-Kopien).
  */
 async function evictColdestCache(toFree: number): Promise<number> {
-  if (toFree <= 0) return 0;
+  if (cacheStep({ toFree, freed: 0, owner: false }) === "stop") return 0;
   const owner = loadIdentity()?.deviceId;
   let freed = 0;
   for (const entry of await listCachedFileEntries()) {
-    if (freed >= toFree) break;
     // 2949s (J F7): coldest first, but only what the cloud really holds —
     // the same check as `cleanupOffload` (cloudCopyConfirmed).
-    if (!owner || !(await cloudCopyConfirmed(owner, entry.fileId))) continue;
+    let step = cacheStep({ toFree, freed, owner: !!owner });
+    if (step === "stop") break;
+    if (step === "check") step = cacheStep({ toFree, freed, owner: true, confirmed: await cloudCopyConfirmed(owner!, entry.fileId) });
+    if (step !== "drop") continue;
     await dropCachedFile(entry.fileId);
     freed += entry.sizeBytes;
     if (owner) {
@@ -272,7 +272,7 @@ async function evictColdestCache(toFree: number): Promise<number> {
  */
 export async function noticeIfDeviceStorageTight(opts: { cloudOff?: boolean } = {}): Promise<void> {
   try {
-    if (!opts.cloudOff && mayReplaceOriginalWithPreview()) return;
+    if (!noticeGate(!!opts.cloudOff, mayReplaceOriginalWithPreview())) return;
     await refreshStorageEstimate(); // erst fragen, dann behaupten
     const { usageBytes, quotaBytes } = getStoragePersistState();
     if (!isDeviceStorageTight(usageBytes, quotaBytes)) return;
@@ -284,18 +284,18 @@ export async function noticeIfDeviceStorageTight(opts: { cloudOff?: boolean } = 
 
 export async function reduceColdestUnderPressure(): Promise<void> {
   try {
-    if (loadStorageLimit() === null) return; // ohne gesetztes Limit gar nicht erst schätzen
+    // ohne gesetztes Limit gar nicht erst schätzen
+    if (pressureNext("start", { limitSet: loadStorageLimit() !== null }).then === "stop") return;
     await refreshStorageEstimate(); // frischer Schätz-Stand, bevor entschieden wird
     const p = computeStoragePressure();
-    if (!p.near || p.limitBytes === null || p.usageBytes === null) return;
     // So viel muss runter, um unter die Ziel-Schwelle zu kommen.
-    let toFree = pressureToFree(p.usageBytes, p.limitBytes);
-    if (toFree <= 0) return;
+    let next = pressureNext("estimated", { near: p.near, limit: p.limitBytes, usage: p.usageBytes });
+    if (next.then === "stop") return;
     // Phase 1 (851al): erst das Wegwerfbare — den Wolke-Cache — kältester zuerst.
     // Das braucht KEINE Erlaubnis (940): der Cache hält nur Kopien von Dateien,
     // die ohnehin in der eigenen Cloud liegen — hier geht nichts verloren.
-    toFree -= await evictColdestCache(toFree);
-    if (toFree <= 0) return;
+    next = pressureNext("cache", { toFree: next.toFree, freed: await evictColdestCache(next.toFree as number) });
+    if (next.then === "stop") return;
     // Phase 1b (870p): die Teile angefangener Datei-Übertragungen. Sie zählen
     // gegen das Limit (die Belegung kommt aus `estimate()`, das den ganzen
     // Speicher der App misst), und seit der Aufräum-Lauf gewollte Übertragungen
@@ -306,22 +306,25 @@ export async function reduceColdestUnderPressure(): Promise<void> {
     // irgendetwas — die Datei liegt vollständig bei den anderen, ihr Abdruck
     // steht in der Nachricht. Verloren geht Fortschritt, nicht Inhalt. Ein
     // reduziertes Foto dagegen ist in Voll-Auflösung weg.
-    toFree -= await evictColdestIncomingParts(toFree);
-    if (toFree <= 0) return;
+    next = pressureNext("parts", {
+      toFree: next.toFree, freed: await evictColdestIncomingParts(next.toFree as number), allowed: mayReplaceOriginalWithPreview(),
+    });
+    if (next.then === "stop") return;
     // Phase 2: erst DANN behaltene Medien (Chat/Tagebuch/Nest) kältester-zuerst
     // reduzieren — und DAS nur mit ausdrücklicher Erlaubnis dieses Geräts (940).
     // Ohne sie bleibt es beim geräumten Cache — steht das Gerät danach immer noch
     // am Limit, wird trotzdem kein Original angetastet. Statt still nichts zu tun
     // sagt die App Bescheid (940): HIER ist der Punkt, an dem sie früher aufgeräumt
-    // hätte, und `toFree > 0` heißt, der geräumte Cache hat nicht gereicht.
-    if (!mayReplaceOriginalWithPreview()) {
+    // hätte, und noch etwas frei zu machen heißt, der geräumte Cache hat nicht gereicht.
+    if (next.then === "notice") {
       noticeCleanupNotAllowed();
       return;
     }
     const candidates = coldestFirst(await collectPressureCandidates()); // kälteste zuerst
     for (const c of candidates) {
-      if (toFree <= 0) break;
-      toFree -= await c.reduce(); // lädt die Bytes nur für die, die wirklich reduziert werden
+      // lädt die Bytes nur für die, die wirklich reduziert werden
+      next = pressureNext("reduce", { toFree: next.toFree, freed: await c.reduce() });
+      if (next.then === "stop") break;
     }
   } catch {
     /* Reduzieren ist best effort — nie auf Kosten eines Originals. */

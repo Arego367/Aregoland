@@ -48,6 +48,7 @@ pub mod backup_transfer;
 pub mod backup_chunks;
 pub mod restore_answer;
 pub mod offload;
+pub mod media_pressure;
 pub mod holders;
 pub mod transfer;
 pub mod desktop_relay;

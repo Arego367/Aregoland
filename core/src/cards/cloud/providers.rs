@@ -33,7 +33,7 @@ use super::secrets::{extract, secret_fields, slot_id, strip, Secrets};
 use super::wallet::{parts_of, Changed, Wallet};
 use super::storage::{self, S3Config};
 use super::nest_auth::{Health, Plan, Session};
-use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, backup_transfer as bt, backup_chunks as bch, restore_answer, offload, holders, transfer, desktop_relay, cross_owner as xo, cross_owner_outbox as xob, cross_owner_send as xos, cross_owner_receive as xor, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
+use super::{access, backup_keys as bk, backup_rules as br, backup_sources as bs, backup_transfer as bt, backup_chunks as bch, restore_answer, offload, media_pressure as mp, holders, transfer, desktop_relay, cross_owner as xo, cross_owner_outbox as xob, cross_owner_send as xos, cross_owner_receive as xor, index::Pots, index_rules as ir, nest_pieces as np, nest_placements as npl, pkce, Obj};
 
 pub(super) fn part(p: &str) -> &'static str {
     match p {
@@ -1274,6 +1274,45 @@ fn offload_q(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
         "isDataUrl" => Value::Bool(offload::is_data_url(&m.string("text").map_err(bad)?)),
         "pressureToFree" => crate::jsv::jv::num_value(offload::pressure_to_free(num(m.value("usage")), num(m.value("limit")))),
         "coldestOrder" => json!(offload::coldest_order(&m.strings("stamps").map_err(bad)?)),
+        // 5988b: the preview reduction and the pressure plan (`media_pressure.rs`).
+        "mirrorOrigins" => json!(mp::ORIGINS.iter().map(|(o, c)| json!({ "origin": o, "category": c })).collect::<Vec<_>>()),
+        "mirrorStart" => Value::Bool(mp::mirror_start(m.bool("allowed").map_err(bad)?)),
+        "mirrorDevice" => {
+            let (identity, listed, found, mode) = (m.bool("identity").map_err(bad)?, m.bool("listed").map_err(bad)?, m.bool("found").map_err(bad)?, m.opt_string("mode").map_err(bad)?);
+            Value::Bool(mp::mirror_device(identity, listed, found, mode.as_deref()))
+        }
+        "sourceWanted" => Value::Bool(mp::source_wanted(num_of(m.value("own")))),
+        "reducePick" => {
+            let (way, from, kind) = (m.string("way").map_err(bad)?, m.string("from").map_err(bad)?, m.opt_string("kind").map_err(bad)?);
+            let (own, photo, local, preview) = (m.bool("own").map_err(bad)?, m.bool("photo").map_err(bad)?, m.bool("local").map_err(bad)?, m.bool("preview").map_err(bad)?);
+            Value::Bool(mp::reduce_pick(&way, &from, &mp::Held { kind: kind.as_deref(), own, photo, local, preview }))
+        }
+        "cacheStep" => {
+            let confirmed = match m.value("confirmed") {
+                Some(Jv::Bool(b)) => Some(b),
+                _ => None,
+            };
+            let (to_free, freed, owner) = (num_of(m.value("toFree")), num_of(m.value("freed")), m.bool("owner").map_err(bad)?);
+            Value::from(mp::cache_step(to_free, freed, owner, confirmed))
+        }
+        "pressureNext" => {
+            let at = m.string("at").map_err(bad)?;
+            let opt = |v: Option<Jv>| match v {
+                None | Some(Jv::Null) => None,
+                other => Some(num_of(other)),
+            };
+            let f = mp::Facts {
+                limit_set: m.bool("limitSet").map_err(bad)?, near: m.bool("near").map_err(bad)?,
+                limit: opt(m.value("limit")), usage: opt(m.value("usage")),
+                to_free: num_of(m.value("toFree")), freed: num_of(m.value("freed")), allowed: m.bool("allowed").map_err(bad)?,
+            };
+            let (then, to_free) = mp::pressure_next(&at, &f);
+            match to_free {
+                Some(t) => json!({ "then": then, "toFree": crate::jsv::jv::num_value(t) }),
+                None => json!({ "then": then }),
+            }
+        }
+        "noticeGate" => Value::Bool(mp::notice_gate(m.bool("cloudOff").map_err(bad)?, m.bool("allowed").map_err(bad)?)),
         other => return Err(bad(format!("cloud offload question: unknown variant `{other}`"))),
     })
 }
