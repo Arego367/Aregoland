@@ -19,8 +19,9 @@ import { houseNodeReadersOf, sendToNodeOverOlm } from "@/app/lib/node-sender-key
 import { hausIdentity } from "@/app/lib/identities/haus-identity";
 import { loadSpaces } from "@/app/lib/spaces-domain";
 import {
-  applyIncomingRoomTask, applyIncomingRoomTaskComment, applyIncomingRoomTaskRemove, isRoomMember,
+  applyIncomingRoomTask, applyIncomingRoomTaskComment, applyIncomingRoomTaskRemove, isRoomMember, loadRoomTasks,
 } from "@/app/lib/room-tasks";
+import { logDiag } from "@/app/lib/diagnostics";
 import { houseRoles, houseText as T } from "@/app/lib/core/house-core";
 /*
  * 4017e: the `room_task` message and what the node's `room_tasks` carries are the core's (`core/src/cards/house/node_state.rs`, card 6
@@ -62,6 +63,23 @@ export function nodeRoomTaskLists(msg: Record<string, unknown>): {
   return houseRoles("nodeRoomTaskLists", { msg: T({ removed: cut(msg.removed), tasks: cut(msg.tasks), comments: cut(msg.comments) }) });
 }
 
+/**
+ * 5043x (P185): the node sends removals, tasks and comments as messages of
+ * their own, and node frames are opened side by side (two ways in, each with
+ * its own waits) — a comments message can be applied before the tasks message
+ * it belongs to, and a comment for a task not held yet was dropped for good.
+ * Such a comment waits here (per house, in memory, at most
+ * `WAITING_COMMENT_MAX` and `WAITING_COMMENT_MS`) and is taken once its task
+ * has come.
+ */
+const WAITING_COMMENT_MS = 2 * 60 * 1000;
+const WAITING_COMMENT_MAX = 300;
+const waitingComments = new Map<string, { comment: Record<string, unknown>; authorId: string; at: number }[]>();
+
+function taskIdOf(comment: Record<string, unknown>): string | null {
+  return typeof comment.roomTaskId === "string" ? comment.roomTaskId : null;
+}
+
 /** Kind `room_tasks` from the house's node: what it kept while this device was away. Returns how many changes were taken. */
 export function applyNodeRoomTasks(msg: Record<string, unknown>, ctx: { spaceId: string; myDeviceId: string }): number {
   const space = loadSpaces().find((s) => s.id === ctx.spaceId);
@@ -70,7 +88,21 @@ export function applyNodeRoomTasks(msg: Record<string, unknown>, ctx: { spaceId:
   let n = 0;
   for (const r of lists.removed) if (applyIncomingRoomTaskRemove(ctx.spaceId, r.id, r.removedAt as never, space.founderId)) n++;
   for (const t of lists.tasks) if (applyIncomingRoomTask(ctx.spaceId, t, space.founderId)) n++;
-  for (const c of lists.comments) if (applyIncomingRoomTaskComment(ctx.spaceId, c.comment, c.authorId)) n++;
+  const now = Date.now();
+  const held = new Set(loadRoomTasks(ctx.spaceId).map((t) => t.id));
+  const before = (waitingComments.get(ctx.spaceId) ?? []).filter((w) => now - w.at < WAITING_COMMENT_MS);
+  const stillWaiting: typeof before = [];
+  let taken = 0;
+  for (const c of [...before, ...lists.comments.map((x) => ({ ...x, at: now }))]) {
+    const taskId = taskIdOf(c.comment);
+    if (taskId && !held.has(taskId)) { stillWaiting.push(c); continue; }
+    if (applyIncomingRoomTaskComment(ctx.spaceId, c.comment, c.authorId)) { n++; taken++; }
+  }
+  if (stillWaiting.length) waitingComments.set(ctx.spaceId, stillWaiting.slice(-WAITING_COMMENT_MAX));
+  else waitingComments.delete(ctx.spaceId);
+  if (lists.comments.length || taken) {
+    logDiag("sync", `node tasks: ${lists.tasks.length} tasks, ${lists.comments.length} comments in, ${taken} comments taken, ${stillWaiting.length} wait for their task`);
+  }
   if (n) {
     try { window.dispatchEvent(new CustomEvent("aregoland:room-tasks-changed", { detail: { spaceId: ctx.spaceId, kind: "node" } })); } catch { /* SSR */ }
   }

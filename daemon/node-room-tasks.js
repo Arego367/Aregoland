@@ -248,6 +248,8 @@ export async function createNodeRoomTasks({ db, identity, nodeId, spaceId, house
         : op === 'remove' ? await remove(state, sender, message.taskId, message.removedAt)
           : op === 'comment' ? await comment(state, sender, message.comment) : false;
       if (!took) log(`[aufgaben] Änderung (${String(op).slice(0, 10)}) von ${String(sender).slice(0, 8)}… nicht übernommen`);
+      // 5043x (P185): a kept comment is named too, so a missing one shows where it stopped.
+      else if (op === 'comment') log(`[aufgaben] Kommentar von ${String(sender).slice(0, 8)}… übernommen`);
       return took;
     },
 
@@ -269,7 +271,7 @@ export async function createNodeRoomTasks({ db, identity, nodeId, spaceId, house
           if ((await memberLine.sendTo(deviceId, { kind: 'room_tasks', [field]: list.slice(i, i + PER_MESSAGE) })).sent) sent++;
         }
       }
-      if (sent) log(`[aufgaben] ${tasks.length} Aufgaben an ${String(deviceId).slice(0, 8)}… nachgereicht`);
+      if (sent) log(`[aufgaben] ${tasks.length} Aufgaben an ${String(deviceId).slice(0, 8)}… nachgereicht (${comments.length} Kommentare)`);
       return sent;
     },
 
