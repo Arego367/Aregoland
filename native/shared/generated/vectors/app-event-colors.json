@@ -465,15 +465,15 @@
             "tone": "amber"
           },
           "ev": [
-            "{\"className\":\"bg-icon-amber-solid text-white\"}",
-            "{\"className\":\"bg-icon-amber-solid\"}",
-            "{\"className\":\"bg-icon-amber-soft border-icon-amber/30\",\"textClass\":\"text-icon-amber\"}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\",\"color\":\"#FFFFFF\"}}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\"}}",
+            "{\"className\":\"\",\"textClass\":\"text-fg\",\"style\":{\"backgroundColor\":\"4D\",\"borderColor\":\"\"}}",
             "text-icon-amber"
           ],
           "q": "colorOf",
           "r": {
             "free": false,
-            "value": "amber"
+            "value": ""
           }
         },
         {
@@ -482,15 +482,15 @@
             "tone": "blue"
           },
           "ev": [
-            "{\"className\":\"bg-icon-blue-solid text-white\"}",
-            "{\"className\":\"bg-icon-blue-solid\"}",
-            "{\"className\":\"bg-icon-blue-soft border-icon-blue/30\",\"textClass\":\"text-icon-blue\"}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\",\"color\":\"#FFFFFF\"}}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\"}}",
+            "{\"className\":\"\",\"textClass\":\"text-fg\",\"style\":{\"backgroundColor\":\"4D\",\"borderColor\":\"\"}}",
             "text-icon-blue"
           ],
           "q": "colorOf",
           "r": {
             "free": false,
-            "value": "blue"
+            "value": ""
           }
         },
         {
@@ -516,15 +516,15 @@
             "tone": "blue"
           },
           "ev": [
-            "{\"className\":\"bg-icon-blue-solid text-white\"}",
-            "{\"className\":\"bg-icon-blue-solid\"}",
-            "{\"className\":\"bg-icon-blue-soft border-icon-blue/30\",\"textClass\":\"text-icon-blue\"}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\",\"color\":\"#FFFFFF\"}}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\"}}",
+            "{\"className\":\"\",\"textClass\":\"text-fg\",\"style\":{\"backgroundColor\":\"4D\",\"borderColor\":\"\"}}",
             "text-icon-blue"
           ],
           "q": "colorOf",
           "r": {
             "free": false,
-            "value": "blue"
+            "value": ""
           }
         },
         {
@@ -601,15 +601,15 @@
             "tone": "blue"
           },
           "ev": [
-            "{\"className\":\"bg-icon-blue-solid text-white\"}",
-            "{\"className\":\"bg-icon-blue-solid\"}",
-            "{\"className\":\"bg-icon-blue-soft border-icon-blue/30\",\"textClass\":\"text-icon-blue\"}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\",\"color\":\"#FFFFFF\"}}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\"}}",
+            "{\"className\":\"\",\"textClass\":\"text-fg\",\"style\":{\"backgroundColor\":\"4D\",\"borderColor\":\"\"}}",
             "text-icon-blue"
           ],
           "q": "colorOf",
           "r": {
             "free": false,
-            "value": "blue"
+            "value": ""
           }
         },
         {
@@ -618,15 +618,15 @@
             "tone": "blue"
           },
           "ev": [
-            "{\"className\":\"bg-icon-blue-solid text-white\"}",
-            "{\"className\":\"bg-icon-blue-solid\"}",
-            "{\"className\":\"bg-icon-blue-soft border-icon-blue/30\",\"textClass\":\"text-icon-blue\"}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\",\"color\":\"#FFFFFF\"}}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\"}}",
+            "{\"className\":\"\",\"textClass\":\"text-fg\",\"style\":{\"backgroundColor\":\"4D\",\"borderColor\":\"\"}}",
             "text-icon-blue"
           ],
           "q": "colorOf",
           "r": {
             "free": false,
-            "value": "blue"
+            "value": ""
           }
         },
         {
@@ -635,15 +635,15 @@
             "tone": "blue"
           },
           "ev": [
-            "{\"className\":\"bg-icon-blue-solid text-white\"}",
-            "{\"className\":\"bg-icon-blue-solid\"}",
-            "{\"className\":\"bg-icon-blue-soft border-icon-blue/30\",\"textClass\":\"text-icon-blue\"}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\",\"color\":\"#FFFFFF\"}}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\"}}",
+            "{\"className\":\"\",\"textClass\":\"text-fg\",\"style\":{\"backgroundColor\":\"4D\",\"borderColor\":\"\"}}",
             "text-icon-blue"
           ],
           "q": "colorOf",
           "r": {
             "free": false,
-            "value": "blue"
+            "value": ""
           }
         },
         {
@@ -652,15 +652,15 @@
             "tone": "blue"
           },
           "ev": [
-            "{\"className\":\"bg-icon-blue-solid text-white\"}",
-            "{\"className\":\"bg-icon-blue-solid\"}",
-            "{\"className\":\"bg-icon-blue-soft border-icon-blue/30\",\"textClass\":\"text-icon-blue\"}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\",\"color\":\"#FFFFFF\"}}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\"}}",
+            "{\"className\":\"\",\"textClass\":\"text-fg\",\"style\":{\"backgroundColor\":\"4D\",\"borderColor\":\"\"}}",
             "text-icon-blue"
           ],
           "q": "colorOf",
           "r": {
             "free": false,
-            "value": "blue"
+            "value": ""
           }
         },
         {
@@ -669,15 +669,15 @@
             "tone": "blue"
           },
           "ev": [
-            "{\"className\":\"bg-icon-blue-solid text-white\"}",
-            "{\"className\":\"bg-icon-blue-solid\"}",
-            "{\"className\":\"bg-icon-blue-soft border-icon-blue/30\",\"textClass\":\"text-icon-blue\"}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\",\"color\":\"#FFFFFF\"}}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\"}}",
+            "{\"className\":\"\",\"textClass\":\"text-fg\",\"style\":{\"backgroundColor\":\"4D\",\"borderColor\":\"\"}}",
             "text-icon-blue"
           ],
           "q": "colorOf",
           "r": {
             "free": false,
-            "value": "blue"
+            "value": ""
           }
         },
         {
@@ -686,15 +686,15 @@
             "tone": "blue"
           },
           "ev": [
-            "{\"className\":\"bg-icon-blue-solid text-white\"}",
-            "{\"className\":\"bg-icon-blue-solid\"}",
-            "{\"className\":\"bg-icon-blue-soft border-icon-blue/30\",\"textClass\":\"text-icon-blue\"}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\",\"color\":\"#FFFFFF\"}}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\"}}",
+            "{\"className\":\"\",\"textClass\":\"text-fg\",\"style\":{\"backgroundColor\":\"4D\",\"borderColor\":\"\"}}",
             "text-icon-blue"
           ],
           "q": "colorOf",
           "r": {
             "free": false,
-            "value": "blue"
+            "value": ""
           }
         },
         {
@@ -703,15 +703,15 @@
             "tone": "blue"
           },
           "ev": [
-            "{\"className\":\"bg-icon-blue-solid text-white\"}",
-            "{\"className\":\"bg-icon-blue-solid\"}",
-            "{\"className\":\"bg-icon-blue-soft border-icon-blue/30\",\"textClass\":\"text-icon-blue\"}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\",\"color\":\"#FFFFFF\"}}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\"}}",
+            "{\"className\":\"\",\"textClass\":\"text-fg\",\"style\":{\"backgroundColor\":\"4D\",\"borderColor\":\"\"}}",
             "text-icon-blue"
           ],
           "q": "colorOf",
           "r": {
             "free": false,
-            "value": "blue"
+            "value": ""
           }
         },
         {
@@ -720,15 +720,15 @@
             "tone": "violet"
           },
           "ev": [
-            "{\"className\":\"bg-icon-violet-solid text-white\"}",
-            "{\"className\":\"bg-icon-violet-solid\"}",
-            "{\"className\":\"bg-icon-violet-soft border-icon-violet/30\",\"textClass\":\"text-icon-violet\"}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\",\"color\":\"#FFFFFF\"}}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\"}}",
+            "{\"className\":\"\",\"textClass\":\"text-fg\",\"style\":{\"backgroundColor\":\"4D\",\"borderColor\":\"\"}}",
             "text-icon-violet"
           ],
           "q": "colorOf",
           "r": {
             "free": false,
-            "value": "violet"
+            "value": ""
           }
         },
         {
@@ -737,15 +737,15 @@
             "tone": "amber"
           },
           "ev": [
-            "{\"className\":\"bg-icon-amber-solid text-white\"}",
-            "{\"className\":\"bg-icon-amber-solid\"}",
-            "{\"className\":\"bg-icon-amber-soft border-icon-amber/30\",\"textClass\":\"text-icon-amber\"}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\",\"color\":\"#FFFFFF\"}}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\"}}",
+            "{\"className\":\"\",\"textClass\":\"text-fg\",\"style\":{\"backgroundColor\":\"4D\",\"borderColor\":\"\"}}",
             "text-icon-amber"
           ],
           "q": "colorOf",
           "r": {
             "free": false,
-            "value": "amber"
+            "value": ""
           }
         },
         {
@@ -754,15 +754,15 @@
             "tone": "amber"
           },
           "ev": [
-            "{\"className\":\"bg-icon-amber-solid text-white\"}",
-            "{\"className\":\"bg-icon-amber-solid\"}",
-            "{\"className\":\"bg-icon-amber-soft border-icon-amber/30\",\"textClass\":\"text-icon-amber\"}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\",\"color\":\"#FFFFFF\"}}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\"}}",
+            "{\"className\":\"\",\"textClass\":\"text-fg\",\"style\":{\"backgroundColor\":\"4D\",\"borderColor\":\"\"}}",
             "text-icon-amber"
           ],
           "q": "colorOf",
           "r": {
             "free": false,
-            "value": "amber"
+            "value": ""
           }
         },
         {
@@ -771,15 +771,15 @@
             "tone": "pink"
           },
           "ev": [
-            "{\"className\":\"bg-icon-pink-solid text-white\"}",
-            "{\"className\":\"bg-icon-pink-solid\"}",
-            "{\"className\":\"bg-icon-pink-soft border-icon-pink/30\",\"textClass\":\"text-icon-pink\"}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\",\"color\":\"#FFFFFF\"}}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\"}}",
+            "{\"className\":\"\",\"textClass\":\"text-fg\",\"style\":{\"backgroundColor\":\"4D\",\"borderColor\":\"\"}}",
             "text-icon-pink"
           ],
           "q": "colorOf",
           "r": {
             "free": false,
-            "value": "pink"
+            "value": ""
           }
         },
         {
@@ -788,15 +788,15 @@
             "tone": "green"
           },
           "ev": [
-            "{\"className\":\"bg-icon-green-solid text-white\"}",
-            "{\"className\":\"bg-icon-green-solid\"}",
-            "{\"className\":\"bg-icon-green-soft border-icon-green/30\",\"textClass\":\"text-icon-green\"}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\",\"color\":\"#FFFFFF\"}}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\"}}",
+            "{\"className\":\"\",\"textClass\":\"text-fg\",\"style\":{\"backgroundColor\":\"4D\",\"borderColor\":\"\"}}",
             "text-icon-green"
           ],
           "q": "colorOf",
           "r": {
             "free": false,
-            "value": "green"
+            "value": ""
           }
         },
         {
@@ -805,15 +805,15 @@
             "tone": "blue"
           },
           "ev": [
-            "{\"className\":\"bg-icon-blue-solid text-white\"}",
-            "{\"className\":\"bg-icon-blue-solid\"}",
-            "{\"className\":\"bg-icon-blue-soft border-icon-blue/30\",\"textClass\":\"text-icon-blue\"}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\",\"color\":\"#FFFFFF\"}}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\"}}",
+            "{\"className\":\"\",\"textClass\":\"text-fg\",\"style\":{\"backgroundColor\":\"4D\",\"borderColor\":\"\"}}",
             "text-icon-blue"
           ],
           "q": "colorOf",
           "r": {
             "free": false,
-            "value": "blue"
+            "value": ""
           }
         },
         {
@@ -822,15 +822,15 @@
             "tone": "blue"
           },
           "ev": [
-            "{\"className\":\"bg-icon-blue-solid text-white\"}",
-            "{\"className\":\"bg-icon-blue-solid\"}",
-            "{\"className\":\"bg-icon-blue-soft border-icon-blue/30\",\"textClass\":\"text-icon-blue\"}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\",\"color\":\"#FFFFFF\"}}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\"}}",
+            "{\"className\":\"\",\"textClass\":\"text-fg\",\"style\":{\"backgroundColor\":\"4D\",\"borderColor\":\"\"}}",
             "text-icon-blue"
           ],
           "q": "colorOf",
           "r": {
             "free": false,
-            "value": "blue"
+            "value": ""
           }
         },
         {
@@ -941,15 +941,15 @@
             "tone": "blue"
           },
           "ev": [
-            "{\"className\":\"bg-icon-blue-solid text-white\"}",
-            "{\"className\":\"bg-icon-blue-solid\"}",
-            "{\"className\":\"bg-icon-blue-soft border-icon-blue/30\",\"textClass\":\"text-icon-blue\"}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\",\"color\":\"#FFFFFF\"}}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\"}}",
+            "{\"className\":\"\",\"textClass\":\"text-fg\",\"style\":{\"backgroundColor\":\"4D\",\"borderColor\":\"\"}}",
             "text-icon-blue"
           ],
           "q": "colorOf",
           "r": {
             "free": false,
-            "value": "blue"
+            "value": ""
           }
         },
         {
@@ -958,15 +958,15 @@
             "tone": "blue"
           },
           "ev": [
-            "{\"className\":\"bg-icon-blue-solid text-white\"}",
-            "{\"className\":\"bg-icon-blue-solid\"}",
-            "{\"className\":\"bg-icon-blue-soft border-icon-blue/30\",\"textClass\":\"text-icon-blue\"}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\",\"color\":\"#FFFFFF\"}}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\"}}",
+            "{\"className\":\"\",\"textClass\":\"text-fg\",\"style\":{\"backgroundColor\":\"4D\",\"borderColor\":\"\"}}",
             "text-icon-blue"
           ],
           "q": "colorOf",
           "r": {
             "free": false,
-            "value": "blue"
+            "value": ""
           }
         },
         {
@@ -974,15 +974,15 @@
             "tone": "blue"
           },
           "ev": [
-            "{\"className\":\"bg-icon-blue-solid text-white\"}",
-            "{\"className\":\"bg-icon-blue-solid\"}",
-            "{\"className\":\"bg-icon-blue-soft border-icon-blue/30\",\"textClass\":\"text-icon-blue\"}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\",\"color\":\"#FFFFFF\"}}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\"}}",
+            "{\"className\":\"\",\"textClass\":\"text-fg\",\"style\":{\"backgroundColor\":\"4D\",\"borderColor\":\"\"}}",
             "text-icon-blue"
           ],
           "q": "colorOf",
           "r": {
             "free": false,
-            "value": "blue"
+            "value": ""
           }
         },
         {
@@ -991,15 +991,15 @@
             "tone": "blue"
           },
           "ev": [
-            "{\"className\":\"bg-icon-blue-solid text-white\"}",
-            "{\"className\":\"bg-icon-blue-solid\"}",
-            "{\"className\":\"bg-icon-blue-soft border-icon-blue/30\",\"textClass\":\"text-icon-blue\"}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\",\"color\":\"#FFFFFF\"}}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\"}}",
+            "{\"className\":\"\",\"textClass\":\"text-fg\",\"style\":{\"backgroundColor\":\"4D\",\"borderColor\":\"\"}}",
             "text-icon-blue"
           ],
           "q": "colorOf",
           "r": {
             "free": false,
-            "value": "blue"
+            "value": ""
           }
         },
         {
@@ -1008,15 +1008,15 @@
             "tone": "blue"
           },
           "ev": [
-            "{\"className\":\"bg-icon-blue-solid text-white\"}",
-            "{\"className\":\"bg-icon-blue-solid\"}",
-            "{\"className\":\"bg-icon-blue-soft border-icon-blue/30\",\"textClass\":\"text-icon-blue\"}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\",\"color\":\"#FFFFFF\"}}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\"}}",
+            "{\"className\":\"\",\"textClass\":\"text-fg\",\"style\":{\"backgroundColor\":\"4D\",\"borderColor\":\"\"}}",
             "text-icon-blue"
           ],
           "q": "colorOf",
           "r": {
             "free": false,
-            "value": "blue"
+            "value": ""
           }
         },
         {
@@ -1025,15 +1025,15 @@
             "tone": "blue"
           },
           "ev": [
-            "{\"className\":\"bg-icon-blue-solid text-white\"}",
-            "{\"className\":\"bg-icon-blue-solid\"}",
-            "{\"className\":\"bg-icon-blue-soft border-icon-blue/30\",\"textClass\":\"text-icon-blue\"}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\",\"color\":\"#FFFFFF\"}}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\"}}",
+            "{\"className\":\"\",\"textClass\":\"text-fg\",\"style\":{\"backgroundColor\":\"4D\",\"borderColor\":\"\"}}",
             "text-icon-blue"
           ],
           "q": "colorOf",
           "r": {
             "free": false,
-            "value": "blue"
+            "value": ""
           }
         },
         {
@@ -1042,15 +1042,15 @@
             "tone": "blue"
           },
           "ev": [
-            "{\"className\":\"bg-icon-blue-solid text-white\"}",
-            "{\"className\":\"bg-icon-blue-solid\"}",
-            "{\"className\":\"bg-icon-blue-soft border-icon-blue/30\",\"textClass\":\"text-icon-blue\"}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\",\"color\":\"#FFFFFF\"}}",
+            "{\"className\":\"\",\"style\":{\"backgroundColor\":\"\"}}",
+            "{\"className\":\"\",\"textClass\":\"text-fg\",\"style\":{\"backgroundColor\":\"4D\",\"borderColor\":\"\"}}",
             "text-icon-blue"
           ],
           "q": "colorOf",
           "r": {
             "free": false,
-            "value": "blue"
+            "value": ""
           }
         }
       ]
@@ -9542,11 +9542,12 @@
         },
         {
           "a": {
-            "value": "blue",
+            "value": "",
             "valueTone": "blue"
           },
           "q": "toneAndColor",
           "r": {
+            "color": "",
             "tone": "blue"
           }
         },
@@ -9563,32 +9564,35 @@
         },
         {
           "a": {
-            "value": "violet",
-            "valueTone": "violet"
-          },
-          "q": "toneAndColor",
-          "r": {
-            "tone": "violet"
-          }
-        },
-        {
-          "a": {
-            "value": "blue",
+            "value": "",
             "valueTone": "blue"
           },
           "q": "toneAndColor",
           "r": {
+            "color": "",
             "tone": "blue"
           }
         },
         {
           "a": {
-            "value": "green",
-            "valueTone": "green"
+            "value": "",
+            "valueTone": "blue"
           },
           "q": "toneAndColor",
           "r": {
-            "tone": "green"
+            "color": "",
+            "tone": "blue"
+          }
+        },
+        {
+          "a": {
+            "value": "",
+            "valueTone": "blue"
+          },
+          "q": "toneAndColor",
+          "r": {
+            "color": "",
+            "tone": "blue"
           }
         },
         {
@@ -9635,7 +9639,7 @@
             "color": "\"#xyz\""
           },
           "ev": [
-            "value violet"
+            "value "
           ],
           "q": "tonedSource",
           "r": "tone"
@@ -9653,7 +9657,7 @@
         {
           "a": {},
           "ev": [
-            "value blue"
+            "value "
           ],
           "q": "tonedSource",
           "r": "tone"
