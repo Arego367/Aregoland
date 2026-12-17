@@ -1,0 +1,131 @@
+/**
+ * 5661c — the member's half of `house.node-call` (card 6.73 „A house call
+ * over the house's node, measured"): runs inside the partner half
+ * (partner-half.ts) on every test device and answers only the founder of the
+ * standing Testhaus this device is a member of.
+ *
+ *   `[Testlauf] house.node-call-join <nonce>` from the Testhaus' founder →
+ *   this device waits until its own round is free, joins the Testhaus' call
+ *   on its own call engine (`SpaceCallManager`, as `house.node-call` does on
+ *   the founder) and reads ON ITS HOUSE LINE that the node seats it
+ *   (`space_call_joined`) and hands it the founder's call signals — at least
+ *   one `space_call_sdp` and one `space_call_ice` from the founder, for this
+ *   device. Then the receipt `<nonce>`; anything else is said as
+ *   `[Testlauf-Spur] <nonce> <why>` and the call is left.
+ *   `[Testlauf] house.node-call-leave <nonce>` from the same founder → this
+ *   device hangs up (the founder reads its `space_call_participant_left`
+ *   from the node), then the receipt `<nonce>`. Without it the call is left
+ *   after {@link NODE_CALL_HOLD_MS}.
+ *
+ * While it holds the call it answers other partners' calls „busy"
+ * (`holdForHouseCall`). Only the Testhaus is ever touched; nothing is sent
+ * into it but the call itself.
+ */
+
+import { getTestBridge } from '@/app/lib/testmode/app-bridge';
+import { receiptText, sendText } from '@/app/lib/testmode/peer';
+import { trailText } from '@/app/lib/testmode/test-text';
+import { holdForHouseCall, isRoundBusy } from '@/app/lib/testmode/partner-half';
+import { houseCallE2EE } from '@/app/lib/testmode/house-call-e2ee';
+import { loadSpaces, memberHasDevice, type Space } from '@/app/lib/spaces-domain';
+import { isSpaceDead } from '@/app/lib/space-death';
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
+import { houseLineOpen, onHouseLineFrame } from '@/app/lib/house-line';
+import { onHouseCallFrame } from '@/app/lib/house-call-line';
+import { SpaceCallManager } from '@/app/lib/space-call-manager';
+import { getLineProof } from '@/app/auth/ownership-proof';
+
+export const NODE_CALL_JOIN_SCENARIO = 'house.node-call-join';
+export const NODE_CALL_LEAVE_SCENARIO = 'house.node-call-leave';
+/** How long the member waits for its own round to end before it joins. */
+export const NODE_CALL_FREE_WAIT_MS = 4 * 60_000;
+/** How long the node's seat and the founder's signals may take, each. */
+export const NODE_CALL_SIGNAL_WAIT_MS = 60_000;
+/** How long the member holds the call without the founder's leave. */
+export const NODE_CALL_HOLD_MS = 5 * 60_000;
+
+/** The standing Testhaus of `founderId` on this device (as catalog.ts `standingTesthaus`). */
+function testhausOf(founderId: string): Space | null {
+  const all = loadSpaces().filter((s) => s.founderId === founderId && s.name === 'Testhaus' && !isSpaceDead(s.id));
+  return all.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))[0] ?? null;
+}
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const idHex = (id: unknown): string => String(id ?? '').replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
+
+/** The call held for a founder: its end, called by the leave text or the hold's time. */
+let held: { peer: string; end: () => Promise<void> } | null = null;
+
+/** `house.node-call-join` from `peer`: join its Testhaus' call over the node and read its signals. */
+export async function nodeCallJoin(peer: string, nonce: string): Promise<void> {
+  const say = (why: string) => sendText(peer, trailText(nonce, why));
+  const { identity, calls } = getTestBridge();
+  const sp = testhausOf(peer);
+  if (!sp || !sp.members.some((m) => memberHasDevice(m, identity.deviceId))) return say('dieses Gerät ist kein Mitglied im Testhaus dieses Gründers');
+  if (idHex(hausIdentity(sp.id)?.deviceId) !== idHex(identity.deviceId)) return say('die Hausleitung des Testhauses spricht hier nicht als dieses Gerät');
+  if (!houseLineOpen(sp.id)) return say('die Hausleitung dieses Geräts zum Knoten steht nicht offen');
+  if (held) await held.end();
+  holdForHouseCall(Date.now() + NODE_CALL_FREE_WAIT_MS + NODE_CALL_HOLD_MS);
+  const giveUp = Date.now() + NODE_CALL_FREE_WAIT_MS;
+  while (isRoundBusy() || calls.inCall()) {
+    if (Date.now() > giveUp) {
+      holdForHouseCall(null);
+      return say(`das Gerät wurde nicht frei (${calls.inCall() ? 'ein Anruf läuft' : 'ein eigenes Szenario läuft'})`);
+    }
+    await pause(2_000);
+  }
+  let sdp = 0;
+  let ice = 0;
+  let seated = false;
+  const errors: string[] = [];
+  const offSignals = onHouseCallFrame(sp.id, identity.deviceId, (f) => {
+    if (idHex(f.fromId) !== idHex(peer)) return;
+    if (f.type === 'space_call_sdp') sdp++;
+    if (f.type === 'space_call_ice') ice++;
+  });
+  const offJoined = onHouseLineFrame((s, f) => {
+    if (s === sp.id && f.type === 'space_call_joined' && f.spaceId === sp.id) seated = true;
+  });
+  const mgr = new SpaceCallManager({
+    onStateChange: () => {}, onParticipantsChange: () => {}, onLocalStream: () => {},
+    onError: (e) => { errors.push(e.code); },
+    onModeratorsChange: () => {},
+    onKicked: () => { errors.push('kicked'); }, onMutedByModerator: () => {}, onScreenShareChange: () => {},
+  });
+  let ended = false;
+  const end = async () => {
+    if (ended) return;
+    ended = true;
+    if (held?.end === end) held = null;
+    offSignals();
+    offJoined();
+    try { if (mgr.getState() !== 'idle') await mgr.leave(); } catch { /* gone */ }
+    mgr.destroy();
+    holdForHouseCall(null);
+  };
+  held = { peer, end };
+  try {
+    void mgr.join(sp.id, identity.deviceId, 'audio', houseCallE2EE(sp.id, identity.deviceId),
+      (ws: WebSocket) => getLineProof(ws, identity, 'auth').catch(() => null) as Promise<Record<string, unknown> | null>);
+    const until = Date.now() + NODE_CALL_SIGNAL_WAIT_MS;
+    while (!(seated && mgr.getState() === 'active') && !errors.length && Date.now() < until) await pause(500);
+    if (errors.length) throw new Error(`der Haus-Anruf meldete ${errors.join(', ')}`);
+    if (!seated) throw new Error(`der Knoten setzte dieses Gerät nicht in den Anruf (kein space_call_joined auf der Hausleitung, Zustand ${mgr.getState()})`);
+    if (mgr.getState() !== 'active') throw new Error(`der Haus-Anruf kam nicht zustande (Zustand ${mgr.getState()})`);
+    const signalsUntil = Date.now() + NODE_CALL_SIGNAL_WAIT_MS;
+    while ((sdp === 0 || ice === 0) && Date.now() < signalsUntil && !ended) await pause(500);
+    if (sdp === 0 || ice === 0) throw new Error(`über den Knoten kamen vom Gründer ${sdp} SDP und ${ice} ICE (${NODE_CALL_SIGNAL_WAIT_MS / 1000} s gewartet)`);
+  } catch (err) {
+    await end();
+    return say(err instanceof Error ? err.message : String(err));
+  }
+  await sendText(peer, receiptText(nonce));
+  // The founder's leave text ends it; else the hold's time.
+  setTimeout(() => { void end(); }, NODE_CALL_HOLD_MS);
+}
+
+/** `house.node-call-leave` from `peer`: hang up the call held for it, then the receipt. */
+export async function nodeCallLeave(peer: string, nonce: string): Promise<void> {
+  if (held && held.peer === peer) await held.end();
+  await sendText(peer, receiptText(nonce));
+}

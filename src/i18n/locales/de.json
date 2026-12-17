@@ -11051,6 +11051,9 @@
             "join": "Der Knoten setzt das Gerät in den Anruf",
             "relay": "Der Anruf nimmt das Relais des Hauses, nie unseres",
             "question": "Eine Frage steht beim Knoten unter der Nummer des Fragenden",
+            "member": "Ein zweites Mitglied kommt über den Knoten in den Anruf",
+            "signals": "Der Knoten reicht die Verbindungsdaten des Mitglieds weiter",
+            "member-left": "Der Knoten meldet, dass das Mitglied aufgelegt hat",
             "leave": "Nach dem Auflegen ist das Mikrofon frei"
           }
         },

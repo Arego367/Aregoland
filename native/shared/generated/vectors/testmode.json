@@ -37393,6 +37393,9 @@
         "join",
         "relay",
         "question",
+        "member",
+        "signals",
+        "member-left",
         "leave"
       ]
     },

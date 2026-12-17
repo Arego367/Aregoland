@@ -98,10 +98,8 @@ import { EMPTY_CALL_QUESTIONS, type CallQuestionsView } from '@/app/lib/call-que
 import { ERROR_MAX } from '@/app/lib/testmode/runner';
 import { armedForIncomingCall, busyNonce, GROUP_ALONE_MS, GROUP_CALL_RELEASED, groupJoinedNonce, groupMediaCheck, groupMediaNonce, pageHidden, pausedNonce, servingPartnerCall, setOwnCall, NEST_ACCEPT_MARK } from '@/app/lib/testmode/partner-half';
 import { holdLeaveProbe, houseLeaveLines } from '@/app/lib/testmode/house-partner';
-import { SpaceCallManager, type SpaceCallE2EE } from '@/app/lib/space-call-manager';
-import { loadOwnSenderKey, loadReceivedSenderKey, subscribeSenderKeysChanged } from '@/app/lib/sender-keys';
-import { distributeOwnSenderKey, freshOwnSenderKey, rotateAndDistributeOwnSenderKey } from '@/app/lib/sender-key-distribution';
-import { houseCallChannelId } from '@/app/lib/house-call-guest';
+import { SpaceCallManager } from '@/app/lib/space-call-manager';
+import { houseCallE2EE } from '@/app/lib/testmode/house-call-e2ee';
 import { getSessionToken } from '@/app/auth/session-token';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { isDesktopFolderShell } from '@/app/lib/nest/folder-shell-desktop';
@@ -135,7 +133,8 @@ import { claimSpaceNode, isNodeOnline, readSpaceNodes } from '@/app/lib/space-no
 import { maintainNodeGrants } from '@/app/lib/node-grant-duty';
 import { houseNodeReadersOf } from '@/app/lib/node-sender-keys';
 import { houseLineOpen, houseLineStates, onHouseLineFrame, reconcileHouseLines, sendOnHouseLine, type HouseLineFrame } from '@/app/lib/house-line';
-import { houseRelayFor } from '@/app/lib/house-call-line';
+import { houseRelayFor, onHouseCallFrame } from '@/app/lib/house-call-line';
+import { NODE_CALL_FREE_WAIT_MS, NODE_CALL_JOIN_SCENARIO, NODE_CALL_LEAVE_SCENARIO, NODE_CALL_SIGNAL_WAIT_MS } from '@/app/lib/testmode/node-call-partner';
 import { houseRoomsHeld, sendToHouseRoom } from '@/app/lib/house-rooms';
 import { buildWhoamiUrl, createChildLinkPayload, electMainDeviceId, ensureEudiHashRegistered, EUDI_ANCHOR_CONFIRMED_KEY, getEudiHash, getOwnDeviceOrder, getSigningKey, getVerwalter, hasConfirmedVerwalter, isVerwalterConfirmedByServer, loadAlId, loadIdentity, ownDeviceOrder, readOwnClusterDevices, requiresTouchToSign, signStorageVoucher, type LinkedDevice, type UserIdentity } from '@/app/auth/identity';
 import { buildMyDeviceRosterMessage } from '@/app/lib/device-roster-share';
@@ -15494,20 +15493,41 @@ const houseTransport = scenarioOf({
  *    the line as the node's `space_call_qa_question` under the id the asker
  *    gave it — the nonce of its sealed text, the same id under which this
  *    device's own question view (the asker's) holds it;
+ *  - `member` (5661c): an adult member of the Testhaus (another each hour,
+ *    `nodeCallMember`) is asked in by text and joins on its own call engine
+ *    (node-call-partner.ts); its receipt says the node seated it and handed
+ *    it this device's sdp and ice;
+ *  - `signals` (5657a): the node hands this device the member's
+ *    `space_call_sdp` and `space_call_ice` on the house line;
+ *  - `member-left`: the member hangs up on the founder's text and the node
+ *    says so here (`space_call_participant_left` for that member);
  *  - `leave`: hung up, the call is idle and holds no microphone.
- * Alone in the call (as `house.call`): signals between two members over the
- * node and media over the node's SFU are not walked here (see 5661's steps).
+ * Media over the node's SFU and TURN is not walked here (5661d).
  * Figures: `nodeFrames` (the node's call and question frames on the line),
- * `relay` (1 = node, 0 = none).
+ * `signals` (the member's sdp + ice from the node), `relay` (1 = node, 0 = none).
  */
 const NODE_CALL_QUESTION_TEXT = 'Prüf-Frage über den Knoten';
 const NODE_CALL_WAIT_MS = 30_000;
+const idHexOf = (id: unknown): string => String(id ?? '').replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
+
+/**
+ * 5661c: the member asked into the call — an adult partner in the Testhaus'
+ * roster (the children's call caps are their own points), a different one
+ * each hour so every member's way to the node gets its turn.
+ */
+async function nodeCallMember(sp: Space): Promise<{ role: string; deviceId: string } | null> {
+  const adults = (await partners())
+    .filter((p) => p.role !== 'kind' && p.role !== 'kind2' && testhausHas(sp.id, p.deviceId))
+    .sort((a, b) => a.role.localeCompare(b.role));
+  if (!adults.length) return null;
+  return adults[Math.floor(Date.now() / 3_600_000) % adults.length];
+}
 
 const houseNodeCall = scenarioOf({
   id: 'house.node-call',
-  timeoutMs: 480_000,
+  timeoutMs: 900_000,
   async run(ctx) {
-    const steps = ['line', 'free', 'join', 'relay', 'question', 'leave'];
+    const steps = ['line', 'free', 'join', 'relay', 'question', 'member', 'signals', 'member-left', 'leave'];
     if (ctx.role !== TESTHAUS_FOUNDER_ROLE) {
       for (const step of steps) ctx.skip(step, `the Testhaus' founder ${TESTHAUS_FOUNDER_ROLE} holds this call`);
       return;
@@ -15519,6 +15539,7 @@ const houseNodeCall = scenarioOf({
       return;
     }
     let nodeFrames = 0;
+    let signals = 0;
     let relayVia: 'node' | 'none' | null = null;
     const countOff = onHouseLineFrame((s, f) => {
       if (s === sp.id && typeof f.type === 'string' && f.type.startsWith('space_call_')) nodeFrames++;
@@ -15570,11 +15591,22 @@ const houseNodeCall = scenarioOf({
         if (!qs) throw new Error('der Anruf hat keine Fragen (kein Schlüssel)');
         let asked: string | null = null;
         const nodeIds: string[] = [];
+        let nodeKey: string | null = null;
         const off = onHouseLineFrame((s, f) => {
-          if (s !== sp.id || f.type !== 'space_call_qa_question' || f.spaceId !== sp.id) return;
+          if (s !== sp.id || f.spaceId !== sp.id) return;
+          if (f.type === 'space_call_qa_meta' && typeof f.keyId === 'string') nodeKey = f.keyId;
+          if (f.type !== 'space_call_qa_question') return;
           const q = f.question as { id?: unknown } | undefined;
           if (typeof q?.id === 'string') nodeIds.push(q.id);
         });
+        // 5661j: a red names where the question stopped — our server's seat
+        // (it answers question frames only from a seated line, and while its line
+        // is open the app reads the node's questions not), the node's answer to
+        // the key claim, the node's echo, the own view.
+        const where = async (): Promise<string> => {
+          const own = view.questions.filter((q) => q.mine);
+          return `Server zählt ${await houseCallInfo(sp.id) ?? '?'} im Anruf; Knoten: Schlüssel ${nodeKey ?? 'nicht bestätigt'}, ${nodeIds.length} Fragen zurück; eigene Liste: ${view.questions.length} Fragen, ${own.length} eigene, ${own.filter((q) => q.text !== null).length} lesbar`;
+        };
         try {
           if (!await qs.ask(NODE_CALL_QUESTION_TEXT, false)) throw new Error(`die Frage ging nicht hinaus (${view.refused ?? 'keine Leitung'})`);
           const ok = await pollFor(async () => {
@@ -15582,7 +15614,7 @@ const houseNodeCall = scenarioOf({
             return !!asked && nodeIds.includes(asked);
           }, NODE_CALL_WAIT_MS, ctx.signal);
           if (!ok) {
-            if (!asked) throw new Error(`die eigene Frage steht nicht in der Fragenliste des Anrufs (${NODE_CALL_WAIT_MS / 1000} s gewartet)`);
+            if (!asked) throw new Error(`die eigene Frage steht nicht in der Fragenliste des Anrufs (${NODE_CALL_WAIT_MS / 1000} s gewartet; ${await where()})`);
             throw new Error(nodeIds.length
               ? `der Knoten nennt die Frage ${nodeIds.join(', ')} statt ${asked}`
               : `die Frage ${asked} kam nicht über die Leitung des Knotens zurück (${NODE_CALL_WAIT_MS / 1000} s gewartet)`);
@@ -15592,6 +15624,47 @@ const houseNodeCall = scenarioOf({
         }
         testhausDiag('node-call-question', sp.id);
       });
+      // 5661c: a second member in the call — the node carries the call's signals
+      // both ways and the member's leave (node-call-partner.ts).
+      const member = await nodeCallMember(sp);
+      if (!member) {
+        for (const step of ['member', 'signals', 'member-left']) ctx.skip(step, 'no adult member of the Testhaus among the partners');
+      } else {
+        let sdp = 0;
+        let ice = 0;
+        const signalsOff = onHouseCallFrame(sp.id, identity.deviceId, (f) => {
+          if (idHexOf(f.fromId) !== idHexOf(member.deviceId)) return;
+          if (f.type === 'space_call_sdp') sdp++;
+          if (f.type === 'space_call_ice') ice++;
+        });
+        let memberIn = false;
+        try {
+          await ctx.step('member', async () => {
+            const nonce = newNonce();
+            await sendText(member.deviceId, testText(NODE_CALL_JOIN_SCENARIO, nonce));
+            await waitFor(() => hasReceipt(member.deviceId, nonce) || partnerSaid(member.deviceId, nonce) !== null,
+              CHAT_EVENTS, NODE_CALL_FREE_WAIT_MS + 2 * NODE_CALL_SIGNAL_WAIT_MS + 30_000, ctx.signal, `${member.role} kam nicht in den Anruf`);
+            const said = partnerSaid(member.deviceId, nonce);
+            if (said !== null) throw new Error(`${member.role}: ${said}`);
+            memberIn = true;
+          });
+          await ctx.step('signals', async () => {
+            const ok = await pollFor(async () => sdp > 0 && ice > 0, NODE_CALL_WAIT_MS, ctx.signal);
+            if (!ok) throw new Error(`über den Knoten kamen von ${member.role} ${sdp} SDP und ${ice} ICE (${NODE_CALL_WAIT_MS / 1000} s gewartet)`);
+            testhausDiag(`node-call-signals:${sdp}/${ice}`, sp.id);
+          });
+          await ctx.step('member-left', async () => {
+            await houseLineAnswer(sp.id,
+              (f) => f.type === 'space_call_participant_left' && f.spaceId === sp.id && idHexOf(f.deviceId) === idHexOf(member.deviceId),
+              () => { void sendText(member.deviceId, testText(NODE_CALL_LEAVE_SCENARIO, newNonce())); }, NODE_CALL_WAIT_MS, ctx.signal, `das Auflegen von ${member.role}`);
+            memberIn = false;
+          });
+        } finally {
+          signalsOff();
+          if (memberIn) void sendText(member.deviceId, testText(NODE_CALL_LEAVE_SCENARIO, newNonce())).catch(() => {});
+          signals = sdp + ice;
+        }
+      }
       await ctx.step('leave', async () => {
         await m.leave();
         if (m.getState() !== 'idle') throw new Error(`nach dem Auflegen steht der Anruf auf „${m.getState()}"`);
@@ -15603,7 +15676,7 @@ const houseNodeCall = scenarioOf({
       mgr?.destroy();
       setOwnCall(null);
     }
-    ctx.figures?.({ nodeFrames, relay: relayVia === 'node' ? 1 : 0 });
+    ctx.figures?.({ nodeFrames, signals, relay: relayVia === 'node' ? 1 : 0 });
   },
 });
 
@@ -17326,35 +17399,6 @@ const houseRoleMatrix = scenarioOf({
  * the partner half answers announcements „busy" (`setOwnCall`).
  */
 const HOUSE_CALL_WAIT_MS = 300_000;
-
-/**
- * 3888: the call's key hooks, as the house screen hands them
- * (`buildCallE2EE`, SpacesScreen.tsx) — since 3887 a house call does not
- * start without them (`no_e2ee`). A fresh own key per call; the test house
- * has no guests, so keys go to members through the house only.
- */
-function houseCallE2EE(spaceId: string, myDeviceId: string): SpaceCallE2EE {
-  const channelId = houseCallChannelId(spaceId);
-  freshOwnSenderKey(channelId);
-  const bytes = (b64: string): Uint8Array => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-  return {
-    loadOwnKey: async () => {
-      const own = loadOwnSenderKey(channelId);
-      return own ? bytes(own.keyBase64) : null;
-    },
-    loadPeerKey: async (peerId) => {
-      const rec = loadReceivedSenderKey(peerId, channelId);
-      return rec ? bytes(rec.keyBase64) : null;
-    },
-    distribute: async (peerIds) => {
-      if (peerIds.length) await distributeOwnSenderKey({ myDeviceId, spaceId, channelId, memberIds: peerIds });
-    },
-    rotateAndDistribute: async (remainingIds) => {
-      await rotateAndDistributeOwnSenderKey({ myDeviceId, spaceId, channelId, memberIds: remainingIds });
-    },
-    subscribeKeyChanges: (handler) => subscribeSenderKeysChanged((changed) => handler(changed)),
-  };
-}
 
 async function houseCallInfo(spaceId: string): Promise<number | null> {
   const token = getSessionToken();

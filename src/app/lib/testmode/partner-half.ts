@@ -38,6 +38,7 @@ import { getTestBridge, TEST_INCOMING_CALL_EVENT } from '@/app/lib/testmode/app-
 import { contactIds, historyWith, partners, readTestFileName, readTestText, receiptText, sendText } from '@/app/lib/testmode/peer';
 import { readHouseInviteText, readTrailText, trailText } from '@/app/lib/testmode/test-text';
 import { askTestCore, num } from '@/app/lib/testmode/testmode-core';
+import { NODE_CALL_JOIN_SCENARIO, NODE_CALL_LEAVE_SCENARIO, nodeCallJoin, nodeCallLeave } from '@/app/lib/testmode/node-call-partner';
 import { checkHouseCallHold, clearClosedTestHouses, houseNote, joinOnInvite, joinTestHouseCall, leaveTestHouses, leaveTrailReport, reportArrivals } from '@/app/lib/testmode/house-partner';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { linkOnCode, readChildLinkText } from '@/app/lib/testmode/child-link-partner';
@@ -973,6 +974,18 @@ async function answerTexts(): Promise<void> {
       if (t.scenario === PICTURE_GONE_SCENARIO) {
         const nonce = t.nonce;
         void pictureGone(peer, nonce).catch(() => answered.delete(nonce));
+        continue;
+      }
+      // 5661c: the Testhaus' founder asks this member into its call over the
+      // node, and later out again. Not awaited, as the guardian relay above.
+      if (t.scenario === NODE_CALL_JOIN_SCENARIO) {
+        const nonce = t.nonce;
+        void nodeCallJoin(peer, nonce).catch(() => answered.delete(nonce));
+        continue;
+      }
+      if (t.scenario === NODE_CALL_LEAVE_SCENARIO) {
+        const nonce = t.nonce;
+        void nodeCallLeave(peer, nonce).catch(() => answered.delete(nonce));
         continue;
       }
       // 3964: the held call scenario asks this device into its test house's call.
