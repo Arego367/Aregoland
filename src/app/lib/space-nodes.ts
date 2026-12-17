@@ -336,6 +336,25 @@ export async function postNodeGrant(
  * 'active' — wenn der Server-Endpoint das Feld nicht liefert, gilt jeder
  * aktive Knoten als verfügbar.
  */
+/** 5528d: a finding of house monitoring — `key` names what is wrong with its likely cause. */
+export type NodeFindingLevel = 'ok' | 'warn' | 'bad';
+export interface NodeFinding {
+  key: string;
+  level: NodeFindingLevel;
+  /** What the text names: ISO times (`since`, `notAfter`, `checkedAt`, `lastAt`) and counts. */
+  values: Record<string, string | number>;
+}
+
+/**
+ * 5528d: what the founder is told about one node (card 6.73 „House
+ * monitoring"): the worst level and the findings, worst first; a node with
+ * nothing wrong has the one finding `ok`. Decided in the core
+ * (`core/src/cards/house/node_health.rs`) at this moment.
+ */
+export function nodeFindings(node: SpaceNode): { level: NodeFindingLevel; findings: NodeFinding[] } {
+  return houseRoles<{ level: NodeFindingLevel; findings: NodeFinding[] }>('nodeFindings', { node: T(node) });
+}
+
 export function isNodeOnline(node: SpaceNode): boolean {
   return houseRoles<boolean>('isNodeOnline', { node: T(node) });
 }

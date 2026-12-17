@@ -108,6 +108,7 @@ pub mod mls_welcome_hold;
 pub mod mls_small;
 pub mod node_grants;
 pub mod node_line;
+pub mod node_health;
 pub mod node_list;
 pub mod node_state;
 pub mod store;

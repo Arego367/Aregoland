@@ -170,6 +170,8 @@ pub(super) fn entry(cx: &Context, op: &str, m: &mut Members, write: bool) -> R<V
             super::node_state::run(&mut r, op, m)
         } else if super::node_line::OPS.contains(&op) {
             super::node_line::run(&mut r, op, m)
+        } else if super::node_health::OPS.contains(&op) {
+            super::node_health::run(&mut r, op, m)
         } else if super::node_list::OPS.contains(&op) || super::node_list::OPS_PAIR.contains(&op) {
             super::node_list::run(op, m)
         } else if super::node_grants::OPS.contains(&op) {
