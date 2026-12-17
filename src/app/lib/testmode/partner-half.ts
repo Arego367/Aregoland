@@ -40,6 +40,7 @@ import { readHouseInviteText, readTrailText, trailText } from '@/app/lib/testmod
 import { askTestCore, num } from '@/app/lib/testmode/testmode-core';
 import { NODE_CALL_JOIN_SCENARIO, NODE_CALL_LEAVE_SCENARIO, nodeCallJoin, nodeCallLeave } from '@/app/lib/testmode/node-call-partner';
 import { MEMBER_AWAY_SCENARIO, memberAwayFounder } from '@/app/lib/testmode/member-away-partner';
+import { NODE_WAKE_SCENARIO, nodeWakeFounder } from '@/app/lib/testmode/node-wake-partner';
 import { checkHouseCallHold, clearClosedTestHouses, houseNote, joinOnInvite, joinTestHouseCall, leaveTestHouses, leaveTrailReport, reportArrivals } from '@/app/lib/testmode/house-partner';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { linkOnCode, readChildLinkText } from '@/app/lib/testmode/child-link-partner';
@@ -989,6 +990,13 @@ async function answerTexts(): Promise<void> {
       if (t.scenario === MEMBER_AWAY_SCENARIO) {
         const nonce = t.nonce;
         void memberAwayFounder(peer, nonce).catch(() => answered.delete(nonce));
+        continue;
+      }
+      // 5526f: a Testhaus member steps away and asks the founder to send it
+      // the house state meanwhile, so the node misses it and wakes it. Not awaited.
+      if (t.scenario === NODE_WAKE_SCENARIO) {
+        const nonce = t.nonce;
+        void nodeWakeFounder(peer, nonce).catch(() => answered.delete(nonce));
         continue;
       }
       if (t.scenario === NODE_CALL_LEAVE_SCENARIO) {

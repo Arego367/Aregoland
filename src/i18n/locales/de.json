@@ -11075,6 +11075,18 @@
             "founder-back": "Der Gründer ist zurück und hat die Prüf-Aufgabe gelöscht"
           }
         },
+        "node-wake": {
+          "title": "Der Knoten weckt ein Mitglied, das seine Leitung verpasst, und es holt nach",
+          "steps": {
+            "line": "Die Leitung dieses Geräts zum Knoten steht",
+            "subscribed": "Der Knoten hält das Push-Abo dieses Browsers für das Haus",
+            "order": "Der Gründer ist bereit",
+            "away": "Dieses Gerät geht vom Server und kommt zurück",
+            "wake": "Ein Weckruf kam an (im Browser: vom Knoten selbst)",
+            "pull": "Nach dem Weckruf fragt die Seite das Testhaus nach seinem Stand",
+            "founder": "Der Gründer hat den Hausstand geschickt"
+          }
+        },
         "transport": {
           "title": "Hausdaten laufen über den Knoten des Testhauses",
           "steps": {

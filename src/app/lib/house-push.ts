@@ -25,8 +25,10 @@
  * registration is removed (a house no longer held: {@link sweepHousePush}) —
  * the node also drops a device that left the house at its next wake.
  *
- * What it keeps: nothing of its own. The browser holds the registrations;
- * the subscription goes to the house's node only, never to our server.
+ * What it keeps: in memory, the node's last `kept` answer per house (5526f:
+ * the scenario `house.node-wake` reads it). The browser holds the
+ * registrations; the subscription goes to the house's node only, never to our
+ * server.
  */
 
 import { defaultPushEnabled } from '@/app/lib/notif-settings';
@@ -53,8 +55,16 @@ export function houseOfPushScope(scope: string): string | null {
   try { return decodeURIComponent(rest); } catch { return null; }
 }
 
+/** house → the node's last `push_subscribe_ok` answer (5526f). */
+const keptByHouse = new Map<string, boolean>();
+
+/** 5526f: did the house's node keep this browser's subscription (null: no answer yet)? */
+export function housePushKept(spaceId: string): boolean | null {
+  return keptByHouse.get(spaceId) ?? null;
+}
+
 /** May this device be woken at all (the same three gates as our server's subscription)? */
-function pushAllowed(): boolean {
+export function pushAllowed(): boolean {
   if (!isWebPushSupported()) return false;
   try {
     const s = JSON.parse(localStorage.getItem('aregoland_notifications') ?? '{}') as { push?: boolean };
@@ -191,6 +201,7 @@ export function startHousePush(): void {
     if (frame.type === 'push_key' && frame.space_id === spaceId && typeof frame.key === 'string' && frame.key) {
       void subscribeWith(spaceId, frame.key);
     }
+    if (frame.type === 'push_subscribe_ok' && frame.space_id === spaceId) keptByHouse.set(spaceId, frame.kept === true);
   });
   // A house left takes its registration along.
   window.addEventListener(SPACES_CHANGED_EVENT, () => { void sweepHousePush(); });

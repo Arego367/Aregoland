@@ -1327,7 +1327,8 @@ self.addEventListener("push", (event) => {
     // erreichen will, zieht genau diese Leitung hoch und weckt den Absender
     // zurück. Der Raum steht hier im Klartext, weil die Web-Push-Nutzlast nach
     // RFC 8291 für den Vermittler unlesbar verschlüsselt ist.
-    const visible = await notifyOpenClients({ type: "push-wakeup", kind: data.kind, room: data.room });
+    // 5526f: `via: "house"` — the house's node woke this browser itself (its own VAPID key).
+    const visible = await notifyOpenClients({ type: "push-wakeup", kind: data.kind, room: data.room, ...(HOUSE_PUSH_WORKER ? { via: "house" } : {}) });
     // 6259: no window at all took it — keep it for the next opening.
     if (!visible && !(await self.clients.matchAll({ type: "window", includeUncontrolled: true })).length) {
       await keepPendingWake(data.kind, data.room);
