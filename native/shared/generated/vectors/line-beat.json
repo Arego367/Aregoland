@@ -13525,12 +13525,12 @@
       },
       {
         "channelOpen": false,
-        "ret": "\"drop\"",
+        "ret": "\"hold\"",
         "state": "disconnected"
       },
       {
         "channelOpen": true,
-        "ret": "\"drop\"",
+        "ret": "\"hold\"",
         "state": "disconnected"
       },
       {
