@@ -30,6 +30,8 @@ import { isPollSenderMember, loadPollPending, writePollPending } from '@/app/lib
 import { isFoodSenderMember } from '@/app/lib/food-offers';
 import { isBudgetItemMalformed, isBudgetSenderMember } from '@/app/lib/group-budget';
 import { scenarioOf, type Scenario, type ScenarioContext } from '@/app/lib/testmode/scenarios';
+import { keepSocketOpen, wakeOnEvents } from '@/app/lib/persistent-socket';
+import { erzeugeWiederverbindePlan } from '@/app/lib/reconnect-plan';
 import { topOverlayForBack } from '@/app/components/ui/overlay';
 import { columnCount, columnLayout, COLUMN_MEMORY_KEY, EMPTY_MEMORY, loadColumnMemory, resizePair, saveColumnMemory, withEqualWidths, withHidden } from '@/app/lib/column-frame';
 import { audienceOf, audienceRecipients } from '@/app/lib/item-audience';
@@ -16173,6 +16175,129 @@ const houseNodeWake = scenarioOf({
 });
 
 /**
+ * 6580 (card 6.129/6.130): a house line that waited out a long pause while the
+ * network was gone is built again at once when the network comes back. Played
+ * on `keepSocketOpen` itself with made-up lines (an EventTarget that only knows
+ * `close`), a virtual clock and the beat pinned (random 1), so nothing is sent:
+ *  - `grow`: six lines that die at once (offline) — the pending pause is 96 s;
+ *  - `online`: „online" with that pause pending → built at once, and a line
+ *    dying again waits the base 3 s (the beat starts over);
+ *  - `refused`: lines the join gate refuses after that keep doubling;
+ *  - `visible`: the page turning visible with a pause pending → built at once,
+ *    the beat kept (6 s after 3 s);
+ *  - `standing`: a standing line is not touched by „online";
+ *  - `window`: the default hook's wiring (`wakeOnEvents` on a private pair of
+ *    targets, so the page's other lines are not woken): `online` and
+ *    `visibilitychange` to visible pull a pending pause forward, hidden does
+ *    not, and after `close()` nothing does.
+ * The real offline on a device (the house warning gone ~15 s after the network
+ * is back) is the checklist's point on card 6.129.
+ */
+const houseLineOnline = scenarioOf({
+  id: 'house.line-online',
+  timeoutMs: 10_000,
+  async run(ctx) {
+    type Fake = { sock: EventTarget & { close(): void } };
+    const fakeLine = (): Fake => {
+      const t = new EventTarget() as EventTarget & { close(): void };
+      t.close = () => { t.dispatchEvent(new Event('close')); };
+      return { sock: t };
+    };
+    const win = new EventTarget();
+    const doc = Object.assign(new EventTarget(), { visibilityState: 'hidden' });
+    const rig = (useWindow = false) => {
+      let clock = 0;
+      let nextId = 1;
+      const timers = new Map<number, { at: number; fn: () => void }>();
+      const waits: number[] = [];
+      const lines: Fake[] = [];
+      let wake: { online: () => void; visible: () => void } | null = null;
+      const keep = keepSocketOpen<Fake>({
+        open: () => { const l = fakeLine(); lines.push(l); return l; },
+        socketOf: (l) => l.sock as unknown as WebSocket,
+        plan: erzeugeWiederverbindePlan({ zufall: () => 1 }),
+        onAttempt: (_n, waited) => { waits.push(waited); },
+        setTimer: (fn, ms) => { const id = nextId++; timers.set(id, { at: clock + ms, fn }); return id; },
+        clearTimer: (h) => { timers.delete(h as number); },
+        now: () => clock,
+        wakeOn: useWindow
+          ? (online: () => void, visible: () => void) => wakeOnEvents(win, doc, online, visible)
+          : (online: () => void, visible: () => void) => { wake = { online, visible }; return () => { wake = null; }; },
+      });
+      const pending = () => [...timers.values()].map((t) => t.at - clock);
+      const fire = () => {
+        const [id, t] = [...timers.entries()].sort((a, b) => a[1].at - b[1].at)[0] ?? [];
+        if (id === undefined || !t) throw new Error('no pause is pending');
+        timers.delete(id); clock = t.at; t.fn();
+      };
+      const dieNow = () => { const l = keep.current(); if (!l) throw new Error('no line stands'); l.sock.close(); };
+      return { keep, waits, lines, pending, fire, dieNow, wake: () => wake };
+    };
+    const grow = (r: ReturnType<typeof rig>) => {
+      r.dieNow();
+      for (let i = 0; i < 5; i++) { r.fire(); r.dieNow(); }
+    };
+    await ctx.step('grow', async () => {
+      const r = rig();
+      grow(r);
+      const p = r.pending();
+      if (p.length !== 1 || p[0] !== 96_000) throw new Error(`after six lines dying offline the pending pause is ${JSON.stringify(p)} instead of 96 s`);
+      r.keep.close();
+    });
+    const r = rig();
+    await ctx.step('online', async () => {
+      grow(r);
+      const before = r.lines.length;
+      r.wake()?.online();
+      if (r.lines.length !== before + 1) throw new Error('„online" with a pause pending built no line at once');
+      if (r.waits[r.waits.length - 1] !== 0) throw new Error(`the line after „online" counts ${r.waits[r.waits.length - 1]} ms waited instead of 0`);
+      if (r.pending().length !== 0) throw new Error('the old pause still stands beside the new line');
+      r.dieNow();
+      if (r.pending()[0] !== 3_000) throw new Error(`a line dying after „online" waits ${r.pending()[0]} ms instead of the base 3 s`);
+    });
+    await ctx.step('refused', async () => {
+      r.fire(); r.dieNow();
+      if (r.pending()[0] !== 6_000) throw new Error(`a refused line after that waits ${r.pending()[0]} ms instead of 6 s — the beat no longer backs off`);
+    });
+    await ctx.step('visible', async () => {
+      const before = r.lines.length;
+      r.wake()?.visible();
+      if (r.lines.length !== before + 1) throw new Error('the page turning visible with a pause pending built no line at once');
+      r.dieNow();
+      if (r.pending()[0] !== 12_000) throw new Error(`after „visible" the beat restarted (${r.pending()[0]} ms instead of 12 s) — only „online" may reset it`);
+    });
+    await ctx.step('standing', async () => {
+      r.fire();
+      const before = r.lines.length;
+      r.wake()?.online();
+      if (r.lines.length !== before) throw new Error('„online" built a second line beside a standing one');
+      r.keep.close();
+      if (r.wake() !== null) throw new Error('close() left the network hook hanging');
+    });
+    await ctx.step('window', async () => {
+      const w = rig(true);
+      w.dieNow();
+      let before = w.lines.length;
+      win.dispatchEvent(new Event('online'));
+      if (w.lines.length !== before + 1) throw new Error('an „online" event did not pull the pending pause forward');
+      w.dieNow();
+      before = w.lines.length;
+      doc.dispatchEvent(new Event('visibilitychange'));
+      if (w.lines.length !== before) throw new Error('the page turning hidden built a line');
+      doc.visibilityState = 'visible';
+      doc.dispatchEvent(new Event('visibilitychange'));
+      if (w.lines.length !== before + 1) throw new Error('the page turning visible did not pull the pending pause forward');
+      w.dieNow();
+      w.keep.close();
+      before = w.lines.length;
+      win.dispatchEvent(new Event('online'));
+      doc.dispatchEvent(new Event('visibilitychange'));
+      if (w.lines.length !== before) throw new Error('after close() an event still builds a line');
+    });
+  },
+});
+
+/**
  * 6299 (card 6 P67, 6.55 + 6.102): „Auf der Webseite zeigen" puts a house
  * appointment onto the house's public page and its calendar.ics — and only
  * that one. Runs on the Testhaus' founder (chrome-laptop) against the test
@@ -20535,6 +20660,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseNodeCall,
   houseMemberAway,
   houseNodeWake,
+  houseLineOnline,
   houseWebEvents,
   houseCallQuestions,
   familyChildSetup,

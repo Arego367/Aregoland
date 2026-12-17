@@ -35,6 +35,17 @@
  * versions of the same rebuild are the next two things to drift apart — so the
  * rebuild is ONE piece of code that knows neither MLS nor house, only a socket.
  *
+ * ── BACK ON THE NETWORK (6580) ─────────────────────────────────────────────
+ *
+ * While offline every attempt dies at once, so the pause doubles 3→6→…→96 s.
+ * Without a hook the line then waited out the pause already set when the
+ * network came back, and the house warning (P14) stood 80+ s although the chat
+ * list had synced in 17 s. So: on window `online` a pending retry is dropped,
+ * the beat starts from the base again, and the line is built at once; on the
+ * page turning visible a pending retry is built at once (beat kept — a line the
+ * join gate refuses still dies fast and backs off). A standing line is never
+ * touched — same as house-line.ts, signaling-mux.ts and device-sync.ts.
+ *
  * ── WHAT THIS DOES NOT DO ──────────────────────────────────────────────────
  *
  * It never reads the close CODE. The reason stands in `reconnect-plan.ts` and
@@ -90,6 +101,10 @@ export interface PersistentSocketOptions<T> {
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (handle: unknown) => void;
   now?: () => number;
+  /** 6580: hangs the "rebuild now" call onto the network/foreground events;
+   *  returns the unhook. Default: window `online` (fresh beat) and document
+   *  `visibilitychange` to visible. Check runs pass their own or none. */
+  wakeOn?: (onOnline: () => void, onVisible: () => void) => () => void;
 }
 
 export interface PersistentSocket<T> {
@@ -174,6 +189,18 @@ export function keepSocketOpen<T>(opts: PersistentSocketOptions<T>): PersistentS
     });
   };
 
+  // 6580: only a PENDING retry is pulled forward; a standing or building line
+  // is left alone, so a flapping network cannot start a second chain.
+  const rebuildNow = (freshBeat: boolean) => {
+    if (stopped || retryTimer === null) return;
+    clearTimer(retryTimer);
+    retryTimer = null;
+    if (freshBeat) plan.neuAnfang();
+    build(0);
+  };
+  const wakeOn = opts.wakeOn ?? defaultWakeOn;
+  const unhookWake = wakeOn(() => rebuildNow(true), () => rebuildNow(false));
+
   build(0);
 
   return {
@@ -181,9 +208,32 @@ export function keepSocketOpen<T>(opts: PersistentSocketOptions<T>): PersistentS
     state: () => state,
     close: () => {
       stopped = true;
+      unhookWake();
       if (retryTimer !== null) { clearTimer(retryTimer); retryTimer = null; }
       dropStableTimer();
       if (line !== null) { closeLine(line); line = null; }
     },
+  };
+}
+
+function defaultWakeOn(onOnline: () => void, onVisible: () => void): () => void {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return () => {};
+  return wakeOnEvents(window, document, onOnline, onVisible);
+}
+
+/** The default hook on any pair of targets — the scenario `house.line-online`
+ *  hands its own, so it checks the event names without waking the whole page. */
+export function wakeOnEvents(
+  win: EventTarget,
+  doc: EventTarget & { visibilityState: string },
+  onOnline: () => void,
+  onVisible: () => void,
+): () => void {
+  const visible = () => { if (doc.visibilityState === 'visible') onVisible(); };
+  win.addEventListener('online', onOnline);
+  doc.addEventListener('visibilitychange', visible);
+  return () => {
+    win.removeEventListener('online', onOnline);
+    doc.removeEventListener('visibilitychange', visible);
   };
 }

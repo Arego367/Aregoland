@@ -11087,6 +11087,17 @@
             "founder": "Der Gründer hat den Hausstand geschickt"
           }
         },
+        "line-online": {
+          "title": "Eine Hausleitung baut sich sofort neu, wenn das Netz zurück ist",
+          "steps": {
+            "grow": "Ohne Netz wächst die Pause bis 96 Sekunden",
+            "online": "Mit dem Netz zurück baut sie sofort, die Pause fängt wieder bei 3 Sekunden an",
+            "refused": "Eine abgewiesene Leitung wartet danach wieder länger",
+            "visible": "Kommt die Seite nach vorn, baut sie sofort, die Pause läuft weiter",
+            "standing": "Eine stehende Leitung bleibt unberührt",
+            "window": "Die Ereignisse „online“ und „sichtbar“ wecken sie, nach dem Schließen nichts mehr"
+          }
+        },
         "transport": {
           "title": "Hausdaten laufen über den Knoten des Testhauses",
           "steps": {

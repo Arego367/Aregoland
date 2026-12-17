@@ -134,6 +134,9 @@ export interface WiederverbindePlan {
    * unterscheiden lässt.
    */
   nachAbbruch(lebensdauerMs: number): number;
+  /** 6580: the network came back — the failures counted while offline say
+   *  nothing about the server, so the beat starts again from the base. */
+  neuAnfang(): void;
   /** Nur zum Nachsehen (Prüflauf, Anzeige): der aktuelle Stand, unverändert. */
   stand(): { erfolgloseVersuche: number; letzterAbstandMs: number };
 }
@@ -159,6 +162,10 @@ export function erzeugeWiederverbindePlan(opt: WiederverbindePlanOptionen = {}):
       erfolglose = r.failures;
       letzter = r.waitMs;
       return r.waitMs;
+    },
+    neuAnfang() {
+      erfolglose = 0;
+      letzter = 0;
     },
     stand() {
       return { erfolgloseVersuche: erfolglose, letzterAbstandMs: letzter };
