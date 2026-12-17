@@ -16,8 +16,11 @@ import { startSetupDrive, wishFromHash } from '@/app/lib/testmode/setup-drive';
 import { hasChosenLanguage, setLanguage } from '@/i18n/i18n';
 import { loadTestCoreRetrying } from '@/app/lib/testmode/testmode-core';
 import { noteRenewal } from '@/app/lib/testmode/metrics';
+import { installAwaySwitch } from '@/app/lib/testmode/away';
 
 export async function startTestMode(): Promise<void> {
+  // 6525f: before the app opens its first socket — the member-away check steps a device off (away.ts).
+  installAwaySwitch();
   // 5272: a browser member opened again by its daily renewal says so in the fragment — read before it goes.
   noteRenewal(location.hash);
   // 3642bl: the test mode's rules run in the core's test module (only this

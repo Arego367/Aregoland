@@ -80,11 +80,34 @@ function taskIdOf(comment: Record<string, unknown>): string | null {
   return typeof comment.roomTaskId === "string" ? comment.roomTaskId : null;
 }
 
+/**
+ * 6525f (P185): the ids of the tasks and comments the house's node handed this
+ * device in this page's life (per house, in memory, the last
+ * `HEARD_FROM_NODE_MAX` of each) — the member-away check reads from it that a
+ * task reached a member over the node, not another way. Ids only.
+ */
+const HEARD_FROM_NODE_MAX = 200;
+const heardFromNode = new Map<string, { tasks: string[]; comments: string[] }>();
+
+function noteHeard(spaceId: string, tasks: unknown[], comments: { comment: Record<string, unknown> }[]): void {
+  const held = heardFromNode.get(spaceId) ?? { tasks: [], comments: [] };
+  const idOf = (x: unknown) => (x && typeof x === "object" && typeof (x as { id?: unknown }).id === "string" ? (x as { id: string }).id : null);
+  held.tasks = [...held.tasks, ...tasks.map(idOf).filter((x): x is string => !!x)].slice(-HEARD_FROM_NODE_MAX);
+  held.comments = [...held.comments, ...comments.map((c) => idOf(c.comment)).filter((x): x is string => !!x)].slice(-HEARD_FROM_NODE_MAX);
+  heardFromNode.set(spaceId, held);
+}
+
+/** 6525f: the task and comment ids the house's node handed this device (see above). */
+export function heardFromHouseNode(spaceId: string): { tasks: readonly string[]; comments: readonly string[] } {
+  return heardFromNode.get(spaceId) ?? { tasks: [], comments: [] };
+}
+
 /** Kind `room_tasks` from the house's node: what it kept while this device was away. Returns how many changes were taken. */
 export function applyNodeRoomTasks(msg: Record<string, unknown>, ctx: { spaceId: string; myDeviceId: string }): number {
   const space = loadSpaces().find((s) => s.id === ctx.spaceId);
   if (!space?.founderId || !isRoomMember(ctx.spaceId, ctx.myDeviceId)) return 0;
   const lists = nodeRoomTaskLists(msg);
+  noteHeard(ctx.spaceId, lists.tasks, lists.comments);
   let n = 0;
   for (const r of lists.removed) if (applyIncomingRoomTaskRemove(ctx.spaceId, r.id, r.removedAt as never, space.founderId)) n++;
   for (const t of lists.tasks) if (applyIncomingRoomTask(ctx.spaceId, t, space.founderId)) n++;

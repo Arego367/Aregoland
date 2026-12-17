@@ -326,6 +326,8 @@ pub const SCENARIOS: &[Row] = &[
     row("house.transport", "house", &[], &["6.73"], &["line", "room", "node", "sync"], Some(HOUR)),
     // 5661: a house call in the Testhaus over its node — joined, relay, a question under its id (P242), a member's signals and leave over the node (5661c), hung up.
     row("house.node-call", "house", &["calls"], &["6.25", "6.73"], &["line", "free", "join", "relay", "question", "member", "signals", "member-left", "leave"], Some(HOUR)),
+    // 6525f: P185 — a task the founder made while a member was away reaches it from the Testhaus' node while the founder is away too (both step off the server, away.ts).
+    row("house.member-away", "house", &["partner"], &["6.73", "6.34"], &["line", "order", "away", "node", "founder-back"], Some(DAY)),
     // 6299: P67 — „Auf der Webseite zeigen" puts only the flagged appointment onto the Testhaus page and calendar.ics (test node's page, 6.73).
     row("house.web-events", "house", &[], &["6.55", "6.102"], &["page", "blocks", "on", "off", "tidy"], Some(DAY)),
     // 3964: P152's held house call with a question standing — only on the

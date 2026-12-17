@@ -11064,6 +11064,16 @@
             "leave": "Nach dem Auflegen ist das Mikrofon frei"
           }
         },
+        "member-away": {
+          "title": "Eine Aufgabe erreicht ein Mitglied, das weg war, über den Knoten",
+          "steps": {
+            "line": "Die Leitung dieses Geräts zum Knoten steht",
+            "order": "Der Gründer ist bereit",
+            "away": "Dieses Gerät geht vom Server und kommt zurück",
+            "node": "Der Knoten reicht Aufgabe und Kommentar nach, während der Gründer weg ist",
+            "founder-back": "Der Gründer ist zurück und hat die Prüf-Aufgabe gelöscht"
+          }
+        },
         "transport": {
           "title": "Hausdaten laufen über den Knoten des Testhauses",
           "steps": {
