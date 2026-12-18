@@ -32,8 +32,11 @@ type Material = Awaited<ReturnType<typeof deriveNestByteMaterial>>;
  * it signs, every other request must carry a signature the daemon accepts
  * (else a failure sentence goes to `bad`), and `route` answers it. 6116co:
  * the app signs only `X-Nest-Sig2`, checked with the verifier alone.
+ * 6632: the door opens `plain: 1` bodies with `pieceKey`, named here — the
+ * door's default is whatever key the last writer of the run left behind,
+ * which in a check is another vector's account.
  */
-function fakeNest(token: string, bad: string[], label: string, route: (path: string) => Response | null): () => void {
+function fakeNest(token: string, pieceKey: Uint8Array, bad: string[], label: string, route: (path: string) => Response | null): () => void {
   const real = globalThis.fetch;
   // 5130: behind the sealed door, as the real Nest.
   globalThis.fetch = sealedDoor(token, async (input: string | URL | Request, init?: RequestInit) => {
@@ -45,7 +48,7 @@ function fakeNest(token: string, bad: string[], label: string, route: (path: str
       bad.push(`${label}: the app's request to ${u.pathname} carries no signature the Nest accepts`);
     }
     return route(`${u.pathname}${u.search}`) ?? new Response(null, { status: 404 });
-  });
+  }, pieceKey);
   return () => { globalThis.fetch = real; };
 }
 
@@ -178,7 +181,7 @@ export async function checkCore(doc: CoreDoc): Promise<string[]> {
 
     // The app's own download path (`nest-piece-client` open + fingerprint) over the core's wire body.
     const nest = new URL(doc.signature.url).origin;
-    const restore = fakeNest(mat.authToken, bad, 'nest-core', (path) => (path.startsWith(`/nest/object/${doc.piece.sha256}?offset=0&`)
+    const restore = fakeNest(mat.authToken, mat.key, bad, 'nest-core', (path) => (path.startsWith(`/nest/object/${doc.piece.sha256}?offset=0&`)
       ? new Response(wire, { headers: { 'x-nest-size': String(wire.length - 28) } })
       : null));
     try {
