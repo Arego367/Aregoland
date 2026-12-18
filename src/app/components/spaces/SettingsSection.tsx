@@ -12,10 +12,13 @@ export default function SettingsSection({
   visible = true,
   isOpen,
   onToggle,
+  ariaLabel,
 }: {
   id: string;
   icon: React.ReactNode;
-  title: string;
+  /** 5528f: a title with more than text (a hint at the header) needs `ariaLabel`. */
+  title: React.ReactNode;
+  ariaLabel?: string;
   children: React.ReactNode;
   visible?: boolean;
   isOpen: boolean;
@@ -24,7 +27,7 @@ export default function SettingsSection({
   return (
     <CollapsibleSection
       variant="slim"
-      title={title}
+      {...(typeof title === "string" ? { title, ariaLabel } : { title, ariaLabel: ariaLabel ?? "" })}
       leading={icon}
       isOpen={isOpen}
       onToggle={onToggle}

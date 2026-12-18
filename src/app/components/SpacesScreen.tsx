@@ -236,6 +236,7 @@ import SpaceCloudTab from "./SpaceCloudTab";
 import SpaceDownloadsTab from "./SpaceDownloadsTab";
 import WishesTab from "./spaces/WishesTab";
 import { NodeRenameButton, NodeWishesSwitch } from "./spaces/NodeRowControls";
+import { NodeHealth, nodeNoticeCount } from "./spaces/NodeHealth";
 import HouseDeleteDialog from "./spaces/HouseDeleteDialog";
 import { NodeKind, NodeLoad } from "./spaces/NodeLoad";
 import { actsForFounder, isFounderDevice } from "@/app/lib/founder-acting";
@@ -3219,8 +3220,12 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // 1217c: Haus-Knoten — fetcht beim Öffnen der „nodes"-Sektion, refresht bei
   // WS-Events vom Server, pollt alle 30 s während die Sektion offen ist
   // (Online-Indikator). Wird beim Wechsel des selectedSpace neu aufgebaut.
+  // 5528f: the list also loads once when the house settings open for whoever
+  // runs the house, so the collapsed „Knoten" header can show its notices.
+  const nodesRole = selectedSpace?.members.find(m => memberHasDevice(m, identity?.deviceId))?.role;
+  const nodesForHeader = view === "detail" && activeTab === "settings" && (nodesRole === "founder" || nodesRole === "admin");
   useEffect(() => {
-    if (!selectedSpace || !settingsOpen["nodes"] || !identity?.deviceId) {
+    if (!selectedSpace || !(settingsOpen["nodes"] || nodesForHeader) || !identity?.deviceId) {
       setSpaceNodes([]);
       return;
     }
@@ -3239,7 +3244,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       }
     };
     void load();
-    const poll = window.setInterval(() => { void load(); }, 30_000);
+    // Polled only while the section is open (as before 5528f).
+    const poll = settingsOpen["nodes"] ? window.setInterval(() => { void load(); }, 30_000) : undefined;
     const onRegistered = (ev: Event) => {
       const detail = (ev as CustomEvent).detail as { node?: SpaceNode } | undefined;
       if (detail?.node?.space_id === spaceId) void load();
@@ -3256,7 +3262,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       window.removeEventListener("aregoland-space-node-registered", onRegistered);
       window.removeEventListener("aregoland-space-node-revoked", onRevoked);
     };
-  }, [selectedSpace?.id, settingsOpen["nodes"], identity?.deviceId]);
+  }, [selectedSpace?.id, settingsOpen["nodes"], nodesForHeader, identity?.deviceId]);
 
   /**
    * Bruecke fuer den Call-Sender-Key (6.24): synthetischer Channel
@@ -15767,7 +15773,24 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <SettingsSection
                     id="nodes"
                     icon={<Network size={16} aria-hidden="true" />}
-                    title={t('spaces.nodesTitle')}
+                    title={(() => {
+                      // 5528f: the notices of all nodes at the header, open and closed.
+                      const hints = nodeNoticeCount(spaceNodes, t);
+                      if (hints === 0) return t('spaces.nodesTitle');
+                      return (
+                        <span className="flex items-center gap-2">
+                          {t('spaces.nodesTitle')}
+                          <span className="flex items-center gap-1 text-xs font-medium text-accent">
+                            <Lightbulb size={12} aria-hidden="true" />
+                            {t('spaces.nodesHintCount', { count: hints })}
+                          </span>
+                        </span>
+                      );
+                    })()}
+                    ariaLabel={(() => {
+                      const hints = nodeNoticeCount(spaceNodes, t);
+                      return hints === 0 ? undefined : `${t('spaces.nodesTitle')}, ${t('spaces.nodesHintCount', { count: hints })}`;
+                    })()}
                     visible={myRole === "founder" || myRole === "admin"}
                     isOpen={settingsOpen["nodes"] ?? false}
                     onToggle={() => toggleSection("nodes")}
@@ -15835,8 +15858,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                 return (
                                   <li
                                     key={node.id}
-                                    className="bg-background rounded-xl border border-line p-3 flex items-start gap-3"
+                                    className="bg-background rounded-xl border border-line p-3 space-y-3"
                                   >
+                                    <div className="flex items-start gap-3">
                                     <span
                                       role="img"
                                       aria-label={online ? t('spaces.nodesStatusOnline') : t('spaces.nodesStatusOffline')}
@@ -15892,6 +15916,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     >
                                       <Trash2 size={16} aria-hidden="true" />
                                     </Button>
+                                    </div>
+                                    {/* 5528f: house monitoring — the node's state, under the row. */}
+                                    <NodeHealth node={node} />
                                   </li>
                                 );
                               })}
