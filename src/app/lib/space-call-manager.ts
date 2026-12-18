@@ -402,6 +402,12 @@ export function micLost(track: Pick<MediaStreamTrack, 'muted' | 'readyState'>): 
 const UNANNOUNCED_TRACK_WATCH_MS = 15_000;
 /** 5133: how often within that time. */
 const UNANNOUNCED_TRACK_LOOK_MS = 1_000;
+/** 5661v: the question frames replayed to our server once it seats this line (see `preSeatQa`). */
+const PRE_SEAT_QA = new Set([
+  'space_call_qa_key', 'space_call_qa_key_have', 'space_call_qa_ask', 'space_call_qa_vote',
+  'space_call_qa_moderate', 'space_call_qa_settings',
+]);
+const PRE_SEAT_QA_MAX = 32;
 
 // ── Manager ─────────────────────────────────────────────────────────────────
 
@@ -467,6 +473,16 @@ export class SpaceCallManager {
   private serverSeated = false;
   /** 6540: question frames our server sent on the call's line since the join (diagnostics). */
   private serverQaFrames = 0;
+  /**
+   * 5661v: the question frames that change the call's questions (a key claim,
+   * a question, a vote, …) sent while our server had not seated this line —
+   * it dropped them, only the node took them. A node that answers before our
+   * server (NestHaus behind the app server, faster than the laptop tunnel)
+   * hands its key over first and the question is asked on it alone; once the
+   * server seats us its view stands and knew neither. Replayed to the server,
+   * in order, when it seats this line (the same sealed text, so the same id).
+   */
+  private preSeatQa: Record<string, unknown>[] = [];
   private houseDedupe: HouseCallDedupe | null = null;
   /**
    * 6087: why the server (or the house line) said a participant left — its
@@ -992,6 +1008,9 @@ export class SpaceCallManager {
         spaceId,
         // 5659a: every question frame both ways — the node keeps the call's questions too.
         send: (frame) => {
+          if (!this.serverSeated && PRE_SEAT_QA.has(String((frame as { type?: unknown }).type)) && this.preSeatQa.length < PRE_SEAT_QA_MAX) {
+            this.preSeatQa.push(frame as Record<string, unknown>);
+          }
           const viaServer = this.wsTrySend(frame);
           const viaHouse = copyCallFrameToHouseLine(spaceId, deviceId, frame as { type?: unknown });
           return viaServer || viaHouse;
@@ -1004,6 +1023,7 @@ export class SpaceCallManager {
       this.questionsFromHouse = false;
       this.serverSeated = false;
       this.serverQaFrames = 0;
+      this.preSeatQa = [];
       this.houseQaOff?.();
       this.houseQaOff = onHouseQuestionFrame(spaceId, (frame) => {
         if (this.state === 'idle' || !this.questions) return;
@@ -1197,7 +1217,13 @@ export class SpaceCallManager {
       if (msg?.type === 'space_call_joined') {
         this.settleJoin = null;
         // 6540: the server's questions from here on.
-        if (this.ws === ws) this.serverSeated = true;
+        if (this.ws === ws && !this.serverSeated) {
+          this.serverSeated = true;
+          // 5661v: what the server dropped before the seat, now on its own line.
+          const replay = this.preSeatQa;
+          this.preSeatQa = [];
+          for (const f of replay) this.wsTrySend(f);
+        }
       }
       // 5657a: the house line brought this one first.
       if (msg && this.houseDedupe && !this.houseDedupe.pass('server', msg)) {
