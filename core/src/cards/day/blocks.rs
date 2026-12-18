@@ -603,6 +603,136 @@ pub fn whitelisted(cx: &Context, device: Option<&Jv>, whitelist: Option<&Jv>) ->
     Ok(false)
 }
 
+// ── the form's hint and its pause ──────────────────────────────────────────
+
+/// The stored blocks as the web's `loadTimeBlocks` reads them (migrated).
+fn stored_blocks(cx: &Context) -> Jv {
+    let text = store::read(cx, &keys::AREGOLAND_CALENDAR_TIME_BLOCKS);
+    super::block_list::stored_list(text.map(|t| Jv::Str(u16s(&t))).as_ref())
+}
+
+/// `effectiveBlockType`: the set type, else from the legacy `isInterruptible`.
+fn block_type(b: &Jv) -> R<Jv> {
+    let t = get(Some(b), "blockType")?;
+    if truthy(t) {
+        return Ok(t.cloned().unwrap_or(Jv::Null));
+    }
+    Ok(Jv::Str(u16s(if truthy(get(Some(b), "isInterruptible")?) { "work" } else { "fixed_meeting" })))
+}
+
+/// The appointment form's time-block hint (5.10.2, the web's
+/// `overlappingBlocks`): per block the draft `ev` crosses on one of its day
+/// pieces (5.4.4) `{source, block, locks}` — `source` the index of the block
+/// the window belongs to in `all` (a pause hangs on it), `block` the block
+/// standing there that day (a substitute, 5.10.3; over several days the one
+/// that blocks wins over an interruptible one), `locks` whether its type
+/// makes the appointment „fest" (`blockTypeLocksPriority`). Nothing for a
+/// draft without date or time, or made only for others (`othersOnly`, 5.66).
+/// `all` absent = the stored blocks.
+pub fn form_hits(cx: &Context, ev: Option<&Jv>, all: Option<&Jv>, others_only: Option<&Jv>) -> R<Jv> {
+    let all = def(all).cloned().unwrap_or_else(|| stored_blocks(cx));
+    if truthy(others_only) || !truthy(get(ev, "date")?) || !truthy(get(ev, "startTime")?) {
+        return Ok(Jv::Arr(Vec::new()));
+    }
+    let segs = span::segments(ev, None)?;
+    if segs.is_empty() {
+        return Ok(Jv::Arr(Vec::new()));
+    }
+    let types = catalog(cx);
+    let mut out = Vec::new();
+    for (i, tb) in arr(&all, "values")?.iter().enumerate() {
+        let start = span::to_minutes(get(Some(tb), "startTime")?)?;
+        let end = span::to_minutes(get(Some(tb), "endTime")?)?;
+        let wd = days(Some(tb))?;
+        let mut hit: Option<Jv> = None;
+        for seg in &segs {
+            let day = Jv::Num(weekday(span::parse_date(seg.date.as_ref())?));
+            if !includes(&wd, &day)? {
+                continue;
+            }
+            if seg.start_min >= end || seg.end_min <= start {
+                continue;
+            }
+            let effective = match resolve(Some(tb), seg.date.as_ref(), Some(&all))? {
+                Jv::Bool(true) => tb.clone(),
+                Jv::Null => continue,
+                sub => sub,
+            };
+            let soft = |b: &Jv| -> R<bool> { Ok(truthy(get(Some(b), "isInterruptible")?)) };
+            let take = match &hit {
+                None => true,
+                Some(h) => soft(h)? && !soft(&effective)?,
+            };
+            if take {
+                hit = Some(effective);
+            }
+            if !soft(hit.as_ref().expect("set above"))? {
+                break;
+            }
+        }
+        if let Some(block) = hit {
+            let id = block_type(&block)?;
+            let locks = truthy(type_def(Some(&id), &types)?.get("locksPriority"));
+            let mut o = JsObject::new();
+            o.set("source", Jv::Num(i as f64));
+            o.set("interruptible", Jv::Bool(truthy(get(Some(&block), "isInterruptible")?)));
+            o.set("block", block);
+            o.set("locks", Jv::Bool(locks));
+            out.push(Jv::Obj(o));
+        }
+    }
+    Ok(Jv::Arr(out))
+}
+
+/// „Ja, pausieren" on the stored blocks (the web's `writePauses`): each block
+/// named in `ids` gets a pause from `date` to `endDate` (a later day; else
+/// `date`) bound to the appointment `eventId`, put FIRST (the first fitting
+/// pause wins, 5.10.3), and the stamp `stamp`; the list is stored. Telling
+/// the own devices and planning the reminders stay with the caller.
+pub fn pause_for(cx: &Context, a: &Jv) -> R<Jv> {
+    let g = |n: &str| arg(a, n);
+    let ids = def(g("ids")).cloned().unwrap_or(Jv::Arr(Vec::new()));
+    let date = undef_or(g("date"));
+    let last = match (def(g("endDate")), &date) {
+        (Some(Jv::Str(e)), Jv::Str(d)) if e.len() == 10 && e > d => Jv::Str(e.clone()),
+        _ => date.clone(),
+    };
+    let now = def(g("now")).map_or_else(|| "0".to_string(), |v| String::from_utf16_lossy(&to_str(Some(v))));
+    let Jv::Arr(list) = stored_blocks(cx) else { return Ok(Jv::Arr(Vec::new())) };
+    let mut next = Vec::with_capacity(list.len());
+    let mut changed = false;
+    for tb in list {
+        let id = undef_or(get(Some(&tb), "id")?);
+        if !includes(&ids, &id)? {
+            next.push(tb);
+            continue;
+        }
+        let mut ex = JsObject::new();
+        ex.set("id", Jv::Str(u16s(&format!("exc-{now}-{}", String::from_utf16_lossy(&to_str(Some(&id)))))));
+        ex.set("startDate", date.clone());
+        ex.set("endDate", last.clone());
+        ex.set("eventId", undef_or(g("eventId")));
+        let mut exs = vec![Jv::Obj(ex)];
+        if let Some(old) = opt_arr(get(Some(&tb), "exceptions")?, "values")? {
+            exs.extend(old.iter().cloned());
+        }
+        let mut o = tb.spread();
+        o.set("exceptions", Jv::Arr(exs));
+        if let Some(stamp) = def(g("stamp")) {
+            o.set("updatedAt", stamp.clone());
+        }
+        next.push(Jv::Obj(o));
+        changed = true;
+    }
+    let next = Jv::Arr(next);
+    if changed {
+        if let Some(text) = store::stringify(&next) {
+            store::write(cx, &keys::AREGOLAND_CALENDAR_TIME_BLOCKS, &text);
+        }
+    }
+    Ok(next)
+}
+
 // ── the questions and actions ──────────────────────────────────────────────
 
 pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
@@ -637,12 +767,14 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         // 4460e: the stored list and how a whole list is stored ([`super::block_list`]).
         "storedList" => Some(super::block_list::stored_list(g("raw"))),
         "persistPlan" => Some(super::block_list::persist_plan(g("prev"), g("next"))?),
+        "formHits" => Some(form_hits(cx, g("ev"), g("blocks"), g("othersOnly"))?),
         other => return Err(unknown(other)),
     })
 }
 
 pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
     match q {
+        "pauseFor" => Ok(Some(pause_for(cx, a)?)),
         "saveCatalog" => {
             if let Some(text) = store::stringify(&undef_or(arg(a, "entries"))) {
                 store::write(cx, &keys::AREGOLAND_CALENDAR_BLOCK_TYPES, &text);

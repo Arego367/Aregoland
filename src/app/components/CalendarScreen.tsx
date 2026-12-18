@@ -1,5 +1,5 @@
 import { itemSpeakerOf } from "@/app/lib/identities/item-identity";
-import { askDay } from "@/app/lib/day-core";
+import { askDay, spanFields } from "@/app/lib/day-core";
 import { NO_NAME, type ShareableName } from "@/app/lib/shareable-name";
 import { useState, useMemo, useEffect, useCallback, useRef, useLayoutEffect, useContext, type CSSProperties, type ReactNode } from "react";
 import SelectField from "./SelectField";
@@ -111,7 +111,7 @@ import {
   type DisplayEvent,
   type SpanInput,
 } from "@/app/lib/event-span";
-import { blocksOnDate, resolveBlockOnDate } from "@/app/lib/block-substitute";
+import { blocksOnDate } from "@/app/lib/block-substitute";
 import { reconcileEventPauses } from "@/app/lib/block-pause";
 import { blockAtMinute } from "@/app/lib/block-dnd";
 import {
@@ -138,7 +138,7 @@ import { barLadder, type BarStep } from "@/app/lib/calendar-bar-date";
 import { planMonthCell, weekPillShape } from "@/app/lib/calendar-pill-layout";
 import { isShoppingListShown, setShoppingListShown } from "@/app/lib/shopping-list-place";
 import { reminderUnitKey, toCustomReminderMinutes, fromCustomReminderMinutes, type ReminderUnit } from "@/app/lib/reminder-units";
-import { TimeBlockEditor, effectiveBlockType, tbColor } from "./TimeBlockEditor";
+import { TimeBlockEditor, tbColor } from "./TimeBlockEditor";
 import { contactPersonRows, onePerPerson, togglePerson } from "@/app/lib/person-picker";
 import { resolvePeerName, resolvePeerLabel, ownShareableName, ownShareableNameAs, ownDisplayName } from "@/app/lib/app-helpers";
 import { loadIdentity, getVerwalter } from "@/app/auth/identity";
@@ -156,7 +156,6 @@ import {
 } from "@/app/lib/calendar-sync";
 // Die Schlüssel beim Eigentümer holen, nicht über `calendar-sync` (1685q).
 import { LAYERS_KEY } from "@/app/lib/calendar-keys";
-import { blockTypeLocksPriority } from "@/app/lib/block-types";
 import DayView from "./DayView";
 import {
   loadAlternativeProposals,
@@ -4834,51 +4833,25 @@ export function EventFormModal({
   // Zeitblock overlap detection (Weg A)
   const [dismissedTbHints, setDismissedTbHints] = useState<Set<string>>(new Set());
   const overlappingBlocks = useMemo(() => {
-    if (!timeBlocks || timeBlocks.length === 0 || !date || !startTime) return [];
-    // Nur für andere gestellt (5.66, 3336): nicht meine Zeit — mein Zeitblock
-    // ist davon nicht berührt, kein Hinweis und kein „fest" aus ihm.
-    if (selectedInvitees.length > 0 && !includeSelf) return [];
-    // Über die Tages-Stücke der Spanne (5.4.4) statt über den einen Starttag:
-    // ein mehrtägiger Termin trifft Blöcke an jedem seiner Tage, und ein Fenster
-    // über Mitternacht auch am Folgetag. Ohne Spanne ist das genau ein Stück,
-    // also unverändert zum Bestand.
-    const segments = eventSegments({
-      date,
-      endDate: isDateStr(endDate) && endDate > date ? endDate : undefined,
-      startTime,
-      duration,
-      customDurationMinutes,
-      spanMode,
+    if (!timeBlocks || timeBlocks.length === 0) return [];
+    // The rule is card 5's in the core (`blocks` `formHits`, 4477jx): over the
+    // span's day pieces (5.4.4), per block the window owner (`source` — the
+    // pause hangs on it) and the block standing there that day (`block` — a
+    // substitute, 5.10.3; the one that blocks wins), and whether its type
+    // makes the appointment „fest". Nothing when made only for others (5.66).
+    const hits = askDay<{ source: number; block: TimeBlock; locks: boolean }[]>("blocks", "formHits", {
+      ev: spanFields({
+        date,
+        endDate: isDateStr(endDate) && endDate > date ? endDate : undefined,
+        startTime,
+        duration,
+        customDurationMinutes,
+        spanMode,
+      }),
+      blocks: timeBlocks,
+      othersOnly: selectedInvitees.length > 0 && !includeSelf,
     });
-    if (segments.length === 0) return [];
-    // Je Treffer zwei Blöcke: der Block, DEM das Zeitfenster gehört (`source` —
-    // an ihm hängt das Pausieren), und der, der an dem Tag wirklich dort steht
-    // (`block` — bei einer Unterbrechung mit Ersatz ist das ein anderer, 5.10.3).
-    const hits: { source: TimeBlock; block: TimeBlock }[] = [];
-    for (const tb of timeBlocks) {
-      const tbStart = toMinutes(tb.startTime);
-      const tbEnd = toMinutes(tb.endTime);
-      let hit: TimeBlock | null = null;
-      for (const seg of segments) {
-        // 0=Mon..6=Sun mapping (JS: 0=Sun..6=Sat → shift)
-        const jsDay = parseDate(seg.date).getDay();
-        const dayOfWeek = jsDay === 0 ? 6 : jsDay - 1;
-        if (!tb.daysOfWeek.includes(dayOfWeek)) continue;
-        // Ganztags-Stück überdeckt den vollen Tag (00:00–24:00).
-        if (seg.startMin >= tbEnd || seg.endMin <= tbStart) continue;
-        // An einem Ausnahme-Tag steht hier der Ersatz — oder gar nichts.
-        const effective = resolveBlockOnDate(tb, seg.date, timeBlocks);
-        if (!effective) continue;
-        // Bei einer Spanne (5.4.4) trifft der Termin mehrere Tage, an denen
-        // verschiedene Blöcke stehen können. Gemeldet wird der, der wirklich
-        // sperrt — sonst verschluckte ein unterbrechbarer erster Tag den
-        // Hinweis auf einen gesperrten zweiten.
-        if (!hit || (hit.isInterruptible && !effective.isInterruptible)) hit = effective;
-        if (!hit.isInterruptible) break;
-      }
-      if (hit) hits.push({ source: tb, block: hit });
-    }
-    return hits;
+    return hits.map((h) => ({ source: timeBlocks[h.source], block: h.block, locks: h.locks }));
   }, [timeBlocks, date, endDate, startTime, duration, customDurationMinutes, spanMode, selectedInvitees.length, includeSelf]);
 
   // „Ja, pausieren" merkt den Block nur vor; die Pause entsteht erst mit dem
@@ -5046,7 +5019,7 @@ export function EventFormModal({
     // Welle D / 1080b: bei Termin in einem Block mit Vorrang-Eigenschaft (früher
     // exklusiv 'fixed_meeting', jetzt setzbar pro Typ) — Default-Vorschlag 'fixed'.
     // Manuelle Wahl im Form überschreibt (priorityTouched-Flag).
-    const finalPriority: 'fixed' | 'flexible' = (!priorityTouched && blockingBlocks.some(({ block }) => blockTypeLocksPriority(effectiveBlockType(block))))
+    const finalPriority: 'fixed' | 'flexible' = (!priorityTouched && blockingBlocks.some(({ locks }) => locks))
       ? 'fixed'
       : priority;
     // Entwurf VOR `onSave` abschließen: `onSave` schließt das Formular, und ein
@@ -5142,7 +5115,7 @@ export function EventFormModal({
 
   const endTimeShown = customEndTimeInput || dayWindowEndTime(startTime, durationMinutes(duration, customDurationMinutes));
   // ── What the collapsed card says: the values, not a sentence (0.1.113) ──
-  const autoFixed = !priorityTouched && blockingBlocks.some(({ block }) => blockTypeLocksPriority(effectiveBlockType(block)));
+  const autoFixed = !priorityTouched && blockingBlocks.some(({ locks }) => locks);
   const effectivePriority: 'fixed' | 'flexible' = autoFixed ? 'fixed' : priority;
   // The picker rows that stand for a picked person — a stored legacy id of a
   // sibling device marks its person's row (1645k).
