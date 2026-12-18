@@ -35,7 +35,7 @@ import { getLineProof } from '@/app/auth/ownership-proof';
 import { lineAsk } from '@/app/lib/core/line-core';
 import { logDiag, shortId } from '@/app/lib/diagnostics';
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
-import { houseLinesOf, houseNodeReaders, nodeListFor } from '@/app/lib/node-sender-keys';
+import { houseLineMissing, houseLinesOf, houseNodeReaders, nodeListFor } from '@/app/lib/node-sender-keys';
 import { loadSpaces } from '@/app/lib/spaces-domain';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 
@@ -285,14 +285,17 @@ export function wantedHouseLines(
 /** Opens the lines that are wanted, ends the ones that are not, re-dials a refused one at a house change. */
 export async function reconcileHouseLines(refusedToo = false): Promise<void> {
   const spaces = loadSpaces();
-  // A house with a node but no address yet asks the node list (it keeps the addresses).
+  // A house with a node but no address for it yet asks the node list (it keeps the addresses).
+  // 6608: an address kept only for a node that no longer reads the house counts as none.
   for (const space of spaces) {
-    if (!houseNodeReaders(space).length || houseLinesOf(space.id).length) continue;
+    const readers = houseNodeReaders(space);
+    if (!readers.length || !houseLineMissing(space.id, readers)) continue;
     const last = asked.get(space.id) ?? 0;
     if (Date.now() - last < HOUSE_LINE_ASK_EVERY_MS) continue;
     asked.set(space.id, Date.now());
     const me = hausIdentity(space.id)?.deviceId;
-    if (me) { try { await nodeListFor(space.id, me, false); } catch { /* next round */ } }
+    // Kept addresses of a gone node: the cached list is the old one too — read it fresh.
+    if (me) { try { await nodeListFor(space.id, me, houseLinesOf(space.id).length > 0); } catch { /* next round */ } }
   }
   const wanted = wantedHouseLines(loadSpaces(), houseNodeReaders, houseLinesOf);
   for (const spaceId of [...lines.keys()]) {

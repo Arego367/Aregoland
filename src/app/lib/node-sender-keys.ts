@@ -64,6 +64,15 @@ export function houseLinesOf(spaceId: string): HouseLine[] {
 }
 
 /**
+ * 6608: no kept address names a node that reads the house now. Kept addresses
+ * of a node that left (its grant revoked, a new node in its place) count as
+ * none — else the house never asks the list again and its line stays dark.
+ */
+export function houseLineMissing(spaceId: string, readers: readonly string[]): boolean {
+  return !houseLinesOf(spaceId).some((l) => readers.includes(l.nodeId));
+}
+
+/**
  * Keeps the checked addresses of a freshly read node list beside the house;
  * no address left = no key. Only for a house this device holds.
  */
@@ -91,7 +100,7 @@ export async function nodeListFor(spaceId: string, myDeviceId: string, fresh: bo
     // sealed for the node, node-join.ts) — no address could be kept then. Once
     // the house is here, the cached list keeps them; else the new member's
     // house line waited for the list to run out (ten minutes).
-    if (!houseLinesOf(spaceId).length) {
+    if (houseLineMissing(spaceId, houseNodeReadersOf(spaceId))) {
       try { keepHouseLines(spaceId, cached.nodes); } catch { /* the list still answers */ }
     }
     return cached.nodes;
