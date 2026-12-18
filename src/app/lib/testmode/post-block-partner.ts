@@ -66,9 +66,9 @@ export function postBlockChannelName(nonce: string): string {
   return `Prüf-Kanal ${nonce}`;
 }
 
-const pause = (ms: number) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
+export const pause = (ms: number) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
 
-async function waitHeard(peer: string, nonce: string, ms: number): Promise<string | null> {
+export async function waitHeard(peer: string, nonce: string, ms: number): Promise<string | null> {
   const until = Date.now() + ms;
   for (;;) {
     const t = heardFrom(peer, nonce);
@@ -78,13 +78,13 @@ async function waitHeard(peer: string, nonce: string, ms: number): Promise<strin
 }
 
 /** This device's standing Testhaus (as catalog.ts `standingTesthaus`). */
-function ownTesthaus(founderId: string): Space | null {
+export function ownTesthaus(founderId: string): Space | null {
   const all = loadSpaces().filter((s) => s.founderId === founderId && s.name === 'Testhaus' && !isSpaceDead(s.id));
   return all.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))[0] ?? null;
 }
 
 /** Stores `apply` on the fresh house as the house screen's write does: a new version, the node's copy. */
-async function writeHouse(spaceId: string, me: string, apply: (fresh: Space) => Space | null): Promise<boolean> {
+export async function writeHouse(spaceId: string, me: string, apply: (fresh: Space) => Space | null): Promise<boolean> {
   const fresh = loadSpaces().find((s) => s.id === spaceId);
   const next = fresh ? apply(fresh) : null;
   if (!next) return false;

@@ -43,6 +43,8 @@ import { MEMBER_AWAY_SCENARIO, memberAwayFounder } from '@/app/lib/testmode/memb
 import { MEMBER_JOIN_SCENARIO, MEMBER_JOIN_WELCOME_SCENARIO, memberJoinFounder, memberJoinWelcome } from '@/app/lib/testmode/member-join-partner';
 import { NODE_WAKE_SCENARIO, nodeWakeFounder } from '@/app/lib/testmode/node-wake-partner';
 import { POST_BLOCK_SCENARIO, postBlockFounder } from '@/app/lib/testmode/post-block-partner';
+import { CHAT_DELETE_SCENARIO, chatDeleteFounder } from '@/app/lib/testmode/chat-delete-partner';
+import { AUTHOR_AWAY_SCENARIO, authorAwayFounder } from '@/app/lib/testmode/author-away-partner';
 import { checkHouseCallHold, clearClosedTestHouses, houseNote, joinOnInvite, joinTestHouseCall, leaveTestHouses, leaveTrailReport, reportArrivals } from '@/app/lib/testmode/house-partner';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { linkOnCode, readChildLinkText } from '@/app/lib/testmode/child-link-partner';
@@ -1012,6 +1014,20 @@ async function answerTexts(): Promise<void> {
       if (t.scenario === POST_BLOCK_SCENARIO) {
         const nonce = t.nonce;
         void postBlockFounder(peer, nonce).catch(() => answered.delete(nonce));
+        continue;
+      }
+      // 6525bw: a Testhaus member asks the founder for two probe chats and
+      // to delete one while it is online and one while it is away (P10). Not awaited.
+      if (t.scenario === CHAT_DELETE_SCENARIO) {
+        const nonce = t.nonce;
+        void chatDeleteFounder(peer, nonce).catch(() => answered.delete(nonce));
+        continue;
+      }
+      // 6525cd: a Testhaus member asks the founder to post into a probe chat
+      // and step off the server, so only the node can hand the post (P180). Not awaited.
+      if (t.scenario === AUTHOR_AWAY_SCENARIO) {
+        const nonce = t.nonce;
+        void authorAwayFounder(peer, nonce).catch(() => answered.delete(nonce));
         continue;
       }
       // 5526f: a Testhaus member steps away and asks the founder to send it

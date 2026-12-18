@@ -11205,6 +11205,29 @@
             "founder-back": "Der Gründer hat alles aufgehoben und den Prüf-Kanal wieder gelöscht"
           }
         },
+        "chat-delete": {
+          "title": "Ein gelöschter Chat verschwindet bei jedem Mitglied",
+          "steps": {
+            "line": "Dieses Gerät steht im Testhaus, seine Leitung ist offen",
+            "made": "Der Gründer legt zwei Prüf-Kanäle an, beide kommen hier an",
+            "online": "Der Gründer löscht den ersten, er verschwindet hier ohne Neuladen",
+            "away": "Dieses Gerät geht eine Minute vom Server",
+            "back": "Der zweite, gelöscht während dieses Gerät weg war, verschwindet nach der Rückkehr",
+            "stays": "Keiner der beiden Prüf-Kanäle kommt wieder",
+            "others": "Die anderen Chats des Testhauses bleiben",
+            "founder-back": "Der Gründer hat alle Prüf-Kanäle wieder gelöscht"
+          }
+        },
+        "author-away": {
+          "title": "Ein Beitrag öffnet sich, obwohl sein Autor weg ist",
+          "steps": {
+            "line": "Dieses Gerät steht im Testhaus, seine Leitung ist offen",
+            "written": "Der Gründer schreibt in einen Prüf-Kanal und geht vom Server",
+            "room": "Dieses Gerät tritt über den Knoten in den Prüf-Kanal ein",
+            "open": "Der Knoten gibt den Beitrag heraus, dieses Gerät öffnet ihn",
+            "founder-back": "Der Gründer ist zurück und hat den Prüf-Kanal gelöscht"
+          }
+        },
         "node-wake": {
           "title": "Der Knoten weckt ein Mitglied, das seine Leitung verpasst, und es holt nach",
           "steps": {
@@ -11408,12 +11431,13 @@
           }
         },
         "delete-stages": {
-          "title": "Emoji, Vorlage, Haus und Kontakt fragen zweimal vor dem Löschen",
+          "title": "Emoji, Vorlage, Haus, Kontakt und Chat fragen zweimal vor dem Löschen",
           "steps": {
             "emoji": "Emoji: Bild und :kürzel:, Abbrechen behält, „Ja, löschen“ löscht einmal",
             "template": "Vorlage: „Vorlage „…“ löschen?“, Abbrechen behält, „Ja, löschen“ löscht",
             "house": "Haus: Übertragen angeboten, „Bist du sicher?“, Abbrechen behält, „Ja, Haus löschen“ löscht einmal",
-            "contact": "Kontakt: Kontaktseite und Chat-Menü fragen „Bist du sicher?“, Abbrechen behält, „Ja, löschen“ löscht einmal"
+            "contact": "Kontakt: Kontaktseite und Chat-Menü fragen „Bist du sicher?“, Abbrechen behält, „Ja, löschen“ löscht einmal",
+            "chat": "Chat: „Chat „…“ löschen?“ sagt, dass er bei allen verschwindet, Abbrechen behält, „Ja, löschen“ löscht einmal"
           }
         },
         "no-last-seen": {

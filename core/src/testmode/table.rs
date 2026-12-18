@@ -346,6 +346,10 @@ pub const SCENARIOS: &[Row] = &[
     row("house.member-join-away", "house", &["partner"], &["6.73", "6.27"], &["line", "order", "leave", "join", "mls", "welcome", "founder-back", "back"], Some(DAY)),
     // 6525bp: P36 — a real posting block on a Testhaus member (firefox-laptop) set, lifted and set again by the founder; the blocked member keeps receiving the house state, its input closes and opens live.
     row("house.post-block", "house", &["partner"], &["6.65", "6.73"], &["line", "set", "closed", "channel", "row", "lift", "again", "founder-back"], Some(DAY)),
+    // 6525bw: P10 — a chat the founder deletes goes at a member online and at one that was away, and stays gone.
+    row("house.chat-delete", "house", &["partner"], &["6.50", "6.73"], &["line", "made", "online", "away", "back", "stays", "others", "founder-back"], Some(DAY)),
+    // 6525cd: P180 — a member opens a post the node hands back while its author (the founder) is off the server.
+    row("house.author-away", "house", &["partner"], &["6.73"], &["line", "written", "room", "open", "founder-back"], Some(DAY)),
     // 5526f: P352–P355 — a member off its line is woken by the Testhaus' node (browser: the node's own Web Push) and pulls the house after the wake.
     row("house.node-wake", "house", &["partner", "push"], &["6.73", "4.68"], &["line", "subscribed", "order", "away", "wake", "pull", "founder"], Some(DAY)),
     // 6580: a house/channel line waiting out a grown pause is built at once when the network comes back (or the page turns visible).
@@ -398,7 +402,7 @@ pub const SCENARIOS: &[Row] = &[
     row("house.no-last-seen", "house", &[], &["6.81", "6.26"], &["merge", "payload", "words"], None),
     // 6039: a list row's two-stage trash says what it does — „Entfernen" for a house member (6.46), „Löschen" where the entry is destroyed (5.43); a made-up row off-screen, nothing stored or sent.
     row("house.member-remove-label", "house", &[], &["6.46", "5.43"], &["remove", "delete", "missing"], None),
-    row("house.delete-stages", "house", &[], &["0.1.8", "6.2", "4.23"], &["emoji", "template", "house", "contact"], None),
+    row("house.delete-stages", "house", &[], &["0.1.8", "6.2", "4.23", "6.50"], &["emoji", "template", "house", "contact", "chat"], None),
     // 6008f: the founder side on the core, made-up houses — age-level sets (6.49), a failed anchor kept and cleared (6.112), a hand-over without our approval refused and ordered (6.117). Nothing leaves the device.
     row("house.founder-side", "house", &[], &["6.49", "6.112", "6.117"], &["levels", "anchor", "transfer", "newer"], None),
     // 6008g: the contact share link on this device, a made-up card — round trip, refusal, what the server reads (4.33). Nothing leaves the device.

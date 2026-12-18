@@ -280,6 +280,9 @@ import { NODE_WAKE_AWAY_MS, NODE_WAKE_SCENARIO, nodeWakeReadyNonce } from '@/app
 import { housePushKept, pushAllowed as housePushAllowed } from '@/app/lib/house-push';
 import { housePullsSince, houseWakesSince } from '@/app/lib/house-wake-pull';
 import { blockNonce, POST_BLOCK_FREE_WAIT_MS, POST_BLOCK_SCENARIO, POST_BLOCK_STEP_WAIT_MS, postBlockChannelName } from '@/app/lib/testmode/post-block-partner';
+import type { SpaceChatMessage } from '@/app/lib/space-chats';
+import { AUTHOR_AWAY_END_WAIT_MS, AUTHOR_AWAY_FREE_WAIT_MS, AUTHOR_AWAY_JOIN_MS, AUTHOR_AWAY_MS, AUTHOR_AWAY_SCENARIO, authorAwayNonce, authorAwayText, joinRoomOnNodeLine } from '@/app/lib/testmode/author-away-partner';
+import { CHAT_DELETE_FREE_WAIT_MS, CHAT_DELETE_SCENARIO, CHAT_DELETE_STEP_WAIT_MS, chatDeleteNames, chatDeleteNonce } from '@/app/lib/testmode/chat-delete-partner';
 import { joinNonce, MEMBER_JOIN_BACK_WAIT_MS, MEMBER_JOIN_FOUNDER_MS, MEMBER_JOIN_FREE_WAIT_MS, MEMBER_JOIN_LEAVE_WAIT_MS, MEMBER_JOIN_SCENARIO, MEMBER_JOIN_WELCOME_SCENARIO, MEMBER_JOIN_WRITER_ROLE, memberJoinWelcomeText } from '@/app/lib/testmode/member-join-partner';
 import { MEMBER_AWAY_FOUNDER_AT_MS, MEMBER_AWAY_FOUNDER_MS, MEMBER_AWAY_FREE_WAIT_MS, MEMBER_AWAY_MEMBER_MS, MEMBER_AWAY_SCENARIO, memberAwayComment, memberAwayReadyNonce, memberAwayTitle } from '@/app/lib/testmode/member-away-partner';
 import { alltagTasksAtOnce, comingFilterOf, eventShownInAlltag, filterComing, groupEventPlace, groupTaskPlace, setGroupComingFilter, houseTaskStage, loadTaskPlaces, setAlltagTasksAtOnce, setGroupEventPlace, setGroupTaskPlace, setHouseTaskStage, TASK_PLACES_EVENT, TASK_PLACES_KEY, TASKS_AT_ONCE } from '@/app/lib/task-places';
@@ -402,7 +405,7 @@ import { walletCreateProblem } from '@/app/lib/cloud-provider-api';
 import { ContactDeleteQuestion, contactDeleteWords } from '@/app/components/ContactDeleteQuestion';
 import RoomTaskTemplatesSection from '@/app/components/RoomTaskTemplatesSection';
 import { createTemplate, deleteTemplate, getTemplate as getRoomTaskTemplate, loadTemplatesForSpace } from '@/app/lib/room-task-templates';
-import { AdaptiveSheet, CenteredDialog, DialogTitle } from '@/app/components/ui/AppDialog';
+import { AdaptiveSheet, CenteredDialog, ConfirmDialog, DialogTitle } from '@/app/components/ui/AppDialog';
 import type { ModuleGearId } from '@/app/components/AppHeader';
 import { Smile } from 'lucide-react';
 import AppMenu, { AppMenuDotsButton } from '@/app/components/AppMenu';
@@ -17158,6 +17161,299 @@ const housePostBlock = scenarioOf({
 });
 
 /**
+ * 6525bw (card 6.50/6.73 „A deleted chat goes for every member, measured",
+ * P10; 2957, 5922): a chat the founder deletes disappears at a member that is
+ * online and at one that was away, and does not come back — measured between
+ * two devices of the standing Testhaus. Runs on {@link CHAT_DELETE_ROLE}
+ * (the member); the founder chrome-laptop (Prüf-A) answers in
+ * chat-delete-partner.ts:
+ *  - `line`: this device's house line to the node stands open;
+ *  - `made`: the founder adds „Prüf-Kanal <nonce>" and „Prüf-Kanal <nonce>
+ *    weg" (readable by this member's role, not public); within 60 s (asking
+ *    the founder every 15 s, as an open house does) both stand in this
+ *    device's copy of the Testhaus and its role may read them;
+ *  - `online`: the founder deletes the first while this device is on; within
+ *    60 s of its word (asking every 15 s) it is gone here and its id stands
+ *    in this copy's deletion list — no reload;
+ *  - `away`: this device steps off the server (away.ts) for
+ *    {@link CHAT_DELETE_AWAY_MS}; the founder deletes the second meanwhile;
+ *    back, the house line stands open again;
+ *  - `back`: within 60 s of the return the second chat is gone here too — the
+ *    return's own ask (`askHouseStateOnReturn`, 5922), then every 15 s;
+ *  - `stays`: 30 s later, after one more ask, neither probe chat came back;
+ *  - `others`: every other chat this device held before the run is still
+ *    there (new ones of other runs do not count);
+ *  - `founder-back`: the founder deleted whatever probe chat still stood and
+ *    answered with its receipt — the standing house keeps nothing.
+ * Not here: the dialog's „Abbrechen" stage (`house.delete-stages` `chat`) and
+ * the posts in the chat (P10 „Prüf-B writes"; a post is not needed for the
+ * list). Once a day. Figures: `onlineMs` (founder's word → gone here), `backMs`
+ * (return → gone here).
+ */
+const CHAT_DELETE_ROLE: TestRoleName = 'safari-mac';
+const CHAT_DELETE_AWAY_MS = 60_000;
+const CHAT_DELETE_SEE_MS = 60_000;
+
+const houseChatDelete = scenarioOf({
+  id: 'house.chat-delete',
+  timeoutMs: CHAT_DELETE_FREE_WAIT_MS + 5 * CHAT_DELETE_STEP_WAIT_MS,
+  async run(outer) {
+    const steps = ['line', 'made', 'online', 'away', 'back', 'stays', 'others', 'founder-back'];
+    if (outer.role !== CHAT_DELETE_ROLE) {
+      for (const step of steps) outer.skip(step, `runs on ${CHAT_DELETE_ROLE}, a member of the Testhaus; the founder's half answers there`);
+      return;
+    }
+    const th = await testhausInput(outer, 'house.chat-delete', steps);
+    if (!th) return;
+    const { ctx, sp } = th;
+    const founder = (await partners()).find((p) => p.role === TESTHAUS_FOUNDER_ROLE);
+    if (!founder) throw new Error(`${TESTHAUS_FOUNDER_ROLE} steht nicht in der Partner-Liste`);
+    if (!awaySwitchInstalled()) {
+      for (const step of steps) ctx.skip(step, 'this page cannot step off the server (no test app bundle)');
+      return;
+    }
+    const nonce = newNonce();
+    const names = chatDeleteNames(nonce);
+    const founderSaid = () => partnerSaid(founder.deviceId, nonce);
+    const sleep = (ms: number) => new Promise<void>((resolve, reject) => {
+      const t = setTimeout(resolve, Math.max(0, ms));
+      ctx.signal.addEventListener('abort', () => { clearTimeout(t); reject(new Error('abgebrochen')); }, { once: true });
+    });
+    const word = async (n: string, ms: number, what: string): Promise<number> => {
+      await waitFor(() => partnerSaid(founder.deviceId, n) !== null || founderSaid() !== null, CHAT_EVENTS, ms, ctx.signal, `${TESTHAUS_FOUNDER_ROLE} ${what}`);
+      const said = founderSaid();
+      if (said !== null) throw new Error(`${TESTHAUS_FOUNDER_ROLE}: ${said}`);
+      return Date.now();
+    };
+    const house = () => loadSpaces().find((s) => s.id === sp.id);
+    const listed = (name: string) => (house()?.channels ?? []).find((c) => c.name === name);
+    // Asks the founder every 15 s (the first ask after `firstAskIn`) until `done` holds or the time is up.
+    const until = async (done: () => boolean, firstAskIn: number, fail: () => string): Promise<number> => {
+      const t0 = Date.now();
+      let lastAsk = t0 - 15_000 + firstAskIn;
+      for (;;) {
+        if (done()) return Date.now() - t0;
+        if (Date.now() - t0 >= CHAT_DELETE_SEE_MS) throw new Error(fail());
+        if (Date.now() - lastAsk >= 15_000) { lastAsk = Date.now(); void requestSpaceSyncFromFounder(sp.id, sp.founderId); }
+        await sleep(1_000);
+      }
+    };
+    const gone = (id: string | undefined, name: string) => () => {
+      const h = house();
+      return !(h?.channels ?? []).some((c) => c.name === name) && (!id || (h?.listDeletedIds ?? []).includes(id));
+    };
+    const before = new Set((house()?.channels ?? []).map((c) => c.id));
+    let onlineMs: number | null = null;
+    let backMs: number | null = null;
+    const ids: { online?: string; away?: string } = {};
+    try {
+      await ctx.step('line', () => testhausLine(sp.id, ctx.signal));
+      await ctx.step('made', async () => {
+        await sendText(founder.deviceId, testText(CHAT_DELETE_SCENARIO, nonce));
+        await word(chatDeleteNonce.made(nonce), CHAT_DELETE_FREE_WAIT_MS + 60_000, 'legte die Prüf-Kanäle nicht an');
+        await until(() => {
+          const row = (house()?.members ?? []).find((m) => memberHasDevice(m, th.me));
+          const a = listed(names.online);
+          const b = listed(names.away);
+          return !!row && !!a && !!b && canSeeChannel(memberRoleList(row), a) && canSeeChannel(memberRoleList(row), b);
+        }, 0, () => `„${names.online}" und „${names.away}" stehen nach 60 s nicht beide im Testhaus dieses Mitglieds (oder seine Rolle darf sie nicht lesen)`);
+        ids.online = listed(names.online)?.id;
+        ids.away = listed(names.away)?.id;
+      });
+      await ctx.step('online', async () => {
+        await sendText(founder.deviceId, trailText(chatDeleteNonce.del(nonce), 'löschen'));
+        await word(chatDeleteNonce.deleted(nonce), CHAT_DELETE_STEP_WAIT_MS, 'löschte den Prüf-Kanal nicht');
+        onlineMs = await until(gone(ids.online, names.online), 0,
+          () => listed(names.online)
+            ? `„${names.online}" steht 60 s nach dem Löschen beim Gründer noch hier — ohne Neuladen nicht verschwunden`
+            : `„${names.online}" ist weg, aber seine Kennung steht nicht in der Löschliste dieses Mitglieds — ein alter Stand brächte ihn zurück`);
+      });
+      await ctx.step('away', async () => {
+        await sendText(founder.deviceId, trailText(chatDeleteNonce.away(nonce), 'weg'));
+        try {
+          const closed = stepAway(CHAT_DELETE_AWAY_MS);
+          testhausDiag(`chat-delete:away closed=${closed}`, sp.id);
+          await sleep(CHAT_DELETE_AWAY_MS);
+        } finally {
+          comeBack();
+        }
+        await testhausLine(sp.id, ctx.signal);
+      });
+      await ctx.step('back', async () => {
+        const back = Date.now();
+        await word(chatDeleteNonce.deletedAway(nonce), CHAT_DELETE_STEP_WAIT_MS, 'löschte den zweiten Prüf-Kanal nicht, während dieses Gerät weg war');
+        // The return's own ask (5922); when its gate is shut the loop below asks at once.
+        const asked = askHouseStateOnReturn(sp.id, sp.founderId);
+        await until(gone(ids.away, names.away), asked ? 15_000 : 0,
+          () => `„${names.away}" steht ${Math.round((Date.now() - back) / 1000)} s nach der Rückkehr noch hier — beim Gründer ist er gelöscht`);
+        backMs = Date.now() - back;
+      });
+      await ctx.step('stays', async () => {
+        await sleep(15_000);
+        void requestSpaceSyncFromFounder(sp.id, sp.founderId);
+        await sleep(15_000);
+        const back = [names.online, names.away].filter((n) => listed(n));
+        if (back.length) throw new Error(`${back.map((n) => `„${n}"`).join(' und ')} kam nach dem Löschen wieder`);
+      });
+      await ctx.step('others', async () => {
+        const now = new Set((house()?.channels ?? []).map((c) => c.id));
+        const lost = [...before].filter((id) => !now.has(id));
+        if (lost.length) throw new Error(`${lost.length} andere Chats des Testhauses fehlen nach dem Löschen hier (${lost.slice(0, 3).join(', ')})`);
+      });
+    } finally {
+      comeBack();
+      // The founder ends on this word whatever happened: it deletes whichever probe chat still stands.
+      await sendText(founder.deviceId, trailText(chatDeleteNonce.end(nonce), 'ende')).catch(() => {});
+      ctx.figures?.({ onlineMs, backMs });
+    }
+    await ctx.step('founder-back', async () => {
+      await waitFor(() => hasReceipt(founder.deviceId, nonce) || founderSaid() !== null, CHAT_EVENTS, 120_000, ctx.signal,
+        `${TESTHAUS_FOUNDER_ROLE} gab keine Quittung — ob ein Prüf-Kanal noch steht, sagt Diagnose am Gründer`);
+      const said = founderSaid();
+      if (said !== null) throw new Error(`${TESTHAUS_FOUNDER_ROLE}: ${said}`);
+    });
+  },
+});
+
+/**
+ * 6525cd (card 6.73 „A chat message opens although its author is away",
+ * P180, 3510ee): a member opens a post whose author is off the server — the
+ * Testhaus' node hands it back. Measured between two devices of the
+ * standing Testhaus against the real test node. Runs on
+ * {@link AUTHOR_AWAY_ROLE} (Prüf-B, the reader); the founder chrome-laptop
+ * (Prüf-A) is the author and answers in author-away-partner.ts:
+ *  - `line`: this device's house line to the node stands open;
+ *  - `written`: the founder adds „Prüf-Kanal <nonce>" (readable by the founder
+ *    and this member's role, written by the founder only), posts
+ *    „Prüf-<nonce> Ich bin dann weg" into it over the node line — signed and
+ *    sealed for the house's MLS group as the house screen sends — and steps
+ *    off the server for {@link AUTHOR_AWAY_MS}; this device never sat in
+ *    that chat, so it holds nothing of it;
+ *  - `room`: this device joins the chat's room on the node line (the node
+ *    answers `joined`);
+ *  - `open`: this device asks what it misses (`space-chat-digest`, holding
+ *    nothing, again every 10 s) and the node hands the post back
+ *    (`space-chat-backfill` to this device) while the author is still away —
+ *    no other device holds the post: the founder alone may write there and
+ *    nobody else sits in the room. It opens with this device's MLS state,
+ *    reads the text, is the founder's, and its signature holds. The node
+ *    logs „[catchup] 1 Beiträge an … @ space-chat:…" (read there, not here);
+ *  - `founder-back`: the founder is back, deleted the chat (and its history
+ *    on its device) and answered with its receipt.
+ * Only MLS: a house on sender keys would need the node's key hand-over
+ * („[keys] … weitergegeben (Autor nicht da)"), which stays with P180's hand
+ * check. The opened post is not stored here — the chat goes at the end.
+ * Once a day. Figures: `openMs` (from the first ask to the opened post), `asks`.
+ */
+const AUTHOR_AWAY_ROLE: TestRoleName = 'freund';
+const AUTHOR_AWAY_OPEN_MS = 60_000;
+
+const houseAuthorAway = scenarioOf({
+  id: 'house.author-away',
+  timeoutMs: AUTHOR_AWAY_FREE_WAIT_MS + AUTHOR_AWAY_MS + AUTHOR_AWAY_END_WAIT_MS + 3 * AUTHOR_AWAY_JOIN_MS,
+  async run(outer) {
+    const steps = ['line', 'written', 'room', 'open', 'founder-back'];
+    if (outer.role !== AUTHOR_AWAY_ROLE) {
+      for (const step of steps) outer.skip(step, `runs on ${AUTHOR_AWAY_ROLE}, a member of the Testhaus; the founder's half answers there`);
+      return;
+    }
+    const th = await testhausInput(outer, 'house.author-away', steps);
+    if (!th) return;
+    const { ctx, sp } = th;
+    const founder = (await partners()).find((p) => p.role === TESTHAUS_FOUNDER_ROLE);
+    if (!founder) throw new Error(`${TESTHAUS_FOUNDER_ROLE} steht nicht in der Partner-Liste`);
+    const asker = hausIdentity(sp.id)?.deviceId ?? getTestBridge().identity.deviceId;
+    const founderHouseId = sp.founderId;
+    const nonce = newNonce();
+    const founderSaid = () => partnerSaid(founder.deviceId, nonce);
+    const sleep = (ms: number) => new Promise<void>((resolve, reject) => {
+      const t = setTimeout(resolve, Math.max(0, ms));
+      ctx.signal.addEventListener('abort', () => { clearTimeout(t); reject(new Error('abgebrochen')); }, { once: true });
+    });
+    let channelId = '';
+    let msgId = '';
+    let awayAt = 0;
+    let room = '';
+    let joinedHere = false;
+    let openMs: number | null = null;
+    let asks = 0;
+    try {
+      await ctx.step('line', () => testhausLine(sp.id, ctx.signal));
+      await ctx.step('written', async () => {
+        await sendText(founder.deviceId, testText(AUTHOR_AWAY_SCENARIO, nonce));
+        const k = authorAwayNonce.written(nonce);
+        await waitFor(() => partnerSaid(founder.deviceId, k) !== null || founderSaid() !== null, CHAT_EVENTS,
+          AUTHOR_AWAY_FREE_WAIT_MS + 2 * AUTHOR_AWAY_JOIN_MS + 30_000, ctx.signal, `${TESTHAUS_FOUNDER_ROLE} schrieb nichts in den Prüf-Kanal`);
+        const said = founderSaid();
+        if (said !== null) throw new Error(`${TESTHAUS_FOUNDER_ROLE}: ${said}`);
+        awayAt = Date.now();
+        [channelId, msgId] = (partnerSaid(founder.deviceId, k) ?? '').split(' ');
+        if (!channelId || !msgId) throw new Error(`${TESTHAUS_FOUNDER_ROLE} nannte Chat und Beitrag nicht`);
+        room = `space-chat:${sp.id}:${channelId}`;
+      });
+      // The author is surely off before this device asks.
+      await sleep(10_000);
+      await ctx.step('room', async () => {
+        const held = houseRoomsHeld().includes(room);
+        const join = await joinRoomOnNodeLine(sp.id, room, AUTHOR_AWAY_JOIN_MS);
+        if (join !== true) throw new Error(join ? `der Knoten ließ dieses Mitglied nicht in den Prüf-Kanal (${join})` : `der Knoten antwortete ${AUTHOR_AWAY_JOIN_MS / 1000} s nicht auf den Eintritt in den Prüf-Kanal`);
+        joinedHere = !held;
+      });
+      await ctx.step('open', async () => {
+        let wire: SpaceChatMessage | null = null;
+        const off = onHouseLineFrame((s, f) => {
+          if (s !== sp.id || f.room !== room || f.type !== 'space-chat-backfill' || f.targetId !== asker || !Array.isArray(f.messages)) return;
+          const hit = (f.messages as unknown[]).find((m) => !!m && typeof m === 'object' && (m as { id?: unknown }).id === msgId);
+          if (hit) wire = hit as SpaceChatMessage;
+        });
+        const t0 = Date.now();
+        try {
+          let lastAsk = 0;
+          while (!wire) {
+            if (Date.now() - t0 >= AUTHOR_AWAY_OPEN_MS) {
+              throw new Error(`der Knoten gab den Beitrag des abwesenden Autors in ${AUTHOR_AWAY_OPEN_MS / 1000} s nicht heraus (${asks} Nachfragen; Knoten-Log: „[catchup] … Beiträge an …", hat der Knoten einen Haus-Speicher?)`);
+            }
+            if (Date.now() - lastAsk >= 10_000) {
+              lastAsk = Date.now();
+              asks++;
+              const digest = buildDigest(channelId, [], asker, { held: [], wantFrom: null });
+              sendToHouseRoom(sp.id, room, JSON.stringify({ type: 'space-chat-digest', ...digest }));
+            }
+            await sleep(500);
+          }
+        } finally {
+          off();
+        }
+        if (Date.now() - awayAt >= AUTHOR_AWAY_MS - 5_000) throw new Error('der Beitrag kam erst, als der Autor schon wieder da sein konnte — nicht bewiesen, dass der Knoten ihn gab');
+        const got = wire as SpaceChatMessage;
+        const { decryptSpaceChatMessageMls, verifySpaceChatMessage } = await import('@/app/lib/space-chats');
+        const { getMlsRegistrationId } = await import('@/app/lib/mls');
+        const opened = await decryptSpaceChatMessageMls({ msg: got, spaceId: sp.id, registrationId: await getMlsRegistrationId(sp.id) });
+        if (opened.result !== 'decrypted') throw new Error(`der Beitrag kam vom Knoten, ließ sich hier aber nicht öffnen (${opened.result})`);
+        if (opened.msg.text !== authorAwayText(nonce)) throw new Error(`der geöffnete Beitrag sagt „${String(opened.msg.text ?? '').slice(0, 60)}" statt „${authorAwayText(nonce)}"`);
+        if (opened.msg.authorId !== founderHouseId) throw new Error('der geöffnete Beitrag nennt nicht den Gründer als Autor');
+        const sig = await verifySpaceChatMessage(opened.msg);
+        if (sig !== 'valid') throw new Error(`die Unterschrift des geöffneten Beitrags hält nicht (${sig})`);
+        openMs = Date.now() - t0;
+        testhausDiag(`author-away:open ${Math.round(openMs / 1000)}s`, sp.id);
+      });
+    } finally {
+      if (joinedHere && room && !houseRoomsHeld().includes(room)) sendOnHouseLine(sp.id, { type: 'room_leave', room });
+      // The founder ends on this word whatever happened (it reads it once back): it deletes the chat.
+      await sendText(founder.deviceId, trailText(authorAwayNonce.end(nonce), 'ende')).catch(() => {});
+      ctx.figures?.({ openMs, asks });
+    }
+    await ctx.step('founder-back', async () => {
+      await waitFor(() => hasReceipt(founder.deviceId, nonce) || founderSaid() !== null, CHAT_EVENTS,
+        Math.max(0, awayAt + AUTHOR_AWAY_MS - Date.now()) + 120_000, ctx.signal,
+        `${TESTHAUS_FOUNDER_ROLE} gab nach seiner Abwesenheit keine Quittung — ob der Prüf-Kanal noch steht, sagt Diagnose am Gründer`);
+      const said = founderSaid();
+      if (said !== null) throw new Error(`${TESTHAUS_FOUNDER_ROLE}: ${said}`);
+    });
+  },
+});
+
+/**
  * 5526f (card 6.73 „The node wakes a member its line misses" … „The woken
  * phone", P352–P355): a member off its line is woken by the Testhaus' node and
  * pulls from it — measured in the standing Testhaus against the laptop test
@@ -18364,6 +18660,57 @@ const houseDeleteStages = scenarioOf({
         } finally {
           done();
         }
+      }
+    });
+
+    // 6525bw (card 6 P10, 2957am): deleting a house chat asks twice — the
+    // real `ConfirmDialog` with the house screen's own words for a made-up
+    // chat name; nothing of the house is touched.
+    await ctx.step('chat', async () => {
+      const { root, done } = probeRoot(ctx.signal, 'position:fixed;left:-10000px;top:0;width:360px;');
+      const name = `Prüf-Kanal ${newNonce().slice(0, 6)}`;
+      let open = true;
+      let confirmed = 0;
+      const render = () => flushSync(() => root.render(createElement(ConfirmDialog, {
+        open,
+        onOpenChange: (o: boolean) => { open = o; render(); },
+        title: i18n.t('spaces.chatDeleteConfirmTitle', { name }),
+        description: i18n.t('spaces.chatDeleteConfirmBody'),
+        confirmLabel: del,
+        cancelLabel: cancel,
+        variant: 'delete',
+        onConfirm: () => { confirmed += 1; open = false; render(); },
+      })));
+      const count = (): number => confirmed;
+      try {
+        render();
+        await settle();
+        const text = dialogText();
+        if (!text.includes(i18n.t('spaces.chatDeleteConfirmTitle', { name }))) throw new Error(`Stufe 1 fragt nicht „Chat „${name}“ löschen?"`);
+        if (!text.includes(i18n.t('spaces.chatDeleteConfirmBody'))) throw new Error('Stufe 1 sagt nicht, dass der Chat bei allen Mitgliedern verschwindet');
+        const keep = dialogButton(cancel);
+        if (!keep) throw new Error('Stufe 1 hat kein „Abbrechen"');
+        keep.click();
+        await settle();
+        if (count() !== 0) throw new Error('„Abbrechen" hat den Chat gelöscht');
+        if (dialogs().length) throw new Error('„Abbrechen" ließ die Frage stehen');
+        open = true; render();
+        await settle();
+        const first = dialogButton(del);
+        if (!first) throw new Error(`Stufe 1 hat kein „${del}"`);
+        first.click();
+        await settle();
+        if (count() !== 0) throw new Error('schon Stufe 1 hat den Chat gelöscht');
+        if (!dialogText().includes(sure)) throw new Error('Stufe 2 fragt nicht „Bist du sicher?"');
+        // AppDialog's finalVerb: one word is lowered („Löschen" → „Ja, löschen").
+        const chatYes = i18n.t('common.confirmYes', { action: /\s/.test(del.trim()) ? del.trim() : del.trim().charAt(0).toLocaleLowerCase() + del.trim().slice(1) });
+        const second = dialogButton(chatYes);
+        if (!second) throw new Error(`Stufe 2 hat kein „${chatYes}"`);
+        second.click();
+        await settle();
+        if (count() !== 1) throw new Error(`„${chatYes}" lief ${count()}-mal statt einmal`);
+      } finally {
+        done();
       }
     });
   },
@@ -21905,6 +22252,8 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseMemberAway,
   houseMemberJoinAway,
   housePostBlock,
+  houseChatDelete,
+  houseAuthorAway,
   houseNodeWake,
   houseLineOnline,
   houseWebEvents,
