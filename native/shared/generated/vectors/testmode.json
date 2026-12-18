@@ -26033,6 +26033,12 @@
             "t": 800
           },
           {
+            "id": "house.node-monitoring",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
             "id": "house.testhaus",
             "s": "6.73",
             "st": "vorn",
@@ -27422,6 +27428,12 @@
           },
           {
             "id": "house.testhaus-storage",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
+            "id": "house.node-monitoring",
             "s": "6.73",
             "st": "vorn",
             "t": 800
@@ -28809,6 +28821,12 @@
             "t": 800
           },
           {
+            "id": "house.node-monitoring",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
             "id": "house.testhaus",
             "s": "6.73",
             "st": "vorn",
@@ -30168,6 +30186,12 @@
             "t": 800
           },
           {
+            "id": "house.node-monitoring",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
             "id": "house.testhaus",
             "s": "6.73",
             "st": "vorn",
@@ -31513,6 +31537,12 @@
           },
           {
             "id": "house.testhaus-storage",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
+            "id": "house.node-monitoring",
             "s": "6.73",
             "st": "vorn",
             "t": 800
@@ -33001,6 +33031,7 @@
           "calendar.done-tasks",
           "calendar.week-plan",
           "house.testhaus-storage",
+          "house.node-monitoring",
           "house.absence-sick-consent",
           "house.testhaus",
           "house.testhaus-pair",
@@ -33270,6 +33301,7 @@
           "calendar.done-tasks",
           "calendar.week-plan",
           "house.testhaus-storage",
+          "house.node-monitoring",
           "house.absence-sick-consent",
           "house.call",
           "house.testhaus",
@@ -33551,6 +33583,7 @@
           "calendar.done-tasks",
           "calendar.week-plan",
           "house.testhaus-storage",
+          "house.node-monitoring",
           "house.absence-sick-consent",
           "house.family",
           "house.testhaus",
@@ -33839,6 +33872,7 @@
           "calendar.done-tasks",
           "calendar.week-plan",
           "house.testhaus-storage",
+          "house.node-monitoring",
           "house.absence-sick-consent",
           "house.family",
           "house.call",
@@ -34143,6 +34177,7 @@
           "calendar.done-tasks",
           "calendar.week-plan",
           "house.testhaus-storage",
+          "house.node-monitoring",
           "house.absence-sick-consent",
           "house.family",
           "house.call",
@@ -36013,6 +36048,20 @@
         "refused",
         "kept",
         "member"
+      ]
+    },
+    {
+      "category": "house",
+      "everyMs": 86400000,
+      "id": "house.node-monitoring",
+      "needs": [],
+      "sections": [
+        "6.73"
+      ],
+      "steps": [
+        "words",
+        "tally",
+        "health"
       ]
     },
     {
