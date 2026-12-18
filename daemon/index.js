@@ -25,6 +25,7 @@ import { openDaemonStore } from './store.js';
 import { runPairing } from './pairing.js';
 import { pairingReach } from './pairing-reach.js';
 import { createStorageAdapter } from './storage.js';
+import { applyStorageSettings, createStorageLine, STORAGE_RESTART_CODE } from './node-storage-settings.js';
 import { createHandlers } from './handlers.js';
 import { createWsClient } from './ws-client.js';
 import { createLoadMeter } from './load.js';
@@ -141,7 +142,13 @@ async function main() {
     process.exit(0);
   }
 
-  const storage = createStorageAdapter(cfg.storage, log);
+  // 5527g: the storage set from the app (sealed, above the .env); a pending
+  // change is moved and taken over before anything opens the house store.
+  const activeStorage = await applyStorageSettings({
+    envStorage: cfg.storage, dataDir: cfg.dataDir, identity, nodeId: pairing.node_id, spaceId: pairing.space_id,
+    mainNode: cfg.kind !== 'traffic', log,
+  }).catch((err) => { log(`[storage] Einstellung nicht lesbar: ${err.message}`); return cfg.storage; });
+  const storage = createStorageAdapter(activeStorage, log);
   await storage.testConnection();
 
   // 3510df: the house's data lies in the house's S3, sealed (house-store.js) —
@@ -389,6 +396,11 @@ async function main() {
     // 5660a: … and the house's own call relay: credentials to a member's line on its ask.
     const houseRelay = createHouseRelay({ spaceId: pairing.space_id, relay: cfg.houseRelay, log });
     if (!cfg.houseRelay) log('[daemon] Haus-Leitung ohne eigenen Relay (HOUSE_RELAY_SECRET/HOST fehlen) — Haus-Anrufe finden keinen Relay');
+    const storageLine = createStorageLine({
+      spaceId: pairing.space_id, nodeId: pairing.node_id, dataDir: cfg.dataDir, identity,
+      active: () => activeStorage, houseState: () => heldHouseState, log,
+      restart: () => shutdown('Haus-Speicher geändert', STORAGE_RESTART_CODE),
+    });
     houseLine = startHouseLineServer({
       port: cfg.houseLine.port, host: cfg.houseLine.host, tls: cfg.houseLine.tls,
       spaceId: pairing.space_id, nodeId: pairing.node_id,
@@ -404,6 +416,8 @@ async function main() {
         if (houseKeysLine?.onFrame(deviceId, msg, line, text)) return;
         // 5657a: a house call's SDP/ICE to its target's lines, a leave/mute/kick to whom it concerns.
         if (houseCallLine?.onFrame(deviceId, msg, line, text)) return;
+        // 5527g: the founder or an admin reads or sets this node's house storage.
+        if (storageLine.onFrame(deviceId, msg, line)) return;
         // 5660a: a member asks for the house relay's credentials.
         if (houseRelay.onFrame(deviceId, msg, line)) return;
         // 5645a: a Wünsche/page packet or an Olm message to this node itself.
@@ -608,7 +622,8 @@ async function main() {
       })
     : null;
 
-  const shutdown = (signal) => {
+  // 5527g: `code` 75 asks the service manager to start the node again.
+  const shutdown = (signal, code = 0) => {
     log(`[daemon] ${signal} — Shutdown`);
     wsClient.stop();
     callNet?.stop();
@@ -622,7 +637,7 @@ async function main() {
     pageServer?.close();
     void houseLine?.close(); // 5523a
     // 3510dg: the last changes to the house's S3 first (at most 5 s).
-    const done = () => { store.close(); process.exit(0); };
+    const done = () => { store.close(); process.exit(code); };
     const cap = setTimeout(done, 5000);
     houseDb.close().finally(() => { clearTimeout(cap); setTimeout(done, 200); });
   };

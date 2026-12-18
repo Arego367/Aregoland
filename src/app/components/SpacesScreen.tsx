@@ -14,7 +14,7 @@ import { isMlsLineFull, subscribeMlsLineFull } from "@/app/lib/mls/line-refusal"
 import SelectField from "./SelectField";
 import { showAppToast } from "@/app/lib/app-toast";
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
-import { ArrowLeft, Users, LayoutGrid, Calendar, MessageCircle, Settings, Shield, ShieldOff, QrCode, Plus, ChevronRight, Hash, User, Trash2, Edit2, Share2, Heart, Home, Clock, Globe, ShoppingBag, ExternalLink, Info, Check, X, UserPlus, Crown, Eye, ChevronDown, Pin, ThumbsUp, MessageSquare, Megaphone, Newspaper, Send, Lock, Layers, Paperclip, Mic, Play, Pause, Download, FileText, Square, Search, Tag, Sparkles, ArrowUpDown, EyeOff, Camera, RotateCcw, Phone, ClipboardList, Filter, ListChecks, Rss, Euro, Flag, AlertTriangle, Smile, Unlock, Network, Ban, Inbox, Repeat, Library, CloudDownload, Lightbulb, Loader2 } from "lucide-react";
+import { ArrowLeft, Users, LayoutGrid, Calendar, MessageCircle, Settings, Shield, ShieldOff, QrCode, Plus, ChevronRight, Hash, User, Trash2, Edit2, Share2, Heart, Home, Clock, Globe, ShoppingBag, ExternalLink, Info, Check, X, UserPlus, Crown, Eye, ChevronDown, Pin, ThumbsUp, MessageSquare, Megaphone, Newspaper, Send, Lock, Layers, Paperclip, Mic, Play, Pause, Download, FileText, Square, Search, Tag, Sparkles, ArrowUpDown, EyeOff, Camera, RotateCcw, Phone, ClipboardList, Filter, ListChecks, Rss, Euro, Flag, AlertTriangle, Smile, Unlock, Network, Ban, Inbox, Repeat, Library, CloudDownload, Lightbulb, Loader2, HardDrive } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import { listenLatchReasonKeys } from "@/app/lib/listen-latch";
 import { useListenLatchFailure } from "@/app/hooks/use-listen-latch-failure";
@@ -103,6 +103,7 @@ import { dropPendingHouse, keepPendingHouse, pendingHouse, pendingHouses, PENDIN
 import { purgeSpaceOnServer } from "@/app/lib/spaces-api";
 import HouseServerFlow from "./spaces/HouseServerFlow";
 import PendingHouseRow from "./spaces/PendingHouseRow";
+import NodeStoragePage from "./spaces/NodeStoragePage";
 import NodeReachNotice from "./spaces/NodeReachNotice";
 import { signedWithRetiredKey, retiredKeyRecords } from "@/app/lib/founder-record-currency";
 import { resignFounderRecordsElsewhere } from "@/app/lib/founder-record-resign";
@@ -1043,6 +1044,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // 5527f: the server pages of a house being founded (its unfinished record in
   // pending-houses.ts); `fromForm` = opened by „Weiter“ under the house form.
   const [serverFlow, setServerFlow] = useState<{ spaceId: string; fromForm: boolean } | null>(null);
+  // 5527g: the page „Haus-Speicher“ of one main node (house settings → Knoten).
+  const [storageNode, setStorageNode] = useState<{ spaceId: string; nodeId: string; label: string } | null>(null);
   // 5527q: the unfinished houses of this device (founder left the server
   // pages before the server confirmed) — rows „Wartet auf seinen Server“.
   const [waitingHouses, setWaitingHouses] = useState<PendingHouse[]>(() => pendingHouses());
@@ -10675,6 +10678,21 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   }
 
   // ── DETAIL VIEW ──
+  // 5527g: „Haus-Speicher“ of a node stands in place of the house; back → its settings.
+  if (view === "detail" && selectedSpace && storageNode && storageNode.spaceId === selectedSpace.id) {
+    return houseFrame((
+      <NodeStoragePage
+        key={storageNode.nodeId}
+        spaceId={storageNode.spaceId}
+        nodeId={storageNode.nodeId}
+        label={storageNode.label}
+        header={(back) => renderHeader(t('spaces.nodeStorageButton'), back)}
+        onBack={() => setStorageNode(null)}
+        onOpenHelp={onOpenHelp}
+      />
+    ), "detail", selectedSpace.name);
+  }
+
   if (view === "detail" && selectedSpace) {
     // 1168 Sub c: Mitglieder-Sperre — bei suspended/deleted_pending nicht-Gründer
     // sehen statt des Tab-Inhalts nur das Sperr-Overlay.
@@ -15839,6 +15857,19 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       <NodeLoad node={node} />
                                       {/* 2702x: the founder's switch „Wünsche moderieren“ (house-wide nodes, Wünsche on). */}
                                       <NodeWishesSwitch space={selectedSpace} node={node} isFounder={myRole === "founder"} />
+                                      {/* 5527g (Aras Q1787): a main node's house storage, set from here. */}
+                                      {node.kind !== "traffic" && (
+                                        <Button
+                                          variant="secondary"
+                                          size="sm"
+                                          block
+                                          className="mt-2"
+                                          onClick={() => setStorageNode({ spaceId: selectedSpace.id, nodeId: node.id, label: labelText })}
+                                        >
+                                          <HardDrive size={14} aria-hidden="true" />
+                                          <span>{t('spaces.nodeStorageButton')}</span>
+                                        </Button>
+                                      )}
                                     </div>
                                     {/* 2702x (Aras 2702ap): the founder names his node himself. */}
                                     <NodeRenameButton

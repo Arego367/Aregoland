@@ -54,6 +54,16 @@ export function s3Objects(s3) {
   };
 }
 
+/**
+ * 5527g: the folder of this house in the bucket (`aregoland-node/<tag>`), as
+ * the store names it — what a storage move carries over, nothing else.
+ */
+export async function houseStorePrefix({ identity, nodeId, spaceId }) {
+  const nameKey = await derive(identity.privateKeyJwk, nodeId, NAME_INFO, { name: 'HMAC', hash: 'SHA-256', length: 256 }, ['sign']);
+  const mac = await subtle.sign('HMAC', nameKey, new TextEncoder().encode(`house|${spaceId}`));
+  return `${STORE_ROOT}/${Buffer.from(mac).subarray(0, 16).toString('hex')}`;
+}
+
 export async function createHouseStore({ objects, identity, nodeId, spaceId, now = () => Date.now(), log = () => {} }) {
   const sealKey = await derive(identity.privateKeyJwk, nodeId, SEAL_INFO, { name: 'AES-GCM', length: 256 }, ['encrypt', 'decrypt']);
   const nameKey = await derive(identity.privateKeyJwk, nodeId, NAME_INFO, { name: 'HMAC', hash: 'SHA-256', length: 256 }, ['sign']);
