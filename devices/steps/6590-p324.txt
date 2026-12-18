@@ -1,0 +1,53 @@
+# 6590t P324 (card 10): a contact's Nest takes my message while the contact's
+# app is closed - A's side unattended, the probe lines read from the device log
+# (AregoPage delivery <line>, 4355ah), no Diagnose page and no hand tap.
+# A = a phone test app (emu1 = emulator-5554), B = kind2 (the Linux test app,
+# own Nest aregoland-nest3), {toB} = B's name as A's Menschen list shows it
+# (`dev-testrolle liste`).
+# The way - in this order, at once:
+#   1. kz-device laptop hold --for 15
+#   2. kz-hand linux pause-test 5          (B's app gone for 5 min, then back by itself)
+#   3. kz-device laptop start <folder> adb-steps devices/steps/6590-p324.txt a=emulator-5554 apkg=eu.aregoland.app.test toB=<B's name at A>
+#   4. after the run: kz-device laptop result <id>; kz-device laptop release
+# SEE in the result: shot p324-sent shows the bubble with one tick (the run
+# stops unless „Gesendet" shows within 30 s); logcat-p324-emulator-5554.txt holds
+# `delivery nest card in device=<B> taken|same`, `delivery nest hand-over
+# device=<B> way=line|inbox` and `delivery nest answer held taken`, never
+# `no Nest card of this person`; shot p324-delivered shows two ticks after B
+# came back (the run stops unless „Gesendet" is gone within 6 min).
+# Limit: an older message of A to B still at one tick holds „Gesendet" on the
+# screen - the last step then fails although the new one arrived; read the shot.
+pkg {apkg}
+on {a}
+launch
+sleep 8
+reach Menschen|People
+# the test loop would take A back to its start page within seconds (6116dc);
+# the run resumes it by itself at its end (3637)
+tap? Anhalten
+tap? Testlauf ansehen
+tap? Anhalten
+wait Angehalten 30
+leave-testlauf
+reach Menschen|People
+tap Menschen|People
+tap Suchen|Search
+tap-field *
+type {toB}
+back
+tap~ {toB}
+logcat-start
+tap-field *
+type P324 Nest-Lauf kz{n}
+tap Senden|Send
+wait~ P324 Nest-Lauf kz{n} 20
+wait Gesendet 30
+shot p324-sent
+# B's Nest answers „held taken" while B's app is closed
+sleep 30
+logcat-dump p324
+# B's app comes back when its 5 min pause ends: two ticks
+gone Gesendet 360
+shot p324-delivered
+screen
+logcat-dump p324-end
