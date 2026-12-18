@@ -86,16 +86,39 @@ final class ShellHost: ShellPlatformView {
 
     /// The page in a fresh web view (a fresh process) at `url`; the old view
     /// is let go, and with it its process.
+    ///
+    /// 6620: letting go of the view was not enough. On 18.12 the Mac test app's
+    /// old view outlived its removal, its page (cancelled reload) asked for the
+    /// new build again, and with no delegate left that load went through: an
+    /// invisible page without the seam (`ipc_unavailable`, no frames) held the
+    /// app's one-instance lock for hours while the window showed „Aregoland ist
+    /// in einem anderen Fenster offen". So the old page's document is ended
+    /// first (a blank page — its unload frees the lock and stops its code), and
+    /// a retired delegate refuses every further navigation of that view.
     func renew(at url: URL) {
         let old = webView
-        old.navigationDelegate = nil
+        old.navigationDelegate = RetiredPage.shared
         old.uiDelegate = nil
         old.stopLoading()
         old.configuration.userContentController.removeAllScriptMessageHandlers()
+        old.loadHTMLString("", baseURL: nil)
         let fresh = makeShellWebView(coordinator, store: old.configuration.websiteDataStore, url: url)
         place(fresh)
         webView = fresh
         old.removeFromSuperview()
+    }
+}
+
+/// 6620: the delegate of a web view `ShellHost.renew` let go — only the blank
+/// page that ends the old document loads; any other navigation is refused, so a
+/// view that outlives its removal never runs the app a second time unseen.
+final class RetiredPage: NSObject, WKNavigationDelegate {
+    static let shared = RetiredPage()
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        let url = navigationAction.request.url?.absoluteString ?? "about:blank"
+        decisionHandler(url == "about:blank" ? .allow : .cancel)
     }
 }
 
