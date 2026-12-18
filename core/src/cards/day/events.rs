@@ -347,3 +347,68 @@ pub fn upsert_plan(cx: &Context, a: &Jv) -> R<Jv> {
     out.set("changed", Jv::Arr(changes));
     Ok(Jv::Obj(out))
 }
+
+/// `events deletePlan` (4477mk): the store half of the card's delete
+/// (`deleteEvent`, card 5 5.4/5.5) — which records the list holds after the
+/// appointment `id` is deleted with `scope` (`all` default, `one`, `future`)
+/// at the tapped day `instanceDate`. Nothing is written: the caller writes
+/// `next` and does the side effects (reminders, the own devices, the
+/// invitees' cancellation).
+///
+/// * `one` / `future` at a series work on the occurrence's start
+///   (`occurrenceStart`, not the tapped day of a multi-day piece): `one`
+///   adds it to the exdates, `future` cuts the series before it. Where
+///   nothing visible is left the whole series goes, instead of travelling on
+///   as an invisible shell (2944b #5).
+/// * The answer: `null` when the list holds no such appointment; else
+///   `{next, updated}` (the master that stays, stamped) or `{next, removed}`
+///   (the record that went, for the cancellation to its invitees).
+///
+/// `events` is the list to work on; without it the stored one is read.
+pub fn delete_plan(cx: &Context, a: &Jv) -> R<Jv> {
+    use super::series;
+    let g = |n: &str| def(match a {
+        Jv::Obj(o) => o.get(n),
+        _ => None,
+    });
+    let id = g("id");
+    let scope = match g("scope") {
+        Some(s) if s.is_str("one") => "one",
+        Some(s) if s.is_str("future") => "future",
+        _ => "all",
+    };
+    let mut next: Vec<Jv> = match g("events") {
+        Some(Jv::Arr(list)) => list.clone(),
+        _ => load(cx),
+    };
+    let Some(idx) = next.iter().position(|e| same(e.get("id"), id)) else {
+        return Ok(Jv::Null);
+    };
+    let target = next[idx].clone();
+    let mut out = JsObject::new();
+    let instance = g("instanceDate").filter(|v| truthy(Some(v)));
+    if let (true, Some(instance), true) = (scope != "all", instance, truthy(get(Some(&target), "rrule")?)) {
+        let inst = series::occurrence_start(Some(&target), Some(instance))?.unwrap_or_else(|| instance.clone());
+        let remaining = if scope == "one" {
+            let mut ex: Vec<Jv> = array_or_empty(get(Some(&target), "exdates")?, "exdates")?.into_owned();
+            ex.push(inst);
+            let mut reduced = target.spread();
+            reduced.set("exdates", Jv::Arr(js::default_sort(js::unique(ex))));
+            let reduced = Jv::Obj(reduced);
+            if series::has_occurrences(Some(&reduced))? { reduced } else { Jv::Null }
+        } else {
+            series::truncate(Some(&target), Some(&inst))?
+        };
+        if let Jv::Obj(r) = remaining {
+            let updated = stamped(r, &iso(cx.clock.now()));
+            next[idx] = updated.clone();
+            out.set("next", Jv::Arr(next));
+            out.set("updated", updated);
+            return Ok(Jv::Obj(out));
+        }
+    }
+    next.remove(idx);
+    out.set("next", Jv::Arr(next));
+    out.set("removed", target);
+    Ok(Jv::Obj(out))
+}

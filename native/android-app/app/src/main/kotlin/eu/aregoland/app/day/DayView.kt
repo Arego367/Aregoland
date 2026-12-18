@@ -815,6 +815,26 @@ class DayView(
         return plan.optBoolean("seriesGone")
     }
 
+    /**
+     * Deletes an own appointment from its card (`deleteEvent`'s store half,
+     * 4477mk): the core plans the list (`events` `deletePlan` — at a series
+     * instance `one` an exdate, `future` the cut, the whole series where
+     * nothing visible is left) and it is written as planned (`events` `save`).
+     * False when the appointment was not in the list any more.
+     *
+     * Not done here yet: the reminders (cover 4480), telling the own devices
+     * and the invitees' cancellation (4477he, the signed line).
+     */
+    fun deleteEvent(id: String, scope: String?, instanceDate: String?): Boolean {
+        val args = JSONObject()
+            .put("id", id)
+            .put("scope", scope ?: undefMark())
+            .put("instanceDate", instanceDate ?: undefMark())
+        val plan = core.askDay("events", "deletePlan", args) as? JSONObject ?: return false
+        core.actDay("events", "save", JSONObject().put("events", plan.opt("next")))
+        return true
+    }
+
     companion object {
         private const val EVENT_DEFAULTS = "aregoland_calendar_event_defaults"
         private const val DURATION_PRESETS = "aregoland_calendar_duration_presets"

@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -82,6 +83,7 @@ import eu.aregoland.app.ui.theme.solid
 import eu.aregoland.app.ui.theme.tone
 import eu.aregoland.tokens.AccentTone
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.Locale
@@ -156,6 +158,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     }
     // 4477hc: the appointment card of a tapped entry, read off the main thread and again on every change.
     var opened by remember { mutableStateOf<DayEntry?>(null) }
+    val deleting = rememberCoroutineScope()
     var card by remember { mutableStateOf<EventCard?>(null) }
     LaunchedEffect(day, opened, tick) {
         val e = opened
@@ -189,6 +192,13 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                     opened = null
                     form = FormStart(ev.optString("id"), ev.optString("date"), instanceDate = inst)
                 }
+            },
+            // 4477mk: delete from the card; the page closes, the day map follows the store's change.
+            onDelete = if (!own) null else { scope ->
+                val id = shownCard.event.optString("id")
+                val at = shownCard.date
+                opened = null
+                deleting.launch(Dispatchers.Default) { runCatching { day.deleteEvent(id, scope, at) } }
             },
         )
         return

@@ -19,7 +19,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -29,7 +36,17 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -68,17 +85,30 @@ import java.util.Locale
  * case of 1389 never sent the invitation). Everything read from the core
  * ([eu.aregoland.app.day.DayView.card]).
  *
- * The bottom bar holds „Bearbeiten" (4477jt, the form).
+ * The bottom bar holds „Löschen" (4477mk: asked twice in the bar itself,
+ * `PageDeleteQuestion` — at a series the scope „Nur diesen Termin" /
+ * „Diesen und alle zukünftigen" / „Alle Termine der Serie" in stage 1, stage
+ * 2 says what is gone after) and „Bearbeiten" (4477jt, the form).
  *
- * Not yet here (their own steps of cover 4477): the bottom bar's rest (
- * Löschen with the series scope, Duplizieren, a span day's skip and its
- * restore), the answer row of a received invitation with its sending line,
+ * Not yet here (their own steps of cover 4477): Duplizieren, a span day's
+ * skip and its restore, the answer row of a received invitation with its sending line,
  * the withdrawn invitation's banner, the own invitation's sending line.
  */
 @Composable
-fun AlltagEventPage(card: EventCard, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onEdit: (() -> Unit)? = null) {
+fun AlltagEventPage(
+    card: EventCard,
+    paint: DayPaint,
+    onBack: () -> Unit,
+    onMenu: (MenuEntry) -> Unit,
+    onEdit: (() -> Unit)? = null,
+    onDelete: ((scope: String?) -> Unit)? = null,
+) {
     val colors = Aregoland.colors
     val ev = card.event
+    // A series asks for the scope (also at its first occurrence, 2944b #4); „one" preselected (3276).
+    val series = (ev.member("rrule") as? String).orEmpty().isNotEmpty()
+    var asking by rememberSaveable { mutableStateOf(false) }
+    if (asking) BackHandler { asking = false }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -92,16 +122,35 @@ fun AlltagEventPage(card: EventCard, paint: DayPaint, onBack: () -> Unit, onMenu
             )
         },
         bottomBar = {
-            // The bottom bar (0.1.124), only at the own appointment: „Bearbeiten" the
-            // main action, full width (Löschen · Duplizieren join it in 4477ji).
+            // The bottom bar (0.1.124), only at the own appointment: Löschen (and
+            // Duplizieren, 4477ml) side by side; „Bearbeiten" the main action, full width, last.
             if (onEdit != null) {
                 Surface(color = colors.surface) {
                     Column {
                         HorizontalDivider(color = colors.line)
                         Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                            Button(onClick = onEdit, modifier = Modifier.widthIn(max = 512.dp).fillMaxWidth().heightIn(min = 48.dp)) {
-                                Glyph(R.drawable.ic_pencil, null, size = 16.dp)
-                                Text(" " + label(R.string.common__edit), fontWeight = FontWeight.Bold)
+                            Column(Modifier.widthIn(max = 512.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (asking && onDelete != null) {
+                                    DeleteQuestion(ev.optString("title"), series, onCancel = { asking = false }, onConfirm = { scope ->
+                                        asking = false
+                                        onDelete(if (series) scope else null)
+                                    })
+                                } else {
+                                    if (onDelete != null) {
+                                        OutlinedButton(
+                                            onClick = { asking = true },
+                                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
+                                        ) {
+                                            Glyph(R.drawable.ic_trash_2, null, tint = colors.danger, size = 16.dp)
+                                            Text(" " + label(R.string.common__delete))
+                                        }
+                                    }
+                                    Button(onClick = onEdit, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                        Glyph(R.drawable.ic_pencil, null, size = 16.dp)
+                                        Text(" " + label(R.string.common__edit), fontWeight = FontWeight.Bold)
+                                    }
+                                }
                             }
                         }
                     }
@@ -149,6 +198,77 @@ fun AlltagEventPage(card: EventCard, paint: DayPaint, onBack: () -> Unit, onMenu
                 }
             }
         }
+    }
+}
+
+/**
+ * `PageDeleteQuestion` (0.1.8, 0.1.124): the delete asked twice in the page's
+ * bar. Stage 1 the line „Termin „…“ löschen?", at a series the scope (smallest
+ * preselected), „Abbrechen" and the red „Löschen"; stage 2 „Bist du sicher?",
+ * what is gone after, the red „Ja, löschen" and the safe „Abbrechen", which
+ * takes the focus. Stage 2 is read out.
+ */
+@Composable
+private fun DeleteQuestion(title: String, series: Boolean, onCancel: () -> Unit, onConfirm: (String) -> Unit) {
+    val colors = Aregoland.colors
+    var stage by rememberSaveable { mutableStateOf(1) }
+    var scope by rememberSaveable { mutableStateOf("one") }
+    val safeFocus = remember { FocusRequester() }
+    val full = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+    val danger = ButtonDefaults.buttonColors(containerColor = colors.danger, contentColor = colors.dangerFg)
+    if (stage == 1) {
+        Text(label(R.string.calendar__deleteTitle, title), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = colors.text)
+        if (series) {
+            Column(Modifier.selectableGroup()) {
+                Text(label(R.string.calendar__recurDeletePrompt), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+                listOf("one" to R.string.calendar__recurScopeOne, "future" to R.string.calendar__recurScopeFuture, "all" to R.string.calendar__recurScopeAll)
+                    .forEach { (value, text) ->
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 44.dp)
+                                .selectable(selected = scope == value, role = Role.RadioButton) { scope = value }
+                                .padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = scope == value, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = colors.accent))
+                            Text(label(text), modifier = Modifier.padding(start = 8.dp), style = MaterialTheme.typography.bodyMedium, color = colors.text)
+                        }
+                    }
+            }
+        }
+        Button(onClick = onCancel, modifier = full, colors = ButtonDefaults.buttonColors(containerColor = colors.surface2, contentColor = colors.text)) {
+            Text(label(R.string.common__cancel))
+        }
+        Button(onClick = { stage = 2 }, modifier = full, colors = danger) {
+            Glyph(R.drawable.ic_trash_2, null, size = 16.dp)
+            Text(" " + label(R.string.common__delete))
+        }
+    } else {
+        val final = label(
+            when {
+                !series -> R.string.calendar__deleteFinalOne
+                scope == "future" -> R.string.calendar__deleteFinalFuture
+                scope == "all" -> R.string.calendar__deleteFinalAll
+                else -> R.string.calendar__deleteFinalOne
+            },
+        )
+        val sure = label(R.string.common__confirmSureTitle)
+        Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+            Text(sure, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = colors.text)
+            Text(final, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+        }
+        Button(onClick = { onConfirm(scope) }, modifier = full, colors = danger) {
+            Glyph(R.drawable.ic_trash_2, null, size = 16.dp)
+            Text(" " + label(R.string.common__confirmYesDelete))
+        }
+        Button(
+            onClick = onCancel,
+            modifier = full.focusRequester(safeFocus),
+            colors = ButtonDefaults.buttonColors(containerColor = colors.safe, contentColor = colors.safeFg),
+        ) {
+            Glyph(R.drawable.ic_undo_2, null, size = 16.dp)
+            Text(" " + label(R.string.common__cancel))
+        }
+        LaunchedEffect(Unit) { runCatching { safeFocus.requestFocus() } }
     }
 }
 
