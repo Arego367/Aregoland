@@ -40,9 +40,8 @@ function lineAddress(node: SpaceNode): { host: string; port: string } | null {
 type T = (key: string, vars?: Record<string, unknown>) => string;
 
 /**
- * One finding in words, or null when the screen does not show it (the
- * designer's list: offline, not reachable, certificate expired / wrong name /
- * renewal late, members).
+ * One finding in words, or null when the screen does not show it (designer
+ * 5528p + 5528r: every finding of the core but `no_health`).
  */
 function noticeText(f: NodeFinding, node: SpaceNode, t: T): string | null {
   const addr = lineAddress(node);
@@ -67,18 +66,27 @@ function noticeText(f: NodeFinding, node: SpaceNode, t: T): string | null {
       return t("spaces.nodeFindCertExpired", { date: day(f.values.notAfter ?? node.health?.cert?.notAfter) });
     case "cert_wrong_name":
       return t("spaces.nodeFindCertName", { host });
+    case "cert_untrusted":
+      return t("spaces.nodeFindCertUntrusted");
+    case "cert_unreadable":
+      return t("spaces.nodeFindCertUnreadable");
+    case "line_unstable":
+      return t("spaces.nodeFindLineUnstable", { count: Number(f.values.count) || 0 });
+    case "reach_unknown":
+      return t("spaces.nodeHealthReachUnknown");
+    case "reach_old":
+      return t("spaces.nodeHealthReachOld", { date: day(f.values.checkedAt) });
     case "cert_renew_late":
       return t("spaces.nodeFindCertLate", { date: day(f.values.notAfter) });
     case "members_unreached":
     case "members_dropped":
     case "members_login": {
-      // The browser tells no finer cause than these three; each takes the
-      // designer's sentence that says its likely cause.
+      // The browser tells no finer cause than these three words (5528r).
       const reason = f.key === "members_unreached"
-        ? t("spaces.nodeReasonRefused")
+        ? t("spaces.nodeReasonUnreached")
         : f.key === "members_dropped"
-          ? t("spaces.nodeReasonClosedEarly")
-          : t("spaces.nodeReasonTimeout");
+          ? t("spaces.nodeReasonDropped")
+          : t("spaces.nodeReasonLoginFailed");
       return t("spaces.nodeFindMembers", { count: Number(f.values.devices) || 0, time: when(f.values.lastAt), reason });
     }
     default:
@@ -86,29 +94,44 @@ function noticeText(f: NodeFinding, node: SpaceNode, t: T): string | null {
   }
 }
 
-/** The designer's order: offline, not reachable, certificate expired / wrong name, renewal late, members. */
+/**
+ * The designer's order: offline, not reachable, certificate (expired, wrong
+ * name, untrusted, unreadable), renewal late, the node's own line, members;
+ * the reach check's state last.
+ */
 function rank(key: string): number {
   if (key.startsWith("offline")) return 0;
   if (key.startsWith("unreachable_") || key === "no_tls") return 1;
-  if (key === "cert_expired" || key === "cert_wrong_name") return 2;
+  if (key === "cert_expired" || key === "cert_wrong_name" || key === "cert_untrusted" || key === "cert_unreadable") return 2;
   if (key === "cert_renew_late") return 3;
-  return 4;
+  if (key === "line_unstable") return 4;
+  if (key.startsWith("members_")) return 5;
+  return 6;
+}
+
+/** 5528r: the reach check's state is information (rule 198), not a task — not counted. */
+const isInfo = (key: string) => key === "reach_unknown" || key === "reach_old";
+
+export interface NodeNotice {
+  text: string;
+  tone: "accent" | "info";
 }
 
 /** The notices of one node in the screen's order. */
-export function nodeNotices(node: SpaceNode, t: T): string[] {
+export function nodeNotices(node: SpaceNode, t: T): NodeNotice[] {
   if (node.status !== "active") return [];
   const { findings } = nodeFindings(node);
   return [...findings]
     .sort((a, b) => rank(a.key) - rank(b.key))
-    .map((f) => noticeText(f, node, t))
-    .filter((s): s is string => !!s)
-    .map((s) => s.replace(/\s{2,}/g, " ").trim());
+    .flatMap((f) => {
+      const text = noticeText(f, node, t);
+      return text ? [{ text: text.replace(/\s{2,}/g, " ").trim(), tone: isInfo(f.key) ? "info" as const : "accent" as const }] : [];
+    });
 }
 
-/** How many notices all nodes carry together (the header hint). */
+/** How many notices (kind „Hinweis") all nodes carry together — the header hint. */
 export function nodeNoticeCount(nodes: readonly SpaceNode[], t: T): number {
-  return nodes.reduce((n, node) => n + nodeNotices(node, t).length, 0);
+  return nodes.reduce((n, node) => n + nodeNotices(node, t).filter((x) => x.tone === "accent").length, 0);
 }
 
 export function NodeHealth({ node }: { node: SpaceNode }) {
@@ -118,8 +141,8 @@ export function NodeHealth({ node }: { node: SpaceNode }) {
   if (notices.length > 0) {
     return (
       <div className="space-y-2">
-        {notices.map((text, i) => (
-          <NoticeBox key={i} tone="accent">{text}</NoticeBox>
+        {notices.map((n, i) => (
+          <NoticeBox key={i} tone={n.tone}>{n.text}</NoticeBox>
         ))}
       </div>
     );
