@@ -17568,27 +17568,39 @@ const houseLine = scenarioOf({
  * the sealed copy my Nest carries is taken from the house roster — the key
  * that fits the founder's id, never another one. An identity that signs only
  * with a touch has nothing for the Nest: the steps are skipped with the reason.
+ * 6526: on the standing Testhaus (card 6.73) — the leave names the Testhaus,
+ * its founder and this device's own roster row, and is signed and checked
+ * only: never parked, applied or sent, so this device stays a member. `key`
+ * takes the founder's key from the Testhaus' own roster. Made-up stay: the
+ * foreign sender (a stranger the real house has none of), the wrong key of
+ * `key`, and on the founder's own device the founder of `sign`/`check` (a
+ * founder does not leave its own house — it hands it over, 6.117).
  */
 const houseLeave = scenarioOf({
   id: 'house.leave',
   timeoutMs: 20_000,
-  async run(ctx) {
+  async run(outer) {
+    const th = await testhausInput(outer, 'house.leave', ['sign', 'check', 'key']);
+    if (!th) return;
+    const { ctx, sp } = th;
     const { createSpaceLeave, verifySpaceLeave } = await import('@/app/lib/space-leave');
     const { rosterDeviceKey } = await import('@/app/lib/space-leave-sync');
     const me = loadIdentity();
     if (!me?.deviceId) throw new Error('dieses Gerät hat keine Identität');
-    const founder = await throwawayNodeKey();
+    const founder = th.me === th.founder ? await throwawayNodeKey() : { deviceId: th.founder };
     const other = await throwawayNodeKey();
-    const spaceId = `testlauf-haus-austritt-${newNonce()}`;
-    const joinedAt = new Date(Date.now() - 60 * 60_000).toISOString();
-    const row = { deviceId: me.deviceId, displayName: 'Ich', role: 'guest', roles: ['guest'], joinedAt } as unknown as SpaceMember;
+    const spaceId = sp.id;
+    const real = (sp.members ?? []).find((m) => m.deviceId === th.me);
+    const row = (th.me === th.founder
+      ? { deviceId: me.deviceId, displayName: 'Prüf-Ich', role: 'guest', roles: ['guest'], joinedAt: new Date(Date.now() - 60 * 60_000).toISOString() }
+      : real) as unknown as SpaceMember;
     if (requiresTouchToSign(me)) {
       for (const name of ['sign', 'check']) ctx.skip(name, 'diese Identität unterschreibt nur mit Berührung — der Nest trägt nichts von ihr');
     } else {
       const leave = await ctx.step('sign', async () => {
-        const l = await createSpaceLeave({ spaceId, memberId: me.deviceId, founderId: founder.deviceId, allowTouch: false });
+        const l = await createSpaceLeave({ spaceId, memberId: row.deviceId, founderId: founder.deviceId, allowTouch: false });
         if (!l) throw new Error('der Austritt ließ sich ohne Berührung nicht unterschreiben');
-        if (l.device_id !== me.deviceId || l.member_id !== me.deviceId) throw new Error('der Austritt nennt nicht dieses Gerät');
+        if (l.device_id !== me.deviceId || l.member_id !== row.deviceId) throw new Error('der Austritt nennt nicht dieses Gerät');
         return l;
       });
       await ctx.step('check', async () => {
@@ -17599,12 +17611,12 @@ const houseLeave = scenarioOf({
       });
     }
     await ctx.step('key', async () => {
-      const founderRow = { deviceId: founder.deviceId, role: 'founder', signalBundle: { publicKeyJwk: founder.jwk, bundle: {} } };
-      const house = { members: [founderRow, row] } as unknown as Pick<Space, 'members'>;
-      const jwk = await rosterDeviceKey(house, founder.deviceId);
-      if (!jwk || jwk.x !== founder.jwk.x || jwk.y !== founder.jwk.y) throw new Error('der Schlüssel des Gründers kommt nicht aus der Mitgliederliste');
-      const wrong = { members: [{ ...founderRow, signalBundle: { publicKeyJwk: other.jwk, bundle: {} } }] } as unknown as Pick<Space, 'members'>;
-      if (await rosterDeviceKey(wrong, founder.deviceId)) throw new Error('ein Schlüssel, der nicht zur Kennung des Gründers passt, wurde genommen');
+      const jwk = await rosterDeviceKey(sp, th.founder);
+      if (!jwk) throw new Error('aus der Mitgliederliste des Testhauses kommt kein Schlüssel, der zur Kennung des Gründers passt');
+      if ((await deriveDeviceIdFromJwk(jwk)) !== th.founder) throw new Error('der Schlüssel aus der Mitgliederliste passt nicht zur Kennung des Gründers');
+      const founderRow = { deviceId: th.founder, role: 'founder', signalBundle: { publicKeyJwk: other.jwk, bundle: {} } };
+      const wrong = { members: [founderRow] } as unknown as Pick<Space, 'members'>;
+      if (await rosterDeviceKey(wrong, th.founder)) throw new Error('ein Schlüssel, der nicht zur Kennung des Gründers passt, wurde genommen');
     });
   },
 });
@@ -17620,29 +17632,36 @@ const houseLeave = scenarioOf({
  * founder is untouched and the name leaves every chat list; `sight` — after
  * the delete B still sees the chat by „Prüf-Zwei", C does not; `words` — the
  * delete question has its texts. Nothing is stored, nothing leaves the device.
+ * 6526: a copy in memory of the standing Testhaus (card 6.73) — its id, its
+ * founder (A) and two of its other rows (B, C; „pruef-…" rows fill up a
+ * smaller house). The roles „Prüf-Eins"/„Prüf-Zwei" and the „pruef-…" chats
+ * live in the copy only: the Testhaus keeps no role of its own, and the copy
+ * is never saved or sent, so the standing house keeps its roster.
  */
 const houseCustomRoles = scenarioOf({
   id: 'house.custom-roles',
   timeoutMs: 20_000,
-  async run(ctx) {
+  async run(outer) {
+    const th = await testhausInput(outer, 'house.custom-roles', ['rename', 'delete', 'sight', 'words']);
+    if (!th) return;
+    const { ctx } = th;
     await whenCards();
     const one = 'Prüf-Eins';
     const two = 'Prüf-Zwei';
     const renamed = 'Prüf-Neu';
-    const tag = newNonce();
-    const [a, b, c] = ['a', 'b', 'c'].map((x) => `testlauf-rolle-${x}-${tag}`);
+    const a = th.founder;
+    const [b, c] = testhausRows(th, 3).filter((id) => id !== a).concat(th.me === a ? [] : [th.me]).slice(0, 2);
     const chat = (id: string) => ({ id, name: id, readRoles: [one, two], writeRoles: [one] }) as unknown as SpaceChannel;
     const house = {
-      id: `testlauf-haus-rollen-${tag}`,
-      name: 'Prüf-Haus',
+      ...th.sp,
       founderId: a,
       members: [
         { deviceId: a, role: 'founder', roles: ['founder'] },
         { deviceId: b, role: one, roles: [one, two] },
         { deviceId: c, role: one, roles: [one] },
       ],
-      channels: [chat('haus')],
-      rooms: [{ id: 'raum', name: 'Raum', channels: [chat('raum-chat')] }],
+      channels: [chat('pruef-haus')],
+      rooms: [{ id: 'pruef-raum', name: 'Prüf-Raum', channels: [chat('pruef-raum-chat')] }],
       customRoles: [{ id: 'r1', name: one, permissions: {} }, { id: 'r2', name: two, permissions: {} }],
     } as unknown as Space;
     const rolesOf = (s: Space, id: string) => memberRoleList(s.members.find((m) => m.deviceId === id) ?? { role: 'guest' } as SpaceMember).map(String);
@@ -17693,11 +17712,21 @@ const houseCustomRoles = scenarioOf({
  * a founder-only role, or with changed roles is refused, and the probe's
  * reason (`space-role-diag.ts`) names it. An identity that signs only with a
  * touch skips the steps with the reason.
+ * 6526: on the standing Testhaus (card 6.73) — its id, and as target a real
+ * member row of it (a throwaway id when the house has none). On the
+ * Testhaus' founder device the founder is the real one; on a member's device
+ * this device stands in as founder in memory (a member cannot sign as the
+ * founder — the missing right keeps that seat made-up). The delegate stays
+ * a throwaway key: its grant needs a private key no real member hands over.
+ * Nothing is applied to the house, stored or sent.
  */
 const houseRoleGrant = scenarioOf({
   id: 'house.role-grant',
   timeoutMs: 20_000,
-  async run(ctx) {
+  async run(outer) {
+    const th = await testhausInput(outer, 'house.role-grant', ['delegation', 'grant', 'refused']);
+    if (!th) return;
+    const { ctx } = th;
     const { createRoleDelegation, verifyRoleDelegation, roleGrantCanonical, computeBestGrants, applyRosterRoles } = await import('@/app/lib/space-role-signature');
     const { accountKeyCertPayload } = await import('@/app/lib/account-key-cert');
     const { roleGrantRefusalReason } = await import('@/app/lib/space-role-diag');
@@ -17716,8 +17745,8 @@ const houseRoleGrant = scenarioOf({
     const acct = await pair();
     const delegateId = await deriveDeviceIdFromJwk(id.pub);
     const cert = await signData({ keyType: 'jwk', privateKeyJwk: id.priv }, accountKeyCertPayload(acct.pub));
-    const target = (await throwawayNodeKey()).deviceId;
-    const spaceId = `testlauf-haus-rolle-${newNonce()}`;
+    const target = th.others.find((id) => id !== th.founder) ?? (await throwawayNodeKey()).deviceId;
+    const spaceId = th.sp.id;
     const founderId = me.deviceId;
     const delegation = await ctx.step('delegation', async () => {
       const d = await createRoleDelegation({ spaceId, delegateDeviceId: delegateId, allowTouch: false });
@@ -18285,11 +18314,21 @@ const houseDeleteStages = scenarioOf({
  * approval no hand-over holds, nor one naming another founder; `newer`: a
  * later hand-over is newer than an earlier one, not the other way round. An
  * identity that signs only with a touch skips the two signing steps.
+ * 6526: on the standing Testhaus (card 6.73) — `levels` also reads the
+ * Testhaus' own set (6 · 12 · 16 · 18, laid by `house.testhaus`) as it is
+ * held on this device (on a member's device once it holds a set); the hand-over names the Testhaus and a real member of
+ * it as target, and is signed and checked only — never applied, stored or
+ * sent, so the standing house keeps its founder. `anchor` keeps a made-up
+ * „pruef-…" house: a failure noted and cleared under the Testhaus' id would
+ * clear a real anchor failure of the standing house.
  */
 const houseFounderSide = scenarioOf({
   id: 'house.founder-side',
   timeoutMs: 20_000,
-  async run(ctx) {
+  async run(outer) {
+    const th = await testhausInput(outer, 'house.founder-side', ['levels', 'anchor', 'transfer', 'newer']);
+    if (!th) return;
+    const { ctx } = th;
     const { normalizeFskLevels, fskLevelsFloor, fskLevelAllowed } = await import('@/app/auth/fsk');
     const { noteSpaceAnchorFailure, loadSpaceAnchorFailure, clearSpaceAnchorFailure } = await import('@/app/lib/space-anchor-failure');
     const { createFounderTransfer, verifyFounderTransfer, founderTransferCanonical, transferIsNewer } = await import('@/app/lib/space-role-signature');
@@ -18305,9 +18344,15 @@ const houseFounderSide = scenarioOf({
       if (!fskLevelAllowed([18], 21)) throw new Error('ein Konto ab 21 kommt nicht in ein Haus ab 18');
       if (fskLevelAllowed([18], 16)) throw new Error('ein Konto ab 16 kommt in ein Haus ab 18');
       if (fskLevelAllowed(null, 18)) throw new Error('eine kaputte Menge lässt jemanden herein');
+      // The founder lays the set (house.testhaus `level`); a member holds it once the house's level grant reached it.
+      if (th.me === th.founder || th.sp.fskLevels) {
+        const held = JSON.stringify(normalizeFskLevels(th.sp.fskLevels ?? null));
+        if (held !== JSON.stringify(TESTHAUS_LEVELS)) throw new Error(`das Testhaus hält auf diesem Gerät die Stufen ${held} statt ${JSON.stringify(TESTHAUS_LEVELS)}`);
+        if (fskLevelsFloor(th.sp.fskLevels ?? null) !== 6) throw new Error('die Untergrenze des Testhauses ist nicht 6');
+      }
     });
     await ctx.step('anchor', async () => {
-      const spaceId = `testlauf-haus-anker-${newNonce()}`;
+      const spaceId = `pruef-haus-anker-${newNonce()}`;
       try {
         noteSpaceAnchorFailure(spaceId, 'Testlauf', 'nicht_erreichbar', 503);
         const first = loadSpaceAnchorFailure(spaceId);
@@ -18329,8 +18374,8 @@ const houseFounderSide = scenarioOf({
       for (const name of ['transfer', 'newer']) ctx.skip(name, 'diese Identität unterschreibt nur mit Berührung — der Testlauf berührt nicht');
       return;
     }
-    const spaceId = `testlauf-haus-gruender-${newNonce()}`;
-    const target = (await throwawayNodeKey()).deviceId;
+    const spaceId = th.sp.id;
+    const target = th.others.find((id) => id !== th.founder) ?? (await throwawayNodeKey()).deviceId;
     const t0 = Date.now();
     const earlier = await ctx.step('transfer', async () => {
       const t = await createFounderTransfer({ spaceId, newFounderId: target, allowTouch: false, now: t0 });
@@ -18512,49 +18557,63 @@ const familySecondGuardian = scenarioOf({
  * rooms and channels name the new id, and an id that is no member gives no
  * house; `founder`: a founder may continue as an id not in the house, not as a
  * member, and nobody but the founder may start it.
+ * 6526: a copy in memory of the standing Testhaus (card 6.73) — its id, its
+ * founder and a real member row of it as the one who continues (a „pruef-…"
+ * row when the house has no other member). The row's roles, points and role
+ * grant, the „pruef-…" room and chat and the new id are probe values in the
+ * copy only; it is never saved or sent, so nobody's place in the standing
+ * house ends.
  */
 const houseMemberContinue = scenarioOf({
   id: 'house.member-continue',
   timeoutMs: 15_000,
-  async run(ctx) {
+  async run(outer) {
+    const th = await testhausInput(outer, 'house.member-continue', ['statement', 'rekey', 'founder']);
+    if (!th) return;
+    const { ctx, sp } = th;
     const cont = await import('@/app/lib/space-member-continue');
-    const spaceId = `testlauf-haus-weiter-${newNonce()}`;
+    const spaceId = sp.id;
     const T0 = '2026-12-01T00:00:00.000Z';
+    const F = th.founder;
+    const OLD = (th.me !== F ? th.me : th.member) ?? `pruef-mitglied-${newNonce()}`;
+    const NEW = `pruef-neu-${newNonce()}`;
+    const NOBODY = `pruef-niemand-${newNonce()}`;
+    const founderRow = (sp.members ?? []).find((m) => m.deviceId === F);
     const house = {
-      id: spaceId, name: 'Testlauf', founderId: 'tl-gruender', createdAt: T0, removedMembers: [],
+      ...sp, removedMembers: [],
       members: [
-        { deviceId: 'tl-gruender', displayName: 'Gründer', role: 'founder', roles: ['founder'], joinedAt: T0, updatedAt: T0 },
-        { deviceId: 'tl-alt', displayName: 'Anna', role: 'admin', roles: ['admin', 'Kassenwart'], joinedAt: T0, updatedAt: T0, points: 42, roleGrant: { testlauf: true } },
+        { ...founderRow, deviceId: F, role: 'founder', roles: ['founder'] },
+        { deviceId: OLD, displayName: 'Prüf-Anna', role: 'admin', roles: ['admin', 'Prüf-Kassenwart'], joinedAt: T0, updatedAt: T0, points: 42, roleGrant: { testlauf: true } },
       ],
-      channels: [{ id: 'tl-kanal', name: 'Allgemein', isGlobal: true, excludedMemberIds: ['tl-alt'] }],
-      rooms: [{ id: 'tl-raum', spaceId, name: 'Garten', creatorId: 'tl-alt', moderatorId: 'tl-alt', memberIds: ['tl-gruender', 'tl-alt'], createdAt: T0 }],
+      channels: [{ id: 'pruef-kanal', name: 'Prüf-Allgemein', isGlobal: true, excludedMemberIds: [OLD] }],
+      rooms: [{ id: 'pruef-raum', spaceId, name: 'Prüf-Garten', creatorId: OLD, moderatorId: OLD, memberIds: [F, OLD], createdAt: T0 }],
     } as unknown as Parameters<typeof cont.continueMemberInSpace>[0];
     await ctx.step('statement', async () => {
-      const line = cont.spaceContinueCanonical(spaceId, 'tl-alt', 'tl-neu', 123);
-      if (line !== `space-member-continue|${spaceId}|tl-alt|tl-neu|123`) throw new Error(`die Aussage lautet ${line}`);
-      const bare = { type: 'space-member-continue', spaceId, oldId: 'tl-alt', newId: 'tl-neu', at: Date.now(), old: {}, new: {} };
+      const line = cont.spaceContinueCanonical(spaceId, OLD, NEW, 123);
+      if (line !== `space-member-continue|${spaceId}|${OLD}|${NEW}|123`) throw new Error(`die Aussage lautet ${line}`);
+      const bare = { type: 'space-member-continue', spaceId, oldId: OLD, newId: NEW, at: Date.now(), old: {}, new: {} };
       if (await cont.verifyContinueStatement(bare as unknown as Parameters<typeof cont.verifyContinueStatement>[0])) throw new Error('eine Aussage ohne unterschriebene Hälften gilt');
     });
     await ctx.step('rekey', async () => {
-      const next = cont.continueMemberInSpace(house, 'tl-alt', 'tl-neu', { at: T0, displayName: 'Anna P' });
+      const next = cont.continueMemberInSpace(house, OLD, NEW, { at: T0, displayName: 'Prüf-Anna P' });
       if (!next) throw new Error('das Mitglied ließ sich nicht fortsetzen');
-      const row = next.members.find((m) => m.deviceId === 'tl-neu') as unknown as Record<string, unknown> | undefined;
+      const row = next.members.find((m) => m.deviceId === NEW) as unknown as Record<string, unknown> | undefined;
       if (!row) throw new Error('die neue Kennung steht nicht in der Liste');
-      if (row.role !== 'admin' || JSON.stringify(row.roles) !== '["admin","Kassenwart"]' || row.points !== 42 || row.joinedAt !== T0) throw new Error('Rolle, Rollen, Punkte oder Beitrittsdatum gingen verloren');
-      if (row.displayName !== 'Anna P') throw new Error('der neue Name steht nicht da');
+      if (row.role !== 'admin' || JSON.stringify(row.roles) !== '["admin","Prüf-Kassenwart"]' || row.points !== 42 || row.joinedAt !== T0) throw new Error('Rolle, Rollen, Punkte oder Beitrittsdatum gingen verloren');
+      if (row.displayName !== 'Prüf-Anna P') throw new Error('der neue Name steht nicht da');
       if ('roleGrant' in row) throw new Error('der Rollen-Nachweis der alten Kennung blieb');
-      if (next.members.some((m) => m.deviceId === 'tl-alt')) throw new Error('die alte Kennung steht noch in der Liste');
-      if (!(next.removedMembers ?? []).some((t) => t.deviceId === 'tl-alt')) throw new Error('die alte Kennung hat keinen Grabstein');
+      if (next.members.some((m) => m.deviceId === OLD)) throw new Error('die alte Kennung steht noch in der Liste');
+      if (!(next.removedMembers ?? []).some((t) => t.deviceId === OLD)) throw new Error('die alte Kennung hat keinen Grabstein');
       const room = (next.rooms ?? [])[0] as unknown as { creatorId: string; moderatorId: string; memberIds: string[] } | undefined;
-      if (!room || room.creatorId !== 'tl-neu' || room.moderatorId !== 'tl-neu' || !room.memberIds.includes('tl-neu') || room.memberIds.includes('tl-alt')) throw new Error('der Raum nennt noch die alte Kennung');
+      if (!room || room.creatorId !== NEW || room.moderatorId !== NEW || !room.memberIds.includes(NEW) || room.memberIds.includes(OLD)) throw new Error('der Raum nennt noch die alte Kennung');
       const channel = (next.channels ?? [])[0] as unknown as { excludedMemberIds?: string[] } | undefined;
-      if (JSON.stringify(channel?.excludedMemberIds) !== '["tl-neu"]') throw new Error('der Kanal nennt noch die alte Kennung');
-      if (cont.continueMemberInSpace(house, 'tl-niemand', 'tl-neu', { at: T0 }) !== null) throw new Error('eine fremde Kennung ließ sich fortsetzen');
+      if (JSON.stringify(channel?.excludedMemberIds) !== JSON.stringify([NEW])) throw new Error('der Kanal nennt noch die alte Kennung');
+      if (cont.continueMemberInSpace(house, NOBODY, NEW, { at: T0 }) !== null) throw new Error('eine fremde Kennung ließ sich fortsetzen');
     });
     await ctx.step('founder', async () => {
-      if (cont.founderContinueStart(house, 'tl-gruender', 'tl-neu') !== 'go') throw new Error('der Gründer kann nicht unter einer neuen Kennung weitermachen');
-      if (cont.founderContinueStart(house, 'tl-gruender', 'tl-alt') !== 'not-possible') throw new Error('der Gründer kann als ein Mitglied weitermachen');
-      if (cont.founderContinueStart(house, 'tl-alt', 'tl-neu') !== 'not-possible') throw new Error('ein Mitglied kann die Gründer-Fortsetzung starten');
+      if (cont.founderContinueStart(house, F, NEW) !== 'go') throw new Error('der Gründer kann nicht unter einer neuen Kennung weitermachen');
+      if (cont.founderContinueStart(house, F, OLD) !== 'not-possible') throw new Error('der Gründer kann als ein Mitglied weitermachen');
+      if (cont.founderContinueStart(house, OLD, NEW) !== 'not-possible') throw new Error('ein Mitglied kann die Gründer-Fortsetzung starten');
     });
   },
 });
@@ -19100,23 +19159,31 @@ const houseChildCareTimes = scenarioOf({
  * replaces the held one, and a sender whose matrix is older than the held one
  * is shown the newer one (the push-back of 5921: the matrix travels only in
  * the house sync, which a member whose counter stands ahead never asks for).
- * A made-up house in memory — nothing stored or sent.
+ * Nothing stored or sent.
+ * 6526: on the standing Testhaus (card 6.73) — its id, its founder (F) and
+ * two of its other rows (B, D; „pruef-…" rows fill up a smaller house). The
+ * role „Prüf-Helfer" and the rows' roles are in memory only: the Testhaus
+ * keeps no role of its own, and giving a real member one would change the
+ * standing house. The forged matrix and the other founder of `behind` stay
+ * made-up: the real house has neither a forged signature nor a second founder.
  */
 const houseRoleMatrix = scenarioOf({
   id: 'house.role-matrix',
   timeoutMs: 30_000,
-  async run(ctx) {
-    const house = `testlauf-rollen-${newNonce()}`;
-    const F = 'AC-0000-0000-000F';
-    const B = 'AC-0000-0000-000B';
-    const D = 'AC-0000-0000-000D';
-    const helfer = (on: boolean): CustomRole[] => [{ id: 'role-h', name: 'Helfer', color: 'blue', permissions: {
+  async run(outer) {
+    const th = await testhausInput(outer, 'house.role-matrix', ['holder', 'unsigned', 'behind']);
+    if (!th) return;
+    const { ctx } = th;
+    const house = th.sp.id;
+    const F = th.founder;
+    const [B, D] = testhausRows(th, 3).filter((id) => id !== F).concat(th.me === F ? [] : [th.me]).slice(0, 2);
+    const helfer = (on: boolean): CustomRole[] => [{ id: 'role-h', name: 'Prüf-Helfer', color: 'blue', permissions: {
       inviteMembers: false, removeMembers: false, manageChats: false, postNews: false, createEvents: false,
       reactNews: false, viewSettings: false, visibleSettingsSections: [], manageSchedule: false,
       reportAbsence: false, viewAbsenceDetails: false, manageBookingSlots: false, moderateCalls: false,
       manageRoles: false, moderateBlocks: on, moderateWishes: false } } as CustomRole];
-    const adminHelfer = { deviceId: B, role: 'admin', roles: ['admin', 'Helfer'] } as SpaceMember;
-    const helferOnly = { deviceId: D, role: 'Helfer', roles: ['Helfer'] } as unknown as SpaceMember;
+    const adminHelfer = { deviceId: B, role: 'admin', roles: ['admin', 'Prüf-Helfer'] } as SpaceMember;
+    const helferOnly = { deviceId: D, role: 'Prüf-Helfer', roles: ['Prüf-Helfer'] } as unknown as SpaceMember;
     await ctx.step('holder', async () => {
       if (!memberCanModerateBlocks(adminHelfer, helfer(true), false)) throw new Error('Admin + „Helfer“ darf mit eingeschaltetem Recht nicht sperren');
       if (memberCanModerateBlocks(adminHelfer, helfer(false), false)) throw new Error('Admin + „Helfer“ sperrt noch, obwohl das Recht der Rolle aus ist');
@@ -19143,7 +19210,7 @@ const houseRoleMatrix = scenarioOf({
       if (roleMatrixSenderBehind(kept(2_000), { updated_at: 2_000 }, F)) throw new Error('bei gleicher Matrix wird zurückgeschickt (Pingpong)');
       if (roleMatrixSenderBehind(kept(2_000), { updated_at: 3_000 }, F)) throw new Error('eine neuere, abgelehnte Matrix löst ein Zurückschicken aus');
       if (roleMatrixSenderBehind({ via: 'incoming', roleMatrix: { updated_at: 3_000, founder_id: F } }, { updated_at: 3_000 }, F)) throw new Error('eine angenommene Matrix löst ein Zurückschicken aus');
-      if (roleMatrixSenderBehind(kept(2_000), { updated_at: 1_000 }, 'AC-0000-0000-000E')) throw new Error('die Matrix eines anderen Gründers wird zurückgeschickt');
+      if (roleMatrixSenderBehind(kept(2_000), { updated_at: 1_000 }, `pruef-anderer-gruender-${newNonce()}`)) throw new Error('die Matrix eines anderen Gründers wird zurückgeschickt');
     });
   },
 });
