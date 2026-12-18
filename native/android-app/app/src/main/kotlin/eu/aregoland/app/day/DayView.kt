@@ -664,6 +664,40 @@ class DayView(
         return listOf(preset to custom)
     }
 
+    /**
+     * The colour and label a form starts with (`initial?.color ?? defaults.color`,
+     * `initial?.label ?? defaults.label ?? ""`): the stored defaults over the
+     * built-in „blue" — also for an appointment that carries none.
+     */
+    fun formColourLabel(initial: JSONObject?): Pair<String, String> {
+        val d = runCatching { JSONObject(core.local(EVENT_DEFAULTS) ?: "{}") }.getOrNull()
+        val color = (initial?.member("color") ?: d?.member("color")) as? String ?: "blue"
+        val label = (initial?.member("label") ?: d?.member("label")) as? String ?: ""
+        return color to label
+    }
+
+    /** The saved appointment labels (core `labels` `load`): name and colour each. */
+    fun labels(): List<JSONObject> {
+        val all = core.askDay("labels", "load") as? JSONArray ?: return emptyList()
+        return (0 until all.length()).mapNotNull { all.optJSONObject(it) }
+    }
+
+    /**
+     * `handleSaveLabel`: a label not saved yet (by name, any case) is saved
+     * with the appointment's colour; an existing one keeps its colour (one red
+     * „Sport" must not re-colour the label). Telling the own devices about the
+     * new label is not done natively yet (the card 5 sync).
+     */
+    fun addLabel(name: String, color: String) {
+        val n = name.trim()
+        if (n.isEmpty()) return
+        val all = labels()
+        if (all.any { it.optString("name").equals(n, ignoreCase = true) }) return
+        val label = JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("name", n).put("color", color)
+            .put("updatedAt", java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.ROOT).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date()))
+        core.actDay("labels", "save", JSONObject().put("labels", JSONArray(all + label)))
+    }
+
     /** An own appointment as stored (core `events` `load`), or null. */
     fun ownEvent(id: String): JSONObject? {
         val all = core.askDay("events", "load") as? JSONArray ?: return null

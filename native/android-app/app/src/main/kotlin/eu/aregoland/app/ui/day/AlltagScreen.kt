@@ -168,7 +168,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     LaunchedEffect(day, tick) { proposes = withContext(Dispatchers.Default) { runCatching { day.proposesToGuardian() }.getOrDefault(true) } }
     val formStart = form
     if (formStart != null) {
-        AlltagEventForm(day, formStart, onDone = { form = null }, onMenu = onMenu)
+        AlltagEventForm(day, paint, formStart, onDone = { form = null }, onMenu = onMenu)
         return
     }
     val shownCard = card

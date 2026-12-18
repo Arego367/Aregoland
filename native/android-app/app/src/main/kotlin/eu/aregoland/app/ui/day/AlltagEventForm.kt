@@ -55,6 +55,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayDates
+import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.member
 import eu.aregoland.app.ui.dashboard.AvatarMenu
@@ -100,9 +101,13 @@ data class FormStart(val eventId: String?, val date: String, val startTime: Stri
 /**
  * What the form reads before it opens: the stored appointment (null = new),
  * the start duration, the duration choices, the repeat fields it starts with
- * and — for a stored rule the fields cannot express — that rule's words.
+ * and — for a stored rule the fields cannot express — that rule's words;
+ * the colour, label, own colour row and saved labels it starts with.
  */
-private class FormRead(val initial: JSONObject?, val duration: String, val choices: List<Int>, val repeat: RepeatValue, val lockedRule: List<Pair<String, String?>>?, val reminders: List<ReminderRow>)
+private class FormRead(
+    val initial: JSONObject?, val duration: String, val choices: List<Int>, val repeat: RepeatValue, val lockedRule: List<Pair<String, String?>>?, val reminders: List<ReminderRow>,
+    val color: String, val label: String, val row: List<String>, val labels: List<SavedLabel>,
+)
 
 /** The repeat fields a form starts with (`RepeatPart` `fromRule` / the defaults), read off the main thread. */
 private fun startRepeat(day: DayView, initial: JSONObject?, base: String): Pair<RepeatValue, List<Pair<String, String?>>?> {
@@ -152,7 +157,7 @@ private val RepeatSaver = androidx.compose.runtime.saveable.Saver<RepeatValue, S
 )
 
 @Composable
-fun AlltagEventForm(day: DayView, start: FormStart, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+fun AlltagEventForm(day: DayView, paint: DayPaint, start: FormStart, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit) {
     var read by remember { mutableStateOf<FormRead?>(null) }
     LaunchedEffect(start) {
         read = withContext(Dispatchers.Default) {
@@ -161,7 +166,11 @@ fun AlltagEventForm(day: DayView, start: FormStart, onDone: () -> Unit, onMenu: 
             val (repeat, locked) = runCatching { startRepeat(day, initial, base) }
                 .getOrDefault(RepeatValue(false, 1, "weeks", emptyList(), "never", 10, "") to null)
             val reminders = runCatching { day.formReminders(initial) }.getOrDefault(emptyList()).map { (p, m) -> ReminderRow(p, m) }
-            FormRead(initial, runCatching { day.formDuration() }.getOrDefault("1h"), runCatching { day.durationChoices() }.getOrDefault(listOf(15, 30, 60, 120)), repeat, locked, reminders)
+            val (color, labelText) = runCatching { day.formColourLabel(initial) }.getOrDefault("blue" to "")
+            FormRead(
+                initial, runCatching { day.formDuration() }.getOrDefault("1h"), runCatching { day.durationChoices() }.getOrDefault(listOf(15, 30, 60, 120)), repeat, locked, reminders,
+                paint.valueOf(color), labelText, paint.row(), savedLabels(runCatching { day.labels() }.getOrDefault(emptyList())),
+            )
         }
     }
     BackHandler { onDone() }
@@ -171,11 +180,11 @@ fun AlltagEventForm(day: DayView, start: FormStart, onDone: () -> Unit, onMenu: 
         LaunchedEffect(Unit) { onDone() }
         return
     }
-    EventForm(day, start, r, onDone, onMenu)
+    EventForm(day, paint, start, r, onDone, onMenu)
 }
 
 @Composable
-private fun EventForm(day: DayView, start: FormStart, r: FormRead, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRead, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit) {
     val colors = Aregoland.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -215,6 +224,8 @@ private fun EventForm(day: DayView, start: FormStart, r: FormRead, onDone: () ->
     var rep by rememberSaveable(stateSaver = RepeatSaver) { mutableStateOf(r.repeat) }
     val ruleLocked = r.lockedRule != null
     var reminders by rememberSaveable(stateSaver = ReminderSaver) { mutableStateOf(r.reminders) }
+    var color by rememberSaveable { mutableStateOf(r.color) }
+    var labelText by rememberSaveable { mutableStateOf(r.label) }
     var moreOpen by rememberSaveable { mutableStateOf(false) }
     var triedSave by rememberSaveable { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf<String?>(null) }
@@ -308,6 +319,10 @@ private fun EventForm(day: DayView, start: FormStart, r: FormRead, onDone: () ->
         putOrDrop("address", address.trim().ifEmpty { null })
         putOrDrop("note", note.trim().ifEmpty { null })
         putReminders(ev, reminders)
+        ev.put("color", color)
+        putOrDrop("label", labelText.trim().ifEmpty { null })
+        // A new label is saved with the appointment's colour (`handleSaveLabel`).
+        if (labelText.isNotBlank()) runCatching { day.addLabel(labelText, color) }
         // 'one' → a single appointment without the series rule; the core splits it off.
         val chosen = seriesScope ?: "all"
         if (chosen != "all") ev.remove("exdates")
@@ -468,10 +483,15 @@ private fun EventForm(day: DayView, start: FormStart, r: FormRead, onDone: () ->
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                // „Weitere Angaben": its line names what is set (`moreSummary`; Farbe & Label and the priority join with 4477jw/jx).
+                // „Weitere Angaben": its line names what is set (`moreSummary`; the priority joins with 4477jx).
                 val reminderLine = day.reminderOf(JSONObject().put("reminders", org.json.JSONArray(reminders.map { JSONObject().put("preset", it.preset).apply { if (it.minutes != null) put("customMinutes", it.minutes) } })))
-                MoreCard(reminderLine?.let { reminderText(it) } ?: label(R.string.calendar__remNone), moreOpen, { moreOpen = !moreOpen }) {
+                val summary = listOf(
+                    reminderLine?.let { reminderText(it) } ?: label(R.string.calendar__remNone),
+                    colourLabelSummary(paint, color, labelText),
+                ).joinToString(" · ")
+                MoreCard(summary, moreOpen, { moreOpen = !moreOpen }) {
                     ReminderPart(day, reminders) { reminders = it }
+                    ColourLabelPart(paint, r.row, r.labels, color, labelText, onColor = { color = it }, onLabel = { labelText = it })
                 }
             }
         }
