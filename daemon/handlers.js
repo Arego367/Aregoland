@@ -34,7 +34,7 @@ import { createChatCatchup } from './chat-catchup.js';
 
 
 export function createHandlers({ store, storage, log, livekit = null, wishes = null, publicPage = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS, nodeOlm = null, olmKinds = {}, nodeMls = null, houseLists = null, posts = null, houseSync = null, admission = null, mlsCommitter = null, callNet = null, houseBlocks = null }) {
-  const catchup = createChatCatchup({ posts, log });
+  const catchup = createChatCatchup({ posts, spaceId: ownSpaceId, log });
   // 3510ds: the call roster of a live call — in memory only (it matters only
   // while the call runs); before, it lay in `room_state` on the node's disk.
   const callRosters = new Map();
@@ -53,6 +53,8 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
     if (guests) roster.guestIds = guests;
   };
   return {
+    /** 6643: a house state came — a chat it names deleted leaves the post store (chat-catchup.js). */
+    dropDeletedChats: (state) => catchup.dropDeleted(state),
     /**
      * Eingehende Server-WS-Nachricht dispatchen. Liefert true wenn ein
      * Handler die Nachricht verarbeitet hat, false wenn ignoriert.

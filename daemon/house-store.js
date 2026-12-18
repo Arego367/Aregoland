@@ -14,7 +14,8 @@
 //    (content is never deleted unasked), unreadable.
 //  * POSTS (first kind): one object per post, and per channel room one sealed
 //    index (ids and times) so a catch-up reads only the posts it hands back.
-//    Kept as the disk table was (3510k): 7 days, CHAT_POSTS_PER_ROOM per room.
+//    Kept as the disk table was (3510k): 7 days, CHAT_POSTS_PER_ROOM per room;
+//    a chat the house deleted goes at once with all its posts (6643, `dropRoom`).
 //
 // 3510dg: the node's other house data (house state, Wünsche, public page and
 // its reports) as sealed documents (`docs`), written by house-db.js. Without
@@ -133,6 +134,19 @@ export async function createHouseStore({ objects, identity, nodeId, spaceId, now
     /** The posts of a room: id and time, oldest first. */
     meta(room) {
       return serial(room, async () => (await loadIndex(room)).map((p) => ({ id: p.id, ts: p.ts })));
+    },
+    /**
+     * 6643: a deleted chat goes with its history (card 6.50) — every object of
+     * the room (its posts, also one written before its index, and the index)
+     * leaves the bucket. Returns how many objects went.
+     */
+    dropRoom(room) {
+      return serial(room, async () => {
+        const keys = await objects.list(`${await roomBase(room)}/`);
+        for (const k of keys) await objects.delete(k);
+        indexes.set(room, []);
+        return keys.length;
+      });
     },
     /** One post as it was received (the wire text), or null. */
     async wire(room, id) {

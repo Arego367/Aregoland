@@ -20,6 +20,15 @@
 // 3510df: the posts lie in the house's S3, sealed (house-store.js), not on the
 // node's disk.
 //
+// 6643: a chat the house deleted goes with its history for every member (card
+// 6.50) — on the node too. The house state the node holds names the deleted
+// chats (`listDeletedIds`, as the founder's side sends it); when a state
+// comes, the node drops every kept post of such a chat from the house's S3
+// (`dropDeleted`), and from then on keeps no post of it and answers no
+// catch-up question for it. Only the deletion list counts, never a chat merely
+// missing from the list: a chat a member just created can reach the node
+// before the founder's next state names it.
+//
 // The selection is the app's own (`src/app/lib/gossip.ts`: `haveFingerprint`,
 // `parseHaveSketch`, `computeGapAnswer`, `computeBackfill`), written again
 // here because the daemon is its own package. `daemon/chat-catchup.smoke.mjs`
@@ -92,6 +101,26 @@ export function channelOfRoom(room) {
   return parts[0] && parts[1] ? parts[1] : null;
 }
 
+/**
+ * 6643: the chats the house deleted — the ids of its deletion list
+ * (`view.listDeletedIds`) that stand nowhere in its chat lists (house chats
+ * and the chats of its rooms). The list also names deleted rooms and posts;
+ * they match no chat room and cost nothing more.
+ */
+export function deletedChannelIds(state) {
+  const named = state?.view?.listDeletedIds;
+  if (!Array.isArray(named)) return new Set();
+  const content = state?.content ?? {};
+  const standing = new Set();
+  for (const c of Array.isArray(content.channels) ? content.channels : []) standing.add(c?.id);
+  for (const r of Array.isArray(content.rooms) ? content.rooms : []) {
+    for (const c of Array.isArray(r?.channels) ? r.channels : []) standing.add(c?.id);
+  }
+  const out = new Set();
+  for (const id of named) if (typeof id === 'string' && id && id.length <= 200 && !standing.has(id)) out.add(id);
+  return out;
+}
+
 /** A sealed post worth keeping: its id, time and channel as the room says. */
 function postOf(wire, channelId) {
   if (!wire || typeof wire !== 'object' || Array.isArray(wire)) return null;
@@ -111,8 +140,12 @@ function postOf(wire, channelId) {
  * (house-store.js `posts`: put / meta / wire); null = the node keeps none
  * (no S3 configured: nothing of the house on its disk) and answers nothing.
  */
-export function createChatCatchup({ posts = null, log = () => {}, now = () => Date.now() }) {
+export function createChatCatchup({ posts = null, spaceId = null, log = () => {}, now = () => Date.now() }) {
   const lastAsked = new Map();
+  // 6643: the chats the house deleted (from the last house state), and those
+  // whose posts already left the store in this run.
+  let deleted = new Set();
+  const dropped = new Set();
 
   function mayAnswer(asker) {
     const t = now();
@@ -133,7 +166,7 @@ export function createChatCatchup({ posts = null, log = () => {}, now = () => Da
     /** Keep the sealed posts of a post frame. Returns how many were new. */
     async keep(msg) {
       const channelId = channelOfRoom(msg.room);
-      if (!channelId || !posts) return 0;
+      if (!channelId || !posts || deleted.has(channelId)) return 0;
       const wires = msg.type === 'space-chat-backfill'
         ? (Array.isArray(msg.messages) ? msg.messages.slice(0, BACKFILL_MAX) : [])
         : [msg.msg];
@@ -146,13 +179,37 @@ export function createChatCatchup({ posts = null, log = () => {}, now = () => Da
     },
 
     /**
+     * 6643: a house state came — the chats it names deleted lose their kept
+     * posts at once. Returns how many objects left the store.
+     */
+    async dropDeleted(state) {
+      deleted = deletedChannelIds(state);
+      if (!posts || !spaceId) return 0;
+      let gone = 0;
+      let chats = 0;
+      for (const channelId of deleted) {
+        if (dropped.has(channelId)) continue;
+        try {
+          const n = await posts.dropRoom(`space-chat:${spaceId}:${channelId}`);
+          dropped.add(channelId);
+          if (n > 0) { gone += n; chats++; }
+        } catch (err) {
+          log(`[catchup] Beiträge eines gelöschten Chats nicht entfernt: ${err.message}`);
+        }
+      }
+      for (const id of dropped) if (!deleted.has(id)) dropped.delete(id);
+      if (chats) log(`[catchup] ${chats} gelöschte Chats samt Verlauf aus dem Haus-Speicher entfernt (${gone} Objekte)`);
+      return gone;
+    },
+
+    /**
      * Answer a member's `space-chat-digest` with what it misses. `send` goes
      * to the server as `node_backfill`. Returns how many posts went out.
      */
     async answer(msg, send) {
       const channelId = channelOfRoom(msg.room);
       const asker = typeof msg.requesterId === 'string' && msg.requesterId.length <= 200 ? msg.requesterId : '';
-      if (!channelId || !asker || !send || !posts) return 0;
+      if (!channelId || !asker || !send || !posts || deleted.has(channelId)) return 0;
       if (!mayAnswer(asker)) return 0;
       const mine = await posts.meta(msg.room);
       const have = parseHaveSketch(msg.have);

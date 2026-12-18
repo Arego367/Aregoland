@@ -290,6 +290,8 @@ async function main() {
           heldHouseState = state;
           nodeWebPush?.prune(); // 5526p: … and the node's push address for it
           houseRooms?.setHouseState(state); // 5642a: … and a reader gone loses the channel
+          // 6643: … and a chat the house deleted loses its kept posts.
+          void handlersRef?.dropDeletedChats(state).catch((err) => log(`[catchup] ${err.message}`));
           await welcomes?.retry();
           void mlsCommitter?.reconcile(); // 3510dd
         },
@@ -522,6 +524,8 @@ async function main() {
     houseBlocks,
   });
   handlersRef = handlers;
+  // 6643: the deleted chats of the state held from before the start.
+  if (houseState) void houseState.current().then((s) => (s ? handlers.dropDeletedChats(s) : 0)).catch((err) => log(`[catchup] ${err.message}`));
 
   let stopUpkeep = null;
   let rotateTimer = null;
