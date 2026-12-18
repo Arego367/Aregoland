@@ -340,6 +340,8 @@ pub const SCENARIOS: &[Row] = &[
     row("house.member-away", "house", &["partner"], &["6.73", "6.34"], &["line", "order", "away", "node", "founder-back"], Some(DAY)),
     // 6525m: P186 — J (edge-laptop) joins the MLS Testhaus under a fresh probe profile while the founder is off the server; the node admits it and takes it into the house group.
     row("house.member-join-away", "house", &["partner"], &["6.73", "6.27"], &["line", "order", "leave", "join", "mls", "welcome", "founder-back", "back"], Some(DAY)),
+    // 6525bp: P36 — a real posting block on a Testhaus member (firefox-laptop) set, lifted and set again by the founder; the blocked member keeps receiving the house state, its input closes and opens live.
+    row("house.post-block", "house", &["partner"], &["6.65", "6.73"], &["line", "set", "closed", "channel", "row", "lift", "again", "founder-back"], Some(DAY)),
     // 5526f: P352–P355 — a member off its line is woken by the Testhaus' node (browser: the node's own Web Push) and pulls the house after the wake.
     row("house.node-wake", "house", &["partner", "push"], &["6.73", "4.68"], &["line", "subscribed", "order", "away", "wake", "pull", "founder"], Some(DAY)),
     // 6580: a house/channel line waiting out a grown pause is built at once when the network comes back (or the page turns visible).

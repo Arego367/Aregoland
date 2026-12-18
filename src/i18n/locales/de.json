@@ -11161,6 +11161,19 @@
             "back": "Das Prüf-Profil geht wieder, dieses Gerät ist zurück im Testhaus"
           }
         },
+        "post-block": {
+          "title": "Eine Sperre zum Posten sperrt das Schreiben, nicht das Empfangen",
+          "steps": {
+            "line": "Dieses Gerät steht im Testhaus, seine Leitung ist offen",
+            "set": "Der Gründer legt einen Prüf-Kanal an und sperrt dieses Gerät einen Tag fürs Posten",
+            "closed": "Die Sperre kommt ohne Neuladen an, die Eingabe schließt sich",
+            "channel": "Trotz Sperre kommt der neue Prüf-Kanal an",
+            "row": "Beim Gründer steht die Sperre auch nach dem Neuladen an der Meldung",
+            "lift": "Der Gründer hebt die Sperre auf, die Eingabe ist ohne Neuladen wieder da",
+            "again": "Eine neue Sperre schließt die Eingabe, während dieses Gerät im Haus sitzt",
+            "founder-back": "Der Gründer hat alles aufgehoben und den Prüf-Kanal wieder gelöscht"
+          }
+        },
         "node-wake": {
           "title": "Der Knoten weckt ein Mitglied, das seine Leitung verpasst, und es holt nach",
           "steps": {

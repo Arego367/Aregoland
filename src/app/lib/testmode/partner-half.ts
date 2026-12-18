@@ -42,6 +42,7 @@ import { NODE_CALL_JOIN_SCENARIO, NODE_CALL_LEAVE_SCENARIO, nodeCallJoin, nodeCa
 import { MEMBER_AWAY_SCENARIO, memberAwayFounder } from '@/app/lib/testmode/member-away-partner';
 import { MEMBER_JOIN_SCENARIO, MEMBER_JOIN_WELCOME_SCENARIO, memberJoinFounder, memberJoinWelcome } from '@/app/lib/testmode/member-join-partner';
 import { NODE_WAKE_SCENARIO, nodeWakeFounder } from '@/app/lib/testmode/node-wake-partner';
+import { POST_BLOCK_SCENARIO, postBlockFounder } from '@/app/lib/testmode/post-block-partner';
 import { checkHouseCallHold, clearClosedTestHouses, houseNote, joinOnInvite, joinTestHouseCall, leaveTestHouses, leaveTrailReport, reportArrivals } from '@/app/lib/testmode/house-partner';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { linkOnCode, readChildLinkText } from '@/app/lib/testmode/child-link-partner';
@@ -1004,6 +1005,13 @@ async function answerTexts(): Promise<void> {
       if (t.scenario === MEMBER_JOIN_WELCOME_SCENARIO) {
         const nonce = t.nonce;
         void memberJoinWelcome(peer, nonce).catch(() => answered.delete(nonce));
+        continue;
+      }
+      // 6525bp: the blocked member asks the founder to set, lift and set
+      // again a posting block on it and to add a chat meanwhile (P36). Not awaited.
+      if (t.scenario === POST_BLOCK_SCENARIO) {
+        const nonce = t.nonce;
+        void postBlockFounder(peer, nonce).catch(() => answered.delete(nonce));
         continue;
       }
       // 5526f: a Testhaus member steps away and asks the founder to send it
