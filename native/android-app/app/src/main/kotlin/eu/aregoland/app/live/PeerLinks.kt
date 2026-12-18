@@ -260,7 +260,7 @@ class PeerLinks(
             is PairNote.Signal -> note.room
             else -> null
         }
-        if (room?.startsWith(NestMailRoute.INBOX) == true || room?.startsWith(MeshLinks.NEST_LINE_PREFIX) == true) return
+        if (room?.startsWith(NestMailRoute.INBOX) == true || room?.startsWith(MeshLinks.NEST_LINE_PREFIX) == true || room?.startsWith(MeshLinks.OWN_NEST_PREFIX) == true) return
         when (note) {
             is PairNote.Joined -> link(note.room).let { l ->
                 l.refused = false

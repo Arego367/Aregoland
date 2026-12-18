@@ -83,7 +83,8 @@ class OwnNestMail(
         val mine = me() ?: return
         for (ep in nest.endpoints()) {
             val base = ep.url.trimEnd('/')
-            if (nest.unreachable(base)) continue
+            // 6591b: held back at its address, it may still answer at its internet address or over its line.
+            if (nest.unreachable(base) && !nest.hasOtherWay(base)) continue
             if (take("mailboxSkip", JSONObject().put("asked", noMailboxAt[base] ?: JSONObject.NULL).put("now", System.currentTimeMillis())) == true) continue
             val tally = Tally()
             // The plain rows first: an older Nest's whole mailbox, or what a sealing

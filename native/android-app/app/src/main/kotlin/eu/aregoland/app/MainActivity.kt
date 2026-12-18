@@ -59,6 +59,7 @@ import eu.aregoland.app.live.LineOutbox
 import eu.aregoland.app.live.LineRoster
 import eu.aregoland.app.live.LineWake
 import eu.aregoland.app.live.NestLine
+import eu.aregoland.app.live.OwnNestLine
 import eu.aregoland.app.live.LineTransfers
 import eu.aregoland.app.live.NestMailRoute
 import eu.aregoland.app.live.LineSelf
@@ -273,7 +274,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
             // 6147fr: the plain mail my own Nest kept, taken at every start.
-            val ownNestMail = remember(core) { OwnNest(core).let { n -> OwnNestMail(core, n, OwnNestRest(core, n), { lineSelf.me() }, lineInbox::fromNest).also { it.bodySink = lineInbox::fromNestBody } } }
+            val ownNest = remember(core) { OwnNest(core) }
+            val ownNestMail = remember(core) { OwnNestMail(core, ownNest, OwnNestRest(core, ownNest), { lineSelf.me() }, lineInbox::fromNest).also { it.bodySink = lineInbox::fromNestBody } }
+            // 6591b: the own Nest's direct line — its requests go there when its address is out of reach.
+            val ownNestLine = remember(core) { OwnNestLine(context, pairLine, iceServers, lineSelf, ownNest) {
+                    // 6591c: the account's device list, for the stand-ins of its Nests.
+                    ownNest.listBody()?.let { body -> session.call("identity-list", emptyList(), "[]", body).takeIf { it.status.toInt() == 200 }?.body }
+                }.also { it.onReachable = ownNestMail::poke } }
             DisposableEffect(pairRooms) {
                 val owner = this@MainActivity.lifecycle
                 val watch = LifecycleEventObserver { _, event ->
@@ -285,6 +292,7 @@ class MainActivity : ComponentActivity() {
                             lineTransfers.start()
                             peerLinks.start()
                             pairRooms.start()
+                            ownNestLine.startAsync()
                             ownNestMail.poke()
                         }
                         Lifecycle.Event.ON_STOP -> {
@@ -294,6 +302,7 @@ class MainActivity : ComponentActivity() {
                             lineOutbox.stop()
                             lineTransfers.stop()
                             nestLine.stop()
+                            ownNestLine.stop()
                             peerLinks.stop()
                             pairRooms.stop()
                         }

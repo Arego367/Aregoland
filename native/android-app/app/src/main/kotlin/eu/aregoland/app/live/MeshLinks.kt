@@ -78,6 +78,11 @@ class MeshLinks(
         thread.submit<Boolean> { links[peer]?.channel?.state() == DataChannel.State.OPEN }.get(SEND_WAIT_MS, TimeUnit.MILLISECONDS)
     }.getOrDefault(false)
 
+    /** Whether a frame to [peer] would leave now — a direct channel, or the relay where allowed (`isReachable`). */
+    fun isReachable(peer: String): Boolean = runCatching {
+        thread.submit<Boolean> { var ok = false; step { ok = mesh.isReachable(peer) }; ok }.get(SEND_WAIT_MS, TimeUnit.MILLISECONDS)
+    }.getOrDefault(false)
+
     /** Ends every link: rooms left, connections closed. */
     fun stop() = thread.execute {
         step { mesh.stop() }
@@ -314,6 +319,8 @@ class MeshLinks(
 
         /** The rooms of the line to a contact's Nest (`LINE_ROOM_PREFIX`): the peer links leave them alone. */
         const val NEST_LINE_PREFIX = "ncl:"
+        /** 6591b: the rooms of the own-device mesh to the own Nest (`ROOM_PREFIX` of the byte transport): the peer links leave them alone. */
+        const val OWN_NEST_PREFIX = "nbrtc:"
         const val CHANNEL_LABEL = "dsync"
         private const val TICK_MS = 1_000L
         private const val SEND_WAIT_MS = 5_000L
