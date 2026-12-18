@@ -43,3 +43,14 @@ export function knownNestName(deviceId: string | null | undefined): string | nul
   if (!deviceId) return null;
   try { return getPeerDeviceName(deviceId)?.name ?? null; } catch { return null; }
 }
+
+/**
+ * 6592: the one name a Nest is shown under everywhere (Wolke card, Nest page,
+ * Geräte row, its notices): what it says about itself now, else the name
+ * remembered on this device, else `fallback` („Nest“) — never its address,
+ * online or not.
+ */
+export function shownNestName(deviceId: string | null | undefined, reported: string | null | undefined, fallback: string): string {
+  const told = typeof reported === "string" && reported.trim() ? nestNameFrom({ name: reported }) : null;
+  return told ?? knownNestName(deviceId) ?? fallback;
+}

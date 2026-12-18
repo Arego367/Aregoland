@@ -35,6 +35,7 @@ import {
   getNestByteTransport, NEST_OBJECTS_CHANGED_EVENT, type NestDeviceEndpoint, type NestFolderEntry, type NestFolderInfo, type NestRemoteObject,
 } from "@/app/lib/nest/nest-byte-transport";
 import { documentsWithFolders } from "@/app/lib/nest/nest-areas";
+import { shownNestName } from "@/app/lib/nest/nest-name";
 import { getNestPreview } from "@/app/lib/nest/nest-preview-store";
 import { folderLevel } from "@/app/lib/nest/folder-tree";
 import { loadIdentity } from "@/app/auth/identity";
@@ -139,11 +140,12 @@ export default function NestAreaPage({ area, nestName, onBack, onOpenProfile, on
     if (!first) return;
     let alive = true;
     transport.fetchNestSettingsState(first.url).then((r) => {
-      if (alive && r.kind === "ok" && r.settings.deviceName.trim()) setAskedName(r.settings.deviceName.trim());
+      // 6592: the same name as the Nest page and the Geräte row (nest-name.ts).
+      if (alive) setAskedName(shownNestName(first.deviceId || (r.kind === "ok" ? r.settings.deviceId : null), r.kind === "ok" ? r.settings.deviceName : null, t("settings.deviceArtNest")));
     });
     return () => { alive = false; };
-  }, [transport, nestName]);
-  const shownName = nestName || askedName || "Nest";
+  }, [transport, nestName, t]);
+  const shownName = nestName || askedName || t("settings.deviceArtNest");
 
   // 4307aq: an upload into this area ended — the list is read again, in place.
   const [objectsTick, setObjectsTick] = useState(0);

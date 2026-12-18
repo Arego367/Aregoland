@@ -19873,7 +19873,10 @@ const nestDiag = scenarioOf({
  * „Gerät verbinden“ (5927m); six, thirteen, a device code or a sentence are not.
  * `name`: the name a Nest's row in „Wolke → Geräte“ shows (5927n) — „Nest
  * (aregohome)“ as „aregohome“, a given name as it is, else the host, nothing
- * usable none. `mode` (10.12): a Nest without a choice keeps („Behalten“), a
+ * usable none; 6592: one Nest has one name — `shownNestName` (Wolke card,
+ * Nest page, Geräte row, notice) gives the remembered name while the Nest does
+ * not answer, the same as online, „Nest“ when none is known, never its address.
+ * `mode` (10.12): a Nest without a choice keeps („Behalten“), a
  * Nest set to „Nur Vorschau“ mirrors — on a made-up device row. `words`: the
  * page's texts stand, and the dropped dialog, the Code A readout and
  * „5 Minuten“ are gone. 10.26 is the pairing code read in `code`; the take-over
@@ -19904,6 +19907,29 @@ const nestOneCode = scenarioOf({
       for (const [info, want] of cases) {
         const got = nestNameFrom(info);
         if (got !== want) throw new Error(`${JSON.stringify(info)} shows as ${JSON.stringify(got)}, not ${JSON.stringify(want)}`);
+      }
+      // 6592: one name for one Nest — Wolke card, Nest page, Geräte row and its
+      // notice all read `shownNestName`: what the Nest says now, else the name
+      // remembered here, else „Nest“; never its address, also while it does not
+      // answer. A made-up Nest id, its remembered name forgotten again after.
+      const { shownNestName, rememberNestName } = await import('@/app/lib/nest/nest-name');
+      const { forgetPeerDeviceNames } = await import('@/app/lib/peer-device-names');
+      const fallback = i18n.t('settings.deviceArtNest');
+      const id = 'AC-6592-TEST-NEST';
+      const address = 'http://nest-6592000000000000.local:8765';
+      try {
+        if (shownNestName(id, null, fallback) !== fallback) throw new Error(`an unknown Nest that does not answer shows ${JSON.stringify(shownNestName(id, null, fallback))}, not „${fallback}"`);
+        rememberNestName(id, nestNameFrom({ name: 'Nest (aregohome)' }));
+        const offline = shownNestName(id, null, fallback);
+        if (offline !== 'aregohome') throw new Error(`a Nest that does not answer shows ${JSON.stringify(offline)}, not its remembered name „aregohome"`);
+        const online = shownNestName(id, 'Nest (aregohome)', fallback);
+        if (online !== offline) throw new Error(`the same Nest reads ${JSON.stringify(online)} online and ${JSON.stringify(offline)} offline`);
+        if (shownNestName(id, '   ', fallback) !== 'aregohome') throw new Error('an empty name the Nest reports hides the remembered one');
+        for (const shown of [offline, online, shownNestName(null, null, fallback)]) {
+          if (shown === address || /:\/\/|\.local\b|:\d{2,5}\b/.test(shown)) throw new Error(`a Nest is shown by its address: ${shown}`);
+        }
+      } finally {
+        forgetPeerDeviceNames([id]);
       }
     });
     await ctx.step('mode', async () => {

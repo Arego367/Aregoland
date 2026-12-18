@@ -78,6 +78,7 @@ import { useDeviceTrust, deviceLockedHint } from "@/app/auth/device-trust";
 import { ensureAccountKeyCert } from "@/app/lib/account-key-cert";
 import { showAppToast } from "@/app/lib/app-toast";
 import { removeOwnNest } from "@/app/lib/nest/nest-remove";
+import { knownNestName, nestNameFrom, rememberNestName } from "@/app/lib/nest/nest-name";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Button from "../Button";
 import ChoicePills from "../ChoicePills";
@@ -236,11 +237,20 @@ function usage(settings: NestSettings, t: (k: string, o?: Record<string, unknown
   };
 }
 
-/** The Nest's name: what it reports, else its address; a guest place „Nest von {Name}" (5740). */
-function nestName(state: NestDeviceState, endpoint: NestDeviceEndpoint, t: TFn) {
+/**
+ * The Nest's name (6592: one name source with the Geräte row, 5927n): what it
+ * reports, else the one remembered at pairing, else „Nest“ — never its address;
+ * a guest place „Nest von {Name}" (5740). What it reports is remembered, so the
+ * name stands also while it does not answer.
+ */
+function useNestName(state: NestDeviceState, endpoint: NestDeviceEndpoint, t: TFn): string {
   const guest = guestPlaceOf(endpoint);
+  const nestId = nestIdOf(endpoint, state);
+  const reported = state.kind === "ok" ? state.settings.deviceName : null;
+  const told = guest || !reported?.trim() ? null : nestNameFrom({ name: reported });
+  useEffect(() => { if (!guest) rememberNestName(nestId, told); }, [guest, nestId, told]);
   if (guest) return guestNestName(guest, t);
-  return state.kind === "ok" && state.settings.deviceName.trim() ? state.settings.deviceName.trim() : endpoint.url;
+  return told ?? knownNestName(nestId) ?? t("settings.deviceArtNest");
 }
 
 /** One state line for the card on the root. */
@@ -447,7 +457,7 @@ export function NestRootCard({ endpoint, onOpen, current = false }: { endpoint: 
   const { state } = useNestDevice(endpoint.url, false, endpoint);
   const seen = useNestSeen(nestIdOf(endpoint, state));
   const guest = guestPlaceOf(endpoint);
-  const name = nestName(state, endpoint, t);
+  const name = useNestName(state, endpoint, t);
   const u = state.kind === "ok" ? usage(state.settings, t, !!guest) : null;
   // 5740: a guest place its owner ended — „Wird am 1. Januar gelöscht".
   const until = guest && state.kind === "ok" ? leavingUntil(state.settings) : null;
@@ -561,7 +571,7 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
   }, [refresh]);
   const pageSeenText = nestSeenText(useNestSeen(nestIdOf(endpoint, state)), t);
   const settings = state.kind === "ok" ? state.settings : null;
-  const name = nestName(state, endpoint, t);
+  const name = useNestName(state, endpoint, t);
   const until = guest ? leavingUntil(settings) : null;
 
   // Name + limit: filled once from the first answer, then the person's input.

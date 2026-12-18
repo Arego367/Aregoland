@@ -39,7 +39,7 @@ import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 import { getNestByteTransport, type NestDeviceEndpoint, type NestSettings } from "@/app/lib/nest/nest-byte-transport";
 import { nestFullReports } from "@/app/lib/nest/nest-upload-queue";
 import { nestMailReasons, nestMailView, readNestMail } from "@/app/lib/nest/nest-mail-state";
-import { knownNestName } from "@/app/lib/nest/nest-name";
+import { shownNestName } from "@/app/lib/nest/nest-name";
 import { NEST_ATTENTION_HIDDEN_EVENT, nestAttentionKey, noteNestReasons, readNestHidden } from "@/app/lib/nest/nest-attention-sync";
 import { attentionReasons, guestNestName, guestPlaceGone, guestPlaceOf, leavingUntil } from "@/app/components/cloud/nest-state";
 import { nestNoticeDecision, nestNoticeTag } from "@/app/components/cloud/nest-notice";
@@ -194,11 +194,11 @@ function settle(nestKey: string, k: Known, hidden: readonly string[]): boolean {
   return posted;
 }
 
-/** The Nest's name: what it reports, else its address; a guest place „Nest von {Name}" (5740). */
+/** The Nest's name as everywhere else (6592, nest-name.ts): never its address; a guest place „Nest von {Name}" (5740). */
 function nameOf(settings: NestSettings, ep: NestDeviceEndpoint): string {
   const guest = guestPlaceOf(ep);
   if (guest) return guestNestName(guest, (key, o) => i18n.t(key, o));
-  return settings.deviceName?.trim() || ep.url;
+  return shownNestName(ep.deviceId || settings.deviceId, settings.deviceName, i18n.t("settings.deviceArtNest"));
 }
 
 /** What one round saw: how many Nests answered, and whether it posted a notice. */
@@ -238,7 +238,7 @@ async function runRound(endpoints: readonly NestDeviceEndpoint[], notAsked: (ep:
       // Not answering: the other reasons stand as last seen, only the mail reason is new.
       const keys = [...mail, ...(before?.keys ?? []).filter((x) => !x.startsWith("mail:"))];
       const hidden = noteNestReasons(nestKey, ep.url, keys);
-      const k: Known = { url: ep.url, name: before?.name ?? knownNestName(ep.deviceId) ?? ep.url, keys };
+      const k: Known = { url: ep.url, name: before?.name ?? shownNestName(ep.deviceId, null, i18n.t("settings.deviceArtNest")), keys };
       known.set(nestKey, k);
       if (settle(nestKey, k, hidden)) round.posted = true;
       continue;

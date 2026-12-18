@@ -64,7 +64,7 @@ import {
 import { renameAccountDevice } from "@/app/lib/account-devices";
 import { setPeerDeviceName } from "@/app/lib/peer-device-names";
 import { getDeviceLastSeen } from "@/app/lib/device-last-seen";
-import { knownNestName, nestNameFrom, rememberNestName } from "@/app/lib/nest/nest-name";
+import { nestNameFrom, rememberNestName, shownNestName } from "@/app/lib/nest/nest-name";
 import { sameDeviceId } from "@/app/lib/nest/nest-card";
 import { removeOtherDevices } from "@/app/lib/device-removal";
 import { buildDeviceCards, type DeviceCard } from "@/app/lib/device-directory";
@@ -729,7 +729,7 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
       if (!d.isStorageDevice) continue;
       byId.set(d.deviceId, {
         deviceId: d.deviceId,
-        label: knownNestName(d.deviceId) ?? t('settings.deviceArtNest'),
+        label: shownNestName(d.deviceId, null, t('settings.deviceArtNest')),
         art: t('settings.deviceArtNest'),
         kind: null,
         appVersion: null,
@@ -1594,7 +1594,7 @@ function NestDeviceRow({ endpoint, onOpen }: { endpoint: NestDeviceEndpoint; onO
   const nestId = endpoint.deviceId || (state.kind === 'ok' ? state.settings.deviceId : null);
   const told = state.kind === 'ok' ? nestNameFrom({ name: state.settings.deviceName }) : null;
   useEffect(() => { if (!guest) rememberNestName(nestId, told); }, [guest, nestId, told]);
-  const name = guest ? guestNestName(guest, t) : told ?? knownNestName(nestId) ?? t('settings.deviceArtNest');
+  const name = guest ? guestNestName(guest, t) : told ?? shownNestName(nestId, null, t('settings.deviceArtNest'));
   const stateText = state.kind === 'loading' ? t('settings.nestSettingsChecking')
     : state.kind === 'unauthorized' && !guest ? t('settings.nestKeyMissingTitle')
       : state.kind === 'refused' ? t('settings.nestSettingsRefused')
