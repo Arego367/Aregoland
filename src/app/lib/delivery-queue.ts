@@ -278,7 +278,7 @@ interface QueueDone<T> {
  * orders, as `readParsedList` handed them out).
  */
 const READS = new Set(["qAll", "qLoad", "qLoadOf", "qOfFamily", "qQueueOrders", "qQueueOrdersMany", "qPotState", "qIntros", "qTargets", "qRoomsOf", "qTargetsWithQueue"]);
-const readCache = new Map<string, { text: string; done: QueueDone<unknown>; base: number }>();
+const readCache = new Map<string, { text: string; done: QueueDone<unknown>; base: string | null }>();
 
 /**
  * 6435: what the read cache's answers were read against — the stored queue
@@ -302,7 +302,18 @@ const readCache = new Map<string, { text: string; done: QueueDone<unknown>; base
  * `qQueueOrders` in five minutes (16.12 06:39–07:38Z).
  */
 let listChanges = 0;
-let readBase: { stored: string | null; changes: number; epoch: number; id: number } | null = null;
+
+/**
+ * 6491w: what moved for everybody — the core (`coreEpoch`), a write of the
+ * stored queue no action of this page made (a sister device's orders through
+ * the sync) and a change whose answer named no target. Kept as one count.
+ */
+let wideChanges = 0;
+let wideEpoch: number | null = null;
+/** The stored text as this page's own last action left it; another one is a foreign write. */
+let ownStored: string | null | undefined;
+/** 6491w: per target, how many of this page's actions changed its orders. */
+const targetChanges = new Map<string, number>();
 
 /**
  * 6491: the reads that answer from the order list (and the device). The
@@ -312,14 +323,53 @@ let readBase: { stored: string | null; changes: number; epoch: number; id: numbe
  */
 const LIST_READS = new Set(["qAll", "qLoad", "qLoadOf", "qOfFamily", "qQueueOrders", "qQueueOrdersMany", "qPotState", "qTargets", "qRoomsOf", "qTargetsWithQueue"]);
 
-/** The id of the base the reads now stand on; a new one whenever one of the three moved. */
-function currentReadBase(): number {
+/**
+ * 6491w: the reads that answer from ONE target's orders (several, for
+ * `qQueueOrdersMany`). Their base is that target's count, not the whole
+ * list's: kind still asked the core 842 times in the five minutes after a
+ * page start (18.12 08:15Z) — every room's circle queues (`loadCircleQueue`,
+ * one read per queue and room) were read again after each change of any
+ * room's orders, though only that room's answer could differ.
+ */
+const TARGET_READS = new Set(["qQueueOrders", "qQueueOrdersMany", "qLoad", "qLoadOf"]);
+
+/** The base everything stands on; a foreign write or a new core moves it. */
+function wideBase(): string {
   const stored = readLocal(DELIVERY_QUEUE_STORAGE_KEY);
-  const changes = listChanges;
   const epoch = coreEpoch();
-  if (readBase && readBase.stored === stored && readBase.changes === changes && readBase.epoch === epoch) return readBase.id;
-  readBase = { stored, changes, epoch, id: (readBase?.id ?? 0) + 1 };
-  return readBase.id;
+  if (stored !== ownStored || epoch !== wideEpoch) {
+    wideChanges += 1;
+    ownStored = stored;
+    wideEpoch = epoch;
+  }
+  return String(wideChanges);
+}
+
+/** The base a read stands on: the whole list's count, or its targets' counts. */
+function readBaseOf(action: Record<string, unknown>): string {
+  const wide = wideBase();
+  if (!TARGET_READS.has(String(action.op))) return `${wide}:${listChanges}`;
+  const targets = Array.isArray(action.targets) ? (action.targets as unknown[]) : [action.target];
+  return `${wide}:t${targets.map((t) => targetChanges.get(String(t)) ?? 0).join(",")}`;
+}
+
+/** The targets an action's answer says it changed; `null` when it does not say (count it for all). */
+function changedTargets(sync: QueueDone<unknown>["sync"]): Set<string> | null {
+  const targets = new Set<string>();
+  for (const o of sync) {
+    if (o.pot !== "delivery_order") continue;
+    if (o.op === "upsert") {
+      const t = (o.value as Partial<DeliveryOrder> | null)?.target;
+      if (typeof t !== "string") return null;
+      targets.add(t);
+    } else {
+      // The id is `<target>|<receipt>`.
+      const cut = o.id.lastIndexOf("|");
+      if (cut <= 0) return null;
+      targets.add(o.id.slice(0, cut));
+    }
+  }
+  return targets.size > 0 ? targets : null;
 }
 
 /** One action on the core's queue, and what it asks of the platform. */
@@ -328,10 +378,10 @@ function queueAct<T>(action: Record<string, unknown>): T {
   let done: QueueDone<T>;
   if (READS.has(String(action.op))) {
     const key = JSON.stringify(sent);
-    const base = LIST_READS.has(String(action.op)) ? currentReadBase() : -1;
+    const base = LIST_READS.has(String(action.op)) ? readBaseOf(action) : null;
     const known = readCache.get(key);
     // Read on this base already: the core would answer the same text.
-    const text = known && base >= 0 && known.base === base ? known.text : deliveryActText(sent);
+    const text = known && base !== null && known.base === base ? known.text : deliveryActText(sent);
     if (known && known.text === text) {
       done = known.done as QueueDone<T>;
       known.base = base;
@@ -342,8 +392,17 @@ function queueAct<T>(action: Record<string, unknown>): T {
     const ret = done.ret;
     done = { ...done, ret: (Array.isArray(ret) ? ret.slice() : ret) as T };
   } else {
+    // 6491w: a foreign write before this action still counts for everybody.
+    wideBase();
     done = deliveryAct<QueueDone<T>>(sent);
-    if (done.changed > 0) listChanges += 1;
+    if (done.changed > 0) {
+      listChanges += 1;
+      const targets = changedTargets(done.sync);
+      if (targets) for (const t of targets) targetChanges.set(t, (targetChanges.get(t) ?? 0) + 1);
+      else wideChanges += 1;
+    }
+    // What this action left stored is the page's own.
+    ownStored = readLocal(DELIVERY_QUEUE_STORAGE_KEY);
   }
   if (done.schedule) {
     // The core arranges a wait exactly when none ran — the web's timer was gone then.
