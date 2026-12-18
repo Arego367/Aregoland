@@ -99,6 +99,9 @@ import { setSpaceBan, revokeSpaceBan, spaceBanNoticeFrom, spaceBanNoticeText, ty
 import { listSpaceNodes, readSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type SpaceNode } from "@/app/lib/space-nodes";
 import { redeemNodePairCode, sendNodePairAnchor, waitForPairedNode, type NodePairInfo } from "@/app/lib/node-pairing";
 import { maintainNodeGrants } from "@/app/lib/node-grant-duty";
+import { dropPendingHouse, keepPendingHouse, pendingHouse, type PendingHouse } from "@/app/lib/pending-houses";
+import HouseServerFlow from "./spaces/HouseServerFlow";
+import NodeReachNotice from "./spaces/NodeReachNotice";
 import { signedWithRetiredKey, retiredKeyRecords } from "@/app/lib/founder-record-currency";
 import { resignFounderRecordsElsewhere } from "@/app/lib/founder-record-resign";
 import { ACCOUNT_KEY_LINEAGE_CHANGED_EVENT } from "@/app/lib/account-key-lineage";
@@ -1035,6 +1038,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setSelectedSpace(prev => prev ? (ordered.find(s => s.id === prev.id) ?? prev) : prev);
   }), [loadAdmittedSpaces]);
   const [view, setView] = useState<"list" | "newMenu" | "templates" | "features" | "create" | "detail" | "discover" | "scanInvite" | "library">("list");
+  // 5527f: the server pages of a house being founded (its unfinished record in
+  // pending-houses.ts); `fromForm` = opened by „Weiter“ under the house form.
+  const [serverFlow, setServerFlow] = useState<{ spaceId: string; fromForm: boolean } | null>(null);
   // 4873aj: what replaces an open column with unsaved input asks first (0.1.120).
   const houseReplace = useReplaceConfirm();
   // 4873am: from 800 px a channel or room stands beside the house (0.1.120).
@@ -4838,7 +4844,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     setCreatingSpace(true);
     setCreateSpaceFailed(false);
     try {
-      await createSpaceNow();
+      await startServerStep();
     } catch {
       // 6008: a throw (id derivation, storage) says so under the button.
       setCreateSpaceFailed(true);
@@ -4847,8 +4853,15 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       setCreatingSpace(false);
     }
   };
-  const createSpaceNow = async () => {
-    // 3301 (H1): a new Haus is founded under the page's identity.
+  /**
+   * 5527f (designer order 5527p): „Weiter“ under the house form no longer
+   * founds the house. It derives the record and keeps it as the unfinished
+   * house (`pending-houses.ts`, this device only), then opens the server
+   * pages (`HouseServerFlow`); the house is founded on its server only after
+   * the server confirmed (`foundHouseOnServer`). The form keeps its entries
+   * until then, so „back“ from the first server page returns to it.
+   */
+  const startServerStep = async () => {
     const identity = pageIdentity;
     if (!name.trim() || !selectedTemplate || !identity) return;
     const tmpl = getTemplate(selectedTemplate);
@@ -4867,26 +4880,33 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // oder vom Gründer in der Häkchen-Sicht angepasst.
       features: { ...selectedFeatures, publicVisibility: selectedFeatures.publicVisibility && hasFskFor('space:publish') },
     });
+    const app: SpaceAppearance = {};
+    if (spaceIcon) app.icon = spaceIcon;
+    if (spaceBanner) app.banner = spaceBanner;
+    if (!keepPendingHouse({ space, ...(app.icon || app.banner ? { appearance: app } : {}), startedAt: Date.now() })) {
+      throw new Error("pending_store_failed");
+    }
+    setServerFlow({ spaceId: space.id, fromForm: true });
+  };
+  /** 5527f: the server confirmed — the unfinished house is founded on it and opens. */
+  const foundHouseOnServer = (pending: PendingHouse, node: SpaceNode) => {
+    const space = pending.space;
     const spaceId = space.id;
-    // The list as it stands now, not the one from before the await above.
-    const updated = [...spacesRef.current, space];
+    // The list as it stands now, not the one from before the waits.
+    const updated = [...spacesRef.current.filter(s => s.id !== spaceId), space];
     setSpaces(updated);
     saveSpaces(updated);
-    // Server-Registrierung des Raum-Abos (legt space_subscriptions-Zeile an) —
-    // zugleich der GRÜNDER-ANKER: erst er hält auf dem Server fest, wem dieses
-    // Haus gehört.
-    //
-    // Hier stand `initSpaceSubscription(...).catch(() => {})`. Damit war jeder
-    // Fehlschlag geschluckt: das Haus stand fertig auf dem Schirm, während es
-    // auf dem Server keinem oder jemand anderem gehörte, und der Gründer erfuhr
-    // es nie (**P16**, **P14** — Befund aus 1273). Über `syncSpaceAnchor` legt
-    // der Fehlschlag jetzt einen Hinweis ab, der am Haus stehen bleibt und
-    // weiter versucht wird; der Erfolgsfall räumt ihn weg.
+    dropPendingHouse(spaceId);
+    setServerFlow(null);
+    // Server-Registrierung des Raum-Abos — der GRÜNDER-ANKER. Seit 5527f
+    // steht er schon (geschrieben bei „Verbinden“, sonst nähme der Server
+    // keinen Knoten an); dieser Aufruf ist die Erneuerung, die AL-H-ID, FSK-
+    // Stufen und Abo-Stand ins jetzt gespeicherte Haus holt. Ein Fehlschlag
+    // legt wie vorher den Hinweis ab, der am Haus stehen bleibt (P16, P14).
     const anchoring = syncSpaceAnchor(spaceId, space.name);
     // Feature "In der Suche zu finden" on: list the house right away, the same
-    // way the settings switch does — after the anchor call, so the server
-    // learns the founder from the anchor first. A refusal leaves the house
-    // "Nicht zu finden" and says why under the settings switch.
+    // way the settings switch does — after the anchor call. A refusal leaves
+    // the house "Nicht zu finden" and says why under the settings switch.
     if (space.features?.publicVisibility) {
       void anchoring.catch(() => null).then(() => publishSpaceListing(space)).then(outcome => {
         if (outcome !== "ok" && selectedSpaceRef.current?.id === spaceId) {
@@ -4894,24 +4914,37 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         }
       });
     }
-    // Save appearance
-    const app: SpaceAppearance = {};
-    if (spaceIcon) app.icon = spaceIcon;
-    if (spaceBanner) app.banner = spaceBanner;
     // 194b: Speicher-Fehler (z.B. localStorage voll) nicht schlucken.
-    if ((app.icon || app.banner) && !saveAppearance(spaceId, app)) {
+    const app = pending.appearance;
+    if (app && (app.icon || app.banner) && !saveAppearance(spaceId, app)) {
       setAppearanceError(t('spaces.iconQuotaFull'));
     }
+    setSpaceNodes(prev => (prev.some(n => n.id === node.id) ? prev : [...prev, node]));
+    // 3510am: a founder device grants the new main node at once.
+    const meHere = meIn(spaceId);
+    if (meHere && actsForFounder(space, meHere)) void maintainNodeGrants(spaceId, meHere, { force: true }).catch(() => {});
     setSelectedSpace(space);
     setView("detail");
     setActiveTab("overview");
+    setName(""); setDescription("");
     setSpaceIcon(null); setSpaceBanner(null); setSelectedTags(new Set());
     setSelectedFeatures({ ...ALL_FEATURES_OFF });
     setExpandedTemplate(null);
     // Kein Erfolgs-Toast: die Ansicht steht danach IM neuen Haus.
-    //
-    // 1617: Hier stand ein Hinweis-Banner „lege eine Erbfolge fest". Es gibt
-    // keine Erbfolge mehr, also auch keinen Rat, eine anzulegen.
+  };
+  /** 5527f: leaving the server pages — back to the form, or the house waits in the list. */
+  const leaveServerFlow = () => {
+    const flow = serverFlow;
+    setServerFlow(null);
+    if (!flow) return;
+    const p = pendingHouse(flow.spaceId);
+    // Back from the first page to the form it came from: nothing was sent
+    // yet, so the record goes and „Weiter“ derives it anew from the form.
+    if (flow.fromForm && p && !p.anchored && view === "create") {
+      dropPendingHouse(flow.spaceId);
+      return;
+    }
+    setView("list");
   };
 
   // Persistiert eine Space-Änderung lokal OHNE Gossip (kein Versions-Inkrement,
@@ -10330,6 +10363,26 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   }
 
   // ── CREATE FORM ──
+  // 5527f: „Server verbinden“ → „Server prüfen“ → „Server bestätigen“ (5527p).
+  if (serverFlow && pageIdentity) {
+    const pending = pendingHouse(serverFlow.spaceId);
+    if (pending) {
+      return houseFrame((
+        <HouseServerFlow
+          key={pending.space.id}
+          pending={pending}
+          identity={pageIdentity}
+          signingKey={trySigningKey(pageIdentity)}
+          header={(back) => renderHeader(t('spaces.createSpace'), back)}
+          onLeave={leaveServerFlow}
+          anchor={async (id, houseName) => !!(await syncSpaceAnchor(id, houseName))?.ok}
+          onFounded={(node) => foundHouseOnServer(pending, node)}
+          onOpenHelp={onOpenHelp}
+        />
+      ), "create", t('spaces.title'));
+    }
+  }
+
   if (view === "create" && selectedTemplate) {
     const tmpl = getTemplate(selectedTemplate);
     // Banner-Fläche = voll-deckender Palette-Ton (0.1.42). Ein gespeicherter
@@ -10559,8 +10612,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
             )}
 
             {/* Create Button */}
+            {/* 5527f: „Weiter“ leads to the server pages — a house is founded
+                only on its server (designer order 5527p point 1). */}
             <Button onClick={handleCreateSpace} disabled={!name.trim() || creatingSpace} block className="py-4 font-bold shadow-lg shadow-accent/20">
-              <Plus size={20}  aria-hidden="true" /> {t('spaces.createSpace')}
+              {t('common.next')}
             </Button>
             <InlineError>{createSpaceFailed ? t('spaces.createSpaceFailed') : null}</InlineError>
           </div>
@@ -19049,6 +19104,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                       </div>
                     )}
                   </dl>
+                  {/* 5527f (designer order 5527p point 7): the node's outside check. */}
+                  <NodeReachNotice info={addNodeTarget} />
                   <TextField
                     id="add-node-label"
                     value={addNodeLabel}

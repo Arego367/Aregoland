@@ -68,8 +68,15 @@ export interface NodeReach {
   at?: string;
 }
 
-/** 5527d: does the node's outside check call for the plain warning? (unknown does not; it is said as unknown) */
-export function nodeReachWarns(info: Pick<NodePairInfo, "reach">): boolean {
+/**
+ * 5527d/f: does the founder get the plain warning for this node? A main node
+ * without a house line, or one whose check came back not reached or with a
+ * certificate that does not hold. No check is said as unknown, never warned;
+ * a traffic node carries no house line.
+ */
+export function nodeReachWarns(info: Pick<NodePairInfo, "reach" | "houseLine" | "nodeKind">): boolean {
+  if (info.nodeKind === "traffic") return false;
+  if (!info.houseLine) return true;
   const r = info.reach;
   return !!r && (!r.reachable || r.tls !== "valid");
 }
