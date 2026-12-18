@@ -133,11 +133,12 @@ import { generateCodeA, nestKeyHalf, nestTakeoverFor, openPairAddr, readNestHome
 import { cleanEndpoints } from '@/app/lib/nest/nest-endpoints-sync';
 import { nodeReachWarns, redeemNodePairCode, sendNodePairAnchor, waitForPairedNode } from '@/app/lib/node-pairing';
 import { dropPendingHouse, keepPendingHouse, markPendingAnchored, pendingHouse } from '@/app/lib/pending-houses';
+import { readNodeStorage, saveNodeStorage, type NodeStorage } from '@/app/lib/node-storage';
 import { claimSpaceNode, isNodeOnline, readSpaceNodes, revokeSpaceNode } from '@/app/lib/space-nodes';
 import { maintainNodeGrants } from '@/app/lib/node-grant-duty';
 import { setWishNode, wishNodeGrant } from '@/app/lib/space-wishes';
 import { houseNodeReadersOf } from '@/app/lib/node-sender-keys';
-import { houseLineOpen, houseLineStates, onHouseLineFrame, reconcileHouseLines, sendOnHouseLine, type HouseLineFrame } from '@/app/lib/house-line';
+import { houseLineNode, houseLineOpen, houseLineStates, onHouseLineFrame, reconcileHouseLines, sendOnHouseLine, type HouseLineFrame } from '@/app/lib/house-line';
 import { houseRelayFor, onHouseCallFrame } from '@/app/lib/house-call-line';
 import { NODE_CALL_FREE_WAIT_MS, NODE_CALL_JOIN_SCENARIO, NODE_CALL_LEAVE_SCENARIO, NODE_CALL_SIGNAL_WAIT_MS } from '@/app/lib/testmode/node-call-partner';
 import { houseRoomsHeld, sendToHouseRoom } from '@/app/lib/house-rooms';
@@ -10658,6 +10659,92 @@ const nodeFounding = scenarioOf({
       else await ctx.step('gone', async () => {
         const out = await purgeSpaceOnServer(sp.id, identity.deviceId, auth);
         if (out !== 'done') throw new Error(`our server did not take the test house off (${out})`);
+      });
+    }
+  },
+});
+
+/**
+ * 5527al (card 6.73 „The house storage from the app", checklist P366): the
+ * standing Testhaus' main node answers its storage over the house line
+ * (`node-storage.ts` ↔ `daemon/node-storage-settings.js`) — on the founder
+ * (chrome-laptop) it is read, a wrong access key is refused and the store
+ * stays as it was; on a member without admin the node says `not_allowed` and
+ * the node list (with „Haus-Speicher") is not shown. Never breaks the standing
+ * house (6525): the wrong key is refused before anything is written, and
+ * `kept` puts the key back whatever happened.
+ *  - `read` (founder): address https, the bucket, an access key, a secret set;
+ *  - `refused` (founder): a set with a wrong access key answers `unreachable`;
+ *  - `kept` (founder): the store reads as before (put back and red if not);
+ *  - `member` (a member that is neither founder nor admin): `not_allowed`.
+ */
+const TESTHAUS_STORAGE_STEPS = ['read', 'refused', 'kept', 'member'] as const;
+const testhausStorage = scenarioOf({
+  id: 'house.testhaus-storage',
+  timeoutMs: 240_000,
+  async run(outer) {
+    const th = await testhausInput(outer, 'house.testhaus-storage', TESTHAUS_STORAGE_STEPS);
+    if (!th) return;
+    const { identity } = getTestBridge();
+    const spaceId = th.sp.id;
+    const role = (th.sp.members ?? []).find((m) => memberHasDevice(m, identity.deviceId))?.role ?? 'guest';
+    const isFounder = outer.role === TESTHAUS_FOUNDER_ROLE;
+    const lineNode = async (): Promise<string> => {
+      if (!houseLineOpen(spaceId)) await testhausLine(spaceId, outer.signal);
+      const node = houseLineNode(spaceId);
+      if (!node) throw new Error('the house line names no node');
+      return node;
+    };
+    const named = (e: unknown) => (typeof e === 'string' ? e : e instanceof Error ? e.message : String(e));
+    if (!isFounder) {
+      for (const n of ['read', 'refused', 'kept']) th.ctx.skip(n, `only the founder (${TESTHAUS_FOUNDER_ROLE}) sets the storage`);
+      if (role === 'founder' || role === 'admin') { th.ctx.skip('member', `this device is ${role} of the Testhaus — it may see the storage`); return; }
+      await th.ctx.step('member', async () => {
+        const node = await lineNode();
+        try {
+          await readNodeStorage(spaceId, node);
+        } catch (e) {
+          if (named(e) === 'not_allowed') return;
+          throw new Error(`the node answered ${named(e)}, not not_allowed`);
+        }
+        throw new Error('the node gave its storage to a member without admin');
+      });
+      return;
+    }
+    th.ctx.skip('member', 'the founder sees the storage');
+    let node = '';
+    const before = await th.ctx.step('read', async () => {
+      node = await lineNode();
+      const st = await readNodeStorage(spaceId, node).catch((e) => { throw new Error(`no answer from the node (${named(e)})`); });
+      if (!st.endpoint.startsWith('https://')) throw new Error(`storage address reads „${st.endpoint}"`);
+      if (!st.bucket) throw new Error('no bucket');
+      if (!st.accessKey) throw new Error('no access key');
+      if (!st.secretSet) throw new Error('no secret set');
+      testhausDiag(`testhaus-storage:read bucket-${st.bucket}${st.moveFailed ? ' move-failed' : ''}`, spaceId);
+      return st;
+    });
+    try {
+      await th.ctx.step('refused', async () => {
+        const wrong = `PRUEFFALSCH${newNonce().slice(0, 8).toUpperCase()}`;
+        try {
+          await saveNodeStorage(spaceId, node, { endpoint: before.endpoint, bucket: before.bucket, accessKey: wrong, secretKey: '', region: before.region });
+        } catch (e) {
+          if (named(e) === 'unreachable') return;
+          throw new Error(`a wrong access key answered ${named(e)}, not unreachable`);
+        }
+        throw new Error('the node took a wrong access key');
+      });
+    } finally {
+      await th.ctx.step('kept', async () => {
+        let now: NodeStorage | null = null;
+        for (let i = 0; i < 3 && !now; i++) {
+          now = await lineNode().then((n) => readNodeStorage(spaceId, n)).catch(() => null);
+        }
+        if (now && now.accessKey === before.accessKey && now.bucket === before.bucket && now.endpoint === before.endpoint) return;
+        await saveNodeStorage(spaceId, await lineNode(), { endpoint: before.endpoint, bucket: before.bucket, accessKey: before.accessKey, secretKey: '', region: before.region })
+          .catch((e) => { throw new Error(`the store changed and could not be put back (${named(e)})`); });
+        testhausDiag('testhaus-storage:put-back', spaceId);
+        throw new Error(now ? `the store changed (access key ${now.accessKey === before.accessKey ? 'same' : 'other'}) — put back` : 'the node did not answer after the set — the old store was set again');
       });
     }
   },
@@ -21223,6 +21310,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   nestTakeover,
   houseLineCheck,
   nodeFounding,
+  testhausStorage,
   nodeFramesLine,
   accentPainted,
   buttonNames,

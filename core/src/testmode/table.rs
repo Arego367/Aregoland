@@ -83,6 +83,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.house-line-check", "connection", &[], &["6.73"], &["sign", "check", "forged"], None),
     // 5527h: a house is founded only on its server — this device plays founder and node; the test house is taken off again.
     row("connection.node-founding", "connection", &[], &["6.53", "6.73"], &["register", "reach", "waiting", "claim", "confirm", "founded", "gone"], Some(HOUR)),
+    // 5527al: the Testhaus node's storage over the house line — founder reads it, a wrong key is refused, the store kept; a plain member is refused.
+    row("house.testhaus-storage", "house", &[], &["6.73"], &["read", "refused", "kept", "member"], Some(DAY)),
     // 5645c: the node's own frames over the house line — Wünsche (6.136) and page reports (6.67).
     row("connection.node-frames-line", "connection", &[], &["6.67", "6.136", "6.73"], &["no-line", "stamp", "once"], None),
     row("connection.accent-painted", "connection", &[], &["0.1.2"], &["table", "paint", "contrast"], None),
