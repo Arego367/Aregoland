@@ -19,6 +19,13 @@ No server: every command runs at once in the door's call.
                drag, `type` types into the focus — a text over 40 characters
                goes by the clipboard and Ctrl+V (5665d: a typed 205-character
                code arrived changed).
+  covered      6612: a tap by label first asks AT-SPI's hit test what lies
+               at the element's centre. WebKitGTK hands the frames of elements
+               under an overlay (the test app's run screen over the start page)
+               or clipped by a scroll area as if they showed, so the click went
+               to what lay over them („Testlauf ansehen“). Covered: scrolled
+               (3 tries), then refused, naming the cover; the answer's `hit`
+               line names what the hit test found.
   launch       `launch aregoland` = linux-clip.sh front start (`--fresh`:
                front restart): the real app in front, the test app below it,
                never minimised (6140: kind2's calls went red); `launch
@@ -552,6 +559,7 @@ def matches(els, label):
 def find(command, win, rect, scroll=True):
     """The element the command names, scrolled into the window when it lies beyond."""
     label, nth = command["label"], command.get("nth", 0)
+    last_cover, covered_tries = None, 0
     for _ in range(10):
         els = elements(win, rect)
         if els is None:
@@ -560,12 +568,116 @@ def find(command, win, rect, scroll=True):
         if len(hit) <= nth:
             raise HandError(f"no element „{label}“" + (f" #{nth}" if nth else "") + f" ({len(els)} elements read; kz-hand linux screen)")
         e = hit[nth]
-        if inside(e["frame"], rect) or not scroll:
+        if not scroll:
             return e
-        below = e["frame"][1] + e["frame"][3] / 2 >= rect[3]
+        if inside(e["frame"], rect):
+            cover = covered_by(e, rect)
+            if cover is None:
+                return e
+            # 6612: inside the window but clipped by its scroll area — a row
+            # scrolled up under the banner row; its centre is the banner's
+            # „Testlauf ansehen“. Scroll it away from the edge it hides under.
+            last_cover = cover if cover.startswith(("something", "an unnamed")) else f"„{cover}“"
+            covered_tries += 1
+            if covered_tries >= 3:
+                break  # an overlay does not scroll away
+            below = e["frame"][1] + e["frame"][3] / 2 >= rect[3] / 2
+        else:
+            below = e["frame"][1] + e["frame"][3] / 2 >= rect[3]
         wheel(rect, 5 if below else 4, [rect[2] // 2, int(rect[3] * 0.7)], 3)
         time.sleep(0.6)
+    if last_cover is not None:
+        raise HandError(f"„{label}“ lies under {last_cover} even after scrolling — close what covers it (Zurück), or tap by point: tap <x> <y>")
     raise HandError(f"„{label}“ stays outside the window after scrolling")
+
+
+def lineage(acc, depth=80):
+    """acc and its parents up to the application, nearest first."""
+    out = []
+    while acc is not None and len(out) < depth:
+        out.append(acc)
+        try:
+            acc = acc.get_parent()
+        except Exception:  # noqa: BLE001
+            break
+    return out
+
+
+# roles that are their own target in a hit test (a click goes to them)
+TARGETS = ("push button", "toggle button", "check box", "radio button", "link", "entry",
+           "password text", "combo box", "menu item", "page tab", "switch", "slider", "spin button")
+
+# what the last hit test found at a labelled tap's point, nearest first (6612)
+LAST_HIT = []
+
+
+def covered_by(e, rect):
+    """None when a click on e's centre lands on e (or inside it, or on what
+    holds it); else the label of what lies there instead (6612). WebKitGTK
+    hands the frames of elements clipped by a scroll area as if they showed,
+    so `inside` alone sent a labelled tap onto the banner row above a list.
+    The deepest element at the point comes from AT-SPI's own hit test; where
+    it cannot tell (no component, an error), the tap goes as before."""
+    Atspi = atspi()
+    acc = e.get("_acc")
+    if Atspi is None or acc is None:
+        return None
+    up = lineage(acc)
+    doc = next((a for a in up if _role(a) in ("document web", "document frame")), None)
+    if doc is None:
+        LAST_HIT[:] = ["no page above it: " + " < ".join(_role(a) for a in up[:12])]
+        return None
+    x, y = center(e)
+    sx, sy = int(rect[0] + x), int(rect[1] + y)
+    at = doc
+    try:
+        for _ in range(80):
+            comp = at.get_component_iface()
+            if comp is None:
+                break
+            child = Atspi.Component.get_accessible_at_point(comp, sx, sy, Atspi.CoordType.SCREEN)
+            if child is None or child == at:
+                break
+            at = child
+    except Exception as ex:  # noqa: BLE001
+        LAST_HIT[:] = [f"hit test failed: {ex}"]
+        return None
+    LAST_HIT[:] = [f"{_role(a)} „{(_name(a) or '')[:40]}“" for a in lineage(at, 6)]
+    if at == acc:
+        return None  # e itself
+    over = lineage(at)
+    if any(a == acc for a in over):
+        return None  # something inside e
+    if any(a == at for a in up):
+        # What holds e answered, not e: a button, a field, a link is its own
+        # target in WebKit's hit test, so for one of those the point lies on
+        # something without a role over it (measured 6612: the test app's run
+        # screen over the start page answered with the section holding both).
+        # A plain text may hand its point to what holds it — that is fine.
+        if _role(acc) not in TARGETS:
+            return None
+        return f"something over it (the hit test gave {_role(at) or '?'} „{(_name(at) or '')[:40]}“, which holds it)"
+    for a in over:
+        if a == doc:
+            break
+        name = _name(a) or acc_text(Atspi, a).replace("￼", "").strip()
+        if name:
+            return name[:80]
+    return f"an unnamed {_role(at) or '?'}"
+
+
+def _name(acc):
+    try:
+        return (acc.get_name() or "").strip()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _role(acc):
+    try:
+        return acc.get_role_name() or ""
+    except Exception:  # noqa: BLE001
+        return ""
 
 
 # ── the hand ────────────────────────────────────────────────────────────
@@ -742,9 +854,12 @@ def run(command):
         return look(answer, win, rect, command.get("shot", True))
     if cmd == "tap" or cmd == "hold":
         if "label" in command:
+            LAST_HIT[:] = []
             e = find(command, win, rect)
             x, y = center(e)
             answer["element"] = public([e])[0]
+            if LAST_HIT:
+                answer["hit"] = " < ".join(LAST_HIT)
         else:
             x, y = command["x"], command["y"]
         click(rect, x, y, command.get("secs", 1.0) if cmd == "hold" else None)

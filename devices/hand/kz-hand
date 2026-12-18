@@ -340,7 +340,7 @@ def show(answer, out_dir, device=None):
         head.append(f"{answer['size'][0]}x{answer['size'][1]} {answer.get('unit', '')}".strip())
     if answer.get("ok"):
         lines.append(" · ".join(h for h in head if h))
-    for k in ("note", "state", "pressed", "at", "snapshot"):
+    for k in ("note", "state", "pressed", "at", "hit", "snapshot"):
         if k in answer:
             lines.append(f"{k}: {answer[k]}")
     if answer.get("element"):
