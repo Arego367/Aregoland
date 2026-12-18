@@ -86,7 +86,7 @@ pub const SCENARIOS: &[Row] = &[
     // 5527h: a house is founded only on its server — this device plays founder and node; the test house is taken off again.
     row("connection.node-founding", "connection", &[], &["6.53", "6.73"], &["register", "reach", "waiting", "claim", "confirm", "founded", "gone"], Some(HOUR)),
     // 5527al: the Testhaus node's storage over the house line — founder reads it, a wrong key is refused, the store kept; a plain member is refused.
-    row("house.testhaus-storage", "house", &[], &["6.73"], &["read", "refused", "kept", "member"], Some(DAY)),
+    row("house.testhaus-storage", "house", &[], &["6.73"], &["read", "page", "refused", "kept", "member"], Some(DAY)),
     // 5528g: house monitoring — the screen's notices from made-up rows, the member tally frame, the Testhaus node's health through our server.
     row("house.node-monitoring", "house", &[], &["6.73"], &["words", "tally", "health"], Some(DAY)),
     // 5645c: the node's own frames over the house line — Wünsche (6.136) and page reports (6.67).
