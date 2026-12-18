@@ -3250,6 +3250,14 @@
       "declaredIn": "src/app/lib/guardian-relay-outbox.ts"
     },
     {
+      "name": "aregoland_pending_houses",
+      "family": false,
+      "reach": {
+        "stays": "device"
+      },
+      "declaredIn": "src/app/lib/pending-houses.ts"
+    },
+    {
       "name": "aregoland_pending_join_requests",
       "family": false,
       "reach": {
