@@ -11,7 +11,7 @@
  * otherwise). The line reaches one main node of the house; a page for another
  * node answers `wrong_node` without asking.
  */
-import { houseLineNode, onHouseLineFrame, sendOnHouseLine } from "@/app/lib/house-line";
+import { houseLineNode, onHouseLineFrame, onHouseLineOpen, sendOnHouseLine } from "@/app/lib/house-line";
 
 export interface NodeStorage {
   endpoint: string;
@@ -84,4 +84,20 @@ export async function saveNodeStorage(spaceId: string, nodeId: string, s: { endp
   }, "node_storage_result", SET_WAIT_MS);
   if (f.ok !== true) throw errorOf(f);
   return { moving: f.moving === true };
+}
+
+/**
+ * 5527ae: after a set with `moving`, the node restarts and moves the house's
+ * data before its line opens again. Resolves once the line is back and the
+ * node answered: `moved` true, or false when the move failed (the old storage
+ * stays). `cancelled()` ends the wait (the page was left).
+ */
+export function waitForNodeMove(spaceId: string, nodeId: string, cancelled: () => boolean): Promise<boolean | null> {
+  return new Promise((resolve) => {
+    const stop = onHouseLineOpen((lineSpace) => {
+      if (lineSpace !== spaceId) return;
+      if (cancelled()) { stop(); resolve(null); return; }
+      readNodeStorage(spaceId, nodeId).then((st) => { stop(); resolve(!st.moveFailed); }).catch(() => { /* the next opening asks again */ });
+    });
+  });
 }

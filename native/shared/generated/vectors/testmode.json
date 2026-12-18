@@ -26009,6 +26009,12 @@
             "t": 800
           },
           {
+            "id": "connection.node-founding",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
             "id": "connection.node-frames-line",
             "s": "6.73",
             "st": "vorn",
@@ -27375,6 +27381,12 @@
           },
           {
             "id": "connection.house-line-check",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
+            "id": "connection.node-founding",
             "s": "6.73",
             "st": "vorn",
             "t": 800
@@ -28739,6 +28751,12 @@
             "t": 800
           },
           {
+            "id": "connection.node-founding",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
             "id": "connection.node-frames-line",
             "s": "6.73",
             "st": "vorn",
@@ -30076,6 +30094,12 @@
             "t": 800
           },
           {
+            "id": "connection.node-founding",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
             "id": "connection.node-frames-line",
             "s": "6.73",
             "st": "vorn",
@@ -31399,6 +31423,12 @@
           },
           {
             "id": "connection.house-line-check",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
+            "id": "connection.node-founding",
             "s": "6.73",
             "st": "vorn",
             "t": 800
@@ -32716,6 +32746,7 @@
           "connection.node-pairing-code",
           "connection.nest-takeover",
           "connection.house-line-check",
+          "connection.node-founding",
           "connection.node-frames-line",
           "connection.accent-painted",
           "connection.button-names",
@@ -32982,6 +33013,7 @@
           "connection.node-pairing-code",
           "connection.nest-takeover",
           "connection.house-line-check",
+          "connection.node-founding",
           "connection.node-frames-line",
           "connection.accent-painted",
           "connection.button-names",
@@ -33249,6 +33281,7 @@
           "connection.node-pairing-code",
           "connection.nest-takeover",
           "connection.house-line-check",
+          "connection.node-founding",
           "connection.node-frames-line",
           "connection.accent-painted",
           "connection.button-names",
@@ -33532,6 +33565,7 @@
           "connection.node-pairing-code",
           "connection.nest-takeover",
           "connection.house-line-check",
+          "connection.node-founding",
           "connection.node-frames-line",
           "connection.accent-painted",
           "connection.button-names",
@@ -33829,6 +33863,7 @@
           "connection.node-pairing-code",
           "connection.nest-takeover",
           "connection.house-line-check",
+          "connection.node-founding",
           "connection.node-frames-line",
           "connection.accent-painted",
           "connection.button-names",
@@ -35835,6 +35870,25 @@
         "sign",
         "check",
         "forged"
+      ]
+    },
+    {
+      "category": "connection",
+      "everyMs": 3600000,
+      "id": "connection.node-founding",
+      "needs": [],
+      "sections": [
+        "6.53",
+        "6.73"
+      ],
+      "steps": [
+        "register",
+        "reach",
+        "waiting",
+        "claim",
+        "confirm",
+        "founded",
+        "gone"
       ]
     },
     {

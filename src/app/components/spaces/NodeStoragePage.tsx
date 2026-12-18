@@ -9,9 +9,11 @@
  * through our server). The secret key is never shown: when one is set the
  * field stays empty with „Gespeichert – leer lassen, um ihn zu behalten“.
  * Changing a storage that was set moves the house's data (the node does it at
- * its restart) — the info box says so before „Speichern“.
+ * its restart). 5527ae (Regel 182): the info box stands only WHILE that move
+ * runs — from the node's yes until its line is back and it says the move
+ * went (→ back to the settings) or failed (→ the refusal line).
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import Button from "../Button";
@@ -22,7 +24,7 @@ import NoticeBox from "../NoticeBox";
 import { FormGroup, FormPart } from "../FormGroup";
 import { PageBar } from "../PageBar";
 import { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
-import { readNodeStorage, saveNodeStorage, type NodeStorage, type NodeStorageError } from "@/app/lib/node-storage";
+import { readNodeStorage, saveNodeStorage, waitForNodeMove, type NodeStorage, type NodeStorageError } from "@/app/lib/node-storage";
 
 export interface NodeStoragePageProps {
   spaceId: string;
@@ -46,6 +48,9 @@ export default function NodeStoragePage({ spaceId, nodeId, label, header, onBack
   const [region, setRegion] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<NodeStorageError | "move_failed" | null>(null);
+  const [moving, setMoving] = useState(false);
+  const left = useRef(false);
+  useEffect(() => () => { left.current = true; }, []);
 
   useEffect(() => {
     let gone = false;
@@ -72,7 +77,6 @@ export default function NodeStoragePage({ spaceId, nodeId, label, header, onBack
     move_failed: t("spaces.nodeStorageMoveFailed"),
   };
 
-  const hasStorage = !!held && !!held.endpoint && !!held.bucket;
   const ready = !!endpoint.trim() && !!bucket.trim() && !!accessKey.trim() && (!!secretKey || !!held?.secretSet);
 
   const save = async () => {
@@ -80,12 +84,18 @@ export default function NodeStoragePage({ spaceId, nodeId, label, header, onBack
     setBusy(true);
     setError(null);
     try {
-      await saveNodeStorage(spaceId, nodeId, { endpoint, bucket, accessKey, secretKey, region });
-      onBack();
+      const r = await saveNodeStorage(spaceId, nodeId, { endpoint, bucket, accessKey, secretKey, region });
+      if (!r.moving) { onBack(); return; }
+      setMoving(true);
+      const moved = await waitForNodeMove(spaceId, nodeId, () => left.current);
+      if (moved === null) return;
+      setMoving(false);
+      if (moved) { onBack(); return; }
+      setError("move_failed");
     } catch (e) {
       setError((e as NodeStorageError) ?? "not_saved");
     } finally {
-      setBusy(false);
+      if (!left.current) setBusy(false);
     }
   };
 
@@ -101,7 +111,12 @@ export default function NodeStoragePage({ spaceId, nodeId, label, header, onBack
             </div>
           ) : (
             <FormGroup title={t("spaces.nodeStorageCard", { label })}>
-              <FormPart first>
+              {moving && (
+                <FormPart first>
+                  <NoticeBox tone="info">{t("spaces.nodeStorageMoving")}</NoticeBox>
+                </FormPart>
+              )}
+              <FormPart first={!moving}>
                 <TextField label={t("spaces.nodeStorageEndpoint")} value={endpoint} onChange={setEndpoint} placeholder="https://" inputMode="url" autoComplete="off" spellCheck={false} required />
                 <TextField label={t("spaces.nodeStorageBucket")} value={bucket} onChange={setBucket} autoComplete="off" spellCheck={false} required />
                 <TextField label={t("spaces.nodeStorageAccessKey")} value={accessKey} onChange={setAccessKey} autoComplete="off" spellCheck={false} required />
@@ -116,11 +131,6 @@ export default function NodeStoragePage({ spaceId, nodeId, label, header, onBack
                 />
                 <TextField label={t("spaces.nodeStorageRegion")} value={region} onChange={setRegion} placeholder="eu-central" autoComplete="off" spellCheck={false} />
               </FormPart>
-              {hasStorage && (
-                <FormPart>
-                  <NoticeBox tone="info">{t("spaces.nodeStorageMoveInfo")}</NoticeBox>
-                </FormPart>
-              )}
             </FormGroup>
           )}
           <HelpLink file="6 Haus Bedienung.md" section="Haus-Speicher" label={t("spaces.nodeStorageHelp")} onOpenHelp={onOpenHelp} />
