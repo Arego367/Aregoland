@@ -17716,7 +17716,9 @@ const houseCustomRoles = scenarioOf({
  * member row of it (a throwaway id when the house has none). On the
  * Testhaus' founder device the founder is the real one; on a member's device
  * this device stands in as founder in memory (a member cannot sign as the
- * founder — the missing right keeps that seat made-up). The delegate stays
+ * founder — the missing right keeps that seat made-up, and so the house the
+ * delegation names: the core signs one only as a house's stored founder, 6637).
+ * The delegate stays
  * a throwaway key: its grant needs a private key no real member hands over.
  * Nothing is applied to the house, stored or sent.
  */
@@ -17746,7 +17748,8 @@ const houseRoleGrant = scenarioOf({
     const delegateId = await deriveDeviceIdFromJwk(id.pub);
     const cert = await signData({ keyType: 'jwk', privateKeyJwk: id.priv }, accountKeyCertPayload(acct.pub));
     const target = th.others.find((id) => id !== th.founder) ?? (await throwawayNodeKey()).deviceId;
-    const spaceId = th.sp.id;
+    // 6637: the core signs a delegation only as the house's stored founder — on a member's device a made-up house stands in.
+    const spaceId = th.me === th.founder ? th.sp.id : `pruef-haus-rolle-${newNonce()}`;
     const founderId = me.deviceId;
     const delegation = await ctx.step('delegation', async () => {
       const d = await createRoleDelegation({ spaceId, delegateDeviceId: delegateId, allowTouch: false });
@@ -18318,7 +18321,9 @@ const houseDeleteStages = scenarioOf({
  * Testhaus' own set (6 · 12 · 16 · 18, laid by `house.testhaus`) as it is
  * held on this device (on a member's device once it holds a set); the hand-over names the Testhaus and a real member of
  * it as target, and is signed and checked only — never applied, stored or
- * sent, so the standing house keeps its founder. `anchor` keeps a made-up
+ * sent, so the standing house keeps its founder. On a member's device the
+ * hand-over names a made-up house (the core signs one only as a house's
+ * stored founder, 6637). `anchor` keeps a made-up
  * „pruef-…" house: a failure noted and cleared under the Testhaus' id would
  * clear a real anchor failure of the standing house.
  */
@@ -18374,7 +18379,8 @@ const houseFounderSide = scenarioOf({
       for (const name of ['transfer', 'newer']) ctx.skip(name, 'diese Identität unterschreibt nur mit Berührung — der Testlauf berührt nicht');
       return;
     }
-    const spaceId = th.sp.id;
+    // 6637: the core signs a hand-over only as the house's stored founder — on a member's device a made-up house stands in.
+    const spaceId = th.me === th.founder ? th.sp.id : `pruef-haus-uebergabe-${newNonce()}`;
     const target = th.others.find((id) => id !== th.founder) ?? (await throwawayNodeKey()).deviceId;
     const t0 = Date.now();
     const earlier = await ctx.step('transfer', async () => {
