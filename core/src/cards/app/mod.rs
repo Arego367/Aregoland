@@ -30,6 +30,8 @@ pub mod local_read;
 /// 6417: the native app's own language choice (`language_save.rs`).
 #[cfg(not(target_arch = "wasm32"))]
 pub mod language_save;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod color_row_save;
 pub mod fsk;
 // The live line's beat (4454b): a start-module part, the lines run from the first second.
 #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
@@ -235,6 +237,9 @@ pub enum AppAction {
     /// 6417: the native app's own language choice (`language_save.rs`).
     #[cfg(not(target_arch = "wasm32"))]
     Language(language_save::LanguageAction),
+    /// 4477ld: the native app's own colour row (`color_row_save.rs`).
+    #[cfg(not(target_arch = "wasm32"))]
+    ColorRow(color_row_save::ColorRowAction),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
     Diag(diag::DiagAction),
     #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
@@ -614,6 +619,8 @@ impl ViewModel for App {
             AppAction::Reports(a) => serde_json::to_value(self.reports.act(cx, a)?).map_err(|e| CoreError::Format(e.to_string()))?,
             #[cfg(not(target_arch = "wasm32"))]
             AppAction::Language(a) => language_save::act(cx, a)?,
+            #[cfg(not(target_arch = "wasm32"))]
+            AppAction::ColorRow(a) => color_row_save::act(cx, a)?,
         };
         cx.changes.changed(Card::App);
         Ok(done)

@@ -225,6 +225,9 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
     val ruleLocked = r.lockedRule != null
     var reminders by rememberSaveable(stateSaver = ReminderSaver) { mutableStateOf(r.reminders) }
     var color by rememberSaveable { mutableStateOf(r.color) }
+    // The own colour row — ONE for the whole app; „Farbe wählen" adds to it and takes out of it (0.1.42).
+    var colourRow by rememberSaveable { mutableStateOf(r.row) }
+    var colourPageOpen by rememberSaveable { mutableStateOf(false) }
     var labelText by rememberSaveable { mutableStateOf(r.label) }
     // Priority (5.52): a stored one counts as picked by hand, so no block re-fixes it.
     var priority by rememberSaveable { mutableStateOf(if (initial?.member("priority") == "fixed") "fixed" else "flexible") }
@@ -277,6 +280,29 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
     // What still stands in the way after the pauses marked — „fest" comes from it.
     val autoFixed = !priorityTouched && blockHits.any { it.sourceId !in pausedBlocks && it.locks }
     val effectivePriority = if (autoFixed) "fixed" else priority
+
+    if (colourPageOpen) {
+        BackHandler { colourPageOpen = false }
+        fun changeRow(next: List<String>) {
+            colourRow = next
+            scope.launch { withContext(Dispatchers.Default) { paint.saveRow(next) } }
+        }
+        ColourPage(
+            paint = paint,
+            row = colourRow,
+            current = color,
+            previewTitle = (if (allDay) "" else "$startTime ") + title.trim().ifEmpty { context.getString(R.string.calendar__form__untitled) },
+            onRemove = { v -> changeRow(colourRow.filter { it != v }) },
+            onTake = { v ->
+                if (v !in colourRow) changeRow(colourRow + v)
+                color = v
+                colourPageOpen = false
+            },
+            onBack = { colourPageOpen = false },
+            onMenu = onMenu,
+        )
+        return
+    }
 
     val pick = picking
     if (pick != null) {
@@ -520,7 +546,7 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                 ).joinToString(" · ")
                 MoreCard(summary, moreOpen, { moreOpen = !moreOpen }) {
                     ReminderPart(day, reminders) { reminders = it }
-                    ColourLabelPart(paint, r.row, r.labels, color, labelText, onColor = { color = it }, onLabel = { labelText = it })
+                    ColourLabelPart(paint, colourRow, r.labels, color, labelText, onColor = { color = it }, onLabel = { labelText = it }, onMore = { colourPageOpen = true })
                     PriorityPart(autoFixed, effectivePriority) {
                         priority = it
                         priorityTouched = true

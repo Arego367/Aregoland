@@ -108,6 +108,40 @@ class DayPaint(private val core: AppCore) {
         return n
     }
 
+    /** `hexOf` (card 0 `colorFacts`): the colour as `#RRGGBB`. */
+    fun hexOf(value: String): String =
+        (color("colorFacts", JSONObject().put("value", value).put("upper", value.uppercase())) as? JSONObject)?.optString("hex")?.takeIf { it.startsWith("#") } ?: value.takeIf { it.startsWith("#") } ?: "#000000"
+
+    /** `colorSentence`: the key of „Farbe: {{name}}" / „Farbe: ähnlich wie {{name}}" (the name is [name] without its wrap). */
+    fun sentenceKey(value: String): String =
+        (color("colorFacts", JSONObject().put("value", value).put("upper", value.uppercase())) as? JSONObject)?.optString("sentence")?.takeIf { it.isNotEmpty() } ?: "common.colors.colorIs"
+
+    /** One ready colour (`readyColors`): its value, hex, shade group, base word key and its name. */
+    data class Ready(val value: String, val hex: String, val shade: String, val baseKey: String, val name: Name)
+
+    /** The ready colours in the core's order. */
+    fun ready(): List<Ready> {
+        val t = readyTable()
+        return (0 until t.length()).mapNotNull { t.optJSONObject(it) }.map { r ->
+            val v = r.optString("value")
+            Ready(v, r.optString("hex"), r.optString("shade"), r.optString("baseKey"), name(v))
+        }
+    }
+
+    /** `normalizeHex`: a typed code as `#RRGGBB`, or null when it is none. */
+    fun normalizeHex(raw: String): String? =
+        (color("normalizeHex", JSONObject().put("raw", raw)) as? String)?.takeIf { it.startsWith("#") }
+
+    /**
+     * `saveColorRow` natively (card 0 `colorRow` `save`, 4477ld): the core
+     * cleans the row and stores it under the one colour-row key. False when
+     * the store did not take it. Telling the own devices is not done natively yet.
+     */
+    fun saveRow(row: List<String>): Boolean = runCatching {
+        val act = JSONObject().put("colorRow", JSONObject().put("op", "save").put("value", org.json.JSONArray(row).toString()))
+        JSONTokener(core.act(CARD_APP, act.toString())).nextValue() is String
+    }.getOrDefault(false)
+
     private val names = HashMap<String, Name>()
     private var table: org.json.JSONArray? = null
     private fun readyTable(): org.json.JSONArray =

@@ -6570,7 +6570,7 @@
     "nodeReasonUnreached": "Their devices couldn't reach the server – usually the node isn't running, the port is closed or the certificate isn't right.",
     "nodeReasonLoginFailed": "The line opened, but signing in to the server didn't finish in time – usually the server is overloaded or its line too slow.",
     "nodeReasonDropped": "An open line broke off – usually the internet line of the server or of the device is unsteady.",
-    "nodeFindMembers_one": "1 member device couldn't connect in the last 24 hours, last at {{time}}. {{reason}}",
+    "nodeFindMembers_one": "{{count}} member device couldn't connect in the last 24 hours, last at {{time}}. {{reason}}",
     "nodeFindMembers_other": "{{count}} member devices couldn't connect in the last 24 hours, last at {{time}}. {{reason}}",
     "nodeFindCertUntrusted": "The certificate is self-issued or from an issuer devices don't trust. Your members will have connection problems because of this.",
     "nodeFindCertUnreadable": "The server can't read its own certificate – usually the file is missing or it lacks the rights to it.",

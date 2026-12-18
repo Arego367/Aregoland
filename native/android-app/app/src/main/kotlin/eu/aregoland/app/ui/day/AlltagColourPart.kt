@@ -4,6 +4,7 @@ package eu.aregoland.app.ui.day
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,7 +55,7 @@ import org.json.JSONObject
  * appointment has but the row lost stands at the end, so one is always
  * chosen), then the label field with the saved labels as suggestions
  * (0.1.37, core `labels` `load`) — picking a saved label takes its colour
- * along. The „+" to „Farbe wählen" is its own step of cover 4477.
+ * along. The „+" opens „Farbe wählen" ([ColourPage], 4477ld).
  */
 
 /** One saved label (`CalendarLabel`). */
@@ -90,6 +91,7 @@ internal fun ColourLabelPart(
     labelText: String,
     onColor: (String) -> Unit,
     onLabel: (String) -> Unit,
+    onMore: () -> Unit,
 ) {
     val colors = Aregoland.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -99,37 +101,21 @@ internal fun ColourLabelPart(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             shown.forEach { value ->
                 val name = colourName(remember(value) { paint.name(value) })
-                val chosen = value == color
-                val p = remember(value) { paint.of(value) }
-                val fill = when (p) {
-                    is DayPaint.Paint.Tone -> colors.solid(toneOf(p.tone))
-                    is DayPaint.Paint.Free -> Color(0xFF000000.toInt() or p.rgb)
-                }
-                val ink = when (p) {
-                    is DayPaint.Paint.Tone -> Color.White
-                    is DayPaint.Paint.Free -> if (p.whiteInk) Color.White else Color.Black
-                }
-                Column(
-                    Modifier
-                        .widthIn(min = 48.dp)
-                        .selectable(selected = chosen, role = Role.RadioButton) { onColor(value) }
-                        .semantics { contentDescription = name }
-                        .padding(4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Box(
-                        Modifier
-                            .size(32.dp)
-                            .then(if (chosen) Modifier.border(2.dp, colors.text, CircleShape) else Modifier)
-                            .padding(if (chosen) 3.dp else 0.dp)
-                            .background(fill, CircleShape)
-                            .border(1.dp, colors.line, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (chosen) Glyph(R.drawable.ic_check, contentDescription = null, tint = ink, size = 16.dp)
-                    }
-                    Text(name, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = colors.textMuted, textAlign = TextAlign.Center, maxLines = 2)
-                }
+                ColourSwatch(paint, value, name, value == color) { onColor(value) }
+            }
+            // „+" opens „Farbe wählen" (`common.colors.more`).
+            val more = label(R.string.common__colors__more)
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .clickable(role = Role.Button, onClickLabel = more, onClick = onMore)
+                    .semantics { contentDescription = more },
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier.size(32.dp).border(1.dp, colors.line, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) { Glyph(R.drawable.ic_plus, contentDescription = null, tint = colors.textMuted, size = 16.dp) }
             }
         }
         LabelField(labels, labelText, heading) { next ->
@@ -138,6 +124,44 @@ internal fun ColourLabelPart(
             if (saved != null && !saved.name.equals(labelText.trim(), ignoreCase = true)) onColor(paint.valueOf(saved.color))
             onLabel(next)
         }
+    }
+}
+
+/** The fill and the lettering of a colour value (`eventColorPaint`). */
+@Composable
+internal fun colourFill(paint: DayPaint, value: String): Pair<Color, Color> {
+    val colors = Aregoland.colors
+    return when (val p = remember(value) { paint.of(value) }) {
+        is DayPaint.Paint.Tone -> colors.solid(toneOf(p.tone)) to Color.White
+        is DayPaint.Paint.Free -> Color(0xFF000000.toInt() or p.rgb) to (if (p.whiteInk) Color.White else Color.Black)
+    }
+}
+
+/** One colour swatch with its name under it (`ColorPicker` `showLabels`); the chosen one ringed with a tick. */
+@Composable
+internal fun ColourSwatch(paint: DayPaint, value: String, name: String, chosen: Boolean, onClick: () -> Unit) {
+    val colors = Aregoland.colors
+    val (fill, ink) = colourFill(paint, value)
+    Column(
+        Modifier
+            .widthIn(min = 48.dp)
+            .selectable(selected = chosen, role = Role.RadioButton, onClick = onClick)
+            .semantics { contentDescription = name }
+            .padding(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .size(32.dp)
+                .then(if (chosen) Modifier.border(2.dp, colors.text, CircleShape) else Modifier)
+                .padding(if (chosen) 3.dp else 0.dp)
+                .background(fill, CircleShape)
+                .border(1.dp, colors.line, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (chosen) Glyph(R.drawable.ic_check, contentDescription = null, tint = ink, size = 16.dp)
+        }
+        Text(name, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = colors.textMuted, textAlign = TextAlign.Center, maxLines = 2)
     }
 }
 

@@ -7191,7 +7191,7 @@
     "nodeReasonUnreached": "Ihre Geräte erreichten den Server nicht – meist läuft der Knoten nicht, der Port ist zu oder das Zertifikat stimmt nicht.",
     "nodeReasonLoginFailed": "Die Verbindung stand, aber die Anmeldung beim Server kam nicht rechtzeitig zustande – meist ist der Server überlastet oder seine Leitung zu langsam.",
     "nodeReasonDropped": "Eine bestehende Verbindung brach ab – meist ist die Internet-Leitung des Servers oder des Geräts unruhig.",
-    "nodeFindMembers_one": "1 Gerät eines Mitglieds konnte sich in den letzten 24 Stunden nicht verbinden, zuletzt um {{time}}. {{reason}}",
+    "nodeFindMembers_one": "{{count}} Gerät eines Mitglieds konnte sich in den letzten 24 Stunden nicht verbinden, zuletzt um {{time}}. {{reason}}",
     "nodeFindMembers_other": "{{count}} Geräte von Mitgliedern konnten sich in den letzten 24 Stunden nicht verbinden, zuletzt um {{time}}. {{reason}}",
     "nodeFindCertUntrusted": "Das Zertifikat ist selbst ausgestellt oder von einer Stelle, der die Geräte nicht vertrauen. Deine Mitglieder werden deshalb Verbindungsprobleme haben.",
     "nodeFindCertUnreadable": "Der Server kann sein eigenes Zertifikat nicht lesen – meist fehlt die Datei oder ihm fehlen die Rechte darauf.",
