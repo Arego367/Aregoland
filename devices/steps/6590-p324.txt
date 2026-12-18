@@ -31,11 +31,12 @@ wait Angehalten 30
 leave-testlauf
 reach Menschen|People
 tap Menschen|People
-tap Suchen|Search
-tap-field *
-type {toB}
-back
-tap~ {toB}
+# 5124m: the Menschen search finds no AL-ID („Nichts gefunden") and a search
+# left open with text keeps the next run stuck - clear it, then open B's chat
+# straight from the list. The runner mangles umlauts in labels („öffnen"),
+# so the chat button is matched by its start only.
+tap? Suche leeren
+tap~ Chat mit {toB}
 logcat-start
 tap-field *
 type P324 Nest-Lauf kz{n}
