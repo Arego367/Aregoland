@@ -1840,7 +1840,7 @@ const nestCarry = scenarioOf({
     // 6314: the inbox bolt let no carry through for days ("no-entry") — every
     // Nest frame the inbox handles must pass it to its own branch's checks.
     await ctx.step('admit', async () => {
-      const { admitInboxMessage } = await import('@/app/lib/inbox-sender-proof');
+      const { admitInboxMessage, OTHER_EAR_TYPES } = await import('@/app/lib/inbox-sender-proof');
       for (const type of ['nest_carry', 'nest_line_knock', 'nest_pair_anchor_ack', 'recovery_copy_requested']) {
         const a = admitInboxMessage(type, {});
         if (!a.pass) throw new Error(`der Eingang lässt ${type} nicht durch (${a.reason})`);
@@ -1848,13 +1848,17 @@ const nestCarry = scenarioOf({
       // 6558: the server's own line frames are refused without a line on the
       // Diagnose page (they came at every line start and read as a refused
       // delivery); a type nobody knows still writes its line.
+      // 6616: every type of the other-ear set, read from the set itself, so a
+      // type added there is checked here too (push_wakeup_result, #428).
+      const quiet = [...OTHER_EAR_TYPES];
+      if (!quiet.includes('push_wakeup_result')) throw new Error('die Antwort auf den Weckruf über die Leitung (push_wakeup_result) fehlt in der Liste der anderen Hörer');
       const wasOn = isProbeEnabled('delivery');
       if (!wasOn) setProbeEnabled('delivery', true);
       try {
         const since = Date.now() - 1;
-        for (const type of ['joined', 'auth_challenge', 'testlauf_6558_unknown']) admitInboxMessage(type, { serverFrame: true });
+        for (const type of [...quiet, 'testlauf_6558_unknown']) admitInboxMessage(type, { serverFrame: true });
         const lines = getProbeText('delivery', 'delivery', since);
-        for (const type of ['joined', 'auth_challenge']) {
+        for (const type of quiet) {
           if (lines.includes(`inbox refused  ${type} `) || lines.includes(`inbox refused ${type} `)) throw new Error(`der Eingang schreibt für den Server-Rahmen ${type} „inbox refused"`);
         }
         if (!lines.includes('testlauf_6558_unknown')) throw new Error('ein unbekannter Typ schrieb keine „inbox refused"-Zeile — die Prüfung liest nichts');

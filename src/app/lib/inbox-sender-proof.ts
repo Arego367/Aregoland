@@ -457,8 +457,13 @@ function lineOf(auth?: InboxProofContext | null) {
  * They came on every line start and filled every report with
  * „inbox refused auth_challenge/joined no-entry" (#420, 61 lines in 60 reports),
  * which read as a refused delivery.
+ *
+ * 6616: and the server's answer to a wake-up sent over the proven line
+ * (`push_wakeup_result`, read by the request's own listener in
+ * `signal/line-wake.ts`) — every knock from a locked phone left one such line
+ * (#428). The scenario `connection.nest-carry` checks every type of this set.
  */
-const OTHER_EAR_TYPES: ReadonlySet<string> = new Set(["nest_mail_ack", "nest_mail_held", "nest_mail_undeliverable", "joined", "auth_challenge"]);
+export const OTHER_EAR_TYPES: ReadonlySet<string> = new Set(["nest_mail_ack", "nest_mail_held", "nest_mail_undeliverable", "joined", "auth_challenge", "push_wakeup_result"]);
 
 /**
  * Der Riegel selbst. Läuft ganz oben in `handleMessage`, vor dem ersten Zweig.
