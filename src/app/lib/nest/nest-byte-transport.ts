@@ -274,6 +274,19 @@ export async function nestAnswersBelowCors(url: string): Promise<boolean> {
 }
 
 /**
+ * 4225 (card 10.25): what a thrown Nest call means. No open line, a timeout or
+ * a cancel is „does not answer" without asking further; any other throw asks
+ * `nestAnswersBelowCors` — the device answers below CORS → `refused` (it
+ * answers but does not let the app in), nothing answers → `unreachable`.
+ * The scenario connection.nest-refused walks this rule on stand-in addresses.
+ */
+export async function nestThrowState(err: unknown, url: string): Promise<"refused" | "unreachable"> {
+  if (err instanceof NestUnreachableError) return "unreachable";
+  if (err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError")) return "unreachable";
+  return (await nestAnswersBelowCors(url)) ? "refused" : "unreachable";
+}
+
+/**
  * 6280d: the stand-ins for the account's storage devices `ids` that have no
  * entry in `stored` (own or guest, by id in either form) — `http://nest-<16
  * hex of the id>.local:8765`, the 6264i form, which resolves nowhere and is
@@ -2118,9 +2131,7 @@ export class NestByteTransport {
       // 4225: a throw is not yet „does not answer". When the Nest answers but
       // the browser throws its answer away (no CORS line — a Nest from before
       // 2098br, or an origin it does not let in), the card must say so.
-      if (err instanceof NestUnreachableError) return { kind: "unreachable" };
-      if (err instanceof DOMException && (err.name === "TimeoutError" || err.name === "AbortError")) return { kind: "unreachable" };
-      return (await nestAnswersBelowCors(url)) ? { kind: "refused" } : { kind: "unreachable" };
+      return { kind: await nestThrowState(err, url) };
     }
   }
 

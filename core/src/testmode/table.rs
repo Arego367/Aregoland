@@ -79,6 +79,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.node-pairing-code", "connection", &[], &["6.73"], &["register", "redeem", "foreign-key"], None),
     // 5357: the Nest take-over by code — reads only, nothing signed off.
     row("connection.nest-takeover", "connection", &[], &["10.87"], &["rule", "foreign", "own"], None),
+    // 6606: a thrown Nest call — answers below CORS → refused, nothing answers → unreachable (10.25); stand-in addresses, no token.
+    row("connection.nest-refused", "connection", &[], &["10.25"], &["rule", "refused", "unreachable", "texts"], None),
     // 5582: a node's house line address counts only as its granted key signed it.
     row("connection.house-line-check", "connection", &[], &["6.73"], &["sign", "check", "forged"], None),
     // 5527h: a house is founded only on its server — this device plays founder and node; the test house is taken off again.

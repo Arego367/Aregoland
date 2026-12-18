@@ -10089,6 +10089,15 @@
             "own": "Das eigene Nest bietet die anderen Geräte zum Abmelden an"
           }
         },
+        "nest-refused": {
+          "title": "Nest antwortet, lässt die App nicht herein",
+          "steps": {
+            "rule": "Ohne Leitung, Zeitablauf oder Abbruch: nicht erreichbar, ohne Nachfrage",
+            "refused": "Eine Adresse, die antwortet: lässt die App nicht herein",
+            "unreachable": "Eine Adresse, an der nichts antwortet: nicht erreichbar",
+            "texts": "Die Karte nennt den Grund und den Ausweg mit Adresse"
+          }
+        },
         "accent-painted": {
           "title": "Akzentfarbe gut lesbar",
           "steps": {

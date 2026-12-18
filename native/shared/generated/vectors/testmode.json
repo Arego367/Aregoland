@@ -26397,6 +26397,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-refused",
+            "st": "reihe"
+          },
+          {
             "id": "connection.accent-painted",
             "st": "reihe"
           },
@@ -27790,6 +27794,10 @@
           },
           {
             "id": "connection.nest-takeover",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-refused",
             "st": "reihe"
           },
           {
@@ -29231,6 +29239,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-refused",
+            "st": "reihe"
+          },
+          {
             "id": "connection.accent-painted",
             "st": "reihe"
           },
@@ -30622,6 +30634,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.nest-refused",
+            "st": "reihe"
+          },
+          {
             "id": "connection.accent-painted",
             "st": "reihe"
           },
@@ -31995,6 +32011,10 @@
           },
           {
             "id": "connection.nest-takeover",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.nest-refused",
             "st": "reihe"
           },
           {
@@ -32807,6 +32827,7 @@
           "connection.root-node-calendar",
           "connection.node-pairing-code",
           "connection.nest-takeover",
+          "connection.nest-refused",
           "connection.house-line-check",
           "connection.node-founding",
           "connection.node-frames-line",
@@ -33075,6 +33096,7 @@
           "connection.root-node-calendar",
           "connection.node-pairing-code",
           "connection.nest-takeover",
+          "connection.nest-refused",
           "connection.house-line-check",
           "connection.node-founding",
           "connection.node-frames-line",
@@ -33344,6 +33366,7 @@
           "connection.root-node-calendar",
           "connection.node-pairing-code",
           "connection.nest-takeover",
+          "connection.nest-refused",
           "connection.house-line-check",
           "connection.node-founding",
           "connection.node-frames-line",
@@ -33630,6 +33653,7 @@
           "connection.root-node-calendar",
           "connection.node-pairing-code",
           "connection.nest-takeover",
+          "connection.nest-refused",
           "connection.house-line-check",
           "connection.node-founding",
           "connection.node-frames-line",
@@ -33930,6 +33954,7 @@
           "connection.root-node-calendar",
           "connection.node-pairing-code",
           "connection.nest-takeover",
+          "connection.nest-refused",
           "connection.house-line-check",
           "connection.node-founding",
           "connection.node-frames-line",
@@ -35927,6 +35952,20 @@
         "rule",
         "foreign",
         "own"
+      ]
+    },
+    {
+      "category": "connection",
+      "id": "connection.nest-refused",
+      "needs": [],
+      "sections": [
+        "10.25"
+      ],
+      "steps": [
+        "rule",
+        "refused",
+        "unreachable",
+        "texts"
       ]
     },
     {
