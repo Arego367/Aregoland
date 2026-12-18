@@ -11,20 +11,14 @@
  * device hold nothing until the person said yes. The sender keeps no limit
  * (1490l).
  */
-import { loadAutoFetchLimit, autoFetchDefaultBytes, AUTO_FETCH_UNLIMITED, type AutoFetchLimit } from "@/app/lib/auto-fetch-limit";
-import { isOnCellular } from "@/app/lib/network-type";
 import { localKey } from "@/app/lib/local-store";
 import { cardsReady } from "@/app/lib/core/app-core";
 import { circleAct, circleRead } from "@/app/lib/core/circle-core";
 import { isChildAccount } from "@/app/lib/child-lock";
-import type { MomentMediaHoldCause, MomentMediaKind } from "@/app/lib/moment-media";
+// 5988d: the receive bound and the moment media's numbers are the core's (START module).
+export { decideMomentMediaReceive, momentMediaNumbers } from "@/app/lib/moment-receive-rules";
 
-/**
- * 1490be: the most a small version may announce and still be taken in by
- * itself. A 640-px JPEG is far below; a head above it is decided like any
- * medium, so „small" is no way around the receive bound.
- */
-export const MOMENT_SMALL_MAX_BYTES = 2 * 1024 * 1024;
+/* 1490be: the most a small version may announce and still be taken in by itself (2 MiB) is the core's (`moment_rx::SMALL_MAX_BYTES`, `momentMediaNumbers().smallMaxBytes`). */
 
 /* 4931al: the size a head stands for (the sender's figure only where the chunk count agrees) is the core's (`core/src/cards/app/moment_rx.rs`, `head_bytes`). */
 
@@ -37,10 +31,10 @@ export const MOMENT_SMALL_MAX_BYTES = 2 * 1024 * 1024;
  * holding a video on mobile data a moment longer is the safe side. The
  * screens that turn the switches open after the module (`screen-chunks.ts`).
  *
- * The receive bound itself ({@link decideMomentMediaReceive}) stays here
- * (the size a head stands for is the core's, 4931al): the line asks it synchronously before
- * the cards module may stand, over another card's value („Große Dateien
- * laden") and the platform's network type.
+ * The receive bound itself ({@link decideMomentMediaReceive}) is the core's
+ * START module (5988d, `moment-receive-rules.ts`): the line asks it
+ * synchronously before the cards module may stand; this device's value
+ * („Große Dateien laden") and the network type are read here and handed in.
  */
 type MomentSwitch = "videoCellular" | "originalAlways" | "keepSmallDefault" | "sendPlaceDefault" | "giveTags" | "takeTags";
 
@@ -50,29 +44,6 @@ function readSwitch(name: MomentSwitch): boolean {
 
 function saveSwitch(name: MomentSwitch, on: boolean): void {
   circleAct<null>("momentView", { op: "switch", name, on: !!on });
-}
-
-/**
- * Take it in, or why not. Three rules:
- *  * asked („laden" tapped) → always taken;
- *  * above the value → waits (`size`); a photo under „Immer fragen" counts
- *    against the default instead of 0, so the feed keeps its pictures —
- *    a moment photo is small by construction (1280 px JPEG); an audio (5195)
- *    counts against the value exactly like a video;
- *  * a video on mobile data → waits (`cellular`), also below the value —
- *    except under „Nie fragen", which means exactly that, and with „Videos
- *    auch über mobile Daten laden" switched on (3613).
- */
-export function decideMomentMediaReceive(
-  head: { kind: MomentMediaKind; bytes: number; asked?: boolean },
-  opts: { limit?: AutoFetchLimit; cellular?: boolean; videoOnCellular?: boolean } = {},
-): "take" | MomentMediaHoldCause {
-  if (head.asked) return "take";
-  const limit = opts.limit ?? loadAutoFetchLimit();
-  const bound = head.kind === "photo" && limit <= 0 ? autoFetchDefaultBytes() : limit;
-  if (bound <= 0 || head.bytes > bound) return "size";
-  if (head.kind === "video" && limit !== AUTO_FETCH_UNLIMITED && !(opts.videoOnCellular ?? loadVideoOnCellular()) && (opts.cellular ?? isOnCellular())) return "cellular";
-  return "take";
 }
 
 /**
@@ -109,18 +80,16 @@ export function saveVideoOnCellular(on: boolean): void {
  */
 export const MOMENT_MEDIA_ASK_EVENT = "aregoland-moment-media-ask";
 
-/**
- * 3892: no byte of an asked medium for this long = the load did not come. The
- * receiver asks again by itself (each new line, and on its own round), and the
- * full view says so with „Erneut versuchen". Before, one ask per line and
- * moment held for 10 minutes on both sides: a transfer the line broke off (a
- * phone locked, a network changed) was never asked again, and „Angefragt"
- * stood for good. The sender keeps a transfer from running twice itself.
+/*
+ * 3892: no byte of an asked medium for `momentMediaNumbers().stallMs` (45 s)
+ * = the load did not come. The receiver asks again by itself (each new line,
+ * and on its own round every `stallRoundMs`, 15 s), and the full view says so
+ * with „Erneut versuchen". Before, one ask per line and moment held for 10
+ * minutes on both sides: a transfer the line broke off (a phone locked, a
+ * network changed) was never asked again, and „Angefragt" stood for good. The
+ * sender keeps a transfer from running twice itself. Both numbers are the
+ * core's (5988d).
  */
-export const MOMENT_MEDIA_STALL_MS = 45_000;
-
-/** 3892: how often the receiver looks for an asked medium whose bytes stopped. */
-export const MOMENT_MEDIA_STALL_ROUND_MS = 15_000;
 
 /**
  * 1490be: „Original immer holen" — off by default. On, this device asks for the

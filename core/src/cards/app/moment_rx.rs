@@ -2,7 +2,8 @@
 //! `src/app/lib/p2p-manager.ts` (the `moment_start` branch of
 //! `registerStartBuffer`, `absorbMomentChunk`, `momentResumeFrom`,
 //! `sweepMomentBuffers`; 1490l/1490af/1490bd/1490be/1758l/3005x/4220i).
-//! Asked as card App part `momentrx`:
+//! Asked as card App part `momentrx` (5988d: also `receive`, the receive
+//! bound of a moment's medium, and `numbers`, its stall times and small-version cap):
 //!
 //! * **a moment's head** (`start`): only a `moment_start` with an id and a
 //!   whole chunk count (no ceiling — moment media has no size limit, the
@@ -50,6 +51,45 @@ pub const SWEEP_MS: f64 = 60_000.0;
 pub const CHUNK_CHARS: usize = 14_000;
 /// 1490be: the most a small version may announce and still be taken by itself.
 pub const SMALL_MAX_BYTES: f64 = 2.0 * 1024.0 * 1024.0;
+
+/// 3892: an asked medium without a byte for this long is asked again.
+pub const STALL_MS: f64 = 45_000.0;
+/// 3892: how often the receiver looks for an asked medium whose bytes stopped.
+pub const STALL_ROUND_MS: f64 = 15_000.0;
+
+/// A number as the web hands it: the infinite and `NaN` cross by name.
+fn wide(v: Option<&Jv>) -> f64 {
+    match v {
+        Some(Jv::Num(n)) => *n,
+        Some(v @ Jv::Str(_)) if v.is_str("Infinity") => f64::INFINITY,
+        Some(v @ Jv::Str(_)) if v.is_str("-Infinity") => f64::NEG_INFINITY,
+        _ => f64::NAN,
+    }
+}
+
+/// 1490af/3347w/3613 (5988d): take a moment's medium in, or why not
+/// (`take`, `size`, `cellular`). Asked → taken. Above the device's value it
+/// waits; a photo under „Immer fragen" (a value of 0 or less) counts against
+/// the default instead. A video on mobile data waits, also below the value —
+/// except under „Nie fragen" (an infinite value) and with videos on mobile
+/// data switched on.
+pub fn receive(a: &Jv) -> &'static str {
+    if a.get("asked").is_some_and(Jv::truthy) {
+        return "take";
+    }
+    let kind = |k: &str| a.get("kind").is_some_and(|v| v.is_str(k));
+    let flag = |k: &str| a.get(k).is_some_and(Jv::truthy);
+    let limit = wide(a.get("limit"));
+    let bytes = wide(a.get("bytes"));
+    let bound = if kind("photo") && limit <= 0.0 { super::auto_policy::AUTO_FETCH_DEFAULT_BYTES } else { limit };
+    if bound <= 0.0 || bytes > bound {
+        return "size";
+    }
+    if kind("video") && limit != f64::INFINITY && !flag("videoOnCellular") && flag("cellular") {
+        return "cellular";
+    }
+    "take"
+}
 
 fn args(m: &mut Members) -> Result<Jv, CoreError> {
     let a = m.string("a").map_err(bad)?;
@@ -228,6 +268,9 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
         }
         "headBytes" => json!(head_bytes(num(a.get("totalChunks")).unwrap_or(0.0), a.get("mediaBytes"))),
         "idle" => json!(num(a.get("now")).unwrap_or(0.0) - num(a.get("lastAt")).unwrap_or(0.0) > IDLE_MS),
+        // 5988d: the receive bound and the moment media's numbers.
+        "receive" => json!(receive(&a)),
+        "numbers" => json!({ "stallMs": STALL_MS, "stallRoundMs": STALL_ROUND_MS, "smallMaxBytes": SMALL_MAX_BYTES }),
         other => return Err(bad(format!("no question `{other}`"))),
     })
 }

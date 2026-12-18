@@ -348,7 +348,7 @@ import { stripMediaMetadata } from "@/app/lib/media-metadata";
 import { momentPickKind, withPickedFileMime } from "@/app/lib/picked-file-type";
 import { isUsableDuration, resolveMediaDuration } from "@/app/lib/media-duration";
 import { MOMENT_MEDIA_STORED_EVENT } from "@/app/lib/moment-media";
-import { loadGiveTags, loadKeepSmallDefault, loadSendPlaceDefault, loadTakeTags, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_PROGRESS_EVENT, MOMENT_MEDIA_STALL_MS } from "@/app/lib/moment-media-receive";
+import { loadGiveTags, loadKeepSmallDefault, loadSendPlaceDefault, loadTakeTags, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_PROGRESS_EVENT, momentMediaNumbers } from "@/app/lib/moment-media-receive";
 import { isOnCellular } from "@/app/lib/network-type";
 import { formatBytes } from "@/app/lib/storage-limit";
 import type { MomentRevokeMessage } from "@/app/lib/p2p-manager";
@@ -7020,18 +7020,19 @@ function MomentWaitingMedia({ moment, failText }: { moment: Moment; failText: st
   const waiting = moment.mediaWaiting;
   const progress = useMomentProgress(moment.id);
   // 3892: since when this view waits for bytes — the tap, a retry, or opening
-  // an already asked medium. No byte for MOMENT_MEDIA_STALL_MS from the later
+  // an already asked medium. No byte for the stall time (momentMediaNumbers) from the later
   // of this and the last chunk = the load did not come; the box says so.
   const [askedAt, setAskedAt] = useState(() => Date.now());
   const [, setTick] = useState(0);
   const askedNow = !!(waiting?.asked || waiting?.autoAsk);
   const lastSign = Math.max(askedAt, progress?.at ?? 0);
-  const stalled = askedNow && Date.now() - lastSign >= MOMENT_MEDIA_STALL_MS;
+  const stallMs = momentMediaNumbers().stallMs;
+  const stalled = askedNow && Date.now() - lastSign >= stallMs;
   useEffect(() => {
     if (!askedNow || stalled) return;
-    const timer = setTimeout(() => setTick((n) => n + 1), Math.max(0, lastSign + MOMENT_MEDIA_STALL_MS - Date.now()) + 50);
+    const timer = setTimeout(() => setTick((n) => n + 1), Math.max(0, lastSign + stallMs - Date.now()) + 50);
     return () => clearTimeout(timer);
-  }, [askedNow, stalled, lastSign]);
+  }, [askedNow, stalled, lastSign, stallMs]);
   if (!waiting) return null;
   // 5195: an audio waits like a video — the download sign, its own words.
   const video = waiting.kind === "video" || waiting.kind === "audio";

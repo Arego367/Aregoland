@@ -84,7 +84,7 @@ const OUTBOUND_WHY: Record<OutboundKey, RuleWhy> = {
   },
   moment_media_request: {
     ends: {
-      why: "The ask is the person's „laden“ on one moment; it is kept on the moment and asked again on each connect to the device that delivered it, and whenever no byte came for MOMENT_MEDIA_STALL_MS (3892); the holder runs one transfer per line and moment at a time. 4220i: it names the first chunk still missing (`from`), so a transfer the line broke off goes on where it stopped; my own reachable devices are asked for the original beside it over the byte mesh (`mom:`, nest-byte-transport.ts). A clock would take the yes away from someone whose sender is just away longer.",
+      why: "The ask is the person's „laden“ on one moment; it is kept on the moment and asked again on each connect to the device that delivered it, and whenever no byte came for the stall time (momentMediaNumbers, 3892); the holder runs one transfer per line and moment at a time. 4220i: it names the first chunk still missing (`from`), so a transfer the line broke off goes on where it stopped; my own reachable devices are asked for the original beside it over the byte mesh (`mom:`, nest-byte-transport.ts). A clock would take the yes away from someone whose sender is just away longer.",
     },
     why: "The ask waits on the moment and goes out on the next connect to the device that has the medium.",
   },

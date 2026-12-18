@@ -189,7 +189,7 @@ import { deliveryNumbers } from "@/app/lib/delivery-rest-rules";
 import { firePushTrigger } from "@/app/lib/push-triggers";
 import { loadTasks, loadTaskLists } from "@/app/lib/tasks";
 import { applyReceivedMoment, applyRemoteMomentRevoke, applyMomentReaction, applyMomentComment, applyArchivedMomentReaction, applyArchivedMomentComment, reactionFindsNoMoment, askMomentMedia, autoAskMomentMedia, endMomentPostTrying, fillMomentOriginal, inlineMomentMedia, isMomentCovered, isMomentMediaAsked, isMomentRemoved, loadMomentPending, loadMoments, momentHasMedia, momentInFeed, momentSmallForWire, momentsWaitingOn, removeMomentPending, sendingGroupIdOfMoment, type MomentDoorExit } from "@/app/lib/moments";
-import { decideMomentMediaReceive, loadOriginalAlways, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_PROGRESS_EVENT, MOMENT_MEDIA_STALL_MS, MOMENT_MEDIA_STALL_ROUND_MS, MOMENT_VIDEO_CELLULAR_CHANGED_EVENT } from "@/app/lib/moment-media-receive";
+import { decideMomentMediaReceive, loadOriginalAlways, MOMENT_MEDIA_ASK_EVENT, MOMENT_MEDIA_PROGRESS_EVENT, momentMediaNumbers, MOMENT_VIDEO_CELLULAR_CHANGED_EVENT } from "@/app/lib/moment-media-receive";
 import { subscribeNetworkType } from "@/app/lib/network-type";
 import { getNestByteTransport, MOMENT_HELD_PREFIX } from "@/app/lib/nest/nest-byte-transport";
 import { kreisIdentity } from "@/app/lib/identities/kreis-identity";
@@ -1302,7 +1302,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     /**
      * 1490af: the asks this device made for a waiting moment medium, towards
      * the device that delivered the moment. Kept until the medium lies here.
-     * 3892: asked again whenever no byte came for MOMENT_MEDIA_STALL_MS — on
+     * 3892: asked again whenever no byte came for the stall time (momentMediaNumbers().stallMs) — on
      * each new line and on the stall round below. The holder runs one transfer
      * per line and moment, so an ask while bytes still come starts nothing twice.
      */
@@ -1310,7 +1310,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     /** 3892: when the last chunk of an asked medium came in, by moment. */
     const momentMediaProgressAt = new Map<string, number>();
     const momentMediaStalled = (roomId: string, momentId: string, now = Date.now()) =>
-      now - Math.max(momentMediaAskedAt.get(`${roomId}|${momentId}`) ?? 0, momentMediaProgressAt.get(momentId) ?? 0) >= MOMENT_MEDIA_STALL_MS;
+      now - Math.max(momentMediaAskedAt.get(`${roomId}|${momentId}`) ?? 0, momentMediaProgressAt.get(momentId) ?? 0) >= momentMediaNumbers().stallMs;
     async function flushMomentMediaAsks(roomId: string) {
       // 4000b: the moments' feed is card 11's in the core's cards module.
       await whenCards();
@@ -6381,7 +6381,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         const roomId = momentMediaRoom(m);
         if (roomId && momentMediaStalled(roomId, m.id, now)) { askMomentMediaOn(roomId); askOwnDevicesForMoment(m.id); }
       }
-    }, MOMENT_MEDIA_STALL_ROUND_MS);
+    }, momentMediaNumbers().stallRoundMs);
     // 1490af: a video held only for mobile data, and within the value, loads
     // by itself once the device is off mobile data — that was the only reason.
     // 3613: the same once „Videos auch über mobile Daten laden" is switched on.
