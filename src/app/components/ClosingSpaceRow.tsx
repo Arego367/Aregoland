@@ -51,16 +51,21 @@ export function circleInitials(name: string | null): string {
   return (first[0] + second).toUpperCase();
 }
 
-function Circle({ space, size }: { space: ClosingSpace; size: "row" | "sheet" }) {
+/** The house's letters in a solid circle — also the unfinished house's row (5527q). */
+export function HouseLettersCircle({ id, name, size }: { id: string; name: string | null; size: "row" | "sheet" }) {
   const cls = size === "row" ? "w-14 h-14 text-lg" : "w-16 h-16 text-xl";
   return (
     <span
       aria-hidden="true"
-      className={`${cls} shrink-0 rounded-full flex items-center justify-center font-bold text-white ${circleTone(space.spaceId)}`}
+      className={`${cls} shrink-0 rounded-full flex items-center justify-center font-bold text-white ${circleTone(id)}`}
     >
-      {circleInitials(space.name)}
+      {circleInitials(name)}
     </span>
   );
+}
+
+function Circle({ space, size }: { space: ClosingSpace; size: "row" | "sheet" }) {
+  return <HouseLettersCircle id={space.spaceId} name={space.name} size={size} />;
 }
 
 /**

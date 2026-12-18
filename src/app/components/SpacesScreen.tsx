@@ -99,8 +99,10 @@ import { setSpaceBan, revokeSpaceBan, spaceBanNoticeFrom, spaceBanNoticeText, ty
 import { listSpaceNodes, readSpaceNodes, claimSpaceNode, revokeSpaceNode, isNodeOnline, type SpaceNode } from "@/app/lib/space-nodes";
 import { redeemNodePairCode, sendNodePairAnchor, waitForPairedNode, type NodePairInfo } from "@/app/lib/node-pairing";
 import { maintainNodeGrants } from "@/app/lib/node-grant-duty";
-import { dropPendingHouse, keepPendingHouse, pendingHouse, type PendingHouse } from "@/app/lib/pending-houses";
+import { dropPendingHouse, keepPendingHouse, pendingHouse, pendingHouses, PENDING_HOUSES_EVENT, type PendingHouse } from "@/app/lib/pending-houses";
+import { purgeSpaceOnServer } from "@/app/lib/spaces-api";
 import HouseServerFlow from "./spaces/HouseServerFlow";
+import PendingHouseRow from "./spaces/PendingHouseRow";
 import NodeReachNotice from "./spaces/NodeReachNotice";
 import { signedWithRetiredKey, retiredKeyRecords } from "@/app/lib/founder-record-currency";
 import { resignFounderRecordsElsewhere } from "@/app/lib/founder-record-resign";
@@ -1041,6 +1043,18 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // 5527f: the server pages of a house being founded (its unfinished record in
   // pending-houses.ts); `fromForm` = opened by „Weiter“ under the house form.
   const [serverFlow, setServerFlow] = useState<{ spaceId: string; fromForm: boolean } | null>(null);
+  // 5527q: the unfinished houses of this device (founder left the server
+  // pages before the server confirmed) — rows „Wartet auf seinen Server“.
+  const [waitingHouses, setWaitingHouses] = useState<PendingHouse[]>(() => pendingHouses());
+  useEffect(() => {
+    const refresh = () => setWaitingHouses(pendingHouses());
+    window.addEventListener(PENDING_HOUSES_EVENT, refresh);
+    window.addEventListener("storage", refresh);
+    return () => {
+      window.removeEventListener(PENDING_HOUSES_EVENT, refresh);
+      window.removeEventListener("storage", refresh);
+    };
+  }, []);
   // 4873aj: what replaces an open column with unsaved input asks first (0.1.120).
   const houseReplace = useReplaceConfirm();
   // 4873am: from 800 px a channel or room stands beside the house (0.1.120).
@@ -9353,11 +9367,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // search) the row stands at the spot the tile had; in every other order it
   // comes last. It carries no tags, so a tag filter leaves it out; a search
   // matches its name.
-  type ListEntry = { kind: "space"; space: Space } | { kind: "closing"; closing: ClosingSpace };
+  // 5527q: an unfinished house (no server yet) stands where a new house
+  // would — first in the founder's own order, last in every other; a search
+  // matches its name, a tag filter leaves it out.
+  type ListEntry = { kind: "space"; space: Space } | { kind: "closing"; closing: ClosingSpace } | { kind: "pending"; pending: PendingHouse };
   const listEntries: ListEntry[] = (() => {
     const out: ListEntry[] = filteredSpaces.map((space) => ({ kind: "space" as const, space }));
     if (filterTag) return out;
     const q = searchQuery.trim().toLowerCase();
+    const waiting = waitingHouses
+      .filter((p) => !spaces.some((sp) => sp.id === p.space.id))
+      .filter((p) => !q || (p.space.name ?? "").toLowerCase().includes(q))
+      .sort((a, b) => b.startedAt - a.startedAt)
+      .map((pending) => ({ kind: "pending" as const, pending }));
+    if (sortMode === "activity" && !q) out.unshift(...waiting); else out.push(...waiting);
     const shown = q ? closing.filter((c) => (c.name ?? "").toLowerCase().includes(q)) : closing;
     const atSpot = sortMode === "activity" && !q;
     const ordered = [...shown].sort(
@@ -9369,6 +9392,25 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
     return out;
   })();
+  /** 5527q: delete an unfinished house — off our server first when its anchor stands there. */
+  const deleteWaitingHouse = async (p: PendingHouse) => {
+    if (p.anchored) {
+      const identity = pageIdentity;
+      const signingKey = trySigningKey(identity);
+      if (!identity || !signingKey) throw new Error("no_key");
+      const outcome = await purgeSpaceOnServer(p.space.id, identity.deviceId, { signingKey, publicKeyJwk: identity.publicKeyJwk });
+      // „refused“: our server holds nothing of it (no anchor came through).
+      if (outcome === "retry") throw new Error("retry");
+    }
+    dropPendingHouse(p.space.id);
+  };
+  const renderPendingRow = (p: PendingHouse) => (
+    <PendingHouseRow
+      pending={p}
+      onConnect={() => setServerFlow({ spaceId: p.space.id, fromForm: false })}
+      onDelete={() => deleteWaitingHouse(p)}
+    />
+  );
   const renderClosingRow = (c: ClosingSpace) => (
     <ClosingSpaceRow
       space={c}
@@ -9604,6 +9646,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <SortableTile key={entry.space.id} id={entry.space.id} label={entry.space.name}>
                     {renderSpaceCard(entry.space)}
                   </SortableTile>
+                ) : entry.kind === "pending" ? (
+                  <div key={`pending-${entry.pending.space.id}`} className="list-none">
+                    {renderPendingRow(entry.pending)}
+                  </div>
                 ) : (
                   <div key={`closing-${entry.closing.spaceId}`} className="list-none">
                     {renderClosingRow(entry.closing)}
@@ -9617,6 +9663,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
               {listEntries.map((entry) => entry.kind === "space" ? (
                 <div key={entry.space.id} className="list-none">
                   {renderSpaceCard(entry.space)}
+                </div>
+              ) : entry.kind === "pending" ? (
+                <div key={`pending-${entry.pending.space.id}`} className="list-none">
+                  {renderPendingRow(entry.pending)}
                 </div>
               ) : (
                 <div key={`closing-${entry.closing.spaceId}`} className="list-none">
