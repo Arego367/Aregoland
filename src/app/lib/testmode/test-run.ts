@@ -461,7 +461,11 @@ export interface CategoryRow {
  * One row per category that has something to say: red when one of its
  * scenarios is red (since the earliest red), green when all that ran are
  * green, absent when none of its scenarios fits this device. A category whose
- * scenarios have not run yet has no row.
+ * scenarios have not run yet has no row. A scenario that runs only on the
+ * tester's order (`onOrder`, 3964) never holds a row (6598aa): it runs again
+ * only on a new order, so its last red stood in the row long after the order
+ * ended (house.testhaus-unpair's „kein aktiver Knoten" once the node was
+ * gone); its result is the order's answer, read by the tester.
  */
 export function categoryRows(
   catalog: readonly Scenario[],
@@ -478,7 +482,7 @@ export function categoryRows(
       rows.push({ category, state: 'absent', at: null, failed: null, needs });
       continue;
     }
-    const seen = fits.map((s) => results[s.id]).filter(Boolean);
+    const seen = fits.filter((s) => !s.onOrder).map((s) => results[s.id]).filter(Boolean);
     if (!seen.length) continue;
     const red = seen.filter((x) => !x.last.ok).sort((a, b) => (a.redSince ?? 0) - (b.redSince ?? 0));
     if (red.length) {
