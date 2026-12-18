@@ -9696,6 +9696,29 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       {renderJoinConfirm()}
     </>
   );
+  // 5527f: „Server verbinden“ → „Server prüfen“ → „Server bestätigen“ (5527p).
+  // 5201bi (P365): before the list view — a waiting house's „Server verbinden“
+  // is tapped on the list, and the list's own return came first, so the flow
+  // never showed from there.
+  if (serverFlow && pageIdentity) {
+    const pending = pendingHouse(serverFlow.spaceId);
+    if (pending) {
+      return houseFrame((
+        <HouseServerFlow
+          key={pending.space.id}
+          pending={pending}
+          identity={pageIdentity}
+          signingKey={trySigningKey(pageIdentity)}
+          header={(back) => renderHeader(t('spaces.createSpace'), back)}
+          onLeave={leaveServerFlow}
+          anchor={async (id, houseName) => !!(await syncSpaceAnchor(id, houseName))?.ok}
+          onFounded={(node) => foundHouseOnServer(pending, node)}
+          onOpenHelp={onOpenHelp}
+        />
+      ), "create", t('spaces.title'));
+    }
+  }
+
   if (view === "list") return houseFrame(null, "list", "");
 
   // ── NEW SPACE MENU (3 Optionen) ──
@@ -10416,26 +10439,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   }
 
   // ── CREATE FORM ──
-  // 5527f: „Server verbinden“ → „Server prüfen“ → „Server bestätigen“ (5527p).
-  if (serverFlow && pageIdentity) {
-    const pending = pendingHouse(serverFlow.spaceId);
-    if (pending) {
-      return houseFrame((
-        <HouseServerFlow
-          key={pending.space.id}
-          pending={pending}
-          identity={pageIdentity}
-          signingKey={trySigningKey(pageIdentity)}
-          header={(back) => renderHeader(t('spaces.createSpace'), back)}
-          onLeave={leaveServerFlow}
-          anchor={async (id, houseName) => !!(await syncSpaceAnchor(id, houseName))?.ok}
-          onFounded={(node) => foundHouseOnServer(pending, node)}
-          onOpenHelp={onOpenHelp}
-        />
-      ), "create", t('spaces.title'));
-    }
-  }
-
   if (view === "create" && selectedTemplate) {
     const tmpl = getTemplate(selectedTemplate);
     // Banner-Fläche = voll-deckender Palette-Ton (0.1.42). Ein gespeicherter
