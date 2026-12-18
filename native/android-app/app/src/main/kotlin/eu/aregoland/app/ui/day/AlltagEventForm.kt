@@ -226,6 +226,12 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
     var reminders by rememberSaveable(stateSaver = ReminderSaver) { mutableStateOf(r.reminders) }
     var color by rememberSaveable { mutableStateOf(r.color) }
     var labelText by rememberSaveable { mutableStateOf(r.label) }
+    // Priority (5.52): a stored one counts as picked by hand, so no block re-fixes it.
+    var priority by rememberSaveable { mutableStateOf(if (initial?.member("priority") == "fixed") "fixed" else "flexible") }
+    var priorityTouched by rememberSaveable { mutableStateOf(initial?.member("priority") != null) }
+    // The time-block hint (5.10.2): answered blocks, and those to pause on save.
+    var dismissedBlocks by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var pausedBlocks by rememberSaveable { mutableStateOf(listOf<String>()) }
     var moreOpen by rememberSaveable { mutableStateOf(false) }
     var triedSave by rememberSaveable { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf<String?>(null) }
@@ -264,6 +270,13 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
     LaunchedEffect(draftKey, endDateInvalid) {
         span = if (endDateInvalid || dateMissing) null else withContext(Dispatchers.Default) { runCatching { day.draftSpan(draft) }.getOrNull() }
     }
+    var blockHits by remember { mutableStateOf<List<DayView.BlockHit>>(emptyList()) }
+    LaunchedEffect(draftKey) {
+        blockHits = if (dateMissing || timeMissing) emptyList() else withContext(Dispatchers.Default) { runCatching { day.formHits(draft) }.getOrDefault(emptyList()) }
+    }
+    // What still stands in the way after the pauses marked — „fest" comes from it.
+    val autoFixed = !priorityTouched && blockHits.any { it.sourceId !in pausedBlocks && it.locks }
+    val effectivePriority = if (autoFixed) "fixed" else priority
 
     val pick = picking
     if (pick != null) {
@@ -323,6 +336,8 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
         putOrDrop("label", labelText.trim().ifEmpty { null })
         // A new label is saved with the appointment's colour (`handleSaveLabel`).
         if (labelText.isNotBlank()) runCatching { day.addLabel(labelText, color) }
+        ev.put("priority", effectivePriority)
+        val pauses = pausedBlocks
         // 'one' → a single appointment without the series rule; the core splits it off.
         val chosen = seriesScope ?: "all"
         if (chosen != "all") ev.remove("exdates")
@@ -345,6 +360,8 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                         else -> null
                     }
                     putOrDrop("rrule", rule.takeIf { chosen != "one" })
+                    // The marked pauses first, bound to this appointment (`writePauses`).
+                    day.pauseBlocks(pauses, ev.getString("id"), date, endDate.takeIf { isDate(it) && it > date })
                     day.saveEvent(ev, if (series) chosen else null, if (series) instanceDate else null, if (series) initial?.optString("id") else null)
                 }.getOrDefault(false)
             }
@@ -467,6 +484,17 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                         RepeatPart(rep, date, untilError, onPickUntil = { picking = "until" }) { rep = it }
                     }
                 }
+                // The time-block hint stands on its own under „Wann": it needs an answer.
+                blockHits.filter { !it.interruptible && it.sourceId !in dismissedBlocks }.forEach { hit ->
+                    BlockHint(
+                        hit.name,
+                        onPause = {
+                            pausedBlocks = pausedBlocks + hit.sourceId
+                            dismissedBlocks = dismissedBlocks + hit.sourceId
+                        },
+                        onIgnore = { dismissedBlocks = dismissedBlocks + hit.sourceId },
+                    )
+                }
                 Group(label(R.string.calendar__form__groupWhereWhat)) {
                     OutlinedTextField(
                         value = address,
@@ -483,15 +511,20 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                // „Weitere Angaben": its line names what is set (`moreSummary`; the priority joins with 4477jx).
+                // „Weitere Angaben": its line names what is set (`moreSummary`).
                 val reminderLine = day.reminderOf(JSONObject().put("reminders", org.json.JSONArray(reminders.map { JSONObject().put("preset", it.preset).apply { if (it.minutes != null) put("customMinutes", it.minutes) } })))
                 val summary = listOf(
                     reminderLine?.let { reminderText(it) } ?: label(R.string.calendar__remNone),
                     colourLabelSummary(paint, color, labelText),
+                    priorityWords(autoFixed, effectivePriority),
                 ).joinToString(" · ")
                 MoreCard(summary, moreOpen, { moreOpen = !moreOpen }) {
                     ReminderPart(day, reminders) { reminders = it }
                     ColourLabelPart(paint, r.row, r.labels, color, labelText, onColor = { color = it }, onLabel = { labelText = it })
+                    PriorityPart(autoFixed, effectivePriority) {
+                        priority = it
+                        priorityTouched = true
+                    }
                 }
             }
         }

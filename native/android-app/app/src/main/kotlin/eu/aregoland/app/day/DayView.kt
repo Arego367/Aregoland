@@ -694,9 +694,47 @@ class DayView(
         val all = labels()
         if (all.any { it.optString("name").equals(n, ignoreCase = true) }) return
         val label = JSONObject().put("id", java.util.UUID.randomUUID().toString()).put("name", n).put("color", color)
-            .put("updatedAt", java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.ROOT).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date()))
+            .put("updatedAt", isoNow())
         core.actDay("labels", "save", JSONObject().put("labels", JSONArray(all + label)))
     }
+
+    /** One time block a form draft runs into (`blocks` `formHits`, 5.10.2, 5.52). */
+    data class BlockHit(val sourceId: String, val name: String, val interruptible: Boolean, val locks: Boolean)
+
+    /**
+     * The time blocks the draft (its span fields) crosses on one of its days:
+     * per block the id the window belongs to (a pause hangs on it), the name
+     * of the block standing there that day, whether it may be interrupted and
+     * whether its type makes the appointment „fest". The rule is the core's.
+     */
+    fun formHits(draft: JSONObject): List<BlockHit> {
+        val raw = core.local(TIME_BLOCKS)
+        val blocks = core.askDay("blocks", "storedList", JSONObject().apply { if (raw != null) put("raw", raw) }) as? JSONArray ?: return emptyList()
+        if (blocks.length() == 0) return emptyList()
+        val hits = core.askDay("blocks", "formHits", JSONObject().put("ev", draft).put("blocks", blocks)) as? JSONArray ?: return emptyList()
+        return (0 until hits.length()).mapNotNull { hits.optJSONObject(it) }.mapNotNull { h ->
+            val source = blocks.optJSONObject(h.optInt("source", -1)) ?: return@mapNotNull null
+            val block = h.optJSONObject("block")
+            BlockHit(source.optString("id"), block?.optString("name").orEmpty(), h.optBoolean("interruptible"), h.optBoolean("locks"))
+        }
+    }
+
+    /**
+     * „Ja, pausieren" on save (`writePauses`, core `blocks` `pauseFor`): each
+     * named block pauses over the appointment's days, bound to it. Telling
+     * the own devices and planning the block reminders are not done natively yet.
+     */
+    fun pauseBlocks(ids: Collection<String>, eventId: String, date: String, endDate: String?) {
+        if (ids.isEmpty()) return
+        val args = JSONObject().put("ids", JSONArray(ids.toList())).put("eventId", eventId).put("date", date)
+            .put("now", System.currentTimeMillis().toString()).put("stamp", isoNow())
+        if (endDate != null) args.put("endDate", endDate)
+        core.actDay("blocks", "pauseFor", args)
+    }
+
+    /** `new Date().toISOString()`. */
+    private fun isoNow(): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.ROOT).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
 
     /** An own appointment as stored (core `events` `load`), or null. */
     fun ownEvent(id: String): JSONObject? {
