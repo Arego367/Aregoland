@@ -111,6 +111,9 @@ class DeviceSealKey(
         return out.opt("cert").orNull() as? String
     }
 
+    /** The seal key's public JWK (JSON text) as stored, or null; lays nothing (the relay mailbox's box, 6607c). */
+    fun publicKey(): String? = record()?.opt("publicKeyJwk")?.orNull()?.toString()
+
     /** The own certificate as it stands (JSON text), or null; signs nothing (TS `getOwnSealCert`). */
     fun ownCert(): String? = ask(JSONObject().put("q", "own")) as? String
 

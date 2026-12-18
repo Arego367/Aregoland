@@ -135,7 +135,7 @@ pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
     Ok(match q {
         "mailSigned" => {
             let (nest, from, id, sha) = (s(m, "nestId")?, s(m, "from")?, s(m, "id")?, s(m, "sha")?);
-            Value::String(format!("aregoland/nest-mail/v1|{}|{}|{id}|{sha}", id_hex(&nest), id_hex(&from)))
+            Value::String(mail_signed(&nest, &from, &id, &sha))
         }
         "answerSigned" => {
             // 5975: the Nest's `held` and `undeliverable` answers, in the receipt's shape.
@@ -345,6 +345,12 @@ fn answer_holds(msg: Option<&Jv>, me: &str, nest: &str) -> Option<&'static str> 
 /// (PWv1) to the Nest's key, base64, in `{type:'nest_mail', v:1, id, from,
 /// jwk, sealed}`; null when the Nest's key does not read or the seal is over
 /// the inbox cap. An action: the seal draws a fresh key and IV.
+/// The string a mail's sender signs (`mailSigned`); the relay mailbox (6607b)
+/// signs it with the recipient device in the Nest's place.
+pub(super) fn mail_signed(nest: &str, from: &str, id: &str, sha: &str) -> String {
+    format!("aregoland/nest-mail/v1|{}|{}|{id}|{sha}", id_hex(nest), id_hex(from))
+}
+
 pub(super) fn inbox_frame(m: &mut Obj) -> Result<Value, CoreError> {
     let s = |m: &mut Obj, k: &str| -> Result<String, CoreError> { m.string(k).map_err(bad) };
     let (nest, id, from, inner, sig, to, kind, at) =

@@ -63,6 +63,8 @@ class NestMailRoute(
     /** The line to a contact's Nest and its transfers (6147fj); null = the inbox only. */
     private val lines: NestLine? = null,
     private val transfers: LineTransfers? = null,
+    /** 6607d: a person without a Nest card — the sealed send goes to the relay mailbox (card 4.132). */
+    private val relayMailbox: eu.aregoland.app.nest.RelayMailbox? = null,
 ) {
     /** The Nest took it: clear like the device's own receipt (set by [LineOutbox]). */
     @Volatile var onAck: (room: String, msgIds: List<String>, packetIds: List<String>) -> Unit = { _, _, _ -> }
@@ -107,7 +109,7 @@ class NestMailRoute(
 
     private fun hand(room: String, peer: String, tag: String, payload: String, body: LineTransfers.Body?, receipt: JSONObject?) {
         if (core.ask(CARD_APP, "sendtable", JSONObject().put("q", "nestMayHand").put("room", room)).orNull() != true) return
-        val nest = nestForPeer(peer) ?: return
+        val nest = nestForPeer(peer) ?: return toRelayMailbox(room, peer, tag, payload, body, receipt)
         val nestId = nest.optString("nestId").ifEmpty { return }
         // 4220bo: what the receipt clears, when the payload cannot say it (several frames, a body).
         val ids = parsed(mail(JSONObject().put("q", "offerIds").put("receipt", receipt?.toString() ?: "null").put("tag", tag).put("payload", payload))) as? JSONObject ?: return
@@ -193,6 +195,31 @@ class NestMailRoute(
         }
         if (way == "none") return
         viaInbox()
+    }
+
+    /**
+     * 6607d (the web's `toRelayMailbox`): no Nest card of this person — lay
+     * the send, sealed to the recipient device, on the relay mailbox beside
+     * the live path. The same item as a Nest mail, signed with the recipient
+     * device in the Nest's place. Only what the Nest would have taken: a
+     * packet with a receipt to clear, never a body, only a line of my own
+     * identity. The queue goes on unchanged (the answer stays „not taken").
+     */
+    private fun toRelayMailbox(room: String, peer: String, tag: String, payload: String, body: LineTransfers.Body?, receipt: JSONObject?) {
+        val relay = relayMailbox ?: return
+        if (body != null) return
+        if (parsed(mail(JSONObject().put("q", "offerIds").put("receipt", receipt?.toString() ?: "null").put("tag", tag).put("payload", payload))) !is JSONObject) return
+        val me = self.me() ?: return
+        if (mail(JSONObject().put("q", "offerMay").put("me", JSONObject.quote(me)).put("touch", false).put("nestId", peer).put("roomId", room)) != true) return
+        val inner = JSONObject().put("tag", tag).put("payload", payload).toString()
+        val id = mail(JSONObject().put("q", "mailId").put("roomId", room).put("inner", inner)) as? String ?: return
+        val signed = mail(JSONObject().put("q", "mailSigned").put("nestId", peer).put("from", me).put("id", id).put("sha", sha256Hex(inner))) as? String ?: return
+        val sig = self.sign(signed) ?: return
+        val jwk = self.publicJwk() ?: return
+        val item = JSONObject().put("id", id).put("from", me)
+            .put("jwk", JSONObject().put("kty", "EC").put("crv", "P-256").put("x", jwk.optString("x")).put("y", jwk.optString("y")))
+            .put("inner", inner).put("sig", sig).put("to", peer).put("kind", tag).put("at", isoOf(now()))
+        relay.lay(peer, id, item)
     }
 
     /** `nestForPeer`: the contact whose anchor or attested device [peer] is, and that contact's Nest card. */

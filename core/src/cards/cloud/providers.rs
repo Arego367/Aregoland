@@ -79,6 +79,7 @@ pub(super) fn part(p: &str) -> &'static str {
         "nestRecovery" => "nestRecovery",
         "nestHandover" => "nestHandover",
         "nestInvite" => "nestInvite",
+        "relayMailbox" => "relayMailbox",
         _ => "wallet",
     }
 }
@@ -225,6 +226,7 @@ pub(super) fn query(cx: &Context, part: &str, v: Value) -> Result<Value, CoreErr
         ("nestRecovery", q) => super::nest_recovery::query(q, &mut m)?,
         ("nestHandover", q) => super::nest_handover::query(q, &mut m)?,
         ("nestInvite", q) => super::nest_invite::query(q, &mut m)?,
+        ("relayMailbox", q) => super::relay_mailbox::query(q, &mut m)?,
         ("restoreAnswer", "answer") => Value::String(restore_answer::answer(&jv_of(&m.string("run").map_err(bad)?)?).text()),
         (p, other) => return Err(bad(format!("cloud {p} question: unknown variant `{other}`"))),
     };
@@ -274,6 +276,7 @@ pub(super) fn act(cx: &Context, part: &str, v: Value) -> Result<Value, CoreError
         }
         ("nestLine", "sealFrame") => super::nest_line::seal_frame(&mut m)?,
         ("nestMail", "inboxFrame") => super::nest_mail::inbox_frame(&mut m)?,
+        ("relayMailbox", "parcel") => super::relay_mailbox::parcel(&mut m)?,
         ("nestMail", "heldSave") => {
             // 6147df: the native route's held mails (the web writes its own `aregoland_nest_mail_held`).
             let list = m.string("list").map_err(bad)?;

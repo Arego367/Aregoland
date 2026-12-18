@@ -33,11 +33,10 @@
  * again as known. Filed or not holding → deleted on the relay; not filed yet →
  * it stays for the next pickup (the relay drops it after 7 days).
  *
- * THE FORMATS (must match the service):
- *   box   = sha256hex("aregoland/relay-mailbox/v1|" + x + "|" + y)  — the device's sealing key
- *   id    = sha256hex("aregoland/relay-mailbox/v1/parcel|" + mailId)
- *   K     = HKDF-SHA256(ECDH(opening key, relay key), salt 32×0, info "aregoland/relay-mailbox/v1/proof")
- *   proof = hex HMAC-SHA256(K, "aregoland/relay-mailbox/v1/open|" + box + "|" + at)
+ * THE FORMATS (must match the service) are the core's, card 10 part
+ * `relayMailbox` (`core/src/cards/cloud/relay_mailbox.rs`), so the native
+ * app speaks to the relay alike: the box address, the parcel id, the open
+ * proof, what a deposit's answer means, the address and the limits.
  *
  * Nothing new is stored on the device: what was laid this run is remembered
  * in memory only (a later run asks the relay with HEAD before it uploads).
@@ -51,27 +50,31 @@ import { getOpeningKey, getOwnSealingKey } from "@/app/lib/device-seal-key";
 import { getNestMailSink } from "@/app/lib/nest/nest-mail-sink";
 import { nestMailItemHolds, nestMailInnerPacket, type NestMailItem } from "@/app/lib/nest/nest-mail-take";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
+import { queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
 
+/** The core's answers (card 10 part `relayMailbox`). */
+const ask = <T>(q: string, args: Record<string, unknown> = {}): T => queryCard<T>(CoreCard.Cloud, { relayMailbox: { q, ...args } });
+
+/** The core's `RELAY_MAILBOX_URL` — fixed, so it stands before the core is up. */
 export const RELAY_MAILBOX_URL = "https://relay.aregoland.eu:8443/mailbox/v1";
-/** The service's `PARCEL_MAX`: an 8 MiB file in base64 inside the send, sealed. */
-export const RELAY_PARCEL_MAX = 12 * 1024 * 1024;
-/** A body this small goes with `keepalive` — it is still sent when the page ends right after. */
-const KEEPALIVE_MAX = 60 * 1024;
-/** After a wake-up, ask once more a little later: the sender's deposit can trail its wake-up. */
-export const RELAY_WAKE_RETAKE_MS = 10_000;
-/** On open / coming to the front, at most this often. */
-const OPEN_TAKE_GAP_MS = 30_000;
-
-const enc = new TextEncoder();
-const hex = (b: ArrayBuffer | Uint8Array): string => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
-const sha256hex = async (text: string): Promise<string> => hex(await crypto.subtle.digest("SHA-256", enc.encode(text)));
-
-export function relayBoxOf(sealingKey: { x?: string; y?: string }): Promise<string> {
-  return sha256hex(`aregoland/relay-mailbox/v1|${sealingKey.x ?? ""}|${sealingKey.y ?? ""}`);
+type Limits = { url: string; parcelMax: number; keepaliveMax: number; wakeRetakeMs: number; openGapMs: number };
+let limitsNow: Limits | null = null;
+async function limits(): Promise<Limits> {
+  await whenCards();
+  limitsNow ??= ask<Limits>("limits");
+  return limitsNow;
 }
 
-export function relayParcelIdOf(mailId: string): Promise<string> {
-  return sha256hex(`aregoland/relay-mailbox/v1/parcel|${mailId}`);
+const enc = new TextEncoder();
+
+export async function relayBoxOf(sealingKey: { x?: string; y?: string }): Promise<string> {
+  await whenCards();
+  return ask<string>("box", { x: sealingKey.x ?? "", y: sealingKey.y ?? "" });
+}
+
+export async function relayParcelIdOf(mailId: string): Promise<string> {
+  await whenCards();
+  return ask<string>("parcelId", { mailId });
 }
 
 // ── Sender ────────────────────────────────────────────────────────────────────
@@ -110,27 +113,27 @@ async function layOne(args: { peerId: string; peerJwk: JsonWebKey; mailId: strin
     const seal = getSealingKey(args.peerId, args.peerJwk);
     const box = await relayBoxOf(seal);
     const id = await relayParcelIdOf(args.mailId);
-    const url = `${RELAY_MAILBOX_URL}/box/${box}/${id}`;
+    const lim = await limits();
+    const url = `${lim.url}/box/${box}/${id}`;
     if (laid.has(`${box}|${id}`)) return "again";
     const head = await fetch(url, { method: "HEAD", cache: "no-store" }).catch(() => null);
     if (head?.status === 200) { laid.add(`${box}|${id}`); return note("again"); }
     const plain = enc.encode(JSON.stringify(args.item));
     const sealed = new Uint8Array(await (await encryptForRecipient(args.peerId, args.peerJwk, plain.slice().buffer)).arrayBuffer());
-    if (sealed.length > RELAY_PARCEL_MAX) return note("too-large", ` bytes=${sealed.length}`);
+    if (sealed.length > lim.parcelMax) return note("too-large", ` bytes=${sealed.length}`);
     const r = await fetch(url, {
       method: "PUT",
       body: sealed as BodyInit,
       headers: { "Content-Type": "application/octet-stream" },
       cache: "no-store",
-      keepalive: sealed.length <= KEEPALIVE_MAX,
+      keepalive: sealed.length <= lim.keepaliveMax,
     });
-    if (r.status === 201 || r.status === 200) {
+    const verdict = ask<RelayDepositResult>("verdict", { status: r.status });
+    if (verdict === "stored" || verdict === "again") {
       laid.add(`${box}|${id}`);
-      return note(r.status === 201 ? "stored" : "again", ` bytes=${sealed.length}`);
+      return note(verdict, ` bytes=${sealed.length}`);
     }
-    if (r.status === 507) return note("full");
-    if (r.status === 413) return note("too-large");
-    return note("refused", ` status=${r.status}`);
+    return note(verdict, verdict === "refused" ? ` status=${r.status}` : "");
   } catch (err) {
     return note("error", ` ${err instanceof Error ? err.name : "?"}`);
   }
@@ -138,26 +141,25 @@ async function layOne(args: { peerId: string; peerJwk: JsonWebKey; mailId: strin
 
 // ── Recipient ─────────────────────────────────────────────────────────────────
 
-let relayKey: Promise<CryptoKey> | null = null;
+let relayKey: Promise<{ x: string; y: string }> | null = null;
 
-function relayProofKey(): Promise<CryptoKey> {
+function relayProofKey(): Promise<{ x: string; y: string }> {
   relayKey ??= (async () => {
-    const r = await fetch(`${RELAY_MAILBOX_URL}/key`, { cache: "no-store" });
+    const r = await fetch(`${(await limits()).url}/key`, { cache: "no-store" });
     if (!r.ok) throw new Error(`key ${r.status}`);
     const { key } = (await r.json()) as { key: { x: string; y: string } };
-    return crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: key.x, y: key.y }, { name: "ECDH", namedCurve: "P-256" }, false, []);
+    return { x: key.x, y: key.y };
   })().catch((err) => { relayKey = null; throw err; });
   return relayKey;
 }
 
-/** The proof that opens `box` at `at` (ms) — the HMAC of the ECDH secret with the relay's key (the scenario `connection.relay-mailbox` asks it too). */
+/** The proof that opens `box` at `at` (ms) — the core's (`relayMailbox` `proof`; the scenario `connection.relay-mailbox` asks it too). */
 export async function relayOpenProof(opening: JsonWebKey, box: string, at: number): Promise<string> {
-  const mine = await crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: opening.x, y: opening.y, d: opening.d }, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
-  const shared = await crypto.subtle.deriveBits({ name: "ECDH", public: await relayProofKey() }, mine, 256);
-  const ikm = await crypto.subtle.importKey("raw", shared, "HKDF", false, ["deriveBits"]);
-  const k = await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new Uint8Array(32), info: enc.encode("aregoland/relay-mailbox/v1/proof") }, ikm, 256);
-  const mac = await crypto.subtle.importKey("raw", k, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  return hex(await crypto.subtle.sign("HMAC", mac, enc.encode(`aregoland/relay-mailbox/v1/open|${box}|${at}`)));
+  const relay = await relayProofKey();
+  await whenCards();
+  const proof = ask<string | null>("proof", { my: JSON.stringify({ kty: "EC", crv: "P-256", x: opening.x, y: opening.y, d: opening.d }), relay: JSON.stringify(relay), box, at });
+  if (!proof) throw new Error("proof");
+  return proof;
 }
 
 let taking: Promise<number> | null = null;
@@ -183,7 +185,8 @@ async function takeRound(source: string): Promise<number> {
   let filed = 0;
   try {
     const at = Date.now();
-    const r = await fetch(`${RELAY_MAILBOX_URL}/open`, {
+    const base = (await limits()).url;
+    const r = await fetch(`${base}/open`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ box, key: { x: seal.x, y: seal.y }, at, proof: await relayOpenProof(opening, box, at) }),
@@ -195,8 +198,8 @@ async function takeRound(source: string): Promise<number> {
     const auth = { Authorization: `Bearer ${token}` };
     let left = 0;
     for (const p of parcels) {
-      const done = async () => { await fetch(`${RELAY_MAILBOX_URL}/parcel/${p.id}`, { method: "DELETE", headers: auth, cache: "no-store" }).catch(() => null); };
-      const got = await fetch(`${RELAY_MAILBOX_URL}/parcel/${p.id}`, { headers: auth, cache: "no-store" }).catch(() => null);
+      const done = async () => { await fetch(`${base}/parcel/${p.id}`, { method: "DELETE", headers: auth, cache: "no-store" }).catch(() => null); };
+      const got = await fetch(`${base}/parcel/${p.id}`, { headers: auth, cache: "no-store" }).catch(() => null);
       if (!got?.ok) { left++; continue; }
       let item: NestMailItem | null = null;
       try {
@@ -225,7 +228,7 @@ async function takeRound(source: string): Promise<number> {
 /** A wake-up for something a contact sent: take now, and once more a little later. */
 export function takeRelayMailOnWake(): void {
   void takeRelayMail("wake");
-  setTimeout(() => { void takeRelayMail("wake-retake"); }, RELAY_WAKE_RETAKE_MS);
+  void limits().then((l) => setTimeout(() => { void takeRelayMail("wake-retake"); }, l.wakeRetakeMs)).catch(() => { /* next open */ });
 }
 
 let lastOpenTake = 0;
@@ -235,9 +238,10 @@ let started = false;
 export function initRelayMailbox(): void {
   if (started || typeof window === "undefined") return;
   started = true;
+  void limits().catch(() => { /* the core comes later */ });
   const onOpen = (source: string) => {
     const now = Date.now();
-    if (now - lastOpenTake < OPEN_TAKE_GAP_MS) return;
+    if (now - lastOpenTake < (limitsNow?.openGapMs ?? 0)) return;
     if (!getNestMailSink()) { setTimeout(() => onOpen(source), 5_000); return; }
     lastOpenTake = now;
     void takeRelayMail(source);

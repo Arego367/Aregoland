@@ -68,6 +68,7 @@ import eu.aregoland.app.live.PairRooms
 import eu.aregoland.app.nest.NestCarryIn
 import eu.aregoland.app.nest.OwnNest
 import eu.aregoland.app.nest.OwnNestMail
+import eu.aregoland.app.nest.RelayMailbox
 import eu.aregoland.app.nest.OwnNestRest
 import eu.aregoland.app.live.PeerLinks
 import eu.aregoland.app.people.ContactBans
@@ -197,7 +198,9 @@ class MainActivity : ComponentActivity() {
             // 6147df: without a ready line a text goes to the recipient's Nest as well.
             // One wake series for the texts and the guardians' queue (4477ef).
             val lineWake = remember(core) { LineWake(line, keys) }
-            val lineOutbox = remember(core) { LineOutbox(core, lineSelf, peerLinks, lineWake, NestMailRoute(core, pairLine, lineSelf, nestLine, lineTransfers)) }
+            // 6607: the relay mailbox — a send to a person without a Nest is laid there, and what lies there for me is taken on open.
+            val relayMailbox = remember(core) { RelayMailbox(core, { lineSelf.me() }, seal::publicKey, seal::openingKey) }
+            val lineOutbox = remember(core) { LineOutbox(core, lineSelf, peerLinks, lineWake, NestMailRoute(core, pairLine, lineSelf, nestLine, lineTransfers, relayMailbox)) }
             // 6147k: what comes in on the line — the 1:1 text and the receipts.
             // 4477cr/cs/dx: the guardians' queue of a child account and its send over the server line —
             // a run after each queueing and at every presence (`auth_ok`, `presence_update`); 4477ct: the receipts.
@@ -246,7 +249,7 @@ class MainActivity : ComponentActivity() {
                         "file" -> context.getString(R.string.chat__file__fallbackName)
                         else -> null
                     }
-                } }
+                }.also { relayMailbox.sink = it::fromNest } }
             // 6473: an incoming contact request (and a pairing without evidence the server let through) —
             // shown in People, handed to the guardians on a locked child, answered at once for a held contact.
             val requestReceive = remember(core) {
@@ -294,6 +297,7 @@ class MainActivity : ComponentActivity() {
                             pairRooms.start()
                             ownNestLine.startAsync()
                             ownNestMail.poke()
+                            relayMailbox.takeOnOpen()
                         }
                         Lifecycle.Event.ON_STOP -> {
                             // 6469: held wake catch-ups go before the app can be frozen.
