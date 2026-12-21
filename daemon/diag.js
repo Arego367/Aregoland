@@ -71,6 +71,7 @@ export const DIAG_RULES = [
   { name: 'join_waits_founder', re: /^\[haus\] Beitritt von \S+ ohne gültiges Bündel — wartet auf den Gründer/ },
   { name: 'join_waits_admins', re: /^\[haus\] Beitrittsanfrage von \S+ wartet auf die Admins/ },
   { name: 'decision_without_right', re: /^\[haus\] Entscheidung über einen Beitritt von \S+ ohne das Recht/ },
+  { name: 'join_not_taken', re: /^\[haus\] Beitritt von \S+ nicht übernommen: (\S+)/, reason: (m) => m[1] },
   { name: 'join_not_done', re: /^\[haus\] Beitritt von \S+ nicht ausgeführt: (\S+)/, reason: (m) => m[1] },
   // P185 — tasks for a member who was away (node-room-tasks.js)
   { name: 'tasks_handed', re: /^\[aufgaben\] (\d+) Aufgaben an .* nachgereicht/, count: (m) => num(m[1]) },

@@ -33,6 +33,9 @@ import { verifyAdmission, SPACE_ADMISSION_KEYS } from './admission.js';
 import { createChatCatchup } from './chat-catchup.js';
 
 
+/** 6525cp: admission outcomes that log nothing themselves (node-admission.js `receive`). */
+const JOIN_SILENT_REASONS = new Set(['bad_request', 'wrong_house', 'not_to_founder', 'issuer_not_admin', 'already_member', 'answering', 'no_line']);
+
 export function createHandlers({ store, storage, log, livekit = null, wishes = null, publicPage = null, spaceId: ownSpaceId = null, admissionKeys = SPACE_ADMISSION_KEYS, nodeOlm = null, olmKinds = {}, nodeMls = null, houseLists = null, posts = null, houseSync = null, admission = null, mlsCommitter = null, callNet = null, houseBlocks = null }) {
   const catchup = createChatCatchup({ posts, spaceId: ownSpaceId, log });
   // 3510ds: the call roster of a live call — in memory only (it matters only
@@ -98,7 +101,15 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
       // 3510db: the server's answer to the house lists the node published.
       // 3510do: a founder's invite to carry out, and the server's word on it.
       if (type === 'node_join_request') {
-        if (admission) await admission.receive(msg);
+        if (admission) {
+          // 6525cp: every answer the node gives no word of its own is named here —
+          // a red P186 read „no join line at all“ and nobody could say why.
+          const why = await admission.receive(msg);
+          if (JOIN_SILENT_REASONS.has(why)) {
+            const who = typeof msg?.user_id === 'string' ? msg.user_id.slice(0, 8) : '?';
+            log(`[haus] Beitritt von ${who}… nicht übernommen: ${why}`);
+          }
+        }
         return true;
       }
       // 3510fl: the house's servers linked in one call (callNet, call-net.js).

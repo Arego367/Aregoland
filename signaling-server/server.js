@@ -14680,16 +14680,30 @@ function joinNodeSealedText(value) {
 
 /** 3510do: is any device of the house founder's account online now? */
 function founderDeviceOnline(spaceId) {
+  return founderDevicesOnline(spaceId) > 0;
+}
+
+/** 6525cp: how many devices of the founder's account are online now (no ids leave this). */
+function founderDevicesOnline(spaceId) {
   const founder = getSpaceFounderId(spaceId);
-  if (!founder) return false;
+  if (!founder) return 0;
   let ids = [String(founder)];
   try { ids = collectPermittedAccountDeviceIds(String(founder)).map(String); } catch {}
-  return ids.some((id) => [...(onlineUsers.get(id) ?? [])].some((ws) => ws.readyState === 1));
+  return ids.filter((id) => [...(onlineUsers.get(id) ?? [])].some((ws) => ws.readyState === 1)).length;
 }
 
 /** 3510do: hand open requests to the house's granted node(s) online — `userIds` or every open one. Returns the copies sent. */
 function handInviteJoinsToNode(spaceId, { userIds = null, only = null } = {}) {
-  if (!db || !spaceId || founderDeviceOnline(spaceId)) return 0;
+  if (!db || !spaceId) return 0;
+  // 6525cp: a fresh request (userIds named) that does not reach a node says
+  // why, once, without ids — a red P186 read „the node got nothing“ and
+  // neither side could tell whether the founder counted as online.
+  const fresh = Array.isArray(userIds) && !only;
+  const online = founderDevicesOnline(spaceId);
+  if (online > 0) {
+    if (fresh) console.log(`[join] invite request not handed to the node: founder device online (${online})`);
+    return 0;
+  }
   let ids = userIds;
   if (!ids) {
     try {
@@ -14700,15 +14714,20 @@ function handInviteJoinsToNode(spaceId, { userIds = null, only = null } = {}) {
   let sent = 0;
   for (const userId of ids) {
     const found = joinForNode(spaceId, userId);
-    if (!found) continue;
+    if (!found) {
+      if (fresh) console.log('[join] invite request not handed to the node: not for the node');
+      continue;
+    }
+    let toThis = 0;
     for (const nodeWs of only ? [only] : (nodeSocketsBySpaceId.get(String(spaceId)) ?? [])) {
       const session = wsNodeSessions.get(nodeWs);
       if (!session || session.revoked || nodeWs.readyState !== 1 || session.space_id !== String(spaceId)) continue;
       if (!vollmachtKnoten(String(spaceId), String(session.node_id))) continue;
       // 3510eo: each node gets only the copy sealed for it.
       const own = found.nodeSealed.find((x) => x?.node_id === String(session.node_id));
-      try { nodeWs.send(JSON.stringify({ ...found.frame, ...(own ? { node_sealed: own.sealed } : {}) })); sent++; } catch {}
+      try { nodeWs.send(JSON.stringify({ ...found.frame, ...(own ? { node_sealed: own.sealed } : {}) })); sent++; toThis++; } catch {}
     }
+    if (fresh) console.log(toThis ? `[join] invite request handed to the node (${toThis})` : '[join] invite request not handed to the node: no granted node online');
   }
   return sent;
 }
