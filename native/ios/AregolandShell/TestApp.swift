@@ -61,7 +61,7 @@ enum TestApp {
     /// iPhone), `cpuMs` (process CPU time), `thermal` (ProcessInfo 0 nominal …
     /// 3 critical), `battery` 0–100 and `charging` (iPhone), `crashes`/`hangs`
     /// MetricKit reported since the last row (iPhone; MetricKit sends its
-    /// diagnostics up to a day late); 5492 (iPhone): `webEnds`, `webLoadFails`,
+    /// diagnostics up to a day late); 5492 (iPhone and Mac since 6683): `webEnds`, `webLoadFails`,
     /// `webReloads` since the app started (PageReturn.swift), 5496 `webRenewals` and `shellBuild` (the build's UTC minute), and `memSysFree`
     /// — the phone's free and reclaimable memory (bytes), the one sign of the
     /// page's own process growing: its heap is no figure the app can read.
@@ -81,6 +81,24 @@ enum TestApp {
             out["cpuMs"] = ms(usage.ru_utime) + ms(usage.ru_stime)
         }
         out["thermal"] = ProcessInfo.processInfo.thermalState.rawValue
+        // 5492: the page's process ended, its loads failed, the shell loaded it again — since the app started.
+        // 6683: on the Mac too — its shell renews the aged page (5496) as the iPhone's
+        // does; without `webRenewals` the page counted each renewal as a restart
+        // (grosseltern's neustart alarm, 20.12) and no row told a renewal, a
+        // process end or the page's own reload apart.
+        let page = await MainActor.run { (PageCounts.ends, PageCounts.loadFails, PageCounts.reloads, PageCounts.renewals) }
+        out["webEnds"] = page.0
+        out["webLoadFails"] = page.1
+        out["webReloads"] = page.2
+        // 5496: the page's aged process renewed at its reload — the page's
+        // start counter (testmode/metrics.ts) reads it as the Linux shell's.
+        out["webRenewals"] = page.3
+        // 5496d: which shell runs — the build's UTC minute (apple-common.sh
+        // APPLE_BUILD); the version beside the page's build hash stays 0.0.4
+        // for every shell, so a tester could not tell an old shell from a new.
+        if let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
+            out["shellBuild"] = build
+        }
         #if os(iOS)
         out["memAvail"] = Int(os_proc_available_memory())
         var vm = vm_statistics64_data_t()
@@ -96,20 +114,6 @@ enum TestApp {
         let battery = await MainActor.run { () -> (Float, UIDevice.BatteryState) in
             UIDevice.current.isBatteryMonitoringEnabled = true
             return (UIDevice.current.batteryLevel, UIDevice.current.batteryState)
-        }
-        // 5492: the page's process ended, its loads failed, the shell loaded it again — since the app started.
-        let page = await MainActor.run { (PageCounts.ends, PageCounts.loadFails, PageCounts.reloads, PageCounts.renewals) }
-        out["webEnds"] = page.0
-        out["webLoadFails"] = page.1
-        out["webReloads"] = page.2
-        // 5496: the page's aged process renewed at its reload — the page's
-        // start counter (testmode/metrics.ts) reads it as the Linux shell's.
-        out["webRenewals"] = page.3
-        // 5496d: which shell runs — the build's UTC minute (apple-common.sh
-        // APPLE_BUILD); the version beside the page's build hash stays 0.0.4
-        // for every shell, so a tester could not tell an old shell from a new.
-        if let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String {
-            out["shellBuild"] = build
         }
         if battery.0 >= 0 { out["battery"] = Int((battery.0 * 100).rounded()) }
         out["charging"] = battery.1 == .charging || battery.1 == .full
