@@ -27242,6 +27242,20 @@
             "st": "nicht"
           },
           {
+            "id": "house.chat-delete",
+            "needs": [
+              "partner"
+            ],
+            "st": "nicht"
+          },
+          {
+            "id": "house.author-away",
+            "needs": [
+              "partner"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "house.node-wake",
             "needs": [
               "partner",
@@ -28639,6 +28653,20 @@
             "st": "nicht"
           },
           {
+            "id": "house.chat-delete",
+            "needs": [
+              "partner"
+            ],
+            "st": "nicht"
+          },
+          {
+            "id": "house.author-away",
+            "needs": [
+              "partner"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "house.node-wake",
             "needs": [
               "partner",
@@ -28864,6 +28892,18 @@
           },
           {
             "id": "house.post-block",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
+            "id": "house.chat-delete",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
+            "id": "house.author-away",
             "s": "6.73",
             "st": "vorn",
             "t": 800
@@ -30240,6 +30280,18 @@
             "t": 800
           },
           {
+            "id": "house.chat-delete",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
+            "id": "house.author-away",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
             "id": "connection.line-proof",
             "s": "4.*",
             "st": "vorn",
@@ -31591,6 +31643,18 @@
           },
           {
             "id": "house.post-block",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
+            "id": "house.chat-delete",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
+            "id": "house.author-away",
             "s": "6.73",
             "st": "vorn",
             "t": 800
@@ -33593,6 +33657,8 @@
           "house.member-away",
           "house.member-join-away",
           "house.post-block",
+          "house.chat-delete",
+          "house.author-away",
           "house.line-online",
           "house.web-events",
           "house.page-text",
@@ -33884,6 +33950,8 @@
           "house.member-away",
           "house.member-join-away",
           "house.post-block",
+          "house.chat-delete",
+          "house.author-away",
           "house.line-online",
           "house.web-events",
           "house.call-questions",
@@ -34189,6 +34257,8 @@
           "house.member-away",
           "house.member-join-away",
           "house.post-block",
+          "house.chat-delete",
+          "house.author-away",
           "house.node-wake",
           "house.line-online",
           "house.web-events",
@@ -38022,6 +38092,46 @@
     {
       "category": "house",
       "everyMs": 86400000,
+      "id": "house.chat-delete",
+      "needs": [
+        "partner"
+      ],
+      "sections": [
+        "6.50",
+        "6.73"
+      ],
+      "steps": [
+        "line",
+        "made",
+        "online",
+        "away",
+        "back",
+        "stays",
+        "others",
+        "founder-back"
+      ]
+    },
+    {
+      "category": "house",
+      "everyMs": 86400000,
+      "id": "house.author-away",
+      "needs": [
+        "partner"
+      ],
+      "sections": [
+        "6.73"
+      ],
+      "steps": [
+        "line",
+        "written",
+        "room",
+        "open",
+        "founder-back"
+      ]
+    },
+    {
+      "category": "house",
+      "everyMs": 86400000,
       "id": "house.node-wake",
       "needs": [
         "partner",
@@ -38422,13 +38532,15 @@
       "sections": [
         "0.1.8",
         "6.2",
-        "4.23"
+        "4.23",
+        "6.50"
       ],
       "steps": [
         "emoji",
         "template",
         "house",
-        "contact"
+        "contact",
+        "chat"
       ]
     },
     {

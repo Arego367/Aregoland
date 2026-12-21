@@ -1531,8 +1531,8 @@
                 },
                 "status": 202
               },
-              "path": "/contact-request/@K3",
-              "sealedFor": "K3"
+              "path": "/sym-pairing/@K2",
+              "sealedFor": "K2"
             },
             {
               "answer": {
@@ -1541,8 +1541,8 @@
                 },
                 "status": 202
               },
-              "path": "/sym-pairing/@K2",
-              "sealedFor": "K2"
+              "path": "/contact-request/@K3",
+              "sealedFor": "K3"
             },
             {
               "answer": {
