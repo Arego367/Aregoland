@@ -7670,6 +7670,7 @@
     "fskFloorLockedOne": "FSK {{locked}} is locked: Aregoland set the level to {{to}}. You can raise it yourself. We'll lower it again if you reply to us above.",
     "houseServerTitle": "Connect your server",
     "houseServerIntro": "Your Space runs on your own server – rented or at home, a NAS or a Raspberry Pi works too. It has to stay switched on.",
+    "houseServerDemoNotice": "There is no server in the playground, so no Space is created here. In the real app, your server shows the code.",
     "houseServerRunAs": "Run on the server as root",
     "houseServerCodeHint": "The server shows it at the end of the setup. It's valid for 5 minutes.",
     "houseServerHelp": "More about your Space's server",

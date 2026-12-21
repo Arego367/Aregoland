@@ -29,6 +29,7 @@ import ReadoutField from "../ReadoutField";
 import CodeReadout from "../CodeReadout";
 import HelpLink from "../HelpLink";
 import InlineError from "../InlineError";
+import NoticeBox from "../NoticeBox";
 import { FormGroup, FormPart } from "../FormGroup";
 import { PageBar, PageBarRow } from "../PageBar";
 import { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
@@ -38,6 +39,7 @@ import { claimSpaceNode, readSpaceNodes, type SpaceNode } from "@/app/lib/space-
 import { generateCodeA } from "@/app/lib/nest-pairing";
 import { markPendingAnchored, type PendingHouse } from "@/app/lib/pending-houses";
 import type { UserIdentity } from "@/app/auth/identity";
+import { isDemoRun } from "@/app/lib/demo-run";
 
 /** The one command that sets up a node (card 6.73 „The installer“). */
 export const NODE_INSTALL_COMMAND = "curl -fsSL https://aregoland.eu/knoten/install | sudo bash";
@@ -168,6 +170,8 @@ export default function HouseServerFlow({ pending, identity, signingKey, header,
           {stage === "connect" && (
             <FormGroup title={t("spaces.houseServerTitle")}>
               <FormPart first>
+                {/* 5527cd: the demo has no server, so no house comes of this way. */}
+                {isDemoRun() && <NoticeBox tone="info">{t("spaces.houseServerDemoNotice")}</NoticeBox>}
                 <p className="text-sm text-fg">{t("spaces.houseServerIntro")}</p>
                 <ReadoutField label={t("spaces.houseServerRunAs")} value={NODE_INSTALL_COMMAND} copy rows={2} />
               </FormPart>

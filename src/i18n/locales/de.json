@@ -7851,6 +7851,7 @@
     "fskFloorLockedOne": "FSK {{locked}} ist gesperrt: Aregoland hat die Stufe auf {{to}} gesetzt. Höher stellen kannst du sie selbst. Zurück nach unten nehmen wir sie, wenn du uns oben antwortest.",
     "houseServerTitle": "Server verbinden",
     "houseServerIntro": "Dein Haus läuft auf deinem eigenen Server – gemietet oder bei dir zu Hause, auch ein NAS oder ein Raspberry Pi. Er muss immer eingeschaltet sein.",
+    "houseServerDemoNotice": "In der Spielwiese gibt es keinen Server, darum entsteht hier kein Haus. In der echten App zeigt dein Server den Code.",
     "houseServerRunAs": "Auf dem Server als root ausführen",
     "houseServerCodeHint": "Der Server zeigt ihn am Ende der Einrichtung. Er gilt 5 Minuten.",
     "houseServerHelp": "Mehr zum Server für dein Haus",
