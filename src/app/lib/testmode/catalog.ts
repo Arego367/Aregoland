@@ -14740,7 +14740,7 @@ const INBOX_LINE_HEAL_MS = 40_000;
 const INBOX_LINE_TRIES = 2;
 const inboxLine = scenarioOf({
   id: 'connection.inbox-line',
-  timeoutMs: 15_000 + 10_000 + INBOX_LINE_TRIES * INBOX_LINE_HEAL_MS + 10_000,
+  timeoutMs: 15_000 + 10_000 + (INBOX_LINE_TRIES + 1) * INBOX_LINE_HEAL_MS + 10_000,
   async run(ctx) {
     const line = () => (window as unknown as { __aregolandWs?: WebSocket | null }).__aregolandWs ?? null;
     const waitOpen = async (ms: number, not?: WebSocket) => {
@@ -14808,6 +14808,23 @@ const inboxLine = scenarioOf({
         if (!text.includes('inbox line dead, reconnect')) {
           const seen = text.split('\n').filter((l) => l.includes('inbox line')).map((l) => l.trim()).slice(-4).join(' | ');
           throw new Error(`die Diagnose „sync" sagt das Ersetzen der Leitung nicht${seen ? ` (ersetzt stattdessen: ${seen})` : ' (keine Zeile über die Leitung)'}`);
+        }
+      });
+      // 6674: WebKit left elternteil's line CLOSED without its close event —
+      // nothing reopened it for 15 h. Here the line is closed with its close
+      // handler taken off (the event reaches nobody); the beat must replace it.
+      await ctx.step('shut', async () => {
+        const cur = line();
+        if (!cur || cur.readyState !== WebSocket.OPEN) throw new Error('vor dem Schließen ist keine Eingangs-Leitung offen');
+        const from = Date.now();
+        cur.onclose = null;
+        cur.close();
+        const next = await waitOpen(INBOX_LINE_HEAL_MS, cur);
+        if (!next) throw new Error(`die ohne Schließ-Ereignis geschlossene Eingangs-Leitung wurde nicht ersetzt (${INBOX_LINE_HEAL_MS / 1000} s gewartet, Zustand ${line()?.readyState ?? 'keine Leitung'})`);
+        const text = getProbeText('sync', 'sync', from);
+        if (!text.includes('closed without close event')) {
+          const seen = text.split('\n').filter((l) => l.includes('inbox line')).map((l) => l.trim()).slice(-4).join(' | ');
+          throw new Error(`die Leitung kam neu, die Diagnose „sync" sagt aber nicht „closed without close event"${seen ? ` (${seen})` : ''}`);
         }
       });
     } finally {

@@ -1100,7 +1100,12 @@ export class SignalingMux {
 
   private startHeartbeat(): void {
     this.stopHeartbeat();
-    this.heartbeatTimer = setInterval(() => this.probe(), HEARTBEAT_INTERVAL_MS);
+    this.heartbeatTimer = setInterval(() => {
+      // 6674: a socket WebKit closed without its close event stood shut for
+      // good — the probe goes out only on an open line. Torn down like a zombie.
+      if (!this.destroyed && this.ws?.readyState === WebSocket.CLOSED) { this.killAndReconnect(); return; }
+      this.probe();
+    }, HEARTBEAT_INTERVAL_MS);
   }
 
   private stopHeartbeat(): void {

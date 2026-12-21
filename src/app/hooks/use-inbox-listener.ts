@@ -5098,6 +5098,11 @@ export function useInboxListener(args: InboxListenerArgs) {
       stopBeat();
       beatTimer = setInterval(() => {
         if (unmounted || currentWs !== ws) { stopBeat(); return; }
+        // 6674: WebKit (iPhone) left the line CLOSED without its close event —
+        // nothing planned a reconnect and the beat skipped it as „not open":
+        // elternteil's inbox line stood shut for 15 h (20.–21.12), every live
+        // house frame to it lost. A closed socket that is still ours is dead.
+        if (ws.readyState === WebSocket.CLOSED) { killDeadLine(ws, 'closed without close event'); return; }
         if (ws.readyState !== WebSocket.OPEN || pongPending) return;
         pongPending = true;
         pongTimer = setTimeout(() => {
@@ -5146,6 +5151,9 @@ export function useInboxListener(args: InboxListenerArgs) {
       const ws = new WebSocket(signalingWsUrl());
       currentWs = ws;
       (window as any).__aregolandWs = ws;
+      // 6674: the beat runs from the connect on — a socket that closes before
+      // it opens without its close event is replaced too (onopen starts it anew).
+      startBeat(ws);
       const frameHex = createFrameKey();
       frameKeys.set(ws, { hex: frameHex, key: importFrameKey(frameHex) });
 
