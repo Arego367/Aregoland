@@ -27256,6 +27256,13 @@
             "st": "nicht"
           },
           {
+            "id": "house.chat-founder-away",
+            "needs": [
+              "partner"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "house.node-wake",
             "needs": [
               "partner",
@@ -28667,6 +28674,13 @@
             "st": "nicht"
           },
           {
+            "id": "house.chat-founder-away",
+            "needs": [
+              "partner"
+            ],
+            "st": "nicht"
+          },
+          {
             "id": "house.node-wake",
             "needs": [
               "partner",
@@ -28904,6 +28918,12 @@
           },
           {
             "id": "house.author-away",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
+            "id": "house.chat-founder-away",
             "s": "6.73",
             "st": "vorn",
             "t": 800
@@ -30292,6 +30312,12 @@
             "t": 800
           },
           {
+            "id": "house.chat-founder-away",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
             "id": "connection.line-proof",
             "s": "4.*",
             "st": "vorn",
@@ -31655,6 +31681,12 @@
           },
           {
             "id": "house.author-away",
+            "s": "6.73",
+            "st": "vorn",
+            "t": 800
+          },
+          {
+            "id": "house.chat-founder-away",
             "s": "6.73",
             "st": "vorn",
             "t": 800
@@ -33659,6 +33691,7 @@
           "house.post-block",
           "house.chat-delete",
           "house.author-away",
+          "house.chat-founder-away",
           "house.line-online",
           "house.web-events",
           "house.page-text",
@@ -33952,6 +33985,7 @@
           "house.post-block",
           "house.chat-delete",
           "house.author-away",
+          "house.chat-founder-away",
           "house.line-online",
           "house.web-events",
           "house.call-questions",
@@ -34259,6 +34293,7 @@
           "house.post-block",
           "house.chat-delete",
           "house.author-away",
+          "house.chat-founder-away",
           "house.node-wake",
           "house.line-online",
           "house.web-events",
@@ -38127,6 +38162,28 @@
         "written",
         "room",
         "open",
+        "founder-back"
+      ]
+    },
+    {
+      "category": "house",
+      "everyMs": 86400000,
+      "id": "house.chat-founder-away",
+      "needs": [
+        "partner"
+      ],
+      "sections": [
+        "6.50",
+        "6.73"
+      ],
+      "steps": [
+        "line",
+        "role",
+        "made",
+        "founder",
+        "kept",
+        "lists",
+        "gone",
         "founder-back"
       ]
     },
