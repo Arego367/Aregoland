@@ -57,6 +57,7 @@ import eu.aregoland.app.R
 import eu.aregoland.app.day.DayDates
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayView
+import eu.aregoland.app.day.InvitePeople
 import eu.aregoland.app.day.member
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -88,11 +89,11 @@ import java.util.Locale
  *
  * „Weitere Angaben" holds the Erinnerung rows ([ReminderPart], 4477jv).
  *
- * Not yet here (their own steps of cover 4477):
- * Farbe & Label (4477jw), Priorität and the time-block
- * hint (4477jx), „Für wen" with the invitees (4477he), Löschen and
- * Duplizieren (4477ji), the gear to the form's settings. A stored value of
- * these parts is kept as it is when the appointment is edited here.
+ * „Für wen" ([PeoplePart], 4477nu) picks the invitees from the contacts,
+ * one row per person, me first; sending them the appointment is 4477nv.
+ *
+ * Not yet here: the gear to the form's settings. A stored value of a part
+ * not shown is kept as it is when the appointment is edited here.
  */
 
 /** Where the form starts: an own appointment ([eventId], at the tapped [instanceDate] of a series) or a new one at [date]/[startTime]. */
@@ -114,6 +115,7 @@ data class FormStart(
 private class FormRead(
     val initial: JSONObject?, val duration: String, val choices: List<Int>, val repeat: RepeatValue, val lockedRule: List<Pair<String, String?>>?, val reminders: List<ReminderRow>,
     val color: String, val label: String, val row: List<String>, val labels: List<SavedLabel>,
+    val people: InvitePeople, val ownName: String,
 )
 
 /** The repeat fields a form starts with (`RepeatPart` `fromRule` / the defaults), read off the main thread. */
@@ -178,6 +180,8 @@ fun AlltagEventForm(day: DayView, paint: DayPaint, start: FormStart, onDone: () 
             FormRead(
                 initial, runCatching { day.formDuration() }.getOrDefault("1h"), runCatching { day.durationChoices() }.getOrDefault(listOf(15, 30, 60, 120)), repeat, locked, reminders,
                 paint.valueOf(color), labelText, paint.row(), savedLabels(runCatching { day.labels() }.getOrDefault(emptyList())),
+                runCatching { day.invitePeople() }.getOrDefault(InvitePeople(emptyList(), emptyMap())),
+                runCatching { day.ownName() }.getOrDefault(""),
             )
         }
     }
@@ -246,6 +250,13 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
     var moreOpen by rememberSaveable { mutableStateOf(false) }
     var triedSave by rememberSaveable { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf<String?>(null) }
+    // „Für wen" (4477nu): the invited device ids, and whether I am there myself
+    // (5.66: the field absent = there, as before).
+    val storedInvitees = initial?.optJSONArray("invitees")
+    var invitees by rememberSaveable {
+        mutableStateOf((0 until (storedInvitees?.length() ?: 0)).mapNotNull { storedInvitees?.optJSONObject(it)?.optString("deviceId")?.ifEmpty { null } })
+    }
+    var includeSelf by rememberSaveable { mutableStateOf(initial?.member("organizerAttending") != false) }
 
     /** The start date moved: the end date moves with it, so a set span length stays. */
     fun changeDate(next: String) {
@@ -276,14 +287,15 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
     if (isDate(endDate) && endDate > date) draft.put("endDate", endDate)
     if (duration == "custom") draft.put("customDurationMinutes", customMins)
     initial?.member("spanMode")?.let { draft.put("spanMode", it) }
+    val othersOnly = invitees.isNotEmpty() && !includeSelf
     var span by remember { mutableStateOf<JSONObject?>(null) }
     val draftKey = draft.toString()
     LaunchedEffect(draftKey, endDateInvalid) {
         span = if (endDateInvalid || dateMissing) null else withContext(Dispatchers.Default) { runCatching { day.draftSpan(draft) }.getOrNull() }
     }
     var blockHits by remember { mutableStateOf<List<DayView.BlockHit>>(emptyList()) }
-    LaunchedEffect(draftKey) {
-        blockHits = if (dateMissing || timeMissing) emptyList() else withContext(Dispatchers.Default) { runCatching { day.formHits(draft) }.getOrDefault(emptyList()) }
+    LaunchedEffect(draftKey, othersOnly) {
+        blockHits = if (dateMissing || timeMissing) emptyList() else withContext(Dispatchers.Default) { runCatching { day.formHits(draft, othersOnly) }.getOrDefault(emptyList()) }
     }
     // What still stands in the way after the pauses marked — „fest" comes from it.
     val autoFixed = !priorityTouched && blockHits.any { it.sourceId !in pausedBlocks && it.locks }
@@ -371,6 +383,21 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
         // A new label is saved with the appointment's colour (`handleSaveLabel`).
         if (labelText.isNotBlank()) runCatching { day.addLabel(labelText, color) }
         ev.put("priority", effectivePriority)
+        // „Für wen": each invitee with the name it is sent with and its answer so far.
+        val picked = invitees
+        putOrDrop(
+            "invitees",
+            picked.takeIf { it.isNotEmpty() }?.let { ids ->
+                org.json.JSONArray(
+                    ids.map { id ->
+                        val existing = (0 until (storedInvitees?.length() ?: 0)).mapNotNull { storedInvitees?.optJSONObject(it) }.firstOrNull { it.optString("deviceId") == id }
+                        val snapshot = existing?.member("displayName") as? String ?: r.people.rows.firstOrNull { it.id == id }?.snapshot
+                        JSONObject().put("deviceId", id).put("displayName", day.inviteeName(id, snapshot)).put("status", existing?.member("status") ?: "pending")
+                    },
+                )
+            },
+        )
+        putOrDrop("organizerAttending", false.takeIf { picked.isNotEmpty() && !includeSelf })
         val pauses = pausedBlocks
         // 'one' → a single appointment without the series rule; the core splits it off.
         val chosen = seriesScope ?: "all"
@@ -529,6 +556,27 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                         },
                         onIgnore = { dismissedBlocks = dismissedBlocks + hit.sourceId },
                     )
+                }
+                // „Für wen" (0.1.121): me first, then one row per person from the contacts.
+                if (r.people.rows.isNotEmpty()) {
+                    val people = r.people
+                    val pickedRows = people.rows.filter { row -> invitees.any { people.same(it, row.id) } }.map { it.id }
+                    val rows = listOf(PersonRow(SELF_ROW, label(R.string.day__peopleSelfRow, r.ownName.ifEmpty { label(R.string.menschen__unknownLabel) }), label(R.string.day__peopleYou))) +
+                        people.rows.map { PersonRow(it.id, it.label, it.label) }
+                    val picked = (if (includeSelf || invitees.isEmpty()) listOf(SELF_ROW) else emptyList()) + pickedRows
+                    Group(label(R.string.day__taskGroupFor)) {
+                        Text(label(R.string.day__peopleFromContacts), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+                        PeoplePart(rows, picked) { next ->
+                            // No appointment for nobody: one tick stays; me alone is an own appointment.
+                            includeSelf = SELF_ROW in next
+                            val nextRows = next.filter { it != SELF_ROW }
+                            val added = nextRows.filter { it !in pickedRows }
+                            val removed = pickedRows.filter { it !in nextRows }
+                            var out = invitees.filter { x -> removed.none { people.same(it, x) } }
+                            for (id in added) out = day.togglePerson(out, id, people)
+                            invitees = out
+                        }
+                    }
                 }
                 Group(label(R.string.calendar__form__groupWhereWhat)) {
                     OutlinedTextField(

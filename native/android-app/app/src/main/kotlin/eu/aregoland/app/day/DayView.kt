@@ -11,6 +11,7 @@ import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.local
 import eu.aregoland.app.people.NameFacts
 import eu.aregoland.app.people.myDeviceId
+import eu.aregoland.app.people.personInputs
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.ChangeListener
 import org.json.JSONArray
@@ -66,6 +67,14 @@ data class EventCard(
         /** „N Erinnerungen". */
         data class Many(val count: Int) : Reminder
     }
+}
+
+/** „Für wen": the picker rows (one per person) and the person each device id belongs to. */
+data class InvitePeople(val rows: List<Row>, val personOf: Map<String, String>) {
+    data class Row(val id: String, val label: String, val snapshot: String?)
+
+    /** `samePerson`: the same id, or two ids of one proven person. */
+    fun same(a: String, b: String): Boolean = a.isNotEmpty() && b.isNotEmpty() && (a == b || (personOf[a] ?: a) == (personOf[b] ?: b))
 }
 
 /** The Woche view's settings (`DaysConfig`): days side by side, weekdays (0 = Monday), hour window. */
@@ -718,11 +727,11 @@ class DayView(
      * of the block standing there that day, whether it may be interrupted and
      * whether its type makes the appointment „fest". The rule is the core's.
      */
-    fun formHits(draft: JSONObject): List<BlockHit> {
+    fun formHits(draft: JSONObject, othersOnly: Boolean = false): List<BlockHit> {
         val raw = core.local(TIME_BLOCKS)
         val blocks = core.askDay("blocks", "storedList", JSONObject().apply { if (raw != null) put("raw", raw) }) as? JSONArray ?: return emptyList()
         if (blocks.length() == 0) return emptyList()
-        val hits = core.askDay("blocks", "formHits", JSONObject().put("ev", draft).put("blocks", blocks)) as? JSONArray ?: return emptyList()
+        val hits = core.askDay("blocks", "formHits", JSONObject().put("ev", draft).put("blocks", blocks).put("othersOnly", othersOnly)) as? JSONArray ?: return emptyList()
         return (0 until hits.length()).mapNotNull { hits.optJSONObject(it) }.mapNotNull { h ->
             val source = blocks.optJSONObject(h.optInt("source", -1)) ?: return@mapNotNull null
             val block = h.optJSONObject("block")
@@ -877,6 +886,55 @@ class DayView(
         val plan = core.askDay("events", "skipDayPlan", args) as? JSONObject ?: return false
         core.actDay("events", "save", JSONObject().put("events", plan.opt("next")))
         return true
+    }
+
+    /**
+     * „Für wen" of the appointment form (4477nu, card 0.1.121; the web's
+     * `contactPersonRows` + `pickerLabel`): one row per proven person from
+     * the contacts (card 4 `persons` `picker` over the proven index), each
+     * named through the shared label (`peerLabel`, never the raw profile
+     * name), and which device ids belong to the same person.
+     */
+    fun invitePeople(): InvitePeople {
+        val contacts = names.contacts()
+        val input = core.personInputs()
+        val q = JSONObject().put("q", "picker")
+            .put("ids", JSONArray(contacts.map { it.optString("deviceId") }).toString())
+            .put("rosters", input.getJSONArray("rosters").toString())
+            .put("verbund", input.getJSONArray("verbund").toString())
+            .put("pairs", input.getJSONArray("pairs").toString())
+        val r = core.ask(CARD_PEOPLE, "persons", q) as? JSONObject ?: return InvitePeople(emptyList(), emptyMap())
+        val idx = r.optJSONArray("rows") ?: JSONArray()
+        val rows = (0 until idx.length()).mapNotNull { contacts.getOrNull(idx.optInt(it)) }.map { c ->
+            val id = c.optString("deviceId")
+            InvitePeople.Row(id, names.peerLabel(id, unknownName, c.member("displayName") as? String), c.member("displayName") as? String)
+        }
+        val personOf = HashMap<String, String>()
+        val persons = r.optJSONArray("persons") ?: JSONArray()
+        for (i in 0 until persons.length()) {
+            val pair = persons.optJSONArray(i) ?: continue
+            val members = pair.optJSONArray(1) ?: continue
+            for (j in 0 until members.length()) personOf[members.optString(j)] = pair.optString(0)
+        }
+        return InvitePeople(rows, personOf)
+    }
+
+    /** `togglePerson`: picking adds the row's id, unpicking removes every id of that person (card 4 `persons` `toggle`). */
+    fun togglePerson(ids: List<String>, row: String, people: InvitePeople): List<String> {
+        val q = JSONObject().put("q", "toggle").put("ids", JSONArray(ids)).put("row", row)
+            .put("hits", JSONArray(ids.map { people.same(it, row) }))
+        val a = core.ask(CARD_PEOPLE, "persons", q) as? JSONArray ?: return ids
+        return (0 until a.length()).map { a.optString(it) }
+    }
+
+    /** The own name for „<Name> (du)" (`ownDisplayName`: `ownKnown`, else the unknown label). */
+    fun ownName(): String = names.names("ownKnown", JSONObject(), "") as? String ?: unknownName
+
+    /** The name an invitee is stored and sent with (`pickerName` = `peerName`: no local nickname, never the id). */
+    fun inviteeName(id: String, snapshot: String?): String {
+        val a = JSONObject().put("id", id).put("unknown", unknownName)
+        if (snapshot != null) a.put("wire", snapshot)
+        return names.names("peerName", a, id) as? String ?: unknownName
     }
 
     companion object {
