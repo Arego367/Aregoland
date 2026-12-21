@@ -350,6 +350,8 @@ pub const SCENARIOS: &[Row] = &[
     row("house.chat-delete", "house", &["partner"], &["6.50", "6.73"], &["line", "made", "online", "away", "back", "stays", "others", "founder-back"], Some(DAY)),
     // 6525cd: P180 — a member opens a post the node hands back while its author (the founder) is off the server.
     row("house.author-away", "house", &["partner"], &["6.73"], &["line", "written", "room", "open", "founder-back"], Some(DAY)),
+    // 6525ce: P27 — a member's chat made while the founder was away survives the founder's offline description change.
+    row("house.chat-founder-away", "house", &["partner"], &["6.50", "6.73"], &["line", "role", "made", "founder", "kept", "lists", "gone", "founder-back"], Some(DAY)),
     // 5526f: P352–P355 — a member off its line is woken by the Testhaus' node (browser: the node's own Web Push) and pulls the house after the wake.
     row("house.node-wake", "house", &["partner", "push"], &["6.73", "4.68"], &["line", "subscribed", "order", "away", "wake", "pull", "founder"], Some(DAY)),
     // 6580: a house/channel line waiting out a grown pause is built at once when the network comes back (or the page turns visible).

@@ -11219,6 +11219,19 @@
             "founder-back": "Der Gründer hat alle Prüf-Kanäle wieder gelöscht"
           }
         },
+        "chat-founder-away": {
+          "title": "Ein Chat, angelegt während der Gründer weg war, übersteht seine Änderung",
+          "steps": {
+            "line": "Dieses Gerät steht im Testhaus, seine Leitung ist offen",
+            "role": "Der Gründer gibt diesem Mitglied für den Lauf die Rolle Admin",
+            "made": "Der Gründer geht vom Server, dieses Mitglied legt einen Chat an, ein zweites sieht ihn",
+            "founder": "Der Gründer ist zurück und zeigt seinen Stand mit neuer Beschreibung",
+            "kept": "Beide Mitglieder behalten den Chat und zeigen die neue Beschreibung",
+            "lists": "Der Gründer führt den Chat und behält seine Beschreibung",
+            "gone": "Der Gründer löscht den Chat, er verschwindet bei beiden Mitgliedern",
+            "founder-back": "Rolle, Beschreibung und Chat sind wieder wie vorher"
+          }
+        },
         "author-away": {
           "title": "Ein Beitrag öffnet sich, obwohl sein Autor weg ist",
           "steps": {

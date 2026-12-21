@@ -45,6 +45,7 @@ import { NODE_WAKE_SCENARIO, nodeWakeFounder } from '@/app/lib/testmode/node-wak
 import { POST_BLOCK_SCENARIO, postBlockFounder } from '@/app/lib/testmode/post-block-partner';
 import { CHAT_DELETE_SCENARIO, chatDeleteFounder } from '@/app/lib/testmode/chat-delete-partner';
 import { AUTHOR_AWAY_SCENARIO, authorAwayFounder } from '@/app/lib/testmode/author-away-partner';
+import { CHAT_AWAY_LOOK_SCENARIO, CHAT_AWAY_SCENARIO, chatAwayFounder, chatAwayWatcher } from '@/app/lib/testmode/chat-away-partner';
 import { checkHouseCallHold, clearClosedTestHouses, houseNote, joinOnInvite, joinTestHouseCall, leaveTestHouses, leaveTrailReport, reportArrivals } from '@/app/lib/testmode/house-partner';
 import { SPACES_CHANGED_EVENT } from '@/app/lib/spaces-events';
 import { linkOnCode, readChildLinkText } from '@/app/lib/testmode/child-link-partner';
@@ -1028,6 +1029,18 @@ async function answerTexts(): Promise<void> {
       if (t.scenario === AUTHOR_AWAY_SCENARIO) {
         const nonce = t.nonce;
         void authorAwayFounder(peer, nonce).catch(() => answered.delete(nonce));
+        continue;
+      }
+      // 6525ce: member B asks the founder for a role, its absence with a
+      // description change, and the chat's deletion; member C watches (P27). Not awaited.
+      if (t.scenario === CHAT_AWAY_SCENARIO) {
+        const nonce = t.nonce;
+        void chatAwayFounder(peer, nonce).catch(() => answered.delete(nonce));
+        continue;
+      }
+      if (t.scenario === CHAT_AWAY_LOOK_SCENARIO) {
+        const nonce = t.nonce;
+        void chatAwayWatcher(peer, nonce).catch(() => answered.delete(nonce));
         continue;
       }
       // 5526f: a Testhaus member steps away and asks the founder to send it
