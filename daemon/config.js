@@ -124,8 +124,11 @@ export function loadConfig() {
     throw new Error('PUBLIC_PAGE_TLS_CERT und PUBLIC_PAGE_TLS_KEY gehören zusammen — beide setzen oder keins');
   }
   const pageUrl = process.env.PUBLIC_PAGE_URL ? String(process.env.PUBLIC_PAGE_URL).replace(/\/+$/, '') : null;
-  if (pageUrl && !/^https:\/\/[^/\s]+$/.test(pageUrl)) {
-    throw new Error(`PUBLIC_PAGE_URL muss eine https-Adresse ohne Pfad sein, hat ${pageUrl}`);
+  // 6598u: the address may carry a path of plain segments, as the house line
+  // does (`HOUSE_LINE_URL_RE`) — the test node's page stands under
+  // https://aregoland.de/testknoten123, the app server's nginx strips the path.
+  if (pageUrl && (pageUrl.length > 256 || !PUBLIC_PAGE_URL_RE.test(pageUrl))) {
+    throw new Error(`PUBLIC_PAGE_URL muss eine https-Adresse sein, höchstens mit einfachem Pfad, hat ${pageUrl}`);
   }
   const publicPage = pagePort > 0
     ? {
@@ -169,6 +172,8 @@ export function loadConfig() {
  * node_grants.rs is_house_line_url.
  */
 export const HOUSE_LINE_URL_RE = /^wss:\/\/[A-Za-z0-9.\-[\]][A-Za-z0-9.\-:[\]]*(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9._~-]+)*$/;
+/** 6598u: a public page address — https://host[:port] with an optional path of plain segments (no `.`/`..`, no query). */
+export const PUBLIC_PAGE_URL_RE = /^https:\/\/[A-Za-z0-9.\-[\]][A-Za-z0-9.\-:[\]]*(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9._~-]+)*$/;
 
 /** 5523a: the house line's settings from the environment, or null (off). */
 export function houseLineConfig(env) {

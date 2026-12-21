@@ -9489,9 +9489,13 @@ function nodeHouseLineString(nodeId, url) {
 function parseNodePageUrl(raw) {
   if (!raw || typeof raw !== 'object' || typeof raw.url !== 'string' || raw.url.length > 256) return null;
   try {
+    // 6598u: a path of plain segments may follow (the test node's page under
+    // https://aregoland.de/testknoten123); kept without its trailing slash.
     const u = new URL(raw.url);
-    if (u.protocol !== 'https:' || u.username || u.password || (u.pathname && u.pathname !== '/') || u.search || u.hash) return null;
-    return u.origin;
+    if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash) return null;
+    const path = u.pathname === '/' ? '' : u.pathname.replace(/\/$/, '');
+    if (path && !/^(?:\/(?!\.{1,2}(?:\/|$))[A-Za-z0-9._~-]+)+$/.test(path)) return null;
+    return u.origin + path;
   } catch {
     return null;
   }

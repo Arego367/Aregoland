@@ -100,16 +100,18 @@ export async function evidenceCheck(apiBase: string, fingerprint: string): Promi
  */
 export async function fetchNodePage(pageUrl: string, house: string): Promise<PageSnapshot | null> {
   try {
-    const base = new URL(pageUrl);
+    // 6598u: the address may carry a path (the test node under
+    // aregoland.de/testknoten123) — the node's doors stand below it.
+    const base = new URL(pageUrl.replace(/\/*$/, "/"));
     if (base.protocol !== "https:") return null;
-    const root = await fetch(new URL("/public-root", base), { signal: AbortSignal.timeout(15_000) });
+    const root = await fetch(new URL("public-root", base), { signal: AbortSignal.timeout(15_000) });
     const slug = root.ok ? String(((await root.json()) as { slug?: unknown }).slug ?? "") : "";
     if (!/^[a-z0-9][a-z0-9_-]{1,38}[a-z0-9]$/.test(slug)) return null;
-    const res = await fetch(new URL(`/public-space/${slug}`, base), { signal: AbortSignal.timeout(15_000) });
+    const res = await fetch(new URL(`public-space/${slug}`, base), { signal: AbortSignal.timeout(15_000) });
     if (!res.ok) return null;
     const data = (await res.json()) as PageData;
     if (!data || typeof data !== "object" || !data.space) return null;
-    return { url: base.origin + "/", host: base.host, slug, house: data.space.name || house, seenAt: Date.now(), data };
+    return { url: base.href, host: base.host, slug, house: data.space.name || house, seenAt: Date.now(), data };
   } catch {
     return null;
   }
