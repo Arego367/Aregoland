@@ -18,7 +18,6 @@
  * Grillen der Brandts aus Ellas Sicht), bekommt wie die Eltern der Klasse 7b
  * eine echte Geräte-Kennung — ausgedacht wird keine.
  */
-import { deriveDeviceIdFromJwk, exportKeyPairAsJWK, generateIdentityKeyPair } from "@/app/auth/crypto";
 import { writeLocal, writeLocalList } from "@/app/lib/local-store";
 import { META_KEY as GROUP_META_KEY, MEMBERS_KEY as GROUP_MEMBERS_KEY } from "@/app/lib/menschen-group-members";
 import { CHATS_KEY } from "@/app/lib/chats";
@@ -29,7 +28,8 @@ import { BRING_KEY as BRING_LISTS_KEY } from "@/app/lib/bring-list";
 import { PINBOARD_KEY } from "@/app/lib/pinboard";
 import { POLL_KEY as POLLS_KEY } from "@/app/lib/poll";
 import { EXPENSE_KEY as COST_EXPENSES_KEY } from "@/app/lib/cost-split";
-import { seedIch, seedKontakte } from "./demo-data";
+import { createKeys, seedIch, seedKontakte } from "./demo-data";
+import { planDemoHaus } from "./demo-haus";
 import { voll } from "./demo-menschen";
 import {
   DAY_MS, daysAgo, event, lastWeekday, makeGroup, nextWeekday, nurEchte, seedPocketMoney, seedRewards, task,
@@ -50,8 +50,7 @@ export async function seedStadt(id: string): Promise<void> {
   // Wer beteiligt ist, ohne mein Kontakt zu sein: eine echte Kennung, einmal.
   const mitglied = async (pid: string): Promise<Member> => {
     if (!kennung[pid]) {
-      const { publicKeyJwk } = await exportKeyPairAsJWK(await generateIdentityKeyPair());
-      kennung[pid] = await deriveDeviceIdFromJwk(publicKeyJwk);
+      kennung[pid] = (await createKeys()).deviceId;
     }
     const mensch = STADT_MENSCHEN.find((m) => m.id === pid);
     if (!mensch) throw new Error(`demo_stadt_mensch:${pid}`);
@@ -79,6 +78,9 @@ export async function seedStadt(id: string): Promise<void> {
       meta, memberMap, chats, areaConfig, besitzer,
     );
   }
+  // 5527ce: the house — who is who is known here; it is built once the core stands.
+  await planDemoHaus({ me: id, myDeviceId: kennung[id], idOf: mitglied });
+
   writeLocal(GROUP_META_KEY, JSON.stringify(meta));
   writeLocal(GROUP_MEMBERS_KEY, JSON.stringify(memberMap));
   writeLocalList(CHATS_KEY, chats);

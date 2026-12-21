@@ -67,6 +67,13 @@ async function runBoot(): Promise<void> {
     // Die Rückholung wird übersprungen: sie holt den Stand des ECHTEN Kontos
     // aus der nativen Ablage zurück, und genau der soll hier nicht auftauchen.
     await startCore();
+    // 5527ce: the invented house is the core's record, so it is built only
+    // now that the core stands — before the app reads the houses.
+    try {
+      await (await import("./demo/demo-haus")).seedDemoHaus();
+    } catch (err) {
+      console.warn("[demo] the invented house was not built", err);
+    }
     await import("./main-app");
     return;
   }

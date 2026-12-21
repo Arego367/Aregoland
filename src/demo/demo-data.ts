@@ -52,15 +52,30 @@ import { STORE_KEY as DEVICE_LAST_SEEN_KEY } from "@/app/lib/device-last-seen";
 import { seedDemoKreis } from "./demo-kreis";
 
 /** Ein frisches Schlüsselpaar samt abgeleiteter Kennung. */
-interface DemoKeys {
+export interface DemoKeys {
   deviceId: string;
   publicKeyJwk: JsonWebKey;
   privateKeyJwk: JsonWebKey;
 }
 
-async function createKeys(): Promise<DemoKeys> {
+/**
+ * 5527ce: every pair made here, by its device id — in memory only, for this
+ * load. The invented house's messages are signed with their authors' own keys
+ * (`demo-haus.ts`), so they read as signed, not „unsigniert“. Nothing of it is
+ * stored; the tab's end takes it.
+ */
+const madeKeys = new Map<string, DemoKeys>();
+
+/** The pair this load made for `deviceId`, if any (5527ce). */
+export function demoKeysOf(deviceId: string): DemoKeys | undefined {
+  return madeKeys.get(deviceId);
+}
+
+export async function createKeys(): Promise<DemoKeys> {
   const { publicKeyJwk, privateKeyJwk } = await exportKeyPairAsJWK(await generateIdentityKeyPair());
-  return { deviceId: await deriveDeviceIdFromJwk(publicKeyJwk), publicKeyJwk, privateKeyJwk };
+  const keys = { deviceId: await deriveDeviceIdFromJwk(publicKeyJwk), publicKeyJwk, privateKeyJwk };
+  madeKeys.set(keys.deviceId, keys);
+  return keys;
 }
 
 /**
@@ -108,6 +123,24 @@ export async function seedDemoAccount(sicht: SichtId): Promise<void> {
     lea: kennung.lea,
     lina: kennung.lina,
   });
+
+  // 5527ce/5527cr: on dev the ?demo=1 visitor sits in the invented house of
+  // the demo-stadt people as a plain member. None of them is Max's contact:
+  // each gets a fresh real device id, as anyone in an entry who is not mine.
+  if (ich.id === "max") {
+    const { planDemoHaus } = await import("./demo-haus");
+    const { STADT_MENSCHEN } = await import("./demo-stadt");
+    await planDemoHaus({
+      me: null,
+      myDeviceId: kennung.max,
+      visitor: { deviceId: kennung.max, displayName: voll(ich) },
+      idOf: async (pid) => {
+        const mensch = STADT_MENSCHEN.find((m) => m.id === pid);
+        if (!mensch) throw new Error(`demo_stadt_mensch:${pid}`);
+        return { deviceId: (await createKeys()).deviceId, displayName: voll(mensch) };
+      },
+    });
+  }
 }
 
 /**

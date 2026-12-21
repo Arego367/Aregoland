@@ -506,6 +506,103 @@ export const STADT_AUSGABEN: StadtAusgabe[] = [
   { kreis: "spiele", notiz: "Pizza", cent: 7200, zahler: "lukas", vorTagen: 14 },
 ];
 
+// ── The house (5527ce) ─────────────────────────────────────────────────────
+//
+// One invented house of this world, „TSV Lindenau“ (designer order 5527ce,
+// Aras Q1820): founder Felix, admin Hannah, every adult of the table a member,
+// no child (the house keeps its start level, no child-protection path). The
+// ?demo=1 visitor (Max Mustermann) joins as a plain member, on dev only
+// (5527cr). Times are minutes before the start, like the circles' entries.
+
+export interface StadtHausNachricht { von: string; text: string; vorMinuten: number }
+export interface StadtHausKanal {
+  name: string;
+  /** The global channel of the house (founder/admin write, everyone reads). */
+  global?: boolean;
+  /** Read and write only for founder and admin. */
+  vorstand?: boolean;
+  nachrichten: StadtHausNachricht[];
+}
+export interface StadtHausRaum { name: string; mitglieder: string[]; vorstand?: boolean }
+export interface StadtHausBeitrag {
+  von: string; titel: string; text: string; art: "announcement" | "news";
+  angeheftet?: boolean; inTagen?: number; vorTagen: number; gefaellt: string[];
+}
+export interface StadtHausTermin {
+  titel: string; wochentag: number; zeit: string; dauer: "1h" | "2h" | "custom"; minuten?: number; ort: string;
+  woechentlich?: boolean; inWochen?: number;
+}
+export interface StadtHausAufgabe { titel: string; von: string; fuer: string[] }
+export interface StadtHausWunsch {
+  von: string; text: string; vorTagen: number;
+  stimmen: Record<string, "ja" | "egal" | "nein">;
+  antwort?: { von: string; status: "angenommen" | "geplant"; text: string };
+}
+
+export const STADT_HAUS = {
+  name: "TSV Lindenau",
+  beschreibung: "Fußball, Laufen und Turnen im Stadtteil",
+  gruender: "felix",
+  admins: ["hannah"],
+  kanaele: [
+    { name: "Global", global: true, nachrichten: [
+      { von: "felix", text: "Willkommen im TSV Lindenau! Hier stehen alle Neuigkeiten aus dem Verein.", vorMinuten: 6 * 24 * 60 },
+      { von: "hannah", text: "Training ab nächster Woche wieder Dienstag und Donnerstag um 18 Uhr auf dem Kunstrasen.", vorMinuten: 4 * 24 * 60 },
+      { von: "felix", text: "Im Vereinsheim liegt eine blaue Trainingsjacke, Größe M. Wem gehört sie?", vorMinuten: 2 * 24 * 60 },
+      { von: "hannah", text: "Das Sommerfest ist am Samstag in vier Wochen. Wer hilft beim Aufbau?", vorMinuten: 26 * 60 },
+      { von: "felix", text: "Die Helferliste hängt ab morgen im Vereinsheim, Eintragen geht auch hier in den Aufgaben.", vorMinuten: 20 * 60 },
+      { von: "hannah", text: "Danke an alle, die am Samstag den Platz abgezogen haben!", vorMinuten: 90 },
+    ] },
+    { name: "Laufgruppe", nachrichten: [
+      { von: "hannah", text: "Sonntag 9 Uhr am Parkeingang, 10 km ruhiges Tempo.", vorMinuten: 3 * 24 * 60 },
+      { von: "lukas", text: "Bin dabei, ich bringe Wasser mit.", vorMinuten: 3 * 24 * 60 - 45 },
+      { von: "anja", text: "Ich laufe die kurze Runde mit, 5 km.", vorMinuten: 2 * 24 * 60 },
+      { von: "hannah", text: "Super, dann teilen wir uns an der Brücke.", vorMinuten: 2 * 24 * 60 - 30 },
+    ] },
+    { name: "Vorstand", vorstand: true, nachrichten: [
+      { von: "felix", text: "Einladung zur Jahreshauptversammlung geht nächste Woche raus.", vorMinuten: 5 * 24 * 60 },
+      { von: "hannah", text: "Kassenbericht ist fertig, ich schicke ihn vorher rum.", vorMinuten: 4 * 24 * 60 },
+    ] },
+  ] as StadtHausKanal[],
+  raeume: [
+    { name: "Fußball", mitglieder: ["felix", "jonas", "kerem", "ben", "tim", "mehmet"] },
+    { name: "Laufen", mitglieder: ["hannah", "lukas", "anja", "elif"] },
+    { name: "Vorstand", mitglieder: ["felix", "hannah"], vorstand: true },
+  ] as StadtHausRaum[],
+  // News: `inTagen` names a date in the text („{datum}“), counted from today.
+  beitraege: [
+    { von: "felix", titel: "Jahreshauptversammlung", text: "Die Jahreshauptversammlung ist am {datum} um 19 Uhr im Vereinsheim. Die Tagesordnung kommt mit der Einladung.",
+      art: "announcement", angeheftet: true, inTagen: 21, vorTagen: 2, gefaellt: ["hannah", "jonas", "elif", "kerem"] },
+    { von: "hannah", titel: "Neue Trikots sind da", text: "Die neuen Trikots können ab Dienstag beim Training abgeholt werden.",
+      art: "news", vorTagen: 5, gefaellt: ["felix", "ben", "tim", "mehmet", "lukas"] },
+    { von: "felix", titel: "Sommerfest – Helfer gesucht", text: "Für das Sommerfest suchen wir Helfer für Aufbau, Grill und Kuchen. Tragt euch in den Aufgaben ein.",
+      art: "news", vorTagen: 1, gefaellt: ["hannah", "anja"] },
+  ] as StadtHausBeitrag[],
+  // Events: a weekday (0 = Sunday), from its next date on weekly, or once in some weeks.
+  termine: [
+    { titel: "Training", wochentag: 2, zeit: "18:00", dauer: "2h", ort: "Kunstrasen", woechentlich: true },
+    { titel: "Training", wochentag: 4, zeit: "18:00", dauer: "2h", ort: "Kunstrasen", woechentlich: true },
+    { titel: "Sommerfest", wochentag: 6, zeit: "14:00", dauer: "custom", minuten: 360, ort: "Vereinsgelände", inWochen: 4 },
+  ] as StadtHausTermin[],
+  aufgaben: [
+    { titel: "Getränke fürs Sommerfest", von: "felix", fuer: ["jonas"] },
+    { titel: "Platz abziehen", von: "hannah", fuer: [] },
+  ] as StadtHausAufgabe[],
+  // Wishes: votes per person; `antwort` is the house's answer (a verdict by `von`).
+  wuensche: [
+    { von: "jonas", text: "Flutlicht am Kunstrasen", vorTagen: 12,
+      stimmen: { felix: "ja", kerem: "ja", ben: "ja", tim: "ja", mehmet: "egal", anja: "nein" },
+      antwort: { von: "hannah", status: "geplant", text: "Wir haben beim Bezirk angefragt. Die Antwort kommt bis zur Jahreshauptversammlung." } },
+    { von: "lukas", text: "Lauftreff auch samstags", vorTagen: 6,
+      stimmen: { hannah: "ja", anja: "ja", elif: "egal", jonas: "nein" } },
+  ] as StadtHausWunsch[],
+};
+
+/** The house's members: every adult of the table (no guardian, no child). */
+export function hausMitglieder(): string[] {
+  return STADT_MENSCHEN.filter((m) => m.verwalter.length === 0).map((m) => m.id);
+}
+
 // ── Abfragen ───────────────────────────────────────────────────────────────
 
 export function stadtMensch(id: string): DemoPerson | null {
