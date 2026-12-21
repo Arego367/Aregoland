@@ -226,8 +226,8 @@ let lastQuietAt = 0;
  * page. A name taken off {@link RESTLESS_TAKES} times changes every few
  * minutes: putting it back when quiet only buys one more list write at its
  * next change (6437k: 62–101 list writes per page life, about half each way).
- * It stays off until the page is hidden or closes; at a start after a kill it
- * is among the few keys rewritten — it would have changed anyway.
+ * It stays off until the page is hidden or closes, or — 6675 — until it was
+ * quiet for {@link RESTLESS_QUIET_MS}.
  */
 const takenOff = new Map<string, number>();
 const RESTLESS_TAKES = 2;
@@ -236,8 +236,22 @@ function isRestless(key: string): boolean {
   return (takenOff.get(key) ?? 0) >= RESTLESS_TAKES;
 }
 
+/**
+ * 6675: a restless name goes back too, once quiet for this long. Until 6675 it
+ * stayed off for the page's whole life: on test devices whose pages lived a
+ * day (no build switch 18.–21.12), ~380 of ~580 names had changed twice by
+ * then, and a start after a kill found a list of ~195 and rewrote ~360 keys.
+ * Now what is missing at a kill is bounded by the last hour's changes, not by
+ * the page's age; a restless name costs at most one more write ahead per hour.
+ */
+const RESTLESS_QUIET_MS = 60 * 60_000;
+
+function quietAfterMs(key: string): number {
+  return isRestless(key) ? RESTLESS_QUIET_MS : LEDGER_QUIET_MS;
+}
+
 function isQuiet(key: string, now: number): boolean {
-  return !isRestless(key) && now - (writtenAt.get(key) ?? 0) >= LEDGER_QUIET_MS;
+  return now - (writtenAt.get(key) ?? 0) >= quietAfterMs(key);
 }
 
 async function writeLedger(mode: LedgerMode = 'all'): Promise<boolean> {
@@ -297,8 +311,8 @@ function armQuiet(): void {
   if (quietTimer || silenced) return;
   let due = Infinity;
   for (const key of mirrored.keys()) {
-    if (onDisk.has(key) || dirty.has(key) || slowWaiting.has(key) || isRestless(key)) continue;
-    due = Math.min(due, (writtenAt.get(key) ?? 0) + LEDGER_QUIET_MS);
+    if (onDisk.has(key) || dirty.has(key) || slowWaiting.has(key)) continue;
+    due = Math.min(due, (writtenAt.get(key) ?? 0) + quietAfterMs(key));
   }
   if (due === Infinity) return;
   // 6437p: put-backs at most every LEDGER_QUIET_GAP_MS — nearly every put-back
