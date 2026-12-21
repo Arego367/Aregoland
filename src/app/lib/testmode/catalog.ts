@@ -84,6 +84,7 @@ import { CHAT_CALL_PIECE_WAIT_MS, chunkPhase } from '@/app/lib/chunk-phase';
 import { callDiagnosticsTrail, callKeyLinesSince, getCallDiagnosticsText, iceTallySince, isCallDiagnosticsEnabled, logCallDiag, setCallDiagnosticsEnabled, trailTail } from '@/app/lib/call-diagnostics';
 import { announceGaveUpText, callErrorText, houseInviteText, type AnnounceWaits, isTestHouseName, readTrailText, testHouseName, trailText, TEST_PDF_B64 } from '@/app/lib/testmode/test-text';
 import { answerOrder, fetchOrder, type Partner, type TestRoleName } from '@/app/lib/testmode/roles-api';
+import { sweepTesthausStrangers, sweepText } from '@/app/lib/testmode/testhaus-sweep';
 import { orderStands } from '@/app/lib/testmode/order';
 import { isLinkedChildSelfDetermined, isMyChild, loadLinkedChildren, saveLinkedChildrenFromServer } from '@/app/lib/guardian-children';
 import { issueChildLinkTicket } from '@/app/lib/child-link-tickets';
@@ -16186,10 +16187,20 @@ const houseTesthaus = scenarioOf({
       }
     });
     let joined = 0;
+    let declined = 0;
+    let removed = 0;
     await ctx.step('members', async () => {
+      // 6525co: requests and members no role has (dead probe profiles) go first.
+      const swept = await sweepTesthausStrangers(house.id);
+      declined = swept.declined;
+      removed = swept.removed;
+      if (declined || removed) testhausDiag(`swept:${declined}/${removed}`, house.id);
       const roles = (await partners()).filter((p) => p.role !== TESTHAUS_FOUNDER_ROLE && !isScriptRole(p.role));
       const missing = roles.filter((p) => !testhausHas(house.id, p.deviceId));
-      if (!missing.length) return;
+      if (!missing.length) {
+        if (swept.problems.length) throw new Error(`Aufräumen des Testhauses: ${sweepText(swept)}`);
+        return;
+      }
       const failed = missing.filter((p) => !isContact(p.deviceId)).map((p) => `${p.role}: kein Kontakt des Gründers`);
       const asked = missing.filter((p) => isContact(p.deviceId));
       const results = await Promise.allSettled(asked.map((p) => testhausTakeIn(identity, house, p, ctx.signal)));
@@ -16206,10 +16217,11 @@ const houseTesthaus = scenarioOf({
         testhausDiag(`members-missing:${failed.map((f) => f.split(':')[0]).join(',')}`, house.id);
         throw new Error(`nicht im Testhaus: ${failed.join('; ')}`);
       }
+      if (swept.problems.length) throw new Error(`Aufräumen des Testhauses: ${sweepText(swept)}`);
     });
     await ctx.step('line', () => testhausLine(house.id, ctx.signal));
     await testhausMls(ctx, house);
-    ctx.figures?.({ founded, levelSet, granted, joined });
+    ctx.figures?.({ founded, levelSet, granted, joined, declined, removed });
   },
 });
 

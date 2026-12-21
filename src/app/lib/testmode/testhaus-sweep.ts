@@ -1,0 +1,124 @@
+/**
+ * 6525cn/co: the standing Testhaus keeps only the roles.
+ *
+ * `house.member-join-away` joins the Testhaus under a probe profile made for
+ * the run. A run that turned red before the join was carried out left the
+ * profile's request open on the server; the profile itself was forgotten. The
+ * server hands such a request to the house's node as soon as no founder device
+ * is online, and the node took the dead profile in (21.12. 20:27:44Z on
+ * NestHaus: three of them at its next login, 15 members instead of 12).
+ *
+ * On the founder, both are swept here:
+ *  - every open join request for the Testhaus from a device no role has is
+ *    declined as „Ablehnen“ does (`respondJoinRequest`, action `reject`);
+ *  - every member that is neither the founder nor a device of a role is
+ *    removed as „Entfernen“ does: off the roster with a removal tombstone, the
+ *    house state to the node and to every member, the MLS leaf removed.
+ *    The dead profile itself gets no removal notice — nobody holds it.
+ * A member whose row holds a role's device is never touched. With a partner
+ * list shorter than {@link SWEEP_MIN_PARTNERS}, or more than
+ * {@link SWEEP_MAX_STRANGERS} strangers at once, nothing is removed and the
+ * reason is named instead — the sweep must never empty the Testhaus over a
+ * list that came back short.
+ */
+import { getTestBridge } from '@/app/lib/testmode/app-bridge';
+import { partners } from '@/app/lib/testmode/peer';
+import { writeHouse } from '@/app/lib/testmode/post-block-partner';
+import { hausIdentity } from '@/app/lib/identities/haus-identity';
+import { addRemovedMember, loadSpaces, memberHasDevice, type Space } from '@/app/lib/spaces-domain';
+import { fetchJoinRequests, respondJoinRequest } from '@/app/lib/spaces-api';
+import { getSigningKey } from '@/app/auth/identity';
+import { getOpeningKey } from '@/app/lib/device-seal-key';
+import { sendRosterChangeToRoster } from '@/app/lib/space-sync-send';
+
+/** Fewer partners than this: the list is not trusted for a removal. */
+export const SWEEP_MIN_PARTNERS = 5;
+/** More strangers than this at once: nothing is removed, the count is named. */
+export const SWEEP_MAX_STRANGERS = 5;
+
+export interface SweepResult {
+  /** Open requests declined. */
+  declined: number;
+  /** Members removed. */
+  removed: number;
+  /** What could not be done, in words (empty when all went). */
+  problems: string[];
+}
+
+/** The sweep's outcome in one short German phrase for a step or a trail. */
+export function sweepText(r: SweepResult): string {
+  const parts: string[] = [];
+  if (r.declined) parts.push(`${r.declined} fremde Beitrittsanfrage(n) abgelehnt`);
+  if (r.removed) parts.push(`${r.removed} fremde(s) Mitglied(er) entfernt`);
+  return [...parts, ...r.problems].join('; ');
+}
+
+/** Sweeps the Testhaus `spaceId` on its founder; never throws. */
+export async function sweepTesthausStrangers(spaceId: string): Promise<SweepResult> {
+  const out: SweepResult = { declined: 0, removed: 0, problems: [] };
+  const { identity } = getTestBridge();
+  const me = hausIdentity(spaceId) ?? identity;
+  let known: string[];
+  try {
+    known = (await partners()).map((p) => p.deviceId);
+  } catch (err) {
+    out.problems.push(`Partner-Liste nicht zu holen (${err instanceof Error ? err.message : String(err)})`);
+    return out;
+  }
+  if (known.length < SWEEP_MIN_PARTNERS) {
+    out.problems.push(`Partner-Liste zu kurz für das Aufräumen (${known.length})`);
+    return out;
+  }
+  const isKnown = (deviceId: string) => deviceId === me.deviceId || deviceId === identity.deviceId || known.includes(deviceId);
+
+  // Open requests from devices no role has.
+  try {
+    const signingKey = getSigningKey(me);
+    const rows = await fetchJoinRequests(me.deviceId, signingKey, me.publicKeyJwk, getOpeningKey(me) ?? undefined);
+    for (const r of rows ?? []) {
+      if (r.space_id !== spaceId || r.status !== 'pending' || isKnown(r.user_id)) continue;
+      const ok = await respondJoinRequest(
+        { user_id: r.user_id, space_id: spaceId, gruender_id: me.deviceId, action: 'reject' },
+        { signingKey, publicKeyJwk: me.publicKeyJwk },
+      );
+      if (ok) out.declined++;
+      else out.problems.push('der Server nahm eine Ablehnung nicht an');
+    }
+  } catch (err) {
+    out.problems.push(`offene Anfragen nicht zu lesen (${err instanceof Error ? err.message : String(err)})`);
+  }
+
+  // Members no role has.
+  const sp = loadSpaces().find((s) => s.id === spaceId);
+  if (!sp) return out;
+  const strangers = sp.members
+    .filter((m) => !isKnown(m.deviceId) && !known.some((d) => memberHasDevice(m, d)) && !memberHasDevice(m, me.deviceId))
+    .map((m) => m.deviceId);
+  if (!strangers.length) return out;
+  if (strangers.length > SWEEP_MAX_STRANGERS) {
+    out.problems.push(`${strangers.length} fremde Mitglieder auf einmal — nicht entfernt, von Hand prüfen`);
+    return out;
+  }
+  const at = new Date().toISOString();
+  let written: Space | null = null;
+  const ok = await writeHouse(spaceId, me.deviceId, (fresh) => {
+    let removed = fresh.removedMembers;
+    for (const id of strangers) removed = addRemovedMember(removed, id, at);
+    written = { ...fresh, members: fresh.members.filter((m) => !strangers.includes(m.deviceId)), removedMembers: removed };
+    return written;
+  });
+  if (!ok || !written) {
+    out.problems.push('das Entfernen fremder Mitglieder ließ sich nicht speichern');
+    return out;
+  }
+  out.removed = strangers.length;
+  const house: Space = written;
+  sendRosterChangeToRoster(house, me.deviceId, []);
+  try {
+    const { reconcileMlsMembershipForSpace } = await import('@/app/lib/mls/auto-switch');
+    await reconcileMlsMembershipForSpace({ space: house, identity: me });
+  } catch {
+    out.problems.push('der Abgleich der Hausgruppe nach dem Entfernen schlug fehl');
+  }
+  return out;
+}

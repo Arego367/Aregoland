@@ -206,6 +206,12 @@ export async function memberJoinFounder(peer: string, nonce: string): Promise<vo
         clearTimeout(t);
       }
     }
+    // 6525cn: whatever happened, a request of the probe profile still open on
+    // the server is declined (and a profile the node took in is removed) —
+    // else the node carries it out at its next login with no founder on.
+    const { sweepTesthausStrangers, sweepText } = await import('@/app/lib/testmode/testhaus-sweep');
+    const swept = await sweepTesthausStrangers(sp.id);
+    if (swept.problems.length) errors.push(`Aufräumen nach dem Lauf: ${sweepText(swept)}`);
   } finally {
     holdForHouseCall(null);
   }
