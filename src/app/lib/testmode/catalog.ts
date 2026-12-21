@@ -10818,7 +10818,7 @@ const testhausStorage = scenarioOf({
         try {
           flushSync(() => root.render(createElement(NodeStoragePage, {
             spaceId, nodeId: node, label: 'Testknoten',
-            header: () => null, onBack: () => { closed++; },
+            header: () => null, onBack: () => { closed++; }, onOpenHelp: () => {},
           })));
           const card = i18n.t('spaces.nodeStorageCard', { label: 'Testknoten' });
           await until(`the card „${card}" did not show`, () => text().includes(card), 20_000);
