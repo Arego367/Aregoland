@@ -440,6 +440,8 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
         (Part::Events, "upsertPlan") => Some(events::upsert_plan(cx, a)?),
         (Part::Events, "deletePlan") => Some(events::delete_plan(cx, a)?),
         (Part::Events, "duplicate") => Some(events::duplicate(a)?),
+        (Part::Events, "skipState") => Some(events::skip_state(a)?),
+        (Part::Events, "skipDayPlan") => Some(events::skip_day_plan(cx, a)?),
         (Part::Events, "inMyCalendar") => Some(Jv::Bool(events::in_my_calendar(g("ev"))?)),
         (Part::Labels, "load") => Some(list(frame::labels_load(cx))),
         (Part::Alt, "load") => Some(list(frame::alt_load(cx))),

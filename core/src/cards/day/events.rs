@@ -470,3 +470,99 @@ pub fn duplicate(a: &Jv) -> R<Jv> {
     }
     Ok(Jv::Obj(copy))
 }
+
+/// `events skipState` (4477mm): what the card offers at a span's tapped day
+/// (5.4.4, `EventDetailModal`). `ev` the own record, `date` the tapped day.
+/// The span is the one of the occurrence the day belongs to (a series'
+/// instance starts where its piece of that day says, not at the tapped day).
+///
+/// * `skippedDays` — the skipped days of THIS span only (`skipDays` and, from
+///   before 3196, `exdates`), in order; empty for a one-day appointment.
+/// * `canSkip` — „Diesen Tag ausfallen lassen": the span has several days,
+///   the tapped day is one of them and not skipped already, and it is not
+///   the last day still standing (3196: else the span stood nowhere and its
+///   restore could not be reached). Whether the record is the person's own
+///   is the caller's (only own appointments change).
+pub fn skip_state(a: &Jv) -> R<Jv> {
+    use super::span;
+    let g = |n: &str| def(match a {
+        Jv::Obj(o) => o.get(n),
+        _ => None,
+    });
+    let ev = g("ev");
+    let date = g("date");
+    let start = span::expand_segments(ev, date, date)?
+        .into_iter()
+        .next()
+        .and_then(|s| s.instance_date)
+        .filter(|v| !matches!(v, Jv::Null))
+        .or_else(|| get(ev, "date").ok().flatten().cloned());
+    let s = span::resolve(ev, start.as_ref())?;
+    let skipped = span::skipped(ev)?;
+    let mut out = JsObject::new();
+    let several = s.day_count > 1.0;
+    let in_span = |d: Option<&Jv>| js::ge(d, s.start_date.as_ref()) && js::le(d, s.end_date.as_ref());
+    let days: Vec<Jv> = if several {
+        js::default_sort(skipped.iter().filter(|d| in_span(Some(d))).cloned().collect())
+    } else {
+        Vec::new()
+    };
+    let is_skipped = |d: Option<&Jv>| skipped.iter().any(|x| same(Some(x), d));
+    let can = several && in_span(date) && !is_skipped(date) && {
+        let standing: Vec<Jv> = span::segments(ev, start.as_ref())?
+            .into_iter()
+            .filter_map(|seg| seg.date)
+            .filter(|d| !is_skipped(Some(d)))
+            .collect();
+        js::unique(standing).len() > 1
+    };
+    out.set("canSkip", Jv::Bool(can));
+    out.set("skippedDays", Jv::Arr(days));
+    Ok(Jv::Obj(out))
+}
+
+/// `events skipDayPlan` (4477mm): one day of a span skipped (`excluded`
+/// true) or taken back (`setDayExcluded`, 5.4.4). The span stays one
+/// appointment: the day goes into `skipDays`, NOT into `exdates` (audit
+/// P7-2 — `exdates` takes out a whole occurrence); taking it back clears both
+/// pots (before 3196 skipped days lay in `exdates`). An empty pot is left
+/// out. The record is stamped `updatedAt`. The answer: `null` when the list
+/// holds no such appointment, else `{next, updated}`; nothing is written —
+/// the caller writes `next` and re-plans the reminders, tells the own
+/// devices and the invitees.
+pub fn skip_day_plan(cx: &Context, a: &Jv) -> R<Jv> {
+    let g = |n: &str| def(match a {
+        Jv::Obj(o) => o.get(n),
+        _ => None,
+    });
+    let id = g("id");
+    let date = g("date").cloned().unwrap_or_else(js::undef);
+    let excluded = truthy(g("excluded"));
+    let mut next: Vec<Jv> = match g("events") {
+        Some(Jv::Arr(list)) => list.clone(),
+        _ => load(cx),
+    };
+    let Some(idx) = next.iter().position(|e| same(e.get("id"), id)) else {
+        return Ok(Jv::Null);
+    };
+    let master = next[idx].clone();
+    let skip_before: Vec<Jv> = array_or_empty(get(Some(&master), "skipDays")?, "skipDays")?.into_owned();
+    let ex_before: Vec<Jv> = array_or_empty(get(Some(&master), "exdates")?, "exdates")?.into_owned();
+    let skip: Vec<Jv> = if excluded {
+        let mut all = skip_before;
+        all.push(date.clone());
+        js::default_sort(js::unique(all))
+    } else {
+        skip_before.into_iter().filter(|d| !same(Some(d), Some(&date))).collect()
+    };
+    let ex: Vec<Jv> = if excluded { ex_before } else { ex_before.into_iter().filter(|d| !same(Some(d), Some(&date))).collect() };
+    let mut o = master.spread();
+    o.set("exdates", if ex.is_empty() { js::undef() } else { Jv::Arr(ex) });
+    o.set("skipDays", if skip.is_empty() { js::undef() } else { Jv::Arr(skip) });
+    let updated = stamped(o, &iso(cx.clock.now()));
+    next[idx] = updated.clone();
+    let mut out = JsObject::new();
+    out.set("next", Jv::Arr(next));
+    out.set("updated", updated);
+    Ok(Jv::Obj(out))
+}

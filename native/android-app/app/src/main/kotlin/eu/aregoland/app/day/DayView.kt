@@ -51,6 +51,10 @@ data class EventCard(
     val reminder: Reminder?,
     val invitees: List<Invitee>,
     val withheld: Boolean,
+    /** „Diesen Tag ausfallen lassen" offered at the tapped day (own span only, core `events` `skipState`, 4477mm). */
+    val canSkip: Boolean = false,
+    /** The skipped days of this span, in order — the restore chips (5.4.4). */
+    val skippedDays: List<String> = emptyList(),
 ) {
     data class Invitee(val name: String, val status: String)
 
@@ -436,7 +440,14 @@ class DayView(
                 master.member("shieldedRecipients")?.let { put("shieldedRecipients", it) }
             }),
         ) == true
-        return EventCard(master, date, span, hint, recur, reminderOf(master), invitees, withheld)
+        // 4477mm: a span's skip and its skipped days, only at the own appointment (others are not changed here).
+        val skip = if (entry.source == DaySource.OWN) {
+            core.askDay("events", "skipState", JSONObject().put("ev", ev).put("date", date)) as? JSONObject
+        } else {
+            null
+        }
+        val skipped = skip?.optJSONArray("skippedDays")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+        return EventCard(master, date, span, hint, recur, reminderOf(master), invitees, withheld, skip?.optBoolean("canSkip") == true, skipped)
     }
 
     /** `multiReminderSummary` / `reminderSummary`: what „Erinnerung: …" names; null when the card shows no reminder line. */
@@ -850,6 +861,22 @@ class DayView(
             .put("me", core.myDeviceId() ?: undefMark())
             .put("suffix", suffix)
         return core.askDay("events", "duplicate", args) as? JSONObject
+    }
+
+    /**
+     * Skips one day of an own span or takes it back (`setDayExcluded`, 5.4.4,
+     * 4477mm): the core plans the record (`events` `skipDayPlan` — the day in
+     * `skipDays`, taken back from both pots) and the list is written as
+     * planned (`events` `save`). False when the appointment was not there.
+     *
+     * Not done here yet: the reminders (cover 4480), telling the own devices
+     * and the invitees (4477he).
+     */
+    fun setDayExcluded(id: String, date: String, excluded: Boolean): Boolean {
+        val args = JSONObject().put("id", id).put("date", date).put("excluded", excluded)
+        val plan = core.askDay("events", "skipDayPlan", args) as? JSONObject ?: return false
+        core.actDay("events", "save", JSONObject().put("events", plan.opt("next")))
+        return true
     }
 
     companion object {

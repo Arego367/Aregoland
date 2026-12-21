@@ -3,6 +3,11 @@
 package eu.aregoland.app.ui.day
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -92,8 +97,10 @@ import java.util.Locale
  *
  * „Duplizieren" (4477ml) beside „Löschen" opens the form with a copy.
  *
- * Not yet here (their own steps of cover 4477): a span day's
- * skip and its restore, the answer row of a received invitation with its sending line,
+ * At a span's tapped day the bar adds „Diesen Tag ausfallen lassen" and the
+ * card shows the span's skipped days as restore chips (4477mm, 5.4.4).
+ *
+ * Not yet here (their own steps of cover 4477): the answer row of a received invitation with its sending line,
  * the withdrawn invitation's banner, the own invitation's sending line.
  */
 @Composable
@@ -105,6 +112,8 @@ fun AlltagEventPage(
     onEdit: (() -> Unit)? = null,
     onDelete: ((scope: String?) -> Unit)? = null,
     onDuplicate: (() -> Unit)? = null,
+    onSkipDay: ((date: String) -> Unit)? = null,
+    onRestoreDay: ((date: String) -> Unit)? = null,
 ) {
     val colors = Aregoland.colors
     val ev = card.event
@@ -139,6 +148,13 @@ fun AlltagEventPage(
                                         onDelete(if (series) scope else null)
                                     })
                                 } else {
+                                    // „Diesen Tag ausfallen lassen" (5.4.4) only at a span's tapped day that may go.
+                                    if (card.canSkip && onSkipDay != null) {
+                                        OutlinedButton(onClick = { onSkipDay(card.date) }, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+                                            Glyph(R.drawable.ic_calendar_x_2, null, size = 16.dp)
+                                            Text(" " + label(R.string.calendar__skipDay))
+                                        }
+                                    }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         if (onDelete != null) {
                                             OutlinedButton(
@@ -186,6 +202,8 @@ fun AlltagEventPage(
                         card.reminder?.let { Muted(label(R.string.calendar__reminderLabel, reminderText(it))) }
                         (ev.member("label") as? String)?.takeIf { it.isNotEmpty() }?.let { Line(R.drawable.ic_tag, it) }
                         if (card.recur.isNotEmpty()) Line(R.drawable.ic_repeat, recurText(card.recur))
+                        // The skipped days of a span (5.4.4): taking one back stands here — reachable from any other day of it.
+                        if (card.skippedDays.isNotEmpty() && onRestoreDay != null) RestoreChips(card.skippedDays, onRestoreDay)
                         if (ev.member("organizerAttending") == false) Line(R.drawable.ic_corner_down_right, label(R.string.calendar__eventAssignedByMe))
                     }
                     (ev.member("address") as? String)?.takeIf { it.isNotEmpty() }?.let { place ->
@@ -280,6 +298,36 @@ private fun DeleteQuestion(title: String, series: Boolean, onCancel: () -> Unit,
             Text(" " + label(R.string.common__cancel))
         }
         LaunchedEffect(Unit) { runCatching { safeFocus.requestFocus() } }
+    }
+}
+
+/** The skipped days as chips, struck through with the undo glyph; a tap takes the day back („<Tag> wieder aufnehmen"). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RestoreChips(days: List<String>, onRestore: (String) -> Unit) {
+    val colors = Aregoland.colors
+    val months = stringArrayResource(R.array.calendar__months)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Glyph(R.drawable.ic_calendar_x_2, null, tint = colors.textMuted, size = 14.dp, modifier = Modifier.padding(top = 14.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            days.forEach { d ->
+                val shown = dayMonth(d, months)
+                val name = label(R.string.calendar__restoreDay, shown)
+                Row(
+                    Modifier
+                        .heightIn(min = 44.dp)
+                        .background(colors.surface2, RoundedCornerShape(12.dp))
+                        .clickable(role = Role.Button, onClickLabel = name) { onRestore(d) }
+                        .semantics(mergeDescendants = true) { contentDescription = name }
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(shown, style = MaterialTheme.typography.bodySmall.copy(textDecoration = TextDecoration.LineThrough), color = colors.text)
+                    Glyph(R.drawable.ic_rotate_ccw, null, tint = colors.text, size = 12.dp)
+                }
+            }
+        }
     }
 }
 

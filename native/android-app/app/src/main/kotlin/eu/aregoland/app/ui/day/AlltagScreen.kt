@@ -202,6 +202,16 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                 opened = null
                 cardWork.launch(Dispatchers.Default) { runCatching { day.deleteEvent(id, scope, at) } }
             },
+            // 4477mm: skip the tapped span day (the card closes) or take a skipped one back (the card stays, re-read).
+            onSkipDay = if (!own) null else { d ->
+                val id = shownCard.event.optString("id")
+                opened = null
+                cardWork.launch(Dispatchers.Default) { runCatching { day.setDayExcluded(id, d, true) } }
+            },
+            onRestoreDay = if (!own) null else { d ->
+                val id = shownCard.event.optString("id")
+                cardWork.launch(Dispatchers.Default) { runCatching { day.setDayExcluded(id, d, false) } }
+            },
             // 4477ml: a copy from the tapped occurrence opens the form as a new appointment.
             onDuplicate = if (!own) null else {
                 {
