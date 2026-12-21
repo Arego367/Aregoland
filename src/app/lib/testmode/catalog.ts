@@ -21128,6 +21128,9 @@ const nestOneCode = scenarioOf({
       const id = 'AC-6592-TEST-NEST';
       const address = 'http://nest-6592000000000000.local:8765';
       try {
+        // 6684: a run cut off between remember and `finally` (a page renewal
+        // on iOS) leaves the name behind; start from a forgotten id.
+        forgetPeerDeviceNames([id]);
         if (shownNestName(id, null, fallback) !== fallback) throw new Error(`an unknown Nest that does not answer shows ${JSON.stringify(shownNestName(id, null, fallback))}, not „${fallback}"`);
         rememberNestName(id, nestNameFrom({ name: 'Nest (aregohome)' }));
         const offline = shownNestName(id, null, fallback);
