@@ -96,7 +96,14 @@ import java.util.Locale
  */
 
 /** Where the form starts: an own appointment ([eventId], at the tapped [instanceDate] of a series) or a new one at [date]/[startTime]. */
-data class FormStart(val eventId: String?, val date: String, val startTime: String? = null, val instanceDate: String? = null)
+data class FormStart(
+    val eventId: String?,
+    val date: String,
+    val startTime: String? = null,
+    val instanceDate: String? = null,
+    /** „Duplizieren" (4477ml): the copy's JSON (core `events` `duplicate`) — a NEW appointment starting from its values. */
+    val copy: String? = null,
+)
 
 /**
  * What the form reads before it opens: the stored appointment (null = new),
@@ -161,7 +168,8 @@ fun AlltagEventForm(day: DayView, paint: DayPaint, start: FormStart, onDone: () 
     var read by remember { mutableStateOf<FormRead?>(null) }
     LaunchedEffect(start) {
         read = withContext(Dispatchers.Default) {
-            val initial = start.eventId?.let { runCatching { day.ownEvent(it) }.getOrNull() }
+            val initial = start.copy?.let { runCatching { JSONObject(it) }.getOrNull() }
+                ?: start.eventId?.let { runCatching { day.ownEvent(it) }.getOrNull() }
             val base = start.instanceDate?.takeIf { initial != null } ?: (initial?.member("date") as? String ?: start.date)
             val (repeat, locked) = runCatching { startRepeat(day, initial, base) }
                 .getOrDefault(RepeatValue(false, 1, "weeks", emptyList(), "never", 10, "") to null)
@@ -396,7 +404,8 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
         }
     }
 
-    val editing = initial != null
+    // A copy is a new appointment: „Neuer Termin", „Termin erstellen" (the web's `isDuplicate`).
+    val editing = initial != null && start.copy == null
     Scaffold(
         topBar = {
             TopAppBar(

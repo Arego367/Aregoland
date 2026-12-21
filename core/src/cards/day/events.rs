@@ -412,3 +412,61 @@ pub fn delete_plan(cx: &Context, a: &Jv) -> R<Jv> {
     out.set("removed", target);
     Ok(Jv::Obj(out))
 }
+
+/// `events duplicate` (4477ml): the copy „Duplizieren" on the card opens the
+/// form with (`duplicateAt` + the web's card handler). `ev` the own record,
+/// `occurrenceStart` the tapped occurrence's start (a series copy starts
+/// there, 5809, not at the series' first date: the series' tail from that
+/// occurrence, its span length kept), `newId` a fresh id, `me` the own
+/// device, `suffix` the copy word („(Kopie)"). The copy: `id` the new one,
+/// no `splitFrom`, the title with the suffix after a space, the organizer
+/// `me` (else the record's), every invitee pending again (it is a new
+/// invitation). Nothing is written — the form saves it as new.
+pub fn duplicate(a: &Jv) -> R<Jv> {
+    use super::{series, span};
+    let g = |n: &str| def(match a {
+        Jv::Obj(o) => o.get(n),
+        _ => None,
+    });
+    let ev = g("ev").ok_or_else(|| type_error("Cannot read properties of undefined (reading 'id')"))?;
+    let new_id = js::or_undef(g("newId").cloned());
+    let occ = g("occurrenceStart").filter(|v| truthy(Some(v)));
+    let date = get(Some(ev), "date")?;
+    let mut copy = ev.spread();
+    copy.set("id", new_id.clone());
+    if let (true, Some(occ)) = (truthy(get(Some(ev), "rrule")?), occ) {
+        if !same(Some(occ), date) {
+            let end = get(Some(ev), "endDate")?;
+            let end_date = if truthy(end) && js::gt(end, date) {
+                Jv::Str(span::shift_by(Some(occ), span::days_between(date, end)?)?)
+            } else {
+                js::or_undef(end.cloned())
+            };
+            let mut edited = ev.spread();
+            edited.set("date", occ.clone());
+            edited.set("endDate", end_date);
+            let split = series::split_at(Some(ev), Some(occ), Some(&Jv::Obj(edited)), Some(&new_id))?;
+            copy = get(Some(&split), "tail")?.cloned().unwrap_or(Jv::Null).spread();
+            copy.set("id", new_id);
+        }
+    }
+    copy.remove("splitFrom");
+    let mut title = js::to_str(get(Some(ev), "title")?);
+    title.push(' ' as u16);
+    title.extend(js::to_str(g("suffix")));
+    copy.set("title", Jv::Str(title));
+    let me = g("me").filter(|v| truthy(Some(v)));
+    copy.set("organizerDeviceId", js::or_undef(me.or(get(Some(ev), "organizerDeviceId")?).cloned()));
+    if let Some(Jv::Arr(list)) = get(Some(ev), "invitees")? {
+        let pending: Vec<Jv> = list
+            .iter()
+            .map(|inv| {
+                let mut o = inv.spread();
+                o.set("status", Jv::s("pending"));
+                Jv::Obj(o)
+            })
+            .collect();
+        copy.set("invitees", Jv::Arr(pending));
+    }
+    Ok(Jv::Obj(copy))
+}

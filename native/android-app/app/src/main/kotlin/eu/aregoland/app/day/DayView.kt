@@ -835,6 +835,23 @@ class DayView(
         return true
     }
 
+    /**
+     * The copy „Duplizieren" opens the form with (4477ml, core `events`
+     * `duplicate`): at a series from the tapped occurrence on (`series`
+     * `occurrenceStart`, 5809), a fresh id, the title with [suffix], the own
+     * device as organizer, every invitee pending again. Nothing is written.
+     */
+    fun duplicate(ev: JSONObject, tappedDay: String, suffix: String): JSONObject? {
+        val series = (ev.member("rrule") as? String).orEmpty().isNotEmpty()
+        val args = JSONObject()
+            .put("ev", ev)
+            .put("occurrenceStart", if (series) occurrenceStart(ev, tappedDay) else undefMark())
+            .put("newId", java.util.UUID.randomUUID().toString())
+            .put("me", core.myDeviceId() ?: undefMark())
+            .put("suffix", suffix)
+        return core.askDay("events", "duplicate", args) as? JSONObject
+    }
+
     companion object {
         private const val EVENT_DEFAULTS = "aregoland_calendar_event_defaults"
         private const val DURATION_PRESETS = "aregoland_calendar_duration_presets"

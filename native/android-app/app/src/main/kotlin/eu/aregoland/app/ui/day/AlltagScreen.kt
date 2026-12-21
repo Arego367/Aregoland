@@ -42,6 +42,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -158,7 +159,8 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     }
     // 4477hc: the appointment card of a tapped entry, read off the main thread and again on every change.
     var opened by remember { mutableStateOf<DayEntry?>(null) }
-    val deleting = rememberCoroutineScope()
+    val cardWork = rememberCoroutineScope()
+    val context = LocalContext.current
     var card by remember { mutableStateOf<EventCard?>(null) }
     LaunchedEffect(day, opened, tick) {
         val e = opened
@@ -198,7 +200,24 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                 val id = shownCard.event.optString("id")
                 val at = shownCard.date
                 opened = null
-                deleting.launch(Dispatchers.Default) { runCatching { day.deleteEvent(id, scope, at) } }
+                cardWork.launch(Dispatchers.Default) { runCatching { day.deleteEvent(id, scope, at) } }
+            },
+            // 4477ml: a copy from the tapped occurrence opens the form as a new appointment.
+            onDuplicate = if (!own) null else {
+                {
+                    val id = shownCard.event.optString("id")
+                    val at = shownCard.date
+                    val suffix = context.getString(R.string.calendar__copySuffix)
+                    cardWork.launch {
+                        val copy = withContext(Dispatchers.Default) {
+                            runCatching { day.duplicate(day.ownEvent(id) ?: shownCard.event, at, suffix) }.getOrNull()
+                        }
+                        if (copy != null) {
+                            opened = null
+                            form = FormStart(null, copy.optString("date", at), copy = copy.toString())
+                        }
+                    }
+                }
             },
         )
         return

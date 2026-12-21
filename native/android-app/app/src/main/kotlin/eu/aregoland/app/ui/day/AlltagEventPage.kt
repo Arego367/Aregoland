@@ -90,7 +90,9 @@ import java.util.Locale
  * „Diesen und alle zukünftigen" / „Alle Termine der Serie" in stage 1, stage
  * 2 says what is gone after) and „Bearbeiten" (4477jt, the form).
  *
- * Not yet here (their own steps of cover 4477): Duplizieren, a span day's
+ * „Duplizieren" (4477ml) beside „Löschen" opens the form with a copy.
+ *
+ * Not yet here (their own steps of cover 4477): a span day's
  * skip and its restore, the answer row of a received invitation with its sending line,
  * the withdrawn invitation's banner, the own invitation's sending line.
  */
@@ -102,6 +104,7 @@ fun AlltagEventPage(
     onMenu: (MenuEntry) -> Unit,
     onEdit: (() -> Unit)? = null,
     onDelete: ((scope: String?) -> Unit)? = null,
+    onDuplicate: (() -> Unit)? = null,
 ) {
     val colors = Aregoland.colors
     val ev = card.event
@@ -122,8 +125,8 @@ fun AlltagEventPage(
             )
         },
         bottomBar = {
-            // The bottom bar (0.1.124), only at the own appointment: Löschen (and
-            // Duplizieren, 4477ml) side by side; „Bearbeiten" the main action, full width, last.
+            // The bottom bar (0.1.124), only at the own appointment: Löschen ·
+            // Duplizieren side by side; „Bearbeiten" the main action, full width, last.
             if (onEdit != null) {
                 Surface(color = colors.surface) {
                     Column {
@@ -136,14 +139,22 @@ fun AlltagEventPage(
                                         onDelete(if (series) scope else null)
                                     })
                                 } else {
-                                    if (onDelete != null) {
-                                        OutlinedButton(
-                                            onClick = { asking = true },
-                                            modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
-                                        ) {
-                                            Glyph(R.drawable.ic_trash_2, null, tint = colors.danger, size = 16.dp)
-                                            Text(" " + label(R.string.common__delete))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (onDelete != null) {
+                                            OutlinedButton(
+                                                onClick = { asking = true },
+                                                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                                                colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
+                                            ) {
+                                                Glyph(R.drawable.ic_trash_2, null, tint = colors.danger, size = 16.dp)
+                                                Text(" " + label(R.string.common__delete))
+                                            }
+                                        }
+                                        if (onDuplicate != null) {
+                                            OutlinedButton(onClick = onDuplicate, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
+                                                Glyph(R.drawable.ic_copy, null, size = 16.dp)
+                                                Text(" " + label(R.string.calendar__duplicate))
+                                            }
                                         }
                                     }
                                     Button(onClick = onEdit, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
