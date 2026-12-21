@@ -48,6 +48,20 @@ if (-not $online) {
 	if ($Mode -ne 'weak' -and $Mode -ne 'strong') { $Mode = 'cold' }
 }
 
+# 6673: a restart from here ends the test app's page in front, and the page
+# counted the relaunch as a page start (3653F) - the keeper's cold restart of
+# a starving emulator (6552, up >= 8 h) did that twice on one build of kind
+# (18.12 21:43Z, 19.12 09:03Z), and the third start was a neustart alarm. So
+# the app goes to the background first: the page notes when it went hidden
+# (3720), and its next start, more than CLOSED_HIDDEN_MS later, is a cold
+# start, not a restart. The wait lets the WebView write that note down.
+function Page-Away {
+	if (-not $online) { return }
+	AdbTimed @('-s', $Serial, 'shell', 'input', 'keyevent', '3') 15 | Out-Null
+	"home pressed: the test app's page goes hidden before the restart"
+	Start-Sleep -Seconds 10
+}
+
 function ProcOnPort([int]$port) {
 	$pids = @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | ForEach-Object { $_.OwningProcess } | Select-Object -Unique)
 	foreach ($p in $pids) {
@@ -111,6 +125,7 @@ if ($Mode -eq 'cold' -or $Mode -eq 'weak' -or $Mode -eq 'strong') {
 		$cmd = ($cmd -replace '\s-dns-server\s+\S+', '').TrimEnd() + ' -dns-server ' + ($dns -join ',')
 	}
 	"$Mode restart of $avd ($Serial): $cmd"
+	Page-Away
 	if ($online) { AdbTimed @('-s', $Serial, 'emu', 'kill') | Out-Null }
 	$gone = (Get-Date).AddSeconds(60)
 	while ((Get-Date) -lt $gone -and (Get-Process -Id $proc.ProcessId -ErrorAction SilentlyContinue)) { Start-Sleep -Seconds 2 }
@@ -127,6 +142,7 @@ if ($Mode -eq 'cold' -or $Mode -eq 'weak' -or $Mode -eq 'strong') {
 	Start-Sleep -Seconds 20
 } else {
 	"reboot $Serial"
+	Page-Away
 	AdbTimed @('-s', $Serial, 'reboot') | Out-Null
 	# 6301: on 11.12 `adb reboot` of emulator-5556 (up 13 days, load 11) did
 	# nothing - the run read boot-completed from the old boot and said
