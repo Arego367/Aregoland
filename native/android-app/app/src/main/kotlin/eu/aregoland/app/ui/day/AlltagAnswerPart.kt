@@ -1,0 +1,162 @@
+package eu.aregoland.app.ui.day
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import eu.aregoland.app.R
+import eu.aregoland.app.day.EventCard
+import eu.aregoland.app.day.Sending
+import eu.aregoland.app.ui.gallery.EvenSegments
+import eu.aregoland.app.ui.gallery.Glyph
+import eu.aregoland.app.ui.gallery.label
+import eu.aregoland.app.ui.theme.Aregoland
+
+/*
+ * What the appointment card (`AlltagEventPage`) carries of an invitation
+ * (4477jj): the banner of a withdrawn one (817h), the row with my answer
+ * (0.1.15) and the line with the state of a sending (1834, 0.1.68).
+ */
+
+/** The answers of the row in their order, stored word and text. */
+private val ANSWERS = listOf(
+    "accepted" to R.string.calendar__rsvpAccept,
+    "maybe" to R.string.calendar__rsvpMaybe,
+    "declined" to R.string.calendar__rsvpDecline,
+)
+
+/**
+ * „Vom Ersteller gelöscht" / „Du wurdest entfernt" with „Behalten" (it becomes
+ * the own appointment; not at a shielded one, which holds nothing to keep) and
+ * „Löschen". It stands instead of the answer row.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun WithdrawnBanner(inv: EventCard.Invitation, title: String, onKeep: () -> Unit, onDelete: () -> Unit) {
+    val colors = Aregoland.colors
+    val removed = inv.withdrawn == "removed"
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(colors.surface2, RoundedCornerShape(12.dp))
+            .border(1.dp, colors.line, RoundedCornerShape(12.dp))
+            .padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Glyph(R.drawable.ic_info, label(R.string.common__noticeKindInfo), tint = colors.textMuted, size = 16.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                label(if (removed) R.string.calendar__eventRevokedRemovedTitle else R.string.calendar__eventRevokedDeletedTitle),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = colors.text,
+            )
+            Text(
+                label(if (removed) R.string.calendar__eventRevokedRemovedBody else R.string.calendar__eventRevokedDeletedBody),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textMuted,
+            )
+            FlowRow(
+                Modifier.padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (inv.canKeep) {
+                    val keep = label(R.string.calendar__eventRevokedKeepAria, title)
+                    OutlinedButton(onClick = onKeep, modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = keep }) {
+                        Text(label(R.string.calendar__eventRevokedKeep), modifier = Modifier.clearAndSetSemantics {})
+                    }
+                }
+                val delete = label(R.string.calendar__eventRevokedDeleteAria, title)
+                Button(
+                    onClick = onDelete,
+                    modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = delete },
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.danger, contentColor = colors.dangerFg),
+                ) { Text(label(R.string.calendar__eventRevokedDelete), modifier = Modifier.clearAndSetSemantics {}) }
+            }
+        }
+    }
+}
+
+/**
+ * Zusagen · Vielleicht · Absagen, the stored answer lit; the lit one tapped
+ * again sends nothing. Below, one line: „Noch nicht geantwortet" before the
+ * first answer, after it the state of the answer's sending — never both.
+ */
+@Composable
+internal fun AnswerPart(inv: EventCard.Invitation, onAnswer: (String) -> Unit, onResend: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val lit = ANSWERS.indexOfFirst { it.first == inv.answer }
+        EvenSegments(ANSWERS.map { it.second }, lit) { i -> if (i != lit) onAnswer(ANSWERS[i].first) }
+        if (inv.answer == null) {
+            Text(label(R.string.calendar__notAnsweredYet), style = MaterialTheme.typography.bodySmall, color = Aregoland.colors.textMuted)
+        } else {
+            inv.sending?.let {
+                val word = when (it.state) {
+                    DELIVERED -> R.string.calendar__answerDelivered
+                    NOT_DELIVERED -> R.string.calendar__answerNotDelivered
+                    else -> R.string.calendar__answerInDelivery
+                }
+                SendingLine(it.state, word, onResend)
+            }
+        }
+    }
+}
+
+/** The organizer's one line above the invitees: the state of the invitation, or of the change once each had the first one (2076). */
+@Composable
+internal fun InvitationSendingLine(s: Sending, onResend: () -> Unit) {
+    val word = when (s.state) {
+        DELIVERED -> if (s.change) R.string.calendar__changeDelivered else R.string.calendar__invitationDelivered
+        NOT_DELIVERED -> if (s.change) R.string.calendar__changeNotDelivered else R.string.calendar__invitationNotDelivered
+        else -> if (s.change) R.string.calendar__changeInDelivery else R.string.calendar__invitationInDelivery
+    }
+    SendingLine(s.state, word, onResend.takeIf { s.endedInvitees.isNotEmpty() || s.endedRemoved.isNotEmpty() })
+}
+
+/** The stock case of 1389: this appointment never left the device. Nothing to send again — a new save does. */
+@Composable
+internal fun NeverSentLine() = SendingLine(NOT_DELIVERED, R.string.calendar__invitationNeverSent, null)
+
+/** Sign and word, muted; at „nicht zugestellt" the way out below it. */
+@Composable
+private fun SendingLine(state: String, word: Int, onResend: (() -> Unit)?) {
+    val colors = Aregoland.colors
+    val icon = when (state) {
+        DELIVERED -> R.drawable.ic_check
+        NOT_DELIVERED -> R.drawable.ic_x
+        else -> R.drawable.ic_clock
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Glyph(icon, contentDescription = null, tint = colors.textMuted, size = 13.dp)
+            Text(label(word), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+        }
+        if (state == NOT_DELIVERED && onResend != null) {
+            OutlinedButton(onClick = onResend, modifier = Modifier.heightIn(min = 44.dp)) { Text(label(R.string.calendar__resend)) }
+        }
+    }
+}
+
+private const val DELIVERED = "delivered"
+private const val NOT_DELIVERED = "not-delivered"

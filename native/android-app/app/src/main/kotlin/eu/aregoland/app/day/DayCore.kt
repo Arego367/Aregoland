@@ -14,18 +14,18 @@ import org.json.JSONTokener
  * they came and reads a marked member as missing ([isUndef]).
  */
 
-/** One question to a part of card 5; its answer `v` (null when absent). */
+/** One question to a part of card 5; its answer `v` (null when absent or `undefined` — the mark never reads as a record). */
 fun AppCore.askDay(part: String, q: String, args: JSONObject = JSONObject()): Any? {
     val question = JSONObject().put(part, JSONObject().put("q", q).put("args", args.toString()))
     val answer = JSONTokener(query(CARD_DAY, question.toString())).nextValue() as? JSONObject ?: return null
-    return answer.opt("v")
+    return answer.opt("v")?.takeUnless(::isUndef)
 }
 
-/** One action of a part of card 5 (the web's `actDay`); its answer `v` (null when absent). */
+/** One action of a part of card 5 (the web's `actDay`); its answer `v` (null when absent or `undefined`). */
 fun AppCore.actDay(part: String, q: String, args: JSONObject = JSONObject()): Any? {
     val action = JSONObject().put(part, JSONObject().put("q", q).put("args", args.toString()))
     val answer = JSONTokener(act(CARD_DAY, action.toString())).nextValue() as? JSONObject ?: return null
-    return answer.opt("v")
+    return answer.opt("v")?.takeUnless(::isUndef)
 }
 
 /** The border's mark for a member the web held `undefined`. */

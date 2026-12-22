@@ -4,6 +4,7 @@ import android.util.Log
 import eu.aregoland.app.core.orNull
 import eu.aregoland.app.day.CalendarSend
 import eu.aregoland.app.day.ChildProposals
+import eu.aregoland.app.day.Sending
 import eu.aregoland.app.day.askDay
 import eu.aregoland.app.day.invAsk
 import eu.aregoland.app.day.member
@@ -53,9 +54,17 @@ class CalendarOutbox(
     private val outbox: LineOutbox,
 ) : CalendarSend, QueueFamily {
 
+    private val sendings = CalendarSendingRead(core, outbox)
+
     init {
         outbox.add(this)
     }
+
+    // 4477jj: what the appointment card reads about the sendings.
+    override fun invitationState(ev: JSONObject): Sending? = self.me()?.let { sendings.invitation(ev, it) }
+    override fun answerState(eventId: String): Sending? = sendings.answer(eventId)
+    override fun declinedOnTheirWay(eventIds: List<String>): Set<String> = sendings.declinedOnTheirWay(eventIds)
+    override fun listen(onChange: () -> Unit): () -> Unit = outbox.listenSendings(onChange)
 
     override fun invite(ev: JSONObject, ids: List<String>) {
         val me = self.me() ?: return

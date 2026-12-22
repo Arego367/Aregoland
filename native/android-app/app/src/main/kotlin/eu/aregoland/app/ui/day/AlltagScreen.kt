@@ -87,6 +87,7 @@ import eu.aregoland.app.ui.theme.tone
 import eu.aregoland.tokens.AccentTone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.Locale
@@ -169,6 +170,13 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         card = if (e == null) null else withContext(Dispatchers.Default) { runCatching { day.card(e, e.event.optString("date")) }.getOrNull() }
         if (e != null && card == null) opened = null
     }
+    // 4477jj: a sending's trying ends by the clock alone (`nextChangeAt`) — then the card is read again.
+    LaunchedEffect(card) {
+        val at = card?.nextChangeAt ?: return@LaunchedEffect
+        delay((at - System.currentTimeMillis() + 1).coerceAtLeast(1_000L))
+        tick++
+    }
+    var replying by remember { mutableStateOf(false) }
     // 4477jt: the form — a new appointment (free slot) or the own one from its card.
     var form by remember { mutableStateOf<FormStart?>(null) }
     var proposing by remember { mutableStateOf<ProposalStart?>(null) }
@@ -248,6 +256,32 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
             onRestoreDay = if (!own) null else { d ->
                 val id = shownCard.event.optString("id")
                 cardWork.launch(Dispatchers.Default) { runCatching { day.setDayExcluded(id, d, false) } }
+            },
+            // 4477jj: the card stays after an answer, its line shows the answer going out; one tap at a time keeps their order.
+            onAnswer = { status ->
+                val id = shownCard.invitation?.eventId
+                if (id != null && !replying) {
+                    replying = true
+                    cardWork.launch {
+                        withContext(Dispatchers.Default) { runCatching { day.answer(id, status) } }
+                        replying = false
+                    }
+                }
+            },
+            onKeep = {
+                val id = shownCard.invitation?.eventId
+                opened = null
+                if (id != null) cardWork.launch(Dispatchers.Default) { runCatching { day.keepWithdrawn(id) } }
+            },
+            onDeleteWithdrawn = {
+                val id = shownCard.invitation?.eventId
+                opened = null
+                if (id != null) cardWork.launch(Dispatchers.Default) { runCatching { day.deleteWithdrawn(id) } }
+            },
+            onResend = {
+                val answered = shownCard.invitation?.eventId
+                val mine = shownCard.event.optString("id")
+                cardWork.launch(Dispatchers.Default) { runCatching { if (answered != null) day.resendAnswer(answered) else day.resendInvitation(mine) } }
             },
             // 4477ml: a copy from the tapped occurrence opens the form as a new appointment.
             onDuplicate = if (!own) null else {

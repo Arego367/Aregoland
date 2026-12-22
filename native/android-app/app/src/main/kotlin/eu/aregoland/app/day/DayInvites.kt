@@ -4,6 +4,7 @@ import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_APP
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
+import eu.aregoland.app.core.orNull
 import eu.aregoland.app.people.NameFacts
 import eu.aregoland.app.people.personInputs
 import eu.aregoland.core.AppCore
@@ -35,7 +36,34 @@ interface CalendarSend {
 
     /** A guardian's answer to a [child]'s proposal (4477ny): a yes names the appointment [eventId], a no may carry a [note]. */
     fun proposalAnswer(proposalId: String, child: String, approved: Boolean, note: String?, eventId: String?)
+
+    /** The state of the invitation of my appointment [ev] (4477jj); null = nothing was sent from here. */
+    fun invitationState(ev: JSONObject): Sending?
+
+    /** The state of my answer to the invitation [eventId]; null = none was sent from here. */
+    fun answerState(eventId: String): Sending?
+
+    /** Of these declined invitations those whose answer is still on its way or did not arrive. */
+    fun declinedOnTheirWay(eventIds: List<String>): Set<String>
+
+    /** Calls [onChange] when a sending's state may have changed; returns what stops it. */
+    fun listen(onChange: () -> Unit): () -> Unit
 }
+
+/**
+ * The state of a sending as a line shows it (0.1.68): [state] is
+ * `in-delivery`, `delivered` or `not-delivered`; [change] = the word speaks of
+ * a change, not of the first invitation (2076). [endedInvitees] and
+ * [endedRemoved] are whom „Erneut senden" goes to — never shown.
+ * [nextChangeAt] is when it changes by the clock alone.
+ */
+data class Sending(
+    val state: String,
+    val change: Boolean = false,
+    val endedInvitees: List<String> = emptyList(),
+    val endedRemoved: List<String> = emptyList(),
+    val nextChangeAt: Long? = null,
+)
 
 /** The sync pot of received invitations (`calendar-sync.ts`). */
 internal const val POT_INVITATION = "cal_invitation"
@@ -59,6 +87,20 @@ internal fun AppCore.answerInvitation(send: CalendarSend, eventId: String, statu
     val organizer = way.member("organizer") as? String
     if (way.optBoolean("send") && !organizer.isNullOrEmpty()) send.rsvp(eventId, organizer, status)
     return true
+}
+
+/** `removeInvitation`: the received invitation goes, with its deletion note against a late one. */
+internal fun AppCore.removeInvitation(eventId: String) {
+    actDay("invitations", "remove", JSONObject().put("eventId", eventId))
+    noteInvitationRemoved(eventId)
+}
+
+/** `broadcastInvitationRemove`: the deletion note (card 2 `sync` `remove`) that holds off a late invitation. */
+internal fun AppCore.noteInvitationRemoved(eventId: String) {
+    val origin = ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "deviceName")).orNull() as? String ?: ""
+    val note = JSONObject().put("op", "remove").put("pot", POT_INVITATION).put("ids", JSONArray().put(eventId))
+        .put("many", false).put("origin", origin).put("at", System.currentTimeMillis()).put("hidden", JSONArray().put(false))
+    act(CARD_ACCOUNT, JSONObject().put("sync", note).toString())
 }
 
 /** One question of part `invitations`, asked again with the same-person answers it needs. */

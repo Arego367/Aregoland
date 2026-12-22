@@ -581,6 +581,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calendar.native-proposal", "calendar", &[], &["5.30"], &["outbox", "packet", "queue", "answer"], None),
     // 4477ny: the guardian's answer and the child taking it over, asked as the native app asks (ChildProposals).
     row("calendar.native-proposal-answer", "calendar", &[], &["5.30"], &["inbox", "approve", "queue", "applied"], None),
+    // 4477jj: my answer, the sending's line and a withdrawn invitation, asked as the native card asks (DayView.card).
+    row("calendar.native-invitation-card", "calendar", &[], &["5.25", "5.6"], &["answer", "line", "resend", "withdrawn"], None),
     // 4111: the Alltag bar — symbol tabs named for the speech output, the short dates.
     row("calendar.bar", "calendar", &[], &["5.3", "0.1.35", "0.1.108"], &["tabs", "date"], None),
     // 4927 (card 5 5.1, 5.2): how a Monat and a Woche pill lay out name, start time and place; pure, local only.

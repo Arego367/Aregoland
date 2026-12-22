@@ -3,19 +3,18 @@ package eu.aregoland.app.live
 import android.util.Log
 import eu.aregoland.app.account.GuardianFacts
 import eu.aregoland.app.account.HeldCalendarInvites
-import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
 import eu.aregoland.app.day.CalendarSend
 import eu.aregoland.app.day.ChildProposals
-import eu.aregoland.app.day.POT_INVITATION
 import eu.aregoland.app.day.actDay
 import eu.aregoland.app.day.addInvitation
 import eu.aregoland.app.day.answerInvitation
 import eu.aregoland.app.day.askDay
 import eu.aregoland.app.day.foreign
 import eu.aregoland.app.day.member
+import eu.aregoland.app.day.noteInvitationRemoved
 import eu.aregoland.app.day.sameAccountAnswer
 import eu.aregoland.app.day.undefMark
 import eu.aregoland.app.people.ShareGate
@@ -253,7 +252,7 @@ class CalendarInbox(
                 val a = JSONObject().put("eventId", eventId).put("origin", to.opt("origin")).put("at", to.opt("at"))
                 when (val r = core.actDay("invitations", "cancel", a)) {
                     "none" -> null
-                    "removed" -> { noteRemoved(eventId); "removed" }
+                    "removed" -> { core.noteInvitationRemoved(eventId); "removed" }
                     else -> if (r == "same") "already withdrawn" else "marked withdrawn"
                 }
             }
@@ -273,13 +272,6 @@ class CalendarInbox(
             answers.put("proven", proven(r.opt("from") as? String ?: ""))
         }
         return false
-    }
-
-    /** `broadcastInvitationRemove`: the deletion note (card 2 `sync` `remove`) that holds off a late invitation. */
-    private fun noteRemoved(eventId: String) {
-        val origin = core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "deviceName")).orNull() as? String ?: ""
-        action(CARD_ACCOUNT, "sync", JSONObject().put("op", "remove").put("pot", POT_INVITATION).put("ids", JSONArray().put(eventId))
-            .put("many", false).put("origin", origin).put("at", System.currentTimeMillis()).put("hidden", JSONArray().put(false)))
     }
 
     private fun action(card: UByte, part: String, a: JSONObject): Any? =

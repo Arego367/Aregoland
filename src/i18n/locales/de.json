@@ -10949,6 +10949,15 @@
             "applied": "Beim Kind zählt nur die Antwort der Gefragten"
           }
         },
+        "native-invitation-card": {
+          "title": "Native: Einladung auf der Termin-Karte",
+          "steps": {
+            "answer": "Antwort gespeichert, abgelehnte bleibt bis zur Zustellung",
+            "line": "Zeile zeigt Zustellung der Antwort",
+            "resend": "Erneut senden nur an die Offenen",
+            "withdrawn": "Zurückgezogene behalten oder löschen"
+          }
+        },
         "invite": {
           "title": "Termin mit Partner",
           "steps": {

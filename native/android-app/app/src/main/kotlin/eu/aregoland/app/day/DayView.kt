@@ -57,7 +57,23 @@ data class EventCard(
     val canSkip: Boolean = false,
     /** The skipped days of this span, in order — the restore chips (5.4.4). */
     val skippedDays: List<String> = emptyList(),
+    /** The state of my invitation at an own appointment (1834, 4477jj); null = nothing was sent from here. */
+    val sending: Sending? = null,
+    /** What a received invitation carries beside the appointment (4477jj); null at any other entry. */
+    val invitation: Invitation? = null,
 ) {
+    /** When the card changes by the clock alone: a sending's trying ends without a write. */
+    val nextChangeAt: Long? get() = (sending ?: invitation?.sending)?.nextChangeAt
+
+    /**
+     * A received invitation: my stored [answer] (`accepted`, `maybe`,
+     * `declined`; null = not answered yet), whether it [asks] for one (not a
+     * viewer's entry, not a withdrawn one), who withdrew it ([withdrawn]:
+     * `deleted` or `removed`), whether „Behalten" has something to take over
+     * and the state of my answer.
+     */
+    data class Invitation(val eventId: String, val answer: String?, val asks: Boolean, val withdrawn: String?, val canKeep: Boolean, val sending: Sending?)
+
     data class Invitee(val name: String, val status: String)
 
     sealed interface Reminder {
@@ -427,12 +443,17 @@ class DayView(
      * reminder, the invitees through the shared label and whether the stock
      * case of 1389 withheld the invitation (`invitations` `withheld`).
      * Null for an entry that opens no card (room, child's and done tasks,
-     * a cancelled one's Nachklang).
+     * a cancelled one's Nachklang) and for an invitation that is gone.
+     *
+     * A received invitation (4477jj) adds my answer, the withdrawn state and
+     * the state of my answer's sending, read from the store as it stands now;
+     * an own appointment the state of its invitation.
      */
     fun card(entry: DayEntry, date: String): EventCard? {
         if (entry.source in NO_CARD) return null
         val shown = entry.event
         val id = shown.optString("id")
+        val invitation = if (entry.source == DaySource.INVITATION) invitationOf(id) ?: return null else null
         val master = if (entry.source == DaySource.OWN) {
             val all = core.askDay("events", "load") as? JSONArray
             (0 until (all?.length() ?: 0)).mapNotNull { all?.optJSONObject(it) }.firstOrNull { it.optString("id") == id } ?: shown
@@ -459,6 +480,8 @@ class DayView(
                 master.member("shieldedRecipients")?.let { put("shieldedRecipients", it) }
             }),
         ) == true
+        // 1834: nothing to fold where the stock case never sent it (1389) — the line says that instead.
+        val sending = if (entry.source == DaySource.OWN && invitees.isNotEmpty() && !withheld) calendar?.invitationState(master) else null
         // 4477mm: a span's skip and its skipped days, only at the own appointment (others are not changed here).
         val skip = if (entry.source == DaySource.OWN) {
             core.askDay("events", "skipState", JSONObject().put("ev", ev).put("date", date)) as? JSONObject
@@ -466,7 +489,75 @@ class DayView(
             null
         }
         val skipped = skip?.optJSONArray("skippedDays")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
-        return EventCard(master, date, span, hint, recur, reminderOf(master), invitees, withheld, skip?.optBoolean("canSkip") == true, skipped)
+        return EventCard(master, date, span, hint, recur, reminderOf(master), invitees, withheld, skip?.optBoolean("canSkip") == true, skipped, sending, invitation)
+    }
+
+    /** The invitation behind a day entry `invite-<eventId>`; null when it is not stored any more. */
+    private fun invitationOf(entryId: String): EventCard.Invitation? {
+        val eventId = entryId.removePrefix("invite-")
+        val inv = core.askDay("invitations", "get", JSONObject().put("eventId", eventId)) as? JSONObject ?: return null
+        val withdrawn = inv.member("revoked") as? JSONObject
+        val answer = (inv.member("myStatus") as? String)?.takeUnless { it == "pending" }
+        return EventCard.Invitation(
+            eventId = eventId,
+            answer = answer,
+            asks = withdrawn == null && inv.member("viewer") != true,
+            withdrawn = withdrawn?.let { it.member("origin") as? String ?: "deleted" },
+            canKeep = inv.member("blocked") != true,
+            sending = if (answer == null || withdrawn != null) null else calendar?.answerState(eventId),
+        )
+    }
+
+    /** `answerInvitation` from the card's answer row: stored and sent to the organizer; the answer that stands already sends nothing. */
+    fun answer(eventId: String, status: String): Boolean {
+        val send = calendar ?: return false
+        if (invitationOf(eventId)?.answer == status) return false
+        return core.answerInvitation(send, eventId, status)
+    }
+
+    /**
+     * „Behalten" at a withdrawn invitation (`keepRevokedInvitation`, 817h):
+     * the core makes an own, decoupled appointment of it (`invitations`
+     * `keep`; none of a blocked one), then the invitation goes. False when it
+     * is not withdrawn.
+     */
+    fun keepWithdrawn(eventId: String): Boolean {
+        val kept = core.askDay("invitations", "keep", JSONObject().put("eventId", eventId).put("id", java.util.UUID.randomUUID().toString())) as? JSONObject ?: return false
+        (kept.member("own") as? JSONObject)?.let { own ->
+            val events = core.askDay("events", "load") as? JSONArray ?: JSONArray()
+            core.actDay("events", "save", JSONObject().put("events", events.put(own)))
+        }
+        core.removeInvitation(eventId)
+        return true
+    }
+
+    /** „Löschen" at a withdrawn invitation (`deleteRevokedInvitation`): it goes, a late one is held off. */
+    fun deleteWithdrawn(eventId: String): Boolean {
+        if (core.askDay("invitations", "revoked", JSONObject().put("eventId", eventId)) != true) return false
+        core.removeInvitation(eventId)
+        return true
+    }
+
+    /**
+     * „Erneut senden" at my invitation (1834, 2076): only to those whose
+     * sending ended — the invitation to the invitees, the cancellation to who
+     * was taken out. The others keep their receipt.
+     */
+    fun resendInvitation(eventId: String) {
+        val send = calendar ?: return
+        val me = core.myDeviceId() ?: return
+        val ev = ownEvent(eventId) ?: return
+        val state = send.invitationState(ev) ?: return
+        if (state.endedInvitees.isNotEmpty()) send.invite(ev, state.endedInvitees)
+        if (state.endedRemoved.isNotEmpty()) send.cancel(eventId, state.endedRemoved, "removed", ev.member("organizerDeviceId") as? String ?: me, isoNow())
+    }
+
+    /** „Erneut senden" at my answer: exactly the one that stands in the invitation now. */
+    fun resendAnswer(eventId: String) {
+        val inv = core.askDay("invitations", "get", JSONObject().put("eventId", eventId)) as? JSONObject ?: return
+        val organizer = inv.member("organizerDeviceId") as? String ?: return
+        val answer = (inv.member("myStatus") as? String)?.takeUnless { it == "pending" } ?: return
+        calendar?.rsvp(eventId, organizer, answer)
     }
 
     /** `multiReminderSummary` / `reminderSummary`: what „Erinnerung: …" names; null when the card shows no reminder line. */
@@ -532,9 +623,8 @@ class DayView(
      * `toEvents`): the core builds them — the shield's „Geblockt" window,
      * series and spans — and asks back what it needs. „keep" is whether a
      * declined invitation's answer is still on its way from this device
-     * (`readDeclinedAnswersOnTheirWay`): the native app sends no answer yet,
-     * so no answer of this device is on its way and a declined one stays out,
-     * as on a web device that sent none. „label" is the organizer's name
+     * (`readDeclinedAnswersOnTheirWay`, [CalendarSend.declinedOnTheirWay]);
+     * once it arrived the declined one goes. „label" is the organizer's name
      * through the shared label (`resolvePeerLabel`).
      */
     internal fun invitations(): List<JSONObject> {
@@ -544,10 +634,13 @@ class DayView(
         val need = (answer as? JSONObject)?.takeIf { it.length() == 1 }?.optJSONArray("need")
         if (need != null) {
             val ans = JSONArray()
-            for (i in 0 until need.length()) {
-                val n = need.optJSONObject(i)
+            val asked = (0 until need.length()).map { need.optJSONObject(it) }
+            val declined = asked.mapNotNull { n -> (n?.member("t") as? String)?.takeIf { n.optString("k") == "keep" } }
+            val onTheWay = if (declined.isEmpty()) emptySet<String>() else calendar?.declinedOnTheirWay(declined).orEmpty()
+            for (n in asked) {
                 ans.put(
                     when (n?.optString("k")) {
+                        "keep" -> (n.member("t") as? String).orEmpty() in onTheWay
                         "label" -> names.peerLabel(n.member("t") as? String ?: "", unknownName)
                         else -> false
                     },
@@ -601,7 +694,7 @@ class DayView(
         return out
     }
 
-    /** Calls [onChange] whenever a card the views read changed; returns the unsubscribe. */
+    /** Calls [onChange] whenever a card the views read or the state of a calendar sending changed; returns the unsubscribe. */
     fun subscribe(onChange: () -> Unit): () -> Unit {
         val id = core.subscribe(object : ChangeListener {
             override fun changed(card: UByte) {
@@ -609,7 +702,11 @@ class DayView(
                 if (card in WATCHED) runCatching { onChange() }
             }
         })
-        return { core.unsubscribe(id) }
+        val stop = calendar?.listen { runCatching { onChange() } }
+        return {
+            stop?.invoke()
+            core.unsubscribe(id)
+        }
     }
 
     /* ------------------------------------------------ the form (4477jt) */

@@ -96,6 +96,39 @@ class LineOutbox(
     /** `peerSupportsPlanAck`: whether [room]'s peer acknowledges plan packets (`planAckCapable`). */
     internal fun planAck(room: String): Boolean = links.planAck(room)
 
+    private val sendingListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
+
+    @Volatile
+    private var tellArmed = false
+
+    /**
+     * Calls [onChange] after a write to the queue or the sending ledger (the
+     * web's `DELIVERY_QUEUE_CHANGED` / `SENDING_LEDGER_CHANGED`, 4477jj); a
+     * burst of writes is told once. Card 0 announces neither as a change.
+     */
+    internal fun listenSendings(onChange: () -> Unit): () -> Unit {
+        sendingListeners.add(onChange)
+        return { sendingListeners.remove(onChange) }
+    }
+
+    private fun tellSendings(done: JSONObject) {
+        if (!done.optBoolean("changed") || tellArmed || sendingListeners.isEmpty()) return
+        tellArmed = true
+        timer.schedule({
+            tellArmed = false
+            for (l in sendingListeners) runCatching { l() }
+        }, TELL_GAP_MS, TimeUnit.MILLISECONDS)
+    }
+
+    /** Reads on the outbox's thread, where the queue and the ledger are written; null when it failed. Never from that thread. */
+    internal fun <T : Any> read(block: () -> T?): T? =
+        runCatching { timer.submit(java.util.concurrent.Callable { block() }).get(DOOR_WAIT_S, TimeUnit.SECONDS) }
+            .onFailure { Log.w(TAG, "sendings not read: ${it::class.simpleName}") }
+            .getOrNull()
+
+    /** A question to card 0's part `delivery`. */
+    internal fun deliveryAsk(q: JSONObject): Any? = ask(q)
+
     /** Whether [room]'s line is open (a flush only sends there). */
     internal fun lineOpen(room: String): Boolean = links.isOpen(room)
 
@@ -700,6 +733,7 @@ class LineOutbox(
     /** A queue action (`queueAct`): with the device, its write-behind armed when the core asks for it. */
     private fun queue(a: JSONObject): Any? {
         val done = delivery(a.put("me", self.me())) as? JSONObject ?: return null
+        tellSendings(done)
         if (done.optBoolean("schedule") && queueSave == null) {
             queueSave = timer.schedule({ queueSave = null; runCatching { delivery(JSONObject().put("op", "qFlush").put("me", self.me())) } }, SAVE_DELAY_MS, TimeUnit.MILLISECONDS)
         }
@@ -709,6 +743,7 @@ class LineOutbox(
     /** A ledger action (`ledgerAct`): its write-behind likewise. */
     private fun ledger(a: JSONObject): Any? {
         val done = delivery(a) as? JSONObject ?: return null
+        tellSendings(done)
         if (done.optBoolean("dropped")) {
             ledgerSave?.cancel(false)
             ledgerSave = null
@@ -741,6 +776,8 @@ class LineOutbox(
         /** NestMailRoute's held mails (`heldSave`), the web's `aregoland_nest_mail_held`. */
         const val NEST_HELD_KEY = "aregoland_nest_mail_held"
         const val DOOR_WAIT_S = 10L
+        /** A burst of queue and ledger writes is told once (`SENDING_REREAD_GAP_MS`). */
+        const val TELL_GAP_MS = 250L
         const val SAVE_DELAY_MS = 2_000L
         const val RECHECK_MS = 15_000L
         const val MAX_RECHECK_MS = 5 * 60_000L

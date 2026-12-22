@@ -100,8 +100,9 @@ import java.util.Locale
  * At a span's tapped day the bar adds „Diesen Tag ausfallen lassen" and the
  * card shows the span's skipped days as restore chips (4477mm, 5.4.4).
  *
- * Not yet here (their own steps of cover 4477): the answer row of a received invitation with its sending line,
- * the withdrawn invitation's banner, the own invitation's sending line.
+ * A received invitation (4477jj, `AlltagAnswerPart.kt`) has „Deine Antwort"
+ * at the end, or the banner of a withdrawn one on top; at an own appointment
+ * the state of my invitation stands above the invitees.
  */
 @Composable
 fun AlltagEventPage(
@@ -114,6 +115,10 @@ fun AlltagEventPage(
     onDuplicate: (() -> Unit)? = null,
     onSkipDay: ((date: String) -> Unit)? = null,
     onRestoreDay: ((date: String) -> Unit)? = null,
+    onAnswer: (status: String) -> Unit = {},
+    onKeep: () -> Unit = {},
+    onDeleteWithdrawn: () -> Unit = {},
+    onResend: () -> Unit = {},
 ) {
     val colors = Aregoland.colors
     val ev = card.event
@@ -188,6 +193,8 @@ fun AlltagEventPage(
     ) { inner ->
         Box(Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                val invitation = card.invitation
+                if (invitation?.withdrawn != null) WithdrawnBanner(invitation, ev.optString("title"), onKeep, onDeleteWithdrawn)
                 Section(label(R.string.calendar__detailCardEvent)) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         ColourBar(ev.member("color"), paint)
@@ -221,9 +228,13 @@ fun AlltagEventPage(
                 if (card.invitees.isNotEmpty()) {
                     Section(label(R.string.calendar__invitees)) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (card.withheld) NeverSentLine() else card.sending?.let { InvitationSendingLine(it, onResend) }
                             card.invitees.forEach { inv -> InviteeRow(inv, card.withheld) }
                         }
                     }
+                }
+                if (invitation?.asks == true) {
+                    Section(label(R.string.calendar__yourResponse)) { AnswerPart(invitation, onAnswer, onResend) }
                 }
             }
         }
