@@ -53,6 +53,24 @@ const CHANNEL = "aregoland-app-instance";
 /** So lange wartet „Hier verwenden" auf das Zurücktreten, bevor es stiehlt. */
 export const STEAL_AFTER_MS = 3_000;
 
+/**
+ * 6694: how long a page the Apple shell put in place of its own dead or hung
+ * one waits for the lock before it takes it. Long enough for the old page's
+ * ordinary end; far below the 60 s the shell gives the page for its first word.
+ */
+export const REPLACED_TAKE_AFTER_MS = 5_000;
+
+/**
+ * 6694: the Apple shell sets this in every web view that replaces the one
+ * before (`ShellWebView.swift`, `makeShellWebView`). The app has one window
+ * there, so whoever still holds the lock is the retired page: on 22.12.2026 a
+ * frozen page process kept it, and each fresh page stood on the notice below,
+ * which nobody taps.
+ */
+function replacesOwnPage(): boolean {
+  return (window as { __aregolandPageReplaced?: boolean }).__aregolandPageReplaced === true;
+}
+
 export const STAND_BACK_TEXT = {
   title: "Aregoland ist in einem anderen Fenster offen",
   body:
@@ -133,19 +151,21 @@ function standBack(locks: LockManager, start: () => void, lost: () => void): voi
   // 5681: the test world's boot watchdog (public/boot-watchdog.js) leaves a
   // page that waits for the other window alone.
   document.documentElement.setAttribute(STAND_BACK_MARK, "");
+  const takeOver = () => {
+    channel?.postMessage({ type: "stand-back" });
+    setTimeout(() => {
+      if (running) return;
+      queue.abort();
+      locks.request(APP_INSTANCE_LOCK, { steal: true }, take).catch(lost);
+    }, STEAL_AFTER_MS);
+  };
+  if (replacesOwnPage()) setTimeout(() => { if (!running) takeOver(); }, REPLACED_TAKE_AFTER_MS);
   showBootReason({
     title: STAND_BACK_TEXT.title,
     body: STAND_BACK_TEXT.body,
     action: {
       label: STAND_BACK_TEXT.action,
-      onAction: () => {
-        channel?.postMessage({ type: "stand-back" });
-        setTimeout(() => {
-          if (running) return;
-          queue.abort();
-          locks.request(APP_INSTANCE_LOCK, { steal: true }, take).catch(lost);
-        }, STEAL_AFTER_MS);
-      },
+      onAction: takeOver,
     },
   });
 }

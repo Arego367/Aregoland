@@ -133,6 +133,12 @@ private func makeShellWebView(_ coordinator: ShellCoordinator, store: WKWebsiteD
     let config = WKWebViewConfiguration()
     if let store {
         config.websiteDataStore = store
+        // 6694: this page replaces one the shell retired — it may take the
+        // app's one-instance lock when that one's hung process still holds it
+        // (src/app/lib/app-instance.ts).
+        config.userContentController.addUserScript(WKUserScript(
+            source: "window.__aregolandPageReplaced = true;",
+            injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
     } else {
         #if DEBUG
         if DebugDriver.fresh { DebugDriver.freshStart(config) }
