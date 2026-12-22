@@ -25,8 +25,20 @@ echo "host $(hostname)"
 # --- Was uns wirklich weh tut ------------------------------------------------
 # Weggeworfene Verbindungen UNSERER eigenen Wege. Das ist der Schaden aus 1324:
 # fuenf abgeworfene Sitzungen, und der Deploy geht denselben Weg.
+# Wer „wir" sind, sagt die geladene Erlaubnis-Liste selbst (6768) — hier steht
+# keine Adresse, die beim naechsten Anbieter-Wechsel veraltet.
+eigene_netze() { local n; for n in erlaubt4 erlaubt6; do $S nft list set inet aregoland-ssh "$n" 2>/dev/null; done; }
 echo "eigene_weggeworfen $(j | grep 'past MaxStartups' | grep -oE 'from \[[0-9a-f.:]+\]' \
-	| grep -cE '195\.14\.|204\.168\.253\.41|46\.225\.115\.51')"
+	| python3 -c 'import ipaddress, re, sys
+nets = []
+for w in re.findall(r"[0-9a-f.:]+(?:/[0-9]+)?", sys.argv[1]):
+    try: nets.append(ipaddress.ip_network(w, strict=False))
+    except ValueError: pass
+n = 0
+for l in sys.stdin:
+    a = ipaddress.ip_address(l.split("[")[1].split("]")[0])
+    n += any(a.version == x.version and a in x for x in nets)
+print(n)' "$(eigene_netze)")"
 
 # Drosselung ueberhaupt — der Vorbote. Ist sie da, ist der Wurf nur noch Zufall.
 echo "drosselungen $(j | grep -c 'MaxStartups throttling')"
