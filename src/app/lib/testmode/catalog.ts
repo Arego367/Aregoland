@@ -17523,6 +17523,13 @@ async function nodeCallMember(sp: Space): Promise<{ role: string; deviceId: stri
   return adults[Math.floor(Date.now() / 3_600_000) % adults.length];
 }
 
+/**
+ * 5661ad: the node issues an SFU token only against an admission ticket our
+ * server signed (3299), and dev's server holds no signing key yet — `sfu` and
+ * `sfu-sound` cannot pass there. False once dev has its key and the node pins it.
+ */
+const NODE_CALL_SFU_WAITS_FOR_KEY: boolean = true;
+
 const houseNodeCall = scenarioOf({
   id: 'house.node-call',
   timeoutMs: 1_500_000,
@@ -17693,6 +17700,8 @@ const houseNodeCall = scenarioOf({
       });
       if (!member) {
         for (const step of ['sfu', 'sfu-sound']) ctx.skip(step, 'no adult member of the Testhaus among the partners');
+      } else if (NODE_CALL_SFU_WAITS_FOR_KEY) {
+        for (const step of ['sfu', 'sfu-sound']) ctx.skip(step, 'dev signs no admission ticket yet, the node gives no SFU token (5661ad)');
       } else {
         const sfuErrors: string[] = [];
         sfuCall = new SpaceCallManager({
@@ -17714,7 +17723,7 @@ const houseNodeCall = scenarioOf({
             await pollFor(async () => c.getState() === 'active' || sfuErrors.length > 0, NODE_CALL_WAIT_MS, ctx.signal);
             if (sfuErrors.length) throw new Error(`der Haus-Anruf meldete ${sfuErrors.join(', ')}`);
             if (c.getState() !== 'active') throw new Error(`der zweite Haus-Anruf kam nicht zustande (Zustand ${c.getState()})`);
-            if (!c.sfuWay().available) throw new Error('der Knoten bietet dem Anruf keinen Video-Server an');
+            if (!c.sfuWay().available) throw new Error(c.sfuWay().error ?? 'der Knoten bietet dem Anruf keinen Video-Server an');
             const nonce = newNonce();
             asked = true;
             await sendText(member.deviceId, testText(NODE_CALL_SFU_SCENARIO, nonce));

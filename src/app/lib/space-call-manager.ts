@@ -583,6 +583,13 @@ export class SpaceCallManager {
    * in order, when it seats this line (the same sealed text, so the same id).
    */
   private preSeatQa: Record<string, unknown>[] = [];
+  /**
+   * 5661ad: SFU token requests made before our server seated this line. The
+   * house's node may answer the join first, and the call moves to the SFU at
+   * once; our server drops the request of a device it has not seated without
+   * a word, so it goes with the server's `space_call_joined`.
+   */
+  private preSeatSfu: { requestId: string; [k: string]: unknown }[] = [];
   private houseDedupe: HouseCallDedupe | null = null;
   /**
    * 6087: why the server (or the house line) said a participant left — its
@@ -1419,6 +1426,9 @@ export class SpaceCallManager {
           const replay = this.preSeatQa;
           this.preSeatQa = [];
           for (const f of replay) this.wsTrySend(f);
+          const tokens = this.preSeatSfu;
+          this.preSeatSfu = [];
+          for (const f of tokens) if (this.sfuTokenWaiters.has(f.requestId)) this.wsTrySend(f);
         }
       }
       // 5657a: the house line brought this one first.
@@ -1716,7 +1726,10 @@ export class SpaceCallManager {
         resolve: (v) => { clearTimeout(timer); resolve(v); },
         reject: (e) => { clearTimeout(timer); reject(e); },
       });
-      this.wsSend({ type: 'space_call_sfu_token_request', spaceId: this.spaceId, requestId, ...(admission ? { admission } : {}) });
+      const frame = { type: 'space_call_sfu_token_request', spaceId: this.spaceId, requestId, ...(admission ? { admission } : {}) };
+      // 5661ad: only our server hands it to the node, and only for a device it has seated.
+      if (this.serverSeated) this.wsSend(frame);
+      else this.preSeatSfu.push(frame);
     });
   }
 
@@ -3229,6 +3242,7 @@ export class SpaceCallManager {
       try { waiter.reject(new Error('Call beendet')); } catch { /* ok */ }
     }
     this.sfuTokenWaiters.clear();
+    this.preSeatSfu = [];
 
     // 556: the questions end with the call.
     if (this.questions) {

@@ -128,7 +128,7 @@ export async function nodeCallJoin(peer: string, nonce: string, sfu = false): Pr
       }
       const way = mgr.sfuWay();
       if (errors.length) throw new Error(`der Haus-Anruf meldete ${errors.join(', ')}`);
-      if (way.mode !== 'sfu') throw new Error(`der Anruf ging hier nicht auf den Video-Server des Knotens (${way.available ? way.error ?? 'kein Wechsel' : 'der Knoten bietet keinen an'})`);
+      if (way.mode !== 'sfu') throw new Error(`der Anruf ging hier nicht auf den Video-Server des Knotens (${way.error ?? (way.available ? 'kein Wechsel' : 'der Knoten bietet keinen an')})`);
       if (packets === 0) throw new Error(`über den Video-Server des Knotens kam hier kein Ton des Gründers an (${NODE_CALL_SIGNAL_WAIT_MS / 1000} s gewartet)`);
     }
     while (!sfu && (sdp === 0 || ice === 0) && Date.now() < signalsUntil && !ended) await pause(500);
