@@ -142,6 +142,19 @@ export function appStorageGet(key: string): Promise<Uint8Array | null> {
   });
 }
 
+/**
+ * 6781: up to `maxLen` bytes from `offset` on; `null` when the key is missing,
+ * empty at or past the end. For a look at a file without reading it whole.
+ */
+export function appStorageReadAt(key: string, offset: number, maxLen: number): Promise<Uint8Array | null> {
+  assertAvailable();
+  assertKey(key);
+  return withKeyLock(key, async () => {
+    const b64 = await invoke<string | null>('app_storage_read', { storageKey: key, offset, maxLen });
+    return b64 === null || b64 === undefined ? null : base64ToBytes(b64);
+  });
+}
+
 /** Schlüssel löschen (idempotent) — räumt auch eine `.part`-Leiche mit weg. */
 export function appStorageDelete(key: string): Promise<void> {
   assertAvailable();

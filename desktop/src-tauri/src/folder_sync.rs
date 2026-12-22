@@ -72,6 +72,7 @@ fn save(app: &tauri::AppHandle, list: &[PathBuf]) -> Result<(), String> {
     let json = serde_json::to_string(&text).map_err(|e| e.to_string())?;
     let tmp = file.with_extension("json.tmp");
     fs::write(&tmp, json).map_err(|e| format!("write: {e}"))?;
+    crate::sync_before_rename(&tmp)?;
     fs::rename(&tmp, &file).map_err(|e| format!("rename: {e}"))
 }
 
@@ -225,6 +226,7 @@ pub fn write_finish(root: &Path, rel: &str) -> Result<(), String> {
     if target.is_dir() {
         return Err("target_is_folder".to_string());
     }
+    crate::sync_before_rename(&part)?; // 6781: bytes before the name
     fs::rename(&part, &target).map_err(|e| format!("rename: {e}"))
 }
 

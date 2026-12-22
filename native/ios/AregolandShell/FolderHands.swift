@@ -328,6 +328,11 @@ final class FolderHands {
         guard FileManager.default.fileExists(atPath: part.path, isDirectory: &isDir), !isDir.boolValue else { throw CommandError("no_part") }
         if FileManager.default.fileExists(atPath: target.path, isDirectory: &isDir), isDir.boolValue { throw CommandError("target_is_folder") }
         // rename(2): atomic, replaces the old file in one move.
+        // 6781: the bytes on the disk before the name.
+        if let handle = try? FileHandle(forWritingTo: part) {
+            defer { try? handle.close() }
+            try handle.synchronize()
+        }
         guard rename(part.path, target.path) == 0 else { throw CommandError("rename: \(String(cString: strerror(errno)))") }
     }
 

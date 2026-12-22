@@ -46,7 +46,7 @@
  * for `wipeLocalAccount`, {@link dropHandoverDbs} with a profile.
  */
 
-import { appStorageDelete, appStorageGet, appStorageList, appStoragePut, isAppStorageAvailable } from './app-storage';
+import { appStorageDelete, appStorageGet, appStorageList, appStoragePut, appStorageReadAt, isAppStorageAvailable } from './app-storage';
 import { MIRROR_PLUGIN, clearMirrorFiles, isMirrorSealUnavailable, openExistingDb } from './idb-mirror';
 
 // ── Format constants (card 0.132) ─────────────────────────────────────────────
@@ -549,6 +549,8 @@ let lastPassAt = 0;
 /** When the first change still waiting was marked (epoch ms), 0 when none waits. */
 let pendingSince = 0;
 let flushRunning: Promise<void> | null = null;
+/** 6781: the full pass looks once per session at the files it would take over ({@link dropDamaged}). */
+let filesUnchecked = false;
 /** Lines of opened records by their stored fingerprint, for this session. */
 const openedLines = new Map<string, { line: string; refs: string[]; keys: number }>();
 let openedLinesChars = 0;
@@ -969,6 +971,67 @@ async function dumpLocalStore(index: HandoverIndex): Promise<void> {
   index.localStore = { count: lines.length, digest: written.digest, segments: written.segments };
 }
 
+/** Longest look past the plaintext's length: every seal adds 28 bytes or more (DPAPI some 200). */
+const SEAL_TAIL_BYTES = 256;
+
+/**
+ * 6781: does the file hold a whole seal of `bytes` plaintext bytes? Looks only
+ * at what lies past that length — a cut-off file ends before it, a tail the
+ * disk never got is zeros, and an intact seal ends in its random-looking tag.
+ */
+async function isWhole(file: string, bytes: number): Promise<boolean> {
+  const tail = await appStorageReadAt(file, bytes, SEAL_TAIL_BYTES);
+  return tail !== null && tail.length > 0 && tail.some((b) => b !== 0);
+}
+
+/**
+ * 6781: a phone that lost power can keep a file's name without its bytes. The
+ * index named such a segment for ever, because an unchanged one is taken over
+ * unread, so the handover never opened again (kind, 22.12.2026). What is
+ * damaged leaves the index here, and its stores join `work` to be written anew.
+ */
+async function dropDamaged(index: HandoverIndex, work: Map<string, Set<string>>): Promise<void> {
+  const again = (db: string, store: string) => {
+    const set = work.get(db);
+    if (set) set.add(store);
+    else work.set(db, new Set([store]));
+  };
+  const wholeOf = async (segments: HandoverSegment[]) => {
+    const whole: HandoverSegment[] = [];
+    for (const seg of segments) if (await isWhole(handoverSegmentFile(seg.id), seg.bytes)) whole.push(seg);
+    return whole;
+  };
+  for (const [id, entry] of Object.entries(index.parts)) {
+    for (let n = 0; n < entry.parts.length; n++) {
+      if (await isWhole(handoverPartFile(id, n), Math.min(PART_BYTES, entry.size - n * PART_BYTES))) continue;
+      delete index.parts[id];
+      break;
+    }
+  }
+  let damaged = 0;
+  for (const db of index.databases) {
+    for (const s of db.stores) {
+      const whole = await wholeOf(s.segments);
+      if (whole.length === s.segments.length && s.refs.every((id) => index.parts[id])) continue;
+      damaged++;
+      s.segments = whole;
+      s.digest = '';
+      s.sourceDigest = '';
+      again(db.name, s.name);
+    }
+  }
+  if (index.localStore) {
+    const whole = await wholeOf(index.localStore.segments);
+    if (whole.length !== index.localStore.segments.length) {
+      damaged++;
+      index.localStore.segments = whole;
+      index.localStore.digest = '';
+      again(LOCAL_STORAGE, '*');
+    }
+  }
+  if (damaged) console.warn('[handover] damaged files, written anew', damaged);
+}
+
 async function writeIndexAndSweep(index: HandoverIndex): Promise<void> {
   // Parts nobody references leave the table before the index is written …
   const liveParts = new Set<string>();
@@ -1014,7 +1077,10 @@ export async function flushHandover(): Promise<void> {
         for (const d of index.databases) names.add(d.name);
         for (const n of names) work.set(n, new Set(['*']));
         work.set(LOCAL_STORAGE, new Set(['*']));
+        filesUnchecked = true;
       }
+      const checking = filesUnchecked;
+      if (checking) await dropDamaged(index, work);
       for (const [name, stores] of work) {
         if (silenced) return;
         if (name === LOCAL_STORAGE) { await dumpLocalStore(index); continue; }
@@ -1023,6 +1089,7 @@ export async function flushHandover(): Promise<void> {
       }
       if (silenced) return;
       await writeIndexAndSweep(index);
+      if (checking) filesUnchecked = false;
       console.info('[handover] written', {
         databases: index.databases.length,
         records: index.databases.reduce((n, d) => n + d.stores.reduce((m, s) => m + s.count, 0), 0),

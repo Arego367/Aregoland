@@ -72,6 +72,14 @@ class AppStore(private val root: File) {
         val from = resolve(fromKey)
         val to = resolve(toKey)
         to.parentFile?.let { if (!it.isDirectory && !it.mkdirs()) throw CommandError("mkdir: ${it.name}") }
+        // 6781: the bytes on the disk before the new name, or a power cut leaves the name with an empty file.
+        if (from.isFile) {
+            try {
+                RandomAccessFile(from, "rw").use { it.fd.sync() }
+            } catch (e: Exception) {
+                throw CommandError("sync: ${e.message}")
+            }
+        }
         // rename(2) replaces an existing file atomically on Android/Linux.
         if (from.renameTo(to)) return
         throw CommandError("rename: ${from.name}")

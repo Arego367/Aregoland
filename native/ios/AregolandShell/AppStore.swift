@@ -66,6 +66,11 @@ final class AppStore {
         let from = try resolve(fromKey)
         let to = try resolve(toKey)
         try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+        // 6781: the bytes on the disk before the new name, or a power cut leaves the name with an empty file.
+        if let handle = try? FileHandle(forWritingTo: from) {
+            defer { try? handle.close() }
+            try handle.synchronize()
+        }
         if Darwin.rename(from.path, to.path) != 0 { throw CommandError("rename: \(String(cString: strerror(errno)))") }
     }
 

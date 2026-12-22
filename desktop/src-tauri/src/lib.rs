@@ -694,10 +694,24 @@ fn store_read(target: &Path, offset: u64, max_len: u32) -> Result<Option<Vec<u8>
     Ok(Some(buf))
 }
 
+/// 6781: the file's bytes are on the disk before its new name is. Without it a
+/// phone or PC that loses power seconds after a write keeps the name with an
+/// EMPTY file behind it (four 0-byte handover segments on kind, 22.12.2026).
+/// Write access because Windows flushes only a writable handle. A missing
+/// source is the rename's answer to give, not this one's.
+pub(crate) fn sync_before_rename(from: &Path) -> Result<(), String> {
+    match fs::OpenOptions::new().write(true).open(from) {
+        Ok(file) => file.sync_all().map_err(|err| format!("sync: {err}")),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(format!("sync_open: {err}")),
+    }
+}
+
 fn store_rename(from: &Path, to: &Path) -> Result<(), String> {
     if let Some(parent) = to.parent() {
         fs::create_dir_all(parent).map_err(|err| format!("mkdir: {err}"))?;
     }
+    sync_before_rename(from)?;
     match fs::rename(from, to) {
         Ok(()) => Ok(()),
         // Windows: rename ersetzt kein bestehendes Ziel — Ziel räumen und einmal

@@ -69,7 +69,8 @@ object CoreHost {
                 // two writes leaves a key without a store (harmless, replaced on
                 // the next start), never a store without its key.
                 val tmp = File(seal.path + ".tmp")
-                tmp.writeBytes(wrapped)
+                // 6781: on the disk before the name is — a power cut must not leave an empty key file.
+                java.io.FileOutputStream(tmp).use { it.write(wrapped); it.fd.sync() }
                 if (!tmp.renameTo(seal)) throw java.io.IOException("could not lay ${seal.name}")
                 CoreStart.Open(openCore(store, key, world), created = true)
             }

@@ -19,6 +19,7 @@
 //!   the old state or the new, never half a window.
 
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use zeroize::Zeroizing;
@@ -81,7 +82,11 @@ impl MediaFiles {
 
     fn write(path: &Path, bytes: &[u8]) -> Result<(), CoreFault> {
         let tmp = path.with_extension("tmp");
-        fs::write(&tmp, bytes).map_err(store)?;
+        let mut file = fs::File::create(&tmp).map_err(store)?;
+        file.write_all(bytes).map_err(store)?;
+        // 6781: on the disk before the name is, or a power cut leaves the name with an empty file.
+        file.sync_all().map_err(store)?;
+        drop(file);
         fs::rename(&tmp, path).map_err(store)
     }
 
