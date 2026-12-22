@@ -1,0 +1,245 @@
+package eu.aregoland.app.ui.day
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import eu.aregoland.app.R
+import eu.aregoland.app.day.DayBirthday
+import eu.aregoland.app.day.DayEventRow
+import eu.aregoland.app.day.DayEvents
+import eu.aregoland.app.day.DayLayout
+import eu.aregoland.app.day.DayPaint
+import eu.aregoland.app.day.member
+import eu.aregoland.app.ui.gallery.Glyph
+import eu.aregoland.app.ui.gallery.label
+import eu.aregoland.app.ui.people.FoldCard
+import eu.aregoland.app.ui.theme.Aregoland
+import eu.aregoland.app.ui.theme.solid
+
+/*
+ * „Tag" (card 5 5.37, cover 4477qw): the day as a column of cards in the
+ * person's order (Einstellungen › Alltag › Tagesansicht), each starting open
+ * or closed as set there; a tap on its head folds it for this visit. With
+ * every card off the view says so.
+ *
+ * The card „Termine" (`EventsSection`): the birthdays (pink, the age reached
+ * on the shown day), then the appointments — all-day first, then by start —
+ * each with its colour bar, its name in full, from when to when (the end the
+ * opened appointment names, 4927) and its place; with a group's appointment
+ * on the day, „Eigene Termine" and each group stand as headings. A tap opens
+ * the appointment card (5.25); „Neuer Termin" opens the form at the shown
+ * day.
+ *
+ * Not yet here (the further steps of 4477hf): Aufgaben and Listen (4477qx),
+ * the house and children's tasks (4477rd), Essen, the shopping list and the
+ * week plan (4477re). The way from „alle Karten ausgeblendet" to the settings
+ * comes with the gear (4477hg).
+ */
+
+/** What „Tag" shows of [date], read together. */
+internal data class DayRead(val date: String, val layout: DayLayout, val events: DayEvents)
+
+@Composable
+internal fun DayTab(
+    read: DayRead?,
+    scroll: ScrollState,
+    /** The cards folded by hand; any other follows its setting (`useCardOpen`). */
+    folds: Map<String, Boolean>,
+    paint: DayPaint,
+    onFold: (String, Boolean) -> Unit,
+    onNewEvent: () -> Unit,
+) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        if (read == null) return@Column
+        if (read.layout.shown.isEmpty()) {
+            Text(
+                label(R.string.day__allCardsOff),
+                modifier = Modifier.fillMaxWidth().background(Aregoland.colors.accentSoft, RoundedCornerShape(16.dp)).padding(16.dp),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Aregoland.colors.text,
+            )
+        }
+        read.layout.shown.forEach { card ->
+            key(card.key) {
+                val open = folds[card.key] ?: card.open
+                if (card.key == CARD_EVENTS) EventsCard(read.events, open, { onFold(card.key, !open) }, paint, onNewEvent)
+            }
+        }
+    }
+}
+
+@Composable
+private fun EventsCard(events: DayEvents, open: Boolean, onToggle: () -> Unit, paint: DayPaint, onNew: () -> Unit) {
+    val colors = Aregoland.colors
+    FoldCard(
+        title = label(R.string.day__eventsTitle),
+        subtitle = pluralStringResource(R.plurals.day__eventsCount, events.count, events.count.toString()),
+        glyph = R.drawable.ic_calendar_days,
+        tone = colors.iconViolet to colors.iconVioletSoft,
+        open = open,
+        onToggle = onToggle,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            events.birthdays.forEach { BirthdayRow(it) }
+            events.sections.forEach { sec ->
+                if (events.headed) {
+                    CardHeading(
+                        if (sec.group == null) label(R.string.day__ownEventsHeading) else sec.group.ifEmpty { label(R.string.kreis__areaGroupEvents) },
+                        if (sec.group == null) R.drawable.ic_user else R.drawable.ic_users,
+                    )
+                }
+                sec.rows.forEach { EventRow(it, paint) }
+            }
+            if (events.count == 0) {
+                Text(
+                    label(R.string.day__eventsEmpty),
+                    modifier = Modifier.padding(8.dp),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic),
+                    color = colors.textMuted,
+                )
+            }
+            AddRow(label(R.string.day__eventNew), onNew)
+        }
+    }
+}
+
+@Composable
+private fun BirthdayRow(b: DayBirthday) {
+    val colors = Aregoland.colors
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier.fillMaxWidth().background(colors.iconPinkSoft, shape).border(1.dp, colors.iconPink.copy(alpha = 0.3f), shape)
+            .padding(horizontal = 16.dp, vertical = 12.dp).semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) { Glyph(R.drawable.ic_cake, null, tint = colors.iconPink, size = 18.dp) }
+        Column(Modifier.weight(1f)) {
+            Text(
+                b.name,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                if (b.age > 0) label(R.string.day__birthdayAge, b.age.toString()) else label(R.string.day__birthdayToday),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.iconPink,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EventRow(row: DayEventRow, paint: DayPaint) {
+    val colors = Aregoland.colors
+    val ev = row.entry.event
+    val shape = RoundedCornerShape(16.dp)
+    val bar = when (val p = remember(ev) { paint.of(ev.member("color")) }) {
+        is DayPaint.Paint.Tone -> colors.solid(toneOf(p.tone))
+        is DayPaint.Paint.Free -> Color(0xFF000000.toInt() or p.rgb)
+    }
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(colors.surface).border(1.dp, colors.line, shape).then(openTap(row.entry))
+            .padding(horizontal = 16.dp, vertical = 12.dp).height(IntrinsicSize.Min),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.width(4.dp).heightIn(min = 40.dp).fillMaxHeight().background(bar, CircleShape))
+        Column(Modifier.weight(1f)) {
+            // 4927: the name is never cut.
+            Text(ev.optString("title"), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.text)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Glyph(R.drawable.ic_clock, null, tint = colors.textMuted, size = 12.dp)
+                Text(
+                    if (row.allDay) label(R.string.day__allDay) else "${row.from} – ${row.to}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textMuted,
+                )
+            }
+            row.place?.let { Text("📍 $it", style = MaterialTheme.typography.bodySmall, color = colors.textMuted) }
+        }
+    }
+}
+
+/** A sub-heading in a card (`TaskSectionHeading`): the person's own, a group's, a house's. */
+@Composable
+internal fun CardHeading(text: String, icon: Int) {
+    val colors = Aregoland.colors
+    Row(
+        Modifier.padding(top = 4.dp).semantics(mergeDescendants = true) { heading() },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Glyph(icon, null, tint = colors.textMuted, size = 12.dp)
+        Text(text, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = colors.textMuted)
+    }
+}
+
+/** The dashed „+ …" row under what it adds to (`AddEntryButton`). */
+@Composable
+internal fun AddRow(text: String, onClick: () -> Unit) {
+    val colors = Aregoland.colors
+    val line = colors.line
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(16.dp))
+            .drawBehind {
+                drawRoundRect(
+                    color = line,
+                    style = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))),
+                    cornerRadius = CornerRadius(16.dp.toPx()),
+                )
+            }
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Glyph(R.drawable.ic_plus, contentDescription = null, tint = colors.accent, size = 18.dp)
+        Text(text, style = MaterialTheme.typography.labelLarge, color = colors.accent)
+    }
+}
+
+private const val CARD_EVENTS = "events"

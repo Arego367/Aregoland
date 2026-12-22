@@ -106,20 +106,26 @@ import java.util.Locale
  * comes from [DayView] (the core's day map); the colours from [DayPaint].
  *
  * The bar's tabs switch to Woche (4477hb, [WeekView]); a tap on a day of
- * the month opens that one day in Woche for this visit (3382ce).
+ * the month opens that one day in Woche for this visit (3382ce). The screen
+ * opens on „Tag" (4477qw, [DayTab], 5.37): the day's cards.
  *
  * A tap on an appointment opens its card (4477hc, [AlltagEventPage]).
  *
- * Not yet on this screen (each its own step of cover 4477): the tab „Tag“
- * (Alltag, 4477hf), the search and the gear (4477hg), a birthday's tap, the
- * tap on a room task, a done task or a Nachklang.
+ * Not yet on this screen (each its own step of cover 4477): the search and
+ * the gear (4477hg), a birthday's tap, the tap on a room task, a done task or
+ * a Nachklang.
  */
 
 /** The screen with its data: the shown month's or days' entries, read off the main thread and again on every change. */
 @Composable
 fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
-    var view by rememberSaveable { mutableStateOf(VIEW_MONTH) }
+    var view by rememberSaveable { mutableStateOf(VIEW_DAY) }
     var shown by rememberSaveable { mutableStateOf(DayView.today()) }
+    // Tag: the shown day (`dayViewDate`).
+    var shownDay by rememberSaveable { mutableStateOf(DayView.today()) }
+    // Tag: which cards were folded by hand in this visit, and how far each day is scrolled — kept while a page stands over it.
+    var folds by rememberSaveable { mutableStateOf(HashMap<String, Boolean>()) }
+    val dayScroll = androidx.compose.runtime.key(shownDay) { androidx.compose.foundation.rememberScrollState() }
     // Woche: the first shown day; null = from today on (`weekAnchor`).
     var anchor by rememberSaveable { mutableStateOf<String?>(null) }
     // 3382ce: a day tapped in Monat opens that ONE day — for this visit only; the tab brings the saved count back.
@@ -143,8 +149,11 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     val month = shown.take(7)
     var read by remember { mutableStateOf<MonthRead?>(null) }
     var weekRead by remember { mutableStateOf<WeekRead?>(null) }
-    LaunchedEffect(day, view, month, weekShown, tick) {
-        if (view == VIEW_MONTH) {
+    var dayRead by remember { mutableStateOf<DayRead?>(null) }
+    LaunchedEffect(day, view, month, weekShown, shownDay, tick) {
+        if (view == VIEW_DAY) {
+            dayRead = withContext(Dispatchers.Default) { runCatching { DayRead(shownDay, day.cards.layout(), day.cards.events(shownDay)) }.getOrNull() } ?: dayRead
+        } else if (view == VIEW_MONTH) {
             read = withContext(Dispatchers.Default) {
                 val (first, last) = monthRange(month)
                 val (days, birthdays, children) = readRange(day, first, last)
@@ -306,10 +315,14 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     if (picking) {
         BackHandler { picking = false }
         AlltagDatePage(
-            value = if (view == VIEW_MONTH) shown else anchor ?: today,
+            value = if (view == VIEW_MONTH) shown else if (view == VIEW_DAY) shownDay else anchor ?: today,
             pickMonth = view == VIEW_MONTH,
             onPick = { iso ->
-                if (view == VIEW_MONTH) shown = iso else anchor = iso.takeUnless { it == today }
+                when (view) {
+                    VIEW_MONTH -> shown = iso
+                    VIEW_DAY -> shownDay = iso
+                    else -> anchor = iso.takeUnless { it == today }
+                }
                 picking = false
             },
             onBack = { picking = false },
@@ -317,29 +330,48 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         )
         return
     }
+    val newAt: (String, String?) -> Unit = { date, time ->
+        when (proposes) {
+            true -> proposing = ProposalStart(date, time)
+            false -> form = FormStart(null, date, time)
+            null -> Unit
+        }
+    }
     androidx.compose.runtime.CompositionLocalProvider(
         LocalOpenEntry provides { e -> card = null; opened = e },
-        LocalNewAt provides { date, time ->
-            when (proposes) {
-                true -> proposing = ProposalStart(date, time)
-                false -> form = FormStart(null, date, time)
-                null -> Unit
-            }
-        },
+        LocalNewAt provides newAt,
     ) {
     AlltagScreen(
         view = view,
-        ladder = { locale -> if (view == VIEW_MONTH) monthLadder(locale, shown) else weekLadder(locale, weekShown) },
-        ladderKey = if (view == VIEW_MONTH) month else weekShown.joinToString(","),
-        showsToday = if (view == VIEW_MONTH) month == today.take(7) else anchor == null || anchor == today,
+        ladder = { locale ->
+            when (view) {
+                VIEW_MONTH -> monthLadder(locale, shown)
+                VIEW_DAY -> weekLadder(locale, listOf(shownDay))
+                else -> weekLadder(locale, weekShown)
+            }
+        },
+        ladderKey = if (view == VIEW_MONTH) month else if (view == VIEW_DAY) shownDay else weekShown.joinToString(","),
+        showsToday = when (view) {
+            VIEW_MONTH -> month == today.take(7)
+            VIEW_DAY -> shownDay == today
+            else -> anchor == null || anchor == today
+        },
         onView = { v ->
             if (v == VIEW_WEEK) oneDay = false
             view = v
         },
-        onToday = { if (view == VIEW_MONTH) shown = today else anchor = null },
+        onToday = {
+            when (view) {
+                VIEW_MONTH -> shown = today
+                VIEW_DAY -> shownDay = today
+                else -> anchor = null
+            }
+        },
         onStep = { dir ->
             if (view == VIEW_MONTH) {
                 shown = stepMonth(shown, dir)
+            } else if (view == VIEW_DAY) {
+                shownDay = stepDay(shownDay, dir)
             } else if (cfg != null && weekShown.isNotEmpty()) {
                 if (dir > 0) {
                     anchor = DayDates.plus(weekShown.last(), 1)
@@ -353,7 +385,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         onMenu = onMenu,
         action = if (proposes == true) {
             MenuAction(R.string.calendar__proposal__suggest, R.drawable.ic_plus) {
-                proposing = ProposalStart(if (view == VIEW_MONTH) shown else anchor ?: today)
+                proposing = ProposalStart(if (view == VIEW_MONTH) shown else if (view == VIEW_DAY) shownDay else anchor ?: today)
             }
         } else {
             null
@@ -361,7 +393,13 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         proposals = wishes.size,
         onProposals = { wishesOpen = true },
     ) {
-        if (view == VIEW_MONTH) {
+        if (view == VIEW_DAY) {
+            DayTab(
+                dayRead?.takeIf { it.date == shownDay }, dayScroll, folds, paint,
+                onFold = { key, open -> folds = HashMap(folds).apply { put(key, open) } },
+                onNewEvent = { newAt(shownDay, null) },
+            )
+        } else if (view == VIEW_MONTH) {
             MonthGrid(shown, today, read?.takeIf { it.month == month }, paint) { date ->
                 oneDay = true
                 anchor = date
@@ -457,7 +495,7 @@ private fun AlltagScreen(
 
 /**
  * The bar under the header (5.3, one line, 4111): the view tabs as symbols
- * (Monat · Woche; their name read out), „Heute" and the date, the date the
+ * (Monat · Woche · Tag; their name read out), „Heute" and the date, the date the
  * longest rung of the ladder that fits wholly in the row — with ‹ › first,
  * then without (`barLadder`). A tap on the date opens the date choice
  * (in Monat the month choice).
@@ -798,7 +836,7 @@ internal fun EntryPill(
 internal val LocalOpenEntry = androidx.compose.runtime.staticCompositionLocalOf<((DayEntry) -> Unit)?> { null }
 
 /** 4477jt: opens „Neuer Termin" at a day (`YYYY-MM-DD`) and a start time (`HH:mm`). */
-internal val LocalNewAt = androidx.compose.runtime.staticCompositionLocalOf<((String, String) -> Unit)?> { null }
+internal val LocalNewAt = androidx.compose.runtime.staticCompositionLocalOf<((String, String?) -> Unit)?> { null }
 
 private val CARD_SOURCES = setOf(DaySource.OWN, DaySource.HOUSE, DaySource.INVITATION)
 
@@ -962,15 +1000,25 @@ internal fun stepMonth(shown: String, dir: Int): String {
     return dateOf(c)
 }
 
+/** One day on (`navigate` in Tag); years 1..9999. */
+private fun stepDay(shown: String, dir: Int): String {
+    val c = calendarOf(shown)
+    c.add(Calendar.DAY_OF_MONTH, dir)
+    val year = c.get(Calendar.YEAR)
+    return if (c.get(Calendar.ERA) == 0 || year < YEAR_FIRST || year > YEAR_LAST) shown else dateOf(c)
+}
+
 internal fun toneOf(name: String): AccentTone = AccentTone.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: AccentTone.BLUE
 
 private val MONTH_SKELETONS = listOf("yMMMM", "yyMMMM", "yyMMM")
 private const val VIEW_MONTH = "month"
 private const val VIEW_WEEK = "week"
-/** The tabs (4111 symbols): Monat · Woche; „Tag" (Alltag, 5.37) comes with 4477hf. */
+private const val VIEW_DAY = "day"
+/** The tabs (4111 symbols): Monat · Woche · Tag. */
 private val VIEWS = listOf(
     Triple(VIEW_MONTH, R.drawable.ic_calendar, R.string.calendar__month),
     Triple(VIEW_WEEK, R.drawable.ic_columns_3, R.string.calendar__viewWeek),
+    Triple(VIEW_DAY, R.drawable.ic_sun, R.string.calendar__viewDay),
 )
 private val TAB_W = 40.dp
 private val CELL_GAP = 4.dp

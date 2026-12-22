@@ -138,6 +138,9 @@ class DayView(
     private val names = NameFacts(core)
     private val proposals = ChildProposals(core)
 
+    /** What „Tag" shows, card by card (4477qw). */
+    val cards = DayCards(core, this, names)
+
     /**
      * The days of [rangeStart]..[rangeEnd] (YYYY-MM-DD) with their entries, in
      * the order the core names them. The sources in the web's order: the own
@@ -597,7 +600,7 @@ class DayView(
      * „mine", 5004). A moved group's stage stands under its new id
      * (`currentGroupId`, card 6 `roles`).
      */
-    private fun shownInAlltag(ev: JSONObject, groups: JSONObject?): Boolean {
+    internal fun shownInAlltag(ev: JSONObject, groups: JSONObject?): Boolean {
         val gid = ev.member("groupId")
         val grouped = gid != null && gid != "" && gid != false && gid != 0
         val q = JSONObject().put("q", "alltagShown").put("grouped", grouped)
@@ -611,11 +614,11 @@ class DayView(
     }
 
     /** `currentGroupId(id)`: the group's id after a move (card 6 `roles`), else [id]. */
-    private fun currentGroupId(id: String): String =
+    internal fun currentGroupId(id: String): String =
         houseRoles("currentGroupId", JSONObject().put("id", JSONObject.quote(id))) as? String ?: id
 
     /** The stored task places' `eventGroups` (`aregoland_task_places`); unreadable reads as none. */
-    private fun eventGroups(): JSONObject? =
+    internal fun eventGroups(): JSONObject? =
         runCatching { JSONObject(core.local(TASK_PLACES) ?: return null).optJSONObject("eventGroups") }.getOrNull()
 
     /**
@@ -1228,6 +1231,11 @@ class DayView(
             val change = place.optJSONObject(3) ?: return ev
             val copy = JSONObject(ev.toString())
             copy.put("date", seg.opt("date"))
+            // „Tag" names the whole appointment's end, not the piece's (4927).
+            copy.put(
+                DayCards.WINDOW,
+                JSONObject().put("startTime", ev.opt("startTime")).put("duration", ev.opt("duration")).put("customDurationMinutes", ev.opt("customDurationMinutes")),
+            )
             if (!change.has("allDay")) {
                 copy.put("startTime", change.opt("startTime"))
                 change.optJSONObject("dur")?.let { dur -> dur.keys().forEach { k -> copy.put(k, dur.opt(k)) } }
