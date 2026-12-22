@@ -27,6 +27,7 @@
  *   the join there as `space_call_join`; the first copy either way is taken.
  */
 
+import { audioEnergyOf, loudnessBetween, type AudioEnergy } from '@/app/lib/call-speaker';
 import { MediaStreamManager, MediaAcquireCancelledError } from '@/app/lib/media-stream-manager';
 import { spaceAdmissionTicket } from '@/app/lib/space-admission';
 import { logDiag } from '@/app/lib/diagnostics';
@@ -436,6 +437,8 @@ export class SpaceCallManager {
 
   // Mesh-Modus
   private meshPeers = new Map<string, MeshPeer>();
+  /** 6743: the sound each receiver had decoded at the last look (`participantAudioLevels`). */
+  private heardBefore = new WeakMap<RTCRtpReceiver, AudioEnergy>();
   /** 5395: the encrypt worker on each sender, and what it told (`encryptWorkerMark`). */
   private encryptWorkerOf = new WeakMap<RTCRtpSender, Worker>();
   private encryptWorkerState = new WeakMap<Worker, EncryptWorkerState>();
@@ -606,6 +609,32 @@ export class SpaceCallManager {
       if (r.type === 'inbound-rtp' && r.kind === 'audio') { bytes += r.bytesReceived ?? 0; seen = true; }
     });
     return seen ? bytes : null;
+  }
+
+  /**
+   * 6743: how loud everybody else is since the last look (RMS, 0–1) — the
+   * speaking mark's source. Every mesh participant is in the answer, a silent
+   * or muted one with 0, and so is one whose engine reports no audio energy.
+   */
+  async participantAudioLevels(): Promise<Map<string, number>> {
+    if (this.mode === 'sfu') return this.livekit?.audioLevels() ?? new Map();
+    const levels = new Map<string, number>();
+    await Promise.all(Array.from(this.meshPeers.values(), async ({ deviceId, pc }) => {
+      let level = 0;
+      for (const receiver of pc.getReceivers()) {
+        if (receiver.track?.kind !== 'audio') continue;
+        try {
+          const reports: Record<string, unknown>[] = [];
+          (await receiver.getStats()).forEach((r: Record<string, unknown>) => reports.push(r));
+          const now = audioEnergyOf(reports);
+          if (!now) continue;
+          level = Math.max(level, loudnessBetween(this.heardBefore.get(receiver), now));
+          this.heardBefore.set(receiver, now);
+        } catch { /* the line closed while looking */ }
+      }
+      levels.set(deviceId, level);
+    }));
+    return levels;
   }
 
   /**

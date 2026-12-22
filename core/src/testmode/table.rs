@@ -279,6 +279,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calls.group-split", "calls", &[], &["11.12", "6.25"], &["split", "remembered"], None),
     // 6735: the video call's hidden controls stay reachable by key, focus and screen reader.
     row("calls.controls-keyboard", "calls", &[], &["6.25", "11.12", "4.90"], &["hidden", "key", "focus"], None),
+    // 6743: the speaking mark follows the sound that arrives, never a live but silent track.
+    row("calls.speaking-mark", "calls", &[], &["6.25", "11.12"], &["energy", "silent", "talking", "drawn"], None),
     row("connection.native-handover", "connection", &[], &["0.12", "0.13", "0.91", "0.132"], &["boot", "mirror", "seal", "files", "open"], None),
     row("location.gps-place-name", "location", &[], &["3.6"], &["lookup", "name"], None),
     row("connection.hardware-key", "connection", &[], &["0.130"], &["offered", "make", "sign"], None),

@@ -4,7 +4,7 @@
  * Grid-View (bis 4 Teilnehmer) / Speaker-View (5+)
  * Teilnehmer-Liste mit Name/Avatar
  * Moderator-Controls (Mute/Kick)
- * Aktiver-Sprecher-Highlight (Audio-Level Detection)
+ * Active speaker mark by the loudness that arrives (6743, `use-active-speaker`)
  * Join/Leave Animationen
  * Screen Sharing: FSK >= 16 Gate, prominente Anzeige bei den Zuschauern; wer
  * teilt, sieht nur den Hinweis „Bildschirm wird geteilt“ (5043), kein Auto-Stop
@@ -33,6 +33,7 @@ import Button from './Button';
 import Badge from './Badge';
 import CallControlButton from './CallControlButton';
 import CallControlsLayer from './CallControlsLayer';
+import { useActiveSpeaker } from '@/app/hooks/use-active-speaker';
 import { useCallControlsAutoHide } from '@/app/hooks/use-call-controls-auto-hide';
 import { MediaScrim, MediaLabel, MEDIA_SURFACE } from './MediaOverlay';
 import InlineError from "@/app/components/InlineError";
@@ -76,6 +77,8 @@ interface SpaceCallOverlayProps {
   onRejoin?: () => void;
   /** Callback: Teilnehmer-Anzeigename ermitteln */
   getDisplayName: (deviceId: string) => string;
+  /** 6743: how loud everybody else in the call is right now (`SpaceCallManager.participantAudioLevels`). */
+  readAudioLevels: () => Promise<ReadonlyMap<string, number>>;
   onLeave: () => void;
   onToggleMic: () => boolean;
   onToggleCamera: () => boolean;
@@ -128,52 +131,6 @@ interface SpaceCallOverlayProps {
     onModerate: (id: string, action: CallQuestionAction) => void;
     onSetApproval: (on: boolean) => void;
   };
-}
-
-// ── Audio-Level Detection ───────────────────────────────────────────────────
-
-function useAudioLevel(stream: MediaStream | null): number {
-  const [level, setLevel] = useState(0);
-  const ctxRef = useRef<AudioContext | null>(null);
-  const analyserRef = useRef<AnalyserNode | null>(null);
-  const rafRef = useRef<number>(0);
-
-  useEffect(() => {
-    if (!stream || stream.getAudioTracks().length === 0) {
-      setLevel(0);
-      return;
-    }
-
-    try {
-      const ctx = new AudioContext();
-      const source = ctx.createMediaStreamSource(stream);
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 256;
-      source.connect(analyser);
-      ctxRef.current = ctx;
-      analyserRef.current = analyser;
-
-      const data = new Uint8Array(analyser.frequencyBinCount);
-      const tick = () => {
-        analyser.getByteFrequencyData(data);
-        const avg = data.reduce((a, b) => a + b, 0) / data.length;
-        setLevel(avg / 255);
-        rafRef.current = requestAnimationFrame(tick);
-      };
-      tick();
-    } catch {
-      // AudioContext nicht verfuegbar
-    }
-
-    return () => {
-      cancelAnimationFrame(rafRef.current);
-      ctxRef.current?.close();
-      ctxRef.current = null;
-      analyserRef.current = null;
-    };
-  }, [stream]);
-
-  return level;
 }
 
 // ── Participant Tile ────────────────────────────────────────────────────────
@@ -496,7 +453,7 @@ export default function SpaceCallOverlay({
   callError = null,
   reconnecting = false,
   sfuStranded = false, onRejoin,
-  getDisplayName, onLeave, onToggleMic, onToggleCamera, onSetCamera,
+  getDisplayName, readAudioLevels, onLeave, onToggleMic, onToggleCamera, onSetCamera,
   onSwitchCamera, onToggleScreenShare, onMuteRemote, onKick, guestIds, asGuest,
   onAddParticipant,
   locked = false,
@@ -596,27 +553,11 @@ export default function SpaceCallOverlay({
   // 5059b: sharing from another app, the Android app's picture-in-picture window shows only the speaker.
   const inPictureInPicture = usePictureInPicture();
 
-  // ── Audio-Level Detection fuer aktiven Sprecher ─────────────────────────
-  const speakerLevels = useMemo(() => {
-    const map = new Map<string, number>();
-    // Fuer Remote-Teilnehmer: AudioContext-basiert waere optimal,
-    // aber wir verwenden hier einen vereinfachten Ansatz:
-    // der erste Teilnehmer mit aktivem Audio-Track gilt als Sprecher
-    for (const p of participants) {
-      const hasAudio = p.stream?.getAudioTracks().some(t => t.readyState === 'live' && t.enabled) ?? false;
-      map.set(p.deviceId, hasAudio ? 0.5 : 0); // Vereinfacht
-    }
-    return map;
-  }, [participants]);
-
-  // Aktivster Sprecher ermitteln (vereinfacht: erster mit Audio)
-  const activeSpeakerId = useMemo(() => {
-    for (const p of participants) {
-      const hasAudio = p.stream?.getAudioTracks().some(t => t.readyState === 'live' && t.enabled) ?? false;
-      if (hasAudio) return p.deviceId;
-    }
-    return null;
-  }, [participants]);
+  // ── Active speaker ────────────────────────────────────────────────────────
+  // 6743: by the sound that arrives, never by the track — a muted one is live too.
+  // While nobody talks nobody is marked; the big tile stays with who talked last.
+  const { speakingId, lastId } = useActiveSpeaker(callState === 'active' && participants.length > 0, readAudioLevels);
+  const focusedSpeaker = participants.find((p) => p.deviceId === (speakingId ?? lastId)) ?? participants[0];
 
   // ── Timer ─────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -657,9 +598,9 @@ export default function SpaceCallOverlay({
   }, [onToggleCamera, onSetCamera, callState, cameraBusy, ownCameraLive]);
 
   // 5060bb: the iPhone shell draws its own small window — the speaker's tile goes to it.
-  const pipSpeaker = participants.find((p) => p.deviceId === activeSpeakerId) ?? participants[0];
+  const pipSpeaker = focusedSpeaker;
   const pipTileName = pipSpeaker ? namen(pipSpeaker.deviceId) : null;
-  const pipTileSpeaking = !!pipSpeaker && pipSpeaker.deviceId === activeSpeakerId;
+  const pipTileSpeaking = !!pipSpeaker && pipSpeaker.deviceId === speakingId;
   const ownShareOnPhone = isScreenSharing && hintOnly && callState === 'active';
   useEffect(() => {
     setScreenSharePipTile(ownShareOnPhone && pipTileName ? { name: pipTileName, initials: pipTileName.split(' ').map((w) => w[0] ?? '').join('').slice(0, 2).toUpperCase(), speaking: pipTileSpeaking } : null);
@@ -724,12 +665,9 @@ export default function SpaceCallOverlay({
       className="inset-visible z-[100] bg-background flex flex-col"
       onClick={resetHideTimer}
     >
-      {inPictureInPicture && isScreenSharing && (() => {
-        const speaker = participants.find((p) => p.deviceId === activeSpeakerId) ?? participants[0];
-        return speaker ? (
-          <CallPipTile name={namen(speaker.deviceId)} stream={speaker.stream ?? null} speaking={speaker.deviceId === activeSpeakerId} />
-        ) : null;
-      })()}
+      {inPictureInPicture && isScreenSharing && pipSpeaker && (
+        <CallPipTile name={namen(pipSpeaker.deviceId)} stream={pipSpeaker.stream ?? null} speaking={pipTileSpeaking} />
+      )}
       {/* Header */}
       <CallControlsLayer
             shown={showControls}
@@ -850,9 +788,9 @@ export default function SpaceCallOverlay({
               displayName={namen(p.deviceId)}
               isModerator={moderatorIds.includes(p.deviceId)}
               isGuest={!!guestIds?.includes(p.deviceId)}
-              isActiveSpeaker={p.deviceId === activeSpeakerId}
+              isActiveSpeaker={p.deviceId === speakingId}
               isSpeakerView={!activeScreenShare && useSpeakerView}
-              isPrimarySpeaker={!activeScreenShare && useSpeakerView && p.deviceId === activeSpeakerId}
+              isPrimarySpeaker={!activeScreenShare && useSpeakerView && p.deviceId === focusedSpeaker?.deviceId}
               showModControls={isMod && p.deviceId !== myDeviceId}
               // 5058: in the 3-split the first one spans the top row — with
               // the own tile (2 others + you) and hidden with 3 others.

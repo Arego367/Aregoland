@@ -6335,6 +6335,7 @@ export default function App() {
           const label = resolvePeerLabel(deviceId, callPeerName(deviceId));
           return label && label !== deviceId ? label : i18n.t("call.unknownCaller");
         }}
+        readAudioLevels={() => groupCallManagerRef.current?.participantAudioLevels() ?? Promise.resolve(new Map())}
         onLeave={() => groupCallManagerRef.current?.leave()}
         onToggleMic={() => groupCallManagerRef.current?.toggleMic() ?? false}
         onToggleCamera={() => groupCallManagerRef.current?.toggleCamera() ?? false}

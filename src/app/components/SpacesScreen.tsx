@@ -17666,6 +17666,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           moderatorIds={spaceCallModeratorIds}
           myDeviceId={identity.deviceId}
           getDisplayName={getSpaceCallDisplayName}
+          readAudioLevels={() => spaceCallManagerRef.current?.participantAudioLevels() ?? Promise.resolve(new Map())}
           onLeave={handleLeaveSpaceCall}
           onToggleMic={() => spaceCallManagerRef.current?.toggleMic() ?? false}
           onToggleCamera={() => spaceCallManagerRef.current?.toggleCamera() ?? false}

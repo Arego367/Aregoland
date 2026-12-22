@@ -37,6 +37,7 @@ import {
   type LocalTrackPublication,
   type LocalTrack,
 } from 'livekit-client';
+import { SPEAKING_LEVEL } from '@/app/lib/call-speaker';
 
 export type LiveKitStatus =
   | 'disconnected'
@@ -300,6 +301,18 @@ export class LiveKitManager {
     this.screenPublication = null;
     this.clearAllStreams();
     this.setStatus('disconnected');
+  }
+
+  /**
+   * 6743: how loud everybody else in the room is (0–1), by identity. LiveKit
+   * names the speakers; whoever it does not name is silent.
+   */
+  audioLevels(): Map<string, number> {
+    const levels = new Map<string, number>();
+    this.room?.remoteParticipants.forEach((p) => {
+      levels.set(p.identity, p.isSpeaking ? Math.max(p.audioLevel, SPEAKING_LEVEL) : 0);
+    });
+    return levels;
   }
 
   // ── Privat ──────────────────────────────────────────────────────────────────
