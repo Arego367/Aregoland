@@ -578,6 +578,11 @@ export interface QueueSlot {
 
 /** The orders of one queue (`order.queue`) of a family towards one target, oldest first. */
 export function loadQueueOrders(target: string, family: DeliveryFamily, queue: string): DeliveryOrder[] {
+  // 6491b: most lines wait for nothing, yet every sweep asked the core once per
+  // line and queue (kind: ~500 crossings in the first minute of a page,
+  // 22.12). A target without any order has none in this queue either
+  // (`order.rs` `targets_with_orders`): one read of the targets answers them all.
+  if (!targetsWithOrders().includes(target)) return [];
   return queueAct<DeliveryOrder[]>({ op: "qQueueOrders", target, family, queue });
 }
 
