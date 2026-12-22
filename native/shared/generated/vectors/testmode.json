@@ -26321,6 +26321,12 @@
             "t": 900
           },
           {
+            "id": "calls.controls-keyboard",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "family.child-calendar-invite",
             "s": "4.*",
             "st": "vorn",
@@ -27747,6 +27753,12 @@
           },
           {
             "id": "calls.screen-share",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "calls.controls-keyboard",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -29237,6 +29249,12 @@
             "t": 900
           },
           {
+            "id": "calls.controls-keyboard",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
             "id": "family.guardian-relay",
             "s": "4.*",
             "st": "vorn",
@@ -30631,6 +30649,12 @@
           },
           {
             "id": "calls.screen-share",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "calls.controls-keyboard",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -32039,6 +32063,12 @@
           },
           {
             "id": "calls.screen-share",
+            "s": "4.*",
+            "st": "vorn",
+            "t": 900
+          },
+          {
+            "id": "calls.controls-keyboard",
             "s": "4.*",
             "st": "vorn",
             "t": 900
@@ -33192,6 +33222,7 @@
           "calls.screen-share",
           "calls.group-live",
           "calls.group-split",
+          "calls.controls-keyboard",
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
@@ -33465,6 +33496,7 @@
           "calls.screen-share",
           "calls.group-live",
           "calls.group-split",
+          "calls.controls-keyboard",
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
@@ -33753,6 +33785,7 @@
           "calls.screen-share",
           "calls.group-live",
           "calls.group-split",
+          "calls.controls-keyboard",
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
@@ -34049,6 +34082,7 @@
           "calls.screen-share",
           "calls.group-live",
           "calls.group-split",
+          "calls.controls-keyboard",
           "calls.accept",
           "calls.reject",
           "calls.video-accept",
@@ -34359,6 +34393,7 @@
           "calls.screen-share",
           "calls.group-live",
           "calls.group-split",
+          "calls.controls-keyboard",
           "calls.accept",
           "calls.reject",
           "calls.video-accept",
@@ -37520,6 +37555,21 @@
       "steps": [
         "split",
         "remembered"
+      ]
+    },
+    {
+      "category": "calls",
+      "id": "calls.controls-keyboard",
+      "needs": [],
+      "sections": [
+        "6.25",
+        "11.12",
+        "4.90"
+      ],
+      "steps": [
+        "hidden",
+        "key",
+        "focus"
       ]
     },
     {
