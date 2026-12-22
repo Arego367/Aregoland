@@ -123,6 +123,20 @@ export function networkCheck(run) {
 }
 
 /**
+ * 6116ep: the log as the console shows it — device ids, long hex runs (ids,
+ * object hashes) and names someone gave a device are masked. New lines carry
+ * none of the first and last; the journal still holds those of older versions.
+ */
+export function maskLog(text) {
+  return String(text ?? '')
+    .replace(/\bA[CL]-[0-9A-Za-z]+(?:-[0-9A-Za-z]+)*/g, '…')
+    .replace(/\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/gi, '…')
+    .replace(/\b[0-9a-f]{16,}\b/gi, '…')
+    .replace(/(Direkte Leitung offen) \([^)\n]*\)/g, '$1')
+    .replace(/(Geräte-Name aus der App gesetzt|Anfrage von):.*$/gm, '$1: …');
+}
+
+/**
  * One console session. `io`: { write(text), ask(prompt) → Promise<string|null> (null = no input / end),
  * sleep(ms) }; `deps`: { read(), drop(), now(), restart(), network() → text, log() → text }.
  * Returns how it ended: 'restart' | 'ended' | 'idle' | 'gone'.
@@ -151,7 +165,7 @@ export async function consoleSession(io, deps) {
     const p = pick.trim();
     if (p === '1') { io.write(`${CONSOLE_TEXT.restart}\n`); deps.restart(); return 'restart'; }
     if (p === '2') io.write(`${deps.network()}\n`);
-    else if (p === '3') io.write(`${deps.log()}\n`);
+    else if (p === '3') io.write(`${maskLog(deps.log())}\n`);
     else if (p === '4') return 'ended';
   }
 }

@@ -549,7 +549,8 @@ async function main() {
     }
     return;
   }
-  log(`[nest] Gekoppelt als ${account.deviceId} (Speicher-Modus, seit ${account.linkedAt}).`);
+  // 6116ep: no id in the log — the emergency console shows it (10.95).
+  log(`[nest] Gekoppelt (Speicher-Modus, seit ${account.linkedAt}).`);
 
   // App-Einstellungen (588b): Name + Speicher-Limit kommen aus der App über den
   // gekoppelten Kanal und liegen persistent im Store — NICHT mehr beim Install.

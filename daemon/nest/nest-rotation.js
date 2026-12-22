@@ -223,7 +223,7 @@ export function createRotationDoor({ cfg, identity, account, held, adopt, log = 
     });
     if (linked === 'unanswered') return { status: 503, body: { ok: false, error: 'registry_unreachable' } };
     if (linked !== 'linked') {
-      log(`[nest-rotate] Neues Konto-Geheimnis von ${issuer} abgelehnt — das Gerät steht nicht (mehr) im Konto.`);
+      log(`[nest-rotate] Neues Konto-Geheimnis abgelehnt — das sendende Gerät steht nicht (mehr) im Konto.`);
       return { status: 403, body: { ok: false, error: 'refused' } };
     }
     // 3005q: the stamp is kept as min(stamp, arrival). A device that is about to
@@ -232,7 +232,7 @@ export function createRotationDoor({ cfg, identity, account, held, adopt, log = 
     // later (409 `stale`), and the Nest kept the removed device's secret. A
     // rotation cannot have happened after it arrived here.
     adopt(inner.material, new Date(Math.min(at, now())).toISOString(), inner.verifier ?? null);
-    log(`[nest-rotate] Neues Konto-Geheimnis übernommen (Stand ${rotatedAt}, von ${issuer}). Das alte gilt hier nicht mehr.`);
+    log(`[nest-rotate] Neues Konto-Geheimnis übernommen (Stand ${rotatedAt}). Das alte gilt hier nicht mehr.`);
     return { status: 200, body: { ok: true } };
   };
 }

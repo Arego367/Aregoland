@@ -1228,7 +1228,7 @@ export function createPlaceHandler({ cfg, nestStorage, material = null, accountS
           if (typeof patch.deviceName === 'string' && store) {
             const name = patch.deviceName.slice(0, 80);
             store.set('device_name', name);
-            log(`[nest-byte] Geräte-Name aus der App gesetzt: „${name || '(leer → Default)'}".`);
+            log(`[nest-byte] Geräte-Name aus der App ${name ? 'gesetzt' : 'geleert'}.`);
           }
           // Speicher-Limit (optional): roher String, leer = kein Limit (freie Platte).
           if (typeof patch.storageLimitRaw === 'string') {

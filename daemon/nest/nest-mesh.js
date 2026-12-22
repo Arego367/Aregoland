@@ -199,7 +199,7 @@ export function createNestMesh({
     channel.onopen = () => {
       if (l.channel !== channel) return;
       clearTimeout(l.retry);
-      log(`[nest-mesh] Direkte Leitung offen (${l.peerId.slice(0, 8)}…).`);
+      log('[nest-mesh] Direkte Leitung offen.');
       try { onPeerReachable(l.peerId); } catch { /* the caller's */ }
     };
     channel.onmessage = (ev) => {
