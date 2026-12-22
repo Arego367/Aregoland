@@ -16,6 +16,23 @@ import org.json.JSONTokener
 class HeldCalendarInvites(private val core: AppCore, private val relay: GuardianRelay) {
 
     /**
+     * `holdCalendarInviteForGuardian`: holds the invitation and asks the
+     * guardians. True when it is held (or already was, unchanged) and the
+     * question lies in their queue; false = nothing is held. [name] is the
+     * organizer's name as it came; native knows no groups yet, so no group
+     * name goes with it.
+     */
+    fun hold(facts: JSONObject, name: String, record: JSONObject, now: Long = System.currentTimeMillis()): Boolean {
+        val out = calendar(true, JSONObject().put("op", "hold").put("facts", facts.toString()).put("name", JSONObject.quote(name))
+            .put("record", record.toString()).put("now", now)) as? JSONObject ?: return false
+        if (out.optString("result") != "held") return out.optString("result") == "same"
+        if (relay.askCalendarInvite(out.getString("entry"))) return true
+        // Not in the queue: nothing would ever ask, so nothing is held — a resend tries again.
+        core.act(CARD_ACCOUNT, JSONObject().put("childCalendar", JSONObject().put("op", "restore").put("list", out.getString("undo"))).toString())
+        return false
+    }
+
+    /**
      * `withdrawHeldCalendarInvite`: the organizer took the invitation back —
      * the held one goes, and the guardians' card with it. True when there was
      * one and [proven] holds for its organizer on the line it came over.

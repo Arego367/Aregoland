@@ -25,6 +25,22 @@ interface CalendarSend {
 
     /** The cancellation to [ids]: `origin` `deleted` (the appointment went) or `removed` (they are no longer invited). */
     fun cancel(eventId: String, ids: List<String>, origin: String, sender: String, deletedAt: String)
+
+    /** My answer to a received invitation (`accepted`, `declined`, `maybe`), to its [organizer]. */
+    fun rsvp(eventId: String, organizer: String, status: String)
+}
+
+/**
+ * `answerInvitation`: the answer stored and handed to [send] in one move
+ * (1988). The way is the core's (`invitations` `answerWay`): a viewer's answer
+ * stays here (4115r). False when no such invitation is stored.
+ */
+internal fun AppCore.answerInvitation(send: CalendarSend, eventId: String, status: String): Boolean {
+    val way = askDay("invitations", "answerWay", JSONObject().put("eventId", eventId)) as? JSONObject ?: return false
+    actDay("invitations", "rsvp", JSONObject().put("eventId", eventId).put("status", status))
+    val organizer = way.member("organizer") as? String
+    if (way.optBoolean("send") && !organizer.isNullOrEmpty()) send.rsvp(eventId, organizer, status)
+    return true
 }
 
 /** One question of part `invitations`, asked again with the same-person answers it needs. */

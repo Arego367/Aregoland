@@ -145,12 +145,26 @@ class GuardianRelay(
     }
 
     /**
+     * `requestCalendarInviteApproval` (4175): the guardians asked about one
+     * held invitation (card 2 `parentInbox` q `calendarInviteAsk`). Strict:
+     * true only when the question lies in the queue.
+     */
+    fun askCalendarInvite(held: String): Boolean {
+        val payload = (inbox(false, JSONObject().put("q", "calendarInviteAsk").put("inv", held)).orNull() as? String)?.let(::JSONObject) ?: return false
+        return sendReport(payload)
+    }
+
+    /**
      * `sendCalendarInviteWithdrawal`: the guardians' card of an invitation its
      * organizer took back (4175) goes — card 2 `parentInbox` q
      * `calendarInviteWithdrawal`, through the tier's gate into the queue.
      */
     fun withdrawCalendarInvite(eventId: String): Boolean {
-        val payload = JSONObject(inbox(false, JSONObject().put("q", "calendarInviteWithdrawal").put("id", eventId)) as String)
+        return sendReport(JSONObject(inbox(false, JSONObject().put("q", "calendarInviteWithdrawal").put("id", eventId)) as String))
+    }
+
+    /** `sendGuardianRelay`: a report through the tier's gate into the queue; true when it lies there. */
+    private fun sendReport(payload: JSONObject): Boolean {
         if (inbox(false, JSONObject().put("q", "gate").put("payload", payload.toString()).put("tier", tier())) != true) return false
         val stored = queue(payload) == "stored"
         if (stored) runCatching { onQueued?.invoke() }

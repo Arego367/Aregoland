@@ -16,7 +16,8 @@ import org.json.JSONObject
  * The calendar packets out (4477nv; card 0 App Module.md 0.135, card 5) —
  * the web's `onSendInvite` / `onSendInviteCancel` (`use-calendar-sync-outbox.ts`)
  * over the delivery door ([LineOutbox.deliver]), rows `calendar` and
- * `calendar-revoke`.
+ * `calendar-revoke`; and `onSendRsvp`, my answer to an invitation, row
+ * `calendar-rsvp` (4477ow).
  *
  * What the invitee gets is card 5's (`invitations` `message`, the privacy
  * shield per recipient, 1179), my name in it only where it may go (card 4
@@ -114,6 +115,28 @@ class CalendarOutbox(
         })
     }
 
+    /** `onSendRsvp` (1740): the answer with its receipt id, cleared only when the organizer filed it. */
+    override fun rsvp(eventId: String, organizer: String, status: String) {
+        val me = self.me() ?: return
+        if (eventId.isEmpty() || organizer.isEmpty() || organizer == me) return
+        val name = ownName().takeIf { it.isNotEmpty() && self.nameMayReach(listOf(organizer)) } ?: ""
+        val rsvp = JSONObject().put("_t", "calendar_rsvp").put("eventId", eventId).put("responderDeviceId", me)
+            .put("responderName", name).put("status", status)
+        fun withAck(ack: String?): JSONObject = if (ack == null) rsvp else JSONObject(rsvp.toString()).put("_ob", ack)
+        outbox.deliver(object : DoorPacket {
+            override val kind = ROW_RSVP
+            override val anchors = listOf(organizer)
+            override val notes = false
+            override val revoke = false
+            override fun park(room: String, ack: String?): Boolean {
+                val item = JSONObject().put("kind", "rsvp").put("eventId", eventId).put("rsvp", withAck(ack))
+                if (ack != null) item.put("ackId", ack)
+                return park(room, item)
+            }
+            override fun send(room: String, ack: String?): Boolean = outbox.sendOn(room, WAY_RSVP, withAck(ack).toString())
+        })
+    }
+
     /**
      * `addCalendarPending`: card 5 says what the entry drops, its order, row
      * and receipt (`invitations` `park`); the pot's `calendar` family holds it
@@ -191,7 +214,8 @@ class CalendarOutbox(
             val way = when (step.optString("way")) {
                 "invite" -> WAY_INVITE
                 "cancel" -> WAY_CANCEL
-                // The answers and proposals have no native sender yet (4477nx/ny, jj): the room stops here (FIFO).
+                "rsvp" -> WAY_RSVP
+                // The proposals have no native sender yet (4477nx/ny): the room stops here (FIFO).
                 else -> break
             }
             val row = step.optString("row")
@@ -337,8 +361,10 @@ class CalendarOutbox(
         const val TAG = "CalendarOutbox"
         const val ROW_INVITE = "calendar"
         const val ROW_REVOKE = "calendar-revoke"
+        const val ROW_RSVP = "calendar-rsvp"
         const val WAY_INVITE = "sendCalendarInvite"
         const val WAY_CANCEL = "sendCalendarInviteCancel"
+        const val WAY_RSVP = "sendCalendarRsvp"
         const val FAMILY = "calendar"
         /** The sending history's kind (`recordContactSend(room, 'calendar_invite', id)`). */
         const val HIST = "calendar_invite"

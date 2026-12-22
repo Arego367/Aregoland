@@ -1,15 +1,21 @@
 package eu.aregoland.app.live
 
 import android.util.Log
+import eu.aregoland.app.account.GuardianFacts
 import eu.aregoland.app.account.HeldCalendarInvites
 import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
+import eu.aregoland.app.day.CalendarSend
 import eu.aregoland.app.day.actDay
+import eu.aregoland.app.day.answerInvitation
 import eu.aregoland.app.day.askDay
+import eu.aregoland.app.day.foreign
 import eu.aregoland.app.day.member
 import eu.aregoland.app.day.sameAccountAnswer
+import eu.aregoland.app.day.undefMark
+import eu.aregoland.app.people.ShareGate
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -46,15 +52,129 @@ interface PacketTaker {
  * (card 4 `consent` `withdraw`) or on a child for the guardian's yes
  * ([HeldCalendarInvites]); neither → `not-yet`.
  *
- * The invitation itself follows (4477ow); until then its packet keeps the
- * „no handler" receipt.
+ * An invitation (4477ow, the web's `onCalendarInvite`) is read by card 5
+ * `wire` `invite` (a broken one is `never`), and its organizer — the stored
+ * one, else the first who sent it, else the named one — must be the line's
+ * person. Then the consent gate ([ShareGate], card 5 `invitations` `gate`):
+ * `held` waits for „Annehmen", `dropped` goes to the guardians of a child
+ * under 12 ([HeldCalendarInvites.hold]) or is `never`, `apply` files it
+ * (`invitations` `add`, held off by a deletion note). A viewer's entry and a
+ * piece of a series I answered need no second answer; a guardian's invitation
+ * is accepted at once and he is told ([CalendarSend.rsvp]).
+ *
+ * Not here yet: the notices and the „Mit dir geteilt" dialog (4477pi), the
+ * group an invitation was made in (native has no groups yet).
  */
-class CalendarInbox(private val core: AppCore, private val held: HeldCalendarInvites) : PacketTaker {
+class CalendarInbox(
+    private val core: AppCore,
+    private val held: HeldCalendarInvites,
+    private val send: CalendarSend,
+    private val me: () -> String?,
+) : PacketTaker {
+    private val shares = ShareGate(core, me)
+    private val guardians = GuardianFacts(core)
 
     override fun take(handler: String, room: String, peer: String?, packet: JSONObject): String? = when (handler) {
+        "calendarInviteCb" -> invite(room, peer, packet)
         "calendarRsvpCb" -> rsvp(room, peer, packet)
         "calendarInviteCancelCb" -> cancel(room, peer, packet)
         else -> null
+    }
+
+    private fun invite(room: String, peer: String?, p: JSONObject): String {
+        val inv = core.askDay("wire", "invite", JSONObject().put("raw", foreign(p, 3))) as? JSONObject
+            ?: return never(room, "invite: malformed")
+        val eventId = inv.optString("eventId")
+        val organizer = inv.optString("organizerDeviceId")
+        val proven = provenOn(peer)
+        // 2944c: the organizer is proven on the line; a stored or waiting invitation keeps the one it has.
+        val existing = core.askDay("invitations", "get", JSONObject().put("eventId", eventId)) as? JSONObject
+        val stored = existing?.member("organizerDeviceId") as? String
+        val owner = stored ?: shares.sender("calendar", eventId) ?: organizer
+        if (!proven(organizer) || !proven(owner)) return notYet(room, "invite: organizer not proven on this line")
+        val record = record(inv, stored ?: organizer)
+
+        val facts = JSONObject()
+        var guardianAsked = false
+        for (round in 0 until 4) {
+            val q = JSONObject().put("invite", inv).put("peerId", peer).put("facts", facts)
+            existing?.let { q.put("existing", it) }
+            val s = core.askDay("invitations", "gate", q) as? JSONObject ?: throw IllegalStateException("invite gate: no answer")
+            val done = s.optJSONObject("done")
+            if (done != null) {
+                guardianAsked = done.optBoolean("toGuardian")
+                break
+            }
+            when (s.optString("ask")) {
+                "series" -> facts.put("series", series(s.member("splitFrom") as? String, peer, proven) ?: undefMark())
+                "share" -> facts.put("gate", shares.gate(s.getJSONObject("share"), JSONObject().put("invite", record), existing != null, proven))
+                else -> facts.put("guardian", shares.toGuardian("calendar", eventId))
+            }
+        }
+        val gate = facts.optString("gate")
+        if (guardianAsked && held.hold(heldFacts(inv, record), inv.optString("organizerName"), JSONObject().put("invite", record))) {
+            Log.i(TAG, "${room.takeLast(8)} invite filed (waits for the guardian)")
+            return "yes"
+        }
+        when (gate) {
+            "apply" -> Unit
+            "held" -> {
+                Log.i(TAG, "${room.takeLast(8)} invite filed (waits for my yes)")
+                return "yes"
+            }
+            else -> return never(room, "invite: declined before or not taken from this sender")
+        }
+
+        val tomb = (core.ask(CARD_ACCOUNT, "sync", JSONObject().put("q", "tombstonedAt").put("pot", POT_INVITATION).put("id", eventId)) as? Number)?.toDouble() ?: 0.0
+        val added = core.actDay("invitations", "add", JSONObject().put("inv", record).put("tombstoned", tomb > 0)) as? JSONObject
+        if (added?.optBoolean("saved") != true) return never(room, "invite: deleted here before")
+        if (added.optJSONObject("record")?.member("myStatus") == "pending") {
+            val answered = (facts.opt("series") as? JSONObject)?.member("myStatus") as? String
+            when {
+                inv.member("viewer") == true -> store(eventId, "accepted")
+                guardians.guardianOnLine(proven) -> core.answerInvitation(send, eventId, "accepted")
+                // 3195f: the organizer took my answer along when he split the piece off.
+                answered != null && answered != "pending" -> store(eventId, answered)
+            }
+        }
+        Log.i(TAG, "${room.takeLast(8)} invite filed (applied)")
+        return "yes"
+    }
+
+    /** The invitation as it is stored: the packet's checked fields, nothing of a shielded one but its time. */
+    private fun record(inv: JSONObject, organizer: String): JSONObject {
+        val blocked = inv.member("blocked") == true
+        val out = JSONObject()
+        for (k in KEPT) inv.member(k)?.let { out.put(k, it) }
+        if (!blocked) for (k in listOf("note", "address")) inv.member(k)?.let { out.put(k, it) }
+        return out.put("title", if (blocked) "" else inv.optString("title")).put("organizerDeviceId", organizer)
+    }
+
+    /** What a guardian is shown of it (`CalendarInviteFacts`). */
+    private fun heldFacts(inv: JSONObject, record: JSONObject): JSONObject {
+        val out = JSONObject()
+        for (k in listOf("eventId", "title", "date", "startTime", "duration", "customDurationMinutes", "endDate", "address")) inv.member(k)?.let { out.put(k, it) }
+        return out.put("organizerDeviceId", record.getString("organizerDeviceId"))
+    }
+
+    /** `seriesInvitationOf`: the series I took up that this piece was split from, of the line's person. */
+    private fun series(splitFrom: String?, peer: String?, proven: (String) -> Boolean): JSONObject? {
+        if (splitFrom == null || peer == null) return null
+        return provenAsk("series", JSONObject().put("splitFrom", splitFrom).put("peerId", peer), proven)
+    }
+
+    /** `updateRsvp`: my answer, stored here only. */
+    private fun store(eventId: String, status: String) {
+        core.actDay("invitations", "rsvp", JSONObject().put("eventId", eventId).put("status", status))
+    }
+
+    /** One question of part `invitations`, asked again with whether the ids it names are the line's person. */
+    private fun provenAsk(q: String, args: JSONObject, proven: (String) -> Boolean): JSONObject? {
+        val first = core.askDay("invitations", q, args) as? JSONObject
+        val need = first?.optJSONArray("need") ?: return first
+        val ans = JSONArray()
+        for (i in 0 until need.length()) ans.put((need.optJSONObject(i)?.member("t") as? String)?.let(proven) ?: false)
+        return core.askDay("invitations", q, args.put("ans", ans)) as? JSONObject
     }
 
     private fun rsvp(room: String, peer: String?, p: JSONObject): String {
@@ -85,14 +205,7 @@ class CalendarInbox(private val core: AppCore, private val held: HeldCalendarInv
         val args = JSONObject().put("eventId", eventId)
         (p.opt("origin") as? String)?.let { args.put("origin", it) }
         (p.opt("deletedAt") as? String)?.let { args.put("deletedAt", it).put("parsed", held.dateMs(it)) }
-        var way = core.askDay("invitations", "cancelWay", args) as? JSONObject
-        val need = way?.optJSONArray("need")
-        if (need != null) {
-            val ans = JSONArray()
-            for (i in 0 until need.length()) ans.put((need.optJSONObject(i)?.member("t") as? String)?.let(proven) ?: false)
-            way = core.askDay("invitations", "cancelWay", args.put("ans", ans)) as? JSONObject
-        }
-        val to = way ?: JSONObject()
+        val to = provenAsk("cancelWay", args, proven) ?: JSONObject()
         val done = when (to.optString("do")) {
             "held" -> if (withdrawShare(eventId, peer, proven) || held.withdraw(eventId, proven)) "withdrawn while waiting" else null
             "cancel" -> {
@@ -142,7 +255,17 @@ class CalendarInbox(private val core: AppCore, private val held: HeldCalendarInv
         return "not-yet"
     }
 
+    private fun never(room: String, why: String): String {
+        Log.i(TAG, "${room.takeLast(8)} $why, never filed")
+        return "never"
+    }
+
     private companion object {
+        /** The packet's fields a stored invitation keeps as they came. */
+        val KEPT = listOf(
+            "eventId", "date", "startTime", "duration", "organizerName", "blocked", "viewer", "rrule", "exdates", "skipDays",
+            "endDate", "spanMode", "customDurationMinutes", "splitFrom",
+        )
         const val TAG = "CalendarInbox"
 
         /** The sync pot of received invitations (`calendar-sync.ts`). */

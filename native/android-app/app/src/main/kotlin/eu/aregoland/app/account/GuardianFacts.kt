@@ -46,6 +46,19 @@ class GuardianFacts(private val core: AppCore) {
         ) == true
     }
 
+    /**
+     * `isSenderMyGuardian`: card 4 `consent` q `guardian` — an anchored
+     * guardian of this child account whom [proven] places on the line.
+     */
+    fun guardianOnLine(proven: (String) -> Boolean): Boolean {
+        val facts = JSONArray()
+        for (id in guardians()) {
+            val anchored = core.ask(CARD_PEOPLE, "family", JSONObject().put("q", "anchored").put("id", id)) == true
+            facts.put(JSONObject().put("id", id).put("anchored", anchored).put("proven", proven(id)))
+        }
+        return core.ask(CARD_PEOPLE, "consent", JSONObject().put("q", "guardian").put("child", own.childAccount()).put("guardians", facts.toString())) == true
+    }
+
     /** `isClaimedGuardianDevice`: a device a roster of my guardians names, proven or not (card 4 `consent` q `claimed`). */
     fun claimed(id: String): Boolean {
         if (id.isEmpty()) return false
