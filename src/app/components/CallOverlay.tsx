@@ -12,6 +12,7 @@ import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation } from "@/i18n/react";
 import { ImageWithFallback } from '@/app/components/ImageWithFallback';
 import { getInitials } from '@/app/lib/initials';
+import { cn } from '@/app/components/ui/utils';
 import { MediaScrim, MediaLabel, MEDIA_SURFACE } from '@/app/components/MediaOverlay';
 import { OVERLAY_BG } from '@/app/components/ui/AppDialog';
 import Button from '@/app/components/Button';
@@ -563,6 +564,16 @@ export default function CallOverlay({
     </span>
   ) : null;
 
+  // 6756: picture, name and time share the column with the bar, except behind a
+  // big shared screen (which takes the room) or the other side's camera picture.
+  const personInColumn = !bigScreen && !(isVideoCallActive && hasRemoteVideo);
+  const personBox = cn(
+    'flex flex-col items-center justify-center',
+    // Behind the shared screen it stays for screen readers only: the call time
+    // would show between the screen and the buttons.
+    personInColumn ? 'min-h-0' : 'absolute inset-0 opacity-0',
+  );
+
   return (
     <motion.div
       ref={containerRef}
@@ -623,24 +634,8 @@ export default function CallOverlay({
       )}
 
       {/* ── Video-Anruf aktiv ──────────────────────────────────────────────── */}
-      {isVideoCallActive ? (
+      {isVideoCallActive && (
         <>
-          {/* Remote-Bild kommt aus dem dauerhaften <video> oben; ohne Bild den
-              Avatar-Fallback darüberlegen. */}
-          {!hasRemoteVideo && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-background">
-              <div className="w-32 h-32 rounded-full overflow-hidden border-4 border-line shadow-2xl">
-                {nameZeigen
-                  ? (contactAvatar
-                    ? <ImageWithFallback src={contactAvatar} alt={contactName} className="w-full h-full object-cover" />
-                    : <div className="w-full h-full bg-icon-blue-solid text-white flex items-center justify-center"><span className="text-4xl font-bold select-none" aria-hidden="true">{getInitials(contactName)}</span></div>)
-                  : <div className="w-full h-full bg-surface-2 flex items-center justify-center text-fg-muted"><Phone size={40} aria-hidden="true" /></div>}
-              </div>
-              {nameZeigen && <h2 className="text-xl font-bold text-fg">{contactName}</h2>}
-              <p className="text-fg-muted text-sm">{formatTime(elapsed)}</p>
-            </div>
-          )}
-
           {/* Timer-Overlay oben */}
           <CallControlsLayer
                 shown={showControls}
@@ -669,17 +664,6 @@ export default function CallOverlay({
                 )}
                 {remoteVideoBadge}
           </CallControlsLayer>
-
-          {/* Aufnahme-Einwilligungsdialog */}
-          <AnimatePresence>
-            {recording?.incomingRequest && recordingActions && (
-              <RecordConsentDialog
-                contactName={nameZeigen ? contactName : t('call.unknownCaller')}
-                onAccept={recordingActions.acceptRecording}
-                onReject={recordingActions.rejectRecording}
-              />
-            )}
-          </AnimatePresence>
 
           {/* Lokal: PiP Video — frei verschiebbar, Startposition oben rechts */}
           <motion.div
@@ -729,15 +713,71 @@ export default function CallOverlay({
             )}
           </AnimatePresence>
         </>
+      )}
+
+      {/* 6753: the shared screen and the control bar share one column, so the
+          screen ends above the bar however many rows its buttons wrap into —
+          never reserve a fixed height for the bar. The column has no z-index:
+          its children keep their place among the other layers (own picture,
+          header), and taps beside them reach the call. */}
+      <div className="absolute inset-0 flex flex-col pointer-events-none">
+      {/* 5043: the other side shares its screen — big, as in the group call
+          („{{name}} teilt den Bildschirm"); behind a lock without the name.
+          On the computer the own shared screen stands here the same way,
+          „Bildschirm wird geteilt". */}
+      {bigScreen && (
+        <div className="relative flex-1 min-h-0 mx-2 mt-[calc(5.5rem_+_env(safe-area-inset-top))] z-[5] pointer-events-auto bg-background rounded-xl overflow-hidden border-2 border-accent/30">
+          <video
+            ref={bindBigScreen}
+            autoPlay
+            playsInline
+            muted
+            className="w-full h-full object-contain"
+          />
+          <div className="absolute top-3 start-3 bg-accent backdrop-blur-sm rounded-lg px-3 py-1 flex items-center gap-2">
+            <Monitor size={14} className="text-fg" aria-hidden="true" />
+            <span className="text-xs text-fg font-medium">
+              {bigScreen.own
+                ? t('call.screenShareActive')
+                : t('call.screenShareRemote', { name: nameZeigen ? contactName : t('call.unknownCaller') })}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* 6756: picture, name and time stand in the same column. The spacer above
+          and the bar's box below grow alike, so they stand in the middle of the
+          window; where that would put them under the bar (a phone held sideways)
+          the bar's box keeps its height and they move up. Only what still does
+          not fit makes the picture smaller. Upright they may use the bar's top
+          padding (`-m*-6`), so they stay in the middle on a small phone too. */}
+      {personInColumn && (
+        <div className={cn('flex-[1_1_0px] portrait:-mb-6', isVideoCallActive && 'min-h-[calc(5.5rem_+_env(safe-area-inset-top))]')} aria-hidden="true" />
+      )}
+      {isVideoCallActive ? (
+        /* The other side's picture comes from the lasting <video> above. */
+        !hasRemoteVideo && (
+          <div className={cn(personBox, 'gap-4')}>
+            <div className="h-32 aspect-square min-h-12 shrink rounded-full overflow-hidden border-4 border-line shadow-2xl">
+              {nameZeigen
+                ? (contactAvatar
+                  ? <ImageWithFallback src={contactAvatar} alt={contactName} className="w-full h-full object-cover" />
+                  : <div className="w-full h-full [container-type:size] bg-icon-blue-solid text-white flex items-center justify-center"><span className="text-[min(2.25rem,36cqw)] font-bold select-none" aria-hidden="true">{getInitials(contactName)}</span></div>)
+                : <div className="w-full h-full bg-surface-2 flex items-center justify-center text-fg-muted"><Phone size={40} aria-hidden="true" /></div>}
+            </div>
+            {nameZeigen && <h2 className="text-xl font-bold text-fg">{contactName}</h2>}
+            <p className="text-fg-muted text-sm">{formatTime(elapsed)}</p>
+          </div>
+        )
       ) : (
         /* ── Audio-Anruf oder Wartezustand ──────────────────────────────────── */
-        <div className="flex-1 flex flex-col items-center justify-center gap-6">
+        <div className={cn(personBox, 'gap-6')}>
           {ownShareBadge}
-          <div className="w-28 h-28 rounded-full overflow-hidden border-4 border-line shadow-2xl">
+          <div className="h-28 aspect-square min-h-12 shrink rounded-full overflow-hidden border-4 border-line shadow-2xl">
             {nameZeigen
               ? (contactAvatar
                 ? <ImageWithFallback src={contactAvatar} alt={contactName} className="w-full h-full object-cover" />
-                : <div className="w-full h-full bg-icon-blue-solid text-white flex items-center justify-center"><span className="text-3xl font-bold select-none" aria-hidden="true">{getInitials(contactName)}</span></div>)
+                : <div className="w-full h-full [container-type:size] bg-icon-blue-solid text-white flex items-center justify-center"><span className="text-[min(1.875rem,36cqw)] font-bold select-none" aria-hidden="true">{getInitials(contactName)}</span></div>)
               : <div className="w-full h-full bg-surface-2 flex items-center justify-center text-fg-muted"><Phone size={44} aria-hidden="true" /></div>}
           </div>
           {/* Ohne Namen bleibt die Überschrift ganz weg — die Zeile darunter
@@ -772,56 +812,17 @@ export default function CallOverlay({
           {callState === 'active' && recording?.consent === 'rejected' && (
             <span aria-hidden="true" className="text-xs text-danger">{t('call.recordConsentRejected')}</span>
           )}
-          {/* Aufnahme-Einwilligungsdialog (Audio) */}
-          <AnimatePresence>
-            {recording?.incomingRequest && recordingActions && (
-              <RecordConsentDialog
-                contactName={nameZeigen ? contactName : t('call.unknownCaller')}
-                onAccept={recordingActions.acceptRecording}
-                onReject={recordingActions.rejectRecording}
-              />
-            )}
-          </AnimatePresence>
-        </div>
-      )}
-
-      {/* 6753: the shared screen and the control bar share one column, so the
-          screen ends above the bar however many rows its buttons wrap into —
-          never reserve a fixed height for the bar. The column has no z-index:
-          its children keep their place among the other layers (own picture,
-          header), and taps beside them reach the call. */}
-      <div className="absolute inset-0 flex flex-col pointer-events-none">
-      {/* 5043: the other side shares its screen — big, as in the group call
-          („{{name}} teilt den Bildschirm"); behind a lock without the name.
-          On the computer the own shared screen stands here the same way,
-          „Bildschirm wird geteilt". */}
-      {bigScreen && (
-        <div className="relative flex-1 min-h-0 mx-2 mt-[calc(5.5rem_+_env(safe-area-inset-top))] z-[5] pointer-events-auto bg-background rounded-xl overflow-hidden border-2 border-accent/30">
-          <video
-            ref={bindBigScreen}
-            autoPlay
-            playsInline
-            muted
-            className="w-full h-full object-contain"
-          />
-          <div className="absolute top-3 start-3 bg-accent backdrop-blur-sm rounded-lg px-3 py-1 flex items-center gap-2">
-            <Monitor size={14} className="text-fg" aria-hidden="true" />
-            <span className="text-xs text-fg font-medium">
-              {bigScreen.own
-                ? t('call.screenShareActive')
-                : t('call.screenShareRemote', { name: nameZeigen ? contactName : t('call.unknownCaller') })}
-            </span>
-          </div>
         </div>
       )}
 
       {/* ── Controls ───────────────────────────────────────────────────────── */}
+      <div className={cn('flex flex-col', personInColumn ? 'flex-[1_0_0px] portrait:-mt-6' : 'mt-auto shrink-0')}>
       <CallControlsLayer
             shown={showControls}
             offsetY={40}
             transition={{ duration: 0.2 }}
-            // `mt-auto`: without a shared screen the bar is the column's only
-            // child and still stands at the bottom (Forgejo #43).
+            // `mt-auto`: the bar stands at the bottom of its box, whatever the
+            // box's height (Forgejo #43).
             className="relative mt-auto shrink-0 z-20 pointer-events-auto pb-[calc(3rem_+_env(safe-area-inset-bottom))] pt-6 px-6"
             onClick={(e) => e.stopPropagation()}
           >
@@ -891,6 +892,19 @@ export default function CallOverlay({
             )}
       </CallControlsLayer>
       </div>
+      </div>
+
+      {/* Aufnahme-Einwilligungsdialog */}
+      <AnimatePresence>
+        {recording?.incomingRequest && recordingActions && (
+          <RecordConsentDialog
+            contactName={nameZeigen ? contactName : t('call.unknownCaller')}
+            onAccept={recordingActions.acceptRecording}
+            onReject={recordingActions.rejectRecording}
+          />
+        )}
+      </AnimatePresence>
+
     </motion.div>
   );
 }
