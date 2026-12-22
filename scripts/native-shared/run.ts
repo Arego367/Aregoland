@@ -5,16 +5,18 @@
  *   tsx scripts/native-shared/run.ts --check [part…]   fail on any difference
  *   … --write --no-verify [part…]                     write only, the parts' own
  *       verify skipped: the land path's core rebuild (seat-build.sh wasm-write,
- *       cover 6303) regenerates doors and vectors and must not turn a landing
+ *       cover 6303) regenerates the doors and must not turn a landing
  *       red over a proof (Rule 73: the build only builds)
  *
  * `pnpm native:gen` writes. `pnpm build` no longer checks (6091p, Rule 73: no
  * check scripts on the land path), so a committed output can drift from its
  * source; parts that change with ordinary sheets are therefore not committed
  * and written by the platform build (strings, manual, glyphs, tokens, content —
- * 6303). doors and vectors stay committed (the core's builds and the module
- * hash read them) and are regenerated on landing by the core rebuild. Parts: tokens, glyphs,
- * strings, vectors, doors, content. With strings and glyphs both run, every
+ * 6303). doors stays committed (the core's builds and the module hash read it)
+ * and is regenerated on landing by the core rebuild. No part writes
+ * `vectors/delivery-rules.json`: it is the source of the core's rule table
+ * (core/build.rs) and is edited by hand (6732). Parts: tokens, glyphs, strings,
+ * doors, content, manual. With strings and glyphs both run, every
  * R.string/plurals/array/drawable reference of the Android app must name a
  * generated resource (android-refs.ts, cover 5904).
  */
@@ -34,7 +36,6 @@ async function loadParts(): Promise<Part[]> {
     import('./tokens'),
     import('./glyphs'),
     import('./strings'),
-    import('./vectors'),
     import('./doors'),
     import('./content'),
     import('./manual'),
@@ -104,7 +105,7 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const mode = args.includes('--write') ? 'write' : args.includes('--check') ? 'check' : null;
   if (!mode) {
-    console.error('usage: tsx scripts/native-shared/run.ts --write|--check [tokens|glyphs|strings|vectors|doors …]');
+    console.error('usage: tsx scripts/native-shared/run.ts --write|--check [tokens|glyphs|strings|doors|content|manual …]');
     process.exit(2);
   }
   const verifyParts = !(mode === 'write' && args.includes('--no-verify'));
