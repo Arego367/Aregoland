@@ -27,6 +27,7 @@ import { useCallAudioRoute } from '@/app/hooks/use-call-audio-route';
 import { showCallerName } from '@/app/lib/notif-content';
 import { setCallAnnouncement } from '@/app/lib/call-announcement';
 import { testCallsSilent } from '@/app/lib/test-app';
+import { trackIsOff, useCallElapsed } from '@/app/hooks/use-call-elapsed';
 import CallSound from './CallSound';
 import type { CallRecordingState, CallRecordingActions } from '@/app/hooks/useCallRecording';
 import { loadFsk } from '@/app/auth/fsk';
@@ -272,7 +273,7 @@ function RecordingIndicator({ elapsed }: { elapsed: number }) {
 }
 
 export default function CallOverlay({
-  callState, callType, contactName, contactAvatar,
+  callState, activeSince, callType, contactName, contactAvatar,
   onAccept, onReject, onHangup, localStream, remoteStream,
   cameraUnavailable, onSetCamera, onAddParticipant,
   recording, recordingActions, soundEnabled = true,

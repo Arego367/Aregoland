@@ -332,6 +332,8 @@ export class CallOrchestrator {
   toggleMic(): boolean { return this.primary()?.toggleMic() ?? false; }
   toggleCamera(): boolean { return this.primary()?.toggleCamera() ?? false; }
   isMicEnabled(): boolean { return this.primary()?.isMicEnabled() ?? false; }
+  /** 6765: when the one call began to stand — see `use-call-elapsed.ts`. */
+  getActiveSince(): number | null { return this.primary()?.getActiveSince() ?? null; }
   isCameraEnabled(): boolean { return this.primary()?.isCameraEnabled() ?? false; }
   async switchCamera(): Promise<void> { await this.primary()?.switchCamera(); }
 
