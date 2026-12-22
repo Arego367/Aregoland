@@ -430,7 +430,7 @@ function ScreenShareView({
   }, [stream]);
 
   return (
-    <div className="relative w-full flex-1 min-h-0 bg-background rounded-xl overflow-hidden border-2 border-accent/30">
+    <div className="relative w-full h-full bg-background rounded-xl overflow-hidden border-2 border-accent/30">
       <video
         ref={videoRef}
         autoPlay
@@ -776,15 +776,20 @@ export default function SpaceCallOverlay({
         </div>
       )}
 
-      {/* Participant Grid / Speaker View */}
-      <div className={`${activeScreenShare ? 'h-28 shrink-0 px-2 pb-28' : `flex-1 ${ownScreenShare ? 'pt-2' : 'pt-24'} pb-28 px-2`} ${
+      {/* Participant Grid / Speaker View. 6750: the control bar below stands in
+          the flow, so the tiles end above it however many rows its buttons
+          need; `minmax(0,…)` rows keep a picture from pushing under it.
+          Under a big shared screen on a low window (a phone held sideways)
+          the row gives its height to the screen — never `hidden`, the tiles'
+          <video> carries the sound. */}
+      <div className={`${activeScreenShare ? 'h-28 [@media(max-height:500px)]:h-0 shrink-0 px-2' : `flex-1 min-h-0 ${ownScreenShare ? 'pt-2' : 'pt-24'} px-2`} ${
         activeScreenShare
           ? 'flex gap-2 overflow-x-auto'
           : useSpeakerView
-          ? 'grid grid-cols-3 grid-rows-[2fr_1fr] gap-2'
+          ? 'grid grid-cols-3 grid-rows-[minmax(0,2fr)_minmax(0,1fr)] auto-rows-[minmax(0,1fr)] gap-2'
           : splitLayout
           ? `grid gap-2 grid-rows-2 ${splitPlan.cols === 1 ? 'grid-cols-1' : 'grid-cols-2'}`
-          : `grid gap-2 ${
+          : `grid gap-2 auto-rows-[minmax(0,1fr)] ${
               totalParticipants <= 2 ? 'grid-cols-1' :
               totalParticipants <= 4 ? 'grid-cols-2' : 'grid-cols-2'
             }`
@@ -803,7 +808,9 @@ export default function SpaceCallOverlay({
               showModControls={isMod && p.deviceId !== myDeviceId}
               // 5058: in the 3-split the first one spans the top row — with
               // the own tile (2 others + you) and hidden with 3 others.
-              spanClass={splitPlan.firstSpans && i === 0 ? 'col-span-2' : ''}
+              // Under a big shared screen the tiles stand in a scrolling row, wide
+              // enough for a name.
+              spanClass={activeScreenShare ? 'shrink-0 min-w-28' : splitPlan.firstSpans && i === 0 ? 'col-span-2' : ''}
               onMute={() => onMuteRemote(p.deviceId)}
               onKick={() => onKick(p.deviceId)}
             />
@@ -835,7 +842,7 @@ export default function SpaceCallOverlay({
             shown={showControls}
             offsetY={40}
             transition={{ duration: 0.2 }}
-            className="absolute bottom-0 inset-x-0 z-20 pb-[calc(2.5rem_+_env(safe-area-inset-bottom))] pt-6 px-6"
+            className="relative mt-auto shrink-0 z-20 pb-[calc(2.5rem_+_env(safe-area-inset-bottom))] pt-6 px-6"
             onClick={e => e.stopPropagation()}
           >
             {/* Leiste liegt auf dem Videobild → 0.1.27: Scrim + weisse Aufschrift.
