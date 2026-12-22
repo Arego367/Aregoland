@@ -303,6 +303,17 @@ interface MeshPeer {
   /** 6764: workers of this line that stand ready (keyed, also in the two lists above) and serve no sender or receiver yet (`armLine`). */
   spareEncrypt: Worker[];
   spareDecrypt: Worker[];
+  /**
+   * 6764: the worker on each sender and receiver, and the sound a receiver had
+   * at the last look (6743). Maps of the line, not `WeakMap`s: WebKit throws
+   * the page's object for a sender or receiver away while the line runs and
+   * makes a new one at the next `getTransceivers()` — a weak entry was gone
+   * with it, and a sealed line read as „ohne Schicht". Held here, the object
+   * stays the same; all three go with the line.
+   */
+  encryptWorkerOf: Map<RTCRtpSender, Worker>;
+  decryptWorkerOf: Map<RTCRtpReceiver, Worker>;
+  heardBefore: Map<RTCRtpReceiver, AudioEnergy>;
   /** 6764: the line's first offer and answer are through — tracks added from here on renegotiate it. */
   negotiated: boolean;
   /** 4893: the id of the peer's own stream (its microphone's) — its camera comes on it, a screen share on another. */
@@ -404,6 +415,24 @@ export function micLost(track: Pick<MediaStreamTrack, 'muted' | 'readyState'>): 
   return track.readyState === 'ended' || (track.muted && track.readyState === 'live');
 }
 
+/** 6764: VP8 and the repair formats that carry it — what a video line with the frame layer may use. */
+const SEALABLE_VIDEO = /^video\/(vp8|rtx|red|ulpfec|flexfec-03)$/i;
+
+/**
+ * 6764: leave VP8 as the only codec of this video line, for the next offer or
+ * answer. Its packets carry a sealed picture as it is; H264 (WebKit's first
+ * choice) sends nothing of it. An engine that has no VP8 or cannot choose
+ * keeps its own order.
+ */
+function offerOnlySealableVideo(transceiver: RTCRtpTransceiver): void {
+  try {
+    const codecs = (RTCRtpReceiver.getCapabilities?.('video')?.codecs ?? []).filter((c) => SEALABLE_VIDEO.test(c.mimeType));
+    if (codecs.some((c) => /vp8$/i.test(c.mimeType))) transceiver.setCodecPreferences?.(codecs);
+  } catch (err) {
+    logCallDiag('Haus-Anruf Videoformat nicht gesetzt', String(err).slice(0, 80));
+  }
+}
+
 /** 5133: how long, after a description of a mesh line was applied, its receivers are looked at for a track no `ontrack` announced. */
 const UNANNOUNCED_TRACK_WATCH_MS = 15_000;
 /** 5133: how often within that time. */
@@ -449,13 +478,9 @@ export class SpaceCallManager {
 
   // Mesh-Modus
   private meshPeers = new Map<string, MeshPeer>();
-  /** 6743: the sound each receiver had decoded at the last look (`participantAudioLevels`). */
-  private heardBefore = new WeakMap<RTCRtpReceiver, AudioEnergy>();
-  /** 5395: the encrypt worker on each sender, and what it told (`encryptWorkerMark`). */
-  private encryptWorkerOf = new WeakMap<RTCRtpSender, Worker>();
+  /** 5395: what each encrypt worker told (`encryptWorkerMark`). */
   private encryptWorkerState = new WeakMap<Worker, EncryptWorkerState>();
-  /** 6764: the decrypt worker on each receiver, and those that opened a frame (`frameLayer`). */
-  private decryptWorkerOf = new WeakMap<RTCRtpReceiver, Worker>();
+  /** 6764: the decrypt workers that opened a frame (`frameLayer`). */
   private decryptOpened = new WeakSet<Worker>();
   /** 5382: a line's grace while it stands 'disconnected' (a field, so a test can shorten it). */
   private meshShakyGraceMs = MESH_SHAKY_GRACE_MS;
@@ -635,7 +660,7 @@ export class SpaceCallManager {
   async participantAudioLevels(): Promise<Map<string, number>> {
     if (this.mode === 'sfu') return this.livekit?.audioLevels() ?? new Map();
     const levels = new Map<string, number>();
-    await Promise.all(Array.from(this.meshPeers.values(), async ({ deviceId, pc }) => {
+    await Promise.all(Array.from(this.meshPeers.values(), async ({ deviceId, pc, heardBefore }) => {
       let level = 0;
       for (const receiver of pc.getReceivers()) {
         if (receiver.track?.kind !== 'audio') continue;
@@ -644,8 +669,8 @@ export class SpaceCallManager {
           (await receiver.getStats()).forEach((r: Record<string, unknown>) => reports.push(r));
           const now = audioEnergyOf(reports);
           if (!now) continue;
-          level = Math.max(level, loudnessBetween(this.heardBefore.get(receiver), now));
-          this.heardBefore.set(receiver, now);
+          level = Math.max(level, loudnessBetween(heardBefore.get(receiver), now));
+          heardBefore.set(receiver, now);
         } catch { /* the line closed while looking */ }
       }
       levels.set(deviceId, level);
@@ -667,10 +692,10 @@ export class SpaceCallManager {
     const receivers = peer.pc.getTransceivers()
       .filter((t) => (t.currentDirection === 'sendrecv' || t.currentDirection === 'recvonly') && !t.receiver.track.muted)
       .map((t) => t.receiver);
-    const stateOf = (s: RTCRtpSender) => { const w = this.encryptWorkerOf.get(s); return w ? this.encryptWorkerState.get(w) : undefined; };
+    const stateOf = (s: RTCRtpSender) => { const w = peer.encryptWorkerOf.get(s); return w ? this.encryptWorkerState.get(w) : undefined; };
     return {
       sealed: senders.length > 0 && senders.every((s) => stateOf(s) === 'sent'),
-      opened: receivers.length > 0 && receivers.every((r) => { const w = this.decryptWorkerOf.get(r); return !!w && this.decryptOpened.has(w); }),
+      opened: receivers.length > 0 && receivers.every((r) => { const w = peer.decryptWorkerOf.get(r); return !!w && this.decryptOpened.has(w); }),
     };
   }
 
@@ -747,7 +772,7 @@ export class SpaceCallManager {
       // `aus` is the test devices' rule (5144: every call starts with the microphone off), so it never hides `stumm`.
       const track = !s ? 'keine' : s.readyState !== 'live' ? 'ende' : s.muted ? (s.enabled ? 'stumm' : 'aus+stumm') : s.enabled ? 'laut' : 'aus';
       // 5395: what this line's encrypt worker did — none attached: no mark.
-      const worker = this.encryptWorkerOf.get(t.sender);
+      const worker = peer.encryptWorkerOf.get(t.sender);
       const mark = worker ? encryptWorkerMark(this.encryptWorkerState.get(worker)) : '';
       lines.push(`${track}|${dirs[t.currentDirection ?? t.direction] ?? '?'}|${mark}`);
     }
@@ -1634,6 +1659,9 @@ export class SpaceCallManager {
       decryptWorkers: [],
       spareEncrypt: [],
       spareDecrypt: [],
+      encryptWorkerOf: new Map(),
+      decryptWorkerOf: new Map(),
+      heardBefore: new Map(),
       negotiated: false,
       plainFrames: !this.ownFramesWork,
       relayStart: relay,
@@ -1758,6 +1786,9 @@ export class SpaceCallManager {
         decryptWorkers: [],
         spareEncrypt: [],
         spareDecrypt: [],
+        encryptWorkerOf: new Map(),
+        decryptWorkerOf: new Map(),
+        heardBefore: new Map(),
         negotiated: false,
         plainFrames: !this.ownFramesWork || peerPlain,
         relayStart: relay,
@@ -2281,6 +2312,13 @@ export class SpaceCallManager {
    * lines ran without the layer); one end late was the black shared screen and
    * the voice lost with „Kamera an".
    *
+   * THE CODEC: a picture sealed as a whole travels only as VP8. WebKit names
+   * H264 first, and its H264 packetizer looks for the start codes of the
+   * picture's parts: in a sealed one it finds none and sends nothing, without
+   * a word (measured on macOS: 45 pictures encoded, 4 packets, 0 received).
+   * So `armLine` also leaves VP8 as the line's only video codec, and no byte
+   * of a picture has to stay readable (`offerOnlySealableVideo`).
+   *
    * So: `loadLineWorkers` first (it waits), then the change, then `armLine`
    * without an await between. Only `RTCRtpScriptTransform` is used (Chrome,
    * Safari, Firefox), never the old `createEncodedStreams`.
@@ -2308,18 +2346,20 @@ export class SpaceCallManager {
   private armLine(meshPeer: MeshPeer): void {
     if (!this.hasFrameLayer(meshPeer) || meshPeer.pc.signalingState === 'closed') return;
     let short = 0;
-    for (const { sender, receiver } of meshPeer.pc.getTransceivers()) {
+    for (const transceiver of meshPeer.pc.getTransceivers()) {
+      const { sender, receiver } = transceiver;
+      if (!sender.transform && receiver.track?.kind === 'video') offerOnlySealableVideo(transceiver);
       if (!sender.transform) {
         const worker = meshPeer.spareEncrypt.shift();
         if (worker) {
-          this.encryptWorkerOf.set(sender, worker);
+          meshPeer.encryptWorkerOf.set(sender, worker);
           sender.transform = new RTCRtpScriptTransform(worker, { operation: 'encrypt' });
         } else short++;
       }
       if (!receiver.transform) {
         const worker = meshPeer.spareDecrypt.shift();
         if (worker) {
-          this.decryptWorkerOf.set(receiver, worker);
+          meshPeer.decryptWorkerOf.set(receiver, worker);
           receiver.transform = new RTCRtpScriptTransform(worker, { operation: 'decrypt' });
         } else short++;
       }
@@ -2439,6 +2479,8 @@ export class SpaceCallManager {
     peer.decryptWorkers = [];
     peer.spareEncrypt = [];
     peer.spareDecrypt = [];
+    peer.encryptWorkerOf.clear();
+    peer.decryptWorkerOf.clear();
   }
 
   // ── Call verlassen ────────────────────────────────────────────────────
