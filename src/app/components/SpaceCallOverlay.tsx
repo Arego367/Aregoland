@@ -26,6 +26,7 @@ import { usePictureInPicture } from '@/app/hooks/use-picture-in-picture';
 import CallPipTile from './CallPipTile';
 import CallSound from './CallSound';
 import { showCallerName } from '@/app/lib/notif-content';
+import { ownKnownDisplayName } from '@/app/lib/app-helpers';
 import { setCallAnnouncement } from '@/app/lib/call-announcement';
 import CallAudioRouteButton from './CallAudioRouteButton';
 import { useCallAudioRoute } from '@/app/hooks/use-call-audio-route';
@@ -119,13 +120,11 @@ interface SpaceCallOverlayProps {
    */
   /**
    * 5058 (card 11.12): the circle's group call shows the own tile („Du") in
-   * the split for 3 and 4 people instead of the draggable corner picture,
-   * and it can be hidden on this device. The house call leaves it off and
-   * keeps today's layout.
+   * the split for 3 and 4 people in a voice call too. In the video layout the
+   * own tile stands in every call from 3 people on (6752), so the house call
+   * leaves this off.
    */
   ownTile?: boolean;
-  /** 5058: the own name for the initials on the own tile (no picture). */
-  ownName?: string | null;
   questions?: {
     view: CallQuestionsView;
     /** The guardian turned the child's votes off (`areChildCallVotesBlocked`). */
@@ -278,17 +277,20 @@ function ParticipantTile({
 // ── Own Tile (5058) ─────────────────────────────────────────────────────────
 
 /**
- * 5058: the own field in the split for 3 and 4 people — label „Du", the own
+ * 5058/6752: the own field in the split, in the speaker grid and in the row
+ * under a big shared screen — label „Du", the own
  * camera mirrored like the corner picture, initials without a picture. The
  * eye top right hides it on this device only.
  */
 function OwnTile({
-  stream, hasVideo, initials, onHide,
+  stream, hasVideo, initials, sizeClass = '', onHide,
 }: {
   stream: MediaStream | null;
   hasVideo: boolean;
   /** `null`: no name to show (unknown, or behind a lock) — a person symbol. */
   initials: string | null;
+  /** 6752: the fixed width in the row under a big shared screen. */
+  sizeClass?: string;
   onHide: () => void;
 }) {
   const { t } = useTranslation();
@@ -305,7 +307,7 @@ function OwnTile({
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.8 }}
       transition={{ duration: 0.3 }}
-      className="relative rounded-2xl overflow-hidden ring-1 ring-line bg-background"
+      className={`relative rounded-2xl overflow-hidden ${sizeClass} ring-1 ring-line bg-background`}
       data-own-tile=""
     >
       {hasVideo ? (
@@ -348,6 +350,11 @@ function OwnTile({
 
 // ── Local Video PiP ─────────────────────────────────────────────────────────
 
+/**
+ * 6752: only for two people without a big shared screen. It starts top left
+ * under the header, placed by CSS so it follows a resize; top right a tile
+ * carries the moderator's buttons.
+ */
 function LocalPip({
   stream, isCameraOff, cameraUnavailable, containerRef,
 }: {
@@ -378,8 +385,7 @@ function LocalPip({
       dragConstraints={containerRef}
       dragElastic={0.05}
       dragMomentum={false}
-      initial={{ x: 16, y: typeof window !== 'undefined' ? window.innerHeight - 200 : 500 }}
-      className="absolute top-0 start-0 w-24 h-32 rounded-2xl border-2 border-line shadow-2xl z-10 cursor-grab active:cursor-grabbing overflow-hidden"
+      className="absolute top-[calc(6.5rem_+_env(safe-area-inset-top))] start-4 w-24 h-32 rounded-2xl border-2 border-line shadow-2xl z-10 cursor-grab active:cursor-grabbing overflow-hidden"
       style={{ touchAction: 'none' }}
     >
       {hasVideo ? (
@@ -455,7 +461,6 @@ export default function SpaceCallOverlay({
   onAddParticipant,
   locked = false,
   ownTile = false,
-  ownName = null,
   questions,
 }: SpaceCallOverlayProps) {
   const { t } = useTranslation();
@@ -508,7 +513,7 @@ export default function SpaceCallOverlay({
   const isMod = !!myDeviceId && moderatorIds.includes(myDeviceId);
   // 556g: open questions; a moderator counts the waiting ones too.
   const questionCount = questions ? callQuestionsBadgeCount(questions.view.questions, isMod) : 0;
-  // 4893: the video layout (own picture in the corner, controls that hide) also
+  // 4893: the video layout (own picture, controls that hide) also
   // while the own camera is on in a call that started as voice.
   const isVideoCall = mediaType === 'video' || ownCameraLive;
   const totalParticipants = participants.length + 1; // +1 fuer mich
@@ -536,15 +541,15 @@ export default function SpaceCallOverlay({
     return null;
   }, [isScreenSharing, localScreenStream, hintOnly, participants, namen, t]);
   const useSpeakerView = totalParticipants > 4;
-  // 5058: the split for 3 and 4 people with the own tile — only where the
-  // caller asks for it (circle group call), not with a big shared screen and
-  // not in the speaker view. The last show/hide choice stays on the device.
+  // 5058/6752: where I stand — a field of my own from 3 people on and under a
+  // big shared screen, else the small draggable picture (`groupCallSplit`).
+  // The last show/hide choice stays on the device.
   const [selfHidden, setSelfHidden] = useState(() => loadGroupCallSelfHidden());
   const setSelfHiddenKept = useCallback((hidden: boolean) => {
     setSelfHidden(hidden);
     saveGroupCallSelfHidden(hidden);
   }, []);
-  const splitPlan = groupCallSplit({ ownTile, totalParticipants, bigScreenShare: !!activeScreenShare, selfHidden });
+  const splitPlan = groupCallSplit({ ownTile, videoLayout: isVideoCall, totalParticipants, bigScreenShare: !!activeScreenShare, selfHidden });
   const splitLayout = splitPlan.split;
   const showOwnTile = splitPlan.showOwnTile;
   // 5059b: sharing from another app, the Android app's picture-in-picture window shows only the speaker.
@@ -644,6 +649,19 @@ export default function SpaceCallOverlay({
     );
   }
 
+  // The initials without a picture; behind a lock, or without a known name, a person symbol.
+  const ownName = showOwnTile && nameZeigen ? ownKnownDisplayName() : null;
+  const ownTileField = showOwnTile && (
+    <OwnTile
+      key="own-tile"
+      stream={localStream}
+      hasVideo={ownCameraLive && !cameraUnavailable}
+      initials={ownName ? ownName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() : null}
+      sizeClass={activeScreenShare ? 'shrink-0 w-40' : ''}
+      onHide={() => setSelfHiddenKept(true)}
+    />
+  );
+
   // ── Active Call ───────────────────────────────────────────────────────────
   return (
     <motion.div
@@ -682,7 +700,7 @@ export default function SpaceCallOverlay({
               </MediaLabel>
             </div>
             <div className="relative flex items-center gap-2">
-              {splitLayout && selfHidden && (
+              {splitPlan.ownField && selfHidden && (
                 <Button
                   variant="ghost"
                   size="icon"
@@ -783,6 +801,8 @@ export default function SpaceCallOverlay({
             }`
       }`}>
         <AnimatePresence mode="popLayout">
+          {/* 6752: first in the row under a shared screen (seen without scrolling), last in a grid. */}
+          {activeScreenShare && ownTileField}
           {participants.map((p, i) => (
             <ParticipantTile
               key={p.deviceId}
@@ -803,20 +823,12 @@ export default function SpaceCallOverlay({
               onKick={() => onKick(p.deviceId)}
             />
           ))}
-          {showOwnTile && (
-            <OwnTile
-              key="own-tile"
-              stream={localStream}
-              hasVideo={ownCameraLive && !cameraUnavailable}
-              initials={nameZeigen && ownName ? ownName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() : null}
-              onHide={() => setSelfHiddenKept(true)}
-            />
-          )}
+          {!activeScreenShare && ownTileField}
         </AnimatePresence>
       </div>
 
-      {/* Local PiP (Video-Call) */}
-      {isVideoCall && callState === 'active' && !splitLayout && (
+      {/* Local PiP (video layout, two people) */}
+      {isVideoCall && callState === 'active' && !splitPlan.ownField && (
         <LocalPip
           stream={localStream}
           isCameraOff={isCameraOff}

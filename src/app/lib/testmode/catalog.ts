@@ -8028,25 +8028,47 @@ const groupSplit = scenarioOf({
   async run(ctx) {
     const view = await import('@/app/lib/group-call-self-view');
     await ctx.step('split', async () => {
-      const of = (totalParticipants: number, over: { ownTile?: boolean; bigScreenShare?: boolean; selfHidden?: boolean } = {}) =>
-        view.groupCallSplit({ ownTile: true, bigScreenShare: false, selfHidden: false, totalParticipants, ...over });
+      const of = (totalParticipants: number, over: { ownTile?: boolean; videoLayout?: boolean; bigScreenShare?: boolean; selfHidden?: boolean } = {}) =>
+        view.groupCallSplit({ ownTile: true, videoLayout: true, bigScreenShare: false, selfHidden: false, totalParticipants, ...over });
       const want = (name: string, got: ReturnType<typeof of>, split: boolean, showOwnTile: boolean, cols: 1 | 2, firstSpans: boolean) => {
-        if (got.split !== split || got.showOwnTile !== showOwnTile || got.cols !== cols || got.firstSpans !== firstSpans) {
+        if (got.split !== split || !got.ownField || got.showOwnTile !== showOwnTile || got.cols !== cols || got.firstSpans !== firstSpans) {
           throw new Error(`${name}: ${JSON.stringify(got)}`);
         }
       };
-      want('drei mit mir', of(3), true, true, 2, true);
-      want('vier mit mir', of(4), true, true, 2, false);
-      want('drei, ich ausgeblendet', of(3, { selfHidden: true }), true, false, 1, false);
-      want('vier, ich ausgeblendet', of(4, { selfHidden: true }), true, false, 2, true);
-      for (const [name, got] of [
-        ['zwei', of(2)],
-        ['fünf', of(5)],
-        ['acht', of(8)],
-        ['großer geteilter Bildschirm', of(3, { bigScreenShare: true })],
-        ['Hausanruf ohne eigene Kachel', of(4, { ownTile: false })],
+      // 6752: the house video call (no `ownTile`) splits like the circle's call, video or voice.
+      for (const [call, over] of [
+        ['Gruppe, Video', {}],
+        ['Gruppe, Sprache', { videoLayout: false }],
+        ['Haus, Video', { ownTile: false }],
       ] as const) {
-        if (got.split || got.showOwnTile) throw new Error(`${name} wurde aufgeteilt: ${JSON.stringify(got)}`);
+        want(`${call}: drei mit mir`, of(3, over), true, true, 2, true);
+        want(`${call}: vier mit mir`, of(4, over), true, true, 2, false);
+        want(`${call}: drei, ich ausgeblendet`, of(3, { ...over, selfHidden: true }), true, false, 1, false);
+        want(`${call}: vier, ich ausgeblendet`, of(4, { ...over, selfHidden: true }), true, false, 2, true);
+      }
+      // 6752: the own field without the split — speaker grid and the row under a big shared screen.
+      for (const ownTile of [true, false]) {
+        const call = ownTile ? 'Gruppe' : 'Haus';
+        for (const [name, count, bigScreenShare] of [
+          ['fünf', 5, false],
+          ['acht', 8, false],
+          ['zwei, großer geteilter Bildschirm', 2, true],
+          ['drei, großer geteilter Bildschirm', 3, true],
+          ['fünf, großer geteilter Bildschirm', 5, true],
+        ] as const) {
+          want(`${call}: ${name}`, of(count, { ownTile, bigScreenShare }), false, true, 2, false);
+          want(`${call}: ${name}, ich ausgeblendet`, of(count, { ownTile, bigScreenShare, selfHidden: true }), false, false, 2, false);
+        }
+      }
+      for (const [name, got] of [
+        ['zwei, Gruppe', of(2)],
+        ['zwei, Haus', of(2, { ownTile: false })],
+        ['drei, Haus-Sprachanruf', of(3, { ownTile: false, videoLayout: false })],
+        ['fünf, Haus-Sprachanruf', of(5, { ownTile: false, videoLayout: false })],
+        ['fünf, Gruppen-Sprachanruf', of(5, { videoLayout: false })],
+        ['drei, Gruppen-Sprachanruf mit großem geteilten Bildschirm', of(3, { videoLayout: false, bigScreenShare: true })],
+      ] as const) {
+        if (got.split || got.ownField || got.showOwnTile) throw new Error(`${name} bekam ein eigenes Feld: ${JSON.stringify(got)}`);
       }
     });
     await ctx.step('remembered', async () => {

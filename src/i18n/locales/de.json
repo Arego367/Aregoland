@@ -11705,7 +11705,7 @@
         "group-split": {
           "title": "Gruppenanruf – Aufteilung mit eigenem Bild",
           "steps": {
-            "split": "Aufteilung bei 3 und 4, ausgeblendet und ohne Aufteilung",
+            "split": "Eigenes Feld bei 3, 4, ab 5 und unter einem geteilten Bildschirm; zu zweit keines",
             "remembered": "„Mich ausblenden“ bleibt auf dem Gerät"
           }
         },
