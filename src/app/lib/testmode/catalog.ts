@@ -103,6 +103,8 @@ import { armedForIncomingCall, busyNonce, GROUP_ALONE_MS, GROUP_CALL_RELEASED, g
 import { holdLeaveProbe, houseLeaveLines } from '@/app/lib/testmode/house-partner';
 import { SpaceCallManager } from '@/app/lib/space-call-manager';
 import { houseCallE2EE } from '@/app/lib/testmode/house-call-e2ee';
+import { HouseCallWire } from '@/app/lib/testmode/house-call-wire';
+import CallSound from '@/app/components/CallSound';
 import { getSessionToken } from '@/app/auth/session-token';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { isDesktopFolderShell } from '@/app/lib/nest/folder-shell-desktop';
@@ -7283,6 +7285,7 @@ const cameraSwitch = scenarioOf({
         // 5188: a lone firefox-laptop red gave only the track count — the text
         // now says whether the camera gave frames, they went out, and came in.
         if (!live) throw new Error(`das Bild kam bei der Gegenseite nicht an (${remoteVideo().length} Bildspur(en); A: ${await a.videoReport()}; B: ${await b.videoReport()})`);
+        if (!await pictureDrawn(() => remoteVideo().find((t) => !t.muted), CAMERA_SWITCH_WAIT_MS, ctx.signal)) throw new Error(`das Kamerabild kam an, wurde bei der Gegenseite aber nicht zum Bild (B: ${await b.videoReport()})`);
       });
       await ctx.step('off', async () => {
         if (!await a.setCamera(false)) throw new Error('die Kamera ging nicht aus');
@@ -7512,6 +7515,7 @@ const screenShare = scenarioOf({
           return !!t && t.readyState === 'live' && !t.muted;
         }, SCREEN_SHARE_WAIT_MS, ctx.signal);
         if (!seen) throw new Error('der geteilte Bildschirm kam bei der Gegenseite nicht an');
+        if (!await pictureDrawn(() => b.getRemoteScreenStream()?.getVideoTracks()[0], SCREEN_SHARE_WAIT_MS, ctx.signal)) throw new Error(`der geteilte Bildschirm kam an, wurde bei der Gegenseite aber nicht zum Bild (${await b.videoReport()})`);
         const mixed = (b.getRemoteStream()?.getVideoTracks() ?? []).some((t) => b.getRemoteScreenStream()?.getVideoTracks().includes(t));
         if (mixed) throw new Error('der Bildschirm lief im Ton-/Kamera-Strom der Gegenseite mit');
         if (!b.getRemoteStream()?.getAudioTracks().some((t) => t.readyState === 'live')) throw new Error('mit dem Bildschirm ging der Ton der Gegenseite');
@@ -7532,6 +7536,163 @@ const screenShare = scenarioOf({
       await new Promise((r) => setTimeout(r, 300));
       a.destroy();
       b.destroy();
+      setOwnCall(null);
+    }
+  },
+});
+
+/**
+ * 6764 (card 6 6.25, card 11 11.12): camera and screen added to a RUNNING house
+ * or group call — both one engine (`SpaceCallManager`). What the other side
+ * gets is measured on decoded pictures, on the sound's own element
+ * (`CallSound`) and on the frame layer (frames sealed and opened), never on „the track is there": the fault this guards showed a
+ * live track, a label and rising bytes, and decoded nothing.
+ *
+ * Three calls of this page over a stand-in for the server's line
+ * (house-call-wire.ts); lines, renegotiation and frame encryption are the
+ * real ones. The pictures are drawn, so it runs without a camera. Steps: A and
+ * B in a voice call, B hears A · A's camera on: B decodes it and hears on ·
+ * off: B still hears, also with its element bound anew (the view opened
+ * again) · on again · A shares its screen: B decodes it · C joins while the
+ * share runs and decodes it too. Under FSK 16 the share steps are skipped.
+ */
+const MID_CALL_WAIT_MS = 20_000;
+
+const midCallMedia = scenarioOf({
+  id: 'calls.mid-call-media',
+  timeoutMs: 300_000,
+  async run(ctx) {
+    const { calls } = getTestBridge();
+    await ctx.step('free', async () => {
+      const giveUp = Date.now() + HOUSE_CALL_WAIT_MS;
+      while (servingPartnerCall() || calls.inCall() || pageHidden()) {
+        if (Date.now() >= giveUp || ctx.signal.aborted) {
+          throw new Error(`das Mikrofon wurde nicht frei (${Math.round(HOUSE_CALL_WAIT_MS / 1000)} s gewartet: ${pageHidden() ? 'App im Hintergrund' : 'ein Partner-Anruf läuft'})`);
+        }
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+      setOwnCall('calling', null);
+    });
+    const wire = new HouseCallWire(`testlauf-${newNonce()}`);
+    const errors: string[] = [];
+    const engine = (): SpaceCallManager => new SpaceCallManager({
+      onStateChange: () => {}, onParticipantsChange: () => {}, onLocalStream: () => {},
+      onError: (e) => { errors.push(e.code); },
+      onModeratorsChange: () => {}, onKicked: () => {}, onMutedByModerator: () => {}, onScreenShareChange: () => {},
+    }, wire.open);
+    const quickly = async (ok: () => Promise<boolean>, ms: number, signal: AbortSignal) => {
+      for (const end = Date.now() + ms; Date.now() < end && !signal.aborted;) {
+        if (await ok()) return true;
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      return false;
+    };
+    const [idA, idB, idC] = ['testlauf-a', 'testlauf-b', 'testlauf-c'];
+    const a = engine();
+    const b = engine();
+    const c = engine();
+    const cameras: ReturnType<typeof drawnScreen>[] = [];
+    const screen = drawnScreen();
+    const { host, root, done } = probeRoot(ctx.signal);
+    let bound = 0;
+    const seenBy = (m: SpaceCallManager) => m.getParticipants().find((p) => p.deviceId === idA);
+    /** B's sound of A runs: the element the call views use, its clock moving. */
+    const hears = async (when: string) => {
+      const draw = () => flushSync(() => root.render(createElement(CallSound, { key: bound, stream: seenBy(b)?.stream })));
+      const el = () => host.querySelector<HTMLVideoElement>('[data-call-sound]');
+      let last = -1;
+      let moved = 0;
+      const ok = await quickly(async () => {
+        draw();
+        const now = el()?.currentTime ?? 0;
+        moved = last >= 0 && now > last ? moved + 1 : 0;
+        last = now;
+        return moved >= 3;
+      }, MID_CALL_WAIT_MS, ctx.signal);
+      if (!ok) throw new Error(`${when}: B hört A nicht (readyState ${el()?.readyState ?? '-'}, Zeit ${last.toFixed(1)}, Tonspuren ${seenBy(b)?.stream?.getAudioTracks().length ?? 0})`);
+    };
+    /** A picture of A is decoded at `m`: its track runs and the decoded count rises. */
+    const decodes = async (m: SpaceCallManager, who: string, what: 'camera' | 'screen') => {
+      const total = async () => (await m.peerPicturesDecoded(idA))?.reduce((x, y) => x + y, 0) ?? 0;
+      const track = () => (what === 'screen' ? seenBy(m)?.screenStream : seenBy(m)?.stream)?.getVideoTracks()[0];
+      const before = await total();
+      const drawn = await pictureDrawn(track, MID_CALL_WAIT_MS, ctx.signal);
+      if (drawn && await quickly(async () => (await total()) >= before + 3, MID_CALL_WAIT_MS, ctx.signal)) return;
+      const t = track();
+      throw new Error(`${who} sieht ${what === 'screen' ? 'den geteilten Bildschirm' : 'die Kamera'} von A nicht (Spur ${t ? `${t.readyState}${t.muted ? ', stumm' : ''}` : 'fehlt'}, ${drawn ? 'Bild steht' : 'kein Bild'}, entschlüsselte Bilder ${(await m.peerPicturesDecoded(idA))?.join('/') ?? '-'}, vorher ${before})`);
+    };
+    /** Every track between A and the other goes through the frame layer, both ways (a pair without it, 5133, has none to check). */
+    const sealed = async (m: SpaceCallManager, id: string, when: string) => {
+      const both = () => [a.frameLayer(id), m.frameLayer(idA)];
+      const ok = await quickly(async () => both().every((l) => !l || (l.sealed && l.opened)), MID_CALL_WAIT_MS, ctx.signal);
+      const say = (l: ReturnType<SpaceCallManager['frameLayer']>) => (l ? `gesendet ${l.sealed ? 'verschlüsselt' : 'OHNE Schicht'}, empfangen ${l.opened ? 'geöffnet' : 'nicht geöffnet'}` : 'ohne Schicht');
+      if (!ok) throw new Error(`${when}: die Frame-Verschlüsselung trägt nicht (A: ${say(both()[0])}; ${id.slice(-1).toUpperCase()}: ${say(both()[1])})`);
+    };
+    const join = (m: SpaceCallManager, id: string) => m.join(wire.spaceId, id, 'audio', wire.e2ee(id));
+    /** A's camera: a drawn picture already in its stream — `setCamera` takes a live one as it is. */
+    const cameraOn = async () => {
+      const camera = drawnScreen();
+      cameras.push(camera);
+      a.getLocalStream()?.addTrack(camera.stream.getVideoTracks()[0]);
+      if (!await a.setCamera(true)) throw new Error('die Kamera ging im Anruf nicht an');
+    };
+    try {
+      await ctx.step('voice', async () => {
+        void join(a, idA);
+        if (!await quickly(async () => a.getState() === 'active', MID_CALL_WAIT_MS, ctx.signal)) throw new Error(`A kam nicht in den Anruf (${a.getState()} ${errors.join(', ')})`);
+        void join(b, idB);
+        if (!await quickly(async () => a.isPeerConnected(idB) && b.isPeerConnected(idA), MID_CALL_WAIT_MS, ctx.signal)) {
+          throw new Error(`die Leitung zwischen A und B stand nicht (A ${a.peerLineState(idB)}, B ${b.peerLineState(idA)} ${errors.join(', ')})`);
+        }
+        await hears('im Sprachanruf');
+        await sealed(b, idB, 'im Sprachanruf');
+      });
+      await ctx.step('camera-on', async () => {
+        await cameraOn();
+        await decodes(b, 'B', 'camera');
+        await hears('nach „Kamera an“');
+        await sealed(b, idB, 'nach „Kamera an“');
+      });
+      await ctx.step('camera-off', async () => {
+        if (!await a.setCamera(false)) throw new Error('die Kamera ging im Anruf nicht aus');
+        const off = await quickly(async () => seenBy(b)?.stream?.getVideoTracks().every((t) => t.muted) ?? false, MID_CALL_WAIT_MS, ctx.signal);
+        if (!off) throw new Error('bei B blieb das Bild von A stehen');
+        await hears('nach „Kamera aus“');
+        bound++; // the call view opened again: a new element on the same stream
+        await hears('nach „Kamera aus“ und neu geöffneter Ansicht');
+      });
+      await ctx.step('camera-again', async () => {
+        await cameraOn();
+        await decodes(b, 'B', 'camera');
+        await hears('nach dem zweiten „Kamera an“');
+      });
+      if (!SpaceCallManager.screenShareAllowedAt(loadFskLevel())) {
+        ctx.skip('share', 'no screen share under FSK 16');
+        ctx.skip('late', 'no screen share under FSK 16');
+        return;
+      }
+      await ctx.step('share', async () => {
+        await a.startScreenShare(async () => screen.stream);
+        if (!a.isScreenSharing()) throw new Error(`das Teilen ging nicht an (${errors.join(', ')})`);
+        await decodes(b, 'B', 'screen');
+        await hears('beim Teilen');
+        await sealed(b, idB, 'beim Teilen');
+      });
+      await ctx.step('late', async () => {
+        void join(c, idC);
+        if (!await quickly(async () => c.isPeerConnected(idA), MID_CALL_WAIT_MS, ctx.signal)) throw new Error(`C kam nicht dazu (${c.getState()}, Leitung ${c.peerLineState(idA)})`);
+        await decodes(c, 'C', 'screen');
+        await decodes(c, 'C', 'camera');
+        await sealed(c, idC, 'bei C');
+      });
+    } finally {
+      done();
+      for (const m of [c, b, a]) {
+        if (m.getState() !== 'idle') await m.leave().catch(() => {});
+        m.destroy();
+      }
+      screen.stop();
+      cameras.forEach((x) => x.stop());
       setOwnCall(null);
     }
   },
@@ -9146,6 +9307,32 @@ const gpsPlaceName = scenarioOf({
 });
 
 /** Polls `test` every 2 s until it holds or `timeoutMs` passed; the last answer. */
+/**
+ * 6764: a call's picture is really decoded here — an element of its own shows
+ * it with a width. A live, unmuted track alone says only that data arrives.
+ */
+async function pictureDrawn(track: () => MediaStreamTrack | undefined, timeoutMs: number, signal: AbortSignal): Promise<boolean> {
+  const view = document.createElement('video');
+  view.muted = true;
+  view.playsInline = true;
+  view.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0';
+  document.body.appendChild(view);
+  try {
+    for (const end = Date.now() + timeoutMs; Date.now() < end && !signal.aborted;) {
+      const t = track();
+      if (t && !t.muted) {
+        if ((view.srcObject as MediaStream | null)?.getTracks()[0] !== t) { view.srcObject = new MediaStream([t]); void view.play().catch(() => {}); }
+        if (view.videoWidth > 0) return true;
+      }
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    return false;
+  } finally {
+    view.srcObject = null;
+    view.remove();
+  }
+}
+
 async function pollFor(test: () => Promise<boolean>, timeoutMs: number, signal: AbortSignal): Promise<boolean> {
   const end = Date.now() + timeoutMs;
   for (;;) {
@@ -22803,6 +22990,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   cameraSwitch,
   lostCandidates,
   screenShare,
+  midCallMedia,
   groupLive,
   groupSplit,
   controlsKeyboard,

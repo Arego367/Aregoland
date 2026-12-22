@@ -273,6 +273,9 @@ pub const SCENARIOS: &[Row] = &[
     row("calls.lost-candidates", "calls", &[], &["4.136"], &["free", "lost", "connected"], None),
     // 5043: the own screen shared in a running 1:1 call (a drawn picture stands in for the picker).
     row("calls.screen-share", "calls", &[], &["4.135", "4.61", "4.95"], &["free", "voice", "share", "seen", "stop"], None),
+    // 6764: camera and screen added to a running house/group call are decoded by
+    // the others, who hear on throughout; a late joiner gets the running share.
+    row("calls.mid-call-media", "calls", &[], &["6.25", "11.12"], &["free", "voice", "camera-on", "camera-off", "camera-again", "share", "late"], None),
     // 5042: a running group call seen by the members not in it — the notice
     // filed, its names, full, my own call, the end and a notice gone stale.
     row("calls.group-live", "calls", &[], &["11.12", "11.1", "11.2"], &["notice", "names", "full", "mine", "left", "ended", "stale"], None),

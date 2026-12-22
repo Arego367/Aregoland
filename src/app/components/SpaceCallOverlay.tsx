@@ -24,6 +24,7 @@ import { loadFsk } from '@/app/auth/fsk';
 import { ownShareHintOnly, setScreenSharePipTile } from '@/app/lib/screen-capture';
 import { usePictureInPicture } from '@/app/hooks/use-picture-in-picture';
 import CallPipTile from './CallPipTile';
+import CallSound from './CallSound';
 import { showCallerName } from '@/app/lib/notif-content';
 import { setCallAnnouncement } from '@/app/lib/call-announcement';
 import CallAudioRouteButton from './CallAudioRouteButton';
@@ -170,24 +171,16 @@ function ParticipantTile({
   }, [participant.stream]);
   const hasVideo = participant.stream?.getVideoTracks().some(t => t.readyState === 'live' && t.enabled && !t.muted) ?? false;
 
-  // 504h: EIN dauerhaftes, nicht stummgeschaltetes <video> pro Teilnehmer trägt
-  // Bild UND Ton. Vorgeschichte (analog 504g): Bei Audio-only-Teilnehmern wurde
-  // ein verstecktes <audio className="hidden"> (display:none) gerendert und das
-  // videoRef per `as any` darauf umgehängt. Auf der Android-System-WebView spielt
-  // ein display:none-Element einen Remote-WebRTC-Stream aber NICHT ab — also
-  // blieben Audio-only-Teilnehmer stumm; zusätzlich riss der Wechsel
-  // <video>↔<audio> (Remount bei hasVideo-Änderung) srcObject ab. Jetzt bleibt das
-  // <video> dauerhaft gemountet (nie display:none, nur auf 1px verkleinert, wenn
-  // kein Bild da ist — Ton läuft weiter, Avatar liegt darüber). play() explizit,
-  // weil ein nachträglich per srcObject gefülltes Element auf der WebView nicht von
-  // allein startet.
+  // The picture only, always muted: the person's sound has an element of its
+  // own (`CallSound`, 6764), so a picture that does not come takes no voice
+  // with it. The element stays mounted (504h, one pixel without a picture) and
+  // is started by hand — the Android WebView does not start one filled later.
   useEffect(() => {
     const el = videoRef.current;
     if (!el) return;
     const stream = participant.stream ?? null;
     if (el.srcObject !== stream) el.srcObject = stream;
-    // 5144: on a test device the other members are not played (the call still runs).
-    el.muted = testCallsSilent();
+    el.muted = true;
     if (stream) void el.play().catch(() => {});
   }, [participant.stream]);
 
@@ -204,14 +197,13 @@ function ParticipantTile({
         isPrimarySpeaker && isSpeakerView ? 'col-span-2 row-span-2' : ''
       } ${spanClass} ${isActiveSpeaker ? 'ring-2 ring-accent' : 'ring-1 ring-line'} bg-background`}
     >
-      {/* Dauerhaftes Remote-<video>: trägt Bild UND Ton, nie display:none. Mit Bild
-          füllt es die Kachel; ohne Bild auf 1px verkleinert — der Ton läuft weiter,
-          der Avatar darunter liegt darüber. */}
+      {/* The picture (6764: muted, the sound is `CallSound`'s): fills the tile, one pixel without one. */}
       {participant.stream && (
         <video
           ref={videoRef}
           autoPlay
           playsInline
+          muted
           aria-hidden="true"
           className={
             hasVideo
@@ -781,8 +773,8 @@ export default function SpaceCallOverlay({
           need; `minmax(0,…)` rows keep a picture from pushing under it.
           Under a big shared screen on a low window (a phone held sideways)
           the row gives its height to the screen; `invisible` takes its buttons
-          out of the tab order — never `hidden`, the tiles' <video> carries
-          the sound. */}
+          out of the tab order. The sound does not hang on the tiles (6764). */}
+      {participants.map((p) => p.stream && <CallSound key={`sound-${p.deviceId}`} stream={p.stream} />)}
       <div className={`${activeScreenShare ? 'h-32 py-2 shrink-0 px-2 [@media(max-height:500px)]:h-0 [@media(max-height:500px)]:py-0 [@media(max-height:500px)]:invisible' : `flex-1 min-h-0 ${ownScreenShare ? 'pt-2' : 'pt-24'} px-2`} ${
         activeScreenShare
           ? 'flex gap-2 overflow-x-auto'

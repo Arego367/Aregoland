@@ -27,6 +27,7 @@ import { useCallAudioRoute } from '@/app/hooks/use-call-audio-route';
 import { showCallerName } from '@/app/lib/notif-content';
 import { setCallAnnouncement } from '@/app/lib/call-announcement';
 import { testCallsSilent } from '@/app/lib/test-app';
+import CallSound from './CallSound';
 import type { CallRecordingState, CallRecordingActions } from '@/app/hooks/useCallRecording';
 import { loadFsk } from '@/app/auth/fsk';
 import { isScreenShareSupported, ownShareHintOnly, setScreenSharePipTile } from '@/app/lib/screen-capture';
@@ -318,9 +319,7 @@ export default function CallOverlay({
   // per fail-closed (p2p-manager) ohnehin geprüft, bevor verbunden wird — es gibt
   // keinen unsicheren Zustand zum Anzeigen (Aras 454cm).
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
-  // 504g: EIN einziges Remote-<video>-Element trägt Bild UND Ton. Es ist NICHT
-  // stummgeschaltet und nie display:none — beides hatte auf der Android-System-
-  // WebView den Ton verschluckt (siehe Effekt + Render unten).
+  // The other side's picture (muted; the sound is `CallSound`'s, 6764).
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
   // 5043: the screen shown big — the other side's, or on the computer the
   // own one. The phone app shows the own one never big (designer 5043n).
@@ -330,7 +329,7 @@ export default function CallOverlay({
     : ownScreenBig ? { stream: ownScreenStream!, own: true }
     : null;
   const bigScreenStream = bigScreen?.stream ?? null;
-  // A muted <video> of its own (the call's sound stays on the one above).
+  // A muted <video> of its own.
   const bindBigScreen = useCallback((el: HTMLVideoElement | null) => {
     if (el && el.srcObject !== bigScreenStream) {
       el.srcObject = bigScreenStream;
@@ -426,22 +425,15 @@ export default function CallOverlay({
     }
   }, [localStream, callState, callType]);
 
-  // 504g — Remote-Bild UND -Ton an EIN <video>-Element binden (nicht stumm).
-  // Vorgeschichte: 504a hatte den Ton auf ein verstecktes <audio> ausgelagert und
-  // das <video> stummgeschaltet. Auf der Android-System-WebView spielt ein
-  // display:none-<audio> einen Remote-WebRTC-Stream aber NICHT ab — der Ton lief
-  // nur über ein im Layout sichtbares <video>. Folge: das Handy sah das Bild des
-  // Browsers, hörte ihn aber nicht. Jetzt trägt das <video> selbst den Ton; es ist
-  // dauerhaft gemountet (nie display:none, nur auf 1px verkleinert, wenn kein Bild
-  // anzuzeigen ist), damit es keine Mount-/Bind-Lücke gibt. play() explizit, weil
-  // ein nachträglich per srcObject gefülltes Element auf der WebView nicht von
-  // allein startet.
+  // The other side's picture, always muted: its sound has an element of its own
+  // (`CallSound`, 6764), so a picture that does not come takes no voice with
+  // it. Mounted while the stream is there (one pixel without a picture) and
+  // started by hand — the Android WebView does not start one filled later.
   useEffect(() => {
     const el = remoteVideoRef.current;
     if (!el) return;
     if (el.srcObject !== remoteStream) el.srcObject = remoteStream;
-    // 3489fg: on a test device the other side is not played (the call still runs).
-    el.muted = testCallsSilent();
+    el.muted = true;
     if (remoteStream) void el.play().catch(() => {});
     // 504m — „Bild liegt an"-Zustand frisch auswerten, sobald sich der Stream
     // ändert. Hat das Element schon Frame-Maße (videoWidth>0), gilt das Bild
@@ -604,16 +596,15 @@ export default function CallOverlay({
       <LiveRegion tone="assertive" className="sr-only">
         {callState === 'active' && recording?.consent === 'rejected' && t('call.recordConsentRejected')}
       </LiveRegion>
-      {/* 504g: EIN dauerhaftes Remote-<video> trägt Bild UND Ton. Sobald ein
-          remoteStream da ist, bleibt es gemountet (kein Remount → keine Ton-Lücke)
-          und ist NIE display:none. Beim Video-Anruf mit Bild füllt es den Schirm;
-          sonst (Audio-Anruf, Kamera aus) auf 1px unsichtbar verkleinert — der Ton
-          läuft weiter, Avatar/Status liegen darüber. */}
+      {/* 6764: the sound on its own element; the picture (muted) fills the
+          screen when there is one, else one pixel under avatar and status. */}
+      {remoteStream && <CallSound stream={remoteStream} />}
       {remoteStream && (
         <video
           ref={remoteVideoRef}
           autoPlay
           playsInline
+          muted
           aria-hidden="true"
           onLoadedMetadata={handleRemoteVideoResize}
           onResize={handleRemoteVideoResize}

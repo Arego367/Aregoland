@@ -30,7 +30,8 @@ let plain = false;
 let told = '';
 /** 5395: the worker's scope, taken once at load — a stand-in `self` (vector generation) may go after it. */
 const scope = self as unknown as { postMessage?: (m: unknown) => void };
-function tell(state: 'run' | 'nokey' | 'sent'): void {
+/** 6764: `opened` — a decrypt worker opened its first frame. */
+function tell(state: 'run' | 'nokey' | 'sent' | 'opened'): void {
   if (told === state || told === 'sent') return;
   told = state;
   scope.postMessage?.({ type: 'state', state });
@@ -114,6 +115,7 @@ async function decryptFrame(
 
     frame.data = decrypted;
     controller.enqueue(frame);
+    tell('opened');
   } catch (e) {
     // AES-GCM Auth-Fehler — Frame droppen (manipuliert oder falsche Key)
     // Nicht weiterleiten, da Inhalt nicht verifiziert werden konnte
