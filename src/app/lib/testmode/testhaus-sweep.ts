@@ -8,6 +8,12 @@
  * is online, and the node took the dead profile in (21.12. 20:27:44Z on
  * NestHaus: three of them at its next login, 15 members instead of 12).
  *
+ * 6525cy: the node tells a founder whom it took in while he was away only when
+ * his app opens the house (a version probe on the house's meta room, 3510gm).
+ * The test page never opens the house screen: the first sweep (22.12.) ran on
+ * a copy without the three and left them. So the sweep asks first
+ * ({@link askNodeForAdmitted}).
+ *
  * On the founder, both are swept here:
  *  - every open join request for the Testhaus from a device no role has is
  *    declined as „Ablehnen“ does (`respondJoinRequest`, action `reject`);
@@ -23,13 +29,16 @@
  */
 import { getTestBridge } from '@/app/lib/testmode/app-bridge';
 import { partners } from '@/app/lib/testmode/peer';
-import { writeHouse } from '@/app/lib/testmode/post-block-partner';
+import { pause, writeHouse } from '@/app/lib/testmode/post-block-partner';
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { addRemovedMember, loadSpaces, memberHasDevice, type Space } from '@/app/lib/spaces-domain';
 import { fetchJoinRequests, respondJoinRequest } from '@/app/lib/spaces-api';
 import { getSigningKey } from '@/app/auth/identity';
 import { getOpeningKey } from '@/app/lib/device-seal-key';
 import { sendRosterChangeToRoster } from '@/app/lib/space-sync-send';
+import { sendOnHouseLine } from '@/app/lib/house-line';
+import { houseRoomsHeld, sendToHouseRoom } from '@/app/lib/house-rooms';
+import { SpaceVersionStore } from '@/app/lib/gossip';
 
 /** Fewer partners than this: the list is not trusted for a removal. */
 export const SWEEP_MIN_PARTNERS = 5;
@@ -51,6 +60,35 @@ export function sweepText(r: SweepResult): string {
   if (r.declined) parts.push(`${r.declined} fremde Beitrittsanfrage(n) abgelehnt`);
   if (r.removed) parts.push(`${r.removed} fremde(s) Mitglied(er) entfernt`);
   return [...parts, ...r.problems].join('; ');
+}
+
+/** How long the node may take to let the founder into the house's meta room — as long as step `line` gives a line that is dialled again. */
+const META_JOIN_MS = 45_000;
+/** How long the node's answer to the probe is waited for; silence means it took nobody in. */
+const ADMITTED_WAIT_MS = 8_000;
+
+/**
+ * 6525cy: asks the house's node for the members it took in without a founder
+ * device, as opening the house does: into `space-meta:<house>` on the node
+ * line, the version probe, then up to {@link ADMITTED_WAIT_MS} for the roster
+ * to change. False when the node did not let this device in (no line).
+ */
+async function askNodeForAdmitted(spaceId: string, me: string): Promise<boolean> {
+  const { joinRoomOnNodeLine } = await import('@/app/lib/testmode/author-away-partner');
+  const roster = () => (loadSpaces().find((s) => s.id === spaceId)?.members ?? []).map((m) => m.deviceId).sort().join();
+  const room = `space-meta:${spaceId}`;
+  const heldBefore = houseRoomsHeld().includes(room);
+  if ((await joinRoomOnNodeLine(spaceId, room, META_JOIN_MS)) !== true) return false;
+  try {
+    const before = roster();
+    const probe = { type: 'space-version-probe', spaceId, ...SpaceVersionStore.get(spaceId), responderId: me };
+    if (!sendToHouseRoom(spaceId, room, JSON.stringify(probe))) return false;
+    const until = Date.now() + ADMITTED_WAIT_MS;
+    while (Date.now() < until && roster() === before) await pause(500);
+    return true;
+  } finally {
+    if (!heldBefore) sendOnHouseLine(spaceId, { type: 'room_leave', room });
+  }
 }
 
 /** Sweeps the Testhaus `spaceId` on its founder; never throws. */
@@ -88,7 +126,12 @@ export async function sweepTesthausStrangers(spaceId: string): Promise<SweepResu
     out.problems.push(`offene Anfragen nicht zu lesen (${err instanceof Error ? err.message : String(err)})`);
   }
 
-  // Members no role has.
+  // Members no role has — those the node took in meanwhile included.
+  try {
+    if (!(await askNodeForAdmitted(spaceId, me.deviceId))) out.problems.push('der Knoten sagte nicht, wen er aufgenommen hat (keine Leitung)');
+  } catch (err) {
+    out.problems.push(`der Knoten war nicht nach Aufgenommenen zu fragen (${err instanceof Error ? err.message : String(err)})`);
+  }
   const sp = loadSpaces().find((s) => s.id === spaceId);
   if (!sp) return out;
   const strangers = sp.members
