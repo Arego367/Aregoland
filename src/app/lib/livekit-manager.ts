@@ -321,6 +321,16 @@ export class LiveKitManager {
     return (await (track as RemoteTrack | undefined)?.getRTCStatsReport()) ?? null;
   }
 
+  /**
+   * 5661an: the statistics of the whole connection to the SFU, or null. Unlike
+   * a receiver's they name every address the SFU announced, not only the
+   * chosen one (test devices, `house.node-call` step `sfu-sound`).
+   */
+  async connectionStats(): Promise<RTCStatsReport | null> {
+    const pcs = this.room?.engine?.pcManager;
+    return (await (pcs?.subscriber ?? pcs?.publisher)?.getStats()) ?? null;
+  }
+
   // ── Privat ──────────────────────────────────────────────────────────────────
 
   private setStatus(status: LiveKitStatus, error?: string) {

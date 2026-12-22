@@ -148,7 +148,7 @@ import { houseNodeReadersOf } from '@/app/lib/node-sender-keys';
 import { houseLineNode, houseLineOpen, houseLineStates, onHouseLineFrame, reconcileHouseLines, sendOnHouseLine, type HouseLineFrame } from '@/app/lib/house-line';
 import { houseRelayFor, onHouseCallFrame } from '@/app/lib/house-call-line';
 import { NODE_CALL_FREE_WAIT_MS, NODE_CALL_JOIN_SCENARIO, NODE_CALL_LEAVE_SCENARIO, NODE_CALL_SFU_SCENARIO, NODE_CALL_SIGNAL_WAIT_MS } from '@/app/lib/testmode/node-call-partner';
-import { chosenEnds, countSound, relayHosts, soundOverRelay } from '@/app/lib/testmode/node-call-media';
+import { chosenEnds, countSound, notOnNode, relayHosts, soundOverRelay } from '@/app/lib/testmode/node-call-media';
 import { houseRoomsHeld, sendToHouseRoom } from '@/app/lib/house-rooms';
 import { buildWhoamiUrl, createChildLinkPayload, electMainDeviceId, ensureEudiHashRegistered, EUDI_ANCHOR_CONFIRMED_KEY, getEudiHash, getOwnDeviceOrder, getSigningKey, getVerwalter, hasConfirmedVerwalter, isVerwalterConfirmedByServer, loadAlId, loadIdentity, ownDeviceOrder, readOwnClusterDevices, requiresTouchToSign, signStorageVoucher, type LinkedDevice, type UserIdentity } from '@/app/auth/identity';
 import { buildMyDeviceRosterMessage } from '@/app/lib/device-roster-share';
@@ -17741,8 +17741,8 @@ const houseNodeCall = scenarioOf({
               return sfuPackets > 0 && decoded > 0 && !!ends;
             }, NODE_CALL_WAIT_MS, ctx.signal);
             if (!ok) throw new Error(`vom Ton von ${member.role} kamen über den Video-Server ${sfuPackets} Pakete an, ${decoded} Töne lesbar${ends ? '' : ', keine Leitung gewählt'} (${NODE_CALL_WAIT_MS / 1000} s gewartet)`);
-            const from = (ends as ReturnType<typeof chosenEnds>)?.remote.address ?? '';
-            if (nodeHosts.length && from && !nodeHosts.includes(from)) throw new Error('der Ton kam nicht vom Rechner des Knotens');
+            const elsewhere = nodeHosts.length ? notOnNode(await c.sfuConnectionStats(), nodeHosts) : null;
+            if (elsewhere) throw new Error(`der Ton von ${member.role} kam nicht vom Rechner des Knotens (${elsewhere})`);
             testhausDiag(`node-call-sfu-sound:${sfuPackets}`, sp.id);
           });
         } finally {
@@ -17758,8 +17758,9 @@ const houseNodeCall = scenarioOf({
       mgr?.destroy();
       sfuCall?.destroy();
       setOwnCall(null);
+      // 5661an: also on a red — how far the sound came is what a red is read by.
+      ctx.figures?.({ nodeFrames, signals, relay: relayVia === 'node' ? 1 : 0, turnPackets, sfuPackets });
     }
-    ctx.figures?.({ nodeFrames, signals, relay: relayVia === 'node' ? 1 : 0, turnPackets, sfuPackets });
   },
 });
 

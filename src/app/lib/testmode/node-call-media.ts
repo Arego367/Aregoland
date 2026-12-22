@@ -46,6 +46,27 @@ export function chosenEnds(report: RTCStatsReport | null): { local: { type: stri
 }
 
 /**
+ * 5661an: does the SFU's end of the line stand on the node's machine? null =
+ * yes, else what was read (kinds only, no address). The machine has an IPv6
+ * address too: the SFU announces both, the browser prefers IPv6, and the
+ * node's TURN address names only the IPv4 one. All announced addresses belong
+ * to the one SFU, so its own (`host`) address counts when the node's is among them.
+ */
+export function notOnNode(report: RTCStatsReport | null, nodeHosts: readonly string[]): string | null {
+  const ends = chosenEnds(report);
+  if (!ends) return 'keine Leitung gewählt';
+  if (ends.local.type === 'relay' && ends.local.address && !nodeHosts.includes(ends.local.address)) return 'über ein fremdes Relais';
+  const { type, address } = ends.remote;
+  if (nodeHosts.includes(address)) return null;
+  const announced = statsOf(report).filter((s) => s.type === 'remote-candidate')
+    .map((s) => String(s.address ?? s.ip ?? '').toLowerCase());
+  const named = announced.some((a) => nodeHosts.includes(a));
+  if (type === 'host' && named) return null;
+  const family = !address ? 'ohne Adresse' : address.includes(':') ? 'IPv6' : 'IPv4';
+  return `Gegenstelle ${type}, ${family}; der Video-Server nennt die Adresse des Knotens ${named ? 'auch' : 'nicht'} (${announced.length} genannt)`;
+}
+
+/**
  * This device's own microphone from one line to another, both allowed only
  * the node's relay: what arrives has gone through the node's TURN. Resolves
  * with what the receiving end read; the caller judges it.

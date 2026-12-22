@@ -688,6 +688,8 @@ export class SpaceCallManager {
     const named = this.machine.read().participantIds.find((id) => hex(id) === hex(deviceId));
     return (named && await this.livekit?.microphoneStats(named)) || null;
   }
+  /** 5661an: the statistics of the whole connection to the SFU, or null. */
+  async sfuConnectionStats(): Promise<RTCStatsReport | null> { return (await this.livekit?.connectionStats()) ?? null; }
   getModeratorId(): string | null { return this.machine.read().moderatorId; }
   isModerator(): boolean { return this.machine.read().isModerator; }
   /** 556: the questions of the running call, or null (no call, or no consumer for them). */
