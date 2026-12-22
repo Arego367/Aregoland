@@ -95,14 +95,18 @@ final class ShellHost: ShellPlatformView {
     /// in einem anderen Fenster offen". So the old page's document is ended
     /// first (a blank page — its unload frees the lock and stops its code), and
     /// a retired delegate refuses every further navigation of that view.
-    func renew(at url: URL) {
+    ///
+    /// 6694: also the way back after the system ended the page's process
+    /// (`ended` — no document is left to end) or a page of ours never spoke;
+    /// `why` and `counted` as in `ShellCoordinator.loadStart`.
+    func renew(at url: URL, why: String = "renewed", counted: Bool = false, ended: Bool = false) {
         let old = webView
         old.navigationDelegate = RetiredPage.shared
         old.uiDelegate = nil
         old.stopLoading()
         old.configuration.userContentController.removeAllScriptMessageHandlers()
-        old.loadHTMLString("", baseURL: nil)
-        let fresh = makeShellWebView(coordinator, store: old.configuration.websiteDataStore, url: url)
+        if !ended { old.loadHTMLString("", baseURL: nil) }
+        let fresh = makeShellWebView(coordinator, store: old.configuration.websiteDataStore, url: url, why: why, counted: counted)
         place(fresh)
         webView = fresh
         old.removeFromSuperview()
@@ -124,7 +128,8 @@ final class RetiredPage: NSObject, WKNavigationDelegate {
 
 /// A web view with the shell's settings, loading `url`. `store` is the data
 /// store of the view it replaces (5496); nil = the app's first view.
-private func makeShellWebView(_ coordinator: ShellCoordinator, store: WKWebsiteDataStore?, url: URL) -> WKWebView {
+private func makeShellWebView(_ coordinator: ShellCoordinator, store: WKWebsiteDataStore?, url: URL,
+                              why: String = "start", counted: Bool = false) -> WKWebView {
     let config = WKWebViewConfiguration()
     if let store {
         config.websiteDataStore = store
@@ -165,7 +170,7 @@ private func makeShellWebView(_ coordinator: ShellCoordinator, store: WKWebsiteD
     view.navigationDelegate = coordinator
     view.uiDelegate = coordinator
     coordinator.watch(view)
-    coordinator.loadStart(view, url: url, why: store == nil ? "start" : "renewed", armWatchdog: store != nil, counted: false)
+    coordinator.loadStart(view, url: url, why: why, armWatchdog: store != nil, counted: counted)
     #if DEBUG
     DebugStage.note("web view made, loading \(url.absoluteString)")
     #endif
@@ -196,13 +201,26 @@ final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
     /// 5496: when the page's current process started — with its web view, or
     /// after the system ended the one before (the next load starts a new one).
     private var processSince = Date()
+    /// 6694: asks the page whether it still answers (PageReturn `askEverySeconds`).
+    private var asking: Timer?
+    /// 6694: since when a question to the page stands unanswered.
+    private var askedSince: Date?
+
+    override init() {
+        super.init()
+        ipc.heard = { [weak self] in self?.pageSpoke() }
+    }
 
     /// The app coming to the front looks whether the page is still broken.
     /// A renewed web view (5496) is watched in place of the old one.
     func watch(_ webView: WKWebView) {
         view = webView
         processSince = Date()
+        askedSince = nil
         guard activeObserver == nil else { return }
+        asking = Timer.scheduledTimer(withTimeInterval: PageReturn.askEverySeconds, repeats: true) { [weak self] _ in
+            self?.askPage()
+        }
         #if os(iOS)
         let name = UIApplication.didBecomeActiveNotification
         #else
@@ -210,49 +228,102 @@ final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         #endif
         activeObserver = NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
             guard let self, let view = self.view else { return }
-            self.act(self.pageReturn.on(.becameActive), view, why: "came to the front")
+            self.askedSince = nil // the page could not answer while the app was away
+            self.act(self.pageReturn.on(.becameActive), view, why: "came to the front", fresh: true)
+        }
+    }
+
+    /// 6694: one question to the page, only while the app is in front. The
+    /// system ending the page's process should reach us as a callback; on
+    /// 19.12 and 21.12 the page stayed away and no later sign was looked for.
+    private func askPage() {
+        #if os(iOS)
+        let front = UIApplication.shared.applicationState == .active
+        #else
+        let front = NSApplication.shared.isActive
+        #endif
+        guard front, let view, !pageReturn.returning else {
+            askedSince = nil
+            return
+        }
+        if let since = askedSince {
+            guard Date().timeIntervalSince(since) >= PageReturn.noAnswerSeconds else { return }
+            askedSince = nil
+            NSLog("KZPAGE the page does not answer")
+            act(pageReturn.on(.noAnswer), view, why: "no answer", fresh: true)
+            return
+        }
+        askedSince = Date()
+        view.evaluateJavaScript("1") { [weak self, weak view] _, error in
+            guard let self, let view, view === self.view else { return }
+            // An error that names the ended process is no answer: the question stays open.
+            if let error = error as? WKError, error.code == .webContentProcessTerminated { return }
+            self.askedSince = nil
         }
     }
 
     deinit {
+        asking?.invalidate()
         if let activeObserver { NotificationCenter.default.removeObserver(activeObserver) }
     }
 
     /// Loads the start page; a load of ours (not the first) gets a watchdog:
-    /// no commit within `PageReturn.watchdogSeconds` → again.
+    /// no commit within `PageReturn.watchdogSeconds` → again; `didCommit` arms
+    /// it once more for the page's first word (6694).
     func loadStart(_ webView: WKWebView, url: URL = ShellOrigin.startURL, why: String,
                    armWatchdog: Bool = true, counted: Bool = true) {
         pending?.cancel()
         pending = nil
         NSLog("KZPAGE load %@ (%@, try %ld)", url.absoluteString, why, pageReturn.tries)
-        _ = pageReturn.on(.loadAsked)
+        _ = pageReturn.on(.loadAsked(watched: armWatchdog))
         webView.load(URLRequest(url: url))
         guard armWatchdog else { return }
         if counted { PageCounts.reloads += 1 }
+        lookAgain(webView, why: "no page")
+    }
+
+    /// The watchdog of a load of ours: still no commit, or no word, when it runs out → again.
+    private func lookAgain(_ webView: WKWebView, why: String) {
+        pending?.cancel()
         let work = DispatchWorkItem { [weak self, weak webView] in
             guard let self, let webView else { return }
-            self.act(self.pageReturn.on(.watchdog), webView, why: "no page after \(Int(PageReturn.watchdogSeconds)) s")
+            self.act(self.pageReturn.on(.watchdog), webView, why: "\(why) after \(Int(PageReturn.watchdogSeconds)) s", fresh: true)
         }
         pending = work
         DispatchQueue.main.asyncAfter(deadline: .now() + PageReturn.watchdogSeconds, execute: work)
     }
 
-    private func act(_ action: PageReturn.Action, _ webView: WKWebView, why: String) {
+    /// `fresh`: in a new web view (6694) — the old one lost its process
+    /// (`ended`) or its page never came or never spoke.
+    private func act(_ action: PageReturn.Action, _ webView: WKWebView, why: String, fresh: Bool = false, ended: Bool = false) {
+        let seconds: Double
         switch action {
-        case .none:
-            return
-        case .loadNow:
-            loadStart(webView, why: why)
-        case .loadAfter(let seconds):
-            pending?.cancel()
-            NSLog("KZPAGE again in %.0f s (%@)", seconds, why)
-            let work = DispatchWorkItem { [weak self, weak webView] in
-                guard let self, let webView else { return }
+        case .none: return
+        case .loadNow: seconds = 0
+        case .loadAfter(let s): seconds = s
+        }
+        pending?.cancel()
+        NSLog("KZPAGE again in %.0f s (%@)", seconds, why)
+        // Never inside the callback: `renew` lets go of the very view that calls.
+        let work = DispatchWorkItem { [weak self, weak webView] in
+            guard let self, let webView else { return }
+            if fresh, let host = self.host, host.webView === webView {
+                host.renew(at: ShellOrigin.startURL, why: why, counted: true, ended: ended)
+            } else {
                 self.loadStart(webView, why: why)
             }
-            pending = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
         }
+        pending = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+
+    /// 6694: the page called the shell — a load of ours is back.
+    private func pageSpoke() {
+        guard pageReturn.unheard else { return }
+        _ = pageReturn.on(.spoke)
+        pending?.cancel()
+        pending = nil
+        NSLog("KZPAGE the page speaks again")
     }
 
     /// A new document in the main frame: the old one's listeners are gone.
@@ -260,6 +331,7 @@ final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         _ = pageReturn.on(.committed)
         pending?.cancel()
         pending = nil
+        if pageReturn.unheard { lookAgain(webView, why: "no word from the page") }
         ShellEvents.shared.pageStarted()
         #if os(iOS)
         ScreenCapture.shared.stopAll() // 5060: what the old page shared ends
@@ -268,12 +340,12 @@ final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     /// 3567: the system ends the page's process (memory, a long time in the
     /// background); without a new load the window stays black for good. 5492:
-    /// that one load is not trusted — PageReturn tries again until a page finishes.
+    /// that one load is not trusted — PageReturn tries again until a page speaks (6694), each time in a fresh web view.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         PageCounts.ends += 1
         processSince = Date()
         NSLog("KZPAGE the page's process ended")
-        act(pageReturn.on(.terminated), webView, why: "process ended")
+        act(pageReturn.on(.terminated), webView, why: "process ended", fresh: true, ended: true)
     }
 
     /// 5492: a main-frame load that failed — before its commit (no network,
@@ -341,8 +413,10 @@ final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
     /// In Debug also the device checks' probe and driver (DebugProbe.swift, DebugDriver.swift).
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         _ = pageReturn.on(.finished)
-        pending?.cancel()
-        pending = nil
+        if !pageReturn.unheard {
+            pending?.cancel()
+            pending = nil
+        }
         #if DEBUG
         DebugStage.note("page finished: \(webView.url?.absoluteString ?? "-")")
         if DebugProbe.wanted { DebugProbe.run(in: webView) }

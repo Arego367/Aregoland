@@ -10,21 +10,34 @@ import Foundation
 /// a page that has not drawn since its process ended or its load failed is
 /// loaded again, with a growing pause, until one finishes; and the shell looks
 /// again when the app comes to the front.
+///
+/// 6694: on 19.12 and 21.12.2026 the same phone's page was killed for memory
+/// again (1.7 GB) and stayed away until the keeper restarted the app 20 min
+/// later. A document that committed or finished was taken for a page that
+/// runs; nobody looked whether it did. Now a load of ours counts as back only
+/// once the page has spoken to the shell (IpcHandler `heard`), and a page whose
+/// process ended or that stayed silent comes back in a fresh web view
+/// (`ShellHost.renew`), not in the one that lost its process.
 struct PageReturn: Equatable {
     enum Event: Equatable {
-        /// The shell just asked for the start page (the first load or one of ours).
-        case loadAsked
+        /// The shell just asked for the start page; `watched` = a load of ours
+        /// after the first — it must commit, and then the page must speak.
+        case loadAsked(watched: Bool)
         /// The main frame committed a new document — the page draws.
         case committed
         /// The page finished loading.
         case finished
+        /// The page called the shell — its code runs.
+        case spoke
         /// The main frame's load failed before or after commit; `cancelled` is
         /// our own next load replacing it (NSURLErrorCancelled) — no failure.
         case loadFailed(cancelled: Bool)
         /// The system ended the page's process (memory, a crash, long background).
         case terminated
-        /// The look-again timer of a load of ours ran out with no commit.
+        /// The look-again timer of a load of ours ran out: no commit, or no word after it.
         case watchdog
+        /// 6694: the page on screen did not answer the shell for `noAnswerSeconds`.
+        case noAnswer
         /// The app came to the front.
         case becameActive
     }
@@ -37,8 +50,22 @@ struct PageReturn: Equatable {
         case loadAfter(Double)
     }
 
-    /// A load of ours that has not committed after this long is made again.
+    /// A load of ours that has not committed after this long is made again;
+    /// the page that did commit has as long once more to speak (6694).
     static let watchdogSeconds: Double = 60
+
+    /// 6694: while the app is in front the shell asks its page this often
+    /// whether it still answers — the system's word that a process ended is not
+    /// the only sign …
+    static let askEverySeconds: Double = 60
+    /// … and a page that answered nothing for this long is loaded again. Long
+    /// enough for a page that is only busy.
+    static let noAnswerSeconds: Double = 180
+
+    /// 6694: pages in a row that drew but never spoke, after which the shell
+    /// stops loading: a start screen that says why it cannot go on (the vault
+    /// does not open) calls nothing, and a person must be able to read it.
+    static let silentPagesMax = 3
 
     /// The pause before the n-th try in a row (n from 1): the first at once —
     /// a page killed for memory once comes straight back — then growing, so a
@@ -70,29 +97,57 @@ struct PageReturn: Equatable {
     private(set) var broken = false
     /// A load is out and no document committed yet.
     private(set) var waiting = false
+    /// The load that is out is one of ours after the first.
+    private var watched = false
+    /// 6694: a page of ours has committed and not spoken yet.
+    private(set) var unheard = false
+    /// 6694: pages in a row that never spoke.
+    private var silentPages = 0
 
     mutating func on(_ event: Event) -> Action {
         switch event {
-        case .loadAsked:
+        case .loadAsked(let watched):
             waiting = true
+            unheard = false
+            self.watched = watched
             return .none
         case .committed:
             waiting = false
             broken = false
+            unheard = watched
+            watched = false
             return .none
         case .finished:
             waiting = false
             broken = false
+            if !unheard { tries = 0 }
+            return .none
+        case .spoke:
+            // Before the commit it is the old document that speaks.
+            guard unheard else { return .none }
+            unheard = false
             tries = 0
+            silentPages = 0
             return .none
         case .loadFailed(let cancelled):
             if cancelled { return .none }
             waiting = false
+            unheard = false
             return again()
         case .terminated:
             waiting = false
+            unheard = false
+            return again()
+        case .noAnswer:
+            // A load that is out, or a try that waits its pause, is watched already.
+            guard !returning else { return .none }
             return again()
         case .watchdog:
+            if unheard {
+                unheard = false
+                silentPages += 1
+                return silentPages < PageReturn.silentPagesMax ? again() : .none
+            }
             guard waiting else { return .none }
             return again()
         case .becameActive:
@@ -101,6 +156,9 @@ struct PageReturn: Equatable {
             return broken ? .loadNow : .none
         }
     }
+
+    /// A load is out, its page has not spoken yet, or the next try waits its pause.
+    var returning: Bool { waiting || unheard || broken }
 
     private mutating func again() -> Action {
         broken = true

@@ -30,6 +30,9 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
 
     static let name = "aregolandIpc"
 
+    /// 6694: told (on the main thread) at every accepted call — the page runs (PageReturn `spoke`).
+    var heard: (() -> Void)?
+
     private let store: AppStore = {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return AppStore(root: support.appendingPathComponent(AppStore.dirName, isDirectory: true))
@@ -46,6 +49,7 @@ final class IpcHandler: NSObject, WKScriptMessageHandlerWithReply {
             replyHandler(nil, "ipc_refused")
             return
         }
+        heard?()
         let args = request["args"] as? [String: Any] ?? [:]
         let store = self.store
         Task.detached {

@@ -24,7 +24,7 @@ import { loadTestCore } from '@/app/lib/testmode/testmode-core';
 import { cardsReady, whenCards } from '@/app/lib/core/app-core';
 import { startPageLoad } from '@/app/lib/testmode/page-load';
 import { partnersNow } from '@/app/lib/testmode/peer';
-import { heldForNewCode, reloadForNewCode } from '@/app/lib/testmode/new-code';
+import { heldForNewCode, reloadAgedPage, reloadForNewCode } from '@/app/lib/testmode/new-code';
 import { houseCallHeld, servingPartnerCall, setPausedByPerson, setRoundBusy } from '@/app/lib/testmode/partner-half';
 import { fetchOrder, fetchVorrang } from '@/app/lib/testmode/roles-api';
 import { markOrderTaken, orderedScenario } from '@/app/lib/testmode/order';
@@ -278,6 +278,8 @@ function round(probed: ReadonlySet<Capability>, startWith: Scenario | null, role
     // 3483: dev has a newer build → load it before the next scenario, not after days.
     // 3489: not while a partner's call is due or runs here.
     if (await reloadForNewCode(servingPartnerCall)) return [];
+    // 6694: no build for half a day — the Apple page still needs its fresh process.
+    if (await reloadAgedPage(servingPartnerCall)) return [];
     // 3964: this device holds a partner's house call for the tester — nothing of its own runs.
     if (houseCallHeld()) return [];
     // 3621: what the device left unanswered at the start is asked again here.

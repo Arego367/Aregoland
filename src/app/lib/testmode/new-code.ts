@@ -8,6 +8,7 @@
  * reload that serves the old page again is no loop.
  */
 
+import { askShell } from '@/app/lib/testmode/metrics';
 import { applyVersionUpdateIf, fetchVersionInfo, type VersionInfo } from '@/app/lib/version-sync';
 
 /** The build last reloaded for, in this tab's session — the brake. */
@@ -72,6 +73,30 @@ export async function reloadForNewCode(busy: () => boolean = () => false, waitMs
   if (went) return true;
   try { sessionStorage.removeItem(RELOAD_MARKER); } catch { /* next round tries again */ }
   return false;
+}
+
+/**
+ * 6694: the age at which the Apple test page reloads itself. The Apple shell
+ * puts a fresh web process under the page at the page's own reload once that
+ * process is 12 h old (5496, `PageReturn.renewAfterSeconds`); a little more
+ * here, so the process has always passed that age.
+ */
+export const AGED_PAGE_MS = 12 * 60 * 60_000 + 5 * 60_000;
+
+/**
+ * 6694: a reload used to come only with a new build on dev. From 19 to
+ * 21.12.2026 none landed: the elternteil iPhone's page ran 31 h and 36 h, its
+ * web process grew by about 50 MB an hour and iOS killed it at 1.7 GB. So the
+ * aged page reloads between two rounds without a new build too; `true` = the
+ * reload is on its way. Only in the Apple shell (it alone reports
+ * `webReloads`) — elsewhere a reload brings no fresh process.
+ */
+export async function reloadAgedPage(busy: () => boolean = () => false, ageMs = Date.now() - performance.timeOrigin): Promise<boolean> {
+  if (ageMs < AGED_PAGE_MS || busy()) return false;
+  const shell = await askShell();
+  if (typeof shell?.webReloads !== 'number' || busy()) return false;
+  window.location.reload();
+  return true;
 }
 
 /**
