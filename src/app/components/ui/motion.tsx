@@ -391,36 +391,30 @@ export function AnimatePresence({
 }
 
 /**
- * Alte und neue Kinder zusammenführen: Bekannte behalten ihren Platz und
- * bekommen die frischen Eigenschaften, Verschwundene bleiben als „blendet aus"
- * stehen, Neue rutschen an ihre Zielstelle.
+ * Merges the old and the new children. The children that are there stand in
+ * the order the caller gives now, so a child that kept its key moves along
+ * (6752: „Du" goes from last in the grid to first in the row under a shared
+ * screen). A leaving one stays before the neighbour it stood in front of.
  */
 function mergeEntries(
   previous: Entry[],
   incoming: React.ReactElement[],
   latest: Map<React.Key, React.ReactElement>,
 ): Entry[] {
-  const byKey = new Map(incoming.map((element) => [element.key as React.Key, element]));
-  const kept = new Set<React.Key>();
-  const out: Entry[] = [];
+  const out: Entry[] = incoming.map((element) => ({ key: element.key as React.Key, element, exiting: false }));
+  const present = new Set(out.map((entry) => entry.key));
 
-  for (const entry of previous) {
-    const fresh = byKey.get(entry.key);
-    if (fresh) {
-      out.push({ key: entry.key, element: fresh, exiting: false });
-      kept.add(entry.key);
-    } else if (entry.exiting) {
-      out.push(entry);
-    } else {
+  let next: React.Key | null = null;
+  for (let i = previous.length - 1; i >= 0; i--) {
+    const entry = previous[i]!;
+    if (!present.has(entry.key)) {
       // Leaving now: freeze the version that was last on screen.
-      out.push({ ...entry, element: latest.get(entry.key) ?? entry.element, exiting: true });
+      const leaving = entry.exiting ? entry : { ...entry, element: latest.get(entry.key) ?? entry.element, exiting: true };
+      const at = next === null ? -1 : out.findIndex((other) => other.key === next);
+      out.splice(at < 0 ? out.length : at, 0, leaving);
     }
+    next = entry.key;
   }
-  incoming.forEach((element, index) => {
-    const key = element.key as React.Key;
-    if (kept.has(key)) return;
-    out.splice(Math.min(index, out.length), 0, { key, element, exiting: false });
-  });
   return out;
 }
 
