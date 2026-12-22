@@ -18,7 +18,12 @@ import org.json.JSONTokener
  * sender and me. The names here are ids of the line's person: `proven`
  * says whether an id is the one on the other end.
  */
-class ShareGate(private val core: AppCore, private val me: () -> String?) {
+class ShareGate(
+    private val core: AppCore,
+    private val me: () -> String?,
+    /** The first share of a sender that starts to wait, as it is stored (the gate's `added`, 2943). */
+    private val onWaiting: (JSONObject) -> Unit = {},
+) {
     private val own = OwnFacts(core)
     private val guardians = GuardianFacts(core)
     private val names = NameFacts(core)
@@ -43,7 +48,10 @@ class ShareGate(private val core: AppCore, private val me: () -> String?) {
         val now = System.currentTimeMillis()
         repeat(10) {
             val r = act(JSONObject().put("op", "gate").put("input", input.toString()).put("answers", answers.toString()).put("now", now)) as JSONObject
-            (r.opt("result").orNull() as? String)?.let { return it }
+            (r.opt("result").orNull() as? String)?.let { result ->
+                (r.opt("added").orNull() as? String)?.let { onWaiting(JSONObject(it)) }
+                return result
+            }
             when (val need = r.optString("need")) {
                 "proven" -> answers.put(need, proven(from))
                 "known" -> answers.put(need, known)

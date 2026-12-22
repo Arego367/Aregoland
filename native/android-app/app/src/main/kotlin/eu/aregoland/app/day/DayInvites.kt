@@ -1,5 +1,6 @@
 package eu.aregoland.app.day
 
+import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_APP
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
@@ -28,6 +29,17 @@ interface CalendarSend {
 
     /** My answer to a received invitation (`accepted`, `declined`, `maybe`), to its [organizer]. */
     fun rsvp(eventId: String, organizer: String, status: String)
+}
+
+/** The sync pot of received invitations (`calendar-sync.ts`). */
+internal const val POT_INVITATION = "cal_invitation"
+
+/** `addInvitation`: a received invitation stored; its record, or null when a deletion note holds it off. */
+internal fun AppCore.addInvitation(invite: JSONObject): JSONObject? {
+    val q = JSONObject().put("q", "tombstonedAt").put("pot", POT_INVITATION).put("id", invite.optString("eventId"))
+    val tomb = (ask(CARD_ACCOUNT, "sync", q) as? Number)?.toDouble() ?: 0.0
+    val added = actDay("invitations", "add", JSONObject().put("inv", invite).put("tombstoned", tomb > 0)) as? JSONObject
+    return if (added?.optBoolean("saved") == true) added.optJSONObject("record") ?: JSONObject() else null
 }
 
 /**

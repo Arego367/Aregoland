@@ -83,6 +83,7 @@ import eu.aregoland.app.people.PeopleList
 import eu.aregoland.app.people.ReportSend
 import eu.aregoland.app.people.RequestAnswer
 import eu.aregoland.app.people.ScanClassify
+import eu.aregoland.app.people.ShareNotices
 import eu.aregoland.app.people.ShortCodeRedeem
 import eu.aregoland.app.settings.AppLanguage
 import eu.aregoland.app.settings.AppSettings
@@ -247,7 +248,7 @@ class MainActivity : ComponentActivity() {
                     f.start()
                 }
             }
-            val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox, guardianRelay, listOf(CalendarInbox(core, HeldCalendarInvites(core, guardianRelay), calendarOutbox) { lineSelf.me() })) { type ->
+            val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox, guardianRelay, listOf(CalendarInbox(core, HeldCalendarInvites(core, guardianRelay), calendarOutbox, ShareNotices(this, core, ::notice)) { lineSelf.me() })) { type ->
                     when (type) {
                         "image" -> context.getString(R.string.chat__messageText__image)
                         "audio" -> context.getString(R.string.chat__messageText__voice)
@@ -376,6 +377,7 @@ class MainActivity : ComponentActivity() {
                         core, PeopleList.Texts.of(context), bans, pairing, reports, keep,
                         sendText = { contact, text, msgId, sentAt -> lineOutbox.sendText(contact, text, msgId, sentAt) },
                         chatSigns = { room, sent -> lineOutbox.chatSigns(room, sent) },
+                        calendarSend = calendarOutbox,
                     )
                 },
                 tickets,
@@ -425,17 +427,17 @@ class MainActivity : ComponentActivity() {
             val who = NameFacts(core).peerLabel(guardianId, getString(R.string.guardianNotice__someone))
             getString(SETTING_NOTICE[kategorie] ?: R.string.guardianNotice__setting__other, who)
         }.getOrNull() ?: return
-        runOnUiThread {
-            try {
-                Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()
-            } catch (_: Throwable) {
-            }
-        }
+        notice(text)
     }
 
     /** 6473: a new contact request announced (`contactRequest.incomingToast`); the row waits in People. */
     private fun requestNotice(name: String?) {
         val text = runCatching { getString(R.string.contactRequest__incomingToast, name ?: getString(R.string.menschen__unknownLabel)) }.getOrNull() ?: return
+        notice(text)
+    }
+
+    /** A passing notice over whatever screen stands; callable from any thread. */
+    private fun notice(text: String) {
         runOnUiThread {
             try {
                 Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()

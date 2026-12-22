@@ -102,10 +102,10 @@ import java.util.Locale
  * (4.23, 4477t, [ContactDetailHost]); a request row (avatar or row) and a
  * request hit open its answer (4.28, 4477ar, [RequestDialogHost]); a person
  * row itself opens the 1:1 chat, read only (4.41, 4477ce, [ChatHost]) — its
- * name leads on to the contact detail and back returns to the chat. Not yet
- * on this screen (each its own step of cover 4477): the recommendation and
- * share dialogs, sending in the chat (4477cf); the call buttons (calls are
- * cover 4481).
+ * name leads on to the contact detail and back returns to the chat; a row
+ * with something shared (avatar or row) opens „Mit dir geteilt" (4.81,
+ * 4477pi, [ShareDialogHost]). Not yet on this screen: the recommendation
+ * dialog; the call buttons (calls are cover 4481).
  */
 
 /** The screen with its data: reads the list off the main thread and again on every change. */
@@ -114,6 +114,7 @@ fun PeopleHost(people: PeopleList, onBack: () -> Unit, onMenu: (MenuEntry) -> Un
     val detail = remember(people) { people.detail() }
     val answer = remember(people) { people.requestAnswer() }
     val chat = remember(people) { people.chat() }
+    val consent = remember(people) { people.shareConsent() }
     var tick by remember { mutableIntStateOf(0) }
     DisposableEffect(people) {
         val stop = people.subscribe { tick++ }
@@ -158,6 +159,8 @@ fun PeopleHost(people: PeopleList, onBack: () -> Unit, onMenu: (MenuEntry) -> Un
     var contactOpen by rememberSaveable { mutableStateOf<String?>(null) }
     // The answer to a contact request (4.28, 4477ar): a dialog over the list, kept by the request's id.
     var requestOpen by rememberSaveable { mutableStateOf<String?>(null) }
+    // „Mit dir geteilt" (4.81, 4477pi): a dialog over the list, kept by the person's id.
+    var shareOpen by rememberSaveable { mutableStateOf<String?>(null) }
     // The 1:1 chat (4.41, 4477ce): kept over a rotation by the contact's id, named as its row.
     var chatOpen by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     if (contactOpen == null) chatOpen?.let { (id, name) ->
@@ -176,10 +179,17 @@ fun PeopleHost(people: PeopleList, onBack: () -> Unit, onMenu: (MenuEntry) -> Un
         onSearchToggle = { search = if (search.open) PeopleSearch() else search.copy(open = true) },
         onQuery = { search = search.copy(query = it) },
         onEmergency = { emergency = true },
-        onOpen = { r -> if (r.opensRequest) requestOpen = r.id else contactOpen = r.id },
+        onOpen = { r ->
+            when {
+                r.opensRequest -> requestOpen = r.id
+                r.opensShare -> shareOpen = r.id
+                else -> contactOpen = r.id
+            }
+        },
         onChat = { r -> chatOpen = r.id to r.name },
     )
     requestOpen?.let { id -> RequestDialogHost(answer, id, tick, onClose = { requestOpen = null }) }
+    if (consent != null) shareOpen?.let { id -> ShareDialogHost(consent, id, tick, onClose = { shareOpen = null }) }
 }
 
 /** Keeps the open bar and its text over a rotation; the hits are asked again. */
@@ -306,7 +316,7 @@ internal fun PeopleRowView(row: PeopleRow, onAvatar: (PeopleRow) -> Unit = {}, o
         // 343a: a request row opens its answer from anywhere on the row, not only the avatar.
         Modifier.fillMaxWidth().then(
             when {
-                row.opensRequest -> Modifier.clickable { onAvatar(row) }
+                row.opensRequest || row.opensShare -> Modifier.clickable { onAvatar(row) }
                 // 4477ce: a person's row opens the chat with them (the avatar keeps the detail).
                 row.opensChat -> Modifier.clickable(onClickLabel = label(R.string.menschen__openChat, row.name), role = Role.Button) { onChat(row) }
                 else -> Modifier

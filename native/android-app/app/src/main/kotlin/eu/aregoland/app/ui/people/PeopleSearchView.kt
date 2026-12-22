@@ -265,7 +265,7 @@ private fun EntryHit(e: JSONObject, query: String, onOpen: (PeopleRow) -> Unit =
         title = marked(e.optString("name"), query),
         line = AnnotatedString(label(if (room) R.string.menschen__kinds__room else R.string.menschen__kinds__person)),
         description = context,
-        // `onSelectEntry={onAvatarTap}`: a plain person hit opens the contact detail (4477t), a request its answer (4477ar).
+        // `onSelectEntry={onAvatarTap}`: a plain person hit opens the contact detail (4477t), a request its answer (4477ar), a share its question (4477pi).
         onClick = PeopleRow.of(e, emptySet()).takeIf { it.opens }?.let { r -> { onOpen(r) } },
     )
 }

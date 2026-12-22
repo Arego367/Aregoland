@@ -9757,6 +9757,15 @@
             "labels": "Native nennt jeden Kontakt wie das Web"
           }
         },
+        "native-share-consent": {
+          "title": "Native: „Mit dir geteilt“ und sein Hinweis",
+          "steps": {
+            "held": "Einladung wartet, einmal gemeldet",
+            "person": "Unter der teilenden Person gefunden",
+            "declined": "Abgelehnt fragt sie nicht noch einmal",
+            "notice": "Hinweis wie im Web, stumm bleibt stumm"
+          }
+        },
         "start-after-restart": {
           "title": "Neustart: Startseite statt letzter Stelle",
           "steps": {

@@ -11,6 +11,7 @@ import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.local
 import eu.aregoland.app.core.orNull
+import eu.aregoland.app.day.CalendarSend
 import eu.aregoland.app.help.ReportKeep
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.ChangeListener
@@ -56,6 +57,8 @@ class PeopleList(
     private val sendText: ((String, String, String, Long) -> JSONObject?)? = null,
     /** The line's send states (`LineOutbox.chatSigns`, 4477fy); null where no line stands. */
     private val chatSigns: ((String, Map<String, Long>) -> JSONObject?)? = null,
+    /** The calendar's sends, for the answer to a waiting invitation (4477pi); null where no line stands. */
+    private val calendarSend: CalendarSend? = null,
 ) {
 
     /** The words the list is built with (the language files). */
@@ -212,6 +215,9 @@ class PeopleList(
 
     /** The answer to a contact request over the same core (4.28, 4477ar). */
     fun requestAnswer(): RequestAnswer = RequestAnswer(core, bans, pairing)
+
+    /** The answer to what a person shared with me (4.81, 4477pi); null where no line stands. */
+    fun shareConsent(): ShareConsent? = calendarSend?.let { ShareConsent(core, it) }
 
     /** Calls [onChange] whenever a card the list reads changed; returns the unsubscribe. */
     fun subscribe(onChange: () -> Unit): () -> Unit {

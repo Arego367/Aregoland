@@ -100,7 +100,8 @@ export const PENDING_SHARES_KEY = localKey("aregoland_pending_shares", {
   travels: "sender",
   how: "Der Teilende stellt Freigaben jedem meiner Geräte zu.",
 });
-localKey("aregoland_declined_shares", {
+/** Exported for the scenario that takes its own note back out. */
+export const DECLINED_SHARES_KEY = localKey("aregoland_declined_shares", {
   stays: "unserved",
   why: "Das Ablehnen einer Freigabe merkt sich nur dieses Gerät; die anderen fragen erneut.",
 });

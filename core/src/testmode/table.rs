@@ -176,6 +176,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.dashboard", "connection", &[], &["3", "3.3", "3.*"], &["tiles", "columns", "start", "names"], None),
     // 4477ik: the native Menschen (4.140) reads people and labels as the web does — asked here as the Kotlin side asks.
     row("connection.native-people", "connection", &[], &["4.140"], &["contacts", "labels"], None),
+    // 4477pi: what waits in „Mit dir geteilt" and its notice, asked as the native app asks (ShareGate, ShareConsent, NoticeGate).
+    row("connection.native-share-consent", "connection", &[], &["4.140", "4.81", "5.6"], &["held", "person", "declined", "notice"], None),
     // 4872: a restart opens the setting „Startseite", the remembered place only on a reload in the same run.
     row("connection.start-after-restart", "connection", &[], &["0.17", "2.4.35"], &["mark", "reload", "restart"], None),
     row("connection.diary", "connection", &[], &["12", "12.2", "12.5", "12.6", "12.7", "12.9", "12.*"], &["write", "read", "lookback", "mood", "questions", "delete"], None),

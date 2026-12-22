@@ -49,13 +49,17 @@ data class PeopleRow(
     val opensRequest: Boolean
         get() = !room && !bitte && mark == RowMark.REQUEST
 
+    /** Something this person shared waits for my yes: avatar and row open „Mit dir geteilt" (4.81, 4477pi). */
+    val opensShare: Boolean
+        get() = !room && !bitte && mark == RowMark.PENDING_SHARE
+
     /** The row's middle opens the person's 1:1 chat (4.41, the web's `handleMenschenOpenChat`, 4477ce). */
     val opensChat: Boolean
         get() = opensDetail
 
     /** Whether a tap on this row's avatar opens anything yet. */
     val opens: Boolean
-        get() = opensDetail || opensRequest
+        get() = opensDetail || opensRequest || opensShare
 
     companion object {
         /** A row from the core's entry; [contacts] are my contacts' device ids (the unknown marker). */

@@ -8,7 +8,9 @@ import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
 import eu.aregoland.app.day.CalendarSend
+import eu.aregoland.app.day.POT_INVITATION
 import eu.aregoland.app.day.actDay
+import eu.aregoland.app.day.addInvitation
 import eu.aregoland.app.day.answerInvitation
 import eu.aregoland.app.day.askDay
 import eu.aregoland.app.day.foreign
@@ -16,6 +18,7 @@ import eu.aregoland.app.day.member
 import eu.aregoland.app.day.sameAccountAnswer
 import eu.aregoland.app.day.undefMark
 import eu.aregoland.app.people.ShareGate
+import eu.aregoland.app.people.ShareNotices
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -62,16 +65,20 @@ interface PacketTaker {
  * piece of a series I answered need no second answer; a guardian's invitation
  * is accepted at once and he is told ([CalendarSend.rsvp]).
  *
- * Not here yet: the notices and the „Mit dir geteilt" dialog (4477pi), the
- * group an invitation was made in (native has no groups yet).
+ * What starts to wait and what is new in the calendar is announced by
+ * [ShareNotices]; a waiting one is answered in the dialog „Mit dir geteilt"
+ * (`people/ShareConsent.kt`, 4477pi).
+ *
+ * Not here yet: the group an invitation was made in (native has no groups).
  */
 class CalendarInbox(
     private val core: AppCore,
     private val held: HeldCalendarInvites,
     private val send: CalendarSend,
+    private val notices: ShareNotices,
     private val me: () -> String?,
 ) : PacketTaker {
-    private val shares = ShareGate(core, me)
+    private val shares = ShareGate(core, me, notices::waiting)
     private val guardians = GuardianFacts(core)
 
     override fun take(handler: String, room: String, peer: String?, packet: JSONObject): String? = when (handler) {
@@ -125,10 +132,10 @@ class CalendarInbox(
             else -> return never(room, "invite: declined before or not taken from this sender")
         }
 
-        val tomb = (core.ask(CARD_ACCOUNT, "sync", JSONObject().put("q", "tombstonedAt").put("pot", POT_INVITATION).put("id", eventId)) as? Number)?.toDouble() ?: 0.0
-        val added = core.actDay("invitations", "add", JSONObject().put("inv", record).put("tombstoned", tomb > 0)) as? JSONObject
-        if (added?.optBoolean("saved") != true) return never(room, "invite: deleted here before")
-        if (added.optJSONObject("record")?.member("myStatus") == "pending") {
+        val added = core.addInvitation(record) ?: return never(room, "invite: deleted here before")
+        // 873g: only one that is new here, and nothing of a shielded one.
+        if (existing == null && inv.member("blocked") != true) notices.filed(organizer)
+        if (added.member("myStatus") == "pending") {
             val answered = (facts.opt("series") as? JSONObject)?.member("myStatus") as? String
             when {
                 inv.member("viewer") == true -> store(eventId, "accepted")
@@ -267,8 +274,5 @@ class CalendarInbox(
             "endDate", "spanMode", "customDurationMinutes", "splitFrom",
         )
         const val TAG = "CalendarInbox"
-
-        /** The sync pot of received invitations (`calendar-sync.ts`). */
-        const val POT_INVITATION = "cal_invitation"
     }
 }
