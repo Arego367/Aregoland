@@ -360,7 +360,7 @@ import { reportMarkCarries } from '@/app/lib/sender-key-ask';
 import { isSpaceReportMessage, spaceReportMessage } from '@/app/lib/space-report-send';
 import { admitSpaceSync } from '@/app/lib/space-sync-admission';
 import { syncLeavesGatedFieldsOpen } from '@/app/lib/space-sync-gated-hold';
-import { askHouseStateOnOpen, askHouseStateOnReturn, fetchJoinRequests, initSpaceSubscription, purgeSpaceOnServer, noteHouseStateArrived, requestSpaceSyncFromFounder, RETURN_ANSWER_WAIT_MS, RETURN_ASK_GAP_MS, setSpaceFskLevels, type JoinRequest, type SpaceReport, type SpaceSyncPayload } from '@/app/lib/spaces-api';
+import { askHouseStateOnOpen, askHouseStateOnReturn, fetchJoinRequests, houseStateMissing, initSpaceSubscription, purgeSpaceOnServer, noteHouseStateArrived, requestSpaceSyncFromFounder, RETURN_ANSWER_WAIT_MS, RETURN_ASK_GAP_MS, setSpaceFskLevels, type JoinRequest, type SpaceReport, type SpaceSyncPayload } from '@/app/lib/spaces-api';
 import { deletedBySender } from '@/app/lib/space-list-known-by';
 import { listEntriesNewToDevice, noteListUnseen, splitSyncRemovals } from '@/app/lib/space-list-deleted';
 import { approveJoinRequestFromStore } from '@/app/lib/space-join-approve';
@@ -20615,6 +20615,12 @@ const houseListDelete = scenarioOf({
       if (askHouseStateOnReturn(house, founder, again + RETURN_ANSWER_WAIT_MS + 1, taken)) throw new Error('eine beantwortete Frage hält die Rückkehr-Pause nicht');
       if (RETURN_ANSWER_WAIT_MS + 1 >= RETURN_ASK_GAP_MS) throw new Error('die Antwort-Wartezeit ist nicht kürzer als die Rückkehr-Pause');
       if (asked !== 4) throw new Error(`es wurde ${asked}-mal gefragt statt viermal`);
+      // 6525dd: the stump of a join answer already lists its founder — it still counts as waiting for the first house state.
+      const stump = { id: `testlauf-stumpf-${newNonce()}`, founderId: founder };
+      if (!houseStateMissing(stump, th.me)) throw new Error('ein frisch beigetretenes Haus ohne Hausstand gilt als vollständig');
+      if (houseStateMissing({ ...stump, founderId: th.me }, th.me)) throw new Error('das eigene Haus wartet auf einen Hausstand');
+      noteHouseStateArrived(stump.id);
+      if (houseStateMissing(stump, th.me)) throw new Error('ein angekommener Hausstand beendet das Warten nicht');
     });
   },
 });

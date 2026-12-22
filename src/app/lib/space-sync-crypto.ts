@@ -118,7 +118,9 @@ export async function decryptSpaceSync<T extends SpaceSyncWire = SpaceSyncPayloa
     return parsed;
   } catch (err) {
     console.warn("[space-sync] Entschlüsselung fehlgeschlagen von", senderId, err);
-    notOpened("error");
+    // 6525dd: which error — „sender's bundle not learned yet“ and „no session“
+    // need different cures. The name only, never the message.
+    notOpened(`error:${err instanceof Error ? err.name : typeof err}`);
     return null;
   }
 }

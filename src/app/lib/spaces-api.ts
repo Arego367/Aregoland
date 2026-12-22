@@ -22,6 +22,7 @@ import { getLearnedIdentityKey, learnIdentityKeyFromPresence, learnSealCert } fr
 import { getOwnSealCert } from '@/app/lib/device-seal-key';
 import { furtherIdentityOfDevice } from '@/app/lib/identities/keys';
 import { logDiag } from '@/app/lib/diagnostics';
+import { SpaceVersionStore } from '@/app/lib/gossip';
 // 1097: Der Toten-Merker. Nur der Merker — der Transport der Todesnachricht liegt
 // in `space-death-sync.ts` und importiert seinerseits dieses Modul; `space-death.ts`
 // selbst importiert nichts von hier, darum entsteht kein Import-Ring.
@@ -1522,6 +1523,17 @@ export function noteHouseStateArrived(spaceId: string, now = Date.now()): void {
 export function houseStateArrivedSince(spaceId: string, since: number): boolean {
   const at = lastStateArrived.get(spaceId);
   return at !== undefined && at >= since;
+}
+
+/**
+ * 6525dd: this device holds a foreign house and never got a house state for it
+ * — no version stored, none arrived in this run. Unlike `spaceAwaitsFounder`
+ * it also holds for a stump whose list already names the founder (the join
+ * answer's sealed name puts them there).
+ */
+export function houseStateMissing(space: { id?: string; founderId?: string } | null | undefined, myDeviceId: string | null | undefined): boolean {
+  if (!space?.id || !space.founderId || !myDeviceId || space.founderId === myDeviceId) return false;
+  return !(SpaceVersionStore.get(space.id)?.version > 0) && !houseStateArrivedSince(space.id, 0);
 }
 
 /** 5976: the return that began at `since` is answered — the retries fall silent. */

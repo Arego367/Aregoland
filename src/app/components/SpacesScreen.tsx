@@ -85,7 +85,7 @@ import ReportsTab from "./spaces/ReportsTab";
 import { joinGoesStraightToGuardian } from "@/app/lib/space-join-own-guardian";
 import { offerKeyPackageToHouseNodes } from "@/app/lib/node-mls";
 import { decideJoinViaNode, nodeJoinRequestsFor, NODE_JOIN_REQUESTS_EVENT } from "@/app/lib/node-join";
-import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, buildJoinSealed, fetchJoinRequests, joinRequestRole, respondJoinRequest, loadPendingRequests, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, requestSpaceSyncFromFounder, askHouseStateOnOpen, askHouseStateOnReturn, forgetHouseOpenAsks, RETURN_ASK_RETRY_MS, returnAskAnswered, INBOX_LINE_OPEN_EVENT, type FounderTransferRequest, maybeMirrorFounderGoneAction, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type FskFloor } from "@/app/lib/spaces-api";
+import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, buildJoinSealed, fetchJoinRequests, joinRequestRole, respondJoinRequest, loadPendingRequests, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, requestSpaceSyncFromFounder, askHouseStateOnOpen, askHouseStateOnReturn, forgetHouseOpenAsks, houseStateMissing, RETURN_ASK_RETRY_MS, returnAskAnswered, INBOX_LINE_OPEN_EVENT, type FounderTransferRequest, maybeMirrorFounderGoneAction, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type FskFloor } from "@/app/lib/spaces-api";
 import { normalizeFounderGoneAction, FOUNDER_GONE_GRACE_DAYS,
   type FounderGoneAction } from "@/app/lib/space-founder-gone";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
@@ -7859,7 +7859,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // founder for the house state — now and every 20 s until it has arrived. The
   // meta line above answers only while the founder sits in this same house;
   // this ask reaches his inbox whenever his app runs (`requestSpaceSyncFromFounder`).
-  const awaitsFounderNow = view === "detail" && spaceAwaitsFounder(selectedSpace, identity?.deviceId);
+  // 6525dd: also a stump that already names its founder (`houseStateMissing`).
+  const awaitsFounderNow = view === "detail"
+    && (spaceAwaitsFounder(selectedSpace, identity?.deviceId) || houseStateMissing(selectedSpace, identity?.deviceId));
   const awaitedFounderId = awaitsFounderNow ? (selectedSpace?.founderId ?? "") : "";
   useEffect(() => {
     if (!awaitsFounderNow || !selectedSpace?.id || !awaitedFounderId) return;

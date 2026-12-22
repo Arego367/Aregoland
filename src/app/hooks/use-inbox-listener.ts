@@ -83,7 +83,7 @@ import { replayUnreadableGuardianSettings } from "@/app/lib/guardian-setting-unr
 import { endInAppCalendarSubscriptions } from "@/app/lib/calendar-subscriptions";
 import { isTauri as isAregolandDesktop } from "@/app/lib/tauri-bridge";
 import { nodeGrantsForJoinAnswer, sendJoinNameToNode } from "@/app/lib/node-join";
-import { ackJoinResponse, fetchJoinRequests, fetchOwnJoinRequests, holdJoinResponse, loadPendingRequests, peekHeldJoinResponseFounder, removePendingRequest, requestSpaceSyncFromFounder, noteHouseStateArrived, INBOX_LINE_OPEN_EVENT, sendInviteHeartbeat, setInviteJoinIdentity, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload, type WaitingJoinResponse } from "@/app/lib/spaces-api";
+import { ackJoinResponse, fetchJoinRequests, fetchOwnJoinRequests, holdJoinResponse, loadPendingRequests, peekHeldJoinResponseFounder, removePendingRequest, requestSpaceSyncFromFounder, noteHouseStateArrived, houseStateArrivedSince, INBOX_LINE_OPEN_EVENT, sendInviteHeartbeat, setInviteJoinIdentity, storeApprovedSpace, takeHeldJoinResponse, type SpaceSyncPayload, type WaitingJoinResponse } from "@/app/lib/spaces-api";
 import { hasSpaceJoinWish } from "@/app/lib/space-join-guardian";
 import { decryptSpaceSync } from "@/app/lib/space-sync-crypto";
 import { isCloudFolderKeyMessage, applyIncomingCloudFolderKey, type CloudFolderKeySyncMessage } from "@/app/lib/space-cloud-folder-key-sync";
@@ -141,7 +141,7 @@ const matrixShown5921 = (): BackfillThrottle => (matrixShownGate5921 ??= new Bac
 // 5937: when this device last showed a kept own field edit, per house.
 const ownFieldsShown5937 = new Map<string, number>();
 const OWN_FIELDS_SHOW_GAP_MS = 20_000;
-import { mergeSpacePosts, keepPostsForMe, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberRoleList, mergeIncomingReports, filterChannelsForRecipient, filterRoomsForRecipient, filterChildConfigsForRecipient, mayReceiveChildData, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, syncLeavesDeletionsOpen, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, loadSpaces, memberHasDevice, spaceAwaitsFounder, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
+import { mergeSpacePosts, keepPostsForMe, mergeSpaceRoster, mergeRewardAwardsOnly, canSeeContent, stripErbfolgeAltfelder, ALL_FEATURES_ON, normalizeFeatures, memberRoleList, mergeIncomingReports, filterChannelsForRecipient, filterRoomsForRecipient, filterChildConfigsForRecipient, mayReceiveChildData, mergeSpaceChannels, mergeSpaceRooms, mergeChannelActivityOnly, mergeRoomChannelActivityOnly, channelsRemovedBySync, listDeletionGate, syncLeavesDeletionsOpen, sanitizeAppearance, sanitizeAttachmentCloudFolder, spaceSyncSenderAuthority, spaceSyncSenderMay, type SpaceSyncGatedField, type CustomRole, findSpaceMember, loadSpaces, memberHasDevice, APPEARANCE_KEY, SPACES_KEY } from "@/app/lib/spaces-domain";
 import { DELETED_SPACES_KEY as DELETED_KEY } from "@/app/lib/space-purge";
 import { sendSpaceSyncTo } from "@/app/lib/space-sync-send";
 import { plainFieldsPick } from "@/app/lib/space-field-stamps";
@@ -1008,6 +1008,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         // Starts at `false`: a throw anywhere below means the house lies
         // nowhere, so nothing is settled (mark stays, no ack, no toast).
         let held = false;
+        const answeredAt = Date.now();
         // 3510do: the house's node carried a founder's invite out — its grant,
         // checked against the founder this device asked, goes into the house
         // laid down here, so the node's line and first house state are taken.
@@ -1076,13 +1077,16 @@ export function useInboxListener(args: InboxListenerArgs) {
         }
         // 2957cl: The founder's own send after the approval is live only and
         // can miss (it may arrive before his bundle was learned above, or
-        // while this line was down). Ask him once a moment later if the house
-        // is still the stump; an open house keeps asking (SpacesScreen).
+        // while this line was down). Ask him once a moment later if no house
+        // state came since; an open house keeps asking (SpacesScreen).
+        // 6525dd: „no state came“, not `spaceAwaitsFounder`: the answer's
+        // sealed name puts the founder into the stump's list, so that rule
+        // read the stump as complete and this ask never went out.
         setTimeout(() => {
           try {
             const all: unknown = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
             const stored = Array.isArray(all) ? all.find((s: any) => s?.id === approvedSpaceId) : undefined;
-            if (stored && identity && spaceAwaitsFounder(stored, identity.deviceId)) {
+            if (stored?.founderId && identity && stored.founderId !== identity.deviceId && !houseStateArrivedSince(approvedSpaceId, answeredAt)) {
               void requestSpaceSyncFromFounder(approvedSpaceId, stored.founderId);
             }
           } catch { /* the open house asks again */ }
