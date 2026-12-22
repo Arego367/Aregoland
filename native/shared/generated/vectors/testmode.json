@@ -27085,6 +27085,10 @@
             "st": "reihe"
           },
           {
+            "id": "calls.speaking-mark",
+            "st": "reihe"
+          },
+          {
             "id": "location.gps-place-name",
             "st": "reihe"
           },
@@ -28519,6 +28523,10 @@
           },
           {
             "id": "calls.group-split",
+            "st": "reihe"
+          },
+          {
+            "id": "calls.speaking-mark",
             "st": "reihe"
           },
           {
@@ -30039,6 +30047,10 @@
             "st": "reihe"
           },
           {
+            "id": "calls.speaking-mark",
+            "st": "reihe"
+          },
+          {
             "id": "location.gps-place-name",
             "st": "reihe"
           },
@@ -31472,6 +31484,10 @@
             "st": "reihe"
           },
           {
+            "id": "calls.speaking-mark",
+            "st": "reihe"
+          },
+          {
             "id": "location.gps-place-name",
             "st": "reihe"
           },
@@ -32887,6 +32903,10 @@
           },
           {
             "id": "calls.group-split",
+            "st": "reihe"
+          },
+          {
+            "id": "calls.speaking-mark",
             "st": "reihe"
           },
           {
@@ -33223,6 +33243,7 @@
           "calls.group-live",
           "calls.group-split",
           "calls.controls-keyboard",
+          "calls.speaking-mark",
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
@@ -33497,6 +33518,7 @@
           "calls.group-live",
           "calls.group-split",
           "calls.controls-keyboard",
+          "calls.speaking-mark",
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
@@ -33786,6 +33808,7 @@
           "calls.group-live",
           "calls.group-split",
           "calls.controls-keyboard",
+          "calls.speaking-mark",
           "location.gps-place-name",
           "family.timetable-subjects",
           "family.timetable-chain",
@@ -34083,6 +34106,7 @@
           "calls.group-live",
           "calls.group-split",
           "calls.controls-keyboard",
+          "calls.speaking-mark",
           "calls.accept",
           "calls.reject",
           "calls.video-accept",
@@ -34394,6 +34418,7 @@
           "calls.group-live",
           "calls.group-split",
           "calls.controls-keyboard",
+          "calls.speaking-mark",
           "calls.accept",
           "calls.reject",
           "calls.video-accept",
@@ -37570,6 +37595,21 @@
         "hidden",
         "key",
         "focus"
+      ]
+    },
+    {
+      "category": "calls",
+      "id": "calls.speaking-mark",
+      "needs": [],
+      "sections": [
+        "6.25",
+        "11.12"
+      ],
+      "steps": [
+        "energy",
+        "silent",
+        "talking",
+        "drawn"
       ]
     },
     {
