@@ -75,6 +75,7 @@ import { hasAskedContact, noteAskedContact, pairingProof, redeemedPairingKeyFor 
 import { furtherIdentityOfDevice, readIdentityKeys } from "@/app/lib/identities/keys";
 import { ownIdentityForDevice } from "@/app/lib/identities/haus-identity";
 import { findIdentityContact } from "@/app/lib/identities/identity-contacts";
+import { loadSpaces, type SpaceMember } from "@/app/lib/spaces-domain";
 
 /** 3301 (H4d): the further own identity a sender is (its identity id), or undefined for the page. */
 function fromOf(identity: UserIdentity): string | undefined {
@@ -543,6 +544,25 @@ export interface ContactRequestResult {
   reason?: "requests_disabled" | "failed";
 }
 
+/**
+ * 6795: a house member's identity key as the house's member list carries it —
+ * in the account's device proof (`memberDevices`), else beside the member's
+ * pre-key bundle (`signalBundle`, 1291). The proof alone is not enough: many
+ * members have none. Without this the request had to wait for the server to
+ * hand the key over, which it does only while the target has the house open —
+ * the request lay in the outbox while the row said „sent". The caller checks
+ * the key against the target id before it seals.
+ */
+export function memberIdentityKey(member: Pick<SpaceMember, "memberDevices" | "signalBundle"> | null | undefined): JsonWebKey | null {
+  return member?.memberDevices?.identityPublicKeyJwk ?? member?.signalBundle?.publicKeyJwk ?? null;
+}
+
+/** 6795: {@link memberIdentityKey} of `targetDeviceId` in the stored house `spaceId`. */
+function houseMemberKey(spaceId: string | null | undefined, targetDeviceId: string): JsonWebKey | null {
+  if (!spaceId) return null;
+  return memberIdentityKey(loadSpaces().find((s) => s.id === spaceId)?.members?.find((m) => m.deviceId === targetDeviceId));
+}
+
 /** Kontakt-Anfrage (343a) — Empfänger entscheidet Ja / Nein / Blockieren.
  *  Bei aktivem 343c-Schutzschalter des Ziels weist der Server mit 403
  *  `requests_disabled` ab; das wird als `reason` zurückgegeben, damit der
@@ -570,8 +590,11 @@ export async function sendContactRequest(
   // the one learned live (presence signal, self-certifying), the one the
   // caller handed, the saved contact's — the handed and the saved one each
   // checked against the target id here; which one seals is the core's.
-  const handedKey = opts.recipientPublicKeyJwk && await isKeySelfCertifying(targetDeviceId, opts.recipientPublicKeyJwk)
-    ? opts.recipientPublicKeyJwk : null;
+  // 6795: a request out of a house takes the key from that house's member list
+  // when the caller hands none — also when the outbox sends it again.
+  const queuedSpace = getContactOutboxForTarget(targetDeviceId, from).find((i) => i.kind === "contact-request")?.spaceId ?? null;
+  const offeredKey = opts.recipientPublicKeyJwk ?? houseMemberKey(opts.spaceId || queuedSpace, targetDeviceId);
+  const handedKey = offeredKey && await isKeySelfCertifying(targetDeviceId, offeredKey) ? offeredKey : null;
   const storedKey = (from
     ? findIdentityContact(from, targetDeviceId)?.publicKeyJwk
     : loadContacts().find((c) => c.deviceId === targetDeviceId)?.publicKeyJwk) ?? null;
@@ -596,7 +619,7 @@ export async function sendContactRequest(
     handed: !!handedKey,
     saved: !!savedKey,
     space: opts.spaceId ?? null,
-    queuedSpace: getContactOutboxForTarget(targetDeviceId, from).find((i) => i.kind === "contact-request")?.spaceId ?? null,
+    queuedSpace,
   });
   if (plan.restart) restartContactOutboxTries("contact-request", targetDeviceId, Date.now(), from);
   if (plan.refuse) return plan.ret!;

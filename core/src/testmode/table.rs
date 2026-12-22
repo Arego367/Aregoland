@@ -115,8 +115,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.readout-wrap", "connection", &[], &["0.1.46"], &["draw", "no-sideways", "wrap", "copy"], None),
     // 6261: the chat's day bars — Heute/Gestern/date, none without a moment, words follow midnight (4.124).
     row("connection.chat-day-bar", "connection", &[], &["4.124"], &["label", "midnight", "cuts"], None),
-    // 6513: the house member row's „sent" stays after a reload — read from the stored asked note, put back; profile and 8-day age (4.29, 4.30).
-    row("connection.sent-request-stays", "connection", &[], &["4.29", "4.30"], &["none", "asked", "profile", "aged"], None),
+    // 6513: the house member row's „sent" stays after a reload — read from the stored asked note, put back; profile and 8-day age (4.29, 4.30); 6795: a member without a device proof gives its key.
+    row("connection.sent-request-stays", "connection", &[], &["4.29", "4.30"], &["none", "asked", "profile", "aged", "key"], None),
     // 6296: the account part rosterTrust answers on the web (start module) — a stranger's roster refused, the own accepted (4.49, 4.51, 0.134.5).
     row("connection.roster-trust", "connection", &[], &["4.49", "4.51", "0.134.5"], &["stranger", "own"], None),
     // 6321: a contact's Nest card taken with its roster and found at the hand-over; a foreign key refused; the own roster carries the own card (10.62).

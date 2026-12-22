@@ -51,7 +51,8 @@ import { fetchOutsideChallenge, sendOutsideMessage } from '@/app/lib/support-out
 import { getTestBridge, type TestCalls } from '@/app/lib/testmode/app-bridge';
 import { isScreenShareSupported, streamFromFrames } from '@/app/lib/screen-capture';
 import { callAudioControl, legacyCallAudioRoutes, videoCallWantsSpeaker } from '@/app/lib/call-audio-route';
-import { isContactRequestPending, sendContactRequest, lockedChildTakesPairingFrom } from '@/app/lib/contact-pairing';
+import { isContactRequestPending, memberIdentityKey, sendContactRequest, lockedChildTakesPairingFrom } from '@/app/lib/contact-pairing';
+import { isKeySelfCertifying } from '@/app/lib/learned-identity-keys';
 import { noteAskedContact, PAIRING_OFFERS_KEY } from '@/app/lib/pairing-offers';
 import { isGuardianAnchored } from '@/app/lib/guardian-anchors';
 import { isAccountUnverified } from '@/app/lib/child-lock';
@@ -14102,6 +14103,8 @@ const chatDayBar = scenarioOf({
  * in the same turn; nothing is sent. The note says only my own act (4.30):
  * the page's ask does not count for a profile, an ask older than the
  * evidence time (8 days) is gone and „Einfügen" comes back.
+ * 6795: and what the row calls sent can leave — a member without a device
+ * proof still gives the key the request is sealed to, from its bundle.
  */
 const sentRequestStays = scenarioOf({
   id: 'connection.sent-request-stays',
@@ -14137,6 +14140,11 @@ const sentRequestStays = scenarioOf({
       const target = hex();
       const read = over(() => { noteAskedContact(target, Date.now() - 9 * 24 * 60 * 60 * 1000); return isContactRequestPending(me, target); });
       if (read) throw new Error('an ask older than 8 days still reads „sent"');
+    });
+    await ctx.step('key', async () => {
+      const key = memberIdentityKey({ signalBundle: { publicKeyJwk: me.publicKeyJwk, bundle: {} as never } });
+      if (!key || !(await isKeySelfCertifying(me.deviceId, key))) throw new Error('a member without a device proof gives no key — the request would wait in the outbox while the row says „sent"');
+      if (memberIdentityKey({}) !== null) throw new Error('a member without any key gives one');
     });
   },
 });

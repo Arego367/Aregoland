@@ -13362,11 +13362,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             // Zustellung nicht mehr preis und keinen Schlüssel her.
                             // 3301 (H4d): asked AS the identity this Haus knows me
                             // as (`identity`, a profile here sends as the profile),
-                            // with the member's own device key from its roster proof
-                            // — a profile's line has no presence reason to learn it.
+                            // with the member's own device key from this Haus's list
+                            // (6795: read by the send itself, `houseMemberKey`).
                             const result = await sendContactRequest(identity, member.deviceId, {
                               spaceId: selectedSpace.id,
-                              recipientPublicKeyJwk: member.memberDevices?.identityPublicKeyJwk ?? null,
                             });
                             // 454cz: neutrale Bestätigung der eigenen Aktion — ein
                             // requests_disabled (Gegenseite nimmt keine Anfragen) sieht
