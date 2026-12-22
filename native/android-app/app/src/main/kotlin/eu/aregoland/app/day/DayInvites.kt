@@ -32,6 +32,9 @@ interface CalendarSend {
 
     /** A child's proposal to the guardian device it names (`parentDeviceId`, 4477nx). */
     fun proposal(proposal: JSONObject)
+
+    /** A guardian's answer to a [child]'s proposal (4477ny): a yes names the appointment [eventId], a no may carry a [note]. */
+    fun proposalAnswer(proposalId: String, child: String, approved: Boolean, note: String?, eventId: String?)
 }
 
 /** The sync pot of received invitations (`calendar-sync.ts`). */

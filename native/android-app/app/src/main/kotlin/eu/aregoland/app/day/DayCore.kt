@@ -49,3 +49,7 @@ fun foreign(v: Any?, levels: Int): Any? = when (v) {
     }
     else -> v
 }
+
+/** `new Date().toISOString()`. */
+internal fun isoNow(): String =
+    java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.ROOT).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())

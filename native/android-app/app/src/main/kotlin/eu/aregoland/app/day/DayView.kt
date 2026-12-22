@@ -108,6 +108,9 @@ object DayDates {
 /** What a child fills in to propose an appointment (`ProposalFormModal`); [duration] is `30min`, `1h`, `2h` or `allday`. */
 data class ProposalWish(val title: String, val date: String, val startTime: String, val duration: String, val note: String)
 
+/** A child's proposal as its guardian reads it (`ProposalsInboxModal`). */
+data class OpenProposal(val id: String, val title: String, val date: String, val startTime: String, val note: String?, val child: String)
+
 class DayView(
     private val core: AppCore,
     private val unknownName: String,
@@ -117,6 +120,7 @@ class DayView(
 ) {
     private val own = OwnFacts(core)
     private val names = NameFacts(core)
+    private val proposals = ChildProposals(core)
 
     /**
      * The days of [rangeStart]..[rangeEnd] (YYYY-MM-DD) with their entries, in
@@ -643,7 +647,7 @@ class DayView(
                 .put("duration", wish.duration)
                 .put("createdAt", isoNow())
             wish.note.trim().takeIf { it.isNotEmpty() }?.let { p.put("note", it) }
-            core.act(CARD_ACCOUNT, JSONObject().put("childCalendar", JSONObject().put("op", "addOutbox").put("proposal", p.toString())).toString())
+            proposals.addSent(p)
             runCatching { calendar?.proposal(p) }
         }
         return true
@@ -651,10 +655,26 @@ class DayView(
 
     /** The child's last [count] proposals, the newest first (card 2 `childCalendar` `outbox`), with their `status`. */
     fun lastProposals(count: Int): List<JSONObject> {
-        val text = core.ask(CARD_ACCOUNT, "childCalendar", JSONObject().put("q", "outbox")) as? String ?: return emptyList()
-        val all = JSONArray(text)
+        val all = proposals.sent()
         return (0 until all.length()).mapNotNull { all.optJSONObject(it) }.takeLast(count).reversed()
     }
+
+    /** The proposals of my children not answered yet (4477ny), the child named through the shared label; none on a child's account. */
+    fun openProposals(): List<OpenProposal> =
+        if (own.childAccount()) emptyList() else proposals.open().map { p ->
+            OpenProposal(
+                id = p.optString("proposalId"),
+                title = p.optString("title"),
+                date = p.optString("date"),
+                startTime = p.optString("startTime"),
+                note = p.member("note") as? String,
+                child = names.peerLabel(p.optString("childDeviceId"), unknownName, p.member("childName") as? String),
+            )
+        }
+
+    /** „Annehmen" / „Ablehnen" with an optional [note] ([ChildProposals.answer]); false when it was answered already. */
+    fun answerProposal(id: String, approved: Boolean, note: String?): Boolean =
+        proposals.answer(id, approved, note?.trim()?.ifEmpty { null }, calendar)
 
     /** A repeat rule in words (core `rrule` `label`): text keys, each with its one argument. */
     fun ruleLabel(rule: String): List<Pair<String, String?>> {
@@ -796,10 +816,6 @@ class DayView(
         if (endDate != null) args.put("endDate", endDate)
         core.actDay("blocks", "pauseFor", args)
     }
-
-    /** `new Date().toISOString()`. */
-    private fun isoNow(): String =
-        java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.ROOT).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
 
     /** An own appointment as stored (core `events` `load`), or null. */
     fun ownEvent(id: String): JSONObject? {

@@ -10929,6 +10929,15 @@
             "answer": "Antwort steht am Vorschlag"
           }
         },
+        "native-proposal-answer": {
+          "title": "Native: Eltern beantworten den Vorschlag",
+          "steps": {
+            "inbox": "Vorschlag steht einmal in der Liste",
+            "approve": "Annehmen macht einen Termin daraus",
+            "queue": "Antwort wartet, bis das Kind sie hat",
+            "applied": "Beim Kind zählt nur die Antwort der Gefragten"
+          }
+        },
         "invite": {
           "title": "Termin mit Partner",
           "steps": {

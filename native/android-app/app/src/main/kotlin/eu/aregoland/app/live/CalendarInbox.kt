@@ -8,6 +8,7 @@ import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
 import eu.aregoland.app.day.CalendarSend
+import eu.aregoland.app.day.ChildProposals
 import eu.aregoland.app.day.POT_INVITATION
 import eu.aregoland.app.day.actDay
 import eu.aregoland.app.day.addInvitation
@@ -69,6 +70,9 @@ interface PacketTaker {
  * [ShareNotices]; a waiting one is answered in the dialog „Mit dir geteilt"
  * (`people/ShareConsent.kt`, 4477pi).
  *
+ * A child's proposal and the guardian's answer to it (4477ny) are filed by
+ * [ChildProposals], each only from the person it names, proven on the line.
+ *
  * Not here yet: the group an invitation was made in (native has no groups).
  */
 class CalendarInbox(
@@ -80,11 +84,14 @@ class CalendarInbox(
 ) : PacketTaker {
     private val shares = ShareGate(core, me, notices::waiting)
     private val guardians = GuardianFacts(core)
+    private val proposals = ChildProposals(core)
 
     override fun take(handler: String, room: String, peer: String?, packet: JSONObject): String? = when (handler) {
         "calendarInviteCb" -> invite(room, peer, packet)
         "calendarRsvpCb" -> rsvp(room, peer, packet)
         "calendarInviteCancelCb" -> cancel(room, peer, packet)
+        "calendarProposalCb" -> proposal(room, peer, packet)
+        "calendarProposalResponseCb" -> proposalAnswer(room, peer, packet)
         else -> null
     }
 
@@ -146,6 +153,33 @@ class CalendarInbox(
         }
         Log.i(TAG, "${room.takeLast(8)} invite filed (applied)")
         return "yes"
+    }
+
+    /**
+     * `onCalendarProposal`: a proposal counts only from a child of mine,
+     * proven on the line (2944c #4); its link can still arrive (`not-yet`).
+     */
+    private fun proposal(room: String, peer: String?, p: JSONObject): String {
+        val read = core.askDay("wire", "proposal", JSONObject().put("raw", foreign(p, 3))) as? JSONObject
+            ?: return never(room, "proposal: malformed")
+        val child = read.optString("childDeviceId")
+        val mine = core.ask(CARD_PEOPLE, "family", JSONObject().put("q", "isMine").put("id", child)) == true
+        if (!mine || !provenOn(peer)(child)) return notYet(room, "proposal: sender is no proven child of mine")
+        val me = me() ?: return notYet(room, "proposal: no identity")
+        proposals.file(read, me)
+        Log.i(TAG, "${room.takeLast(8)} proposal filed")
+        return "yes"
+    }
+
+    /** `onCalendarProposalResponse`: my guardian's answer, bound to the guardian I asked ([ChildProposals.applied]). */
+    private fun proposalAnswer(room: String, peer: String?, p: JSONObject): String {
+        val read = core.askDay("wire", "proposalResponse", JSONObject().put("raw", foreign(p, 3))) as? JSONObject
+            ?: return never(room, "proposal answer: malformed")
+        return when (val done = proposals.applied(read, peer, provenOn(peer))) {
+            "yes" -> done.also { Log.i(TAG, "${room.takeLast(8)} proposal answer filed") }
+            "never" -> never(room, "proposal answer: no such proposal here")
+            else -> notYet(room, "proposal answer: not from the guardian asked")
+        }
     }
 
     /** The invitation as it is stored: the packet's checked fields, nothing of a shielded one but its time. */

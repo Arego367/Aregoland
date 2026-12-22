@@ -3,6 +3,7 @@ package eu.aregoland.app.live
 import android.util.Log
 import eu.aregoland.app.core.orNull
 import eu.aregoland.app.day.CalendarSend
+import eu.aregoland.app.day.ChildProposals
 import eu.aregoland.app.day.askDay
 import eu.aregoland.app.day.invAsk
 import eu.aregoland.app.day.member
@@ -18,7 +19,8 @@ import org.json.JSONObject
  * over the delivery door ([LineOutbox.deliver]), rows `calendar` and
  * `calendar-revoke`; and `onSendRsvp`, my answer to an invitation, row
  * `calendar-rsvp` (4477ow); and `onSendProposal`, a child's wish to its
- * guardians, row `calendar-proposal` (4477nx).
+ * guardians, row `calendar-proposal` (4477nx), with `onSendProposalResponse`,
+ * a guardian's answer to it, row `calendar-proposal-response` (4477ny).
  *
  * What the invitee gets is card 5's (`invitations` `message`, the privacy
  * shield per recipient, 1179), my name in it only where it may go (card 4
@@ -149,7 +151,7 @@ class CalendarOutbox(
         val guardian = proposal.optString("parentDeviceId")
         if (id.isEmpty() || guardian.isEmpty() || guardian == me) return
         val wish = JSONObject().put("_t", "calendar_proposal")
-        for (k in PROPOSAL_FIELDS) proposal.member(k)?.let { wish.put(k, it) }
+        for (k in ChildProposals.PROPOSAL_FIELDS) proposal.member(k)?.let { wish.put(k, it) }
         fun withAck(ack: String?): JSONObject = if (ack == null) wish else JSONObject(wish.toString()).put("_ob", ack)
         outbox.deliver(object : DoorPacket {
             override val kind = ROW_PROPOSAL
@@ -162,6 +164,33 @@ class CalendarOutbox(
                 return park(room, item)
             }
             override fun send(room: String, ack: String?): Boolean = outbox.sendOn(room, WAY_PROPOSAL, withAck(ack).toString())
+        })
+    }
+
+    /**
+     * `onSendProposalResponse` (1083, 1975): my answer to a child's proposal,
+     * parked before the send and cleared only when the child filed it. My
+     * child is told my name as it may be shared.
+     */
+    override fun proposalAnswer(proposalId: String, child: String, approved: Boolean, note: String?, eventId: String?) {
+        val me = self.me() ?: return
+        if (proposalId.isEmpty() || child.isEmpty() || child == me) return
+        val answer = JSONObject().put("_t", "calendar_proposal_response").put("proposalId", proposalId).put("parentDeviceId", me)
+            .put("parentName", ownName()).put("approved", approved)
+        if (note != null) answer.put("declineNote", note)
+        if (approved && eventId != null) answer.put("eventId", eventId)
+        fun withAck(ack: String?): JSONObject = if (ack == null) answer else JSONObject(answer.toString()).put("_ob", ack)
+        outbox.deliver(object : DoorPacket {
+            override val kind = ROW_PROPOSAL_ANSWER
+            override val anchors = listOf(child)
+            override val notes = false
+            override val revoke = false
+            override fun park(room: String, ack: String?): Boolean {
+                val item = JSONObject().put("kind", "proposal_response").put("proposalId", proposalId).put("response", withAck(ack))
+                if (ack != null) item.put("ackId", ack)
+                return park(room, item)
+            }
+            override fun send(room: String, ack: String?): Boolean = outbox.sendOn(room, WAY_PROPOSAL_ANSWER, withAck(ack).toString())
         })
     }
 
@@ -244,7 +273,8 @@ class CalendarOutbox(
                 "cancel" -> WAY_CANCEL
                 "rsvp" -> WAY_RSVP
                 "proposal" -> WAY_PROPOSAL
-                // The answer to a proposal has no native sender yet (4477ny): the room stops here (FIFO).
+                "response" -> WAY_PROPOSAL_ANSWER
+                // The counter-proposal has no native sender yet: the room stops here (FIFO).
                 else -> break
             }
             val row = step.optString("row")
@@ -392,12 +422,12 @@ class CalendarOutbox(
         const val ROW_REVOKE = "calendar-revoke"
         const val ROW_RSVP = "calendar-rsvp"
         const val ROW_PROPOSAL = "calendar-proposal"
+        const val ROW_PROPOSAL_ANSWER = "calendar-proposal-response"
         const val WAY_INVITE = "sendCalendarInvite"
         const val WAY_CANCEL = "sendCalendarInviteCancel"
         const val WAY_RSVP = "sendCalendarRsvp"
         const val WAY_PROPOSAL = "sendCalendarProposal"
-        /** What of a proposal travels (`onSendProposal`); an absent one is left out. */
-        val PROPOSAL_FIELDS = listOf("proposalId", "childDeviceId", "childName", "title", "date", "startTime", "duration", "customDurationMinutes", "note")
+        const val WAY_PROPOSAL_ANSWER = "sendCalendarProposalResponse"
         const val FAMILY = "calendar"
         /** The sending history's kind (`recordContactSend(room, 'calendar_invite', id)`). */
         const val HIST = "calendar_invite"

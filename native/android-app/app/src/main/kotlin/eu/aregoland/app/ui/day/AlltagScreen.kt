@@ -72,6 +72,7 @@ import eu.aregoland.app.day.EventCard
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DaySource
 import eu.aregoland.app.day.DayView
+import eu.aregoland.app.day.OpenProposal
 import eu.aregoland.app.day.member
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.dashboard.AvatarMenu
@@ -185,6 +186,33 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         AlltagProposalForm(day, wishStart, tick, onDone = { proposing = null }, onMenu = onMenu)
         return
     }
+    // 4477ny: what the children of this guardian proposed, read again on every change.
+    var wishes by remember { mutableStateOf<List<OpenProposal>>(emptyList()) }
+    var wishesOpen by rememberSaveable { mutableStateOf(false) }
+    var answering by remember { mutableStateOf(false) }
+    LaunchedEffect(day, tick) { wishes = withContext(Dispatchers.Default) { runCatching { day.openProposals() }.getOrDefault(emptyList()) } }
+    if (wishesOpen) {
+        AlltagProposalsPage(
+            wishes,
+            busy = answering,
+            onAnswer = { id, approved, note ->
+                if (!answering) {
+                    answering = true
+                    cardWork.launch {
+                        // Read again before the buttons are free: a second tap must not meet the answered one.
+                        wishes = withContext(Dispatchers.Default) {
+                            runCatching { day.answerProposal(id, approved, note) }
+                            runCatching { day.openProposals() }.getOrDefault(wishes)
+                        }
+                        answering = false
+                    }
+                }
+            },
+            onBack = { wishesOpen = false },
+            onMenu = onMenu,
+        )
+        return
+    }
     val shownCard = card
     if (opened != null && shownCard != null) {
         BackHandler { opened = null }
@@ -296,6 +324,8 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         } else {
             null
         },
+        proposals = wishes.size,
+        onProposals = { wishesOpen = true },
     ) {
         if (view == VIEW_MONTH) {
             MonthGrid(shown, today, read?.takeIf { it.month == month }, paint) { date ->
@@ -340,6 +370,8 @@ private fun AlltagScreen(
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
     action: MenuAction?,
+    proposals: Int,
+    onProposals: () -> Unit,
     content: @Composable () -> Unit,
 ) {
     Scaffold(
@@ -357,6 +389,7 @@ private fun AlltagScreen(
         containerColor = MaterialTheme.colorScheme.background,
     ) { inner ->
         Column(Modifier.fillMaxSize().padding(inner)) {
+            if (proposals > 0) ProposalBand(proposals, onProposals)
             AlltagBar(view, ladder, ladderKey, showsToday, onView, onToday, onStep, onPickDate)
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
             // 5.68: a horizontal swipe over the content pages one step, as ‹ ›.
