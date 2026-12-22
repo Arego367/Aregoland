@@ -130,7 +130,7 @@ import NumberField from "./NumberField";
 // (4118) — siehe EmojiPicker.tsx, warum er nicht im Start-Bündel liegen darf.
 const EmojiPicker = lazy(() => import("./EmojiPicker"));
 import ProgressBar from "./ProgressBar";
-import { MEDIA_SURFACE, MEDIA_SURFACE_HOVER, MediaLabel, MediaScrim } from "./MediaOverlay";
+import { MEDIA_SURFACE, MEDIA_SURFACE_HOVER, MediaLabel } from "./MediaOverlay";
 import {
   AdaptiveSheet,
   ConfirmDialog,
@@ -8145,12 +8145,16 @@ function OnThisDayCard({ moments, onOpenMoment }: { moments: Moment[]; onOpenMom
       >
         <span className="relative block aspect-video bg-surface-2">
           {firstPhoto ? <MomentCoverImage moment={firstPhoto} /> : <OnThisDayThumb moment={thumbs[0]} />}
-          <MediaScrim />
-          <span className="absolute inset-x-0 bottom-0 p-3 text-white">
-            <span className="block text-base font-bold">{t("kreis.onThisDayTitle")}</span>
-            <span className="block text-xs">
-              {t("kreis.onThisDaySubtitle", { count, date: day, years: years.map((y) => y.year).join(", ") })}
-            </span>
+          {/* Two lines reach too far in for the scrim (6748): over a white photo it gave 3.5:1. */}
+          <span className="absolute inset-x-0 bottom-0 flex p-2">
+            <MediaLabel className="min-w-0">
+              <span className="min-w-0">
+                <span className="block text-base font-bold">{t("kreis.onThisDayTitle")}</span>
+                <span className="block text-xs">
+                  {t("kreis.onThisDaySubtitle", { count, date: day, years: years.map((y) => y.year).join(", ") })}
+                </span>
+              </span>
+            </MediaLabel>
           </span>
         </span>
         <span className="grid grid-cols-6 gap-0.5 p-0.5" aria-hidden="true">

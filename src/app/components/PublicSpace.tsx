@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Calendar, Globe, Users, MapPin, Clock, MessageSquare, Download, SquareArrowRight, Link2, ArrowUpRight, Smartphone, Monitor, UserPlus, Play, X, ChevronLeft, ChevronRight, FileText, ArrowLeft, Home, Star, Newspaper, Package, Mail, type LucideIcon } from "lucide-react";
-import { MediaScrim } from "./MediaOverlay";
+import { MediaLabel, MediaScrim } from "./MediaOverlay";
 import SectionTile, { type SectionTileTone } from "./SectionTile";
 import { localKey, readLocal, writeLocalBackground } from "@/app/lib/local-store";
 import { mailtoHref } from "../lib/mailto-href";
@@ -487,9 +487,11 @@ function DateienBaustein({ dateien }: { dateien: Download[] }) {
                   {da ? (
                     <>
                       <FremdBild src={d.public_url!} alt="" className="absolute inset-0 w-full h-full object-cover" fehlerKlasse="absolute inset-0 text-fg-muted p-6" />
-                      <MediaScrim side="bottom" />
-                      <span className="absolute inset-x-0 bottom-0 p-1.5 text-[11px] font-semibold text-white text-start line-clamp-2">
-                        {d.title}
+                      {/* On its own surface (6748): on the scrim a white picture left 3:1. */}
+                      <span className="absolute inset-x-0 bottom-0 flex p-1">
+                        <MediaLabel className="min-w-0 text-[11px] font-semibold text-start">
+                          <span className="min-w-0 line-clamp-2 break-words">{d.title}</span>
+                        </MediaLabel>
                       </span>
                     </>
                   ) : (
@@ -590,10 +592,11 @@ function VideoKachel({ datei, geladen, onLaden }: { datei: Download; geladen: bo
         aria-label={`${datei.title} laden und abspielen`}
         className="relative block w-full aspect-video overflow-hidden rounded-xl bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
-        <MediaScrim side="top" className="h-14 bottom-auto" />
-        <span className="absolute inset-x-0 top-0 p-2 text-xs font-semibold text-white text-start flex items-center gap-1.5">
-          <Play size={12} aria-hidden="true" />
-          {datei.title} · {formatBytes(datei.size_bytes)}
+        <span className="absolute inset-x-0 top-0 flex p-2">
+          <MediaLabel className="min-w-0 text-xs font-semibold text-start">
+            <Play size={12} className="shrink-0" aria-hidden="true" />
+            <span className="min-w-0 break-words">{datei.title} · {formatBytes(datei.size_bytes)}</span>
+          </MediaLabel>
         </span>
         <span className="absolute inset-0 m-auto w-14 h-14 rounded-full bg-white/10 text-white flex items-center justify-center">
           <Play size={24} aria-hidden="true" />
@@ -617,10 +620,12 @@ function VideoKachel({ datei, geladen, onLaden }: { datei: Download; geladen: bo
           if (Number.isFinite(d) && d > 0) setDauer(d);
         }}
       />
-      <MediaScrim side="top" className="h-14 bottom-auto" />
-      <span className="pointer-events-none absolute inset-x-0 top-0 p-2 text-xs font-semibold text-white flex items-center gap-1.5">
-        <Play size={12} aria-hidden="true" />
-        {datei.title}{dauer !== null ? ` · ${laenge(dauer)}` : ` · ${formatBytes(datei.size_bytes)}`}
+      {/* On its own surface (6748): on the scrim a bright film left 2.6:1. */}
+      <span className="pointer-events-none absolute inset-x-0 top-0 flex p-2">
+        <MediaLabel className="min-w-0 text-xs font-semibold">
+          <Play size={12} className="shrink-0" aria-hidden="true" />
+          <span className="min-w-0 break-words">{datei.title}{dauer !== null ? ` · ${laenge(dauer)}` : ` · ${formatBytes(datei.size_bytes)}`}</span>
+        </MediaLabel>
       </span>
     </div>
   );
