@@ -71,6 +71,16 @@
 # first, which puts the test app back on every role device at once (no
 # silence or hand bound) and logs the app that stood in front and the cover
 # sheet - so the walk that left it is named.
+# 6720: an emulator can lose its name lookup for good while everything else on
+# it is fine. After the home line outage of 21.12.2026 emulator-5554 answered
+# "unknown host" for relay and dev for 15 hours - load 0.4, test app in front,
+# no ANR dialog - while the laptop resolved both through the same DNS server;
+# no rule above fits that, and kind stood silent from 16:02 UTC until a cold
+# restart at 07:08 UTC. So an emulator whose role is silent for $SilentMin
+# minutes and which resolves none of $LookupNames, twice $LookupGapSec seconds
+# apart, is cold-restarted, at most once in $DnsBoundMin minutes. The silence
+# is read from dev itself, so while the home line is down it is unknown and
+# nothing is restarted: a restart cannot help then.
 #
 #   kz-device laptop start <folder> galaxy-keeper install   lays this file as
 #       C:\kz\galaxy-keeper.ps1 with the task KZ-Galaxy-Keeper and runs one round
@@ -102,6 +112,9 @@ $RebootBoundMin = 60
 $StarveUpMin = 480    # 6552: a fresh emulator may be busy; starving came after 12-20 h
 $StarveLoad = 4.0     # 5-minute load average, the emulator's 4 cores
 $StarveBoundMin = 360
+$LookupNames = @('relay.aregoland.eu', 'dev.aregoland.eu')
+$LookupGapSec = 30    # 6720: a line that just came back gets a moment
+$DnsBoundMin = 60
 $RolesUrl = 'https://dev.aregoland.eu/testgeraete/rollen'
 $Task = 'KZ-Galaxy-Keeper'
 $Log = Join-Path $Base 'galaxy-keeper.log'
@@ -167,6 +180,14 @@ function Starve-State {
 	if ($ld -match '^\S+\s+(\d+(\.\d+)?)') { $load5 = [double]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture) }
 	return @{ UpMin = $upMin; Load5 = $load5 }
 }
+# 6720: $true when the emulated Android resolves none of $LookupNames. Only the
+# words "unknown host" count - no adb answer is not a dead lookup.
+function Lookup-Dead {
+	foreach ($n in $LookupNames) {
+		if ((Adb shell "ping -c1 -W3 $n 2>&1 | head -1") -notmatch 'unknown host') { return $false }
+	}
+	return $true
+}
 function Cold-Restart([string]$why, [string]$markFile) {
 	$script_ = Join-Path $Base 'emulator-reboot.ps1'
 	if (-not (Test-Path $script_)) { Say "$Serial $Role $why - NO emulator-reboot.ps1 laid"; return }
@@ -230,6 +251,7 @@ switch ($Mode) {
 			"  last launch by the keeper: $(Age-Min (Started-File $Serial)) min ago (bound $BoundMin)"
 			if ($Serial -match '^emulator-') { "  last cold restart by the keeper: $(Age-Min (Join-Path $Base "galaxy-keeper-$Serial.rebooted")) min ago (bound $RebootBoundMin); script laid: $(Test-Path (Join-Path $Base 'emulator-reboot.ps1'))" }
 			if ($Serial -match '^emulator-' -and $adb) { $st = Starve-State; "  starving: up $($st.UpMin) min (bound $StarveUpMin), load5 $($st.Load5) (bound $StarveLoad), last starve restart $(Age-Min (Join-Path $Base "galaxy-keeper-$Serial.starved")) min ago (bound $StarveBoundMin)" }
+			if ($Serial -match '^emulator-' -and $adb) { "  name lookup dead: $(Lookup-Dead) (restarted only when $Role is silent, too), last lookup restart $(Age-Min (Join-Path $Base "galaxy-keeper-$Serial.dns")) min ago (bound $DnsBoundMin)" }
 			$off = Join-Path $Base "keeper-off-$Serial.txt"
 			"  left alone by a job (keeper-off): $(if (Test-Path $off) { 'until ' + (Get-Content $off -TotalCount 1) } else { 'no' })"
 		}
@@ -266,6 +288,16 @@ if ($Serial -match '^emulator-\d+$') {
 	if ($st.UpMin -ge $StarveUpMin -and $st.Load5 -ge $StarveLoad -and (Age-Min $starveFile) -ge $StarveBoundMin) {
 		Cold-Restart "starving (up $($st.UpMin) min, load5 $($st.Load5))" $starveFile
 		return
+	}
+	# 6720: its name lookup is dead, test app in front or not
+	$dnsFile = Join-Path $Base "galaxy-keeper-$Serial.dns"
+	$quiet = Silent-Min
+	if ($null -ne $quiet -and $quiet -ge $SilentMin -and (Age-Min $dnsFile) -ge $DnsBoundMin -and (Lookup-Dead)) {
+		Start-Sleep -Seconds $LookupGapSec
+		if (Lookup-Dead) {
+			Cold-Restart "silent $quiet min, name lookup dead (up $($st.UpMin) min, load5 $($st.Load5))" $dnsFile
+			return
+		}
 	}
 }
 $front = Front-Pkg
