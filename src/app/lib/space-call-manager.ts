@@ -48,7 +48,7 @@ import {
   sealHouseSignal,
   type SealedHouseSignal,
 } from '@/app/lib/p2p-signal';
-import { FRAMES_UNSUPPORTED_ERROR, hasPlainFramesMark, markPlainFrames, ownFrameTransformsWork, stripPlainFramesMark } from './frame-e2ee';
+import { FRAMES_UNSUPPORTED_ERROR, hasPlainFramesMark, isLinuxWebKit, markPlainFrames, ownFrameTransformsWork, stripPlainFramesMark } from './frame-e2ee';
 import {
   SpaceCallMachine,
   type CallMediaType,
@@ -314,6 +314,14 @@ interface MeshPeer {
   encryptWorkerOf: Map<RTCRtpSender, Worker>;
   decryptWorkerOf: Map<RTCRtpReceiver, Worker>;
   heardBefore: Map<RTCRtpReceiver, AudioEnergy>;
+  /** 6764: Linux app only: per video line of the peer the track taken, whether its pictures come, and the tracks still looked at (`adoptLinuxPictures`). */
+  linuxPictures: Map<string, { taken: MediaStreamTrack | null; sends: boolean; probes: Map<MediaStreamTrack, HTMLVideoElement> }>;
+  /**
+   * 6764: Linux app only: lines our camera was taken off. WebKitGTK never sends
+   * a picture again on a sender that was empty once, whatever goes into it
+   * (measured: 0 packets), so the camera turned on again gets a new line.
+   */
+  spentLines: Set<RTCRtpTransceiver>;
   /** 6764: the line's first offer and answer are through — tracks added from here on renegotiate it. */
   negotiated: boolean;
   /** 4893: the id of the peer's own stream (its microphone's) — its camera comes on it, a screen share on another. */
@@ -451,6 +459,39 @@ export function mediaMids(sdp: string): string[] {
     .map((part) => /\r?\na=mid:([^\r\n]*)/.exec(part)?.[1].trim() ?? '');
 }
 
+/** 6764: the video lines of a peer's SDP: the stream each belongs to (its microphone's is the camera's), and whether the peer sends on it. */
+export function remotePictureLines(sdp: string): { mainStreamId: string | null; lines: { mid: string; streamId: string | null; sends: boolean }[] } {
+  const parts = String(sdp || '').split(/\r?\nm=/).slice(1);
+  const streamOf = (part: string) => /\r?\na=msid:(\S+)/.exec(part)?.[1] ?? null;
+  const audio = parts.find((part) => part.startsWith('audio '));
+  return {
+    mainStreamId: audio ? streamOf(audio) : null,
+    lines: parts.filter((part) => part.startsWith('video ')).map((part) => ({
+      mid: /\r?\na=mid:([^\r\n]*)/.exec(part)?.[1].trim() ?? '',
+      streamId: streamOf(part),
+      sends: !part.startsWith('video 0 ') && !/\r?\na=(recvonly|inactive)/.test(part),
+    })),
+  };
+}
+
+/** 6764: an element of one pixel on a track, to see whether pictures come on it (`adoptLinuxPictures`). */
+function pictureProbe(track: MediaStreamTrack): HTMLVideoElement {
+  const el = document.createElement('video');
+  el.muted = true;
+  el.playsInline = true;
+  el.setAttribute('aria-hidden', 'true');
+  el.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none';
+  el.srcObject = new MediaStream([track]);
+  document.body.appendChild(el);
+  void el.play().catch(() => {});
+  return el;
+}
+
+function endPictureProbes(probes: Map<MediaStreamTrack, HTMLVideoElement>): void {
+  probes.forEach((el) => { el.srcObject = null; el.remove(); });
+  probes.clear();
+}
+
 // ── Manager ─────────────────────────────────────────────────────────────────
 
 export class SpaceCallManager {
@@ -458,6 +499,8 @@ export class SpaceCallManager {
   private machine = new SpaceCallMachine();
   /** 5133: do this device's frame transforms reach the frames (`frame-e2ee.ts`)? */
   private readonly ownFramesWork = ownFrameTransformsWork();
+  /** 6764: is this the Linux app (WebKitGTK)? See `adoptLinuxPictures`. */
+  private readonly linuxWebKit = isLinuxWebKit(typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '');
   /**
    * Gruppen-Call (11.12): Beitritts-Allowlist (reine Geräte-Ids), die JEDER
    * Teilnehmer beim join mitschickt. Der Server nimmt sie nur beim ERSTEN
@@ -1662,6 +1705,8 @@ export class SpaceCallManager {
       encryptWorkerOf: new Map(),
       decryptWorkerOf: new Map(),
       heardBefore: new Map(),
+      linuxPictures: new Map(),
+      spentLines: new Set(),
       negotiated: false,
       plainFrames: !this.ownFramesWork,
       relayStart: relay,
@@ -1789,6 +1834,8 @@ export class SpaceCallManager {
         encryptWorkerOf: new Map(),
         decryptWorkerOf: new Map(),
         heardBefore: new Map(),
+        linuxPictures: new Map(),
+        spentLines: new Set(),
         negotiated: false,
         plainFrames: !this.ownFramesWork || peerPlain,
         relayStart: relay,
@@ -2130,7 +2177,7 @@ export class SpaceCallManager {
    * from `ontrack`, and (5133) from `adoptUnannouncedTracks` where the engine
    * never raised `ontrack` for it.
    */
-  private takeRemoteTrack(meshPeer: MeshPeer, track: MediaStreamTrack, receiver: RTCRtpReceiver, streams: readonly MediaStream[]): void {
+  private takeRemoteTrack(meshPeer: MeshPeer, track: MediaStreamTrack, receiver: RTCRtpReceiver, streams: readonly Pick<MediaStream, 'id'>[]): void {
     const { deviceId } = meshPeer;
 
     // 4893: a track that comes again (its line sends again after camera off)
@@ -2164,6 +2211,9 @@ export class SpaceCallManager {
       return;
     }
 
+    // 6764: one person has one camera. It comes on a new line when the Linux app
+    // turns it on again (`spentLines`); the old line's track would stay the shown one.
+    if (track.kind === 'video') existingVideoTracks.forEach((old) => meshPeer.remoteStream.removeTrack(old));
     // 4893: the stream of the moment — the first one is replaced on every new track.
     meshPeer.remoteStream.addTrack(track);
     // Neuen Stream erzeugen damit React re-rendert
@@ -2186,6 +2236,7 @@ export class SpaceCallManager {
     const until = Date.now() + UNANNOUNCED_TRACK_WATCH_MS;
     const look = () => {
       if (this.meshPeers.get(meshPeer.deviceId) !== meshPeer || meshPeer.pc.signalingState === 'closed') return;
+      if (this.linuxWebKit) this.adoptLinuxPictures(meshPeer);
       const known = new Set([
         ...meshPeer.remoteStream.getTracks(),
         ...(this.remoteScreenStreams.get(meshPeer.deviceId)?.getTracks() ?? []),
@@ -2196,6 +2247,7 @@ export class SpaceCallManager {
         const { receiver } = transceiver;
         const track = receiver.track;
         if (!track || track.readyState !== 'live' || track.muted || known.has(track)) continue;
+        if (this.linuxWebKit && track.kind === 'video') continue; // `adoptLinuxPictures` alone
         logCallDiag('Haus-Anruf Spur ohne Meldung', `von=${meshPeer.deviceId.slice(0, 12)}… art=${track.kind}`);
         this.takeRemoteTrack(meshPeer, track, receiver, []);
         known.add(track);
@@ -2205,6 +2257,62 @@ export class SpaceCallManager {
     setTimeout(look, UNANNOUNCED_TRACK_LOOK_MS);
   }
 
+  /**
+   * 6764: a picture that arrives in the Linux app. WebKitGTK decodes it and
+   * shows it, but leaves its track `muted` for good and names it by no event
+   * (measured on 2.52.6: 188 pictures decoded, `muted` true, an element on the
+   * track shows them), so the rule above left it lying: a camera or screen
+   * turned on in a running call never appeared. Whether the peer sends on a
+   * line, and which stream it belongs to, stands in its SDP.
+   *
+   * WHICH TRACK: while answering, WebKitGTK makes further transceivers on the
+   * same line, their tracks under the SAME id, and only one carries the
+   * picture — mostly not the first, not always the last; the stats name none.
+   * So each gets an element of one pixel, and the first that shows a picture is
+   * taken. `muted` is then set right on the track, with its event, for
+   * everyone who reads it.
+   */
+  private adoptLinuxPictures(meshPeer: MeshPeer): void {
+    const { pc, deviceId, linuxPictures } = meshPeer;
+    if (pc.signalingState !== 'stable') return; // the next look
+    const { mainStreamId, lines } = remotePictureLines(pc.remoteDescription?.sdp ?? '');
+    for (const { mid, streamId, sends } of lines) {
+      const line = linuxPictures.get(mid) ?? { taken: null, sends: false, probes: new Map<MediaStreamTrack, HTMLVideoElement>() };
+      linuxPictures.set(mid, line);
+      if (!sends) {
+        endPictureProbes(line.probes);
+        if (!line.sends) continue;
+        line.sends = false;
+        const { taken } = line; // held on: let go, WebKit makes a new object for the track, without the `muted` set on it
+        if (taken && this.remoteScreenStreams.get(deviceId)?.getTracks().includes(taken)) {
+          // The share ended: `pruneEndedRemoteScreen` reads `currentDirection`, which stays `sendrecv` here.
+          this.remoteScreenStreams.delete(deviceId);
+          this.callbacks.onScreenShareChange(false, deviceId);
+          this.emitParticipants();
+        }
+        taken?.dispatchEvent(new Event('mute'));
+        continue;
+      }
+      if (line.sends) continue;
+      for (const { mid: at, receiver } of pc.getTransceivers()) {
+        const { track } = receiver;
+        if (at !== mid || track?.kind !== 'video' || track.readyState !== 'live') continue;
+        const probe = line.probes.get(track);
+        if (!probe) { line.probes.set(track, pictureProbe(track)); continue; }
+        if (!probe.videoWidth) continue;
+        endPictureProbes(line.probes);
+        line.taken = track;
+        line.sends = true;
+        Object.defineProperty(track, 'muted', { configurable: true, get: () => !line.sends });
+        if (mainStreamId) meshPeer.mainStreamId = mainStreamId;
+        logCallDiag('Haus-Anruf Spur ohne Meldung', `von=${deviceId.slice(0, 12)}… art=video`);
+        this.takeRemoteTrack(meshPeer, track, receiver, streamId ? [{ id: streamId }] : []);
+        track.dispatchEvent(new Event('unmute'));
+        break;
+      }
+    }
+  }
+
   private setupMeshPcCallbacks(meshPeer: MeshPeer) {
     const { pc, remoteStream, deviceId } = meshPeer;
     this.watchNestLine(meshPeer); // 5586
@@ -2212,6 +2320,7 @@ export class SpaceCallManager {
     pc.ontrack = ({ track, receiver, streams }) => {
       console.log(`[SpaceCallManager] Mesh ontrack von ${deviceId}:`, track.kind, track.label);
       logCallDiag('Haus-Anruf Spur da', `von=${deviceId.slice(0, 12)}… art=${track.kind}`);
+      if (this.linuxWebKit && track.kind === 'video') return; // 6764: `adoptLinuxPictures` finds the one of its doubles that carries the picture
       this.takeRemoteTrack(meshPeer, track, receiver, streams);
     };
 
@@ -2480,6 +2589,8 @@ export class SpaceCallManager {
     peer.spareEncrypt = [];
     peer.spareDecrypt = [];
     peer.encryptWorkerOf.clear();
+    peer.linuxPictures.forEach((line) => endPictureProbes(line.probes));
+    peer.linuxPictures.clear();
     peer.decryptWorkerOf.clear();
   }
 
@@ -2618,8 +2729,13 @@ export class SpaceCallManager {
               continue; // its offer goes with it
             }
           } else if (tx) {
-            await tx.sender.replaceTrack(null);
-            tx.direction = 'recvonly';
+            if (this.linuxWebKit) {
+              peer.pc.removeTrack(tx.sender);
+              peer.spentLines.add(tx);
+            } else {
+              await tx.sender.replaceTrack(null);
+            }
+            tx.direction = 'recvonly'; // WebKitGTK's `removeTrack` leaves it
           } else {
             continue;
           }
@@ -2643,6 +2759,7 @@ export class SpaceCallManager {
     const screenIn = this.remoteScreenStreams.get(peer.deviceId)?.getVideoTracks()[0] ?? null;
     const video = peer.pc.getTransceivers().filter((t) => t.receiver.track?.kind === 'video'
       && t.currentDirection !== 'stopped'
+      && !peer.spentLines.has(t)
       && !(screenOut && t.sender.track === screenOut)
       && !(screenIn && t.receiver.track === screenIn));
     return video.find((t) => !!own && t.sender.track === own)
@@ -2874,7 +2991,11 @@ export class SpaceCallManager {
       if (!wanted()) return;
       await this.loadLineWorkers(peer, 1);
       if (!wanted()) return;
+      // 6764: `addTrack` takes an emptied line again unless it is set to send; a spent one must not come back.
+      const spent = [...peer.spentLines].filter((t) => t.direction === 'recvonly');
+      spent.forEach((t) => { t.direction = 'sendrecv'; });
       peer.pc.addTrack(track, stream);
+      spent.forEach((t) => { t.direction = 'recvonly'; });
       this.armLine(peer);
       await this.sendMeshOffer(peer);
     });
