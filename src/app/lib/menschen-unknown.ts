@@ -171,7 +171,7 @@ export function isUnknownSender(deviceId: string, asOwnDeviceId?: string | null)
  * The rule of {@link isUnknownSender} over what other cards answer: the
  * further identity's own contact answer (`null` = seen from the page), the
  * proven person inputs — gathered only when the direct contacts do not
- * decide (test seam for the vectors, 3882x).
+ * decide.
  */
 export function unknownSenderFrom(deviceId: string, further: { known: boolean } | null, persons: () => PersonGathered): boolean {
   return askGate("unknown", deviceId, { further, canSelf: () => false, persons });
@@ -249,7 +249,7 @@ function gateInputs(deviceId: string, asOwnDeviceId?: string | null): GateInputs
   };
 }
 
-/** The four gates over their inputs (test seam for the vectors, 3882x). */
+/** The four gates over their inputs. */
 export function gateFrom(kind: GateKind, deviceId: string, i: GateInputs): boolean {
   return askGate(kind, deviceId, i);
 }

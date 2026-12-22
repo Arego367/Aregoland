@@ -66,8 +66,8 @@ export const PAY_TOP_UP_PRICE = 1;
 /*
  * 4455d: the machine runs in the core's account card (part `pay`, start
  * module, `core/src/cards/account/pay.rs`) with its own copy of the switch and
- * the day counts — the constants above stay as declarations for the screens,
- * the vectors hold both equal. Here: the German date display (the device's
+ * the day counts — the constants above stay as declarations for the screens:
+ * change both together. Here: the German date display (the device's
  * zone).
  */
 function payAsk<T>(question: Record<string, unknown>): T {

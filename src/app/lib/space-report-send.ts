@@ -203,7 +203,7 @@ export function stopSpaceReportResends(): void {
   resendTimer = null;
 }
 
-/** The message one report travels in (the vectors' seam). */
+/** The message one report travels in. */
 export function spaceReportMessage(spaceId: string, report: SpaceReport): SpaceReportMessage {
   return houseRoles<SpaceReportMessage>('spaceReportMessage', { spaceId: T(spaceId), report: T(report) });
 }
@@ -223,7 +223,7 @@ export function applyIncomingSpaceReport(
   return added;
 }
 
-/** The record part of {@link applyIncomingSpaceReport}: the event stays with the caller (the vectors' seam). */
+/** The record part of {@link applyIncomingSpaceReport}: the event stays with the caller. */
 export function applyIncomingSpaceReportRecord(
   message: SpaceReportMessage,
   envelopeSpaceId: string,

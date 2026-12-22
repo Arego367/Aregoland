@@ -18,8 +18,8 @@
  * Since 4460f the rules are card 13's in the core (part `domain`,
  * `core/src/cards/passwords/domain.rs`, with its copy of the list); this file is
  * the adapter. The browser extension carries no core: its build puts
- * `extension/src/stand-ins/domain-match.ts` in this file's place, held against
- * the same vectors.
+ * `extension/src/stand-ins/domain-match.ts` in this file's place: a
+ * change to the rule changes both.
  */
 import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 

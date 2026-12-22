@@ -268,7 +268,7 @@ export interface PersonFoldInput {
 
 /**
  * The fold itself — since 3882d in the core (card 4, `core/src/cards/people/persons.rs`);
- * this is its adapter and the vectors' seam. The rules, in the order they fold:
+ * this is its adapter. The rules, in the order they fold:
  *
  *  - the shared contact device lists — in the proven mode only their attested
  *    part (1500), in the full mode with the veto of a device that spoke itself

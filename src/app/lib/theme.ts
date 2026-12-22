@@ -483,7 +483,7 @@ export function themesEqual(a: ThemeConfig, b: ThemeConfig): boolean {
 // reorder, only append. Unknown digits fall back to the default; when
 // parameters come, the version goes up (AT2…).
 
-/** Must equal the core's `SHARE_PREFIX` (the settings vectors check both). */
+/** Must equal the core's `SHARE_PREFIX` (change both together). */
 export const THEME_SHARE_PREFIX = "AT1";
 
 /** Theme in den kompakten, selbst-enthaltenden Teilen-Code wandeln. */

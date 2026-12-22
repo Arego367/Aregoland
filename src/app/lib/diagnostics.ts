@@ -122,8 +122,8 @@ export type ProbeId =
   | "speed";
 
 /**
- * Sonden-Register (the core holds the same list, `DIAG_PROBES` in diag.rs; the
- * vectors hold both equal). Die Anzeige-Reihenfolge setzt die Diagnose-Seite selbst
+ * Sonden-Register (the core holds the same list, `DIAG_PROBES` in diag.rs:
+ * change both together). Die Anzeige-Reihenfolge setzt die Diagnose-Seite selbst
  * (DiagnosticsTab). Titel/Beschreibung
  * kommen aus i18n (`settings.diagnostics.<id>.*`), das Icon setzt die UI (lucide).
  * Eine neue Sonde besteht aus: Eintrag hier + i18n-Strings + den logDiag(id, …)-
@@ -149,7 +149,7 @@ export const DIAG_PROBES: readonly ProbeId[] = [
  * 3630j — a line that comes again within {@link REPEAT_WINDOW_MS} and among the
  * last {@link REPEAT_LOOKBACK} entries is counted on its first entry instead of
  * taking a new one (the rule and its reasons: `count_repeat` in the core). The
- * core's values; the vectors hold both equal.
+ * core's values: change both together.
  */
 export const REPEAT_WINDOW_MS = 10 * 60_000;
 export const REPEAT_LOOKBACK = 3;

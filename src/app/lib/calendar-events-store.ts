@@ -57,7 +57,7 @@ export function saveCalendarEvents(events: CalendarEvent[]) {
  */
 export function inMyCalendar(ev: CalendarEvent): boolean {
   // The core's rule (`events.rs` `in_my_calendar`); this twin is asked per
-  // appointment inside the views' render loops, held equal by the vectors.
+  // appointment inside the views' render loops: change both together.
   return ev.organizerAttending !== false;
 }
 

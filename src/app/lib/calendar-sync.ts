@@ -77,8 +77,8 @@ function nowIso(): string { return new Date().toISOString(); }
  * Stempel wird überschrieben (4460dg: the doc said „falls noch nicht
  * vorhanden", the code and the core never did). The core's rule (part `sync`
  * `stamp`); this twin stays because the calendar's views and the import
- * call it synchronously on every save inside their own update loops, held
- * equal by the vectors (`day-sync.json`).
+ * call it synchronously on every save inside their own update loops:
+ * change both together.
  */
 export function stampUpdatedAt<T extends { updatedAt?: string }>(obj: T): T {
   return { ...obj, updatedAt: nowIso() };

@@ -37,7 +37,7 @@
  * day of a stamp is answered when the core asks. The strict guardian reader
  * and its payload stay here as a twin — the guardian mirror, the resend and
  * the legacy migration read them synchronously, before the cards module may
- * stand — and the vectors hold both equal (`day-task-rewards.json`).
+ * stand: change both together.
  */
 
 import type { Task } from "@/app/types";

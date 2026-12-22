@@ -104,7 +104,7 @@ const NAME_FACTS: KeyNameFacts = {
 
 export type KeyMessageBody = Omit<GroupCallKeyMessage, "senderName">;
 
-/** To whom the own key goes and what each message carries besides the name (the vectors' seam). */
+/** To whom the own key goes and what each message carries besides the name. */
 export function groupCallKeyPlan(
   channelId: string,
   myDeviceId: string,

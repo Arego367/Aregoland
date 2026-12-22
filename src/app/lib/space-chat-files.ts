@@ -386,7 +386,7 @@ export function shouldAutoRequest(channelId: string, msg: SpaceChatMessage): boo
   return shouldAutoRequestFrom(channelId, msg, (size) => mayAutoFetch(size));
 }
 
-/** {@link shouldAutoRequest} with the device's limit handed in (the vectors' seam). */
+/** {@link shouldAutoRequest} with the device's limit handed in. */
 export function shouldAutoRequestFrom(channelId: string, msg: SpaceChatMessage, mayFetch: (size: number) => boolean): boolean {
   return fask("shouldAutoRequestFrom", { channelId, msg }, { mayAutoFetch: (size: number) => mayFetch(size) });
 }

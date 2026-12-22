@@ -655,7 +655,7 @@ async function openReceivedAccountAnchor(sealed: string): Promise<{ read: ReadAn
 
 type ReadAnchor = { eudiHash: string; accountSecret: string | null; guardianIds: string[]; ackNonce: string | null; pairCode: string | null; proofFp: unknown };
 
-/** Opens a received anchor and reads it (the core's `readAnchor`; its shape is pinned by the native vectors). */
+/** Opens a received anchor and reads it (the core's `readAnchor`). */
 export async function decodeReceivedAccountAnchor(sealed: string): Promise<ReadAnchor> {
   return (await openReceivedAccountAnchor(sealed)).read;
 }

@@ -477,7 +477,7 @@ export function removeTaskList(id: string): void {
  * Erkennt eine Vorkommen-ID der Form `masterId@YYYY-MM-DD`. Liefert `null`,
  * wenn `id` keine Vorkommen-ID ist (z.B. einfache UUID). The core reads the
  * same form (`tasks.rs` `parse_occ`); this twin is asked per task in the
- * views' render loops, held equal by the vectors (3897b).
+ * views' render loops: change both together (3897b).
  */
 export function parseTaskOccurrenceId(id: string): { masterId: string; date: string } | null {
   const sepIdx = id.indexOf(TASK_OCCURRENCE_SEP);

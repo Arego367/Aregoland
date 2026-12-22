@@ -182,8 +182,8 @@ export function gatherMenschen(): MenschenGathered {
 
 /**
  * The list's rules over the gathered inputs — since 3882x in the core (card 4,
- * `core/src/cards/people/menschen_list.rs`); this is its adapter and the
- * vectors' seam. The order of the sources, each overlay winning over the one
+ * `core/src/cards/people/menschen_list.rs`); this is its adapter.
+ * The order of the sources, each overlay winning over the one
  * before (1021a, 1039e, 1201, 63a/711, 417u, 732, 74, 343a/b, 864, 1021h, 445,
  * 293, 539a, 3301 H5b), stands at the head of that file. The core asks back
  * what only this side knows while it builds: the names of the request rows

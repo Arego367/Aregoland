@@ -40,7 +40,7 @@ export function guardianNotifyTier(): GuardianNotifyTier {
   return notifyTierOf(localFskLevel(), serverAccountState().level);
 }
 
-/** The tier over the two levels — the core's rule (card 4, `family.rs`); the vectors' seam (3882z). */
+/** The tier over the two levels — the core's rule (card 4, `family.rs`, 3882z). */
 export function notifyTierOf(local: number | null, server: number | null): GuardianNotifyTier {
   return peopleAsk<GuardianNotifyTier>("family", { q: "tier", local: local === null ? null : num(local), server: server === null ? null : num(server) });
 }

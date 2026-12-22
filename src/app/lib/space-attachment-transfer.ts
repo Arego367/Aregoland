@@ -120,7 +120,7 @@ export async function setSpaceAttachmentFolder(
 }
 
 /**
- * What setting the house's attachment folder writes (the vectors' seam): with a
+ * What setting the house's attachment folder writes: with a
  * folder, its direct-capable providers sorted by position — none, and nothing
  * is set; `changed` only when the record really differs.
  */
@@ -147,7 +147,7 @@ function resolveAttachmentChain(
   return attachmentChainFrom(getSpaceAttachmentFolder(spaceId), storageKey, isDirectTransferSupported);
 }
 
-/** {@link resolveAttachmentChain} over the folder handed in (the vectors' seam). */
+/** {@link resolveAttachmentChain} over the folder handed in. */
 export function attachmentChainFrom(
   folder: AttachmentCloudFolder | null,
   storageKey: string,
@@ -241,7 +241,7 @@ function attachmentFolderIdFor(spaceId: string, recorded?: string): string | nul
   return attachmentFolderIdIn(getSpaceAttachmentFolder(spaceId), recorded);
 }
 
-/** {@link attachmentFolderIdFor} over the folder handed in (the vectors' seam). */
+/** {@link attachmentFolderIdFor} over the folder handed in. */
 export function attachmentFolderIdIn(folder: AttachmentCloudFolder | null, recorded?: string): string | null {
   return aask('attachmentFolderIdIn', { folder, recorded });
 }

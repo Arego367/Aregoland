@@ -42,7 +42,7 @@ export const STORAGE_KEY = localKey("aregoland_app_lock", {
 // already lies on the device with 4 or 5 digits keeps working
 // ({@link PIN_LEGACY_MIN_DIGITS}), and the person is pointed once to change it
 // ({@link shortPinHintDue}). No forced reset. (Rule: `app_lock.rs`.)
-/** PBKDF2 rounds of a new PIN record — mirrored by the core (`APP_LOCK_PIN_ITERATIONS`, compared by the pins vectors). */
+/** PBKDF2 rounds of a new PIN record — mirrored by the core (`APP_LOCK_PIN_ITERATIONS`: change both together). */
 export const PIN_ITERATIONS = 200_000;
 const PIN_MIN_LENGTH = 6;
 const PIN_LEGACY_MIN_LENGTH = 4;

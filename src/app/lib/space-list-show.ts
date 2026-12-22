@@ -30,7 +30,7 @@ import { houseSync, houseSyncValue, houseText } from "@/app/lib/core/house-core"
 // timers and the sending.
 
 /** The pauses between the showings (the first one goes at once) — the core's
- *  table (`listShowRetry`), held equal by the vectors `house-small-rules.json`. */
+ *  table (`listShowRetry`): change both together. */
 export const LIST_SHOW_RETRY_MS = [15_000, 45_000, 120_000, 300_000] as const;
 
 type Send = (to: string, space: any) => unknown;

@@ -43,8 +43,8 @@ import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 // 3995b: the canonical form and the check live in the core's account card
 // (part `founder`, start module, `core/src/cards/account/founder.rs`). The
 // web hands its shipped list over; the core carries the same list for the
-// native apps (`FOUNDER_TRANSFER_APPROVAL_KEYS` there; the vectors hold both
-// lists equal).
+// native apps (`FOUNDER_TRANSFER_APPROVAL_KEYS` there: change both
+// lists together).
 
 function ask<T>(question: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.Account, { founder: question });

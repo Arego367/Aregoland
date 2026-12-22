@@ -99,7 +99,7 @@ const SFU_TOKEN_TIMEOUT_MS = 10_000;
  */
 export const SEALED_SIGNAL_MAX_AGE_MS = 60_000;
 
-// ── The manager's own decisions beside the machine (4014f, the vectors' seams) ──
+// ── The manager's own decisions beside the machine (4014f) ──
 //
 // They run in the core (`core/src/cards/house/call_signals.rs`, part `roles`):
 // the sealed-signal buffer, the early candidates, the offer/answer/glare plans,

@@ -91,7 +91,7 @@ export function guardianDeliveryPotId(item: Pick<GuardianDeliveryItem, "childId"
   return outboxAsk<string>({ q: "potId", item: item ?? null });
 }
 
-/** The held packages that may travel to the own devices (4351b; exported for the vectors, 4456an). */
+/** The held packages that may travel to the own devices (4351b). */
 export function travellingDeliveries(): GuardianDeliveryItem[] {
   try {
     return JSON.parse(outboxAsk<string>({ q: "travelling" })) as GuardianDeliveryItem[];

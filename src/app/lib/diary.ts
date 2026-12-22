@@ -118,7 +118,7 @@ export interface DiarySettings {
 
 /** Bewusst gedeckelt — Tagebuch soll leicht bleiben. The core's
  *  `questions::MAX_QUESTIONS` holds the cap; a constant here because the
- *  screen reads it while modules load (the vectors hold both equal). */
+ *  screen reads it while modules load (change both together). */
 export const MAX_DIARY_QUESTIONS = 5;
 
 // ── Speicher ─────────────────────────────────────────────────────────────────

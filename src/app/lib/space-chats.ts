@@ -416,7 +416,7 @@ export async function saveSpaceChatMessage(channelId: string, msg: SpaceChatMess
  * The record part of {@link saveSpaceChatMessage}, after the media are out:
  * `duplicate` — it stands in the history already; `stored`; `trimmed` — the
  * channel's oldest messages gave way; `unsaved` — not even this one fits, or
- * an unreadable history could not be moved aside (the vectors' seam).
+ * an unreadable history could not be moved aside.
  */
 export function saveSpaceChatRecord(channelId: string, stored: SpaceChatMessage): "duplicate" | "stored" | "trimmed" | "unsaved" {
   return act("saveSpaceChatRecord", { channelId, msg: stored });
@@ -441,7 +441,7 @@ export function attachSpaceChatMedia(channelId: string, msgId: string, mediaId: 
   return true;
 }
 
-/** The record part of {@link attachSpaceChatMedia} (the vectors' seam). */
+/** The record part of {@link attachSpaceChatMedia}. */
 export function attachSpaceChatMediaRecord(channelId: string, msgId: string, mediaId: string): boolean {
   return act("attachSpaceChatMediaRecord", { channelId, msgId, mediaId });
 }
@@ -615,7 +615,7 @@ export async function verifySpaceChatMessage(msg: SpaceChatMessage): Promise<Spa
 /**
  * What the second signature asks of a message whose `sig` holds: `verify` it,
  * `ok` — absent on a message written before the cut-over, `invalid` — absent
- * on a later one (or no readable time), or no text (the vectors' seam).
+ * on a later one (or no readable time), or no text.
  */
 export function sig2Check(msg: SpaceChatMessage): "ok" | "verify" | "invalid" {
   return ask("sig2Check", { msg });
@@ -971,7 +971,7 @@ export async function buildBackfillWire(args: {
 }
 
 /**
- * How a stored message goes out again (the vectors' seam): `null` — not at
+ * How a stored message goes out again: `null` — not at
  * all (another channel's entry); `inline` — its media bytes are fetched back
  * first (never for a chunked file: its signed fingerprint is the file); `key`
  * — sealed for the house's MLS group, with my own sender key (my message) or
@@ -1083,8 +1083,8 @@ export async function admitToPendingDecrypt(
 }
 
 /**
- * The steps of {@link admitToPendingDecrypt} before the key check (the
- * vectors' seam): `check-key` — a member who may write, whose signed message
+ * The steps of {@link admitToPendingDecrypt} before the key check:
+ * `check-key` — a member who may write, whose signed message
  * still has its key checked against the author id.
  */
 export function pendingAdmissionFrom(
@@ -1112,7 +1112,7 @@ export function addPendingDecrypt(channelId: string, msg: SpaceChatMessage): boo
   return r.held;
 }
 
-/** The record part of {@link addPendingDecrypt}: `unsaved` — the store refused (the vectors' seam). */
+/** The record part of {@link addPendingDecrypt}: `unsaved` — the store refused. */
 export function addPendingDecryptRecord(channelId: string, msg: SpaceChatMessage): { held: boolean; unsaved: boolean } {
   return act("addPendingDecryptRecord", { channelId, msg });
 }

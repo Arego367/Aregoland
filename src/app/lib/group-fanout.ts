@@ -168,7 +168,7 @@ export interface GroupEventPart {
 }
 
 /**
- * What an event to the members sends, in order (the vectors' seam): the frame
+ * What an event to the members sends, in order: the frame
  * around the caller's part; for `member_added` the full invitation to the new
  * member (not waited for) and the event to the rest; each split by whether
  * its recipient may see my name.
@@ -186,7 +186,7 @@ export function groupEventSends(
   return ask("groupEventSends", { me, groupId, partial, recipients, ts, members, groupMeta }, mayCarry);
 }
 
-/** The parts of one event by the name rule (the vectors' seam). */
+/** The parts of one event by the name rule. */
 export function nameGateParts(evt: P2PGroupEvent, recipients: GroupFanoutTarget[], mayCarry: (deviceId: string) => boolean): GroupEventPart[] {
   return ask("nameGateParts", { evt, recipients }, mayCarry);
 }

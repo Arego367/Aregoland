@@ -32,8 +32,7 @@
  * handlers wait for `whenCards()` first. Since 4098 the small field checks
  * (`isYmd` … `parseRecurrenceFields`) are asked of the core too — their web
  * twin is gone: `loadInvitations` reads the stored invitations in the core
- * (part `invitations`, with `wire::is_*`), and no other caller had them. The
- * vectors (`day-wire.json`) are written through these askers.
+ * (part `invitations`, with `wire::is_*`), and no other caller had them.
  */
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { MAX_SPAN_DAYS } from "@/app/lib/event-span";

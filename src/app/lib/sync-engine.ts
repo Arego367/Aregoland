@@ -1219,7 +1219,7 @@ export function newerOwnCopies(seen: readonly { pot: string; id: string; at: num
   return out;
 }
 
-/** Delta seit `since` — fällt auf den Voll-Stand zurück, wenn der Horizont fehlt. Exported for the vectors (`sync-state.ts`). */
+/** Delta seit `since` — fällt auf den Voll-Stand zurück, wenn der Horizont fehlt. */
 export function buildStateSince(since: number | null, restore?: RestoreFilter | null): SyncStateEvent {
   const home = homeMatcher();
   const delta = deltaPlan(since, home);

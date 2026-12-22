@@ -84,7 +84,7 @@ function handedIn(f: RingGateFacts): Record<string, string | undefined> {
   return { meta: T(f.meta), members: T(f.members), own: T(f.own) };
 }
 
-/** {@link groupNotMineReason} over the facts handed in (the vectors' seam). */
+/** {@link groupNotMineReason} over the facts handed in. */
 export function groupNotMineReasonFrom(groupId: string, myDeviceId: string, f: RingGateFacts): string | null {
   return houseRoles<string | null>("groupNotMineReason", { groupId: T(groupId), myDeviceId: T(myDeviceId), ...handedIn(f) }, rules(f));
 }
@@ -104,7 +104,7 @@ export function groupCountsAsMine(groupId: string, myDeviceId: string): boolean 
   return groupNotMineReason(groupId, myDeviceId) === null;
 }
 
-/** {@link groupRingRefusal} over the facts handed in (the vectors' seam). */
+/** {@link groupRingRefusal} over the facts handed in. */
 export function groupRingRefusalFrom(groupId: unknown, peerId: string, myDeviceId: string, f: RingGateFacts): string | null {
   return houseRoles<string | null>("groupRingRefusal", { groupId: T(groupId), peerId: T(peerId), myDeviceId: T(myDeviceId), ...handedIn(f) }, rules(f));
 }

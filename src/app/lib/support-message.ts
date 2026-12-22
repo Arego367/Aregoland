@@ -28,8 +28,8 @@
 import { getSessionToken } from "@/app/auth/session-token";
 import { getEditionInfo } from "@/app/lib/edition-version";
 // 3642bi: the file check and the reading of the server's answers run in the
-// core (`core/src/cards/app/reports/send.rs`, which holds these limits too —
-// the vectors keep both the same); sending stays here.
+// core (`core/src/cards/app/reports/send.rs`, which holds these limits too:
+// change both together); sending stays here.
 import { reportsAsk, reportsReady } from "@/app/lib/reports-core";
 import { filledOnTouch } from "@/app/lib/core/lazy-table";
 

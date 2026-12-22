@@ -14,8 +14,8 @@
  * `core/src/cards/day/blocks.rs`): the stored blocks in rank order, the
  * running block's do-not-disturb and the whitelist. The local clock is read
  * here and handed in. The block at a minute and the valid window are asked
- * inside the views' render loops, so they keep a web twin here, held equal to
- * the core by the vectors (`day-blocks.json`). Before the cards module stands
+ * inside the views' render loops, so they keep a web twin here: change
+ * it together with the core's. Before the cards module stands
  * (an incoming message right after the start) there is no block
  * do-not-disturb — the per-chat mute and the quiet hours still apply.
  *

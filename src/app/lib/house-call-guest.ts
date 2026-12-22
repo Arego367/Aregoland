@@ -82,7 +82,7 @@ function state(): HouseCallState | null {
   return active ? { spaceId: active.spaceId, guestIds: [...active.guestIds], asGuest: active.asGuest } : null;
 }
 
-/** {@link mayFileHouseCallKey} over the call handed in (the vectors' seam). */
+/** {@link mayFileHouseCallKey} over the call handed in. */
 export function mayFileHouseCallKeyIn(call: HouseCallState | null, channelId: string, senderDeviceId: string): boolean {
   return ask<boolean>("mayFileHouseCallKeyIn", { call, channelId, senderDeviceId });
 }
@@ -107,7 +107,7 @@ export function mayFileHouseCallKey(channelId: string, senderDeviceId: string): 
  */
 const parkedKeys = new Map<string, { channelId: string; file: () => void; until: number }>();
 
-/** What happens to a key for a house call channel: filed now, parked until a moment, or dropped (the vectors' seam). */
+/** What happens to a key for a house call channel: filed now, parked until a moment, or dropped. */
 export function houseCallKeyRouteIn(call: HouseCallState | null, channelId: string, senderDeviceId: string, now: number): { route: "file" } | { route: "park"; until: number } | { route: "drop" } {
   return ask("houseCallKeyRouteIn", { call, channelId, senderDeviceId, now });
 }
@@ -118,7 +118,7 @@ export function fileOrParkHouseCallKey(channelId: string, senderDeviceId: string
   if (r.route === "park") parkedKeys.set(senderDeviceId, { channelId, file, until: r.until });
 }
 
-/** For each parked key, in order: dropped (its moment passed), filed, or kept waiting (the vectors' seam). */
+/** For each parked key, in order: dropped (its moment passed), filed, or kept waiting. */
 export function parkedKeyFates(call: HouseCallState | null, parked: [string, { channelId: string; until: number }][], now: number): [string, "drop" | "file" | "keep"][] {
   return ask("parkedKeyFates", { call, parked, now });
 }

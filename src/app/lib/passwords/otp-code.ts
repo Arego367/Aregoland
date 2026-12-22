@@ -5,8 +5,8 @@
  * until it changes.
  *
  * `totp.ts` and `base32.ts` stay as the pure TypeScript copy the browser
- * extension runs (it must not load the core, cover 3724); the vectors
- * (`passwords.json` → `otp`, written from that copy) hold the core to it.
+ * extension runs (it must not load the core, cover 3724): a change
+ * to the core's rule changes that copy too.
  */
 import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 import type { OtpAccount } from "./otpauth";

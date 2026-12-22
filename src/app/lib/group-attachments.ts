@@ -295,12 +295,12 @@ export function newAttachmentId(): string {
   return attachmentIdOf(Array.from(crypto.getRandomValues(new Uint8Array(10))));
 }
 
-/** `att-` and the ten random bytes in lower hex (the vectors' seam). */
+/** `att-` and the ten random bytes in lower hex. */
 export function attachmentIdOf(random: number[]): string {
   return houseRoles<string>("attachmentIdOf", { random: houseText(random) });
 }
 
-/** What the orphan run lists of one stored blob: its container and kind (the vectors' seam). */
+/** What the orphan run lists of one stored blob: its container and kind. */
 export function attachmentListingEntry(key: unknown, blob: AttachmentBlob | undefined): { id: string; container: string; scope: 'group' | 'task' } {
   // 4014e: the record rule is the core's (`core/src/cards/house/group_fanout.rs`).
   return houseRoles("attachmentListingEntry", { key: houseText(key), blob: houseText(blob) });
