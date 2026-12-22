@@ -10656,7 +10656,10 @@
             "attention": "Gründe für „Braucht deine Aufmerksamkeit“",
             "guest": "Platz auf einem fremden Nest: Name, Gründe, Ende",
             "kind": "Dateien nach Art ins Nest",
+            "mail": "Post: nimmt das Nest sie an",
             "route": "Weg zum Nest und Heimnetz",
+            "locked": "Notfall-Code gesperrt ohne EUDI-Bestätigung",
+            "again": "Schlüssel des Nests bald wieder erfragen",
             "words": "Texte der Seiten"
           }
         },

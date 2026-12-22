@@ -184,9 +184,13 @@ async function main(dataDir) {
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     ask: (prompt) => new Promise((resolve) => {
       if (closed) { resolve(null); return; }
-      const idle = setTimeout(() => { process.stdout.write(`\n${CONSOLE_TEXT.idle}\n`); resolve(null); }, EMERGENCY_IDLE_MS);
-      rl.question(prompt, (a) => { clearTimeout(idle); resolve(a); });
-      rl.once('close', () => { clearTimeout(idle); resolve(null); });
+      // 6116er: every way out takes the close listener back — left behind, the
+      // eleventh input printed Node's listener warning onto the console.
+      const done = (v) => { clearTimeout(idle); rl.off('close', onClose); resolve(v); };
+      const onClose = () => done(null);
+      const idle = setTimeout(() => { process.stdout.write(`\n${CONSOLE_TEXT.idle}\n`); done(null); }, EMERGENCY_IDLE_MS);
+      rl.once('close', onClose);
+      rl.question(prompt, done);
     }),
   };
   await consoleSession(io, {

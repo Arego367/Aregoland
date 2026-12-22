@@ -24,7 +24,9 @@
 #       the walk above with the code `nest-lab third code` printed on the
 #       Nest-Test VM (12 characters, spaces and dashes dropped); address
 #       default http://nest-test.mshome.net:8767. The Nest's terminal then says
-#       „✓ Verbunden mit …“ (`nest-lab third wait`).
+#       „✓ Verbunden mit …“ (`nest-lab third wait`). Address `none` (6116er):
+#       no address is entered — for a Nest this VM cannot reach by one
+#       (`nest-fresh code`); the app then uses the Nest's direct line.
 #   kz-device linux job nest-test-app look
 #       a picture of the test app as it stands (nothing pressed).
 #   kz-device linux job nest-test-app resume
@@ -104,8 +106,8 @@ pair)
 	code=$(printf '%s' "${2:-}" | tr -d ' -' | tr '[:lower:]' '[:upper:]')
 	[[ "$code" =~ ^[A-Z2-9]{12}$ ]] || { echo "nest-test-app: pair <the 12 characters of \`nest-lab third code\`>"; exit 2; }
 	address=${3:-http://nest-test.mshome.net:8767}
-	[[ "$address" =~ ^https?://[A-Za-z0-9.:-]+$ ]] || { echo "nest-test-app: address like http://nest-test.mshome.net:8767"; exit 2; }
-	echo "— the Nest from here: $(curl -s -m 5 "$address/nest/health" || echo "(no answer at $address — an unpaired Nest keeps its port shut until the pairing, by design)")"
+	[ "$address" = none ] || [[ "$address" =~ ^https?://[A-Za-z0-9.:-]+$ ]] || { echo "nest-test-app: address like http://nest-test.mshome.net:8767"; exit 2; }
+	[ "$address" = none ] || echo "— the Nest from here: $(curl -s -m 5 "$address/nest/health" || echo "(no answer at $address — an unpaired Nest keeps its port shut until the pairing, by design)")"
 	pause_loop || { echo "nest-test-app: the test app did not come to the front"; exit 1; }
 	failed=""
 	to_pair_page || failed="the way to „Nest hinzufügen“"
@@ -113,7 +115,9 @@ pair)
 	if [ -z "$failed" ]; then
 		# the address card stands only in a shell (isTauri); without it the
 		# pairing still holds, the scenarios then lack the address
-		if shows "Adresse des Speicher-Geräts" 3; then
+		if [ "$address" = none ]; then
+			echo "(no address entered — the app takes the Nest's direct line)"
+		elif shows "Adresse des Speicher-Geräts" 3; then
 			h type "$address" --into "Adresse des Speicher-Geräts" && h key enter || echo "WARNING: the address did not go in"
 			sleep 1
 		else

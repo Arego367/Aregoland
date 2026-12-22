@@ -56,6 +56,14 @@ const asked = new Map<string, number>();
 const ASK_SOON_MS = 30 * 1000;
 const ASK_SOON_MAX = 10;
 const notListedYet = new Map<string, number>();
+/**
+ * 6116er: nobody answered the ask — the line was not open yet (a Nest just
+ * paired: asked 1.3 s before its line stood), the address was out of reach, or
+ * this device was offline. That says nothing about the Nest's key, so it is no
+ * reason to wait ten minutes: until then every request to that Nest failed.
+ */
+const ASK_UNANSWERED_MS = { line: 5 * 1000, address: 30 * 1000 } as const;
+const unanswered = new Set<string>();
 
 function stored(): Record<string, Seal2Key> {
   try {
@@ -116,7 +124,8 @@ export async function noteSeal2(origin: string, body: unknown): Promise<Seal2Key
 
 /**
  * The v2 key of this address; while none is known, `health` (the open health
- * call, made by `nest-auth.ts`) is asked at most every 10 minutes. When it
+ * call, made by `nest-auth.ts`) is asked at most every 10 minutes — after an
+ * ask nobody answered again after 5 s (line) or 30 s (address, 6116er). When it
  * names a key that is not ours (6116ap: a guest's place), `placeHealth` (the
  * open health of the place with that device id, 6116cv) is asked for each
  * other storage device of this account until one passes. A Nest from before
@@ -133,14 +142,17 @@ export async function askSeal2(origin: string, health: () => Promise<unknown>, p
   const slot = way === "line" ? `${origin} line` : origin;
   const last = asked.get(slot) ?? 0;
   const soon = (notListedYet.get(origin) ?? 0) > 0 && (notListedYet.get(origin) ?? 0) <= ASK_SOON_MAX;
-  if (Date.now() - last < (soon ? ASK_SOON_MS : ASK_EVERY_MS)) return known;
+  const wait = unanswered.has(slot) ? ASK_UNANSWERED_MS[way] : soon ? ASK_SOON_MS : ASK_EVERY_MS;
+  if (Date.now() - last < wait) return known;
   asked.set(slot, Date.now());
+  unanswered.delete(slot);
   try {
     // 6116as: no extra call while this account has no Nest of its own at all —
     // a stranger's address (or a stand-in) is never asked for a key.
     const storage = (await readOwnClusterDevices()).devices.filter((d) => d.isStorageDevice);
     if (!storage.length) return known;
     const open = await health();
+    if (open == null) { unanswered.add(slot); return known; }
     const k = await noteSeal2(origin, open);
     const openId = (open as { seal2?: { deviceId?: unknown } } | null)?.seal2?.deviceId;
     if (k || !placeHealth || !openId) return k ?? known;
@@ -151,6 +163,7 @@ export async function askSeal2(origin: string, health: () => Promise<unknown>, p
     }
     return known;
   } catch {
+    unanswered.add(slot);
     return known;
   }
 }

@@ -643,7 +643,7 @@ pub const SCENARIOS: &[Row] = &[
     // 4951i: Einstellungen › Welt as read on this device — nothing set.
     row("connection.world-settings", "connection", &[], &["7.20"], &["display", "start", "words"], None),
     // 5121n: the Wolke's „Hinzufügen" and the Nest page's „Zustand" rules, local only.
-    row("connection.nest-view", "connection", &[], &["10.60", "10.1", "10.84"], &["attention", "mail", "guest", "kind", "route", "words"], None),
+    row("connection.nest-view", "connection", &[], &["10.60", "10.1", "10.84", "10.93", "10.95"], &["attention", "mail", "guest", "kind", "route", "locked", "again", "words"], None),
     // 5355: the Nest page's card „Diagnose" — reader, rows, the sent text, words; local only.
     row("connection.nest-diag", "connection", &[], &["10.85"], &["reader", "rows", "text", "words"], None),
     // 5927o/z: one-code Nest pairing as read here — a pasted Nest code, the device row's name, a Nest's keep mode, words; local only.

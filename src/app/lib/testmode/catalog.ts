@@ -21819,6 +21819,47 @@ const nestView = scenarioOf({
         if (isHomeHost(pub)) throw new Error(`${pub} reads as home`);
       }
     });
+    // 6116er: the card „Wartung" on a device not confirmed by EUDI (10.95) — nobody
+    // here has such a device at hand; the trust mark is this device's own mirror
+    // and stands as before afterwards.
+    await ctx.step('locked', async () => {
+      const { default: NestMaintenanceCard } = await import('@/app/components/cloud/NestMaintenanceCard');
+      const { getDeviceTrust, setDeviceTrust } = await import('@/app/auth/device-trust');
+      const was = getDeviceTrust();
+      const { host, root, done } = probeRoot(ctx.signal, 'position:fixed;left:-10000px;top:0;width:360px;visibility:hidden');
+      const make = () => [...host.querySelectorAll<HTMLButtonElement>('[data-testid="nest-emergency"] button')]
+        .find((b) => (b.textContent ?? '').includes(i18n.t('cloud.nestPage.emergencyMake')));
+      const hint = () => (host.textContent ?? '').includes(i18n.t('cloud.nestPage.emergencyLocked'));
+      try {
+        flushSync(() => root.render(createElement(NestMaintenanceCard, { nestUrl: 'http://nest-view.invalid:8765', onPower: () => {} })));
+        await new Promise((r) => setTimeout(r, 50)); // its listeners stand
+        if (!make()) flushSync(() => host.querySelector<HTMLButtonElement>('button')?.click());
+        if (!make()) throw new Error('„Wartung" zeigt keinen Knopf „Notfall-Code erstellen"');
+        flushSync(() => setDeviceTrust(false));
+        if (!make()?.disabled || !hint()) throw new Error('ohne EUDI ist „Notfall-Code erstellen" nicht gesperrt');
+        flushSync(() => setDeviceTrust(true));
+        if (make()?.disabled || hint()) throw new Error('mit EUDI bleibt „Notfall-Code erstellen" gesperrt');
+      } finally {
+        setDeviceTrust(was);
+        done();
+      }
+    });
+    // 6116er: a key ask nobody answered (the line opened 1.3 s later) is asked
+    // again after seconds, not after ten minutes. Local: the ask is a stand-in;
+    // only an account with a Nest of its own asks at all.
+    const { askSeal2 } = await import('@/app/lib/nest/nest-seal2');
+    const askedAt = `http://again-${Date.now().toString(36)}.invalid:8765`;
+    let asks = 0;
+    const askKey = () => askSeal2(askedAt, async () => { asks += 1; return null; }, undefined, 'line');
+    await askKey();
+    if (asks === 0) ctx.skip('again', 'no own Nest on this account');
+    else await ctx.step('again', async () => {
+      await askKey();
+      if (asks !== 1) throw new Error(`ohne Pause gleich wieder gefragt (${asks}-mal)`);
+      await new Promise((r) => setTimeout(r, 5_500));
+      await askKey();
+      if (asks !== 2) throw new Error('nach einer Frage ohne Antwort fragt das Gerät das Nest nicht bald wieder nach seinem Schlüssel');
+    });
     await ctx.step('words', async () => {
       for (const key of [
         'cloud.add.title', 'cloud.add.groupStorage', 'cloud.add.groupContent', 'cloud.add.ownCloud', 'cloud.add.nestPutLine',
