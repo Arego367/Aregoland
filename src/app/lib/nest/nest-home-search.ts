@@ -9,10 +9,11 @@ import { isTauri } from "@/app/lib/tauri-bridge";
 
 /** A Nest that answered, as the shell reads its service record. */
 export interface HomeNest {
+  /** Its service name; the part before the service is the name it is reached under (`al-nest-2` → `al-nest-2.local`). */
   instance: string;
   /** The Nest's name as it gave it (e.g. „Nest (wohnzimmer)“). */
   name: string;
-  /** Its home-network name, e.g. `al-nest.local`. */
+  /** The machine's own name as the Nest wrote it, e.g. `nest-test` — not the name it is reached under (6775j). */
   host: string;
   state: string;
   /** The 12 characters while new, empty once linked. */

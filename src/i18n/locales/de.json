@@ -10674,6 +10674,18 @@
             "words": "Texte der Seiten"
           }
         },
+        "nest-home": {
+          "title": "Nest im Heimnetz finden",
+          "steps": {
+            "link": "Link des Nests als Nest-Code erkennen",
+            "name": "Name eines gefundenen Nests",
+            "offered": "Suche nur in der Android- und Windows-App",
+            "search": "Suche im Heimnetz endet und nennt nur neue Nests",
+            "words": "Texte der Suche im Heimnetz",
+            "whose": "Nur das eigene Nest zählt, kein fremdes",
+            "own": "Eigenes Nest im Heimnetz unter al-nest.local gefunden"
+          }
+        },
         "nest-one-code": {
           "title": "Nest mit einem Code verbinden",
           "steps": {

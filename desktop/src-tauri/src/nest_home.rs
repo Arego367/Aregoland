@@ -35,7 +35,8 @@ pub struct HomeNest {
     pub instance: String,
     /// The Nest's name as it gave it (TXT `name`).
     pub name: String,
-    /// Its home-network host name, e.g. `al-nest.local`.
+    /// The machine's own name as the Nest wrote it (TXT `host`), e.g.
+    /// `nest-test` — the name it is reached under stands in `instance` (6775j).
     pub host: String,
     /// `new` or `linked`.
     pub state: String,

@@ -53,12 +53,16 @@ fn num(m: &mut Obj, k: &str) -> Result<f64, CoreError> {
     }
 }
 
-/// `al-nest.local`, `al-nest-2.local`, … — nothing else is shown as a Nest's name.
-fn nest_name(host: &str) -> Option<String> {
-    let h = host.trim_end_matches('.').to_ascii_lowercase();
-    let rest = h.strip_prefix("al-nest")?.strip_suffix(".local")?;
+/// The name a Nest is reached under, `al-nest.local`, `al-nest-2.local`, …,
+/// from its service instance `al-nest-2._aregoland-nest._tcp.local`. Not from
+/// the record's `host`: a real Nest writes its machine's name there (6775j).
+/// Nothing else is shown as a Nest's name.
+fn nest_name(instance: &str) -> Option<String> {
+    let i = instance.trim_end_matches('.').to_ascii_lowercase();
+    let label = i.strip_suffix("._aregoland-nest._tcp.local")?;
+    let rest = label.strip_prefix("al-nest")?;
     let ok = rest.is_empty() || rest.strip_prefix('-').is_some_and(|n| !n.is_empty() && n.len() <= 3 && n.bytes().all(|b| b.is_ascii_digit()));
-    ok.then_some(h)
+    ok.then(|| format!("{label}.local"))
 }
 
 /// Where to ask: `[{ base, shown }]`, each base once.
@@ -79,7 +83,7 @@ fn candidates(found: &Value, port: u16) -> Vec<Value> {
         if out.iter().any(|c| c["base"] == base.as_str()) {
             continue;
         }
-        let shown = n["host"].as_str().and_then(nest_name).map_or_else(|| base.clone(), |h| format!("http://{h}:{port}"));
+        let shown = n["instance"].as_str().and_then(nest_name).map_or_else(|| base.clone(), |h| format!("http://{h}:{port}"));
         out.push(json!({ "base": base, "shown": shown }));
     }
     out
