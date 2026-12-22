@@ -69,8 +69,7 @@ import { houseRoles, houseRolesAsync, houseText, type HouseSyncRules } from "@/a
 
 /**
  * 4012e: what these functions read and write of OTHER modules — every call in
- * the order the functions make it. `REAL` is the app's; the vector writer
- * hands in its own (`scripts/native-shared/vectors/circle-invitation-apply.ts`).
+ * the order the functions make it. `REAL` is the app's.
  */
 export interface GroupInvitationDeps {
   mayJoin(groupId: string): boolean;

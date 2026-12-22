@@ -4,8 +4,7 @@ import java.security.MessageDigest
 
 /**
  * The call gate of the sleeping device as pure Kotlin (3509p) — no Android
- * class, so [CallGateLogicCheck] runs it on the build server like
- * `ReminderDueLogic`.
+ * class, like `ReminderDueLogic`.
  *
  * Two room sets come from the WebView (`native-call-gate.ts`):
  *  • `rooms` — the contact rooms; any call push resolving to one rings (550q);
@@ -37,9 +36,8 @@ object CallGateLogic {
     /**
      * 5444 (ceo 5444c): what the shell keeps of the mirrored payload. The wake
      * rule itself is the core's (card App part `ringgate`, `allowed`); this is
-     * its thin adapter, proven against the core's `gate` steps in
-     * `native/shared/generated/vectors/ring-gate.json` by [CallGateLogicCheck],
-     * the same steps the service worker (`src/sw-call-gate.ts`) replays.
+     * its thin adapter, the same as the service worker's (`src/sw-call-gate.ts`)
+     * and the iOS shell's: a change to the core's rule changes all three.
      */
     data class Mirror(val allowStrangers: Boolean, val rooms: Set<String>, val groupRooms: Set<String>)
 

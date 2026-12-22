@@ -149,9 +149,3 @@ export async function loadUsableDelegation(
   // 3510ab: issued by any device of the founder.
   return (await verifyDelegationGrant(grant, space ? (id) => isFounderSender(space, id) : null)) ? grant : null;
 }
-
-// ── 3835cr: the rules, one call each ─────────────────────────────────────────
-export const delegationCacheRules = {
-  cacheable: (grant: DelegationGrant | null | undefined): boolean => grantCacheable(grant),
-  replaces: (existing: DelegationGrant | null, grant: DelegationGrant): boolean => grantReplaces(existing, grant),
-};

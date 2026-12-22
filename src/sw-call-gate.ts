@@ -4,11 +4,8 @@
  * adapter). The rule is the core's (card App part `ringgate`, question
  * `allowed`, `core/src/cards/app/ring_gate.rs`); the service worker has no
  * core loaded, so it reads the mirrored payload (`computeCallContactsPayload`)
- * and looks the room up here. Its guard: the `gate` steps of
- * `native/shared/generated/vectors/ring-gate.json` are written from the core
- * and replayed against these two functions on every `pnpm native:gen` check
- * (`scripts/native-shared/vectors/ring-gate.ts`); the Android shell's
- * `CallGateLogic` replays the same steps (`CallGateLogicCheck`).
+ * and looks the room up here. The Android and iOS shells' `CallGateLogic` are
+ * the same adapter: a change to the core's rule changes all three.
  *
  * Pure: no IndexedDB, no `self` — the store and the push handler stay in
  * `sw.ts`.

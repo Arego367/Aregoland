@@ -15,8 +15,8 @@
  * core's (`core/src/testmode/`, the test module) — one for every platform's
  * test app. A scenario here is the core's row with this platform's body
  * (`scenarioOf`); the functions below are adapters. `CATEGORIES` stays as the
- * type's vocabulary (the core's read model carries the same list,
- * `vectors/testmode.json` holds them equal).
+ * type's vocabulary (the core's read model carries the same list:
+ * change both together).
  */
 
 import type { Capability } from '@/app/lib/testmode/capabilities';

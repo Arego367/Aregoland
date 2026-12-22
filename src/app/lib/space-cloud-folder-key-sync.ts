@@ -557,12 +557,3 @@ async function respondToFolderKeyRequest(
     }
   }
 }
-
-// ── 3835cr: the rules, one call each ─────────────────────────────────────────
-// The vectors (`scripts/native-shared/vectors/house-keys.ts`) drive these.
-export const folderKeySyncRules = {
-  keyRecipients: (ids: readonly string[], distributor: string): string[] => keyRecipients(ids, distributor),
-  skipForNewMember: (f: Parameters<typeof skipForNewMember>[0]): boolean => skipForNewMember(f),
-  requestTargets: (founderId: string | undefined, adminIds: readonly string[], me: string): string[] => [...requestTargets(founderId, adminIds, me)],
-  keyMessageVerdict: (a: Parameters<typeof keyMessageVerdict>[0]): KeyVerdict => keyMessageVerdict(a),
-};

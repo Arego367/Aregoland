@@ -756,45 +756,6 @@ async function openV3(core: CardsWasm, deviceId: string, blob: Blob): Promise<{
   return { head, headLen: parsed.headLen, chunk: parsed.chunk, prefix: b64Decode(parsed.prefix), chunks: layout.chunks, plain: layout.plain, key };
 }
 
-/**
- * The `WCv2` writer as the app ran it until 3835d — kept ONLY for the
- * vectors (`cloud.json` holds the core reading the web's `WCv2`); the app
- * writes `WCv3` ({@link encryptForUpload}).
- */
-export async function encryptForUploadWcv2ForVectors(deviceId: string, plaintext: ArrayBuffer): Promise<Blob> {
-  const masterKey = (await loadMasterKeys(deviceId)).current;
-  const accountKey = await loadFileWrapKey(ensureAccountSecret());
-
-  const fileKey = await crypto.subtle.generateKey(KEY_ALGO, true, ['encrypt', 'decrypt']);
-  const iv1 = crypto.getRandomValues(new Uint8Array(IV_BYTES));
-  const iv3 = crypto.getRandomValues(new Uint8Array(IV_BYTES));
-  const iv2 = crypto.getRandomValues(new Uint8Array(IV_BYTES));
-
-  const wrappedD = new Uint8Array(await crypto.subtle.wrapKey('raw', fileKey, masterKey, { name: 'AES-GCM', iv: iv1 }));
-  const wrappedA = new Uint8Array(await crypto.subtle.wrapKey('raw', fileKey, accountKey, { name: 'AES-GCM', iv: iv3 }));
-  if (wrappedD.length > 0xffff || wrappedA.length > 0xffff) throw new Error('cloud_crypto_wrapped_key_too_large');
-
-  // Kopf (alles vor dem Ciphertext) — zugleich die AAD des Inhalts.
-  const head = new Uint8Array(
-    MAGIC_V2.length + IV_BYTES + WRAPPED_LEN_BYTES + wrappedD.length
-    + IV_BYTES + WRAPPED_LEN_BYTES + wrappedA.length + IV_BYTES,
-  );
-  let offset = 0;
-  head.set(MAGIC_V2, offset); offset += MAGIC_V2.length;
-  head.set(iv1, offset); offset += IV_BYTES;
-  head[offset] = (wrappedD.length >> 8) & 0xff; head[offset + 1] = wrappedD.length & 0xff; offset += WRAPPED_LEN_BYTES;
-  head.set(wrappedD, offset); offset += wrappedD.length;
-  head.set(iv3, offset); offset += IV_BYTES;
-  head[offset] = (wrappedA.length >> 8) & 0xff; head[offset + 1] = wrappedA.length & 0xff; offset += WRAPPED_LEN_BYTES;
-  head.set(wrappedA, offset); offset += wrappedA.length;
-  head.set(iv2, offset);
-
-  const ciphertext = new Uint8Array(await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv: iv2, additionalData: head }, fileKey, plaintext,
-  ));
-  return new Blob([head, ciphertext], { type: 'application/octet-stream' });
-}
-
 export async function decryptDownload(deviceId: string, blob: Blob): Promise<ArrayBuffer> {
   // 3835d: what the first bytes say is the core's — `WCv3` streams, a `WCv`
   // of a newer app is named as such (the screen asks for the update).

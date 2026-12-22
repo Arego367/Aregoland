@@ -14,8 +14,7 @@
  * 3642v: the account lives in the core (card 9, `core/src/cards/money/mod.rs`,
  * read model `donation`) — the platforms must show and encode the same one.
  * The two strings stay here as plain values (a string cannot fill itself
- * lazily from the core); `vectors/money.json` records them and
- * `core/tests/vectors_money.rs` holds the core's account to the same.
+ * lazily from the core): change them together with the core's.
  */
 
 /** Spenden-Konto. Echte IBAN — eine Überweisung dorthin kommt an. */

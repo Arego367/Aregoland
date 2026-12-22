@@ -220,11 +220,6 @@ export function removeFamilyRoundPending(roomId: string, round: FamilyRound): bo
   return kept.length === queue.length || writeLine(roomId, kept);
 }
 
-/** Lay one line's whole list (the vectors' writer). `false`: nothing stored. */
-export function writeFamilyRoundPending(roomId: string, items: unknown[]): boolean {
-  return writeLine(roomId, items);
-}
-
 // Built on first use: the receipt rules ask the door's tables, and this module
 // is loaded inside the door's import cycle.
 let ops: ReceiptQueueOps<FamilyRound> | null = null;

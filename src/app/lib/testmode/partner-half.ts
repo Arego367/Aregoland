@@ -88,7 +88,7 @@ const waitingCallers = new Map<string, Waiting>();
 /**
  * A waiting partner that did not ask again for this long has given up — the
  * core's rule (`core/src/testmode/rules.rs`); named here for the timers, the
- * core's read model carries the same (`vectors/testmode.json`).
+ * core's read model carries the same: change both together.
  */
 export const WAITING_TTL_MS = 90_000;
 

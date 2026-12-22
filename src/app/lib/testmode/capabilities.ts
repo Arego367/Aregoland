@@ -13,7 +13,7 @@
  * 3642bl: the rule is the core's (`core/src/testmode/rules.rs`, the test
  * module), the same a native test app runs; these are adapters.
  * `CAPABILITIES` stays as the type's vocabulary (the core's read model
- * carries the same list, `vectors/testmode.json` holds them equal).
+ * carries the same list: change both together).
  */
 
 import { askTestCore, num } from '@/app/lib/testmode/testmode-core';

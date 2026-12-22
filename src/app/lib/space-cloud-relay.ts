@@ -290,10 +290,6 @@ function bridgeAdapter(
   }
 }
 
-function isProviderFull(status: number): boolean {
-  return ask<boolean>({ q: 'full', status });
-}
-
 /**
  * 5201d: the full config of the slot this device serves at `position` of the
  * folder's chain, or `null` — the core's, one rule for the relay's bridge and
@@ -315,11 +311,6 @@ function allPieces(count: number, lastSeq: number | null): boolean {
 }
 
 // ── 3835dg: the relay's rules, one by one (the core's part `houseRelay`) ─────
-
-/** A new bridge-side transfer is admitted under both limits. */
-function admitTransfer(openOfSender: number, openTotal: number): boolean {
-  return ask<boolean>({ q: 'admit', openOfSender, openTotal });
-}
 
 /** An upload offer's size, target key and folder — checked BEFORE anything else is looked up. */
 function offerAcceptable(spaceId: string, totalBytes: unknown, storageKey: unknown, folderId: unknown, held: boolean): boolean {
@@ -1083,21 +1074,3 @@ export async function applyIncomingSpaceCloudRelay(
     return;
   }
 }
-
-/** 3835dg: the relay's rules, one by one (the vectors `house-relay.json` are written through these). */
-export const relayRules = {
-  uploadKey: isRelayUploadKeyForSpace,
-  admit: admitTransfer,
-  offer: offerAcceptable,
-  chunkSeq: chunkSeqOk,
-  piece: pieceFits,
-  plan: chunkPlan,
-  assemble: assembleCheck,
-  full: isProviderFull,
-  folders: resolveFoldersForStorageKey,
-  foldersAny: resolveFoldersForStorageKeyAny,
-  downloadRooms: resolveDownloadRoomsForStorageKey,
-  slots: slotsOf,
-  otherBridges,
-  message: relayMessage,
-};

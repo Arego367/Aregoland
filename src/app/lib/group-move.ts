@@ -124,8 +124,7 @@ import { houseRoles, houseRolesInOrder, houseText, type HouseSyncRules } from "@
 
 /**
  * 4012f: what these functions read and write of OTHER modules — every call in
- * the order the functions make it. `REAL` is the app's; the vector writer
- * hands in its own (`scripts/native-shared/vectors/circle-group-move.ts`).
+ * the order the functions make it. `REAL` is the app's.
  */
 export interface GroupMoveDeps {
   moments(from: string, to: string): void;

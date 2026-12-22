@@ -211,15 +211,6 @@ function indexToSpaceFile(r: SpaceIndexFileRecord, tags: string[]): SpaceCloudFi
   return J2(ask<string>({ q: 'fileView', record: J(r), tags: J(tags) }));
 }
 
-function indexToSpaceVersion(r: SpaceIndexFileVersionRecord): SpaceCloudFileVersion {
-  return J2(ask<string>({ q: 'versionView', record: J(r) }));
-}
-
-/** Server-Ordner (Name BEREITS entschlüsselt) → Index-Record. */
-function spaceFolderToIndex(f: SpaceCloudFolder): SpaceIndexFolderRecord {
-  return J2(ask<string>({ q: 'folderRecord', view: J(f) }));
-}
-
 /** Server-Datei (Name BEREITS entschlüsselt) → Index-Record. */
 function spaceFileToIndex(f: SpaceCloudFile): SpaceIndexFileRecord {
   return J2(ask<string>({ q: 'fileRecord', view: J(f) }));
@@ -333,11 +324,6 @@ function chainOf(spaceId: string, folderId: string, desktopShell: boolean): Spac
 /** A chain just set: positions from the input order, the non-secret config. */
 function chainResult(spaceId: string, folderId: string, bound: Array<{ provider: string; config?: Record<string, unknown> }>, desktopShell: boolean): SpaceFolderProviderChainResponse {
   return J2(ask<string>({ q: 'chainResult', spaceId, folderId, bound: J(bound), desktopShell }));
-}
-
-/** The configs of this folder's „Eigener PC" slots, in store order. */
-function desktopSlotConfigs(spaceId: string, folderId: string): Array<Record<string, unknown> | undefined> {
-  return J2(ask<string>({ q: 'desktopConfigs', spaceId, folderId }));
 }
 
 /** The house's default retention (all versions when none was set). */
@@ -1015,12 +1001,6 @@ export function buildSpaceDirectAdapterByProvider(
 // (524ca) — das Seeding läuft dort auf der Brücke. onedrive bleibt server-seitig.
 function mintLocalSpaceFileId(): string { return `scfile-${crypto.randomUUID()}`; }
 function mintLocalSpaceVersionId(): string { return `cfilever-${crypto.randomUUID()}`; }
-function spaceCloudStorageKey(spaceId: string, fileId: string): string {
-  return ask<string>({ q: 'storageKey', spaceId, fileId });
-}
-function spaceCloudVersionStorageKey(spaceId: string, fileId: string, versionId: string): string {
-  return ask<string>({ q: 'storageKey', spaceId, fileId, versionId });
-}
 
 /**
  * 524ck A6b-pre: auf einem BRÜCKEN-Gerät den Upload eines Haus-Ordners lokal
@@ -1415,11 +1395,6 @@ function isSpaceStorageKeyReferenced(
   return ask<boolean>({ q: 'referenced', spaceId, storageKey: J(storageKey), exceptFileId: J(except.fileId), exceptVersionId: J(except.versionId) });
 }
 
-/** Is this file's current state already archived as one of its versions? */
-function isArchivedAlready(spaceId: string, fileId: string, storageKey: string): boolean {
-  return ask<boolean>({ q: 'archived', spaceId, fileId: J(fileId), storageKey: J(storageKey) });
-}
-
 export async function commitSpaceFileVersion(
   signingKey: SigningKey,
   actor: string,
@@ -1566,39 +1541,3 @@ export async function setSpaceFileRetention(
 // nach Offline-Phase / Neuinstallation ist eine P2P-Anfrage an die Verteiler
 // (`requestSpaceCloudFolderKeys` / `requestSpaceCloudDelegation` in den
 // Sync-Modulen, Muster wie die Anbieter-Geheimnisse 524bw).
-
-/** 3835ct: the house cloud's API rules, one by one (the vectors `house-api.json` are written through these). */
-export const apiRules = {
-  folderView: indexToSpaceFolder,
-  fileView: indexToSpaceFile,
-  versionView: indexToSpaceVersion,
-  folderRecord: spaceFolderToIndex,
-  fileRecord: spaceFileToIndex,
-  newFolder,
-  newFile,
-  folders: foldersUnder,
-  files: filesIn,
-  trash: trashOf,
-  tags: spaceTagsForFile,
-  tagDiff,
-  createOk: createFolderOk,
-  moveCheck: moveFolderCheck,
-  subtree: folderSubtree,
-  subtreeFiles,
-  keepUp: keepHolders,
-  purgeKeys,
-  referenced: isSpaceStorageKeyReferenced,
-  archived: isArchivedAlready,
-  archiveRecord,
-  contentHashOk,
-  newDeleteRequest,
-  decided: decidedRequest,
-  deleteRequests: deleteRequestsOf,
-  chain: chainOf,
-  chainResult,
-  desktopConfigs: desktopSlotConfigs,
-  settings: settingsOf,
-  versions: fileVersionsOf,
-  storageKey: (spaceId: string, fileId: string, versionId?: string): string =>
-    (versionId === undefined ? spaceCloudStorageKey(spaceId, fileId) : spaceCloudVersionStorageKey(spaceId, fileId, versionId)),
-};

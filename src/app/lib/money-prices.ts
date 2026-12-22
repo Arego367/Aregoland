@@ -8,8 +8,7 @@
  * 3642v: the table and everything derived from it run in the core (card 9,
  * `core/src/cards/money/prices.rs`). The table fills itself from the core the
  * first time it is touched (nothing may call the core while modules load);
- * the two plan ids stay plain values here, held to the core's by
- * `vectors/money.json` and `core/tests/vectors_money.rs`.
+ * the two plan ids stay plain values here: change them together with the core's.
  */
 import { filledOnTouch } from "@/app/lib/core/lazy-table";
 import { moneyAsk, numArg, numRet, readMoney } from "@/app/lib/money-core";

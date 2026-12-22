@@ -40,8 +40,7 @@ export function diagErrorName(err: unknown): string {
 /**
  * Name and message of an error, the message cut to `max` characters — for
  * lines that already wrote the message. Never „[object Object]“ and never a
- * bare „object“ for an error that has a name. Same shape as the core's
- * mirror in core/tests/vectors_chat_media_form.rs (`note`): `<name>: <message>`.
+ * bare „object“ for an error that has a name. Form: `<name>: <message>`.
  */
 export function diagErrorText(err: unknown, max = 160): string {
   if (typeof err === 'string') return err.length > max ? `${err.slice(0, max - 1)}…` : err;

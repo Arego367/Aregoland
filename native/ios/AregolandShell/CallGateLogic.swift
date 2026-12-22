@@ -6,8 +6,8 @@ import Foundation
 /// The wake rule itself is the core's (card App part `ringgate`, `allowed`);
 /// this is its thin adapter (ceo 5444c, option A), the same as the Android
 /// plugin's `CallGateLogic.kt` (`mirror` + `allows`) and the service worker's
-/// `src/sw-call-gate.ts`. All three follow the core's `gate` steps in
-/// `native/shared/generated/vectors/ring-gate.json`.
+/// `src/sw-call-gate.ts`. A change to the
+/// core's rule changes all three.
 enum CallGateLogic {
     /// What the shell keeps of the mirrored `set_call_contacts` payload
     /// (`{"allowStrangers":…,"rooms":[…],"groupRooms":[…]}`, native-call-gate.ts).

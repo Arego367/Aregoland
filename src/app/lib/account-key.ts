@@ -717,12 +717,3 @@ export function initAccountKeySync(): void {
   // 693 an Anzeige beiträgt.
   void ensureAccountKey().then((rec) => { if (rec) ensureAccountAnchorProofsSoon(); }).catch(() => {});
 }
-
-/**
- * The rules inside this module, for the vectors only
- * (`scripts/native-shared/vectors/account-key.ts`, 3906e).
- */
-export const accountKeyRulesForVectors = {
-  loadStored, saveStored, keepRetiredPrivate, isAwaitingInitialSync, wellShaped, convergeVerdict,
-  storedStillIs, chainedLineage, unionLineage, mergeAccountKey,
-};

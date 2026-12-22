@@ -3,7 +3,7 @@
  * argon2.rs`, RFC 9106) through the cards module's byte face
  * (`core/src/wasm_kdf.rs`). No JavaScript implementation and no library: the
  * web, Android, iOS and the desktop run the same Rust, so a record made here
- * opens everywhere (`native/shared/generated/vectors/kdf.json`).
+ * opens everywhere.
  *
  * Every derived value is stored with its record `{alg, v, m, t, p, salt}`.
  * New records use the default set (m = 64 MiB, t = 3, p = 4); a device that

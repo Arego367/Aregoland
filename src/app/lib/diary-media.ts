@@ -63,7 +63,7 @@ export interface DiaryMedia {
 // re-written sealed in the background on first read ({@link resealLegacy}).
 //
 // 3642y: the same record for the native apps is `core/src/cards/diary/media.rs`
-// (seal/open under the platform's key, proven equal by `vectors/diary.json`).
+// (seal/open under the platform's key).
 // The web keeps this store and its sealing: the key is a non-extractable
 // WebCrypto key the core never sees, and megabytes of media are not the
 // core's synchronous store. The byte rules (which bytes answer, which count)

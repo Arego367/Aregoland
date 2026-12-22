@@ -96,11 +96,6 @@ function lineQueue(roomId: string): unknown[] {
   return loadCircleQueue<unknown>(roomId, "room-task");
 }
 
-/** Lay one line's whole list (the vectors' writer, and the receipt run's). `false`: nothing stored. */
-export function writeRoomTaskPending(roomId: string, items: unknown[]): boolean {
-  return writeLine(roomId, items);
-}
-
 function writeLine(roomId: string, items: unknown[]): boolean {
   const stored = writeCircleQueue(roomId, "room-task", roomTaskRow, items);
   announceCirclePending();

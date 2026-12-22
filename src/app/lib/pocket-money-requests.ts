@@ -138,11 +138,6 @@ export function removePocketMoneyPending(roomId: string, item: PocketMoneyPendin
   return kept.length === queue.length || writeLine(roomId, kept);
 }
 
-/** Lay one line's whole list (the vectors' writer). `false`: nothing stored. */
-export function writePocketMoneyPending(roomId: string, items: unknown[]): boolean {
-  return writeLine(roomId, items);
-}
-
 /** Every pair room — of THIS device — with waiting pocket money. */
 export function listPocketMoneyPendingRooms(): string[] {
   return circleQueueRooms("pocket-money");

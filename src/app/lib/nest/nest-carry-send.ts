@@ -67,7 +67,7 @@ const jt = (v: unknown): string | undefined => (v === undefined ? undefined : JS
  * and travels in the device sync; a packet above this goes as a reference to
  * its bytes (4332j).
  */
-export const CARRY_INLINE_MAX_CHARS = 256 * 1024; // the core's (`inlineMax`), held equal by vectors/nest-carry.json
+export const CARRY_INLINE_MAX_CHARS = 256 * 1024; // the core's `inlineMax`: change both together
 
 /** What the order carries — the form `nest-carrier.js` reads (`validCarry`). */
 export interface OrderCarry {

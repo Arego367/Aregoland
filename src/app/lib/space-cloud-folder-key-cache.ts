@@ -311,10 +311,3 @@ export async function forgetFolderKeysForSpace(spaceId: string): Promise<number>
     req.onerror = () => fail(req.error);
   });
 }
-
-// ── 3835cr: the rules, one call each ─────────────────────────────────────────
-// The vectors (`scripts/native-shared/vectors/house-keys.ts`) drive these.
-export const folderKeyCacheRules = {
-  cacheDecision: (existing: { sameBytes: boolean; trust?: FolderKeyTrust } | null, trust: FolderKeyTrust) => cacheDecision(existing, trust),
-  pickLatest: <T extends Pick<CachedFolderKey, 'setAt' | 'trust'>>(rows: readonly T[]): T | null => pickLatest(rows),
-};

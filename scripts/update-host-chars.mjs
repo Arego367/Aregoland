@@ -3,10 +3,8 @@
 // `domain`): `hostOf` in `src/app/lib/passwords/domain-match.ts` kept a host only
 // when it matched /^[\p{L}\p{N}.-]+$/u. The core has no Unicode tables of its
 // own, so this writes JavaScript's answer for every code point as ranges into
-// `core/src/cards/passwords/host_chars.rs`. The vector `domain-match.json`
-// records the same ranges from the JavaScript that wrote it, and
-// `core/tests/vectors_domain_match.rs` holds the table against them — a newer
-// Unicode in Node shows there first; then run this again.
+// `core/src/cards/passwords/host_chars.rs`. Nothing compares the table with a
+// newer Unicode in Node: run this again after a Node upgrade.
 //
 //   node scripts/update-host-chars.mjs
 import { writeFileSync } from 'node:fs';

@@ -487,8 +487,7 @@ export function resetWeatherView(deviceId: string | null | undefined): WeatherVi
 
 /**
  * Standard-Anzahl der Vorschau-Stunden im Dashboard-Kopf. The core's
- * `HEADER_HOURS_DEFAULT`/`HEADER_HOURS_MAX`; `vectors/dashboard.json` holds
- * them equal.
+ * `HEADER_HOURS_DEFAULT`/`HEADER_HOURS_MAX` are the same: change both together.
  */
 export const WEATHER_HEADER_HOURS_DEFAULT = 3;
 /** Maximale Anzahl der Vorschau-Stunden im Dashboard-Kopf. */

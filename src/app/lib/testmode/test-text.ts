@@ -6,8 +6,8 @@
  * 3642bl: the forms are the core's (`core/src/testmode/text.rs`, the test
  * module) — a native test app writes and reads exactly the same, or its
  * partner on the web never answers. These are adapters; the prefixes stay
- * here as the forms' names (the core's read model carries the same,
- * `vectors/testmode.json` holds them equal).
+ * here as the forms' names (the core's read model carries the same:
+ * change both together).
  */
 
 import { askTestCore, num } from '@/app/lib/testmode/testmode-core';

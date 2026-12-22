@@ -627,18 +627,3 @@ function legacyCarriesCipher(head: number[], length: number): boolean {
 function openPathOf(folderKeyId: string | null, mlsEpoch: number | null): 'folderKey' | 'mls' | 'legacy' {
   return ask<'folderKey' | 'mls' | 'legacy'>({ q: 'openPath', folderKeyId: J(folderKeyId), mlsEpoch: J(mlsEpoch) });
 }
-
-/** 3835dp: the house cloud crypto's rules, one by one (the vectors `house-crypto.json` are written through these). */
-export const cryptoRules = {
-  aad: bindingAadText,
-  mlsBodyForm,
-  folderBodyBound,
-  legacyCarriesCipher,
-  openPath: openPathOf,
-  plainSize: plaintextSizeFromEncrypted,
-  isEncryptedName: isEncryptedSpaceCloudName,
-  parseName: parseStoredName,
-  composeName,
-  nameKeyIdUsable,
-  chain: spaceFolderChain,
-};

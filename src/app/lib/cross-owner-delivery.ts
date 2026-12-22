@@ -1077,9 +1077,6 @@ export async function takeCarriedCrossOwnerCopy(offer: unknown, senderDeviceId: 
 }
 
 // ── 3835cb: the rules, one call each (the core's part `crossOwnerOutbox`) ────
-//
-// The vectors (`scripts/native-shared/vectors/cross-owner-outbox.ts`) drive
-// exactly these calls; before 3835cb they ran on this file's own code.
 
 export interface CrossOwnerOfferFacts {
   /** `senderSharesSpace` for this offer. */

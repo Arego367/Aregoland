@@ -893,11 +893,6 @@ function storeDeletionProof(proof: SpaceIndexDeleteProof): void {
   act({ op: 'storeDeletion', proof: text(proof) });
 }
 
-/** Die archivierten Lösch-Nachweise eines Hauses (für den Schnappschuss). */
-function deletionsForSpace(spaceId: string): SpaceIndexDeleteProof[] {
-  return JSON.parse(ask<string>({ q: 'deletions', spaceId }));
-}
-
 /**
  * User-Action: einen Record lokal entfernen UND die Löschung an die Mitglieder
  * pushen. Die Löschung trägt seit 944b einen unterschriebenen Nachweis (Konto-
@@ -1357,29 +1352,3 @@ export async function applyIncomingSpaceCloudIndex(
     }
   }
 }
-
-// ── 3835cq: the rules, one call each ─────────────────────────────────────────
-//
-// The vectors (`scripts/native-shared/vectors/house-index.ts`) drive these
-// calls and the receive path above; since 3835cq each is one call into the
-// core. The orchestration around them — the rights questions
-// (`space-room-cloud.ts`), the roster, the sends, the deferred writes of this
-// session, the events — is the web's.
-
-export const spaceIndexRules = {
-  read: (kind: SpaceIndexKind, spaceId: string): SpaceIndexRecord[] => readSpaceRecords(kind, spaceId),
-  readOne: (kind: SpaceIndexKind, id: string): SpaceIndexRecord | undefined => readSpaceRecord(kind, id),
-  save: (kind: SpaceIndexKind, record: SpaceIndexRecord): boolean => internalSaveSpaceRecord(kind, record),
-  remove: (kind: SpaceIndexKind, spaceId: string, id: string, at?: number): boolean => internalRemoveSpaceRecord(kind, spaceId, id, at),
-  chainFolder: (spaceId: string, folderId: string): string => spaceChainFolderId(spaceId, folderId),
-  stamp: <T extends { updatedAt?: string }>(record: T): T => stampUpdatedAt(record),
-  fits: (kind: SpaceIndexKind, record: unknown, spaceId: string): boolean => recordFitsSpace(kind, record, spaceId),
-  knownKind: (kind: unknown): boolean => isKnownKind(kind),
-  attachWriteProof: (kind: SpaceIndexKind, record: SpaceIndexRecord, proof: SpaceIndexWriteProof): void => attachWriteProof(kind, record, proof),
-  attachCreateProof: (kind: SpaceIndexKind, record: SpaceIndexRecord, proof: SpaceIndexCreateProof): SpaceIndexRecord => attachCreateProof(kind, record, proof),
-  backfillTodo: (kind: SpaceIndexKind, spaceId: string, me: string): SpaceIndexRecord[] => backfillTodo(kind, spaceId, me),
-  storeDeletion: (proof: SpaceIndexDeleteProof): void => storeDeletionProof(proof),
-  deletions: (spaceId: string): SpaceIndexDeleteProof[] => deletionsForSpace(spaceId),
-  snapshots: (spaceId: string): SpaceCloudIndexSnapshotMessage[] => buildSpaceSnapshots(spaceId),
-  prune: (): void => pruneTombstoned(),
-};

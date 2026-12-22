@@ -47,7 +47,7 @@ export const DASHBOARD_TILES_EVENT = "aregoland-dashboard-tiles-changed";
 
 /**
  * Longest own tile name (the input caps at the same length). The core's
- * `LABEL_MAX`; `vectors/dashboard.json` holds both equal.
+ * `LABEL_MAX` is the same number: change both together.
  */
 export const TILE_LABEL_MAX = 24;
 

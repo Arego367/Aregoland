@@ -3,10 +3,8 @@
 // part `text`): `allergens.ts` cut an ingredient name into words at every run
 // of non-letters, /[^\p{L}]+/u. The core has no Unicode tables of its own, so
 // this writes JavaScript's answer for every code point as ranges into
-// `core/src/cards/cooking/letters.rs`. The vector `cooking-text.json` records
-// the same ranges from the JavaScript that wrote it, and
-// `core/tests/vectors_cooking_text.rs` holds the table against them — a newer
-// Unicode in Node shows there first; then run this again.
+// `core/src/cards/cooking/letters.rs`. Nothing compares the table with a newer
+// Unicode in Node: run this again after a Node upgrade.
 //
 //   node scripts/update-letters.mjs
 import { writeFileSync } from 'node:fs';

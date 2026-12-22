@@ -413,13 +413,3 @@ async function respondToDelegationRequest(
     });
   }
 }
-
-// ── 3835cr: the rules, one call each ─────────────────────────────────────────
-// The vectors (`scripts/native-shared/vectors/house-keys.ts`) drive these.
-export const delegationSyncRules = {
-  capabilities: (caps: readonly string[] | undefined): string[] => grantCapabilities(caps),
-  recipients: (ids: readonly string[], founder: string): string[] => grantRecipients(ids, founder),
-  policyAllows: (policy: Pick<DelegationPolicy, 'roles'>, roles: readonly string[]): boolean => policyAllows(policy, roles),
-  grantFits: (grant: DelegationGrant, message: CloudDelegationMessage, me: string): boolean => grantFitsMessage(grant, message, me),
-  messageVerdict: (a: Parameters<typeof delegationMessageVerdict>[0]): DelegationVerdict => delegationMessageVerdict(a),
-};
