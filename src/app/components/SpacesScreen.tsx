@@ -3725,10 +3725,20 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   useEffect(() => {
     if (!selectedSpace || !identity || isFounderDevice(selectedSpace, identity)) return;
     const spaceId = selectedSpace.id;
-    const take = () => setJoinRequests((prev) => [
-      ...prev.filter((r) => !(r.via_node && r.space_id === spaceId) || r.status === "answered"),
-      ...nodeJoinRequestsFor(spaceId).filter((n) => !prev.some((r) => r.id === n.id && r.status === "answered")),
-    ]);
+    // 6740: this device never learns whether the asker picked an answer up —
+    // only the founder's server read says that. An answered node row therefore
+    // stays only while the node still lists the request (the decision is on its
+    // way); once the node's list no longer carries it, the house took the answer
+    // and the row goes. Kept before, it stood as „noch nicht abgeholt" until the
+    // page closed, next to the newcomer already in the member list.
+    const take = () => setJoinRequests((prev) => {
+      const fromNode = nodeJoinRequestsFor(spaceId);
+      const listed = new Set(fromNode.map((n) => n.id));
+      return [
+        ...prev.filter((r) => !(r.via_node && r.space_id === spaceId) || (r.status === "answered" && listed.has(r.id))),
+        ...fromNode.filter((n) => !prev.some((r) => r.id === n.id && r.status === "answered")),
+      ];
+    });
     take();
     window.addEventListener(NODE_JOIN_REQUESTS_EVENT, take);
     return () => window.removeEventListener(NODE_JOIN_REQUESTS_EVENT, take);
