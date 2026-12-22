@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -66,16 +67,19 @@ import java.util.Date
 import java.util.Locale
 
 /*
- * The card „Aufgaben" of „Tag" (card 5 5.37, 5.50, 5.57; cover 4477qx), to
- * look at: the day's tasks as cards — the own ones, then each group's by its
+ * The card „Aufgaben" of „Tag" (card 5 5.37, 5.50, 5.57; cover 4477qx): the
+ * day's tasks as cards — the own ones, then each group's by its
  * stage —, as high as „Aufgaben auf einmal" cards, the rest scrolls inside;
  * below them the folds „Blockierte Aufgaben" (with what each waits for) and
  * „Erledigte Aufgaben" (with when, or who called it off).
  *
- * Not yet here: every button of a card and of a finished task (4477qy), the
+ * An own task has its buttons and its counter, a finished one „Wieder
+ * öffnen", and a card finished here leaves „Rückgängig" at its place until
+ * the day or the view is left (4477qy, AlltagTaskActs.kt).
+ *
+ * Not yet here: the buttons of a shared task and a withdrawn one (4477rb), the
  * tap that opens the task, „Neue Aufgabe" and a task's photos (4477qz), a
- * withdrawn one (4477rb), a report to check (4477rc), the house's tasks
- * (4477rd).
+ * report to check (4477rc), the house's tasks (4477rd).
  */
 
 @Composable
@@ -85,8 +89,10 @@ internal fun TasksCard(
     folds: Map<String, Boolean>,
     onFold: (String, Boolean) -> Unit,
     paint: DayPaint,
+    acts: TaskActs,
 ) {
     val colors = Aregoland.colors
+    val sections = slots(card, acts.finished)
     FoldCard(
         title = label(R.string.day__freestandingTasksTitle),
         subtitle = label(R.string.day__bubbleCount, card.open.toString(), card.total.toString()),
@@ -97,10 +103,10 @@ internal fun TasksCard(
     ) {
         Column(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (card.sections.all { it.rows.isEmpty() } && card.blocked.isEmpty()) {
+                if (sections.all { it.second.isEmpty() } && card.blocked.isEmpty()) {
                     Hint(label(if (card.finished.isEmpty()) R.string.day__bubbleEmpty else R.string.day__allDoneToday))
                 }
-                TaskList(card, paint)
+                TaskList(sections, card.atOnce, paint, acts)
             }
             if (card.blocked.isNotEmpty()) {
                 val shown = folds[FOLD_BLOCKED] == true
@@ -117,93 +123,140 @@ internal fun TasksCard(
                 R.drawable.ic_check, shown, { onFold(FOLD_FINISHED, !shown) },
             ) {
                 if (n == 0) Hint(label(R.string.day__finishedEmpty))
-                card.finished.forEach { FinishedRow(it) }
+                card.finished.forEach { FinishedRow(it) { acts.onReopen(it.id) } }
             }
         }
+    }
+}
+
+/** What stands at one place of the list: a card, or the line of one finished here. */
+private sealed interface Slot {
+    val key: String
+
+    class Card(val row: TaskCardRow) : Slot { override val key = row.id }
+    class Undo(val mark: JustFinished, val task: FinishedTask) : Slot { override val key = "undo:${task.id}" }
+}
+
+/** The sections with „Rückgängig" where its card stood (`cardsWithUndo`); a group whose last card was finished keeps its heading. */
+private fun slots(card: DayTaskCard, marks: List<JustFinished>): List<Pair<String?, List<Slot>>> {
+    val done = marks.mapNotNull { m -> card.finished.firstOrNull { it.id == m.id }?.let { Slot.Undo(m, it) } }.sortedBy { it.mark.at }
+    val groups = card.sections.map { it.group }
+    return (groups + done.map { it.mark.group }.filter { it !in groups }.distinct()).map { group ->
+        val out: MutableList<Slot> = card.sections.firstOrNull { it.group == group }?.rows.orEmpty().mapTo(ArrayList<Slot>()) { Slot.Card(it) }
+        done.filter { it.mark.group == group }.forEach { out.add(minOf(it.mark.at, out.size), it) }
+        group to out
     }
 }
 
 /** `FixedTaskList`: as high as the first N cards; a missing one counts like the first. */
 @Composable
-private fun TaskList(card: DayTaskCard, paint: DayPaint) {
+private fun TaskList(sections: List<Pair<String?, List<Slot>>>, atOnce: Int, paint: DayPaint, acts: TaskActs) {
     val heights = remember { mutableStateMapOf<String, Int>() }
-    val ids = card.sections.flatMap { s -> s.rows.map { it.id } }
+    val ids = sections.flatMap { s -> s.second.map { it.key } }
     val first = ids.firstOrNull()?.let { heights[it] }
     val max: Dp = if (first == null) {
         Dp.Unspecified
     } else {
-        with(LocalDensity.current) { (0 until card.atOnce).sumOf { i -> ids.getOrNull(i)?.let { heights[it] } ?: first }.toDp() } + GAP * (card.atOnce - 1)
+        with(LocalDensity.current) { (0 until atOnce).sumOf { i -> ids.getOrNull(i)?.let { heights[it] } ?: first }.toDp() } + GAP * (atOnce - 1)
     }
     Column(
         Modifier.fillMaxWidth().heightIn(max = max).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(GAP),
     ) {
-        card.sections.forEach { sec ->
+        sections.forEach { (group, slots) ->
             CardHeading(
-                if (sec.group == null) label(R.string.day__ownTasksHeading) else sec.group.ifEmpty { label(R.string.kreis__areaGroupTasks) },
-                if (sec.group == null) R.drawable.ic_user else R.drawable.ic_users,
+                if (group == null) label(R.string.day__ownTasksHeading) else group.ifEmpty { label(R.string.kreis__areaGroupTasks) },
+                if (group == null) R.drawable.ic_user else R.drawable.ic_users,
             )
-            sec.rows.forEach { row -> key(row.id) { TaskCardView(row, paint, Modifier.onSizeChanged { heights[row.id] = it.height }) } }
+            slots.forEachIndexed { i, slot ->
+                key(slot.key) {
+                    val measured = Modifier.onSizeChanged { heights[slot.key] = it.height }
+                    when (slot) {
+                        is Slot.Card -> TaskCardView(slot.row, paint, acts, { JustFinished(slot.row.id, group, i, heights[slot.key] ?: 0) }, measured)
+                        is Slot.Undo -> UndoRow(slot.task, slot.mark.height, { acts.onReopen(slot.task.id) }, measured)
+                    }
+                }
+            }
         }
     }
 }
 
+/** [mark] = this card's place and height as it stands now. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TaskCardView(task: TaskCardRow, paint: DayPaint, modifier: Modifier) {
+private fun TaskCardView(task: TaskCardRow, paint: DayPaint, acts: TaskActs, mark: () -> JustFinished, modifier: Modifier) {
     val colors = Aregoland.colors
     val shape = RoundedCornerShape(16.dp)
     Row(modifier.fillMaxWidth().clip(shape).background(colors.surface).border(1.dp, colors.line, shape).height(IntrinsicSize.Min)) {
         if (task.color != null) Box(Modifier.width(4.dp).fillMaxHeight().background(paintOf(paint, task.color)))
-        Column(
-            Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp).semantics(mergeDescendants = true) {},
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    task.title,
-                    modifier = Modifier.weight(1f, fill = false),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = colors.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (task.series) Glyph(R.drawable.ic_repeat, label(R.string.day__taskRecurring), tint = colors.accent, size = 12.dp)
-                if (task.reminder) Glyph(R.drawable.ic_alarm_clock, label(R.string.day__taskHasReminder), tint = colors.warning, size = 12.dp)
-                if (task.count > 0) {
-                    val times = label(R.string.day__multiTapCount, task.count.toString())
-                    val spoken = "${label(R.string.day__multiTapCountName)}: $times"
-                    Pill(times, null, colors.accent, colors.accentSoft, Modifier.clearAndSetSemantics { contentDescription = spoken })
-                }
-            }
-            PersonLine(task.people, task.due)
-            if (task.block != null || task.pending || task.isNew || task.onlySet || task.viewOnly) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    task.block?.let { BlockPill(it, paint) }
-                    if (task.pending) Pill(label(R.string.day__approvalPendingPill), R.drawable.ic_clock_3, colors.warning, colors.warningSoft)
-                    if (task.isNew) Pill(label(R.string.day__newForYou), R.drawable.ic_sparkles, colors.iconCyan, colors.iconCyanSoft)
-                    if (task.onlySet) Small(label(R.string.day__taskAssignedByMe))
-                    if (task.viewOnly) Small(label(R.string.day__taskViewOnly))
-                }
-            }
-            task.turn?.let {
-                Text(label(R.string.day__turnUp, it.up), style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = colors.text)
-                Small(label(R.string.day__turnNext, it.next))
-            }
-            task.missed?.let {
-                Text(
-                    label(R.string.day__taskDeadlineMissed, formatClock(it, appFormatLocale())),
-                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = colors.warning,
-                )
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row {
+                TaskHead(task, paint, Modifier.weight(1f))
+                if (task.acts && task.count > 0) TapCounter(task.count, { acts.onMore(task.id) }, { acts.onLess(task.id) })
             }
             task.subs.forEach { sub ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Glyph(R.drawable.ic_corner_down_right, null, tint = colors.textMuted, size = 12.dp)
-                    Text(sub, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        sub.title,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (sub.acts) CardButton(R.string.day__cardDone, label(R.string.day__cardDoneAria, sub.title), colors.accent) { acts.onTick(sub.id) }
                 }
             }
             if (task.subsDone > 0) Small(label(R.string.day__subsDone, task.subsDone.toString(), (task.subs.size + task.subsDone).toString()))
+            if (task.acts) CardButtons(task.title, { acts.onDone(mark()) }, { acts.onPutOff(task.id) }, { acts.onCancel(mark()) })
+        }
+    }
+}
+
+/** What the card says: the title with its marks, who and when, the pills, the turn, a missed „Bis". */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TaskHead(task: TaskCardRow, paint: DayPaint, modifier: Modifier) {
+    val colors = Aregoland.colors
+    Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                task.title,
+                modifier = Modifier.weight(1f, fill = false),
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.text,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (task.series) Glyph(R.drawable.ic_repeat, label(R.string.day__taskRecurring), tint = colors.accent, size = 12.dp)
+            if (task.reminder) Glyph(R.drawable.ic_alarm_clock, label(R.string.day__taskHasReminder), tint = colors.warning, size = 12.dp)
+            if (task.count > 0 && !task.acts) {
+                val times = label(R.string.day__multiTapCount, task.count.toString())
+                val spoken = "${label(R.string.day__multiTapCountName)}: $times"
+                Pill(times, null, colors.accent, colors.accentSoft, Modifier.clearAndSetSemantics { contentDescription = spoken })
+            }
+        }
+        PersonLine(task.people, task.due)
+        if (task.block != null || task.pending || task.isNew || task.onlySet || task.viewOnly) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                task.block?.let { BlockPill(it, paint) }
+                if (task.pending) Pill(label(R.string.day__approvalPendingPill), R.drawable.ic_clock_3, colors.warning, colors.warningSoft)
+                if (task.isNew) Pill(label(R.string.day__newForYou), R.drawable.ic_sparkles, colors.iconCyan, colors.iconCyanSoft)
+                if (task.onlySet) Small(label(R.string.day__taskAssignedByMe))
+                if (task.viewOnly) Small(label(R.string.day__taskViewOnly))
+            }
+        }
+        task.turn?.let {
+            Text(label(R.string.day__turnUp, it.up), style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = colors.text)
+            Small(label(R.string.day__turnNext, it.next))
+        }
+        task.missed?.let {
+            Text(
+                label(R.string.day__taskDeadlineMissed, formatClock(it, appFormatLocale())),
+                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                color = colors.warning,
+            )
         }
     }
 }
@@ -323,7 +376,7 @@ internal fun BlockedRow(task: BlockedTask) {
 
 /** A finished task: when it was done or called off, or who else called it off. */
 @Composable
-private fun FinishedRow(task: FinishedTask) {
+private fun FinishedRow(task: FinishedTask, onReopen: () -> Unit) {
     val colors = Aregoland.colors
     val shape = RoundedCornerShape(12.dp)
     val locale = appFormatLocale()
@@ -333,12 +386,20 @@ private fun FinishedRow(task: FinishedTask) {
         task.calledOff -> if (time != null) label(R.string.day__finishedCancelledAt, time) else label(R.string.day__finishedCancelled)
         else -> if (time != null) label(R.string.day__finishedDoneAt, time) else label(R.string.day__finishedDone)
     }
-    Column(
-        Modifier.fillMaxWidth().background(colors.surface, shape).border(1.dp, colors.line, shape)
-            .padding(horizontal = 12.dp, vertical = 8.dp).semantics(mergeDescendants = true) {},
+    val again = label(R.string.day__reopenAria, task.title)
+    Row(
+        Modifier.fillMaxWidth().background(colors.surface, shape).border(1.dp, colors.line, shape).padding(start = 12.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(task.title, style = MaterialTheme.typography.bodyMedium, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Small(line)
+        Column(Modifier.weight(1f).padding(vertical = 8.dp).semantics(mergeDescendants = true) {}) {
+            Text(task.title, style = MaterialTheme.typography.bodyMedium, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Small(line)
+        }
+        if (task.reopens) {
+            TextButton(onClick = onReopen, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = again }) {
+                Text(label(R.string.day__reopen), modifier = Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelMedium, color = colors.accent)
+            }
+        }
     }
 }
 

@@ -65,7 +65,7 @@ import { stampUpdatedAt } from '@/app/lib/calendar-sync';
 import { mergeTaskReplicas } from '@/app/lib/tasks-sync';
 import { buildCalendarResync, chunkCalendarResync } from '@/app/lib/calendar-resync';
 import { callSync } from '@/app/lib/day-core';
-import { TASKS_KEY, addTask, addTaskList, askInTaskSession, dayTaskRows, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, loadTaskLists, loadTasks, markTaskDone, removeTask, removeTaskList, taskDeadlinePassed, taskTicksNeeded, taskTurn, taskWaitingOn, unmarkTaskDone, updateTaskList } from '@/app/lib/tasks';
+import { TASKS_KEY, addTask, addTaskList, askInTaskSession, cancelTask, dayTaskRows, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, loadTaskLists, loadTasks, markTaskDone, putOffDays, putOffTask, removeTask, reopenTask, removeTaskList, taskDeadlinePassed, taskTicksNeeded, taskTurn, taskWaitingOn, tickTask, unmarkTaskDone, updateTaskList } from '@/app/lib/tasks';
 import { renderReminderText, genericReminderTitle } from '@/app/lib/reminder-text';
 import { buildSnapshot } from '@/app/lib/day-widget';
 import { loadDayWidgetFilter } from '@/app/lib/day-preferences';
@@ -4830,7 +4830,7 @@ const dayRows = scenarioOf({
     });
     // 4477qx: what a task's card says, as the native app asks it.
     await ctx.step('card', async () => {
-      type Facts = { series: boolean; count: number; locked: boolean; onlySet: boolean; pending: boolean; isNew: boolean; turn: { up: string; next: string } | null; late: boolean; stamp?: string; calledOffBy: { id: string; name?: string } | null; subs: Task[]; subsDone: number };
+      type Facts = { series: boolean; count: number; locked: boolean; onlySet: boolean; shared: boolean; acts: boolean; pending: boolean; isNew: boolean; turn: { up: string; next: string } | null; late: boolean; stamp?: string; calledOffBy: { id: string; name?: string } | null; subs: Task[]; subsDone: number };
       const facts = (item: Task, allTasks: Task[], now = `${DAY}T18:00`) =>
         askInTaskSession<Facts>('tasks', 'cardFacts', { item, allTasks, day: DAY, today: DAY, localToday: DAY, now, events: [], myDeviceId: ME, own: [ME] });
       const late = make('late-one', { dueDate: DAY, dueTime: '17:30' });
@@ -4845,6 +4845,12 @@ const dayRows = scenarioOf({
       if (o.calledOffBy?.id !== OTHER || o.stamp !== noon(DAY) || !o.locked) throw new Error(`called off by another reads ${JSON.stringify(o)}`);
       const report = make('report', { invitedBy: OTHER, requiresApproval: true, invitedMembers: [{ ...members[0], pendingApproval: { reportedAt: noon(DAY) } }] });
       if (!facts(report, [report]).pending) throw new Error('my waiting report is not named');
+      // 4477qy: whose buttons stand on the card.
+      const set = make('set', { invitedBy: ME, invitedMembers: [members[1]] });
+      const look = make('look', { invitedBy: OTHER, invitedMembers: members, viewer: true });
+      if (!facts(late, [late]).acts || facts(late, [late]).shared) throw new Error('an own task has no buttons');
+      if (!facts(off, [off]).acts || !facts(off, [off]).shared) throw new Error('a shared task reads as unshared');
+      if (facts(set, [set]).acts || facts(look, [look]).acts) throw new Error('buttons on a task that is not mine to act on');
       const parent = make('parent');
       const p = facts(parent, [parent, make('s1', { parentTaskId: 'parent' }), make('s2', { parentTaskId: 'parent', status: 'done' })]);
       if (p.subs.map((s) => s.id).join() !== 's1' || p.subsDone !== 1) throw new Error(`the sub-tasks read ${JSON.stringify(p)}`);
@@ -4873,6 +4879,67 @@ const dayRows = scenarioOf({
       if (got[3].entry.members.map((m) => m.status).join() !== 'open,done' || !got[4].entry.onlySet) throw new Error('the members are wrong');
       if (got[5].entry.until !== '2026-12-01' || got[0].entry.until) throw new Error('the put-off day is wrong');
     });
+  },
+});
+
+/**
+ * 4477qy (card 5 5.37, 5.49, 5.50): what a tap does to an own task — the web's
+ * and the native app's buttons are the same actions of the core. Its own test
+ * tasks („Testlauf: …") are made, acted on and removed; nobody else is on them.
+ */
+const taskActs = scenarioOf({
+  id: 'calendar.task-acts',
+  timeoutMs: 45_000,
+  async run(ctx) {
+    await whenCards();
+    const made: string[] = [];
+    const make = (title: string, more: Partial<Task> = {}): string => {
+      const id = addTask({ title: `Testlauf: ${title}`, ...more } as Omit<Task, 'id' | 'createdAt' | 'status' | 'updatedAt'>).id;
+      made.push(id);
+      return id;
+    };
+    const stored = (id: string) => loadTasks().find((x) => x.id === id);
+    const DAY = '2026-11-04';
+    try {
+      await ctx.step('days', async () => {
+        const said = ['2026-11-04', '2026-11-07', '2026-11-08', '2026-12-31'].map((d) => Object.values(putOffDays(d)).join('/')).join();
+        const wanted = '2026-11-05/2026-11-07/2026-11-11,2026-11-08/2026-11-08/2026-11-14,2026-11-09/2026-11-14/2026-11-15,2027-01-01/2027-01-02/2027-01-07';
+        if (said !== wanted) throw new Error(`the days are ${said}`);
+      });
+      await ctx.step('tick', async () => {
+        const id = make('Haken');
+        if (tickTask(id) !== 'done' || stored(id)?.status !== 'done') throw new Error(`the first tick leaves it ${stored(id)?.status}`);
+        if (tickTask(id) !== 'open' || stored(id)?.status !== 'open') throw new Error(`the second tick leaves it ${stored(id)?.status}`);
+        if (tickTask('tm-nobody') !== 'gone') throw new Error('a task that is gone was ticked');
+      });
+      await ctx.step('counted', async () => {
+        const id = make('Zähler', { dueDate: '2026-11-01', recurrence: 'FREQ=DAILY', allowMultiTap: true, timesPerDay: 2 });
+        const occ = `${id}@${DAY}`;
+        tickTask(occ);
+        if (stored(id)?.completedDates?.[DAY] !== 1) throw new Error('the first tick does not count one');
+        tickTask(occ);
+        if (stored(id)?.completedDates?.[DAY] !== 2) throw new Error('the second tick does not count two');
+        markTaskDone(occ);
+        if (tickTask(occ) !== 'open' || stored(id)?.completedDates?.[DAY]) throw new Error('the tick on a done day does not clear it');
+      });
+      await ctx.step('putOff', async () => {
+        const ME = 'tm-acts-me';
+        const plain = make('Später', { dueDate: DAY });
+        if (putOffTask(plain, '2026-11-07', ME, [ME]).state !== 'snoozed' || stored(plain)?.snoozedUntil !== '2026-11-07' || stored(plain)?.dueDate !== DAY) throw new Error('a plain task does not sleep until the day');
+        const must = make('Muss bis', { dueDate: DAY, dueTime: '17:00' });
+        const put = putOffTask(must, '2026-11-07', ME, [ME]);
+        if (put.state !== 'moved' || put.task?.dueDate !== '2026-11-07' || stored(must)?.status !== 'open') throw new Error('a „Muss bis" task does not move to its new day');
+      });
+      await ctx.step('callOff', async () => {
+        const id = make('Absage');
+        cancelTask(id);
+        if (!stored(id)?.cancelledAt || stored(id)?.completedAt) throw new Error('called off reads as done');
+        reopenTask(id);
+        if (stored(id)?.status !== 'open' || stored(id)?.cancelledAt) throw new Error('it does not open again');
+      });
+    } finally {
+      for (const id of made) removeTask(id);
+    }
   },
 });
 
@@ -23934,6 +24001,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   taskReminder,
   taskDeadline,
   dayRows,
+  taskActs,
   taskTurns,
   taskPlaces,
   houseTaskOwnScenario,

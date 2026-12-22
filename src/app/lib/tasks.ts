@@ -550,6 +550,37 @@ export function snoozeTask(id: string, until: string): Task | undefined {
   return tasksAct<Task | undefined>("snooze", { id, until });
 }
 
+/**
+ * The tick of a task (4477qy, core `tick`): done when open, open again when
+ * done. `shared` = the own entry's state has to be set and sent instead;
+ * `shared`, `viewer` and `gone` wrote nothing.
+ */
+export function tickTask(id: string): "done" | "open" | "shared" | "viewer" | "gone" {
+  return tasksAct("tick", { id, today: todayIso(), localToday: localTodayIso() });
+}
+
+/**
+ * „Verschieben" (4477qy, core `putOff`). `moved` = a „Muss bis" task got its
+ * new due day (`task`), to be sent to its people; `shared` = the own entry is
+ * put off by the caller; `shared`, `viewer` and `gone` wrote nothing.
+ */
+export function putOffTask(
+  id: string,
+  until: string,
+  myDeviceId: string | null | undefined,
+  own: Iterable<string>,
+): { state: "moved" | "snoozed" | "shared" | "viewer" | "gone"; task?: Task } {
+  return tasksAct("putOff", { id, until, myDeviceId: myDeviceId ?? undefined, own: [...own] });
+}
+
+let putOffDaysOf: { day: string; days: { tomorrow: string; weekend: string; nextWeek: string } } | null = null;
+
+/** The three days „Verschieben" offers from the shown day (core `putOffDays`); the last answer is kept, every row asks. */
+export function putOffDays(day: string): { tomorrow: string; weekend: string; nextWeek: string } {
+  if (putOffDaysOf?.day !== day) putOffDaysOf = { day, days: tasksAsk("putOffDays", { day }) };
+  return putOffDaysOf.days;
+}
+
 /** „Absagen" (3300c): aus dem Tag, ohne erledigt zu zählen. */
 export function cancelTask(id: string): Task | undefined {
   return tasksAct<Task | undefined>("cancel", { id });

@@ -394,13 +394,16 @@ impl Session<'_> {
     }
 
     /// What the card of `item` says beside its title on `day` (4477qx):
-    /// `{series, count, locked, onlySet, viewOnly, pending, isNew, turn, late,
+    /// `{series, count, locked, onlySet, viewOnly, shared, acts, pending, isNew, turn, late,
     /// stamp, calledOffBy, subs, subsDone}` — a series' occurrence, the taps of a counted habit (0 = not counted),
     /// content that is somebody else's, a task I only set, one I only look
     /// at, my report waiting for its creator, a trigger that let it go today,
     /// who is up (`{up, next}`), its „Bis" missed (told to its creator only),
     /// when it was finished, who else called it off (`{id, name}`), its open
-    /// sub-tasks and how many are done.
+    /// sub-tasks and how many are done. `shared`: others are on it; `acts`:
+    /// its buttons are this person's (4477qy) — not of a task I only set or
+    /// only look at, of a withdrawn one, nor while somebody else is up; the
+    /// creator of one taken in turns always has them.
     #[allow(clippy::too_many_arguments)]
     pub fn card_facts(&mut self, item: &Jv, all: &[Jv], day: &Jv, today: &Jv, now: &Jv, events: Option<&Jv>, me: &Me) -> R<Jv> {
         let master = master_of(item, all)?.clone();
@@ -420,6 +423,13 @@ impl Session<'_> {
             (Some(date), true) => turn(m, Some(date))?,
             _ => None,
         };
+        let only_set = me.only_set(m, &members)?;
+        let viewer = matches!(get(m, "viewer")?, Some(Jv::Bool(true)));
+        let up_is_me = match &turn {
+            Some(t) => me.is(get(Some(t), "up")?),
+            None => true,
+        };
+        let acts = (!only_set || (turn.is_some() && !locked)) && !viewer && !truthy(get(m, "revoked")?) && (up_is_me || !locked);
         let called_off = get(Some(item), "cancelledAt")?;
         let stamp = match &occ {
             _ if truthy(called_off) => called_off.cloned(),
@@ -451,8 +461,10 @@ impl Session<'_> {
             ("series", Jv::Bool(occ.is_some())),
             ("count", Jv::Num(count)),
             ("locked", Jv::Bool(locked)),
-            ("onlySet", Jv::Bool(me.only_set(m, &members)?)),
-            ("viewOnly", Jv::Bool(matches!(get(m, "viewer")?, Some(Jv::Bool(true))))),
+            ("onlySet", Jv::Bool(only_set)),
+            ("viewOnly", Jv::Bool(viewer)),
+            ("shared", Jv::Bool(!members.is_empty())),
+            ("acts", Jv::Bool(acts)),
             ("pending", Jv::Bool(waits_for_approval(&master, &members, day, me)?)),
             ("isNew", Jv::Bool(is_new)),
             ("turn", turn.unwrap_or(Jv::Null)),

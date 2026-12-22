@@ -1,8 +1,10 @@
 package eu.aregoland.app.day
 
+import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_CIRCLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.local
+import eu.aregoland.app.core.orNull
 import eu.aregoland.app.people.NameFacts
 import eu.aregoland.app.people.myDeviceId
 import eu.aregoland.core.AppCore
@@ -14,8 +16,14 @@ import org.json.JSONObject
  * 4477qx) — the web's `ContainerBubble` in card mode. Which tasks stand on
  * the day, in which order, what is finished or held back and what a card says
  * is card 5 `tasks` in the core (`dayRows`, `waitingOn`, `cardFacts`); here
- * stand only the names, the group's stage and the sections. Nothing is
- * written.
+ * stand only the names, the group's stage and the sections.
+ *
+ * What a person does to an own task (4477qy) — tick, count, put off, call
+ * off, open again — is one action of the same part each; what the core names
+ * beside it is done here ([replay]): the change is noted for the own devices.
+ * Not yet here: a shared task (its state has to travel, 4477rb), the
+ * reminders and the notices of a task let go or finished by its last sub-task
+ * (cover 4480).
  */
 
 /** A task's time block: its name, its colour as stored and the key of its type's icon. */
@@ -24,7 +32,13 @@ data class TaskBlock(val name: String, val color: String?, val icon: String?)
 /** Who is up on the day and who after. */
 data class TaskTurn(val up: String, val next: String)
 
-/** One task card. [people] = who does it, the others first; [count] = the taps of a counted habit, 0 = none. */
+/** An open sub-task on its parent's card; [acts] = its „Erledigt" stands. */
+data class SubTask(val id: String, val title: String, val acts: Boolean)
+
+/** The days „Verschieben" offers; [key] as the core names them. */
+enum class PutOff(internal val key: String) { TOMORROW("tomorrow"), WEEKEND("weekend"), NEXT_WEEK("nextWeek") }
+
+/** One task card. [acts] = its buttons stand. [people] = who does it, the others first; [count] = the taps of a counted habit, 0 = none. */
 data class TaskCardRow(
     val id: String,
     val title: String,
@@ -42,8 +56,9 @@ data class TaskCardRow(
     /** „Bis" when it was missed, told to its creator only. */
     val missed: String?,
     val count: Int,
-    val subs: List<String>,
+    val subs: List<SubTask>,
     val subsDone: Int,
+    val acts: Boolean,
 )
 
 /** A heading with its cards; [group] = the group's name, null = „Eigene Aufgaben", empty = a group nothing names. */
@@ -59,8 +74,8 @@ sealed interface TaskWait {
 
 data class BlockedTask(val id: String, val title: String, val waits: List<TaskWait>)
 
-/** A finished task: when (ms, null = no stamp), whether it was called off, and by whom when it was somebody else. */
-data class FinishedTask(val id: String, val title: String, val at: Long?, val calledOff: Boolean, val by: String?)
+/** A finished task: when (ms, null = no stamp), whether it was called off, by whom when it was somebody else, and whether „Wieder öffnen" stands. */
+data class FinishedTask(val id: String, val title: String, val at: Long?, val calledOff: Boolean, val by: String?, val reopens: Boolean)
 
 /** The card „Aufgaben": [open] of [total] count what no trigger holds back; [atOnce] cards are visible, the rest scrolls. */
 data class DayTaskCard(
@@ -130,6 +145,7 @@ class DayTasks internal constructor(
         val (mine, others) = members.partition { it.optString("deviceId") in own }
         val series = f.optBoolean("series")
         val turn = f.member("turn") as? JSONObject
+        val acts = acts(f)
         return TaskCardRow(
             id = item.optString("id"),
             title = title(item),
@@ -147,8 +163,12 @@ class DayTasks internal constructor(
             turn = turn?.let { TaskTurn(memberName(it.optString("up"), members, own), memberName(it.optString("next"), members, own)) },
             missed = if (f.optBoolean("late")) item.member("dueTime") as? String else null,
             count = f.optInt("count"),
-            subs = records(f.optJSONArray("subs")).map { title(it) },
+            subs = records(f.optJSONArray("subs")).map { sub ->
+                val shared = records(sub.member("invitedMembers") as? JSONArray).isNotEmpty()
+                SubTask(sub.optString("id"), title(sub), acts && !shared && sub.member("viewer") != true)
+            },
             subsDone = f.optInt("subsDone"),
+            acts = acts,
         )
     }
 
@@ -160,6 +180,7 @@ class DayTasks internal constructor(
             at = (f.member("stamp") as? String)?.let { stampMs(it) },
             calledOff = truthy(item.member("cancelledAt")),
             by = by?.let { names.peerLabel(it.optString("id"), unknownName, it.member("name") as? String) },
+            reopens = !f.optBoolean("shared") && !f.optBoolean("viewOnly"),
         )
     }
 
@@ -211,12 +232,60 @@ class DayTasks internal constructor(
         }
     }
 
-    /** One question of the tasks part, the platform's clock answered until the core stops asking (`tasksCall`). */
-    internal fun ask(q: String, args: JSONObject): Any? {
+    /** The buttons stand: the task is the person's to act on, and its state has nobody else to reach (4477rb). */
+    internal fun acts(facts: JSONObject): Boolean = facts.optBoolean("acts") && !facts.optBoolean("shared")
+
+    /** The tick of a card, a sub-task or an entry: done, or open again. */
+    fun tick(id: String) = act("tick", JSONObject().put("id", id))
+
+    /** One more on a counted habit. */
+    fun more(id: String) = act("done", JSONObject().put("id", id))
+
+    /** One less. */
+    fun less(id: String) = act("unmark", JSONObject().put("id", id))
+
+    /** „Absagen": out of the day, not counted as done. */
+    fun callOff(id: String) = act("cancel", JSONObject().put("id", id))
+
+    /** „Wieder öffnen" and „Rückgängig". */
+    fun reopen(id: String) = act("reopen", JSONObject().put("id", id))
+
+    /** „Verschieben" from the shown day [from]. */
+    fun putOff(id: String, from: String, to: PutOff) {
+        val until = (ask("putOffDays", JSONObject().put("day", from)) as? JSONObject)?.member(to.key) as? String ?: return
+        val me = core.myDeviceId()
+        act("putOff", JSONObject().put("id", id).put("until", until).put("myDeviceId", me ?: undefMark()).put("own", JSONArray(ownIds(me))))
+    }
+
+    /** One action of the tasks part with what it names beside the change; nothing is written while the core still asks. */
+    private fun act(q: String, args: JSONObject) {
+        val today = DayView.today()
+        val done = answered(args.put("today", today).put("localToday", today)) { core.actDay("tasks", q, it) }
+        replay(records(done?.optJSONArray("fx")))
+    }
+
+    /** `replayTaskEffects`: `saved` is the store's own change event; the rest that can come here waits for cover 4480. */
+    private fun replay(effects: List<JSONObject>) {
+        for (e in effects) if (e.optString("e") == "upsert") e.optJSONObject("task")?.let { noteChanged(it) }
+    }
+
+    /** `broadcastTaskUpsert`: the change in the account's history (card 2 `sync` `upsert`), as the own devices get it. */
+    private fun noteChanged(task: JSONObject) {
+        val origin = core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "deviceName")).orNull() as? String ?: ""
+        val note = JSONObject().put("op", "upsert").put("pot", POT_TASK).put("id", task.optString("id"))
+            .put("stamp", task.member("updatedAt") as? String ?: "").put("hidden", false).put("vol", false).put("origin", origin).put("resend", false)
+        core.act(CARD_ACCOUNT, JSONObject().put("sync", note).toString())
+    }
+
+    /** One question of the tasks part. */
+    internal fun ask(q: String, args: JSONObject): Any? = answered(args) { core.askDay("tasks", q, it) }?.member("ret")
+
+    /** One [call], the platform's clock answered until the core stops asking (`tasksCall`). */
+    private fun answered(args: JSONObject, call: (JSONObject) -> Any?): JSONObject? {
         val clock = JSONObject().put("walls", JSONObject()).put("days", JSONObject()).put("parses", JSONObject()).put("provens", JSONObject())
         repeat(MAX_ROUNDS) {
-            val done = core.askDay("tasks", q, args.put("clock", clock)) as? JSONObject ?: return null
-            val need = done.optJSONArray("need") ?: return done.member("ret")
+            val done = call(args.put("clock", clock)) as? JSONObject ?: return null
+            val need = done.optJSONArray("need") ?: return done
             for (n in records(need)) {
                 val t = n.member("t") as? String ?: continue
                 when (n.optString("k")) {
@@ -237,6 +306,8 @@ class DayTasks internal constructor(
 
     companion object {
         private const val OWN = ""
+        /** `POT_TASK` (`tasks-sync.ts`). */
+        private const val POT_TASK = "task"
         private const val TASK_PLACES = "aregoland_task_places"
         private const val MAX_ROUNDS = 10
         /** „Aufgaben auf einmal": the choices and the default (`TASKS_AT_ONCE`). */

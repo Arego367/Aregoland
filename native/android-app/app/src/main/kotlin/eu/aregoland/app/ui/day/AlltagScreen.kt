@@ -88,6 +88,8 @@ import eu.aregoland.tokens.AccentTone
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.Locale
@@ -152,7 +154,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     var dayRead by remember { mutableStateOf<DayRead?>(null) }
     LaunchedEffect(day, view, month, weekShown, shownDay, tick) {
         if (view == VIEW_DAY) {
-            dayRead = withContext(Dispatchers.Default) { runCatching { DayRead(shownDay, day.cards.layout(), day.cards.events(shownDay), day.tasks.card(shownDay), day.lists.lists(shownDay)) }.getOrNull() } ?: dayRead
+            dayRead = withContext(Dispatchers.Default) { readDay(day, shownDay) } ?: dayRead
         } else if (view == VIEW_MONTH) {
             read = withContext(Dispatchers.Default) {
                 val (first, last) = monthRange(month)
@@ -184,6 +186,30 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         val at = card?.nextChangeAt ?: return@LaunchedEffect
         delay((at - System.currentTimeMillis() + 1).coerceAtLeast(1_000L))
         tick++
+    }
+    // 4477qy: what was tapped on the day's tasks. One after the other; a second tap on the same button waits for the first to be drawn,
+    // so it cannot take the tick back, while every tap on a counter counts.
+    val writing = remember { Mutex() }
+    val inHand = remember { HashSet<String>() }
+    var justFinished by remember(view, shownDay) { mutableStateOf(emptyList<JustFinished>()) }
+    var puttingOff by rememberSaveable { mutableStateOf<String?>(null) }
+    val write: (String, Boolean, () -> Unit) -> Unit = { id, once, change ->
+        if (!once || inHand.add(id)) {
+            cardWork.launch {
+                try {
+                    writing.withLock {
+                        val at = shownDay
+                        val read = withContext(Dispatchers.Default) {
+                            runCatching(change)
+                            readDay(day, at)
+                        }
+                        if (read != null && at == shownDay) dayRead = read
+                    }
+                } finally {
+                    if (once) inHand.remove(id)
+                }
+            }
+        }
     }
     var replying by remember { mutableStateOf(false) }
     // 4477jt: the form — a new appointment (free slot) or the own one from its card.
@@ -226,6 +252,19 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                 }
             },
             onBack = { wishesOpen = false },
+            onMenu = onMenu,
+        )
+        return
+    }
+    val late = puttingOff
+    if (late != null) {
+        AlltagPutOffPage(
+            onPick = { to ->
+                val from = shownDay
+                puttingOff = null
+                write(late, true) { day.tasks.putOff(late, from, to) }
+            },
+            onBack = { puttingOff = null },
             onMenu = onMenu,
         )
         return
@@ -398,6 +437,22 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                 dayRead?.takeIf { it.date == shownDay }, dayScroll, folds, paint,
                 onFold = { key, open -> folds = HashMap(folds).apply { put(key, open) } },
                 onNewEvent = { newAt(shownDay, null) },
+                acts = TaskActs(
+                    finished = justFinished,
+                    onTick = { id -> write(id, true) { day.tasks.tick(id) } },
+                    onDone = { mark ->
+                        justFinished = justFinished.filter { it.id != mark.id } + mark
+                        write(mark.id, true) { day.tasks.tick(mark.id) }
+                    },
+                    onCancel = { mark ->
+                        justFinished = justFinished.filter { it.id != mark.id } + mark
+                        write(mark.id, true) { day.tasks.callOff(mark.id) }
+                    },
+                    onPutOff = { id -> puttingOff = id },
+                    onMore = { id -> write(id, false) { day.tasks.more(id) } },
+                    onLess = { id -> write(id, false) { day.tasks.less(id) } },
+                    onReopen = { id -> write(id, true) { day.tasks.reopen(id) } },
+                ),
             )
         } else if (view == VIEW_MONTH) {
             MonthGrid(shown, today, read?.takeIf { it.month == month }, paint) { date ->
@@ -411,6 +466,10 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     }
     }
 }
+
+/** What „Tag" shows of [date]; null when it could not be read. */
+private fun readDay(day: DayView, date: String): DayRead? =
+    runCatching { DayRead(date, day.cards.layout(), day.cards.events(date), day.tasks.card(date), day.lists.lists(date)) }.getOrNull()
 
 /** A range's entries in cell order, its birthdays and the names of the children's tasks. */
 private fun readRange(day: DayView, first: String, last: String): Triple<Map<String, List<DayEntry>>, Map<String, List<JSONObject>>, Map<String, String>> {

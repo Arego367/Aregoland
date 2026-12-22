@@ -2,6 +2,7 @@ package eu.aregoland.app.ui.day
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,22 +11,29 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -47,20 +55,21 @@ import eu.aregoland.app.ui.people.FoldCard
 import eu.aregoland.app.ui.theme.Aregoland
 
 /*
- * The card „Listen" of „Tag" (card 5 5.37, 5.50; cover 4477rl), to look at:
- * each list under the other with its name, „X offen · Y insgesamt", its
+ * The card „Listen" of „Tag" (card 5 5.37, 5.50; cover 4477rl): each list under the other with its name, „X offen · Y insgesamt", its
  * members and all its entries — ticked ones stay, struck through —, the
  * sub-entries indented below theirs, and „Blockierte Aufgaben" folded.
  *
- * Not yet here: ticking, counting and putting off (4477qy), the tap that
- * opens an entry (4477qz), „+ Eintrag", „Neue Liste" and the pencil (4477ra),
+ * The box of an own entry ticks, a counted one has its counter, a long press
+ * on the entry puts it off (4477qy).
+ *
+ * Not yet here: ticking a shared entry (4477rb), the tap that opens an entry (4477qz), „+ Eintrag", „Neue Liste" and the pencil (4477ra),
  * a withdrawn list or entry and a shared list's small chat (4477rb), a report
  * to check (4477rc), house tasks put into a list (4477rd), the shopping list
  * (4477re).
  */
 
 @Composable
-internal fun ListsCard(lists: List<DayList>, open: Boolean, folds: Map<String, Boolean>, onFold: (String, Boolean) -> Unit, paint: DayPaint) {
+internal fun ListsCard(lists: List<DayList>, open: Boolean, folds: Map<String, Boolean>, onFold: (String, Boolean) -> Unit, paint: DayPaint, acts: TaskActs) {
     val colors = Aregoland.colors
     FoldCard(
         title = label(R.string.day__listsTitle),
@@ -75,7 +84,7 @@ internal fun ListsCard(lists: List<DayList>, open: Boolean, folds: Map<String, B
             lists.forEachIndexed { i, list ->
                 key(list.id) {
                     if (i > 0) HorizontalDivider(color = colors.line)
-                    ListBlock(list, folds, onFold, paint)
+                    ListBlock(list, folds, onFold, paint, acts)
                 }
             }
         }
@@ -83,7 +92,7 @@ internal fun ListsCard(lists: List<DayList>, open: Boolean, folds: Map<String, B
 }
 
 @Composable
-private fun ListBlock(list: DayList, folds: Map<String, Boolean>, onFold: (String, Boolean) -> Unit, paint: DayPaint) {
+private fun ListBlock(list: DayList, folds: Map<String, Boolean>, onFold: (String, Boolean) -> Unit, paint: DayPaint, acts: TaskActs) {
     val colors = Aregoland.colors
     Column(Modifier.fillMaxWidth()) {
         Row(
@@ -117,8 +126,8 @@ private fun ListBlock(list: DayList, folds: Map<String, Boolean>, onFold: (Strin
             if (list.entries.isEmpty() && list.blocked.isEmpty()) Hint(label(R.string.day__bubbleEmpty))
             list.entries.forEach { e ->
                 key(e.id) {
-                    EntryRow(e, paint, nested = false)
-                    e.subs.forEach { sub -> key(sub.id) { EntryRow(sub, paint, nested = true) } }
+                    EntryRow(e, paint, acts, nested = false)
+                    e.subs.forEach { sub -> key(sub.id) { EntryRow(sub, paint, acts, nested = true) } }
                 }
             }
         }
@@ -136,19 +145,23 @@ private fun ListBlock(list: DayList, folds: Map<String, Boolean>, onFold: (Strin
 /** `ItemRow`: the box as it stands, the title with its marks, put off until, and how far the others are. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EntryRow(entry: ListEntry, paint: DayPaint, nested: Boolean) {
+private fun EntryRow(entry: ListEntry, paint: DayPaint, acts: TaskActs, nested: Boolean) {
     val colors = Aregoland.colors
     Row(
-        Modifier.fillMaxWidth().padding(start = if (nested) 32.dp else 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp).semantics(mergeDescendants = true) {},
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Modifier.fillMaxWidth().then(if (entry.acts) putOffPress(entry.id, acts.onPutOff) else Modifier)
+            .padding(start = if (nested) 32.dp else 8.dp, end = 8.dp).semantics(mergeDescendants = true) {},
     ) {
         if (nested) {
-            Glyph(R.drawable.ic_corner_down_right, null, Modifier.padding(top = 4.dp), tint = colors.textMuted, size = 12.dp)
+            Glyph(R.drawable.ic_corner_down_right, null, Modifier.padding(top = 18.dp), tint = colors.textMuted, size = 12.dp)
         } else if (entry.color != null) {
-            Box(Modifier.width(4.dp).height(24.dp).background(paintOf(paint, entry.color), CircleShape))
+            Box(Modifier.padding(top = 12.dp).width(4.dp).height(24.dp).background(paintOf(paint, entry.color), CircleShape))
         }
-        StateBox(entry, Modifier.padding(top = 2.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        TickBox(entry) { acts.onTick(entry.id) }
+        if (entry.acts && entry.count > 0) TapCounter(entry.count, { acts.onMore(entry.id) }, { acts.onLess(entry.id) })
+        Column(
+            Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     entry.title,
@@ -160,7 +173,7 @@ private fun EntryRow(entry: ListEntry, paint: DayPaint, nested: Boolean) {
                 )
                 if (entry.series) Glyph(R.drawable.ic_repeat, label(R.string.day__taskRecurring), tint = colors.accent, size = 12.dp)
                 if (entry.reminder) Glyph(R.drawable.ic_alarm_clock, label(R.string.day__taskHasReminder), tint = colors.warning, size = 12.dp)
-                if (entry.count > 0) {
+                if (entry.count > 0 && !entry.acts) {
                     val times = label(R.string.day__multiTapCount, entry.count.toString())
                     val spoken = "${label(R.string.day__multiTapCountName)}: $times"
                     Pill(times, null, colors.accent, colors.accentSoft, Modifier.clearAndSetSemantics { contentDescription = spoken })
@@ -195,7 +208,34 @@ private fun EntryRow(entry: ListEntry, paint: DayPaint, nested: Boolean) {
     }
 }
 
-/** The box of an entry, to look at: ticked, reported, open — or why it is not the person's to tick. */
+/** A long press on an own entry (`AppContextMenu`): „Verschieben"; TalkBack offers it by name. */
+@Composable
+private fun putOffPress(id: String, onPutOff: (String) -> Unit): Modifier {
+    val name = label(R.string.day__cardSnooze)
+    val act by rememberUpdatedState(onPutOff)
+    return Modifier
+        .pointerInput(id) { detectTapGestures(onLongPress = { act(id) }) }
+        .semantics {
+            onLongClick(name) {
+                act(id)
+                true
+            }
+        }
+}
+
+/** The place of the box: 48 dp to tap when the entry is the person's to tick, else only to look at. */
+@Composable
+private fun TickBox(entry: ListEntry, onTick: () -> Unit) {
+    val spoken = label(if (entry.done) R.string.day__taskUncheck else R.string.day__taskCheck)
+    val tap = if (entry.acts) {
+        Modifier.toggleable(value = entry.done, role = Role.Checkbox) { onTick() }.semantics { contentDescription = "${entry.title}: $spoken" }
+    } else {
+        Modifier
+    }
+    Box(Modifier.size(48.dp).then(tap), contentAlignment = Alignment.Center) { StateBox(entry, if (entry.acts) Modifier.clearAndSetSemantics {} else Modifier) }
+}
+
+/** The box of an entry as it stands: ticked, reported, open — or why it is not the person's to tick. */
 @Composable
 private fun StateBox(entry: ListEntry, modifier: Modifier) {
     val colors = Aregoland.colors

@@ -56,8 +56,9 @@ import {
   taskTicksNeeded,
   taskDeadlinePassed,
   taskTurn,
-  clearTaskOccurrence,
-  snoozeTask,
+  putOffDays,
+  putOffTask,
+  tickTask,
   cancelTask,
   reopenTask,
   applyTaskCancelMark,
@@ -220,12 +221,6 @@ function toIsoDate(d: Date): string {
 function parseIsoDate(s: string): Date {
   const [y, m, d] = s.split("-").map(Number);
   return new Date(y, m - 1, d);
-}
-
-function shiftDay(iso: string, offset: number): string {
-  const d = parseIsoDate(iso);
-  d.setDate(d.getDate() + offset);
-  return toIsoDate(d);
 }
 
 interface DayEventInstance {
@@ -1261,7 +1256,6 @@ export default function DayView({
     myDeviceId,
     myName,
     ownIds,
-    todayIsoStr,
     refresh: refreshTasksAndLists,
     onReport: setReportingTask,
   });
@@ -2480,15 +2474,16 @@ export function snoozeActions(
   t: (key: string) => string,
   onPick: (until: string) => void,
 ): AppMenuAction[] {
+  const days = putOffDays(baseDay);
   return [
-    { key: "tomorrow", label: t("day.snoozeTomorrow"), offset: 1 },
-    { key: "weekend", label: t("day.snoozeWeekend"), offset: daysUntilWeekend(baseDay) },
-    { key: "nextWeek", label: t("day.snoozeNextWeek"), offset: 7 },
+    { key: "tomorrow", label: t("day.snoozeTomorrow"), until: days.tomorrow },
+    { key: "weekend", label: t("day.snoozeWeekend"), until: days.weekend },
+    { key: "nextWeek", label: t("day.snoozeNextWeek"), until: days.nextWeek },
   ].map((opt) => ({
     id: opt.key,
     label: opt.label,
     icon: AlarmClock,
-    onClick: () => onPick(shiftDay(baseDay, opt.offset)),
+    onClick: () => onPick(opt.until),
   }));
 }
 
@@ -2529,14 +2524,6 @@ function SnoozePage({ actions, onClose }: { actions: AppMenuAction[]; onClose: (
     </div>,
     document.body,
   );
-}
-
-function daysUntilWeekend(iso: string): number {
-  const d = parseIsoDate(iso);
-  const dow = d.getDay();
-  if (dow === 6) return 1;
-  if (dow === 0) return 6;
-  return 6 - dow;
 }
 
 /**
@@ -3442,7 +3429,6 @@ export function useTaskCardActions({
   myDeviceId,
   myName,
   ownIds,
-  todayIsoStr,
   refresh: refreshTasksAndLists,
   onReport: setReportingTask,
 }: {
@@ -3451,7 +3437,6 @@ export function useTaskCardActions({
   myDeviceId: string;
   myName: ShareableName;
   ownIds: Set<string>;
-  todayIsoStr: string;
   refresh: () => void;
   onReport: (r: { task: Task; occDate?: string }) => void;
 }) {
@@ -3581,10 +3566,6 @@ export function useTaskCardActions({
       : 'open';
     const effective = isRecOcc ? occStatus : currentStatus;
     const nextStatus: TaskStatus = effective === 'done' ? 'open' : 'done';
-    // Multi-Tap ist seit 1161d Opt-in (Default aus): nur aktiv, wenn der Nutzer
-    // `allowMultiTap` ausdrücklich eingeschaltet hat.
-    const multiTap = isMultiTapTask(master) || (!!master.recurrence && master.allowMultiTap === true);
-
     if (isInvitedTask(master) && myDeviceId) {
       // Freigabe-Aufgabe (5.60): als Mitglied (nicht Urheber) läuft „erledigt"
       // über den Melde-Weg — der Status bleibt offen, bis der Urheber bestätigt.
@@ -3634,24 +3615,11 @@ export function useTaskCardActions({
         dispatchTaskStatusUpdate(updated, nextStatus, occDate);
         if (master.listId) broadcastListItemStatus(updated, nextStatus, occDate);
       }
-    } else if (multiTap) {
-      // Multi-Tap-Pfad (Variante B, 1161d): das Häkchen togglet. Ist das Vorkommen
-      // schon erledigt (Zähler ≥ 1), wählt ein Tap es komplett wieder ab (Zähler 0);
-      // sonst markiert er +1. Weiter hochzählen läuft über die Counter-Pille (+1),
-      // -1-Korrektur über deren Long-Press.
-      if (!master.recurrence) {
-        // 5267: a one-off task with „Wie oft am Tag" — done takes one tick back.
-        if (effective === 'done') unmarkTaskDone(taskId);
-        else markTaskDone(taskId);
-      } else if (effective === 'done') {
-        clearTaskOccurrence(masterId, occ ? occ.date : todayIsoStr);
-      } else {
-        markTaskDone(taskId);
-      }
-    } else if (effective === 'done') {
-      updateTask(taskId, { status: 'open', snoozedUntil: undefined });
     } else {
-      markTaskDone(taskId);
+      // An own task: the rule of the tick is the core's (4477qy) — a counted
+      // series clears its day, a one-off with „Wie oft am Tag" (5267) takes one
+      // tick back; counting on goes over the number, −1 over the minus (1161d).
+      tickTask(taskId);
     }
     refreshTasksAndLists();
   };
@@ -3680,13 +3648,13 @@ export function useTaskCardActions({
     const occ = parseTaskOccurrenceId(taskId);
     const masterId = occ ? occ.masterId : taskId;
     const master = tasks.find((t) => t.id === masterId);
-    // Same as the tick (5.66): the owner who deselected themselves has no own
-    // status to snooze — setLocalMemberStatus would add them back (P8-2).
-    // 5267w (Aras 5267am): a task with „Muss bis …" its creator moves is moved
-    // for everybody — the new day becomes its due day, open again, with the
-    // same „Bis"; it travels as an edit of the task.
-    if (master && !occ && !master.recurrence && master.dueTime && master.dueDate && !isContentLockedFor(master, myDeviceId)) {
-      const moved = updateTask(master.id, { dueDate: untilDay, status: 'open', snoozedUntil: undefined });
+    if (!master) return;
+    // The rule is the core's (4477qy). 5267w (Aras 5267am): a task with „Muss
+    // bis …" its creator moves is moved for everybody — the new day becomes its
+    // due day, open again, with the same „Bis"; it travels as an edit of it.
+    const put = putOffTask(taskId, untilDay, myDeviceId, ownIds);
+    if (put.state === 'moved') {
+      const moved = put.task;
       refreshTasksAndLists();
       if (moved) {
         const reached = [
@@ -3697,17 +3665,15 @@ export function useTaskCardActions({
       }
       return;
     }
-    if (master && ownerNotParticipating(master, myDeviceId, ownIds)) return;
-    if (taskViewOnly(master)) return; // 4115t: a viewer snoozes nothing
-    if (master && isInvitedTask(master) && myDeviceId) {
+    // Same as the tick (5.66): the owner who deselected themselves has no own
+    // status to snooze — setLocalMemberStatus would add them back (P8-2).
+    if (put.state === 'shared' && myDeviceId && !ownerNotParticipating(master, myDeviceId, ownIds)) {
       const updated = setLocalMemberStatus(taskId, myDeviceId, myName, 'snoozed', untilDay);
       if (updated) {
         const occDate = occ && master.recurrence ? occ.date : undefined;
         dispatchTaskStatusUpdate(updated, 'snoozed', occDate, untilDay);
         if (master.listId) broadcastListItemStatus(updated, 'snoozed', occDate, untilDay);
       }
-    } else {
-      snoozeTask(taskId, untilDay);
     }
     refreshTasksAndLists();
   };

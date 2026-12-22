@@ -10,7 +10,8 @@ import org.json.JSONObject
  * 4477rl) — the web's `ListsSection` with a nested `ContainerBubble` per list.
  * Which entries a list has, in which order, their sub-entries, whose state a
  * row shows and what is held back is card 5 `tasks` in the core (`lists`,
- * `listRows`, `waitingOn`); here stand only the names. Nothing is written.
+ * `listRows`, `waitingOn`); here stand only the names. An entry is ticked,
+ * counted and put off as any task ([DayTasks.tick], 4477qy).
  */
 
 /** How far a member is with a shared entry. */
@@ -39,6 +40,8 @@ data class ListEntry(
     val members: List<ListMember>,
     /** Who invited, when it was somebody else on the entry. */
     val invitedBy: String?,
+    /** The box ticks and the entry can be put off. */
+    val acts: Boolean,
     val subs: List<ListEntry>,
 )
 
@@ -100,6 +103,7 @@ class DayLists internal constructor(private val core: AppCore, private val day: 
             isNew = e.optBoolean("isNew"),
             members = people(members, own),
             invitedBy = inviter(item, members, own),
+            acts = tasks.acts(e),
             subs = subs,
         )
     }

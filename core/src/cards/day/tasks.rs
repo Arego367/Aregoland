@@ -480,6 +480,20 @@ pub fn dependencies(task: Option<&Jv>) -> R<Vec<Jv>> {
 
 // ── occurrences ─────────────────────────────────────────────────────────────
 
+/// The three days „Verschieben" offers from the shown `day` (4477qy):
+/// tomorrow, the coming Saturday (on a Saturday the Sunday) and a week later.
+pub fn put_off_days(day: Option<&Jv>) -> R<Jv> {
+    let at = parse_midnight(&to_str(day));
+    if !at.is_finite() {
+        return Err(CoreError::Format("RangeError: Invalid time value".into()));
+    }
+    // 1970-01-01 was a Thursday; 0 = Sunday.
+    let dow = ((at / DAY_MS).floor() + 4.0).rem_euclid(7.0);
+    let weekend = if dow == 6.0 { 1.0 } else { 6.0 - dow };
+    let on = |days: f64| iso_day(at + days * DAY_MS);
+    Ok(obj(vec![("tomorrow", on(1.0)?), ("weekend", on(weekend)?), ("nextWeek", on(7.0)?)]))
+}
+
 /// `parseTaskOccurrenceId(id)`.
 pub fn parse_occ(id: Option<&Jv>) -> R<Option<(U16, U16)>> {
     let s = js::string(id, "indexOf")?;
@@ -1234,6 +1248,78 @@ impl<'a> Session<'a> {
         self.unmark(id, None)
     }
 
+    /// The tick of a task (4477qy, 5.50): the box of a list entry and
+    /// „Erledigt" on a card — done when it is open, open again when it is
+    /// done. A counted series clears its day, a one-off with „Wie oft am Tag"
+    /// takes one tick back. Answers `done` or `open` (what the tap asked for);
+    /// `shared` (my own entry's state has to travel, the caller's way),
+    /// `viewer` and `gone` write nothing.
+    pub fn tick(&mut self, id: Option<&Jv>) -> R<&'static str> {
+        let occ = parse_occ(id)?;
+        let master_id = match &occ {
+            Some((m, _)) => Jv::Str(m.clone()),
+            None => or_undef(id.cloned()),
+        };
+        let all = self.load()?;
+        let Some(i) = position(&all, Some(&master_id))? else { return Ok("gone") };
+        let master = Some(&all[i]);
+        if is_invited(master)? {
+            return Ok("shared");
+        }
+        if super::task_invitations::view_only(master) {
+            return Ok("viewer");
+        }
+        let series = truthy(get(master, "recurrence")?);
+        let done = match &occ {
+            Some((_, d)) if series => day_done(master, opt_index(get(master, "completedDates")?, &String::from_utf16_lossy(d))?.as_ref())?,
+            _ => get(master, "status")?.is_some_and(|s| s.is_str("done")),
+        };
+        if !done {
+            self.done(id, None)?;
+            return Ok("done");
+        }
+        let counted = matches!(get(master, "allowMultiTap")?, Some(Jv::Bool(true))) && (series || ticks_needed(master)? > 1.0);
+        if counted && series {
+            let day = occ.map_or_else(|| self.local_today(), |(_, d)| Jv::Str(d));
+            self.occurrence(Some(&master_id), Some(&day), OccMove::Clear, None)?;
+        } else if counted {
+            self.unmark(id, None)?;
+        } else {
+            self.update_plain(id, vec![("status", Some(Jv::s("open"))), ("snoozedUntil", None)])?;
+        }
+        Ok("open")
+    }
+
+    /// „Verschieben" (4477qy): `{state, task?}`. A one-off „Muss bis …" its
+    /// creator moves gets the new day as its due day, open again (`moved` with
+    /// the task, Aras 5267am — for everybody, so the caller sends the edit);
+    /// any other own task sleeps until then (`snoozed`). `shared`, `viewer`
+    /// and `gone` write nothing.
+    pub fn put_off(&mut self, id: Option<&Jv>, until: Option<&Jv>, me: Option<&Jv>, own: &[Jv]) -> R<Jv> {
+        let say = |state: &str| obj(vec![("state", Jv::s(state))]);
+        let occ = parse_occ(id)?;
+        let master_id = match &occ {
+            Some((m, _)) => Jv::Str(m.clone()),
+            None => or_undef(id.cloned()),
+        };
+        let all = self.load()?;
+        let Some(i) = position(&all, Some(&master_id))? else { return Ok(say("gone")) };
+        let master = Some(&all[i]);
+        let must = truthy(get(master, "dueTime")?) && truthy(get(master, "dueDate")?);
+        if occ.is_none() && !truthy(get(master, "recurrence")?) && must && !super::members::locked(master, me, own)? {
+            let moved = self.update_plain(id, vec![("dueDate", until.cloned()), ("status", Some(Jv::s("open"))), ("snoozedUntil", None)])?;
+            return Ok(obj(vec![("state", Jv::s("moved")), ("task", or_undef(moved))]));
+        }
+        if super::task_invitations::view_only(master) {
+            return Ok(say("viewer"));
+        }
+        if is_invited(master)? {
+            return Ok(say("shared"));
+        }
+        self.snooze(id, until)?;
+        Ok(say("snoozed"))
+    }
+
     /// The five occurrence writers by name.
     pub fn occ_move(&mut self, q: &str, master: Option<&Jv>, date: Option<&Jv>, until: Option<&Jv>) -> R<Option<Jv>> {
         let mv = match q {
@@ -1804,6 +1890,8 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
             let v = |n: &str| or_undef(g(n).cloned());
             Some(list(s.list_rows(&all, &v("day"), &v("today"), &v("now"), g("listId"), g("events"), &me)?))
         }
+        // 4477qy: the days „Verschieben" offers.
+        "putOffDays" => Some(put_off_days(g("day"))?),
         "waitingOn" => {
             let all = match def(g("allTasks")) {
                 None => s.load()?,
@@ -1873,6 +1961,8 @@ pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "done" => (Ok(s.done(g("id"), g("date"))?), false),
         "unmark" => (Ok(s.unmark(g("id"), g("date"))?), false),
         "snooze" => (Ok(s.snooze(g("id"), g("until"))?), false),
+        "tick" => (Ok(Some(Jv::s(s.tick(g("id"))?))), false),
+        "putOff" => (Ok(Some(s.put_off(g("id"), g("until"), g("myDeviceId"), &super::members::own_of(g("own")))?)), false),
         "cancel" => (Ok(s.cancel(g("id"))?), false),
         "reopen" => (Ok(s.reopen(g("id"))?), false),
         "cancelMark" => (Ok(s.cancel_mark(g("taskId"), g("key"), g("mark"))?), false),

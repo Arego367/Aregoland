@@ -89,6 +89,7 @@ internal fun DayTab(
     paint: DayPaint,
     onFold: (String, Boolean) -> Unit,
     onNewEvent: () -> Unit,
+    acts: TaskActs,
 ) {
     Column(
         Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 8.dp, vertical = 8.dp),
@@ -108,8 +109,8 @@ internal fun DayTab(
                 val open = folds[card.key] ?: card.open
                 if (card.key == CARD_EVENTS) EventsCard(read.events, open, { onFold(card.key, !open) }, paint, onNewEvent)
                 // Its list measures itself per day.
-                if (card.key == CARD_TASKS) key(read.date) { TasksCard(read.tasks, open, folds, onFold, paint) }
-                if (card.key == CARD_LISTS) ListsCard(read.lists, open, folds, onFold, paint)
+                if (card.key == CARD_TASKS) key(read.date) { TasksCard(read.tasks, open, folds, onFold, paint, acts) }
+                if (card.key == CARD_LISTS) ListsCard(read.lists, open, folds, onFold, paint, acts)
             }
         }
     }

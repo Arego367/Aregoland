@@ -1664,7 +1664,6 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     myDeviceId: taskMe,
     myName: ownShareableName(),
     ownIds: taskOwnIds,
-    todayIsoStr: familyRewardToday(),
     refresh: () => setSnapshot(loadSnapshot()),
     // 5261: a confirmation task's report sheet opens here, in the group — the
     // way through Alltag opened the task's editor instead (locked for a member).

@@ -1,0 +1,209 @@
+package eu.aregoland.app.ui.day
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import eu.aregoland.app.R
+import eu.aregoland.app.day.FinishedTask
+import eu.aregoland.app.day.PutOff
+import eu.aregoland.app.ui.dashboard.AvatarMenu
+import eu.aregoland.app.ui.dashboard.MenuEntry
+import eu.aregoland.app.ui.gallery.Glyph
+import eu.aregoland.app.ui.gallery.label
+import eu.aregoland.app.ui.gallery.mirrorInRtl
+import eu.aregoland.app.ui.theme.Aregoland
+
+/*
+ * What a person does to a task in „Tag" (card 5 5.37, 5.49, 5.50; cover
+ * 4477qy): the buttons of a card, the counter of a counted habit, the line a
+ * finished card leaves behind, and the page „Verschieben". The rules are the
+ * core's ([eu.aregoland.app.day.DayTasks]); here is only what is drawn.
+ */
+
+/** A card finished by a tap: its place in its section ([group], null = the own tasks) and its height in px, for the line „Rückgängig" there. */
+internal data class JustFinished(val id: String, val group: String?, val at: Int, val height: Int)
+
+/** The taps on the tasks and entries of the shown day. */
+internal class TaskActs(
+    /** The cards finished in this visit of the day. */
+    val finished: List<JustFinished>,
+    /** The box of an entry, a sub-task's „Erledigt". */
+    val onTick: (id: String) -> Unit,
+    val onDone: (JustFinished) -> Unit,
+    val onCancel: (JustFinished) -> Unit,
+    val onPutOff: (id: String) -> Unit,
+    val onMore: (id: String) -> Unit,
+    val onLess: (id: String) -> Unit,
+    /** „Wieder öffnen" and „Rückgängig". */
+    val onReopen: (id: String) -> Unit,
+)
+
+/** „Erledigt · Verschieben · Absagen". */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CardButtons(title: String, onDone: () -> Unit, onPutOff: () -> Unit, onCancel: () -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        val done = label(R.string.day__cardDoneAria, title)
+        Button(onClick = onDone, modifier = Modifier.semantics { contentDescription = done }, contentPadding = BUTTON) { ButtonText(R.string.day__cardDone) }
+        CardButton(R.string.day__cardSnooze, label(R.string.day__cardSnoozeAria, title), Aregoland.colors.accent, onPutOff)
+        CardButton(R.string.day__cardCancel, label(R.string.day__cardCancelAria, title), Aregoland.colors.danger, onCancel)
+    }
+}
+
+/** A quieter button of a card; [spoken] names the task too. */
+@Composable
+internal fun CardButton(text: Int, spoken: String, ink: Color, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier.semantics { contentDescription = spoken },
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = ink),
+        contentPadding = BUTTON,
+    ) { ButtonText(text) }
+}
+
+@Composable
+private fun ButtonText(text: Int) {
+    Text(label(text), modifier = Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+}
+
+/** `MultiTapCounter` (0.1.83): the number is one more, the minus beside it one less. */
+@Composable
+internal fun TapCounter(count: Int, onMore: () -> Unit, onLess: () -> Unit) {
+    val colors = Aregoland.colors
+    val times = label(R.string.day__multiTapCount, count.toString())
+    val spoken = "${label(R.string.day__multiTapCountName)}: $times"
+    val less = label(R.string.day__multiTapDecrement)
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(
+            Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clickable(role = Role.Button, onClick = onMore).semantics { contentDescription = spoken },
+            contentAlignment = Alignment.Center,
+        ) { Pill(times, null, colors.accent, colors.accentSoft, Modifier.clearAndSetSemantics {}) }
+        Box(
+            Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clickable(role = Role.Button, onClick = onLess).semantics { contentDescription = less },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.background(colors.accentSoft, CircleShape).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                Glyph(R.drawable.ic_minus, null, tint = colors.accent, size = 10.dp)
+            }
+        }
+    }
+}
+
+/** `FinishedUndoRow`: at the place and height of the card, what the tap did and the way back. */
+@Composable
+internal fun UndoRow(task: FinishedTask, height: Int, onUndo: () -> Unit, modifier: Modifier) {
+    val colors = Aregoland.colors
+    val shape = RoundedCornerShape(16.dp)
+    val undo = label(R.string.day__undoAria, task.title)
+    Row(
+        modifier.fillMaxWidth().heightIn(min = with(LocalDensity.current) { height.toDp() }).border(1.dp, colors.line, shape).padding(start = 12.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Glyph(R.drawable.ic_check, null, tint = colors.textMuted, size = 14.dp)
+        Text(
+            label(if (task.calledOff) R.string.day__undoCancelled else R.string.day__undoDone, task.title),
+            modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        TextButton(onClick = onUndo, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = undo }) {
+            Row(Modifier.clearAndSetSemantics {}, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Glyph(R.drawable.ic_undo_2, null, tint = colors.accent, size = 14.dp)
+                Text(label(R.string.day__undo), style = MaterialTheme.typography.labelMedium, color = colors.accent)
+            }
+        }
+    }
+}
+
+/** „Verschieben" (`SnoozePage`, 0.1.124): three days to choose from, a row is the act. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun AlltagPutOffPage(onPick: (PutOff) -> Unit, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+    val colors = Aregoland.colors
+    BackHandler(onBack = onBack)
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(label(R.string.day__cardSnooze)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())
+                    }
+                },
+                actions = { AvatarMenu(onMenu) },
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background,
+    ) { inner ->
+        Box(Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp)) {
+                Group(label(R.string.day__snoozeTo), padded = false) {
+                    PUT_OFF_ROWS.forEachIndexed { i, (to, text) ->
+                        if (i > 0) HorizontalDivider(color = colors.line)
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(role = Role.Button) { onPick(to) }.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Glyph(R.drawable.ic_alarm_clock, null, tint = colors.textMuted, size = 16.dp)
+                            Text(label(text), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = colors.text)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val PUT_OFF_ROWS = listOf(
+    PutOff.TOMORROW to R.string.day__snoozeTomorrow,
+    PutOff.WEEKEND to R.string.day__snoozeWeekend,
+    PutOff.NEXT_WEEK to R.string.day__snoozeNextWeek,
+)
+private val BUTTON = PaddingValues(horizontal = 14.dp, vertical = 4.dp)

@@ -10961,6 +10961,16 @@
             "list": "Liste zeigt alle ihre Einträge"
           }
         },
+        "task-acts": {
+          "title": "Eigene Aufgabe erledigen, verschieben, absagen",
+          "steps": {
+            "days": "Morgen, Wochenende und nächste Woche stimmen",
+            "tick": "Haken setzt und nimmt zurück",
+            "counted": "Mehrmals am Tag zählt und lässt sich leeren",
+            "putOff": "Verschobene schläft, „Muss bis“ bekommt den neuen Tag",
+            "callOff": "Abgesagt zählt nicht als erledigt und geht wieder auf"
+          }
+        },
         "native-invitation-card": {
           "title": "Native: Einladung auf der Termin-Karte",
           "steps": {
