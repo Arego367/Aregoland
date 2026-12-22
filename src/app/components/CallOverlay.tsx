@@ -44,6 +44,8 @@ export type CallType = 'audio' | 'video';
 
 interface CallOverlayProps {
   callState: CallState;
+  /** 6765: when the call was connected (`CallManager.getActiveSince`) — its duration on the screen. */
+  activeSince: number | null;
   callType: CallType;
   contactName: string;
   contactAvatar: string;
@@ -338,12 +340,12 @@ export default function CallOverlay({
   }, [bigScreenStream]);
   const containerRef = useRef<HTMLDivElement>(null);
   // 3489fg: a test device's call starts with its microphone muted.
-  const [isMuted, setIsMuted] = useState(() => testCallsSilent());
-  const [isCameraOff, setIsCameraOff] = useState(false);
+  const [isMuted, setIsMuted] = useState(() => trackIsOff(localStream?.getAudioTracks()[0], testCallsSilent()));
+  const [isCameraOff, setIsCameraOff] = useState(() => trackIsOff(localStream?.getVideoTracks()[0], false));
   // 4893: a camera switch is running (camera prompt, renegotiation) — one at a time.
   const [cameraBusy, setCameraBusy] = useState(false);
   const [, setCameraTick] = useState(0);
-  const [elapsed, setElapsed] = useState(0);
+  const elapsed = useCallElapsed(activeSince);
   // 504o/4470 — die Ton-Ausgabe. Nur die Android-Hülle routet nativ
   // (set_call_audio_mode): Start auf der besten Route, die da ist (Kopfhörer vor
   // Hörer, nie von selbst Lautsprecher), der Knopf wählt um. Im Browser/Desktop
@@ -374,13 +376,6 @@ export default function CallOverlay({
     if (!videoView) return;
     resetHideTimer();
   }, [videoView, resetHideTimer]);
-
-  // Timer für aktiven Anruf
-  useEffect(() => {
-    if (callState !== 'active') { setElapsed(0); return; }
-    const t = setInterval(() => setElapsed((s) => s + 1), 1000);
-    return () => clearInterval(t);
-  }, [callState]);
 
   // 504o/4470 — Setzen beim Übergang auf 'active' und Freigeben beim Verlassen
   // (nur wenn DIESES Overlay die Route gesetzt hat, 955) stehen in

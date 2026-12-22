@@ -940,8 +940,8 @@ export default function App() {
     };
     // 3964: the house screen's call — opened there as a link does, joined as its button does.
     const houseCall: TestHouseCall = {
-      open: (spaceId) => {
-        setSpaceDeepLink({ spaceId, tab: "overview", joinCall: "audio" });
+      open: (spaceId, channelId) => {
+        setSpaceDeepLink({ spaceId, tab: "overview", joinCall: "audio", ...(channelId ? { channelId } : {}) });
         setCurrentScreen("spaces");
       },
       now: () => {
@@ -6279,6 +6279,7 @@ export default function App() {
       <AfterPaint><CallOverlay
         locked={lockOverlayCoversScreen}
         callState="connecting"
+        activeSince={null}
         callType={connectingCall.callType}
         contactName={connectingCall.chatName}
         contactAvatar={connectingCall.chatAvatar}
@@ -6319,6 +6320,7 @@ export default function App() {
       <AfterPaint><SpaceCallOverlay
         locked={lockOverlayCoversScreen}
         callState={groupCallState}
+        activeSince={groupCallManagerRef.current?.getActiveSince() ?? null}
         mediaType={groupCallMediaType}
         spaceName={groupCallName}
         participants={groupCallParticipants}

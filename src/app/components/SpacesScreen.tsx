@@ -3458,18 +3458,22 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     void handleJoinSpaceCall(spaceCallMediaType);
   }, [selectedSpace, spaceCallMediaType, handleJoinSpaceCall]);
 
+  // 6765: the house the call runs in — the open one may change under it.
+  const callHouse = selectedSpace?.id === spaceCallSpaceIdRef.current
+    ? selectedSpace
+    : spaces.find((s) => s.id === spaceCallSpaceIdRef.current) ?? selectedSpace;
   const getSpaceCallDisplayName = useCallback((deviceId: string) => {
     // 1101a: Die Geräte-ID (auch ihr Anfang) steht nirgends mehr in der
     // Oberfläche. Kennt der Roster den Teilnehmer nicht, greift dieselbe
     // Kaskade wie überall (Kontakt/Profil/Chat → AL-ID → Platzhalter).
-    const member = selectedSpace?.members.find(m => memberHasDevice(m, deviceId));
+    const member = callHouse?.members.find(m => memberHasDevice(m, deviceId));
     if (member) return memberDisplayName(member);
     // 2956 (0.1.93): a guest is in no roster — the cascade with the name he
     // sent along with his call key.
     const sent = callPeerName(deviceId);
     if (sent) return resolvePeerLabel(deviceId, sent);
     return resolveMemberName(deviceId, identity?.deviceId ?? "");
-  }, [selectedSpace, identity?.deviceId]);
+  }, [callHouse, identity?.deviceId]);
 
   // Scan invite
   const [scanInput, setScanInput] = useState("");
@@ -9698,6 +9702,89 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         </div>
       </div>
   );
+  // 6765: the call stands beside the columns, not in the house's column — a
+  // column comes and goes with the window's width and with „Spalte ausblenden",
+  // and took the running call's window (its state, its „Auflegen") with it.
+  const renderHouseCall = () => (
+    <>
+      {spaceCallState !== "idle" && identity && (
+        <SpaceCallOverlay
+          callState={spaceCallState}
+          mediaType={spaceCallMediaType}
+          activeSince={spaceCallManagerRef.current?.getActiveSince() ?? null}
+          spaceName={callHouse?.name ?? ""}
+          participants={spaceCallParticipants}
+          localStream={spaceCallLocalStream}
+          localScreenStream={spaceCallLocalScreenStream}
+          isScreenSharing={spaceCallIsScreenSharing}
+          reconnecting={spaceCallReconnecting}
+          sfuStranded={spaceCallSfuStranded}
+          onRejoin={handleRejoinSpaceCall}
+          moderatorIds={spaceCallModeratorIds}
+          myDeviceId={identity.deviceId}
+          getDisplayName={getSpaceCallDisplayName}
+          readAudioLevels={() => spaceCallManagerRef.current?.participantAudioLevels() ?? Promise.resolve(new Map())}
+          onLeave={handleLeaveSpaceCall}
+          onToggleMic={() => spaceCallManagerRef.current?.toggleMic() ?? false}
+          onToggleCamera={() => spaceCallManagerRef.current?.toggleCamera() ?? false}
+          onSetCamera={(on) => spaceCallManagerRef.current?.setCamera(on) ?? Promise.resolve(false)}
+          onSwitchCamera={() => { spaceCallManagerRef.current?.switchCamera(); }}
+          onToggleScreenShare={() => {
+            const mgr = spaceCallManagerRef.current;
+            if (!mgr) return;
+            if (mgr.isScreenSharing()) mgr.stopScreenShare();
+            else void mgr.startScreenShare();
+          }}
+          onMuteRemote={(id) => spaceCallManagerRef.current?.muteRemote(id)}
+          onKick={(id) => spaceCallManagerRef.current?.kick(id)}
+          questions={{
+            view: spaceCallQuestions,
+            votesBlocked: childCallVotesBlocked,
+            onAsk: async (text, anon) => (await spaceCallManagerRef.current?.getQuestions()?.ask(text, anon)) ?? false,
+            onVote: (id, on) => {
+              // 556: the guard sits in the handler too, not only on the button.
+              if (areChildCallVotesBlocked()) return;
+              spaceCallManagerRef.current?.getQuestions()?.vote(id, on);
+            },
+            onModerate: (id, action) => spaceCallManagerRef.current?.getQuestions()?.moderate(id, action),
+            onSetApproval: (on) => spaceCallManagerRef.current?.getQuestions()?.setApproval(on),
+          }}
+          guestIds={spaceCallGuestIds}
+          // 2956 (0.1.93): invite a contact into THIS call only — a guest seat
+          // on the running call, never the roster (2945: the old button wrote
+          // a guest into the house). Only who may invite into the house
+          // (`inviteMembers`) may bring someone outside into its call.
+          onAddParticipant={memberGrantsPerm(
+            callHouse?.members.find(m => memberHasDevice(m, identity.deviceId)),
+            callHouse?.customRoles,
+            "inviteMembers",
+          ) ? () => setShowAddParticipant(true) : undefined}
+        />
+      )}
+      {spaceCallState === "active" && identity && (
+        <AddParticipantSheet
+          open={showAddParticipant}
+          onClose={() => setShowAddParticipant(false)}
+          excludeIds={[
+            ...spaceCallParticipants.map(p => p.deviceId),
+            ...(callHouse?.members.flatMap(m => [m.deviceId, ...(m.memberDevices?.devices ?? []).flatMap(d => d?.deviceId ? [d.deviceId] : [])]) ?? []),
+          ]}
+          onInvite={(contact) => {
+            const callSpaceId = spaceCallSpaceIdRef.current;
+            const mgr = spaceCallManagerRef.current;
+            if (!callSpaceId || !mgr || !callHouse) return Promise.resolve(t("spaceCall.errorGeneric"));
+            return inviteHouseCallGuest({
+              spaceId: callSpaceId,
+              spaceName: callHouse.name,
+              anchorDeviceId: contact.deviceId,
+              mediaType: spaceCallMediaType,
+              admit: (deviceIds) => mgr.admitGuest(deviceIds),
+            }).then((reason) => (reason === "" ? t("spaceCall.errorGeneric") : reason));
+          }}
+        />
+      )}
+    </>
+  );
   const houseFrame = (node: ReactNode | null, id: string, title: string, key?: string, deeper: ColumnLevel[] = []) => (
     <>
       <ColumnFrame
@@ -9711,6 +9798,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       />
       {houseReplace.dialog}
       {renderJoinConfirm()}
+      {renderHouseCall()}
     </>
   );
   // 5527f: „Server verbinden“ → „Server prüfen“ → „Server bestätigen“ (5527p).
@@ -17652,81 +17740,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           </AdaptiveSheet>
         );
       })()}
-      {spaceCallState !== "idle" && identity && (
-        <SpaceCallOverlay
-          callState={spaceCallState}
-          mediaType={spaceCallMediaType}
-          spaceName={selectedSpace.name}
-          participants={spaceCallParticipants}
-          localStream={spaceCallLocalStream}
-          localScreenStream={spaceCallLocalScreenStream}
-          isScreenSharing={spaceCallIsScreenSharing}
-          reconnecting={spaceCallReconnecting}
-          sfuStranded={spaceCallSfuStranded}
-          onRejoin={handleRejoinSpaceCall}
-          moderatorIds={spaceCallModeratorIds}
-          myDeviceId={identity.deviceId}
-          getDisplayName={getSpaceCallDisplayName}
-          readAudioLevels={() => spaceCallManagerRef.current?.participantAudioLevels() ?? Promise.resolve(new Map())}
-          onLeave={handleLeaveSpaceCall}
-          onToggleMic={() => spaceCallManagerRef.current?.toggleMic() ?? false}
-          onToggleCamera={() => spaceCallManagerRef.current?.toggleCamera() ?? false}
-          onSetCamera={(on) => spaceCallManagerRef.current?.setCamera(on) ?? Promise.resolve(false)}
-          onSwitchCamera={() => { spaceCallManagerRef.current?.switchCamera(); }}
-          onToggleScreenShare={() => {
-            const mgr = spaceCallManagerRef.current;
-            if (!mgr) return;
-            if (mgr.isScreenSharing()) mgr.stopScreenShare();
-            else void mgr.startScreenShare();
-          }}
-          onMuteRemote={(id) => spaceCallManagerRef.current?.muteRemote(id)}
-          onKick={(id) => spaceCallManagerRef.current?.kick(id)}
-          questions={{
-            view: spaceCallQuestions,
-            votesBlocked: childCallVotesBlocked,
-            onAsk: async (text, anon) => (await spaceCallManagerRef.current?.getQuestions()?.ask(text, anon)) ?? false,
-            onVote: (id, on) => {
-              // 556: the guard sits in the handler too, not only on the button.
-              if (areChildCallVotesBlocked()) return;
-              spaceCallManagerRef.current?.getQuestions()?.vote(id, on);
-            },
-            onModerate: (id, action) => spaceCallManagerRef.current?.getQuestions()?.moderate(id, action),
-            onSetApproval: (on) => spaceCallManagerRef.current?.getQuestions()?.setApproval(on),
-          }}
-          guestIds={spaceCallGuestIds}
-          // 2956 (0.1.93): invite a contact into THIS call only — a guest seat
-          // on the running call, never the roster (2945: the old button wrote
-          // a guest into the house). Only who may invite into the house
-          // (`inviteMembers`) may bring someone outside into its call.
-          onAddParticipant={memberGrantsPerm(
-            selectedSpace.members.find(m => memberHasDevice(m, identity.deviceId)),
-            selectedSpace.customRoles,
-            "inviteMembers",
-          ) ? () => setShowAddParticipant(true) : undefined}
-        />
-      )}
-      {spaceCallState === "active" && identity && (
-        <AddParticipantSheet
-          open={showAddParticipant}
-          onClose={() => setShowAddParticipant(false)}
-          excludeIds={[
-            ...spaceCallParticipants.map(p => p.deviceId),
-            ...(selectedSpace?.members.flatMap(m => [m.deviceId, ...(m.memberDevices?.devices ?? []).flatMap(d => d?.deviceId ? [d.deviceId] : [])]) ?? []),
-          ]}
-          onInvite={(contact) => {
-            const callSpaceId = spaceCallSpaceIdRef.current;
-            const mgr = spaceCallManagerRef.current;
-            if (!callSpaceId || !mgr || !selectedSpace) return Promise.resolve(t("spaceCall.errorGeneric"));
-            return inviteHouseCallGuest({
-              spaceId: callSpaceId,
-              spaceName: selectedSpace.name,
-              anchorDeviceId: contact.deviceId,
-              mediaType: spaceCallMediaType,
-              admit: (deviceIds) => mgr.admitGuest(deviceIds),
-            }).then((reason) => (reason === "" ? t("spaceCall.errorGeneric") : reason));
-          }}
-        />
-      )}
       {houseMain(houseWide ? null : openChannel, houseWide ? null : openRoom, activeTab, houseWide ? "house" : "all")}
 
       {/* 3400 (card 0.1.104 ④/⑦): „Melden" aus „Häuser entdecken". */}
@@ -19367,5 +19380,5 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     ]);
   }
 
-  return null;
+  return renderHouseCall();
 }

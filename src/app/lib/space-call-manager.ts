@@ -617,6 +617,8 @@ export class SpaceCallManager {
   // 202g: liefert den Eigentums-Nachweis für den Call-WS-auth (Mitglieds-Gate).
   private authProvider: CallAuthProvider | null = null;
 
+  private activeSince: number | null = null;
+
   // Screen Sharing
   private screenStream: MediaStream | null = null;
   private screenSharing = false;
@@ -638,6 +640,9 @@ export class SpaceCallManager {
   // ── Getter ──────────────────────────────────────────────────────────────
 
   getState(): SpaceCallState { return this.state; }
+
+  /** 6765: when this device's call began to stand (ms), null while none does — see `use-call-elapsed.ts`. */
+  getActiveSince(): number | null { return this.activeSince; }
   getMode(): SpaceCallMode { return this.mode; }
   getModeratorId(): string | null { return this.machine.read().moderatorId; }
   isModerator(): boolean { return this.machine.read().isModerator; }
@@ -981,6 +986,8 @@ export class SpaceCallManager {
           console.log(`[SpaceCallManager] ${from} → ${cmd.state}`);
           logCallDiag('Haus-Anruf state', `${from} → ${cmd.state} (${this.machine.read().mediaType})`);
           from = cmd.state;
+          if (cmd.state === 'active') this.activeSince ??= Date.now();
+          else if (cmd.state === 'idle') this.activeSince = null;
           this.callbacks.onStateChange(cmd.state);
           break;
         case 'error': this.callbacks.onError(cmd.error); break;

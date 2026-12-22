@@ -32,8 +32,8 @@ export interface TestCalls {
 
 /** 3964: the house call of the house screen (SpacesScreen) — the one a person sees and works. */
 export interface TestHouseCall {
-  /** Opens the house on the house screen and joins its call (audio), as the call button does. */
-  open(spaceId: string): void;
+  /** Opens the house (6765: with this channel open) on the house screen and joins its call (audio), as the call button does. */
+  open(spaceId: string, channelId?: string): void;
   /** The house screen's call: its house, state and error line; null when none is there. */
   now(): TestHouseCallNow | null;
   /** Hangs the house screen's call up. */

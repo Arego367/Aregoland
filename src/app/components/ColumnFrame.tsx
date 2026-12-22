@@ -86,7 +86,15 @@ function isRtl(el: Element | null): boolean {
 export default function ColumnFrame({ module, levels, unsaved, limbo }: ColumnFrameProps) {
   const { t } = useTranslation();
   const rootRef = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(initialWidth);
+  const [seenWidth, setWidth] = useState(initialWidth);
+  // 6765: a module that opens or drops a level with the window's width renders
+  // before the observer below answers. With the old width that one render put a
+  // column out of the frame and mounted it anew — so a window that changed
+  // since the last measure is measured here.
+  const measuredWindow = useRef(initialWidth());
+  const width = rootRef.current && initialWidth() !== measuredWindow.current
+    ? rootRef.current.getBoundingClientRect().width || initialWidth()
+    : seenWidth;
   const [mem, setMem] = useState<ColumnMemory>(() => loadColumnMemory(module));
 
   useEffect(() => { setMem(loadColumnMemory(module)); }, [module]);
@@ -94,7 +102,10 @@ export default function ColumnFrame({ module, levels, unsaved, limbo }: ColumnFr
   useLayoutEffect(() => {
     const el = rootRef.current;
     if (!el) return;
-    const measure = () => setWidth(el.getBoundingClientRect().width || initialWidth());
+    const measure = () => {
+      measuredWindow.current = initialWidth();
+      setWidth(el.getBoundingClientRect().width || initialWidth());
+    };
     measure();
     if (typeof ResizeObserver === "undefined") {
       window.addEventListener("resize", measure);

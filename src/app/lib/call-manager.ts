@@ -216,6 +216,7 @@ export class CallManager {
   private setupError: unknown = null;
   private mediaReported = false;
   private stateChangeCb: StateChangeCb | null = null;
+  private activeSince: number | null = null;
   private streamsChangeCb: StreamsChangeCb | null = null;
   private errorCb: ErrorCb | null = null;
   private peerRingingCb: PeerRingingCb | null = null;
@@ -600,6 +601,8 @@ export class CallManager {
           console.log(`[CallManager] ${from} → ${cmd.state}`);
           logCallDiag('state', `${from} → ${cmd.state} (${cmd.callType})${this.peerTag}`);
           from = cmd.state;
+          if (cmd.state === 'active') this.activeSince ??= Date.now();
+          else if (cmd.state === 'idle' || cmd.state === 'ended') this.activeSince = null;
           this.stateChangeCb?.(cmd.state, cmd.callType);
           this.emitStreams();
           break;
@@ -1127,6 +1130,9 @@ export class CallManager {
   toggleMic(): boolean { return this.media.toggleMic(); }
   toggleCamera(): boolean { return this.media.toggleCamera(); }
   isMicEnabled(): boolean { return this.media.isMicEnabled(); }
+
+  /** 6765: when this device's call began to stand (ms), null while none does — see `use-call-elapsed.ts`. */
+  getActiveSince(): number | null { return this.activeSince; }
   isCameraEnabled(): boolean { return this.media.isCameraEnabled(); }
 
   /** 5219: how often this call took a fresh microphone after iOS stopped the capture. */

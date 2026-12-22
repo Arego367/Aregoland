@@ -3702,6 +3702,7 @@ export default function ChatScreen({
           <CallOverlay
             locked={screenLocked}
             callState={dialOverlayState(callState, outgoingDialing, peerRinging)}
+            activeSince={cm.getActiveSince()}
             callType={callType}
             contactName={callContactName}
             contactAvatar={chatAvatar}

@@ -44,6 +44,7 @@ import CallQuestionsSheet from "@/app/components/CallQuestionsSheet";
 import { groupCallSplit, loadGroupCallSelfHidden, saveGroupCallSelfHidden } from '@/app/lib/group-call-self-view';
 import { callQuestionsBadgeCount, type CallQuestionAction, type CallQuestionsView } from '@/app/lib/call-questions';
 import { testCallsSilent } from '@/app/lib/test-app';
+import { trackIsOff, useCallElapsed } from '@/app/hooks/use-call-elapsed';
 import type {
   SpaceCallState, SpaceCallParticipant, CallMediaType,
 } from '@/app/lib/space-call-manager';
@@ -52,6 +53,8 @@ import type {
 
 interface SpaceCallOverlayProps {
   callState: SpaceCallState;
+  /** 6765: when this device joined the call (`SpaceCallManager.getActiveSince`) — the duration in the header. */
+  activeSince: number | null;
   mediaType: CallMediaType;
   spaceName: string;
   participants: SpaceCallParticipant[];
@@ -442,7 +445,7 @@ function ScreenShareView({
 // ── Haupt-Overlay ───────────────────────────────────────────────────────────
 
 export default function SpaceCallOverlay({
-  callState, mediaType, spaceName,
+  callState, activeSince, mediaType, spaceName,
   participants, localStream, localScreenStream, moderatorIds, myDeviceId, isScreenSharing,
   callError = null,
   reconnecting = false,
@@ -485,9 +488,9 @@ export default function SpaceCallOverlay({
   );
   const containerRef = useRef<HTMLDivElement>(null);
   // 5144: a test device's microphone starts off (media-stream-manager) — the button says so.
-  const [isMuted, setIsMuted] = useState(() => testCallsSilent());
-  const [isCameraOff, setIsCameraOff] = useState(false);
-  const [elapsed, setElapsed] = useState(0);
+  const [isMuted, setIsMuted] = useState(() => trackIsOff(localStream?.getAudioTracks()[0], testCallsSilent()));
+  const [isCameraOff, setIsCameraOff] = useState(() => trackIsOff(localStream?.getVideoTracks()[0], false));
+  const elapsed = useCallElapsed(activeSince);
   // 504o — Lautsprecher/Hörer wie im 1:1-Anruf (CallOverlay): Start IMMER Hörer,
   // Knopf schaltet auf Lautsprecher. Nur auf nativer Android-Hülle (AudioManager).
   // Only the Android shell routes audio (set_call_audio_mode); the iPhone app
@@ -552,14 +555,6 @@ export default function SpaceCallOverlay({
   // While nobody talks nobody is marked; the big tile stays with who talked last.
   const { speakingId, lastId } = useActiveSpeaker(callState === 'active' && participants.length > 0, readAudioLevels, participants);
   const focusedSpeaker = participants.find((p) => p.deviceId === (speakingId ?? lastId)) ?? participants[0];
-
-  // ── Timer ─────────────────────────────────────────────────────────────────
-  useEffect(() => {
-    if (callState !== 'active') { setElapsed(0); return; }
-    const t = setInterval(() => setElapsed(s => s + 1), 1000);
-    return () => clearInterval(t);
-  }, [callState]);
-
 
   // ── Auto-Hide Controls ────────────────────────────────────────────────────
   // 6735: a key, or focus inside the call, shows them too — and they stay
@@ -699,7 +694,7 @@ export default function SpaceCallOverlay({
                   <Eye size={14} aria-hidden="true" />
                 </Button>
               )}
-              <MediaLabel className="text-xs font-medium">{formatTime(elapsed)}</MediaLabel>
+              <MediaLabel className="text-xs font-medium"><span data-call-duration={elapsed}>{formatTime(elapsed)}</span></MediaLabel>
             </div>
       </CallControlsLayer>
 
