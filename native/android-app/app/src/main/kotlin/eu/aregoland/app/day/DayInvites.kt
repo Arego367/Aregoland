@@ -29,6 +29,9 @@ interface CalendarSend {
 
     /** My answer to a received invitation (`accepted`, `declined`, `maybe`), to its [organizer]. */
     fun rsvp(eventId: String, organizer: String, status: String)
+
+    /** A child's proposal to the guardian device it names (`parentDeviceId`, 4477nx). */
+    fun proposal(proposal: JSONObject)
 }
 
 /** The sync pot of received invitations (`calendar-sync.ts`). */

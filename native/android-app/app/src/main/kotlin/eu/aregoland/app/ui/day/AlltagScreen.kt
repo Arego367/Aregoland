@@ -75,6 +75,7 @@ import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.member
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.dashboard.AvatarMenu
+import eu.aregoland.app.ui.dashboard.MenuAction
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
@@ -169,11 +170,19 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     }
     // 4477jt: the form — a new appointment (free slot) or the own one from its card.
     var form by remember { mutableStateOf<FormStart?>(null) }
-    var proposes by remember { mutableStateOf(true) }
-    LaunchedEffect(day, tick) { proposes = withContext(Dispatchers.Default) { runCatching { day.proposesToGuardian() }.getOrDefault(true) } }
+    var proposing by remember { mutableStateOf<ProposalStart?>(null) }
+    // null = not read yet: a free slot opens nothing until it is known who may create.
+    var proposes by remember { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(day, tick) { proposes = withContext(Dispatchers.Default) { runCatching { day.proposesToGuardian() }.getOrNull() } }
     val formStart = form
     if (formStart != null) {
         AlltagEventForm(day, paint, formStart, onDone = { form = null }, onMenu = onMenu)
+        return
+    }
+    // 4477nx: a child not yet deciding for itself proposes instead (5.30).
+    val wishStart = proposing
+    if (wishStart != null) {
+        AlltagProposalForm(day, wishStart, tick, onDone = { proposing = null }, onMenu = onMenu)
         return
     }
     val shownCard = card
@@ -248,7 +257,13 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     }
     androidx.compose.runtime.CompositionLocalProvider(
         LocalOpenEntry provides { e -> card = null; opened = e },
-        LocalNewAt provides { date, time -> if (!proposes) form = FormStart(null, date, time) },
+        LocalNewAt provides { date, time ->
+            when (proposes) {
+                true -> proposing = ProposalStart(date, time)
+                false -> form = FormStart(null, date, time)
+                null -> Unit
+            }
+        },
     ) {
     AlltagScreen(
         view = view,
@@ -274,6 +289,13 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         onPickDate = { picking = true },
         onBack = onBack,
         onMenu = onMenu,
+        action = if (proposes == true) {
+            MenuAction(R.string.calendar__proposal__suggest, R.drawable.ic_plus) {
+                proposing = ProposalStart(if (view == VIEW_MONTH) shown else anchor ?: today)
+            }
+        } else {
+            null
+        },
     ) {
         if (view == VIEW_MONTH) {
             MonthGrid(shown, today, read?.takeIf { it.month == month }, paint) { date ->
@@ -317,6 +339,7 @@ private fun AlltagScreen(
     onPickDate: () -> Unit,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
+    action: MenuAction?,
     content: @Composable () -> Unit,
 ) {
     Scaffold(
@@ -328,7 +351,7 @@ private fun AlltagScreen(
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())
                     }
                 },
-                actions = { AvatarMenu(onMenu) },
+                actions = { AvatarMenu(onMenu, action = action) },
             )
         },
         containerColor = MaterialTheme.colorScheme.background,

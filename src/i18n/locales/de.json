@@ -10920,6 +10920,15 @@
         }
       },
       "calendar": {
+        "native-proposal": {
+          "title": "Native: Kind schlägt einen Termin vor",
+          "steps": {
+            "outbox": "Vorschlag steht beim Kind und wartet",
+            "packet": "Eltern lesen alles, was das Kind schrieb",
+            "queue": "Wartet, bis die Eltern ihn haben",
+            "answer": "Antwort steht am Vorschlag"
+          }
+        },
         "invite": {
           "title": "Termin mit Partner",
           "steps": {

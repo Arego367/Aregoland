@@ -1,5 +1,6 @@
 package eu.aregoland.app.day
 
+import eu.aregoland.app.account.GuardianFacts
 import eu.aregoland.app.account.OwnFacts
 import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_APP
@@ -103,6 +104,9 @@ object DayDates {
         }
     }
 }
+
+/** What a child fills in to propose an appointment (`ProposalFormModal`); [duration] is `30min`, `1h`, `2h` or `allday`. */
+data class ProposalWish(val title: String, val date: String, val startTime: String, val duration: String, val note: String)
 
 class DayView(
     private val core: AppCore,
@@ -608,10 +612,49 @@ class DayView(
 
     /**
      * `proposesToGuardian`: a child not yet deciding for themselves proposes an
-     * appointment to the guardian instead of making it (5.30) — that form is
-     * 4477he, so the plain form stays shut for them until then.
+     * appointment to the guardian instead of making it (5.30): the free slot
+     * and the menu's „Vorschlagen" open the proposal form ([propose]).
      */
     fun proposesToGuardian(): Boolean = own.childAccount() && !own.selfDetermined()
+
+    /**
+     * `submitProposal` (1190, 4477nx): one proposal per guardian device, each
+     * with its own id and all with the shared id of this submit (154i, so two
+     * yeses make one appointment); each stands in the child's outbox (card 2
+     * `childCalendar` `addOutbox`, pending) before [calendar] sends it. False
+     * when no guardian is linked: nothing is stored or sent.
+     */
+    fun propose(wish: ProposalWish): Boolean {
+        val me = core.myDeviceId() ?: return false
+        val to = GuardianFacts(core).guardians()
+        if (to.isEmpty()) return false
+        val group = java.util.UUID.randomUUID().toString()
+        val name = names.names("ownShareable", JSONObject(), "") as? String ?: ""
+        for (guardian in to) {
+            val p = JSONObject()
+                .put("proposalId", java.util.UUID.randomUUID().toString())
+                .put("proposalGroupId", group)
+                .put("childDeviceId", me)
+                .put("childName", name)
+                .put("parentDeviceId", guardian)
+                .put("title", wish.title.trim())
+                .put("date", wish.date)
+                .put("startTime", wish.startTime)
+                .put("duration", wish.duration)
+                .put("createdAt", isoNow())
+            wish.note.trim().takeIf { it.isNotEmpty() }?.let { p.put("note", it) }
+            core.act(CARD_ACCOUNT, JSONObject().put("childCalendar", JSONObject().put("op", "addOutbox").put("proposal", p.toString())).toString())
+            runCatching { calendar?.proposal(p) }
+        }
+        return true
+    }
+
+    /** The child's last [count] proposals, the newest first (card 2 `childCalendar` `outbox`), with their `status`. */
+    fun lastProposals(count: Int): List<JSONObject> {
+        val text = core.ask(CARD_ACCOUNT, "childCalendar", JSONObject().put("q", "outbox")) as? String ?: return emptyList()
+        val all = JSONArray(text)
+        return (0 until all.length()).mapNotNull { all.optJSONObject(it) }.takeLast(count).reversed()
+    }
 
     /** A repeat rule in words (core `rrule` `label`): text keys, each with its one argument. */
     fun ruleLabel(rule: String): List<Pair<String, String?>> {

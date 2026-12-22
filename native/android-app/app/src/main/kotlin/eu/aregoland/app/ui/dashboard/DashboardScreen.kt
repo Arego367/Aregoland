@@ -210,9 +210,12 @@ private fun DashboardHeader(onMenu: (MenuEntry) -> Unit, onWeather: () -> Unit, 
     )
 }
 
+/** One entry of a page's own under the account entries (`AppHeader` `actions`), e.g. Alltag's „Vorschlagen" (5.30). */
+internal class MenuAction(@StringRes val label: Int, @DrawableRes val glyph: Int, val run: () -> Unit)
+
 /** The avatar named „Menü" and its entries (AppHeader.tsx), the same on every page's header. */
 @Composable
-internal fun AvatarMenu(onMenu: (MenuEntry) -> Unit, menuOpen: Boolean = false) {
+internal fun AvatarMenu(onMenu: (MenuEntry) -> Unit, menuOpen: Boolean = false, action: MenuAction? = null) {
     var open by remember { mutableStateOf(menuOpen) }
     Box {
         IconButton(onClick = { open = true }) { Glyph(R.drawable.ic_user, label(R.string.common__menu)) }
@@ -224,6 +227,16 @@ internal fun AvatarMenu(onMenu: (MenuEntry) -> Unit, menuOpen: Boolean = false) 
                     onClick = {
                         open = false
                         onMenu(entry)
+                    },
+                )
+            }
+            if (action != null) {
+                DropdownMenuItem(
+                    text = { Text(label(action.label)) },
+                    leadingIcon = { Glyph(action.glyph, contentDescription = null) },
+                    onClick = {
+                        open = false
+                        action.run()
                     },
                 )
             }

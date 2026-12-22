@@ -653,7 +653,7 @@ private fun ScopePage(onPick: (String) -> Unit, onBack: () -> Unit, onMenu: (Men
 
 /** A heading over one card holding the fields (`FormGroup`). */
 @Composable
-private fun Group(title: String, padded: Boolean = true, content: @Composable () -> Unit) {
+internal fun Group(title: String, padded: Boolean = true, content: @Composable () -> Unit) {
     val colors = Aregoland.colors
     Column {
         Text(
@@ -699,7 +699,7 @@ internal fun DateField(name: String, iso: String, onChange: (String) -> Unit, on
 
 /** A time typed as „HH:MM". */
 @Composable
-private fun TimeField(name: String, value: String, enabled: Boolean, error: String?, modifier: Modifier, onChange: (String) -> Unit) {
+internal fun TimeField(name: String, value: String, enabled: Boolean, error: String?, modifier: Modifier, onChange: (String) -> Unit) {
     var text by remember { mutableStateOf(value) }
     LaunchedEffect(value) { if ((normalTime(text) ?: text) != value) text = value }
     OutlinedTextField(
@@ -833,10 +833,10 @@ private fun spanSentence(s: JSONObject): String? {
 private const val ALL_DAY = "allday"
 private const val CUSTOM = "custom"
 private const val DAY_MIN = 24 * 60
-private val TIME = Regex("^\\d{2}:\\d{2}$")
+internal val TIME = Regex("^\\d{2}:\\d{2}$")
 private val DATE = Regex("^\\d{4}-\\d{2}-\\d{2}$")
 
-private fun isDate(v: String): Boolean = DATE.matches(v)
+internal fun isDate(v: String): Boolean = DATE.matches(v)
 
 /** „18.11.2026" of `2026-11-18` (empty for no date). */
 private fun shownDate(iso: String): String {

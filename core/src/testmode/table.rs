@@ -575,6 +575,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calendar.colour-everywhere", "calendar", &[], &["0.1.42", "0.1.54", "2.4.42", "5.10", "6.16"], &["house", "world", "tint", "accent", "look"], None),
     // 4115r: the viewers of a group entry — who gets it, the view-only mark, no answer asked.
     row("calendar.viewers", "calendar", &[], &["5.4", "5.6"], &["targets", "mark", "answer"], None),
+    // 4477nx: a child's proposal asked as the native app asks (DayView.propose, CalendarOutbox.proposal).
+    row("calendar.native-proposal", "calendar", &[], &["5.30"], &["outbox", "packet", "queue", "answer"], None),
     // 4111: the Alltag bar — symbol tabs named for the speech output, the short dates.
     row("calendar.bar", "calendar", &[], &["5.3", "0.1.35", "0.1.108"], &["tabs", "date"], None),
     // 4927 (card 5 5.1, 5.2): how a Monat and a Woche pill lay out name, start time and place; pure, local only.

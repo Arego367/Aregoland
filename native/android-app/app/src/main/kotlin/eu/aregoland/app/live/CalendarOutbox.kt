@@ -17,7 +17,8 @@ import org.json.JSONObject
  * the web's `onSendInvite` / `onSendInviteCancel` (`use-calendar-sync-outbox.ts`)
  * over the delivery door ([LineOutbox.deliver]), rows `calendar` and
  * `calendar-revoke`; and `onSendRsvp`, my answer to an invitation, row
- * `calendar-rsvp` (4477ow).
+ * `calendar-rsvp` (4477ow); and `onSendProposal`, a child's wish to its
+ * guardians, row `calendar-proposal` (4477nx).
  *
  * What the invitee gets is card 5's (`invitations` `message`, the privacy
  * shield per recipient, 1179), my name in it only where it may go (card 4
@@ -138,6 +139,33 @@ class CalendarOutbox(
     }
 
     /**
+     * `onSendProposal` (1083, 1975): a child's wish to one guardian device,
+     * parked before the send and cleared only when that device filed it. The
+     * shared id of one submit (`proposalGroupId`) stays in the outbox entry.
+     */
+    override fun proposal(proposal: JSONObject) {
+        val me = self.me() ?: return
+        val id = proposal.optString("proposalId")
+        val guardian = proposal.optString("parentDeviceId")
+        if (id.isEmpty() || guardian.isEmpty() || guardian == me) return
+        val wish = JSONObject().put("_t", "calendar_proposal")
+        for (k in PROPOSAL_FIELDS) proposal.member(k)?.let { wish.put(k, it) }
+        fun withAck(ack: String?): JSONObject = if (ack == null) wish else JSONObject(wish.toString()).put("_ob", ack)
+        outbox.deliver(object : DoorPacket {
+            override val kind = ROW_PROPOSAL
+            override val anchors = listOf(guardian)
+            override val notes = false
+            override val revoke = false
+            override fun park(room: String, ack: String?): Boolean {
+                val item = JSONObject().put("kind", "proposal").put("proposalId", id).put("proposal", withAck(ack))
+                if (ack != null) item.put("ackId", ack)
+                return park(room, item)
+            }
+            override fun send(room: String, ack: String?): Boolean = outbox.sendOn(room, WAY_PROPOSAL, withAck(ack).toString())
+        })
+    }
+
+    /**
      * `addCalendarPending`: card 5 says what the entry drops, its order, row
      * and receipt (`invitations` `park`); the pot's `calendar` family holds it
      * for [room]'s target; the sending ledger learns target and receipt (and the
@@ -215,7 +243,8 @@ class CalendarOutbox(
                 "invite" -> WAY_INVITE
                 "cancel" -> WAY_CANCEL
                 "rsvp" -> WAY_RSVP
-                // The proposals have no native sender yet (4477nx/ny): the room stops here (FIFO).
+                "proposal" -> WAY_PROPOSAL
+                // The answer to a proposal has no native sender yet (4477ny): the room stops here (FIFO).
                 else -> break
             }
             val row = step.optString("row")
@@ -362,9 +391,13 @@ class CalendarOutbox(
         const val ROW_INVITE = "calendar"
         const val ROW_REVOKE = "calendar-revoke"
         const val ROW_RSVP = "calendar-rsvp"
+        const val ROW_PROPOSAL = "calendar-proposal"
         const val WAY_INVITE = "sendCalendarInvite"
         const val WAY_CANCEL = "sendCalendarInviteCancel"
         const val WAY_RSVP = "sendCalendarRsvp"
+        const val WAY_PROPOSAL = "sendCalendarProposal"
+        /** What of a proposal travels (`onSendProposal`); an absent one is left out. */
+        val PROPOSAL_FIELDS = listOf("proposalId", "childDeviceId", "childName", "title", "date", "startTime", "duration", "customDurationMinutes", "note")
         const val FAMILY = "calendar"
         /** The sending history's kind (`recordContactSend(room, 'calendar_invite', id)`). */
         const val HIST = "calendar_invite"
