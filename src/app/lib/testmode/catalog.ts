@@ -93,6 +93,7 @@ import { confirmChildLinkRequest, loadIncomingChildLinkRequests } from '@/app/li
 import { sendGuardianSettingToChildDevices } from '@/app/lib/guardian-settings-send';
 import { writeGuardianSettingsMirror } from '@/app/lib/guardian-mirror';
 import { childLinkText } from '@/app/lib/testmode/child-link-partner';
+import { ensureStandingChild, STANDING_CHILD_WAIT_MS } from '@/app/lib/testmode/standing-child';
 import { publishFounderAcls } from '@/app/lib/space-acl';
 import { androidFolderCommand, isAndroidFolderShell } from '@/app/lib/nest/folder-shell-android';
 import { buildSendTargets } from '@/app/lib/send-targets';
@@ -20696,10 +20697,13 @@ const houseReports = scenarioOf({
  * guardian's view is then stated for the call. The co-guardian and the
  * stranger stay made up: kind has one guardian, and the house holds no
  * stranger. The config lives in the call only — nothing stored or sent.
+ * 6779: elternteil links kind first when the server does not list it (a role
+ * set up anew has a new account without a guardian, standing-child.ts); until
+ * then kind skips, as a role that is no member of the Testhaus does.
  */
 const houseChildCareTimes = scenarioOf({
   id: 'house.child-care-times',
-  timeoutMs: 30_000,
+  timeoutMs: STANDING_CHILD_WAIT_MS + 90_000,
   async run(outer) {
     const steps = ['guardian', 'others', 'summary', 'words'];
     const th = await testhausInput(outer, 'house.child-care-times', steps);
@@ -20716,6 +20720,11 @@ const houseChildCareTimes = scenarioOf({
       for (const step of steps) ctx.skip(step, `${!K ? 'kind' : 'elternteil'} is not a member of the Testhaus yet — house.testhaus takes it in`);
       return;
     }
+    const parent = list.find((p) => p.role === 'elternteil')?.deviceId;
+    if (ctx.role === 'kind' && !(parent && getVerwalter().includes(parent))) {
+      for (const step of steps) ctx.skip(step, 'elternteil is not the guardian of this device yet — its own house.child-care-times links it');
+      return;
+    }
     const G2 = `pruef-verwalter-${newNonce()}`;
     const members = [...sp.members, { deviceId: G2, role: 'member' } as unknown as SpaceMember];
     const config = {
@@ -20729,6 +20738,17 @@ const houseChildCareTimes = scenarioOf({
     const stated = { members, myDeviceId: G, guardiansOf: (c: string) => new Set(c === K ? [G, G2] : []) };
     const gets = (id: string, audience: ChildDataAudience) => careFor6178([config], id, audience).length === 1;
     await ctx.step('guardian', async () => {
+      if (ctx.role === 'elternteil') {
+        const { identity } = getTestBridge();
+        const child = list.find((p) => p.role === 'kind')?.deviceId ?? K;
+        const linked = await ensureStandingChild('kind', child, {
+          identity, signal: ctx.signal, said: partnerSaid, poll: pollFor,
+          listed: async (id) => (await linkedChildRows(identity)).some((r) => r.child_id === id),
+        });
+        if (linked) testhausDiag('kind-linked', sp.id);
+        // Its own row always passes below as „my own device": the link itself is asked here.
+        if (!isMyChild(K)) throw new Error('kind ist mit elternteil verknüpft, gilt auf diesem Gerät aber nicht als eigenes Kind');
+      }
       if (!gets(K, stated)) throw new Error('das Kind bekommt seine eigenen Betreuungszeiten nicht');
       if (!gets(G2, stated)) throw new Error('ein zweiter Verwalter des Kindes bekommt die Betreuungszeiten nicht');
       if (!gets(G, stated)) throw new Error('das eigene Gerät des Verwalters bekommt die Betreuungszeiten nicht');
