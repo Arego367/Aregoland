@@ -9876,6 +9876,14 @@
             "kept": "nochmal entfernt: das Ende bleibt, der Platz steht bis dahin in der Liste"
           }
         },
+        "nest-rotate-line": {
+          "title": "Nest bekommt den neuen Schlüssel auch über die Leitung",
+          "steps": {
+            "get": "Nest nennt über die Leitung seinen Schlüssel",
+            "post": "Übergabe ohne Siegel und Unterschrift wird abgelehnt",
+            "stale": "Nest mit anderem Schlüssel lehnt über die Leitung ab, statt zu schweigen"
+          }
+        },
         "nest-sign-in": {
           "title": "Anmeldung beim Nest ohne Konto-Token",
           "steps": {
