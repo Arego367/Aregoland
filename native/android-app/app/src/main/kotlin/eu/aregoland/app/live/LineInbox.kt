@@ -53,6 +53,8 @@ class LineInbox(
     private val outbox: LineOutbox? = null,
     /** The guardians' queue a stranger's request to a child account goes to (4477cr); the app shares it with the send (4477dx). */
     private val relay: GuardianRelay = GuardianRelay(core) { self.me() },
+    /** 4477nw: the packet table's handlers on native (the calendar's). */
+    private val takers: List<PacketTaker> = emptyList(),
     /**
      * 4477go: the list row's word for a medium (the web's `previewFor`):
      * `image` → „Bild“, `audio` → „Sprachnachricht“, `file` → the fallback
@@ -209,7 +211,7 @@ class LineInbox(
         val branch = app("idframe", JSONObject().put("q", "rxBranch").put("a", JSONObject()
             .put("packet", !other(packet)).put("rest", !other(rest)).put("signal", !other(signal)).toString()))
         when (branch) {
-            "packet" -> if (packet.optString("v") == "take") takePacket(room, packet)
+            "packet" -> if (packet.optString("v") == "take") takePacket(room, text, packet)
             "signal" -> takeSignal(room, text, signal)
             "rest" -> takeRest(room, t, rest)
             else -> when (t) {
@@ -248,16 +250,20 @@ class LineInbox(
     }
 
     /**
-     * `takePacket`: a packet of the table goes to the handler the core named;
-     * its receipt id once that handler filed it (1844). No table handler
-     * lives on native yet (calendar, tasks, house, moments): the receipt is
-     * withheld as „no handler" and the sender keeps it — another device of
-     * mine that has the handler files it.
+     * `takePacket`: a packet of the table goes to the handler the core named
+     * ([PacketTaker], 4477nw: the calendar's), the receipt id split off where
+     * the core says so; its receipt once that handler filed it (1844). A
+     * handler not on native yet (tasks, house, moments) withholds it as „no
+     * handler" and the sender keeps it — another device of mine that has the
+     * handler files it.
      */
-    private fun takePacket(room: String, p: JSONObject) {
+    private fun takePacket(room: String, text: String, p: JSONObject) {
         val handler = p.optString("handler")
-        log(room, "packet for `$handler`: no handler on native yet, receipt withheld")
-        (p.opt("ob") as? String)?.let { ob -> idOf(ob)?.let { receipt(room, listOf(it), "not-yet", null, "door-ack") } }
+        val packet = runCatching { JSONObject(text) }.getOrNull()?.also { if (p.optBoolean("split")) it.remove("_ob") }
+        val peer = self.me()?.let { peerOf(room, it) }
+        val filed = packet?.let { pk -> takers.firstNotNullOfOrNull { runCatching { it.take(handler, room, peer, pk) }.getOrNull() } }
+            ?: "not-yet".also { log(room, "packet for `$handler`: no handler on native yet, receipt withheld") }
+        (p.opt("ob") as? String)?.let { ob -> idOf(ob)?.let { receipt(room, listOf(it), filed, null, "door-ack") } }
     }
 
     /**

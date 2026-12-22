@@ -56,6 +56,7 @@ import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.live.IceServers
 import eu.aregoland.app.live.LineInbox
 import eu.aregoland.app.live.CalendarOutbox
+import eu.aregoland.app.live.CalendarInbox
 import eu.aregoland.app.live.LineOutbox
 import eu.aregoland.app.live.LineRoster
 import eu.aregoland.app.live.LineWake
@@ -243,7 +244,7 @@ class MainActivity : ComponentActivity() {
                     f.start()
                 }
             }
-            val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox, guardianRelay) { type ->
+            val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox, guardianRelay, listOf(CalendarInbox(core))) { type ->
                     when (type) {
                         "image" -> context.getString(R.string.chat__messageText__image)
                         "audio" -> context.getString(R.string.chat__messageText__voice)
