@@ -33,10 +33,10 @@ import { diagErrorText } from "./app/lib/diag-error";
   import { initIdbMirror } from "./app/lib/native/idb-mirror";
   import { initHandover } from "./app/lib/native/handover";
   import { initKeyboardInset } from "./app/lib/keyboard-inset";
-  import { preloadLandingScreen } from "./app/screen-chunks";
+  import { preloadLandingScreen, reloadForTestPieces } from "./app/screen-chunks";
   import { isTileReachable } from "./app/lib/tile-gate";
   import { isOnboardingDone } from "./app/auth/fsk";
-  import { startTestApp } from "./app/lib/test-app";
+  import { startTestApp, TEST_APP } from "./app/lib/test-app";
   import { isEmbeddedShell } from "./app/lib/server-base";
   import { installDeviceLockNetworkGate, syncDeviceLockToServiceWorker } from "./app/auth/device-lock";
 
@@ -257,7 +257,10 @@ import { diagErrorText } from "./app/lib/diag-error";
     const willkommenStueck = isOnboardingDone() ? null : import("./app/components/BackgroundPiece").catch(() => {});
     // 3653c: the test app's bundle reads its world before the first paint
     // (lib/test-app.ts); the store bundle has nothing here.
-    await startTestApp().catch(() => {});
+    await startTestApp().catch((err) => {
+      // 6721: without its pieces the test mode never starts on this page.
+      if (TEST_APP) reloadForTestPieces(err);
+    });
     const chooserShowing = !hasChosenLanguage();
     if (!chooserShowing) {
       if (willkommenStueck) {

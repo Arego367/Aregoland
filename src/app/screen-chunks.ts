@@ -178,6 +178,31 @@ export function stallWatch<T>(loading: Promise<T>, stallMs = PIECE_STALL_MS, pro
   });
 }
 
+let testPiecesWatched = false;
+
+/**
+ * 6721: a test-mode piece (`test-start`, `TestModeHost`) could not be loaded at
+ * this start. kind2's page was renewed while its line was down (22.12.): the
+ * service worker answered with the cached page, the test pieces are not in the
+ * precache, and the page ran on as the plain playground — for as long as it
+ * stayed open, since `lazy()` keeps a rejection and the start asks only once.
+ * So: ask until the server answers, then reload — never in a call, at most once
+ * per `STALL_RELOAD_GAP_MS`. Called only behind `TEST_APP` (dev's bundle).
+ */
+export function reloadForTestPieces(err: unknown): void {
+  if (testPiecesWatched) return;
+  testPiecesWatched = true;
+  console.warn('[testmode] a piece did not load - reloading once the server answers', err);
+  const probe = async () => {
+    if (await serverAnswers() && !stallReloadHeld() && mayReloadForStalledChunk()) {
+      location.reload();
+      return;
+    }
+    setTimeout(probe, STALL_RETRY_EVERY_MS);
+  };
+  setTimeout(probe, STALL_PROBE_EVERY_MS);
+}
+
 /** Marks an error as „this piece could not be LOADED" (3200, audit P3-2). */
 const SCREEN_LOAD_ERROR = Symbol("aregoland.screenLoad");
 

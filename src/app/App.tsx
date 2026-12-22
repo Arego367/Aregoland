@@ -18,7 +18,7 @@ import { AppErrorBoundary } from "@/app/components/AppErrorBoundary";
 import { QuietBoundary } from "@/app/components/QuietBoundary";
 import AppToastHost from "@/app/components/AppToast";
 import { showAppToast } from "@/app/lib/app-toast";
-import { SCREEN_CHUNKS, withChunkRecovery, preloadScreen, holdStallReload } from "@/app/screen-chunks";
+import { SCREEN_CHUNKS, withChunkRecovery, preloadScreen, holdStallReload, reloadForTestPieces } from "@/app/screen-chunks";
 import { ScreenLoadBoundary, lastScreenError } from "@/app/components/ScreenLoadBoundary";
 import { CHAT_CALL_PIECE_WAIT_MS, chunkPhase, chunkPhaseText } from "@/app/lib/chunk-phase";
 import ListenLatchBanner, { AfterPaint, BackgroundBoundary, markPieceLoadError } from "@/app/components/ListenLatchBanner";
@@ -47,7 +47,10 @@ const loadBackgroundPiece = withChunkRecovery(() => import("@/app/components/Bac
 const backgroundPiece = () => loadBackgroundPiece().catch(markPieceLoadError);
 const BackgroundPiece = lazy(backgroundPiece);
 // 3653c: the test mode, only in the test app's bundle (lib/test-app.ts).
-const TestModeHost = TEST_APP ? lazy(() => import("@/app/components/testmode/TestModeHost")) : null;
+const TestModeHost = TEST_APP ? lazy(() => import("@/app/components/testmode/TestModeHost").catch((err) => {
+  reloadForTestPieces(err); // 6721: lazy() keeps the rejection — only a fresh page helps
+  throw err;
+})) : null;
 // 1966 (Schritt F): Flächen, die erst auf ein Ereignis oder einen Zustand hin
 // erscheinen, liegen im selben Stück — ohne Netz nutzbar, darum im Vorrat, aber
 // nicht vor dem ersten Bildschirm. Gerendert über `<AfterPaint>`.
