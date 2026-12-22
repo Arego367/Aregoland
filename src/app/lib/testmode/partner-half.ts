@@ -38,7 +38,7 @@ import { getTestBridge, TEST_INCOMING_CALL_EVENT } from '@/app/lib/testmode/app-
 import { contactIds, historyWith, partners, readTestFileName, readTestText, receiptText, sendText } from '@/app/lib/testmode/peer';
 import { readHouseInviteText, readTrailText, trailText } from '@/app/lib/testmode/test-text';
 import { askTestCore, num } from '@/app/lib/testmode/testmode-core';
-import { NODE_CALL_JOIN_SCENARIO, NODE_CALL_LEAVE_SCENARIO, nodeCallJoin, nodeCallLeave } from '@/app/lib/testmode/node-call-partner';
+import { NODE_CALL_JOIN_SCENARIO, NODE_CALL_LEAVE_SCENARIO, NODE_CALL_SFU_SCENARIO, nodeCallJoin, nodeCallLeave } from '@/app/lib/testmode/node-call-partner';
 import { MEMBER_AWAY_SCENARIO, memberAwayFounder } from '@/app/lib/testmode/member-away-partner';
 import { MEMBER_JOIN_SCENARIO, MEMBER_JOIN_WELCOME_SCENARIO, memberJoinFounder, memberJoinWelcome } from '@/app/lib/testmode/member-join-partner';
 import { NODE_WAKE_SCENARIO, nodeWakeFounder } from '@/app/lib/testmode/node-wake-partner';
@@ -986,9 +986,9 @@ async function answerTexts(): Promise<void> {
       }
       // 5661c: the Testhaus' founder asks this member into its call over the
       // node, and later out again. Not awaited, as the guardian relay above.
-      if (t.scenario === NODE_CALL_JOIN_SCENARIO) {
+      if (t.scenario === NODE_CALL_JOIN_SCENARIO || t.scenario === NODE_CALL_SFU_SCENARIO) {
         const nonce = t.nonce;
-        void nodeCallJoin(peer, nonce).catch(() => answered.delete(nonce));
+        void nodeCallJoin(peer, nonce, t.scenario === NODE_CALL_SFU_SCENARIO).catch(() => answered.delete(nonce));
         continue;
       }
       // 6525f: a Testhaus member asks the founder to make a task while it is

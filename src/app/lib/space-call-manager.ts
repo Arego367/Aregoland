@@ -657,6 +657,30 @@ export class SpaceCallManager {
   /** 6765: when this device's call began to stand (ms), null while none does — see `use-call-elapsed.ts`. */
   getActiveSince(): number | null { return this.activeSince; }
   getMode(): SpaceCallMode { return this.mode; }
+  /**
+   * 5661d (test devices, `house.node-call` step `sfu`): this call moves to the
+   * house's SFU above `n` participants instead of above the node's own
+   * threshold (6), so two devices walk the way a big call takes. Set before
+   * `join`; the app itself never sets it.
+   */
+  setSfuAbove(n: number): void { this.sfuAbove = n; }
+  private sfuAbove: number | null = null;
+  /** A frame as the machine takes it: the call's threshold replaced where {@link setSfuAbove} set one. */
+  private forMachine<T>(frame: T): T {
+    if (this.sfuAbove === null || (frame as { type?: unknown } | null)?.type !== 'space_call_joined') return frame;
+    return { ...frame, sfuThreshold: this.sfuAbove };
+  }
+  /** 5661d: why the last move to the SFU failed (diagnostics), or null. */
+  private sfuError: string | null = null;
+  sfuWay(): { mode: SpaceCallMode; available: boolean; error: string | null } {
+    return { mode: this.mode, available: this.machine.read().sfuAvailable, error: this.sfuError };
+  }
+  /** 5661d: the statistics of `deviceId`'s sound as it arrives over the SFU, or null. */
+  async sfuSoundStats(deviceId: string): Promise<RTCStatsReport | null> {
+    const hex = (id: string) => id.replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
+    const named = this.machine.read().participantIds.find((id) => hex(id) === hex(deviceId));
+    return (named && await this.livekit?.microphoneStats(named)) || null;
+  }
   getModeratorId(): string | null { return this.machine.read().moderatorId; }
   isModerator(): boolean { return this.machine.read().isModerator; }
   /** 556: the questions of the running call, or null (no call, or no consumer for them). */
@@ -1154,7 +1178,7 @@ export class SpaceCallManager {
       if (frame.type === 'space_call_error' && (this.ws?.readyState === WebSocket.OPEN || frame.error === 'already_joined')) return;
       if (!this.houseDedupe?.pass('house', frame)) { this.noteLeft(frame, 'house', false); return; }
       this.noteLeft(frame, 'house');
-      this.act({ e: 'frame', frame });
+      this.act({ e: 'frame', frame: this.forMachine(frame) });
       if (frame.type === 'space_call_joined') { const s = this.settleJoin; this.settleJoin = null; s?.(); }
     });
 
@@ -1412,7 +1436,7 @@ export class SpaceCallManager {
       }
 
       this.noteLeft(msg, 'server');
-      this.act({ e: 'frame', frame: msg });
+      this.act({ e: 'frame', frame: this.forMachine(msg) });
       if (msg?.type === 'space_call_joined') resolveJoin?.();
     };
 
@@ -1618,6 +1642,7 @@ export class SpaceCallManager {
       this.callbacks.onSfuJoined?.();
     } catch (err) {
       console.warn('[SpaceCallManager] SFU-Wechsel fehlgeschlagen — bleibe Mesh:', err);
+      this.sfuError = err instanceof Error ? err.message : String(err);
       // Teil-Verbindung sauber abbauen, im Mesh bleiben (3278: die Maschine
       // markiert die SFU als verloren und holt das Mesh nach).
       try { livekit?.disconnect(); } catch { /* ok */ }

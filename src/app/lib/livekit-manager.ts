@@ -315,6 +315,12 @@ export class LiveKitManager {
     return levels;
   }
 
+  /** 5661d: the statistics of what arrives here from `identity`'s microphone, or null while nothing is subscribed. */
+  async microphoneStats(identity: string): Promise<RTCStatsReport | null> {
+    const track = this.room?.remoteParticipants.get(identity)?.getTrackPublication(Track.Source.Microphone)?.track;
+    return (await (track as RemoteTrack | undefined)?.getRTCStatsReport()) ?? null;
+  }
+
   // ── Privat ──────────────────────────────────────────────────────────────────
 
   private setStatus(status: LiveKitStatus, error?: string) {

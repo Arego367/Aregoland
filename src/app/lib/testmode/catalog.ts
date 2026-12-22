@@ -147,7 +147,8 @@ import { setWishNode, wishNodeGrant } from '@/app/lib/space-wishes';
 import { houseNodeReadersOf } from '@/app/lib/node-sender-keys';
 import { houseLineNode, houseLineOpen, houseLineStates, onHouseLineFrame, reconcileHouseLines, sendOnHouseLine, type HouseLineFrame } from '@/app/lib/house-line';
 import { houseRelayFor, onHouseCallFrame } from '@/app/lib/house-call-line';
-import { NODE_CALL_FREE_WAIT_MS, NODE_CALL_JOIN_SCENARIO, NODE_CALL_LEAVE_SCENARIO, NODE_CALL_SIGNAL_WAIT_MS } from '@/app/lib/testmode/node-call-partner';
+import { NODE_CALL_FREE_WAIT_MS, NODE_CALL_JOIN_SCENARIO, NODE_CALL_LEAVE_SCENARIO, NODE_CALL_SFU_SCENARIO, NODE_CALL_SIGNAL_WAIT_MS } from '@/app/lib/testmode/node-call-partner';
+import { chosenEnds, countSound, relayHosts, soundOverRelay } from '@/app/lib/testmode/node-call-media';
 import { houseRoomsHeld, sendToHouseRoom } from '@/app/lib/house-rooms';
 import { buildWhoamiUrl, createChildLinkPayload, electMainDeviceId, ensureEudiHashRegistered, EUDI_ANCHOR_CONFIRMED_KEY, getEudiHash, getOwnDeviceOrder, getSigningKey, getVerwalter, hasConfirmedVerwalter, isVerwalterConfirmedByServer, loadAlId, loadIdentity, ownDeviceOrder, readOwnClusterDevices, requiresTouchToSign, signStorageVoucher, type LinkedDevice, type UserIdentity } from '@/app/auth/identity';
 import { buildMyDeviceRosterMessage } from '@/app/lib/device-roster-share';
@@ -17463,6 +17464,9 @@ const houseTransport = scenarioOf({
  *    TURN (`node`) or none at all (`none`, the node has no relay) — and never
  *    ours: `houseRelayFor` answers for a house with a node line, so our
  *    server's relay is not asked (`buildIceServers` is not reached);
+ *  - `turn` (5661d): this device's microphone goes from one line to another,
+ *    both allowed only the node's relay — it arrives, and both ends of the
+ *    chosen pair are relay addresses on the node's own machine;
  *  - `question` (5659a, P242): a question asked in the call comes back over
  *    the line as the node's `space_call_qa_question` under the id the asker
  *    gave it — the nonce of its sealed text, the same id under which this
@@ -17476,9 +17480,15 @@ const houseTransport = scenarioOf({
  *  - `member-left`: the member hangs up on the founder's text and the node
  *    says so here (`space_call_participant_left` for that member);
  *  - `leave`: hung up, the call is idle and holds no microphone.
- * Media over the node's SFU and TURN is not walked here (5661d).
+ *  - `sfu` (5661d): the call once more, moving to the node's SFU above one
+ *    participant (`setSfuAbove`) instead of six — founder and the same member
+ *    walk the app's own way there (the node's token, LiveKit, the frame keys);
+ *    the member's receipt says the founder's sound reached it;
+ *  - `sfu-sound`: the member's sound arrives here from the node's own machine
+ *    and decodes — the call's keys fit, the SFU only passed sealed frames on.
  * Figures: `nodeFrames` (the node's call and question frames on the line),
- * `signals` (the member's sdp + ice from the node), `relay` (1 = node, 0 = none).
+ * `signals` (the member's sdp + ice from the node), `relay` (1 = node, 0 =
+ * none), `turnPackets` and `sfuPackets` (sound that arrived over each).
  */
 const NODE_CALL_QUESTION_TEXT = 'Prüf-Frage über den Knoten';
 const NODE_CALL_WAIT_MS = 30_000;
@@ -17499,9 +17509,9 @@ async function nodeCallMember(sp: Space): Promise<{ role: string; deviceId: stri
 
 const houseNodeCall = scenarioOf({
   id: 'house.node-call',
-  timeoutMs: 900_000,
+  timeoutMs: 1_500_000,
   async run(ctx) {
-    const steps = ['line', 'free', 'join', 'relay', 'question', 'member', 'signals', 'member-left', 'leave'];
+    const steps = ['line', 'free', 'join', 'relay', 'turn', 'question', 'member', 'signals', 'member-left', 'leave', 'sfu', 'sfu-sound'];
     if (ctx.role !== TESTHAUS_FOUNDER_ROLE) {
       for (const step of steps) ctx.skip(step, `the Testhaus' founder ${TESTHAUS_FOUNDER_ROLE} holds this call`);
       return;
@@ -17515,10 +17525,14 @@ const houseNodeCall = scenarioOf({
     let nodeFrames = 0;
     let signals = 0;
     let relayVia: 'node' | 'none' | null = null;
+    let nodeRelay: RTCIceServer[] = [];
+    let turnPackets = 0;
+    let sfuPackets = 0;
     const countOff = onHouseLineFrame((s, f) => {
       if (s === sp.id && typeof f.type === 'string' && f.type.startsWith('space_call_')) nodeFrames++;
     });
     let mgr: SpaceCallManager | null = null;
+    let sfuCall: SpaceCallManager | null = null;
     try {
       await ctx.step('line', () => testhausLine(sp.id, ctx.signal));
       await ctx.step('free', async () => {
@@ -17558,7 +17572,22 @@ const houseNodeCall = scenarioOf({
         const relay = await houseRelayFor(sp.id);
         if (!relay) throw new Error('das Testhaus nimmt für den Anruf das Relais unseres Servers — es hat hier keine Hausleitung');
         relayVia = relay.via;
+        nodeRelay = relay.iceServers;
         testhausDiag(`node-call-relay-${relay.via}`, sp.id);
+      });
+      const nodeHosts = relayHosts(nodeRelay);
+      if (relayVia !== 'node') ctx.skip('turn', 'the node offers no relay');
+      else await ctx.step('turn', async () => {
+        const mic = m.getLocalStream()?.getAudioTracks()[0];
+        if (!mic) throw new Error('der Anruf hält kein Mikrofon');
+        const got = await soundOverRelay(nodeRelay, mic, NODE_CALL_WAIT_MS, ctx.signal);
+        turnPackets = got.packets;
+        if (!got.ends || got.packets < 20) throw new Error(`über das Relais des Knotens kamen ${got.packets} Ton-Pakete an (Leitung ${got.ice}, ${NODE_CALL_WAIT_MS / 1000} s gewartet)`);
+        for (const end of [got.ends.local, got.ends.remote]) {
+          if (end.type !== 'relay' && end.type !== 'prflx') throw new Error(`die Leitung lief über „${end.type}“ statt über das Relais`);
+          if (end.address && !nodeHosts.includes(end.address)) throw new Error('die Leitung lief über ein Relais, das nicht der Knoten ist');
+        }
+        testhausDiag(`node-call-turn:${got.packets}`, sp.id);
       });
       await ctx.step('question', async () => {
         const qs = m.getQuestions();
@@ -17646,13 +17675,75 @@ const houseNodeCall = scenarioOf({
         if (m.getState() !== 'idle') throw new Error(`nach dem Auflegen steht der Anruf auf „${m.getState()}"`);
         if (m.getLocalStream()) throw new Error('nach dem Auflegen hält der Anruf das Mikrofon noch');
       });
+      if (!member) {
+        for (const step of ['sfu', 'sfu-sound']) ctx.skip(step, 'no adult member of the Testhaus among the partners');
+      } else {
+        const sfuErrors: string[] = [];
+        sfuCall = new SpaceCallManager({
+          onStateChange: () => {}, onParticipantsChange: () => {}, onLocalStream: () => {},
+          onError: (e) => { sfuErrors.push(e.code); },
+          onModeratorsChange: () => {},
+          onKicked: () => { sfuErrors.push('kicked'); }, onMutedByModerator: () => {}, onScreenShareChange: () => {},
+        });
+        const c = sfuCall;
+        c.setSfuAbove(1);
+        const player = new Audio();
+        player.muted = true;
+        let asked = false;
+        try {
+          await ctx.step('sfu', async () => {
+            void c.join(sp.id, identity.deviceId, 'audio', houseCallE2EE(sp.id, identity.deviceId),
+              (ws: WebSocket) => getLineProof(ws, identity, 'auth').catch(() => null) as Promise<Record<string, unknown> | null>)
+              .catch((e: unknown) => { sfuErrors.push(e instanceof Error ? e.message : String(e)); });
+            await pollFor(async () => c.getState() === 'active' || sfuErrors.length > 0, NODE_CALL_WAIT_MS, ctx.signal);
+            if (sfuErrors.length) throw new Error(`der Haus-Anruf meldete ${sfuErrors.join(', ')}`);
+            if (c.getState() !== 'active') throw new Error(`der zweite Haus-Anruf kam nicht zustande (Zustand ${c.getState()})`);
+            if (!c.sfuWay().available) throw new Error('der Knoten bietet dem Anruf keinen Video-Server an');
+            const nonce = newNonce();
+            asked = true;
+            await sendText(member.deviceId, testText(NODE_CALL_SFU_SCENARIO, nonce));
+            await waitFor(() => hasReceipt(member.deviceId, nonce) || partnerSaid(member.deviceId, nonce) !== null,
+              CHAT_EVENTS, NODE_CALL_FREE_WAIT_MS + 2 * NODE_CALL_SIGNAL_WAIT_MS + 30_000, ctx.signal,
+              `${member.role} kam nicht auf den Video-Server des Knotens (hier: ${c.getMode()}${c.sfuWay().error ? `, ${c.sfuWay().error}` : ''})`);
+            const said = partnerSaid(member.deviceId, nonce);
+            if (said !== null) throw new Error(`${member.role}: ${said}`);
+            if (c.getMode() !== 'sfu') throw new Error(`der Anruf ging hier nicht auf den Video-Server des Knotens (${c.sfuWay().error ?? 'kein Wechsel'})`);
+            testhausDiag('node-call-sfu', sp.id);
+          });
+          await ctx.step('sfu-sound', async () => {
+            let decoded = 0;
+            let ends: ReturnType<typeof chosenEnds> = null;
+            const ok = await pollFor(async () => {
+              // Chromium decodes a remote track only while something plays it.
+              const stream = c.getParticipants().find((p) => idHexOf(p.deviceId) === idHexOf(member.deviceId))?.stream ?? null;
+              if (stream && player.srcObject !== stream) { player.srcObject = stream; void player.play().catch(() => {}); }
+              const report = await c.sfuSoundStats(member.deviceId);
+              const got = countSound(report);
+              sfuPackets = got.packets;
+              decoded = got.decoded;
+              ends = chosenEnds(report);
+              return sfuPackets > 0 && decoded > 0 && !!ends;
+            }, NODE_CALL_WAIT_MS, ctx.signal);
+            if (!ok) throw new Error(`vom Ton von ${member.role} kamen über den Video-Server ${sfuPackets} Pakete an, ${decoded} Töne lesbar${ends ? '' : ', keine Leitung gewählt'} (${NODE_CALL_WAIT_MS / 1000} s gewartet)`);
+            const from = (ends as ReturnType<typeof chosenEnds>)?.remote.address ?? '';
+            if (nodeHosts.length && from && !nodeHosts.includes(from)) throw new Error('der Ton kam nicht vom Rechner des Knotens');
+            testhausDiag(`node-call-sfu-sound:${sfuPackets}`, sp.id);
+          });
+        } finally {
+          player.pause();
+          player.srcObject = null;
+          if (asked) void sendText(member.deviceId, testText(NODE_CALL_LEAVE_SCENARIO, newNonce())).catch(() => {});
+          await c.leave().catch(() => {});
+        }
+      }
     } finally {
       countOff();
       if (mgr && mgr.getState() !== 'idle') await mgr.leave().catch(() => {});
       mgr?.destroy();
+      sfuCall?.destroy();
       setOwnCall(null);
     }
-    ctx.figures?.({ nodeFrames, signals, relay: relayVia === 'node' ? 1 : 0 });
+    ctx.figures?.({ nodeFrames, signals, relay: relayVia === 'node' ? 1 : 0, turnPackets, sfuPackets });
   },
 });
 

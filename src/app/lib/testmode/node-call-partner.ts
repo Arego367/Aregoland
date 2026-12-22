@@ -17,6 +17,10 @@
  *   from the node), then the receipt `<nonce>`. Without it the call is left
  *   after {@link NODE_CALL_HOLD_MS}.
  *
+ *   `[Testlauf] house.node-call-sfu <nonce>` (5661d) → the same join, but this
+ *   call moves to the node's SFU above one participant: the receipt says this
+ *   device is on the SFU and the founder's sound arrives here over it.
+ *
  * While it holds the call it answers other partners' calls „busy"
  * (`holdForHouseCall`). Only the Testhaus is ever touched; nothing is sent
  * into it but the call itself.
@@ -33,10 +37,12 @@ import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { houseLineOpen, onHouseLineFrame } from '@/app/lib/house-line';
 import { onHouseCallFrame } from '@/app/lib/house-call-line';
 import { SpaceCallManager } from '@/app/lib/space-call-manager';
+import { countSound } from '@/app/lib/testmode/node-call-media';
 import { getLineProof } from '@/app/auth/ownership-proof';
 
 export const NODE_CALL_JOIN_SCENARIO = 'house.node-call-join';
 export const NODE_CALL_LEAVE_SCENARIO = 'house.node-call-leave';
+export const NODE_CALL_SFU_SCENARIO = 'house.node-call-sfu';
 /** How long the member waits for its own round to end before it joins. */
 export const NODE_CALL_FREE_WAIT_MS = 4 * 60_000;
 /** How long the node's seat and the founder's signals may take, each. */
@@ -56,8 +62,8 @@ const idHex = (id: unknown): string => String(id ?? '').replace(/^AC-/i, '').rep
 /** The call held for a founder: its end, called by the leave text or the hold's time. */
 let held: { peer: string; end: () => Promise<void> } | null = null;
 
-/** `house.node-call-join` from `peer`: join its Testhaus' call over the node and read its signals. */
-export async function nodeCallJoin(peer: string, nonce: string): Promise<void> {
+/** `house.node-call-join` from `peer`: join its Testhaus' call over the node and read its signals (`sfu`: its sound over the node's SFU). */
+export async function nodeCallJoin(peer: string, nonce: string, sfu = false): Promise<void> {
   const say = (why: string) => sendText(peer, trailText(nonce, why));
   const { identity, calls } = getTestBridge();
   const sp = testhausOf(peer);
@@ -92,6 +98,7 @@ export async function nodeCallJoin(peer: string, nonce: string): Promise<void> {
     onModeratorsChange: () => {},
     onKicked: () => { errors.push('kicked'); }, onMutedByModerator: () => {}, onScreenShareChange: () => {},
   });
+  if (sfu) mgr.setSfuAbove(1);
   let ended = false;
   const end = async () => {
     if (ended) return;
@@ -113,8 +120,19 @@ export async function nodeCallJoin(peer: string, nonce: string): Promise<void> {
     if (!seated) throw new Error(`der Knoten setzte dieses Gerät nicht in den Anruf (kein space_call_joined auf der Hausleitung, Zustand ${mgr.getState()})`);
     if (mgr.getState() !== 'active') throw new Error(`der Haus-Anruf kam nicht zustande (Zustand ${mgr.getState()})`);
     const signalsUntil = Date.now() + NODE_CALL_SIGNAL_WAIT_MS;
-    while ((sdp === 0 || ice === 0) && Date.now() < signalsUntil && !ended) await pause(500);
-    if (sdp === 0 || ice === 0) throw new Error(`über den Knoten kamen vom Gründer ${sdp} SDP und ${ice} ICE (${NODE_CALL_SIGNAL_WAIT_MS / 1000} s gewartet)`);
+    if (sfu) {
+      let packets = 0;
+      while (packets === 0 && !errors.length && !ended && Date.now() < signalsUntil) {
+        await pause(500);
+        packets = countSound(await mgr.sfuSoundStats(peer)).packets;
+      }
+      const way = mgr.sfuWay();
+      if (errors.length) throw new Error(`der Haus-Anruf meldete ${errors.join(', ')}`);
+      if (way.mode !== 'sfu') throw new Error(`der Anruf ging hier nicht auf den Video-Server des Knotens (${way.available ? way.error ?? 'kein Wechsel' : 'der Knoten bietet keinen an'})`);
+      if (packets === 0) throw new Error(`über den Video-Server des Knotens kam hier kein Ton des Gründers an (${NODE_CALL_SIGNAL_WAIT_MS / 1000} s gewartet)`);
+    }
+    while (!sfu && (sdp === 0 || ice === 0) && Date.now() < signalsUntil && !ended) await pause(500);
+    if (!sfu && (sdp === 0 || ice === 0)) throw new Error(`über den Knoten kamen vom Gründer ${sdp} SDP und ${ice} ICE (${NODE_CALL_SIGNAL_WAIT_MS / 1000} s gewartet)`);
   } catch (err) {
     await end();
     return say(err instanceof Error ? err.message : String(err));
