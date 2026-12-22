@@ -36,14 +36,14 @@
 import { loadIdentity, readOwnClusterDevices } from "@/app/auth/identity";
 import { deriveDeviceIdFromJwk } from "@/app/auth/device-id";
 import { deriveRoomId } from "@/app/auth/share";
-import { nestFetch } from "@/app/lib/nest/nest-auth";
+import { nestFetch, nestKeyUnknown } from "@/app/lib/nest/nest-auth";
 import { type NestByteMaterial } from "@/app/lib/nest/nest-byte-crypto";
 import { nestMailSignedData } from "@/app/lib/nest/nest-mail-send";
 import { getOwnNestCard, sameDeviceId, signOwnNestCard, signOwnNestLine, keepContactLines } from "@/app/lib/nest/nest-card";
 import { getNestMailSink, getNestBodySink } from "@/app/lib/nest/nest-mail-sink";
 import { putNestWindow, getNestWindows, heldNestWindows, dropNestWindows } from "@/app/lib/nest/nest-partial-store";
 import { sha256HexOfBlob } from "@/app/lib/sha256-stream";
-import { logDiag } from "@/app/lib/diagnostics";
+import { logDiag, shortId as diagShortId } from "@/app/lib/diagnostics";
 import { decryptFromSender } from "@/app/lib/cross-owner-crypto";
 import type { NestRestKeys } from "@/app/lib/nest/nest-rest-crypto";
 import { queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
@@ -222,6 +222,31 @@ export async function dropOwnCardIfNoNest(knownNestIds: string[]): Promise<void>
  */
 export const NO_MAILBOX_RECHECK_MS = 60 * 60_000;
 const noMailboxAt = new Map<string, number>();
+
+/**
+ * 6615 (card 10 10.64): why the last mail list of an address did not answer,
+ * logged once per change and not every round. `no-key` = nothing was sent: no
+ * key of that Nest is known (its health did not answer — e.g. a stand-in whose
+ * Nest is gone —, and no other way carried it); the 503 `x-nest-seal2:
+ * unknown` is the app's own, never the Nest's. Before, #430 read „nest mail
+ * list failed status=503" ~50 times an hour from two stand-ins of old Nests.
+ */
+const listFailedWhy = new Map<string, string>();
+
+/** 6615: note a failed mail list of `base` — one diag line when the reason changes. */
+export function noteMailListFailed(base: string, res: Response, deviceId?: string): void {
+  const why = nestKeyUnknown(res) ? "no-key" : `status=${res.status}`;
+  if (listFailedWhy.get(base) === why) return;
+  listFailedWhy.set(base, why);
+  const peer = `peer=${deviceId ? diagShortId(deviceId) : "unbound"}`;
+  if (why === "no-key") logDiag("sync", "nest mail list not sent", `${peer} no key of this Nest known (its health did not answer)`);
+  else logDiag("sync", "nest mail list failed", `${peer} ${why}`);
+}
+
+/** 6615: the mail list of `base` answered — a later failure is logged again. */
+function noteMailListAnswered(base: string): void {
+  listFailedWhy.delete(base);
+}
 
 /**
  * 5145 (card 10 10.64 „The mail"): the Nest keeps contact mail only sealed to
@@ -446,10 +471,11 @@ export async function takeNestMail(
         // An older Nest has no mailbox (404) — nothing to take, nothing to say,
         // and nothing to ask for the next hour (4564c).
         if (res.status === 404) noMailboxAt.set(base, Date.now());
-        else logDiag("sync", "nest mail list failed", `status=${res.status}`);
+        else noteMailListFailed(base, res, ep.deviceId);
         break;
       }
       noMailboxAt.delete(base);
+      noteMailListAnswered(base);
       const plain = new Uint8Array(await res.arrayBuffer());
       let answer: MailAnswer;
       try { answer = JSON.parse(new TextDecoder().decode(plain)) as MailAnswer; } catch { break; }

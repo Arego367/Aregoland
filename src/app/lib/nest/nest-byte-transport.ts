@@ -76,7 +76,7 @@ import {
 // 939 — „Auch im Mobilfunk hochladen": bremst nur das SELBSTTÄTIGE Verteilen.
 import { shouldDeferAutoUpload } from "@/app/lib/auto-upload-policy";
 import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
-import { nestFetch, NestUnreachableError, setNestLineRoute, setNestNetResolver } from "@/app/lib/nest/nest-auth";
+import { nestFetch, NestUnreachableError, setNestLineRoute, setNestNetResolver, lineOnlyAddress } from "@/app/lib/nest/nest-auth";
 import { sha256HexOfBlob } from "@/app/lib/sha256-stream";
 import {
   NEST_WINDOW_CHUNKS, putNestWindow, getNestWindows, heldNestWindows, dropNestWindows, sweepNestWindows,
@@ -260,6 +260,8 @@ const NEST_ANSWER_PROBE_TIMEOUT_MS = 5_000;
  * itself is never read — the check carries no account data and no token.
  */
 export async function nestAnswersBelowCors(url: string): Promise<boolean> {
+  // 6615: an address that resolves nowhere answers nothing — not asked.
+  if (lineOnlyAddress(url)) return false;
   try {
     const origin = new URL(url).origin;
     await fetch(`${origin}/nest/health`, {

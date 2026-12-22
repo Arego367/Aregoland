@@ -56,6 +56,8 @@ class OwnNestMail(
 ) {
     private val running = AtomicBoolean(false)
     private val noMailboxAt = ConcurrentHashMap<String, Long>()
+    /** 6615 (card 10 10.64): why the last list of an address failed — logged once per change, „no-key" = nothing sent. */
+    private val listFailedWhy = ConcurrentHashMap<String, String>()
     private val mailKeys = ConcurrentHashMap<String, JSONObject>()
 
     /**
@@ -118,10 +120,17 @@ class OwnNestMail(
             }
             if (!res.ok) {
                 if (res.status == 404) noMailboxAt[base] = System.currentTimeMillis()
-                else Log.i(TAG, "list failed: status=${res.status}")
+                else {
+                    val why = if (nest.keyUnknown(res)) "no-key" else "status=${res.status}"
+                    if (listFailedWhy.put(base, why) != why) {
+                        if (why == "no-key") Log.i(TAG, "list not sent: no key of this Nest known")
+                        else Log.i(TAG, "list failed: $why")
+                    }
+                }
                 break
             }
             noMailboxAt.remove(base)
+            listFailedWhy.remove(base)
             val answer = runCatching { JSONObject(res.text()) }.getOrNull() ?: break
             if (page == 0) {
                 first = answer

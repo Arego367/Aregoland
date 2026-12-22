@@ -177,6 +177,8 @@ async function probeSigns(url: string): Promise<{ signs: boolean; healthDown: bo
   let outcome: "ok" | "notOk" | "unreachable";
   let body: string | null = null;
   try {
+    // 6615: an address that resolves nowhere is not asked.
+    if (lineOnlyAddress(origin)) throw new NestUnreachableError(origin, Date.now() + LINE_ONLY_RETRY_MS);
     const res = await fetch(`${origin}/nest/health`, { signal: AbortSignal.timeout(flowJson<{ healthMs: number }>("limits").healthMs) });
     outcome = res.ok ? "ok" : "notOk";
     if (res.ok) body = await res.text().catch(() => null);
@@ -340,6 +342,10 @@ export const LINE_ONLY_RETRY_MS = 30_000;
  * stays reachable by address.
  */
 export function addressBlockedHere(url: string): boolean {
+  // 6615: an address that only names a Nest by its id resolves nowhere — every
+  // plain request there waited for the name lookup to fail (~5 s on Linux) and
+  // the sealed one made up its 503; only the line reaches it, on every platform.
+  if (lineOnlyAddress(url)) return true;
   if (isTauri()) return false;
   const page = typeof location !== "undefined" ? location.protocol : "";
   if (page !== "https:") return false;
@@ -348,6 +354,20 @@ export function addressBlockedHere(url: string): boolean {
   if (u.protocol !== "http:") return false;
   const host = u.hostname.replace(/^\[|\]$/g, "");
   return !(host === "localhost" || host === "127.0.0.1" || host === "::1" || host.endsWith(".localhost"));
+}
+
+/**
+ * 6615 (card 10 10.66): the 6264i form `http://nest-<16 hex of its id>.local:<port>`
+ * — a stand-in, or the last address a pairing stores when the Nest named no
+ * other. It resolves nowhere by design; the Nest is reached over its line by
+ * id (or its internet address). Nothing is ever fetched at it directly.
+ */
+export function lineOnlyAddress(url: string): boolean {
+  try {
+    return /^nest-[0-9a-f]{16}\.local$/i.test(new URL(url).hostname);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -642,6 +662,15 @@ async function sealedFetch(url: string, init: RequestInit, authToken: string, pl
 /** 6116co: the answer {@link sealedFetch} makes up when no key is known — nothing from the Nest itself. */
 function keyUnknown(res: Response): boolean {
   return res.status === 503 && res.headers.get("x-nest-seal2") === "unknown";
+}
+
+/**
+ * 6615: is this answer the one {@link nestFetch} made up because no key of the
+ * Nest is known (nothing was sent), not one the Nest gave? A caller logging a
+ * status says so instead of „the Nest answered 503".
+ */
+export function nestKeyUnknown(res: Response): boolean {
+  return keyUnknown(res);
 }
 
 /** The inner request's head (same for the address and the line): id, method, path, headers with the signature `X-Nest-Sig2`. */

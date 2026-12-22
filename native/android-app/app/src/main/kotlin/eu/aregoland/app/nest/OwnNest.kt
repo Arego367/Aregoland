@@ -172,6 +172,13 @@ class OwnNest(private val core: AppCore) {
 
     private fun fetchWay(url: String, keys: NestKeys, method: String, headers: Map<String, String>, body: ByteArray?, force: Boolean, plain: Boolean, timeoutMs: Int): Answer {
         val origin = originOf(url)
+        // 6615 (card 10 10.66): the 6264i form resolves nowhere — never asked at
+        // the address; its internet address or its line, else unreachable.
+        if (lineOnlyAddress(url)) {
+            overNet(url, keys, method, headers, body, force, plain, timeoutMs)?.let { return it }
+            overLine(url, keys, method, headers, body, plain)?.let { return it }
+            throw Unreachable(origin, now() + LINE_ONLY_RETRY_MS)
+        }
         val retryAt = auth(JSONObject().put("q", "held").put("origin", origin).put("now", now()).put("force", force), act = true)
         if (retryAt is Number) {
             // 4220ax/6264p: its address is out of reach — its internet address, then its line.
@@ -237,8 +244,8 @@ class OwnNest(private val core: AppCore) {
         return open(r.body)
     }
 
-    /** 503 `x-nest-seal2: unknown`: no key of this Nest known, nothing went. */
-    private fun keyUnknown(res: Answer): Boolean = res.status == 503 && res.header("x-nest-seal2") == "unknown"
+    /** 503 `x-nest-seal2: unknown`: no key of this Nest known, nothing went (6615: callers name it so, not „503"). */
+    fun keyUnknown(res: Answer): Boolean = res.status == 503 && res.header("x-nest-seal2") == "unknown"
 
     private fun signedFetch(url: String, keys: NestKeys, method: String, headers: Map<String, String>, body: ByteArray?, plain: Boolean, timeoutMs: Int): Answer {
         val origin = originOf(url)
@@ -461,6 +468,13 @@ class OwnNest(private val core: AppCore) {
          * `http://nest-<16 hex of the id>.local:8765`, the 6264i form, which
          * resolves nowhere and is reached over the line by id. Each id once.
          */
+        /** 6615: the web's `lineOnlyAddress` — `nest-<16 hex>.local`, reached only over the line. */
+        internal fun lineOnlyAddress(url: String): Boolean =
+            runCatching { Regex("^nest-[0-9a-f]{16}\\.local$", RegexOption.IGNORE_CASE).matches(java.net.URI(url).host ?: "") }.getOrDefault(false)
+
+        /** 6615: the web's `LINE_ONLY_RETRY_MS` — when a line-only Nest is asked again. */
+        private const val LINE_ONLY_RETRY_MS = 30_000L
+
         internal fun standIns(known: MutableSet<String>, ids: List<String>): List<Endpoint> {
             val out = ArrayList<Endpoint>()
             for (id in ids) {
