@@ -272,7 +272,7 @@ import { defaultRejectTemplate } from "@/app/lib/reject-templates";
 import { buildGroupRecipients, buildGroupContentRecipients, resolveContactRequestName, getPeerIdFromRoomId, resolveSenderDisplayName, resolveShareableSenderName, ownShareableName, ownShareableNameAs, ownKnownDisplayName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import {
   setActiveHouseCall, callPeerName, forgetCallPeerNames, registerCallKeySender,
-  registerHouseCallGuestInviter, subscribeHouseCallRoster, noteHouseCallLinePeers, type GuestInvite,
+  registerHouseCallGuestInviter, subscribeHouseCallRoster, setGuestCallPeers, type GuestInvite,
 } from "@/app/lib/house-call-guest";
 import { onNotificationTarget, dropNotificationTap, targetForChat } from "@/app/lib/notification-tap";
 import { kreisNewsKeys, KREIS_NEWS_KIDS } from "@/app/lib/kreis-news";
@@ -3238,7 +3238,8 @@ export default function App() {
           if (others.length !== before.length || others.some((id) => !before.includes(id))) tellGroupCallLiveRef.current(false);
         }
         // 2956an: a guest meets the members only over the call's key line.
-        if (groupCallAsHouseGuestRef.current) noteHouseCallLinePeers(parts.map((p) => p.deviceId));
+        // 6760: and only while they are in it does his sender gate let their call key in.
+        if (groupCallAsHouseGuestRef.current) setGuestCallPeers(parts.map((p) => p.deviceId));
         // Nimmt ein Gerät einer Person an, verstummen die nativen Klingel-
         // Benachrichtigungen ihrer ANDEREN Geräte (analog 1:1-Fan-out; das
         // In-App-Banner der Geschwister stoppt schon über call_handled).
@@ -3318,7 +3319,7 @@ export default function App() {
   //
   // 2956: the same path carries a house member's key to a guest in his house
   // call (`sendCallKeyToGuest`) — `stillActive` says whose call it is.
-  const sendCallKeyWithRetry = useCallback((peerDeviceId: string, msg: GroupCallKeyMessage, stillActive: () => boolean) => {
+  const sendCallKeyWithRetry = useCallback((peerDeviceId: string, msg: GroupCallKeyMessage, stillActive: () => boolean, lineStands?: () => boolean) => {
     // 3301 (H5c): the key of a group call goes as the identity the call runs as.
     const ownCall = !!groupCallSpaceIdRef.current && msg.channelId === `call:${groupCallSpaceIdRef.current}`;
     const me = (ownCall ? groupCallSelfRef.current : null) ?? identity ?? loadIdentity();
@@ -3334,7 +3335,9 @@ export default function App() {
     // participant stands (both sides then opened each other's sealed
     // candidates), at most for about a minute; a received key is filed again
     // under the same record, so a repeat changes nothing there.
-    const peerConnected = () => ownCall && (groupCallManagerRef.current?.isPeerConnected(peerDeviceId) ?? false);
+    // 6760: a house member's key to a guest repeats the same way (`lineStands`).
+    const repeating = ownCall || !!lineStands;
+    const peerConnected = () => lineStands?.() ?? (ownCall && (groupCallManagerRef.current?.isPeerConnected(peerDeviceId) ?? false));
     // A rotated key (someone left) has its own sender; the old one must not
     // overwrite it over there.
     const stale = () => repeats > 0 && loadOwnSenderKey(msg.channelId)?.keyBase64 !== msg.keyBase64;
@@ -3346,7 +3349,7 @@ export default function App() {
         if (sent) {
           if (repeats === 0) logCallDiag('Gruppen-Anruf Schlüssel gesendet', `an=${shortId(peerDeviceId)} versuch=${attempts + 1}`);
           repeats += 1;
-          if (ownCall && repeats < 15) setTimeout(tryOnce, 4000);
+          if (repeating && repeats < 15) setTimeout(tryOnce, 4000);
           return;
         }
         attempts += 1;

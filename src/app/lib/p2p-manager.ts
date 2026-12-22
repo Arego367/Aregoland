@@ -80,6 +80,7 @@ import { timedMuxPart } from '@/app/lib/mux-dispatch-watch';
 import { isUnknownSender, shouldDropFromUnknown, shouldDropIncomingFrom } from '@/app/lib/menschen-unknown';
 import { isVouchedGroupCoMember, isGroupTraffic } from '@/app/lib/menschen-group-members';
 import { isHouseCoMember } from '@/app/lib/house-co-member';
+import { isRunningHouseCallLinePeer } from '@/app/lib/house-call-guest';
 import { CoreCard, queryCard } from '@/app/lib/core/app-core';
 import { absorbGroupActorProof, groupPacketJson, isProvenKinship } from '@/app/lib/group-actor-proof';
 import { loadIdentity } from '@/app/auth/identity';
@@ -730,13 +731,13 @@ export function coMemberFramePasses(envelopeType: unknown, text: string): boolea
   return rxGate<boolean>('coMemberPasses', { t: envelopeType, text });
 }
 
-type SenderVerdict = 'pass' | 'blocked' | 'coMember' | 'stranger';
+type SenderVerdict = 'pass' | 'blocked' | 'coMember' | 'callPeer' | 'stranger';
 
 /**
  * Who sends on this line — the core's verdict over the facts it asks for.
  * A lookup that throws lets the frame pass (never blocked by mistake).
  */
-function senderVerdict(roomId: string, me: string | null | undefined): SenderVerdict {
+export function senderVerdict(roomId: string, me: string | null | undefined): SenderVerdict {
   const f: Record<string, unknown> = {};
   for (let round = 0; round < 6; round++) {
     const out = rxGate<{ v?: SenderVerdict; need?: string[]; peer?: string }>('sender', { room: roomId, me: me ?? null, f });
@@ -752,12 +753,19 @@ function senderVerdict(roomId: string, me: string | null | undefined): SenderVer
           isKnown: (id) => !isUnknownSender(id, me),
         });
         else if (name === 'house') f.house = isHouseCoMember(peer, me);
+        // 6760: a guest and a member of the running house call are mostly no contacts — their call key has to come through.
+        else if (name === 'callLine') f.callLine = isRunningHouseCallLinePeer(peer);
       }
     } catch {
       f.threw = true;
     }
   }
   return 'pass';
+}
+
+/** What of an opened frame of a sender with this verdict goes on (the core's; also asked by the test mode's `calls.guest-key`). */
+export function senderFrameFate(verdict: SenderVerdict, t: unknown, text: string): 'pass' | 'drop' | 'ack' | 'ackRing' {
+  return rxGate('frame', { verdict, t, text });
 }
 
 /* 4931ae: a moment head's chunk count (a safe whole number from 0) is the core's (`rest_rx.rs`). */
@@ -7055,7 +7063,7 @@ export class P2PManager {
         // rule's — it goes on to `dispatchCallSignal`, whose gate
         // (`shouldDropIncomingFrom` → „Anrufe von Unbekannten" + self-unlock)
         // drops it silently there unless both let it through.
-        const onward = verdict === 'pass' ? 'pass' : rxGate<'pass' | 'drop' | 'ack' | 'ackRing'>('frame', { verdict, t: msg.t, text });
+        const onward = verdict === 'pass' ? 'pass' : senderFrameFate(verdict, msg.t, text);
         if (onward === 'ack' || onward === 'ackRing') {
           // 3509ao: a group call frame from someone who is no contact and in
           // no group of mine vouched for — said in the call diagnostics.

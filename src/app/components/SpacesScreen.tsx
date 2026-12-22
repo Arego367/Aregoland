@@ -3313,7 +3313,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           // 3301: in a profile's Haus the profile's nickname, never the page's name.
           senderName: furtherIdentityOfDevice(identity.deviceId) ? ownShareableNameAs(identity.deviceId)
             : memberListMayCarryMyName([guestId]) ? ownShareableName() : NO_NAME,
-        }, () => spaceCallSpaceIdRef.current === spaceId && !!spaceCallManagerRef.current?.isGuest(guestId));
+        }, () => spaceCallSpaceIdRef.current === spaceId && !!spaceCallManagerRef.current?.isGuest(guestId),
+        () => spaceCallManagerRef.current?.isPeerConnected(guestId) ?? false);
       }
     };
 

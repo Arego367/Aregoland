@@ -44,18 +44,30 @@ interface ActiveHouseCall {
 
 let active: ActiveHouseCall | null = null;
 
+/** 6760: on the guest's device, everyone in the running house call (its roster). */
+let guestCallPeers = new Set<string>();
+
 /** SpacesScreen (member) or App (guest) reports its running house call; `null` = over. */
 export function setActiveHouseCall(call: { spaceId: string; guestIds: string[]; asGuest: boolean } | null): void {
   if (!call) {
     active = null;
+    guestCallPeers = new Set();
     callPeerNames.clear();
     parkedKeys.clear();
     return;
   }
-  if (active && active.spaceId !== call.spaceId) callPeerNames.clear();
+  if (active && active.spaceId !== call.spaceId) {
+    callPeerNames.clear();
+    guestCallPeers = new Set();
+  }
   active = { spaceId: call.spaceId, guestIds: new Set(call.guestIds), asGuest: call.asGuest };
   if (!call.asGuest) noteHouseCallLinePeers(call.guestIds);
   flushParkedKeys();
+}
+
+/** A house call runs on this device (as member or guest) — the test mode leaves its state alone then. */
+export function houseCallRunning(): boolean {
+  return !!active;
 }
 
 export function houseCallChannelId(spaceId: string): string {
@@ -137,6 +149,25 @@ export function isActiveHouseCallGuest(deviceId: string): boolean {
   return !!active && active.guestIds.has(deviceId);
 }
 
+/** App (guest): who is in the house call it sits in as a guest, at every roster change. */
+export function setGuestCallPeers(deviceIds: Iterable<string>): void {
+  guestCallPeers = new Set([...deviceIds].filter(Boolean));
+  noteHouseCallLinePeers(guestCallPeers);
+}
+
+/**
+ * 6760: does the house call running here right now need a call key from this
+ * device over the 1:1 line — on a member's device from its guests, on the
+ * guest's device from everyone in the call? A guest and a member are mostly no
+ * contacts, so the line's sender gate (`rx_gate.rs`, „Nachrichten von
+ * Unbekannten" off) asks this before it drops the key as a stranger's. It opens
+ * the gate for the key only, and closes with the call.
+ */
+export function isRunningHouseCallLinePeer(deviceId: string): boolean {
+  if (!active) return false;
+  return active.asGuest ? guestCallPeers.has(deviceId) : active.guestIds.has(deviceId);
+}
+
 // ── Peers of the guest line, for the people list (2956an) ───────────────────
 
 /**
@@ -150,7 +181,7 @@ export function isActiveHouseCallGuest(deviceId: string): boolean {
  */
 const houseCallLinePeers = new Set<string>();
 
-export function noteHouseCallLinePeers(deviceIds: Iterable<string>): void {
+function noteHouseCallLinePeers(deviceIds: Iterable<string>): void {
   for (const id of deviceIds) if (id) houseCallLinePeers.add(id);
 }
 
@@ -180,16 +211,20 @@ export function forgetCallPeerNames(): void {
 
 // ── What only App.tsx can do ────────────────────────────────────────────────
 
-type CallKeySender = (peerDeviceId: string, msg: GroupCallKeyMessage, stillActive: () => boolean) => void;
+type CallKeySender = (peerDeviceId: string, msg: GroupCallKeyMessage, stillActive: () => boolean, lineStands?: () => boolean) => void;
 let keySender: CallKeySender | null = null;
 
 export function registerCallKeySender(fn: CallKeySender | null): void {
   keySender = fn;
 }
 
-/** A member's own call key to a guest, over the 1:1 line (with retry). */
-export function sendCallKeyToGuest(peerDeviceId: string, msg: GroupCallKeyMessage, stillActive: () => boolean): void {
-  keySender?.(peerDeviceId, msg, stillActive);
+/**
+ * A member's own call key to a guest, over the 1:1 line (with retry). 6760: it
+ * goes again until `lineStands` — a key can reach the guest before his roster
+ * names its sender, and his sender gate then drops it.
+ */
+export function sendCallKeyToGuest(peerDeviceId: string, msg: GroupCallKeyMessage, stillActive: () => boolean, lineStands: () => boolean): void {
+  keySender?.(peerDeviceId, msg, stillActive, lineStands);
 }
 
 export interface GuestInvite {

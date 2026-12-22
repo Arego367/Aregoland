@@ -11663,6 +11663,14 @@
             "focus": "Fokus auf einem Knopf hält sie sichtbar"
           }
         },
+        "guest-key": {
+          "title": "Haus-Anruf – Gast und Mitglied ohne Kontakt",
+          "steps": {
+            "peers": "Nur wer im laufenden Anruf ist, zählt",
+            "sender": "Das Tor für Unbekannte erkennt ihn",
+            "key": "Der Anruf-Schlüssel kommt durch, sonst nichts"
+          }
+        },
         "group-split": {
           "title": "Gruppenanruf – Aufteilung mit eigenem Bild",
           "steps": {

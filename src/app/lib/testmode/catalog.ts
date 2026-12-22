@@ -7959,6 +7959,67 @@ const groupSplit = scenarioOf({
 });
 
 /**
+ * 6760 (card 6 6.25, card 4 4.12): a guest and a member of a house call who
+ * are no contacts get each other's call key through the line's sender gate.
+ * `peers` — who counts while a call runs here: on a member's device its guests,
+ * on the guest's device everyone in the call, nobody once it is over; `sender`
+ * — with „Nachrichten von Unbekannten" off such a person is let in as a call
+ * peer, before and after the call he is a stranger (skipped where strangers
+ * may write: nothing is dropped there); `key` — of a call peer the call key
+ * passes and a message does not. Made-up ids; the call state is set and
+ * cleared in one go, and left alone while a real house call runs here.
+ */
+const guestKey = scenarioOf({
+  id: 'calls.guest-key',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    const guestLine = await import('@/app/lib/house-call-guest');
+    const { senderFrameFate, senderVerdict } = await import('@/app/lib/p2p-manager');
+    const { identity } = getTestBridge();
+    const spaceId = `testlauf-haus-${Date.now().toString(36)}`;
+    const [B, E] = [`testlauf-b-${spaceId}`, `testlauf-e-${spaceId}`];
+    const roomOf = (peer: string) => [identity.deviceId, peer].sort().join(':');
+    /** Asks in the call of a member (guest E in it) or of the guest (member B in it); no await in between. */
+    const during = <T,>(asGuest: boolean, ask: () => T): T => {
+      if (guestLine.houseCallRunning()) throw new Error('auf diesem Gerät läuft gerade ein Haus-Anruf');
+      try {
+        guestLine.setActiveHouseCall({ spaceId, guestIds: [E], asGuest });
+        if (asGuest) guestLine.setGuestCallPeers([B]);
+        return ask();
+      } finally {
+        guestLine.setActiveHouseCall(null);
+      }
+    };
+    await ctx.step('peers', async () => {
+      const seen = () => [B, E].map(guestLine.isRunningHouseCallLinePeer).join();
+      const member = during(false, seen);
+      const guest = during(true, seen);
+      if (member !== 'false,true') throw new Error(`beim Mitglied zählen (Mitglied, Gast): ${member}`);
+      if (guest !== 'true,false') throw new Error(`beim Gast zählen (Mitglied, er selbst): ${guest}`);
+      if (seen() !== 'false,false') throw new Error('nach dem Anruf zählt noch jemand');
+    });
+    if (!shouldDropFromUnknown(E, identity.deviceId)) {
+      ctx.skip('sender', 'strangers may write to this device, nothing is dropped');
+    } else {
+      await ctx.step('sender', async () => {
+        const ask = (peer: string) => () => senderVerdict(roomOf(peer), identity.deviceId);
+        const got = [ask(E)(), during(false, ask(E)), during(true, ask(B)), during(false, ask(B)), ask(E)()].join();
+        if (got !== 'stranger,callPeer,callPeer,stranger,stranger') throw new Error(`das Tor sagt: ${got}`);
+      });
+    }
+    await ctx.step('key', async () => {
+      const key = JSON.stringify({ _t: 'group_call_key', channelId: `call:${spaceId}`, senderDeviceId: E, keyBase64: 'AA==', generatedAt: '' });
+      const ring = JSON.stringify({ _t: 'group_call_ring' });
+      const got = [
+        senderFrameFate('callPeer', 'group_call_key', key), senderFrameFate('callPeer', 'group_call_ring', ring),
+        senderFrameFate('callPeer', 'msg', 'Hallo'), senderFrameFate('stranger', 'group_call_key', key),
+      ].join();
+      if (got !== 'pass,ackRing,ack,ack') throw new Error(`Schlüssel, Klingeln, Nachricht, Schlüssel eines Fremden: ${got}`);
+    });
+  },
+});
+
+/**
  * 6735: the controls of a running video call (house, group and 1:1 call) hide
  * after a while, but stay reachable by keyboard and screen reader. Draws the
  * shared layer with the shared auto-hide off screen (a short delay instead of
@@ -23185,6 +23246,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   midCallMedia,
   groupLive,
   groupSplit,
+  guestKey,
   controlsKeyboard,
   speakingMark,
   nativeHandover,

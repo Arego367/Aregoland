@@ -6,7 +6,10 @@
 //!   that is not me); a blocked peer is dropped before anything is opened;
 //!   when strangers are blocked (`shouldDropFromUnknown`) a co-member of a
 //!   group whose roster is vouched here (2950e) or a fellow member of a Haus
-//!   (4713e) is a `coMember`, anybody else a `stranger`; else it `pass`es;
+//!   (4713e) is a `coMember`, somebody this device meets in the house call
+//!   running here (6760, `callLine`: a guest on a member's device, anyone in
+//!   the call on the guest's) a `callPeer`, anybody else a `stranger`; else it
+//!   `pass`es;
 //! * **what of a frame goes on** (`frame`): a stranger's call frame goes on
 //!   to the call gate (4936o); any other frame of a stranger is acknowledged
 //!   and dropped (3404g — its group ring said in the call diagnostics,
@@ -14,9 +17,11 @@
 //!   (`coMemberPasses`): group traffic, its receipts and the ask before a
 //!   resend (2943dl), the Termin frames between members (4113j), the group
 //!   areas' packets (4136, `areaTypes`) and the Haus packets between members
-//!   (4713e).
+//!   (4713e); of a `callPeer` only the call key (`group_call_key`), everything
+//!   else as a stranger's.
 //!
-//! The lookups (blocked, the unknown rule, the vouched roster, the Haus) stay
+//! The lookups (blocked, the unknown rule, the vouched roster, the Haus, the
+//! running house call) stay
 //! where they are: `sender` names the facts it needs about the peer
 //! (`{"need": [...], "peer": …}`) and is asked again with them; a lookup
 //! that throws lets the frame pass (the web's defensive rule: never block by
@@ -93,13 +98,23 @@ fn sender(a: &Jv) -> Value {
     if vouched.truthy() {
         return json!({ "v": "coMember" });
     }
-    let Some(house) = fact("house") else { return need(&["house"], &peer) };
-    json!({ "v": if house.truthy() { "coMember" } else { "stranger" } })
+    let (Some(house), Some(call_line)) = (fact("house"), fact("callLine")) else { return need(&["house", "callLine"], &peer) };
+    json!({ "v": if house.truthy() { "coMember" } else if call_line.truthy() { "callPeer" } else { "stranger" } })
+}
+
+/// 6760: the one frame a guest and a member who are no contacts need of each
+/// other in a house call — the call key over their 1:1 line.
+fn is_call_key(text: &str) -> bool {
+    Jv::parse(text).is_some_and(|p| p.get("_t").is_some_and(|t| t.is_str("group_call_key")))
 }
 
 /// What of an opened frame goes on: `pass`, `drop` (silently), `ack` (acknowledged and dropped), `ackRing` (the same, said in the call diagnostics).
 fn frame(verdict: &str, t: Option<&Jv>, text: &str) -> &'static str {
-    let stranger = verdict == "stranger";
+    let call_peer = verdict == "callPeer";
+    if call_peer && is_call_key(text) {
+        return "pass";
+    }
+    let stranger = verdict == "stranger" || call_peer;
     let co = verdict == "coMember";
     let call = (stranger || co) && t.is_some_and(|t| t.is_str("call"));
     if stranger && !call {
