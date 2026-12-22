@@ -144,6 +144,19 @@ class GuardianRelay(
         return sent
     }
 
+    /**
+     * `sendCalendarInviteWithdrawal`: the guardians' card of an invitation its
+     * organizer took back (4175) goes — card 2 `parentInbox` q
+     * `calendarInviteWithdrawal`, through the tier's gate into the queue.
+     */
+    fun withdrawCalendarInvite(eventId: String): Boolean {
+        val payload = JSONObject(inbox(false, JSONObject().put("q", "calendarInviteWithdrawal").put("id", eventId)) as String)
+        if (inbox(false, JSONObject().put("q", "gate").put("payload", payload.toString()).put("tier", tier())) != true) return false
+        val stored = queue(payload) == "stored"
+        if (stored) runCatching { onQueued?.invoke() }
+        return stored
+    }
+
     /** `guardianAskReasonKey`: the text key the child reads where its ask did not go out; null when it waits. */
     fun reasonKey(sent: String): String? =
         inbox(false, JSONObject().put("q", "reason").put("sent", sent).put("failure", JSONObject.NULL)).orNull() as? String
@@ -337,7 +350,7 @@ class GuardianRelay(
     }
 
     /** `Date.parse` for the ISO stamps the core asks about; null where it does not parse. */
-    private fun parseDate(s: String?): Any {
+    internal fun parseDate(s: String?): Any {
         if (s == null) return JSONObject.NULL
         val formats = listOf("yyyy-MM-dd'T'HH:mm:ss.SSSX", "yyyy-MM-dd'T'HH:mm:ssX", "yyyy-MM-dd")
         for (f in formats) {

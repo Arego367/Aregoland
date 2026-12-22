@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import eu.aregoland.app.account.DeviceKeys
 import eu.aregoland.app.account.GuardianRelay
 import eu.aregoland.app.account.GuardianRelaySend
+import eu.aregoland.app.account.HeldCalendarInvites
 import eu.aregoland.app.account.OwnSession
 import eu.aregoland.app.account.ChildRevoke
 import eu.aregoland.app.account.ChildSettings
@@ -244,7 +245,7 @@ class MainActivity : ComponentActivity() {
                     f.start()
                 }
             }
-            val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox, guardianRelay, listOf(CalendarInbox(core))) { type ->
+            val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox, guardianRelay, listOf(CalendarInbox(core, HeldCalendarInvites(core, guardianRelay)))) { type ->
                     when (type) {
                         "image" -> context.getString(R.string.chat__messageText__image)
                         "audio" -> context.getString(R.string.chat__messageText__voice)
