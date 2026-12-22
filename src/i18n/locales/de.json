@@ -10352,7 +10352,8 @@
             "pong": "Server antwortet auf das Lebenszeichen",
             "dead": "Stumme Leitung wird ersetzt",
             "back": "Neue Leitung offen",
-            "said": "Diagnose sagt das Ersetzen"
+            "said": "Diagnose sagt das Ersetzen",
+            "shut": "Still geschlossene Leitung wird ersetzt"
           }
         },
         "line-proof": {
@@ -10449,6 +10450,15 @@
             "partners": "Partner-Kontakte holen",
             "chats": "Chat mit jedem Partner",
             "rooms": "Verbindung zu jedem Partner steht"
+          }
+        },
+        "line-rebuild": {
+          "title": "Getrennte Verbindung baut sich selbst neu auf",
+          "steps": {
+            "partner": "Partner mit stehender Verbindung",
+            "rebuild": "Getrennte Verbindung kommt von selbst wieder",
+            "text": "Partner antwortet danach auf eine Nachricht",
+            "line": "Still geschlossene gemeinsame Leitung wird ersetzt"
           }
         },
         "guardian-targets": {

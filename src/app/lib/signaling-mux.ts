@@ -344,6 +344,11 @@ export class SignalingMux {
     }
   }
 
+  /** 6674h: the line's socket as it stands — read by the test mode's `connection.line-rebuild` only. */
+  lineSocket(): WebSocket | null {
+    return this.ws;
+  }
+
   /** Ist die gemeinsame Leitung gerade offen? */
   isLineOpen(): boolean {
     return this.ws?.readyState === WebSocket.OPEN;

@@ -3562,6 +3562,11 @@ export class P2PManager {
     return this.conns.get(roomId)?.status ?? 'disconnected';
   }
 
+  /** 6674h: the pair room's data channel as it stands — read by the test mode's `connection.line-rebuild` only. */
+  pairChannel(roomId: string): RTCDataChannel | null {
+    return this.conns.get(roomId)?.channel ?? null;
+  }
+
   /**
    * 454g — Transport-Sicherheit des Anruf-Kanals einer Pair-Room:
    *  - 'signal' = geprüfte, ID-gebundene Olm-Sitzung (Server kann nicht

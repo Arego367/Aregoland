@@ -321,6 +321,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.contacts", "connection", &["partner"], &["4.28"], &["partners", "request", "mutual"], None),
     // 5133: 4.126 — the Linux app's direct line (pair room, a picture over the data channel, call audio both ways).
     row("connection.pair-rooms", "connection", &["partner"], &["4.73", "4.126"], &["partners", "chats", "rooms"], None),
+    // 6674h: WebRTC broken while signaling lives, and the shared line closed without its close event.
+    row("connection.line-rebuild", "connection", &["partner"], &["4.65"], &["partner", "rebuild", "text", "line"], None),
     row("connection.guardian-targets", "connection", &[], &["4.57"], &["world", "guardian", "stranger"], None),
     row("connection.guardian-approve", "connection", &[], &["4.26"], &["world", "guardian", "stranger"], None),
     // 6088: the contact detail's name rule and „Teilen" sealed for the target, taken by the server, refused in a foreign name.
