@@ -38,6 +38,22 @@ import java.util.concurrent.TimeUnit
  * sync (4476bq), the ask before a resend (`delivery_have`, 6147bk), group
  * texts (6147bm).
  */
+/**
+ * A further queue of the travelling pot that resends on the same line (4477oi,
+ * the web's ask sources, flush chains, receipt handlers and contact
+ * rebuilders): the calendar today. Every call runs on the outbox's thread.
+ */
+interface QueueFamily {
+    /** The ask-before-resend candidates of [target]'s waiting orders: kind (its row) and receipt id. */
+    fun askCandidates(room: String, target: String): List<Pair<String?, String>>
+    /** The resend of [room]'s waiting orders — after the text's, once any ask has settled. */
+    fun flush(room: String)
+    /** A receipt (or a „have" answer) for [ids] on [room] — before the queue clears them. */
+    fun acked(room: String, ids: List<String>)
+    /** The delta answer's rebuilder for a history entry of [kind]: "sent", "gone" or "failed"; null = not this family's. */
+    fun rebuild(room: String, kind: String, key: String): String? = null
+}
+
 /** One packet of a kind other than the 1:1 text, as the door's steps need it ([LineOutbox.deliver], 4477nv). */
 interface DoorPacket {
     /** Its row of the delivery table (`calendar`, `calendar-revoke`). */
@@ -70,6 +86,18 @@ class LineOutbox(
     private var ledgerSave: ScheduledFuture<*>? = null
     private val recheck = HashMap<String, ScheduledFuture<*>>()
     private var stopHearing: (() -> Unit)? = null
+    private val families = java.util.concurrent.CopyOnWriteArrayList<QueueFamily>()
+
+    /** A further queue that resends on this line (4477oi). */
+    fun add(family: QueueFamily) {
+        families.add(family)
+    }
+
+    /** `peerSupportsPlanAck`: whether [room]'s peer acknowledges plan packets (`planAckCapable`). */
+    internal fun planAck(room: String): Boolean = links.planAck(room)
+
+    /** Whether [room]'s line is open (a flush only sends there). */
+    internal fun lineOpen(room: String): Boolean = links.isOpen(room)
 
     /** The 1:1 files out (6147fa): a medium of the media store to a room, streamed. */
     val files = LineFileOut(core, links)
@@ -409,14 +437,18 @@ class LineOutbox(
      * drops the haveAsk row then): everything goes as before.
      */
     private fun askBeforeResend(room: String, target: String): Boolean {
-        val orders = queue(JSONObject().put("op", "qLoadOf").put("target", target).put("family", "text")) as? JSONArray ?: return false
+        val orders = queue(JSONObject().put("op", "qLoadOf").put("target", target).put("family", "text")) as? JSONArray ?: JSONArray()
         val candidates = JSONArray()
+        fun candidate(kind: String?, id: String) {
+            candidates.put(JSONObject().put("kind", kind ?: JSONObject.NULL).put("id", id).put("recent", delivery(JSONObject().put("op", "cAsked").put("room", room).put("id", id).put("now", now())) == true))
+        }
         for (i in 0 until orders.length()) {
             val o = orders.getJSONObject(i)
             if (o.optString("kind") != KIND) continue
-            val id = o.getString("receipt")
-            candidates.put(JSONObject().put("kind", KIND).put("id", id).put("recent", delivery(JSONObject().put("op", "cAsked").put("room", room).put("id", id).put("now", now())) == true))
+            candidate(KIND, o.getString("receipt"))
         }
+        // The further queues are sources of the same ask (`registerAskSource`), each with its own kind.
+        for (f in families) runCatching { f.askCandidates(room, target) }.getOrDefault(emptyList()).forEach { (k, id) -> candidate(k, id) }
         if (candidates.length() == 0) return false
         val items = ask(JSONObject().put("q", "askItems").put("candidates", candidates)) as? JSONArray ?: return false
         if (items.length() == 0) return false
@@ -517,7 +549,9 @@ class LineOutbox(
         for (i in 0 until entries.length()) {
             val e = entries.getJSONObject(i)
             val seq = e.optDouble("seq")
-            val r = if (e.optString("kind") == "msg") rebuildText(room, e.optString("domKey")) else "gone"
+            val kind = e.optString("kind")
+            val r = if (kind == "msg") rebuildText(room, e.optString("domKey"))
+            else families.firstNotNullOfOrNull { f -> runCatching { f.rebuild(room, kind, e.optString("domKey")) }.getOrElse { "failed" } } ?: "gone"
             if (r == "failed") break
             lastOk = seq
         }
@@ -605,6 +639,8 @@ class LineOutbox(
             }
         }
         if (sent > 0) log(room, "pending resent (text) n=$sent")
+        // The further queues after the text, as the web's flush chains run per room.
+        for (f in families) runCatching { f.flush(room) }.onFailure { log(room, "queue flush failed: ${it::class.simpleName}") }
     }
 
     /** 4126: a skipped text comes back when its spacing lets it go. */
@@ -619,6 +655,8 @@ class LineOutbox(
 
     /** `removePendingMessages` + the ledger's „reached" + the contact line forgets them. */
     private fun cleared(room: String, ids: List<String>) {
+        // The further queues read their orders before they leave the queue (the ledger's „reached").
+        for (f in families) runCatching { f.acked(room, ids) }.onFailure { log(room, "queue receipt failed: ${it::class.simpleName}") }
         val target = targetOf(room) ?: return
         val all = queue(JSONObject().put("op", "qLoad").put("target", target)) as? JSONArray ?: JSONArray()
         val mine = JSONArray()

@@ -213,7 +213,12 @@ class LineInbox(
             "signal" -> takeSignal(room, text, signal)
             "rest" -> takeRest(room, t, rest)
             else -> when (t) {
-                "pkt_ack" -> log(room, "packet receipt: no packets queued on native yet")
+                // 802: the packet receipt (`_ob` → `pkt_ack`) — the queues clear what it names (4477oi: the calendar's).
+                "pkt_ack" -> (rxin("pktAck", text) as? String)?.let { t ->
+                    val ids = strings(JSONArray(t))
+                    links.acked(room, ids)
+                    outbox?.acked(room, ids)
+                }
                 "delivery_have_request" -> haveRequest(room, text)
                 "delivery_have" -> haveAnswer(room, text)
                 "file" -> fileFrame(room, text)

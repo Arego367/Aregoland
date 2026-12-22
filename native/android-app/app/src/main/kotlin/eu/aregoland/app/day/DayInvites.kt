@@ -47,12 +47,12 @@ internal fun AppCore.sameAccountAnswer(): (JSONObject) -> Boolean {
         n.optString("k") == "same" && ask(
             CARD_APP, "delivery",
             JSONObject().put("q", "sameAccount").put("a", a).put("b", b)
-                .put("personA", if (a.isEmpty()) "" else personOf[a] ?: "").put("personB", if (b.isEmpty()) "" else personOf[b] ?: ""),
+                .put("personA", if (a.isEmpty()) "" else personOf[a] ?: a).put("personB", if (b.isEmpty()) "" else personOf[b] ?: b),
         ).let { it == true || it == "true" }
     }
 }
 
-/** device id → person id, from card 4's proven index over the contacts (`persons` `picker`). */
+/** device id → person id, from card 4's proven index over the contacts (`persons` `picker`); an unknown device is its own person. */
 private fun AppCore.personIndex(): Map<String, String> {
     val contacts = NameFacts(this).contacts()
     val input = personInputs()
