@@ -8153,7 +8153,9 @@ const guestKey = scenarioOf({
  * 3–4 s): `hidden` — after the delay the layer is hidden, its button still in
  * the page and taps pass through; `key` — a key anywhere brings it back;
  * `focus` — focus on its button brings it back and keeps it while it sits
- * there, and it hides again once focus leaves. Nothing stored or sent.
+ * there, and it hides again once focus leaves; in a window without system
+ * focus the step sends the focusin the browser holds back (6777). Nothing
+ * stored or sent.
  */
 function ControlsProbe6735({ delayMs }: { delayMs: number }): ReactElement {
   const ref = useRef<HTMLDivElement>(null);
@@ -8196,10 +8198,24 @@ const controlsKeyboard = scenarioOf({
         if (!hidden()) throw new Error('did not hide again after the key');
       });
       await ctx.step('focus', async () => {
-        button()!.focus();
-        await wait(50);
-        if (document.activeElement !== button()) throw new Error('the hidden button takes no focus');
-        if (hidden()) throw new Error('focus did not show the controls');
+        let focusins = 0;
+        const count = () => { focusins += 1; };
+        host.addEventListener('focusin', count);
+        try {
+          button()!.focus();
+          await wait(50);
+          if (document.activeElement !== button()) throw new Error('the hidden button takes no focus');
+          // 6777: without system focus the browser holds focusin back until the window gets it.
+          const windowFocus = document.hasFocus();
+          const native = focusins;
+          if (!windowFocus && native === 0) {
+            button()!.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+            await wait(50);
+          }
+          if (hidden()) throw new Error(`focus did not show the controls (window focus ${windowFocus}, focusin ${native})`);
+        } finally {
+          host.removeEventListener('focusin', count);
+        }
         await wait(delayMs * 2 + 300);
         if (hidden()) throw new Error('hid while focus sat on the button');
         button()!.blur();
