@@ -166,6 +166,43 @@ export function finishBoot(write: Writer, at: number = now()): void {
   if (startWritten) return;
   startWritten = true;
   write(bootEvent(), bootLine());
+  startHeapWatch();
+}
+
+/**
+ * 6678c: how the web layer's memory grows over the page's life. Diagnose #439
+ * (Android, 19.12.) read 595 MB two minutes after a fresh start where the same
+ * phone read 48 and 190 MB in other reports — one sample at report time could
+ * not say whether the start itself was that big or something later filled it.
+ * Now the probe writes `memory used=… MB page=… min screen=…` at the start and
+ * again each time the heap stands HEAP_STEP_MB above the last line (checked
+ * once a minute; a frozen page checks nothing, its next minute does). Only the
+ * size, the page's age and the screen name — no content.
+ */
+export const HEAP_STEP_MB = 100;
+const HEAP_CHECK_MS = 60_000;
+let heapTimer: ReturnType<typeof setInterval> | null = null;
+let heapLoggedMb: number | null = null;
+
+function usedHeapMb(): number | null {
+  const mem = (globalThis.performance as { memory?: { usedJSHeapSize?: number } } | undefined)?.memory;
+  const used = mem?.usedJSHeapSize;
+  return typeof used === "number" && used > 0 ? Math.round(used / (1024 * 1024)) : null;
+}
+
+/** One check: writes a line at the first reading and whenever the heap rose a step above the last line. */
+export function checkHeap(at: number = now(), readMb: () => number | null = usedHeapMb): void {
+  const mb = readMb();
+  if (mb === null || !writer) return;
+  if (heapLoggedMb !== null && mb < heapLoggedMb + HEAP_STEP_MB) return;
+  heapLoggedMb = mb;
+  writer("memory", `used=${mb} MB page=${Math.round(at / 60_000)} min screen=${lastScreen ?? "–"}`);
+}
+
+function startHeapWatch(): void {
+  if (heapTimer !== null || usedHeapMb() === null) return;
+  checkHeap();
+  heapTimer = setInterval(() => checkHeap(), HEAP_CHECK_MS);
 }
 
 /** App.tsx: the app was asked for another screen (a tap, a link, a notification). */
@@ -236,4 +273,7 @@ export function resetLoadTimesForTest(): void {
   waiters.clear();
   noteStartVisibility(false);
   waitedUntil = undefined;
+  if (heapTimer !== null) clearInterval(heapTimer);
+  heapTimer = null;
+  heapLoggedMb = null;
 }
