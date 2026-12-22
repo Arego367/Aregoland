@@ -16,6 +16,11 @@
 //!   what came, never above the pieces of the file;
 //! * **a second head keeps the furthest point** (`startReceived`): the
 //!   largest of the new head's, the same line's and the other device's count;
+//! * **one bubble per file** (`head`, 5988e): a head for a file that already
+//!   stands under another line of the same chat (the same file from another
+//!   of the sender's devices) takes that bubble's place — the first such in
+//!   the list's order; the bubble keeps its place in the order: the same
+//!   line's, else the other device's, else a new one at the end;
 //! * **the bubble's text** (`label`): which text the bar carries — running or
 //!   stopped, in bytes with a size, else in percent — with its numbers; the
 //!   words and the byte format stay on the web.
@@ -137,6 +142,22 @@ pub fn start_received(received: Option<f64>, had: Option<f64>, same: Option<f64>
     js_max(js_max(received.unwrap_or(0.0), had.unwrap_or(0.0)), same.unwrap_or(0.0))
 }
 
+/// `startTransfer`'s merge (5988e): the index of the first entry of `others`
+/// (`[lineKey, chatRoomId, msgId]`, in the list's order) that is the same
+/// file under another line, and whose place in the order the head keeps —
+/// `had` (the same line's), `same` (that entry's) or `new`.
+pub fn head(line: &str, room: &str, msg: &str, had: bool, others: &[(String, String, String)]) -> (Option<usize>, &'static str) {
+    let same = others.iter().position(|(l, r, m)| r == room && m == msg && l != line);
+    let keep = if had {
+        "had"
+    } else if same.is_some() {
+        "same"
+    } else {
+        "new"
+    };
+    (same, keep)
+}
+
 /// `transferLabel`'s choice: the text's key and its numbers.
 pub fn label(size: Option<f64>, received: f64, total_chunks: f64, last_at: f64, now: f64) -> Value {
     let stalled = is_stalled(last_at, now);
@@ -164,6 +185,23 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
         "percent" => json!(num_text(transfer_percent(args.num("received")?, args.num("totalChunks")?))),
         "progress" => json!(num_text(progress(args.num("had")?, args.num("received")?, args.num("totalChunks")?))),
         "startReceived" => json!(num_text(start_received(args.opt_num("received")?, args.opt_num("had")?, args.opt_num("same")?))),
+        "head" => {
+            let Some(Value::Array(list)) = a.get("others") else { return Err(bad("`others` is no list".into())) };
+            let mut others = Vec::with_capacity(list.len());
+            for e in list {
+                match e.as_array().map(Vec::as_slice) {
+                    Some([Value::String(l), Value::String(r), Value::String(m)]) => others.push((l.clone(), r.clone(), m.clone())),
+                    _ => return Err(bad("an entry is no [line, room, message]".into())),
+                }
+            }
+            let need = |k: &str| args.text(k)?.ok_or_else(|| bad(format!("`{k}` is no text")));
+            let had = match a.get("had") {
+                Some(Value::Bool(b)) => *b,
+                _ => return Err(bad("`had` is no flag".into())),
+            };
+            let (same, keep) = head(&need("lineKey")?, &need("chatRoomId")?, &need("msgId")?, had, &others);
+            json!({ "same": same, "keep": keep })
+        }
         "label" => label(
             args.opt_num("size")?,
             args.num("received")?,

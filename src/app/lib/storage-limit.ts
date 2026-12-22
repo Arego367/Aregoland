@@ -33,6 +33,7 @@ import { localWriteFailure, measureLocalStore, readLocal, writeLocal, localKey, 
 import { showAppToast } from "@/app/lib/app-toast";
 import i18n from "@/i18n/i18n";
 import { CoreCard, queryCard } from "@/app/lib/core/app-core";
+import { keyStoreFull, storageToast } from "@/app/lib/storage-transfer-rules";
 
 const KEY_PREFIX = "aregoland.storage.limit.v1.";
 export const STORAGE_LIMIT_CHANGED_EVENT = "aregoland-storage-limit-changed";
@@ -44,7 +45,9 @@ export const STORAGE_LIMIT_CHANGED_EVENT = "aregoland-storage-limit-changed";
  * limit), when a second copy is left out (from 1 MB, at 90 %), when the
  * device itself is tight (a full key store, 90 % of the quota), whether a
  * file can lie here at all, the groups of the key store, how often the
- * estimate, the warning and the notice come, and a size for people.
+ * estimate, the warning and the notice come, and a size for people; since
+ * 5988e also which refusal makes the key store full and the toasts' texts
+ * and durations (`storage-transfer-rules.ts`).
  * Numbers cross as `String(n)`. The device's store, the estimate, the last
  * times, the toasts and the change event stay here.
  */
@@ -56,9 +59,6 @@ function ask<T>(q: string, a: Record<string, unknown>): T {
 function num(n: number | null): string | null {
   return n === null ? null : String(n);
 }
-
-/** Nur „große" Medien erfasst das Nicht-doppeln (kleine kosten nichts) — der Wert des Kerns, für den Smoke. */
-export const LARGE_MEDIA_BYTES = 1024 * 1024; // 1 MB
 
 /** `null` = kein Limit (Unbegrenzt, Default). */
 export type StorageLimit = number | null;
@@ -195,7 +195,7 @@ export function isDeviceStorageTight(usageBytes: number | null, quotaBytes: numb
  * Politik hätte nichts, woran sie etwas änderte.
  */
 export function isKeyStoreFull(): boolean {
-  return localWriteFailure() === "full";
+  return keyStoreFull(localWriteFailure());
 }
 
 /*
@@ -320,10 +320,11 @@ export function warnStorageLimitReached(): void {
     // aber nur, weil er AN SEINE STELLE führt (`0 App Module.md` 0.1.20): in die
     // Speicher-Einstellung, wo Stand, Grenze und der Ausweg dauerhaft stehen.
     // Dasselbe Muster wie beim Abgleich-Ausfall der Geräte.
+    const toast = storageToast("warn");
     showAppToast({
       type: "warning",
-      text: i18n.t("settings.storageLimit.warnToast"),
-      durationMs: 8000,
+      text: i18n.t(toast.text),
+      durationMs: toast.durationMs,
       onClick: () => window.dispatchEvent(new Event("aregoland-open-storage")),
     });
   } catch {
@@ -359,10 +360,11 @@ export function noticeCleanupNotAllowed(opts: { cloudOff?: boolean } = {}): void
   lastTightNoticeAt = now;
   tightNoticeCount++;
   try {
+    const toast = storageToast("notice", opts.cloudOff);
     showAppToast({
       type: "warning",
-      text: i18n.t(opts.cloudOff ? "settings.storageLimit.tightNoCloudToast" : "settings.storageLimit.tightNoConsentToast"),
-      durationMs: 10000,
+      text: i18n.t(toast.text),
+      durationMs: toast.durationMs,
       onClick: () => window.dispatchEvent(new Event("aregoland-open-storage")),
     });
   } catch {

@@ -60,6 +60,8 @@ export async function build() {
 
     const scope: Record<string, unknown> = {
       queryCard: core.queryCard, CoreCard: core.CoreCard,
+      // The storage and transfer rest the adapters ask (5988e); HEAD's file reads none of it.
+      ...(await import('../../../src/app/lib/storage-transfer-rules')),
       Number, String, Math, JSON, Object, Array, Promise, Error,
       PRIORITY_KEY: 'prio', RATE_KEY: 'rate',
       readLocal: (k: string) => { calls.push(['read', k]); return world.stored?.[k] ?? null; },

@@ -59,6 +59,8 @@ export async function build() {
     let calls: unknown[] = [];
     const scope: Record<string, unknown> = {
       queryCard: core.queryCard, CoreCard: core.CoreCard,
+      // The storage and transfer rest the adapters ask (5988e); HEAD's file reads none of it.
+      ...(await import('../../../src/app/lib/storage-transfer-rules')),
       Number, String, Math, JSON, Error, Date,
       byLine: new Map<string, Entry>(),
       seq: 0,

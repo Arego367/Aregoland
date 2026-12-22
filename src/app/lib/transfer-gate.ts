@@ -27,7 +27,8 @@
  * nichts über die Leitung, was einem Server verriete, was gerade übertragen wird.
  *
  * VERHUNGERN AUSGESCHLOSSEN: Wer zurückweicht, kommt trotzdem voran. Wartet ein
- * Stück länger als {@link STARVATION_MS}, darf es durch, auch wenn oben noch
+ * Stück länger als die Frist des Kerns (10 s, `STARVATION_MS` in
+ * `transfer_gate.rs`), darf es durch, auch wenn oben noch
  * gearbeitet wird. Sonst käme eine Sicherung an einem gesprächigen Tag nie zum
  * Ende — und ein Transfer, der ewig offen steht, hält seinen Wiederaufnahme-Stand
  * mit offen.
@@ -36,6 +37,7 @@
 import { createTokenBucket, type TokenBucket } from '@/app/lib/transfer-throttle';
 import { writeLocal, readLocal, dropLocal, localKey } from "@/app/lib/local-store";
 import { CoreCard, queryCard } from "@/app/lib/core/app-core";
+import { transferKinds } from "@/app/lib/storage-transfer-rules";
 
 /**
  * 4933g: what the gate decides — a kind's class, the stored choices, the
@@ -57,45 +59,11 @@ function ask<T>(q: string, a: unknown): T {
  */
 export type TransferKind = 'menschen' | 'community' | 'kreis' | 'cloud' | 'sicherung' | 'nest';
 
-export const TRANSFER_KINDS: readonly TransferKind[] = [
-  'menschen',
-  'community',
-  'kreis',
-  'cloud',
-  'sicherung',
-  'nest',
-];
-
 /** Vorrang-Klasse. Drei Stufen, mehr braucht niemand zu unterscheiden. */
 export type TransferPriority = 'sofort' | 'normal' | 'hintergrund';
 
-export const TRANSFER_PRIORITIES: readonly TransferPriority[] = ['sofort', 'normal', 'hintergrund'];
-
-/**
- * Voreinstellung nach Art: was der Mensch gerade sieht, geht vor; was von selbst
- * im Hintergrund läuft, weicht zurück.
- *
- *  • Chat (Menschen) und Haus-Chat sind Unterhaltung — ein Foto soll SOFORT da
- *    sein, sonst wartet ein Mensch auf ein Bild, das längst gesendet ist.
- *  • Kreis-Anhänge hängen an Pinnwand-Einträgen und Belegen: gewollt, aber
- *    niemand steht daneben und wartet → Mitte.
- *  • Wolke, Sicherung und Nest laufen von selbst und dürfen gern die ganze Nacht
- *    brauchen → hinten.
- */
-export const DEFAULT_PRIORITY: Record<TransferKind, TransferPriority> = {
-  menschen: 'sofort',
-  community: 'sofort',
-  kreis: 'normal',
-  cloud: 'hintergrund',
-  sicherung: 'hintergrund',
-  nest: 'hintergrund',
-};
-
 /** Senden oder Empfangen — beide Richtungen haben ihren eigenen Tempo-Topf. */
 export type TransferDirection = 'send' | 'receive';
-
-/** So lange weicht ein Stück höchstens zurück, bevor es trotzdem durchdarf (die Zahl steht im Kern). */
-export const STARVATION_MS = 10_000;
 
 // ── Einstellungen (rein lokal, pro Gerät) ───────────────────────────────────────
 
@@ -120,7 +88,7 @@ export function getTransferPriority(kind: TransferKind): TransferPriority {
 export function getTransferPriorities(): Record<TransferKind, TransferPriority> {
   const all = ask<Record<TransferKind, TransferPriority>>("priorities", { raw: readLocal(PRIORITY_KEY) });
   const out = {} as Record<TransferKind, TransferPriority>;
-  for (const kind of TRANSFER_KINDS) out[kind] = all[kind];
+  for (const kind of transferKinds()) out[kind] = all[kind];
   return out;
 }
 
@@ -275,7 +243,7 @@ export function createTransferGate(options: TransferGateOptions = {}): TransferG
           if (finished) return;
 
           // 1. Vorrang: zurückweichen, solange oben gearbeitet wird — aber nie
-          //    länger als STARVATION_MS am Stück.
+          //    länger als die Frist des Kerns am Stück.
           if (higherBusy(rank)) {
             const until = ask<number>("deadline", { now: now() });
             while (higherBusy(rank)) {

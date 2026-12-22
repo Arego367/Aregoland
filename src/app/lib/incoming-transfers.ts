@@ -15,12 +15,15 @@
  * 4933d: the rules — the kind, the 20-s stall, bytes and percent, a piece
  * never running back, a second head keeping the furthest point, the bar's
  * text — are the core's (card App part `incoming`, card 0 0.134.8 Part 9c);
- * the list, its order and the listeners stay here. Numbers cross as
+ * since 5988e also which bubble a second device's head takes over and whose
+ * place in the order it keeps (`incomingHead`). The list and the listeners
+ * stay here. Numbers cross as
  * `String(n)`.
  */
 
 import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 import { formatBytes } from "@/app/lib/storage-limit";
+import { incomingHead } from "@/app/lib/storage-transfer-rules";
 
 function ask<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { incoming: { q, a: JSON.stringify(a) } });
@@ -90,14 +93,16 @@ export function startTransfer(
   now = Date.now(),
 ): void {
   const had = byLine.get(t.lineKey);
-  const same = [...byLine.values()].find((x) => x.chatRoomId === t.chatRoomId && x.msgId === t.msgId && x.lineKey !== t.lineKey);
-  // The same file from another of the sender's devices: one bubble.
+  // The same file from another of the sender's devices: one bubble (the core's `head`).
+  const list = [...byLine.values()];
+  const merge = incomingHead(t, had !== undefined, list);
+  const same = merge.same === null ? undefined : list[merge.same];
   if (same) byLine.delete(same.lineKey);
   byLine.set(t.lineKey, {
     ...t,
     received: Number(ask<string>("startReceived", { received: num(t.received), had: num(had?.received), same: num(same?.received) })),
     lastAt: now,
-    seq: had?.seq ?? same?.seq ?? ++seq,
+    seq: merge.keep === "had" && had ? had.seq : merge.keep === "same" && same ? same.seq : ++seq,
   });
   notifyNow();
 }

@@ -26,6 +26,11 @@
 //!   fetched again at most every 20 s, the „limit reached" warning comes at
 //!   most every 10 minutes, the „space is tight" notice at most every 10
 //!   minutes and at most three times after one start;
+//! * **a full key store** (1445r, `full`, 5988e): only a write refused as
+//!   full counts — a store that is closed (a private window) is not full;
+//! * **the two toasts** (`toast`, 5988e): the „limit reached" warning stays
+//!   8 s, the „space is tight" notice 10 s, and names only the way of making
+//!   room oneself when the cloud sync is off;
 //! * **a size for people** (`format`): 1024 steps B/KB/MB/GB/TB, one decimal
 //!   below 100 (whole bytes always), nothing, nonsense and below 0 as `0 B`.
 //!
@@ -226,6 +231,26 @@ pub fn notice_due(now: f64, last: f64, count: f64) -> bool {
     !(last != 0.0 && now - last < WARN_COOLDOWN_MS)
 }
 
+/// How long the „limit reached" warning stays.
+pub const WARN_TOAST_MS: f64 = 8_000.0;
+/// How long the „space is tight" notice stays.
+pub const NOTICE_TOAST_MS: f64 = 10_000.0;
+
+/// `isKeyStoreFull`: does the local store's last refusal say it is full?
+pub fn key_store_full(failure: Option<&str>) -> bool {
+    failure == Some("full")
+}
+
+/// The toast's text key and how long it stays: `warn` or `notice`.
+pub fn toast(which: &str, cloud_off: bool) -> Option<(&'static str, f64)> {
+    Some(match which {
+        "warn" => ("settings.storageLimit.warnToast", WARN_TOAST_MS),
+        "notice" if cloud_off => ("settings.storageLimit.tightNoCloudToast", NOTICE_TOAST_MS),
+        "notice" => ("settings.storageLimit.tightNoConsentToast", NOTICE_TOAST_MS),
+        _ => return None,
+    })
+}
+
 /// `formatBytes`.
 pub fn format_bytes(bytes: f64) -> String {
     if !bytes.is_finite() || bytes <= 0.0 {
@@ -322,6 +347,12 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
         "warnDue" => json!(warn_due(num("now")?, num("last")?)),
         "noticeDue" => json!(notice_due(num("now")?, num("last")?, num("count")?)),
         "format" => json!(format_bytes(num("bytes")?)),
+        "full" => json!(key_store_full(raw("failure")?.as_deref())),
+        "toast" => {
+            let which = raw("which")?.unwrap_or_default();
+            let Some((key, ms)) = toast(&which, flag("cloudOff")?) else { return Err(bad(format!("no toast `{which}`"))) };
+            json!({ "text": key, "durationMs": text(ms) })
+        }
         other => return Err(bad(format!("no question `{other}`"))),
     })
 }

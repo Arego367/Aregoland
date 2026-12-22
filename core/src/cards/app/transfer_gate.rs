@@ -18,6 +18,7 @@
 //!   its class's rank once on entry (0 is the most important); before every
 //!   piece it steps back while a more important class has something to do;
 //!   when the last transfer of a rank is done, those stepping back are woken.
+//! * **the kinds** (`kinds`, 5988e): the kinds in the settings page's order;
 //! * **no starving** (`deadline`, `nap`): a piece steps back at most
 //!   10 seconds in one go, sleeping in naps of at most 250 ms between looks.
 //!
@@ -182,6 +183,7 @@ fn the_priority(a: &serde_json::Map<String, Value>) -> Result<usize, CoreError> 
 pub fn query(v: &Value) -> Result<Value, CoreError> {
     let (q, a) = arguments(v)?;
     match q.as_str() {
+        "kinds" => Ok(json!(TRANSFER_KINDS)),
         "priority" => Ok(priority(maybe_text(&a, "raw")?, text(&a, "kind")?).map_or(Value::Null, Value::String)),
         "priorities" => {
             let raw = maybe_text(&a, "raw")?;

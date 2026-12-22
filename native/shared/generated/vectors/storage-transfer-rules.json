@@ -1,0 +1,521 @@
+{
+  "cases": [
+    {
+      "args": "{}",
+      "fn": "transferKinds",
+      "name": "kinds",
+      "ret": "[\"menschen\",\"community\",\"kreis\",\"cloud\",\"sicherung\",\"nest\"]"
+    },
+    {
+      "args": "{\"failure\":\"full\"}",
+      "fn": "keyStoreFull",
+      "name": "full: \"full\"",
+      "ret": "true"
+    },
+    {
+      "args": "{\"failure\":\"blocked\"}",
+      "fn": "keyStoreFull",
+      "name": "full: \"blocked\"",
+      "ret": "false"
+    },
+    {
+      "args": "{\"failure\":\"other\"}",
+      "fn": "keyStoreFull",
+      "name": "full: \"other\"",
+      "ret": "false"
+    },
+    {
+      "args": "{\"failure\":\"\"}",
+      "fn": "keyStoreFull",
+      "name": "full: \"\"",
+      "ret": "false"
+    },
+    {
+      "args": "{\"failure\":\"FULL\"}",
+      "fn": "keyStoreFull",
+      "name": "full: \"FULL\"",
+      "ret": "false"
+    },
+    {
+      "args": "{\"failure\":\" full\"}",
+      "fn": "keyStoreFull",
+      "name": "full: \" full\"",
+      "ret": "false"
+    },
+    {
+      "args": "{\"failure\":null}",
+      "fn": "keyStoreFull",
+      "name": "full: null",
+      "ret": "false"
+    },
+    {
+      "args": "{\"failure\":null}",
+      "fn": "keyStoreFull",
+      "name": "full: undefined",
+      "ret": "false"
+    },
+    {
+      "args": "{\"which\":\"warn\"}",
+      "fn": "storageToast",
+      "name": "toast: warn",
+      "ret": "{\"text\":\"settings.storageLimit.warnToast\",\"durationMs\":8000}"
+    },
+    {
+      "args": "{\"which\":\"warn\",\"cloudOff\":true}",
+      "fn": "storageToast",
+      "name": "toast: warn, cloud off",
+      "ret": "{\"text\":\"settings.storageLimit.warnToast\",\"durationMs\":8000}"
+    },
+    {
+      "args": "{\"which\":\"notice\",\"cloudOff\":true}",
+      "fn": "storageToast",
+      "name": "toast: notice, cloud off true",
+      "ret": "{\"text\":\"settings.storageLimit.tightNoCloudToast\",\"durationMs\":10000}"
+    },
+    {
+      "args": "{\"which\":\"notice\",\"cloudOff\":false}",
+      "fn": "storageToast",
+      "name": "toast: notice, cloud off false",
+      "ret": "{\"text\":\"settings.storageLimit.tightNoConsentToast\",\"durationMs\":10000}"
+    },
+    {
+      "args": "{\"which\":\"notice\",\"cloudOff\":null}",
+      "fn": "storageToast",
+      "name": "toast: notice, cloud off null",
+      "ret": "{\"text\":\"settings.storageLimit.tightNoConsentToast\",\"durationMs\":10000}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},\"had\":false,\"others\":[]}",
+      "fn": "incomingHead",
+      "name": "head: plain, none, had false",
+      "ret": "{\"same\":null,\"keep\":\"new\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},\"had\":true,\"others\":[]}",
+      "fn": "incomingHead",
+      "name": "head: plain, none, had true",
+      "ret": "{\"same\":null,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},\"had\":false,\"others\":[{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: plain, own line only, had false",
+      "ret": "{\"same\":null,\"keep\":\"new\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},\"had\":true,\"others\":[{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: plain, own line only, had true",
+      "ret": "{\"same\":null,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},\"had\":false,\"others\":[{\"lineKey\":\"room|m1#2\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: plain, same file other line, had false",
+      "ret": "{\"same\":0,\"keep\":\"same\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},\"had\":true,\"others\":[{\"lineKey\":\"room|m1#2\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: plain, same file other line, had true",
+      "ret": "{\"same\":0,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},\"had\":false,\"others\":[{\"lineKey\":\"x|1\",\"chatRoomId\":\"chat-b\",\"msgId\":\"z\"},{\"lineKey\":\"y|2\",\"chatRoomId\":\"chat-a\",\"msgId\":\"other\"},{\"lineKey\":\"room|m1#2\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: plain, same file other line, later, had false",
+      "ret": "{\"same\":2,\"keep\":\"same\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},\"had\":true,\"others\":[{\"lineKey\":\"x|1\",\"chatRoomId\":\"chat-b\",\"msgId\":\"z\"},{\"lineKey\":\"y|2\",\"chatRoomId\":\"chat-a\",\"msgId\":\"other\"},{\"lineKey\":\"room|m1#2\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: plain, same file other line, later, had true",
+      "ret": "{\"same\":2,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},\"had\":false,\"others\":[{\"lineKey\":\"room|m1#2\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},{\"lineKey\":\"room|m1#3\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: plain, same file on two other lines, had false",
+      "ret": "{\"same\":0,\"keep\":\"same\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},\"had\":true,\"others\":[{\"lineKey\":\"room|m1#2\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},{\"lineKey\":\"room|m1#3\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: plain, same file on two other lines, had true",
+      "ret": "{\"same\":0,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},\"had\":false,\"others\":[{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},{\"lineKey\":\"room|m1#2\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: plain, own line then same file, had false",
+      "ret": "{\"same\":1,\"keep\":\"same\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},\"had\":true,\"others\":[{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},{\"lineKey\":\"room|m1#2\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: plain, own line then same file, had true",
+      "ret": "{\"same\":1,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},\"had\":false,\"others\":[{\"lineKey\":\"room|m1#2\",\"chatRoomId\":\"chat-ax\",\"msgId\":\"m1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: plain, same message other chat, had false",
+      "ret": "{\"same\":null,\"keep\":\"new\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},\"had\":true,\"others\":[{\"lineKey\":\"room|m1#2\",\"chatRoomId\":\"chat-ax\",\"msgId\":\"m1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: plain, same message other chat, had true",
+      "ret": "{\"same\":null,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},\"had\":false,\"others\":[{\"lineKey\":\"room|m1#2\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1x\"}]}",
+      "fn": "incomingHead",
+      "name": "head: plain, same chat other message, had false",
+      "ret": "{\"same\":null,\"keep\":\"new\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},\"had\":true,\"others\":[{\"lineKey\":\"room|m1#2\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1x\"}]}",
+      "fn": "incomingHead",
+      "name": "head: plain, same chat other message, had true",
+      "ret": "{\"same\":null,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},\"had\":false,\"others\":[{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-z\",\"msgId\":\"zz\"}]}",
+      "fn": "incomingHead",
+      "name": "head: plain, own line other file, had false",
+      "ret": "{\"same\":null,\"keep\":\"new\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},\"had\":true,\"others\":[{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-z\",\"msgId\":\"zz\"}]}",
+      "fn": "incomingHead",
+      "name": "head: plain, own line other file, had true",
+      "ret": "{\"same\":null,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},\"had\":false,\"others\":[{\"lineKey\":\"room|m1#2\",\"chatRoomId\":\"CHAT-A\",\"msgId\":\"M1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: plain, case look-alike, had false",
+      "ret": "{\"same\":null,\"keep\":\"new\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},\"had\":true,\"others\":[{\"lineKey\":\"room|m1#2\",\"chatRoomId\":\"CHAT-A\",\"msgId\":\"M1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: plain, case look-alike, had true",
+      "ret": "{\"same\":null,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},\"had\":false,\"others\":[{\"lineKey\":\"room|m1#2\",\"chatRoomId\":\" chat-a\",\"msgId\":\"m1 \"}]}",
+      "fn": "incomingHead",
+      "name": "head: plain, space look-alike, had false",
+      "ret": "{\"same\":null,\"keep\":\"new\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},\"had\":true,\"others\":[{\"lineKey\":\"room|m1#2\",\"chatRoomId\":\" chat-a\",\"msgId\":\"m1 \"}]}",
+      "fn": "incomingHead",
+      "name": "head: plain, space look-alike, had true",
+      "ret": "{\"same\":null,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},\"had\":false,\"others\":[{\"lineKey\":\"room|m1#2\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: plain, decomposed look-alike, had false",
+      "ret": "{\"same\":0,\"keep\":\"same\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"room|m1\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"},\"had\":true,\"others\":[{\"lineKey\":\"room|m1#2\",\"chatRoomId\":\"chat-a\",\"msgId\":\"m1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: plain, decomposed look-alike, had true",
+      "ret": "{\"same\":0,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},\"had\":false,\"others\":[]}",
+      "fn": "incomingHead",
+      "name": "head: empty ids, none, had false",
+      "ret": "{\"same\":null,\"keep\":\"new\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},\"had\":true,\"others\":[]}",
+      "fn": "incomingHead",
+      "name": "head: empty ids, none, had true",
+      "ret": "{\"same\":null,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},\"had\":false,\"others\":[{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"}]}",
+      "fn": "incomingHead",
+      "name": "head: empty ids, own line only, had false",
+      "ret": "{\"same\":null,\"keep\":\"new\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},\"had\":true,\"others\":[{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"}]}",
+      "fn": "incomingHead",
+      "name": "head: empty ids, own line only, had true",
+      "ret": "{\"same\":null,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},\"had\":false,\"others\":[{\"lineKey\":\"#2\",\"chatRoomId\":\"\",\"msgId\":\"\"}]}",
+      "fn": "incomingHead",
+      "name": "head: empty ids, same file other line, had false",
+      "ret": "{\"same\":0,\"keep\":\"same\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},\"had\":true,\"others\":[{\"lineKey\":\"#2\",\"chatRoomId\":\"\",\"msgId\":\"\"}]}",
+      "fn": "incomingHead",
+      "name": "head: empty ids, same file other line, had true",
+      "ret": "{\"same\":0,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},\"had\":false,\"others\":[{\"lineKey\":\"x|1\",\"chatRoomId\":\"chat-b\",\"msgId\":\"z\"},{\"lineKey\":\"y|2\",\"chatRoomId\":\"\",\"msgId\":\"other\"},{\"lineKey\":\"#2\",\"chatRoomId\":\"\",\"msgId\":\"\"}]}",
+      "fn": "incomingHead",
+      "name": "head: empty ids, same file other line, later, had false",
+      "ret": "{\"same\":2,\"keep\":\"same\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},\"had\":true,\"others\":[{\"lineKey\":\"x|1\",\"chatRoomId\":\"chat-b\",\"msgId\":\"z\"},{\"lineKey\":\"y|2\",\"chatRoomId\":\"\",\"msgId\":\"other\"},{\"lineKey\":\"#2\",\"chatRoomId\":\"\",\"msgId\":\"\"}]}",
+      "fn": "incomingHead",
+      "name": "head: empty ids, same file other line, later, had true",
+      "ret": "{\"same\":2,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},\"had\":false,\"others\":[{\"lineKey\":\"#2\",\"chatRoomId\":\"\",\"msgId\":\"\"},{\"lineKey\":\"#3\",\"chatRoomId\":\"\",\"msgId\":\"\"}]}",
+      "fn": "incomingHead",
+      "name": "head: empty ids, same file on two other lines, had false",
+      "ret": "{\"same\":0,\"keep\":\"same\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},\"had\":true,\"others\":[{\"lineKey\":\"#2\",\"chatRoomId\":\"\",\"msgId\":\"\"},{\"lineKey\":\"#3\",\"chatRoomId\":\"\",\"msgId\":\"\"}]}",
+      "fn": "incomingHead",
+      "name": "head: empty ids, same file on two other lines, had true",
+      "ret": "{\"same\":0,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},\"had\":false,\"others\":[{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},{\"lineKey\":\"#2\",\"chatRoomId\":\"\",\"msgId\":\"\"}]}",
+      "fn": "incomingHead",
+      "name": "head: empty ids, own line then same file, had false",
+      "ret": "{\"same\":1,\"keep\":\"same\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},\"had\":true,\"others\":[{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},{\"lineKey\":\"#2\",\"chatRoomId\":\"\",\"msgId\":\"\"}]}",
+      "fn": "incomingHead",
+      "name": "head: empty ids, own line then same file, had true",
+      "ret": "{\"same\":1,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},\"had\":false,\"others\":[{\"lineKey\":\"#2\",\"chatRoomId\":\"x\",\"msgId\":\"\"}]}",
+      "fn": "incomingHead",
+      "name": "head: empty ids, same message other chat, had false",
+      "ret": "{\"same\":null,\"keep\":\"new\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},\"had\":true,\"others\":[{\"lineKey\":\"#2\",\"chatRoomId\":\"x\",\"msgId\":\"\"}]}",
+      "fn": "incomingHead",
+      "name": "head: empty ids, same message other chat, had true",
+      "ret": "{\"same\":null,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},\"had\":false,\"others\":[{\"lineKey\":\"#2\",\"chatRoomId\":\"\",\"msgId\":\"x\"}]}",
+      "fn": "incomingHead",
+      "name": "head: empty ids, same chat other message, had false",
+      "ret": "{\"same\":null,\"keep\":\"new\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},\"had\":true,\"others\":[{\"lineKey\":\"#2\",\"chatRoomId\":\"\",\"msgId\":\"x\"}]}",
+      "fn": "incomingHead",
+      "name": "head: empty ids, same chat other message, had true",
+      "ret": "{\"same\":null,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},\"had\":false,\"others\":[{\"lineKey\":\"\",\"chatRoomId\":\"chat-z\",\"msgId\":\"zz\"}]}",
+      "fn": "incomingHead",
+      "name": "head: empty ids, own line other file, had false",
+      "ret": "{\"same\":null,\"keep\":\"new\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},\"had\":true,\"others\":[{\"lineKey\":\"\",\"chatRoomId\":\"chat-z\",\"msgId\":\"zz\"}]}",
+      "fn": "incomingHead",
+      "name": "head: empty ids, own line other file, had true",
+      "ret": "{\"same\":null,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},\"had\":false,\"others\":[{\"lineKey\":\"#2\",\"chatRoomId\":\"\",\"msgId\":\"\"}]}",
+      "fn": "incomingHead",
+      "name": "head: empty ids, case look-alike, had false",
+      "ret": "{\"same\":0,\"keep\":\"same\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},\"had\":true,\"others\":[{\"lineKey\":\"#2\",\"chatRoomId\":\"\",\"msgId\":\"\"}]}",
+      "fn": "incomingHead",
+      "name": "head: empty ids, case look-alike, had true",
+      "ret": "{\"same\":0,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},\"had\":false,\"others\":[{\"lineKey\":\"#2\",\"chatRoomId\":\" \",\"msgId\":\" \"}]}",
+      "fn": "incomingHead",
+      "name": "head: empty ids, space look-alike, had false",
+      "ret": "{\"same\":null,\"keep\":\"new\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},\"had\":true,\"others\":[{\"lineKey\":\"#2\",\"chatRoomId\":\" \",\"msgId\":\" \"}]}",
+      "fn": "incomingHead",
+      "name": "head: empty ids, space look-alike, had true",
+      "ret": "{\"same\":null,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},\"had\":false,\"others\":[{\"lineKey\":\"#2\",\"chatRoomId\":\"\",\"msgId\":\"\"}]}",
+      "fn": "incomingHead",
+      "name": "head: empty ids, decomposed look-alike, had false",
+      "ret": "{\"same\":0,\"keep\":\"same\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"\",\"chatRoomId\":\"\",\"msgId\":\"\"},\"had\":true,\"others\":[{\"lineKey\":\"#2\",\"chatRoomId\":\"\",\"msgId\":\"\"}]}",
+      "fn": "incomingHead",
+      "name": "head: empty ids, decomposed look-alike, had true",
+      "ret": "{\"same\":0,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},\"had\":false,\"others\":[]}",
+      "fn": "incomingHead",
+      "name": "head: unicode, none, had false",
+      "ret": "{\"same\":null,\"keep\":\"new\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},\"had\":true,\"others\":[]}",
+      "fn": "incomingHead",
+      "name": "head: unicode, none, had true",
+      "ret": "{\"same\":null,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},\"had\":false,\"others\":[{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: unicode, own line only, had false",
+      "ret": "{\"same\":null,\"keep\":\"new\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},\"had\":true,\"others\":[{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: unicode, own line only, had true",
+      "ret": "{\"same\":null,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},\"had\":false,\"others\":[{\"lineKey\":\"räum|ü1#2\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: unicode, same file other line, had false",
+      "ret": "{\"same\":0,\"keep\":\"same\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},\"had\":true,\"others\":[{\"lineKey\":\"räum|ü1#2\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: unicode, same file other line, had true",
+      "ret": "{\"same\":0,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},\"had\":false,\"others\":[{\"lineKey\":\"x|1\",\"chatRoomId\":\"chat-b\",\"msgId\":\"z\"},{\"lineKey\":\"y|2\",\"chatRoomId\":\"chät\",\"msgId\":\"other\"},{\"lineKey\":\"räum|ü1#2\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: unicode, same file other line, later, had false",
+      "ret": "{\"same\":2,\"keep\":\"same\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},\"had\":true,\"others\":[{\"lineKey\":\"x|1\",\"chatRoomId\":\"chat-b\",\"msgId\":\"z\"},{\"lineKey\":\"y|2\",\"chatRoomId\":\"chät\",\"msgId\":\"other\"},{\"lineKey\":\"räum|ü1#2\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: unicode, same file other line, later, had true",
+      "ret": "{\"same\":2,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},\"had\":false,\"others\":[{\"lineKey\":\"räum|ü1#2\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},{\"lineKey\":\"räum|ü1#3\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: unicode, same file on two other lines, had false",
+      "ret": "{\"same\":0,\"keep\":\"same\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},\"had\":true,\"others\":[{\"lineKey\":\"räum|ü1#2\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},{\"lineKey\":\"räum|ü1#3\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: unicode, same file on two other lines, had true",
+      "ret": "{\"same\":0,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},\"had\":false,\"others\":[{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},{\"lineKey\":\"räum|ü1#2\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: unicode, own line then same file, had false",
+      "ret": "{\"same\":1,\"keep\":\"same\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},\"had\":true,\"others\":[{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},{\"lineKey\":\"räum|ü1#2\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: unicode, own line then same file, had true",
+      "ret": "{\"same\":1,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},\"had\":false,\"others\":[{\"lineKey\":\"räum|ü1#2\",\"chatRoomId\":\"chätx\",\"msgId\":\"ü1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: unicode, same message other chat, had false",
+      "ret": "{\"same\":null,\"keep\":\"new\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},\"had\":true,\"others\":[{\"lineKey\":\"räum|ü1#2\",\"chatRoomId\":\"chätx\",\"msgId\":\"ü1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: unicode, same message other chat, had true",
+      "ret": "{\"same\":null,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},\"had\":false,\"others\":[{\"lineKey\":\"räum|ü1#2\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1x\"}]}",
+      "fn": "incomingHead",
+      "name": "head: unicode, same chat other message, had false",
+      "ret": "{\"same\":null,\"keep\":\"new\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},\"had\":true,\"others\":[{\"lineKey\":\"räum|ü1#2\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1x\"}]}",
+      "fn": "incomingHead",
+      "name": "head: unicode, same chat other message, had true",
+      "ret": "{\"same\":null,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},\"had\":false,\"others\":[{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chat-z\",\"msgId\":\"zz\"}]}",
+      "fn": "incomingHead",
+      "name": "head: unicode, own line other file, had false",
+      "ret": "{\"same\":null,\"keep\":\"new\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},\"had\":true,\"others\":[{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chat-z\",\"msgId\":\"zz\"}]}",
+      "fn": "incomingHead",
+      "name": "head: unicode, own line other file, had true",
+      "ret": "{\"same\":null,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},\"had\":false,\"others\":[{\"lineKey\":\"räum|ü1#2\",\"chatRoomId\":\"CHÄT\",\"msgId\":\"Ü1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: unicode, case look-alike, had false",
+      "ret": "{\"same\":null,\"keep\":\"new\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},\"had\":true,\"others\":[{\"lineKey\":\"räum|ü1#2\",\"chatRoomId\":\"CHÄT\",\"msgId\":\"Ü1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: unicode, case look-alike, had true",
+      "ret": "{\"same\":null,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},\"had\":false,\"others\":[{\"lineKey\":\"räum|ü1#2\",\"chatRoomId\":\" chät\",\"msgId\":\"ü1 \"}]}",
+      "fn": "incomingHead",
+      "name": "head: unicode, space look-alike, had false",
+      "ret": "{\"same\":null,\"keep\":\"new\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},\"had\":true,\"others\":[{\"lineKey\":\"räum|ü1#2\",\"chatRoomId\":\" chät\",\"msgId\":\"ü1 \"}]}",
+      "fn": "incomingHead",
+      "name": "head: unicode, space look-alike, had true",
+      "ret": "{\"same\":null,\"keep\":\"had\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},\"had\":false,\"others\":[{\"lineKey\":\"räum|ü1#2\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: unicode, decomposed look-alike, had false",
+      "ret": "{\"same\":null,\"keep\":\"new\"}"
+    },
+    {
+      "args": "{\"head\":{\"lineKey\":\"räum|ü1\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"},\"had\":true,\"others\":[{\"lineKey\":\"räum|ü1#2\",\"chatRoomId\":\"chät\",\"msgId\":\"ü1\"}]}",
+      "fn": "incomingHead",
+      "name": "head: unicode, decomposed look-alike, had true",
+      "ret": "{\"same\":null,\"keep\":\"had\"}"
+    }
+  ],
+  "note": "Storage and transfer rest (5988e): every case is one function of storage-transfer-rules.ts with its arguments (args, JSON text) and its answer (ret, JSON text)."
+}
