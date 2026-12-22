@@ -11,8 +11,7 @@
     "build": "pnpm generate && tsc --noEmit && vite build",
     "native:gen": "tsx scripts/native-shared/run.ts --write",
     "core:wasm": "bash scripts/core-wasm.sh",
-    "dev": "vite",
-    "typecheck": "pnpm generate && tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/typecheck.tsbuildinfo"
+    "dev": "vite"
   },
   "dependencies": {
     "@emoji-mart/data": "^1.2.1",

@@ -59,8 +59,7 @@ __pycache__/
 # konnten sie nur veralten.
 *.generated.ts
 
-# TypeScript-Build-Cache. `pnpm typecheck` schreibt nach
-# node_modules/.cache/typecheck.tsbuildinfo; ein eingecheckter Stand (lag bis
+# TypeScript-Build-Cache. Ein eingecheckter Stand (lag bis
 # Deckblatt 2912 als tsconfig.tsbuildinfo in der Wurzel) kann nur veralten.
 *.tsbuildinfo
 

@@ -6,13 +6,6 @@ verzeichnis und schreiben Zwischenstände nach `/tmp/i18n-work` (überschreibbar
 `I18N_WORK`).
 
 ```
-node scripts/i18n/verify.mjs [lang]
-```
-Zählt je Sprache: vorhanden / fehlend / tot / tokenMismatch / gleich-de / gleich-en.
-**`tokenMismatch` muss 0 sein** — jeder `{{platzhalter}}` gehört zeichengenau erhalten.
-Mit `lang` schreibt es zusätzlich `<lang>.missing.txt`, `.same.txt`, `.sameen.txt`.
-
-```
 node scripts/i18n/dump2.mjs <lang> [sektion,…]
 ```
 Schreibt `<lang>.tsv` mit allen Schlüsseln, die Übersetzung brauchen — sowohl
