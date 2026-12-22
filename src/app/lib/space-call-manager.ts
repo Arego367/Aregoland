@@ -152,6 +152,17 @@ export function sameRemoteCertificate(offerSdp: string, remoteSdp: string | null
   return true;
 }
 
+/**
+ * 6800: an offer comes from the same connection over there, by the session id
+ * of its `o=` line: one per connection. The certificate does not tell it for
+ * the Linux app, WebKitGTK takes the same one for every connection.
+ */
+export function sameRemoteSession(offerSdp: string, remoteSdp: string | null | undefined): boolean {
+  const id = (sdp: string) => /^o=\S+ (\S+) /m.exec(sdp)?.[1];
+  const now = id(remoteSdp ?? '');
+  return !!now && now === id(offerSdp);
+}
+
 /** Glare on a live connection: the side with the smaller device id is polite — it rolls back. */
 export function renegotiationPlan(myDeviceId: string | null, peerId: string, signalingState: string): 'answer' | 'rollback' | 'ignore' {
   return cask('renegotiationPlan', { myDeviceId, peerId, signalingState });
@@ -318,11 +329,13 @@ interface MeshPeer {
   /** 6764: Linux app only: per video line of the peer the track taken, whether its pictures come, and the tracks still looked at (`adoptLinuxPictures`). */
   linuxPictures: Map<string, { taken: MediaStreamTrack | null; sends: boolean; probes: Map<MediaStreamTrack, HTMLVideoElement> }>;
   /**
-   * 6764: Linux app only: lines our camera was taken off. WebKitGTK never sends
-   * a picture again on a sender that was empty once, whatever goes into it
-   * (measured: 0 packets), so the camera turned on again gets a new line.
+   * 6800: candidates that came when this line's first offer and answer were
+   * through. The other end may already be building the next line: they go out
+   * beside its offer and may come before it (`rebuildLine`).
    */
-  spentLines: Set<RTCRtpTransceiver>;
+  laterIce: RTCIceCandidateInit[];
+  /** 6800: this end built the line anew (`rebuildLine`) and its offer is out. */
+  rebuilding: boolean;
   /** 6764: the line's first offer and answer are through — tracks added from here on renegotiate it. */
   negotiated: boolean;
   /** 4893: the id of the peer's own stream (its microphone's) — its camera comes on it, a screen share on another. */
@@ -1698,7 +1711,12 @@ export class SpaceCallManager {
 
   // ── Mesh: SDP Handling ────────────────────────────────────────────────
 
-  private async createMeshOffer(peerId: string) {
+  /**
+   * `again` (6800, `rebuildLine`): a line to the Linux app or from it, built
+   * anew with everything this device sends now, and room for the pictures the
+   * other end sends (`receive`).
+   */
+  private async createMeshOffer(peerId: string, again?: { receive: number }) {
     const { config, relay, nest } = await this.meshConfig(peerId);
     const pc = new RTCPeerConnection(config);
     const remoteStream = new MediaStream();
@@ -1716,9 +1734,10 @@ export class SpaceCallManager {
       decryptWorkerOf: new Map(),
       heardBefore: new Map(),
       linuxPictures: new Map(),
-      spentLines: new Set(),
+      laterIce: [],
+      rebuilding: !!again,
       negotiated: false,
-      plainFrames: !this.ownFramesWork,
+      plainFrames: !this.ownFramesWork || !!again,
       relayStart: relay,
       directLooked: false,
       offerer: true,
@@ -1736,6 +1755,12 @@ export class SpaceCallManager {
     if (this.receiveVideo && !localStream?.getVideoTracks().length) {
       await this.loadLineWorkers(meshPeer, 1);
       pc.addTransceiver('video', { direction: 'recvonly' });
+      this.armLine(meshPeer);
+    }
+
+    if (again) {
+      const own = pc.getTransceivers().filter((t) => t.receiver.track?.kind === 'video').length;
+      for (let n = own; n < again.receive; n++) pc.addTransceiver('video', { direction: 'recvonly' });
       this.armLine(meshPeer);
     }
 
@@ -1788,7 +1813,12 @@ export class SpaceCallManager {
       // without closing it, and a removed track never reached the other side.
       const existing = this.meshPeers.get(fromId);
       const plan = sdpOfferPlan(existing ? { signalingState: existing.pc.signalingState, hasRemote: !!existing.pc.remoteDescription } : null);
-      if (existing && plan === 'renegotiate') {
+      // 6800: a line with the Linux app is never renegotiated, its other end built it anew (`rebuildLine`).
+      const rebuilt = !!existing && (existing.plainFrames || peerPlain) && !sameRemoteSession(sdp, existing.pc.remoteDescription?.sdp);
+      // Both ends built anew at once: the offer of the larger device id stands (glare as in `renegotiationPlan`).
+      if (rebuilt && existing.rebuilding && existing.pc.signalingState === 'have-local-offer'
+        && renegotiationPlan(this.myDeviceId ?? null, fromId, 'have-local-offer') === 'ignore') return;
+      if (existing && plan === 'renegotiate' && !rebuilt) {
         if (peerPlain) this.dropFrameLayer(existing);
         try {
           await this.answerRenegotiation(existing, sdp);
@@ -1818,13 +1848,7 @@ export class SpaceCallManager {
       if (existing) {
         // 5345: a replaced line leaves no state change behind (its callbacks go first) — say it here.
         logCallDiag('Haus-Anruf Leitung ersetzt', `an=${fromId.slice(0, 12)}… war=${existing.pc.connectionState}/${existing.pc.signalingState} plan=${plan}`);
-        existing.pc.onconnectionstatechange = null;
-        existing.pc.onicecandidate = null;
-        existing.pc.ontrack = null;
-        this.terminatePeerWorkers(existing);
-        try { existing.pc.close(); } catch { /* ok */ }
-        this.meshPeers.delete(fromId);
-        this.remoteScreenStreams.delete(fromId);
+        this.takeLineDown(existing);
       }
 
       // Incoming Offer — erstelle Answer
@@ -1836,7 +1860,7 @@ export class SpaceCallManager {
         deviceId: fromId,
         pc,
         remoteStream,
-        pendingIce: this.takeEarlyIce(fromId),
+        pendingIce: [...(rebuilt ? [...existing.pendingIce, ...existing.laterIce] : []), ...this.takeEarlyIce(fromId)],
         encryptWorkers: [],
         decryptWorkers: [],
         spareEncrypt: [],
@@ -1845,7 +1869,8 @@ export class SpaceCallManager {
         decryptWorkerOf: new Map(),
         heardBefore: new Map(),
         linuxPictures: new Map(),
-        spentLines: new Set(),
+        laterIce: [],
+        rebuilding: false,
         negotiated: false,
         plainFrames: !this.ownFramesWork || peerPlain,
         relayStart: relay,
@@ -2174,6 +2199,7 @@ export class SpaceCallManager {
       return;
     }
 
+    if (peer.plainFrames && peer.negotiated) holdIce(peer.laterIce, candidate); // 6800
     // 5410: at most 64 held per peer (the core's `iceHold`); a further one pushes out the oldest.
     if (!peer.pc.remoteDescription) {
       holdIce(peer.pendingIce, candidate);
@@ -2221,8 +2247,8 @@ export class SpaceCallManager {
       return;
     }
 
-    // 6764: one person has one camera. It comes on a new line when the Linux app
-    // turns it on again (`spentLines`); the old line's track would stay the shown one.
+    // 6764: one person has one camera. A Linux app on a build before 6800 brings it
+    // on a further line when turned on again; the old line's track would stay the shown one.
     if (track.kind === 'video') existingVideoTracks.forEach((old) => meshPeer.remoteStream.removeTrack(old));
     // 4893: the stream of the moment — the first one is replaced on every new track.
     meshPeer.remoteStream.addTrack(track);
@@ -2463,7 +2489,12 @@ export class SpaceCallManager {
 
   /** Both transforms on every transceiver that lacks one — in the turn that made it (see `loadLineWorkers`). */
   private armLine(meshPeer: MeshPeer): void {
-    if (!this.hasFrameLayer(meshPeer) || meshPeer.pc.signalingState === 'closed') return;
+    if (meshPeer.pc.signalingState === 'closed') return;
+    // 6800: VP8 only with the Linux app as well. In an offer with sound and all
+    // its video codecs WebKitGTK gives one payload type to two of them, and
+    // Chromium refuses the whole offer: no line at all.
+    if (meshPeer.plainFrames) meshPeer.pc.getTransceivers().forEach((t) => { if (t.receiver.track?.kind === 'video') offerOnlySealableVideo(t); });
+    if (!this.hasFrameLayer(meshPeer)) return;
     let short = 0;
     for (const transceiver of meshPeer.pc.getTransceivers()) {
       const { sender, receiver } = transceiver;
@@ -2498,10 +2529,15 @@ export class SpaceCallManager {
     if (!stream || pc.signalingState === 'closed') return;
     const sent = pc.getSenders().map((s) => s.track);
     // A camera that came while the workers loaded needs one more.
-    const tracks = () => stream.getTracks().filter((t) => !sent.includes(t));
+    // 6800: the sound first. WebKit names a stream's picture first, and an offer
+    // in that order leaves the sound's track muted for good in the Linux app.
+    const tracks = () => [...stream.getAudioTracks(), ...stream.getVideoTracks()].filter((t) => !sent.includes(t));
     await this.loadLineWorkers(meshPeer, tracks().length);
     if ((pc.signalingState as RTCSignalingState) === 'closed') return;
     for (const track of tracks()) pc.addTrack(track, stream);
+    // 6800: a line with the Linux app takes nothing on later, so the shared screen goes on it now.
+    const screen = this.screenStream?.getVideoTracks()[0];
+    if (meshPeer.plainFrames && this.screenStream && screen?.readyState === 'live') pc.addTrack(screen, this.screenStream);
     this.armLine(meshPeer);
   }
 
@@ -2727,6 +2763,7 @@ export class SpaceCallManager {
       } else {
         for (const [, peer] of this.meshPeers) {
           if (peer.pc.signalingState === 'closed') continue;
+          if (peer.plainFrames) { this.refitLine(peer); continue; } // 6800
           const tx = this.cameraTransceiver(peer, old);
           if (track) {
             if (tx) {
@@ -2739,13 +2776,8 @@ export class SpaceCallManager {
               continue; // its offer goes with it
             }
           } else if (tx) {
-            if (this.linuxWebKit) {
-              peer.pc.removeTrack(tx.sender);
-              peer.spentLines.add(tx);
-            } else {
-              await tx.sender.replaceTrack(null);
-            }
-            tx.direction = 'recvonly'; // WebKitGTK's `removeTrack` leaves it
+            await tx.sender.replaceTrack(null);
+            tx.direction = 'recvonly';
           } else {
             continue;
           }
@@ -2769,7 +2801,6 @@ export class SpaceCallManager {
     const screenIn = this.remoteScreenStreams.get(peer.deviceId)?.getVideoTracks()[0] ?? null;
     const video = peer.pc.getTransceivers().filter((t) => t.receiver.track?.kind === 'video'
       && t.currentDirection !== 'stopped'
-      && !peer.spentLines.has(t)
       && !(screenOut && t.sender.track === screenOut)
       && !(screenIn && t.receiver.track === screenIn));
     return video.find((t) => !!own && t.sender.track === own)
@@ -2983,7 +3014,8 @@ export class SpaceCallManager {
     if (!stream) return;
     for (const [, peer] of this.meshPeers) {
       // 6764: a line still in its first offer/answer gets the screen when that is through (`lineNegotiated`).
-      if (peer.negotiated) this.addTrackToPeer(peer, screenTrack, stream);
+      if (peer.plainFrames) this.refitLine(peer); // 6800
+      else if (peer.negotiated) this.addTrackToPeer(peer, screenTrack, stream);
     }
   }
 
@@ -3001,11 +3033,7 @@ export class SpaceCallManager {
       if (!wanted()) return;
       await this.loadLineWorkers(peer, 1);
       if (!wanted()) return;
-      // 6764: `addTrack` takes an emptied line again unless it is set to send; a spent one must not come back.
-      const spent = [...peer.spentLines].filter((t) => t.direction === 'recvonly');
-      spent.forEach((t) => { t.direction = 'sendrecv'; });
       peer.pc.addTrack(track, stream);
-      spent.forEach((t) => { t.direction = 'recvonly'; });
       this.armLine(peer);
       await this.sendMeshOffer(peer);
     });
@@ -3021,12 +3049,76 @@ export class SpaceCallManager {
   private lineNegotiated(peer: MeshPeer): void {
     if (peer.negotiated) return;
     peer.negotiated = true;
+    peer.rebuilding = false;
     if (this.mode !== 'mesh') return;
+    if (peer.plainFrames) { this.refitLine(peer); return; } // 6800
     for (const stream of [this.media.getStream(), this.screenStream]) {
       const track = stream?.getVideoTracks()[0];
       if (!stream || !track || peer.pc.getSenders().some((s) => s.track === track)) continue;
       this.addTrackToPeer(peer, track, stream);
     }
+  }
+
+  /**
+   * 6800: A LINE WITH THE LINUX APP IS BUILT ANEW, NEVER CHANGED.
+   *
+   * WebKitGTK (GStreamer webrtcbin, measured on 2.52.6 against Chromium) builds
+   * a line well and changes a running one badly, each change in its own way: a
+   * camera added by the other end got a transport of its own without a way,
+   * and some seconds later the whole line failed (the app lost the person); an
+   * answer named codecs, header extensions or a DTLS role Chromium refuses; a
+   * picture line that went off and on again ended all receiving, one taken off
+   * all sending. So where either end is the Linux app, a camera or screen that
+   * comes or goes takes the line down and builds a fresh one that carries
+   * everything from its first offer on. The sound of this one pair pauses for
+   * that moment; the call and all other lines run on.
+   *
+   * Only when the line does not carry what this device sends, and only after
+   * its first offer and answer (`lineNegotiated` looks again then).
+   */
+  private refitLine(peer: MeshPeer): void {
+    this.queueSdpTask(peer.deviceId, async () => {
+      if (!peer.negotiated || this.mode !== 'mesh' || this.state !== 'active' || this.meshPeers.get(peer.deviceId) !== peer) return;
+      if (this.carriesOurPictures(peer)) return;
+      await this.rebuildLine(peer);
+    });
+  }
+
+  /**
+   * Exactly the pictures this device sends now are on this peer's line. The end
+   * that made the offer put them all in; the one that answered had only the
+   * places the offer named, so there each must have come through.
+   */
+  private carriesOurPictures(peer: MeshPeer): boolean {
+    const wanted = [this.media.getStream(), this.screenStream]
+      .map((stream) => stream?.getVideoTracks()[0])
+      .filter((track) => track?.readyState === 'live');
+    const sent = peer.pc.getTransceivers()
+      .filter((t) => t.sender.track?.kind === 'video' && (peer.offerer || /send/.test(t.currentDirection ?? '')))
+      .map((t) => t.sender.track);
+    return wanted.length === sent.length && wanted.every((track) => sent.includes(track ?? null));
+  }
+
+  private async rebuildLine(peer: MeshPeer): Promise<void> {
+    const { deviceId } = peer;
+    const pictures = [...peer.remoteStream.getVideoTracks(), ...(this.remoteScreenStreams.get(deviceId)?.getVideoTracks() ?? [])];
+    logCallDiag('Haus-Anruf Leitung neu gebaut', `an=${deviceId.slice(0, 12)}… Bild wechselt, Linux-App dabei`);
+    this.takeLineDown(peer);
+    await this.createMeshOffer(deviceId, { receive: pictures.filter((track) => track.readyState === 'live' && !track.muted).length });
+    this.emitParticipants();
+  }
+
+  /** A line goes for a new one: its callbacks first, so its end reports nothing and touches no new entry. */
+  private takeLineDown(peer: MeshPeer): void {
+    const { deviceId, pc } = peer;
+    pc.onconnectionstatechange = null;
+    pc.onicecandidate = null;
+    pc.ontrack = null;
+    if (peer.shakyTimer) { clearTimeout(peer.shakyTimer); peer.shakyTimer = undefined; }
+    this.terminatePeerWorkers(peer);
+    try { pc.close(); } catch { /* ok */ }
+    this.meshPeers.delete(deviceId);
+    if (this.remoteScreenStreams.delete(deviceId)) this.callbacks.onScreenShareChange(false, deviceId);
   }
 
   /**
@@ -3039,6 +3131,7 @@ export class SpaceCallManager {
     const screenTrack = this.screenStream?.getVideoTracks()[0];
     if (!screenTrack) return;
     for (const [, peer] of this.meshPeers) {
+      if (peer.plainFrames && !this.shuttingDown) { this.refitLine(peer); continue; } // 6800
       const sender = peer.pc.getSenders().find(s => s.track === screenTrack);
       if (!sender) continue;
       try { peer.pc.removeTrack(sender); } catch { continue; }
