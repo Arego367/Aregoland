@@ -11316,21 +11316,30 @@
           }
         },
         "family": {
-          "title": "Familie im Haus",
+          "title": "Ein Haus von der Gründung bis zum Schließen",
           "steps": {
             "world": "Szenario-Konten anmelden",
             "found": "Dieses Gerät gründet ein Haus",
             "invite": "Einladungscode ausstellen",
-            "parent": "Elternteil löst den Code ein und fragt an",
-            "stranger": "Fremder kann die Anfrage nicht annehmen",
-            "parentIn": "Gründer nimmt das Elternteil auf",
-            "childAlone": "Kind allein abgelehnt, Verwalter nötig",
-            "consent": "Verwalter stimmt zu, Anfrage liegt beim Gründer",
-            "childIn": "Gründer nimmt das Kind auf",
             "adult": "Erwachsenes Partner-Gerät fragt an, Gründer nimmt auf",
-            "adultIn": "Haus steht beim Partner, alle vier in der Mitgliederliste",
+            "adultIn": "Haus steht beim Partner, beide in der Mitgliederliste",
             "leave": "Partner verlässt das Haus",
             "close": "Gründer schließt das Haus, der Code ist tot"
+          }
+        },
+        "guardian-join": {
+          "title": "Ein Kind kommt nur über seinen Verwalter ins Testhaus",
+          "steps": {
+            "line": "Dieses Gerät steht im Testhaus, seine Leitung ist offen",
+            "world": "Szenario-Konten anmelden",
+            "order": "Der Gründer stellt einen Einladungscode des Testhauses aus",
+            "parent": "Elternteil löst den Code ein und fragt an",
+            "stranger": "Ein Fremder kann die Anfrage nicht annehmen",
+            "parentIn": "Der Gründer nimmt das Elternteil auf",
+            "childAlone": "Kind allein abgelehnt, Verwalter nötig",
+            "consent": "Der Verwalter stimmt zu, die Anfrage liegt beim Gründer",
+            "childIn": "Der Gründer nimmt das Kind auf",
+            "founder-back": "Der Gründer hat beide wieder aus dem Testhaus genommen"
           }
         },
         "custom-roles": {

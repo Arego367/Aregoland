@@ -44,6 +44,7 @@ import { MEMBER_JOIN_SCENARIO, MEMBER_JOIN_WELCOME_SCENARIO, memberJoinFounder, 
 import { NODE_WAKE_SCENARIO, nodeWakeFounder } from '@/app/lib/testmode/node-wake-partner';
 import { POST_BLOCK_SCENARIO, postBlockFounder } from '@/app/lib/testmode/post-block-partner';
 import { CHAT_DELETE_SCENARIO, chatDeleteFounder } from '@/app/lib/testmode/chat-delete-partner';
+import { GUARDIAN_JOIN_SCENARIO, guardianJoinFounder } from '@/app/lib/testmode/guardian-join-partner';
 import { AUTHOR_AWAY_SCENARIO, authorAwayFounder } from '@/app/lib/testmode/author-away-partner';
 import { CHAT_AWAY_LOOK_SCENARIO, CHAT_AWAY_SCENARIO, chatAwayFounder, chatAwayWatcher } from '@/app/lib/testmode/chat-away-partner';
 import { checkHouseCallHold, clearClosedTestHouses, houseNote, joinOnInvite, joinTestHouseCall, leaveTestHouses, leaveTrailReport, reportArrivals } from '@/app/lib/testmode/house-partner';
@@ -1041,6 +1042,13 @@ async function answerTexts(): Promise<void> {
       if (t.scenario === CHAT_AWAY_LOOK_SCENARIO) {
         const nonce = t.nonce;
         void chatAwayWatcher(peer, nonce).catch(() => answered.delete(nonce));
+        continue;
+      }
+      // 6527: elternteil asks the founder for a code and for its yes to the two
+      // scenario accounts, a guardian and its child below 12. Not awaited.
+      if (t.scenario === GUARDIAN_JOIN_SCENARIO) {
+        const nonce = t.nonce;
+        void guardianJoinFounder(peer, nonce).catch(() => answered.delete(nonce));
         continue;
       }
       // 5526f: a Testhaus member steps away and asks the founder to send it

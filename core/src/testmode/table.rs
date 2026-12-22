@@ -334,7 +334,9 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.house-mirror", "connection", &[], &["6.140"], &["travels", "entries"], None),
     row("connection.founder-devices", "connection", &[], &["6.73"], &["own-houses", "other-houses"], None),
     // 5063e (card 6 6.138): its step „leave" is a member leaving on its own and the founder applying it within 120 s.
-    row("house.family", "house", &["partner"], &["6.7", "6.14", "6.53", "6.87", "6.91", "6.98", "6.138"], &["world", "found", "invite", "parent", "stranger", "parentIn", "childAlone", "consent", "childIn", "adult", "adultIn", "leave", "close"], Some(HOUR)),
+    row("house.family", "house", &["partner"], &["6.7", "6.14", "6.53", "6.87", "6.98", "6.138"], &["world", "found", "invite", "adult", "adultIn", "leave", "close"], Some(HOUR)),
+    // 6527: a parent and his child below 12 (script accounts) join the standing Testhaus by the founder's code — the child only over its guardian — and are taken out again.
+    row("house.guardian-join", "house", &["partner"], &["6.7", "6.14", "6.91", "6.73"], &["line", "world", "order", "parent", "stranger", "parentIn", "childAlone", "consent", "childIn", "founder-back"], Some(DAY)),
     // 4893: camera-on/-off — the own camera on and off in the running house voice call.
     row("house.call", "house", &["calls"], &["6.25"], &["found", "free", "join", "seated", "camera-on", "camera-off", "leave", "close"], Some(HOUR)),
     // 5794: the standing test house on dev — upkeep, once a day; chrome-laptop founds and holds it.
@@ -389,7 +391,7 @@ pub const SCENARIOS: &[Row] = &[
     row("house.soft-block", "house", &[], &["6.65"], &["active", "self", "kept", "mark"], None),
     // 5726c: the reporting system on this device's core (6.63) — kept by the target role, the reporter's own copy too; the per-recipient cut; the report message's mark. A made-up house in memory, nothing sent.
     row("house.reports", "house", &[], &["6.63"], &["role", "recipient", "message"], None),
-    // 6178: a child's care times (6.45) go to the child, its guardians and the sender's own devices — never to the founder, an admin or another member without guardianship; which care blocks count. A made-up house in memory, nothing stored or sent.
+    // 6178: a child's care times (6.45) go to the child, its guardians and the sender's own devices — never to the founder, an admin or another member without guardianship; which care blocks count. 6527: kind's among the standing Testhaus' real members, nothing stored or sent.
     row("house.child-care-times", "house", &[], &["6.45"], &["guardian", "others", "summary", "words"], None),
     // 5921c: the role matrix on this device's core (6.79, 6.51, 6.71) — the block-and-ban right of an Admin + „Helfer“ holder follows the role switch, an unsigned matrix never replaces the held one, an older sender is shown the newer matrix; a made-up house in memory, nothing sent.
     row("house.role-matrix", "house", &[], &["6.79", "6.51", "6.71"], &["holder", "unsigned", "behind"], None),

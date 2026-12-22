@@ -99,26 +99,40 @@ export async function sweepTesthausStrangers(spaceId: string): Promise<SweepResu
     out.problems.push(`${strangers.length} fremde Mitglieder auf einmal — nicht entfernt, von Hand prüfen`);
     return out;
   }
+  const problem = await removeFromTesthaus(spaceId, strangers);
+  if (problem) out.problems.push(problem.text);
+  if (!problem?.kept) out.removed = strangers.length;
+  return out;
+}
+
+/**
+ * Takes `ids` off the Testhaus' roster on its founder as „Entfernen“ does: a
+ * removal tombstone each, the house state to the node and to every member who
+ * stays, the MLS leaves out. The removed get no notice — their profiles are
+ * run by no app. Null when all went; else what failed (`kept`: they still
+ * stand on the roster).
+ */
+export async function removeFromTesthaus(spaceId: string, ids: readonly string[]): Promise<{ kept: boolean; text: string } | null> {
+  const { identity } = getTestBridge();
+  const me = hausIdentity(spaceId) ?? identity;
   const at = new Date().toISOString();
   let written: Space | null = null;
   const ok = await writeHouse(spaceId, me.deviceId, (fresh) => {
     let removed = fresh.removedMembers;
-    for (const id of strangers) removed = addRemovedMember(removed, id, at);
-    written = { ...fresh, members: fresh.members.filter((m) => !strangers.includes(m.deviceId)), removedMembers: removed };
+    for (const id of ids) removed = addRemovedMember(removed, id, at);
+    written = { ...fresh, members: fresh.members.filter((m) => !ids.includes(m.deviceId)), removedMembers: removed };
     return written;
   });
   if (!ok || !written) {
-    out.problems.push('das Entfernen fremder Mitglieder ließ sich nicht speichern');
-    return out;
+    return { kept: true, text: 'das Entfernen fremder Mitglieder ließ sich nicht speichern' };
   }
-  out.removed = strangers.length;
   const house: Space = written;
   sendRosterChangeToRoster(house, me.deviceId, []);
   try {
     const { reconcileMlsMembershipForSpace } = await import('@/app/lib/mls/auto-switch');
     await reconcileMlsMembershipForSpace({ space: house, identity: me });
   } catch {
-    out.problems.push('der Abgleich der Hausgruppe nach dem Entfernen schlug fehl');
+    return { kept: false, text: 'der Abgleich der Hausgruppe nach dem Entfernen schlug fehl' };
   }
-  return out;
+  return null;
 }

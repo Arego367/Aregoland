@@ -700,6 +700,23 @@ export async function pendingFor(server: VirtualServer, signer: HouseSigner, spa
   return (Array.isArray(rows) ? rows as Array<Record<string, unknown>> : []).filter((x) => x.space_id === spaceId && x.status === 'pending');
 }
 
+/**
+ * 6527: what the founder sees of `userId`'s open request at the house —
+ * `leaks` when the row says a guardian asked (R4, 6.91). Asked on the founder's
+ * own device, or of it (`house.guardian-join`, guardian-join-partner.ts).
+ */
+export type FounderSight = 'open' | 'none' | 'leaks';
+export type FounderSees = (userId: string) => Promise<FounderSight>;
+
+/** {@link FounderSees} read from the server with the founder's own signature — the raw row, not the app's reading of it. */
+export function founderSees(server: VirtualServer, signer: HouseSigner, spaceId: string): FounderSees {
+  return async (userId) => {
+    const row = (await pendingFor(server, signer, spaceId)).find((x) => x.user_id === userId);
+    if (!row) return 'none';
+    return 'via_guardian' in row || row.guardian_path === true ? 'leaks' : 'open';
+  };
+}
+
 /** What the server holds as the answer to `acc`'s request (`GET /join-requests/mine`, as `fetchOwnJoinRequests`). */
 export async function answerFor(server: VirtualServer, acc: VirtualAccount, spaceId: string): Promise<'approve' | 'reject' | 'open' | null> {
   const ts = Date.now();
@@ -744,11 +761,11 @@ export async function checkParentKnocks(server: VirtualServer, w: OnlineWorld, h
 }
 
 /** 6.7: someone who is not the founder cannot answer a request at this house; it stays open for the founder. */
-export async function checkStrangerAnswers(server: VirtualServer, w: OnlineWorld, h: CodedHouse, founder: HouseSigner): Promise<void> {
+export async function checkStrangerAnswers(server: VirtualServer, w: OnlineWorld, h: CodedHouse, sees: FounderSees): Promise<void> {
   await w.online(w.founder);
   const r = await respondAs(server, signerOf(w.founder), w.guardian.id, h.spaceId, 'approve');
   if (r.status === 200) throw new Error('ein Fremder hat eine Beitrittsanfrage an ein fremdes Haus angenommen');
-  if (!(await pendingFor(server, founder, h.spaceId)).some((x) => x.user_id === w.guardian.id)) {
+  if ((await sees(w.guardian.id)) === 'none') {
     throw new Error('nach dem Versuch des Fremden liegt die Anfrage nicht mehr offen beim Gründer');
   }
   await w.online(w.guardian);
@@ -756,24 +773,24 @@ export async function checkStrangerAnswers(server: VirtualServer, w: OnlineWorld
 }
 
 /** 6.91: the child (below 12, with its confirmed guardian) gets the house shown „over the guardian" and cannot knock alone — nothing reaches the founder. */
-export async function checkChildAlone(server: VirtualServer, w: OnlineWorld, h: CodedHouse, founder: HouseSigner): Promise<void> {
+export async function checkChildAlone(server: VirtualServer, w: OnlineWorld, h: CodedHouse, sees: FounderSees): Promise<void> {
   await w.online(w.child);
   const look = await lookupCode(server, w.tokens.child, h.code);
   if (look.status !== 200) throw new Error(`der Code öffnete dem Kind nichts, obwohl es einen Verwalter hat (${said(look)})`);
   if (look.json?.needsGuardian !== true) throw new Error('der Code sagte dem Kind nicht „über den Verwalter"');
   const r = await joinAs(server, w.child, w.tokens.child, h.spaceId, h.founderId, h.code);
   if (r.status !== 403 || r.json?.error !== 'join_needs_guardian') throw new Error(`das Kind kam allein durch oder mit falschem Grund (${said(r)})`);
-  if ((await pendingFor(server, founder, h.spaceId)).some((x) => x.user_id === w.child.id)) throw new Error('die Anfrage des Kindes liegt ohne Verwalter beim Gründer');
+  if ((await sees(w.child.id)) !== 'none') throw new Error('die Anfrage des Kindes liegt ohne Verwalter beim Gründer');
 }
 
 /** 6.91: the guardian says yes; only then the founder has the child's request — and nothing in it says a guardian asked (R4). */
-export async function checkGuardianConsents(server: VirtualServer, w: OnlineWorld, h: CodedHouse, founder: HouseSigner): Promise<void> {
+export async function checkGuardianConsents(server: VirtualServer, w: OnlineWorld, h: CodedHouse, sees: FounderSees): Promise<void> {
   await w.online(w.guardian);
   const r = await consentAs(server, w.guardian, w.child.id, h.spaceId, h.founderId);
   if (r.status !== 200) throw new Error(`die Zustimmung des Verwalters wurde abgelehnt (${said(r)})`);
-  const row = (await pendingFor(server, founder, h.spaceId)).find((x) => x.user_id === w.child.id);
-  if (!row) throw new Error('nach der Zustimmung liegt beim Gründer keine Anfrage des Kindes');
-  if ('via_guardian' in row || row.guardian_path === true) throw new Error('der Gründer erfährt, dass ein Verwalter zugestimmt hat');
+  const sight = await sees(w.child.id);
+  if (sight === 'none') throw new Error('nach der Zustimmung liegt beim Gründer keine Anfrage des Kindes');
+  if (sight === 'leaks') throw new Error('der Gründer erfährt, dass ein Verwalter zugestimmt hat');
 }
 
 /** 6.7: the founder's yes is what the joiner's own question reads; taking it removes the row. */

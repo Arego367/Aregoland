@@ -284,6 +284,7 @@ import { blockNonce, POST_BLOCK_FREE_WAIT_MS, POST_BLOCK_SCENARIO, POST_BLOCK_ST
 import type { SpaceChatMessage } from '@/app/lib/space-chats';
 import { createSpaceItemId } from '@/app/lib/space-id';
 import { sendSpaceSyncTo } from '@/app/lib/space-sync-send';
+import { GUARDIAN_JOIN_FREE_WAIT_MS, GUARDIAN_JOIN_SCENARIO, guardianJoinNonce } from '@/app/lib/testmode/guardian-join-partner';
 import { AUTHOR_AWAY_END_WAIT_MS, AUTHOR_AWAY_FREE_WAIT_MS, AUTHOR_AWAY_JOIN_MS, AUTHOR_AWAY_MS, AUTHOR_AWAY_SCENARIO, authorAwayNonce, authorAwayText, joinRoomOnNodeLine } from '@/app/lib/testmode/author-away-partner';
 import { CHAT_AWAY_FOUNDER_MS, CHAT_AWAY_FREE_WAIT_MS, CHAT_AWAY_LOOK_SCENARIO, CHAT_AWAY_SCENARIO, CHAT_AWAY_STEP_WAIT_MS, chatAwayDescTail, chatAwayName, chatAwayNonce } from '@/app/lib/testmode/chat-away-partner';
 import { CHAT_DELETE_FREE_WAIT_MS, CHAT_DELETE_SCENARIO, CHAT_DELETE_STEP_WAIT_MS, chatDeleteNames, chatDeleteNonce } from '@/app/lib/testmode/chat-delete-partner';
@@ -341,10 +342,10 @@ import {
   checkDiscoverListed, checkDiscoverFounderKey,
   checkParentKnocks, checkStrangerAnswers, checkChildAlone, checkGuardianConsents, checkAdmitted, checkCodeDead, httpProbe, openLine,
   WHOAMI_BRAKE_WAIT_MS, POST_RESEND_PAUSES_MS,
-  type OnlineWorld, type VirtualServer, type HouseSigner, type CodedHouse,
+  type OnlineWorld, type VirtualServer, type FounderSees, type CodedHouse,
 } from '@/app/lib/testmode/virtual-accounts';
 import { closeHouse, issueHouseInvite, newHouseRecord, tryOwnerAuth } from '@/app/lib/house-actions';
-import { buildSyncPayload, canSeeChannel, canSeeContent, filterChannelsForRecipient, filterChildConfigsForRecipient as careFor6178, filterReportsForRecipient, getTemplate, isEventOnWeb, loadSpaces, memberHasDevice, memberRoleList, mergeIncomingReports, mergeSpaceChannels, mergeSpaceMembers, mergeSpaceRoster, removeRoleFromSpace, renameRoleInSpace, saveSpaces, spaceSyncSenderAuthority, spaceSyncSenderMay, syncPayloadForRecipient, memberCanModerateBlocks, computeModerateAcl, type CustomRole, type Space, type SpaceChannel, type SpaceMember, type SpacePost } from '@/app/lib/spaces-domain';
+import { buildSyncPayload, canSeeChannel, canSeeContent, filterChannelsForRecipient, filterChildConfigsForRecipient as careFor6178, filterReportsForRecipient, getTemplate, localChildDataAudience, type ChildDataAudience, isEventOnWeb, loadSpaces, memberHasDevice, memberRoleList, mergeIncomingReports, mergeSpaceChannels, mergeSpaceMembers, mergeSpaceRoster, removeRoleFromSpace, renameRoleInSpace, saveSpaces, spaceSyncSenderAuthority, spaceSyncSenderMay, syncPayloadForRecipient, memberCanModerateBlocks, computeModerateAcl, type CustomRole, type Space, type SpaceChannel, type SpaceMember, type SpacePost } from '@/app/lib/spaces-domain';
 import { canonicalRoleMatrix, resolveIncomingRoleMatrix, roleMatrixSenderBehind } from '@/app/lib/space-role-matrix-signature';
 import { boundedVersionMeta, buildDigest, MAX_PRIVILEGED_VERSION_JUMP, sanitizeIncomingVersionMeta, SPACE_VERSIONS_KEY, SpaceVersionStore, type SpaceVersionMeta } from '@/app/lib/gossip';
 import { selectSpaceWakeTargets } from '@/app/lib/space-wake';
@@ -363,7 +364,7 @@ import { loadOnThisDayOn, loadOnThisDayHidden } from '@/app/lib/moment-on-this-d
 import { loadMomentsHidden } from '@/app/lib/moment-hidden';
 import { isChildAccount } from '@/app/lib/child-lock';
 import { fetchChildDeviceHolds, childDeviceHoldListAsks } from '@/app/lib/device-hold';
-import { clearDeathPending, isSpaceDead } from '@/app/lib/space-death';
+import { isSpaceDead } from '@/app/lib/space-death';
 import { tidyTestDeaths } from '@/app/lib/testmode/death-tidy';
 import { getDeviceSync } from '@/app/lib/device-sync';
 import { dropFramePieces, framePieces, takeFramePiece } from '@/app/lib/device-sync-mesh';
@@ -10280,6 +10281,10 @@ const childAnchorGate = scenarioOf({
  * guardian, else `join_no_guardian`), and nothing is laid. Asked for a house
  * the server never heard of, so no founder is woken. From 12 there is nothing
  * to check here (the request would be a real one).
+ * 6527: not the standing Testhaus (card 6.73) — a device below 12 is no
+ * member of it and does not hold its id, and were the refusal ever gone, its
+ * request would wake the real founder. The refusal at the Testhaus is measured by
+ * `house.guardian-join` (`childAlone`), where the founder looks and tidies.
  */
 const youngJoin = scenarioOf({
   id: 'connection.young-join',
@@ -15930,10 +15935,6 @@ const houseDiscover = scenarioOf({
  */
 const HOUSE_ADULT_ROLES = ['freund', 'grosseltern'] as const;
 
-function founderSigner(identity: UserIdentity): HouseSigner {
-  return { id: identity.deviceId, jwk: identity.publicKeyJwk, sign: (text) => signData(getSigningKey(identity), text) };
-}
-
 /** What the partner said about `nonce` when it could not do it (`[Testlauf-Spur]`), or null. */
 /** 5063: how long a red leave waits for the partner's own leave lines. */
 const LEAVE_TRAIL_WAIT_MS = 30_000;
@@ -15976,7 +15977,6 @@ async function approveWhenAsked(identity: UserIdentity, spaceId: string, userId:
   if (!sp?.members.some((m) => m.deviceId === userId)) throw new Error(`nach der Zusage steht ${who} nicht in der Mitgliederliste des Gründers`);
 }
 
-/** Closes a test house of this device and takes the scenario accounts off its death delivery (they run no app). */
 /**
  * 3606: the key store refused the house list. „Not saved" alone told nothing;
  * the red names what fills the store — the page's keys, the raw store under the
@@ -16041,13 +16041,6 @@ function storeFillers(): string {
     if (counts.size) parts.push(`Sende-Buch: ${top(counts)}`);
   } catch { parts.push('Sende-Buch unlesbar'); }
   return parts.length ? `; ${parts.join('; ')}` : '';
-}
-
-async function closeTestHouse(identity: UserIdentity, space: Space, w: OnlineWorld): Promise<string> {
-  const r = await closeHouse(identity, space);
-  clearDeathPending(space.id, [w.guardian.id, w.child.id]);
-  tidyTestDeaths();
-  return r;
 }
 
 /** A test house closed by a scenario, then the death book tidied (4860). */
@@ -19905,52 +19898,70 @@ const houseReports = scenarioOf({
 });
 
 /**
- * 6178 (card 6.45): who receives a child's care times (OGS, Hort, bus). A
- * guardian's device hands a config only to the child itself, the child's
+ * 6178, 6527 (card 6.45): who receives a child's care times (OGS, Hort, bus).
+ * A guardian's device hands a config only to the child itself, the child's
  * guardians and its own other devices — never to the founder, an admin or
  * any other member who is no guardian of that child, never to a stranger
  * (3404, GDPR Art. 5(1)(c), 25(2), 8). And which care blocks count: a pair
- * only with start and end, the bus with one of its times. A made-up house
- * in memory — nothing stored or sent.
+ * only with start and end, the bus with one of its times.
+ * Asked of the standing Testhaus (card 6.73): kind's care times among its real
+ * members, elternteil the real guardian. On elternteil and on kind the
+ * audience is the device's own (`localChildDataAudience`, what both send paths
+ * use), so the real family link decides; every other device vouches for no
+ * guardian — asked with its own audience it hands elternteil nothing — and the
+ * guardian's view is then stated for the call. The co-guardian and the
+ * stranger stay made up: kind has one guardian, and the house holds no
+ * stranger. The config lives in the call only — nothing stored or sent.
  */
 const houseChildCareTimes = scenarioOf({
   id: 'house.child-care-times',
   timeoutMs: 30_000,
-  async run(ctx) {
-    const house = `testlauf-betreuung-${newNonce()}`;
-    const F = 'AC-0000-0000-000F';
-    const D = 'AC-0000-0000-000D';
-    const G = 'AC-0000-0000-000G';
-    const G2 = 'AC-0000-0000-00G2';
-    const K = 'AC-0000-0000-000K';
-    const M = 'AC-0000-0000-000M';
-    const members = [
-      { deviceId: F, role: 'founder' },
-      { deviceId: D, role: 'admin' },
-      { deviceId: G, role: 'member' },
-      { deviceId: G2, role: 'member' },
-      { deviceId: K, role: 'member' },
-      { deviceId: M, role: 'member' },
-    ] as SpaceMember[];
+  async run(outer) {
+    const steps = ['guardian', 'others', 'summary', 'words'];
+    const th = await testhausInput(outer, 'house.child-care-times', steps);
+    if (!th) return;
+    const { ctx, sp } = th;
+    const list = await partners();
+    const rowOf = (role: TestRoleName): string | null => {
+      const id = ctx.role === role ? th.me : list.find((p) => p.role === role)?.deviceId;
+      return (id && sp.members.find((m) => memberHasDevice(m, id))?.deviceId) || null;
+    };
+    const K = rowOf('kind');
+    const G = rowOf('elternteil');
+    if (!K || !G) {
+      for (const step of steps) ctx.skip(step, `${!K ? 'kind' : 'elternteil'} is not a member of the Testhaus yet — house.testhaus takes it in`);
+      return;
+    }
+    const G2 = `pruef-verwalter-${newNonce()}`;
+    const members = [...sp.members, { deviceId: G2, role: 'member' } as unknown as SpaceMember];
     const config = {
-      id: `care-test-${newNonce()}`, childId: K, spaceId: house,
+      id: `pruef-betreuung-${newNonce()}`, childId: K, spaceId: sp.id,
       ogsStart: '12:00', ogsEnd: '15:00', busArrival: '07:40',
       updatedBy: G, updatedAt: new Date().toISOString(),
     } as ChildScheduleConfig;
-    // G is the guardian and decides; G2 a co-guardian this device knows.
-    const audience = { members, myDeviceId: G, guardiansOf: (c: string) => new Set(c === K ? [G, G2] : []) };
-    const gets = (id: string) => careFor6178([config], id, audience).length === 1;
+    const own = localChildDataAudience(sp);
+    const vouches = ctx.role === 'elternteil' || ctx.role === 'kind';
+    // elternteil's view with a co-guardian it knows.
+    const stated = { members, myDeviceId: G, guardiansOf: (c: string) => new Set(c === K ? [G, G2] : []) };
+    const gets = (id: string, audience: ChildDataAudience) => careFor6178([config], id, audience).length === 1;
     await ctx.step('guardian', async () => {
-      if (!gets(K)) throw new Error('das Kind bekommt seine eigenen Betreuungszeiten nicht');
-      if (!gets(G2)) throw new Error('ein zweiter Verwalter des Kindes bekommt die Betreuungszeiten nicht');
-      if (!gets(G)) throw new Error('das eigene Gerät des Verwalters bekommt die Betreuungszeiten nicht');
+      if (!gets(K, stated)) throw new Error('das Kind bekommt seine eigenen Betreuungszeiten nicht');
+      if (!gets(G2, stated)) throw new Error('ein zweiter Verwalter des Kindes bekommt die Betreuungszeiten nicht');
+      if (!gets(G, stated)) throw new Error('das eigene Gerät des Verwalters bekommt die Betreuungszeiten nicht');
+      if (!vouches) return;
+      if (!gets(K, own)) throw new Error('mit der echten Verknüpfung dieses Geräts bekommt kind seine Betreuungszeiten nicht');
+      if (!gets(G, own)) throw new Error('mit der echten Verknüpfung dieses Geräts bekommt elternteil die Betreuungszeiten von kind nicht');
     });
     await ctx.step('others', async () => {
-      for (const [who, id] of [['der Gründer', F], ['ein Admin', D], ['ein anderes Mitglied', M], ['ein Fremder', 'AC-0000-0000-000X']] as const) {
-        if (gets(id)) throw new Error(`${who} ohne Vormundschaft bekommt die Betreuungszeiten des Kindes`);
+      const bystanders = sp.members.map((m) => m.deviceId).filter((id) => id && id !== K && id !== G);
+      if (!bystanders.includes(sp.founderId)) throw new Error('der Gründer steht nicht in der Mitgliederliste des Testhauses');
+      for (const id of [...bystanders, `pruef-fremd-${newNonce()}`]) {
+        const who = id === sp.founderId ? 'der Gründer' : id.startsWith('pruef-fremd-') ? 'ein Fremder' : `ein anderes Mitglied (${shortId(id)})`;
+        if (gets(id, stated)) throw new Error(`${who} ohne Vormundschaft bekommt die Betreuungszeiten des Kindes`);
+        // This device's own row is „my own device" in its own audience.
+        if (id !== th.me && gets(id, own)) throw new Error(`${who} bekommt die Betreuungszeiten mit der echten Verknüpfung dieses Geräts`);
       }
-      const unknown = { members, myDeviceId: G, guardiansOf: () => new Set<string>() };
-      if (careFor6178([config], G2, unknown).length !== 0) throw new Error('ein Mitglied, das dieses Gerät nicht als Verwalter kennt, bekommt die Betreuungszeiten');
+      if (!vouches && gets(G, own)) throw new Error('dieses Gerät kennt elternteil nicht als Verwalter und gibt ihm doch die Betreuungszeiten');
     });
     await ctx.step('summary', async () => {
       const s = careSummary6178(config);
@@ -20673,7 +20684,15 @@ const familyChildSetup = scenarioOf({
   },
 });
 
-
+/**
+ * 3511, 6527 (cards 6.53, 6.87, 6.7, 6.14, 6.98, 6.138): a house's own life —
+ * founded, its code redeemed by a partner's app, that partner in and out
+ * again, closed. A short throwaway house per run, on purpose beside the
+ * standing Testhaus (6.73): founding and closing are what is checked, and
+ * every adult role already stands in the Testhaus — to join it a device would
+ * have to leave first, and leaving ends a standing member's place. The
+ * guardian and the child below 12 join the Testhaus in `house.guardian-join`.
+ */
 const houseFamily = scenarioOf({
   id: 'house.family',
   timeoutMs: 600_000,
@@ -20681,12 +20700,11 @@ const houseFamily = scenarioOf({
     const w = await virtualWorld(ctx);
     if (!w) return;
     const { identity } = getTestBridge();
-    const founder = founderSigner(identity);
     let space: Space | null = null;
     try {
       // A run cut off before (time up, app restarted) left its house open.
       for (const old of loadSpaces().filter((s) => s.founderId === identity.deviceId && isTestHouseName(s.name) && !isSpaceDead(s.id))) {
-        await closeTestHouse(identity, old, w);
+        await closeTestHouseTidy(identity, old);
       }
       const founded = await ctx.step('found', async () => {
         const fsk = await serverFsk(identity);
@@ -20712,18 +20730,6 @@ const houseFamily = scenarioOf({
         if (r.qrOnly) throw new Error('ein Haus der Stufe 18 bekam den Vor-Ort-QR statt des Kurzcodes');
         return { spaceId: founded.id, founderId: identity.deviceId, code: r.code };
       });
-      await ctx.step('parent', () => checkParentKnocks(VIRTUAL_SERVER, w, h));
-      await ctx.step('stranger', () => checkStrangerAnswers(VIRTUAL_SERVER, w, h, founder));
-      await ctx.step('parentIn', async () => {
-        await approveWhenAsked(identity, h.spaceId, w.guardian.id, 30_000, ctx.signal, 'dem Elternteil');
-        await checkAdmitted(VIRTUAL_SERVER, w, w.guardian, h.spaceId, 'Elternteil');
-      });
-      await ctx.step('childAlone', () => checkChildAlone(VIRTUAL_SERVER, w, h, founder));
-      await ctx.step('consent', () => checkGuardianConsents(VIRTUAL_SERVER, w, h, founder));
-      await ctx.step('childIn', async () => {
-        await approveWhenAsked(identity, h.spaceId, w.child.id, 30_000, ctx.signal, 'dem Kind');
-        await checkAdmitted(VIRTUAL_SERVER, w, w.child, h.spaceId, 'Kind');
-      });
       const adult = await ctx.step('adult', async () => {
         const list = await partners();
         const p = HOUSE_ADULT_ROLES.map((role) => list.find((x) => x.role === role && isContact(x.deviceId))).find(Boolean);
@@ -20744,7 +20750,7 @@ const houseFamily = scenarioOf({
         const said = partnerSaid(adult.deviceId, adult.nonce);
         if (!hasReceipt(adult.deviceId, adult.nonce)) throw new Error(`${adult.role}: ${said}`);
         const ids = loadSpaces().find((s) => s.id === h.spaceId)?.members.map((m) => m.deviceId) ?? [];
-        const missing = [[identity.deviceId, 'Gründer'], [w.guardian.id, 'Elternteil'], [w.child.id, 'Kind'], [adult.deviceId, adult.role]]
+        const missing = [[identity.deviceId, 'Gründer'], [adult.deviceId, adult.role]]
           .filter(([id]) => !ids.includes(id)).map(([, name]) => name);
         if (missing.length) throw new Error(`in der Mitgliederliste des Gründers fehlt: ${missing.join(', ')}`);
       });
@@ -20768,7 +20774,7 @@ const houseFamily = scenarioOf({
         if (said !== null) throw new Error(`${adult.role}: ${said}`);
       });
       await ctx.step('close', async () => {
-        const r = await closeTestHouse(identity, founded, w);
+        const r = await closeTestHouseTidy(identity, founded);
         if (r !== 'closed') throw new Error(`das Haus ließ sich nicht schließen (${r})`);
         space = null;
         if (!isSpaceDead(h.spaceId)) throw new Error('das Haus steht nach dem Schließen nicht als geschlossen da');
@@ -20776,9 +20782,116 @@ const houseFamily = scenarioOf({
       });
     } finally {
       const open: Space | null = space;
-      if (open) await closeTestHouse(identity, open, w).catch(() => {});
+      if (open) await closeTestHouseTidy(identity, open).catch(() => {});
       w.close();
     }
+  },
+});
+
+/**
+ * 6527 (cards 6.7, 6.14, 6.91, 6.73): who gets into the standing Testhaus and
+ * over whom — a parent by the code, his child below 12 only over him. Runs on
+ * {@link VIRTUAL_HOST_ROLE}, a member of the Testhaus that keeps the scenario
+ * accounts (a guardian and its linked child, virtual-accounts.ts); the founder
+ * chrome-laptop answers in guardian-join-partner.ts:
+ *  - `line`: this device's house line to the node stands open;
+ *  - `world`: the scenario accounts are signed in;
+ *  - `order`: the founder issues a guest code of the Testhaus;
+ *  - `parent`: the code opens the Testhaus to the parent, no guardian named,
+ *    his request is taken;
+ *  - `stranger`: someone else's yes to it is refused, it stays open;
+ *  - `parentIn`: the founder's yes puts him on the roster, the server's answer
+ *    to him is the yes, taking it removes the row;
+ *  - `childAlone`: the code says „over the guardian" to the child, its own
+ *    request is refused (`join_needs_guardian`), nothing reaches the founder;
+ *  - `consent`: the guardian's yes lays the request at the founder, and
+ *    nothing in it says a guardian asked (R4);
+ *  - `childIn`: as `parentIn`;
+ *  - `founder-back`: the founder took both out again and answered with its
+ *    receipt — the standing house keeps neither.
+ * The parent, the child and the stranger stay script accounts: every device
+ * role is a member already, and kind and kind2 stand at 12, where a child
+ * decides for itself. Once a day: both come into the real roster for a minute
+ * or two, and every member gets it. Figure: `insideMs` (the parent's yes →
+ * both out again).
+ */
+const houseGuardianJoin = scenarioOf({
+  id: 'house.guardian-join',
+  timeoutMs: GUARDIAN_JOIN_FREE_WAIT_MS + 9 * 60_000,
+  async run(outer) {
+    const steps = ['line', 'world', 'order', 'parent', 'stranger', 'parentIn', 'childAlone', 'consent', 'childIn', 'founder-back'];
+    if (outer.role !== VIRTUAL_HOST_ROLE) {
+      for (const step of steps) outer.skip(step, `runs on ${VIRTUAL_HOST_ROLE}, which keeps the scenario accounts; the founder's half answers on ${TESTHAUS_FOUNDER_ROLE}`);
+      return;
+    }
+    const th = await testhausInput(outer, 'house.guardian-join', steps);
+    if (!th) return;
+    const { ctx, sp } = th;
+    const founder = (await partners()).find((p) => p.role === TESTHAUS_FOUNDER_ROLE);
+    if (!founder) throw new Error(`${TESTHAUS_FOUNDER_ROLE} steht nicht in der Partner-Liste`);
+    await ctx.step('line', () => testhausLine(sp.id, ctx.signal));
+    const w = await virtualWorld(ctx);
+    if (!w) return;
+    const nonce = newNonce();
+    const founderSaid = () => partnerSaid(founder.deviceId, nonce);
+    const word = async (n: string, ms: number, what: string): Promise<string> => {
+      await waitFor(() => partnerSaid(founder.deviceId, n) !== null || founderSaid() !== null, CHAT_EVENTS, ms, ctx.signal, `${TESTHAUS_FOUNDER_ROLE} ${what}`);
+      const said = founderSaid();
+      if (said !== null) throw new Error(`${TESTHAUS_FOUNDER_ROLE}: ${said}`);
+      return partnerSaid(founder.deviceId, n) ?? '';
+    };
+    let asked = 0;
+    const ask = async (what: string): Promise<string> => {
+      const i = asked++;
+      await sendText(founder.deviceId, trailText(guardianJoinNonce.ask(nonce, i), what));
+      return word(guardianJoinNonce.answer(nonce, i), 90_000, `antwortete nicht auf „${what}"`);
+    };
+    const nameOf = (userId: string) => (userId === w.child.id ? 'child' : 'guardian');
+    const sees: FounderSees = async (userId) => {
+      const said = await ask(`open ${nameOf(userId)}`);
+      if (said !== 'open' && said !== 'none' && said !== 'leaks') throw new Error(`${TESTHAUS_FOUNDER_ROLE} konnte seine offenen Anfragen nicht lesen: ${said}`);
+      return said;
+    };
+    const approve = async (userId: string, who: string): Promise<void> => {
+      const said = await ask(`approve ${nameOf(userId)}`);
+      if (said !== 'ok') throw new Error(`${TESTHAUS_FOUNDER_ROLE} nahm ${who} nicht auf: ${said}`);
+    };
+    let ordered = false;
+    let insideAt: number | null = null;
+    try {
+      const h: CodedHouse = await ctx.step('order', async () => {
+        ordered = true;
+        await sendText(founder.deviceId, testText(GUARDIAN_JOIN_SCENARIO, nonce));
+        await sendText(founder.deviceId, trailText(guardianJoinNonce.ids(nonce), `${w.guardian.id} ${w.child.id}`));
+        const code = /^code (\S+)$/.exec(await word(guardianJoinNonce.code(nonce), GUARDIAN_JOIN_FREE_WAIT_MS + 60_000, 'gab keinen Code'))?.[1];
+        if (!code) throw new Error(`${TESTHAUS_FOUNDER_ROLE} nannte keinen lesbaren Code`);
+        return { spaceId: sp.id, founderId: sp.founderId, code };
+      });
+      await ctx.step('parent', () => checkParentKnocks(VIRTUAL_SERVER, w, h));
+      await ctx.step('stranger', () => checkStrangerAnswers(VIRTUAL_SERVER, w, h, sees));
+      await ctx.step('parentIn', async () => {
+        insideAt = Date.now();
+        await approve(w.guardian.id, 'das Elternteil');
+        await checkAdmitted(VIRTUAL_SERVER, w, w.guardian, h.spaceId, 'Elternteil');
+      });
+      await ctx.step('childAlone', () => checkChildAlone(VIRTUAL_SERVER, w, h, sees));
+      await ctx.step('consent', () => checkGuardianConsents(VIRTUAL_SERVER, w, h, sees));
+      await ctx.step('childIn', async () => {
+        await approve(w.child.id, 'das Kind');
+        await checkAdmitted(VIRTUAL_SERVER, w, w.child, h.spaceId, 'Kind');
+      });
+    } finally {
+      // The founder ends on this word whatever happened: it takes both out.
+      if (ordered) await sendText(founder.deviceId, trailText(guardianJoinNonce.ask(nonce, asked), 'end')).catch(() => {});
+      w.close();
+    }
+    await ctx.step('founder-back', async () => {
+      await waitFor(() => hasReceipt(founder.deviceId, nonce) || founderSaid() !== null, CHAT_EVENTS, 120_000, ctx.signal,
+        `${TESTHAUS_FOUNDER_ROLE} gab keine Quittung — ob die Szenario-Konten noch im Testhaus stehen, räumt house.testhaus auf`);
+      const said = founderSaid();
+      if (said !== null) throw new Error(`${TESTHAUS_FOUNDER_ROLE}: ${said}`);
+      ctx.figures?.({ insideMs: insideAt === null ? null : Date.now() - insideAt });
+    });
   },
 });
 
@@ -22647,6 +22760,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseMirror,
   founderDevices,
   houseFamily,
+  houseGuardianJoin,
   houseCall,
   houseTesthaus,
   houseTesthausPair,
