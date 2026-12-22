@@ -17,6 +17,8 @@ import { OVERLAY_BG } from '@/app/components/ui/AppDialog';
 import Button from '@/app/components/Button';
 import LiveRegion from '@/app/components/LiveRegion';
 import CallControlButton from '@/app/components/CallControlButton';
+import CallControlsLayer from '@/app/components/CallControlsLayer';
+import { useCallControlsAutoHide } from '@/app/hooks/use-call-controls-auto-hide';
 import { CallTone } from '@/app/lib/call-tone';
 import type { CallAudioRouteId, CallAudioRoutes } from '@/app/lib/native/bridge';
 import CallAudioRouteButton from '@/app/components/CallAudioRouteButton';
@@ -363,24 +365,10 @@ export default function CallOverlay({
   // video call without a camera here keeps its view (and its hint).
   const videoView = callState === 'active'
     && (ownCameraLive || remoteVideoLive || (callType === 'video' && !!cameraUnavailable));
-  const [controlsVisible, setControlsVisible] = useState(true);
-  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   // ── Auto-Hide Controls (nur bei aktivem Video-Anruf) ─────────────────────
-  const resetHideTimer = useCallback(() => {
-    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-    setControlsVisible(true);
-    if (videoView) {
-      hideTimerRef.current = setTimeout(() => setControlsVisible(false), 3000);
-    }
-  }, [videoView]);
-
-  useEffect(() => {
-    resetHideTimer();
-    return () => {
-      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-    };
-  }, [resetHideTimer]);
+  // 6735: a key, or focus inside the call, shows them too — and they stay
+  // while focus sits in them.
+  const { visible: controlsVisible, show: resetHideTimer } = useCallControlsAutoHide(containerRef, videoView, 3000);
 
   const handleScreenTap = useCallback(() => {
     if (!videoView) return;
@@ -678,12 +666,9 @@ export default function CallOverlay({
           )}
 
           {/* Timer-Overlay oben */}
-          <AnimatePresence>
-            {showControls && (
-              <motion.div
-                initial={{ opacity: 0, y: -20 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -20 }}
+          <CallControlsLayer
+                shown={showControls}
+                offsetY={-20}
                 className="absolute top-0 inset-x-0 z-20 pt-[calc(3rem_+_env(safe-area-inset-top))] pb-4 flex flex-wrap justify-center items-center gap-2 text-white"
               >
                 {/* Kopfzeile liegt auf dem Videobild → Aufschrift auf Medien
@@ -707,9 +692,7 @@ export default function CallOverlay({
                   </span>
                 )}
                 {remoteVideoBadge}
-              </motion.div>
-            )}
-          </AnimatePresence>
+          </CallControlsLayer>
 
           {/* Aufnahme-Einwilligungsdialog */}
           <AnimatePresence>
@@ -827,12 +810,9 @@ export default function CallOverlay({
       )}
 
       {/* ── Controls ───────────────────────────────────────────────────────── */}
-      <AnimatePresence>
-        {showControls && (
-          <motion.div
-            initial={{ opacity: 0, y: 40 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 40 }}
+      <CallControlsLayer
+            shown={showControls}
+            offsetY={40}
             transition={{ duration: 0.2 }}
             // absolute bottom-0 statt in-flow: im aktiven Video-Anruf sind alle
             // anderen Elemente absolut positioniert — als einziges Fluss-Kind der
@@ -905,9 +885,7 @@ export default function CallOverlay({
                 onSelectAudioRoute={audioRoute.select}
               />
             )}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      </CallControlsLayer>
     </motion.div>
   );
 }

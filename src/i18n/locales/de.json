@@ -11609,6 +11609,14 @@
             "stale": "Ohne Wiederholung nach 60 s weg"
           }
         },
+        "controls-keyboard": {
+          "title": "Anruf-Knöpfe – mit Tastatur und Vorleser erreichbar",
+          "steps": {
+            "hidden": "Ausgeblendet bleiben die Knöpfe erreichbar",
+            "key": "Eine Taste blendet die Knöpfe ein",
+            "focus": "Fokus auf einem Knopf hält sie sichtbar"
+          }
+        },
         "group-split": {
           "title": "Gruppenanruf – Aufteilung mit eigenem Bild",
           "steps": {

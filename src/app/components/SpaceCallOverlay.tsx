@@ -32,6 +32,8 @@ import { SpaceCallManager, MESH_PARTICIPANT_CAP } from '@/app/lib/space-call-man
 import Button from './Button';
 import Badge from './Badge';
 import CallControlButton from './CallControlButton';
+import CallControlsLayer from './CallControlsLayer';
+import { useCallControlsAutoHide } from '@/app/hooks/use-call-controls-auto-hide';
 import { MediaScrim, MediaLabel, MEDIA_SURFACE } from './MediaOverlay';
 import InlineError from "@/app/components/InlineError";
 import LiveRegion from "@/app/components/LiveRegion";
@@ -547,11 +549,8 @@ export default function SpaceCallOverlay({
   const audioRoute = useCallAudioRoute(callState === 'active', mediaType === 'video' || ownCameraLive);
   // 4893: one camera switch at a time (camera prompt, renegotiation).
   const [cameraBusy, setCameraBusy] = useState(false);
-  const [controlsVisible, setControlsVisible] = useState(true);
   // 556: the questions sheet over the call.
   const [questionsOpen, setQuestionsOpen] = useState(false);
-  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   const isMod = !!myDeviceId && moderatorIds.includes(myDeviceId);
   // 556g: open questions; a moderator counts the waiting ones too.
   const questionCount = questions ? callQuestionsBadgeCount(questions.view.questions, isMod) : 0;
@@ -628,20 +627,11 @@ export default function SpaceCallOverlay({
 
 
   // ── Auto-Hide Controls ────────────────────────────────────────────────────
-  const resetHideTimer = useCallback(() => {
-    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-    setControlsVisible(true);
-    if (callState === 'active' && isVideoCall) {
-      hideTimerRef.current = setTimeout(() => setControlsVisible(false), 4000);
-    }
-  }, [callState, isVideoCall]);
-
-  useEffect(() => {
-    resetHideTimer();
-    return () => {
-      if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-    };
-  }, [resetHideTimer]);
+  // 6735: a key, or focus inside the call, shows them too — and they stay
+  // while focus sits in them.
+  const { visible: controlsVisible, show: resetHideTimer } = useCallControlsAutoHide(
+    containerRef, callState === 'active' && isVideoCall, 4000,
+  );
 
   const formatTime = (s: number) =>
     `${Math.floor(s / 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}`;
@@ -741,12 +731,9 @@ export default function SpaceCallOverlay({
         ) : null;
       })()}
       {/* Header */}
-      <AnimatePresence>
-        {showControls && (
-          <motion.div
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
+      <CallControlsLayer
+            shown={showControls}
+            offsetY={-20}
             className="absolute top-0 inset-x-0 z-20 pt-[calc(3rem_+_env(safe-area-inset-top))] pb-4 px-4 flex items-center justify-between text-white"
           >
             {/* Kopfzeile liegt auf dem Videobild → Aufschrift auf Medien (0.1.27):
@@ -775,9 +762,7 @@ export default function SpaceCallOverlay({
               )}
               <MediaLabel className="text-xs font-medium">{formatTime(elapsed)}</MediaLabel>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      </CallControlsLayer>
 
       {/* Reconnect-Hinweis: Signaling-Verbindung wird neu aufgebaut (z.B. nach
           Server-Neustart). Der Anruf läuft über das P2P-Mesh weiter. Immer
@@ -899,12 +884,9 @@ export default function SpaceCallOverlay({
       )}
 
       {/* Controls */}
-      <AnimatePresence>
-        {showControls && (
-          <motion.div
-            initial={{ opacity: 0, y: 40 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 40 }}
+      <CallControlsLayer
+            shown={showControls}
+            offsetY={40}
             transition={{ duration: 0.2 }}
             className="absolute bottom-0 inset-x-0 z-20 pb-[calc(2.5rem_+_env(safe-area-inset-bottom))] pt-6 px-6"
             onClick={e => e.stopPropagation()}
@@ -1006,9 +988,7 @@ export default function SpaceCallOverlay({
             {/* 1057m/3548b: Unter der Leiste steht kein Satz zum Bildschirm-Teilen —
                 weder eine Altersgrenze noch „nicht unterstützt"; der Knopf fehlt
                 dort einfach. */}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      </CallControlsLayer>
 
       {questions && (
         <CallQuestionsSheet
