@@ -115,7 +115,7 @@ async function probeRelayOnce(server: RTCIceServer, ms = NEST_PROBE_MS): Promise
   const seen: string[] = [];
   // 6493: the gatherer's own errors name a red probe's cause (701 = TURN name
   // not resolved — kind's starved emulator, „candidates: none" twice).
-  const errors = { errors: {} as Record<string, number>, errorText: '' };
+  const errors = { errors: {} as Record<string, number>, errorText: '', errorFamilies: {} as Record<string, number> };
   const out = (how: RelayProbe['how'], detail?: string): RelayProbe => {
     const why = [detail, iceErrorText(errors).replace(/^, /, '')].filter(Boolean).join(', ');
     return { ok: how === 'relay', how, ms: Date.now() - t0, seen: [...seen], ...(why ? { detail: why } : {}) };

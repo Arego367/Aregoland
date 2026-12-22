@@ -143,6 +143,15 @@ type PlainRow = {
 type PeerCap = { field: keyof IdCaps; flag: string; teardown: boolean };
 let peerCapsKnown: PeerCap[] | null = null;
 /** 5984c: the peer's capabilities — the core's one list (`send_table.rs` `caps`), asked once. */
+/**
+ * 6664c: a frame's inner type for the „Paket verworfen" line — the protocol
+ * word only (`msg`, `id`, `call`, …), never content (**P9**). Anything that is
+ * not a short protocol word reads `?`.
+ */
+function frameTypeForDiag(t: unknown): string {
+  return typeof t === 'string' && /^[a-z][a-z0-9_]{0,39}$/.test(t) ? t : '?';
+}
+
 function peerCaps(): PeerCap[] {
   return (peerCapsKnown ??= queryCard<PeerCap[]>(CoreCard.App, { sendtable: { q: 'caps' } }));
 }
@@ -7029,8 +7038,13 @@ export class P2PManager {
       } catch { /* defensive — bei Fehler weiter, nicht versehentlich blockieren */ }
       if (verdict === 'blocked') return;
 
+      // 6664c: the inner type of a frame that opened, for the drop line below —
+      // „Öffnen oder Verarbeiten" alone could not say which packet a receiver
+      // threw away (#436: a drop with no missing receipt on the sender's side).
+      let openedType: string | null = null;
       try {
         const { text, innerMsg: msg } = opened ?? await this.decryptForConn(c, data);
+        openedType = frameTypeForDiag(msg?.t);
 
         // 4936o: a stranger's call frame is the calls rule's, not the messages
         // rule's — it goes on to `dispatchCallSignal`, whose gate
@@ -7374,8 +7388,9 @@ export class P2PManager {
         // (5464c) — nothing lost and nothing resent, so no „Paket verworfen" line.
         if (err instanceof OlmTwinFrameError) return;
         // Entschlüsselungsfehler → verwerfen. 5599: one line on this device's
-        // probe — the sender only sees „Quittung fehlt".
-        noteFrameDropped(c.roomId, 'Öffnen oder Verarbeiten', err);
+        // probe — the sender only sees „Quittung fehlt". 6664c: a frame that
+        // did not open says „Öffnen", one that opened names its type.
+        noteFrameDropped(c.roomId, openedType === null ? 'Öffnen' : `Verarbeiten ${openedType}`, err);
       }
   }
 

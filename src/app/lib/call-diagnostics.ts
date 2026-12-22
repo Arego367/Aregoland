@@ -283,25 +283,45 @@ export interface IceTally {
   errors: Record<string, number>;
   /** The first error's text, kept to name it (no address). */
   errorText: string;
+  /**
+   * 6664f: the errors by the family of the LOCAL address the gatherer tried
+   * (`IPv4`, `IPv6`, `?` when the browser hides it) — never the address. #431
+   * carried „701×4" while every other candidate came: both coturn names have no
+   * IPv6 address, so a lookup from an IPv6 interface fails by design. This
+   * says whether that was it.
+   */
+  errorFamilies?: Record<string, number>;
 }
 
 export function newIceTally(): IceTally {
-  return { turn: null, local: {}, remote: {}, mdns: 0, unsent: 0, errors: {}, errorText: "" };
+  return { turn: null, local: {}, remote: {}, mdns: 0, unsent: 0, errors: {}, errorText: "", errorFamilies: {} };
 }
 
-/** 6493: counts one `icecandidateerror` (code and text only — never the address or URL). */
-export function tallyIceError(t: Pick<IceTally, "errors" | "errorText">, e: { errorCode?: number; errorText?: string }): void {
+/** 6493: counts one `icecandidateerror` (code and text only — never the address or URL; 6664f: the address's family). */
+export function tallyIceError(t: Pick<IceTally, "errors" | "errorText" | "errorFamilies">, e: { errorCode?: number; errorText?: string; address?: string | null }): void {
   const code = String(e.errorCode ?? "?");
   t.errors[code] = (t.errors[code] ?? 0) + 1;
   if (!t.errorText && e.errorText) t.errorText = e.errorText.slice(0, 60);
+  const fam = iceAddressFamily(e.address);
+  const into = (t.errorFamilies ??= {});
+  into[fam] = (into[fam] ?? 0) + 1;
 }
 
-/** 6493: „, Sammelfehler 701×8 (STUN host lookup received error.)" or "". */
-export function iceErrorText(t: Pick<IceTally, "errors" | "errorText">): string {
+/** 6664f: `IPv6` / `IPv4` / `?` — the family of a local ICE address, the address itself goes nowhere. */
+export function iceAddressFamily(address: string | null | undefined): string {
+  if (typeof address !== "string" || !address) return "?";
+  if (address.includes(":")) return "IPv6";
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(address) ? "IPv4" : "?";
+}
+
+/** 6493: „, Sammelfehler 701×8 (STUN host lookup received error.) · lokal IPv6×8" or "". */
+export function iceErrorText(t: Pick<IceTally, "errors" | "errorText" | "errorFamilies">): string {
   const codes = Object.keys(t.errors);
   if (!codes.length) return "";
   const list = codes.map((c) => `${c}×${t.errors[c]}`).join(" ");
-  return `, Sammelfehler ${list}${t.errorText ? ` (${t.errorText})` : ""}`;
+  const fams = Object.keys(t.errorFamilies ?? {}).sort();
+  const famText = fams.length ? ` · lokal ${fams.map((f) => `${f}×${t.errorFamilies![f]}`).join(" ")}` : "";
+  return `, Sammelfehler ${list}${t.errorText ? ` (${t.errorText})` : ""}${famText}`;
 }
 
 /** Counts one candidate line (`candidate:… typ host …`, with or without `a=`); true for a `.local` address. */
