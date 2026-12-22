@@ -161,8 +161,8 @@ export function setGuestCallRoster(roster: Pick<SpaceCallView, "participantIds" 
   setGuestCallPeers(roster.participantIds.filter((id) => id !== roster.myDeviceId));
 }
 
-/** The ids behind {@link setGuestCallRoster}; exported only for the scenario `calls.guest-key`. */
-export function setGuestCallPeers(deviceIds: Iterable<string>): void {
+/** The ids behind {@link setGuestCallRoster} */
+function setGuestCallPeers(deviceIds: Iterable<string>): void {
   guestCallPeers = new Set([...deviceIds].filter(Boolean));
   noteHouseCallLinePeers(guestCallPeers);
 }

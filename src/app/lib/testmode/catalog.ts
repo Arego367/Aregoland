@@ -8165,7 +8165,9 @@ const groupSplit = scenarioOf({
  * 6760 (card 6 6.25, card 4 4.12): a guest and a member of a house call who
  * are no contacts get each other's call key through the line's sender gate.
  * `peers` — who counts while a call runs here: on a member's device its guests,
- * on the guest's device everyone in the call, nobody once it is over; `sender`
+ * on the guest's device everyone the server names in the call (6760f: a real
+ * call machine reads the join frame, no offer has opened yet), nobody once it
+ * is over; `sender`
  * — with „Nachrichten von Unbekannten" off such a person is let in as a call
  * peer, before and after the call he is a stranger (skipped where strangers
  * may write: nothing is dropped there); `key` — of a call peer the call key
@@ -8178,16 +8180,21 @@ const guestKey = scenarioOf({
   async run(ctx) {
     const guestLine = await import('@/app/lib/house-call-guest');
     const { senderFrameFate, senderVerdict } = await import('@/app/lib/p2p-manager');
+    const { SpaceCallMachine } = await import('@/app/lib/space-call-machine');
     const { identity } = getTestBridge();
     const spaceId = `testlauf-haus-${Date.now().toString(36)}`;
     const [B, E] = [`testlauf-b-${spaceId}`, `testlauf-e-${spaceId}`];
     const roomOf = (peer: string) => [identity.deviceId, peer].sort().join(':');
+    // The guest's call right after the server's answer: B is named, no line to him stands.
+    const guestCall = new SpaceCallMachine();
+    guestCall.act({ e: 'join', spaceId, deviceId: E, mediaType: 'audio', e2ee: true });
+    guestCall.act({ e: 'frame', frame: { type: 'space_call_joined', spaceId, participants: [B, E], guestIds: [E], moderatorIds: [B] } });
     /** Asks in the call of a member (guest E in it) or of the guest (member B in it); no await in between. */
     const during = <T,>(asGuest: boolean, ask: () => T): T => {
       if (guestLine.houseCallRunning()) throw new Error('auf diesem Gerät läuft gerade ein Haus-Anruf');
       try {
         guestLine.setActiveHouseCall({ spaceId, guestIds: [E], asGuest });
-        if (asGuest) guestLine.setGuestCallPeers([B]);
+        if (asGuest) guestLine.setGuestCallRoster(guestCall.read());
         return ask();
       } finally {
         guestLine.setActiveHouseCall(null);
