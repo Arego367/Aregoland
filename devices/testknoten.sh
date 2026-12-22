@@ -1,6 +1,10 @@
 #!/bin/bash
 # The test devices' node (cover sheet 5793, card 6.73 „The test devices' node").
 #
+# RETIRED 22.12.2026 (6598v): the Testhaus runs on the NestHaus node
+# (`nesthaus-knoten testknoten`, CC deploy/hosts/nesthaus/nesthaus-testknoten);
+# this one is revoked and stopped, and testknoten.aregoland.de is gone.
+#
 # One Aregoland house node for the test devices only, on the Nest-Test VM on
 # the laptop at Aras' home (the VM with sudo and systemd services; the Linux
 # test-app VM stays a desktop). It talks to DEV, never live, and runs the
@@ -54,6 +58,8 @@
 #       restarts; healthy = the node no longer says it has no house store,
 #       else the store comes off again so the house line stays.
 #   kz-device nest start <folder> testknoten log [n]      the node's last n journal lines
+#   kz-device nest start <folder> testknoten stop         node and tunnel off for good (not
+#                                                          started with the VM); data stays
 #   kz-device nest start <folder> testknoten forget       stop, forget key + house (data
 #                                                          wiped), start unpaired again
 #
@@ -448,6 +454,12 @@ store)
 log)
 	$S journalctl -u "$UNIT" -o short-iso --no-pager -n "${2:-60}"
 	;;
+stop)
+	for u in "$TUNNEL_UNIT" "$UNIT"; do
+		$S systemctl disable --now "$u" 2>/dev/null || true
+		echo "$u: $($S systemctl is-active "$u" 2>/dev/null || true) ($($S systemctl is-enabled "$u" 2>/dev/null || true))"
+	done
+	;;
 forget)
 	$S systemctl stop "$UNIT" || true
 	$S rm -rf "$DATA"; $S install -d -o "$USR" -g "$USR" -m 700 "$DATA"
@@ -455,6 +467,6 @@ forget)
 	wait_healthy "$ab" || exit 1
 	;;
 *)
-	echo "testknoten: update | status | line … | tunnel … | page on|off|status | store on <file>|off|status | code | code-a <A> | log [n] | forget"; exit 2
+	echo "testknoten: update | status | line … | tunnel … | page on|off|status | store on <file>|off|status | code | code-a <A> | log [n] | stop | forget"; exit 2
 	;;
 esac

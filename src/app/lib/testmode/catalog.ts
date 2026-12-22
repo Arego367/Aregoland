@@ -18973,7 +18973,7 @@ const houseLineOnline = scenarioOf({
  * appointment onto the house's public page and its calendar.ics — and only
  * that one. Runs on the Testhaus' founder (chrome-laptop) against the test
  * node, which serves the Testhaus page at its own address
- * (https://testknoten.aregoland.de, `testknoten page on`, card 6.73):
+ * (https://aregoland.de/testknoten123, `testknoten page on`, card 6.73):
  *  - `page`: the house has a page node with its own address, online
  *    (`pageNodeState`, as „Webseite" reads it);
  *  - `blocks`: the Impressum (§ 5 DDG — without it the node takes no page)
