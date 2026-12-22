@@ -642,6 +642,39 @@ export function effectiveTaskPriority(task: Task, today: string = todayIso()): n
   return tasksAsk<number>("priority", { task, today });
 }
 
+/**
+ * One row of the cards „Aufgaben" and „Listen" of the view „Tag": the item (a
+ * series' occurrence as `master@date`), my own state on it, whether it is
+ * finished for the card, whether no trigger holds it back, and whether I take
+ * part in it (the group stage „Nur meine").
+ */
+export interface DayTaskRow {
+  item: Task;
+  status: TaskStatus;
+  finished: boolean;
+  visible: boolean;
+  takesPart: boolean;
+}
+
+/**
+ * What stands on a day in Alltag and in which order, or in a list with
+ * `listId` — the core's `day_rows.rs` (4477rk), read by the native app too.
+ */
+export function dayTaskRows(args: { allTasks: Task[]; day: string; today: string; myDeviceId: string; own: Set<string>; listId?: string }): DayTaskRow[] {
+  return tasksAsk<DayTaskRow[]>("dayRows", { ...args, own: [...args.own], localToday: localTodayIso() });
+}
+
+/** What a held-back task still waits for, one part per open trigger (`day_rows.rs` `waiting_on`). */
+export type WaitingPart =
+  | { k: "event"; title: string; date: string }
+  | { k: "days" | "times"; title: string; count: number }
+  | { k: "task"; title: string };
+
+export function taskWaitingOn(task: Task, allTasks: Task[], today: string, events: CalendarEvent[]): WaitingPart[] {
+  if ((task as { dependsOn?: unknown }).dependsOn == null) return [];
+  return tasksAsk<WaitingPart[]>("waitingOn", { task, allTasks, today, events, localToday: localTodayIso() });
+}
+
 // ── Trigger-Engine (1155a) ───────────────────────────────────────────────────
 
 /** Gesamt-Erledigungen (Multi-Tap), optional nur Vorkommen nach `sinceDate`. */

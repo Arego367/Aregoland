@@ -60,7 +60,7 @@ pub const PRIORITY_DEFAULT: f64 = 5.0;
 pub const OCC_SEP: u16 = b'@' as u16;
 pub const DONE_TASK_PREFIX: &str = "done-task:";
 pub const CANCEL_MARK_ONE_OFF: &str = "*";
-const DAY_MS: f64 = 86_400_000.0;
+pub(crate) const DAY_MS: f64 = 86_400_000.0;
 
 pub(crate) fn obj(members: Vec<(&str, Jv)>) -> Jv {
     let mut o = JsObject::new();
@@ -1354,7 +1354,7 @@ pub fn priority(task: Option<&Jv>, today: Option<&Jv>) -> R<f64> {
     Ok(PRIORITY_MAX.min(base + missed))
 }
 
-fn slice10(v: Option<&Jv>) -> R<Jv> {
+pub(crate) fn slice10(v: Option<&Jv>) -> R<Jv> {
     let s = js::string(v, "slice")?;
     Ok(Jv::Str(s[..s.len().min(10)].to_vec()))
 }
@@ -1386,7 +1386,7 @@ pub fn completions(task: Option<&Jv>, since: Option<&Jv>) -> R<Jv> {
 }
 
 /// `task.completedAt ?? task.updatedAt`.
-fn stamp_of(task: Option<&Jv>) -> R<Option<Jv>> {
+pub(crate) fn stamp_of(task: Option<&Jv>) -> R<Option<Jv>> {
     Ok(match get(task, "completedAt")? {
         Some(Jv::Null) | None => get(task, "updatedAt")?.cloned(),
         Some(x) => Some(x.clone()),
@@ -1607,7 +1607,7 @@ impl<'a> Session<'a> {
 }
 
 /// `taskDependencyBecameVisibleDate(dep, source)`.
-fn dep_visible_date(dep: &Jv, source: &Jv) -> R<Option<Jv>> {
+pub(crate) fn dep_visible_date(dep: &Jv, source: &Jv) -> R<Option<Jv>> {
     let interval = get(Some(dep), "intervalDays")?.cloned();
     let lr = get(Some(dep), "lastResolvedAt")?;
     if !matches!(def(interval.as_ref()), None | Some(Jv::Null)) && js::gt(interval.as_ref(), Some(&Jv::Num(0.0))) {
@@ -1770,6 +1770,22 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "becameVisible" => {
             let all = all_of(g("allTasks"))?;
             s.became_visible(g("task"), &all, g("events"))?
+        }
+        // 4477rk: what the cards „Aufgaben" and „Listen" of a day list (day_rows.rs).
+        "dayRows" => {
+            let all = match def(g("allTasks")) {
+                None => s.load()?,
+                given => all_of(given)?,
+            };
+            let own = super::members::own_of(g("own"));
+            let me = super::day_rows::Me { id: g("myDeviceId"), own: &own };
+            let (day, today) = (or_undef(g("day").cloned()), or_undef(g("today").cloned()));
+            Some(list(s.day_rows(&all, &day, &today, g("listId"), g("events"), &me)?))
+        }
+        "waitingOn" => {
+            let all = all_of(g("allTasks"))?;
+            let evs = all_of(g("events"))?;
+            Some(list(s.waiting_on(g("task"), &all, &or_undef(g("today").cloned()), &evs)?))
         }
         "cap" => Some(split_at_cap(g("open"), g("max"))?),
         "ownMember" => {

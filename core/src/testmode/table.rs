@@ -564,6 +564,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calendar.task-deadline", "calendar", &[], &["5.36", "0.1.119"], &["line", "notice", "names"], None),
     // 5267x: „Abwechselnd erledigen“ — who is up from the done marks, a missed day keeps the turn, the creator's tick counts; example tasks only.
     row("calendar.task-turns", "calendar", &[], &["0.1.119", "11.6", "5.41"], &["first", "passes", "creator", "names"], None),
+    // 4477rk: what stands on a day in Alltag and in a list, in which order, what holds a task back — the core's one answer for web and native; example tasks only.
+    row("calendar.day-rows", "calendar", &[], &["5.37", "5.50", "5.57", "5.59"], &["day", "order", "held", "own", "list"], None),
     row("calendar.task-places", "calendar", &[], &["0.1.119"], &["defaults", "group", "house", "alltag"], None),
     // 4894u (P160): a house task's own list, time block and „Wartet auf …" stay on this device; the house task and another member's device get none.
     row("house.task-own", "house", &[], &["0.1.119"], &["fields", "own", "other"], None),

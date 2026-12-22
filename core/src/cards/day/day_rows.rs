@@ -1,0 +1,284 @@
+//! What the cards „Aufgaben" and „Listen" of the view „Tag" list (card 5
+//! 5.37, 5.50, 5.57), moved from `DayView.tsx` (4477rk) so the web and the
+//! native app read one answer: which tasks stand on a day and in which order
+//! ([`day_rows`]), each one's own state, whether it is finished for the card
+//! and whether a trigger still holds it back, and what a held-back one waits
+//! for ([`waiting_on`]).
+//!
+//! **On a day** stands a one-off task without a list and without a parent:
+//! done ones on the day they were done (the local day of the stamp; an old
+//! one without a stamp on its due date), open ones on today when they have no
+//! due date or it is reached, a put-off one on today once its day is reached,
+//! on another day only by that due date. A series stands by its occurrences;
+//! one taken in turns only for the one up, and for its creator (Q1141).
+//! Open ones come first, the highest effective priority first; done ones
+//! follow in the order of the store.
+//!
+//! **In a list** stand all its one-off tasks whatever the day, then its
+//! series' occurrences of the day, both in the order of the store.
+//!
+//! What stays with the caller: the stage a group's tasks have in Alltag
+//! (`aregoland_task_places` — `takesPart` answers „Nur meine"), the headings
+//! and the words.
+
+use crate::jsv::jv::Jv;
+use crate::viewmodel::CoreError;
+
+use super::js::{self, def, get, or_undef, same, truthy};
+use super::members::{has, locked, member_list, member_on, own_member_index, turn};
+use super::tasks::{self, key_text, obj, opt_index, parse_occ, position, Session};
+
+type R<T> = Result<T, CoreError>;
+
+/// Whose view it is: this device and every id of the same person.
+pub struct Me<'a> {
+    pub id: Option<&'a Jv>,
+    pub own: &'a [Jv],
+}
+
+impl Me<'_> {
+    /// `isMineId(id)`.
+    fn is(&self, id: Option<&Jv>) -> bool {
+        truthy(id) && (same(id, self.id) || has(self.own, id))
+    }
+
+    /// `ownerNotParticipating(task)`: the creator who only set the task.
+    fn only_set(&self, task: Option<&Jv>, members: &[Jv]) -> R<bool> {
+        if members.is_empty() || !self.is(get(task, "invitedBy")?) {
+            return Ok(false);
+        }
+        for m in members {
+            if self.is(get(Some(m), "deviceId")?) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// `effectiveStatus(item)`: my own state on it — of a shared one my
+    /// entry's (an occurrence carries its day's), of one I only set „done"
+    /// once every member is done.
+    fn status(&self, item: &Jv) -> R<Option<Jv>> {
+        let own_status = || -> R<Option<Jv>> { Ok(get(Some(item), "status")?.cloned()) };
+        let members = member_list(get(Some(item), "invitedMembers")?)?;
+        if members.is_empty() {
+            return own_status();
+        }
+        let date = parse_occ(get(Some(item), "id")?)?.map(|(_, d)| Jv::Str(d));
+        if let Some(i) = own_member_index(&members, self.id, self.own)? {
+            let mine = Some(&members[i]);
+            let Some(date) = &date else { return Ok(get(mine, "status")?.cloned()) };
+            // Only a member's done waits for the creator (5.60, audit P8-1).
+            if truthy(get(Some(item), "requiresApproval")?) && !self.is(get(Some(item), "invitedBy")?) {
+                let ok = opt_index(get(mine, "approvedDates")?, &key_text(Some(date)))?;
+                return Ok(Some(Jv::s(if truthy(ok.as_ref()) { "done" } else { "open" })));
+            }
+            return own_status();
+        }
+        for m in &members {
+            if !member_on(Some(m), date.as_ref())?.is_some_and(|s| s.is_str("done")) {
+                return Ok(Some(Jv::s("open")));
+            }
+        }
+        Ok(Some(Jv::s("done")))
+    }
+
+    /// `isFinishedForCard(item)`: done or called off — but a habit counted
+    /// without a „Wie oft am Tag" stays and counts on, and a day taken in
+    /// turns is finished when the one up did it.
+    fn finished(&self, item: &Jv, master: &Jv) -> R<bool> {
+        if truthy(get(Some(item), "cancelledAt")?) {
+            return Ok(true);
+        }
+        if multi_tap(master)? && tasks::ticks_needed(Some(master))? <= 1.0 {
+            return Ok(false);
+        }
+        if let (Some((_, date)), true) = (parse_occ(get(Some(item), "id")?)?, truthy(get(Some(master), "turns")?)) {
+            if let Some(t) = turn(Some(master), Some(&Jv::Str(date)))? {
+                return Ok(truthy(get(Some(&t), "done")?));
+            }
+        }
+        Ok(self.status(item)?.is_some_and(|s| s.is_str("done")))
+    }
+}
+
+/// `isMultiTapTask(master)`: the card counts taps.
+fn multi_tap(master: &Jv) -> R<bool> {
+    if !matches!(get(Some(master), "allowMultiTap")?, Some(Jv::Bool(true))) || !member_list(get(Some(master), "invitedMembers")?)?.is_empty() {
+        return Ok(false);
+    }
+    Ok(truthy(get(Some(master), "recurrence")?) || tasks::ticks_needed(Some(master))? > 1.0)
+}
+
+/// The task an item stands for: a series' master, else itself.
+fn master_of<'b>(item: &'b Jv, all: &'b [Jv]) -> R<&'b Jv> {
+    let id = get(Some(item), "id")?.cloned();
+    let id = match parse_occ(id.as_ref())? {
+        Some((m, _)) => Some(Jv::Str(m)),
+        None => id,
+    };
+    Ok(position(all, id.as_ref())?.map_or(item, |i| &all[i]))
+}
+
+impl Session<'_> {
+    /// Does a one-off task stand on `day`?
+    fn on_day(&mut self, t: &Jv, day: &Jv, is_today: bool, me: &Me) -> R<bool> {
+        let members = member_list(get(Some(t), "invitedMembers")?)?;
+        // The creator who takes no part never gets the master's state: done is
+        // when all members are, on the last one's stamp (5.66, audit P8-4).
+        let only_set = me.only_set(Some(t), &members)?;
+        let status = if only_set { me.status(t)? } else { get(Some(t), "status")?.cloned() };
+        let is = |s: &str| status.as_ref().is_some_and(|x| x.is_str(s));
+        let due = get(Some(t), "dueDate")?.cloned();
+        if is("done") {
+            let stamp = if only_set {
+                let mut last: Option<(f64, Option<Jv>)> = None;
+                for m in &members {
+                    let s = get(Some(m), "updatedAt")?.cloned();
+                    let at = self.clock.parse(&js::to_str(s.as_ref()));
+                    if last.as_ref().is_none_or(|(l, _)| at > *l) {
+                        last = Some((at, s));
+                    }
+                }
+                last.and_then(|(_, s)| s)
+            } else {
+                tasks::stamp_of(Some(t))?
+            };
+            if !truthy(stamp.as_ref()) {
+                return Ok(same(due.as_ref(), Some(day)));
+            }
+            return Ok(self.clock.day(&js::to_str(stamp.as_ref())).is_some_and(|d| same(Some(&d), Some(day))));
+        }
+        if !is_today {
+            return Ok(same(due.as_ref(), Some(day)));
+        }
+        if is("open") {
+            return Ok(!truthy(due.as_ref()) || js::le(due.as_ref(), Some(day)));
+        }
+        let until = get(Some(t), "snoozedUntil")?;
+        Ok(is("snoozed") && truthy(until) && js::le(Some(&tasks::slice10(until)?), Some(day)))
+    }
+
+    /// The rows of the card „Aufgaben" on `day`, or of the list `list_id`:
+    /// `[{item, status, finished, visible, takesPart}]`.
+    pub fn day_rows(&mut self, all: &[Jv], day: &Jv, today: &Jv, list_id: Option<&Jv>, events: Option<&Jv>, me: &Me) -> R<Vec<Jv>> {
+        let is_today = same(Some(day), Some(today));
+        let in_list = truthy(list_id);
+        let mut items: Vec<Jv> = Vec::new();
+        let mut series: Vec<Jv> = Vec::new();
+        for t in all {
+            let list = get(Some(t), "listId")?;
+            let here = if in_list { same(list, list_id) } else { !truthy(list) };
+            if !here || truthy(get(Some(t), "parentTaskId")?) {
+                continue;
+            }
+            if truthy(get(Some(t), "recurrence")?) {
+                series.push(t.clone());
+            } else if in_list || self.on_day(t, day, is_today, me)? {
+                items.push(t.clone());
+            }
+        }
+        for occ in tasks::expand(Some(&Jv::Arr(series)), Some(day), Some(day))? {
+            if !in_list {
+                let master = master_of(&occ, all)?;
+                if truthy(get(Some(master), "turns")?) && locked(Some(master), me.id, me.own)? {
+                    if let Some(t) = turn(Some(master), Some(day))? {
+                        if !me.is(get(Some(&t), "up")?) {
+                            continue;
+                        }
+                    }
+                }
+            }
+            items.push(occ);
+        }
+        if !in_list {
+            let mut open: Vec<(f64, Jv)> = Vec::new();
+            let mut done: Vec<Jv> = Vec::new();
+            for item in items {
+                if me.status(&item)?.is_some_and(|s| s.is_str("done")) {
+                    done.push(item);
+                } else {
+                    open.push((tasks::priority(Some(master_of(&item, all)?), Some(today))?, item));
+                }
+            }
+            // Stable: equal priorities keep the order they came in.
+            open.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
+            items = open.into_iter().map(|(_, i)| i).chain(done).collect();
+        }
+        let mut rows = Vec::with_capacity(items.len());
+        for item in items {
+            let master = master_of(&item, all)?.clone();
+            let members = member_list(get(Some(&master), "invitedMembers")?)?;
+            let takes_part = members.is_empty() || own_member_index(&members, me.id, me.own)?.is_some();
+            let status = or_undef(me.status(&item)?);
+            let finished = me.finished(&item, &master)?;
+            let visible = self.visible(Some(&master), all, day, events)?;
+            rows.push(obj(vec![
+                ("item", item),
+                ("status", status),
+                ("finished", Jv::Bool(finished)),
+                ("visible", Jv::Bool(visible)),
+                ("takesPart", Jv::Bool(takes_part)),
+            ]));
+        }
+        Ok(rows)
+    }
+
+    /// What a held-back task still waits for (805), in the order of its
+    /// triggers: `{k: "event", title, date}`, `{k: "days", title, count}`
+    /// (days left), `{k: "times", title, count}` (completions left, from 2)
+    /// or `{k: "task", title}`. A source that is gone is left out.
+    pub fn waiting_on(&mut self, task: Option<&Jv>, all: &[Jv], today: &Jv, events: &[Jv]) -> R<Vec<Jv>> {
+        let mut out = Vec::new();
+        for dep in tasks::dependencies(task)? {
+            if self.dep_met(&dep, all, today, events)? {
+                continue;
+            }
+            let ev_id = get(Some(&dep), "sourceEventId")?;
+            if truthy(ev_id) {
+                let Some(i) = position(events, ev_id)? else { continue };
+                let ev = Some(&events[i]);
+                let date = match def(get(Some(&dep), "sourceEventDate")?) {
+                    None | Some(Jv::Null) => get(ev, "date")?.cloned(),
+                    Some(d) => Some(d.clone()),
+                };
+                out.push(obj(vec![("k", Jv::s("event")), ("title", or_undef(get(ev, "title")?.cloned())), ("date", or_undef(date))]));
+                continue;
+            }
+            let Some(i) = position(all, get(Some(&dep), "sourceTaskId")?)? else { continue };
+            let source = &all[i];
+            let title = or_undef(get(Some(source), "title")?.cloned());
+            let part = |k: &str, count: f64| obj(vec![("k", Jv::s(k)), ("title", title.clone()), ("count", Jv::Num(count))]);
+            let alone = || obj(vec![("k", Jv::s("task")), ("title", title.clone())]);
+            let above_zero = |v: Option<&Jv>| !matches!(def(v), None | Some(Jv::Null)) && js::gt(v, Some(&Jv::Num(0.0)));
+            if above_zero(get(Some(&dep), "intervalDays")?) {
+                let from = tasks::dep_visible_date(&dep, source)?;
+                let left = match from {
+                    Some(d) => tasks::parse_midnight(&js::to_str(Some(&d))) - tasks::parse_midnight(&js::to_str(Some(today))),
+                    None => f64::NAN,
+                };
+                out.push(if left.is_nan() { alone() } else { part("days", (left / tasks::DAY_MS).ceil().max(1.0)) });
+                continue;
+            }
+            let threshold = get(Some(&dep), "threshold")?;
+            let wanted = if above_zero(threshold) { js::to_num(threshold) } else { 1.0 };
+            let since = get(Some(&dep), "lastResolvedAt")?;
+            let since = if truthy(since) { Some(tasks::slice10(since)?) } else { None };
+            let counted = get(Some(source), "completedDates")?;
+            let mut have = 0.0;
+            if truthy(counted) {
+                for (date, count) in tasks::entries(counted) {
+                    if since.as_ref().is_some_and(|a| js::le(Some(&Jv::s(&date)), Some(a))) {
+                        continue;
+                    }
+                    have += js::to_num(Some(&count));
+                }
+            } else if get(Some(source), "status")?.is_some_and(|s| s.is_str("done")) {
+                have = 1.0;
+            }
+            let missing = (wanted - have).max(1.0);
+            out.push(if missing > 1.0 { part("times", missing) } else { alone() });
+        }
+        Ok(out)
+    }
+}

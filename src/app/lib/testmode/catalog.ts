@@ -65,7 +65,7 @@ import { stampUpdatedAt } from '@/app/lib/calendar-sync';
 import { mergeTaskReplicas } from '@/app/lib/tasks-sync';
 import { buildCalendarResync, chunkCalendarResync } from '@/app/lib/calendar-resync';
 import { callSync } from '@/app/lib/day-core';
-import { TASKS_KEY, addTask, addTaskList, askInTaskSession, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, loadTaskLists, loadTasks, markTaskDone, removeTask, removeTaskList, taskDeadlinePassed, taskTicksNeeded, taskTurn, unmarkTaskDone, updateTaskList } from '@/app/lib/tasks';
+import { TASKS_KEY, addTask, addTaskList, askInTaskSession, dayTaskRows, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, loadTaskLists, loadTasks, markTaskDone, removeTask, removeTaskList, taskDeadlinePassed, taskTicksNeeded, taskTurn, taskWaitingOn, unmarkTaskDone, updateTaskList } from '@/app/lib/tasks';
 import { renderReminderText, genericReminderTitle } from '@/app/lib/reminder-text';
 import { buildSnapshot } from '@/app/lib/day-widget';
 import { loadDayWidgetFilter } from '@/app/lib/day-preferences';
@@ -4760,6 +4760,80 @@ const taskDeadline = scenarioOf({
       const keys = ['day.taskDeadlineMissed', 'day.reminderText.taskDueTitle', 'day.editorDueTimeSwitch', 'day.editorDueTimeField'];
       const missing = keys.filter((k) => i18n.t(k) === k);
       if (missing.length) throw new Error(`texts missing: ${missing.join()}`);
+    });
+  },
+});
+
+/**
+ * 4477rk (card 5 5.37, 5.50, 5.57, 5.59): what the cards „Aufgaben" and
+ * „Listen" of the view „Tag" list — one question of the core for the web and
+ * the native app. The selection of a day, the order, a task held back by its
+ * trigger with what it waits for, my own state on a shared task, a list's
+ * entries. Example tasks only; nothing is stored.
+ */
+const dayRows = scenarioOf({
+  id: 'calendar.day-rows',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    await whenCards();
+    const DAY = '2026-11-10';
+    const NEXT = '2026-11-11';
+    const [ME, OTHER] = ['tm-rows-me', 'tm-rows-other'];
+    const noon = (day: string) => new Date(`${day}T12:00:00`).toISOString();
+    const make = (id: string, more: Record<string, unknown> = {}): Task => ({
+      id, title: `Testlauf ${id}`, status: 'open', createdAt: noon('2026-11-01'), updatedAt: noon('2026-11-01'), ...more,
+    } as unknown as Task);
+    const rows = (allTasks: Task[], day = DAY, listId?: string) =>
+      dayTaskRows({ allTasks, day, today: DAY, myDeviceId: ME, own: new Set([ME]), listId });
+    const ids = (r: Array<{ item: Task }>) => r.map((x) => x.item.id).join();
+    await ctx.step('day', async () => {
+      const all = [
+        make('late', { dueDate: '2026-11-08' }), make('free'), make('next', { dueDate: NEXT }),
+        make('done', { status: 'done', dueDate: '2026-11-02', completedAt: noon(DAY) }),
+        make('before', { status: 'done', dueDate: DAY, completedAt: noon('2026-11-09') }),
+        make('put-off', { status: 'snoozed', snoozedUntil: DAY }), make('sleeps', { status: 'snoozed', snoozedUntil: NEXT }),
+        make('series', { dueDate: '2026-11-03', recurrence: 'FREQ=WEEKLY;BYDAY=TU' }),
+        make('sub', { parentTaskId: 'free' }), make('listed', { listId: 'tm-rows-list' }),
+      ];
+      const today = rows(all).map((x) => x.item.id).sort().join();
+      if (today !== `done,free,late,put-off,series@${DAY}`) throw new Error(`today lists ${today}`);
+      if (ids(rows(all, NEXT)) !== 'next') throw new Error(`tomorrow lists ${ids(rows(all, NEXT))}`);
+    });
+    await ctx.step('order', async () => {
+      const all = [
+        make('done', { status: 'done', priority: 10, completedAt: noon(DAY) }),
+        make('low', { priority: 2 }), make('plain'), make('high', { priority: 9 }), make('plain-2'),
+      ];
+      const got = rows(all);
+      if (ids(got) !== 'high,plain,plain-2,low,done') throw new Error(`the order is ${ids(got)}`);
+      if (got.map((x) => x.finished).join() !== 'false,false,false,false,true') throw new Error('finished ones are marked wrong');
+    });
+    await ctx.step('held', async () => {
+      const source = make('source', { dueDate: DAY, recurrence: 'FREQ=DAILY', completedDates: { '2026-11-09': 1 } });
+      const held = make('held', { dependsOn: [{ sourceTaskId: 'source', threshold: 3 }] });
+      const all = [source, held];
+      if (rows(all).find((x) => x.item.id === 'held')?.visible !== false) throw new Error('the held-back task counts as open');
+      const waits = taskWaitingOn(held, all, DAY, []);
+      if (waits.length !== 1 || waits[0].k !== 'times' || waits[0].count !== 2 || waits[0].title !== source.title) throw new Error(`it waits for ${JSON.stringify(waits)}`);
+      const free = [{ ...source, completedDates: { '2026-11-07': 1, '2026-11-08': 1, '2026-11-09': 1 } } as Task, held];
+      if (rows(free).find((x) => x.item.id === 'held')?.visible !== true) throw new Error('the lifted trigger still holds it back');
+      if (taskWaitingOn(held, free, DAY, []).length !== 0) throw new Error('a free task still names what it waits for');
+    });
+    await ctx.step('own', async () => {
+      const member = (id: string, status: string) => ({ deviceId: id, name: id, status, updatedAt: noon(DAY) });
+      const mine = make('mine', { invitedBy: OTHER, invitedMembers: [member(ME, 'done'), member(OTHER, 'open')], completedAt: noon(DAY), status: 'done' });
+      const set = make('set', { invitedBy: ME, invitedMembers: [member(OTHER, 'open')] });
+      const got = new Map(rows([mine, set]).map((x) => [x.item.id, x] as const));
+      if (got.get('mine')?.status !== 'done' || got.get('mine')?.takesPart !== true) throw new Error(`my own part reads ${JSON.stringify(got.get('mine')?.status)}`);
+      if (got.get('set')?.status !== 'open' || got.get('set')?.takesPart !== false) throw new Error('a task I only set reads as mine');
+    });
+    await ctx.step('list', async () => {
+      const LIST = 'tm-rows-list';
+      const all = [
+        make('a', { listId: LIST, dueDate: '2026-12-24' }), make('elsewhere'),
+        make('b', { listId: LIST, status: 'done', completedAt: noon('2026-11-01') }), make('c', { listId: LIST, priority: 9 }),
+      ];
+      if (ids(rows(all, DAY, LIST)) !== 'a,b,c') throw new Error(`the list holds ${ids(rows(all, DAY, LIST))}`);
     });
   },
 });
@@ -23717,6 +23791,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   timesPerDay,
   taskReminder,
   taskDeadline,
+  dayRows,
   taskTurns,
   taskPlaces,
   houseTaskOwnScenario,

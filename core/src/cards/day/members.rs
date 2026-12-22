@@ -33,13 +33,13 @@ use super::tasks::{is_ymd_shape, key_text, obj, opt_index, parse_occ, position, 
 
 type R<T> = Result<T, CoreError>;
 
-fn has(own: &[Jv], id: Option<&Jv>) -> bool {
+pub(crate) fn has(own: &[Jv], id: Option<&Jv>) -> bool {
     let id = or_undef(id.cloned());
     own.iter().any(|o| same_value_zero(o, &id))
 }
 
 /// `(members ?? []).slice()` — only an array has `slice`'s list.
-fn member_list(v: Option<&Jv>) -> R<Vec<Jv>> {
+pub(crate) fn member_list(v: Option<&Jv>) -> R<Vec<Jv>> {
     match def(v) {
         None | Some(Jv::Null) => Ok(Vec::new()),
         Some(Jv::Arr(a)) => Ok(a.clone()),

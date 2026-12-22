@@ -118,6 +118,7 @@ pub mod blocks;
 pub mod booking_flow;
 pub mod choices;
 pub mod bookings;
+pub mod day_rows;
 pub mod events;
 pub mod answers;
 pub mod frame;

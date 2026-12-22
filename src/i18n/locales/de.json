@@ -10950,6 +10950,16 @@
             "applied": "Beim Kind zählt nur die Antwort der Gefragten"
           }
         },
+        "day-rows": {
+          "title": "Aufgaben des Tages in Alltag",
+          "steps": {
+            "day": "Nur die Aufgaben dieses Tages",
+            "order": "Wichtigste zuerst, Erledigte am Ende",
+            "held": "Gesperrte sagt, worauf sie wartet",
+            "own": "Bei geteilten zählt der eigene Stand",
+            "list": "Liste zeigt alle ihre Einträge"
+          }
+        },
         "native-invitation-card": {
           "title": "Native: Einladung auf der Termin-Karte",
           "steps": {

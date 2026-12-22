@@ -69,12 +69,12 @@ import {
   deleteRevokedList,
   keepRevokedTask,
   deleteRevokedTask,
-  expandTaskOccurrences,
+  dayTaskRows,
+  taskWaitingOn,
   parseTaskOccurrenceId,
   isTaskVisible,
   getTaskBecameVisibleDate,
   taskDependencies,
-  isTaskDependencyMet,
   isInvitedTask,
   isContentLockedFor,
   ownDeviceIds,
@@ -82,7 +82,6 @@ import {
   memberStatusOn,
   setLocalMemberStatus,
   setListMembers,
-  effectiveTaskPriority,
   reportLocalApproval,
   decideLocalApproval,
 } from "@/app/lib/tasks";
@@ -899,81 +898,21 @@ export default function DayView({
     setWeekPlanOpen(true);
   };
 
-  // Container-Bubble-Refactor (1155c): liefert pro Tag **alle** relevanten Top-Level-
-  // Aufgaben ohne `listId` — offen UND an diesem Tag erledigt — damit der Bubble-
-  // Counter „X offen · Y insgesamt" beide Zahlen ausweisen kann.
-  const dayTaskItems = useMemo(() => {
-    const out: Task[] = [];
-    for (const t of tasks) {
-      if (t.listId || t.parentTaskId || t.recurrence) continue;
-      // The owner who deselected themselves (5.66) never gets the master status
-      // mirrored: done is when all members are done, on the last one's stamp (P8-4).
-      const ownerOnly = ownerNotParticipating(t, myDeviceId, ownIds);
-      const status = ownerOnly ? effectiveStatus(t, myDeviceId, ownIds) : t.status;
-      if (status === "done") {
-        // Erledigte hängen am ERLEDIGUNGSTAG — auf jedem Tag, nicht nur heute
-        // (Forgejo #63: „wie die Termine", sonst verschwinden sie nach dem
-        // Tageswechsel komplett aus der Ansicht). Erledigungs-Anker `completedAt`
-        // (Rückfall `updatedAt` für Bestand) ist ein UTC-Zeitstempel — in lokales
-        // Kalenderdatum umrechnen und gegen `day` (ebenfalls lokal via
-        // `toIsoDate`) prüfen, statt die UTC-ISO-Zeichenkette zu schneiden.
-        // Sonst fällt eine heute erledigte Aufgabe im Fenster, in dem lokales
-        // Datum ≠ UTC-Datum ist, fälschlich aus dem Topf (Bug 174b).
-        const doneStamp = ownerOnly
-          ? (t.invitedMembers ?? []).map((m) => m.updatedAt).reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a))
-          : t.completedAt ?? t.updatedAt;
-        if (doneStamp) {
-          if (toIsoDate(new Date(doneStamp)) === day) out.push(t);
-        } else if (t.dueDate === day) {
-          // Altbestand ganz ohne Zeitstempel: am dueDate zeigen statt nirgends.
-          out.push(t);
-        }
-      } else if (isToday) {
-        if (status === "open") {
-          if (!t.dueDate || t.dueDate <= day) out.push(t);
-        } else if (status === "snoozed") {
-          if (t.snoozedUntil && t.snoozedUntil.slice(0, 10) <= day) out.push(t);
-        }
-      } else if (t.dueDate === day) {
-        out.push(t);
-      }
-    }
-    const recurring = expandTaskOccurrences(
-      tasks.filter((t) => !t.parentTaskId && !t.listId),
-      day,
-      day,
-    );
-    // 5267x (Aras Q1141): a task taken in turns stands in Alltag only for the
-    // one up — and for its creator; the others see it in „Gruppen-Aufgaben".
-    out.push(...recurring.filter((occ) => {
-      const id = parseTaskOccurrenceId(occ.id);
-      const master = id ? tasks.find((t) => t.id === id.masterId) : undefined;
-      if (!id || !master?.turns || !isContentLockedFor(master, myDeviceId)) return true;
-      const turn = taskTurn(master, id.date);
-      return !turn || isMineId(turn.up, myDeviceId, ownIds);
-    }));
-
-    // Sortierung nach Priorität (803): Offene zuerst, absteigend nach der
-    // EFFEKTIVEN Priorität (Basis + „mit Prio"-Steigerung, siehe
-    // `effectiveTaskPriority`); bei gleicher Priorität bleibt die bisherige
-    // Reihenfolge (Array.sort ist stabil). Erledigte hängen dahinter in ihrer
-    // bisherigen Reihenfolge — sie sind Historie des Tages (5.57), kein Fokus.
-    // Vorkommen (`master@datum`) rechnen über den Master — das Vorkommen selbst
-    // trägt weder `recurrence` noch `completedDates`.
-    const prioById = new Map<string, number>();
-    for (const item of out) {
-      const masterId = parseTaskOccurrenceId(item.id)?.masterId;
-      const master = masterId ? tasks.find((t) => t.id === masterId) : undefined;
-      prioById.set(item.id, effectiveTaskPriority(master ?? item, todayIsoStr));
-    }
-    // Gleiche Done-Sicht wie Bubble-Zähler und Anzeige-Deckel (effectiveStatus:
-    // bei geteilten Aufgaben zählt der eigene Mitglieder-Status).
-    const isDoneItem = (item: Task) => effectiveStatus(item, myDeviceId, ownIds) === "done";
-    const open = out.filter((item) => !isDoneItem(item));
-    const done = out.filter((item) => isDoneItem(item));
-    open.sort((a, b) => (prioById.get(b.id) ?? 0) - (prioById.get(a.id) ?? 0));
-    return [...open, ...done];
-  }, [tasks, day, isToday, todayIsoStr, myDeviceId, ownIds]);
+  // The day's tasks without a list, open AND done on this day, the open ones
+  // by priority — the rule is the core's (`day_rows.rs`, 4477rk).
+  const dayTaskItems = useMemo(
+    () => dayTaskRows({ allTasks: tasks, day, today: todayIsoStr, myDeviceId, own: ownIds }).map((row) => row.item),
+    [tasks, day, todayIsoStr, myDeviceId, ownIds],
+  );
+  // A list's entries whatever the day, its series by their occurrence of the
+  // day (174c) — the same question of the core.
+  const listItems = useMemo(
+    () => new Map(taskLists.map((l) => [
+      l.id,
+      dayTaskRows({ allTasks: tasks, day, today: todayIsoStr, myDeviceId, own: ownIds, listId: l.id }).map((row) => row.item),
+    ] as const)),
+    [tasks, taskLists, day, todayIsoStr, myDeviceId, ownIds],
+  );
 
   // 4698 (0.1.119): three kinds of task. Own ones stand in Alltag; group and
   // house tasks only by the stage the person set for that group / house
@@ -1589,21 +1528,7 @@ export default function DayView({
                     list={list}
                     title={list.title}
                     icon={<ListChecks size={18} className="text-warning" />}
-                    items={[
-                      // Nicht-wiederkehrende Listen-Items zeigen wir tag-unabhängig (eine
-                      // Liste ist eine persistente Sammlung). Wiederkehrende werden — wie
-                      // im freistehenden Topf — zu Vorkommen für `day` expandiert, sonst
-                      // erscheint der Serien-Master roh und ein Tap läuft an Nicht-Serien-
-                      // tagen in den markTaskDone-Guard (Häkchen reagiert nicht, 174c).
-                      ...tasks.filter(
-                        (t) => t.listId === list.id && !t.parentTaskId && !t.recurrence,
-                      ),
-                      ...expandTaskOccurrences(
-                        tasks.filter((t) => t.listId === list.id && !t.parentTaskId),
-                        day,
-                        day,
-                      ),
-                    ]}
+                    items={listItems.get(list.id) ?? []}
                     allTasks={tasks}
                     calendarEvents={events}
                     subsByParentId={subsByParentId}
@@ -3893,6 +3818,7 @@ function occurrenceDateOf(item: Task): string | undefined {
   return parseTaskOccurrenceId(item.id)?.date;
 }
 
+// Twin of the core's `Me::status` (`day_rows.rs`, 4477rk), asked per task while drawing.
 function effectiveStatus(item: Task, myDeviceId: string, own: Set<string>): TaskStatus {
   const members = item.invitedMembers ?? [];
   const invited = members.length > 0;
@@ -4328,7 +4254,8 @@ function TaskRowExtras({
 /**
  * Is this task out of today's list (3300c)? Done or called off — except a
  * multi-tap habit: that one stays and counts on with its pill („2× | −1")
- * until it is called off.
+ * until it is called off. Twin of the core's `Me::finished` (`day_rows.rs`,
+ * 4477rk), asked per task while drawing.
  */
 export function isFinishedForCard(item: Task, allTasks: Task[], myDeviceId: string, own: Set<string>): boolean {
   if (item.cancelledAt) return true;
@@ -4921,60 +4848,17 @@ function blockedHint(
   today: string,
   t: (key: string, opts?: Record<string, unknown>) => string,
 ): string {
-  const deps = taskDependencies(task);
-  const parts: string[] = [];
-  for (const dep of deps) {
-    if (isTaskDependencyMet(dep, allTasks, today, calendarEvents)) continue;
-    if (dep.sourceEventId) {
-      const ev = calendarEvents.find((e) => e.id === dep.sourceEventId);
-      if (!ev) continue;
-      const date = dep.sourceEventDate ?? ev.date;
-      parts.push(
-        t("day.blockedPartEvent", {
-          title: ev.title,
-          date: new Date(`${date}T00:00:00`).toLocaleDateString(appLocale()),
-        }),
-      );
-      continue;
+  const parts = taskWaitingOn(task, allTasks, today, calendarEvents).map((part) => {
+    if (part.k === "event") {
+      return t("day.blockedPartEvent", {
+        title: part.title,
+        date: new Date(`${part.date}T00:00:00`).toLocaleDateString(appLocale()),
+      });
     }
-    const source = allTasks.find((s) => s.id === dep.sourceTaskId);
-    if (!source) continue;
-    if (dep.intervalDays != null && dep.intervalDays > 0) {
-      // Rest-Tage über das Einzel-Eintrag-Datum (Pseudo-Task mit nur diesem
-      // Blocker — getTaskBecameVisibleDate rechnet den Zeit-Anker aus).
-      const becameVisible = getTaskBecameVisibleDate(
-        { ...task, dependsOn: [dep] },
-        allTasks,
-        calendarEvents,
-      );
-      const dueMs = becameVisible ? Date.parse(`${becameVisible}T00:00:00Z`) : NaN;
-      const todayMs = Date.parse(`${today}T00:00:00Z`);
-      if (Number.isNaN(dueMs) || Number.isNaN(todayMs)) {
-        parts.push(source.title);
-      } else {
-        const daysLeft = Math.max(1, Math.ceil((dueMs - todayMs) / 86_400_000));
-        parts.push(t("day.blockedPartDays", { title: source.title, count: daysLeft }));
-      }
-      continue;
-    }
-    const wanted = dep.threshold != null && dep.threshold > 0 ? dep.threshold : 1;
-    const anchor = dep.lastResolvedAt;
-    let have = 0;
-    if (source.completedDates) {
-      for (const [date, count] of Object.entries(source.completedDates)) {
-        if (anchor && date <= anchor.slice(0, 10)) continue;
-        have += count;
-      }
-    } else if (source.status === 'done') {
-      have = 1;
-    }
-    const missing = Math.max(1, wanted - have);
-    parts.push(
-      missing > 1
-        ? t("day.blockedPartTaskCount", { title: source.title, count: missing })
-        : source.title,
-    );
-  }
+    if (part.k === "days") return t("day.blockedPartDays", { title: part.title, count: part.count });
+    if (part.k === "times") return t("day.blockedPartTaskCount", { title: part.title, count: part.count });
+    return part.title;
+  });
   if (parts.length === 0) return t("day.blockedHintGeneric");
   return t("day.blockedWaitingOn", { items: parts.join(", ") });
 }
