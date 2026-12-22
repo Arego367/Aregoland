@@ -176,7 +176,7 @@ function createRate(perMin, now) {
  *    or null when the node holds no house state (then the server's set counts);
  *  - 5658a `sfu`: this node's own SFU (`{ url, threshold? }`) or null.
  *  - 5686c `blockOf(deviceId, scope)`: the active house block (house-blocks.js `find`) or null.
- *  - 5715 `capKeys`: the keys a cap ticket is checked against (the pinned admission keys; tests only).
+ *  - 5715 `capKeys`: the keys a cap ticket is checked against (the pinned admission keys of the server this node is hung on, `admissionKeysFor`).
  */
 export function createHouseCallLine({
   spaceId, linesOf, callRoster = () => null, note = () => {}, log = () => {}, now = Date.now,

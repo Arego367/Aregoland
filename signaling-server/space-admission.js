@@ -20,7 +20,8 @@
 // 15.10.2026 (3299o) and never off it. Its OWN key, not the founder key: a
 // ticket can never be read as a founder approval or the other way round, and
 // either can be replaced alone. Without a key there is no ticket (fail-closed;
-// the route answers 503) — dev has none on purpose.
+// the route answers 503). Dev has a key of its OWN since 22.12.2026 (5661af),
+// trusted only by a node hung on the dev server (`admissionKeysFor`).
 //
 // The canonical string is part of the promise: word for word with
 // `daemon/admission.js`.

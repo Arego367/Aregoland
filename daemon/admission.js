@@ -26,6 +26,31 @@ export const SPACE_ADMISSION_KEYS = Object.freeze([
   },
 ]);
 
+/**
+ * 5661ag: the key of our DEV server, its own since 22.12.2026 (5661af) so the
+ * test devices can walk the way to a node's SFU. Only a node that is hung on
+ * the dev server trusts it — a live node never does ({@link admissionKeysFor}).
+ */
+export const DEV_ADMISSION_KEYS = Object.freeze([
+  {
+    kty: 'EC',
+    crv: 'P-256',
+    x: 'FfR_82r5nDA8zP7j6sMXA6j4L5wD26JvWdGJkrPXz1g',
+    y: 'XAZdfwcJiCLQ4s7AiiZhJgnhL3Evi-opsYNyDrHS9Hw',
+  },
+]);
+
+const DEV_SERVER_HOSTS = new Set(['dev.aregoland.de', 'dev.aregoland.eu', 'dev.aregoland.com']);
+
+/** The keys a node hung on `serverUrl` trusts: dev's on the dev server, live's everywhere else. */
+export function admissionKeysFor(serverUrl) {
+  try {
+    const url = new URL(serverUrl);
+    if (url.protocol === 'https:' && DEV_SERVER_HOSTS.has(url.hostname)) return DEV_ADMISSION_KEYS;
+  } catch { /* not a URL: the live keys */ }
+  return SPACE_ADMISSION_KEYS;
+}
+
 export function admissionCanonical({ space_id, device_id, exp }) {
   return ['space-admission', space_id, device_id, exp].join('|');
 }

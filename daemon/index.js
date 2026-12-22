@@ -64,6 +64,7 @@ import { createHouseBlocks } from './house-blocks.js';
 import { createHouseKeysLine } from './house-keys-line.js';
 import { createHouseNodeLine } from './house-node-line.js';
 import { createHouseCallLine } from './house-call-line.js';
+import { admissionKeysFor } from './admission.js';
 import { createHouseRelay } from './house-relay.js';
 import { computeRestrictedChannelAcls, computeCallModeratorAcl } from './house-lists.js';
 
@@ -473,6 +474,7 @@ async function main() {
       },
       sfu: cfg.livekit ? { url: cfg.livekit.url, threshold: cfg.livekit.sfuThreshold } : null,
       blockOf, // 5686c
+      capKeys: admissionKeysFor(cfg.serverUrl), // 5661ag
     });
     // 5645a: … and the node's own frames with the members, under the server's gates (house-node-line.js).
     houseNodeLine = createHouseNodeLine({
@@ -501,6 +503,7 @@ async function main() {
   const callNet = cfg.livekit ? createCallNet({ livekit: cfg.livekit, spaceId: pairing.space_id, send: (f) => wsClientRef?.send(f) ?? false, forwarder, log }) : null;
   const handlers = createHandlers({
     store, storage, log, livekit: cfg.livekit, wishes, publicPage, spaceId: pairing.space_id, nodeOlm, callNet,
+    admissionKeys: admissionKeysFor(cfg.serverUrl), // 5661ag: dev's node trusts dev's key, a live node only live's
     olmKinds: senderKeys ? {
       sender_key: (x) => senderKeys.receive(x),
       house_state: (x) => houseState.receive(x),

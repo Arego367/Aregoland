@@ -9,7 +9,7 @@
  * it IN MEMORY per house until shortly before it runs out — nothing is
  * stored on the device, a restart simply asks again.
  *
- * `null` means no ticket: the server has no key (dev), we are no member, a
+ * `null` means no ticket: the server has no key, we are no member, a
  * ban catches us, or no line. The SFU request then goes without one and the
  * node refuses it — the call stays in the mesh, as for `sfu_unavailable`.
  */
