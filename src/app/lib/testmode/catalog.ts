@@ -15084,57 +15084,66 @@ const wakeSealed = scenarioOf({
  * gap that outlasts them stays red, naming the health GET.
  */
 const WAKE_STRANGER_WAIT_MS = 15_000;
+type WakeCtx = { signal: AbortSignal };
+
+/** A fresh Arego-ID no device has (derived from a new key). */
+async function freshStrangerId(): Promise<string> {
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  return deriveDeviceIdFromJwk(await crypto.subtle.exportKey('jwk', pair.publicKey));
+}
+
+/** One signed silent `deliver` wake to `target`; a network failure comes back as the TypeError. */
+async function sendStrangerWake(ctx: WakeCtx, target: string): Promise<Response | TypeError> {
+  const { identity } = getTestBridge();
+  const timestamp = new Date().toISOString();
+  const kind = 'deliver';
+  const signature = await signData(getSigningKey(identity),
+    pushSignedStringV2('push-wakeup', [identity.deviceId, target, timestamp, kind, '0', 0]));
+  const ctrl = new AbortController();
+  const stop = () => ctrl.abort();
+  ctx.signal.addEventListener('abort', stop, { once: true });
+  const timer = setTimeout(stop, WAKE_STRANGER_WAIT_MS);
+  try {
+    return await fetch(`${signalingBaseUrl()}/push/wakeup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        device_id: identity.deviceId, target_device_id: target, kind, signature, timestamp,
+        sig_v: PUSH_SIG_V2, public_key_jwk: identity.publicKeyJwk,
+      }),
+      signal: ctrl.signal,
+    });
+  } catch (err) {
+    if (ctx.signal.aborted) throw err;
+    if (ctrl.signal.aborted) {
+      throw new Error(`/push/wakeup blieb ohne Antwort (${WAKE_STRANGER_WAIT_MS / 1000} s gewartet); ${await httpProbe(VIRTUAL_SERVER)}`);
+    }
+    if (!(err instanceof TypeError)) throw err;
+    return err;
+  } finally {
+    clearTimeout(timer);
+    ctx.signal.removeEventListener('abort', stop);
+  }
+}
+
+/** 5962: a send without any HTTP answer goes again after a pause, signed afresh. */
+async function sendStrangerWakeAnswered(ctx: WakeCtx, target: string): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const r = await sendStrangerWake(ctx, target);
+    if (r instanceof Response) return r;
+    if (attempt >= POST_RESEND_PAUSES_MS.length) {
+      throw new Error(`/push/wakeup: keine Antwort (${attempt + 1}× Netzfehler: ${r.message}); ${await httpProbe(VIRTUAL_SERVER)}`);
+    }
+    await pause(POST_RESEND_PAUSES_MS[attempt], ctx.signal);
+  }
+}
+
 const wakeStranger = scenarioOf({
   id: 'connection.wake-stranger',
   timeoutMs: 100_000,
   async run(ctx) {
-    const { identity } = getTestBridge();
-    const target = await ctx.step('target', async () => {
-      const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
-      return deriveDeviceIdFromJwk(await crypto.subtle.exportKey('jwk', pair.publicKey));
-    });
-    const send = async () => {
-      const timestamp = new Date().toISOString();
-      const kind = 'deliver';
-      const signature = await signData(getSigningKey(identity),
-        pushSignedStringV2('push-wakeup', [identity.deviceId, target, timestamp, kind, '0', 0]));
-      const ctrl = new AbortController();
-      const stop = () => ctrl.abort();
-      ctx.signal.addEventListener('abort', stop, { once: true });
-      const timer = setTimeout(stop, WAKE_STRANGER_WAIT_MS);
-      try {
-        return await fetch(`${signalingBaseUrl()}/push/wakeup`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            device_id: identity.deviceId, target_device_id: target, kind, signature, timestamp,
-            sig_v: PUSH_SIG_V2, public_key_jwk: identity.publicKeyJwk,
-          }),
-          signal: ctrl.signal,
-        });
-      } catch (err) {
-        if (ctx.signal.aborted) throw err;
-        if (ctrl.signal.aborted) {
-          throw new Error(`/push/wakeup blieb ohne Antwort (${WAKE_STRANGER_WAIT_MS / 1000} s gewartet); ${await httpProbe(VIRTUAL_SERVER)}`);
-        }
-        if (!(err instanceof TypeError)) throw err;
-        return err;
-      } finally {
-        clearTimeout(timer);
-        ctx.signal.removeEventListener('abort', stop);
-      }
-    };
-    // 5962: a send without any HTTP answer goes again after a pause, signed afresh.
-    const sendAnswered = async (): Promise<Response> => {
-      for (let attempt = 0; ; attempt++) {
-        const r = await send();
-        if (r instanceof Response) return r;
-        if (attempt >= POST_RESEND_PAUSES_MS.length) {
-          throw new Error(`/push/wakeup: keine Antwort (${attempt + 1}× Netzfehler: ${r.message}); ${await httpProbe(VIRTUAL_SERVER)}`);
-        }
-        await pause(POST_RESEND_PAUSES_MS[attempt], ctx.signal);
-      }
-    };
+    const target = await ctx.step('target', freshStrangerId);
+    const sendAnswered = () => sendStrangerWakeAnswered(ctx, target);
     const res = await ctx.step('send', async () => {
       const first = await sendAnswered();
       if (first.status !== 429) return first;
@@ -15148,6 +15157,51 @@ const wakeStranger = scenarioOf({
       const told = Object.keys(body).filter((k) => k !== 'ok');
       if (body.ok !== true || told.length) throw new Error(`die Antwort verrät mehr als ok: ${JSON.stringify(body)}`);
     });
+  },
+});
+
+/**
+ * 6728 (cards 2.4.9, 2.4.10): the server's wake-up pot counts per sender AND
+ * target (5 a minute) and per sender (15 a minute). One pot of 5 per sender
+ * across all targets took a group's 6th wake-up away (diag #443: a 4-member
+ * group, 429 57 s after the first). `group`: 6 targets each woken once inside
+ * a minute — all 200. `single`: one target woken 6 times — 5 pass, the 6th
+ * gets 429. Targets are fresh Arego-IDs no device has, kind `deliver` (silent,
+ * no sound slot), so nobody receives anything. The device's own silent
+ * wake-ups share the sender's 15: a 429 where a pass is wanted is waited out
+ * (one minute) and the step runs once more with fresh targets; only a second
+ * one stays red.
+ */
+const WAKE_GROUP_SIZE = 6;
+const WAKE_PER_TARGET = 5;
+const wakeGroupPot = scenarioOf({
+  id: 'connection.wake-group-pot',
+  timeoutMs: 240_000,
+  async run(ctx) {
+    const twice = async (round: () => Promise<string | null>) => {
+      const first = await round();
+      if (first === null) return;
+      await pause(61_000, ctx.signal);
+      const second = await round();
+      if (second !== null) throw new Error(second);
+    };
+    await ctx.step('group', () => twice(async () => {
+      const targets = await Promise.all(Array.from({ length: WAKE_GROUP_SIZE }, freshStrangerId));
+      const got: number[] = [];
+      for (const t of targets) got.push((await sendStrangerWakeAnswered(ctx, t)).status);
+      if (got.some((s) => s !== 200 && s !== 429)) throw new Error(`answers ${got.join(', ')} (wanted ${WAKE_GROUP_SIZE}× 200)`);
+      return got.every((s) => s === 200) ? null
+        : `of ${WAKE_GROUP_SIZE} targets the server took only ${got.filter((s) => s === 200).length} (${got.join(', ')}) — the pot does not count per target`;
+    }));
+    await ctx.step('single', () => twice(async () => {
+      const target = await freshStrangerId();
+      const got: number[] = [];
+      for (let i = 0; i <= WAKE_PER_TARGET; i++) got.push((await sendStrangerWakeAnswered(ctx, target)).status);
+      if (got.some((s) => s !== 200 && s !== 429)) throw new Error(`answers ${got.join(', ')}`);
+      if (got[WAKE_PER_TARGET] !== 429) throw new Error(`wake-up ${WAKE_PER_TARGET + 1} to the same target passed (${got.join(', ')}) — no cap per target`);
+      return got.slice(0, WAKE_PER_TARGET).every((s) => s === 200) ? null
+        : `${WAKE_PER_TARGET} wake-ups to one target did not all pass (${got.join(', ')})`;
+    }));
   },
 });
 
@@ -22302,6 +22356,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   wakeSelf,
   wakeSealed,
   wakeStranger,
+  wakeGroupPot,
   supportOutside,
   privacyPage,
   rootHouse,

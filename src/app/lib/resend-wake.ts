@@ -55,8 +55,8 @@
  *     clock (#100: a silent wake every 30–60 s for hours, 21.10.). A kept count
  *     ends with the line as before (housekeeping: `RESEND_COUNT_KEEP_MS` (the core's)).
  *
- * THE SENDER-WIDE CAP. The server takes 5 wake-ups per minute per SENDER
- * (ARE-345); since 3536c the silent kinds (`revoke`, `deliver`) count in a pot
+ * THE SENDER-WIDE CAP. The server takes 5 wake-ups per minute per sender and
+ * target and 15 per SENDER (ARE-345, 6728); since 3536c the silent kinds (`revoke`, `deliver`) count in a pot
  * of their own, so a resend knock no longer takes a direct message's slot (#106:
  * a group message got 429 behind the knocks). The house path takes at most 2 of
  * the audible ones (880). Resend knocks are background traffic with nobody

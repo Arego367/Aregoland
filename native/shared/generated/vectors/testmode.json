@@ -26387,6 +26387,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.wake-group-pot",
+            "st": "reihe"
+          },
+          {
             "id": "connection.support-outside",
             "st": "reihe"
           },
@@ -27811,6 +27815,10 @@
           },
           {
             "id": "connection.security-settings",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.wake-group-pot",
             "st": "reihe"
           },
           {
@@ -29301,6 +29309,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.wake-group-pot",
+            "st": "reihe"
+          },
+          {
             "id": "connection.support-outside",
             "st": "reihe"
           },
@@ -30720,6 +30732,10 @@
             "st": "reihe"
           },
           {
+            "id": "connection.wake-group-pot",
+            "st": "reihe"
+          },
+          {
             "id": "connection.support-outside",
             "st": "reihe"
           },
@@ -32121,6 +32137,10 @@
           },
           {
             "id": "connection.security-settings",
+            "st": "reihe"
+          },
+          {
+            "id": "connection.wake-group-pot",
             "st": "reihe"
           },
           {
@@ -32946,6 +32966,7 @@
           "connection.cloud-address",
           "connection.security-settings",
           "connection.wake-stranger",
+          "connection.wake-group-pot",
           "connection.support-outside",
           "connection.privacy-page",
           "connection.root-house",
@@ -33216,6 +33237,7 @@
           "connection.cloud-address",
           "connection.security-settings",
           "connection.wake-stranger",
+          "connection.wake-group-pot",
           "connection.support-outside",
           "connection.privacy-page",
           "connection.root-house",
@@ -33487,6 +33509,7 @@
           "connection.cloud-address",
           "connection.security-settings",
           "connection.wake-stranger",
+          "connection.wake-group-pot",
           "connection.support-outside",
           "connection.privacy-page",
           "connection.root-house",
@@ -33778,6 +33801,7 @@
           "connection.cloud-address",
           "connection.security-settings",
           "connection.wake-stranger",
+          "connection.wake-group-pot",
           "connection.support-outside",
           "connection.privacy-page",
           "connection.root-house",
@@ -34083,6 +34107,7 @@
           "connection.wake-self",
           "connection.wake-sealed",
           "connection.wake-stranger",
+          "connection.wake-group-pot",
           "connection.support-outside",
           "connection.privacy-page",
           "connection.root-house",
@@ -36000,6 +36025,20 @@
         "target",
         "send",
         "answer"
+      ]
+    },
+    {
+      "category": "connection",
+      "everyMs": 3600000,
+      "id": "connection.wake-group-pot",
+      "needs": [],
+      "sections": [
+        "2.4.9",
+        "2.4.10"
+      ],
+      "steps": [
+        "group",
+        "single"
       ]
     },
     {

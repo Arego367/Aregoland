@@ -10380,6 +10380,13 @@
             "answer": "Antwort nur „ok“"
           }
         },
+        "wake-group-pot": {
+          "title": "Weckrufe an eine Gruppe gehen alle raus",
+          "steps": {
+            "group": "Sechs Ziele in einer Minute wecken",
+            "single": "Ein Ziel höchstens fünfmal je Minute"
+          }
+        },
         "fsk-level": {
           "title": "FSK-Stufe wie beim Server",
           "steps": {

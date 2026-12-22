@@ -7858,8 +7858,38 @@ function supportOwnerDevices(deviceId) {
   return { sql: `device_id IN (${ids.map(() => '?').join(', ')})`, params: ids };
 }
 
-// Rate-Limiting für Push-Wakeup: max 5/min pro Arego-ID (ARE-345)
-const pushWakeupRateLimit = new Map(); // deviceId → [timestamp, ...]
+// Rate-Limiting für Push-Wakeup (ARE-345). 6728: two keys per sender — the pair
+// `sender|target` (rateMax, 5/min: one target as before) and `all|sender`
+// (WAKEUPS_PER_SENDER). One pot of 5 per sender across ALL targets was tighter
+// than the client's own rhythm (one knock per target every 20 s): a group with
+// two offline members could reach 429 in plain chatting, and a group of 6+ could
+// not wake all its members for one message within a minute (diag #443, 18.12.:
+// a 4-member group, the 6th wake 57 s after the first got 429). The sender pot
+// is no wall against a stranger (a device id is a free key pair); the IP pot
+// (1845e, 240/min) and the audible cap per target hold that. Same keys in the
+// silent pot (`pushSilentWakeupRateLimit`). The test wake keeps its one 3/min key.
+const pushWakeupRateLimit = new Map(); // `sender|target` / `all|sender` → [timestamp, ...]
+const WAKEUPS_PER_SENDER = 15;
+/** 6728: the keys a wake from `sender` to `target` counts in, with their caps. */
+function wakeupSenderKeys(sender, target, rateMax, isTest) {
+  if (isTest) return [[String(sender), rateMax]];
+  return [[`${sender}|${target}`, rateMax], [`all|${sender}`, WAKEUPS_PER_SENDER]];
+}
+/** 6728: read only — is one of the wake's sender keys full? */
+function wakeupSenderFull(map, sender, target, rateMax, isTest, now = Date.now()) {
+  return wakeupSenderKeys(sender, target, rateMax, isTest)
+    .some(([key, max]) => (map.get(key) || []).filter(t => t > now - 60_000).length >= max);
+}
+/** 6728: take a slot in every sender key, or none; `release()` gives all back. */
+function takeWakeupSenderSlot(map, sender, target, rateMax, isTest) {
+  const taken = [];
+  for (const [key, max] of wakeupSenderKeys(sender, target, rateMax, isTest)) {
+    const slot = takeRateSlot(map, key, max, 60_000);
+    if (!slot) { for (const t of taken) t.release(); return null; }
+    taken.push(slot);
+  }
+  return { release() { for (const t of taken) t.release(); } };
+}
 // 2826m: one pair knock per pair room in PAIR_KNOCK_WINDOW_MS (`knockPairRoom`).
 const pairKnockRate = new Map(); // pair room → [timestamp]
 const PAIR_KNOCK_WINDOW_MS = 15_000;
@@ -7891,7 +7921,7 @@ const pushTestWakeupRateLimit = new Map(); // deviceId → [timestamp, ...]
 // next real message — #106, 21.10.: a group message to 3/3 got 429 right after
 // the sender's silent knocks. Attack-wise nothing new: a sender id is a free key
 // pair anyway, the address pot (1845e) holds both, and a silent wake never rings.
-const pushSilentWakeupRateLimit = new Map(); // deviceId → [timestamp, ...]
+const pushSilentWakeupRateLimit = new Map(); // 6728: `sender|target` / `all|sender` → [timestamp, ...]
 // 1763: Ton-Grenze je ZIEL am Weckruf — begründet am Weckruf selbst. Nur im
 // Arbeitsspeicher, geht mit dem Kehrlauf, sobald das Fenster leer ist.
 const WAKEUP_AUDIBLE_PER_TARGET = 3;
@@ -17372,7 +17402,8 @@ async function pushWakeupAfterProof(c, reply) {
   const { device_id, target_device_id, wakeKind, isTest, delayMs, wakeChat, rateMap, rateMax } = c;
   // The check above only spares the signature work. The slot is taken here,
   // after the last `await`, so concurrent requests cannot all pass it.
-  const senderSlot = takeRateSlot(rateMap, device_id, rateMax, 60_000);
+  // 6728: per pair and sender-wide (`takeWakeupSenderSlot`).
+  const senderSlot = takeWakeupSenderSlot(rateMap, device_id, target_device_id, rateMax, isTest);
   if (!senderSlot) {
     if (!isTest) console.log(`[push/wakeup] kind=${wakeKind} refused=rate_limit`);
     reply(429, { error: 'rate_limit' });
@@ -31848,17 +31879,17 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'timestamp_expired' }));
         return;
       }
-      // Rate Limiting: max 5 Wakeups/min — Test-Weckrufe zählen in ihren EIGENEN
-      // Topf (max 3/min), damit ein paar Tests nicht das Weck-Budget für echte
-      // Nachrichten aufbrauchen. 3536c: die stillen Arten ebenso (Grund am Topf).
+      // Rate Limiting: 5 wakeups/min per sender AND target, 15/min per sender
+      // (6728, `wakeupSenderKeys`) — test wakes count in their OWN pot (3/min),
+      // so a few tests do not use up the budget for real messages. 3536c: the
+      // silent kinds likewise (reason at the pot).
       const now = Date.now();
-      const minuteAgo = now - 60_000;
       const rateMap = isTest ? pushTestWakeupRateLimit
         : WAKEUP_SOUND_POT[wakeKind] ? pushWakeupRateLimit : pushSilentWakeupRateLimit;
       const rateMax = isTest ? 3 : 5;
       // 2912v: read only — no map entry before the signature is verified.
-      const timestamps = (rateMap.get(device_id) || []).filter(t => t > minuteAgo);
-      if (timestamps.length >= rateMax) {
+      // 6728: the pair and the sender-wide key (`wakeupSenderFull`).
+      if (wakeupSenderFull(rateMap, device_id, target_device_id, rateMax, isTest, now)) {
         if (!isTest) console.log(`[push/wakeup] kind=${wakeKind} refused=rate_limit`);
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));

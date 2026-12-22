@@ -315,8 +315,8 @@ export async function sendCallAcceptPush(
 }
 
 // Pro Empfänger gedrosselt, damit eine schnelle Nachrichten-Folge an dieselbe
-// offline Person das server-seitige Rate-Limit von /push/wakeup (5/min pro
-// Absender = 1 alle 12 s) nicht ausreizt.
+// offline Person das server-seitige Rate-Limit von /push/wakeup (5/min per
+// sender AND target, 15/min per sender since 6728) nicht ausreizt.
 //
 // 448s — Fenster von 60 s auf 20 s verkürzt: 60 s war zu grob. Weckte der erste
 // Push das Gerät nur kurz (Doze/OEM-Akku-Manager) und es schlief wieder ein,

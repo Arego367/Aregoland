@@ -68,6 +68,9 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.wake-self", "connection", &["push"], &["2.4.48", "2.4.10", "4.68"], &["enabled", "send", "arrived"], None),
     row("connection.wake-sealed", "connection", &["push"], &["4.125"], &["key", "send", "arrived"], None),
     row("connection.wake-stranger", "connection", &[], &["4.117"], &["target", "send", "answer"], Some(30.0 * MINUTE)),
+    // 6728: the wake-up pot per sender AND target (5/min) and per sender (15/min) —
+    // 12 silent wakes to fresh ids; once an hour, the address pot is shared.
+    row("connection.wake-group-pot", "connection", &[], &["2.4.9", "2.4.10"], &["group", "single"], Some(HOUR)),
     // 3483: the server gives one address 20 tasks an hour (support-outside.js
     // LIMITS.challengePerSender) — and the test devices share one. Every round
     // on every device ran into 429; once an hour each stays well below.
