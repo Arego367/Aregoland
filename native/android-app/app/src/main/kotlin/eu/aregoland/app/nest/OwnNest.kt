@@ -17,6 +17,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.SecureRandom
+import java.util.concurrent.TimeUnit
 
 /**
  * The request to the account's OWN Nest (card 10 „Nest — signing in", cover
@@ -42,7 +43,8 @@ import java.security.SecureRandom
  * ours (503 `x-nest-seal2: unknown`), the same request goes to the Nest's
  * internet address (`netUrl` of its list entry, 6264p) and then over its
  * direct line ([lineRoute], the own-device mesh `nbrtc:`, frames `nb2`/`nr`,
- * 4220ax/6116bg/6587) — the web's `nestFetchWay` order.
+ * 4220ax/6116bg/6587) — the web's `nestFetchWay` order. 6775b: before both,
+ * where the Nest was found in the home network ([NestHomeWay], al-nest.local).
  *
  * Not here (the web has them): the secret hand-over after a 401
  * `unauthorized` (2949f), a guest place's own health (6116ap). Blocking
@@ -80,6 +82,15 @@ class OwnNest(private val core: AppCore) {
 
     /** A sealed answer that did not open, or answers another request (`NestSealedAnswerError`). */
     class SealedAnswerUnreadable : IOException("nest sealed answer unreadable")
+
+    /** 6775b: the own Nest found in the home network under al-nest.local. */
+    private val atHome = NestHomeWay(::flow) { base, ms ->
+        try {
+            http("$base/nest/health", "GET", emptyMap(), null, ms).takeIf { it.ok }?.text()
+        } catch (_: IOException) {
+            null
+        }
+    }
 
     private val random = SecureRandom()
     /** When each origin was last asked for its v2 key (at most every 10 minutes). */
@@ -122,12 +133,14 @@ class OwnNest(private val core: AppCore) {
 
     /**
      * 6591b: is there a way to this Nest beside its address — an internet
-     * address, or a line route (`nestHasLineRoute`)? An address in its backoff
+     * address, where it was found at home (6775b), or a line route (`nestHasLineRoute`)? An address in its backoff
      * is then still worth a call: [fetch] goes the other ways.
      */
     fun hasOtherWay(url: String): Boolean {
         if (netUrlFor(url) != null) return true
-        return lineRoute != null && endpointOf(runCatching { originOf(url) }.getOrNull() ?: return false)?.deviceId != null
+        val origin = runCatching { originOf(url) }.getOrNull() ?: return false
+        val nestId = endpointOf(origin)?.deviceId ?: return false
+        return lineRoute != null || atHome.at(origin, nestId) != null
     }
 
     /** The account's Nest material (`deriveNestByteMaterial`); null before the account has its anchor and secret. */
@@ -150,6 +163,7 @@ class OwnNest(private val core: AppCore) {
 
     /** Back online: every Nest gets asked again at once. */
     fun resetReachability() {
+        atHome.reset() // 6775b: what was found belongs to the old network
         runCatching { authAct(JSONObject().put("op", "reset")) }
     }
 
@@ -175,15 +189,13 @@ class OwnNest(private val core: AppCore) {
         // 6615 (card 10 10.66): the 6264i form resolves nowhere — never asked at
         // the address; its internet address or its line, else unreachable.
         if (lineOnlyAddress(url)) {
-            overNet(url, keys, method, headers, body, force, plain, timeoutMs)?.let { return it }
-            overLine(url, keys, method, headers, body, plain)?.let { return it }
+            otherWays(url, keys, method, headers, body, force, plain, timeoutMs)?.let { return it }
             throw Unreachable(origin, now() + LINE_ONLY_RETRY_MS)
         }
         val retryAt = auth(JSONObject().put("q", "held").put("origin", origin).put("now", now()).put("force", force), act = true)
         if (retryAt is Number) {
             // 4220ax/6264p: its address is out of reach — its internet address, then its line.
-            overNet(url, keys, method, headers, body, force, plain, timeoutMs)?.let { return it }
-            overLine(url, keys, method, headers, body, plain)?.let { return it }
+            otherWays(url, keys, method, headers, body, force, plain, timeoutMs)?.let { return it }
             throw Unreachable(origin, retryAt.toLong())
         }
         val res = try {
@@ -191,18 +203,51 @@ class OwnNest(private val core: AppCore) {
         } catch (e: IOException) {
             if (e is SealedAnswerUnreadable) throw e
             log(authAct(JSONObject().put("op", "unreachable").put("origin", origin).put("now", now())))
-            overNet(url, keys, method, headers, body, force, plain, timeoutMs)?.let { return it }
-            overLine(url, keys, method, headers, body, plain)?.let { return it }
+            otherWays(url, keys, method, headers, body, force, plain, timeoutMs)?.let { return it }
             throw e
         }
         // 6587: no key known — nothing went; its internet address and its line may still carry it.
         if (keyUnknown(res)) {
-            val viaNet = overNet(url, keys, method, headers, body, force, plain, timeoutMs)
-            if (viaNet != null && !keyUnknown(viaNet)) return viaNet
-            return overLine(url, keys, method, headers, body, plain) ?: res
+            return otherWays(url, keys, method, headers, body, force, plain, timeoutMs, needKey = true) ?: res
         }
         log(authAct(JSONObject().put("op", "reachable").put("origin", origin).put("now", now())))
         return res
+    }
+
+    /**
+     * 6775b (the web's `otherWays`): where the Nest was found at home, its
+     * internet address, its line. Not found at home yet: the look runs beside
+     * the request; only when no other way carries it, its answer is waited for.
+     * [needKey]: an internet address naming no key of ours is no answer (6587).
+     */
+    private fun otherWays(url: String, keys: NestKeys, method: String, headers: Map<String, String>, body: ByteArray?, force: Boolean, plain: Boolean, timeoutMs: Int, needKey: Boolean = false): Answer? {
+        val entry = originOf(url)
+        val nestId = endpointOf(entry)?.deviceId
+        val home = nestId?.let { atHome.at(entry, it) }
+        if (home != null) overHome(url, home, keys, method, headers, body, plain, timeoutMs)?.let { return it }
+        val look = nestId?.let { atHome.look(entry, it, force) }
+        val viaNet = overNet(url, keys, method, headers, body, force, plain, timeoutMs)
+        if (viaNet != null && !(needKey && keyUnknown(viaNet))) return viaNet
+        overLine(url, keys, method, headers, body, plain)?.let { return it }
+        val late = runCatching { look?.get(LOOK_WAIT_MS, TimeUnit.MILLISECONDS) }.getOrNull() ?: return null
+        return overHome(url, late, keys, method, headers, body, plain, timeoutMs)
+    }
+
+    /**
+     * 6775b: the same request at the address the Nest was found under at home,
+     * sealed to the key it was recognised by. null = that address carries
+     * nothing (any more): it is given up and looked for again later.
+     */
+    private fun overHome(url: String, home: NestHomeWay.Found, keys: NestKeys, method: String, headers: Map<String, String>, body: ByteArray?, plain: Boolean, timeoutMs: Int): Answer? {
+        val entry = originOf(url)
+        // The line looks the key up under the entry; it has passed the same two checks.
+        if (storedSeal2().optJSONObject(entry) == null) keepSeal2(entry, home.key)
+        return try {
+            signedFetch(home.origin + target(URL(url)), keys, method, headers, body, plain, timeoutMs, home.key)
+        } catch (_: IOException) {
+            atHome.forget(entry)
+            null
+        }
     }
 
     /**
@@ -247,11 +292,12 @@ class OwnNest(private val core: AppCore) {
     /** 503 `x-nest-seal2: unknown`: no key of this Nest known, nothing went (6615: callers name it so, not „503"). */
     fun keyUnknown(res: Answer): Boolean = res.status == 503 && res.header("x-nest-seal2") == "unknown"
 
-    private fun signedFetch(url: String, keys: NestKeys, method: String, headers: Map<String, String>, body: ByteArray?, plain: Boolean, timeoutMs: Int): Answer {
+    /** [homeKey] (6775b): the checked key of a Nest found at home — its health has just answered, and nothing about that address is kept. */
+    private fun signedFetch(url: String, keys: NestKeys, method: String, headers: Map<String, String>, body: ByteArray?, plain: Boolean, timeoutMs: Int, homeKey: JSONObject? = null): Answer {
         val origin = originOf(url)
-        val healthDown = probe(origin)
+        val healthDown = if (homeKey != null) false else probe(origin)
         // 4308/5130/6116cp: every request goes inside the envelope v2.
-        val once = { sealedFetch(url, keys, method, headers, body, plain, timeoutMs) }
+        val once = { sealedFetch(url, keys, method, headers, body, plain, timeoutMs, homeKey) }
         var res = try {
             once()
         } catch (e: IOException) {
@@ -293,11 +339,13 @@ class OwnNest(private val core: AppCore) {
      * 6116cp: no v1 — without a known key nothing goes (503 `x-nest-seal2:
      * unknown`); a door that does not open it (401) makes the key forgotten.
      */
-    private fun sealedFetch(url: String, keys: NestKeys, method: String, headers: Map<String, String>, body: ByteArray?, plain: Boolean, timeoutMs: Int): Answer {
+    private fun sealedFetch(url: String, keys: NestKeys, method: String, headers: Map<String, String>, body: ByteArray?, plain: Boolean, timeoutMs: Int, homeKey: JSONObject?): Answer {
         val origin = originOf(url)
-        val nest2 = seal2(origin) ?: return Answer(503, mapOf("x-nest-seal2" to "unknown"), ByteArray(0))
+        val nest2 = homeKey ?: seal2(origin) ?: return Answer(503, mapOf("x-nest-seal2" to "unknown"), ByteArray(0))
         val (sealed, open) = seal(url, keys, method, headers, body, plain, nest2)
         val res = http("$origin/nest/sealed", "POST", mapOf("content-type" to "application/octet-stream"), sealed, timeoutMs)
+        // 6775b: a door that does not open what was sealed to our Nest, or none: another device has this address now.
+        if (homeKey != null && (res.status == 401 || res.status == 404)) throw SealedAnswerUnreadable()
         if (res.status == 401) forgetSeal2(origin)
         if (res.status != 200) return res
         return open(res.body)
@@ -456,6 +504,8 @@ class OwnNest(private val core: AppCore) {
         const val ENDPOINTS_KEY = "aregoland_nest_endpoints"
         const val SEAL2_KEY = "aregoland_nest_seal2"
         const val DEFAULT_TIMEOUT_MS = 15_000
+        /** 6775b: how long a request no other way carried waits for a running look (the search and one health). */
+        private const val LOOK_WAIT_MS = 10_000L
         private const val SEAL2_ASK_MS = 10 * 60 * 1000L
 
         private fun now(): Long = System.currentTimeMillis()

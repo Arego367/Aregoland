@@ -323,6 +323,8 @@ class MainActivity : ComponentActivity() {
                 val net = context.getSystemService(ConnectivityManager::class.java)
                 val back = object : ConnectivityManager.NetworkCallback() {
                     override fun onAvailable(network: Network) {
+                        // 6775b: another network — every own Nest is asked and looked for anew.
+                        ownNest.resetReachability()
                         pairLine.wake()
                     }
                 }
