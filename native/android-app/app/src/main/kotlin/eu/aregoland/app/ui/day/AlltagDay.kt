@@ -46,6 +46,7 @@ import eu.aregoland.app.day.DayBirthday
 import eu.aregoland.app.day.DayEventRow
 import eu.aregoland.app.day.DayEvents
 import eu.aregoland.app.day.DayLayout
+import eu.aregoland.app.day.DayList
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayTaskCard
 import eu.aregoland.app.day.member
@@ -69,16 +70,15 @@ import eu.aregoland.app.ui.theme.solid
  * the appointment card (5.25); „Neuer Termin" opens the form at the shown
  * day.
  *
- * The card „Aufgaben" is [TasksCard] (4477qx).
+ * The card „Aufgaben" is [TasksCard] (4477qx), „Listen" [ListsCard] (4477rl).
  *
- * Not yet here (the further steps of 4477hf): Listen (4477rl), the house and
- * children's tasks (4477rd), Essen, the shopping list and the
- * week plan (4477re). The way from „alle Karten ausgeblendet" to the settings
+ * Not yet here (the further steps of 4477hf): the house and children's tasks
+ * (4477rd), Essen, the shopping list and the week plan (4477re). The way from „alle Karten ausgeblendet" to the settings
  * comes with the gear (4477hg).
  */
 
 /** What „Tag" shows of [date], read together. */
-internal data class DayRead(val date: String, val layout: DayLayout, val events: DayEvents, val tasks: DayTaskCard)
+internal data class DayRead(val date: String, val layout: DayLayout, val events: DayEvents, val tasks: DayTaskCard, val lists: List<DayList>)
 
 @Composable
 internal fun DayTab(
@@ -109,6 +109,7 @@ internal fun DayTab(
                 if (card.key == CARD_EVENTS) EventsCard(read.events, open, { onFold(card.key, !open) }, paint, onNewEvent)
                 // Its list measures itself per day.
                 if (card.key == CARD_TASKS) key(read.date) { TasksCard(read.tasks, open, folds, onFold, paint) }
+                if (card.key == CARD_LISTS) ListsCard(read.lists, open, folds, onFold, paint)
             }
         }
     }

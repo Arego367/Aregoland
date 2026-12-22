@@ -109,15 +109,18 @@ class DayTasks internal constructor(
         return DayTaskCard(
             sections = bySection.filter { (k, list) -> k == OWN || list.isNotEmpty() }
                 .map { (k, list) -> TaskSection(if (k == OWN) null else day.cards.groupName(k), list) },
-            blocked = held.map { row ->
-                val q = JSONObject().put("task", row.item).put("events", events.value).put("today", date).put("localToday", today)
-                BlockedTask(row.item.optString("id"), title(row.item), records(ask("waitingOn", q) as? JSONArray).mapNotNull { w -> waitOf(w) })
-            },
+            blocked = held.map { blocked(it.item, events.value, date, today) },
             finished = finished.map { finishedRow(it.item, facts(it)) },
             open = visible.count { it.of.optString("status") != "done" && !truthy(it.item.member("cancelledAt")) },
             total = visible.size,
             atOnce = (places?.member("alltagAtOnce") as? Number)?.toInt()?.takeIf { it in AT_ONCE } ?: AT_ONCE_DEFAULT,
         )
+    }
+
+    /** A held-back task with what it waits for on [date]. */
+    internal fun blocked(item: JSONObject, events: JSONArray, date: String, today: String): BlockedTask {
+        val q = JSONObject().put("task", item).put("events", events).put("today", date).put("localToday", today)
+        return BlockedTask(item.optString("id"), title(item), records(ask("waitingOn", q) as? JSONArray).mapNotNull { w -> waitOf(w) })
     }
 
     private class Row(val item: JSONObject, val group: String?, val of: JSONObject)
@@ -136,7 +139,7 @@ class DayTasks internal constructor(
             // An occurrence stands on the shown day; only a one-off names its own.
             due = if (series) null else (item.member("dueDate") as? String)?.takeIf { it.isNotEmpty() },
             color = item.member("color") as? String,
-            block = (item.member("timeBlockId") as? String)?.let { id -> blocks.value.firstOrNull { it.optString("id") == id } }?.let { b -> blockOf(b) },
+            block = blockOf(item, blocks),
             pending = f.optBoolean("pending"),
             isNew = f.optBoolean("isNew"),
             onlySet = f.optBoolean("onlySet"),
@@ -171,6 +174,10 @@ class DayTasks internal constructor(
         }
     }
 
+    /** The task's time block; none when the block is gone or somebody else's. */
+    internal fun blockOf(item: JSONObject, blocks: Lazy<List<JSONObject>>): TaskBlock? =
+        (item.member("timeBlockId") as? String)?.let { id -> blocks.value.firstOrNull { it.optString("id") == id } }?.let { b -> blockOf(b) }
+
     /** The block's type names its icon (card 5 `blocks` `type`); a block without one reads as the web's `effectiveBlockType`. */
     private fun blockOf(block: JSONObject): TaskBlock {
         val type = block.member("blockType") as? String ?: if (truthy(block.member("isInterruptible"))) "work" else "fixed_meeting"
@@ -180,11 +187,11 @@ class DayTasks internal constructor(
 
     /** A member by the shared label (never the raw id); any device of mine by my own name. */
     private fun memberName(id: String, members: List<JSONObject>, own: Collection<String>): String =
-        if (id in own) {
-            day.ownName()
-        } else {
-            names.peerLabel(id, unknownName, members.firstOrNull { it.optString("deviceId") == id }?.member("name") as? String)
-        }
+        memberName(id, members.firstOrNull { it.optString("deviceId") == id }?.member("name") as? String, own)
+
+    /** The same with the name the member's device sent along ([wire]). */
+    internal fun memberName(id: String, wire: String?, own: Collection<String>): String =
+        if (id in own) day.ownName() else names.peerLabel(id, unknownName, wire)
 
     /** A group's task stands by the person's stage for it (card 11 `alltagShown`); without one it does not (4698). */
     private fun shown(stage: Any?, takesPart: Boolean): Boolean {
@@ -196,7 +203,7 @@ class DayTasks internal constructor(
     private fun places(): JSONObject? = core.local(TASK_PLACES)?.let { runCatching { JSONObject(it) }.getOrNull() }
 
     /** `ownDeviceIds`: this device and the person's linked ones (native has no further profiles). */
-    private fun ownIds(me: String?): Set<String> {
+    internal fun ownIds(me: String?): Set<String> {
         val linked = names.fact("ownDevices", "") as? JSONArray
         return LinkedHashSet<String>().apply {
             me?.let(::add)
@@ -205,7 +212,7 @@ class DayTasks internal constructor(
     }
 
     /** One question of the tasks part, the platform's clock answered until the core stops asking (`tasksCall`). */
-    private fun ask(q: String, args: JSONObject): Any? {
+    internal fun ask(q: String, args: JSONObject): Any? {
         val clock = JSONObject().put("walls", JSONObject()).put("days", JSONObject()).put("parses", JSONObject()).put("provens", JSONObject())
         repeat(MAX_ROUNDS) {
             val done = core.askDay("tasks", q, args.put("clock", clock)) as? JSONObject ?: return null
@@ -222,11 +229,11 @@ class DayTasks internal constructor(
         return null
     }
 
-    private fun title(o: JSONObject): String = o.member("title") as? String ?: ""
+    internal fun title(o: JSONObject): String = o.member("title") as? String ?: ""
 
-    private fun records(a: JSONArray?): List<JSONObject> = (0 until (a?.length() ?: 0)).mapNotNull { a?.optJSONObject(it) }
+    internal fun records(a: JSONArray?): List<JSONObject> = (0 until (a?.length() ?: 0)).mapNotNull { a?.optJSONObject(it) }
 
-    private fun truthy(v: Any?): Boolean = v != null && v != false && v != "" && v != 0
+    internal fun truthy(v: Any?): Boolean = v != null && v != false && v != "" && v != 0
 
     companion object {
         private const val OWN = ""

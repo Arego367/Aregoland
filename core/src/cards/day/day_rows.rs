@@ -4,7 +4,8 @@
 //! ([`day_rows`]), each one's own state, whether it is finished for the card
 //! and whether a trigger still holds it back, and what a held-back one waits
 //! for ([`waiting_on`]), and what a task's card says about it
-//! ([`card_facts`], 4477qx).
+//! ([`card_facts`], 4477qx). A list with its entries and what each row says
+//! is one answer ([`list_rows`], 4477rl).
 //!
 //! **On a day** stands a one-off task without a list and without a parent:
 //! done ones on the day they were done (the local day of the stamp; an old
@@ -174,6 +175,60 @@ fn master_of<'b>(item: &'b Jv, all: &'b [Jv]) -> R<&'b Jv> {
         None => id,
     };
     Ok(position(all, id.as_ref())?.map_or(item, |i| &all[i]))
+}
+
+/// The state a list's row shows (`ItemRow`): of a shared task my own entry's,
+/// of one I only set or only look at „done" once everybody is. A series with
+/// approval is done on its day when the creator said so (5.60, 11.24); its
+/// creator who takes part reads it like any shared series (P8-1).
+fn row_status(item: &Jv, master: &Jv, members: &[Jv], me: &Me) -> R<Option<Jv>> {
+    let (it, m) = (Some(item), Some(master));
+    if members.is_empty() {
+        return Ok(get(it, "status")?.cloned());
+    }
+    let state = |done: bool| -> R<Option<Jv>> { Ok(Some(Jv::s(if done { "done" } else { "open" }))) };
+    let occ = parse_occ(get(it, "id")?)?.map(|(_, d)| Jv::Str(d));
+    let by = get(m, "invitedBy")?;
+    let watching = me.only_set(m, members)? || matches!(get(m, "viewer")?, Some(Jv::Bool(true)));
+    let approved = |member: &Jv, date: &Jv| -> R<bool> {
+        Ok(truthy(opt_index(get(Some(member), "approvedDates")?, &key_text(Some(date)))?.as_ref()))
+    };
+    if let (Some(date), true) = (&occ, truthy(get(m, "requiresApproval")?)) {
+        if watching {
+            let (mut asked, mut done) = (false, true);
+            for x in members {
+                if !same(get(Some(x), "deviceId")?, by) {
+                    asked = true;
+                    done = done && approved(x, date)?;
+                }
+            }
+            return state(asked && done);
+        }
+        if !me.is(by) {
+            return state(match own_member_index(members, me.id, me.own)? {
+                Some(i) => approved(&members[i], date)?,
+                None => false,
+            });
+        }
+    }
+    if watching {
+        let mut done = true;
+        for x in members {
+            done = done && member_on(Some(x), occ.as_ref())?.is_some_and(|s| s.is_str("done"));
+        }
+        return state(done);
+    }
+    if occ.is_some() {
+        return Ok(get(it, "status")?.cloned());
+    }
+    let mine = match own_member_index(members, me.id, me.own)? {
+        Some(i) => def(get(Some(&members[i]), "status")?).filter(|s| !matches!(s, Jv::Null)).cloned(),
+        None => None,
+    };
+    Ok(match mine {
+        Some(s) => Some(s),
+        None => get(m, "status")?.cloned(),
+    })
 }
 
 impl Session<'_> {
@@ -407,5 +462,62 @@ impl Session<'_> {
             ("subs", Jv::Arr(subs)),
             ("subsDone", Jv::Num(subs_done)),
         ]))
+    }
+
+    /// The list `list_id` with what each row says (4477rl): the rows of
+    /// [`Self::day_rows`], each with `entry` and its sub-entries `subs`, done
+    /// ones too, in the order of the store. An entry is [`Self::card_facts`]
+    /// with `item`, `state` (the row's own, [`row_status`]), `until` (put off
+    /// to) and `members` (`{id, name, status}` on that day).
+    #[allow(clippy::too_many_arguments)]
+    pub fn list_rows(&mut self, all: &[Jv], day: &Jv, today: &Jv, now: &Jv, list_id: Option<&Jv>, events: Option<&Jv>, me: &Me) -> R<Vec<Jv>> {
+        let mut out = Vec::new();
+        for mut row in self.day_rows(all, day, today, list_id, events, me)? {
+            let Some(item) = get(Some(&row), "item")?.cloned() else { continue };
+            let master_id = or_undef(get(Some(master_of(&item, all)?), "id")?.cloned());
+            let mut subs = Vec::new();
+            for t in all {
+                if same(get(Some(t), "parentTaskId")?, Some(&master_id)) {
+                    subs.push(self.list_entry(t, all, day, today, now, events, me)?);
+                }
+            }
+            let entry = self.list_entry(&item, all, day, today, now, events, me)?;
+            if let Jv::Obj(o) = &mut row {
+                o.set("entry", entry);
+                o.set("subs", Jv::Arr(subs));
+            }
+            out.push(row);
+        }
+        Ok(out)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn list_entry(&mut self, item: &Jv, all: &[Jv], day: &Jv, today: &Jv, now: &Jv, events: Option<&Jv>, me: &Me) -> R<Jv> {
+        let master = master_of(item, all)?;
+        let members = member_list(get(Some(master), "invitedMembers")?)?;
+        let occ = parse_occ(get(Some(item), "id")?)?.map(|(_, d)| Jv::Str(d));
+        let state = row_status(item, master, &members, me)?;
+        let until = if state.as_ref().is_some_and(|s| s.is_str("snoozed")) {
+            let own = get(Some(item), "snoozedUntil")?;
+            if truthy(own) { own.cloned() } else { get(Some(master), "snoozedUntil")?.cloned() }
+        } else {
+            None
+        };
+        let mut people = Vec::with_capacity(members.len());
+        for m in &members {
+            people.push(obj(vec![
+                ("id", or_undef(get(Some(m), "deviceId")?.cloned())),
+                ("name", or_undef(get(Some(m), "name")?.cloned())),
+                ("status", or_undef(member_on(Some(m), occ.as_ref())?)),
+            ]));
+        }
+        let mut entry = self.card_facts(item, all, day, today, now, events, me)?;
+        if let Jv::Obj(o) = &mut entry {
+            o.set("item", item.clone());
+            o.set("state", or_undef(state));
+            o.set("until", or_undef(until));
+            o.set("members", Jv::Arr(people));
+        }
+        Ok(entry)
     }
 }

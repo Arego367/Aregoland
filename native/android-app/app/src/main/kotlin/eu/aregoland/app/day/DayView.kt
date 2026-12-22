@@ -143,6 +143,7 @@ class DayView(
 
     /** What its card „Aufgaben" shows (4477qx). */
     val tasks = DayTasks(core, this, names, unknownName)
+    val lists = DayLists(core, this, tasks)
 
     /**
      * The days of [rangeStart]..[rangeEnd] (YYYY-MM-DD) with their entries, in

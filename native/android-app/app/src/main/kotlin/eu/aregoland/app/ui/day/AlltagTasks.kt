@@ -232,7 +232,7 @@ private fun PersonLine(people: List<String>, due: String?) {
 }
 
 @Composable
-private fun BlockPill(block: TaskBlock, paint: DayPaint) {
+internal fun BlockPill(block: TaskBlock, paint: DayPaint) {
     val colors = Aregoland.colors
     val spoken = label(R.string.day__taskInTimeBlock, block.name)
     Pill(
@@ -242,7 +242,7 @@ private fun BlockPill(block: TaskBlock, paint: DayPaint) {
 }
 
 @Composable
-private fun Pill(text: String, icon: Int?, ink: Color, ground: Color, modifier: Modifier = Modifier, iconTint: Color = ink) {
+internal fun Pill(text: String, icon: Int?, ink: Color, ground: Color, modifier: Modifier = Modifier, iconTint: Color = ink) {
     Row(
         modifier.background(ground, CircleShape).padding(horizontal = 6.dp, vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -254,12 +254,12 @@ private fun Pill(text: String, icon: Int?, ink: Color, ground: Color, modifier: 
 }
 
 @Composable
-private fun Small(text: String) {
+internal fun Small(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = Aregoland.colors.textMuted)
 }
 
 @Composable
-private fun Hint(text: String) {
+internal fun Hint(text: String) {
     Text(
         text,
         modifier = Modifier.padding(8.dp),
@@ -270,7 +270,7 @@ private fun Hint(text: String) {
 
 /** A fold inside a card (`CollapsibleSection` inline): the row toggles, the summary beside the title. */
 @Composable
-private fun InlineFold(title: String, summary: String, icon: Int, open: Boolean, onToggle: () -> Unit, content: @Composable () -> Unit) {
+internal fun InlineFold(title: String, summary: String, icon: Int, open: Boolean, onToggle: () -> Unit, content: @Composable () -> Unit) {
     val colors = Aregoland.colors
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(color = colors.line)
@@ -294,7 +294,7 @@ private fun InlineFold(title: String, summary: String, icon: Int, open: Boolean,
 
 /** `BlockedItemRow`: the title and „Wartet auf: …". */
 @Composable
-private fun BlockedRow(task: BlockedTask) {
+internal fun BlockedRow(task: BlockedTask) {
     val colors = Aregoland.colors
     val locale = appFormatLocale()
     val parts = task.waits.map { w ->
@@ -343,13 +343,13 @@ private fun FinishedRow(task: FinishedTask) {
 }
 
 @Composable
-private fun paintOf(paint: DayPaint, stored: String): Color = when (val p = remember(stored) { paint.of(stored) }) {
+internal fun paintOf(paint: DayPaint, stored: String): Color = when (val p = remember(stored) { paint.of(stored) }) {
     is DayPaint.Paint.Tone -> Aregoland.colors.solid(toneOf(p.tone))
     is DayPaint.Paint.Free -> Color(0xFF000000.toInt() or p.rgb)
 }
 
 /** A stored day (YYYY-MM-DD) in the app language's own order of [skeleton]; anything else as it stands. */
-private fun dateText(iso: String, skeleton: String, locale: Locale): String {
+internal fun dateText(iso: String, skeleton: String, locale: Locale): String {
     val at = runCatching { SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).parse(iso.take(10)) }.getOrNull() ?: return iso
     return SimpleDateFormat(SystemDate.getBestDateTimePattern(locale, skeleton), locale).format(at)
 }

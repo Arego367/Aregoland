@@ -1,0 +1,269 @@
+package eu.aregoland.app.ui.day
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import eu.aregoland.app.R
+import eu.aregoland.app.day.DayList
+import eu.aregoland.app.day.DayPaint
+import eu.aregoland.app.day.ListEntry
+import eu.aregoland.app.day.ListMember
+import eu.aregoland.app.day.MemberState
+import eu.aregoland.app.day.NoTick
+import eu.aregoland.app.ui.appFormatLocale
+import eu.aregoland.app.ui.gallery.Glyph
+import eu.aregoland.app.ui.gallery.label
+import eu.aregoland.app.ui.people.FoldCard
+import eu.aregoland.app.ui.theme.Aregoland
+
+/*
+ * The card „Listen" of „Tag" (card 5 5.37, 5.50; cover 4477rl), to look at:
+ * each list under the other with its name, „X offen · Y insgesamt", its
+ * members and all its entries — ticked ones stay, struck through —, the
+ * sub-entries indented below theirs, and „Blockierte Aufgaben" folded.
+ *
+ * Not yet here: ticking, counting and putting off (4477qy), the tap that
+ * opens an entry (4477qz), „+ Eintrag", „Neue Liste" and the pencil (4477ra),
+ * a withdrawn list or entry and a shared list's small chat (4477rb), a report
+ * to check (4477rc), house tasks put into a list (4477rd), the shopping list
+ * (4477re).
+ */
+
+@Composable
+internal fun ListsCard(lists: List<DayList>, open: Boolean, folds: Map<String, Boolean>, onFold: (String, Boolean) -> Unit, paint: DayPaint) {
+    val colors = Aregoland.colors
+    FoldCard(
+        title = label(R.string.day__listsTitle),
+        subtitle = pluralStringResource(R.plurals.day__listsCount, lists.size, lists.size.toString()),
+        glyph = R.drawable.ic_list_checks,
+        tone = colors.warning to colors.warningSoft,
+        open = open,
+        onToggle = { onFold(CARD_LISTS, !open) },
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            if (lists.isEmpty()) Column(Modifier.padding(8.dp)) { Hint(label(R.string.day__listsEmpty)) }
+            lists.forEachIndexed { i, list ->
+                key(list.id) {
+                    if (i > 0) HorizontalDivider(color = colors.line)
+                    ListBlock(list, folds, onFold, paint)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ListBlock(list: DayList, folds: Map<String, Boolean>, onFold: (String, Boolean) -> Unit, paint: DayPaint) {
+    val colors = Aregoland.colors
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).semantics(mergeDescendants = true) { heading() },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Glyph(R.drawable.ic_list_checks, null, tint = colors.warning, size = 18.dp)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    list.title,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Small(label(R.string.day__bubbleCount, list.open.toString(), list.total.toString()))
+            }
+        }
+        if (list.members.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp).semantics(mergeDescendants = true) {},
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Faces(list.members, withState = false)
+                list.invitedBy?.let { InvitedBy(it) }
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (list.entries.isEmpty() && list.blocked.isEmpty()) Hint(label(R.string.day__bubbleEmpty))
+            list.entries.forEach { e ->
+                key(e.id) {
+                    EntryRow(e, paint, nested = false)
+                    e.subs.forEach { sub -> key(sub.id) { EntryRow(sub, paint, nested = true) } }
+                }
+            }
+        }
+        if (list.blocked.isNotEmpty()) {
+            val fold = "$CARD_LISTS.${list.id}.blocked"
+            val shown = folds[fold] == true
+            InlineFold(
+                label(R.string.day__bubbleBlockedTitle), label(R.string.day__bubbleBlockedCountHint, list.blocked.size.toString()),
+                R.drawable.ic_eye, shown, { onFold(fold, !shown) },
+            ) { list.blocked.forEach { BlockedRow(it) } }
+        }
+    }
+}
+
+/** `ItemRow`: the box as it stands, the title with its marks, put off until, and how far the others are. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EntryRow(entry: ListEntry, paint: DayPaint, nested: Boolean) {
+    val colors = Aregoland.colors
+    Row(
+        Modifier.fillMaxWidth().padding(start = if (nested) 32.dp else 8.dp, end = 8.dp, top = 6.dp, bottom = 6.dp).semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (nested) {
+            Glyph(R.drawable.ic_corner_down_right, null, Modifier.padding(top = 4.dp), tint = colors.textMuted, size = 12.dp)
+        } else if (entry.color != null) {
+            Box(Modifier.width(4.dp).height(24.dp).background(paintOf(paint, entry.color), CircleShape))
+        }
+        StateBox(entry, Modifier.padding(top = 2.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    entry.title,
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.bodyMedium.copy(textDecoration = if (entry.done) TextDecoration.LineThrough else null),
+                    color = if (entry.done || nested) colors.textMuted else colors.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (entry.series) Glyph(R.drawable.ic_repeat, label(R.string.day__taskRecurring), tint = colors.accent, size = 12.dp)
+                if (entry.reminder) Glyph(R.drawable.ic_alarm_clock, label(R.string.day__taskHasReminder), tint = colors.warning, size = 12.dp)
+                if (entry.count > 0) {
+                    val times = label(R.string.day__multiTapCount, entry.count.toString())
+                    val spoken = "${label(R.string.day__multiTapCountName)}: $times"
+                    Pill(times, null, colors.accent, colors.accentSoft, Modifier.clearAndSetSemantics { contentDescription = spoken })
+                }
+            }
+            if (entry.block != null || entry.pending || entry.isNew) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    entry.block?.let { BlockPill(it, paint) }
+                    if (entry.pending) Pill(label(R.string.day__approvalPendingPill), R.drawable.ic_clock_3, colors.warning, colors.warningSoft)
+                    if (entry.isNew) Pill(label(R.string.day__newForYou), R.drawable.ic_sparkles, colors.iconCyan, colors.iconCyanSoft)
+                }
+            }
+            entry.until?.let {
+                Text(
+                    label(R.string.day__snoozedUntil, dateText(it, "yMd", appFormatLocale())),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.warning,
+                )
+            }
+            if (entry.members.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Faces(entry.members, withState = true)
+                    Small(label(R.string.day__memberProgress, entry.members.count { it.state == MemberState.DONE }.toString(), entry.members.size.toString()))
+                    entry.invitedBy?.let { InvitedBy(it) }
+                }
+            }
+        }
+    }
+}
+
+/** The box of an entry, to look at: ticked, reported, open — or why it is not the person's to tick. */
+@Composable
+private fun StateBox(entry: ListEntry, modifier: Modifier) {
+    val colors = Aregoland.colors
+    val shape = RoundedCornerShape(4.dp)
+    val state = label(if (entry.done) R.string.day__memberStatusDone else R.string.day__memberStatusOpen)
+    val spoken = when (entry.noTick) {
+        NoTick.VIEW_ONLY -> "${label(R.string.day__taskViewOnly)}, $state"
+        NoTick.ONLY_SET -> "${label(R.string.day__taskAssignedByMe)}, $state"
+        null -> state
+    }
+    val waits = entry.pending && !entry.done
+    val ground = if (entry.done) Modifier.background(colors.accent, shape) else Modifier.border(2.dp, if (waits) colors.warning else colors.line, shape)
+    Box(modifier.size(16.dp).then(ground).clearAndSetSemantics { contentDescription = spoken }, contentAlignment = Alignment.Center) {
+        when {
+            entry.done -> Glyph(R.drawable.ic_check, null, tint = colors.accentFg, size = 10.dp)
+            entry.noTick != null -> Glyph(R.drawable.ic_corner_down_right, null, tint = colors.textMuted, size = 9.dp)
+            waits -> Glyph(R.drawable.ic_clock_3, null, tint = colors.warning, size = 10.dp)
+        }
+    }
+}
+
+/** The members as initials, five at most (`MemberRow`, `ListMemberStrip`); [withState] marks who is done or put it off. */
+@Composable
+private fun Faces(members: List<ListMember>, withState: Boolean) {
+    val colors = Aregoland.colors
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        members.take(FACES).forEach { m ->
+            val state = when (m.state) {
+                MemberState.DONE -> label(R.string.day__memberStatusDone)
+                MemberState.SNOOZED -> label(R.string.day__memberStatusSnoozed)
+                MemberState.OPEN -> label(R.string.day__memberStatusOpen)
+            }
+            val spoken = if (withState) "${m.name}: $state" else m.name
+            Box(Modifier.size(24.dp).clearAndSetSemantics { contentDescription = spoken }) {
+                val name = m.name.trim()
+                Face(if (name.isEmpty()) "?" else name.substring(0, name.offsetByCodePoints(0, 1)).uppercase(), m.mine, 22.dp)
+                if (withState && m.state != MemberState.OPEN) {
+                    val done = m.state == MemberState.DONE
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).size(12.dp).background(if (done) colors.accent else colors.warningSoft, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) { Glyph(if (done) R.drawable.ic_check else R.drawable.ic_alarm_clock, null, tint = if (done) colors.accentFg else colors.warning, size = 8.dp) }
+                }
+            }
+        }
+        if (members.size > FACES) Face("+${members.size - FACES}", false, 22.dp)
+    }
+}
+
+@Composable
+private fun Face(text: String, mine: Boolean, size: Dp) {
+    val colors = Aregoland.colors
+    Box(
+        Modifier.size(size).background(if (mine) colors.accent else colors.surface2, CircleShape).border(1.dp, colors.line, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = if (mine) colors.accentFg else colors.textMuted, maxLines = 1)
+    }
+}
+
+@Composable
+private fun InvitedBy(name: String) {
+    Text(
+        label(R.string.day__memberInvitedBy, name),
+        style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
+        color = Aregoland.colors.textMuted,
+    )
+}
+
+internal const val CARD_LISTS = "lists"
+private const val FACES = 5

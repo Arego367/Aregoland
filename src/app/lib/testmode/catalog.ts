@@ -4856,6 +4856,22 @@ const dayRows = scenarioOf({
         make('b', { listId: LIST, status: 'done', completedAt: noon('2026-11-01') }), make('c', { listId: LIST, priority: 9 }),
       ];
       if (ids(rows(all, DAY, LIST)) !== 'a,b,c') throw new Error(`the list holds ${ids(rows(all, DAY, LIST))}`);
+      // 4477rl: the whole list in one answer, as the native app asks it — done sub-entries stay, a shared entry shows my own state.
+      type Entry = { item: Task; state: string; until?: string; onlySet: boolean; members: Array<{ id: string; status: string }> };
+      const listRows = (allTasks: Task[]) =>
+        askInTaskSession<Array<{ entry: Entry; subs: Entry[] }>>('tasks', 'listRows', { allTasks, listId: LIST, day: DAY, today: DAY, localToday: DAY, now: `${DAY}T18:00`, events: [], myDeviceId: ME, own: [ME] });
+      const member = (id: string, status: string) => ({ deviceId: id, name: id, status, updatedAt: noon(DAY) });
+      const got = listRows([
+        ...all, make('a1', { parentTaskId: 'a' }), make('a2', { parentTaskId: 'a', status: 'done' }),
+        make('mine', { listId: LIST, status: 'done', invitedBy: OTHER, invitedMembers: [member(ME, 'open'), member(OTHER, 'done')] }),
+        make('set', { listId: LIST, status: 'done', invitedBy: ME, invitedMembers: [member(OTHER, 'open')] }),
+        make('later', { listId: LIST, status: 'snoozed', snoozedUntil: '2026-12-01' }),
+      ]);
+      const said = got.map((r) => `${r.entry.item.id}:${r.entry.state}`).join();
+      if (said !== 'a:open,b:done,c:open,mine:open,set:open,later:snoozed') throw new Error(`the rows say ${said}`);
+      if (got[0].subs.map((x) => `${x.item.id}:${x.state}`).join() !== 'a1:open,a2:done') throw new Error('the sub-entries are wrong');
+      if (got[3].entry.members.map((m) => m.status).join() !== 'open,done' || !got[4].entry.onlySet) throw new Error('the members are wrong');
+      if (got[5].entry.until !== '2026-12-01' || got[0].entry.until) throw new Error('the put-off day is wrong');
     });
   },
 });

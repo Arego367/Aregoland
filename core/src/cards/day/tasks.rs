@@ -1793,6 +1793,17 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
             let v = |n: &str| or_undef(g(n).cloned());
             Some(s.card_facts(&v("item"), &all, &v("day"), &v("today"), &v("now"), g("events"), &me)?)
         }
+        // 4477rl: a list, its entries and sub-entries with what each row says.
+        "listRows" => {
+            let all = match def(g("allTasks")) {
+                None => s.load()?,
+                given => all_of(given)?,
+            };
+            let own = super::members::own_of(g("own"));
+            let me = super::day_rows::Me { id: g("myDeviceId"), own: &own };
+            let v = |n: &str| or_undef(g(n).cloned());
+            Some(list(s.list_rows(&all, &v("day"), &v("today"), &v("now"), g("listId"), g("events"), &me)?))
+        }
         "waitingOn" => {
             let all = match def(g("allTasks")) {
                 None => s.load()?,
