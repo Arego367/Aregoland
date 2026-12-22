@@ -614,30 +614,6 @@ export default function CallOverlay({
         />
       )}
 
-      {/* 5043: the other side shares its screen — big, as in the group call
-          („{{name}} teilt den Bildschirm"); behind a lock without the name.
-          On the computer the own shared screen stands here the same way,
-          „Bildschirm wird geteilt". */}
-      {bigScreen && (
-        <div className="absolute inset-x-2 top-[calc(5.5rem_+_env(safe-area-inset-top))] bottom-[calc(10rem_+_env(safe-area-inset-bottom))] z-[5] bg-background rounded-xl overflow-hidden border-2 border-accent/30">
-          <video
-            ref={bindBigScreen}
-            autoPlay
-            playsInline
-            muted
-            className="w-full h-full object-contain"
-          />
-          <div className="absolute top-3 start-3 bg-accent backdrop-blur-sm rounded-lg px-3 py-1 flex items-center gap-2">
-            <Monitor size={14} className="text-fg" aria-hidden="true" />
-            <span className="text-xs text-fg font-medium">
-              {bigScreen.own
-                ? t('call.screenShareActive')
-                : t('call.screenShareRemote', { name: nameZeigen ? contactName : t('call.unknownCaller') })}
-            </span>
-          </div>
-        </div>
-      )}
-
       {/* 5043: own share running — the hint stays at the top in the video
           view too (the bar above hides with the controls). */}
       {isVideoCallActive && ownShareBadge && (
@@ -809,16 +785,44 @@ export default function CallOverlay({
         </div>
       )}
 
+      {/* 6753: the shared screen and the control bar share one column, so the
+          screen ends above the bar however many rows its buttons wrap into —
+          never reserve a fixed height for the bar. The column has no z-index:
+          its children keep their place among the other layers (own picture,
+          header), and taps beside them reach the call. */}
+      <div className="absolute inset-0 flex flex-col pointer-events-none">
+      {/* 5043: the other side shares its screen — big, as in the group call
+          („{{name}} teilt den Bildschirm"); behind a lock without the name.
+          On the computer the own shared screen stands here the same way,
+          „Bildschirm wird geteilt". */}
+      {bigScreen && (
+        <div className="relative flex-1 min-h-0 mx-2 mt-[calc(5.5rem_+_env(safe-area-inset-top))] z-[5] pointer-events-auto bg-background rounded-xl overflow-hidden border-2 border-accent/30">
+          <video
+            ref={bindBigScreen}
+            autoPlay
+            playsInline
+            muted
+            className="w-full h-full object-contain"
+          />
+          <div className="absolute top-3 start-3 bg-accent backdrop-blur-sm rounded-lg px-3 py-1 flex items-center gap-2">
+            <Monitor size={14} className="text-fg" aria-hidden="true" />
+            <span className="text-xs text-fg font-medium">
+              {bigScreen.own
+                ? t('call.screenShareActive')
+                : t('call.screenShareRemote', { name: nameZeigen ? contactName : t('call.unknownCaller') })}
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* ── Controls ───────────────────────────────────────────────────────── */}
       <CallControlsLayer
             shown={showControls}
             offsetY={40}
             transition={{ duration: 0.2 }}
-            // absolute bottom-0 statt in-flow: im aktiven Video-Anruf sind alle
-            // anderen Elemente absolut positioniert — als einziges Fluss-Kind der
-            // flex-col rutschte die Leiste sonst nach OBEN (Forgejo #43). Unten
-            // stimmt auch der Verlauf (deckend unten, transparent nach oben).
-            className="absolute bottom-0 inset-x-0 z-20 pb-[calc(3rem_+_env(safe-area-inset-bottom))] pt-6 px-6"
+            // `mt-auto`: without a shared screen the bar is the column's only
+            // child and still stands at the bottom (Forgejo #43).
+            className="relative mt-auto shrink-0 z-20 pointer-events-auto pb-[calc(3rem_+_env(safe-area-inset-bottom))] pt-6 px-6"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Die Leiste liegt im Video-Anruf auf dem Bild → Aufschrift auf
@@ -886,6 +890,7 @@ export default function CallOverlay({
               />
             )}
       </CallControlsLayer>
+      </div>
     </motion.div>
   );
 }
