@@ -22,9 +22,8 @@
 #                      the core's modules REBUILT on this commit
 #                      (scripts/core-wasm.sh, write mode) and packed as
 #                      aregoland-core-wasm-<short>.zip: every file core-wasm.sh
-#                      writes, flat, and vectors/testmode.json read from the
-#                      rebuilt test-mode module as vectors-testmode.json
-#                      (4953p). No tests, no comparison. The Türsteher's
+#                      writes, flat, and the regenerated doors (6303).
+#                      No tests, no comparison. The Türsteher's
 #                      way past two core changes that both rebuilt one module
 #                      (4167): CC commits the zip's files onto the
 #                      candidate; a seat may ask for it too
@@ -140,53 +139,37 @@ kind_wasm_write() {
 	if [ "$(wasm-bindgen --version 2>/dev/null | awk '{print $2}')" != "$want" ]; then
 		( cd "$REPO_ROOT/core" && cargo install wasm-bindgen-cli --version "$want" --locked ) || return 1
 	fi
-	# 6303 — doors and vectors regenerated on the merged tree before the core is
-	# built: core/build.rs reads doors/local-keys.json and vectors/delivery-rules.json,
-	# and since 6091p nothing compares the committed copies with their source.
-	# Written without the parts' verify (Rule 73: the build only builds); a
-	# writer that crashes leaves the tree's files as they are and is named in
-	# the log. They travel in the zip as native-doors-* / native-vectors-*.
-	# 6571: `pnpm generate` first — the writers import the app, and the app
-	# imports the ignored src/i18n/locales.generated.ts; without it every run
-	# crashed and committed vectors went stale (outbox-stall, account-seal-keys,
-	# device-hold, sync-apply).
-	( cd "$REPO_ROOT" && pnpm install --frozen-lockfile >/dev/null && pnpm generate >/dev/null && pnpm exec tsx scripts/native-shared/run.ts --write --no-verify doors vectors ) \
-		|| echo "[native-shared] doors/vectors not regenerated (see above) — the committed copies stay"
+	# 6303 — the doors regenerated on the merged tree before the core is built:
+	# core/build.rs reads doors/local-keys.json, and since 6091p nothing compares
+	# the committed copy with its source. Written without the part's verify
+	# (Rule 73: the build only builds); a writer that crashes leaves the tree's
+	# file as it is and is named in the log. It travels in the zip as
+	# native-doors-*. 6571: `pnpm generate` first — the generator's parts import
+	# the app, and the app imports the ignored src/i18n/locales.generated.ts.
+	# 6732: no test vectors any more. build.rs's other input,
+	# vectors/delivery-rules.json, is the source of the core's rule table (the
+	# web reads the rows back out of the modules), so it is taken as committed:
+	# written from the old modules here, it would undo the change being built.
+	( cd "$REPO_ROOT" && pnpm install --frozen-lockfile >/dev/null && pnpm generate >/dev/null && pnpm exec tsx scripts/native-shared/run.ts --write --no-verify doors ) \
+		|| echo "[native-shared] doors not regenerated (see above) — the committed copy stays"
 	"$REPO_ROOT/scripts/core-wasm.sh" || return 1
-	# 6582 — the pass above ran the web writers against the modules lying in
-	# the tree (on a land rebuild: not the ones from these sources), so every
-	# writer that asks a new core question wrote "throws Error" for all its
-	# cases (media-pressure-rules.json, 5988c). The vectors are written again
-	# with the modules core-wasm.sh just built; the first pass stays only for
-	# build.rs's inputs (local-keys.json, delivery-rules.json — both from the
-	# web's own tables, so this pass writes them the same).
-	( cd "$REPO_ROOT" && pnpm exec tsx scripts/native-shared/run.ts --write --no-verify vectors ) \
-		|| echo "[native-shared] vectors not rewritten on the new modules (see above) — the first pass's files stay"
-	# 4953p — the scenario table lives in the test-mode module, and
-	# vectors/testmode.json is read from it: rebuilt with the modules, carried
-	# in the zip as `vectors-testmode.json` (CC lays it in place with them).
-	local vector="$OUT/.vectors-testmode.json"
-	( cd "$REPO_ROOT" && pnpm install --frozen-lockfile >/dev/null && pnpm exec tsx scripts/native-shared/testmode-vector.ts "$vector" ) || return 1
 	local zip="$OUT/.core-wasm.zip"
-	python3 -I - "$REPO_ROOT/src/app/lib/core/wasm" "$zip" "$vector" "$REPO_ROOT/native/shared/generated" <<'PY' || return 1
+	python3 -I - "$REPO_ROOT/src/app/lib/core/wasm" "$zip" "$REPO_ROOT/native/shared/generated/doors" <<'PY' || return 1
 import os, sys, zipfile
-src, out, vector, gen = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+src, out, doors = sys.argv[1], sys.argv[2], sys.argv[3]
 names = sorted(n for n in os.listdir(src) if (n.startswith("aregoland_") or n in ("MANIFEST.json", "THIRD-PARTY.md", "THIRD-PARTY.json")) and os.path.isfile(os.path.join(src, n)) and not os.path.islink(os.path.join(src, n)))
 if "MANIFEST.json" not in names: sys.exit("no MANIFEST.json written")
 with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
     for n in names:
         z.write(os.path.join(src, n), n)
-    z.write(vector, "vectors-testmode.json")
-    # 6303: the regenerated doors and vectors (testmode.json travels above, read from the rebuilt module).
+    # 6303: the regenerated doors.
     native = 0
-    for part in ("doors", "vectors"):
-        d = os.path.join(gen, part)
-        for n in sorted(os.listdir(d)):
-            p = os.path.join(d, n)
-            if os.path.isfile(p) and not os.path.islink(p) and not (part == "vectors" and n == "testmode.json"):
-                z.write(p, "native-%s-%s" % (part, n), compress_type=zipfile.ZIP_DEFLATED)  # 156 MB of JSON stored would pass the lander's 200 MB bound
-                native += 1
-print("[core-wasm] packed %d files, vectors-testmode.json and %d native doors/vectors" % (len(names), native))
+    for n in sorted(os.listdir(doors)):
+        p = os.path.join(doors, n)
+        if os.path.isfile(p) and not os.path.islink(p):
+            z.write(p, "native-doors-%s" % n, compress_type=zipfile.ZIP_DEFLATED)
+            native += 1
+print("[core-wasm] packed %d files and %d native doors" % (len(names), native))
 PY
 	ablegen wasm-write "$zip" "aregoland-core-wasm-$SHORT.zip"
 }
