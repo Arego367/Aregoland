@@ -11234,6 +11234,17 @@
             "leave": "Nach dem Auflegen ist das Mikrofon frei"
           }
         },
+        "call-widen": {
+          "title": "Haus-Anruf läuft weiter, wenn das Fenster breit wird",
+          "steps": {
+            "free": "Das Mikrofon ist frei",
+            "call": "Der Haus-Anruf läuft auf dem Haus-Bildschirm",
+            "narrow": "Schmales Fenster: Dauer und Mikrofon-Knopf gelesen",
+            "wide": "Breites Fenster: Dauer zählt weiter, Mikrofon-Knopf bleibt",
+            "back": "Wieder schmal: Dauer zählt weiter, Mikrofon-Knopf bleibt",
+            "leave": "Nach dem Auflegen ist der Anruf vorbei"
+          }
+        },
         "member-away": {
           "title": "Eine Aufgabe erreicht ein Mitglied, das weg war, über den Knoten",
           "steps": {
