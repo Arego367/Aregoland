@@ -550,7 +550,7 @@ export default function SpaceCallOverlay({
   // ── Active speaker ────────────────────────────────────────────────────────
   // 6743: by the sound that arrives, never by the track — a muted one is live too.
   // While nobody talks nobody is marked; the big tile stays with who talked last.
-  const { speakingId, lastId } = useActiveSpeaker(callState === 'active' && participants.length > 0, readAudioLevels);
+  const { speakingId, lastId } = useActiveSpeaker(callState === 'active' && participants.length > 0, readAudioLevels, participants);
   const focusedSpeaker = participants.find((p) => p.deviceId === (speakingId ?? lastId)) ?? participants[0];
 
   // ── Timer ─────────────────────────────────────────────────────────────────
