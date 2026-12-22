@@ -108,6 +108,8 @@ class DayView(
     private val core: AppCore,
     private val unknownName: String,
     private val guardians: (String) -> List<String> = { emptyList() },
+    /** Where an appointment change is sent to its invitees (4477nv); null = nothing goes. */
+    private val calendar: CalendarSend? = null,
 ) {
     private val own = OwnFacts(core)
     private val names = NameFacts(core)
@@ -832,7 +834,42 @@ class DayView(
             .put("newId", java.util.UUID.randomUUID().toString())
         val plan = core.askDay("events", "upsertPlan", args) as? JSONObject ?: return false
         core.actDay("events", "save", JSONObject().put("events", plan.opt("next")))
+        // Per changed record (2944b #6/#7): all current invitees get the state; on an edit the removed ones the cancellation.
+        val changed = plan.optJSONArray("changed") ?: JSONArray()
+        for (i in 0 until changed.length()) {
+            val c = changed.optJSONObject(i) ?: continue
+            val event = c.optJSONObject("event") ?: continue
+            runCatching { notifyInvitees(event) }
+            val before = c.member("before") as? JSONObject
+            if (before != null && before.optString("id") == event.optString("id")) runCatching { cancelForRemoved(event, before) }
+        }
         return plan.optBoolean("seriesGone")
+    }
+
+    /** `dispatchInviteUpdate`: the current state to whom card 5 says (`invitations` `targets`, 1389). */
+    private fun notifyInvitees(ev: JSONObject) {
+        val send = calendar ?: return
+        val me = core.myDeviceId() ?: return
+        val ids = core.invAsk("targets", JSONObject().put("ev", ev).put("me", me)) as? JSONArray ?: return
+        if (ids.length() > 0) send.invite(ev, (0 until ids.length()).map { ids.optString(it) })
+    }
+
+    /** `cancelForRemoved` (142b/817h): who no longer gets the entry as a person gets the cancellation, origin `removed`. */
+    private fun cancelForRemoved(ev: JSONObject, before: JSONObject) {
+        val send = calendar ?: return
+        val me = core.myDeviceId() ?: return
+        val args = JSONObject().put("before", JSONArray(reached(before))).put("after", JSONArray(reached(ev))).put("me", me)
+        val removed = core.invAsk("uninvited", args) as? JSONArray ?: return
+        if (removed.length() == 0) return
+        send.cancel(ev.optString("id"), (0 until removed.length()).map { removed.optString(it) }, "removed", ev.member("organizerDeviceId") as? String ?: me, isoNow())
+    }
+
+    /** 4115r: whom an entry reaches — its invitees and its viewers. */
+    private fun reached(ev: JSONObject): List<String> {
+        val out = ArrayList<String>()
+        ev.optJSONArray("invitees")?.let { l -> for (i in 0 until l.length()) l.optJSONObject(i)?.optString("deviceId")?.takeIf { it.isNotEmpty() }?.let(out::add) }
+        ev.optJSONArray("viewers")?.let { l -> for (i in 0 until l.length()) l.optString(i).takeIf { it.isNotEmpty() }?.let(out::add) }
+        return out
     }
 
     /**
@@ -842,8 +879,9 @@ class DayView(
      * nothing visible is left) and it is written as planned (`events` `save`).
      * False when the appointment was not in the list any more.
      *
-     * Not done here yet: the reminders (cover 4480), telling the own devices
-     * and the invitees' cancellation (4477he, the signed line).
+     * The invitees get the cancellation (or a cut series' state) through
+     * [calendar] (4477nv). Not done here yet: the reminders (cover 4480) and
+     * telling the own devices.
      */
     fun deleteEvent(id: String, scope: String?, instanceDate: String?): Boolean {
         val args = JSONObject()
@@ -852,6 +890,13 @@ class DayView(
             .put("instanceDate", instanceDate ?: undefMark())
         val plan = core.askDay("events", "deletePlan", args) as? JSONObject ?: return false
         core.actDay("events", "save", JSONObject().put("events", plan.opt("next")))
+        // 2944b #6: a series cut keeps the rest — the invitees get its state; a whole deletion the cancellation (817h, origin `deleted`).
+        (plan.member("updated") as? JSONObject)?.let { runCatching { notifyInvitees(it) } }
+        (plan.member("removed") as? JSONObject)?.let { gone ->
+            val me = core.myDeviceId() ?: return@let
+            val ids = reached(gone).distinct().filter { it != me }
+            if (ids.isNotEmpty()) runCatching { calendar?.cancel(id, ids, "deleted", gone.member("organizerDeviceId") as? String ?: me, isoNow()) }
+        }
         return true
     }
 
@@ -878,13 +923,14 @@ class DayView(
      * `skipDays`, taken back from both pots) and the list is written as
      * planned (`events` `save`). False when the appointment was not there.
      *
-     * Not done here yet: the reminders (cover 4480), telling the own devices
-     * and the invitees (4477he).
+     * The invitees get the new state through [calendar] (4477nv). Not done
+     * here yet: the reminders (cover 4480) and telling the own devices.
      */
     fun setDayExcluded(id: String, date: String, excluded: Boolean): Boolean {
         val args = JSONObject().put("id", id).put("date", date).put("excluded", excluded)
         val plan = core.askDay("events", "skipDayPlan", args) as? JSONObject ?: return false
         core.actDay("events", "save", JSONObject().put("events", plan.opt("next")))
+        (plan.member("updated") as? JSONObject)?.let { runCatching { notifyInvitees(it) } }
         return true
     }
 

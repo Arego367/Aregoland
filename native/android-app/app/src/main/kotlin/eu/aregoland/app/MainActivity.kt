@@ -55,6 +55,7 @@ import eu.aregoland.app.help.SecurityStatus
 import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.live.IceServers
 import eu.aregoland.app.live.LineInbox
+import eu.aregoland.app.live.CalendarOutbox
 import eu.aregoland.app.live.LineOutbox
 import eu.aregoland.app.live.LineRoster
 import eu.aregoland.app.live.LineWake
@@ -390,7 +391,8 @@ class MainActivity : ComponentActivity() {
                 // 6422f: „App Einstellungen" — language and start screen.
                 remember(core) { AppSettings(core) },
                 // 4477ha: Alltag's read model (the core's day map) and its colours.
-                remember(core) { DayView(core, context.getString(R.string.menschen__unknownLabel), guardianRelay::deviceIds) },
+                // 4477nv: an appointment change goes to its invitees through the delivery door.
+                remember(core) { DayView(core, context.getString(R.string.menschen__unknownLabel), guardianRelay::deviceIds, CalendarOutbox(core, lineSelf, lineOutbox)) },
                 remember(core) { DayPaint(core) },
             )
             return

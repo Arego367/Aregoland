@@ -78,6 +78,33 @@ class LineSelf(
     }
 
     /**
+     * `ownNameMayReach(ids)` (card 4 `ownName` `reach`, 3005e): may my name go
+     * to every one of [ids]? Native runs the main identity only (4476), so the
+     * speaker is no further identity's; the list may carry it when each id is
+     * empty, one of my own devices or a contact who may see my „Persönliche
+     * Daten" (`memberListMayCarryMyName`). False when the core cannot say.
+     */
+    fun nameMayReach(ids: List<String>): Boolean {
+        val answers = JSONObject()
+        repeat(4) {
+            val r = core.ask(
+                CARD_PEOPLE, "ownName",
+                JSONObject().put("q", "reach").put("ids", JSONArray(ids)).put("speaker", JSONObject.NULL).put("answers", answers.toString()),
+            )
+            if (r is Boolean) return r
+            when ((r as? JSONObject)?.optString("need")) {
+                "further" -> answers.put("further", false)
+                "carry" -> {
+                    val own = roster().toSet() + me()
+                    answers.put("carry", ids.all { it.isEmpty() || it in own || contactPersonal(it) })
+                }
+                else -> return false
+            }
+        }
+        return false
+    }
+
+    /**
      * `processIdFrame`'s effects: a key the core lets the introduction teach
      * is learned (374-A, `sealKeys` `store`); one that may reach the contact
      * store (only the Olm-sealed introduction does, 3207) gives a KNOWN

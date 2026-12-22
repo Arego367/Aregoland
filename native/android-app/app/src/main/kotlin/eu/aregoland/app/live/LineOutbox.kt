@@ -38,6 +38,24 @@ import java.util.concurrent.TimeUnit
  * sync (4476bq), the ask before a resend (`delivery_have`, 6147bk), group
  * texts (6147bm).
  */
+/** One packet of a kind other than the 1:1 text, as the door's steps need it ([LineOutbox.deliver], 4477nv). */
+interface DoorPacket {
+    /** Its row of the delivery table (`calendar`, `calendar-revoke`). */
+    val kind: String
+    /** The device ids it is for (the door's anchors). */
+    val anchors: List<String>
+    /** Whether the wire notes its sends in the contact line (`note`). */
+    val notes: Boolean
+    /** A withdrawal (the door's `revoke`). */
+    val revoke: Boolean
+    /** Parks it for [room]'s target, with the door's receipt id [ack]. */
+    fun park(room: String, ack: String?): Boolean
+    /** Puts it on [room]'s line; true when it went. */
+    fun send(room: String, ack: String?): Boolean
+    /** The contact line's record (`queued`/`sent`). */
+    fun note(room: String, phase: String) {}
+}
+
 class LineOutbox(
     private val core: AppCore,
     private val self: LineSelf,
@@ -106,6 +124,70 @@ class LineOutbox(
         runCatching { timer.submit<JSONObject?> { deliver(contact, Text(msgId, text, sentAt, reply, callback)) }.get(DOOR_WAIT_S, TimeUnit.SECONDS) }
             .onFailure { Log.w(TAG, "text not delivered: ${it::class.simpleName}") }
             .getOrNull()
+
+    /**
+     * One packet of another kind through the same door (4477nv, the web's
+     * `deliver(kind, …)` with its wire): the targets of [DoorPacket.anchors]
+     * as card 0 names them, then the door's steps — `mint`, `park`, `note`,
+     * `send`, `wake` — answered by the packet. Runs on the outbox's thread;
+     * the outcome is only logged.
+     */
+    fun deliver(p: DoorPacket) = timer.execute {
+        runCatching { door(p) }.onFailure { Log.w(TAG, "${p.kind} not delivered: ${it::class.simpleName}") }
+    }
+
+    /** The queue's, the ledger's and the contact line's actions for a [DoorPacket] (on the outbox's thread). */
+    internal fun queueAct(a: JSONObject): Any? = queue(a)
+    internal fun ledgerAct(a: JSONObject): Any? = ledger(a)
+    internal fun deliveryAct(a: JSONObject): Any? = delivery(a)
+
+    /** The line's half of a send: the packet under its send-box row on [room]; true when it went. */
+    internal fun sendOn(room: String, way: String, body: String): Boolean = links.sendPacket(room, PeerPacket(way, null, body, null)) is PeerSent.Went
+
+    /** The pair room's target device (card 0 `targetOfRoom`). */
+    internal fun targetOfRoom(room: String): String? = targetOf(room)
+
+    private fun door(p: DoorPacket): JSONObject? {
+        val me = self.me() ?: return null
+        val targets = targets(me, p.anchors, p.kind)
+        if (targets.length() == 0) return null
+        val list = JSONArray()
+        for (i in 0 until targets.length()) {
+            val x = targets.getJSONObject(i)
+            list.put(JSONObject().put("deviceId", x.get("deviceId")).put("roomId", x.get("roomId")).put("isMain", x.optBoolean("isMain")).put("isAnchor", x.optBoolean("isAnchor")))
+        }
+        val has = JSONObject().put("ensure", false).put("park", true).put("unpark", false).put("awaitSpread", false)
+            .put("note", p.notes).put("wake", waker != null).put("mirror", false).put("parkMany", false)
+        var r = delivery(JSONObject().put("op", "doorStart").put("kind", p.kind).put("targets", list).put("same", JSONArray())
+            .put("acknowledges", JSONArray()).put("receiptId", JSONObject.NULL).put("revoke", p.revoke).put("has", has).put("now", now())) as JSONObject
+        val id = r.get("door")
+        var finished = false
+        try {
+            while (true) {
+                val s = r.getJSONObject("step")
+                val target = s.optJSONObject("target")
+                val room = target?.optString("roomId").orEmpty()
+                val ack = s.opt("ack").orNull() as? String
+                var answer: Any = JSONObject.NULL
+                when (s.getString("do")) {
+                    "mint" -> answer = "ob-${now().toString(36)}-${(Math.random() * 2_176_782_336.0).toLong().toString(36)}"
+                    "park" -> answer = p.park(room, ack)
+                    "note" -> p.note(room, s.getString("phase"))
+                    "send" -> answer = p.send(room, ack)
+                    "wake" -> answer = wake(target, s.optJSONObject("how"))
+                    "sent" -> log(room, "${p.kind} ${if (s.optBoolean("ok")) "sent" else "parked"}")
+                    "finished" -> {
+                        finished = true
+                        return r.optJSONObject("outcome")
+                    }
+                    else -> throw IllegalStateException("the door cannot ${s.getString("do")} for ${p.kind}")
+                }
+                r = delivery(JSONObject().put("op", "doorNext").put("door", id).put("answer", answer).put("now", now())) as JSONObject
+            }
+        } finally {
+            if (!finished) delivery(JSONObject().put("op", "doorDrop").put("door", id))
+        }
+    }
 
     /**
      * 4477fy, the web's `readChatSendingStates` for texts (card 0 0.89, 6290):
@@ -263,14 +345,19 @@ class LineOutbox(
         return w.wake(device, how.optString("kind", KIND), room.takeIf { it.isNotEmpty() }?.let { listOf(it) })
     }
 
-    /** `deliveryTargetsFor("message")`: the contact's devices as card 0 `calltargets` names them. */
-    private fun targets(me: String, contact: String): JSONArray {
-        // No attested lists, person index or guardian targets on native yet (4476bq): the contact's own device.
-        val a = JSONObject().put("me", me).put("contact", contact).put("wide", false)
-            .put("listed", JSONArray()).put("person", JSONArray()).put("guardians", JSONArray())
-        val calls = JSONArray(core.ask(CARD_APP, "calltargets", JSONObject().put("q", "collect").put("a", a.toString())) as String)
-        val book = JSONObject().put(contact, JSONObject().put("calls", calls))
-        return ask(JSONObject().put("q", "targetsFor").put("kind", KIND).put("from", me).put("anchors", JSONArray().put(contact)).put("book", book)) as? JSONArray ?: JSONArray()
+    /** `deliveryTargetsFor(kind)`: each anchor's devices as card 0 `calltargets` names them. */
+    private fun targets(me: String, contact: String): JSONArray = targets(me, listOf(contact), KIND)
+
+    private fun targets(me: String, anchors: List<String>, kind: String): JSONArray {
+        // No attested lists, person index or guardian targets on native yet (4476bq): each anchor's own device.
+        val book = JSONObject()
+        for (contact in anchors.distinct()) {
+            val a = JSONObject().put("me", me).put("contact", contact).put("wide", false)
+                .put("listed", JSONArray()).put("person", JSONArray()).put("guardians", JSONArray())
+            val calls = JSONArray(core.ask(CARD_APP, "calltargets", JSONObject().put("q", "collect").put("a", a.toString())) as String)
+            book.put(contact, JSONObject().put("calls", calls))
+        }
+        return ask(JSONObject().put("q", "targetsFor").put("kind", kind).put("from", me).put("anchors", JSONArray(anchors.distinct())).put("book", book)) as? JSONArray ?: JSONArray()
     }
 
     /** `savePendingMessage`: the text order and the ledger's „parked". */

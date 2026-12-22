@@ -1,0 +1,73 @@
+package eu.aregoland.app.day
+
+import eu.aregoland.app.core.CARD_APP
+import eu.aregoland.app.core.CARD_PEOPLE
+import eu.aregoland.app.core.ask
+import eu.aregoland.app.people.NameFacts
+import eu.aregoland.app.people.personInputs
+import eu.aregoland.core.AppCore
+import org.json.JSONArray
+import org.json.JSONObject
+
+/*
+ * Card 5 part `invitations`' questions that ask back (4477nv, the web's
+ * `invAsk` with `sameAccountAnswer`): a question may answer `{need: [{k:
+ * "same", t: [a, b]}, …]}` — whether two device ids are one person — and is
+ * asked again with `ans`, one answer per need. Card 0 `delivery`
+ * `sameAccount` answers each, with the person ids card 4's proven index
+ * (`persons` `picker` over the contacts) gives.
+ */
+
+/** What an appointment change has to send, and to whom (card 5 `invitations`). */
+interface CalendarSend {
+    /** The invitation to [ids] (new and already invited: the current state of [ev]). */
+    fun invite(ev: JSONObject, ids: List<String>)
+
+    /** The cancellation to [ids]: `origin` `deleted` (the appointment went) or `removed` (they are no longer invited). */
+    fun cancel(eventId: String, ids: List<String>, origin: String, sender: String, deletedAt: String)
+}
+
+/** One question of part `invitations`, asked again with the same-person answers it needs. */
+internal fun AppCore.invAsk(q: String, args: JSONObject): Any? {
+    val first = askDay("invitations", q, args)
+    val need = (first as? JSONObject)?.takeIf { it.length() == 1 }?.optJSONArray("need") ?: return first
+    val same = sameAccountAnswer()
+    val ans = JSONArray()
+    for (i in 0 until need.length()) ans.put(same(need.optJSONObject(i) ?: JSONObject()))
+    return askDay("invitations", q, JSONObject(args.toString()).put("ans", ans))
+}
+
+/** `sameAccountAnswer()`: one need `{k: "same", t: [a, b]}` → whether a and b are one person. The index is read once. */
+internal fun AppCore.sameAccountAnswer(): (JSONObject) -> Boolean {
+    val personOf by lazy { personIndex() }
+    return { n ->
+        val t = n.optJSONArray("t")
+        val a = t?.opt(0) as? String ?: ""
+        val b = t?.opt(1) as? String ?: ""
+        n.optString("k") == "same" && ask(
+            CARD_APP, "delivery",
+            JSONObject().put("q", "sameAccount").put("a", a).put("b", b)
+                .put("personA", if (a.isEmpty()) "" else personOf[a] ?: "").put("personB", if (b.isEmpty()) "" else personOf[b] ?: ""),
+        ).let { it == true || it == "true" }
+    }
+}
+
+/** device id → person id, from card 4's proven index over the contacts (`persons` `picker`). */
+private fun AppCore.personIndex(): Map<String, String> {
+    val contacts = NameFacts(this).contacts()
+    val input = personInputs()
+    val q = JSONObject().put("q", "picker")
+        .put("ids", JSONArray(contacts.map { it.optString("deviceId") }).toString())
+        .put("rosters", input.getJSONArray("rosters").toString())
+        .put("verbund", input.getJSONArray("verbund").toString())
+        .put("pairs", input.getJSONArray("pairs").toString())
+    val r = ask(CARD_PEOPLE, "persons", q) as? JSONObject ?: return emptyMap()
+    val out = HashMap<String, String>()
+    val persons = r.optJSONArray("persons") ?: return out
+    for (i in 0 until persons.length()) {
+        val pair = persons.optJSONArray(i) ?: continue
+        val members = pair.optJSONArray(1) ?: continue
+        for (j in 0 until members.length()) out[members.optString(j)] = pair.optString(0)
+    }
+    return out
+}

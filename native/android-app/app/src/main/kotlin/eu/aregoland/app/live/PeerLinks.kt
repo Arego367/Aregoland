@@ -243,6 +243,16 @@ class PeerLinks(
     }
 
     /** Whether [room]'s data channel is open. */
+    /**
+     * `peerSupportsPlanAck`: whether the peer on [room] said in its
+     * introduction that it sends receipts for plan packets
+     * (`planAckCapable`) — then a parked calendar or task packet waits for its
+     * receipt. False without a line or an introduction.
+     */
+    fun planAck(room: String): Boolean = onLinks(false) {
+        links[room]?.caps?.let { runCatching { JSONObject(it).optBoolean("planAckCapable") }.getOrNull() } == true
+    }
+
     fun isOpen(room: String): Boolean = runCatching {
         thread.submit<Boolean> { links[room]?.channel?.state() == DataChannel.State.OPEN }.get(SEND_WAIT_MS, TimeUnit.MILLISECONDS)
     }.getOrDefault(false)
