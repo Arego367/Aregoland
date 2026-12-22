@@ -696,7 +696,18 @@ function approxChars(v: unknown, depth: number): number {
 export const readBatchForTest = (db: IDBDatabase, store: string, after: IDBValidKey | undefined) => readBatch(db, store, after);
 export const HANDOVER_BATCH_CHARS = BATCH_CHARS;
 
-async function* records(db: IDBDatabase, store: string): AsyncGenerator<{ key: IDBValidKey; value: unknown }> {
+/**
+ * Every record of a store in key order, one after the other: the next one only
+ * once `each` is done with this one.
+ *
+ * 6683: a plain awaited loop, NOT an async generator. This walk is hot (every
+ * record of every changed store, each pass), and WebKit's JIT crashed the Mac
+ * shell's web process while optimising a hot async generator (SIGSEGV in
+ * JSC::ScriptExecutable::newReplacementCodeBlockFor under
+ * operationEnqueueAsyncGeneratorDriver, 16., 19. and 20.12.2026) — the page
+ * started anew under the person's hands. This was the app's only one.
+ */
+async function eachRecord(db: IDBDatabase, store: string, each: (key: IDBValidKey, value: unknown) => Promise<void>): Promise<void> {
   let after: IDBValidKey | undefined;
   for (;;) {
     const batch = await readBatch(db, store, after);
@@ -705,7 +716,7 @@ async function* records(db: IDBDatabase, store: string): AsyncGenerator<{ key: I
     for (let i = 0; i < keys.length; i++) {
       const value = batch.values[i];
       batch.values[i] = undefined;
-      yield { key: keys[i], value };
+      await each(keys[i], value);
     }
     if (done || keys.length === 0) return;
     after = keys[keys.length - 1];
@@ -859,7 +870,7 @@ async function dumpStore(
   if (openerLoad && old && sameMeta(old)) {
     // Opening is the dear part: an opened store whose stored form did not change is not opened at all.
     const fps: string[] = [];
-    for await (const { key, value } of records(db, store)) fps.push(await fingerprint(key, value));
+    await eachRecord(db, store, async (key, value) => { fps.push(await fingerprint(key, value)); });
     if (old.sourceDigest === (await sha256Hex(utf8.encode(fps.join(''))))) return old;
   }
 
@@ -869,7 +880,7 @@ async function dumpStore(
   const refs = new Set<string>();
   let unopened = 0;
   let keysWithoutMaterial = 0;
-  for await (const { key, value } of records(db, store)) {
+  await eachRecord(db, store, async (key, value) => {
     const fp = await fingerprint(key, value);
     fps.push(fp);
     const k = encodeHandoverKey(key);
@@ -879,7 +890,7 @@ async function dumpStore(
     if (cached && !cached.refs.every((id) => parts.has(id))) cached = undefined;
     if (!cached) {
       const subject = opener ? await opener(key, value) : value;
-      if (subject === null && opener) { unopened++; continue; }
+      if (subject === null && opener) { unopened++; return; }
       const lineRefs = new Set<string>();
       const ctx: EncodeContext = {
         bytes: async (b) => { const r = await parts.bytes(b); lineRefs.add(r.id); return r; },
@@ -897,7 +908,7 @@ async function dumpStore(
     lines.push(cached.line);
     for (const id of cached.refs) refs.add(id);
     keysWithoutMaterial += cached.keys;
-  }
+  });
   const sourceDigest = await sha256Hex(utf8.encode(fps.join('')));
   for (const rk of [...rewrittenKeys]) if (rk.startsWith(`${dbName}\u0000${store}\u0000`)) rewrittenKeys.delete(rk);
   const digest = await digestOfLines(lines);
