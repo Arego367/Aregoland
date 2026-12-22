@@ -84,7 +84,7 @@ class DayCards internal constructor(private val core: AppCore, private val day: 
     }
 
     /** The group's own name from the chats; empty when nothing names it. */
-    private fun groupName(id: String): String {
+    internal fun groupName(id: String): String {
         val chats = names.fact("chat", id) as? JSONArray ?: return ""
         return (0 until chats.length()).mapNotNull { chats.optJSONObject(it) }.firstOrNull { it.member("isGroup") == true }?.member("name") as? String ?: ""
     }

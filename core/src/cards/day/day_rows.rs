@@ -3,7 +3,8 @@
 //! native app read one answer: which tasks stand on a day and in which order
 //! ([`day_rows`]), each one's own state, whether it is finished for the card
 //! and whether a trigger still holds it back, and what a held-back one waits
-//! for ([`waiting_on`]).
+//! for ([`waiting_on`]), and what a task's card says about it
+//! ([`card_facts`], 4477qx).
 //!
 //! **On a day** stands a one-off task without a list and without a parent:
 //! done ones on the day they were done (the local day of the stamp; an old
@@ -108,6 +109,61 @@ fn multi_tap(master: &Jv) -> R<bool> {
         return Ok(false);
     }
     Ok(truthy(get(Some(master), "recurrence")?) || tasks::ticks_needed(Some(master))? > 1.0)
+}
+
+/// `ownEntryOf(master)?.pendingApproval` of an approval task, of the shown
+/// day for a series: my own report still waiting for its creator.
+fn waits_for_approval(master: &Jv, members: &[Jv], day: &Jv, me: &Me) -> R<bool> {
+    if !truthy(get(Some(master), "requiresApproval")?) || members.is_empty() {
+        return Ok(false);
+    }
+    let Some(i) = own_member_index(members, me.id, me.own)? else { return Ok(false) };
+    let mine = Some(&members[i]);
+    if truthy(get(Some(master), "recurrence")?) {
+        return Ok(truthy(opt_index(get(mine, "pendingApprovals")?, &key_text(Some(day)))?.as_ref()));
+    }
+    Ok(truthy(get(mine, "pendingApproval")?))
+}
+
+/// `taskDeadlinePassed(task)` (5267w): a one-off task not done by those who
+/// do it, once its due day (moved with „Verschieben": the new one) + „Bis"
+/// is reached; `now` is this device's wall clock as `YYYY-MM-DDTHH:MM`.
+fn deadline_passed(task: &Jv, members: &[Jv], now: &Jv) -> R<bool> {
+    let task = Some(task);
+    let (due, bis) = (get(task, "dueDate")?, get(task, "dueTime")?);
+    if !truthy(due) || truthy(get(task, "recurrence")?) || truthy(get(task, "cancelledAt")?) {
+        return Ok(false);
+    }
+    let Some(Jv::Str(bis)) = def(bis) else { return Ok(false) };
+    let hhmm = String::from_utf16_lossy(bis);
+    let valid = hhmm.len() == 5
+        && hhmm.split_once(':').is_some_and(|(h, m)| {
+            let digits = |t: &str| t.len() == 2 && t.bytes().all(|b| b.is_ascii_digit());
+            digits(h) && digits(m) && h < "24" && m < "60"
+        });
+    if !valid {
+        return Ok(false);
+    }
+    let is = |v: Option<&Jv>, s: &str| v.is_some_and(|x| x.is_str(s));
+    let mut done = !members.is_empty();
+    for m in members {
+        done = done && is(get(Some(m), "status")?, "done");
+    }
+    if done || (members.is_empty() && is(get(task, "status")?, "done")) {
+        return Ok(false);
+    }
+    let mut at = tasks::slice10(due)?;
+    let until = get(task, "snoozedUntil")?;
+    if is(get(task, "status")?, "snoozed") && truthy(until) {
+        let moved = tasks::slice10(until)?;
+        if js::gt(Some(&moved), Some(&at)) {
+            at = moved;
+        }
+    }
+    let mut at = js::to_str(Some(&at));
+    at.push(u16::from(b'T'));
+    at.extend_from_slice(bis);
+    Ok(js::ge(Some(now), Some(&Jv::Str(at))))
 }
 
 /// The task an item stands for: a series' master, else itself.
@@ -280,5 +336,76 @@ impl Session<'_> {
             out.push(if missing > 1.0 { part("times", missing) } else { alone() });
         }
         Ok(out)
+    }
+
+    /// What the card of `item` says beside its title on `day` (4477qx):
+    /// `{series, count, locked, onlySet, viewOnly, pending, isNew, turn, late,
+    /// stamp, calledOffBy, subs, subsDone}` — a series' occurrence, the taps of a counted habit (0 = not counted),
+    /// content that is somebody else's, a task I only set, one I only look
+    /// at, my report waiting for its creator, a trigger that let it go today,
+    /// who is up (`{up, next}`), its „Bis" missed (told to its creator only),
+    /// when it was finished, who else called it off (`{id, name}`), its open
+    /// sub-tasks and how many are done.
+    #[allow(clippy::too_many_arguments)]
+    pub fn card_facts(&mut self, item: &Jv, all: &[Jv], day: &Jv, today: &Jv, now: &Jv, events: Option<&Jv>, me: &Me) -> R<Jv> {
+        let master = master_of(item, all)?.clone();
+        let m = Some(&master);
+        let members = member_list(get(m, "invitedMembers")?)?;
+        let occ = parse_occ(get(Some(item), "id")?)?.map(|(_, d)| Jv::Str(d));
+        let count = if multi_tap(&master)? {
+            js::to_num(opt_index(get(m, "completedDates")?, &key_text(Some(day)))?.or(Some(Jv::Num(0.0))).as_ref())
+        } else {
+            0.0
+        };
+        let locked = locked(m, me.id, me.own)?;
+        let is_new = same(Some(day), Some(today))
+            && !tasks::dependencies(m)?.is_empty()
+            && same(self.became_visible(m, all, events)?.as_ref(), Some(today));
+        let turn = match (&occ, truthy(get(m, "turns")?)) {
+            (Some(date), true) => turn(m, Some(date))?,
+            _ => None,
+        };
+        let called_off = get(Some(item), "cancelledAt")?;
+        let stamp = match &occ {
+            _ if truthy(called_off) => called_off.cloned(),
+            Some(date) => opt_index(get(m, "occStamps")?, &key_text(Some(date)))?,
+            None => get(Some(item), "completedAt")?.cloned(),
+        };
+        let id = or_undef(get(m, "id")?.cloned());
+        let (mut subs, mut subs_done) = (Vec::new(), 0.0);
+        for t in all {
+            if !same(get(Some(t), "parentTaskId")?, Some(&id)) {
+                continue;
+            }
+            if get(Some(t), "status")?.is_some_and(|s| s.is_str("done")) {
+                subs_done += 1.0;
+            } else {
+                subs.push(t.clone());
+            }
+        }
+        let mark_key = occ.as_ref().map_or(tasks::CANCEL_MARK_ONE_OFF.to_string(), |d| key_text(Some(d)));
+        let mark = if truthy(called_off) { opt_index(get(m, "cancelMarks")?, &mark_key)? } else { None };
+        let by = match &mark {
+            Some(k) if truthy(mark.as_ref()) && !truthy(get(Some(k), "lifted")?) && !me.is(get(Some(k), "by")?) => obj(vec![
+                ("id", or_undef(get(Some(k), "by")?.cloned())),
+                ("name", or_undef(get(Some(k), "name")?.cloned())),
+            ]),
+            _ => Jv::Null,
+        };
+        Ok(obj(vec![
+            ("series", Jv::Bool(occ.is_some())),
+            ("count", Jv::Num(count)),
+            ("locked", Jv::Bool(locked)),
+            ("onlySet", Jv::Bool(me.only_set(m, &members)?)),
+            ("viewOnly", Jv::Bool(matches!(get(m, "viewer")?, Some(Jv::Bool(true))))),
+            ("pending", Jv::Bool(waits_for_approval(&master, &members, day, me)?)),
+            ("isNew", Jv::Bool(is_new)),
+            ("turn", turn.unwrap_or(Jv::Null)),
+            ("late", Jv::Bool(!locked && deadline_passed(&master, &members, now)?)),
+            ("stamp", or_undef(stamp)),
+            ("calledOffBy", by),
+            ("subs", Jv::Arr(subs)),
+            ("subsDone", Jv::Num(subs_done)),
+        ]))
     }
 }

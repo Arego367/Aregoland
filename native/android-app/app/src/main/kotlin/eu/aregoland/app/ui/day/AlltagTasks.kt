@@ -1,0 +1,374 @@
+package eu.aregoland.app.ui.day
+
+import android.text.format.DateFormat as SystemDate
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import eu.aregoland.app.R
+import eu.aregoland.app.day.BlockedTask
+import eu.aregoland.app.day.DayPaint
+import eu.aregoland.app.day.DayTaskCard
+import eu.aregoland.app.day.FinishedTask
+import eu.aregoland.app.day.TaskBlock
+import eu.aregoland.app.day.TaskCardRow
+import eu.aregoland.app.day.TaskWait
+import eu.aregoland.app.ui.appFormatLocale
+import eu.aregoland.app.ui.gallery.Glyph
+import eu.aregoland.app.ui.gallery.label
+import eu.aregoland.app.ui.people.FoldCard
+import eu.aregoland.app.ui.people.formatClock
+import eu.aregoland.app.ui.theme.Aregoland
+import eu.aregoland.app.ui.theme.solid
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/*
+ * The card „Aufgaben" of „Tag" (card 5 5.37, 5.50, 5.57; cover 4477qx), to
+ * look at: the day's tasks as cards — the own ones, then each group's by its
+ * stage —, as high as „Aufgaben auf einmal" cards, the rest scrolls inside;
+ * below them the folds „Blockierte Aufgaben" (with what each waits for) and
+ * „Erledigte Aufgaben" (with when, or who called it off).
+ *
+ * Not yet here: every button of a card and of a finished task (4477qy), the
+ * tap that opens the task, „Neue Aufgabe" and a task's photos (4477qz), a
+ * withdrawn one (4477rb), a report to check (4477rc), the house's tasks
+ * (4477rd).
+ */
+
+@Composable
+internal fun TasksCard(
+    card: DayTaskCard,
+    open: Boolean,
+    folds: Map<String, Boolean>,
+    onFold: (String, Boolean) -> Unit,
+    paint: DayPaint,
+) {
+    val colors = Aregoland.colors
+    FoldCard(
+        title = label(R.string.day__freestandingTasksTitle),
+        subtitle = label(R.string.day__bubbleCount, card.open.toString(), card.total.toString()),
+        glyph = R.drawable.ic_square_check_big,
+        tone = colors.accent to colors.accentSoft,
+        open = open,
+        onToggle = { onFold(CARD_TASKS, !open) },
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (card.sections.all { it.rows.isEmpty() } && card.blocked.isEmpty()) {
+                    Hint(label(if (card.finished.isEmpty()) R.string.day__bubbleEmpty else R.string.day__allDoneToday))
+                }
+                TaskList(card, paint)
+            }
+            if (card.blocked.isNotEmpty()) {
+                val shown = folds[FOLD_BLOCKED] == true
+                InlineFold(
+                    label(R.string.day__bubbleBlockedTitle), label(R.string.day__bubbleBlockedCountHint, card.blocked.size.toString()),
+                    R.drawable.ic_eye, shown, { onFold(FOLD_BLOCKED, !shown) },
+                ) { card.blocked.forEach { BlockedRow(it) } }
+            }
+            val shown = folds[FOLD_FINISHED] == true
+            val n = card.finished.size
+            InlineFold(
+                label(R.string.day__finishedTitle),
+                if (n == 0) label(R.string.day__finishedNone) else pluralStringResource(R.plurals.day__finishedCount, n, n.toString()),
+                R.drawable.ic_check, shown, { onFold(FOLD_FINISHED, !shown) },
+            ) {
+                if (n == 0) Hint(label(R.string.day__finishedEmpty))
+                card.finished.forEach { FinishedRow(it) }
+            }
+        }
+    }
+}
+
+/** `FixedTaskList`: as high as the first N cards; a missing one counts like the first. */
+@Composable
+private fun TaskList(card: DayTaskCard, paint: DayPaint) {
+    val heights = remember { mutableStateMapOf<String, Int>() }
+    val ids = card.sections.flatMap { s -> s.rows.map { it.id } }
+    val first = ids.firstOrNull()?.let { heights[it] }
+    val max: Dp = if (first == null) {
+        Dp.Unspecified
+    } else {
+        with(LocalDensity.current) { (0 until card.atOnce).sumOf { i -> ids.getOrNull(i)?.let { heights[it] } ?: first }.toDp() } + GAP * (card.atOnce - 1)
+    }
+    Column(
+        Modifier.fillMaxWidth().heightIn(max = max).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(GAP),
+    ) {
+        card.sections.forEach { sec ->
+            CardHeading(
+                if (sec.group == null) label(R.string.day__ownTasksHeading) else sec.group.ifEmpty { label(R.string.kreis__areaGroupTasks) },
+                if (sec.group == null) R.drawable.ic_user else R.drawable.ic_users,
+            )
+            sec.rows.forEach { row -> key(row.id) { TaskCardView(row, paint, Modifier.onSizeChanged { heights[row.id] = it.height }) } }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun TaskCardView(task: TaskCardRow, paint: DayPaint, modifier: Modifier) {
+    val colors = Aregoland.colors
+    val shape = RoundedCornerShape(16.dp)
+    Row(modifier.fillMaxWidth().clip(shape).background(colors.surface).border(1.dp, colors.line, shape).height(IntrinsicSize.Min)) {
+        if (task.color != null) Box(Modifier.width(4.dp).fillMaxHeight().background(paintOf(paint, task.color)))
+        Column(
+            Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp).semantics(mergeDescendants = true) {},
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    task.title,
+                    modifier = Modifier.weight(1f, fill = false),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.text,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (task.series) Glyph(R.drawable.ic_repeat, label(R.string.day__taskRecurring), tint = colors.accent, size = 12.dp)
+                if (task.reminder) Glyph(R.drawable.ic_alarm_clock, label(R.string.day__taskHasReminder), tint = colors.warning, size = 12.dp)
+                if (task.count > 0) {
+                    val times = label(R.string.day__multiTapCount, task.count.toString())
+                    val spoken = "${label(R.string.day__multiTapCountName)}: $times"
+                    Pill(times, null, colors.accent, colors.accentSoft, Modifier.clearAndSetSemantics { contentDescription = spoken })
+                }
+            }
+            PersonLine(task.people, task.due)
+            if (task.block != null || task.pending || task.isNew || task.onlySet || task.viewOnly) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    task.block?.let { BlockPill(it, paint) }
+                    if (task.pending) Pill(label(R.string.day__approvalPendingPill), R.drawable.ic_clock_3, colors.warning, colors.warningSoft)
+                    if (task.isNew) Pill(label(R.string.day__newForYou), R.drawable.ic_sparkles, colors.iconCyan, colors.iconCyanSoft)
+                    if (task.onlySet) Small(label(R.string.day__taskAssignedByMe))
+                    if (task.viewOnly) Small(label(R.string.day__taskViewOnly))
+                }
+            }
+            task.turn?.let {
+                Text(label(R.string.day__turnUp, it.up), style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = colors.text)
+                Small(label(R.string.day__turnNext, it.next))
+            }
+            task.missed?.let {
+                Text(
+                    label(R.string.day__taskDeadlineMissed, formatClock(it, appFormatLocale())),
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.warning,
+                )
+            }
+            task.subs.forEach { sub ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Glyph(R.drawable.ic_corner_down_right, null, tint = colors.textMuted, size = 12.dp)
+                    Text(sub, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            if (task.subsDone > 0) Small(label(R.string.day__subsDone, task.subsDone.toString(), (task.subs.size + task.subsDone).toString()))
+        }
+    }
+}
+
+/** `PersonDueLine`: who does it · when it is due. */
+@Composable
+private fun PersonLine(people: List<String>, due: String?) {
+    val colors = Aregoland.colors
+    val first = people.firstOrNull().orEmpty()
+    val who = if (people.size > 1) label(R.string.day__taskPeopleMore, first, (people.size - 1).toString()) else first
+    val day = due?.let { dateText(it, "EEEddMM", appFormatLocale()) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(24.dp).background(colors.accentSoft, CircleShape).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
+            val name = first.trim()
+            val letter = if (name.isEmpty()) "?" else name.substring(0, name.offsetByCodePoints(0, 1)).uppercase()
+            Text(letter, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = colors.accent)
+        }
+        Text(
+            listOfNotNull(who.ifEmpty { null }, day).joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.textMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun BlockPill(block: TaskBlock, paint: DayPaint) {
+    val colors = Aregoland.colors
+    val spoken = label(R.string.day__taskInTimeBlock, block.name)
+    Pill(
+        block.name, BLOCK_ICONS[block.icon] ?: R.drawable.ic_circle_help, colors.textMuted, colors.surface2,
+        Modifier.clearAndSetSemantics { contentDescription = spoken }, iconTint = if (block.color != null) paintOf(paint, block.color) else colors.textMuted,
+    )
+}
+
+@Composable
+private fun Pill(text: String, icon: Int?, ink: Color, ground: Color, modifier: Modifier = Modifier, iconTint: Color = ink) {
+    Row(
+        modifier.background(ground, CircleShape).padding(horizontal = 6.dp, vertical = 1.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (icon != null) Glyph(icon, null, tint = iconTint, size = 10.dp)
+        Text(text, style = MaterialTheme.typography.labelSmall, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun Small(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = Aregoland.colors.textMuted)
+}
+
+@Composable
+private fun Hint(text: String) {
+    Text(
+        text,
+        modifier = Modifier.padding(8.dp),
+        style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic),
+        color = Aregoland.colors.textMuted,
+    )
+}
+
+/** A fold inside a card (`CollapsibleSection` inline): the row toggles, the summary beside the title. */
+@Composable
+private fun InlineFold(title: String, summary: String, icon: Int, open: Boolean, onToggle: () -> Unit, content: @Composable () -> Unit) {
+    val colors = Aregoland.colors
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalDivider(color = colors.line)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .clickable(onClickLabel = label(R.string.common__expandCollapse), role = Role.Button, onClick = onToggle)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Glyph(icon, null, tint = colors.textMuted, size = 12.dp)
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.labelLarge, color = colors.text)
+                Text(summary, style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+            }
+            Glyph(if (open) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, null, tint = colors.textMuted, size = 18.dp)
+        }
+        if (open) Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
+    }
+}
+
+/** `BlockedItemRow`: the title and „Wartet auf: …". */
+@Composable
+private fun BlockedRow(task: BlockedTask) {
+    val colors = Aregoland.colors
+    val locale = appFormatLocale()
+    val parts = task.waits.map { w ->
+        when (w) {
+            is TaskWait.Event -> label(R.string.day__blockedPartEvent, w.title, dateText(w.date, "yMd", locale))
+            is TaskWait.Days -> pluralStringResource(R.plurals.day__blockedPartDays, w.count, w.title, w.count.toString())
+            is TaskWait.Times -> label(R.string.day__blockedPartTaskCount, w.count.toString(), w.title)
+            is TaskWait.Task -> w.title
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().alpha(0.7f).padding(8.dp).semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(Modifier.padding(top = 2.dp).size(16.dp).border(2.dp, colors.line, RoundedCornerShape(4.dp)))
+        Column(Modifier.weight(1f)) {
+            Text(task.title, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                if (parts.isEmpty()) label(R.string.day__blockedHintGeneric) else label(R.string.day__blockedWaitingOn, parts.joinToString(", ")),
+                style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
+                color = colors.textMuted,
+            )
+        }
+    }
+}
+
+/** A finished task: when it was done or called off, or who else called it off. */
+@Composable
+private fun FinishedRow(task: FinishedTask) {
+    val colors = Aregoland.colors
+    val shape = RoundedCornerShape(12.dp)
+    val locale = appFormatLocale()
+    val time = task.at?.let { java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT, locale).format(Date(it)) }
+    val line = when {
+        task.by != null -> label(R.string.day__finishedCancelledBy, task.by)
+        task.calledOff -> if (time != null) label(R.string.day__finishedCancelledAt, time) else label(R.string.day__finishedCancelled)
+        else -> if (time != null) label(R.string.day__finishedDoneAt, time) else label(R.string.day__finishedDone)
+    }
+    Column(
+        Modifier.fillMaxWidth().background(colors.surface, shape).border(1.dp, colors.line, shape)
+            .padding(horizontal = 12.dp, vertical = 8.dp).semantics(mergeDescendants = true) {},
+    ) {
+        Text(task.title, style = MaterialTheme.typography.bodyMedium, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Small(line)
+    }
+}
+
+@Composable
+private fun paintOf(paint: DayPaint, stored: String): Color = when (val p = remember(stored) { paint.of(stored) }) {
+    is DayPaint.Paint.Tone -> Aregoland.colors.solid(toneOf(p.tone))
+    is DayPaint.Paint.Free -> Color(0xFF000000.toInt() or p.rgb)
+}
+
+/** A stored day (YYYY-MM-DD) in the app language's own order of [skeleton]; anything else as it stands. */
+private fun dateText(iso: String, skeleton: String, locale: Locale): String {
+    val at = runCatching { SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).parse(iso.take(10)) }.getOrNull() ?: return iso
+    return SimpleDateFormat(SystemDate.getBestDateTimePattern(locale, skeleton), locale).format(at)
+}
+
+internal const val CARD_TASKS = "tasks"
+private const val FOLD_BLOCKED = "tasks.blocked"
+private const val FOLD_FINISHED = "tasks.finished"
+private val GAP = 8.dp
+
+/** `BLOCK_TYPE_ICONS`: the icon of a block's type by its key. */
+private val BLOCK_ICONS = mapOf(
+    "briefcase" to R.drawable.ic_briefcase, "lock" to R.drawable.ic_lock, "clock" to R.drawable.ic_clock,
+    "dumbbell" to R.drawable.ic_dumbbell, "timer" to R.drawable.ic_timer, "check" to R.drawable.ic_circle_check,
+    "graduation" to R.drawable.ic_graduation_cap, "book" to R.drawable.ic_book_open, "users" to R.drawable.ic_users,
+    "utensils" to R.drawable.ic_utensils, "moon" to R.drawable.ic_moon, "car" to R.drawable.ic_car,
+    "coffee" to R.drawable.ic_coffee, "stethoscope" to R.drawable.ic_stethoscope, "target" to R.drawable.ic_target,
+    "heart" to R.drawable.ic_heart, "cart" to R.drawable.ic_shopping_cart, "palette" to R.drawable.ic_palette,
+    "music" to R.drawable.ic_music, "gamepad" to R.drawable.ic_gamepad_2, "plane" to R.drawable.ic_plane,
+    "home" to R.drawable.ic_house, "baby" to R.drawable.ic_baby, "dog" to R.drawable.ic_dog, "tree" to R.drawable.ic_tree_pine,
+    "bike" to R.drawable.ic_bike, "phone" to R.drawable.ic_phone, "video" to R.drawable.ic_video, "wrench" to R.drawable.ic_wrench,
+    "sparkles" to R.drawable.ic_sparkles, "sun" to R.drawable.ic_sun, "star" to R.drawable.ic_star,
+)

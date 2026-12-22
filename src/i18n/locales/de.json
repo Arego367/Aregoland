@@ -10957,6 +10957,7 @@
             "order": "Wichtigste zuerst, Erledigte am Ende",
             "held": "Gesperrte sagt, worauf sie wartet",
             "own": "Bei geteilten zählt der eigene Stand",
+            "card": "Karte sagt Uhrzeit, Zähler und wer absagte",
             "list": "Liste zeigt alle ihre Einträge"
           }
         },

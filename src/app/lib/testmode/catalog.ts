@@ -4827,6 +4827,27 @@ const dayRows = scenarioOf({
       if (got.get('mine')?.status !== 'done' || got.get('mine')?.takesPart !== true) throw new Error(`my own part reads ${JSON.stringify(got.get('mine')?.status)}`);
       if (got.get('set')?.status !== 'open' || got.get('set')?.takesPart !== false) throw new Error('a task I only set reads as mine');
     });
+    // 4477qx: what a task's card says, as the native app asks it.
+    await ctx.step('card', async () => {
+      type Facts = { series: boolean; count: number; locked: boolean; onlySet: boolean; pending: boolean; isNew: boolean; turn: { up: string; next: string } | null; late: boolean; stamp?: string; calledOffBy: { id: string; name?: string } | null; subs: Task[]; subsDone: number };
+      const facts = (item: Task, allTasks: Task[], now = `${DAY}T18:00`) =>
+        askInTaskSession<Facts>('tasks', 'cardFacts', { item, allTasks, day: DAY, today: DAY, localToday: DAY, now, events: [], myDeviceId: ME, own: [ME] });
+      const late = make('late-one', { dueDate: DAY, dueTime: '17:30' });
+      if (!facts(late, [late]).late || facts(late, [late], `${DAY}T17:29`).late) throw new Error('„Bis" is not read by the clock');
+      const habit = make('habit', { dueDate: DAY, recurrence: 'FREQ=DAILY', allowMultiTap: true, completedDates: { [DAY]: 2 } });
+      const shown = rows([habit])[0]?.item;
+      const h = shown && facts(shown, [habit]);
+      if (!h?.series || h.count !== 2) throw new Error(`the counted habit reads ${JSON.stringify(h)}`);
+      const members = [ME, OTHER].map((id) => ({ deviceId: id, name: id, status: 'open', updatedAt: noon(DAY) }));
+      const off = make('off', { invitedBy: OTHER, invitedMembers: members, cancelledAt: noon(DAY), cancelMarks: { '*': { at: noon(DAY), by: OTHER, name: 'Testperson' } } });
+      const o = facts(off, [off]);
+      if (o.calledOffBy?.id !== OTHER || o.stamp !== noon(DAY) || !o.locked) throw new Error(`called off by another reads ${JSON.stringify(o)}`);
+      const report = make('report', { invitedBy: OTHER, requiresApproval: true, invitedMembers: [{ ...members[0], pendingApproval: { reportedAt: noon(DAY) } }] });
+      if (!facts(report, [report]).pending) throw new Error('my waiting report is not named');
+      const parent = make('parent');
+      const p = facts(parent, [parent, make('s1', { parentTaskId: 'parent' }), make('s2', { parentTaskId: 'parent', status: 'done' })]);
+      if (p.subs.map((s) => s.id).join() !== 's1' || p.subsDone !== 1) throw new Error(`the sub-tasks read ${JSON.stringify(p)}`);
+    });
     await ctx.step('list', async () => {
       const LIST = 'tm-rows-list';
       const all = [

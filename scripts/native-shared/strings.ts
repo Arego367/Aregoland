@@ -30,6 +30,9 @@
  *     category (card 0.26). Android's quantity="zero" and Apple's plural zero
  *     follow CLDR instead (Latvian: 10, 11 … 20), so `_zero` is always its own
  *     string `<key>_zero`, and the app asks for it first when count is 0.
+ *   - A group without an `_other` form takes the bare key's text as its `other`
+ *     (4477qx) — the text the web shows there; without it Android crashes on
+ *     every count but the ones written.
  *   - Windows and gettext get no plural forms: every form is its own string
  *     `<key>_<category>`, and the core picks the category (CLDR, as
  *     `Intl.PluralRules` does on the web). Apple's plural entry is `<key>_plural`
@@ -122,6 +125,11 @@ function rowOf(e: Entry, flat: Map<string, string | string[]>): Map<string, stri
       const v = flat.get(`${e.key}_${c}`);
       if (typeof v === 'string') row.set(c, v);
     }
+    // A group written as `key` + `key_one` has its other counts under the bare
+    // key, where the web looks last. Android throws on a count whose form is
+    // missing (`getQuantityString`), so the bare text is the group's `other`.
+    const bare = flat.get(e.key);
+    if (row.size > 0 && !row.has('other') && typeof bare === 'string') row.set('other', bare);
   } else {
     const v = flat.get(e.key);
     if (Array.isArray(v)) v.forEach((x, i) => row.set(String(i), x));

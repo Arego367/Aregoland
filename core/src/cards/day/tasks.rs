@@ -1782,8 +1782,22 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
             let (day, today) = (or_undef(g("day").cloned()), or_undef(g("today").cloned()));
             Some(list(s.day_rows(&all, &day, &today, g("listId"), g("events"), &me)?))
         }
+        // 4477qx: what a task's card says beside its title (day_rows.rs).
+        "cardFacts" => {
+            let all = match def(g("allTasks")) {
+                None => s.load()?,
+                given => all_of(given)?,
+            };
+            let own = super::members::own_of(g("own"));
+            let me = super::day_rows::Me { id: g("myDeviceId"), own: &own };
+            let v = |n: &str| or_undef(g(n).cloned());
+            Some(s.card_facts(&v("item"), &all, &v("day"), &v("today"), &v("now"), g("events"), &me)?)
+        }
         "waitingOn" => {
-            let all = all_of(g("allTasks"))?;
+            let all = match def(g("allTasks")) {
+                None => s.load()?,
+                given => all_of(given)?,
+            };
             let evs = all_of(g("events"))?;
             Some(list(s.waiting_on(g("task"), &all, &or_undef(g("today").cloned()), &evs)?))
         }

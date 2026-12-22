@@ -152,7 +152,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     var dayRead by remember { mutableStateOf<DayRead?>(null) }
     LaunchedEffect(day, view, month, weekShown, shownDay, tick) {
         if (view == VIEW_DAY) {
-            dayRead = withContext(Dispatchers.Default) { runCatching { DayRead(shownDay, day.cards.layout(), day.cards.events(shownDay)) }.getOrNull() } ?: dayRead
+            dayRead = withContext(Dispatchers.Default) { runCatching { DayRead(shownDay, day.cards.layout(), day.cards.events(shownDay), day.tasks.card(shownDay)) }.getOrNull() } ?: dayRead
         } else if (view == VIEW_MONTH) {
             read = withContext(Dispatchers.Default) {
                 val (first, last) = monthRange(month)

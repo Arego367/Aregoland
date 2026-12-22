@@ -141,6 +141,9 @@ class DayView(
     /** What „Tag" shows, card by card (4477qw). */
     val cards = DayCards(core, this, names)
 
+    /** What its card „Aufgaben" shows (4477qx). */
+    val tasks = DayTasks(core, this, names, unknownName)
+
     /**
      * The days of [rangeStart]..[rangeEnd] (YYYY-MM-DD) with their entries, in
      * the order the core names them. The sources in the web's order: the own
@@ -1201,7 +1204,11 @@ class DayView(
          * date alone (UTC midnight); null where it does not read. A platform
          * clock answer, no rule.
          */
-        internal fun localDay(t: String): String? {
+        internal fun localDay(t: String): String? =
+            parseStamp(t)?.let { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(it) }
+
+        /** `new Date(t)` for the shapes named at [localDay]. */
+        internal fun parseStamp(t: String): java.util.Date? {
             val utc = java.util.TimeZone.getTimeZone("UTC")
             val shapes = listOf(
                 "yyyy-MM-dd'T'HH:mm:ss.SSSXXX" to null, "yyyy-MM-dd'T'HH:mm:ssXXX" to null, "yyyy-MM-dd'T'HH:mmXXX" to null,
@@ -1212,8 +1219,7 @@ class DayView(
                 val f = java.text.SimpleDateFormat(shape, java.util.Locale.ROOT).apply { isLenient = false; if (zone != null) timeZone = zone }
                 val pos = java.text.ParsePosition(0)
                 val at = f.parse(t, pos) ?: continue
-                if (pos.index != t.length) continue
-                return java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(at)
+                if (pos.index == t.length) return at
             }
             return null
         }
