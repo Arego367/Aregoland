@@ -21849,16 +21849,16 @@ const nestView = scenarioOf({
     // only an account with a Nest of its own asks at all.
     const { askSeal2 } = await import('@/app/lib/nest/nest-seal2');
     const askedAt = `http://again-${Date.now().toString(36)}.invalid:8765`;
-    let asks = 0;
-    const askKey = () => askSeal2(askedAt, async () => { asks += 1; return null; }, undefined, 'line');
+    const asked = { n: 0 };
+    const askKey = () => askSeal2(askedAt, async () => { asked.n += 1; return null; }, undefined, 'line');
     await askKey();
-    if (asks === 0) ctx.skip('again', 'no own Nest on this account');
+    if (asked.n === 0) ctx.skip('again', 'no own Nest on this account');
     else await ctx.step('again', async () => {
       await askKey();
-      if (asks !== 1) throw new Error(`ohne Pause gleich wieder gefragt (${asks}-mal)`);
+      if ((asked.n as number) !== 1) throw new Error(`ohne Pause gleich wieder gefragt (${asked.n}-mal)`);
       await new Promise((r) => setTimeout(r, 5_500));
       await askKey();
-      if (asks !== 2) throw new Error('nach einer Frage ohne Antwort fragt das Gerät das Nest nicht bald wieder nach seinem Schlüssel');
+      if ((asked.n as number) !== 2) throw new Error('nach einer Frage ohne Antwort fragt das Gerät das Nest nicht bald wieder nach seinem Schlüssel');
     });
     await ctx.step('words', async () => {
       for (const key of [
