@@ -5290,11 +5290,13 @@ export function useInboxListener(args: InboxListenerArgs) {
     // would come by itself. A fresh login brings a new one. At most once in
     // five minutes: a server that keeps refusing must not make the line spin.
     let lastTokenRelogin = 0;
-    const onTokenRefused = () => {
+    // 6729: the line names which — „token ended" is the planned 12 h renewal,
+    // only „token refused" is the server saying no.
+    const onTokenRefused = (ev: Event) => {
       if (Date.now() - lastTokenRelogin < TOKEN_RELOGIN_GAP_MS) return;
       lastTokenRelogin = Date.now();
       reconnectAttempt = 0;
-      connect('token refused');
+      connect((ev as CustomEvent<unknown>).detail === 'ended' ? 'token ended' : 'token refused');
     };
     listenEarly(window, SESSION_TOKEN_REFUSED_EVENT, onTokenRefused, 'use-inbox-listener');
 

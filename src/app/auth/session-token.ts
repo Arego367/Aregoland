@@ -78,6 +78,15 @@ export const SESSION_TOKEN_CHANGED_EVENT = 'aregoland-session-token-changed';
 export const SESSION_TOKEN_REFUSED_EVENT = 'aregoland-session-token-refused';
 
 /**
+ * 6729: why the token stopped counting, carried as the event's detail —
+ * `ended`: its 12 h ran out on this device (a planned renewal, every 12 h on a
+ * PC that stays up, or at wake-up after a night asleep); `refused`: the server
+ * answered 401 for it (revoked or unknown). Diagnose #442/#444 read both as
+ * „token refused" and looked like a fault.
+ */
+export type SessionTokenDrop = 'ended' | 'refused';
+
+/**
  * Speichert den vom Server (auth_ok) ausgestellten Token. 3961c: `ttlMs` is
  * the lifetime the server sent with it (`session_token_ttl_ms`).
  */
@@ -103,7 +112,7 @@ export function setSessionToken(token: string, ttlMs?: unknown): void {
  */
 export function getSessionToken(): string | null {
   dropRetiredCopy();
-  if (cached && sessionTokenSpent(cachedEndsAt)) dropRefusedSessionToken(cached);
+  if (cached && sessionTokenSpent(cachedEndsAt)) dropRefusedSessionToken(cached, 'ended');
   return cached;
 }
 
@@ -124,11 +133,11 @@ export function clearSessionToken(): void {
  * answers 401 for a missing or bad signature must not land here. 3961c: also
  * the way out for a token that reached its end ({@link getSessionToken}).
  */
-export function dropRefusedSessionToken(token: string | null | undefined): void {
+export function dropRefusedSessionToken(token: string | null | undefined, how: SessionTokenDrop = 'refused'): void {
   if (!token || cached !== token) return;
   cached = null;
   cachedEndsAt = null;
-  try { window.dispatchEvent(new CustomEvent(SESSION_TOKEN_REFUSED_EVENT)); } catch { /* SSR/Tests */ }
+  try { window.dispatchEvent(new CustomEvent<SessionTokenDrop>(SESSION_TOKEN_REFUSED_EVENT, { detail: how })); } catch { /* SSR/Tests */ }
 }
 
 /**
