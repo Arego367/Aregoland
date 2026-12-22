@@ -81,6 +81,12 @@
 # apart, is cold-restarted, at most once in $DnsBoundMin minutes. The silence
 # is read from dev itself, so while the home line is down it is unknown and
 # nothing is restarted: a restart cannot help then.
+# 6749: the WebView update of 5965 again (22.12.2026 04:34 local, the native app
+# came to the front), but this time Android kept the ended test app's
+# ActivityRecord (saved state, no process) - so "no activity" did not see it,
+# and the silence rule needs dev's answer. The test app came back only at 08:02.
+# So a test app without a process counts as ended, too - known from the phone
+# alone, without the server.
 #
 #   kz-device laptop start <folder> galaxy-keeper install   lays this file as
 #       C:\kz\galaxy-keeper.ps1 with the task KZ-Galaxy-Keeper and runs one round
@@ -171,6 +177,11 @@ function Has-Activity {
 	$a = Adb shell dumpsys activity activities
 	return $a -match ('ActivityRecord\{[^}]*' + [regex]::Escape($Package) + '/')
 }
+# 6749: whether the test app has a process. Only pidof's own empty answer says
+# no - an adb error is text and counts as running.
+function Has-Process {
+	return (Adb shell "pidof $Package; echo end").Trim() -ne 'end'
+}
 # 6552: the emulated Android's uptime (minutes) and 5-minute load average
 function Starve-State {
 	$up = (Adb shell cat /proc/uptime).Trim()
@@ -247,6 +258,7 @@ switch ($Mode) {
 			"  $Role silent: $(Silent-Min) min (bound $SilentMin)"
 			"  front: $(if ($adb) { Front-Pkg } else { 'no adb' })"
 			"  test app has an activity: $(if ($adb) { Has-Activity } else { 'no adb' }) (none = launched without the silence bound)"
+			"  test app has a process: $(if ($adb) { Has-Process } else { 'no adb' }) (none = the same)"
 			"  ANR dialog of the test app: $(if ($adb -and ((Adb shell dumpsys window) -match ('mCurrentFocus=Window\{[^}]*Not Responding: ' + [regex]::Escape($Package)))) { 'yes' } else { 'no' })"
 			"  last launch by the keeper: $(Age-Min (Started-File $Serial)) min ago (bound $BoundMin)"
 			if ($Serial -match '^emulator-') { "  last cold restart by the keeper: $(Age-Min (Join-Path $Base "galaxy-keeper-$Serial.rebooted")) min ago (bound $RebootBoundMin); script laid: $(Test-Path (Join-Path $Base 'emulator-reboot.ps1'))" }
@@ -303,11 +315,12 @@ if ($Serial -match '^emulator-\d+$') {
 $front = Front-Pkg
 if ($front -eq $Package) { return }
 $silent = Silent-Min
-$ended = -not (Has-Activity)
+$endedWhy = if (-not (Has-Activity)) { 'no activity' } elseif (-not (Has-Process)) { 'no process' } else { '' }
+$ended = $endedWhy -ne ''
 if (-not $ended -and ($null -eq $silent -or $silent -lt $SilentMin)) { return }
 $startedFile = Started-File $Serial
 if ((Age-Min $startedFile) -lt $BoundMin) { return }
-Bring-Back $front "silent $silent min$(if ($ended) { ', test app ended (no activity)' })"
+Bring-Back $front "silent $(if ($null -eq $silent) { 'unknown' } else { $silent }) min$(if ($ended) { ", test app ended ($endedWhy)" })"
 }
 
 # wake, unlock, close the test app's ANR dialog, launch it; one log line
