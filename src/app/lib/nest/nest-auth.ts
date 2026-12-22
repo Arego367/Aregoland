@@ -86,6 +86,10 @@
  * draft 831). Every request goes inside the envelope v2 to the key the own
  * Nest names on its open health (`nest-seal2.ts`, both checks) and carries
  * only `X-Nest-Sig2`, checked on the Nest with the verifier alone.
+ *
+ * 6775: FOUND AT HOME. Where the address of an own Nest does not work, the way
+ * before the internet address and the line is the one it was found under in
+ * the home network (`nest-home-way.ts`, al-nest.local).
  */
 
 import { noteNestAnswer } from "@/app/lib/nest/nest-seen";
@@ -93,6 +97,7 @@ import { localKey, readLocal, writeLocal } from "@/app/lib/local-store";
 import { logDiag } from "@/app/lib/diagnostics";
 import { actCard, cardsReady, queryCard, queryCardOr, whenCards, CoreCard } from "@/app/lib/core/app-core";
 import { isTauri } from "@/app/lib/tauri-bridge";
+import { forgetNestAtHome, lookForNestAtHome, nestAtHome, type NestAtHome } from "@/app/lib/nest/nest-home-way";
 import { askSeal2, forgetSeal2, openV2Answer, seal2For, sealV2, type Seal2Key } from "@/app/lib/nest/nest-seal2";
 
 // Declared here so the core's door knows the key (reach: this device).
@@ -138,6 +143,7 @@ function log(d: { event: string; detail: string } | null): void {
 
 /** Is this Nest (any URL on it) in its backoff right now? While loading: no. */
 export function nestUnreachable(url: string): boolean {
+  if (nestAtHome(url)) return false; // 6775: found at home under another address
   return queryCardOr<boolean, boolean>(CoreCard.Cloud, { nestAuth: { q: "isUnreachable", origin: new URL(url).origin, now: Date.now() } }, false);
 }
 
@@ -264,20 +270,16 @@ async function nestFetchWay(
   // 4354e: a browser page cannot reach a plain address at home at all — only
   // the direct line can; nothing is tried at the address (no mixed-content call).
   if (addressBlockedHere(url)) {
-    const viaNet = await overNet(url, init, authToken, force, plain);
-    if (viaNet) return viaNet;
-    const viaLine = await overLineHanded(url, init, authToken, plain);
-    if (viaLine) { noteNestAnswer(url, Date.now(), "line"); return viaLine; }
+    const other = await otherWays(url, init, authToken, force, plain);
+    if (other) return other;
     throw new NestUnreachableError(origin, Date.now() + LINE_ONLY_RETRY_MS);
   }
   const retryAt = act<number | null>({ op: "held", origin, now: Date.now(), force: !!opts.force });
   if (retryAt !== null) {
     // 4220ax: its address is out of reach — the direct line may still carry it.
     // 6264p: first its address on the internet, if it has one.
-    const viaNet = await overNet(url, init, authToken, force, plain);
-    if (viaNet) return viaNet;
-    const viaLine = await overLineHanded(url, init, authToken, plain);
-    if (viaLine) { noteNestAnswer(url, Date.now(), "line"); return viaLine; }
+    const other = await otherWays(url, init, authToken, force, plain);
+    if (other) return other;
     throw new NestUnreachableError(origin, retryAt);
   }
   try {
@@ -286,11 +288,7 @@ async function nestFetchWay(
     // nothing went — its internet address and its line may still carry it
     // (the line learns the key itself, `lineSeal2`).
     if (keyUnknown(res)) {
-      const viaNet = await overNet(url, init, authToken, force, plain);
-      if (viaNet && !keyUnknown(viaNet)) return viaNet;
-      const viaLine = await overLineHanded(url, init, authToken, plain);
-      if (viaLine) { noteNestAnswer(url, Date.now(), "line"); return viaLine; }
-      return res;
+      return (await otherWays(url, init, authToken, force, plain, true)) ?? res;
     }
     log(act({ op: "reachable", origin, now: Date.now() }));
     // 4220bb: any answer = the Nest runs — 5316: not one from something that is no Nest.
@@ -299,12 +297,50 @@ async function nestFetchWay(
   } catch (err) {
     if (isUnreachableFailure(err, init.signal)) {
       log(act({ op: "unreachable", origin, now: Date.now() }));
-      const viaNet = await overNet(url, init, authToken, force, plain);
-      if (viaNet) return viaNet;
-      const viaLine = await overLineHanded(url, init, authToken, plain);
-      if (viaLine) { noteNestAnswer(url, Date.now(), "line"); return viaLine; }
+      const other = await otherWays(url, init, authToken, force, plain);
+      if (other) return other;
     }
     throw err;
+  }
+}
+
+/**
+ * The ways to an own Nest whose address does not carry the request, in turn:
+ * where it was found in the home network (6775), its internet address (6264p),
+ * its line (4220ax). Not found at home yet: the look runs beside the request;
+ * only when no other way carries it either, its answer is waited for.
+ * `needKey` = an internet address that names no key of ours is no answer (6587).
+ */
+async function otherWays(
+  url: string, init: RequestInit, authToken: string, force: boolean | undefined, plain: boolean, needKey = false,
+): Promise<Response | null> {
+  const viaHome = await overHome(url, init, authToken, plain, nestAtHome(url));
+  if (viaHome) return viaHome;
+  const look = lookForNestAtHome(url, !!force).catch(() => null);
+  const viaNet = await overNet(url, init, authToken, force, plain);
+  if (viaNet && !(needKey && keyUnknown(viaNet))) return viaNet;
+  const viaLine = await overLineHanded(url, init, authToken, plain);
+  if (viaLine) { noteNestAnswer(url, Date.now(), "line"); return viaLine; }
+  if (init.signal?.aborted) return null;
+  return overHome(url, init, authToken, plain, await look);
+}
+
+/**
+ * 6775: the same request at the address the Nest was found under at home,
+ * sealed to the key it was recognised by. null = not found, or that address
+ * carries nothing (any more): it is given up and looked for again later.
+ */
+async function overHome(url: string, init: RequestInit, authToken: string, plain: boolean, home: NestAtHome | null): Promise<Response | null> {
+  if (!home || init.signal?.aborted) return null;
+  const u = new URL(url);
+  try {
+    const res = await signedFetch(`${home.origin}${u.pathname}${u.search}`, init, authToken, plain, { key: home.key, entry: u.origin });
+    noteNestAnswer(url, Date.now(), "address");
+    return res;
+  } catch (err) {
+    if (!(err instanceof NestSealedAnswerError) && !isUnreachableFailure(err, init.signal)) throw err;
+    forgetNestAtHome(url);
+    return null;
   }
 }
 
@@ -452,7 +488,7 @@ export function setNestLineRoute(sealedRoute: NestLineSealedRoute | null, rotate
 }
 
 /** 6266a: which way the hand-over's call went — the next call of the same hand-over takes it again. */
-export type NestRotateWay = "address" | "net" | "line";
+export type NestRotateWay = "address" | "home" | "net" | "line";
 
 /**
  * 6266a: one call of the secret hand-over (`GET`/`POST /nest/rotate`,
@@ -461,7 +497,8 @@ export type NestRotateWay = "address" | "net" | "line";
  * person is away, any http Nest under an https page) never got the new
  * secret and answered 401 until it was paired again. Now the same ways as
  * {@link nestFetch}: its address (not when this page cannot fetch it, or it
- * is in its backoff), its address on the internet, its line. Unsigned and
+ * is in its backoff), where it was found at home (6775), its address on the
+ * internet, its line. Unsigned and
  * unsealed — the door takes no sign-in (the new secret is what it lacks);
  * the POST carries its own seal to the Nest's identity and this device's
  * signature. `via` = the way of the GET before, so GET and POST meet the same
@@ -488,6 +525,20 @@ export async function nestRotateFetch(
       lastErr = err;
     }
   }
+  const atHome = async (home: NestAtHome | null): Promise<{ res: Response; way: NestRotateWay } | null> => {
+    if (!home) return null;
+    try {
+      return { res: await fetch(`${home.origin}/nest/rotate`, init()), way: "home" };
+    } catch (err) {
+      forgetNestAtHome(origin);
+      if (via) throw err;
+      lastErr = err;
+      return null;
+    }
+  };
+  const viaHome = !via || via === "home" ? await atHome(nestAtHome(origin)) : null;
+  if (viaHome) return viaHome;
+  const look = via ? null : lookForNestAtHome(origin).catch(() => null);
   const net = !via || via === "net" ? netUrlFor(target) : null;
   if (net && !addressBlockedHere(net)) {
     try {
@@ -501,6 +552,8 @@ export async function nestRotateFetch(
     const r = await lineRotateRoute(target, method, body, timeoutMs).catch(() => null);
     if (r) return { res: new Response(r.body.length ? (r.body as BlobPart) : null, { status: r.status }), way: "line" };
   }
+  const late = look ? await atHome(await look) : null;
+  if (late) return late;
   throw lastErr;
 }
 
@@ -632,10 +685,10 @@ export function nestAnswersNotNest(url: string): boolean {
  * again after its wait). A door that does not open it answers 401 — the key
  * is forgotten, so the next request asks the health again.
  */
-async function sealedFetch(url: string, init: RequestInit, authToken: string, plain: boolean): Promise<Response> {
+async function sealedFetch(url: string, init: RequestInit, authToken: string, plain: boolean, home?: HomeTarget): Promise<Response> {
   const u = new URL(url);
   const healthMs = () => flowJson<{ healthMs: number }>("limits").healthMs;
-  const nest2 = await askSeal2(u.origin, async () => {
+  const nest2 = home?.key ?? await askSeal2(u.origin, async () => {
     const h = await fetch(`${u.origin}/nest/health`, { signal: AbortSignal.timeout(healthMs()) });
     return h.ok ? h.json().catch(() => null) : null;
   }, async (placeId) => {
@@ -651,6 +704,9 @@ async function sealedFetch(url: string, init: RequestInit, authToken: string, pl
     body: sealed as BlobPart as BodyInit,
     signal: init.signal,
   });
+  // 6775: a door that does not open what was sealed to our Nest, or none at all:
+  // another device has this address now.
+  if (home && (res.status === 401 || res.status === 404)) throw new NestSealedAnswerError();
   if (res.status === 401) forgetSeal2(u.origin);
   noteSealedDoor(u.origin, res.status);
   if (res.status !== 200) return res;
@@ -697,11 +753,15 @@ function answerResponse(opened: { head: Record<string, unknown>; body: Uint8Arra
   return new Response(a.noBody ? null : (opened.body as BlobPart), { status: a.status, headers: outHeaders });
 }
 
-async function signedFetch(url: string, init: RequestInit, authToken: string, plain: boolean): Promise<Response> {
+/** 6775: a request at the address a Nest was found under at home — its checked key, and the origin of its entry. */
+type HomeTarget = { key: Seal2Key; entry: string };
+
+async function signedFetch(url: string, init: RequestInit, authToken: string, plain: boolean, home?: HomeTarget): Promise<Response> {
   // 5124: every request is signed — the clear token never leaves this device.
-  const { healthDown } = await probeSigns(url);
+  // 6775: a Nest found at home has just answered its health; nothing about that address is kept.
+  const { healthDown } = home ? { healthDown: false } : await probeSigns(url);
   // 4308/5130/6116co: every request goes inside the envelope v2.
-  const once = () => sealedFetch(url, init, authToken, plain);
+  const once = () => sealedFetch(url, init, authToken, plain, home);
   let res: Response;
   try {
     res = await once();
@@ -722,7 +782,7 @@ async function signedFetch(url: string, init: RequestInit, authToken: string, pl
     const body = await res.clone().json().catch(() => null) as { error?: unknown } | null;
     if (flow<boolean>("handoverDue", { status: res.status, error: fj(body?.error) })) {
       const { handOverAfterUnauthorized } = await import("./nest-secret-handover");
-      if (await handOverAfterUnauthorized(new URL(url).origin)) return once();
+      if (await handOverAfterUnauthorized(home?.entry ?? new URL(url).origin)) return once();
     }
   }
   return res;

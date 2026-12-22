@@ -77,6 +77,7 @@ import {
 import { shouldDeferAutoUpload } from "@/app/lib/auto-upload-policy";
 import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
 import { nestFetch, NestUnreachableError, setNestLineRoute, setNestNetResolver, lineOnlyAddress } from "@/app/lib/nest/nest-auth";
+import { setNestHomeResolver } from "@/app/lib/nest/nest-home-way";
 import { sha256HexOfBlob } from "@/app/lib/sha256-stream";
 import {
   NEST_WINDOW_CHUNKS, putNestWindow, getNestWindows, heldNestWindows, dropNestWindows, sweepNestWindows,
@@ -3283,6 +3284,10 @@ export function getNestByteTransport(): NestByteTransport {
     setNestNetResolver((origin) => t.getEndpoints().find((ep) => {
       try { return !ep.guest && new URL(ep.url).origin === origin; } catch { return false; }
     })?.netUrl ?? null);
+    // 6775: which own Nest to look for in the home network (a guest place stands at someone else's home).
+    setNestHomeResolver((origin) => t.getEndpoints().find((ep) => {
+      try { return !ep.guest && new URL(ep.url).origin === origin; } catch { return false; }
+    })?.deviceId ?? null);
   }
   return singleton;
 }

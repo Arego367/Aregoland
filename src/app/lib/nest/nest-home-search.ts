@@ -28,6 +28,35 @@ export function homeSearchOffered(): boolean {
   return /Android|Windows/i.test(ua);
 }
 
+let asking: Promise<HomeNest[] | null> | null = null;
+
+/**
+ * Every Nest the shell's question found, new and linked. Null when this app
+ * does not search (or the question failed). Callers that ask while a question
+ * is out share its answer.
+ */
+async function askShell(): Promise<HomeNest[] | null> {
+  asking ??= (async () => {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return await invoke<HomeNest[]>("nest_home_search");
+  })().finally(() => { asking = null; });
+  return asking;
+}
+
+/**
+ * 6775: the Nests in the home network for the search of the OWN linked one
+ * (`nest-home-way.ts`) — unfiltered. Null where the shell cannot say.
+ */
+export async function searchAllHomeNests(): Promise<HomeNest[] | null> {
+  if (!homeSearchOffered()) return null;
+  try {
+    return await askShell();
+  } catch (err) {
+    if (!String(err).includes("unsupported")) console.warn("[nest-home] search failed:", String(err));
+    return null;
+  }
+}
+
 /**
  * The new Nests in the home network — linked ones are not listed (designer
  * order: „Ein Nest, das schon verbunden ist, erscheint nicht in der Suche“).
@@ -37,8 +66,7 @@ export function homeSearchOffered(): boolean {
 export async function searchHomeNests(): Promise<HomeNest[] | null> {
   if (!homeSearchOffered()) return null;
   try {
-    const { invoke } = await import("@tauri-apps/api/core");
-    const found = await invoke<HomeNest[]>("nest_home_search");
+    const found = (await askShell()) ?? [];
     return found.filter((n) => n.state === "new" && /^[A-Z2-9]{12}$/.test(n.code));
   } catch (err) {
     if (String(err).includes("unsupported")) return null;

@@ -83,6 +83,8 @@ pub mod nest_seal;
 pub mod nest_transport;
 pub mod nest_upload;
 pub mod nest_auth_flow;
+/// 6775: the own Nest found in the home network (asked through `nestAuthFlow`).
+pub mod nest_home;
 pub mod nest_recovery;
 /// 5737b: the Nest invitation's rules (part `nestInvite`).
 pub mod nest_invite;

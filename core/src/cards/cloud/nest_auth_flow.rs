@@ -13,7 +13,8 @@
 //! * the sealed envelope's checks (`envelopeHead`: an object with `v: 1`;
 //!   `sealedAnswer`: the answer to this request with a whole status 200–599,
 //!   none for 204/304; `answerHeaders`: only text values);
-//! * the waits and caps (`limits`).
+//! * the waits and caps (`limits`);
+//! * finding the own Nest in the home network (`home…`, 6775): `nest_home.rs`.
 //!
 //! What stays on the web: the requests, the seals, the store and the timers.
 
@@ -166,6 +167,7 @@ pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
             };
             answer(Jv::Arr(pairs))
         }
-        other => return Err(bad(format!("cloud nestAuthFlow question: unknown variant `{other}`"))),
+        // 6775: the own Nest in the home network (`nest_home.rs`), every other name too.
+        other => super::nest_home::query(other, m)?,
     })
 }

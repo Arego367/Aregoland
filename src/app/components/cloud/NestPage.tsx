@@ -125,6 +125,7 @@ import {
 import { folderPlace } from "@/app/lib/nest/folder-place";
 // 5356t: with a recovery key the rescue is the sealed copy at Aregoland, not a vault on this Nest.
 import { recoveryCopyStands } from "@/app/auth/recovery-copy-deposit";
+import { NEST_HOME_EVENT, nestShownAddress } from "@/app/lib/nest/nest-home-way";
 import { handOverSecretToNest, handoverRefusalKey, type NestHandoverResult } from "@/app/lib/nest/nest-secret-handover";
 
 type HeaderProps = {
@@ -437,6 +438,18 @@ function useNestRoute(url: string): NestAnswerRoute | null {
   return route;
 }
 
+/** 6775: the address a person reads — `http://al-nest.local:8765` while the Nest was found at home, else its entry's. */
+function useNestShownAddress(url: string): string {
+  const [shown, setShown] = useState(() => nestShownAddress(url));
+  useEffect(() => {
+    const update = () => setShown(nestShownAddress(url));
+    update();
+    window.addEventListener(NEST_HOME_EVENT, update);
+    return () => window.removeEventListener(NEST_HOME_EVENT, update);
+  }, [url]);
+  return shown;
+}
+
 /** „Di., 17.11. um 03:04" — the reader's language. */
 function formatUpdateAt(iso: string | null, t: TFn): string | null {
   if (!iso) return null;
@@ -616,6 +629,7 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
   const mailView = useNestMail(guest ? null : nestIdOf(endpoint, state));
   const mailRow = mailView ? nestMailRowValue(mailView, t) : null;
   const route = useNestRoute(endpoint.url);
+  const shownAddress = useNestShownAddress(endpoint.url);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   // While the Nest updates itself, look again every few seconds.
@@ -727,9 +741,9 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
     setSaving(false);
     if (!res) {
       setSaveError(state.kind === "refused"
-        ? t("settings.nestSettingsRefusedHint", { url: endpoint.url })
+        ? t("settings.nestSettingsRefusedHint", { url: shownAddress })
         : nestUrlBlockedByPage(endpoint.url)
-          ? t("settings.nestSettingsBlockedHint", { url: endpoint.url })
+          ? t("settings.nestSettingsBlockedHint", { url: shownAddress })
           : t("settings.nestSettingsSaveFailed"));
       return;
     }
@@ -913,8 +927,8 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
                   title={state.kind === "blocked" ? t("settings.nestSettingsBlocked")
                     : state.kind === "refused" ? t("settings.nestSettingsRefused")
                       : state.kind === "notNest" ? t("settings.nestSettingsNotNest") : t("settings.nestSettingsUnreachable")}
-                  description={state.kind === "blocked" ? t("settings.nestSettingsBlockedHint", { url: endpoint.url })
-                    : state.kind === "refused" ? t("settings.nestSettingsRefusedHint", { url: endpoint.url })
+                  description={state.kind === "blocked" ? t("settings.nestSettingsBlockedHint", { url: shownAddress })
+                    : state.kind === "refused" ? t("settings.nestSettingsRefusedHint", { url: shownAddress })
                       : state.kind === "notNest" ? undefined : t("settings.nestSettingsUnreachableHint")}
                 />
               )}
@@ -1327,7 +1341,7 @@ export default function NestPage({ endpoint, onBack, onRemoved, onOpenArea, onOp
           )}
           {!settings && state.kind !== "loading" && (
             <p className="text-xs text-fg-muted px-1 flex items-center gap-2">
-              <HardDrive size={14} aria-hidden="true" />{endpoint.url}
+              <HardDrive size={14} aria-hidden="true" />{shownAddress}
             </p>
           )}
         </div>
