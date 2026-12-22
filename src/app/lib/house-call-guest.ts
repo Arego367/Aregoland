@@ -29,6 +29,7 @@
  */
 import type { GroupCallKeyMessage } from "@/app/lib/p2p-manager";
 import type { CallMediaType } from "@/app/lib/space-call-manager";
+import type { SpaceCallView } from "@/app/lib/space-call-machine";
 import { wireName, type ShareableName } from "@/app/lib/shareable-name";
 import { houseRoles, houseText } from "@/app/lib/core/house-core";
 
@@ -149,7 +150,18 @@ export function isActiveHouseCallGuest(deviceId: string): boolean {
   return !!active && active.guestIds.has(deviceId);
 }
 
-/** App (guest): who is in the house call it sits in as a guest, at every roster change. */
+/**
+ * App (guest): who is in the house call it sits in as a guest, at every roster
+ * change. It takes the call's roster as the server names it, never the list the
+ * call screen shows: in a mesh call that list has a member only once his offer
+ * opened, and opening it needs the very key this lets in (6760f — the guest
+ * waited for the member's key for ever).
+ */
+export function setGuestCallRoster(roster: Pick<SpaceCallView, "participantIds" | "myDeviceId">): void {
+  setGuestCallPeers(roster.participantIds.filter((id) => id !== roster.myDeviceId));
+}
+
+/** The ids behind {@link setGuestCallRoster}; exported only for the scenario `calls.guest-key`. */
 export function setGuestCallPeers(deviceIds: Iterable<string>): void {
   guestCallPeers = new Set([...deviceIds].filter(Boolean));
   noteHouseCallLinePeers(guestCallPeers);

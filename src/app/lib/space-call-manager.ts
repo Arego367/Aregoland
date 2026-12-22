@@ -57,6 +57,7 @@ import {
   type SpaceCallError,
   type SpaceCallMode,
   type SpaceCallState,
+  type SpaceCallView,
 } from '@/app/lib/space-call-machine';
 
 // ── 448bs: SDP/ICE versiegeln (Server sieht keine Verbindungsdaten) ───────────
@@ -646,6 +647,8 @@ export class SpaceCallManager {
   questionsWay(): { serverSeated: boolean; serverQaFrames: number; fromHouse: boolean } {
     return { serverSeated: this.serverSeated, serverQaFrames: this.serverQaFrames, fromHouse: this.questionsFromHouse };
   }
+  /** 6760f: who the server names in the call — also those no mesh line stands to yet ({@link getParticipants} lacks them). */
+  getRoster(): Pick<SpaceCallView, 'participantIds' | 'myDeviceId'> { return this.machine.read(); }
   getGuestIds(): string[] { return this.machine.read().guestIds; }
   isGuest(deviceId: string): boolean { return this.machine.read().guestIds.includes(deviceId); }
   getLocalStream(): MediaStream | null { return this.media.getStream(); }
