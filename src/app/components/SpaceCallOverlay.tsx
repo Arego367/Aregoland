@@ -780,9 +780,10 @@ export default function SpaceCallOverlay({
           the flow, so the tiles end above it however many rows its buttons
           need; `minmax(0,…)` rows keep a picture from pushing under it.
           Under a big shared screen on a low window (a phone held sideways)
-          the row gives its height to the screen — never `hidden`, the tiles'
-          <video> carries the sound. */}
-      <div className={`${activeScreenShare ? 'h-28 [@media(max-height:500px)]:h-0 shrink-0 px-2' : `flex-1 min-h-0 ${ownScreenShare ? 'pt-2' : 'pt-24'} px-2`} ${
+          the row gives its height to the screen; `invisible` takes its buttons
+          out of the tab order — never `hidden`, the tiles' <video> carries
+          the sound. */}
+      <div className={`${activeScreenShare ? 'h-32 py-2 shrink-0 px-2 [@media(max-height:500px)]:h-0 [@media(max-height:500px)]:py-0 [@media(max-height:500px)]:invisible' : `flex-1 min-h-0 ${ownScreenShare ? 'pt-2' : 'pt-24'} px-2`} ${
         activeScreenShare
           ? 'flex gap-2 overflow-x-auto'
           : useSpeakerView
@@ -810,7 +811,7 @@ export default function SpaceCallOverlay({
               // the own tile (2 others + you) and hidden with 3 others.
               // Under a big shared screen the tiles stand in a scrolling row, wide
               // enough for a name.
-              spanClass={activeScreenShare ? 'shrink-0 min-w-28' : splitPlan.firstSpans && i === 0 ? 'col-span-2' : ''}
+              spanClass={activeScreenShare ? 'shrink-0 w-40' : splitPlan.firstSpans && i === 0 ? 'col-span-2' : ''}
               onMute={() => onMuteRemote(p.deviceId)}
               onKick={() => onKick(p.deviceId)}
             />
