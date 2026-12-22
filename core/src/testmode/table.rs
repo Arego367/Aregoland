@@ -146,7 +146,7 @@ pub const SCENARIOS: &[Row] = &[
     // 6583: a wake-up's coarse notice names its sender before the content is here; day notices open the item (2.4.10, 4.68).
     row("connection.wake-names-sender", "connection", &[], &["2.4.10", "4.68"], &["message", "day", "held", "item"], None),
     // 6595: the relay mailbox for people without a Nest, against the real relay with this device as recipient (4.132, 4.68).
-    row("connection.relay-mailbox", "connection", &[], &["4.132", "4.68"], &["deposit", "refuse", "take", "empty"], None),
+    row("connection.relay-mailbox", "connection", &[], &["4.132", "4.68"], &["deposit", "many", "again", "refuse", "take", "empty"], None),
     // 3767i: the P2P line's frames on this device's start module (0.134.6).
     row("connection.p2p-frames", "connection", &[], &["0.134", "0.134.6"], &["pack", "frame", "olm", "ecdh"], None),
     // 4928u: the sync engine's change history on this device's core (0.134.8 part 4a), read only.

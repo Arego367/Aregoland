@@ -14647,14 +14647,17 @@ const wakeNamesSender = scenarioOf({
  * recipient — a made-up item, signed like a relay mail for this device, laid
  * sealed (`depositRelayMail`), named by HEAD, opened with this device's proof,
  * taken, opened and its signature checked (a changed one refused), a wrong
- * proof refused, and the box empty again after the delete. Nothing is filed
+ * proof refused, and the box empty again after the delete. 6826: several small
+ * parcels one after the other, together above the 64 KiB a browser allows
+ * `keepalive` sends in flight (`many`), and one whose requests fail at first is
+ * laid again by the app itself (`again`). Nothing is filed
  * into a chat; the parcel is gone at the end. The two-device half (a sender
  * whose app ends right after sending, the recipient's named notice and its
  * tap) is the checklist's P358.
  */
 const relayMailbox = scenarioOf({
   id: 'connection.relay-mailbox',
-  timeoutMs: 60_000,
+  timeoutMs: 90_000,
   async run(ctx) {
     const rm = await import('@/app/lib/relay-mailbox');
     const { getOpeningKey, getOwnSealingKey } = await import('@/app/lib/device-seal-key');
@@ -14666,13 +14669,26 @@ const relayMailbox = scenarioOf({
     const seal = await getOwnSealingKey(identity);
     if (!opening?.d || !seal?.x || !seal?.y) throw new Error('this device has no opening key');
     const box = await rm.relayBoxOf(seal);
-    const mailId = `testlauf-${newNonce()}`;
-    const id = await rm.relayParcelIdOf(mailId);
-    const inner = JSON.stringify({ tag: 'testlauf:relay-mailbox', payload: mailId });
-    const sha = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(inner))), (b) => b.toString(16).padStart(2, '0')).join('');
-    const sig = await signData(getSigningKey(identity), nestMailSignedData(me, me, mailId, sha));
-    const { kty, crv, x, y } = identity.publicKeyJwk;
-    const item = { id: mailId, from: me, jwk: { kty, crv, x, y }, inner, sig, to: me, kind: 'testlauf:relay-mailbox', at: new Date().toISOString() };
+    /** One made-up send, signed like a relay mail for this device; `pad` = extra payload characters. */
+    const mailOf = async (pad = 0) => {
+      const mailId = `testlauf-${newNonce()}`;
+      const id = await rm.relayParcelIdOf(mailId);
+      const inner = JSON.stringify({ tag: 'testlauf:relay-mailbox', payload: mailId + 'x'.repeat(pad) });
+      const sha = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(inner))), (b) => b.toString(16).padStart(2, '0')).join('');
+      const sig = await signData(getSigningKey(identity), nestMailSignedData(me, me, mailId, sha));
+      const { kty, crv, x, y } = identity.publicKeyJwk;
+      const item = { id: mailId, from: me, jwk: { kty, crv, x, y }, inner, sig, to: me, kind: 'testlauf:relay-mailbox', at: new Date().toISOString() };
+      return { mailId, id, inner, item };
+    };
+    const { mailId, id, inner, item } = await mailOf();
+    const boxUrl = (parcel: string) => `${rm.RELAY_MAILBOX_URL}/box/${box}/${parcel}`;
+    const isThere = async (parcel: string) => (await fetch(boxUrl(parcel), { method: 'HEAD', cache: 'no-store' })).status;
+    /** Lays one; a red names the browser's error and whether this device reaches its server at all. */
+    const lay = async (m: { mailId: string; item: typeof item }) => {
+      const r = await rm.depositRelayMail({ peerId: me, peerJwk: seal, mailId: m.mailId, item: m.item });
+      if (r.result !== 'stored') throw new Error(`the relay answered ${r.result}, not stored (${r.why}); ${await httpProbe(VIRTUAL_SERVER, 3_000)}`);
+    };
+    const extra: string[] = [];
     const parcelUrl = `${rm.RELAY_MAILBOX_URL}/parcel/${id}`;
     const open = async (at: number, proof?: string) => fetch(`${rm.RELAY_MAILBOX_URL}/open`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
@@ -14681,10 +14697,41 @@ const relayMailbox = scenarioOf({
     let token = '';
     try {
       await ctx.step('deposit', async () => {
-        const r = await rm.depositRelayMail({ peerId: me, peerJwk: seal, mailId, item });
-        if (r !== 'stored') throw new Error(`the relay answered ${r}, not stored`);
-        const head = await fetch(`${rm.RELAY_MAILBOX_URL}/box/${box}/${id}`, { method: 'HEAD', cache: 'no-store' });
-        if (head.status !== 200) throw new Error(`the laid parcel is not there (HEAD ${head.status})`);
+        await lay({ mailId, item });
+        const head = await isThere(id);
+        if (head !== 200) throw new Error(`the laid parcel is not there (HEAD ${head})`);
+      });
+      await ctx.step('many', async () => {
+        for (let n = 1; n <= 3; n++) {
+          const m = await mailOf(30_000);
+          extra.push(m.id);
+          try { await lay(m); } catch (e) { throw new Error(`parcel ${n} of 3: ${e instanceof Error ? e.message : String(e)}`); }
+        }
+      });
+      await ctx.step('again', async () => {
+        const m = await mailOf();
+        extra.push(m.id);
+        const url = boxUrl(m.id);
+        const real = window.fetch;
+        let refused = 0;
+        const broken: typeof window.fetch = (input, init) => {
+          if (init?.method === 'PUT' && String(input) === url) { refused++; return Promise.reject(new TypeError('test: no network')); }
+          return real.call(window, input, init);
+        };
+        window.fetch = broken;
+        try {
+          const r = await rm.depositRelayMail({ peerId: me, peerJwk: seal, mailId: m.mailId, item: m.item });
+          if (!refused || r.result !== 'error') throw new Error(`the deposit was to fail, it answered ${r.result} (${refused} requests refused)`);
+        } finally {
+          if (window.fetch === broken) window.fetch = real;
+        }
+        // The core's first retry comes after 5 s.
+        const until = Date.now() + 25_000;
+        while ((await isThere(m.id).catch(() => 0)) !== 200) {
+          if (ctx.signal.aborted) throw new Error('aborted');
+          if (Date.now() > until) throw new Error(`the failed deposit was not laid again by itself (25 s waited); ${await httpProbe(VIRTUAL_SERVER, 3_000)}`);
+          await new Promise((done) => setTimeout(done, 1_000));
+        }
       });
       await ctx.step('refuse', async () => {
         const at = Date.now();
@@ -14714,7 +14761,12 @@ const relayMailbox = scenarioOf({
         if (body.parcels.some((p) => p.id === id)) throw new Error('the parcel is still on the relay after its delete');
       });
     } finally {
-      if (token) await fetch(parcelUrl, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }).catch(() => null);
+      if (!token && extra.length) token = await open(Date.now()).then(async (r) => (r.ok ? ((await r.json()) as { token: string }).token : ''), () => '');
+      if (token) {
+        for (const parcel of [id, ...extra]) {
+          await fetch(`${rm.RELAY_MAILBOX_URL}/parcel/${parcel}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` }, cache: 'no-store' }).catch(() => null);
+        }
+      }
     }
   },
 });

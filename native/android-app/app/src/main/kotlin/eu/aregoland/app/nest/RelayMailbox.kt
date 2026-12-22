@@ -35,7 +35,10 @@ import java.util.concurrent.TimeUnit
  * behind the room has no Nest card): the item `{id, from, jwk, inner, sig,
  * to, kind, at}` sealed to the recipient device's sealing key; HEAD first,
  * then PUT. It changes nothing in the queue: the send still answers „not
- * taken", the recipient's own receipt clears it.
+ * taken", the recipient's own receipt clears it. A deposit that got no answer
+ * or found the service busy (`later`) is kept in memory and goes again after
+ * the core's `retryMs` ([keepForRetry], 6826): the queue resends only over a
+ * standing line, so nothing else would lay it while the recipient is away.
  *
  * TAKE ([takeOnOpen], when the app comes to the front, at most every
  * `openGapMs`): POST /open with the proof, each parcel fetched, checked and
@@ -68,10 +71,12 @@ class RelayMailbox(
     @Volatile private var lastOpenTake = 0L
     @Volatile private var relayKey: JSONObject? = null
 
-    private class Limits(val url: String, val parcelMax: Double, val openGapMs: Long)
+    private class Limits(val url: String, val parcelMax: Double, val openGapMs: Long, val retryMs: List<Long>, val retryMax: Int, val retryBytes: Long)
 
     private fun limits(): Limits? = (ask("limits", JSONObject()) as? JSONObject)?.let {
-        Limits(it.getString("url"), it.getDouble("parcelMax"), it.getDouble("openGapMs").toLong())
+        Limits(it.getString("url"), it.getDouble("parcelMax"), it.getDouble("openGapMs").toLong(),
+            it.optJSONArray("retryMs")?.let { a -> List(a.length()) { i -> a.getDouble(i).toLong() } }.orEmpty(),
+            it.optDouble("retryMax", 0.0).toInt(), it.optDouble("retryBytes", 0.0).toLong())
     }
 
     // ── take ─────────────────────────────────────────────────────────────────
@@ -156,10 +161,35 @@ class RelayMailbox(
      * as before whatever happens. Runs on this class's thread.
      */
     fun lay(peer: String, mailId: String, item: JSONObject) {
-        runner.execute {
-            val result = runCatching { layOne(peer, mailId, item) }.getOrElse { "error ${it::class.simpleName}" }
-            Log.i(TAG, "relay mailbox deposit to=${short(peer)} result=$result")
+        runner.execute { layAndKeep(Failed(peer, mailId, item, 0)) }
+    }
+
+    /** A deposit that failed [tries] times; on [runner]'s thread only. */
+    private class Failed(val peer: String, val mailId: String, val item: JSONObject, val tries: Int) {
+        val key = "$peer|$mailId"
+        val bytes = item.optString("inner").length.toLong()
+    }
+
+    private val failed = LinkedHashMap<String, Failed>()
+
+    private fun layAndKeep(f: Failed) {
+        val result = runCatching { layOne(f.peer, f.mailId, f.item) }.getOrElse { "error ${it::class.simpleName}" }
+        Log.i(TAG, "relay mailbox deposit to=${short(f.peer)} result=$result")
+        failed.remove(f.key)
+        if (result.startsWith("error") || result.startsWith("later")) keepForRetry(f)
+    }
+
+    private fun keepForRetry(f: Failed) {
+        val lim = runCatching { limits() }.getOrNull() ?: return
+        if (lim.retryMs.isEmpty()) return
+        val next = Failed(f.peer, f.mailId, f.item, f.tries + 1)
+        failed[next.key] = next
+        // Too many or too large together: the oldest goes (its send stays in the queue).
+        while (failed.isNotEmpty() && (failed.size > lim.retryMax || failed.values.sumOf { it.bytes } > lim.retryBytes)) {
+            failed.remove(failed.keys.first())
         }
+        val wait = lim.retryMs[minOf(next.tries, lim.retryMs.size) - 1]
+        runner.schedule(Runnable { if (failed[next.key] === next) layAndKeep(next) }, wait, TimeUnit.MILLISECONDS)
     }
 
     private fun layOne(peer: String, mailId: String, item: JSONObject): String {
@@ -185,7 +215,7 @@ class RelayMailbox(
             val r = http(url, "PUT", mapOf("Content-Type" to "application/octet-stream"), sealed)
             val verdict = ask("verdict", JSONObject().put("status", r.status)) as? String ?: "refused"
             if (verdict != "stored" && verdict != "again") laid.remove("$box|$id")
-            return if (verdict == "refused") "$verdict status=${r.status}" else "$verdict bytes=${sealed.size}"
+            return if (verdict == "refused" || verdict == "later") "$verdict status=${r.status}" else "$verdict bytes=${sealed.size}"
         } catch (e: Exception) {
             laid.remove("$box|$id")
             throw e

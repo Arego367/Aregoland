@@ -4,7 +4,8 @@
 //! on wake-up and on open. Everything the web (`relay-mailbox.ts`) and the
 //! native app must agree on, so both speak to the same service alike:
 //!
-//! * `limits` — the service's address, the parcel cap and the timing;
+//! * `limits` — the service's address, the parcel cap and the timing, also
+//!   when a deposit that failed goes again (6826);
 //! * `box` — the blinded address of a device's mailbox, from its sealing key:
 //!   `sha256hex("aregoland/relay-mailbox/v1|" + x + "|" + y)`;
 //! * `parcelId` — `sha256hex("aregoland/relay-mailbox/v1/parcel|" + mailId)`;
@@ -14,7 +15,7 @@
 //!   "aregoland/relay-mailbox/v1/proof")`, `proof = hex HMAC-SHA256(K,
 //!   "aregoland/relay-mailbox/v1/open|" + box + "|" + at)`;
 //! * `verdict` — what a deposit's HTTP answer means (`stored`, `again`,
-//!   `full`, `too-large`, `refused`);
+//!   `full`, `too-large`, `later` = the service is busy, `refused`);
 //! * `parcel` (action: a fresh seal) — the Nest mail's item `{id, from, jwk,
 //!   inner, sig, to, kind, at}`, sealed PWv1 to the recipient device, base64;
 //!   none above the cap;
@@ -47,6 +48,14 @@ pub const RELAY_KEEPALIVE_MAX: f64 = 60.0 * 1024.0;
 pub const RELAY_WAKE_RETAKE_MS: f64 = 10_000.0;
 /// On open / coming to the front, at most this often.
 pub const RELAY_OPEN_TAKE_GAP_MS: f64 = 30_000.0;
+
+/// A deposit that failed (no answer, or `later`) goes again after these waits,
+/// the last one repeated: the queue itself never lays a send twice while the
+/// recipient is away (6826).
+pub const RELAY_RETRY_MS: [f64; 5] = [5_000.0, 30_000.0, 120_000.0, 600_000.0, 1_800_000.0];
+/// Failed deposits held in memory for that: at most this many, at most this many bytes of sends.
+pub const RELAY_RETRY_MAX: f64 = 50.0;
+pub const RELAY_RETRY_BYTES: f64 = 24.0 * 1024.0 * 1024.0;
 
 const BOX_PREFIX: &str = "aregoland/relay-mailbox/v1|";
 const PARCEL_PREFIX: &str = "aregoland/relay-mailbox/v1/parcel|";
@@ -85,6 +94,7 @@ pub fn verdict(status: f64) -> &'static str {
         200 => "again",
         507 => "full",
         413 => "too-large",
+        429 | 500 | 502 | 503 | 504 => "later",
         _ => "refused",
     }
 }
@@ -151,6 +161,9 @@ pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
             "keepaliveMax": RELAY_KEEPALIVE_MAX,
             "wakeRetakeMs": RELAY_WAKE_RETAKE_MS,
             "openGapMs": RELAY_OPEN_TAKE_GAP_MS,
+            "retryMs": RELAY_RETRY_MS,
+            "retryMax": RELAY_RETRY_MAX,
+            "retryBytes": RELAY_RETRY_BYTES,
         }),
         "box" => {
             let (x, y) = (s(m, "x")?, s(m, "y")?);
