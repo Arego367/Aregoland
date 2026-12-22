@@ -39143,6 +39143,7 @@
       "id": "connection.nest-carry",
       "needs": [],
       "sections": [
+        "0.73",
         "0.79",
         "10.62",
         "10.65",
