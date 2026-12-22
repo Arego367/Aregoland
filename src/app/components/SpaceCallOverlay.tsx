@@ -231,23 +231,24 @@ function ParticipantTile({
       )}
 
       {/* Name + Moderator Badge — Aufschrift auf dem Videobild (0.1.27):
-          weiss auf dem Scrim, Bedeutung über Symbol + Text, nicht über Farbe. */}
-      <MediaScrim side="bottom" />
-      <div className="absolute bottom-0 inset-x-0 px-3 py-2 flex items-center gap-1.5 text-white">
-        {isModerator && (
-          <>
-            <Crown size={12} className="shrink-0" aria-hidden="true" />
-            <span className="sr-only">{t('spaceCall.isModerator')}</span>
-          </>
-        )}
-        <span className="text-xs font-medium truncate">{displayName}</span>
-        {isGuest && <Badge className="shrink-0">{t('spaceCall.guestBadge')}</Badge>}
-        {isActiveSpeaker && (
-          <>
-            <Volume2 size={12} className="shrink-0 animate-pulse" aria-hidden="true" />
-            <span className="sr-only">{t('spaceCall.isSpeaking')}</span>
-          </>
-        )}
+          weiss auf eigener Fläche (trägt auch ohne Bild im hellen Theme), Bedeutung über Symbol + Text, nicht über Farbe. */}
+      <div className="absolute bottom-0 inset-x-0 p-2 flex">
+        <MediaLabel className="min-w-0">
+          {isModerator && (
+            <>
+              <Crown size={12} className="shrink-0" aria-hidden="true" />
+              <span className="sr-only">{t('spaceCall.isModerator')}</span>
+            </>
+          )}
+          <span className="text-xs font-medium truncate">{displayName}</span>
+          {isGuest && <Badge className="shrink-0">{t('spaceCall.guestBadge')}</Badge>}
+          {isActiveSpeaker && (
+            <>
+              <Volume2 size={12} className="shrink-0 animate-pulse" aria-hidden="true" />
+              <span className="sr-only">{t('spaceCall.isSpeaking')}</span>
+            </>
+          )}
+        </MediaLabel>
       </div>
 
       {/* Moderator-Controls */}
@@ -329,9 +330,10 @@ function OwnTile({
           </div>
         </div>
       )}
-      <MediaScrim side="bottom" />
-      <div className="absolute bottom-0 inset-x-0 px-3 py-2 flex items-center gap-1.5 text-white">
-        <span className="text-xs font-medium truncate">{t('spaceCall.ownTile')}</span>
+      <div className="absolute bottom-0 inset-x-0 p-2 flex">
+        <MediaLabel className="min-w-0">
+          <span className="text-xs font-medium truncate">{t('spaceCall.ownTile')}</span>
+        </MediaLabel>
       </div>
       <div className="absolute top-2 end-2 flex gap-1.5">
         <Button
@@ -676,14 +678,21 @@ export default function SpaceCallOverlay({
           >
             {/* Kopfzeile liegt auf dem Videobild → Aufschrift auf Medien (0.1.27):
                 Scrim trägt die Lesbarkeit, die Schrift bleibt weiss. */}
+            {/* The text sits well inside the edge, where the scrim has faded out,
+                and without video the ground is the light theme: every text here
+                carries its own surface (MediaLabel). */}
             <MediaScrim side="top" />
-            <div className="relative flex items-center gap-2">
-              {nameZeigen && <span className="font-bold text-sm truncate max-w-[180px]">{spaceName}</span>}
+            <div className="relative min-w-0 flex items-center gap-2">
+              {nameZeigen && (
+                <MediaLabel className="min-w-0 text-sm font-bold">
+                  <span className="truncate max-w-[180px]">{spaceName}</span>
+                </MediaLabel>
+              )}
               {nameZeigen && asGuest && <Badge>{t('spaceCall.guestBadge')}</Badge>}
-              <span className="text-xs">
-                <Users size={12} className="inline me-1" aria-hidden="true" />
+              <MediaLabel className="shrink-0 text-xs font-medium">
+                <Users size={12} aria-hidden="true" />
                 {totalParticipants}
-              </span>
+              </MediaLabel>
             </div>
             <div className="relative flex items-center gap-2">
               {splitLayout && selfHidden && (

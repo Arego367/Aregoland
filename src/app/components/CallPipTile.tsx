@@ -13,7 +13,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Volume2 } from 'lucide-react';
 import { useTranslation } from '@/i18n/react';
-import { MediaScrim } from './MediaOverlay';
+import { MediaLabel } from './MediaOverlay';
 
 interface CallPipTileProps {
   /** The speaking person's name — already „Unbekannt" where the call hides it. */
@@ -55,15 +55,16 @@ export default function CallPipTile({ name, stream, speaking }: CallPipTileProps
           </div>
         </div>
       )}
-      <MediaScrim side="bottom" />
-      <div className="absolute bottom-0 inset-x-0 px-2 py-1 flex items-center gap-1 text-white">
-        <span className="text-[10px] font-medium truncate">{name}</span>
-        {speaking && (
-          <>
-            <Volume2 size={10} className="shrink-0 animate-pulse" aria-hidden="true" />
-            <span className="sr-only">{t('spaceCall.isSpeaking')}</span>
-          </>
-        )}
+      <div className="absolute bottom-0 inset-x-0 p-1 flex">
+        <MediaLabel className="min-w-0">
+          <span className="text-[10px] font-medium truncate">{name}</span>
+          {speaking && (
+            <>
+              <Volume2 size={10} className="shrink-0 animate-pulse" aria-hidden="true" />
+              <span className="sr-only">{t('spaceCall.isSpeaking')}</span>
+            </>
+          )}
+        </MediaLabel>
       </div>
     </div>
   );
