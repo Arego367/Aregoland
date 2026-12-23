@@ -55,11 +55,37 @@ if (-not $online) {
 # the app goes to the background first: the page notes when it went hidden
 # (3720), and its next start, more than CLOSED_HIDDEN_MS later, is a cold
 # start, not a restart. The wait lets the WebView write that note down.
+# 6821: and no restart cuts a call. The keeper's starve restart of
+# emulator-5554 (22.12 20:50 UTC) ended kind half a minute into a group call it
+# had taken; safari-mac kept sending, heard "no sound arrives" and went red. The
+# app holds CallForegroundService for as long as a call runs, so the restart
+# waits until it is gone - at most $CallWaitSec, longer than any test call
+# (GROUP_WATCH_MS, 150 s); a call still up then was left behind. Looked at
+# twice: before HOME, and after it for a call that was just being set up. No
+# answer from adb counts as no call - a starved emulator must stay restartable.
+$CallWaitSec = 180
+function Call-Runs {
+	(AdbTimed @('-s', $Serial, 'shell', 'dumpsys', 'activity', 'services', 'eu.aregoland.app') 15) -match 'ServiceRecord\{[^}]*CallForegroundService'
+}
+function Wait-CallEnd([datetime]$until) {
+	if (-not (Call-Runs)) { return }
+	$from = Get-Date
+	"a call runs - the restart waits for its end"
+	while ((Get-Date) -lt $until) {
+		Start-Sleep -Seconds 3
+		if (-not (Call-Runs)) { "the call ended after $([int]((Get-Date) - $from).TotalSeconds) s"; return }
+	}
+	"the call still runs - restarting anyway"
+}
+
 function Page-Away {
 	if (-not $online) { return }
+	$callUntil = (Get-Date).AddSeconds($CallWaitSec)
+	Wait-CallEnd $callUntil
 	AdbTimed @('-s', $Serial, 'shell', 'input', 'keyevent', '3') 15 | Out-Null
 	"home pressed: the test app's page goes hidden before the restart"
 	Start-Sleep -Seconds 10
+	Wait-CallEnd $callUntil
 }
 
 function ProcOnPort([int]$port) {

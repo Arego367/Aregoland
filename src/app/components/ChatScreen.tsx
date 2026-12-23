@@ -1563,6 +1563,17 @@ export default function ChatScreen({
     prevCallStateRef.current = callState;
   });
 
+  // 6821: the chat closed before the call's end was drawn (a declined call and
+  // straight back, or a chat left mid-call, which `cm.destroy()` hangs up): no
+  // render sees 'idle' any more, so the effect above never told the shell. Its
+  // ongoing-call service („Anruf läuft") then stayed, and the 'p2p' source left
+  // behind kept a later group call from ending it.
+  useEffect(() => () => {
+    if (prevCallStateRef.current === 'idle') return;
+    prevCallStateRef.current = 'idle';
+    nativeNotifyCallEnded();
+  }, []);
+
   // 669: Kamera-FGS-Typ nachreichen, sobald der lokale VIDEO-Stream steht. Deckt
   // den allerersten Video-Anruf ab: dort kommt die Kamera-Erlaubnis erst mit dem
   // getUserMedia-Dialog — der Vordergrunddienst startete davor zwangsläufig

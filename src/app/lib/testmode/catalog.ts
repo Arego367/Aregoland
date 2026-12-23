@@ -127,7 +127,7 @@ import { nestRestKeys, nestRestNewSecret, nestRestOpenBlob, nestRestOpenMeta, ne
 import { getAccountSecret } from '@/app/auth/account-secret';
 import { deriveNestByteMaterial } from '@/app/lib/nest/nest-byte-crypto';
 import { forgetFolderState, newFolderId, syncFolderOnce, type FolderShell, type SyncedFolder } from '@/app/lib/nest/folder-sync';
-import { isNativeShell, readCallAudioRoutes, nativeSetCallAudioMode, nativeCallSourcesActive, hasTauriAndroidShell, getShellInfo, getTauriPushWakeKey, hasNativeHardwareKeyApi, invokeNativePlugin, isMissingNativeCommand, nativeDeleteHardwareKey, nativeGenerateHardwareKey, nativeNotificationPermissionState, nativeReverseGeocode, nativeSignWithHardwareKey } from '@/app/lib/native/bridge';
+import { isNativeShell, readCallAudioRoutes, nativeSetCallAudioMode, nativeCallSourceHeld, nativeCallSourcesActive, hasTauriAndroidShell, getShellInfo, getTauriPushWakeKey, hasNativeHardwareKeyApi, invokeNativePlugin, isMissingNativeCommand, nativeDeleteHardwareKey, nativeGenerateHardwareKey, nativeNotificationPermissionState, nativeReverseGeocode, nativeSignWithHardwareKey } from '@/app/lib/native/bridge';
 import { notifCapability, refreshShellNotifPermission } from '@/app/lib/notif-capability';
 import { decideNotif, type NotifCategory } from '@/app/lib/notif-gate';
 import { defaultReminderTitle, loadNotifSettings, saveNotifSettings, type NotifSettings } from '@/app/lib/notif-settings';
@@ -3765,8 +3765,15 @@ function callScenario(answer: 'accept' | 'reject', type: 'audio' | 'video'): Sce
               }
             });
           } else {
-            await ctx.step('declined', () => withCallTrail(since,
-              waitFor(() => rejected, ['aregoland-call-rejected-by-peer'], 60_000, ctx.signal, `${p.role} hat nicht abgelehnt`), p.deviceId, ctx.signal));
+            await ctx.step('declined', async () => {
+              await withCallTrail(since,
+                waitFor(() => rejected, ['aregoland-call-rejected-by-peer'], 60_000, ctx.signal, `${p.role} hat nicht abgelehnt`), p.deviceId, ctx.signal);
+              // 6821: straight back out of the chat — the shell's ongoing-call
+              // service („Anruf läuft") goes with the call, not only with a
+              // chat that stays open long enough to draw its end.
+              calls.leave();
+              await waitFor(() => !nativeCallSourceHeld('p2p').held, [], 5_000, ctx.signal, 'der Anruf-läuft-Dienst blieb nach dem abgelehnten Anruf an');
+            });
           }
         } finally {
           window.removeEventListener('aregoland-call-rejected-by-peer', onRejected);
