@@ -1639,7 +1639,7 @@ const RULE_WHY: Record<DeliveryKind, RuleWhy> = {
    * Mitglied senden", `cross-owner-delivery.ts`). It was the one house kind
    * without a row. The copy travels over `/space-sync` like every house packet
    * (offer, accept, the chunks, the member's `ack`), parked at the sender in the
-   * core's outbox (`aregoland_cross_owner_outbox`, at most 50 copies, 30 days).
+   * core's outbox (`aregoland_cross_owner_outbox`, at most 50 copies, no period).
    * Since 4350g the parked entry travels to the sender's own devices without its
    * bytes (pot `cross_owner_outbox`); a sister device rebuilds the copy from the
    * house-cloud file it names (`sourceSpaceFileId`) and seals it for the member
@@ -1662,10 +1662,7 @@ const RULE_WHY: Record<DeliveryKind, RuleWhy> = {
       why: "The member keeps the copies it took (`aregoland_cross_owner_received`): an offer of one it holds is answered `ack` at once, which is the receipt — there is nothing to ask before.",
     },
     expiry: {
-      absence: {
-        why: ABSENCE_NOT_HELD_WHY,
-      },
-      why: "The core's outbox keeps a copy at most 30 days (`cross_owner_outbox.rs`); a copy the member never took leaves then, and so does one whose member the house removed.",
+      why: "No clock (6575, Aras Q1839): the copy waits until the member's device has it, like a sync. It ends when the member leaves the house or the house goes from the sender's device (`cross_owner_outbox.rs`, `dropCopiesOfSpace`).",
     },
     spread: {
       why: "One member device per copy, over the server relay — the sender fans nothing out, so there is no second target a stop could leave out.",
@@ -2665,9 +2662,7 @@ export function tryingEnded(triesUntil: number | null | undefined, now: number =
  *
  * 4351a: only over the rows that travel over a pair line. A `server-relay`
  * row never stands in a pair room's send history, so its deadline is not
- * this history's — the Haus file to a member (`space-file-copy`, 30 days, its
- * core outbox's own end) had raised the 1:1 catch-up window from seven days
- * to thirty since 4350g.
+ * this history's.
  */
 export function longestDeadlineMs(): number {
   return asNumber(deliveryAsk<number | string>({ q: "longestDeadlineMs" }));

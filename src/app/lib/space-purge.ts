@@ -253,7 +253,12 @@ export async function purgeSpaceData(
     // 4350b: the house's waiting room tasks, bookings and absences in the
     // travelling pot (until 4350b the room tasks lay in a per-line key the plan
     // above cleared entry by entry).
-    houseOrders: (spaceId) => { dropHouseOrdersOfSpace(spaceId); },
+    // 6575: and the file copies of this house still waiting for a member.
+    houseOrders: (spaceId) => {
+      dropHouseOrdersOfSpace(spaceId);
+      void import("@/app/lib/cross-owner-delivery").then((m) => m.dropCopiesOfSpace(spaceId))
+        .catch((err) => console.warn("[space-purge] Wartende Datei-Kopien blieben liegen", err));
+    },
     // 4617: the copy of a house-chat history this device could no longer parse
     // (`aregoland_space_chats_unreadable`, card 6.24). It cannot be split by
     // channel, so it may hold this house's messages: leaving a house takes it

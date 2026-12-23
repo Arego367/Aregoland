@@ -15,9 +15,9 @@
 //!   or another try later; the last chunk;
 //! * **the own devices and the own Nest** (4350g, 4896): a copy travels unless
 //!   its house was joined as a further identity; the Nest carries a pending
-//!   copy for another device, under the receipt `xo:<id>` and with the
-//!   outbox's 30 days from the copy's parking; its bytes go up once more a
-//!   minute later (65 s); a carried order gone with its tombstone is a copy
+//!   copy for another device, under the receipt `xo:<id>` and without a
+//!   deadline (6575: until the member's device has it); its bytes go up once
+//!   more a minute later (65 s); a carried order gone with its tombstone is a copy
 //!   delivered;
 //! * **the flush**: a device coming online takes only its own copies; the
 //!   whole flush also lays missing carries.
@@ -26,8 +26,6 @@
 
 use crate::jsv::jv::Jv;
 
-/// The carry order's deadline: the outbox's 30 days.
-const COPY_CARRY_MS: f64 = 30.0 * 24.0 * 60.0 * 60.0 * 1000.0;
 /// The second put of a carried copy's bytes after a failed first.
 const COPY_PUT_RETRY_MS: f64 = 65_000.0;
 
@@ -106,15 +104,6 @@ pub fn carry_may(travels: bool, status: &str, target: &str, me: &str) -> bool {
 
 pub fn carry_receipt(id: &str) -> String {
     format!("xo:{id}")
-}
-
-/// The carried order's deadline: 30 days from the parking (`now` for a parking time that is no finite number).
-pub fn carry_deadline(queued_at: Option<&Jv>, now: f64) -> f64 {
-    let from = match queued_at {
-        Some(Jv::Num(n)) if n.is_finite() => *n,
-        _ => now,
-    };
-    from + COPY_CARRY_MS
 }
 
 pub fn carry_retry_ms() -> f64 {

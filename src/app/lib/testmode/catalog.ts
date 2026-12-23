@@ -1700,7 +1700,10 @@ const groupAttachment = scenarioOf({
  * cloud. Made-up member keys only, nothing is sent, parked or filed.
  * `seal` — the copy sealed for a made-up member opens with that member's key
  * and holds exactly the file, and not with this device's key; `limits` — 100
- * MiB pass, one byte more does not; `gate` — a carried copy from a device that
+ * MiB pass, one byte more does not; `keeps` (6575) — a made-up copy parked 400
+ * days ago still waits after the outbox's own sweep and goes only once its
+ * member is named as gone from the house (one synchronous move, nothing is
+ * sent, no other copy is touched); `gate` — a carried copy from a device that
  * shares no house with this one is refused and leaves nothing behind; `door`
  * (an own Nest with its line key entered, an identity that signs without a
  * touch) — the door for a member who holds no card of my Nest opens only with
@@ -1737,6 +1740,23 @@ const memberCopy = scenarioOf({
     await ctx.step('limits', async () => {
       if (!crossOwnerRules.fileFits(100 * 1024 * 1024)) throw new Error('eine Datei von 100 MiB wurde abgelehnt');
       if (crossOwnerRules.fileFits(100 * 1024 * 1024 + 1)) throw new Error('eine Datei über 100 MiB ging durch');
+    });
+    await ctx.step('keeps', async () => {
+      const deliveryId = `testlauf-keeps-${Date.now().toString(36)}`;
+      const waits = () => crossOwnerRules.outbox().some((i) => i.deliveryId === deliveryId);
+      const item = {
+        deliveryId, recipientDeviceId: member, recipientName: 'testlauf', spaceId: 'testlauf-haus', sourceSpaceFileId: 'testlauf',
+        encName: '', encSourceSpaceName: '', mimeType: 'text/plain', plaintextSize: 1, totalBytes: 1, queuedAt: Date.now() - 400 * 86_400_000, status: 'pending' as const,
+      };
+      // No await between parking and removal: no flush of the app can meet the made-up copy.
+      try {
+        if (!crossOwnerRules.enqueue(item, []).ok) throw new Error('die erfundene Kopie ließ sich nicht ablegen (Ausgang voll?)');
+        if (crossOwnerRules.expire([]).length || !waits()) throw new Error('eine 400 Tage wartende Kopie geht von selbst');
+        const gone = crossOwnerRules.expire([deliveryId]).map((i) => i.deliveryId);
+        if (gone.join() !== deliveryId || waits()) throw new Error('die Kopie bleibt liegen, obwohl das Mitglied das Haus verlassen hat');
+      } finally {
+        if (waits()) crossOwnerRules.remove(deliveryId);
+      }
     });
     await ctx.step('gate', async () => {
       const deliveryId = `testlauf-${Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, '0')).join('')}`;
@@ -15546,7 +15566,8 @@ const endedOrders = scenarioOf({
  * days → not; a given-up mark holds until the device is seen AFTER it, then it
  * goes), and the removal on this device's own queue: one test order under
  * `testlauf-giveup@testlauf` (an identity target, it never travels) leaves
- * through `giveUpDevice`. Nothing is sent.
+ * through `giveUpDevice`; `member-copy` (6575): the order of a house file for
+ * a member beside it stays. Nothing is sent.
  */
 const giveUpDeviceScenario = scenarioOf({
   id: 'connection.give-up-device',
@@ -15586,6 +15607,21 @@ const giveUpDeviceScenario = scenarioOf({
         if (gone !== 1) throw new Error(`giveUpDevice nahm ${gone} Aufträge statt 1`);
         const still = loadOrders(target).length;
         if (still !== 0) throw new Error(`${still} Aufträge liegen nach der Aufgabe noch`);
+      } finally {
+        const rest = loadOrders(target).map((o) => o.receipt);
+        if (rest.length) removeOrders(target, rest);
+      }
+    });
+    await ctx.step('member-copy', async () => {
+      const device = 'testlauf-giveup';
+      const target = `${device}@testlauf`;
+      const receipt = `xo:testlauf-${now.toString(36)}`;
+      try {
+        if (!enqueueOrder('relay', null, target, receipt, { source: 'space-file-copy', spaceId: 'testlauf-haus', deliveryId: 'testlauf' })) throw new Error('the queue did not park the order');
+        const gone = giveUpDevice(device);
+        const kept = loadOrders(target).find((o) => o.receipt === receipt);
+        if (gone !== 0 || !kept) throw new Error('die Haus-Datei für ein Mitglied geht mit der Aufgabe des Geräts');
+        if (kept.triesUntil !== undefined) throw new Error('die Haus-Datei für ein Mitglied trägt eine Frist');
       } finally {
         const rest = loadOrders(target).map((o) => o.receipt);
         if (rest.length) removeOrders(target, rest);

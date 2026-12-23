@@ -9,9 +9,10 @@
 //!
 //! * **Outbox** (`aregoland_cross_owner_outbox`): what the sender holds until
 //!   both are online. At most 50 — the new one is refused, never an old one
-//!   dropped (2949 D6). After 30 days, or once the recipient is removed from
-//!   the house (the web names those, the house roster is card 6's), a copy
-//!   goes. Written with `placeLocal`: a refused write the web's shelf holds
+//!   dropped (2949 D6). A copy has no period (6575, Aras Q1839): it waits
+//!   until the recipient's device has it, and goes once the recipient left the
+//!   house (the web names those, the house roster is card 6's) or the house is
+//!   gone from this device. Written with `placeLocal`: a refused write the web's shelf holds
 //!   counts as placed.
 //! * **Received** (`aregoland_cross_owner_received`): the last 500 deliveries
 //!   stored here, so a lost `ack` is answered again without storing twice.
@@ -35,7 +36,6 @@ use crate::jsv::jv::{type_error, Jv};
 use crate::viewmodel::{Context, CoreError};
 
 const OUTBOX_MAX: usize = 50;
-const OUTBOX_TTL_MS: f64 = 30.0 * 24.0 * 60.0 * 60.0 * 1000.0;
 /// The largest file a member is sent (both sides hold to it).
 pub const MAX_FILE_BYTES: f64 = 100.0 * 1024.0 * 1024.0;
 /// A sealed copy: the file, the PWv1 head (81) and tag (16), with room.
@@ -99,16 +99,12 @@ fn no_null(items: &[Jv]) -> Result<(), CoreError> {
     Ok(())
 }
 
-/// Copies that will never be delivered: older than 30 days (or without a
-/// readable stamp), or for a recipient the house removed (`removed`, by
-/// delivery id). They leave the outbox; the web drops their bytes.
-pub fn expire(cx: &Context, removed: &[String], now: f64) -> Result<Vec<Jv>, CoreError> {
+/// Copies that will never be delivered: for a recipient the house removed
+/// (`removed`, by delivery id). Age ends none (6575). They leave the outbox; the web drops their bytes.
+pub fn expire(cx: &Context, removed: &[String]) -> Result<Vec<Jv>, CoreError> {
     let items = outbox(cx);
     no_null(&items)?;
-    let gone = |i: &Jv| {
-        let young = matches!(i.get("queuedAt"), Some(Jv::Num(q)) if now - q < OUTBOX_TTL_MS);
-        !young || removed.iter().any(|r| i.get("deliveryId").is_some_and(|d| d.is_str(r)))
-    };
+    let gone = |i: &Jv| removed.iter().any(|r| i.get("deliveryId").is_some_and(|d| d.is_str(r)));
     let (expired, kept): (Vec<Jv>, Vec<Jv>) = items.into_iter().partition(gone);
     if !expired.is_empty() {
         save(cx, &kept);
@@ -127,8 +123,8 @@ pub struct Enqueued {
 
 /// `upsertOutbox`: the expired go first; the same delivery again replaces
 /// its entry (at the end); a full outbox refuses the new one.
-pub fn enqueue(cx: &Context, item: Jv, removed: &[String], now: f64) -> Result<Enqueued, CoreError> {
-    let expired = expire(cx, removed, now)?;
+pub fn enqueue(cx: &Context, item: Jv, removed: &[String]) -> Result<Enqueued, CoreError> {
+    let expired = expire(cx, removed)?;
     let items = outbox(cx);
     no_null(&items)?;
     let mut items: Vec<Jv> = items.into_iter().filter(|i| !same(i.get("deliveryId"), item.get("deliveryId"))).collect();

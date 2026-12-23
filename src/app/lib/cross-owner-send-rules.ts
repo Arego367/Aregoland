@@ -68,11 +68,6 @@ export function xoCarryReceipt(deliveryId: string): string {
   return ask({ q: 'carryReceipt', id: deliveryId });
 }
 
-/** The carried order's deadline: the outbox's 30 days from the parking. */
-export function xoCarryDeadline(queuedAt: unknown, now: number): number {
-  return ask({ q: 'carryDeadline', queuedAt: text(queuedAt), now });
-}
-
 /** When the first put of a carried copy's bytes failed, the second follows after this. */
 export function xoCarryRetryMs(): number {
   return ask({ q: 'carryRetryMs' });

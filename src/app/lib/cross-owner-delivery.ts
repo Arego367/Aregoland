@@ -48,6 +48,7 @@ import { encryptForRecipient, encryptStringForRecipient, decryptFromSender, decr
 import { storeIncomingCrossOwnerFile, hasOwnCloudInbox } from '@/app/lib/cloud-api';
 import { localKey } from "@/app/lib/local-store";
 import { isSpaceMemberDevice, isRemovedFromSpace } from '@/app/lib/space-member-gate';
+import { subscribeSpacesChanged } from '@/app/lib/spaces-events';
 import { setHouseMemberWatch, houseMemberWatchChanged } from '@/app/lib/house-member-watch';
 import { getOpeningKey, getOwnSealingKey } from '@/app/lib/device-seal-key';
 import { hausIdentity, hausDeviceId } from '@/app/lib/identities/haus-identity';
@@ -56,13 +57,13 @@ import { definePot, registerSyncPot, syncRemove, syncUpsert } from '@/app/lib/sy
 import { loadSpaceFilePlain, spaceFileIn } from '@/app/lib/space-cloud-api';
 import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { xoCarriedAnswer, xoCarriedGate, xoChunksWhole, xoFileCheck, xoFiled, xoFinalAnswer, xoIncomingGate, xoReplyRoute, xoReseal, xoShares, xoTransferFrom } from '@/app/lib/cross-owner-receive-rules';
-import { xoBytesWay, xoCarryDeadline, xoCarryDone, xoCarryMay, xoCarryReceipt, xoCarryRetryMs, xoChunkLast, xoFlushCarries, xoFlushTakes, xoHoldsBytes, xoMayAttempt, xoRebuiltFits, xoReplySettles, xoReplyVerdict, xoTravels } from '@/app/lib/cross-owner-send-rules';
+import { xoBytesWay, xoCarryDone, xoCarryMay, xoCarryReceipt, xoCarryRetryMs, xoChunkLast, xoFlushCarries, xoFlushTakes, xoHoldsBytes, xoMayAttempt, xoRebuiltFits, xoReplySettles, xoReplyVerdict, xoTravels } from '@/app/lib/cross-owner-send-rules';
 
 // ── Parameter ────────────────────────────────────────────────────────────────
 //
 // 3835cb: die Grenzen, die drei Speicher und die Entscheidungen liegen im Kern
 // (`core/src/cards/cloud/cross_owner_outbox.rs`, Karte 10 10.51): höchstens 50
-// wartende Kopien, 30 Tage; 100 MiB je Datei; je Absender-Gerät 50 Dateien und
+// wartende Kopien, ohne Frist (6575); 100 MiB je Datei; je Absender-Gerät 50 Dateien und
 // 500 MiB in 24 h, 2 Empfänge gleichzeitig (3 insgesamt); Chunks zu 256 KiB;
 // die letzten 500 Zustellungen für einen idempotenten Empfang. Diese Datei
 // fragt ihn und behält, was beim Web bleibt: den Geräte-Kanal, die Zeitgeber,
@@ -287,14 +288,28 @@ function outboxChanged(): void {
 function removedRecipients(): string[] {
   return loadOutbox().filter((i) => isRemovedFromSpace(i.spaceId, i.recipientDeviceId)).map((i) => i.deliveryId);
 }
-/** The bytes of copies that left the outbox unsent. */
+/** What copies that left the outbox unsent leave behind: bytes, the carry, the entry on the own devices. */
 function dropExpiredBlobs(expired: CrossOwnerOutboxItem[]): void {
   if (expired.length === 0) return;
-  console.warn(`[Cross-Owner-548l] ${expired.length} Auftrag/Aufträge aus der Outbox entfernt (über 30 Tage nicht zugestellt oder Empfänger aus dem Haus entfernt).`);
+  console.warn(`[Cross-Owner-548l] ${expired.length} Auftrag/Aufträge aus der Outbox entfernt (Empfänger nicht mehr im Haus).`);
   for (const it of expired) {
     if (it.blobInIdb) void deleteOutboxBlob(it.deliveryId);
     dropCopyCarry(it); // 4896: and off my Nest
+    if (copyTravels(it)) syncRemove(POT_OUTBOX, it.deliveryId);
   }
+}
+/**
+ * 6575: a house cleared from this device (`purgeSpaceData`: left, closed,
+ * removed) takes the copies it still sends along — no member takes one from a
+ * sender outside the house, and no age ends them. Answers how many went.
+ */
+export async function dropCopiesOfSpace(spaceId: string): Promise<number> {
+  if (!spaceId) return 0;
+  if (!cardsReady()) await whenCards();
+  const leaving = loadOutbox().filter((i) => i.spaceId === spaceId);
+  for (const i of leaving) removeOutbox(i.deliveryId);
+  if (leaving.length) houseMemberWatchChanged();
+  return leaving.length;
 }
 /** Aufträge, die nie mehr zugestellt werden, aus der Outbox nehmen (samt Blob). */
 function dropExpiredOutbox(): void {
@@ -517,7 +532,7 @@ export async function carryCopyForOwnNest(item: CrossOwnerOutboxItem, bytes: Uin
   // The copy may have left meanwhile (a live answer came during the sealing).
   if (!loadOutbox().some((i) => i.deliveryId === item.deliveryId)) return false;
   if (!had && !queue.enqueueOrder('relay', null, target, receipt, { source: 'space-file-copy', spaceId: item.spaceId, deliveryId: item.deliveryId })) return false;
-  queue.setOrderDeadlines(target, xoCarryDeadline(item.queuedAt, Date.now()), receipt);
+  // 6575: no deadline — my Nest carries the copy until the member's device has it.
   // Never taken out again here when this fails: an order gone reads as delivered
   // on every own device ({@link settleCarriedCopies}) — it waits without a carry for the next round.
   if (!queue.attachCarry(target, [receipt], carry)) return false;
@@ -554,7 +569,7 @@ async function putCopyBody(orderId: string, bytes: Uint8Array, blob?: Blob, sha?
   return ok;
 }
 
-/** 4896: the carried order of a copy that left the outbox (taken, ended, expired) — off my Nest too. */
+/** 4896: the carried order of a copy that left the outbox (taken, ended, member gone) — off my Nest too. */
 function dropCopyCarry(item: Pick<CrossOwnerOutboxItem, 'deliveryId' | 'recipientDeviceId'>): void {
   if (!item.recipientDeviceId) return;
   void import('@/app/lib/delivery-queue').then((queue) => {
@@ -604,6 +619,9 @@ void whenCards().then(() => {
     return out;
   });
   if (loadOutbox().length) houseMemberWatchChanged();
+  // 6575: a member who left gets nothing more — the copy goes with the roster
+  // change (here and off my Nest), not only when somebody comes online.
+  subscribeSpacesChanged(() => { if (loadOutbox().length) dropExpiredOutbox(); });
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1092,7 +1110,7 @@ export interface CrossOwnerOfferFacts {
 
 export const crossOwnerRules = {
   outbox: (): CrossOwnerOutboxItem[] => loadOutbox(),
-  /** Takes the expired copies out (30 days, or in `removed`) and gives them back. */
+  /** Takes the copies in `removed` out and gives them back; age ends none (6575). */
   expire(removed: string[]): CrossOwnerOutboxItem[] {
     const expired = JSON.parse(act<string>({ op: 'expire', removed })) as CrossOwnerOutboxItem[];
     if (expired.length) outboxChanged();

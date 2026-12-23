@@ -142,7 +142,7 @@ pub const SCENARIOS: &[Row] = &[
     // 5743d: the ended-order sweep on this device's core (0.80) — the keep time, the swept families (the file queue among them), which ended orders leave, a left file parked anew only from my own bytes; made-up orders, nothing stored or sent.
     row("connection.ended-orders", "connection", &[], &["0.80"], &["keep", "families", "due", "resend"], None),
     // 6359: a device not reached for 30 days is given up — its orders leave, marked „nicht zugestellt".
-    row("connection.give-up-device", "connection", &[], &["0.80"], &["window", "decide", "mark", "remove"], None),
+    row("connection.give-up-device", "connection", &[], &["0.80"], &["window", "decide", "mark", "remove", "member-copy"], None),
     // 6469: a chat wake the last chat notice does not cover, and a catch-up flushed at hiding, never wait out a pause (2.4.10, 4.92).
     row("connection.held-wake-hidden", "connection", &[], &["2.4.10", "4.92"], &["revoke-last", "covered", "old-notice", "flushed"], None),
     // 6583: a wake-up's coarse notice names its sender before the content is here; day notices open the item (2.4.10, 4.68).
@@ -494,7 +494,7 @@ pub const SCENARIOS: &[Row] = &[
     // the Android app the phone gallery and the share inbox answer — read only.
     row("media.phone-gallery", "media", &[], &["10.15a", "10.15b"], &["targets", "handoff", "gallery", "inbox"], None),
     // 4896 (card 10 10.7, 10.66): the Haus file to a member's own cloud — the copy sealed for the member only, the size limit, no stranger's carried copy taken, and the door my Nest hands a member who holds no card of it; local only.
-    row("media.member-copy", "media", &[], &["10.7", "10.66"], &["seal", "limits", "gate", "door"], None),
+    row("media.member-copy", "media", &[], &["10.7", "10.66"], &["seal", "limits", "keeps", "gate", "door"], None),
     // 4352c (card 0 0.79): a sister device fetches the bytes of a waiting file —
     // the check against the order on made-up bytes; in the app, a question for
     // a made-up medium over the own byte mesh that nobody holds. Nothing filed.

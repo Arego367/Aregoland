@@ -3675,7 +3675,7 @@
         "given": null,
         "givenSet": null,
         "now": 1792584000000,
-        "result": 1795176000000
+        "result": null
       },
       "quietAfter": null,
       "receiptIdToward": {
@@ -3694,12 +3694,8 @@
           "sendHistory": false
         },
         "expiry": {
-          "absence": {
-            "holds": "never"
-          },
-          "afterMs": 2592000000,
-          "ends": "deadline",
-          "quietAfter": null
+          "by": "the member's device has the copy, or the member left the house",
+          "ends": "event"
         },
         "mirror": {
           "payload": "full",
@@ -3743,7 +3739,7 @@
       },
       "triesUntil": {
         "from": 1792584000000,
-        "until": 1795176000000
+        "until": null
       },
       "waitsForReceipt": true,
       "wake": {

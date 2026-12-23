@@ -1102,10 +1102,6 @@ fn outbox_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError> {
             Value::Bool(xos::carry_may(travels, &status, &target, &me))
         }
         "carryReceipt" => Value::String(xos::carry_receipt(&m.string("id").map_err(bad)?)),
-        "carryDeadline" => {
-            let at = opt_jv(m, "queuedAt")?;
-            num_value(xos::carry_deadline(at.as_ref(), num_of(m.value("now"))))
-        }
         "carryRetryMs" => num_value(xos::carry_retry_ms()),
         "carryDone" => {
             let (recipient, has) = (m.string("recipient").map_err(bad)?, m.bool("hasOrder").map_err(bad)?);
@@ -1170,11 +1166,11 @@ fn outbox_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError> {
 fn outbox_act(cx: &Context, op: &str, m: &mut Obj) -> Result<Value, CoreError> {
     let now = cx.clock.now() as f64;
     Ok(match op {
-        "expire" => list_text(xob::expire(cx, &m.strings("removed").map_err(bad)?, now)?),
+        "expire" => list_text(xob::expire(cx, &m.strings("removed").map_err(bad)?)?),
         "enqueue" => {
             let item = opt_jv(m, "item")?.unwrap_or(Jv::Null);
             let removed = m.strings("removed").map_err(bad)?;
-            let done = xob::enqueue(cx, item, &removed, now)?;
+            let done = xob::enqueue(cx, item, &removed)?;
             json!({ "ok": done.ok, "full": done.full, "expired": Jv::Arr(done.expired).text() })
         }
         "remove" => text_or_null(xob::remove(cx, &m.string("id").map_err(bad)?)?),

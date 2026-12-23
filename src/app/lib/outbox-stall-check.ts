@@ -191,14 +191,15 @@ export async function checkStalledOutboxAccounts(
  * „nicht zugestellt“ into no state. A circle entry's sending is parked in the
  * ledger under its item's `ackId` (or „no-receipt“, `noteCircleParked`), not
  * under the order's slot id, so that one is marked too; an order's own
- * `ackId` likewise. Returns how many orders left.
+ * `ackId` likewise. A house copy for a member stays (6575). Returns how many orders left.
  */
 export function giveUpDevice(peerDeviceId: string): number {
   if (!peerDeviceId) return 0;
   let left = 0;
   for (const target of targetsWithOrders()) {
     if (targetDevice(target) !== peerDeviceId) continue;
-    const orders = loadOrders(target).filter((o) => !!o.receipt);
+    // 6575: a house copy for a member waits without a period — and its order gone would read as delivered (`settleCarriedCopies`).
+    const orders = loadOrders(target).filter((o) => !!o.receipt && (o.order as { source?: unknown } | null)?.source !== "space-file-copy");
     if (orders.length === 0) continue;
     for (const o of orders) {
       // 5987i: which marks the order ends is the core's (`giveUpMarks`); the circle entry's mark is read only when asked.
