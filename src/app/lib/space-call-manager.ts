@@ -48,6 +48,7 @@ import {
   sealHouseSignal,
   type SealedHouseSignal,
 } from '@/app/lib/p2p-signal';
+import FrameWorker from './e2ee-worker?worker&inline';
 import { FRAMES_UNSUPPORTED_ERROR, hasPlainFramesMark, isLinuxWebKit, markPlainFrames, ownFrameTransformsWork, stripPlainFramesMark } from './frame-e2ee';
 import {
   SpaceCallMachine,
@@ -391,16 +392,17 @@ export function encryptWorkerMark(state: EncryptWorkerState | undefined): string
   }
 }
 
-/** 5705: how long a frame worker may take to say its handlers stand before its transform is set anyway. */
+/** 5705: how long a frame worker may take to say its handlers stand before another one takes its place. */
 export const FRAME_WORKER_READY_MS = 5_000;
+/** 6802: so many frame workers are started for one place before the line is closed (`dropSilentWorker`). */
+const FRAME_WORKER_TRIES = 3;
 
 /**
  * 5705: resolves true once the frame worker (`e2ee-worker.ts`) said `ready` —
  * its `onrtctransform` stands, so the `rtctransform` event of a transform set
- * now reaches it. A transform set before that loses its event while the
- * worker's chunk still loads (first call after a build switch): the transform
- * never starts and the line sends 0 B. false when the worker failed or did not
- * answer within `waitMs`.
+ * now reaches it. A transform on a worker whose code never comes (first call
+ * after a build switch) never starts and the line sends 0 B. false when the
+ * worker failed or did not answer within `waitMs`.
  */
 export function frameWorkerReady(worker: Worker, waitMs = FRAME_WORKER_READY_MS): Promise<boolean> {
   return new Promise((resolve) => {
@@ -1816,9 +1818,10 @@ export class SpaceCallManager {
     // the others' cameras could not come to me.
     if (this.receiveVideo && !localStream?.getVideoTracks().length) {
       await this.loadLineWorkers(meshPeer, 1);
-      pc.addTransceiver('video', { direction: 'recvonly' });
+      if ((pc.signalingState as RTCSignalingState) !== 'closed') pc.addTransceiver('video', { direction: 'recvonly' });
       this.armLine(meshPeer);
     }
+    if ((pc.signalingState as RTCSignalingState) === 'closed') return; // 6802: no frame worker came (`dropSilentWorker`), or the call ended
 
     if (again) {
       const own = pc.getTransceivers().filter((t) => t.receiver.track?.kind === 'video').length;
@@ -2611,14 +2614,15 @@ export class SpaceCallManager {
 
   /**
    * 5705: a worker counts as ready once its handlers stand
-   * (`frameWorkerReady`), else the `rtctransform` event may be lost while the
-   * chunk loads and the sender stalls at 0 B.
+   * (`frameWorkerReady`), else the sender stalls at 0 B.
+   *
+   * 6802: the worker's code is part of this file (`?worker&inline`), never a
+   * file of its own: a request for it that stalls and breaks off (freund, first
+   * call after a new build) left a line without its frame layer. One that says nothing
+   * all the same is replaced (`dropSilentWorker`).
    */
-  private async addSpareEncryptWorker(meshPeer: MeshPeer): Promise<void> {
-    const worker = new Worker(
-      new URL('./e2ee-worker.ts', import.meta.url),
-      { type: 'module' },
-    );
+  private async addSpareEncryptWorker(meshPeer: MeshPeer, tries = FRAME_WORKER_TRIES): Promise<void> {
+    const worker = new FrameWorker();
     // In the line's list from the start: a key that comes meanwhile, the end of the frame layer and the line's end reach it.
     meshPeer.encryptWorkers.push(worker);
     // 5395: the worker says what its transform did; a worker that fails says so in the call diagnostics.
@@ -2631,8 +2635,11 @@ export class SpaceCallManager {
       logCallDiag('Haus-Anruf Verschlüsselungs-Worker fehlgeschlagen', `an=${meshPeer.deviceId.slice(0, 12)}… ${(e.message || 'ohne Meldung').slice(0, 80)}`);
     };
     const started = Date.now();
-    if (!(await frameWorkerReady(worker)) && this.encryptWorkerState.get(worker) !== 'error') {
-      logCallDiag('Haus-Anruf Verschlüsselungs-Worker nicht bereit', `an=${meshPeer.deviceId.slice(0, 12)}… nach ${Math.round((Date.now() - started) / 1000)} s, Umwandlung trotzdem gesetzt`);
+    if (!(await frameWorkerReady(worker))) {
+      if (this.encryptWorkerState.get(worker) !== 'error') {
+        logCallDiag('Haus-Anruf Verschlüsselungs-Worker nicht bereit', `an=${meshPeer.deviceId.slice(0, 12)}… nach ${Math.round((Date.now() - started) / 1000)} s, ${tries > 1 ? 'neuer Worker' : 'Leitung geschlossen'}`);
+      }
+      return this.dropSilentWorker(meshPeer, meshPeer.encryptWorkers, worker, tries) ? this.addSpareEncryptWorker(meshPeer, tries - 1) : undefined;
     }
     const ownKey = await this.e2ee?.loadOwnKey().catch(() => null);
     if (!meshPeer.encryptWorkers.includes(worker)) return; // the line ended, the worker with it
@@ -2640,20 +2647,36 @@ export class SpaceCallManager {
     meshPeer.spareEncrypt.push(worker);
   }
 
-  private async addSpareDecryptWorker(meshPeer: MeshPeer): Promise<void> {
-    const worker = new Worker(
-      new URL('./e2ee-worker.ts', import.meta.url),
-      { type: 'module' },
-    );
+  /**
+   * 6802: a worker that never said `ready` goes; true: another one may take its
+   * place. After the last try the line is closed, never run on it: Chromium
+   * lets the sound of a transform whose worker died out WITHOUT the frame layer.
+   */
+  private dropSilentWorker(meshPeer: MeshPeer, workers: Worker[], worker: Worker, tries: number): boolean {
+    const at = workers.indexOf(worker);
+    if (at < 0) return false; // the line ended meanwhile, its workers with it
+    workers.splice(at, 1);
+    worker.terminate();
+    if (tries > 1) return true;
+    this.takeLineDown(meshPeer);
+    this.emitParticipants();
+    return false;
+  }
+
+  private async addSpareDecryptWorker(meshPeer: MeshPeer, tries = FRAME_WORKER_TRIES): Promise<void> {
+    const worker = new FrameWorker();
     meshPeer.decryptWorkers.push(worker);
     worker.addEventListener('message', (e: MessageEvent) => {
       const d = e.data as { type?: string; state?: string } | null;
       if (d?.type === 'state' && d.state === 'opened') this.decryptOpened.add(worker);
     });
     const ready = await frameWorkerReady(worker);
+    if (!ready) {
+      logCallDiag('Haus-Anruf Entschlüsselungs-Worker nicht bereit', `von=${meshPeer.deviceId.slice(0, 12)}…, ${tries > 1 ? 'neuer Worker' : 'Leitung geschlossen'}`);
+      return this.dropSilentWorker(meshPeer, meshPeer.decryptWorkers, worker, tries) ? this.addSpareDecryptWorker(meshPeer, tries - 1) : undefined;
+    }
     const peerKey = await this.e2ee?.loadPeerKey(meshPeer.deviceId).catch(() => null);
     if (!meshPeer.decryptWorkers.includes(worker)) return; // the line ended, the worker with it
-    if (!ready) logCallDiag('Haus-Anruf Entschlüsselungs-Worker nicht bereit', `von=${meshPeer.deviceId.slice(0, 12)}…, Umwandlung trotzdem gesetzt`);
     if (peerKey) worker.postMessage({ type: 'setKey', keyData: peerKey });
     meshPeer.spareDecrypt.push(worker);
   }

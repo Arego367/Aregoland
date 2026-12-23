@@ -37,6 +37,7 @@ import {
   type LocalTrackPublication,
   type LocalTrack,
 } from 'livekit-client';
+import LiveKitFrameWorker from 'livekit-client/e2ee-worker?worker&inline';
 import { SPEAKING_LEVEL } from '@/app/lib/call-speaker';
 
 export type LiveKitStatus =
@@ -143,10 +144,8 @@ export class LiveKitManager {
 
       const e2eeOptions: E2EEOptions = {
         keyProvider,
-        worker: new Worker(
-          new URL('livekit-client/e2ee-worker', import.meta.url),
-          { type: 'module' },
-        ),
+        // 6802: part of this file, never one loaded during the call (`addSpareEncryptWorker`, space-call-manager.ts).
+        worker: new LiveKitFrameWorker(),
       };
 
       const room = new Room({
