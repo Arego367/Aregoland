@@ -257,6 +257,7 @@ export default function SpaceCloudTab({
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
   // 548l: Hinweis zur Cross-Owner-Zustellung (zugestellt / wartet, weil Mitglied
   // offline / Mitglied hat noch keine eigene Wolke) — kein Fehler, eigener Kanal.
   const [crossOwnerNotice, setCrossOwnerNotice] = useState<string | null>(null);
@@ -647,6 +648,7 @@ export default function SpaceCloudTab({
     const name = createName.trim();
     if (!name || !signingKey) return;
     setBusy('create');
+    setDialogError(null);
     try {
       await createSpaceFolder(signingKey, actorDeviceId, spaceId, name, currentParentId);
       setCreateDialogOpen(false);
@@ -654,7 +656,7 @@ export default function SpaceCloudTab({
       await reload();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'create_failed';
-      setError(msg.includes('max_depth_exceeded') ? t('spaceCloud.maxDepthExceeded', { max: MAX_CLOUD_FOLDER_DEPTH }) : msg);
+      setDialogError(msg.includes('max_depth_exceeded') ? t('spaceCloud.maxDepthExceeded', { max: MAX_CLOUD_FOLDER_DEPTH }) : msg);
     } finally {
       setBusy(null);
     }
@@ -815,7 +817,7 @@ export default function SpaceCloudTab({
   const handleSubmitDeletableAfter = useCallback(async () => {
     if (!deletableAfterTarget || !signingKey) return;
     setBusy('deletable-after');
-    setError(null);
+    setDialogError(null);
     try {
       const value = deletableAfterValue.trim();
       await setSpaceFileDeletableAfter(
@@ -826,7 +828,7 @@ export default function SpaceCloudTab({
       setDeletableAfterValue('');
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'set_deletable_after_failed');
+      setDialogError(err instanceof Error ? err.message : 'set_deletable_after_failed');
     } finally {
       setBusy(null);
     }
@@ -991,7 +993,7 @@ export default function SpaceCloudTab({
   const handleDecide = useCallback(async (decision: 'accept' | 'reject') => {
     if (!decideTarget) return;
     setBusy('decide');
-    setError(null);
+    setDialogError(null);
     try {
       // 548f: Entscheidung client-direkt — Status-Update + (bei accept) Löschung
       // der Haus-Kopie wandern über die Haus-Sync, kein Server.
@@ -1002,11 +1004,24 @@ export default function SpaceCloudTab({
       setDecideReason('');
       await reload();
     } catch (err) {
-      setError(spaceDeleteErrorText(err, t) ?? (err instanceof Error ? err.message : 'decide_failed'));
+      setDialogError(spaceDeleteErrorText(err, t) ?? (err instanceof Error ? err.message : 'decide_failed'));
     } finally {
       setBusy(null);
     }
   }, [decideTarget, decideReason, actorDeviceId, spaceId, reload, t]);
+
+  // 6803: an error of an open dialog stands IN the dialog. The screen's own
+  // message area lies behind the overlay, and every sync reload clears it — the
+  // person pressed the button and saw nothing. Closed before the answer came:
+  // the message area shows it.
+  const dialogOpen = createDialogOpen || renameTarget != null || deletableAfterTarget != null || decideTarget != null;
+  useEffect(() => { setDialogError(null); }, [createDialogOpen, renameTarget, deletableAfterTarget, decideTarget]);
+  const shownError = error ?? (dialogOpen ? null : dialogError);
+  const dialogErrorView = (
+    <LiveRegion tone="assertive">
+      {dialogError && <InlineError className="mt-3">{dialogError}</InlineError>}
+    </LiveRegion>
+  );
 
   // 1226b: Open-Decide-Dialog für die Datei via ihrer pending-request-ID.
   const openDecideForFile = useCallback((requestId: string) => {
@@ -1059,6 +1074,7 @@ export default function SpaceCloudTab({
     const newName = renameName.trim();
     if (!newName) return;
     setBusy('rename');
+    setDialogError(null);
     try {
       if (renameTarget.kind === 'folder') {
         await renameSpaceFolder(signingKey, actorDeviceId, spaceId, renameTarget.id, newName);
@@ -1067,7 +1083,7 @@ export default function SpaceCloudTab({
       setRenameName('');
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'rename_failed');
+      setDialogError(err instanceof Error ? err.message : 'rename_failed');
     } finally {
       setBusy(null);
     }
@@ -1768,11 +1784,11 @@ export default function SpaceCloudTab({
 
       {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
       <LiveRegion tone="assertive">
-      {!showTrash && error && (
+      {!showTrash && shownError && (
         <div className="flex items-start justify-between gap-2">
-          <InlineError className="flex-1">{error}</InlineError>
+          <InlineError className="flex-1">{shownError}</InlineError>
           <button
-            onClick={() => setError(null)}
+            onClick={() => { setError(null); setDialogError(null); }}
             aria-label={t('common.close')}
             className="p-1 -m-1 hover:bg-fg/10 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none"
           >
@@ -2083,6 +2099,7 @@ export default function SpaceCloudTab({
               autoFocus
               ariaLabel={t('spaceCloud.folderNameAria')}
             />
+            {dialogErrorView}
             <div className="flex justify-end gap-2 mt-4">
               <DialogClose asChild>
                 <Button variant="ghost">
@@ -2109,6 +2126,7 @@ export default function SpaceCloudTab({
               autoFocus
               ariaLabel={t('spaceCloud.folderNameAria')}
             />
+            {dialogErrorView}
             <div className="flex justify-end gap-2 mt-4">
               <DialogClose asChild>
                 <Button variant="ghost">
@@ -2501,6 +2519,7 @@ export default function SpaceCloudTab({
               onChange={setDeletableAfterValue}
               ariaLabel={t('spaceCloud.setDeletableAfter')}
             />
+            {dialogErrorView}
             <div className="flex justify-between gap-2 mt-4 flex-wrap">
               <Button
                 variant="soft"
@@ -2554,6 +2573,7 @@ export default function SpaceCloudTab({
               maxLength={500}
               rows={3}
             />
+            {dialogErrorView}
             <div className="flex justify-between gap-2 mt-4 flex-wrap">
               <Button
                 variant="secondary"

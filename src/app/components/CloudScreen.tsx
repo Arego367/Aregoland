@@ -41,6 +41,7 @@ import AppHeader, { FLUSH_EDGE, SCREEN_BODY_TOP, SCREEN_EDGE } from "@/app/compo
 import ColumnFrame, { type ColumnLevel } from "@/app/components/ColumnFrame";
 import StorageFailureNotice from "@/app/components/StorageFailureNotice";
 import LiveRegion from "@/app/components/LiveRegion";
+import InlineError from "@/app/components/InlineError";
 import { CLOUD_STORAGE_KEYS } from "@/app/lib/storage-watch-keys";
 import Breadcrumb from '@/app/components/Breadcrumb';
 import Button from '@/app/components/Button';
@@ -232,6 +233,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [dialogError, setDialogError] = useState<string | null>(null);
   const [focusIndex, setFocusIndex] = useState(0);
 
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
@@ -652,13 +654,14 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const name = createName.trim();
     if (!name || !signingKey || !owner) return;
     setBusy('create');
+    setDialogError(null);
     try {
       await createFolder(signingKey, owner, name, currentParentId);
       setCreateDialogOpen(false);
       setCreateName('');
       await reload();
     } catch (err) {
-      setError(folderTreeErrorText(err, 'create_failed', t));
+      setDialogError(folderTreeErrorText(err, 'create_failed', t));
     } finally {
       setBusy(null);
     }
@@ -696,11 +699,11 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     if (!name || !url) return;
     // 366o: http/https-Prüfung client-seitig (es gibt keinen Server, der prüft).
     if (!isWebUrl(url)) {
-      setError(t('cloud.bookmarkUrlSchemeInvalid'));
+      setDialogError(t('cloud.bookmarkUrlSchemeInvalid'));
       return;
     }
     setBusy('bookmark-create');
-    setError(null);
+    setDialogError(null);
     try {
       await createFileBookmark(signingKey, owner, {
         folder_id: bookmarkTarget, name, external_url: url,
@@ -710,7 +713,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       setBookmarkUrl('');
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'bookmark_create_failed');
+      setDialogError(err instanceof Error ? err.message : 'bookmark_create_failed');
     } finally {
       setBusy(null);
     }
@@ -784,7 +787,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const handleSubmitDeletableAfter = useCallback(async () => {
     if (!deletableAfterTarget || !signingKey || !owner) return;
     setBusy('deletable-after');
-    setError(null);
+    setDialogError(null);
     try {
       const value = deletableAfterValue.trim();
       await setUserFileDeletableAfter(signingKey, owner, deletableAfterTarget.id, value || null);
@@ -792,7 +795,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       setDeletableAfterValue('');
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'set_deletable_after_failed');
+      setDialogError(err instanceof Error ? err.message : 'set_deletable_after_failed');
     } finally {
       setBusy(null);
     }
@@ -970,15 +973,15 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     // 548f: Cross-Owner-Kopie kennt ihr Herkunfts-Haus (source_space_id) und die
     // Datei dort (source_space_file_id) — der Antrag wandert client-direkt dorthin.
     const { source_space_id: spaceId, source_space_file_id: spaceFileId } = deleteRequestTarget;
-    if (!spaceId || !spaceFileId) { setError('delete_request_no_source'); return; }
+    if (!spaceId || !spaceFileId) { setDialogError('delete_request_no_source'); return; }
     setBusy('delete-request');
-    setError(null);
+    setDialogError(null);
     try {
       createSpaceCloudFileDeleteRequest(spaceId, spaceFileId, deleteRequestReason.trim());
       setDeleteRequestTarget(null);
       setDeleteRequestReason('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'delete_request_failed');
+      setDialogError(err instanceof Error ? err.message : 'delete_request_failed');
     } finally {
       setBusy(null);
     }
@@ -989,6 +992,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     const newName = renameName.trim();
     if (!newName) return;
     setBusy('rename');
+    setDialogError(null);
     try {
       if (renameTarget.kind === 'folder') {
         await renameFolder(signingKey, owner, renameTarget.id, newName);
@@ -997,11 +1001,25 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       setRenameName('');
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'rename_failed');
+      setDialogError(err instanceof Error ? err.message : 'rename_failed');
     } finally {
       setBusy(null);
     }
   }, [renameTarget, renameName, signingKey, owner, reload]);
+
+  // 6803: an error of an open dialog stands IN the dialog. The screen's own
+  // message area lies behind the overlay, and every sync reload clears it — the
+  // person pressed the button and saw nothing. Closed before the answer came:
+  // the message area shows it.
+  const dialogOpen = createDialogOpen || renameTarget != null || bookmarkTarget != null
+    || deletableAfterTarget != null || deleteRequestTarget != null;
+  useEffect(() => { setDialogError(null); }, [createDialogOpen, renameTarget, bookmarkTarget, deletableAfterTarget, deleteRequestTarget]);
+  const shownError = error ?? (dialogOpen ? null : dialogError);
+  const dialogErrorView = (
+    <LiveRegion tone="assertive">
+      {dialogError && <InlineError className="mt-3">{dialogError}</InlineError>}
+    </LiveRegion>
+  );
 
   // 1224b: Provider-Chain laden & speichern.
   const openChainSheet = useCallback(async (folderId: string, name: string) => {
@@ -1604,11 +1622,11 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
 
         {/* Ansage-Bereich steht vorher schon da (0.1.64): sonst bleibt die Meldung beim Erscheinen stumm. */}
         <LiveRegion tone="assertive">
-        {error && (
+        {shownError && (
           <div className="mb-4 p-3 bg-danger-soft border border-danger/30 rounded-lg text-danger text-sm flex items-start justify-between gap-2">
-            <span>{error}</span>
+            <span>{shownError}</span>
             <button
-              onClick={() => setError(null)}
+              onClick={() => { setError(null); setDialogError(null); }}
               aria-label={t('common.close')}
               className="p-1 -m-1 hover:bg-fg/10 rounded focus-visible:ring-2 focus-visible:ring-accent focus:outline-none"
             >
@@ -2043,6 +2061,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               autoFocus
               ariaLabel={t('cloud.folderNameAria')}
             />
+            {dialogErrorView}
             <div className="flex justify-end gap-2 mt-4">
               <DialogClose asChild>
                 <Button variant="ghost">
@@ -2069,6 +2088,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               autoFocus
               ariaLabel={t('cloud.folderNameAria')}
             />
+            {dialogErrorView}
             <div className="flex justify-end gap-2 mt-4">
               <DialogClose asChild>
                 <Button variant="ghost">
@@ -2197,6 +2217,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               spellCheck={false}
             />
             <NoticeBox tone="danger" className="mb-3">{t('cloud.bookmarkWeakerCrypto')}</NoticeBox>
+            {dialogErrorView}
             <div className="flex justify-end gap-2">
               <DialogClose asChild>
                 <Button variant="ghost">
@@ -2233,6 +2254,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               onChange={setDeletableAfterValue}
               ariaLabel={t('cloud.setDeletableAfter')}
             />
+            {dialogErrorView}
             <div className="flex justify-between gap-2 mt-4 flex-wrap">
               {/* Warnung als Neben-Aktion → weiche Stufe. Vorher durchsichtig
                   mit Tönung erst beim Überfahren — auf dem Handy also nie. */}
@@ -2280,6 +2302,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               maxLength={500}
               rows={3}
             />
+            {dialogErrorView}
             <div className="flex justify-end gap-2 mt-4">
               <DialogClose asChild>
                 <Button variant="ghost">
