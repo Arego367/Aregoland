@@ -186,6 +186,13 @@ function twins(items: VaultItem[]): Set<string> {
   return new Set([...seen].filter(([, n]) => n > 1).map(([k]) => k));
 }
 
+const SECONDS = new Intl.NumberFormat(`${LANGUAGE}-u-nu-latn`, { style: "unit", unit: "second", unitDisplay: "narrow" });
+/** „12 s"; a language of another script says it with its own sign (6785). The digits stay the code's own. */
+const seconds = (n: number): string => {
+  const own = SECONDS.format(n);
+  return /\p{Script=Latin}/u.test(own) ? `${n} s` : own;
+};
+
 /** The running code of a row: a button that copies it; text and time left refresh every second. */
 function codeButton(item: VaultItem): HTMLButtonElement {
   const btn = el("button", { type: "button", className: "code" });
@@ -196,7 +203,7 @@ function codeButton(item: VaultItem): HTMLButtonElement {
     const now = Date.now();
     const code = await totp(secret, now, otp);
     const left = totpSecondsLeft(now, otp.period);
-    btn.textContent = `${splitCode(code)} · ${left} s`;
+    btn.textContent = `${splitCode(code)} · ${seconds(left)}`;
     btn.dataset.code = code;
     btn.setAttribute("aria-label", fill(TEXTS.codeAria, { name: item.name, code: code.split("").join(" "), s: left }));
     btn.classList.toggle("warn", left <= 5);

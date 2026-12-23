@@ -1,7 +1,7 @@
 {
   "name": "aregoland",
   "private": true,
-  "version": "0.0.47",
+  "version": "0.0.48",
   "license": "Apache-2.0",
   "type": "module",
   "packageManager": "pnpm@10.33.2",

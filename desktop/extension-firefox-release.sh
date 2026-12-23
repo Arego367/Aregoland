@@ -45,7 +45,7 @@ src="$work/aregoland-tresor-source-$version.zip"
 log "Quellarchiv packen …"
 git archive --format=zip -o "$src" \
 	--add-file=extension/store/SOURCE-BUILD.md \
-	HEAD -- extension scripts/build-extension.ts src public vite.extension.config.ts vite.extension-content.config.ts package.json pnpm-lock.yaml tsconfig.json
+	HEAD -- extension scripts/build-extension.ts scripts/extension-bundle-guard.ts src public vite.extension.config.ts vite.extension-content.config.ts package.json pnpm-lock.yaml tsconfig.json
 log "Quellarchiv $(du -h "$src" | cut -f1)"
 
 set -a
