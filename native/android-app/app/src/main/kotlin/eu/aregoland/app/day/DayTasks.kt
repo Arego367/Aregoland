@@ -224,7 +224,7 @@ class DayTasks internal constructor(
     private val unknownName: String,
     send: TaskSend?,
 ) {
-    private val answers = TaskAnswers(core, send)
+    internal val answers = TaskAnswers(core, send)
     private val store = answers.store
 
     /** The tasks' pictures on this device. */
@@ -399,7 +399,7 @@ class DayTasks internal constructor(
         val choices = ask("waitChoices", JSONObject().put("id", task?.optString("id") ?: undefMark()).put("own", own).put("today", today).put("localToday", today)) as? JSONArray
         val byName = java.text.Collator.getInstance(java.util.Locale.getDefault())
         val lists = records(ask("lists", JSONObject()) as? JSONArray)
-        // An entry of a shared list goes to its members, which is 4477ur; the one it already lies in stays named.
+        // A task put into a shared list goes to its members, which is 4477sw; the one it already lies in stays named.
         val mine = lists.filter { opens(it) }
         return TaskEditing(
             task = task,

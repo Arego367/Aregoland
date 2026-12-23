@@ -60,7 +60,8 @@ import {
   answerTask,
   CANCEL_MARK_ONE_OFF,
   loadTaskLists,
-  changeTaskList,
+  addListEntry,
+  saveTaskList,
   removeTaskList,
   keepRevokedList,
   deleteRevokedList,
@@ -77,7 +78,6 @@ import {
   ownDeviceIds,
   ownMemberIndex,
   memberStatusOn,
-  setListMembers,
   reportLocalApproval,
   decideLocalApproval,
 } from "@/app/lib/tasks";
@@ -149,7 +149,6 @@ import type {
   TaskListInviteMessage,
   TaskListItemStatusMessage,
   TaskInviteRevokeMessage,
-  TaskListInviteRevokeMessage,
   TaskApprovalReportMessage,
   TaskApprovalDecisionMessage,
 } from "@/app/lib/p2p-manager";
@@ -1080,85 +1079,33 @@ export default function DayView({
   };
 
   const handleUpdateList = (id: string, patch: TaskListEditorPatch) => {
-    // Defense-in-depth (163b): eingeladene Listen sind inhaltlich gesperrt — kein
-    // Titel-/Mitglieder-Broadcast durch einen Empfänger (LWW). Item-Status pflegt
-    // der Empfänger separat über broadcastListItemStatus.
-    // The core refuses it, and a list that is gone (`changeList`).
     const existingList = taskLists.find((l) => l.id === id);
-    // 4115t: the group it was made in, and its viewers (view only).
-    const afterTitle = changeTaskList(id, {
+    // What it writes, who gets it and who was taken out is the core's
+    // (`saveTaskList`); somebody else's list and one that is gone stay as they are.
+    const saved = saveTaskList(id, {
       title: patch.title,
-      ...(patch.groupId ? { groupId: patch.groupId } : {}),
-      viewers: patch.viewerIds?.length ? patch.viewerIds : undefined,
-    }, myDeviceId, ownIds);
-    if (!afterTitle) {
-      setEditingList(null);
-      setTaskLists(loadTaskLists());
-      return;
-    }
-    const memberIds = patch.invitedMemberIds ?? [];
-    const listViewerIds = myDeviceId
-      ? taskViewerTargets({ ...afterTitle, invitedMembers: memberIds.map((deviceId) => ({ deviceId, name: "", role: "editor" as const })) }, myDeviceId)
-      : [];
-    // 4115t: unticked viewers who are no member now hear of it as a member
-    // taken out does.
-    const viewersBefore = existingList && myDeviceId ? taskViewerTargets(existingList, myDeviceId) : [];
-    const goneViewers = viewersBefore.filter((v) => !listViewerIds.includes(v) && !memberIds.includes(v));
-    const listSender = existingList && myDeviceId ? itemSpeakerOf(existingList, myDeviceId) : myDeviceId;
-    if (goneViewers.length > 0 && listSender) {
-      const revoke: TaskListInviteRevokeMessage = {
-        _t: 'task_list_invite_revoke',
-        listId: id,
-        senderDeviceId: existingList?.invitedBy ?? listSender,
-        origin: 'removed',
-        deletedAt: new Date().toISOString(),
-      };
-      window.dispatchEvent(new CustomEvent('aregoland-send-task-list-invite-revoke', {
-        detail: { msg: revoke, recipientDeviceIds: goneViewers },
-      }));
-    }
-    if ((memberIds.length > 0 || listViewerIds.length > 0) && myDeviceId) {
-      const members: TaskListInvitedMember[] = [];
-      // Selbst-Teilnahme (5.66): abwählen entfernt meine eigene Mitglieds-Zeile,
-      // anwählen fügt sie wieder ein. Urheber (`invitedBy`) bleibe ich.
-      if (patch.includeSelf !== false) {
-        // Meine Zeile behält die Kennung, unter der sie steht (2944 e5 — evtl.
-        // die meines anderen Geräts), statt eine zweite für mich anzulegen.
-        const ownRow = existingList?.invitedMembers?.find((m) => isMineId(m.deviceId, myDeviceId, ownIds));
-        members.push({ deviceId: ownRow?.deviceId ?? myDeviceId, name: myName, role: 'editor' });
-      }
-      for (const memberId of memberIds) {
-        if (isMineId(memberId, myDeviceId, ownIds)) continue;
-        const c = contactPicker.find((cp) => cp.deviceId === memberId);
-        // 1101a: Auflösung statt des Geräte-ID-Anfangs. Diese Zeile reist mit
-        // der Einladung an alle Listen-Mitglieder — der Anfang einer Geräte-ID
-        // stand dort sonst dauerhaft als „Name" (und damit in jeder Anzeige).
-        // Die Kaskade endet bei AL-ID bzw. Platzhalter, und `resolvePeerName`
-        // hält meinen rein lokalen Spitznamen aus dem Versand raus.
-        // 1187: ein Kontakt ohne Namen liefert den leeren String — der fällt
-        // in `resolvePeerName` auf die Auflösung.
-        members.push({ deviceId: memberId, name: resolvePeerName(memberId, c?.displayName), role: 'editor' });
-      }
-      // 4115t: only viewers — the list keeps no member row of mine either.
-      const updatedList = setListMembers(id, memberIds.length > 0 ? members : []);
-      const listMe = existingList ? itemSpeakerOf(existingList, myDeviceId) : myDeviceId; // 3301 (H5c)
-      const listMsg: TaskListInviteMessage = {
+      groupId: patch.groupId,
+      viewers: patch.viewerIds ?? [],
+      // 1101a, 1187: this name travels to every member — resolved, never the
+      // start of a device id and never my own local nickname.
+      members: (patch.invitedMemberIds ?? []).map((deviceId) => ({
+        deviceId,
+        name: resolvePeerName(deviceId, contactPicker.find((c) => c.deviceId === deviceId)?.displayName),
+      })),
+      includeSelf: patch.includeSelf,
+    }, { deviceId: myDeviceId, name: myName, own: ownIds });
+    if (saved.list && saved.to.length > 0 && myDeviceId) {
+      const listMe = (existingList && itemSpeakerOf(existingList, myDeviceId)) || myDeviceId; // 3301 (H5c)
+      const msg: TaskListInviteMessage = {
         _t: 'task_list_invite',
         listId: id,
         senderDeviceId: listMe,
         senderName: listMe === myDeviceId ? myName : ownShareableNameAs(listMe),
-        list: updatedList ?? {
-          id, title: patch.title, items: [], createdAt: new Date().toISOString(),
-          invitedMembers: members, invitedBy: myDeviceId,
-        },
+        list: saved.list,
       };
-      const recipientIds = [...memberIds.filter((rid) => !isMineId(rid, myDeviceId, ownIds)), ...listViewerIds];
       window.dispatchEvent(new CustomEvent('aregoland-send-task-list-invite', {
-        detail: { msg: listMsg, recipientDeviceIds: recipientIds },
+        detail: { msg, recipientDeviceIds: saved.to },
       }));
-    } else if (myDeviceId) {
-      // Keine Mitglieder mehr — Listen-Mitglieder leeren.
-      setListMembers(id, []);
     }
     setEditingList(null);
     setTaskLists(loadTaskLists());
@@ -1242,33 +1189,10 @@ export default function DayView({
   });
 
   const handleAddListItem = (listId: string, title: string) => {
-    const list = taskLists.find((l) => l.id === listId);
-    // 4115t: a viewer adds nothing to a list it only looks at.
-    if (taskViewOnly(list)) return undefined;
-    const inheritedIds = list?.invitedMembers
-      ?.filter((m) => !isMineId(m.deviceId, myDeviceId, ownIds))
-      .map((m) => m.deviceId) ?? [];
-    // Selbst-Teilnahme (5.66): der Eintrag erbt die Liste — wer sich aus ihr
-    // ausgetragen hat, steht auch in ihren neuen Einträgen nicht als Erlediger.
-    const includeSelf = !list?.invitedMembers?.length
-      || list.invitedMembers.some((m) => isMineId(m.deviceId, myDeviceId, ownIds));
-    const invitedMembers = inheritedIds.length > 0
-      ? buildInvitedMembers(inheritedIds, undefined, includeSelf)
-      : undefined;
-    // 4115t: an entry of a group list is seen by the list's viewers too.
-    const viewers = list?.viewers?.length ? list.viewers : undefined;
-    const created = addTask({
-      title,
-      listId,
-      invitedMembers,
-      invitedBy: invitedMembers || viewers ? myDeviceId : undefined,
-      ...(list?.groupId ? { groupId: list.groupId } : {}),
-      ...(viewers ? { viewers } : {}),
-    });
+    const added = addListEntry(listId, title, { deviceId: myDeviceId, name: myName, own: ownIds });
     refreshTasksAndLists();
-    const reached = [...(invitedMembers ? inheritedIds : []), ...taskViewerTargets(created, myDeviceId)];
-    if (reached.length > 0) dispatchTaskInvites(created, reached);
-    return created;
+    if (added.task && added.to.length > 0) dispatchTaskInvites(added.task, added.to);
+    return added.task;
   };
 
   // Schnell-Anlage aus dem Blocker-Picker (805): „Hammer bei Bauhaus" landet

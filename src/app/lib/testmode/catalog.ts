@@ -65,7 +65,7 @@ import { stampUpdatedAt } from '@/app/lib/calendar-sync';
 import { mergeTaskReplicas } from '@/app/lib/tasks-sync';
 import { buildCalendarResync, chunkCalendarResync } from '@/app/lib/calendar-resync';
 import { callSync } from '@/app/lib/day-core';
-import { TASKS_KEY, addTask, addTaskList, answerTask, askInTaskSession, changeTask, changeTaskList, dayTaskRows, deleteRevokedList, deleteRevokedTask, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, keepRevokedList, loadTaskLists, loadTasks, makeTask, markTaskDone, putOffDays, removeTask, removeTaskList, taskDeadlinePassed, taskReminderRow, taskReminderRules, taskSwitches, taskSubtasks, taskSwitchFields, taskTicksNeeded, taskTurn, taskWaitChoices, taskWaitDeps, taskWaitRows, taskWaitingOn, unmarkTaskDone, updateTask, updateTaskList } from '@/app/lib/tasks';
+import { TASKS_KEY, addListEntry, addTask, addTaskList, answerTask, askInTaskSession, changeTask, dayTaskRows, deleteRevokedList, deleteRevokedTask, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, keepRevokedList, loadTaskLists, loadTasks, makeTask, markTaskDone, putOffDays, removeTask, removeTaskList, saveTaskList, taskDeadlinePassed, taskReminderRow, taskReminderRules, taskSwitches, taskSubtasks, taskSwitchFields, taskTicksNeeded, taskTurn, taskWaitChoices, taskWaitDeps, taskWaitRows, taskWaitingOn, unmarkTaskDone, updateTask, updateTaskList } from '@/app/lib/tasks';
 import { renderReminderText, genericReminderTitle } from '@/app/lib/reminder-text';
 import { buildSnapshot } from '@/app/lib/day-widget';
 import { loadDayWidgetFilter } from '@/app/lib/day-preferences';
@@ -5375,9 +5375,10 @@ const listPage = scenarioOf({
     const made: string[] = [];
     const lists: string[] = [];
     const list = (id: string) => loadTaskLists().find((l) => l.id === id);
+    const page = (id: string | null, title: string) => saveTaskList(id, { title, members: [] }, { deviceId: ME, name: NO_NAME, own: [ME] });
     try {
       await ctx.step('make', async () => {
-        lists.push(addTaskList({ title: 'Testlauf: Liste' }).id);
+        lists.push(page(null, 'Testlauf: Liste').list?.id ?? '');
         if (list(lists[0])?.title !== 'Testlauf: Liste' || list(lists[0])?.items.length) throw new Error(`made as ${JSON.stringify(list(lists[0]))}`);
       });
       await ctx.step('entry', async () => {
@@ -5387,19 +5388,19 @@ const listPage = scenarioOf({
       });
       await ctx.step('change', async () => {
         const before = list(lists[0])?.updatedAt ?? '';
-        const next = changeTaskList(lists[0], { title: 'Testlauf: umbenannt' }, ME, [ME]);
+        const next = page(lists[0], 'Testlauf: umbenannt').list;
         if (next?.title !== 'Testlauf: umbenannt' || list(lists[0])?.title !== next.title) throw new Error('the new name was not written');
         if (list(lists[0])?.items.length !== 1 || (list(lists[0])?.updatedAt ?? '') < before) throw new Error('renaming lost the entry or the newer time');
-        if (changeTaskList('tm-no-list', { title: 'x' }, ME, [ME])) throw new Error('a list that is gone was written');
+        if (page('tm-no-list', 'x').state !== 'gone') throw new Error('a list that is gone was written');
       });
       await ctx.step('locked', async () => {
         const theirs = addTaskList({ title: 'Testlauf: fremde Liste' }).id;
         lists.push(theirs);
         updateTaskList(theirs, { invitedBy: 'tm-list-other' } as Parameters<typeof updateTaskList>[1]);
-        const refused = changeTaskList(theirs, { title: 'Testlauf: umgeschrieben' }, ME, [ME]);
+        const answer = page(theirs, 'Testlauf: umgeschrieben').state;
         const title = list(theirs)?.title;
         updateTaskList(theirs, { invitedBy: undefined } as Parameters<typeof updateTaskList>[1]);
-        if (refused || title !== 'Testlauf: fremde Liste') throw new Error("somebody else's list was renamed");
+        if (answer !== 'locked' || title !== 'Testlauf: fremde Liste') throw new Error("somebody else's list was renamed");
       });
       await ctx.step('remove', async () => {
         removeTaskList(lists[0]);
@@ -5410,6 +5411,96 @@ const listPage = scenarioOf({
     } finally {
       for (const id of made) removeTask(id);
       for (const id of lists) if (list(id)) removeTaskList(id);
+    }
+  },
+});
+
+/**
+ * 4477vg (card 5 5.39, 5.41, 5.46, 5.66): a shared list as the list page and
+ * „+ Eintrag" write it, on the web and in the native app one rule of the core.
+ * Who gets the list and a new entry, who is taken out, whose list takes
+ * nothing. Made-up people and test records only: the list names a made-up
+ * creator, so nothing is sent, and at the end nothing is left.
+ */
+const listShare = scenarioOf({
+  id: 'calendar.list-share',
+  timeoutMs: 30_000,
+  async run(ctx) {
+    await whenCards();
+    const [ME, MY2, P, Q, V] = ['me', 'me2', 'partner', 'second', 'viewer'].map((n) => `tm-share-${n}`);
+    const me = { deviceId: ME, name: NO_NAME, own: [ME, MY2] };
+    const as = (...ids: string[]) => ids.map((deviceId) => ({ deviceId, name: NO_NAME }));
+    const list = (id: string) => loadTaskLists().find((l) => l.id === id);
+    const stored = (id: string) => loadTasks().find((t) => t.id === id);
+    const ids = (m?: { deviceId: string }[]) => (m ?? []).map((x) => x.deviceId).sort().join();
+    const made: string[] = [];
+    let id = '';
+    let first = '';
+    try {
+      await ctx.step('share', async () => {
+        const r = saveTaskList(null, { title: 'Testlauf: geteilt', members: as(P, MY2, P) }, me);
+        id = r.list?.id ?? '';
+        if (r.state !== 'saved' || r.to.join() !== P) throw new Error(`the new list goes to ${r.to.join()}`);
+        if (ids(list(id)?.invitedMembers) !== [ME, P].sort().join()) throw new Error(`it holds ${ids(list(id)?.invitedMembers)}`);
+        // From here on a made-up creator stands on it, so no withdrawal leaves this device.
+        updateTaskList(id, { invitedBy: ME } as Parameters<typeof updateTaskList>[1]);
+      });
+      await ctx.step('entry', async () => {
+        const r = addListEntry(id, 'Testlauf: Eintrag', me);
+        first = r.task?.id ?? '';
+        if (first) made.push(first);
+        const t = stored(first);
+        if (r.state !== 'saved' || r.to.join() !== P || t?.listId !== id || t.invitedBy !== ME) throw new Error(`the entry is ${JSON.stringify(t)} for ${r.to.join()}`);
+        if (ids(t.invitedMembers) !== [ME, P].sort().join() || t.invitedMembers?.some((m) => m.status !== 'open')) throw new Error(`the entry holds ${JSON.stringify(t.invitedMembers)}`);
+      });
+      await ctx.step('people', async () => {
+        const r = saveTaskList(id, { title: 'Testlauf: umbenannt', members: as(Q) }, me);
+        if (r.to.join() !== Q || r.list?.title !== 'Testlauf: umbenannt') throw new Error(`the changed list goes to ${r.to.join()}`);
+        if (ids(list(id)?.invitedMembers) !== [ME, Q].sort().join()) throw new Error(`it holds ${ids(list(id)?.invitedMembers)}`);
+        if (ids(stored(first)?.invitedMembers) !== [ME, Q].sort().join()) throw new Error(`its entry holds ${ids(stored(first)?.invitedMembers)}`);
+      });
+      await ctx.step('alone', async () => {
+        saveTaskList(id, { title: 'Testlauf: umbenannt', members: as(Q), includeSelf: false }, me);
+        if (ids(list(id)?.invitedMembers) !== Q) throw new Error('I am still in the list');
+        const r = addListEntry(id, 'Testlauf: ohne mich', me);
+        if (r.task) made.push(r.task.id);
+        if (ids(r.task?.invitedMembers) !== Q || r.to.join() !== Q) throw new Error(`the entry holds ${ids(r.task?.invitedMembers)}`);
+      });
+      await ctx.step('viewers', async () => {
+        const shown = saveTaskList(id, { title: 'Testlauf: umbenannt', members: as(Q), viewers: [V, Q] }, me);
+        if (shown.to.join() !== [Q, V].join()) throw new Error(`the list goes to ${shown.to.join()}`);
+        if (saveTaskList(id, { title: 'Testlauf: umbenannt', members: as(Q) }, me).to.join() !== [Q, V].join()) throw new Error('a page that says nothing of the viewers dropped them');
+        const r = addListEntry(id, 'Testlauf: mit Zuschauer', me);
+        if (r.task) made.push(r.task.id);
+        if (r.to.join() !== [Q, V].join()) throw new Error(`the entry goes to ${r.to.join()}`);
+        if (saveTaskList(id, { title: 'Testlauf: umbenannt', members: as(Q), viewers: [] }, me).to.join() !== Q) throw new Error('an unticked viewer still gets the list');
+      });
+      await ctx.step('refused', async () => {
+        const n = loadTasks().length;
+        updateTaskList(id, { invitedBy: P } as Parameters<typeof updateTaskList>[1]);
+        if (saveTaskList(id, { title: 'x', members: [] }, me).state !== 'locked' || list(id)?.title !== 'Testlauf: umbenannt') throw new Error("somebody else's list was changed");
+        updateTaskList(id, { viewer: true } as Parameters<typeof updateTaskList>[1]);
+        if (addListEntry(id, 'x', me).state !== 'viewer') throw new Error('a list only looked at took an entry');
+        updateTaskList(id, { viewer: undefined, revoked: { origin: 'deleted', at: '2026-11-10T08:00:00.000Z' } } as Parameters<typeof updateTaskList>[1]);
+        if (addListEntry(id, 'x', me).state !== 'withdrawn' || addListEntry('tm-no-list', 'x', me).state !== 'gone') throw new Error('a withdrawn or missing list took an entry');
+        updateTaskList(id, { invitedBy: ME, revoked: undefined } as Parameters<typeof updateTaskList>[1]);
+        if (loadTasks().length !== n) throw new Error('a refused entry was stored');
+      });
+      await ctx.step('private', async () => {
+        const r = saveTaskList(id, { title: 'Testlauf: umbenannt', members: [] }, me);
+        if (r.to.length || list(id)?.invitedMembers?.length) throw new Error('the list is still shared');
+        if (made.some((t) => stored(t)?.invitedMembers?.length)) throw new Error('an entry of it is still shared');
+      });
+    } finally {
+      for (const t of made) {
+        if (stored(t)?.invitedMembers?.length) updateTask(t, { invitedMembers: undefined });
+        updateTask(t, { viewers: undefined });
+        removeTask(t);
+      }
+      if (id && list(id)) {
+        updateTaskList(id, { invitedBy: ME } as Parameters<typeof updateTaskList>[1]);
+        removeTaskList(id);
+      }
     }
   },
 });
@@ -25383,6 +25474,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   wireGuard,
   taskInvites,
   taskReceived,
+  listShare,
   taskAnswers,
   timeBlocks,
   calendarOwnDevices,

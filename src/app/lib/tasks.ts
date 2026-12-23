@@ -605,16 +605,36 @@ export function updateTaskList(
   return tasksAct<TaskList | undefined>("updateList", { id, patch });
 }
 
+/** Who writes: this device, the name others may read, every id of the person. */
+export interface TaskSpeaker { deviceId: string | null | undefined; name: ShareableName; own: Iterable<string> }
+
 /**
- * What the list page saves (4477ra, core `changeList`): undefined and nothing
- * written when the list is gone or somebody else's.
+ * What the list page saves (4477vg, core `own_list.rs`): a new list (`id`
+ * null) or a stored one, with its people (without me; `includeSelf: false` = I
+ * only made it, 5.66), its group and its viewers (left out = as stored). `to` =
+ * who gets it as an invitation; who was taken out gets the withdrawal here.
+ * `gone` and `locked` (somebody else's) write nothing.
  */
-export const changeTaskList = (
-  id: string,
-  patch: Partial<Pick<TaskList, "title" | "groupId" | "viewers">>,
-  myDeviceId: string | null | undefined,
-  own: Iterable<string>,
-): TaskList | undefined => tasksAct("changeList", { id, patch, myDeviceId: myDeviceId ?? undefined, own: [...own] });
+export function saveTaskList(
+  id: string | null,
+  page: { title: string; groupId?: string; viewers?: string[]; members: { deviceId: string; name: ShareableName }[]; includeSelf?: boolean },
+  me: TaskSpeaker,
+): { state: "saved" | "gone" | "locked"; list?: TaskList; to: string[] } {
+  return tasksActWithId("saveList", { id: id ?? undefined, ...page, myDeviceId: me.deviceId || undefined, name: me.name, own: [...me.own] });
+}
+
+/**
+ * „+ Eintrag" (4477vg, core `own_list.rs`): the entry takes its list's people,
+ * group and viewers. `to` = who gets it as an invitation. Nothing is written
+ * on a list that is gone, only looked at or withdrawn.
+ */
+export function addListEntry(
+  listId: string,
+  title: string,
+  me: TaskSpeaker,
+): { state: "saved" | "gone" | "viewer" | "withdrawn"; task?: Task; to: string[] } {
+  return tasksActWithId("addEntry", { listId, title, myDeviceId: me.deviceId || undefined, name: me.name, own: [...me.own] });
+}
 
 /**
  * Entfernt die Liste. Tasks der Liste bleiben bestehen — ihre `listId` wird

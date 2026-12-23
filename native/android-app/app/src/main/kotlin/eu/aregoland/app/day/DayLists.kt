@@ -60,10 +60,19 @@ data class DayList(
     val invitedBy: String?,
     val entries: List<ListEntry>,
     val blocked: List<BlockedTask>,
-    /** The list is the person's alone: it can be edited and takes a new entry. */
-    val edits: Boolean,
+    /** The pencil stands: its page opens, somebody else's to look at. */
+    val opens: Boolean,
+    /** „+ Eintrag" stands: not on a list only looked at. */
+    val adds: Boolean,
     val withdrawn: Withdrawn?,
 )
+
+/**
+ * What the list page opens with: [people] = who else is in it, by id, with the
+ * name shown; [withMe] = I take part (5.66); [locked] = somebody else's
+ * content (163b), [viewOnly] = only to look at.
+ */
+data class ListEditing(val title: String, val people: Map<String, String>, val withMe: Boolean, val locked: Boolean, val viewOnly: Boolean)
 
 class DayLists internal constructor(private val core: AppCore, private val day: DayView, private val tasks: DayTasks) {
     /** Every list with its entries on [date], in the order of the store. */
@@ -89,27 +98,33 @@ class DayLists internal constructor(private val core: AppCore, private val day: 
                     r.optJSONObject("entry")?.let { e -> entry(e, tasks.records(r.optJSONArray("subs")).map { entry(it, emptyList(), own, blocks) }, own, blocks) }
                 },
                 blocked = held.mapNotNull { r -> r.optJSONObject("item")?.let { tasks.blocked(it, events.value, date, today) } },
-                edits = tasks.opens(list),
+                // Withdrawn: its members are still on it until „Behalten", a new entry would reach them (P8-6).
+                opens = list.member("revoked") !is JSONObject,
+                adds = list.member("revoked") !is JSONObject && list.member("viewer") != true,
                 withdrawn = (list.member("revoked") as? JSONObject)?.let { Withdrawn(list.optString("id"), it.member("origin") == "removed") },
             )
         }
     }
 
-    /** The title the page opens with; null when the list is gone or not the person's alone. */
-    fun titleOf(id: String): String? =
-        tasks.records(tasks.ask("lists", JSONObject()) as? JSONArray).firstOrNull { it.optString("id") == id && tasks.opens(it) }?.let { tasks.title(it) }
-
-    /** A new list (null) or the new title of [id]; the list's id, null when nothing was written. */
-    fun save(id: String?, title: String): String? {
-        val fields = JSONObject().put("title", title)
-        val me = core.myDeviceId()
-        val list = if (id == null) {
-            tasks.withId("addList", JSONObject().put("input", fields))
-        } else {
-            tasks.act("changeList", JSONObject().put("id", id).put("patch", fields).put("myDeviceId", me ?: undefMark()).put("own", JSONArray(tasks.ownIds(me)))) as? JSONObject
-        }
-        return list?.member("id") as? String
+    /** What the page of [id] opens with; null when the list is gone or withdrawn and not decided yet. */
+    fun editing(id: String): ListEditing? {
+        val list = tasks.records(tasks.ask("lists", JSONObject()) as? JSONArray).firstOrNull { it.optString("id") == id } ?: return null
+        if (list.member("revoked") is JSONObject) return null
+        val own = tasks.ownIds(core.myDeviceId())
+        val (mine, others) = tasks.records(list.member("invitedMembers") as? JSONArray).partition { it.optString("deviceId") in own }
+        val by = (list.member("invitedBy") as? String).orEmpty()
+        return ListEditing(
+            title = tasks.title(list),
+            people = others.associate { m -> m.optString("deviceId").let { it to tasks.memberName(it, m.member("name") as? String, own) } },
+            withMe = others.isEmpty() || mine.isNotEmpty(),
+            locked = by.isNotEmpty() && by !in own,
+            viewOnly = list.member("viewer") == true,
+        )
     }
+
+    /** A new list (null) or what the page of [id] changed, with its [people] (picker or member ids); the list's id, null when nothing was written. */
+    fun save(id: String?, title: String, people: List<String>, withMe: Boolean, snapshots: Map<String, String?>): String? =
+        tasks.answers.saveList(id, title, people.map { it to day.inviteeName(it, snapshots[it]) }, withMe)
 
     /** „Löschen": the list goes, its entries stay as tasks of their own. */
     fun remove(id: String) { tasks.act("removeList", JSONObject().put("id", id)) }
@@ -124,8 +139,8 @@ class DayLists internal constructor(private val core: AppCore, private val day: 
         tasks.photos.sweep(had)
     }
 
-    /** „+ Eintrag": a new entry of the own list [id]; one made in a group belongs to that group (core `make`). */
-    fun addEntry(id: String, title: String) { tasks.withId("make", JSONObject().put("patch", JSONObject().put("title", title).put("listId", id))) }
+    /** „+ Eintrag": a new entry of the list [id]; one of a shared list goes to its people, one made in a group belongs to that group. */
+    fun addEntry(id: String, title: String) = tasks.answers.addEntry(id, title)
 
     private fun entry(e: JSONObject, subs: List<ListEntry>, own: Collection<String>, blocks: Lazy<List<JSONObject>>): ListEntry {
         val item = e.optJSONObject("item") ?: JSONObject()

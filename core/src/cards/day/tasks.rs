@@ -887,16 +887,6 @@ impl<'a> Session<'a> {
         Ok(Some(Jv::Obj(o)))
     }
 
-    /// What the list page saves (4477ra): [`Session::update_list`] unless the
-    /// list is gone or its content is somebody else's (163b) — then nothing.
-    pub fn change_list(&mut self, id: Option<&Jv>, patch: Option<&Jv>, me: Option<&Jv>, own: &[Jv]) -> R<Option<Jv>> {
-        let stored = self.load_lists();
-        match position(&stored, id)? {
-            Some(i) if !super::members::locked(Some(&stored[i]), me, own)? => self.update_list(id, patch),
-            _ => Ok(None),
-        }
-    }
-
     /// `removeTaskList(id)`.
     pub fn remove_list(&mut self, id: Option<&Jv>) -> R<()> {
         let before = self.load_lists();
@@ -2027,7 +2017,25 @@ pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "remoteDecision" => (Ok(Some(Jv::Bool(s.remote_decision(g("taskId"), g("memberDeviceId"), g("decision"), g("updatedAt"), g("occDate"), &super::members::own_of(g("own")))?))), false),
         "addList" => ret_of(s.add_list(g("input"), g("newId"))?),
         "updateList" => (Ok(s.update_list(g("id"), g("patch"))?), false),
-        "changeList" => (Ok(s.change_list(g("id"), g("patch"), g("myDeviceId"), &super::members::own_of(g("own")))?), false),
+        // 4477vg: what a person writes at a list, and who hears of it (own_list.rs).
+        "saveList" | "addEntry" => {
+            let ids = super::members::own_of(g("own"));
+            let own = super::own_list::Own { me: g("myDeviceId"), name: g("name"), ids: &ids };
+            if q == "addEntry" {
+                ret_of(s.add_entry(g("listId"), g("title"), g("newId"), &own)?)
+            } else {
+                let page = super::own_list::Page {
+                    id: g("id"),
+                    new_id: g("newId"),
+                    title: g("title"),
+                    group: g("groupId"),
+                    viewers: g("viewers"),
+                    members: g("members"),
+                    alone: matches!(g("includeSelf"), Some(Jv::Bool(false))),
+                };
+                ret_of(s.save_page(&page, &own)?)
+            }
+        }
         "removeList" => {
             s.remove_list(g("id"))?;
             (Ok(None), false)

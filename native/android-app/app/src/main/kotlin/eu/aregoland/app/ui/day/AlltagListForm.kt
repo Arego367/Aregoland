@@ -48,11 +48,14 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
+import eu.aregoland.app.day.InvitePeople
+import eu.aregoland.app.day.ListEditing
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
+import eu.aregoland.app.ui.people.FoldCard
 import eu.aregoland.app.ui.theme.Aregoland
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -65,8 +68,12 @@ import kotlinx.coroutines.withContext
  * from the card „Listen" and, for a new list, from beside the list field of
  * the task page.
  *
- * Not yet here: „Einladen" and who else sees it (4477ur) — so only a list
- * that is the person's alone opens —, and the kind „Einkaufsliste" (4477re).
+ * „Einladen" (4477vg, 1108d, 5.66) is a fold: closed it names who is in, open
+ * it has one row per person from the contacts and „Ich mache selbst mit".
+ * Somebody else's list opens to look at, with „Löschen" only.
+ *
+ * Not yet here: who else of a group sees it (4477sw; what stands stays) and
+ * the kind „Einkaufsliste" (4477re).
  */
 
 /** Where the page starts: the stored list [id], or a new one (null). */
@@ -78,27 +85,41 @@ internal val ListStartSaver = listSaver<ListStart?, String?>(
     restore = { l -> if (l.isEmpty()) null else ListStart(l[0]) },
 )
 
-/** [onSaved] gets the list's id; [onDone] closes without one. */
+/** What the page reads before it opens; [of] null = a new list. */
+private class ListRead(val of: ListEditing?, val people: InvitePeople)
+
+/** [onSaved] gets the list's id; [onDone] closes without one. Without [invites] a new list stays the person's alone: the task page cannot send into a shared one yet (4477sw). */
 @Composable
-fun AlltagListForm(day: DayView, start: ListStart, onSaved: (String) -> Unit, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit) {
-    var stored by remember { mutableStateOf(if (start.id == null) "" else null) }
+fun AlltagListForm(day: DayView, start: ListStart, onSaved: (String) -> Unit, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit, invites: Boolean = true) {
+    var read by remember { mutableStateOf<ListRead?>(null) }
     var gone by remember { mutableStateOf(false) }
     LaunchedEffect(start) {
-        val id = start.id ?: return@LaunchedEffect
-        stored = withContext(Dispatchers.Default) { runCatching { day.lists.titleOf(id) }.getOrNull() }
-        gone = stored == null
+        val r = withContext(Dispatchers.Default) {
+            runCatching {
+                val people = if (invites) day.invitePeople() else InvitePeople(emptyList(), emptyMap())
+                if (start.id == null) ListRead(null, people) else day.lists.editing(start.id)?.let { ListRead(it, people) }
+            }.getOrNull()
+        }
+        read = r
+        gone = r == null
     }
     BackHandler { onDone() }
-    // The list went meanwhile, or somebody joined it on another device.
+    // The list went meanwhile, or its creator withdrew it.
     if (gone) LaunchedEffect(Unit) { onDone() }
-    stored?.let { ListForm(day, start.id, it, onSaved, onDone, onMenu) }
+    read?.let { ListForm(day, start.id, it, onSaved, onDone, onMenu) }
 }
 
 @Composable
-private fun ListForm(day: DayView, id: String?, stored: String, onSaved: (String) -> Unit, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -> Unit, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit) {
     val colors = Aregoland.colors
     val scope = rememberCoroutineScope()
+    val stored = r.of?.title.orEmpty()
+    val locked = r.of?.locked == true
     var title by rememberSaveable { mutableStateOf(stored) }
+    // Without me; one id per person as stored, a picked one by its row's id.
+    var people by rememberSaveable(stateSaver = PickedSaver) { mutableStateOf(r.of?.people?.keys.orEmpty().toList()) }
+    var withMe by rememberSaveable { mutableStateOf(r.of?.withMe ?: true) }
+    var inviting by rememberSaveable { mutableStateOf(false) }
     var asking by rememberSaveable { mutableStateOf(false) }
     var writing by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
@@ -112,10 +133,13 @@ private fun ListForm(day: DayView, id: String?, stored: String, onSaved: (String
 
     fun save() {
         val said = title.trim()
-        if (said.isEmpty() || writing) return
+        if (said.isEmpty() || writing || locked) return
         writing = true
+        val chosen = people
+        val takesPart = withMe
+        val names = r.people.rows.associate { it.id to it.snapshot }
         scope.launch {
-            val saved = withContext(Dispatchers.Default) { runCatching { day.lists.save(id, said) }.getOrNull() }
+            val saved = withContext(Dispatchers.Default) { runCatching { day.lists.save(id, said, chosen, takesPart, names) }.getOrNull() }
             if (saved != null) onSaved(saved) else onDone()
         }
     }
@@ -153,7 +177,7 @@ private fun ListForm(day: DayView, id: String?, stored: String, onSaved: (String
                                     final = label(R.string.day__listDeleteFinal),
                                     onCancel = { asking = false },
                                     onConfirm = ::remove,
-                                )
+                                ) { if (r.of?.people.orEmpty().isNotEmpty()) Small(label(R.string.day__editorListDeleteSharedHint)) }
                             } else {
                                 if (id != null) {
                                     OutlinedButton(
@@ -165,7 +189,8 @@ private fun ListForm(day: DayView, id: String?, stored: String, onSaved: (String
                                         Text(" " + label(R.string.day__editorDelete))
                                     }
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                // Somebody else's list has no button that only closes (0.1.8).
+                                if (!locked) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     OutlinedButton(onClick = onDone, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
                                         Text(label(R.string.day__editorCancel))
                                     }
@@ -182,18 +207,69 @@ private fun ListForm(day: DayView, id: String?, stored: String, onSaved: (String
         containerColor = MaterialTheme.colorScheme.background,
     ) { inner ->
         Box(Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp)) {
+            Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (locked) LockedLine(label(if (r.of?.viewOnly == true) R.string.day__editorListViewerHint else R.string.day__editorListReadOnlyHint))
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
                     label = { Text(label(R.string.day__editorTitle)) },
                     placeholder = { Text(label(R.string.day__listPlaceholder)) },
                     singleLine = true,
+                    readOnly = locked,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { save() }),
                     modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 )
+                if (r.people.rows.isNotEmpty()) {
+                    InvitePart(day, r, people, { people = it }, withMe, { withMe = it }, locked, inviting) { inviting = !inviting }
+                }
             }
         }
+    }
+}
+
+/**
+ * „Einladen": the rows decide for everybody who is a contact; a member who is
+ * none any more has no row and stays (as `setFromPicker` keeps them).
+ */
+@Composable
+private fun InvitePart(
+    day: DayView, r: ListRead, people: List<String>, onPeople: (List<String>) -> Unit,
+    withMe: Boolean, onWithMe: (Boolean) -> Unit, locked: Boolean, open: Boolean, onToggle: () -> Unit,
+) {
+    val colors = Aregoland.colors
+    val rows = r.people.rows
+    val picked = rows.filter { row -> people.any { r.people.same(it, row.id) } }.map { it.id }
+    val names = people.map { id -> rows.firstOrNull { r.people.same(it.id, id) }?.label ?: r.of?.people?.get(id).orEmpty() }.filter { it.isNotEmpty() }.distinct()
+    FoldCard(
+        title = label(R.string.day__editorAddMembers),
+        subtitle = names.joinToString(", ").ifEmpty { null },
+        glyph = R.drawable.ic_user_plus,
+        tone = colors.accent to colors.accentSoft,
+        open = open,
+        onToggle = onToggle,
+    ) {
+        Column(Modifier.fillMaxWidth()) {
+            PersonPicks(
+                rows.map { PersonRow(it.id, it.label, it.label) }, picked,
+                label(R.string.day__editorListMembersChosen, picked.size.toString(), rows.size.toString()), requireOne = false, enabled = !locked,
+            ) { next ->
+                var out = people.filter { x -> picked.none { it !in next && r.people.same(it, x) } }
+                for (id in next) if (id !in picked) out = day.togglePerson(out, id, r.people)
+                onPeople(out)
+            }
+            Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp)) {
+                if (locked) LockedLine(label(R.string.day__editorMembersReadOnly))
+                if (!locked && people.isNotEmpty()) SwitchLine(label(R.string.day__editorIncludeSelf), null, withMe, onWithMe)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LockedLine(text: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Glyph(R.drawable.ic_lock, null, tint = Aregoland.colors.textMuted, size = 16.dp)
+        Small(text)
     }
 }

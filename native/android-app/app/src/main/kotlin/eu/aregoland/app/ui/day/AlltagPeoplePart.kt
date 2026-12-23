@@ -59,7 +59,6 @@ internal data class PersonRow(val value: String, val label: String, val short: S
 internal fun PeoplePart(rows: List<PersonRow>, picked: List<String>, onChange: (List<String>) -> Unit) {
     val colors = Aregoland.colors
     var open by rememberSaveable { mutableStateOf(false) }
-    var query by rememberSaveable { mutableStateOf("") }
     val chosen = rows.filter { it.value in picked }
     val names = chosen.map { it.short }
     val moreThan = names.size
@@ -78,59 +77,68 @@ internal fun PeoplePart(rows: List<PersonRow>, picked: List<String>, onChange: (
             }
             val button = label(if (open) R.string.common__done else R.string.common__change)
             TextButton(
-                onClick = {
-                    open = !open
-                    query = ""
-                },
+                onClick = { open = !open },
                 modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = "$button, $title" },
             ) { Text(button, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.accent) }
         }
         if (!open) return@Column
         HorizontalDivider(color = colors.line)
-        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (rows.size >= PEOPLE_SEARCH_FROM) {
-                val searchName = label(R.string.day__peopleSearch)
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text(searchName) },
-                    leadingIcon = { Glyph(R.drawable.ic_search, null, size = 18.dp) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = searchName },
-                )
-            }
-            val needle = query.trim().lowercase(Locale.getDefault())
-            val shown = if (needle.isEmpty()) rows else rows.filter { it.label.lowercase(Locale.getDefault()).contains(needle) }
-            if (shown.isEmpty()) {
-                Text(label(R.string.day__peopleSearchNone, query.trim()), style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
-                return@Column
-            }
-            SelectAllRow(shown.map { it.value }, picked, countOf, onChange)
-            shown.forEach { row ->
-                val active = row.value in picked
-                // The last tick stays: shown chosen, not untickable (`requireOne`).
-                val locked = active && picked.size == 1
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 44.dp)
-                        .background(if (active) colors.accentSoft else colors.surface, RoundedCornerShape(8.dp))
-                        .toggleable(value = active, enabled = !locked, role = Role.Checkbox) { next ->
-                            onChange(if (next) picked + row.value else picked - row.value)
-                        }
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(row.label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = if (active) colors.accent else colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Box(
-                        Modifier.size(20.dp)
-                            .background(if (active) colors.accent else colors.surface, RoundedCornerShape(4.dp))
-                            .border(1.dp, if (active) colors.accent else colors.line, RoundedCornerShape(4.dp)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (active) Glyph(R.drawable.ic_check, null, tint = colors.surface, size = 14.dp)
+        PersonPicks(rows, picked, countOf, requireOne = true, enabled = true, onChange)
+    }
+}
+
+/**
+ * The opened list: „Alle auswählen" with [summary] under it and one row per
+ * person, from nine rows „Name suchen" above it. [requireOne] = one tick
+ * always stays; not [enabled] = only to look at.
+ */
+@Composable
+internal fun PersonPicks(rows: List<PersonRow>, picked: List<String>, summary: String, requireOne: Boolean, enabled: Boolean, onChange: (List<String>) -> Unit) {
+    val colors = Aregoland.colors
+    var query by rememberSaveable { mutableStateOf("") }
+    Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (rows.size >= PEOPLE_SEARCH_FROM) {
+            val searchName = label(R.string.day__peopleSearch)
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text(searchName) },
+                leadingIcon = { Glyph(R.drawable.ic_search, null, size = 18.dp) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = searchName },
+            )
+        }
+        val needle = query.trim().lowercase(Locale.getDefault())
+        val shown = if (needle.isEmpty()) rows else rows.filter { it.label.lowercase(Locale.getDefault()).contains(needle) }
+        if (shown.isEmpty()) {
+            Text(label(R.string.day__peopleSearchNone, query.trim()), style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+            return@Column
+        }
+        SelectAllRow(shown.map { it.value }, picked, summary, requireOne, enabled, onChange)
+        shown.forEach { row ->
+            val active = row.value in picked
+            // The last tick stays: shown chosen, not untickable (`requireOne`).
+            val locked = !enabled || (requireOne && active && picked.size == 1)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
+                    .background(if (active) colors.accentSoft else colors.surface, RoundedCornerShape(8.dp))
+                    .toggleable(value = active, enabled = !locked, role = Role.Checkbox) { next ->
+                        onChange(if (next) picked + row.value else picked - row.value)
                     }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(row.label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = if (active) colors.accent else colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Box(
+                    Modifier.size(20.dp)
+                        .background(if (active) colors.accent else colors.surface, RoundedCornerShape(4.dp))
+                        .border(1.dp, if (active) colors.accent else colors.line, RoundedCornerShape(4.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (active) Glyph(R.drawable.ic_check, null, tint = colors.surface, size = 14.dp)
                 }
             }
         }
@@ -139,10 +147,10 @@ internal fun PeoplePart(rows: List<PersonRow>, picked: List<String>, onChange: (
 
 /**
  * „Alle auswählen" over the list (0.1.38): all on, or — when all are on —
- * off down to one (`requireOne`); the exact state stands as text under it.
+ * off, down to one with [requireOne]; the exact state stands as text under it.
  */
 @Composable
-private fun SelectAllRow(shown: List<String>, picked: List<String>, summary: String, onChange: (List<String>) -> Unit) {
+private fun SelectAllRow(shown: List<String>, picked: List<String>, summary: String, requireOne: Boolean, enabled: Boolean, onChange: (List<String>) -> Unit) {
     val colors = Aregoland.colors
     val kept = picked.filter { it !in shown }
     val all = shown.all { it in picked }
@@ -152,11 +160,11 @@ private fun SelectAllRow(shown: List<String>, picked: List<String>, summary: Str
         Modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
-            .toggleable(value = all, role = Role.Switch) {
+            .toggleable(value = all, enabled = enabled, role = Role.Switch) {
                 onChange(
                     when {
                         !all -> kept + shown.filter { it !in kept }
-                        kept.isNotEmpty() -> kept
+                        kept.isNotEmpty() || !requireOne -> kept
                         else -> listOf(shown.first())
                     },
                 )
@@ -169,6 +177,6 @@ private fun SelectAllRow(shown: List<String>, picked: List<String>, summary: Str
             Text(name, style = MaterialTheme.typography.bodyMedium, color = colors.text)
             Text(summary, style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
         }
-        Switch(checked = all, onCheckedChange = null)
+        Switch(checked = all, onCheckedChange = null, enabled = enabled)
     }
 }

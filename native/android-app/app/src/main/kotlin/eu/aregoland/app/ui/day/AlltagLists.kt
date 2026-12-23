@@ -81,14 +81,13 @@ import eu.aregoland.app.ui.theme.Aregoland
  * on the entry puts it off (4477qy), a tap on its text opens its page
  * (4477qz).
  *
- * An own list has the pencil at its name (its page, `AlltagListForm.kt`) and
- * „+ Eintrag" below its entries, which writes in place; „Neue Liste" stands
- * at the foot of the card (4477ra).
+ * A list has the pencil at its name (its page, `AlltagListForm.kt`) and „+
+ * Eintrag" below its entries, which writes in place, a shared one too
+ * (4477vg); „Neue Liste" stands at the foot of the card (4477ra).
  *
  * A shared entry is ticked and put off as an own one (4477uq). Not yet here:
- * new entries, the pencil and the small chat of a shared list (4477vg), a
- * report to give or to check (4477rc), house tasks put into a list (4477rd),
- * the shopping list (4477re).
+ * the small chat of a shared list (4477vq), a report to give or to check
+ * (4477rc), house tasks put into a list (4477rd), the shopping list (4477re).
  */
 
 @Composable
@@ -137,7 +136,7 @@ private fun ListBlock(list: DayList, folds: Map<String, Boolean>, onFold: (Strin
                     Small(label(R.string.day__bubbleCount, list.open.toString(), list.total.toString()))
                 }
             }
-            if (list.edits) {
+            if (list.opens) {
                 IconButton(onClick = { acts.onList(list.id) }) {
                     Glyph(R.drawable.ic_pencil, "${label(R.string.day__bubbleEdit)}: ${list.title}", tint = colors.textMuted, size = 16.dp)
                 }
@@ -167,7 +166,7 @@ private fun ListBlock(list: DayList, folds: Map<String, Boolean>, onFold: (Strin
                     e.subs.forEach { sub -> key(sub.id) { EntryRow(sub, paint, acts, nested = true) } }
                 }
             }
-            if (list.edits) NewEntry { title -> acts.onAddEntry(list.id, title) }
+            if (list.adds) NewEntry { title -> acts.onAddEntry(list.id, title) }
         }
         if (list.blocked.isNotEmpty()) {
             val fold = "$CARD_LISTS.${list.id}.blocked"

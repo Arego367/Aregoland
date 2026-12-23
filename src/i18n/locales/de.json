@@ -11412,6 +11412,18 @@
             "leave": "Wer meine Aufgabe verlässt, steht nicht mehr darin"
           }
         },
+        "list-share": {
+          "title": "Geteilte Liste: Seite und Einträge",
+          "steps": {
+            "share": "Eine neue geteilte Liste geht an ihre Mitglieder, nicht an meine Geräte",
+            "entry": "Ein neuer Eintrag geht an die Mitglieder seiner Liste",
+            "people": "Wer hinzukommt oder herausfällt, steht auch in den Einträgen richtig",
+            "alone": "Wer selbst nicht mitmacht, steht auch in neuen Einträgen nicht",
+            "viewers": "Wer nur zusehen darf, bekommt Liste und Einträge auch",
+            "refused": "Eine fremde, zurückgezogene oder nur angesehene Liste nimmt nichts an",
+            "private": "Ohne Mitglieder gehört die Liste mit ihren Einträgen nur noch mir"
+          }
+        },
         "task-answers": {
           "title": "Geteilte Aufgaben: meine Antwort",
           "steps": {

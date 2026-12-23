@@ -123,7 +123,7 @@ import {
   eventHasActiveReminder,
 } from "@/app/lib/reminder-scheduler";
 import { askNotificationPermissionOnUse } from "@/app/lib/notif-permission-ask";
-import { loadTasks, loadTaskLists, makeTask, addTaskList, updateTaskList, setListMembers } from "@/app/lib/tasks";
+import { loadTasks, loadTaskLists, makeTask, addListEntry, ownDeviceIds, saveTaskList } from "@/app/lib/tasks";
 import { taskViewerTargets } from "@/app/lib/task-invitations";
 import { declineConflictEvent, altApplyState, type AltApplyState } from "@/app/lib/calendar-conflict-actions";
 import { loadInvitations, invitationsToEvents, answerInvitation, keepRevokedInvitation, deleteRevokedInvitation, uninvitedPersons, inviteTargets, shieldWithheldDelivery, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
@@ -164,7 +164,7 @@ import {
   type ReceivedEventAlternativeProposal,
 } from "@/app/lib/event-alternative-proposals";
 import type { TaskInviteMessage, TaskListInviteMessage } from "@/app/lib/p2p-manager";
-import type { TaskInvitedMember, TaskList, TaskListInvitedMember, TaskStatus } from "@/app/types";
+import type { TaskInvitedMember, TaskList, TaskStatus } from "@/app/types";
 import { Inbox, Plus, CornerDownRight, SlidersHorizontal } from "lucide-react";
 import TaskEditorModal, { type TaskEditorPatch, type ContactPickerEntry } from "./TaskEditorModal";
 import TaskListEditorModal, { type TaskListEditorPatch } from "./TaskListEditorModal";
@@ -2122,45 +2122,10 @@ export default function CalendarScreen({
     // Gleicher Guard wie handleCreateTask: ohne Identity entsteht auch die
     // Hauptaufgabe nie — sonst blieben verwaiste Draft-Einträge zurück.
     if (!myDeviceId) return undefined;
-    const lists = loadTaskLists();
-    const list = draft.listId ? lists.find((l) => l.id === draft.listId) : undefined;
-    const inheritedIds = list?.invitedMembers
-      ?.filter((m) => m.deviceId !== myDeviceId)
-      .map((m) => m.deviceId) ?? [];
-    const stamp = new Date().toISOString();
-    const contacts = loadContacts();
-    // Selbst-Teilnahme (5.66): der Eintrag erbt die Liste — wer sich aus ihr
-    // ausgetragen hat, steht auch hier nicht als Erlediger.
-    const includeSelf = !list?.invitedMembers?.length
-      || list.invitedMembers.some((m) => m.deviceId === myDeviceId);
-    const invitedMembers: TaskInvitedMember[] | undefined =
-      myDeviceId && inheritedIds.length > 0
-        ? [
-            ...(includeSelf
-              ? [{ deviceId: myDeviceId, name: myName, status: "open" as TaskStatus, updatedAt: stamp }]
-              : []),
-            ...inheritedIds.map((id) => {
-              const c = contacts.find((ct) => ct.deviceId === id);
-              return {
-                deviceId: id,
-                name: pickerName(id, c?.displayName),
-                status: "open" as TaskStatus,
-                updatedAt: stamp,
-              };
-            }),
-          ]
-        : undefined;
-    // 4115t/4477th: as any new entry of a group list — its group (core `make`) and its viewers.
-    const viewers = list?.viewers?.length ? list.viewers : undefined;
-    const created = makeTask({
-      title: draft.title,
-      listId: draft.listId,
-      invitedMembers,
-      invitedBy: invitedMembers || viewers ? myDeviceId : undefined,
-      viewers,
-    });
-    const recipients = [...(invitedMembers ? inheritedIds : []), ...taskViewerTargets(created, myDeviceId)];
-    if (recipients.length > 0) {
+    const own = ownDeviceIds();
+    const added = draft.listId ? addListEntry(draft.listId, draft.title, { deviceId: myDeviceId, name: myName, own }) : undefined;
+    const created = added?.task ?? makeTask({ title: draft.title });
+    if (added?.task && added.to.length > 0) {
       const msg: TaskInviteMessage = {
         _t: "task_invite",
         taskId: created.id,
@@ -2171,7 +2136,7 @@ export default function CalendarScreen({
       };
       window.dispatchEvent(
         new CustomEvent("aregoland-send-task-invite", {
-          detail: { msg, recipientDeviceIds: recipients },
+          detail: { msg, recipientDeviceIds: added.to },
         }),
       );
     }
@@ -2188,51 +2153,30 @@ export default function CalendarScreen({
     const myName = ownShareableName();
     if (!myDeviceId) return undefined;
     const contacts = loadContacts();
-    const created = addTaskList({ title: patch.title });
-    // 4115t: the group it was made in, and who of it sees it besides the members.
-    const list = patch.groupId || patch.viewerIds?.length
-      ? updateTaskList(created.id, {
-          ...(patch.groupId ? { groupId: patch.groupId } : {}),
-          ...(patch.viewerIds?.length ? { viewers: patch.viewerIds } : {}),
-        }) ?? created
-      : created;
-    const memberIds = patch.invitedMemberIds ?? [];
-    const viewerIds = taskViewerTargets({ ...list, invitedMembers: memberIds.map((deviceId) => ({ deviceId, name: "", role: "editor" as const })) }, myDeviceId);
-    if (memberIds.length > 0 || viewerIds.length > 0) {
-      // Selbst-Teilnahme (5.66): `includeSelf === false` → ich stelle die Liste
-      // nur für die Gewählten und stehe selbst nicht als Mitglied drin. Urheber
-      // (`invitedBy`) bleibe ich, die Liste und ihr Stand bleiben mir sichtbar.
-      const members: TaskListInvitedMember[] = [
-        ...(patch.includeSelf === false
-          ? []
-          : [{ deviceId: myDeviceId, name: myName, role: "editor" as const }]),
-        ...memberIds
-          .filter((id) => id !== myDeviceId)
-          .map((id) => {
-            const c = contacts.find((ct) => ct.deviceId === id);
-            return {
-              deviceId: id,
-              name: pickerName(id, c?.displayName),
-              role: "editor" as const,
-            };
-          }),
-      ];
-      const updated = members.length > 0 ? setListMembers(list.id, members) : undefined;
-      const recipients = [...memberIds.filter((id) => id !== myDeviceId), ...viewerIds];
-      if (recipients.length > 0) {
-        const msg: TaskListInviteMessage = {
-          _t: "task_list_invite",
-          listId: list.id,
-          senderDeviceId: myDeviceId,
-          senderName: myName,
-          list: updated ?? { ...list, invitedMembers: members, invitedBy: myDeviceId },
-        };
-        window.dispatchEvent(
-          new CustomEvent("aregoland-send-task-list-invite", {
-            detail: { msg, recipientDeviceIds: recipients },
-          }),
-        );
-      }
+    // Its people, its group and who gets it: the core's (`saveTaskList`).
+    const { list, to } = saveTaskList(null, {
+      title: patch.title,
+      groupId: patch.groupId,
+      viewers: patch.viewerIds,
+      members: (patch.invitedMemberIds ?? []).map((id) => ({
+        deviceId: id,
+        name: pickerName(id, contacts.find((ct) => ct.deviceId === id)?.displayName),
+      })),
+      includeSelf: patch.includeSelf,
+    }, { deviceId: myDeviceId, name: myName, own: ownDeviceIds() });
+    if (list && to.length > 0) {
+      const msg: TaskListInviteMessage = {
+        _t: "task_list_invite",
+        listId: list.id,
+        senderDeviceId: myDeviceId,
+        senderName: myName,
+        list,
+      };
+      window.dispatchEvent(
+        new CustomEvent("aregoland-send-task-list-invite", {
+          detail: { msg, recipientDeviceIds: to },
+        }),
+      );
     }
     // Zurückgegeben, damit der Aufgaben-Editor die frisch angelegte Liste
     // gleich auswählen kann (Support #103).

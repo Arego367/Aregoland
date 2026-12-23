@@ -40,13 +40,63 @@ internal class TaskAnswers(private val core: AppCore, private val send: TaskSend
                 "status" -> send.status(mine("task_status_update", msg, me), to)
                 "itemStatus" -> send.itemStatus(mine("task_list_item_status", msg, me), to)
                 // „Verschieben" of a „Muss bis …" by its creator is an edit for everybody.
-                "invite" -> send.invite(
-                    JSONObject().put("_t", "task_invite").put("taskId", task.optString("id")).put("senderDeviceId", me).put("senderName", ownName())
-                        .put("task", task).put("members", task.member("invitedMembers") as? JSONArray ?: JSONArray()),
-                    to,
-                )
+                "invite" -> invite(task, me, to)
             }
         }
+    }
+
+    private fun invite(task: JSONObject, me: String, to: List<String>) {
+        send?.invite(
+            JSONObject().put("_t", "task_invite").put("taskId", task.optString("id")).put("senderDeviceId", me).put("senderName", ownName())
+                .put("task", task).put("members", task.member("invitedMembers") as? JSONArray ?: JSONArray()),
+            to,
+        )
+    }
+
+    /**
+     * What the list page saves (4477vg, core `own_list.rs` `saveList`): a new
+     * list ([id] null) or a stored one with its [people] (id and the name they
+     * are sent with, without me); [withMe] = I take part (5.66). Its people
+     * get the list, who was taken out the withdrawal ([listLeft]). The list's
+     * id, null when nothing was written.
+     */
+    fun saveList(id: String?, title: String, people: List<Pair<String, String>>, withMe: Boolean): String? {
+        val me = core.myDeviceId()
+        val said = asked(
+            "saveList",
+            mine().put("id", id ?: undefMark()).put("title", title).put("includeSelf", withMe)
+                .put("members", JSONArray(people.map { (p, name) -> JSONObject().put("deviceId", p).put("name", name) })),
+        )
+        val list = said?.member("list") as? JSONObject ?: return null
+        val to = ids(said.optJSONArray("to"))
+        if (me != null && to.isNotEmpty()) {
+            send?.inviteList(
+                JSONObject().put("_t", "task_list_invite").put("listId", list.optString("id")).put("senderDeviceId", me).put("senderName", ownName()).put("list", list),
+                to,
+            )
+        }
+        return list.optString("id")
+    }
+
+    /** „+ Eintrag" (core `addEntry`): the entry takes its list's people, and they get it. */
+    fun addEntry(list: String, title: String) {
+        val said = asked("addEntry", mine().put("listId", list).put("title", title)) ?: return
+        val task = said.member("task") as? JSONObject ?: return
+        val to = ids(said.optJSONArray("to"))
+        val me = core.myDeviceId()
+        if (me != null && to.isNotEmpty()) invite(task, me, to)
+    }
+
+    /** Who acts, as `own_list.rs` reads it. */
+    private fun mine(): JSONObject {
+        val me = core.myDeviceId()
+        return JSONObject().put("myDeviceId", me ?: undefMark()).put("name", ownName()).put("own", JSONArray(store.ownIds(me)))
+    }
+
+    /** One action that may make something: the core asks for the new id first. */
+    private fun asked(q: String, args: JSONObject): JSONObject? {
+        val first = store.act(q, args) as? JSONObject
+        return if (first?.optBoolean("needId") == true) store.act(q, args.put("newId", java.util.UUID.randomUUID().toString())) as? JSONObject else first
     }
 
     /**

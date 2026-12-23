@@ -296,6 +296,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
             },
             onDone = { makingList = false },
             onMenu = onMenu,
+            invites = false,
         )
         return
     }
