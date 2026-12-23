@@ -87,7 +87,7 @@ import org.json.JSONObject
  * „Aufgabe erstellen". A picked photo is stored at once and deleted again
  * when no task took it (`TaskPhotos.sweep`).
  *
- * Not yet here: „Für wen" — so only a task that is the person's alone opens (4477rb).
+ * Not yet here: „Für wen" — so only a task that is the person's alone opens (4477sw).
  */
 
 /** Where the page starts: the stored task or occurrence [id], or a new one with the due date [due]. */

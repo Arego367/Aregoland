@@ -2011,13 +2011,15 @@ pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "done" => (Ok(s.done(g("id"), g("date"))?), false),
         "unmark" => (Ok(s.unmark(g("id"), g("date"))?), false),
         "snooze" => (Ok(s.snooze(g("id"), g("until"))?), false),
-        "tick" => (Ok(Some(Jv::s(s.tick(g("id"))?))), false),
-        "putOff" => (Ok(Some(s.put_off(g("id"), g("until"), g("myDeviceId"), &super::members::own_of(g("own")))?)), false),
-        "cancel" => (Ok(s.cancel(g("id"))?), false),
-        "reopen" => (Ok(s.reopen(g("id"))?), false),
+        // 4477uq: a person's own tap — tick, put off, call off, open again — and who hears of it (own_answer.rs).
+        "answer" => {
+            let what = g("what").map(|w| String::from_utf16_lossy(&to_str(Some(w)))).unwrap_or_default();
+            let own = super::members::own_of(g("own"));
+            let act = super::own_answer::Act { what: &what, id: g("id"), until: g("until"), me: g("myDeviceId"), name: g("name"), at: g("at"), own: &own };
+            (Ok(Some(s.answer(&act)?)), false)
+        }
         "cancelMark" => (Ok(s.cancel_mark(g("taskId"), g("key"), g("mark"))?), false),
         "cascadeUp" => (Ok(s.cascade_up(g("taskId"))?), false),
-        "myStatus" => (Ok(s.my_status(g("taskId"), g("deviceId"), g("name"), g("status"), g("snoozedUntil"), &super::members::own_of(g("own")))?), false),
         "remoteStatus" => (Ok(Some(Jv::Bool(s.remote_status(g("taskId"), g("member"), g("occDate"), g("snoozedUntil"))?))), false),
         "report" => (Ok(s.report(g("taskId"), g("deviceId"), g("name"), g("report"), g("occDate"), &super::members::own_of(g("own")))?), false),
         "remoteReport" => (Ok(Some(Jv::Bool(s.remote_report(g("taskId"), g("member"), g("report"), g("occDate"), &super::members::own_of(g("own")))?))), false),

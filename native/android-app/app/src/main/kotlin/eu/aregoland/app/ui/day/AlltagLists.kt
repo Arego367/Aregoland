@@ -85,8 +85,9 @@ import eu.aregoland.app.ui.theme.Aregoland
  * „+ Eintrag" below its entries, which writes in place; „Neue Liste" stands
  * at the foot of the card (4477ra).
  *
- * Not yet here: ticking a shared entry, its new entries and its pencil (4477rb), a withdrawn list or entry and a shared list's small chat (4477rb), a report
- * to check (4477rc), house tasks put into a list (4477rd), the shopping list
+ * A shared entry is ticked and put off as an own one (4477uq). Not yet here:
+ * new entries and the pencil of a shared list, a withdrawn list or entry and
+ * a shared list's small chat (4477ur), a report to give or to check (4477rc), house tasks put into a list (4477rd), the shopping list
  * (4477re).
  */
 

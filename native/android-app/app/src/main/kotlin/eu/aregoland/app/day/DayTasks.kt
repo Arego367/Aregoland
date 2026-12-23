@@ -16,12 +16,13 @@ import org.json.JSONObject
  * is card 5 `tasks` in the core (`dayRows`, `waitingOn`, `cardFacts`); here
  * stand only the names, the group's stage and the sections.
  *
- * What a person does to an own task (4477qy) — tick, count, put off, call
- * off, open again — is one action of the same part each, and so are the pages
+ * What a person does to a task — tick, put off, call off, open again — goes
+ * through [TaskAnswers], on a shared one to its people too (4477uq). Counting
+ * is one action of the same part each (4477qy), and so are the pages
  * „Neue Aufgabe" and „Aufgabe bearbeiten" ([editing], [save], [remove],
  * 4477qz); what the core names beside it is done by [TaskStore]: the change
  * is noted for the own devices. The task's pictures: [photos] (4477sr). Not
- * yet here: a shared task (its state has to travel, 4477rb), the
+ * yet here: the page of a shared task (4477sw), its approval (4477rc), the
  * reminders and the notices of a task let go or finished by its last sub-task
  * (cover 4480).
  */
@@ -217,8 +218,10 @@ class DayTasks internal constructor(
     private val day: DayView,
     private val names: NameFacts,
     private val unknownName: String,
+    send: TaskSend?,
 ) {
-    private val store = TaskStore(core)
+    private val answers = TaskAnswers(core, send)
+    private val store = answers.store
 
     /** The tasks' pictures on this device. */
     val photos = TaskPhotos(core, this)
@@ -241,21 +244,21 @@ class DayTasks internal constructor(
         }
         val (visible, held) = rows.partition { it.of.optBoolean("visible") }
         val (finished, active) = visible.partition { it.of.optBoolean("finished") }
-        val facts = { row: Row -> ask("cardFacts", args().put("item", row.item).put("now", now)) as? JSONObject ?: JSONObject() }
+        val facts = { item: JSONObject -> ask("cardFacts", args().put("item", item).put("now", now)) as? JSONObject ?: JSONObject() }
 
         // The web's order: „Eigene Aufgaben" always stands, then each group as its first task comes — held-back and finished ones name it too.
         val bySection = LinkedHashMap<String, MutableList<TaskCardRow>>()
         bySection[OWN] = ArrayList()
         for (row in rows) row.group?.let { bySection.getOrPut(it) { ArrayList() } }
         val blocks = lazy { day.timeBlocks() }
-        for (row in active) bySection.getValue(row.group ?: OWN).add(cardRow(row.item, facts(row), own, blocks))
+        for (row in active) bySection.getValue(row.group ?: OWN).add(cardRow(row.item, facts, own, blocks))
 
         val events = lazy { core.askDay("events", "load") as? JSONArray ?: JSONArray() }
         return DayTaskCard(
             sections = bySection.filter { (k, list) -> k == OWN || list.isNotEmpty() }
                 .map { (k, list) -> TaskSection(if (k == OWN) null else day.cards.groupName(k), list) },
             blocked = held.map { blocked(it.item, events.value, date, today) },
-            finished = finished.map { finishedRow(it.item, facts(it)) },
+            finished = finished.map { finishedRow(it.item, facts(it.item)) },
             open = visible.count { it.of.optString("status") != "done" && !truthy(it.item.member("cancelledAt")) },
             total = visible.size,
             atOnce = (places?.member("alltagAtOnce") as? Number)?.toInt()?.takeIf { it in AT_ONCE } ?: AT_ONCE_DEFAULT,
@@ -270,7 +273,8 @@ class DayTasks internal constructor(
 
     private class Row(val item: JSONObject, val group: String?, val of: JSONObject)
 
-    private fun cardRow(item: JSONObject, f: JSONObject, own: Collection<String>, blocks: Lazy<List<JSONObject>>): TaskCardRow {
+    private fun cardRow(item: JSONObject, facts: (JSONObject) -> JSONObject, own: Collection<String>, blocks: Lazy<List<JSONObject>>): TaskCardRow {
+        val f = facts(item)
         val members = records(item.member("invitedMembers") as? JSONArray)
         val (mine, others) = members.partition { it.optString("deviceId") in own }
         val series = f.optBoolean("series")
@@ -294,8 +298,7 @@ class DayTasks internal constructor(
             missed = if (f.optBoolean("late")) item.member("dueTime") as? String else null,
             count = f.optInt("count"),
             subs = records(f.optJSONArray("subs")).map { sub ->
-                val shared = records(sub.member("invitedMembers") as? JSONArray).isNotEmpty()
-                SubTask(sub.optString("id"), title(sub), acts && !shared && sub.member("viewer") != true, opens(sub))
+                SubTask(sub.optString("id"), title(sub), acts && acts(facts(sub)), opens(sub))
             },
             subsDone = f.optInt("subsDone"),
             acts = acts,
@@ -310,13 +313,15 @@ class DayTasks internal constructor(
 
     private fun finishedRow(item: JSONObject, f: JSONObject): FinishedTask {
         val by = f.member("calledOffBy") as? JSONObject
+        val calledOff = truthy(item.member("cancelledAt"))
         return FinishedTask(
             id = item.optString("id"),
             title = title(item),
             at = (f.member("stamp") as? String)?.let { stampMs(it) },
-            calledOff = truthy(item.member("cancelledAt")),
+            calledOff = calledOff,
             by = by?.let { names.peerLabel(it.optString("id"), unknownName, it.member("name") as? String) },
-            reopens = !f.optBoolean("shared") && !f.optBoolean("viewOnly"),
+            // Of a shared one a call-off is everybody's to lift, a done only my own.
+            reopens = !f.optBoolean("viewOnly") && (calledOff || !f.optBoolean("shared") || acts(f)),
         )
     }
 
@@ -361,10 +366,10 @@ class DayTasks internal constructor(
 
     internal fun ownIds(me: String?): Set<String> = store.ownIds(me)
 
-    /** The buttons stand: the task is the person's to act on, and its state has nobody else to reach (4477rb). */
-    internal fun acts(facts: JSONObject): Boolean = facts.optBoolean("acts") && !facts.optBoolean("shared")
+    /** The buttons stand: the task is the person's to act on, and its done needs no approval (its report is 4477rc). */
+    internal fun acts(facts: JSONObject): Boolean = facts.optBoolean("acts") && !facts.optBoolean("byApproval")
 
-    /** A tap opens its page: the task is the person's alone — an edit of a shared one has to travel (4477rb). */
+    /** A tap opens its page: the task is the person's alone — the page of a shared one is 4477sw. */
     internal fun opens(item: JSONObject): Boolean = item.member("viewer") != true &&
         (item.member("invitedBy") as? String).isNullOrEmpty() &&
         SHARED_WITH.all { ((item.member(it) as? JSONArray)?.length() ?: 0) == 0 }
@@ -385,7 +390,7 @@ class DayTasks internal constructor(
         val choices = ask("waitChoices", JSONObject().put("id", task?.optString("id") ?: undefMark()).put("own", own).put("today", today).put("localToday", today)) as? JSONArray
         val byName = java.text.Collator.getInstance(java.util.Locale.getDefault())
         val lists = records(ask("lists", JSONObject()) as? JSONArray)
-        // An entry of a shared list goes to its members, which has to travel (4477rb); the one it already lies in stays named.
+        // An entry of a shared list goes to its members, which is 4477ur; the one it already lies in stays named.
         val mine = lists.filter { opens(it) }
         return TaskEditing(
             task = task,
@@ -473,7 +478,7 @@ class DayTasks internal constructor(
     }
 
     /** The tick of a card, a sub-task or an entry: done, or open again. */
-    fun tick(id: String) { act("tick", JSONObject().put("id", id)) }
+    fun tick(id: String) = answers.answer("tick", id)
 
     /** One more on a counted habit. */
     fun more(id: String) { act("done", JSONObject().put("id", id)) }
@@ -481,17 +486,16 @@ class DayTasks internal constructor(
     /** One less. */
     fun less(id: String) { act("unmark", JSONObject().put("id", id)) }
 
-    /** „Absagen": out of the day, not counted as done. */
-    fun callOff(id: String) { act("cancel", JSONObject().put("id", id)) }
+    /** „Absagen": out of the day, not counted as done; a shared one for everybody. */
+    fun callOff(id: String) = answers.answer("callOff", id)
 
     /** „Wieder öffnen" and „Rückgängig". */
-    fun reopen(id: String) { act("reopen", JSONObject().put("id", id)) }
+    fun reopen(id: String) = answers.answer("reopen", id)
 
     /** „Verschieben" from the shown day [from]. */
     fun putOff(id: String, from: String, to: PutOff) {
         val until = (ask("putOffDays", JSONObject().put("day", from)) as? JSONObject)?.member(to.key) as? String ?: return
-        val me = core.myDeviceId()
-        act("putOff", JSONObject().put("id", id).put("until", until).put("myDeviceId", me ?: undefMark()).put("own", JSONArray(ownIds(me))))
+        answers.answer("putOff", id, until)
     }
 
     /** One action of the tasks part with what it names beside the change; nothing is written while the core still asks. */

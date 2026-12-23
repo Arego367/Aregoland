@@ -138,6 +138,7 @@ pub mod shopping_flow;
 pub mod household;
 pub mod store;
 pub mod sync;
+pub mod own_answer;
 pub mod tasks;
 pub mod task_editor;
 pub mod task_photos;

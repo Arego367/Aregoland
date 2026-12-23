@@ -65,7 +65,7 @@ import kotlinx.coroutines.withContext
  * from the card „Listen" and, for a new list, from beside the list field of
  * the task page.
  *
- * Not yet here: „Einladen" and who else sees it (4477rb) — so only a list
+ * Not yet here: „Einladen" and who else sees it (4477ur) — so only a list
  * that is the person's alone opens —, and the kind „Einkaufsliste" (4477re).
  */
 

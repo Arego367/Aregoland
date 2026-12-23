@@ -23,7 +23,7 @@ data class TaskPhoto(val id: String, val mime: String)
  * attachment store for them: the bytes lie sealed in the core's media store
  * (card 0.133 „The media store") under the photo's id with `scope: task`; the
  * task itself holds only [TaskPhoto]. Nothing leaves the device here: a task
- * that others get does not open yet (4477rb).
+ * that others get does not open yet (4477sw).
  *
  * A picture is stored when it is picked, so it survives the page being
  * redrawn; [sweep] deletes what no task carries: at once what the page let go,

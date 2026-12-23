@@ -65,7 +65,7 @@ import { stampUpdatedAt } from '@/app/lib/calendar-sync';
 import { mergeTaskReplicas } from '@/app/lib/tasks-sync';
 import { buildCalendarResync, chunkCalendarResync } from '@/app/lib/calendar-resync';
 import { callSync } from '@/app/lib/day-core';
-import { TASKS_KEY, addTask, addTaskList, askInTaskSession, cancelTask, changeTask, changeTaskList, dayTaskRows, deleteRevokedList, deleteRevokedTask, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, loadTaskLists, loadTasks, makeTask, markTaskDone, putOffDays, putOffTask, removeTask, reopenTask, removeTaskList, taskDeadlinePassed, taskReminderRow, taskReminderRules, taskSwitches, taskSubtasks, taskSwitchFields, taskTicksNeeded, taskTurn, taskWaitChoices, taskWaitDeps, taskWaitRows, taskWaitingOn, tickTask, unmarkTaskDone, updateTask, updateTaskList } from '@/app/lib/tasks';
+import { TASKS_KEY, addTask, addTaskList, answerTask, askInTaskSession, changeTask, changeTaskList, dayTaskRows, deleteRevokedList, deleteRevokedTask, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, loadTaskLists, loadTasks, makeTask, markTaskDone, putOffDays, removeTask, removeTaskList, taskDeadlinePassed, taskReminderRow, taskReminderRules, taskSwitches, taskSubtasks, taskSwitchFields, taskTicksNeeded, taskTurn, taskWaitChoices, taskWaitDeps, taskWaitRows, taskWaitingOn, unmarkTaskDone, updateTask, updateTaskList } from '@/app/lib/tasks';
 import { renderReminderText, genericReminderTitle } from '@/app/lib/reminder-text';
 import { buildSnapshot } from '@/app/lib/day-widget';
 import { loadDayWidgetFilter } from '@/app/lib/day-preferences';
@@ -5017,6 +5017,12 @@ const taskActs = scenarioOf({
     };
     const stored = (id: string) => loadTasks().find((x) => x.id === id);
     const DAY = '2026-11-04';
+    const ME = 'tm-acts-me';
+    const answer = (what: Parameters<typeof answerTask>[0], id: string, until?: string) => {
+      const said = answerTask(what, id, { deviceId: ME, name: NO_NAME, own: [ME] }, until);
+      if (said.send.length) throw new Error(`an own task goes out: ${JSON.stringify(said.send)}`);
+      return said;
+    };
     try {
       await ctx.step('days', async () => {
         const said = ['2026-11-04', '2026-11-07', '2026-11-08', '2026-12-31'].map((d) => Object.values(putOffDays(d)).join('/')).join();
@@ -5025,37 +5031,134 @@ const taskActs = scenarioOf({
       });
       await ctx.step('tick', async () => {
         const id = make('Haken');
-        if (tickTask(id) !== 'done' || stored(id)?.status !== 'done') throw new Error(`the first tick leaves it ${stored(id)?.status}`);
-        if (tickTask(id) !== 'open' || stored(id)?.status !== 'open') throw new Error(`the second tick leaves it ${stored(id)?.status}`);
-        if (tickTask('tm-nobody') !== 'gone') throw new Error('a task that is gone was ticked');
+        if (answer('tick', id).state !== 'done' || stored(id)?.status !== 'done') throw new Error(`the first tick leaves it ${stored(id)?.status}`);
+        if (answer('tick', id).state !== 'open' || stored(id)?.status !== 'open') throw new Error(`the second tick leaves it ${stored(id)?.status}`);
+        if (answer('tick', 'tm-nobody').state !== 'gone') throw new Error('a task that is gone was ticked');
       });
       await ctx.step('counted', async () => {
         const id = make('Zähler', { dueDate: '2026-11-01', recurrence: 'FREQ=DAILY', allowMultiTap: true, timesPerDay: 2 });
         const occ = `${id}@${DAY}`;
-        tickTask(occ);
+        answer('tick', occ);
         if (stored(id)?.completedDates?.[DAY] !== 1) throw new Error('the first tick does not count one');
-        tickTask(occ);
+        answer('tick', occ);
         if (stored(id)?.completedDates?.[DAY] !== 2) throw new Error('the second tick does not count two');
         markTaskDone(occ);
-        if (tickTask(occ) !== 'open' || stored(id)?.completedDates?.[DAY]) throw new Error('the tick on a done day does not clear it');
+        if (answer('tick', occ).state !== 'open' || stored(id)?.completedDates?.[DAY]) throw new Error('the tick on a done day does not clear it');
       });
       await ctx.step('putOff', async () => {
-        const ME = 'tm-acts-me';
         const plain = make('Später', { dueDate: DAY });
-        if (putOffTask(plain, '2026-11-07', ME, [ME]).state !== 'snoozed' || stored(plain)?.snoozedUntil !== '2026-11-07' || stored(plain)?.dueDate !== DAY) throw new Error('a plain task does not sleep until the day');
+        if (answer('putOff', plain, '2026-11-07').state !== 'snoozed' || stored(plain)?.snoozedUntil !== '2026-11-07' || stored(plain)?.dueDate !== DAY) throw new Error('a plain task does not sleep until the day');
         const must = make('Muss bis', { dueDate: DAY, dueTime: '17:00' });
-        const put = putOffTask(must, '2026-11-07', ME, [ME]);
+        const put = answer('putOff', must, '2026-11-07');
         if (put.state !== 'moved' || put.task?.dueDate !== '2026-11-07' || stored(must)?.status !== 'open') throw new Error('a „Muss bis" task does not move to its new day');
       });
       await ctx.step('callOff', async () => {
         const id = make('Absage');
-        cancelTask(id);
+        answer('callOff', id);
         if (!stored(id)?.cancelledAt || stored(id)?.completedAt) throw new Error('called off reads as done');
-        reopenTask(id);
+        answer('reopen', id);
         if (stored(id)?.status !== 'open' || stored(id)?.cancelledAt) throw new Error('it does not open again');
       });
     } finally {
       for (const id of made) removeTask(id);
+    }
+  },
+});
+
+/**
+ * 4477uq (card 5 5.37, 5.41, 5.49, 5.60): a person's own tap on a shared task,
+ * on the web and in the native app one rule of the core — what it stores and
+ * who has to hear of it. Made-up people; the packets are read, not sent, and
+ * at the end nothing is left.
+ */
+const taskAnswers = scenarioOf({
+  id: 'calendar.task-answers',
+  timeoutMs: 30_000,
+  async run(ctx) {
+    await whenCards();
+    const ME = 'tm-answer-me';
+    const P = 'tm-answer-partner';
+    const Q = 'tm-answer-third';
+    const DAY = '2026-11-04';
+    const T0 = '2026-11-01T08:00:00.000Z';
+    const made: string[] = [];
+    let listId = '';
+    const people = (...ids: string[]) => ids.map((deviceId) => ({ deviceId, name: NO_NAME, status: 'open' as const, updatedAt: T0 }));
+    const make = (title: string, more: Partial<Task>): string => {
+      const id = addTask({ title: `Testlauf: ${title}`, ...more } as Omit<Task, 'id' | 'createdAt' | 'status' | 'updatedAt'>).id;
+      made.push(id);
+      return id;
+    };
+    const stored = (id: string) => loadTasks().find((x) => x.id === id);
+    const member = (id: string, dev: string) => stored(id)?.invitedMembers?.find((m) => m.deviceId === dev);
+    const answer = (what: Parameters<typeof answerTask>[0], id: string, until?: string) => answerTask(what, id, { deviceId: ME, name: NO_NAME, own: [ME] }, until);
+    const goes = (said: ReturnType<typeof answerTask>) => said.send.map((p) => `${p.way}:${[...p.to].sort().join('+')}`).join();
+    try {
+      await ctx.step('tick', async () => {
+        const id = make('geteilt', { invitedBy: P, invitedMembers: people(P, ME, Q) });
+        const said = answer('tick', id);
+        const packet = said.send[0];
+        if (said.state !== 'done' || member(id, ME)?.status !== 'done' || member(id, P)?.status !== 'open') throw new Error(`my tick leaves ${JSON.stringify(stored(id)?.invitedMembers)}`);
+        if (goes(said) !== `status:${[P, Q].sort().join('+')}`) throw new Error(`it goes to ${goes(said)}`);
+        if (packet.way !== 'status' || packet.msg.status !== 'done' || packet.msg.updatedAt !== member(id, ME)?.updatedAt) throw new Error(`the packet says ${JSON.stringify(packet)}`);
+        if (answer('reopen', id).state !== 'open' || member(id, ME)?.status !== 'open') throw new Error('it does not open again');
+      });
+      await ctx.step('day', async () => {
+        const id = make('Serie', { dueDate: '2026-11-01', recurrence: 'FREQ=DAILY', invitedBy: P, invitedMembers: people(P, ME) });
+        const packet = answer('tick', `${id}@${DAY}`).send[0];
+        if (packet?.way !== 'status' || packet.msg.date !== DAY || packet.msg.taskId !== id) throw new Error(`the packet of a day says ${JSON.stringify(packet)}`);
+        if (member(id, ME)?.occurrences?.[DAY]?.status !== 'done' || member(id, ME)?.status !== 'open') throw new Error('the tick of one day is not the day\'s alone');
+      });
+      await ctx.step('putOff', async () => {
+        const id = make('später', { dueDate: DAY, invitedBy: P, invitedMembers: people(P, ME) });
+        const packet = answer('putOff', id, '2026-11-07').send[0];
+        if (packet?.way !== 'status' || packet.msg.status !== 'snoozed' || packet.msg.snoozedUntil !== '2026-11-07' || member(id, ME)?.status !== 'snoozed') throw new Error(`put off as ${JSON.stringify(packet)}`);
+        const must = make('Muss bis', { dueDate: DAY, dueTime: '17:00', invitedBy: ME, invitedMembers: people(ME, P) });
+        const said = answer('putOff', must, '2026-11-07');
+        if (said.state !== 'moved' || stored(must)?.dueDate !== '2026-11-07' || goes(said) !== `invite:${P}`) throw new Error(`its creator moves „Muss bis" as ${said.state}, ${goes(said)}`);
+      });
+      await ctx.step('callOff', async () => {
+        const id = make('Absage', { invitedBy: P, invitedMembers: people(P, ME) });
+        const off = answer('callOff', id).send[0];
+        if (off?.way !== 'status' || off.msg.cancel !== 'set' || off.msg.status !== 'open' || !stored(id)?.cancelledAt) throw new Error(`the call-off says ${JSON.stringify(off)}`);
+        // The lift has to be the later one.
+        await new Promise((r) => setTimeout(r, 5));
+        const back = answer('reopen', id).send[0];
+        if (back?.way !== 'status' || back.msg.cancel !== 'lift' || stored(id)?.cancelledAt) throw new Error(`the way back says ${JSON.stringify(back)}`);
+      });
+      await ctx.step('entry', async () => {
+        // A list gets its members after it is made, never with it.
+        listId = addTaskList({ title: 'Testlauf: geteilte Liste' }).id;
+        updateTaskList(listId, { invitedBy: P, invitedMembers: people(P, ME, Q) } as unknown as Parameters<typeof updateTaskList>[1]);
+        const id = make('Eintrag', { listId, invitedBy: P, invitedMembers: people(P, ME) });
+        const said = answer('tick', id);
+        if (goes(said) !== `status:${P},itemStatus:${[P, Q].sort().join('+')}`) throw new Error(`an entry's tick goes to ${goes(said)}`);
+      });
+      await ctx.step('refused', async () => {
+        const watched = make('nur ansehen', { viewer: true, invitedBy: P, invitedMembers: people(P) });
+        const set = make('nur gestellt', { invitedBy: ME, invitedMembers: people(P) });
+        const report = make('bestätigen', { requiresApproval: true, invitedBy: P, invitedMembers: people(P, ME) });
+        const said = [answer('tick', watched), answer('callOff', watched), answer('tick', set), answer('tick', report), answer('tick', 'tm-nobody')];
+        const states = said.map((s) => s.state).join();
+        if (states !== 'viewer,viewer,nothing,report,gone' || said.some((s) => s.send.length)) throw new Error(`they answer ${states}`);
+        if (member(set, ME) || member(report, ME)?.status !== 'open' || stored(watched)?.cancelledAt) throw new Error('a refused tap wrote something');
+      });
+      await ctx.step('turn', async () => {
+        const id = make('abwechselnd', { dueDate: '2026-11-01', recurrence: 'FREQ=DAILY', turns: { order: [P, ME] }, invitedBy: ME, invitedMembers: people(P, ME) });
+        const said = answer('tick', `${id}@${DAY}`);
+        const packet = said.send[0];
+        if (said.state !== 'approved' || packet?.way !== 'decision' || packet.msg.memberDeviceId !== P || goes(said) !== `decision:${P}`) throw new Error(`the creator's tick for the one up is ${said.state}, ${JSON.stringify(packet)}`);
+      });
+    } finally {
+      // Nobody of these people exists: the tasks go without a word to them.
+      for (const id of made) {
+        updateTask(id, { invitedMembers: undefined, invitedBy: undefined });
+        removeTask(id);
+      }
+      if (listId) {
+        updateTaskList(listId, { invitedMembers: undefined, invitedBy: undefined } as unknown as Parameters<typeof updateTaskList>[1]);
+        removeTaskList(listId);
+      }
     }
   },
 });
@@ -25188,6 +25291,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   wireGuard,
   taskInvites,
   taskReceived,
+  taskAnswers,
   timeBlocks,
   calendarOwnDevices,
   daySync,

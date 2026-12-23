@@ -211,7 +211,7 @@ class MainActivity : ComponentActivity() {
             // 4477nv/ow: the calendar's packets — one instance, it is a queue family of the outbox.
             val calendarOutbox = remember(core) { CalendarOutbox(core, lineSelf, lineOutbox) }
             // 4477rb: the shared tasks' and lists' packets, a queue family of the same outbox.
-            remember(core) { TaskOutbox(core, lineSelf, lineOutbox) }
+            val taskOutbox = remember(core) { TaskOutbox(core, lineSelf, lineOutbox) }
             // 6147k: what comes in on the line — the 1:1 text and the receipts.
             // 4477cr/cs/dx: the guardians' queue of a child account and its send over the server line —
             // a run after each queueing and at every presence (`auth_ok`, `presence_update`); 4477ct: the receipts.
@@ -412,7 +412,7 @@ class MainActivity : ComponentActivity() {
                 remember(core) { AppSettings(core) },
                 // 4477ha: Alltag's read model (the core's day map) and its colours.
                 // 4477nv: an appointment change goes to its invitees through the delivery door.
-                remember(core) { DayView(core, context.getString(R.string.menschen__unknownLabel), guardianRelay::deviceIds, calendarOutbox) },
+                remember(core) { DayView(core, context.getString(R.string.menschen__unknownLabel), guardianRelay::deviceIds, calendarOutbox, taskOutbox) },
                 remember(core) { DayPaint(core) },
             )
             return

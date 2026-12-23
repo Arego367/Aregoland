@@ -133,6 +133,8 @@ class DayView(
     private val guardians: (String) -> List<String> = { emptyList() },
     /** Where an appointment change is sent to its invitees (4477nv); null = nothing goes. */
     private val calendar: CalendarSend? = null,
+    /** Where a tap on a shared task is sent to its people (4477uq); null = nothing goes. */
+    taskSend: TaskSend? = null,
 ) {
     private val own = OwnFacts(core)
     private val names = NameFacts(core)
@@ -142,7 +144,7 @@ class DayView(
     val cards = DayCards(core, this, names)
 
     /** What its card „Aufgaben" shows (4477qx). */
-    val tasks = DayTasks(core, this, names, unknownName)
+    val tasks = DayTasks(core, this, names, unknownName, taskSend)
     val lists = DayLists(core, this, tasks)
 
     /**

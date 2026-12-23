@@ -40,12 +40,12 @@ pub struct Me<'a> {
 
 impl Me<'_> {
     /// `isMineId(id)`.
-    fn is(&self, id: Option<&Jv>) -> bool {
+    pub(super) fn is(&self, id: Option<&Jv>) -> bool {
         truthy(id) && (same(id, self.id) || has(self.own, id))
     }
 
     /// `ownerNotParticipating(task)`: the creator who only set the task.
-    fn only_set(&self, task: Option<&Jv>, members: &[Jv]) -> R<bool> {
+    pub(super) fn only_set(&self, task: Option<&Jv>, members: &[Jv]) -> R<bool> {
         if members.is_empty() || !self.is(get(task, "invitedBy")?) {
             return Ok(false);
         }
@@ -394,7 +394,7 @@ impl Session<'_> {
     }
 
     /// What the card of `item` says beside its title on `day` (4477qx):
-    /// `{series, count, locked, onlySet, viewOnly, shared, acts, pending, isNew, turn, late,
+    /// `{series, count, locked, onlySet, viewOnly, shared, acts, byApproval, pending, isNew, turn, late,
     /// stamp, calledOffBy, subs, subsDone}` — a series' occurrence, the taps of a counted habit (0 = not counted),
     /// content that is somebody else's, a task I only set, one I only look
     /// at, my report waiting for its creator, a trigger that let it go today,
@@ -403,7 +403,9 @@ impl Session<'_> {
     /// sub-tasks and how many are done. `shared`: others are on it; `acts`:
     /// its buttons are this person's (4477qy) — not of a task I only set or
     /// only look at, of a withdrawn one, nor while somebody else is up; the
-    /// creator of one taken in turns always has them.
+    /// creator of one taken in turns always has them. `byApproval`: a done
+    /// goes through the approval — I report it to its creator, or as its
+    /// creator tick for the one who is up (4477uq).
     #[allow(clippy::too_many_arguments)]
     pub fn card_facts(&mut self, item: &Jv, all: &[Jv], day: &Jv, today: &Jv, now: &Jv, events: Option<&Jv>, me: &Me) -> R<Jv> {
         let master = master_of(item, all)?.clone();
@@ -430,6 +432,7 @@ impl Session<'_> {
             None => true,
         };
         let acts = (!only_set || (turn.is_some() && !locked)) && !viewer && !truthy(get(m, "revoked")?) && (up_is_me || !locked);
+        let by_approval = super::own_answer::reports(m, me)? || (turn.is_some() && !up_is_me && !locked);
         let called_off = get(Some(item), "cancelledAt")?;
         let stamp = match &occ {
             _ if truthy(called_off) => called_off.cloned(),
@@ -465,6 +468,7 @@ impl Session<'_> {
             ("viewOnly", Jv::Bool(viewer)),
             ("shared", Jv::Bool(!members.is_empty())),
             ("acts", Jv::Bool(acts)),
+            ("byApproval", Jv::Bool(by_approval)),
             ("pending", Jv::Bool(waits_for_approval(&master, &members, day, me)?)),
             ("isNew", Jv::Bool(is_new)),
             ("turn", turn.unwrap_or(Jv::Null)),

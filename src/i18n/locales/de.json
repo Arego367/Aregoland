@@ -11406,6 +11406,18 @@
             "leave": "Wer meine Aufgabe verlässt, steht nicht mehr darin"
           }
         },
+        "task-answers": {
+          "title": "Geteilte Aufgaben: meine Antwort",
+          "steps": {
+            "tick": "Mein Haken gilt nur für mich und geht an die anderen",
+            "day": "Bei einer Serie gilt der Haken nur für den Tag",
+            "putOff": "Verschoben ist mein Teil, „Muss bis“ verschiebt der Ersteller für alle",
+            "callOff": "Abgesagt und zurückgeholt gilt für alle",
+            "entry": "Der Haken in einer geteilten Liste geht auch an ihre Mitglieder",
+            "refused": "Wer nur zusieht oder bestätigen lässt, hakt nichts direkt ab",
+            "turn": "Bei „Abwechselnd“ zählt der Haken des Erstellers für den, der dran ist"
+          }
+        },
         "meals": {
           "title": "Alltag: Essen-Karte",
           "steps": {

@@ -79,8 +79,9 @@ import java.util.Locale
  * sub-task or a held-back task opens its page, „Neue Aufgabe" stands below
  * the cards (4477qz, AlltagTaskForm.kt).
  *
- * Not yet here: the buttons and the page of a shared task and a withdrawn one
- * (4477rb), a report to check (4477rc), the house's tasks (4477rd).
+ * The buttons stand on a shared card too (4477uq). Not yet here: the page of a
+ * shared task (4477sw), a withdrawn one (4477ur), a report to give or to check
+ * (4477rc), the house's tasks (4477rd).
  */
 
 @Composable

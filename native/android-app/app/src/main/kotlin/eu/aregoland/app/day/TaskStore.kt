@@ -15,7 +15,11 @@ import org.json.JSONObject
  * here ([replay]). The screens reach it through [DayTasks], the packets of
  * others through [ReceivedTasks].
  */
-internal class TaskStore(private val core: AppCore) {
+internal class TaskStore(
+    private val core: AppCore,
+    /** A shared task that was deleted here (`inviteRemoval`): its people have to hear of it. */
+    private val removed: (JSONObject) -> Unit = {},
+) {
     private val names = NameFacts(core)
 
     /** One question. */
@@ -68,6 +72,7 @@ internal class TaskStore(private val core: AppCore) {
             when (e.optString("e")) {
                 "upsert" -> e.optJSONObject("task")?.let { noteChanged(POT_TASK, it) }
                 "remove" -> (e.member("id") as? String)?.let { noteRemoved(POT_TASK, it) }
+                "inviteRemoval" -> e.optJSONObject("task")?.let(removed)
                 "listUpsert" -> e.optJSONObject("list")?.let { noteChanged(POT_LIST, it) }
                 "listRemove" -> (e.member("id") as? String)?.let { noteRemoved(POT_LIST, it) }
                 // The deletion notes hold off a late invitation; its pots are named as the store names them.

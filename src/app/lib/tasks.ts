@@ -95,6 +95,9 @@ import type {
   TaskInviteRevokeMessage,
   TaskListInviteRevokeMessage,
   TaskInviteDeclineMessage,
+  TaskStatusUpdateMessage,
+  TaskListItemStatusMessage,
+  TaskApprovalDecisionMessage,
 } from "@/app/lib/p2p-manager";
 import {
   scheduleTaskNudge,
@@ -703,27 +706,35 @@ export function snoozeTask(id: string, until: string): Task | undefined {
   return tasksAct<Task | undefined>("snooze", { id, until });
 }
 
-/**
- * The tick of a task (4477qy, core `tick`): done when open, open again when
- * done. `shared` = the own entry's state has to be set and sent instead;
- * `shared`, `viewer` and `gone` wrote nothing.
- */
-export function tickTask(id: string): "done" | "open" | "shared" | "viewer" | "gone" {
-  return tasksAct("tick", { id, today: todayIso(), localToday: localTodayIso() });
-}
+/** What `answerTask` did: nothing at all for `nothing`, `viewer`, `gone`; `report` = the caller asks for the report first (5.60). */
+export type TaskAnswerState =
+  | "done" | "open" | "snoozed" | "moved" | "calledOff" | "lifted" | "approved"
+  | "report" | "shared" | "nothing" | "viewer" | "gone";
+
+/** One packet an own tap has to send, still without who speaks (`deviceId`, `name`). */
+export type TaskAnswerPacket =
+  | { way: "status"; to: string[]; msg: Omit<TaskStatusUpdateMessage, "_t" | "deviceId" | "name"> }
+  | { way: "itemStatus"; to: string[]; msg: Omit<TaskListItemStatusMessage, "_t" | "deviceId" | "name"> }
+  | { way: "decision"; to: string[]; msg: Omit<TaskApprovalDecisionMessage, "_t" | "senderDeviceId"> }
+  | { way: "invite"; to: string[]; msg: { taskId: string } };
 
 /**
- * „Verschieben" (4477qy, core `putOff`). `moved` = a „Muss bis" task got its
- * new due day (`task`), to be sent to its people; `shared` = the own entry is
- * put off by the caller; `shared`, `viewer` and `gone` wrote nothing.
+ * A person's own tap on a task, a sub-task, an entry or an occurrence
+ * (4477uq, core `own_answer.rs`): „Erledigt", „Verschieben" (`until`),
+ * „Absagen", „Wieder öffnen". The core decides what it does on an own and on
+ * a shared task, stores it, and names in `send` who has to hear of it. `task`
+ * = the changed master, `day` = the occurrence a report is for.
  */
-export function putOffTask(
+export function answerTask(
+  what: "tick" | "putOff" | "callOff" | "reopen",
   id: string,
-  until: string,
-  myDeviceId: string | null | undefined,
-  own: Iterable<string>,
-): { state: "moved" | "snoozed" | "shared" | "viewer" | "gone"; task?: Task } {
-  return tasksAct("putOff", { id, until, myDeviceId: myDeviceId ?? undefined, own: [...own] });
+  me: { deviceId: string | null | undefined; name: ShareableName; own: Iterable<string> },
+  until?: string,
+): { state: TaskAnswerState; task?: Task; day?: string; send: TaskAnswerPacket[] } {
+  return tasksAct("answer", {
+    what, id, until, myDeviceId: me.deviceId || undefined, name: me.name, own: [...me.own], at: nowIso(),
+    today: todayIso(), localToday: localTodayIso(),
+  });
 }
 
 let putOffDaysOf: { day: string; days: { tomorrow: string; weekend: string; nextWeek: string } } | null = null;
@@ -734,23 +745,13 @@ export function putOffDays(day: string): { tomorrow: string; weekend: string; ne
   return putOffDaysOf.days;
 }
 
-/** „Absagen" (3300c): aus dem Tag, ohne erledigt zu zählen. */
-export function cancelTask(id: string): Task | undefined {
-  return tasksAct<Task | undefined>("cancel", { id });
-}
-
 /**
- * „Absagen" / „Rückgängig" on a SHARED task (Aras 3300m, built 3300n): the
+ * A received „Absagen" / „Rückgängig" on a SHARED task (Aras 3300m, 3300n): the
  * call-off ends it for every member. Last write wins per key (`at`); an older
  * mark changes nothing. Returns the stored task when it changed.
  */
 export function applyTaskCancelMark(taskId: string, key: string, mark: TaskCancelMark): Task | undefined {
   return tasksAct<Task | undefined>("cancelMark", { taskId, key, mark });
-}
-
-/** „Wieder öffnen" / „Rückgängig" (3300c): zurück auf offen, was auch immer es beendet hat. */
-export function reopenTask(id: string): Task | undefined {
-  return tasksAct<Task | undefined>("reopen", { id, today: todayIso() });
 }
 
 // ── Priorität (Aufgabe 803) ──────────────────────────────────────────────────
@@ -998,29 +999,6 @@ export function memberStatusOn(member: TaskInvitedMember, date?: string): TaskSt
 }
 
 /**
- * Spiegelt den eigenen Status in `invitedMembers` und in `task.status`. Wird
- * lokal aufgerufen, wenn der Nutzer eine eingeladene Aufgabe abhakt / snoozt.
- *
- * MY entry is found account-wide ({@link ownMemberIndex}, 2944 e5) and keeps the
- * id it was invited under. A RECURRING task with an occurrence id (2944 e6)
- * writes the state of THAT occurrence only: `occurrences[date]` on my entry plus
- * my own `completedDates`/`snoozedDates` — the entry's task-wide `status` is left
- * alone (it would show one tick on every day of the series).
- *
- * Liefert den aktualisierten Master-Task. Nicht über `updateTask` — wir
- * brauchen Kontrolle über den `updatedAt`-Stempel im Mitglieder-Eintrag.
- */
-export function setLocalMemberStatus(
-  taskId: string,
-  deviceId: string,
-  name: ShareableName,
-  status: TaskStatus,
-  snoozedUntil?: string,
-): Task | undefined {
-  return tasksAct<Task | undefined>("myStatus", { taskId, deviceId, name, status, snoozedUntil, own: [...ownDeviceIds()] });
-}
-
-/**
  * Merged einen via P2P empfangenen Status-Update eines Mitglieds in den lokalen
  * Task. LWW gegen den bestehenden `updatedAt`-Stempel im Mitglieder-Eintrag.
  *
@@ -1059,7 +1037,7 @@ export function applyRemoteMemberStatus(
  * Schwebe-Zustand `pendingApproval` am eigenen Mitglieder-Eintrag. Der Status
  * bleibt `open` (die Aufgabe gilt erst mit der Bestätigung des Urhebers als
  * erledigt); ein bestehender Snooze wird geräumt. Rückzug der Meldung läuft
- * über den regulären Status-Weg (`setLocalMemberStatus(…, 'open')` — der baut
+ * über den regulären Status-Weg ({@link answerTask}, `tick` — der baut
  * den Eintrag ohne `pendingApproval` neu).
  *
  * Nur für Aufgaben ohne `recurrence` — Freigabe pro Vorkommen gibt es nicht.
@@ -1111,7 +1089,7 @@ export function applyRemoteApprovalReport(
  * Entscheidung des Urhebers über eine gemeldete Erledigung (5.60) — lokale
  * Schreibseite. `approved` setzt den Mitglieds-Status auf `done`, `rejected`
  * lässt ihn offen; beides räumt die Schwebe. Master-Stempel + Broadcast wie
- * {@link setLocalMemberStatus}, damit die eigenen Zweitgeräte des Urhebers
+ * {@link answerTask}, damit die eigenen Zweitgeräte des Urhebers
  * den Stand mitbekommen. Kein `task.status`-Spiegel — der Eintrag gehört
  * einem FREMDEN Mitglied, der eigene Status des Urhebers bleibt unberührt.
  *

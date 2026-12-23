@@ -57,11 +57,7 @@ import {
   taskDeadlinePassed,
   taskTurn,
   putOffDays,
-  putOffTask,
-  tickTask,
-  cancelTask,
-  reopenTask,
-  applyTaskCancelMark,
+  answerTask,
   CANCEL_MARK_ONE_OFF,
   loadTaskLists,
   changeTaskList,
@@ -81,7 +77,6 @@ import {
   ownDeviceIds,
   ownMemberIndex,
   memberStatusOn,
-  setLocalMemberStatus,
   setListMembers,
   reportLocalApproval,
   decideLocalApproval,
@@ -3426,189 +3421,42 @@ export function useTaskCardActions({
   refresh: () => void;
   onReport: (r: { task: Task; occDate?: string }) => void;
 }) {
-  /** Broadcastet eigenen Status-Wechsel an alle Eingeladenen + Sender (1108d). */
-  const dispatchTaskStatusUpdate = useCallback(
-    (
-      task: Task,
-      status: TaskStatus,
-      occDate?: string,
-      snoozedUntil?: string,
-      cancel?: { cancel: 'set' | 'lift'; cancelAt: string },
-    ) => {
-      if (!myDeviceId || !task.invitedMembers) return;
-      // Meine anderen Geräte bekommen den Stand über den Geräte-Abgleich, nicht
-      // als „Mitglied" (2944 e5).
-      const recipients = new Set<string>();
-      for (const m of task.invitedMembers) {
-        if (!isMineId(m.deviceId, myDeviceId, ownIds)) recipients.add(m.deviceId);
-      }
-      if (task.invitedBy && !isMineId(task.invitedBy, myDeviceId, ownIds)) recipients.add(task.invitedBy);
-      if (recipients.size === 0) return;
-      // Der Stempel des eigenen Eintrags (bzw. Vorkommens) — derselbe Wert, den
-      // `setLocalMemberStatus` lokal gesetzt hat, damit beide Seiten gleich ordnen.
-      const own = ownEntryOf(task, myDeviceId, ownIds);
-      const stamp = (occDate ? own?.occurrences?.[occDate]?.updatedAt : own?.updatedAt)
-        ?? new Date().toISOString();
-      const me = itemSpeakerOf(task, myDeviceId); // 3301 (H5c)
-      if (!me) return;
-      const msg: TaskStatusUpdateMessage = {
-        _t: 'task_status_update',
-        taskId: task.id,
-        deviceId: me,
-        name: me === myDeviceId ? myName : ownShareableNameAs(me),
-        status,
-        updatedAt: stamp,
-        // Wiederkehrend (2944 e6): der Stand gilt für DIESES Vorkommen. Ohne
-        // `date` (ältere Version) gilt er für die ganze Aufgabe.
-        ...(occDate && task.recurrence ? { date: occDate } : {}),
-        ...(status === 'snoozed' && snoozedUntil ? { snoozedUntil } : {}),
-        // 3300n: „Absagen"/„Rückgängig" on a shared task, for everyone.
-        ...(cancel ?? {}),
-      };
-      window.dispatchEvent(new CustomEvent('aregoland-send-task-status-update', {
-        detail: { msg, recipientDeviceIds: Array.from(recipients) },
-      }));
-    },
-    [myDeviceId, myName, ownIds],
-  );
-
-  /** Sendet Listen-Item-Status an Listen-Mitglieder (für reine Listen-Mitglieder,
-   *  die das Item selbst nicht direkt eingeladen sind — siehe 5.41). */
-  const broadcastListItemStatus = (target: Task, next: TaskStatus, occDate?: string, snoozedUntil?: string) => {
-    if (!target.listId || !myDeviceId) return;
-    const list = taskLists.find((l) => l.id === target.listId);
-    if (!list?.invitedMembers || list.invitedMembers.length === 0) return;
-    const recipients = list.invitedMembers
-      .map((m) => m.deviceId)
-      .filter((id) => !isMineId(id, myDeviceId, ownIds));
-    if (list.invitedBy && !isMineId(list.invitedBy, myDeviceId, ownIds)) {
-      recipients.push(list.invitedBy);
-    }
-    if (recipients.length === 0) return;
-    const own = ownEntryOf(target, myDeviceId, ownIds);
-    const me = itemSpeakerOf(list, myDeviceId); // 3301 (H5c)
-    if (!me) return;
-    const msg: TaskListItemStatusMessage = {
-      _t: 'task_list_item_status',
-      listId: target.listId,
-      taskId: target.id,
-      deviceId: me,
-      name: me === myDeviceId ? myName : ownShareableNameAs(me),
-      status: next,
-      updatedAt: (occDate ? own?.occurrences?.[occDate]?.updatedAt : own?.updatedAt) ?? new Date().toISOString(),
-      ...(occDate && target.recurrence ? { date: occDate } : {}),
-      ...(next === 'snoozed' && snoozedUntil ? { snoozedUntil } : {}),
-    };
-    window.dispatchEvent(new CustomEvent('aregoland-send-task-list-item-status', {
-      detail: { msg, recipientDeviceIds: Array.from(new Set(recipients)) },
-    }));
-  };
-
-  /** Gemeinsamer Toggle-Pfad für Bubble-Items — deckt freistehende Aufgaben,
-   *  Listen-Items, Sub-Aufgaben und Recurrence-Vorkommen ab. */
-  const handleToggleItem = (taskId: string) => {
-    const occ = parseTaskOccurrenceId(taskId);
-    const masterId = occ ? occ.masterId : taskId;
-    const master = tasks.find((t) => t.id === masterId);
-    if (!master) return;
-    // 5267x (Aras Q1142): on a task taken in turns the creator's tick counts
-    // for the one up — an approval mark on their entry, sent to the task's people.
-    const turn = occ && master.turns ? taskTurn(master, occ.date) : null;
-    if (turn && occ && !isMineId(turn.up, myDeviceId, ownIds) && !isContentLockedFor(master, myDeviceId)) {
-      if (turn.done) return;
-      const updated = decideLocalApproval(master.id, turn.up, 'approved', occ.date);
-      refreshTasksAndLists();
-      if (!updated || !myDeviceId) return;
-      const recipients = new Set<string>();
-      for (const m of updated.invitedMembers ?? []) if (!isMineId(m.deviceId, myDeviceId, ownIds)) recipients.add(m.deviceId);
-      const msg: TaskApprovalDecisionMessage = {
-        _t: 'task_approval_decision',
-        taskId: updated.id,
-        senderDeviceId: updated.invitedBy ?? itemSpeakerOf(updated, myDeviceId),
-        memberDeviceId: turn.up,
-        decision: 'approved',
-        updatedAt: updated.invitedMembers?.find((m) => m.deviceId === turn.up)?.updatedAt ?? new Date().toISOString(),
-        date: occ.date,
-      };
-      window.dispatchEvent(new CustomEvent('aregoland-send-task-approval-decision', {
-        detail: { msg, recipientDeviceIds: [...recipients] },
-      }));
+  /**
+   * A tap on a card, a row or a sub-task (4477uq): what it does and who hears
+   * of it is the core's (`answerTask`, `own_answer.rs`). Here only who speaks
+   * (3301 H5c: the own identity the task or its list belongs to), the send,
+   * and the report sheet a confirmation task asks for.
+   */
+  const answer = (what: Parameters<typeof answerTask>[0], taskId: string, until?: string): void => {
+    const said = answerTask(what, taskId, { deviceId: myDeviceId, name: myName, own: ownIds }, until);
+    if (said.state === 'report') {
+      if (said.task) setReportingTask({ task: said.task, ...(said.day ? { occDate: said.day } : {}) });
       return;
     }
-    // Selbst-Deselektion (5.66): der Urheber, der NICHT mitmacht, hat keinen
-    // eigenen Erledigungs-Status — ein Tap darf ihn nicht als Mitglied wieder
-    // einfügen (setLocalMemberStatus legt sonst eine Zeile an). Nichts tun.
-    if (ownerNotParticipating(master, myDeviceId, ownIds)) return;
-    // 4115t: a viewer only looks — no tick of its own.
-    if (taskViewOnly(master)) return;
-    const ownMember = ownEntryOf(master, myDeviceId, ownIds);
-    const currentStatus: TaskStatus =
-      isInvitedTask(master) ? (ownMember?.status ?? 'open') : (master.status ?? 'open');
-    const isRecOcc = !!occ && !!master.recurrence;
-    // 5267: with „Wie oft am Tag" the day is done at its count.
-    const occStatus = isRecOcc && master.completedDates && (master.completedDates[occ!.date] ?? 0) >= taskTicksNeeded(master)
-      && (master.completedDates[occ!.date] ?? 0) > 0
-      ? 'done'
-      : 'open';
-    const effective = isRecOcc ? occStatus : currentStatus;
-    const nextStatus: TaskStatus = effective === 'done' ? 'open' : 'done';
-    if (isInvitedTask(master) && myDeviceId) {
-      // Freigabe-Aufgabe (5.60): als Mitglied (nicht Urheber) läuft „erledigt"
-      // über den Melde-Weg — der Status bleibt offen, bis der Urheber bestätigt.
-      // Tap im Schwebe-Zustand zieht die Meldung zurück (Status-Update `open`
-      // räumt sie auf beiden Seiten). Der Urheber selbst hakt normal ab.
-      const ownEntry = ownMember;
-      // Konto-weit (2944 e5): am Zweitgerät des Urhebers ist es MEINE Aufgabe —
-      // dort hake ich normal ab statt zu melden.
-      const isApprovalMember =
-        master.requiresApproval &&
-        !!master.invitedBy && !isMineId(master.invitedBy, myDeviceId, ownIds);
-      // Wiederkehrende Freigabe-Aufgabe (11.24): pro Vorkommen melden. Bestätigt
-      // → nichts mehr zu tun; gemeldet → der Tap zieht die Meldung dieses
-      // Vorkommens zurück (wie beim Einzel-Slot, P8-3).
-      if (isApprovalMember && master.recurrence && occ) {
-        const d = occ.date;
-        if (ownEntry?.approvedDates?.[d]) return;
-        if (ownEntry?.pendingApprovals?.[d]) {
-          const updated = setLocalMemberStatus(taskId, myDeviceId, myName, 'open');
-          if (updated) {
-            dispatchTaskStatusUpdate(updated, 'open', d);
-            if (master.listId) broadcastListItemStatus(updated, 'open', d);
-          }
-          refreshTasksAndLists();
-          return;
-        }
-        setReportingTask({ task: master, occDate: d });
-        return;
+    const nameOf = (me: string) => (me === myDeviceId ? myName : ownShareableNameAs(me));
+    for (const p of said.task ? said.send : []) {
+      const task = said.task!;
+      if (p.way === 'invite') {
+        sendTaskContent(task, p.to, myDeviceId, myName);
+      } else if (p.way === 'decision') {
+        const msg: TaskApprovalDecisionMessage = { _t: 'task_approval_decision', senderDeviceId: task.invitedBy ?? itemSpeakerOf(task, myDeviceId), ...p.msg };
+        window.dispatchEvent(new CustomEvent('aregoland-send-task-approval-decision', { detail: { msg, recipientDeviceIds: p.to } }));
+      } else if (p.way === 'status') {
+        const me = itemSpeakerOf(task, myDeviceId);
+        if (!me) continue;
+        const msg: TaskStatusUpdateMessage = { _t: 'task_status_update', deviceId: me, name: nameOf(me), ...p.msg };
+        window.dispatchEvent(new CustomEvent('aregoland-send-task-status-update', { detail: { msg, recipientDeviceIds: p.to } }));
+      } else {
+        const me = itemSpeakerOf(taskLists.find((l) => l.id === p.msg.listId), myDeviceId);
+        if (!me) continue;
+        const msg: TaskListItemStatusMessage = { _t: 'task_list_item_status', deviceId: me, name: nameOf(me), ...p.msg };
+        window.dispatchEvent(new CustomEvent('aregoland-send-task-list-item-status', { detail: { msg, recipientDeviceIds: p.to } }));
       }
-      if (isApprovalMember && !master.recurrence && ownEntry?.pendingApproval) {
-        const updated = setLocalMemberStatus(taskId, myDeviceId, myName, 'open');
-        if (updated) {
-          dispatchTaskStatusUpdate(updated, 'open');
-          if (master.listId) broadcastListItemStatus(updated, 'open');
-        }
-        refreshTasksAndLists();
-        return;
-      }
-      if (isApprovalMember && !master.recurrence && nextStatus === 'done') {
-        setReportingTask({ task: master });
-        return;
-      }
-      const updated = setLocalMemberStatus(taskId, myDeviceId, myName, nextStatus);
-      if (updated) {
-        // Wiederkehrend: der Stand gilt nur für dieses Vorkommen (2944 e6).
-        const occDate = isRecOcc ? occ!.date : undefined;
-        dispatchTaskStatusUpdate(updated, nextStatus, occDate);
-        if (master.listId) broadcastListItemStatus(updated, nextStatus, occDate);
-      }
-    } else {
-      // An own task: the rule of the tick is the core's (4477qy) — a counted
-      // series clears its day, a one-off with „Wie oft am Tag" (5267) takes one
-      // tick back; counting on goes over the number, −1 over the minus (1161d).
-      tickTask(taskId);
     }
     refreshTasksAndLists();
   };
+
+  const handleToggleItem = (taskId: string) => answer('tick', taskId);
 
   /** Multi-Tap-Counter-Pille +1 — explizit nur Increment (egal welcher Status). */
   const handleIncrementCounter = (taskId: string) => {
@@ -3630,107 +3478,11 @@ export function useTaskCardActions({
     refreshTasksAndLists();
   };
 
-  const handleSnoozeItem = (taskId: string, untilDay: string) => {
-    const occ = parseTaskOccurrenceId(taskId);
-    const masterId = occ ? occ.masterId : taskId;
-    const master = tasks.find((t) => t.id === masterId);
-    if (!master) return;
-    // The rule is the core's (4477qy). 5267w (Aras 5267am): a task with „Muss
-    // bis …" its creator moves is moved for everybody — the new day becomes its
-    // due day, open again, with the same „Bis"; it travels as an edit of it.
-    const put = putOffTask(taskId, untilDay, myDeviceId, ownIds);
-    if (put.state === 'moved') {
-      const moved = put.task;
-      refreshTasksAndLists();
-      if (moved) {
-        const reached = [
-          ...(moved.invitedMembers ?? []).map((m) => m.deviceId).filter((id) => !isMineId(id, myDeviceId, ownIds)),
-          ...taskViewerTargets(moved, myDeviceId),
-        ];
-        sendTaskContent(moved, [...new Set(reached)], myDeviceId, myName);
-      }
-      return;
-    }
-    // Same as the tick (5.66): the owner who deselected themselves has no own
-    // status to snooze — setLocalMemberStatus would add them back (P8-2).
-    if (put.state === 'shared' && myDeviceId && !ownerNotParticipating(master, myDeviceId, ownIds)) {
-      const updated = setLocalMemberStatus(taskId, myDeviceId, myName, 'snoozed', untilDay);
-      if (updated) {
-        const occDate = occ && master.recurrence ? occ.date : undefined;
-        dispatchTaskStatusUpdate(updated, 'snoozed', occDate, untilDay);
-        if (master.listId) broadcastListItemStatus(updated, 'snoozed', occDate, untilDay);
-      }
-    }
-    refreshTasksAndLists();
-  };
-
-  /** „Absagen" (3300c) — an own task only for me; a shared one for everyone (3300n). */
-  const handleCancelItem = (taskId: string) => {
-    const occ = parseTaskOccurrenceId(taskId);
-    const masterId = occ?.masterId ?? taskId;
-    const master = tasks.find((t) => t.id === masterId);
-    if (!master) return;
-    if (taskViewOnly(master)) return; // 4115t: a viewer calls nothing off
-    if (isInvitedTask(master)) {
-      // Geteilt (Aras 3300m): abgesagt ist sie für ALLE — die Marke hier, und
-      // dieselbe geht an jedes Mitglied und den Urheber.
-      sendSharedCancel(master, occ?.date, false);
-      return;
-    }
-    cancelTask(taskId);
-    refreshTasksAndLists();
-  };
-
-  /** Call a shared task (or one occurrence) off for everyone, or lift that (3300n). */
-  const sendSharedCancel = (master: Task, occDate: string | undefined, lift: boolean) => {
-    if (!myDeviceId) return;
-    const key = master.recurrence ? occDate : CANCEL_MARK_ONE_OFF;
-    if (!key) return;
-    const at = new Date().toISOString();
-    const updated = applyTaskCancelMark(master.id, key, {
-      by: myDeviceId,
-      name: myName,
-      at,
-      ...(lift ? { lifted: true as const } : {}),
-    });
-    if (updated) {
-      // Der eigene Stand bleibt, wie er ist — mitgeschickt wird er nur, weil das
-      // Paket ihn trägt (eine ältere Gegenseite ändert dann nichts).
-      const own = ownEntryOf(updated, myDeviceId, ownIds);
-      const ownStatus: TaskStatus = own ? memberStatusOn(own, master.recurrence ? occDate : undefined) : 'open';
-      dispatchTaskStatusUpdate(updated, ownStatus, master.recurrence ? occDate : undefined, undefined, {
-        cancel: lift ? 'lift' : 'set',
-        cancelAt: at,
-      });
-    }
-    refreshTasksAndLists();
-  };
-
-  /** „Wieder öffnen" / „Rückgängig" (3300c): back to open, whatever finished it. */
-  const handleReopenItem = (taskId: string) => {
-    const masterId = parseTaskOccurrenceId(taskId)?.masterId ?? taskId;
-    const master = tasks.find((t) => t.id === masterId);
-    if (!master) return;
-    if (taskViewOnly(master)) return; // 4115t
-    if (isInvitedTask(master)) {
-      const occ = parseTaskOccurrenceId(taskId);
-      const cancelled = occ ? !!master.cancelledDates?.[occ.date] : !!master.cancelledAt;
-      // Abgesagt: „Rückgängig"/„Wieder öffnen" holt sie für ALLE zurück (3300n).
-      if (cancelled) {
-        sendSharedCancel(master, occ?.date, true);
-        return;
-      }
-      // Erledigt: der eigene Mitglieds-Stand geht zurück auf offen — derselbe
-      // Weg wie das frühere Abwählen des Häkchens.
-      handleToggleItem(taskId);
-      return;
-    }
-    reopenTask(taskId);
-    refreshTasksAndLists();
-  };
+  const handleSnoozeItem = (taskId: string, untilDay: string) => answer('putOff', taskId, untilDay);
+  const handleCancelItem = (taskId: string) => answer('callOff', taskId);
+  const handleReopenItem = (taskId: string) => answer('reopen', taskId);
 
   return {
-    dispatchTaskStatusUpdate,
     handleToggleItem,
     handleIncrementCounter,
     handleDecrementCounter,
