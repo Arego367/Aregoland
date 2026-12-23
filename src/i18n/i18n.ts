@@ -37,6 +37,7 @@ import {
   pruneOtherLocales,
   type LocaleTree,
 } from './locale-loader';
+import { matchDeviceLanguage } from "./device-language";
 import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
 
 export { LOCALE_CODES, knowsLanguage, isLanguageOnDevice, localeSize } from './locale-loader';
@@ -45,6 +46,20 @@ export const LANGUAGE_KEY = localKey("aregoland_language", {
   stays: "unserved",
   why: "Die eigene Sprachwahl reist zu keinem anderen eigenen Gerät; beim Kind setzt sie der Verwalter-Kanal je Gerät.",
 });
+
+/**
+ * 6785: the chosen language once more, readable before the device vault opens
+ * (`VAULT_PLAIN_KEYS`): the notices before the start speak it
+ * (`src/app/lib/boot-notice.ts`). A copy — {@link LANGUAGE_KEY} stays the choice.
+ */
+const BOOT_LANGUAGE_KEY = localKey("aregoland_boot_language", {
+  stays: "cache",
+  why: "Kopie der Sprachwahl für die Meldungen vor dem Start; entsteht bei jedem Start aus der Sprachwahl neu.",
+});
+
+function keepBootLanguage(code: string): void {
+  if (readLocal(BOOT_LANGUAGE_KEY) !== code) writeLocal(BOOT_LANGUAGE_KEY, code);
+}
 
 /**
  * Zustand „noch keine Sprache gewählt" — der allererste Start.
@@ -58,13 +73,6 @@ export const UNCHOSEN_LANGUAGE = 'boot';
 
 /** Sprachcode, in dem der Erst-Start-Wortschatz geschrieben ist (fürs Dokument). */
 const BOOT_TEXT_LANGUAGE = 'en';
-
-/**
- * Geräte-Sprachen, die auf einen unserer Codes zeigen, aber anders heißen.
- * Norwegisch meldet sich als `nb`/`nn` (Bokmål/Nynorsk); unsere Datei heißt
- * `no`. Ohne diese Zuordnung landete jedes norwegische Gerät auf Englisch.
- */
-const DEVICE_LANGUAGE_ALIASES: Record<string, string> = { nb: 'no', nn: 'no' };
 
 /**
  * The choice that was made — read through the storage door, not off the raw
@@ -103,18 +111,7 @@ export function hasChosenLanguage(): boolean {
  * Notnagel (die Sprachwahl steht ohnehin in Englisch da).
  */
 export function deviceLanguage(): string {
-  const tags: string[] = [];
-  if (typeof navigator !== 'undefined') {
-    if (Array.isArray(navigator.languages)) tags.push(...navigator.languages);
-    if (navigator.language) tags.push(navigator.language);
-  }
-  for (const tag of tags) {
-    if (typeof tag !== 'string' || tag === '') continue;
-    const base = tag.toLowerCase().split('-')[0];
-    const code = DEVICE_LANGUAGE_ALIASES[base] ?? base;
-    if (knowsLanguage(code)) return code;
-  }
-  return BOOT_TEXT_LANGUAGE;
+  return matchDeviceLanguage(knowsLanguage);
 }
 
 /**
@@ -358,6 +355,7 @@ export async function setLanguage(code: string): Promise<void> {
     throw new Error(`Sprache nicht verfügbar: ${code}`);
   }
   writeLocal(LANGUAGE_KEY, code);
+  keepBootLanguage(code);
   void pruneOtherLocales(code);
 }
 
@@ -393,6 +391,7 @@ export type LanguageStartResult =
 export async function ensureChosenLanguage(): Promise<LanguageStartResult> {
   const chosen = storedLanguage();
   if (!chosen) return { state: "unchosen" };
+  keepBootLanguage(chosen);
   if (i18n.language === chosen && !failedLanguages.has(chosen)) return { state: "ok" };
   // 2213: only what the START bound is corrected here — never a language that
   // somebody has set since. The two are the same in the case this repair is

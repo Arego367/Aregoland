@@ -4483,5 +4483,8 @@
     "title": "Kontakty alarmowe",
     "hint": "Dotknięcie numeru telefonu łączy bezpośrednio. Blokada pozostaje włączona.",
     "back": "Wróć do blokady"
+  },
+  "notifBackground": {
+    "rootedBrowserOnly": "Na zrootowanych urządzeniach Aregoland działa tylko w przeglądarce."
   }
 }

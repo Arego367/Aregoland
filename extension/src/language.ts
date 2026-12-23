@@ -1,26 +1,15 @@
 /**
  * Which language the extension speaks (6785): the browser's own, among the
- * app's 27, else English — the rule of the app's `deviceLanguage()`
- * (`src/i18n/i18n.ts`). No language switch of its own; the browser reads its
- * language once per start, so it is picked once here too.
+ * app's 27, else English — the app's own rule (`src/i18n/device-language.ts`).
+ * No language switch of its own; the browser reads its language once per
+ * start, so it is picked once here too.
  */
 
-const ALIASES: Readonly<Record<string, string>> = { nb: "no", nn: "no" };
-export const FALLBACK = "en";
-
-export function browserLanguage(known: readonly string[]): string {
-  for (const tag of [...(navigator.languages ?? []), navigator.language]) {
-    if (!tag) continue;
-    const base = tag.toLowerCase().split("-")[0];
-    const code = ALIASES[base] ?? base;
-    if (known.includes(code)) return code;
-  }
-  return FALLBACK;
-}
+import { matchDeviceLanguage } from "@/i18n/device-language";
 
 /** The browser language's texts; a text it lacks stands in English. */
 export function inBrowserLanguage<T extends Record<string, string>>(table: { en: T } & Record<string, Partial<T>>): { language: string; texts: Readonly<T> } {
-  const language = browserLanguage(Object.keys(table));
+  const language = matchDeviceLanguage((code) => Object.hasOwn(table, code));
   return { language, texts: { ...table.en, ...table[language] } };
 }
 

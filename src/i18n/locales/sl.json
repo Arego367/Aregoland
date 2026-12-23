@@ -4483,5 +4483,8 @@
     "title": "Kontakti za nujne primere",
     "hint": "Dotik telefonske številke pokliče neposredno. Zaklep pri tem ostane.",
     "back": "Nazaj na zaklep"
+  },
+  "notifBackground": {
+    "rootedBrowserOnly": "Na rootanih napravah Aregoland deluje samo v brskalniku."
   }
 }

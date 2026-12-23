@@ -4,45 +4,22 @@
  * on such a store: it would create a new account over data it cannot read
  * (P16). So the start screen stops and says why, and who can resolve it (P14).
  *
- * Runs before any language file is loaded; the text is German only, like every
- * new interface text (the maintenance loop translates).
+ * Runs before any language file is loaded; the words come from `boot-notice.ts`.
  */
 
+import { bootNotice, type BootNoticeTexts } from '@/app/lib/boot-notice';
 import { showBootReason } from '@/app/lib/boot-splash';
 import type { VaultOpenFailure } from './local-vault';
 
-const RESET_HINT =
-  'Auflösen kannst du das, indem du die gespeicherten Daten von Aregoland auf diesem Gerät löschst (in den Einstellungen des Browsers bzw. der App) und das Gerät neu einrichtest. Deine anderen Geräte behalten ihre Daten.';
-
-export const VAULT_FAILURE_TEXT: Readonly<Record<VaultOpenFailure, { title: string; body: string }>> = {
-  header_unreadable: {
-    title: 'Die Daten auf diesem Gerät lassen sich nicht öffnen.',
-    body: `Der Schlüssel dazu ist beschädigt. Gelöscht wurde nichts. ${RESET_HINT}`,
-  },
-  header_missing: {
-    title: 'Die Daten auf diesem Gerät lassen sich nicht öffnen.',
-    body: `Der Schlüssel dazu fehlt. Gelöscht wurde nichts. ${RESET_HINT}`,
-  },
-  header_tampered: {
-    title: 'Die Daten auf diesem Gerät lassen sich nicht öffnen.',
-    body: `Der Schlüssel dazu wurde von außen verändert. Gelöscht wurde nichts. ${RESET_HINT}`,
-  },
-  locked: {
-    title: 'Die Daten auf diesem Gerät lassen sich nicht öffnen.',
-    body: `Keiner der Schlüssel dieses Geräts passt. Gelöscht wurde nichts. ${RESET_HINT}`,
-  },
-  storage_full: {
-    title: 'Der Speicher dieses Browsers ist voll.',
-    body: 'Aregoland kann seine Daten darum gerade nicht verschlüsseln. Gelöscht wurde nichts. Schaff Platz, zum Beispiel indem du die Daten anderer Websites löschst, und tippe auf „Erneut versuchen“.',
-  },
-  no_crypto: {
-    title: 'Dieser Browser kann nicht sicher verschlüsseln.',
-    body: 'Ihm fehlt eine sichere Zufallsquelle. Öffne Aregoland in einem aktuellen Browser.',
-  },
+/** Title and body per reason; where the key is the trouble, the body ends with the way out. */
+const WORDS: Readonly<Record<VaultOpenFailure, (t: BootNoticeTexts) => readonly [title: string, body: string]>> = {
+  header_unreadable: (t) => [t.vaultTitle, `${t.vaultDamaged} ${t.vaultReset}`],
+  header_missing: (t) => [t.vaultTitle, `${t.vaultMissing} ${t.vaultReset}`],
+  header_tampered: (t) => [t.vaultTitle, `${t.vaultChanged} ${t.vaultReset}`],
+  locked: (t) => [t.vaultTitle, `${t.vaultNoFit} ${t.vaultReset}`],
+  storage_full: (t) => [t.fullTitle, t.fullBody],
+  no_crypto: (t) => [t.noCryptoTitle, t.noCryptoBody],
 };
-
-/** The retry label; `no_crypto` has no retry, the same browser fails again. */
-export const VAULT_RETRY_LABEL = 'Erneut versuchen';
 
 /**
  * Put the start screen into its failure state. The shape — alert region, way
@@ -50,14 +27,16 @@ export const VAULT_RETRY_LABEL = 'Erneut versuchen';
  * words and the one case that has no way out.
  */
 export function showVaultFailure(reason: VaultOpenFailure): void {
-  const text = VAULT_FAILURE_TEXT[reason];
+  const { language, texts } = bootNotice();
+  const [title, body] = WORDS[reason](texts);
   showBootReason({
-    title: text.title,
-    body: text.body,
+    language,
+    title,
+    body,
     // `no_crypto` gets no retry: the same browser fails the same way again.
     action:
       reason === 'no_crypto'
         ? undefined
-        : { label: VAULT_RETRY_LABEL, onAction: () => window.location.reload() },
+        : { label: texts.retry, onAction: () => window.location.reload() },
   });
 }

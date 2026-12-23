@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  6785: the one text a rooted device sees before the shell ends. The app never
+  starts there, so Android picks it by the device's language; the text of the
+  language chosen in the app wins when the page once pushed it
+  (NotifTextsStore, src/app/lib/notif-text-table.ts). English for the rest.
+-->
+<resources>
+    <string name="rooted_browser_only">On rooted devices Aregoland only runs in the browser.</string>
+</resources>

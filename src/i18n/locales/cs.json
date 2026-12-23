@@ -4482,5 +4482,8 @@
     "title": "Nouzové kontakty",
     "hint": "Klepnutím na telefonní číslo rovnou zavoláš. Zámek přitom zůstane.",
     "back": "Zpět na zámek"
+  },
+  "notifBackground": {
+    "rootedBrowserOnly": "Na rootnutých zařízeních běží Aregoland jen v prohlížeči."
   }
 }

@@ -4485,5 +4485,8 @@
     "title": "Contacts d’urgence",
     "hint": "Appuyer sur un numéro de téléphone appelle directement. Le verrouillage reste en place.",
     "back": "Retour au verrouillage"
+  },
+  "notifBackground": {
+    "rootedBrowserOnly": "Sur les appareils rootés, Aregoland ne fonctionne que dans le navigateur."
   }
 }

@@ -115,6 +115,8 @@ export function reloadWithTransition(): void {
  * point nothing is.
  */
 export interface BootReason {
+  /** The language of the words below (6785) — for the screen reader and the reading direction. */
+  language: string;
   title: string;
   body: string;
   /** The way out. Left out where there is none — the same attempt fails again. */
@@ -123,13 +125,17 @@ export interface BootReason {
   secondAction?: { label: string; onAction: () => void };
 }
 
-export function showBootReason({ title, body, action, secondAction }: BootReason): void {
+export function showBootReason({ language, title, body, action, secondAction }: BootReason): void {
   if (typeof document === "undefined") return;
   const splash = document.getElementById(SPLASH_ID);
   const alert = document.getElementById("boot-alert");
   const act = document.getElementById("boot-act");
   if (!splash || !alert || !act) return;
   splash.querySelector(".boot-spinner")?.remove();
+  for (const part of [alert, act]) {
+    part.lang = language;
+    part.dir = language === "ar" ? "rtl" : "ltr";
+  }
   const titleEl = document.createElement("p");
   titleEl.className = "boot-title";
   titleEl.textContent = title;

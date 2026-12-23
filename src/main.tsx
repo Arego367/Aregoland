@@ -10,12 +10,12 @@
 // Boot-Splash aus index.html steht währenddessen ohnehin schon.
 
 import { isPlaygroundHost } from "./app/lib/playground-host";
-import { RESTORE_FAILURE_TEXT, holdMirrorAside, restoreIdbIfWiped, restoreLocalStorageIfWiped } from "./app/lib/native/storage-mirror-boot";
+import { holdMirrorAside, restoreIdbIfWiped, restoreLocalStorageIfWiped } from "./app/lib/native/storage-mirror-boot";
 import { openDeviceVault } from "./app/lib/vault/local-vault";
 import { markBoot, noteClaim } from "./app/lib/load-times";
 import { claimAppInstance, claimWaited } from "./app/lib/app-instance";
 import { mayReloadForMissingChunk } from "./app/lib/chunk-reload-guard";
-import { sayBootStuck } from "./app/lib/boot-stuck-notice";
+import { sayBootStuck, sayRestoreFailed } from "./app/lib/boot-stuck-notice";
 import { isShellRestartPage, restartShellFromHere } from "./app/lib/native/shell-restart";
 
 /**
@@ -123,20 +123,11 @@ async function bootOnStore(): Promise<void> {
   // leave a test device stuck without a way back. It starts; the mirror stays
   // off this session, and the scenario `connection.native-store` reports why.
   if (window.__aregolandRestoreFailed && !isPlaygroundHost()) {
-    const { showBootReason } = await import("./app/lib/boot-splash");
-    showBootReason({
-      title: RESTORE_FAILURE_TEXT.title,
-      body: RESTORE_FAILURE_TEXT.body,
-      action: { label: RESTORE_FAILURE_TEXT.retry, onAction: () => window.location.reload() },
-      // 2942aj: a mirror that is short for good fails at every start — the
-      // second way out sets it aside (kept, not deleted) and starts without it.
-      secondAction: {
-        label: RESTORE_FAILURE_TEXT.startFresh,
-        onAction: () => {
-          void holdMirrorAside().catch(() => { /* the anchor stays; the next start offers it again */ })
-            .finally(() => window.location.reload());
-        },
-      },
+    // 2942aj: a mirror that is short for good fails at every start — the
+    // second way out sets it aside (kept, not deleted) and starts without it.
+    sayRestoreFailed(() => {
+      void holdMirrorAside().catch(() => { /* the anchor stays; the next start offers it again */ })
+        .finally(() => window.location.reload());
     });
     return;
   }

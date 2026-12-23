@@ -4485,5 +4485,8 @@
     "title": "Segélyvonalak vészhelyzetben",
     "hint": "A telefonszámra koppintva azonnal indul a hívás. A zárolás közben megmarad.",
     "back": "Vissza a zároláshoz"
+  },
+  "notifBackground": {
+    "rootedBrowserOnly": "Rootolt eszközökön az Aregoland csak böngészőben fut."
   }
 }

@@ -4485,5 +4485,8 @@
     "title": "Kuntatti ta’ emerġenza",
     "hint": "Ittappja numru tat-telefon biex iċċempel direttament. Is-sakkar jibqa’ fis-seħħ.",
     "back": "Lura għas-sakkar"
+  },
+  "notifBackground": {
+    "rootedBrowserOnly": "Fuq apparati b’aċċess root, Aregoland jaħdem biss fil-browser."
   }
 }

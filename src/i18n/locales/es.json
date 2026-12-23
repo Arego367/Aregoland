@@ -4485,5 +4485,8 @@
     "title": "Contactos de emergencia",
     "hint": "Al tocar un número de teléfono se llama directamente. El bloqueo se mantiene.",
     "back": "Volver al bloqueo"
+  },
+  "notifBackground": {
+    "rootedBrowserOnly": "En dispositivos rooteados, Aregoland solo funciona en el navegador."
   }
 }

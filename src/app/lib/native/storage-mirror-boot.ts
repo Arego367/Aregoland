@@ -19,7 +19,7 @@
  *
  * Scheitert die Rückholung mit Fehler, wird `window.__aregolandRestoreFailed`
  * gesetzt. 2942: Dann startet die App NICHT — der Boot-Lader (main.tsx) hält
- * VOR dem Tresor an und zeigt {@link RESTORE_FAILURE_TEXT} mit „Erneut
+ * VOR dem Tresor an und zeigt die Absage aus `boot-notice.ts` mit „Erneut
  * versuchen". Vorher lief sie weiter, legte still ein neues Konto an, und der
  * nächste Start sah dessen Identität, holte nichts mehr zurück und räumte den
  * alten Spiegel weg. Ein halb zurückgespieltes Ergebnis wird wieder
@@ -43,19 +43,6 @@ declare global {
     __aregolandRestoreError?: string;
   }
 }
-
-/**
- * 2942: What the start screen says when the restore failed (main.tsx stops
- * there). Runs before any language file is loaded — the text is German only,
- * like the vault's boot texts (`vault/boot-failure.ts`); the maintenance loop
- * translates.
- */
-export const RESTORE_FAILURE_TEXT = {
-  title: "Deine Daten konnten nicht zurückgeholt werden.",
-  body: "Die gesicherte Kopie auf diesem Gerät ließ sich gerade nicht vollständig lesen oder zurückschreiben. Gelöscht wurde nichts, und es wurde kein neues Konto angelegt. Ist der Speicher voll, schaff Platz und tippe dann auf „Erneut versuchen“. Klappt es dauerhaft nicht, kannst du ohne die Kopie neu anfangen: Sie wird dabei auf dem Gerät beiseitegelegt, nicht gelöscht.",
-  retry: "Erneut versuchen",
-  startFresh: "Ohne die Kopie neu anfangen",
-} as const;
 
 /**
  * 2942aj — the second way out of a failed restore. A mirror file that is short

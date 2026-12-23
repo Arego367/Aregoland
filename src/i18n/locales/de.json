@@ -12293,7 +12293,8 @@
     "quietBody": "Es liegt etwas für dich an.",
     "deliverBody": "Eine Nachricht von dir wartet noch darauf, zugestellt zu werden.",
     "lockedTitle": "Aregoland ist gesperrt",
-    "lockedBody": "Dieses Gerät wurde aus dem Konto entfernt."
+    "lockedBody": "Dieses Gerät wurde aus dem Konto entfernt.",
+    "rootedBrowserOnly": "Aregoland läuft auf gerooteten Geräten nur im Browser."
   },
   "daySettings": {
     "layoutTitle": "Tagesansicht",

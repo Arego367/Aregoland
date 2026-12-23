@@ -663,7 +663,7 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
             try {
                 Toast.makeText(
                     activity.applicationContext,
-                    "Aregoland läuft auf gerooteten Geräten nur im Browser.",
+                    NotifTextsStore.text(activity.applicationContext, R.string.rooted_browser_only),
                     Toast.LENGTH_LONG
                 ).show()
             } catch (_: Throwable) {}

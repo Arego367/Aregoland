@@ -30,6 +30,8 @@ export interface NotifTextSource {
 }
 
 export const NOTIF_TEXT_TABLE = {
+  // 6785: what the Android shell says before it ends on a rooted device.
+  rooted_browser_only: { i18n: "notifBackground.rootedBrowserOnly", de: "Aregoland läuft auf gerooteten Geräten nur im Browser." },
   // Generic, content-free text per wakeup kind (746 B4).
   wakeup_text_message: { i18n: "settings.notifTestKindMessage", de: "Neue Nachricht" },
   wakeup_text_file: { i18n: "settings.notifTestKindFile", de: "Neue Datei" },

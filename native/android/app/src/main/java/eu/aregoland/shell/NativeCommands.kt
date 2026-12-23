@@ -179,7 +179,7 @@ class NativeCommands(private val activity: MainActivity, private val events: She
         if (!rooted) return true
         Log.w(TAG, "Root erkannt — native Hülle wird beendet, Browser-Fallback")
         try {
-            android.widget.Toast.makeText(ctx, "Aregoland läuft auf gerooteten Geräten nur im Browser.", android.widget.Toast.LENGTH_LONG).show()
+            android.widget.Toast.makeText(ctx, NotifTextsStore.text(ctx, R.string.rooted_browser_only), android.widget.Toast.LENGTH_LONG).show()
         } catch (_: Throwable) {}
         try {
             activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://app.aregoland.eu")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

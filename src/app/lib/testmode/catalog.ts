@@ -8651,6 +8651,24 @@ const websiteWords = scenarioOf({
 });
 
 /**
+ * 6785: the notices before the start (card 0 0.30, 0.88, 0.1.76) speak the
+ * chosen language without a language file (boot-notices-check.ts). `words` —
+ * each of them is put up in Greek on a start screen of its own, off screen,
+ * and read for Latin letters; `copy` — the readable copy of the chosen
+ * language they go by is there and says what the app speaks. No button of
+ * theirs is pressed.
+ */
+const bootNotices = scenarioOf({
+  id: 'connection.boot-notices',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    const check = await import('@/app/lib/testmode/boot-notices-check');
+    await ctx.step('words', async () => check.checkNoticeWords(ctx.signal));
+    await ctx.step('copy', async () => check.checkLanguageCopy());
+  },
+});
+
+/**
  * 6785: the emergency hotlines (card 1 2.3.4) speak the app's language around
  * the numbers (emergency-words-check.ts), drawn in Greek: `tab` — the help
  * area's list; `lock` — the same list on a lock. Names of organisations and
@@ -24358,6 +24376,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   callWords,
   websiteWords,
   emergencyWords,
+  bootNotices,
   controlsKeyboard,
   speakingMark,
   nativeHandover,

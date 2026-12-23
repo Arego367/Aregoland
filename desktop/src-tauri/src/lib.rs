@@ -76,6 +76,7 @@ macro_rules! app_commands {
             app_storage_list,
             desktop_get_behavior,
             desktop_set_behavior,
+            desktop_set_language,
             desktop_present_window,
             regal_stream::regal_answer,
             folder_sync::folder_roots,
@@ -887,6 +888,18 @@ fn desktop_set_behavior(
     }
     background::save(&app, value)?;
     background::apply_autostart(value.start_with_system)
+}
+
+/// 6785: the language the app speaks, for the tray menu.
+#[tauri::command]
+fn desktop_set_language(app: tauri::AppHandle, language: String) -> Result<(), String> {
+    #[cfg(desktop)]
+    return background::set_language(&app, &language);
+    #[cfg(not(desktop))]
+    {
+        let _ = (app, language);
+        Ok(())
+    }
 }
 
 /// Das Fenster nach vorn holen, WENN es im Hintergrund liegt (sonst passiert

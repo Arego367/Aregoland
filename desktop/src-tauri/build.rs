@@ -135,6 +135,7 @@ fn main() {
         "app_storage_list",
         "desktop_get_behavior",
         "desktop_set_behavior",
+        "desktop_set_language",
         "desktop_present_window",
         "regal_answer",
         // 4237: folder sync (src/folder_sync.rs).

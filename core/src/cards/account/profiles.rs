@@ -55,6 +55,8 @@ const DEVICE_KEYS: &[&str] = &[
     ACTIVE_KEY,
     "aregoland_dark_mode",
     "aregoland_language",
+    // 6785: its copy for the notices before the start.
+    "aregoland_boot_language",
     // 2944d #5: the reminder plan's owner stays with the device.
     "aregoland_reminder_plan_owner",
     // 3301 (F3): a key pair waiting to be signed into an identity's cluster.

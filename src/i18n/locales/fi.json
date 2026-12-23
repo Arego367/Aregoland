@@ -4485,5 +4485,8 @@
     "title": "Hätäyhteystiedot",
     "hint": "Puhelinnumeron napauttaminen soittaa suoraan. Lukitus pysyy päällä.",
     "back": "Takaisin lukitukseen"
+  },
+  "notifBackground": {
+    "rootedBrowserOnly": "Rootatuilla laitteilla Aregoland toimii vain selaimessa."
   }
 }

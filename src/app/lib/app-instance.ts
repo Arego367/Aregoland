@@ -45,6 +45,7 @@
  * gleich.
  */
 
+import { bootNotice } from "@/app/lib/boot-notice";
 import { showBootReason } from "@/app/lib/boot-splash";
 
 /** Name der Sperre: wer sie hält, läuft die App. */
@@ -71,14 +72,16 @@ function replacesOwnPage(): boolean {
   return (window as { __aregolandPageReplaced?: boolean }).__aregolandPageReplaced === true;
 }
 
-export const STAND_BACK_TEXT = {
-  title: "Aregoland ist in einem anderen Fenster offen",
-  body:
-    "Hier ist Aregoland deshalb nicht gestartet — zwei Fenster würden sich " +
-    "gegenseitig überschreiben. Willst du hier weitermachen, hol Aregoland in " +
-    "dieses Fenster; das andere ruht dann.",
-  action: "Hier verwenden",
-} as const;
+/** The notice of a second window; its button brings the app here. */
+export function sayOpenElsewhere(takeOver: () => void): void {
+  const { language, texts } = bootNotice();
+  showBootReason({
+    language,
+    title: texts.otherTitle,
+    body: texts.otherBody,
+    action: { label: texts.otherAction, onAction: takeOver },
+  });
+}
 
 let channel: BroadcastChannel | null = null;
 
@@ -160,12 +163,5 @@ function standBack(locks: LockManager, start: () => void, lost: () => void): voi
     }, STEAL_AFTER_MS);
   };
   if (replacesOwnPage()) setTimeout(() => { if (!running) takeOver(); }, REPLACED_TAKE_AFTER_MS);
-  showBootReason({
-    title: STAND_BACK_TEXT.title,
-    body: STAND_BACK_TEXT.body,
-    action: {
-      label: STAND_BACK_TEXT.action,
-      onAction: takeOver,
-    },
-  });
+  sayOpenElsewhere(takeOver);
 }

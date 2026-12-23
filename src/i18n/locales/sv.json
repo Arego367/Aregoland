@@ -4481,5 +4481,8 @@
     "title": "Nödkontakter",
     "hint": "Tryck på ett telefonnummer för att ringa direkt. Låset ligger kvar.",
     "back": "Tillbaka till låset"
+  },
+  "notifBackground": {
+    "rootedBrowserOnly": "På rootade enheter körs Aregoland bara i webbläsaren."
   }
 }

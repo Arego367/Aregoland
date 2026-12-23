@@ -4484,5 +4484,8 @@
     "title": "Skubios pagalbos kontaktai",
     "hint": "Bakstelėjus telefono numerį, skambinama iškart. Užraktas lieka.",
     "back": "Atgal į užraktą"
+  },
+  "notifBackground": {
+    "rootedBrowserOnly": "Įrenginiuose su root prieiga Aregoland veikia tik naršyklėje."
   }
 }

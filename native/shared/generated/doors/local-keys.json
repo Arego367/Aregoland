@@ -638,6 +638,14 @@
       "declaredIn": "src/app/lib/booking.ts"
     },
     {
+      "name": "aregoland_boot_language",
+      "family": false,
+      "reach": {
+        "stays": "cache"
+      },
+      "declaredIn": "src/i18n/i18n.ts"
+    },
+    {
       "name": "aregoland_bring_lists",
       "family": false,
       "reach": {

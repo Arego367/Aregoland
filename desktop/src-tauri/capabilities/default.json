@@ -37,6 +37,7 @@
     "allow-app-storage-list",
     "allow-desktop-get-behavior",
     "allow-desktop-set-behavior",
+    "allow-desktop-set-language",
     "allow-desktop-present-window",
     "allow-regal-answer",
     "allow-folder-roots",

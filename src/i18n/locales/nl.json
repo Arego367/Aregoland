@@ -4481,5 +4481,8 @@
     "title": "Noodcontacten",
     "hint": "Tik op een telefoonnummer om direct te bellen. De vergrendeling blijft actief.",
     "back": "Terug naar de vergrendeling"
+  },
+  "notifBackground": {
+    "rootedBrowserOnly": "Op geroote apparaten werkt Aregoland alleen in de browser."
   }
 }

@@ -355,6 +355,7 @@ const LOCAL_DELETE_PRESERVED_KEYS = [
   // the notification request waited for it forever (BackgroundPiece, 2942).
   'aregoland_privacy_consent',
   'aregoland_language',
+  'aregoland_boot_language',
   'aregoland_dark_mode',
 ] as const;
 

@@ -33,6 +33,8 @@ export const VAULT_ENTRY_PREFIX = 'av1.';
 export const VAULT_PLAIN_KEYS: Readonly<Record<string, string>> = {
   aregoland_dark_mode:
     'Read by public/boot-theme.js, a classic script that runs before any module, to paint the start screen light, dark or as the device is set. A theme choice, no content.',
+  aregoland_boot_language:
+    'Read by boot-notice.ts when the vault does not open or another window holds the app, to say so in the chosen language. A copy of the language code, no content; the choice itself stays sealed.',
 };
 
 const FORMAT = 1;

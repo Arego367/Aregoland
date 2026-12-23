@@ -11,6 +11,7 @@ import { syncQuietHoursToBackground, QUIET_HOURS_CHANGED_EVENT } from "@/app/lib
 import { FSK_UPDATED_EVENT } from "@/app/lib/fsk-catalog";
 import { syncNotifSettingsToBackground, defaultPushEnabled } from "@/app/lib/notif-settings";
 import { setupNotifTextsSync } from "@/app/lib/notif-texts";
+import { setupTrayLanguage } from "@/app/lib/desktop-background";
 
 /**
  * Native shell push integration:
@@ -230,4 +231,6 @@ export function usePushRouting(opts: {
   // background paths — at start and on every language change. Without them
   // the closed app speaks German whatever the user chose.
   useEffect(() => setupNotifTextsSync(), []);
+  // 6785: the PC shell's tray menu in the same language.
+  useEffect(() => setupTrayLanguage(), []);
 }

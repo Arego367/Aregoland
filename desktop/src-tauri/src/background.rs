@@ -540,6 +540,86 @@ pub fn should_hide_on_close<R: Runtime>(app: &AppHandle<R>) -> bool {
         .unwrap_or(true)
 }
 
+// 6785: the tray menu speaks the app's language. The page says which one it is
+// (at start and on every change, `desktop_set_language`); the shell keeps it in
+// a file, so the menu is right before the page has loaded. Before the very
+// first page: the language of the environment (Linux), else English.
+
+/// The words before the start, one table for page and shell (src/app/lib/boot-notice.ts).
+#[cfg(desktop)]
+const NOTICES: &str = include_str!("../../../src/i18n/boot-notices.json");
+#[cfg(desktop)]
+const LANGUAGE_FILE: &str = "tray-language.txt";
+
+#[cfg(desktop)]
+pub struct TrayItems {
+    open: tauri::menu::MenuItem<tauri::Wry>,
+    quit: tauri::menu::MenuItem<tauri::Wry>,
+}
+
+/// „Open" and „Quit" in the language, English when the table does not have it.
+#[cfg(desktop)]
+fn tray_texts(language: &str) -> (String, String) {
+    let table: serde_json::Value = serde_json::from_str(NOTICES).unwrap_or_default();
+    let text = |key: &str, last: &str| {
+        table[language][key]
+            .as_str()
+            .or_else(|| table["en"][key].as_str())
+            .unwrap_or(last)
+            .to_string()
+    };
+    (text("trayOpen", "Open Aregoland"), text("trayQuit", "Quit"))
+}
+
+#[cfg(desktop)]
+fn language_path(app: &AppHandle) -> Option<PathBuf> {
+    app.path()
+        .app_local_data_dir()
+        .ok()
+        .map(|dir| dir.join(LANGUAGE_FILE))
+}
+
+#[cfg(desktop)]
+fn tray_language(app: &AppHandle) -> String {
+    if let Some(kept) = language_path(app).and_then(|path| fs::read_to_string(path).ok()) {
+        return kept.trim().to_string();
+    }
+    let from_env = ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .find_map(|name| std::env::var(name).ok().filter(|v| !v.is_empty()))
+        .unwrap_or_default();
+    let base = from_env
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .next()
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match base.as_str() {
+        "nb" | "nn" => "no".to_string(),
+        _ => base,
+    }
+}
+
+/// The page's language: the menu changes at once, the next start knows it.
+#[cfg(desktop)]
+pub fn set_language(app: &AppHandle, language: &str) -> Result<(), String> {
+    if language.is_empty() || language.len() > 8 || !language.bytes().all(|b| b.is_ascii_lowercase()) {
+        return Err("language".to_string());
+    }
+    if let Some(items) = app.try_state::<TrayItems>() {
+        let (open, quit) = tray_texts(language);
+        let _ = items.open.set_text(open);
+        let _ = items.quit.set_text(quit);
+    }
+    let path = language_path(app).ok_or_else(|| "app_local_data_dir".to_string())?;
+    if fs::read_to_string(&path).is_ok_and(|kept| kept.trim() == language) {
+        return Ok(());
+    }
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir).map_err(|err| format!("create_dir_all: {err}"))?;
+    }
+    fs::write(&path, language).map_err(|err| format!("write {LANGUAGE_FILE}: {err}"))
+}
+
 /// Symbol bei der Uhr aufsetzen: Linksklick holt das Fenster zurück, das Menü
 /// bietet „Öffnen" und „Beenden".
 ///
@@ -550,8 +630,10 @@ pub fn init_tray(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     use tauri::menu::{Menu, MenuItem};
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
-    let open_item = MenuItem::with_id(app, "open", "Aregoland öffnen", true, None::<&str>)?;
-    let quit_item = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
+    let (open_text, quit_text) = tray_texts(&tray_language(app));
+    let open_item = MenuItem::with_id(app, "open", open_text, true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, "quit", quit_text, true, None::<&str>)?;
+    app.manage(TrayItems { open: open_item.clone(), quit: quit_item.clone() });
     let menu = Menu::with_items(app, &[&open_item, &quit_item])?;
 
     let mut builder = TrayIconBuilder::with_id("aregoland-tray")

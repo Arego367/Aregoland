@@ -4485,5 +4485,8 @@
     "title": "Abi hädaolukorras",
     "hint": "Telefoninumbri puudutamine helistab otse. Lukustus jääb kehtima.",
     "back": "Tagasi lukustuse juurde"
+  },
+  "notifBackground": {
+    "rootedBrowserOnly": "Ruuditud seadmetes töötab Aregoland ainult brauseris."
   }
 }

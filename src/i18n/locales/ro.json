@@ -5006,5 +5006,8 @@
     "title": "Contacte de urgență",
     "hint": "Atingerea unui număr de telefon sună direct. Blocarea rămâne activă.",
     "back": "Înapoi la blocare"
+  },
+  "notifBackground": {
+    "rootedBrowserOnly": "Pe dispozitivele cu root, Aregoland funcționează doar în browser."
   }
 }

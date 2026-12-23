@@ -4482,5 +4482,8 @@
     "title": "Palīdzības kontakti ārkārtas situācijā",
     "hint": "Pieskaroties tālruņa numuram, zvans sākas uzreiz. Bloķēšana paliek spēkā.",
     "back": "Atpakaļ uz bloķēšanu"
+  },
+  "notifBackground": {
+    "rootedBrowserOnly": "Ierīcēs ar root piekļuvi Aregoland darbojas tikai pārlūkā."
   }
 }

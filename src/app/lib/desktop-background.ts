@@ -22,6 +22,7 @@
  * Symbol bei der Uhr noch einen Autostart, und im Browser erst recht nicht.
  */
 
+import i18n, { deviceLanguage, hasChosenLanguage, i18nReady } from '@/i18n/i18n';
 import { isDesktopShell } from './desktop-updater';
 
 export interface DesktopBehavior {
@@ -95,4 +96,24 @@ export async function presentDesktopWindow(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * 6785: tell the shell which language the app speaks — its tray menu („Open",
+ * „Quit") follows, also at the next start before a page has loaded. A shell
+ * older than this command keeps its menu.
+ */
+export function setupTrayLanguage(): () => void {
+  if (!isDesktopShell()) return () => {};
+  let live = true;
+  const push = () => {
+    const language = hasChosenLanguage() ? i18n.language : deviceLanguage();
+    if (live) void invokeDesktop<void>('desktop_set_language', { language }).catch(() => { /* older shell */ });
+  };
+  void i18nReady.then(push, () => {});
+  i18n.on('languageChanged', push);
+  return () => {
+    live = false;
+    i18n.off('languageChanged', push);
+  };
 }

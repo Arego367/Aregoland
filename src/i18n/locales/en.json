@@ -9948,7 +9948,8 @@
     "quietBody": "There is something for you.",
     "deliverBody": "A message from you is still waiting to be delivered.",
     "lockedTitle": "Aregoland is locked",
-    "lockedBody": "This device was removed from the account."
+    "lockedBody": "This device was removed from the account.",
+    "rootedBrowserOnly": "On rooted devices Aregoland only runs in the browser."
   },
   "pageReport": {
     "title": "Report content",

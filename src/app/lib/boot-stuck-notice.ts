@@ -21,29 +21,37 @@
  * case, not as a finding. Everything past that would be a guess put in front of
  * a person (**A17**).
  *
- * GERMAN ONLY, like every new interface text, and NOT out of a language file:
- * at this point there may be no language file — that is one of the states that
- * leads here. The first-start vocabulary (`boot-strings.ts`) is capped at eight
- * texts in 27 languages and is for the language chooser; this text does not
- * belong in it. Same reasoning and same place as `vault/boot-failure.ts`.
+ * NOT out of a language file: at this point there may be none — that is one of
+ * the states that leads here. The words come from `boot-notice.ts`, as in
+ * `vault/boot-failure.ts`.
  */
 
+import { bootNotice } from "@/app/lib/boot-notice";
 import { showBootReason } from "@/app/lib/boot-splash";
-
-export const BOOT_STUCK_TEXT = {
-  title: "Der Start ist nicht fertig geworden.",
-  body:
-    "Aregoland wartet auf dieses Gerät und bekommt keine Antwort — meistens ist " +
-    "es der Speicher des Browsers. Gelöscht wurde nichts. Tipp auf „Erneut " +
-    "versuchen“; hilft das nicht, schließ Aregoland ganz und öffne es neu.",
-  retry: "Erneut versuchen",
-} as const;
 
 /** Put the start screen into „not through" instead of taking it away. */
 export function sayBootStuck(): void {
+  const { language, texts } = bootNotice();
   showBootReason({
-    title: BOOT_STUCK_TEXT.title,
-    body: BOOT_STUCK_TEXT.body,
-    action: { label: BOOT_STUCK_TEXT.retry, onAction: () => window.location.reload() },
+    language,
+    title: texts.stuckTitle,
+    body: texts.stuckBody,
+    action: { label: texts.retry, onAction: () => window.location.reload() },
+  });
+}
+
+/**
+ * 2942: the restore from the shell's mirror failed and main.tsx stops there.
+ * `startFresh` is the second way out (2942aj): the mirror is set aside, not
+ * deleted, and the start goes on without it.
+ */
+export function sayRestoreFailed(startFresh: () => void): void {
+  const { language, texts } = bootNotice();
+  showBootReason({
+    language,
+    title: texts.restoreTitle,
+    body: texts.restoreBody,
+    action: { label: texts.retry, onAction: () => window.location.reload() },
+    secondAction: { label: texts.restoreFresh, onAction: startFresh },
   });
 }

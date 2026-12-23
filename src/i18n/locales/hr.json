@@ -4482,5 +4482,8 @@
     "title": "Hitni kontakti",
     "hint": "Dodirom na telefonski broj izravno pozivaš. Zaključavanje pritom ostaje.",
     "back": "Natrag na zaključani zaslon"
+  },
+  "notifBackground": {
+    "rootedBrowserOnly": "Na rootanim uređajima Aregoland radi samo u pregledniku."
   }
 }
