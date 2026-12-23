@@ -102,6 +102,7 @@ import { getChatMedia, getChatMediaBlob } from "@/app/lib/chat-media";
 import { getAttachment } from "@/app/lib/group-attachments";
 import { noteMediaHolding } from "@/app/lib/media-holders";
 import { CoreCard, cardsReady, queryCard, queryCardOr, whenCards } from "@/app/lib/core/app-core";
+import { SESSION_TOKEN_CHANGED_EVENT } from "@/app/auth/session-token";
 import { diagErrorName } from "@/app/lib/diag-error";
 
 // 5200c: the queue's rules (holder candidates and targets, an offer's end, one
@@ -122,6 +123,8 @@ const ROOM_PREFIX = "nbrtc:";
 /** Backpressure: über dieser Puffer-Füllung pausieren, bis sie wieder abfließt. */
 const BUFFER_HIGH = 256_000;
 const BUFFER_LOW = 64_000;
+/** The device-list seed's pace while the app is in front. */
+const SEED_EVERY_MS = 60_000;
 /** 3471: the device-list seed's pace while the app is in the background. */
 const SEED_HIDDEN_MS = 5 * 60_000;
 /** Medium holen (1830): so lange ohne jedes Lebenszeichen (Angebot, Stück,
@@ -830,7 +833,21 @@ export class NestByteTransport {
   private queueStartTimer: ReturnType<typeof setTimeout> | null = null;
   private draining: Promise<void> | null = null;
   private drainAgain = false;
-  private onOnline = () => { this.kickQueue(); };
+  private onOnline = () => { void this.seedPeers(); this.kickQueue(); };
+  /**
+   * 6803: the device list is answered only to a session token, and a run has
+   * none before its `auth_ok` (3359). The first seed often ran before it, got
+   * no answer, and the line to the own Nest came up only with the next 60-s
+   * tick: 61 s instead of 2 s after the start. As in device-sync (1840), a new
+   * token asks at once; both share the one request (3390).
+   */
+  private onSessionToken = () => { void this.seedPeers(); };
+  /** Back in front: the background pace may have left the list old (3471). */
+  private onVisible = () => {
+    if (document.visibilityState === "visible" && Date.now() - this.lastSeedAt >= SEED_EVERY_MS) void this.seedPeers();
+  };
+  /** 6803: when the device list last named this device, i.e. the peers were set by it (0 = not in this run). */
+  peersSetAt = 0;
 
   // ── Lebenszyklus ────────────────────────────────────────────────────────────
 
@@ -871,16 +888,22 @@ export class NestByteTransport {
       },
     }, ROOM_PREFIX);
     this.mesh.start(material.channelId, this.ownDeviceId);
+    // Before the first ask: a token that comes while it is out must not be missed.
+    if (typeof window !== "undefined") {
+      window.addEventListener(SESSION_TOKEN_CHANGED_EVENT, this.onSessionToken);
+      window.addEventListener("online", this.onOnline);
+      document.addEventListener("visibilitychange", this.onVisible);
+    }
     await this.seedPeers();
     // Neu verknüpfte Geräte regelmäßig nachziehen (wie device-sync.maybeReseed).
     // 3471: in the background only every SEED_HIDDEN_MS, like device-sync since
     // 3435b — this was the second `/identity/list` a minute on an idle device
-    // (#73, #78, #81). Coming to the front and network back still seed (`nudge`).
+    // (#73, #78, #81). A new token, network back and coming to the front seed at once.
     this.seedTimer = setInterval(() => {
       const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
       if (hidden && Date.now() - this.lastSeedAt < SEED_HIDDEN_MS) return;
       void this.seedPeers({ tick: true });
-    }, 60_000);
+    }, SEED_EVERY_MS);
     this.seedTimer.unref?.();
     // Halbe Empfänge, die seit 7 Tagen nicht weiterkamen, wegräumen (2916g).
     void sweepNestWindows().catch(() => { /* nächster Start */ });
@@ -891,7 +914,6 @@ export class NestByteTransport {
     const beats = ruleJson<QueueLimits>("limits");
     this.queueStartTimer = setTimeout(() => this.kickQueue(), beats.queueStartMs);
     this.queueTimer = setInterval(() => this.kickQueue(), beats.queueEveryMs);
-    if (typeof window !== "undefined") window.addEventListener("online", this.onOnline);
   }
 
   stop(): void {
@@ -905,7 +927,11 @@ export class NestByteTransport {
     if (this.seedTimer) { clearInterval(this.seedTimer); this.seedTimer = null; }
     if (this.queueTimer) { clearInterval(this.queueTimer); this.queueTimer = null; }
     if (this.queueStartTimer) { clearTimeout(this.queueStartTimer); this.queueStartTimer = null; }
-    if (typeof window !== "undefined") window.removeEventListener("online", this.onOnline);
+    if (typeof window !== "undefined") {
+      window.removeEventListener(SESSION_TOKEN_CHANGED_EVENT, this.onSessionToken);
+      window.removeEventListener("online", this.onOnline);
+      document.removeEventListener("visibilitychange", this.onVisible);
+    }
     if (this.mesh) { this.mesh.stop(); this.mesh = null; }
     // Laufende Sendungen sauber abschließen lassen (sonst hinge sendToPeer bis zum
     // Ack-Timeout): alle offenen Resolver negativ auflösen, dann erst leeren.
@@ -920,13 +946,6 @@ export class NestByteTransport {
     this.wanted.clear();
     for (const w of this.wantedMedia.values()) { clearTimeout(w.timer); w.resolve(null); }
     this.wantedMedia.clear();
-  }
-
-  /** Tote Paar-Raum-Sockets neu aufbauen (App-Vordergrund / Netz-Wiederkehr). */
-  nudge(): void {
-    this.mesh?.nudgeAll();
-    void this.seedPeers();
-    this.kickQueue();
   }
 
   private async seedPeers(opts?: { tick?: boolean }): Promise<void> {
@@ -946,7 +965,9 @@ export class NestByteTransport {
       // versucht es erneut.
       if (ownEntry !== "listed") return;
       this.noteAccountNests(devices.filter((d) => d.isStorageDevice).map((d) => d.deviceId));
+      if (this.stopped || !this.mesh) return;
       await this.mesh.setPeers(devices.map((d) => d.deviceId));
+      this.peersSetAt = Date.now();
     } catch { /* best-effort — ohne Netz greift das nächste Intervall */ }
   }
 

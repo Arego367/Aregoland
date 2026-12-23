@@ -108,7 +108,7 @@ import { SpaceCallManager } from '@/app/lib/space-call-manager';
 import { houseCallE2EE } from '@/app/lib/testmode/house-call-e2ee';
 import { HouseCallWire } from '@/app/lib/testmode/house-call-wire';
 import CallSound from '@/app/components/CallSound';
-import { getSessionToken } from '@/app/auth/session-token';
+import { getSessionToken, SESSION_TOKEN_CHANGED_EVENT } from '@/app/auth/session-token';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { isDesktopFolderShell } from '@/app/lib/nest/folder-shell-desktop';
 import { folderLevel } from '@/app/lib/nest/folder-tree';
@@ -1701,6 +1701,8 @@ const groupAttachment = scenarioOf({
  * that member (5146j, never the shared card key), and its signature
  * is this device's and holds for nothing changed. An own Nest that is a
  * leaving guest place (6602, 10.81) takes no new door key: `door` is skipped.
+ * 6803: right after a start the line to the Nest may still be opening — `door`
+ * waits for it up to 15 s (it stands ~2-5 s after the start) and then says so.
  */
 const memberCopy = scenarioOf({
   id: 'media.member-copy',
@@ -1744,8 +1746,15 @@ const memberCopy = scenarioOf({
     const leaving = await ownNestLeavingReason(card!.nestId);
     if (leaving) { ctx.skip('door', leaving); return; }
     await ctx.step('door', async () => {
-      const door = await buildNestDoor({ target: member, targetJwk: memberJwk, space: 'testlauf-haus' });
-      if (!door) throw new Error('mit eigenem Nest wurde keine Tür gebaut');
+      const build = () => buildNestDoor({ target: member, targetJwk: memberJwk, space: 'testlauf-haus' });
+      const t = getNestByteTransport();
+      const lineOpen = () => t.reachableHolders(t.getEndpoints().flatMap((e) => (e.deviceId && sameDeviceId(e.deviceId, card!.nestId) ? [e.deviceId] : []))).length > 0;
+      let door = await build();
+      if (!door && !lineOpen()) {
+        for (const until = Date.now() + 15_000; !lineOpen() && Date.now() < until;) await new Promise((r) => setTimeout(r, 250));
+        door = await build();
+      }
+      if (!door) throw new Error(`mit eigenem Nest wurde keine Tür gebaut (Leitung zum Nest ${lineOpen() ? 'offen' : 'nach 15 s nicht offen'})`);
       let mine = true;
       try { const own = getOpeningKey(me); if (!own) throw new Error('none'); await decryptFromSender(own, me.deviceId, new Blob([unb64(door)])); } catch { mine = false; }
       if (mine) throw new Error('die Tür ließ sich mit dem Schlüssel dieses Geräts öffnen');
@@ -2103,7 +2112,10 @@ const nestStandIn = scenarioOf({
  * account token gets the inner 401 `unauthorized` that starts the hand-over,
  * never silence (Aras' Nest kept the old secret for 17 days behind a silent
  * line); the same request under the own token gets 200. Sent past `nestFetch`,
- * whose 401 would start a real hand-over. Skipped without an own Nest bound by
+ * whose 401 would start a real hand-over. `get` first proves (6803) that a new
+ * session token makes the Nest transport ask for the device list at once — a
+ * start has no token yet, and without that the line came up a minute late.
+ * Skipped without an own Nest bound by
  * id, with a Nest before 1.94, or with no line to it now.
  */
 const nestRotateLine = scenarioOf({
@@ -2125,6 +2137,11 @@ const nestRotateLine = scenarioOf({
     const nestId = ep.deviceId;
     let nestKey: Seal2Key | null = null;
     await ctx.step('get', async () => {
+      const seededAt = t.peersSetAt;
+      await new Promise((r) => setTimeout(r, 5));
+      window.dispatchEvent(new CustomEvent(SESSION_TOKEN_CHANGED_EVENT));
+      for (const until = Date.now() + 10_000; t.peersSetAt === seededAt && Date.now() < until;) await new Promise((r) => setTimeout(r, 100));
+      if (t.peersSetAt === seededAt) throw new Error('nach einem neuen Sitzungs-Token holte der Nest-Transport die Geräteliste nicht (10 s)');
       const { res, way } = await nestRotateFetch(ep.url, 'GET', null, 15_000, 'line');
       if (way !== 'line') throw new Error('der Weg war nicht die Leitung');
       if (res.status !== 200) throw new Error(`die Tür des Nests antwortete über die Leitung mit ${res.status}`);

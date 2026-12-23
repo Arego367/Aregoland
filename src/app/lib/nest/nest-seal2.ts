@@ -149,7 +149,11 @@ export async function askSeal2(origin: string, health: () => Promise<unknown>, p
   try {
     // 6116as: no extra call while this account has no Nest of its own at all —
     // a stranger's address (or a stand-in) is never asked for a key.
-    const storage = (await readOwnClusterDevices()).devices.filter((d) => d.isStorageDevice);
+    // 6803: no answer (a start asks before its session token is there) says
+    // nothing about this account's Nests — asked again soon, not in 10 minutes.
+    const cluster = await readOwnClusterDevices();
+    if (cluster.self === "unanswered") { unanswered.add(slot); return known; }
+    const storage = cluster.devices.filter((d) => d.isStorageDevice);
     if (!storage.length) return known;
     const open = await health();
     if (open == null) { unanswered.add(slot); return known; }
