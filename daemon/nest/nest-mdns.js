@@ -5,6 +5,9 @@
 // al-nest.local?“ and the Nest answers with its address — nothing to set on the
 // router, no IP to look up. A second Nest in the same network finds the name
 // taken while probing and calls itself al-nest-2.local, then -3, …
+// 6814: two Nests that start together settle it between them (RFC 6762 §8.2),
+// a Nest without an address yet waits instead of claiming unheard, and one that
+// later hears its name from another Nest probes again (§9).
 //
 // It also announces the service `_aregoland-nest._tcp` (DNS-SD) so the app can
 // browse for Nests (5995p): SRV (port of the home page) and TXT —
@@ -85,10 +88,11 @@ export function parseMessage(buf) {
     const { name, next } = readName(buf, off);
     if (next + 10 > buf.length) throw new Error('record past end');
     const type = buf.readUInt16BE(next), rclass = buf.readUInt16BE(next + 2);
+    const ttl = buf.readUInt32BE(next + 4);
     const len = buf.readUInt16BE(next + 8);
     const start = next + 10;
     if (start + len > buf.length) throw new Error('data past end');
-    records.push({ name, type, rclass, data: buf.subarray(start, start + len), section: i < counts[1] ? 'an' : i < counts[1] + counts[2] ? 'ns' : 'ar' });
+    records.push({ name, type, rclass, ttl, data: buf.subarray(start, start + len), section: i < counts[1] ? 'an' : i < counts[1] + counts[2] ? 'ns' : 'ar' });
     off = start + len;
   }
   return { id, flags, isResponse: (flags & 0x8000) !== 0, questions, records };
@@ -203,18 +207,43 @@ export function hostCandidate(n) {
   return n <= 1 ? BASE_HOST : `${BASE_HOST}-${n}`;
 }
 
+/**
+ * Two hosts probing for one name (RFC 6762 §8.2): the records each wants to
+ * set, sorted, compared by class, type and data; the later one wins.
+ * < 0: ours loses, 0: the same records (our own probe come back), > 0: ours wins.
+ */
+export function compareProbes(ours, theirs) {
+  const one = (a, b) => ((a.rclass & 0x7fff) - (b.rclass & 0x7fff)) || (a.type - b.type) || Buffer.compare(a.data, b.data);
+  const x = [...ours].sort(one), y = [...theirs].sort(one);
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const c = one(x[i], y[i]);
+    if (c) return c;
+  }
+  return x.length - y.length;
+}
+
 // ── the responder ────────────────────────────────────────────────────────────
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const NAMES_MAX = 20;
+const WATCH_MS = 5 * 1000;
+// After a claim the Nest asks for its own name: a second holder that was out of
+// reach while both probed (switch or router up later than the Nests) answers.
+const RECHECK_MS = [3_000, 10_000, 30_000, 60_000, 300_000];
+
 /**
  * Starts the responder. `port`: the home page's port; `txt()`: the current TXT
- * pairs. Returns { host (once claimed), update() — announce changed TXT now,
- * close() }. Never throws: without multicast (no network, port held) it logs
- * and does nothing — the page still answers on the IP.
+ * pairs; `onHost(host)`: called on every claimed name, also a later one.
+ * Returns { host (the last claimed name, null before the first), update() —
+ * announce changed TXT now, close() }. Waits for the first name at most
+ * `firstWaitMs`; without an address the claim goes on in the background. Never
+ * throws: without multicast (port held) it logs and does nothing — the page
+ * still answers on the IP.
  */
-export async function startMdns({ port, txt, log = () => {}, probeMs = 250, isLocal = () => true }) {
-  const state = { host: null, closed: false };
+export async function startMdns({ port, txt, log = () => {}, onHost = () => {}, probeMs = 250, firstWaitMs = 5000, isLocal = () => true }) {
+  // `host` stays readable while probing again; only a `claimed` one is answered for.
+  const state = { host: null, claimed: false, closed: false };
   let own = localIPv4();
   const sock = createSocket({ type: 'udp4', reuseAddr: true });
   const ready = await new Promise((resolve) => {
@@ -233,16 +262,24 @@ export async function startMdns({ port, txt, log = () => {}, probeMs = 250, isLo
   let chain = Promise.resolve();
   const send = (buf, addr, p, iface) => {
     chain = chain.then(() => new Promise((resolve) => {
+      if (state.closed) { resolve(); return; }
       try { if (iface) sock.setMulticastInterface(iface); } catch {}
-      sock.send(buf, p, addr, () => resolve());
+      try { sock.send(buf, p, addr, () => resolve()); } catch { resolve(); }
     }));
     return chain;
   };
   const me = (ip) => ({ host: state.host, ip, port, txt: txt() });
   const build = (list, legacy) => list.map((r) => rr(r.name, r.type, legacy ? false : r.flush, legacy ? Math.min(r.ttl, 10) : r.ttl, r.data));
 
-  let probing = null; // { name, conflict }
-  const isOwn = (addr) => own.some((o) => o.address === addr);
+  const ipData = (ip) => Buffer.from(ip.split('.').map(Number));
+  const ownRecords = () => own.map((o) => ({ type: T_A, rclass: CLASS_IN, data: ipData(o.address) }));
+  let probing = null; // { name, conflict, lost }
+  // Asked live: a message from an address we got a moment ago is still our own.
+  const isOwn = (addr) => own.some((o) => o.address === addr) || localIPv4().some((o) => o.address === addr);
+  // Someone else's record for the name: not a goodbye (TTL 0), not our own
+  // address sent back by a router that repeats mDNS between networks.
+  const foreign = (r, name) => lower(r.name) === `${name}.local` && r.ttl > 0
+    && !(r.type === T_A && r.data.length === 4 && isOwn(r.data.join('.')));
 
   sock.on('message', (buf, rinfo) => {
     // 5995o: only the local network gets an answer (a rented server's public
@@ -251,11 +288,23 @@ export async function startMdns({ port, txt, log = () => {}, probeMs = 250, isLo
     let msg;
     try { msg = parseMessage(buf); } catch { return; }
     if (msg.isResponse) {
+      if (isOwn(rinfo.address)) return;
       // Someone else answers the name we are probing for → it is taken.
-      if (probing && !isOwn(rinfo.address) && msg.records.some((r) => lower(r.name) === lower(`${probing.name}.local`))) probing.conflict = true;
+      if (probing) { if (msg.records.some((r) => foreign(r, probing.name))) probing.conflict = true; return; }
+      // Someone else has our name too → probe again; the one who loses takes the next.
+      if (state.claimed && msg.records.some((r) => r.type === T_A && foreign(r, state.host))) {
+        log(`[nest-home] ${state.host}.local antwortet auch unter ${rinfo.address} — prüfe den Namen neu.`);
+        claim();
+      }
       return;
     }
-    if (!state.host) return;
+    if (probing) {
+      // Another host probes for the same name at the same moment.
+      const theirs = msg.records.filter((r) => r.section === 'ns' && lower(r.name) === `${probing.name}.local`);
+      if (theirs.length && !isOwn(rinfo.address) && compareProbes(ownRecords(), theirs) < 0) probing.lost = true;
+      return;
+    }
+    if (!state.claimed) return;
     const legacy = rinfo.port !== MDNS_PORT;
     const ip = addressFor(rinfo.address, own);
     if (!ip) return;
@@ -277,12 +326,16 @@ export async function startMdns({ port, txt, log = () => {}, probeMs = 250, isLo
       additional: build(additional.filter((x, i) => !answers.some((a) => a.name === x.name && a.type === x.type)
         && additional.findIndex((y) => y.name === x.name && y.type === x.type) === i), legacy),
     });
+    // A probe for our name is answered to everyone as well: on the asker's
+    // machine another mDNS program may take the unicast answer.
+    const defend = !legacy && msg.records.some((r) => r.section === 'ns' && lower(r.name) === `${state.host}.local`);
     if (unicast) send(out, rinfo.address, rinfo.port);
-    else send(out, MDNS_ADDR, MDNS_PORT, own.find((o) => o.address === ip)?.address);
+    if (!unicast || defend) send(out, MDNS_ADDR, MDNS_PORT, own.find((o) => o.address === ip)?.address);
   });
 
   const announce = async () => {
     for (const o of own) {
+      if (!state.claimed || state.closed) return;
       const m = me(o.address);
       const all = [
         ...recordsFor({ name: `${m.host}.local`, type: T_A }, m).answers,
@@ -293,44 +346,113 @@ export async function startMdns({ port, txt, log = () => {}, probeMs = 250, isLo
     }
   };
 
-  // Probe for the name: three questions 250 ms apart; an answer from someone
-  // else means taken → the next candidate.
-  for (let n = 1; n <= 20 && !state.closed; n++) {
-    const name = hostCandidate(n);
-    probing = { name, conflict: false };
-    for (let i = 0; i < 3 && !probing.conflict; i++) {
-      const authority = own.map((o) => rr(`${name}.local`, T_A, false, TTL_HOST, Buffer.from(o.address.split('.').map(Number))));
-      for (const o of own) await send(buildMessage({ response: false, questions: [{ name: `${name}.local`, type: T_ANY, qclass: CLASS_IN | FLUSH }], authority }), MDNS_ADDR, MDNS_PORT, o.address);
-      await sleep(probeMs);
+  const ask = async (name, type, authority) => {
+    for (const o of own) {
+      await send(buildMessage({ response: false, questions: [{ name: `${name}.local`, type, qclass: CLASS_IN | (authority ? FLUSH : 0) }], authority: authority ?? [] }), MDNS_ADDR, MDNS_PORT, o.address);
     }
-    if (!probing.conflict) { state.host = name; break; }
-    log(`[nest-home] ${name}.local ist im Heimnetz schon vergeben — nehme den nächsten Namen.`);
-  }
-  probing = null;
-  if (!state.host) { log('[nest-home] Kein freier Name im Heimnetz gefunden.'); }
-  else {
-    log(`[nest-home] Im Heimnetz als ${state.host}.local erreichbar.`);
-    await announce();
-    setTimeout(() => { if (!state.closed) announce(); }, 1000);
-  }
+  };
 
-  // A new address (DHCP) → join again and tell the network.
-  const watch = setInterval(() => {
-    const now = localIPv4();
-    if (now.map((o) => o.address).join() !== own.map((o) => o.address).join()) {
-      own = now;
-      join();
-      if (state.host) announce();
+  // Probe for one name: three questions 250 ms apart. 'free' | 'taken' (someone
+  // else answers) | 'lost' (someone else probes too and goes first) | 'moved'
+  // (our address changed meanwhile).
+  let moves = 0; // counts address changes
+  const probe = async (name) => {
+    const at = moves;
+    probing = { name, conflict: false, lost: false };
+    for (let i = 0; i < 3 && !state.closed; i++) {
+      await ask(name, T_ANY, own.map((o) => rr(`${name}.local`, T_A, false, TTL_HOST, ipData(o.address))));
+      await sleep(probeMs);
+      if (probing.conflict) return 'taken';
+      if (moves !== at) return 'moved';
+      if (probing.lost) return 'lost';
     }
-  }, 60 * 1000);
+    return 'free';
+  };
+
+  let claiming = false;
+  let recheck = null;
+  /** Takes a name: the one held so far first, else al-nest. One run at a time. */
+  const claim = async () => {
+    if (claiming || state.closed) return;
+    claiming = true;
+    state.claimed = false;
+    clearTimeout(recheck);
+    let n = 1;
+    while (n < NAMES_MAX && hostCandidate(n) !== state.host) n++;
+    if (hostCandidate(n) !== state.host) n = 1;
+    let losses = 0;
+    // Nests that got power at the same moment do not all speak at once (§8.1).
+    await sleep(Math.random() * probeMs);
+    while (!state.closed) {
+      // Without an address nobody hears the question: silence says nothing.
+      if (!own.length) { probing = null; await sleep(probeMs); look(); continue; }
+      const name = hostCandidate(n);
+      const got = await probe(name);
+      if (got === 'moved') { losses = 0; continue; }
+      // The other one has the name in a second and then answers for it; one
+      // that only ever probes does not hold us up for good.
+      if (got === 'lost' && ++losses < 5) { probing = null; await sleep(4 * probeMs); continue; }
+      if (got !== 'free') {
+        log(`[nest-home] ${name}.local ist im Heimnetz schon vergeben — nehme den nächsten Namen.`);
+        losses = 0;
+        if (++n > NAMES_MAX) {
+          log('[nest-home] Kein freier Name im Heimnetz gefunden — neuer Versuch in einer Minute.');
+          probing = null;
+          n = 1;
+          await sleep(60 * 1000);
+        }
+        continue;
+      }
+      state.host = name;
+      state.claimed = true;
+      break;
+    }
+    probing = null;
+    claiming = false;
+    if (state.closed) return;
+    log(`[nest-home] Im Heimnetz als ${state.host}.local erreichbar.`);
+    onHost(state.host);
+    await announce();
+    setTimeout(() => { if (state.claimed && !state.closed) announce(); }, 1000).unref?.();
+    recheckIn(0);
+  };
+  const recheckIn = (i) => {
+    clearTimeout(recheck);
+    if (!state.claimed || state.closed) return;
+    recheck = setTimeout(() => {
+      if (!state.claimed || state.closed) return;
+      join();
+      ask(state.host, T_A);
+      recheckIn(Math.min(i + 1, RECHECK_MS.length - 1));
+    }, RECHECK_MS[i]);
+    recheck.unref?.();
+  };
+
+  // A new address (DHCP) or another network → join there and probe again: in
+  // the new network the name may be someone else's.
+  const look = () => {
+    const now = localIPv4();
+    if (now.map((o) => o.address).join() === own.map((o) => o.address).join()) return;
+    own = now;
+    moves++;
+    join();
+    if (own.length) claim();
+  };
+  const watch = setInterval(look, WATCH_MS);
   watch.unref?.();
+
+  let waited = null;
+  await Promise.race([claim(), new Promise((r) => { waited = setTimeout(r, firstWaitMs); })]);
+  clearTimeout(waited);
+  if (!state.host) log('[nest-home] Noch kein Name im Heimnetz (keine Adresse oder kein freier Name) — die Suche läuft weiter.');
 
   return {
     get host() { return state.host; },
-    update() { if (state.host && !state.closed) announce(); },
+    update() { if (state.claimed && !state.closed) announce(); },
     close() {
       state.closed = true;
       clearInterval(watch);
+      clearTimeout(recheck);
       try { sock.close(); } catch {}
     },
   };

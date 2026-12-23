@@ -156,7 +156,10 @@ export async function startHome({ initial = {}, log = () => {}, ports = [HOME_PO
   }
 
   const txt = () => homeFacts(state, port);
-  const name = await mdns({ port, txt, log, isLocal: isLocalAddress });
+  // 6814: the name can come later (no address yet) or change (another Nest has it).
+  let name = null;
+  const onHost = () => { if (name) writeConsole(); };
+  name = await mdns({ port, txt, log, onHost, isLocal: isLocalAddress });
   const host = name.host;
   log(`[nest-home] Seite im Heimnetz: ${homeAddress(host ? `${host}.local` : '<IP>', port)} (${shownNestName(state.name, state.host)}).`);
 
