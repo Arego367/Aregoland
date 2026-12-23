@@ -411,14 +411,26 @@ export class CallManager {
     return true;
   }
 
+  /** 6847 — a line for the other side's picture while this device sends none. */
+  private addReceivingVideoLine(pc: RTCPeerConnection, stream: MediaStream): void {
+    // The call's own stream is named at once: a camera turned on later comes on it, not as a screen.
+    pc.addTransceiver('video', { direction: 'recvonly', streams: [stream] });
+    logCallDiag('Bildleitung nur zum Empfangen', 'ohne eigene Kamera');
+  }
+
   /**
-   * 4893/5043 — the video line the camera goes on: never the line our screen
-   * share sends on, never the one the other side's screen arrives on.
+   * 4893/5043 — the video line the camera goes on: the one it is on already, else
+   * never the line our screen share sends on or the other side's screen arrives on.
    */
   private cameraTransceiver(pc: RTCPeerConnection): RTCRtpTransceiver | undefined {
     const screenOut = this.screenStream?.getVideoTracks()[0] ?? null;
     const screenIn = this.remoteScreenStream?.getVideoTracks()[0] ?? null;
     const all = pc.getTransceivers();
+    // 6847: the line the camera is on, whatever arrives on it. The browser puts a
+    // shared screen on a line that sends nothing yet, so their screen may come in
+    // where our camera goes out; „Kamera aus" then left our last picture standing.
+    const carrying = all.find((t) => t.sender.track?.kind === 'video' && t.sender.track !== screenOut && t.currentDirection !== 'stopped');
+    if (carrying) return carrying;
     const txs = all.map((t) => ({
       kind: t.receiver.track?.kind,
       cur: t.currentDirection,
@@ -835,6 +847,9 @@ export class CallManager {
         pc.addTrack(t, stream);
         console.log('[CallManager] addTrack (Caller):', t.kind, t.label);
       });
+      // 6847: without a camera of mine the offer would have no video line, and the
+      // answer could not bring the other side's picture (house call: 5042).
+      if (type === 'video' && !stream.getVideoTracks().length) this.addReceivingVideoLine(pc, stream);
 
       // 4. SDP Offer erstellen und senden
       // 3884: an offer still unmade after 8 s names its step in the trail.

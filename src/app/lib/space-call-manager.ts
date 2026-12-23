@@ -3014,12 +3014,15 @@ export class SpaceCallManager {
   private cameraTransceiver(peer: MeshPeer, own: MediaStreamTrack | null): RTCRtpTransceiver | null {
     const screenOut = this.screenStream?.getVideoTracks()[0] ?? null;
     const screenIn = this.remoteScreenStreams.get(peer.deviceId)?.getVideoTracks()[0] ?? null;
+    // 6847: the line our camera is on, also when their screen arrives on it (the
+    // browser puts a screen on a line that sends nothing yet) — else „Kamera aus" left our last picture standing.
+    const carrying = own && peer.pc.getTransceivers().find((t) => t.sender.track === own && t.currentDirection !== 'stopped');
+    if (carrying) return carrying;
     const video = peer.pc.getTransceivers().filter((t) => t.receiver.track?.kind === 'video'
       && t.currentDirection !== 'stopped'
       && !(screenOut && t.sender.track === screenOut)
       && !(screenIn && t.receiver.track === screenIn));
-    return video.find((t) => !!own && t.sender.track === own)
-      ?? video.find((t) => peer.remoteStream.getVideoTracks().includes(t.receiver.track))
+    return video.find((t) => peer.remoteStream.getVideoTracks().includes(t.receiver.track))
       ?? video.find((t) => !t.sender.track && t.mid !== null)
       ?? null;
   }
@@ -3325,14 +3328,15 @@ export class SpaceCallManager {
   /**
    * Exactly the pictures this device sends now are on this peer's line. The end
    * that made the offer put them all in; the one that answered had only the
-   * places the offer named, so there each must have come through.
+   * places the offer named, so there each must have come through. 6847: a line
+   * the offer had no place for has no `mid`; WebKitGTK calls it `sendrecv` all the same.
    */
   private carriesOurPictures(peer: MeshPeer): boolean {
     const wanted = [this.media.getStream(), this.screenStream]
       .map((stream) => stream?.getVideoTracks()[0])
       .filter((track) => track?.readyState === 'live');
     const sent = peer.pc.getTransceivers()
-      .filter((t) => t.sender.track?.kind === 'video' && (peer.offerer || /send/.test(t.currentDirection ?? '')))
+      .filter((t) => t.sender.track?.kind === 'video' && (peer.offerer || (t.mid !== null && /send/.test(t.currentDirection ?? ''))))
       .map((t) => t.sender.track);
     return wanted.length === sent.length && wanted.every((track) => sent.includes(track ?? null));
   }
