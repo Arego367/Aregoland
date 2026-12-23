@@ -2176,7 +2176,7 @@ export default function SpaceCloudTab({
         open={shareTarget != null}
         onClose={() => setShareTarget(null)}
         size="md"
-        className="max-h-[85vh] flex flex-col"
+        className="[--sheet-max:85vh] flex flex-col"
       >
         <DialogTitle className="text-lg font-bold text-fg mb-1 flex items-center gap-2">
           <KeyRound size={18} aria-hidden="true" className="text-icon-teal" />
@@ -2294,7 +2294,7 @@ export default function SpaceCloudTab({
         open={delegationOpen}
         onClose={() => setDelegationOpen(false)}
         size="md"
-        className="max-h-[85vh] flex flex-col"
+        className="[--sheet-max:85vh] flex flex-col"
       >
         <DialogTitle className="text-lg font-bold text-fg mb-1 flex items-center gap-2">
           <ShieldCheck size={18} aria-hidden="true" className="text-icon-teal" />
@@ -2668,7 +2668,7 @@ function SpaceMoveDialog({ actorDeviceId, spaceId, spaceName, signingKey, target
   }, [target, signingKey, actorDeviceId, spaceId, currentParentId, onDone, onError, onClose, t]);
 
   return (
-    <CenteredDialog open onClose={onClose} padding="compact" className="max-h-[80vh] flex flex-col">
+    <CenteredDialog open onClose={onClose} padding="compact" className="[--sheet-max:80vh] flex flex-col">
           <DialogTitle className="text-lg font-bold text-fg mb-2">{t('spaceCloud.moveTitle', { name: target.name })}</DialogTitle>
           <DialogDescription className="sr-only">{t('spaceCloud.moveDesc')}</DialogDescription>
 

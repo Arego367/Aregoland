@@ -101,8 +101,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.ice-path", "connection", &[], &["0.68"], &["pair", "text", "line"], None),
     row("connection.button-names", "connection", &[], &["0.3", "0.1.33"], &["menu", "toggle", "screen"], None),
     row("connection.select-touch", "connection", &[], &["0.1.32", "0.1.33"], &["scroll", "tap", "mouse"], None),
-    // 5137: centred sheets carry no static transform; rows are hit where they stand (0.1, 0.1.8).
-    row("connection.dialog-centre", "connection", &[], &["0.1", "0.1.8"], &["sheet", "card", "rows"], None),
+    // 5137: centred sheets carry no static transform; rows are hit where they stand (0.1, 0.1.8). 6882: a full dialog stays inside the area above the keyboard.
+    row("connection.dialog-centre", "connection", &[], &["0.1", "0.1.8"], &["sheet", "card", "rows", "keyboard"], None),
     // 5900: a squeezed button label wraps inside its button, never past its edges (0.1.7).
     row("connection.button-wrap", "connection", &[], &["0.1.7"], &["row", "word", "tap"], None),
     // 5969: a region stands before its text; the text lands in the same node, same role (0.1.13, 0.1.64).

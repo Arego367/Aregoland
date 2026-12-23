@@ -4379,7 +4379,7 @@ function PocketMoneyLedgerSheet({
   const { t } = useTranslation();
   const rows = target ? loadPocketMoneyRows(target.childId) : [];
   return (
-    <AdaptiveSheet open={target !== null} onClose={onClose} size="lg" className="max-h-[80vh] overflow-y-auto">
+    <AdaptiveSheet open={target !== null} onClose={onClose} size="lg" className="[--sheet-max:80vh] overflow-y-auto">
       {target && (
         <div className="space-y-3">
           <DialogTitle className="text-lg font-bold text-fg">
@@ -5867,7 +5867,7 @@ function BudgetLedgerSheet({ target, myDeviceId, onClose }: {
   const { t } = useTranslation();
   const ledger = target ? loadBudgetLedger(target.groupId, myDeviceId) : [];
   return (
-    <AdaptiveSheet open={target !== null} onClose={onClose} size="lg" className="max-h-[80vh] overflow-y-auto">
+    <AdaptiveSheet open={target !== null} onClose={onClose} size="lg" className="[--sheet-max:80vh] overflow-y-auto">
       {target && (
         <div className="space-y-3">
           <DialogTitle className="text-lg font-bold text-fg">

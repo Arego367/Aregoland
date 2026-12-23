@@ -648,7 +648,7 @@ function AddMemberPicker({ open, onClose, existingIds, onPick }: AddMemberPicker
       onClose={onClose}
       size="lg"
       padding="none"
-      className="max-h-[80vh] sm:max-h-[80vh] overflow-hidden flex flex-col"
+      className="[--sheet-max:80vh] overflow-hidden flex flex-col"
     >
       <header className="px-4 py-3 flex items-center justify-between border-b border-line">
         <DialogTitle className="text-base font-bold">{t("groupProfile.addMember")}</DialogTitle>
@@ -765,7 +765,7 @@ function SuccessorPicker({ open, onClose, groupId, myDeviceId, onLeave }: Succes
       onClose={onClose}
       size="lg"
       padding="none"
-      className="max-h-[80vh] sm:max-h-[80vh] overflow-hidden flex flex-col"
+      className="[--sheet-max:80vh] overflow-hidden flex flex-col"
     >
       <header className="px-4 py-3 flex items-center justify-between border-b border-line">
         <DialogTitle className="text-base font-bold">{t("groupProfile.successorTitle")}</DialogTitle>

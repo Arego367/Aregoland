@@ -177,7 +177,7 @@ export default function RoomCloudRightsSheet({
   );
 
   return (
-    <CenteredDialog open={open} onClose={onClose} size="md" className="max-h-[85vh] flex flex-col">
+    <CenteredDialog open={open} onClose={onClose} size="md" className="[--sheet-max:85vh] flex flex-col">
       {/* Schließen sitzt im Kopf (0.1.8): jede Änderung greift sofort, es gibt
           keine Fuß-Aktion — und damit auch keinen Fuß-Knopf. */}
       <div className="flex items-start gap-2 mb-1">

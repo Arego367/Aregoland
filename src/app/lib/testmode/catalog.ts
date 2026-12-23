@@ -14592,6 +14592,48 @@ const dialogCentre = scenarioOf({
           throw new Error(`keine Zeile sichtbar (Fenster ${window.innerWidth}×${window.innerHeight} @${n(window.devicePixelRatio)}, Blatt ${n(sr.top)}–${n(sr.bottom)}, Liste ${n(box.top)}–${n(box.bottom)}, Zeile 1 ${first ? `${n(first.top)}–${n(first.bottom)}` : 'fehlt'})`);
         }
       });
+      // 6882: with the keyboard open a full dialog grew past the top of the screen
+      // (weather city search): the window's own height limit had replaced the cap
+      // that takes the keyboard off. The keyboard is stood in for by its inset; the
+      // caller asks for a height of its own in both ways a caller can.
+      await ctx.step('keyboard', async () => {
+        const html = document.documentElement;
+        const before = html.style.getPropertyValue('--kb-inset');
+        const inset = Math.round(window.innerHeight * 0.45);
+        try {
+          for (const wish of ['', '[--sheet-max:80vh]', 'max-h-[80vh]']) {
+            for (const [name, Surface] of [['Dialog', CenteredDialog], ['Blatt', AdaptiveSheet]] as const) {
+              html.style.setProperty('--kb-inset', `${inset}px`);
+              flushSync(() => root.render(createElement(Surface, {
+                open: true, onClose: () => {}, layer: 'stacked', padding: 'none', ariaLabel: 'Testlauf',
+                className: `${MARK} flex flex-col overflow-hidden ${wish}`,
+                children: [
+                  createElement(DialogTitle, { key: 'head', className: 'shrink-0 px-4 py-3 text-base font-bold', 'data-centre': 'head' } as never, 'Testlauf'),
+                  createElement('ul', { key: 'list', className: 'flex-1 overflow-y-auto', 'data-centre': 'list' },
+                    ...Array.from({ length: 40 }, (_, i) => createElement('li', { key: i, className: 'min-h-[44px] px-4 py-3' }, `Zeile ${i + 1}`))),
+                ],
+              })));
+              await new Promise((r) => setTimeout(r, 300));
+              const el = surface();
+              await Promise.race([
+                Promise.allSettled((el.getAnimations?.({ subtree: true }) ?? []).map((a) => a.finished)),
+                new Promise((r) => setTimeout(r, 2_000)),
+              ]);
+              const r = el.getBoundingClientRect();
+              const top = px('--banner-row-bottom');
+              const bottom = window.innerHeight - inset;
+              // A window too low for the 6rem floor cannot hold it; nothing to measure there.
+              if (bottom - top < 110) continue;
+              if (r.top < top - 1 || r.bottom > bottom + 1) {
+                throw new Error(`${name}${wish ? ` mit ${wish}` : ''} steht bei ${Math.round(r.top)}–${Math.round(r.bottom)}, frei ist ${Math.round(top)}–${Math.round(bottom)}`);
+              }
+            }
+          }
+        } finally {
+          if (before) html.style.setProperty('--kb-inset', before);
+          else html.style.removeProperty('--kb-inset');
+        }
+      });
     } finally {
       done();
     }

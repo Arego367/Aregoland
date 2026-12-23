@@ -80,7 +80,7 @@ export default function AddParticipantSheet({
       open={open}
       onClose={onClose}
       layer="stacked"
-      className="max-w-lg mx-auto max-h-[70vh]"
+      className="max-w-lg mx-auto [--sheet-max:70vh]"
     >
       <DialogTitle className="sr-only">{t('call.addParticipant')}</DialogTitle>
       <div className="flex flex-col h-full">

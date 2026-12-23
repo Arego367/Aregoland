@@ -70,7 +70,7 @@ export default function CloudPlaceDialog({ open, loadFiles, onDone, onClose }: C
   }, [current, identity, owner, loadFiles, onDone, t]);
 
   return (
-    <CenteredDialog open={open} onClose={onClose} padding="compact" layer="stacked" className="max-h-[80vh] flex flex-col">
+    <CenteredDialog open={open} onClose={onClose} padding="compact" layer="stacked" className="[--sheet-max:80vh] flex flex-col">
       <DialogTitle className="text-lg font-bold text-fg mb-2">{t('cloud.place.title')}</DialogTitle>
       <DialogDescription className="sr-only">{t('cloud.place.desc')}</DialogDescription>
       <Breadcrumb

@@ -10531,7 +10531,8 @@
           "steps": {
             "sheet": "Blatt ohne Verschiebung in der Mitte",
             "card": "Dialog ohne Verschiebung in der Mitte",
-            "rows": "Mitte jeder Zeile trifft diese Zeile"
+            "rows": "Mitte jeder Zeile trifft diese Zeile",
+            "keyboard": "Volle Liste bleibt über der Tastatur ganz im Bild"
           }
         },
         "button-wrap": {

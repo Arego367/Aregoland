@@ -6102,7 +6102,7 @@ function ConflictModal({
         exit={{ y: "100%" }}
         transition={{ type: "spring", damping: 30, stiffness: 350 }}
         onClick={(e) => e.stopPropagation()}
-        className={`w-full max-w-lg max-h-[90vh] overflow-y-auto bg-background rounded-t-3xl border-t border-line py-5 ${SCREEN_EDGE} pb-[calc(1.25rem_+_env(safe-area-inset-bottom))]`}
+        className={`w-full max-w-lg max-h-[90%] overflow-y-auto bg-background rounded-t-3xl border-t border-line py-5 ${SCREEN_EDGE} pb-[calc(1.25rem_+_env(safe-area-inset-bottom))]`}
       >
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-base font-bold flex items-center gap-2 text-danger">
@@ -6443,7 +6443,7 @@ function ProposalsInboxModal({ inbox, onApprove, onDecline, onClose }: Proposals
     >
       <motion.div
         initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }}
-        className="w-full sm:max-w-lg max-h-[90vh] flex flex-col bg-background border border-icon-pink/30 rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom)] sm:pb-0"
+        className="w-full sm:max-w-lg max-h-[90%] flex flex-col bg-background border border-icon-pink/30 rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom)] sm:pb-0"
         onClick={(e) => e.stopPropagation()}
       >
         <div className={`${SCREEN_EDGE} py-4 flex items-center justify-between bg-icon-pink-soft border-b border-icon-pink/30`}>

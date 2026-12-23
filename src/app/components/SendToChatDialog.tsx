@@ -62,7 +62,7 @@ export default function SendToChatDialog({ open, subtitle, files, targets, onPic
   const waiting = copying || busy === true || !anyReady;
 
   return (
-    <CenteredDialog open={open} onClose={onCancel} padding="compact" className="max-h-[85vh] flex flex-col">
+    <CenteredDialog open={open} onClose={onCancel} padding="compact" className="[--sheet-max:85vh] flex flex-col">
       <DialogTitle className="text-lg font-bold text-fg">{t('cloud.sendToChat.title')}</DialogTitle>
       <DialogDescription className="text-sm text-fg-muted truncate mb-2">{subtitle}</DialogDescription>
 

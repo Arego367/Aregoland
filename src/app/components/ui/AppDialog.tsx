@@ -123,7 +123,7 @@ const DIALOG_PAD_DEFAULT = 'p-4';
  *   `KB_CENTER_SM`  — ab `sm:` zentriert (AdaptiveSheet): in die Mitte der
  *                     sichtbaren Fläche, also um die halbe Tastatur hoch.
  *   `FIXED_CENTER`  — dasselbe für die immer zentrierten Karten.
- *   `max-h-[…]`     — Höhen-Deckel in jedem der drei. Ohne ihn bliebe das Blatt
+ *   `SCREEN_CAP_*`  — Höhen-Deckel in jedem der drei, immer als letzte Klasse. Ohne ihn bliebe das Blatt
  *                     so hoch wie vorher und ragte oben aus dem Bild, sobald es
  *                     nach oben rückt.
  *
@@ -162,15 +162,25 @@ const KB_CENTER_SM = 'sm:top-[var(--banner-row-bottom,0px)] sm:my-auto sm:mx-aut
  * shrinks the list (a scroll container may shrink to 0).
  */
 const FLEX_FILL_CONTENT = '[&>.flex-1]:basis-auto';
+/*
+ * 6882: The height cap comes LAST in every variant, after the caller's classes.
+ * `cn` keeps only the last `max-h-*`: a caller's `max-h-[80vh]` used to replace
+ * the cap and with it the keyboard, so with the keyboard open the card grew past
+ * the top of the screen (weather city search: field and cross out of reach). A
+ * window that wants to be lower sets `[--sheet-max:80vh]`; keyboard and hint row
+ * are still taken off it.
+ */
 /** Immer zentrierte Karte. */
 const FIXED_CENTER =
-  'fixed inset-x-0 mx-auto top-[var(--banner-row-bottom,0px)] bottom-[var(--kb-inset,0px)] my-auto h-fit max-h-[max(6rem,calc(90vh_-_var(--kb-inset,0px)_-_var(--banner-row-bottom,0px)))]';
+  'fixed inset-x-0 mx-auto top-[var(--banner-row-bottom,0px)] bottom-[var(--kb-inset,0px)] my-auto h-fit';
 /** Unten klebendes Blatt, bis 92 % hoch. */
 const FIXED_SHEET_92 =
-  'fixed inset-x-0 bottom-[var(--kb-inset,0px)] max-h-[max(6rem,calc(92vh_-_var(--kb-inset,0px)_-_var(--banner-row-bottom,0px)))]';
+  'fixed inset-x-0 bottom-[var(--kb-inset,0px)]';
+const SCREEN_CAP_92 = 'max-h-[max(6rem,calc(var(--sheet-max,92vh)_-_var(--kb-inset,0px)_-_var(--banner-row-bottom,0px)))]';
 /** Unten klebendes Blatt, bis 90 % hoch (ab `sm:` zentriert). */
 const FIXED_SHEET_90 =
-  'fixed inset-x-0 bottom-[var(--kb-inset,0px)] max-h-[max(6rem,calc(90vh_-_var(--kb-inset,0px)_-_var(--banner-row-bottom,0px)))]';
+  'fixed inset-x-0 bottom-[var(--kb-inset,0px)]';
+const SCREEN_CAP_90 = 'max-h-[max(6rem,calc(var(--sheet-max,90vh)_-_var(--kb-inset,0px)_-_var(--banner-row-bottom,0px)))]';
 
 const SIZE_MAX_WIDTH: Record<Size, string> = {
   sm: 'max-w-sm',
@@ -401,6 +411,7 @@ export function CenteredDialog(props: CenteredDialogProps): JSX.Element {
         padCls,
         CENTER_ANIM,
         className,
+        SCREEN_CAP_90,
       )}
     >
       {children}
@@ -472,6 +483,7 @@ export function BottomSheet(props: BottomSheetProps): JSX.Element {
         'pb-[env(safe-area-inset-bottom)]',
         SHEET_ANIM,
         className,
+        SCREEN_CAP_92,
       )}
     >
       {showDragHandle && (
@@ -556,6 +568,7 @@ export function AdaptiveSheet(props: AdaptiveSheetProps): JSX.Element {
         'sm:rounded-2xl sm:border',
         ADAPTIVE_ANIM,
         className,
+        SCREEN_CAP_90,
       )}
     >
       {children}
@@ -771,6 +784,7 @@ export function CenteredAlertDialog(props: CenteredAlertDialogProps): JSX.Elemen
           DIALOG_PAD_DEFAULT,
           CENTER_ANIM,
           className,
+          SCREEN_CAP_90,
         )}
       >
         {children}

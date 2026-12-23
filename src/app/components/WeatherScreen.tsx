@@ -790,7 +790,7 @@ export default function WeatherScreen({
         onClose={() => setSearchOpen(false)}
         size="md"
         padding="none"
-        className="flex flex-col overflow-hidden max-h-[80vh]"
+        className="flex flex-col overflow-hidden [--sheet-max:80vh]"
       >
         <DialogTitle className="sr-only">{t('weather.searchTitle')}</DialogTitle>
         <div className="flex items-center gap-2 px-4 py-3 border-b border-line">

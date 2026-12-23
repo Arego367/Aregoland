@@ -2447,7 +2447,7 @@ function MoveDialog({ owner, signingKey, target, onClose, onDone, onError }: Mov
   }, [target, signingKey, owner, currentParentId, onDone, onError, onClose, t]);
 
   return (
-    <CenteredDialog open onClose={onClose} padding="compact" className="max-h-[80vh] flex flex-col">
+    <CenteredDialog open onClose={onClose} padding="compact" className="[--sheet-max:80vh] flex flex-col">
           <DialogTitle className="text-lg font-bold text-fg mb-2">{t('cloud.moveTitle', { name: target.name })}</DialogTitle>
           <DialogDescription className="sr-only">{t('cloud.moveDesc')}</DialogDescription>
 
