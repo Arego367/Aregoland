@@ -17150,7 +17150,10 @@ export function standingTesthaus(founderId: string): Space | null {
  */
 interface TesthausInput {
   sp: Space;
-  /** The founder's device id. */
+  /**
+   * The founder's device id. On the founder's own device (`TESTHAUS_FOUNDER_ROLE`)
+   * it equals `me` — a step about a FOREIGN house takes another id there (6812).
+   */
   founder: string;
   /** This device's row id in the roster. */
   me: string;
@@ -20973,7 +20976,9 @@ const houseListDelete = scenarioOf({
       if (RETURN_ANSWER_WAIT_MS + 1 >= RETURN_ASK_GAP_MS) throw new Error('die Antwort-Wartezeit ist nicht kürzer als die Rückkehr-Pause');
       if (asked !== 4) throw new Error(`es wurde ${asked}-mal gefragt statt viermal`);
       // 6525dd: the stump of a join answer already lists its founder — it still counts as waiting for the first house state.
-      const stump = { id: `testlauf-stumpf-${newNonce()}`, founderId: founder };
+      // 6812: on the Testhaus founder's own device `founder` is this device, and an own house never waits — the stump needs a foreign founder.
+      const foreign = founder === th.me ? (th.member ?? `pruef-gruender-${newNonce()}`) : founder;
+      const stump = { id: `testlauf-stumpf-${newNonce()}`, founderId: foreign };
       if (!houseStateMissing(stump, th.me)) throw new Error('ein frisch beigetretenes Haus ohne Hausstand gilt als vollständig');
       if (houseStateMissing({ ...stump, founderId: th.me }, th.me)) throw new Error('das eigene Haus wartet auf einen Hausstand');
       noteHouseStateArrived(stump.id);
