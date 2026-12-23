@@ -11,6 +11,8 @@ type Frame = Record<string, unknown> & { type?: string };
 export class HouseCallWire {
   private seats = new Map<string, WireSocket>();
   private keys = new Map<string, Uint8Array>();
+  /** 6818: no address of one call reaches another, so no line finds a way (`calls.unreachable`). */
+  noWay = false;
   constructor(readonly spaceId: string) {}
 
   /** The line of one call, as `SpaceCallManager` opens it. */
@@ -42,6 +44,7 @@ export class HouseCallWire {
       return;
     }
     if (f.type === 'space_call_sdp' || f.type === 'space_call_ice') {
+      if (this.noWay && f.type === 'space_call_ice') return;
       this.seats.get(String(f.targetId))?.give({ ...f, fromId: from.deviceId });
       return;
     }

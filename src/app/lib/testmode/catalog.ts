@@ -8399,6 +8399,76 @@ const midCallMedia = scenarioOf({
 });
 
 /**
+ * 6818 (card 6 6.25, card 11 11.12): two who are in a house or group call and
+ * find no way to each other. Two calls of this page (house-call-wire.ts), the
+ * addresses of both held back. Steps: both stay in each other's list the whole
+ * time and each call says `unreachable` · the addresses go through again: the
+ * line comes to stand by itself and both say `connected`.
+ */
+const UNREACHABLE_WITHIN_MS = 120_000; // about 65 s: a first line and three more
+const REACHED_AGAIN_WITHIN_MS = 90_000; // the pause between two tries, one running try, the line itself
+
+const callUnreachable = scenarioOf({
+  id: 'calls.unreachable',
+  timeoutMs: 330_000,
+  async run(ctx) {
+    const { calls } = getTestBridge();
+    await ctx.step('free', async () => {
+      const giveUp = Date.now() + HOUSE_CALL_WAIT_MS;
+      while (servingPartnerCall() || calls.inCall() || pageHidden()) {
+        if (Date.now() >= giveUp || ctx.signal.aborted) {
+          throw new Error(`das Mikrofon wurde nicht frei (${Math.round(HOUSE_CALL_WAIT_MS / 1000)} s gewartet: ${pageHidden() ? 'App im Hintergrund' : 'ein Partner-Anruf läuft'})`);
+        }
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+      setOwnCall('calling', null);
+    });
+    const wire = new HouseCallWire(`testlauf-${newNonce()}`);
+    const errors: string[] = [];
+    const engine = () => new SpaceCallManager({
+      onStateChange: () => {}, onParticipantsChange: () => {}, onLocalStream: () => {},
+      onError: (e) => { errors.push(e.code); },
+      onModeratorsChange: () => {}, onKicked: () => {}, onMutedByModerator: () => {}, onScreenShareChange: () => {},
+    }, wire.open);
+    const [idA, idB] = ['testlauf-a', 'testlauf-b'];
+    const a = engine();
+    const b = engine();
+    const lineTo = (m: SpaceCallManager, id: string) => m.getParticipants().find((p) => p.deviceId === id)?.line ?? null;
+    const say = () => `A sieht B: ${lineTo(a, idB) ?? 'nicht in der Liste'}, B sieht A: ${lineTo(b, idA) ?? 'nicht in der Liste'} ${errors.join(', ')}`;
+    /** Both lines say `want`; from the moment both were listed, nobody goes missing. */
+    const both = async (want: string, ms: number) => {
+      let listed = false;
+      for (const end = Date.now() + ms; Date.now() < end && !ctx.signal.aborted;) {
+        const [ab, ba] = [lineTo(a, idB), lineTo(b, idA)];
+        if (ab === want && ba === want) return;
+        if (ab && ba) listed = true;
+        else if (listed) throw new Error(`jemand verschwand aus dem Anruf, obwohl beide noch drin sind (${say()})`);
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      throw new Error(`nach ${Math.round(ms / 1000)} s nicht auf beiden Seiten „${want}“ (${say()})`);
+    };
+    try {
+      await ctx.step('unreachable', async () => {
+        wire.noWay = true;
+        await a.join(wire.spaceId, idA, 'audio', wire.e2ee(idA));
+        await b.join(wire.spaceId, idB, 'audio', wire.e2ee(idB));
+        await both('unreachable', UNREACHABLE_WITHIN_MS);
+      });
+      await ctx.step('again', async () => {
+        wire.noWay = false;
+        await both('connected', REACHED_AGAIN_WITHIN_MS);
+      });
+    } finally {
+      for (const m of [b, a]) {
+        if (m.getState() !== 'idle') await m.leave().catch(() => {});
+        m.destroy();
+      }
+      setOwnCall(null);
+    }
+  },
+});
+
+/**
  * 5042 (card 11 11.12, 11.1, 11.2): a running group call seen by the
  * members not in it. One page plays both sides of the notice: a
  * `group_call_live` as the receive handler files it, the card's reading of it
@@ -24494,6 +24564,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   lostCandidates,
   screenShare,
   midCallMedia,
+  callUnreachable,
   groupLive,
   groupSplit,
   guestKey,

@@ -12020,6 +12020,14 @@
             "path": "Anruf startet über den Relay, Direktweg wird im Gespräch gesucht"
           }
         },
+        "unreachable": {
+          "title": "Haus- und Gruppen-Anruf – zwei erreichen sich nicht",
+          "steps": {
+            "free": "Mikrofon frei",
+            "unreachable": "Beide bleiben im Anruf und gelten als nicht erreichbar",
+            "again": "Ist ein Weg da, verbinden sie sich von selbst"
+          }
+        },
         "group-live": {
           "title": "Gruppenanruf läuft – Karte zum Beitreten",
           "steps": {

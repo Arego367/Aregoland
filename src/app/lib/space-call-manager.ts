@@ -199,7 +199,16 @@ export interface SpaceCallParticipant {
   deviceId: string;
   stream: MediaStream | null;
   screenStream: MediaStream | null;
+  /** 6818: how the mesh line to this person stands. Not set in SFU mode (no line of its own per person). */
+  line?: ParticipantLine;
 }
+
+/**
+ * 6818: `connecting` = being built or built again, `connected` = it stands,
+ * `unreachable` = LOST_LINE_TRIES new lines found no way. Both are still in the
+ * call; it is tried on every LOST_LINE_LATER_MS and turns `connected` by itself.
+ */
+export type ParticipantLine = 'connecting' | 'connected' | 'unreachable';
 
 /**
  * E2EE-Bruecke fuer den Call. Konsument (i.d.R. `SpacesScreen`) liefert die
@@ -444,8 +453,28 @@ const MESH_SHAKY_GRACE_MS = 15_000; // as call-machine.ts RECONNECT_GRACE_MS
  * about 7 s, but no engine does when it never got a relay address.
  */
 const REBUILT_LINE_STANDS_MS = 12_000;
-/** 6800: so often in a row a lost line is built again before its participant goes. */
+/**
+ * 6818: how long any other new line may take, from its making. Chromium says
+ * `failed` after about 15 s, but the end that answered can stand in
+ * `connecting` for good, and an offer nobody answers in `new`.
+ */
+const NEW_LINE_STANDS_MS = 25_000;
+/** 6800: so often in a row a lost line is built again before its participant counts as unreachable. */
 const LOST_LINE_TRIES = 3;
+/** 6818: a line that got its offer or answer and found no way until now. */
+const neverStood = ({ pc }: MeshPeer): boolean => !!pc.remoteDescription && /^(new|connecting|failed)$/.test(pc.connectionState);
+/** 6818: the pause between two tries to reach an unreachable participant. */
+const LOST_LINE_LATER_MS = 30_000;
+
+/** 6818: a participant whose line was lost and does not stand again yet. */
+interface LostLine {
+  /** New lines in a row that did not come to stand. */
+  tries: number;
+  unreachable: boolean;
+  /** For the next line, while there is no `MeshPeer` (`createMeshOffer`). */
+  again: { receive: number; plain: boolean };
+  timer?: ReturnType<typeof setTimeout>;
+}
 
 /** 5286: how long after a line's direct-way restart its answer may take before the offer is rolled back. */
 const MESH_DIRECT_ANSWER_MS = 8_000;
@@ -656,8 +685,8 @@ export class SpaceCallManager {
   // delivered independently). Kept per sender and handed to the peer when it
   // is created; trickle candidates are sent once, a dropped one is gone.
   private earlyIce = new Map<string, RTCIceCandidateInit[]>();
-  /** 6800: tries in a row to build a lost line again, per device (`retryLostLine`). */
-  private lostLineTries = new Map<string, number>();
+  /** 6800/6818: per device the line that was lost, until one stands again or the person leaves (`retryLostLine`). */
+  private lostLines = new Map<string, LostLine>();
   /** 6800: devices whose line did not stand on the own Nest's relay: their next lines in this call take our servers too (`meshConfig`). */
   private nestCarriesNot = new Set<string>();
   // SDP handling per peer runs one after another: an offer, a renegotiation
@@ -961,11 +990,24 @@ export class SpaceCallManager {
         screenStream: this.remoteScreenStreams.get(id) ?? null,
       }));
     }
-    return Array.from(this.meshPeers.values()).map(p => ({
+    const lines: SpaceCallParticipant[] = Array.from(this.meshPeers.values()).map(p => ({
       deviceId: p.deviceId,
       stream: p.remoteStream.getTracks().length > 0 ? p.remoteStream : null,
       screenStream: this.remoteScreenStreams.get(p.deviceId) ?? null,
+      line: this.lineOf(p.deviceId),
     }));
+    // 6818: whose line is lost is still in the call.
+    const { participantIds } = this.machine.read();
+    for (const deviceId of this.lostLines.keys()) {
+      if (this.meshPeers.has(deviceId) || !participantIds.includes(deviceId)) continue;
+      lines.push({ deviceId, stream: null, screenStream: null, line: this.lineOf(deviceId) });
+    }
+    return lines;
+  }
+
+  private lineOf(deviceId: string): ParticipantLine {
+    if (this.isPeerConnected(deviceId)) return 'connected';
+    return this.lostLines.get(deviceId)?.unreachable ? 'unreachable' : 'connecting';
   }
 
   /** Channel-ID fuer den synthetischen Call-Sender-Key (6.24-Verteilung). */
@@ -1123,7 +1165,7 @@ export class SpaceCallManager {
           this.remoteScreenStreams.delete(cmd.id);
           this.sfuRemoteStreams.delete(cmd.id);
           this.earlyIce.delete(cmd.id);
-          this.lostLineTries.delete(cmd.id);
+          this.forgetLostLine(cmd.id);
           this.leftWhy.delete(cmd.id);
           break;
         }
@@ -1795,7 +1837,7 @@ export class SpaceCallManager {
     }
     this.meshPeers.clear();
     this.earlyIce.clear();
-    this.lostLineTries.clear();
+    for (const id of [...this.lostLines.keys()]) this.forgetLostLine(id);
     this.nestCarriesNot.clear();
     this.keyWaitLogged.clear();
   }
@@ -1838,6 +1880,7 @@ export class SpaceCallManager {
     this.meshPeers.set(peerId, meshPeer);
 
     this.setupMeshPcCallbacks(meshPeer);
+    this.lookLineStands(meshPeer, NEW_LINE_STANDS_MS);
 
     // Lokale Tracks hinzufuegen — each with its frame encryption (6764).
     await this.addLocalTracks(meshPeer);
@@ -1949,6 +1992,8 @@ export class SpaceCallManager {
       if (existing) {
         // 5345: a replaced line leaves no state change behind (its callbacks go first) — say it here.
         logCallDiag('Haus-Anruf Leitung ersetzt', `an=${fromId.slice(0, 12)}… war=${existing.pc.connectionState}/${existing.pc.signalingState} plan=${plan}`);
+        // 6818: the other end gave a line up that never stood: this end counts it too, so both know at the same time.
+        if (rebuilt && neverStood(existing)) this.countLostLine(existing);
         this.takeLineDown(existing);
       }
 
@@ -1981,6 +2026,7 @@ export class SpaceCallManager {
       };
       this.meshPeers.set(fromId, meshPeer);
       this.setupMeshPcCallbacks(meshPeer);
+      this.lookLineStands(meshPeer, NEW_LINE_STANDS_MS);
 
       // Lokale Tracks hinzufuegen — each with its frame encryption (6764).
       // The Linux app is here only for another Linux app (`offerInstead`); its picture goes on below.
@@ -2509,7 +2555,8 @@ export class SpaceCallManager {
       }
       // 5286: this line stands (over the relay) — now it looks for its direct way.
       if (s === 'connected') void this.lookForDirectMesh(meshPeer);
-      if (s === 'connected') this.lostLineTries.delete(deviceId);
+      if (s === 'connected') this.forgetLostLine(deviceId);
+      if (s === 'connected' || s === 'disconnected') this.emitParticipants(); // 6818: `line`
       if (s === 'connected' && meshPeer.shakyTimer) {
         clearTimeout(meshPeer.shakyTimer);
         meshPeer.shakyTimer = undefined;
@@ -2566,7 +2613,7 @@ export class SpaceCallManager {
     await this.sdpChains.get(deviceId);
   }
 
-  /** 5382: this line is lost — its workers, its connection and its participant go. */
+  /** 5382: this line is lost — its workers and its connection go. Its participant stays while still in the call (6818, `participantsOf`). */
   private dropMeshLine(meshPeer: MeshPeer): void {
     if (meshPeer.shakyTimer) { clearTimeout(meshPeer.shakyTimer); meshPeer.shakyTimer = undefined; }
     // 6491ab: kind's page stood still 10.1 s in here — each piece timed for the page-load measure.
@@ -3291,15 +3338,24 @@ export class SpaceCallManager {
   }
 
   private async rebuildLine(peer: MeshPeer, why = 'Bild wechselt'): Promise<void> {
-    const { deviceId } = peer;
-    const had = peer.pc.remoteDescription?.sdp;
-    const receive = had ? picturesSent(had) : peer.receive ?? 0;
-    logCallDiag('Haus-Anruf Leitung neu gebaut', `an=${deviceId.slice(0, 12)}… ${why}${peer.plainFrames ? ', Linux-App dabei' : ''}`);
+    const again = this.nextLine(peer);
     this.takeLineDown(peer);
-    await this.createMeshOffer(deviceId, { receive, plain: peer.plainFrames });
+    await this.buildLineAgain(peer.deviceId, again, why);
+  }
+
+  /** What the line after this one needs to know of it. */
+  private nextLine(peer: MeshPeer): LostLine['again'] {
+    const had = peer.pc.remoteDescription?.sdp;
+    return { receive: had ? picturesSent(had) : peer.receive ?? 0, plain: peer.plainFrames };
+  }
+
+  private async buildLineAgain(deviceId: string, again: LostLine['again'], why: string): Promise<void> {
+    logCallDiag('Haus-Anruf Leitung neu gebaut', `an=${deviceId.slice(0, 12)}… ${why}${again.plain ? ', Linux-App dabei' : ''}`);
+    await this.createMeshOffer(deviceId, again);
     this.emitParticipants();
     const fresh = this.meshPeers.get(deviceId);
     if (fresh?.rebuilding) this.lookLineStands(fresh);
+    if (!fresh && this.lostLines.has(deviceId)) this.tryLineLater(deviceId); // our key was missing, no offer went out
   }
 
   /**
@@ -3317,6 +3373,7 @@ export class SpaceCallManager {
     // Both offered at once: ours stands and the other end takes it. A second one would get the answer to the first.
     // Room for a picture it lacks: the other end asks again (`lineNegotiated`).
     if (existing?.pc.signalingState === 'have-local-offer') return;
+    if (existing && neverStood(existing)) this.countLostLine(existing); // 6818
     if (existing) this.takeLineDown(existing);
     this.takeEarlyIce(deviceId); // they belong to the offer nobody answers
     logCallDiag('Haus-Anruf Linux-App bietet selbst an', `an=${deviceId.slice(0, 12)}…`);
@@ -3324,16 +3381,18 @@ export class SpaceCallManager {
     this.emitParticipants();
     const fresh = this.meshPeers.get(deviceId);
     if (fresh) this.lookLineStands(fresh);
+    else if (this.lostLines.has(deviceId)) this.tryLineLater(deviceId);
   }
 
-  /** 6800: a line that does not stand after REBUILT_LINE_STANDS_MS is built again — one that got no relay address never fails by itself, it hangs. */
-  private lookLineStands(peer: MeshPeer): void {
+  /** 6800/6818: a line that does not stand after this time is built again — one that got no relay address, or no answer, never fails by itself, it hangs. */
+  private lookLineStands(peer: MeshPeer, within = REBUILT_LINE_STANDS_MS): void {
     const { deviceId, pc } = peer;
     setTimeout(() => {
-      if (this.meshPeers.get(deviceId) !== peer || pc.connectionState === 'connected') return;
-      logCallDiag('Haus-Anruf neue Leitung steht nicht', `an=${deviceId.slice(0, 12)}… ${pc.connectionState}/${pc.signalingState} nach ${REBUILT_LINE_STANDS_MS / 1000} s`);
+      // 'disconnected' stood before and has its own grace (`shakyTimer`).
+      if (this.meshPeers.get(deviceId) !== peer || pc.connectionState === 'connected' || pc.connectionState === 'disconnected') return;
+      logCallDiag('Haus-Anruf neue Leitung steht nicht', `an=${deviceId.slice(0, 12)}… ${pc.connectionState}/${pc.signalingState} nach ${within / 1000} s`);
       if (!this.retryLostLine(peer)) this.dropMeshLine(peer);
-    }, REBUILT_LINE_STANDS_MS);
+    }, within);
   }
 
   /**
@@ -3345,23 +3404,63 @@ export class SpaceCallManager {
    * after 7.5 s, 'failed' 10 s later, on both ends). Both ends may build at
    * once: `handleSdp` lets one offer stand. Answers false when the line is to
    * go: the participant has left, or LOST_LINE_TRIES are used up.
+   *
+   * 6818: used up, the participant is `unreachable`, stays in the list, and is
+   * tried again every LOST_LINE_LATER_MS. The count ends only when a line
+   * stands: ended by giving up, the other end's next offer began it anew, and
+   * two devices without a way to each other took turns for good, the person
+   * going and coming back every few seconds.
    */
   private retryLostLine(peer: MeshPeer): boolean {
     const { deviceId } = peer;
     if (this.meshPeers.get(deviceId) !== peer) return true; // replaced meanwhile, nothing to drop
-    const tries = (this.lostLineTries.get(deviceId) ?? 0) + 1;
     if (this.mode !== 'mesh' || this.state !== 'active' || this.shuttingDown
-      || tries > LOST_LINE_TRIES || !this.machine.read().participantIds.includes(deviceId)) {
-      this.lostLineTries.delete(deviceId);
+      || !this.machine.read().participantIds.includes(deviceId)) {
+      this.forgetLostLine(deviceId);
       return false;
     }
-    this.lostLineTries.set(deviceId, tries);
+    const lost = this.countLostLine(peer);
+    const { tries } = lost;
+    if (tries > LOST_LINE_TRIES) {
+      if (!lost.unreachable) logCallDiag('Haus-Anruf Teilnehmer nicht erreichbar', `an=${deviceId.slice(0, 12)}… nach ${LOST_LINE_TRIES} neuen Leitungen, weiter alle ${LOST_LINE_LATER_MS / 1000} s`);
+      lost.unreachable = true;
+      this.tryLineLater(deviceId);
+      return false;
+    }
     if (peer.nestRelay) this.nestCarriesNot.add(deviceId); // 6800: not again over the relay alone that did not carry it
     this.queueSdpTask(deviceId, async () => {
       if (this.meshPeers.get(deviceId) !== peer || this.mode !== 'mesh' || this.state !== 'active') return;
       await this.rebuildLine(peer, `kam nicht zustande, Versuch ${tries}`);
     });
     return true;
+  }
+
+  private countLostLine(peer: MeshPeer): LostLine {
+    const lost = this.lostLines.get(peer.deviceId) ?? { tries: 0, unreachable: false, again: this.nextLine(peer) };
+    lost.tries++;
+    lost.again = this.nextLine(peer);
+    this.lostLines.set(peer.deviceId, lost);
+    return lost;
+  }
+
+  /** 6818: the next try to reach this participant. One running then, of either end, is left alone and comes back here if it fails. */
+  private tryLineLater(deviceId: string): void {
+    const lost = this.lostLines.get(deviceId);
+    if (!lost) return;
+    if (lost.timer) clearTimeout(lost.timer);
+    lost.timer = setTimeout(() => {
+      lost.timer = undefined;
+      this.queueSdpTask(deviceId, async () => {
+        if (this.lostLines.get(deviceId) !== lost || this.meshPeers.has(deviceId)) return;
+        if (this.mode !== 'mesh' || this.state !== 'active' || this.shuttingDown) return;
+        await this.buildLineAgain(deviceId, lost.again, 'war nicht erreichbar');
+      });
+    }, LOST_LINE_LATER_MS);
+  }
+
+  private forgetLostLine(deviceId: string): void {
+    clearTimeout(this.lostLines.get(deviceId)?.timer);
+    this.lostLines.delete(deviceId);
   }
 
   /** A line goes for a new one: its callbacks first, so its end reports nothing and touches no new entry. */
@@ -3447,7 +3546,7 @@ export class SpaceCallManager {
     }
     this.meshPeers.clear();
     this.earlyIce.clear();
-    this.lostLineTries.clear();
+    for (const id of [...this.lostLines.keys()]) this.forgetLostLine(id);
     this.nestCarriesNot.clear();
     this.keyWaitLogged.clear();
     this.sdpChains.clear();
