@@ -75,6 +75,8 @@ export interface TestGroupCallMedia {
    * whether nothing reaches this end at all or only no audio. Unread: absent.
    */
   lineIn?: { bytes: number; route: string } | null;
+  /** 6800: the codec of the audio received from it; null while none is named. */
+  codec?: string | null;
 }
 
 /** 5021: the App's group call — rung, answered and hung up as a person does it. */

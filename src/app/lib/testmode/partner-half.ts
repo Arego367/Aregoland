@@ -404,6 +404,8 @@ export async function groupMediaCheck(
   if (!second.track) missing.push('keine Audio-Spur');
   const rising = first.bytes !== null && second.bytes !== null && second.bytes > first.bytes;
   if (!rising) missing.push(`${second.bytes === null ? 'kein Audio-Empfang gemeldet' : `Audio-Bytes stehen (${second.bytes})`}${lineInText(first.lineIn, second.lineIn)}`);
+  // 6800: the Linux app fell back to PCMU, telephone quality; every engine here has Opus.
+  if (second.codec && !/opus$/i.test(second.codec)) missing.push(`Ton in ${second.codec.replace(/^audio\//i, '')} statt Opus`);
   // 5204: sending that stands goes FIRST, with this side's state toward the
   // peer — the caller's red is cut at its end, and there the callee's
   // „sendet nichts" stood cut off (kind heard nothing from the iPhone).

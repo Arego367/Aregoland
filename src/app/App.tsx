@@ -4426,6 +4426,7 @@ export default function App() {
         bytes: await mgr.peerAudioBytesReceived(id),
         sent: await mgr.peerAudioBytesSent(id),
         lineIn: await mgr.peerLineBytesIn(id),
+        codec: await mgr.peerAudioCodec(id),
         // 5204: `ck` first — the shell rang a system call (CallKit) during this call.
         sendState: await mgr.peerAudioSendState(id).then((st) => st && nativeCallIncomingSince(Date.now() - 150_000) ? `ck ${st}` : st),
       };

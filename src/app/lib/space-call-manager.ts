@@ -481,22 +481,6 @@ function offerOnlySealableVideo(transceiver: RTCRtpTransceiver): void {
   }
 }
 
-/**
- * 6800: Opus as the only codec of this sound line, for the Linux app. WebKitGTK
- * can do it, but answers an offer that names PCMU too with PCMU alone: the
- * voice ran in telephone quality both ways. ONLY WHILE ANSWERING: in an offer
- * the same choice names Opus without its two channels (`opus/48000`), and
- * Chromium takes the sound off the line. Its own offers get Opus by themselves.
- */
-function speakOnlyOpus(transceiver: RTCRtpTransceiver): void {
-  try {
-    const opus = (RTCRtpReceiver.getCapabilities?.('audio')?.codecs ?? []).filter((c) => /\/opus$/i.test(c.mimeType));
-    if (opus.length) transceiver.setCodecPreferences?.(opus);
-  } catch (err) {
-    logCallDiag('Haus-Anruf Tonformat nicht gesetzt', String(err).slice(0, 80));
-  }
-}
-
 /** 5133: how long, after a description of a mesh line was applied, its receivers are looked at for a track no `ontrack` announced. */
 const UNANNOUNCED_TRACK_WATCH_MS = 15_000;
 /** 5133: how often within that time. */
@@ -787,6 +771,14 @@ export class SpaceCallManager {
   /** 5345: the mesh line's connectionState to this participant, null when none stands. */
   peerLineState(deviceId: string): string | null {
     return this.meshPeers.get(deviceId)?.pc.connectionState ?? null;
+  }
+
+  /** 6800: the codec of the sound that comes from this peer („audio/opus"), null while none is named. For the test devices. */
+  async peerAudioCodec(deviceId: string): Promise<string | null> {
+    const stats = await this.meshPeers.get(deviceId)?.pc.getStats().catch(() => null);
+    let id: string | undefined;
+    stats?.forEach((r: { type?: string; kind?: string; codecId?: string }) => { if (r.type === 'inbound-rtp' && r.kind === 'audio' && r.codecId) id = r.codecId; });
+    return (id && (stats?.get(id) as { mimeType?: string } | undefined)?.mimeType) || null;
   }
 
   /**
@@ -1915,6 +1907,7 @@ export class SpaceCallManager {
       // on the SAME connection. A fresh PC per offer replaced the running one
       // without closing it, and a removed track never reached the other side.
       const existing = this.meshPeers.get(fromId);
+      if (this.linuxWebKit && !peerPlain) { await this.offerInstead(fromId, sdp); return; } // 6800
       const plan = sdpOfferPlan(existing ? { signalingState: existing.pc.signalingState, hasRemote: !!existing.pc.remoteDescription } : null);
       // 6800: a line with the Linux app is never renegotiated, its other end built it anew (`rebuildLine`).
       // 6813: any other line is built anew when it was lost: another session and another certificate than
@@ -1922,8 +1915,9 @@ export class SpaceCallManager {
       const had = existing?.pc.remoteDescription?.sdp;
       const rebuilt = !!existing && !sameRemoteSession(sdp, had)
         && (existing.plainFrames || peerPlain || existing.rebuilding || (!!had && !sameRemoteCertificate(sdp, had)));
-      // Both ends built anew at once: the offer of the larger device id stands (glare as in `renegotiationPlan`).
-      if (rebuilt && existing.rebuilding && existing.pc.signalingState === 'have-local-offer'
+      // Both ends built anew at once: the offer of the larger device id stands (glare as in `renegotiationPlan`),
+      // but the Linux app's always does (`offerInstead`).
+      if (rebuilt && !(peerPlain && this.ownFramesWork) && existing.rebuilding && existing.pc.signalingState === 'have-local-offer'
         && renegotiationPlan(this.myDeviceId ?? null, fromId, 'have-local-offer') === 'ignore') return;
       if (existing && plan === 'renegotiate' && !rebuilt) {
         if (peerPlain) this.dropFrameLayer(existing);
@@ -1989,18 +1983,14 @@ export class SpaceCallManager {
       this.setupMeshPcCallbacks(meshPeer);
 
       // Lokale Tracks hinzufuegen — each with its frame encryption (6764).
-      // 6800: the Linux app never ANSWERS another engine with a picture of its
-      // own. WebKitGTK then names its own header extension numbers instead of
-      // the offer's, and Chromium refuses the answer („RTP extension ID
-      // reassignment not supported"). It answers with the sound; `lineNegotiated`
-      // sees the picture missing and builds the line from this end.
+      // The Linux app is here only for another Linux app (`offerInstead`); its picture goes on below.
       await this.addLocalTracks(meshPeer, !this.linuxWebKit);
       await this.loadLineWorkers(meshPeer, this.newLines(meshPeer, sdp));
 
       await pc.setRemoteDescription({ type: 'offer', sdp });
       // 6813: another Linux app gets the picture with the answer, but it goes on only now: with it on
       // the line already, WebKitGTK's page stands still for good in the call above.
-      if (this.linuxWebKit && peerPlain) await this.addLocalTracks(meshPeer);
+      if (this.linuxWebKit) await this.addLocalTracks(meshPeer);
       this.armLine(meshPeer);
 
       // Gepufferte ICE Candidates
@@ -2643,7 +2633,6 @@ export class SpaceCallManager {
     // its video codecs WebKitGTK gives one payload type to two of them, and
     // Chromium refuses the whole offer: no line at all.
     if (meshPeer.plainFrames) meshPeer.pc.getTransceivers().forEach((t) => { if (t.receiver.track?.kind === 'video') offerOnlySealableVideo(t); });
-    if (this.linuxWebKit && meshPeer.pc.signalingState === 'have-remote-offer') meshPeer.pc.getTransceivers().forEach((t) => { if (t.receiver.track?.kind === 'audio') speakOnlyOpus(t); });
     if (!this.hasFrameLayer(meshPeer)) return;
     let short = 0;
     for (const transceiver of meshPeer.pc.getTransceivers()) {
@@ -3311,6 +3300,30 @@ export class SpaceCallManager {
     this.emitParticipants();
     const fresh = this.meshPeers.get(deviceId);
     if (fresh?.rebuilding) this.lookLineStands(fresh);
+  }
+
+  /**
+   * 6800: THE LINUX APP NEVER ANSWERS ANOTHER ENGINE, it offers. WebKitGTK
+   * (2.52.6) has its Opus sender fixed on payload number 96 before it reads an
+   * offer, and Chromium's Opus is 111: the two do not match. It then answers
+   * with PCMU (telephone quality), or, when only Opus is left to it, receives
+   * on a second line and sends no voice at all; a picture of its own is
+   * refused by Chromium in an answer. Its own offers carry all of it. So the
+   * other end's offer only says that a line is wanted and how many pictures
+   * come, and the other end takes ours in its place.
+   */
+  private async offerInstead(deviceId: string, sdp: string): Promise<void> {
+    const existing = this.meshPeers.get(deviceId);
+    // Both offered at once: ours stands and the other end takes it. A second one would get the answer to the first.
+    // Room for a picture it lacks: the other end asks again (`lineNegotiated`).
+    if (existing?.pc.signalingState === 'have-local-offer') return;
+    if (existing) this.takeLineDown(existing);
+    this.takeEarlyIce(deviceId); // they belong to the offer nobody answers
+    logCallDiag('Haus-Anruf Linux-App bietet selbst an', `an=${deviceId.slice(0, 12)}…`);
+    await this.createMeshOffer(deviceId, { receive: picturesSent(sdp), plain: true });
+    this.emitParticipants();
+    const fresh = this.meshPeers.get(deviceId);
+    if (fresh) this.lookLineStands(fresh);
   }
 
   /** 6800: a line that does not stand after REBUILT_LINE_STANDS_MS is built again — one that got no relay address never fails by itself, it hangs. */
