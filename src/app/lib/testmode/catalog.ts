@@ -8386,7 +8386,8 @@ const cameraSwitch = scenarioOf({
  * sees the others in a video call (cameraless-call-check.ts). `refused`,
  * `missing` — 1:1, the caller's camera is refused or not there, the called
  * side's is on · `house-start`, `house-join` — the house and group engine.
- * After it camera and screen change on that line, and no picture stays standing.
+ * After it camera and screen change on that line, and no picture stays standing;
+ * the called side's real window counts the shared screen as a picture (6896).
  * Two Linux apps do not see each other in a 1:1 video call (6797), and here
  * both ends are this device: those two steps are skipped there.
  */

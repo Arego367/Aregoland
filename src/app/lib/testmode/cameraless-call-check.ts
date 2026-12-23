@@ -11,11 +11,16 @@
  * line's track first in the stream the window stays empty, however alive the
  * other one is (6847h).
  */
+import { createElement } from 'react';
+import { flushSync } from 'react-dom';
+import i18n from '@/i18n/i18n';
+import CallOverlay from '@/app/components/CallOverlay';
 import type { CallManager } from '@/app/lib/call-manager';
 import type { CallSignal } from '@/app/lib/p2p-manager';
 import { SpaceCallManager } from '@/app/lib/space-call-manager';
 import { loadFskLevel } from '@/app/lib/child-lock';
 import { drawnPicture, type DrawnPicture } from '@/app/lib/testmode/drawn-picture';
+import { probeRoot } from '@/app/lib/testmode/probe-root';
 import { HouseCallWire } from '@/app/lib/testmode/house-call-wire';
 
 const WAIT_MS = 30_000;
@@ -88,6 +93,35 @@ async function moves(picture: Picture, signal: AbortSignal): Promise<boolean> {
 
 const stateOf = (picture: Picture) => picture()?.getVideoTracks().map((t) => `Spur ${t.readyState}${t.muted ? ', stumm' : ''}`).join(' + ') || 'keine Spur';
 
+/**
+ * 6896: the real 1:1 call window of the side with the camera; `says` waits until
+ * its status line tells whether a picture arrives. Gets the pictures only — the
+ * sound would come out of this device beside its own microphone.
+ */
+function statusLine(m: CallManager, kind: string, signal: AbortSignal): { says: NonNullable<Pair['says']>; close: () => void } {
+  const { host, root, done } = probeRoot(signal, 'position:fixed;left:0;top:0;width:320px;height:600px;opacity:0;pointer-events:none;z-index:-1');
+  let pictures: MediaStream | null = null;
+  const draw = () => {
+    const tracks = m.getRemoteStream()?.getVideoTracks() ?? [];
+    const had = pictures?.getVideoTracks() ?? [];
+    if (tracks.length !== had.length || tracks.some((t) => !had.includes(t))) pictures = tracks.length ? new MediaStream(tracks) : null;
+    flushSync(() => root.render(createElement(CallOverlay, {
+      callState: 'active', activeSince: m.getActiveSince(), callType: m.getCallType(), contactName: 'Test', contactAvatar: '',
+      onAccept: () => {}, onReject: () => {}, onHangup: () => {},
+      localStream: m.getLocalStream(), remoteStream: pictures, remoteScreenStream: m.getRemoteScreenStream(),
+    })));
+  };
+  const shows = (key: string) => !!host.textContent?.includes(i18n.t(key));
+  return {
+    says: async (arrives, when) => {
+      const [want, other] = arrives ? ['call.remoteVideoAlive', 'call.remoteVideoSilent'] : ['call.remoteVideoSilent', 'call.remoteVideoAlive'];
+      if (await until(() => { draw(); return shows(want) && !shows(other); }, signal)) return;
+      throw new Error(`${kind}, ${when}: die Statuszeile sagt ${shows(other) ? `„${i18n.t(other)}“` : 'nichts'} statt „${i18n.t(want)}“`);
+    },
+    close: done,
+  };
+}
+
 /** What both kinds of call offer to the checks: `less` has no camera at the start, `more` has one. */
 interface Pair {
   kind: string;
@@ -98,6 +132,8 @@ interface Pair {
   atMore: Picture;
   screenAtMore: Picture;
   running: () => boolean;
+  /** 1:1 only: what `more`'s call window says about the picture; the house and group window has no such line. */
+  says?: (arrives: boolean, when: string) => Promise<void>;
   /** 6889: how long the first picture took — a slow device and a broken line read the same without it. */
   firstPictureMs?: number;
 }
@@ -150,9 +186,12 @@ async function changeOnThatLine(p: Pair, pictures: DrawnPicture[], signal: Abort
     await see(p, `${when}, nach erneutem „Kamera an“ der Gegenseite`, 'ihr Bild kommt nicht wieder', p.atLess, signal);
   };
   // 6847h: the whole share while this side has no camera.
+  await p.says?.(false, 'ohne Kamera und ohne geteilten Bildschirm');
   await share('ohne Kamera geteilt');
+  if (shares) await p.says?.(true, 'ohne Kamera geteilt');
   await otherOffAndOn('ohne Kamera');
   await endShare('ohne Kamera, nach „Teilen beenden“');
+  await p.says?.(false, 'ohne Kamera, nach „Teilen beenden“');
   // Then with a camera turned on while sharing, off and on again around the end of the share.
   await share('zum zweiten Mal geteilt');
   await turnOn(p.less, 'dem, der ohne begann');
@@ -199,7 +238,15 @@ export async function checkCamerelessCaller(Call: typeof CallManager, refusal: s
       throw new Error(`${p.kind}: der Anrufer ohne Kamera sieht die Gegenseite nicht (${stateOf(p.atLess)}; A: ${await a.videoReport()}; B: ${await b.videoReport()})`);
     }
     p.firstPictureMs = Date.now() - asked;
-    if (change) await changeOnThatLine(p, pictures, signal);
+    if (change) {
+      const line = statusLine(b, p.kind, signal);
+      p.says = line.says;
+      try {
+        await changeOnThatLine(p, pictures, signal);
+      } finally {
+        line.close();
+      }
+    }
   } finally {
     try { a.hangup(); } catch { /* nothing runs */ }
     try { b.hangup(); } catch { /* nothing runs */ }

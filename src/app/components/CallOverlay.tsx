@@ -347,12 +347,30 @@ export default function CallOverlay({
     : null;
   const bigScreenStream = bigScreen?.stream ?? null;
   // A muted <video> of its own.
+  const bigScreenRef = useRef<HTMLVideoElement | null>(null);
   const bindBigScreen = useCallback((el: HTMLVideoElement | null) => {
+    bigScreenRef.current = el;
     if (el && el.srcObject !== bigScreenStream) {
       el.srcObject = bigScreenStream;
       if (bigScreenStream) void el.play().catch(() => {});
     }
   }, [bigScreenStream]);
+  // 6896: their shared screen is a picture that arrives, too — judged as their
+  // camera is: decoded here, and not gone mute since.
+  const [remoteScreenLive, setRemoteScreenLive] = useState(false);
+  const readRemoteScreen = useCallback(() => {
+    const el = bigScreenRef.current;
+    setRemoteScreenLive(!!remoteScreenStream && el?.srcObject === remoteScreenStream && el.videoWidth > 0);
+  }, [remoteScreenStream]);
+  useEffect(() => {
+    readRemoteScreen();
+    const track = remoteScreenStream?.getVideoTracks()[0];
+    if (!track) return;
+    const onMute = () => setRemoteScreenLive(false);
+    track.addEventListener('mute', onMute);
+    track.addEventListener('unmute', readRemoteScreen);
+    return () => { track.removeEventListener('mute', onMute); track.removeEventListener('unmute', readRemoteScreen); };
+  }, [remoteScreenStream, callState, readRemoteScreen]);
   const containerRef = useRef<HTMLDivElement>(null);
   // 3489fg: a test device's call starts with its microphone muted.
   const [isMuted, setIsMuted] = useState(() => trackIsOff(localStream?.getAudioTracks()[0], testCallsSilent()));
@@ -540,6 +558,8 @@ export default function CallOverlay({
   // ein Bild dekodiert wird.
   const hasRemoteVideo = remoteVideoLive;
   const isVideoCallActive = videoView;
+  // 6896: the status line says whether ANY picture of theirs arrives, camera or screen.
+  const remotePictureArrives = remoteVideoLive || remoteScreenLive;
   // 5060am (designer, sheet 5043 Fassung 2 „Zurück im Anruf"): while the own
   // share runs in the phone app the controls stay — „Teilen beenden" works with
   // one tap; the video call's auto-hide stays for camera and a watched share.
@@ -569,10 +589,10 @@ export default function CallOverlay({
       aria-hidden="true"
       className={`relative inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full backdrop-blur-sm ${MEDIA_SURFACE}`}
     >
-      {remoteVideoLive
+      {remotePictureArrives
         ? <Video size={12} className="shrink-0" aria-hidden="true" />
         : <VideoOff size={12} className="shrink-0" aria-hidden="true" />}
-      {remoteVideoLive ? t('call.remoteVideoAlive') : t('call.remoteVideoSilent')}
+      {remotePictureArrives ? t('call.remoteVideoAlive') : t('call.remoteVideoSilent')}
     </span>
   ) : null;
 
@@ -605,7 +625,7 @@ export default function CallOverlay({
       {/* Ansage-Bereich steht mit dem Fenster da (0.1.64): ob das Bild der Gegenseite
           ankommt, springt im laufenden Video-Anruf um — sonst bliebe es stumm. */}
       <LiveRegion tone="polite" className="sr-only">
-        {isVideoCallActive && (remoteVideoLive ? t('call.remoteVideoAlive') : t('call.remoteVideoSilent'))}
+        {isVideoCallActive && (remotePictureArrives ? t('call.remoteVideoAlive') : t('call.remoteVideoSilent'))}
       </LiveRegion>
       {/* Dasselbe für die Antwort auf die Aufnahme-Bitte: sie kommt von der Gegenseite
           zurück, und die sichtbaren Zeilen hängen im Video-Anruf an der ausblendenden
@@ -743,6 +763,8 @@ export default function CallOverlay({
         <div className="relative flex-1 min-h-0 mx-2 mt-[calc(5.5rem_+_env(safe-area-inset-top))] z-[5] pointer-events-auto bg-background rounded-xl overflow-hidden border-2 border-accent/30">
           <video
             ref={bindBigScreen}
+            onLoadedMetadata={readRemoteScreen}
+            onResize={readRemoteScreen}
             autoPlay
             playsInline
             muted
