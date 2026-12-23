@@ -107,7 +107,7 @@ import { holdLeaveProbe, houseLeaveLines } from '@/app/lib/testmode/house-partne
 import { SpaceCallManager } from '@/app/lib/space-call-manager';
 import type { CameraProblem } from '@/app/lib/camera-problem';
 import { isLinuxWebKit } from '@/app/lib/frame-e2ee';
-import { checkCameraProblem, checkCameraProblemAtStart } from '@/app/lib/testmode/camera-problem-check';
+import { checkCameraButton, checkCameraProblem, checkCameraProblemAtStart } from '@/app/lib/testmode/camera-problem-check';
 import { houseCallE2EE } from '@/app/lib/testmode/house-call-e2ee';
 import { HouseCallWire } from '@/app/lib/testmode/house-call-wire';
 import CallSound from '@/app/components/CallSound';
@@ -8011,6 +8011,7 @@ const cameraSwitch = scenarioOf({
         // 6809: a camera that does not come on says why — here without needing one.
         await checkCameraProblemAtStart();
         await checkCameraProblem('Kamera an', () => a.setCamera(true), () => a.getCameraProblem());
+        await checkCameraButton(a, ctx.signal);
         if (!bothActive()) throw new Error(`der Anruf endete an der fehlenden Kamera (A ${a.getState()}, B ${b.getState()})`);
         return hasCamera();
       });
