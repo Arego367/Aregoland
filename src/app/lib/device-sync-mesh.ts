@@ -43,9 +43,8 @@
 
 import { logDiag, shortId as diagShortId } from "@/app/lib/diagnostics";
 import { logIcePath } from "@/app/lib/ice-path-diag"; // 6377: light, extension-safe
-import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 import { holdIce } from "@/app/lib/core/ice-hold-core";
-import { meshAttempt, meshGap, meshRetryMs, meshWhole } from "@/app/lib/device-sync-link";
+import { meshAttempt, meshDrop, meshGap, meshPieces, meshRetryMs, meshTake, meshWhole } from "@/app/lib/device-sync-link";
 import { getSignalingMux, type SignalingMux, type MuxRoomHandlers } from "@/app/lib/signaling-mux";
 
 // 740: Signaling-URL, Heartbeat, Backoff-Reconnect, Auftau-Staffelung und Jitter
@@ -62,36 +61,27 @@ import { getSignalingMux, type SignalingMux, type MuxRoomHandlers } from "@/app/
 // guards (1..4,000 pieces, whole numbers, another total refused, 32 unfinished
 // frames per link, 60 s without a piece) are the core's too.
 
-/** 3996k: the core's account card, part `sync` (the pieces of a link). */
-function syncAsk<T>(question: Record<string, unknown>): T {
-  return queryCard<T>(CoreCard.Account, { sync: question });
-}
-
-function syncAct<T>(action: Record<string, unknown>): T {
-  return actCard<T>(CoreCard.Account, { sync: action });
-}
-
 /** 4092: the calls `sendOnLink`, `receiveFrame` and `teardownPeer` make, for
  *  the test-device scenario `connection.mesh-pieces` (the methods keep their
  *  own copies: the vector writer and the smokes lift them out by source).
  *  A frame's pieces `{__dsc: id, i, n, d}` from the core, or the frame alone
  *  when it goes whole. */
 export function framePieces(raw: string, id: string): string[] {
-  return syncAsk<string[] | null>({ q: "pieces", raw, id }) ?? [raw];
+  return meshPieces(raw, id) ?? [raw];
 }
 
 /** 4092: what a received text gives up on this pair room — the text itself
  *  (no piece), the whole frame (its last piece), or `null` (a piece held,
  *  or refused). */
 export function takeFramePiece(room: string, data: string): string | null {
-  const got = syncAct<{ frame?: string } | null>({ op: "piece", room, data });
+  const got = meshTake(room, data);
   if (got === null) return data;
   return typeof got.frame === "string" ? got.frame : null;
 }
 
 /** 4092: the pair room's half frames go. */
 export function dropFramePieces(room: string): void {
-  syncAct({ op: "dropPieces", room });
+  meshDrop(room);
 }
 
 export type MeshPeerState = "offline" | "connecting" | "connected" | "relay";
@@ -371,7 +361,7 @@ export class DeviceSyncMesh {
     // der DataChannel-Sendepuffer nicht überläuft (fire-and-forget wie der Aufrufer).
     const id = crypto.randomUUID();
     // 3996k: the core cuts the pieces `{__dsc: id, i, n, d}`.
-    const pieces = syncAsk<string[] | null>({ q: "pieces", raw, id }) ?? [raw];
+    const pieces = meshPieces(raw, id) ?? [raw];
     void this.sendChunks(link, pieces);
     return true;
   }
@@ -448,7 +438,7 @@ export class DeviceSyncMesh {
   private receiveFrame(link: PeerLink, data: string): void {
     // 3996k: the core reads it (a piece only when short, see `meshWhole`) and
     // holds the pieces per pair room; `null` = no piece, it goes up as it came.
-    const got = syncAct<{ frame?: string } | null>({ op: "piece", room: link.roomId, data });
+    const got = meshTake(link.roomId, data);
     if (got === null) this.cb.onFrame(data, link.peerId);
     else if (typeof got.frame === "string") this.cb.onFrame(got.frame, link.peerId);
   }
@@ -825,7 +815,7 @@ export class DeviceSyncMesh {
     if (link.pc) { try { link.pc.close(); } catch {} link.pc = null; }
     link.pendingIce = undefined;
     // Halbfertige Stücke verwerfen — der Sender schickt nach Reconnect erneut.
-    syncAct({ op: "dropPieces", room: link.roomId });
+    meshDrop(link.roomId);
   }
 
   /** Kompletten Link abbauen (Peer weggefallen / stop). 740: den Paar-Room von der

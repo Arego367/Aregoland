@@ -13,13 +13,21 @@
  * (25 ms, 60 ms for a frame of more than 64 pieces). `meshRetryMs` — the
  * direct retry's period (10 s).
  *
- * The rules are the core's (account card part `sync`, questions
- * `meshAttempt` / `meshWhole` / `meshGap` / `meshRetryMs` over
+ * `meshPieces` / `meshTake` / `meshDrop` — a long frame's pieces `{__dsc, i, n,
+ * d}`, what a received text gives up on its pair room, and the room's half
+ * frames gone.
+ *
+ * The rules are the core's (account card part `sync` over
  * `transport::sync::mesh`, which its own `Mesh` follows too); this file only
- * asks.
+ * asks. It is the ONLY way `device-sync-mesh.ts` reaches the core: the browser
+ * extension runs the mesh without a core and stands in for this file
+ * (`extension/src/stand-ins/device-sync-link.ts`), so a function added here
+ * fails the extension's build until it is there too (6785: before, the mesh
+ * asked the core by itself, and four new questions broke every extension built
+ * since 5985f without a red build).
  */
 
-import { queryCard, CoreCard } from "@/app/lib/core/app-core";
+import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
 
 export type AttemptPlan =
   | { wait: true }
@@ -48,4 +56,19 @@ let retryMs: number | null = null;
 export function meshRetryMs(): number {
   if (retryMs === null) retryMs = syncAsk<number>({ q: "meshRetryMs" });
   return retryMs;
+}
+
+/** A frame's pieces, or `null` when it goes whole. */
+export function meshPieces(raw: string, id: string): string[] | null {
+  return syncAsk<string[] | null>({ q: "pieces", raw, id });
+}
+
+/** What a received text gives up: `null` = no piece; without `frame` a piece was held or refused. */
+export function meshTake(room: string, data: string): { frame?: string } | null {
+  return actCard<{ frame?: string } | null>(CoreCard.Account, { sync: { op: "piece", room, data } });
+}
+
+/** The pair room's half frames go. */
+export function meshDrop(room: string): void {
+  actCard(CoreCard.Account, { sync: { op: "dropPieces", room } });
 }

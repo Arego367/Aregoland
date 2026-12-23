@@ -11060,6 +11060,13 @@
             "copy": "Die gemerkte Sprache ist die der App"
           }
         },
+        "export-words": {
+          "title": "Daten-Export in der App-Sprache",
+          "steps": {
+            "notes": "Hinweise zu Fehlendem auf Griechisch",
+            "information": "Auskunft übersetzt, deutscher Text daneben"
+          }
+        },
         "emergency-words": {
           "title": "Notfall-Nummern in der App-Sprache",
           "steps": {

@@ -1050,6 +1050,12 @@ function holeLesekreise(db, eintrag, ctx) {
 /**
  * Die acht Angaben aus Art. 15 Abs. 1 DSGVO (1142o).
  *
+ * 6785: the app shows every sentence of this block (and each `beschreibung` of
+ * EXPORT_TABELLEN) in its own language in the archive's `auskunft.txt`. It finds
+ * the translation by the exact German sentence (`src/app/lib/gdpr-export-words/`):
+ * whoever changes a sentence here changes it there in all 27 files in the same
+ * go. A sentence without its translation stands there in German, never wrong.
+ *
  * Eine Auskunft ist mehr als die Daten selbst: sie muss sagen, WOZU wir sie
  * verarbeiten, WELCHE Kategorien es sind, WER sie bekommt, WIE LANGE wir sie
  * halten, WELCHE Rechte der Mensch hat, dass er sich BESCHWEREN kann, WOHER die
@@ -1087,7 +1093,7 @@ function baueArt15Auskunft(daten) {
       + 'zu deinem KONTO hält — über alle deine Geräte hinweg, nicht nur über das, mit '
       + 'dem du gefragt hast. Inhalte (Nachrichten, Anrufe, Profile, Termine) liegen '
       + 'NICHT auf dem Server: sie sind Ende-zu-Ende verschlüsselt und liegen auf den '
-      + 'Geräten. Die exportierst du in derselben Datei über „Deine Daten" in der App.',
+      + 'Geräten. Die exportierst du in derselben Datei über „Meine Daten exportieren" in der App.',
     verantwortlicher: 'Das Aregoland-Projekt. Anschrift und Datenschutz-Kontakt stehen '
       + 'unter https://aregoland.eu/datenschutz (Abschnitt 1). Fragen zu dieser Auskunft: '
       + 'support@aregoland.de.',
@@ -1126,7 +1132,7 @@ function baueArt15Auskunft(daten) {
     deine_rechte: [
       'Auskunft (Art. 15) — diese Datei.',
       'Berichtigung (Art. 16) — Namen und Konto-Einstellungen änderst du direkt in der App.',
-      'Löschung (Art. 17) — „Konto zurücksetzen" in der App; Anleitung unter https://aregoland.eu/konto-loeschen.',
+      'Löschung (Art. 17) — „Konto löschen" in der App; Anleitung unter https://aregoland.eu/konto-loeschen.',
       'Einschränkung der Verarbeitung (Art. 18).',
       'Datenübertragbarkeit (Art. 20) — diese Datei ist maschinenlesbar (JSON).',
       'Widerspruch (Art. 21).',

@@ -45,8 +45,11 @@ import { getLineProof, resetOwnershipProof } from '@/app/auth/ownership-proof';
 import { IDENTITY_REPROVE_EVENT } from '@/app/lib/identity-proof-state';
 import { isListening, whenListening } from '@/app/lib/listen-latch';
 import { noteLineElsewhere, SIGNALING_LINE_TAKEOVER_EVENT } from '@/app/lib/signaling-line-state';
-import { lineAsk } from '@/app/lib/core/line-core';
-import { muxAskLock, muxBoot, muxConnectDrop, muxDropLock, muxEnsure, muxProbe, muxReconnectGate, muxResets, muxResume, muxStale, muxWake } from '@/app/lib/mux-care';
+import {
+  muxAskLock, muxBoot, muxConnectDrop, muxDropLock, muxEnsure, muxFullRetry, muxFullRetryDelays, muxJoinState, muxJoinWait,
+  muxOccasionNote, muxProbe, muxReconnect, muxReconnectGate, muxRejected, muxResets, muxResume, muxRetryRejected,
+  muxRoute, muxStale, muxUnproven, muxWake,
+} from '@/app/lib/mux-care';
 import { muxDispatchWatched, noteMuxDispatch } from '@/app/lib/mux-dispatch-watch';
 
 
@@ -59,7 +62,7 @@ import { muxDispatchWatched, noteMuxDispatch } from '@/app/lib/mux-dispatch-watc
 // room's state; which room a frame belongs to. This class keeps the socket,
 // the Web Lock, the page events, its timers and its fields. The timer names
 // below are names; `tests/line-beat-core.smoke.mjs` holds them equal to the
-// core's (`muxNames`).
+// core's (`muxFullRetryDelays` and the other `mux*` of `mux-care.ts`).
 const HEARTBEAT_INTERVAL_MS = 15_000;
 // 740: Auf 10 s vereinheitlicht (p2p-manager nutzte 10 s, device-sync-mesh 5 s) —
 // klar unter dem 15-s-Heartbeat-Intervall, gibt dem Pong unter Last (Reconnect,
@@ -280,7 +283,7 @@ export class SignalingMux {
    */
   constructor(opts: { fullRetryDelaysMs?: readonly number[]; lineLock?: string | null } = {}) {
     // 1902: the follow-up's steps after `full` — the core's table unless a test hands its own.
-    this.fullRetryDelaysMs = opts.fullRetryDelaysMs ?? lineAsk<{ fullRetryDelaysMs: number[] }>({ q: 'muxNames' }).fullRetryDelaysMs;
+    this.fullRetryDelaysMs = opts.fullRetryDelaysMs ?? muxFullRetryDelays();
     this.lineLock = opts.lineLock ?? null;
     if (this.lineLock && typeof window !== 'undefined') window.addEventListener(SIGNALING_LINE_TAKEOVER_EVENT, this.onTakeover);
     // Beim App-Foreground / Netz-Wiederkehr sofort prüfen (statt auf den Backoff-
@@ -386,8 +389,8 @@ export class SignalingMux {
    * „full" and heard no call, while the old one rang.
    */
   joinState(roomId: string): string {
-    return lineAsk<string>({
-      q: 'muxJoinState', joined: this.joinedRooms.has(roomId), reason: this.rejections.get(roomId) ?? null,
+    return muxJoinState({
+      joined: this.joinedRooms.has(roomId), reason: this.rejections.get(roomId) ?? null,
       pending: this.pendingJoins.has(roomId), registered: this.rooms.has(roomId),
     });
   }
@@ -402,8 +405,8 @@ export class SignalingMux {
    */
   retryRejected(roomId: string): void {
     const reason = this.rejections.get(roomId);
-    const go = lineAsk<boolean>({
-      q: 'muxRetryRejected', destroyed: this.destroyed, registered: this.rooms.has(roomId), joined: this.joinedRooms.has(roomId),
+    const go = muxRetryRejected({
+      destroyed: this.destroyed, registered: this.rooms.has(roomId), joined: this.joinedRooms.has(roomId),
       reason: reason ?? null, pending: this.pendingJoins.has(roomId), retrying: !!this.rejectedRetries.get(roomId)?.timer,
       lineOpen: this.ws?.readyState === WebSocket.OPEN,
     });
@@ -433,8 +436,8 @@ export class SignalingMux {
       reason: this.rejections.get(roomId) ?? null,
       mayJoin: !!ownIdentityForRoom(roomId),
     }));
-    const plan = lineAsk<Array<{ room: string; reprove: boolean; ev: string; detail: string }>>({
-      q: 'muxUnproven', destroyed: this.destroyed, lineOpen: this.ws?.readyState === WebSocket.OPEN, now: Date.now(), occasion, rooms,
+    const plan = muxUnproven({
+      destroyed: this.destroyed, lineOpen: this.ws?.readyState === WebSocket.OPEN, now: Date.now(), occasion, rooms,
     });
     for (const step of plan) {
       if (step.reprove) this.reproved.delete(step.room);
@@ -467,8 +470,8 @@ export class SignalingMux {
 
   /** 3536t: one line when an occasion finds the line or a room not standing. */
   private noteOccasion(occasion: string): void {
-    const detail = lineAsk<string | null>({
-      q: 'muxOccasionNote', occasion, suspended: !!this.suspended, readyState: this.ws?.readyState ?? null,
+    const detail = muxOccasionNote({
+      occasion, suspended: !!this.suspended, readyState: this.ws?.readyState ?? null,
       reconnectPlanned: this.reconnectTimer !== undefined,
       rooms: [...this.rooms.keys()].map((r) => ({ joined: this.joinedRooms.has(r), reason: this.rejections.get(r) ?? null })),
       pending: this.pendingJoins.size, signing: this.signingJoins.size,
@@ -667,7 +670,7 @@ export class SignalingMux {
 
   private scheduleReconnect(): void {
     if (!muxReconnectGate({ destroyed: !!this.destroyed, rooms: this.rooms.size })) return;
-    const next = lineAsk<{ attempts: number; delayMs: number }>({ q: 'muxReconnect', attempts: this.reconnectAttempts, random: Math.random() });
+    const next = muxReconnect({ attempts: this.reconnectAttempts, random: Math.random() });
     this.reconnectAttempts = next.attempts;
     clearTimeout(this.reconnectTimer);
     this.reconnectTimer = setTimeout(() => {
@@ -757,7 +760,7 @@ export class SignalingMux {
   private awaitJoinAnswer(roomId: string, ws: WebSocket): void {
     const entry = this.pendingJoins.get(roomId) ?? { attempts: 0 };
     clearTimeout(entry.timer);
-    const wait = lineAsk<number>({ q: 'muxJoinWait', attempts: entry.attempts, random: Math.random() });
+    const wait = muxJoinWait({ attempts: entry.attempts, random: Math.random() });
     entry.timer = setTimeout(() => {
       entry.timer = undefined;
       if (this.destroyed || this.ws !== ws || ws.readyState !== WebSocket.OPEN) return;
@@ -825,7 +828,7 @@ export class SignalingMux {
     clearTimeout(entry.timer);
     entry.timer = undefined;
     this.rejectedRetries.set(roomId, entry);
-    const next = lineAsk<{ attempts: number; delayMs: number } | null>({ q: 'muxFullRetry', attempts: entry.attempts, delays: [...this.fullRetryDelaysMs], random: Math.random() });
+    const next = muxFullRetry({ attempts: entry.attempts, delays: [...this.fullRetryDelaysMs], random: Math.random() });
     if (!next) return false;
     entry.attempts = next.attempts;
     entry.timer = setTimeout(() => {
@@ -887,8 +890,8 @@ export class SignalingMux {
       const room = typeof msg.room === 'string' ? msg.room : null;
       // What the refusal does is the core's (reason, the one re-sign, kept, followed up).
       const raw = msg.reason;
-      const verdict = lineAsk<{ reason: string; reprove: boolean; keep: boolean; followUp: boolean }>({
-        q: 'muxRejected', reason: raw === undefined || raw === null ? null : String(raw),
+      const verdict = muxRejected({
+        reason: raw === undefined || raw === null ? null : String(raw),
         room: !!room, registered: !!room && this.rooms.has(room), reproved: !!room && this.reproved.has(room),
       });
       const reason = verdict.reason;
@@ -933,7 +936,7 @@ export class SignalingMux {
    *  (wider Erwarten) kein `room`, aber es ist genau EIN Room registriert, geht
    *  er an den. Robustheit gegen einen Server, der das Tag mal nicht setzt. */
   private roomHandler(room: unknown): MuxRoomHandlers | undefined {
-    const by = lineAsk<'name' | 'only' | 'none'>({ q: 'muxRoute', room: typeof room === 'string' ? room : null, count: this.rooms.size });
+    const by = muxRoute({ room: typeof room === 'string' ? room : null, count: this.rooms.size });
     if (by === 'name') return this.rooms.get(room as string);
     if (by === 'only') return this.rooms.values().next().value;
     return undefined;

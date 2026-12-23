@@ -267,6 +267,16 @@ function bar(filters: { value: WindowFilter; label: string }[], redraw: () => vo
   return wrap;
 }
 
+/** 6785: a window that says it waits shows the vault as soon as it is there, not only when opened again. */
+function redrawnOnArrival(note: HTMLElement, had: number | null): HTMLElement {
+  const id = setInterval(async () => {
+    if (!note.isConnected) { clearInterval(id); return; }
+    const now = await ask<StateAnswer>({ kind: "state" });
+    if (note.isConnected && (now.lock !== "unlocked" || now.removed || now.snapshotAt !== had)) { clearInterval(id); void render(); }
+  }, 1000);
+  return note;
+}
+
 async function renderUnlocked(s: StateAnswer): Promise<void> {
   void ask({ kind: "touch" });
   const vault = await ask<VaultAnswer>({ kind: "vault" });
@@ -285,8 +295,8 @@ async function renderUnlocked(s: StateAnswer): Promise<void> {
 
   const redraw = () => {
     body.replaceChildren(bar(filters, redraw));
-    if (!s.snapshotAt && !vault.snapshotAt) { body.append(el("p", { textContent: TEXTS.unlockedWaiting })); return; }
-    if (!vault.items.length) { body.append(el("p", { textContent: TEXTS.vaultEmpty })); return; }
+    if (!s.snapshotAt && !vault.snapshotAt) { body.append(redrawnOnArrival(el("p", { textContent: TEXTS.unlockedWaiting }), null)); return; }
+    if (!vault.items.length) { body.append(redrawnOnArrival(el("p", { textContent: TEXTS.vaultEmpty }), vault.snapshotAt)); return; }
     const own = view.filter.startsWith("own:") ? vault.filters.find((f) => `own:${f.id}` === view.filter) : undefined;
     const picked = own ? new Set(own.entryIds) : null;
     const q = view.query.trim().toLowerCase();

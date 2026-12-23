@@ -8,6 +8,12 @@
  * readyState, its fields, the page — and does what these say; the sockets,
  * locks, page events and timers stay there. The gates are the core's (card
  * App part `line`, `mux*` questions, `line_mux.rs`); these are its adapters.
+ *
+ * It is the ONLY way `signaling-mux.ts` reaches the core: the browser extension
+ * runs the mux without a core and stands in for this file
+ * (`extension/src/stand-ins/mux-care.ts`), so a function added here fails the
+ * extension's build until it is there too (6785: the gates of 5984g were asked
+ * past the stand-in, and no extension built since then opened its line).
  */
 
 import { lineAsk } from '@/app/lib/core/line-core';
@@ -86,4 +92,60 @@ export function muxProbe(s: { destroyed: boolean; readyState: ReadyState; pongPe
 /** 2943 (G MED 2): is a connect dropped at its timeout? Only the line's own socket that still connects. */
 export function muxConnectDrop(s: { destroyed: boolean; same: boolean; readyState: ReadyState }): boolean {
   return lineAsk({ q: 'muxConnectDrop', ...s });
+}
+
+/** One room as an occasion finds it. */
+export interface MuxOccasionRoom { room: string; joined: boolean; pending: boolean; signingAt: number | null; reason: string | null; mayJoin: boolean }
+
+/** 1902: the follow-up's steps after a `full`. */
+export function muxFullRetryDelays(): number[] {
+  return lineAsk<{ fullRetryDelaysMs: number[] }>({ q: 'muxNames' }).fullRetryDelaysMs;
+}
+
+/** The next reconnect: the count after it and its delay. */
+export function muxReconnect(s: { attempts: number; random: number }): { attempts: number; delayMs: number } {
+  return lineAsk({ q: 'muxReconnect', ...s });
+}
+
+/** How long a `join` waits for its answer. */
+export function muxJoinWait(s: { attempts: number; random: number }): number {
+  return lineAsk({ q: 'muxJoinWait', ...s });
+}
+
+/** 1902: the next follow-up after a passing refusal, `null` past the last step. */
+export function muxFullRetry(s: { attempts: number; delays: number[]; random: number }): { attempts: number; delayMs: number } | null {
+  return lineAsk({ q: 'muxFullRetry', ...s });
+}
+
+/** What a refusal does: its reason, the one new signature, kept, followed up. */
+export function muxRejected(s: { reason: string | null; room: boolean; registered: boolean; reproved: boolean }): { reason: string; reprove: boolean; keep: boolean; followUp: boolean } {
+  return lineAsk({ q: 'muxRejected', ...s });
+}
+
+/** 1902: does a room refused for a passing reason join again on an occasion? */
+export function muxRetryRejected(s: { destroyed: boolean; registered: boolean; joined: boolean; reason: string | null; pending: boolean; retrying: boolean; lineOpen: boolean }): boolean {
+  return lineAsk({ q: 'muxRetryRejected', ...s });
+}
+
+/** 3536e: the rooms that join again on an occasion, each with its line for the log. */
+export function muxUnproven(s: { destroyed: boolean; lineOpen: boolean; now: number; occasion: string; rooms: MuxOccasionRoom[] }): Array<{ room: string; reprove: boolean; ev: string; detail: string }> {
+  return lineAsk({ q: 'muxUnproven', ...s });
+}
+
+/** 3536t: what an occasion found not standing, `null` when all stands. */
+export function muxOccasionNote(s: {
+  occasion: string; suspended: boolean; readyState: ReadyState; reconnectPlanned: boolean; rooms: Array<{ joined: boolean; reason: string | null }>;
+  pending: number; signing: number; lock: { state: string; asked: boolean } | null; listening: boolean;
+}): string | null {
+  return lineAsk({ q: 'muxOccasionNote', ...s });
+}
+
+/** Where a room's `join` stands, in words for the log. */
+export function muxJoinState(s: { joined: boolean; reason: string | null; pending: boolean; registered: boolean }): string {
+  return lineAsk({ q: 'muxJoinState', ...s });
+}
+
+/** Whom a frame goes to: the named room, the only one, or none. */
+export function muxRoute(s: { room: string | null; count: number }): 'name' | 'only' | 'none' {
+  return lineAsk({ q: 'muxRoute', ...s });
 }

@@ -291,6 +291,8 @@ pub const SCENARIOS: &[Row] = &[
     // 6785: the website settings and the emergency hotlines, drawn in Greek like the call screen.
     row("house.website-words", "house", &[], &["6.107"], &["states", "ask", "sheets"], None),
     row("connection.emergency-words", "connection", &[], &["2.3.4", "0.27"], &["tab", "lock"], None),
+    // 6785: the data export's readable files, read in Greek; the server's information word for word known.
+    row("connection.export-words", "connection", &[], &["2.6.7"], &["notes", "information"], None),
     // 6785: the notices before the start, in the chosen language without a language file.
     row("connection.boot-notices", "connection", &[], &["0.30", "0.88", "0.1.76"], &["words", "copy"], None),
     row("house.public-page-words", "house", &[], &["6.102", "6.106", "0.39", "0.1.104", "2.3.10"], &["page", "report", "others"], None),

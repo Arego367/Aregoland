@@ -14,13 +14,14 @@
 /** App module (repo-relative) → the extension's stand-in for it. */
 export const EXTENSION_STAND_INS: Readonly<Record<string, string>> = {
   "src/app/lib/arego-code.ts": "extension/src/stand-ins/arego-code.ts",
-  "src/app/lib/core/app-core.ts": "extension/src/stand-ins/app-core.ts",
   "src/app/lib/core/ice-hold-core.ts": "extension/src/stand-ins/ice-hold-core.ts",
-  "src/app/lib/core/line-core.ts": "extension/src/stand-ins/line-core.ts",
   "src/app/lib/cross-owner-crypto.ts": "extension/src/stand-ins/cross-owner-crypto.ts",
+  "src/app/lib/device-sync-link.ts": "extension/src/stand-ins/device-sync-link.ts",
   "src/app/lib/diagnostics.ts": "extension/src/stand-ins/diagnostics.ts",
   "src/app/lib/identities/haus-identity.ts": "extension/src/stand-ins/haus-identity.ts",
+  "src/app/lib/identity-proof-state.ts": "extension/src/stand-ins/identity-proof-state.ts",
   "src/app/lib/learned-identity-keys.ts": "extension/src/stand-ins/learned-identity-keys.ts",
+  "src/app/lib/mux-care.ts": "extension/src/stand-ins/mux-care.ts",
   "src/app/lib/passwords/domain-match.ts": "extension/src/stand-ins/domain-match.ts",
   "src/app/lib/native/bridge.ts": "extension/src/stand-ins/native-bridge.ts",
 };

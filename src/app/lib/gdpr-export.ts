@@ -26,9 +26,11 @@ import { whenCards } from "@/app/lib/core/app-core";
 import { appStateLabel } from "@/app/lib/app-state";
 import { listBindings, listIdentities } from "@/app/lib/identities/registry";
 import {
-  analysisOf, archivePlanOf, auskunftOf, chatRefsOf, folderNameOf, gapTextOf, missingTextOf, omissionTextOf, otherRefsOf,
-  unavailableTextOf, type LoadedMedia,
+  analysisOf, archivePlanOf, chatRefsOf, folderNameOf, gapLinesOf, infoLinesOf, missingLinesOf, omissionLinesOf, otherRefsOf,
+  unavailableLinesOf, type LoadedMedia,
 } from "@/app/lib/gdpr-export-archive";
+import { loadArchiveWords, type ArchiveLine, type ArchiveWords } from "@/app/lib/gdpr-export-words";
+import i18n from "@/i18n/i18n";
 import {
   EXPORT_KEYS, GDPR_EXPORT_OMISSIONS, collectGdprExport as collectPart, exportAsk, serverGapOf,
   type GdprExportOmission,
@@ -357,6 +359,8 @@ export interface GdprMediaAnalysis {
  * are the core's; this loads each medium once and hands its measures in.
  */
 export async function analyzeGdprMedia(sources: readonly GdprPartSource[] = [ACTIVE_PART]): Promise<GdprMediaAnalysis> {
+  // The words are fetched while the person still chooses: an export started offline then has them.
+  void loadArchiveWords(i18n.language).catch(() => { /* the build asks again and says so */ });
   await whenCards();
   const chatRefs = collectChatMediaRefs(sources);
   // 2912w: photos/files outside chats live in the active profile's stores only.
@@ -379,9 +383,9 @@ export async function analyzeGdprMedia(sources: readonly GdprPartSource[] = [ACT
   return analysisOf<GdprMediaAnalysis>(refs, results);
 }
 
-/** `fehlende-medien.txt` (4457t: the text is the core's; the device's clock reads each time). */
-function renderMissingList(missing: ChatMediaRef[]): string {
-  return missingTextOf(missing, missing.map((r) => chatMediaKindOf(r.type, r.fileMime)), missing.map((r) => {
+/** `fehlende-medien.txt` (4457t: the lines are the core's; the device's clock reads each time). */
+function missingLines(missing: ChatMediaRef[]): ArchiveLine[] {
+  return missingLinesOf(missing, missing.map((r) => chatMediaKindOf(r.type, r.fileMime)), missing.map((r) => {
     if (!r.timestamp) return { ms: null, offset: null };
     const d = new Date(r.timestamp);
     return Number.isNaN(d.getTime()) ? { ms: null, offset: null } : { ms: d.getTime(), offset: d.getTimezoneOffset() };
@@ -403,14 +407,21 @@ export interface GdprMediaSelection {
  * ZIP-Blob geschrieben — der Spitzen-Speicher bleibt bei EINEM Medium.
  */
 /**
- * 1142o: Der Auskunfts-Block des Servers (Art. 15 Abs. 1 DSGVO) als lesbarer
- * Text. Die Inhalte kommen VOM SERVER — hier wird nur umgebrochen, nichts
- * formuliert: sonst gäbe es zwei Fassungen derselben Zusage, und die eine wäre
- * irgendwann falsch (R6). Fehlt der Server-Teil (offline, kein Konto), gibt es
- * die Datei nicht, statt eine leere Hülle beizulegen.
+ * 1142o: the server's Art. 15 block as readable files. The sentences are the
+ * server's; 6785: `auskunft.txt` says them in the app's language, and in every
+ * language but German the server's own German text stands beside it, unchanged,
+ * in `auskunft-deutsch.txt`. Without the server part there is no file.
  */
-function renderAuskunft(exportData: GdprExportResult): string | null {
-  return auskunftOf(exportData);
+async function addInfoFiles(zip: ZipWriter, base: string, exportData: GdprExportResult, words: ArchiveWords): Promise<void> {
+  const lines = infoLinesOf(exportData);
+  if (!lines) return;
+  if (words.language === "de") {
+    zip.addText(`${base}auskunft.txt`, words.text(lines));
+    return;
+  }
+  const [title, ...rest] = lines;
+  zip.addText(`${base}auskunft.txt`, words.text([title, { p: [{ t: "info_translated" }] }, ...rest]));
+  zip.addText(`${base}auskunft-deutsch.txt`, (await loadArchiveWords("de")).text(lines));
 }
 
 /**
@@ -427,25 +438,24 @@ export interface GdprOtherPart {
 }
 
 /** `daten.json` and the readable notes of one part, under `base` (`""` = root). */
-function addPartFiles(zip: ZipWriter, base: string, exportData: GdprExportResult): void {
+async function addPartFiles(zip: ZipWriter, base: string, exportData: GdprExportResult, words: ArchiveWords): Promise<void> {
   zip.addText(`${base}daten.json`, JSON.stringify(exportData, null, 2));
   // 1142o: Die Angaben nach Art. 15 Abs. 1 DSGVO zusätzlich als lesbare Datei.
   // Sie stehen ohnehin in `daten.json` (Kategorie `server_konto`), aber wer sein
   // Archiv öffnet, findet sie dort zwischen tausenden Zeilen JSON nicht — und
   // eine Auskunft, die niemand lesen kann, ist keine.
-  const auskunftText = renderAuskunft(exportData);
-  if (auskunftText) zip.addText(`${base}auskunft.txt`, auskunftText);
+  await addInfoFiles(zip, base, exportData, words);
 
   // 1178: Was vom Server nicht zu holen war, wird benannt — VOR dem
   // Medien-Ausstieg unten, sonst verschwindet der Hinweis genau dann, wenn
   // ohnehin schon etwas schiefgeht.
-  if (exportData.gaps?.length) zip.addText(`${base}fehlende-daten.txt`, gapTextOf(exportData.gaps));
+  if (exportData.gaps?.length) zip.addText(`${base}fehlende-daten.txt`, words.text(gapLinesOf(exportData.gaps)));
 
   // 1726: Was bewusst weggelassen wurde — ebenfalls VOR dem Medien-Ausstieg
   // unten, aus demselben Grund: der Hinweis darf nicht genau dann verschwinden,
   // wenn ohnehin schon etwas schiefgeht.
   if (exportData.omissions?.length) {
-    zip.addText(`${base}nicht-im-export.txt`, omissionTextOf(exportData.omissions));
+    zip.addText(`${base}nicht-im-export.txt`, words.text(omissionLinesOf(exportData.omissions)));
   }
 }
 
@@ -456,16 +466,17 @@ export async function buildGdprArchive(
   others: readonly GdprOtherPart[] = [],
 ): Promise<Blob> {
   await whenCards();
+  const words = await loadArchiveWords(i18n.language);
   const zip = new ZipWriter(new Date());
   // `null` = the active profile was deselected in the rescue (2941at); the
   // root then carries only the media of the parts that were chosen.
-  if (exportData) addPartFiles(zip, "", exportData);
-  for (const part of others) addPartFiles(zip, part.folder, part.exportData);
+  if (exportData) await addPartFiles(zip, "", exportData, words);
+  for (const part of others) await addPartFiles(zip, part.folder, part.exportData, words);
 
   // Medien-Speicher war beim Analysieren nicht lesbar: daten.json + eine ehrliche
   // Notiz, statt still ein medienloses Archiv.
   if (analysis.mediaUnavailable) {
-    zip.addText("medien-nicht-lesbar.txt", unavailableTextOf());
+    zip.addText("medien-nicht-lesbar.txt", words.text(unavailableLinesOf()));
     return zip.finish();
   }
 
@@ -485,7 +496,7 @@ export async function buildGdprArchive(
     }
   }
 
-  if (missing.length) zip.addText("fehlende-medien.txt", renderMissingList(missing));
+  if (missing.length) zip.addText("fehlende-medien.txt", words.text(missingLines(missing)));
   return zip.finish();
 }
 

@@ -1,34 +1,23 @@
 /**
- * Stand-in for `src/app/lib/core/app-core.ts` in the extension (3724, see
- * README.md). Since 4092a `device-sync-mesh.ts` asks the core (card 2, part
- * `sync`) for a frame's pieces and their reassembly; the extension carries no
- * core (no WebAssembly). This answers exactly those three calls — `pieces`,
- * `piece`, `dropPieces` — with the same rules as `core/src/transport/sync/mesh.rs`
- * (`split`, `Pieces::take`); any other card or question is refused.
+ * Stand-in for `src/app/lib/device-sync-link.ts` in the extension (3724, 6785,
+ * see README.md): the rules of one link of the own-device mesh. The app's file
+ * asks the core; the extension carries no core (no WebAssembly) and answers here
+ * with the same rules as `core/src/transport/sync/mesh.rs` (`attempt`, `whole`,
+ * `gap`, `split`, `Pieces::take`). Whoever changes one there changes it here.
  */
 
-export const CoreCard = {
-  App: 0,
-  Account: 2,
-  Dashboard: 3,
-  People: 4,
-  Day: 5,
-  House: 6,
-  World: 7,
-  Discover: 8,
-  Money: 9,
-  Cloud: 10,
-  Circle: 11,
-  Diary: 12,
-  Passwords: 13,
-  Cooking: 14,
-} as const;
-export type CoreCard = (typeof CoreCard)[keyof typeof CoreCard];
+import type { AttemptPlan } from "@/app/lib/device-sync-link";
 
 const CHUNK_SIZE = 48_000;
 const MAX_CHUNKS = 4_000;
 const MAX_INFLIGHT_FRAMES = 32;
 const CHUNK_STALE_MS = 60_000;
+const DIRECT_RETRY_INTERVAL_MS = 10_000;
+const HANDSHAKE_STALL_MS = 2 * DIRECT_RETRY_INTERVAL_MS;
+const RELAY_AFTER_ATTEMPTS = 2;
+const RELAY_LONG_FRAME_CHUNKS = 64;
+const RELAY_CHUNK_GAP_MS = 25;
+const RELAY_CHUNK_GAP_LONG_MS = 60;
 
 interface Partial {
   parts: (string | undefined)[];
@@ -39,7 +28,7 @@ interface Partial {
 /** Per pair room: the unfinished frames, oldest first (Map keeps insertion order). */
 const pieces = new Map<string, Map<string, Partial>>();
 
-function split(raw: string, id: string): string[] | null {
+export function meshPieces(raw: string, id: string): string[] | null {
   if (raw.length <= CHUNK_SIZE) return null;
   const total = Math.ceil(raw.length / CHUNK_SIZE);
   const out: string[] = [];
@@ -49,7 +38,7 @@ function split(raw: string, id: string): string[] | null {
   return out;
 }
 
-function take(room: string, data: string): { held?: true; dropped?: true; frame?: string } | null {
+export function meshTake(room: string, data: string): { held?: true; dropped?: true; frame?: string } | null {
   let p: { __dsc: string; i: number; n: number; d: string } | null = null;
   if (data.length <= CHUNK_SIZE + 256 && data.includes('"__dsc"')) {
     try {
@@ -88,24 +77,24 @@ function take(room: string, data: string): { held?: true; dropped?: true; frame?
   return { held: true };
 }
 
-function syncPart(card: CoreCard, msg: unknown): Record<string, unknown> {
-  const sync = card === CoreCard.Account && msg && typeof msg === "object" ? (msg as { sync?: unknown }).sync : undefined;
-  if (!sync || typeof sync !== "object") throw new Error(`extension core stand-in: card ${card} not here`);
-  return sync as Record<string, unknown>;
+export function meshDrop(room: string): void {
+  pieces.delete(room);
 }
 
-export function queryCard<T>(card: CoreCard, question: unknown): T {
-  const q = syncPart(card, question);
-  if (q.q === "pieces" && typeof q.raw === "string" && typeof q.id === "string") return split(q.raw, q.id) as T;
-  throw new Error(`extension core stand-in: sync question ${String(q.q)} not here`);
+export function meshAttempt(cs: string | null, waited: number, attempts: number, connected: boolean, own: string, peer: string): AttemptPlan {
+  if (cs === "connecting" || (cs === "new" && !(waited >= HANDSHAKE_STALL_MS))) return { wait: true };
+  const n = attempts + 1;
+  return { wait: false, attempts: n, initiator: own < peer, relay: !connected && n >= RELAY_AFTER_ATTEMPTS };
 }
 
-export function actCard<T = null>(card: CoreCard, action: unknown): T {
-  const a = syncPart(card, action);
-  if (a.op === "piece" && typeof a.room === "string" && typeof a.data === "string") return take(a.room, a.data) as T;
-  if (a.op === "dropPieces" && typeof a.room === "string") {
-    pieces.delete(a.room);
-    return null as T;
-  }
-  throw new Error(`extension core stand-in: sync action ${String(a.op)} not here`);
+export function meshWhole(len: number): boolean {
+  return len <= CHUNK_SIZE;
+}
+
+export function meshGap(total: number): number {
+  return total > RELAY_LONG_FRAME_CHUNKS ? RELAY_CHUNK_GAP_LONG_MS : RELAY_CHUNK_GAP_MS;
+}
+
+export function meshRetryMs(): number {
+  return DIRECT_RETRY_INTERVAL_MS;
 }

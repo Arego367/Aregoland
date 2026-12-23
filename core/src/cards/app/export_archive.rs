@@ -8,13 +8,13 @@
 //!   without decoding it, the file ending from the type, else the original
 //!   name, else „bin"; a reference without bytes is missing;
 //! * which media go into the archive under which name, by the person's choice;
-//! * the archive's texts for people: `fehlende-medien.txt`,
-//!   `fehlende-daten.txt` (what each gap means and what to do), 
-//!   `nicht-im-export.txt`, `auskunft.txt` from the server's block (wrapped,
-//!   never reworded), the note for an unreadable media store;
+//! * the lines of the archive's texts for people (6785: as parts, without a word
+//!   of any language): `fehlende-medien.txt`, `fehlende-daten.txt` (what each gap
+//!   means and what to do), `nicht-im-export.txt`, `auskunft.txt` from the
+//!   server's block, the note for an unreadable media store;
 //! * a further identity's folder name.
 //!
-//! What stays on the web: reading the keys and the media stores, decoding and
+//! What stays on the web: the words (`gdpr-export-words/`), reading the keys and the media stores, decoding and
 //! zipping the bytes, the date of a timestamp in the device's zone (handed in),
 //! Unicode NFC (handed in normalized), the download.
 
@@ -370,188 +370,181 @@ fn archive_plan(i: &Jv) -> Value {
     Value::Array(out)
 }
 
-/// `formatMediaTimestamp` from the web's reading of the timestamp: its time
-/// (`null`: not a date) and the device's zone offset then (minutes, as `getTimezoneOffset`).
-fn format_when(ts: Option<&Jv>, when: Option<&Jv>) -> String {
-    if !ts.is_some_and(Jv::truthy) {
-        return "unbekanntes Datum".into();
-    }
-    let ms = when.and_then(|w| w.get("ms")).and_then(|m| if let Jv::Num(x) = m { Some(*x) } else { None });
-    let Some(ms) = ms else { return tpl(ts) };
-    let off = when.and_then(|w| w.get("offset")).and_then(|m| if let Jv::Num(x) = m { Some(*x) } else { None }).unwrap_or(0.0);
-    let local = (ms - off * 60_000.0).floor() as i64;
-    let days = local.div_euclid(86_400_000);
-    let rest = local.rem_euclid(86_400_000);
-    let (y, mo, d) = civil_from_days(days);
-    format!("{d:02}.{mo:02}.{y} {:02}:{:02}", rest / 3_600_000, rest / 60_000 % 60)
+// ── the archive's texts for people (6785: planned here, worded on the web) ───
+//
+// A line is `{"p": [part…]}`, a heading also names its underline (`"u"`). A part
+// is `{"s": text}` (data), `{"t": key, "args": {name: [part…]}}` (a word of
+// `src/app/lib/gdpr-export-words/<language>.json`) or `{"g": sentence}`: a German
+// sentence of ours that also stands in `daten.json` (the server's block, an
+// omission's reason) — the web shows its translation, and the sentence itself
+// where it has none. No word of a language stands here.
+
+fn s(text: impl Into<String>) -> Value {
+    json!({ "s": text.into() })
 }
 
-fn missing_text(i: &Jv) -> String {
+fn t(key: &str) -> Value {
+    json!({ "t": key })
+}
+
+fn line(parts: Vec<Value>) -> Value {
+    json!({ "p": parts })
+}
+
+fn heading(key: &str, under: &str) -> Value {
+    json!({ "p": [t(key)], "u": under })
+}
+
+fn blank() -> Value {
+    line(Vec::new())
+}
+
+fn count(n: usize) -> Value {
+    line(vec![json!({ "t": "count", "args": { "n": [s(n.to_string())] } })])
+}
+
+fn text_of(v: Option<&Jv>) -> Option<String> {
+    v.and_then(Jv::as_str).map(String::from_utf16_lossy)
+}
+
+/// When a missing medium was sent, from the web's reading of the timestamp: its time
+/// (`null`: not a date) and the device's zone offset then (minutes, as `getTimezoneOffset`).
+fn when_of(ts: Option<&Jv>, when: Option<&Jv>) -> Value {
+    if !ts.is_some_and(Jv::truthy) {
+        return t("unknown_date");
+    }
+    let num = |k: &str| match when.and_then(|w| w.get(k)) {
+        Some(Jv::Num(x)) => Some(*x),
+        _ => None,
+    };
+    let Some(ms) = num("ms") else { return s(tpl(ts)) };
+    let local = (ms - num("offset").unwrap_or(0.0) * 60_000.0).floor() as i64;
+    let rest = local.rem_euclid(86_400_000);
+    let (y, mo, d) = civil_from_days(local.div_euclid(86_400_000));
+    s(format!("{d:02}.{mo:02}.{y} {:02}:{:02}", rest / 3_600_000, rest / 60_000 % 60))
+}
+
+fn missing_lines(i: &Jv) -> Vec<Value> {
     let refs = arr(i.get("refs"));
     let kinds = arr(i.get("kinds"));
     let whens = arr(i.get("whens"));
-    let mut lines = Vec::new();
+    let mut out = vec![heading("missing_title", "="), blank(), line(vec![t("missing_intro")]), blank(), count(refs.len()), blank()];
     for (n, r) in refs.iter().enumerate() {
-        let wo = match r.get("origin").and_then(Jv::as_str).map(String::from_utf16_lossy).as_deref() {
-            Some("space") => "Haus-Chat",
-            Some("moment") => "Kreis-Moment",
-            Some("diary") => "Tagebuch",
-            _ => "Direktnachricht",
+        let place = match text_of(r.get("origin")).as_deref() {
+            Some("space") => "place_space",
+            Some("moment") => "place_moment",
+            Some("diary") => "place_diary",
+            _ => "place_direct",
         };
-        let label = match kinds.get(n).and_then(Jv::as_str).map(String::from_utf16_lossy).as_deref() {
-            Some("photo") => "Foto oder Video".to_string(),
-            Some("voice") => "Sprachnachricht".to_string(),
+        let what = match text_of(kinds.get(n)).as_deref() {
+            Some("photo") => t("kind_photo"),
+            Some("voice") => t("kind_voice"),
             _ => match r.get("fileName").filter(|f| f.truthy()) {
-                Some(f) => format!("Datei „{}\"", tpl(Some(f))),
-                None => "Datei".to_string(),
+                Some(f) => json!({ "t": "kind_file_named", "args": { "name": [s(tpl(Some(f)))] } }),
+                None => t("kind_file"),
             },
         };
-        lines.push(format!(
-            "- {label} vom {} ({wo}) — Verweis {}: Inhalt konnte nicht beigelegt werden (nicht mehr abrufbar).",
-            format_when(r.get("timestamp"), whens.get(n)),
-            tpl(r.get("mediaId"))
-        ));
+        out.push(line(vec![s("- "), json!({ "t": "missing_line", "args": {
+            "what": [what],
+            "when": [when_of(r.get("timestamp"), whens.get(n))],
+            "where": [t(place)],
+            "ref": [s(tpl(r.get("mediaId")))],
+        } })]));
     }
-    let mut out = vec![
-        "Fehlende Medien".to_string(),
-        "===============".into(),
-        "".into(),
-        "Zu den folgenden Nachrichten gehörte ein Foto, ein Video oder eine".into(),
-        "Sprachnachricht, deren Inhalt auf diesem Gerät nicht mehr abrufbar war".into(),
-        "(gelöscht, verdrängt oder beschädigt). Der Verweis steht weiterhin in deinen".into(),
-        "Daten (daten.json) — die Datei selbst konnte nicht beigelegt werden. Damit".into(),
-        "steht schwarz auf weiß, was fehlt; nichts wurde stillschweigend weggelassen.".into(),
-        "".into(),
-        format!("Anzahl: {}", refs.len()),
-        "".into(),
-    ];
-    out.extend(lines);
-    out.push("".into());
-    out.join("\n")
+    out.push(blank());
+    out
 }
 
-fn gap_reason(gap: &Jv) -> String {
-    match gap.get("reason").and_then(Jv::as_str).map(String::from_utf16_lossy).as_deref() {
-        Some("signature_failed") => "Das Bestätigen mit Fingerabdruck, Gesicht oder Geräte-Schlüssel hat nicht geklappt (abgebrochen oder zu lange gewartet). Starte den Export noch einmal und bestätige, wenn dein Gerät danach fragt.".into(),
-        Some("unreachable") => "Der Server war nicht erreichbar. Prüfe deine Verbindung und starte den Export später noch einmal.".into(),
-        Some("server_error") => {
-            let code = match gap.get("status").filter(|s| s.truthy()) {
-                Some(s) => format!(" (Code {})", tpl(Some(s))),
-                None => String::new(),
-            };
-            format!("Der Server hat mit einem Fehler geantwortet{code}. Starte den Export später noch einmal. Bleibt es dabei, melde dich über Hilfe & Support.")
-        }
-        Some("not_on_this_device") => "Dieses Profil ist auf diesem Gerät noch nicht eingerichtet, darum kann dieses Gerät seine Angaben beim Server nicht abfragen. Starte den Export auf einem Gerät, auf dem du das Profil schon benutzt.".into(),
-        _ => "undefined".into(),
+fn gap_reason(gap: &Jv) -> Value {
+    let reason = text_of(gap.get("reason")).unwrap_or_default();
+    match reason.as_str() {
+        "signature_failed" | "unreachable" | "not_on_this_device" => t(&format!("gap_{reason}")),
+        "server_error" => match gap.get("status").filter(|c| c.truthy()) {
+            Some(c) => json!({ "t": "gap_server_error_code", "args": { "code": [s(tpl(Some(c)))] } }),
+            None => t("gap_server_error"),
+        },
+        _ => s(reason),
     }
 }
 
-fn gap_text(i: &Jv) -> String {
+fn gap_lines(i: &Jv) -> Vec<Value> {
     let gaps = arr(i.get("gaps"));
-    let mut lines = Vec::new();
+    let mut out = vec![heading("gaps_title", "="), blank(), line(vec![t("gaps_intro")]), blank(), count(gaps.len()), blank()];
     for g in &gaps {
         let cat = tpl(g.get("category"));
-        let label = if cat == "server_konto" { "Deine Konto-Daten vom Server".to_string() } else { cat.clone() };
-        lines.push(format!("- {label} ({cat})"));
-        lines.push(format!("  {}", gap_reason(g)));
-        lines.push(String::new());
+        let label = if cat == "server_konto" { t("gaps_account") } else { s(cat.clone()) };
+        out.push(line(vec![s("- "), label, s(format!(" ({cat})"))]));
+        out.push(line(vec![s("  "), gap_reason(g)]));
+        out.push(blank());
     }
-    let mut out: Vec<String> = [
-        "Fehlende Daten", "==============", "",
-        "Zu deinem Export gehören auch Angaben, die auf dem Server liegen. Die",
-        "folgenden konnten diesmal nicht geholt werden — sie fehlen also in",
-        "daten.json. Damit steht schwarz auf weiß, was fehlt; nichts wurde",
-        "stillschweigend weggelassen.", "",
-    ].iter().map(|s| s.to_string()).collect();
-    out.push(format!("Anzahl: {}", gaps.len()));
-    out.push(String::new());
-    out.extend(lines);
-    out.push("Fehlten zusätzlich Fotos, Videos oder Sprachnachrichten, steht das in".into());
-    out.push("fehlende-medien.txt.".into());
-    out.push(String::new());
-    out.join("\n")
+    out.push(line(vec![t("gaps_outro")]));
+    out.push(blank());
+    out
 }
 
-fn omission_text(i: &Jv) -> String {
+fn omission_lines(i: &Jv) -> Vec<Value> {
     let oms = arr(i.get("omissions"));
-    let mut lines = Vec::new();
+    let mut out = vec![
+        heading("omitted_title", "="), blank(), line(vec![t("omitted_intro")]), blank(), line(vec![t("omitted_again")]), blank(),
+        count(oms.len()), blank(),
+    ];
     for o in &oms {
-        let art = if o.get("scope").is_some_and(|s| s.is_str("key")) { "gar nicht im Archiv" } else { "im Archiv, aber ohne einzelne Angaben" };
-        lines.push(format!("- {} — {art}", tpl(o.get("key"))));
-        lines.push(format!("  {}", tpl(o.get("reason"))));
-        lines.push(String::new());
+        let how = if o.get("scope").is_some_and(|x| x.is_str("key")) { "omitted_key" } else { "omitted_field" };
+        out.push(line(vec![s(format!("- {} — ", tpl(o.get("key")))), t(how)]));
+        out.push(line(vec![s("  "), json!({ "g": tpl(o.get("reason")) })]));
+        out.push(blank());
     }
-    let mut out: Vec<String> = [
-        "Nicht im Export", "===============", "",
-        "Das Folgende steht bewusst nicht (oder nicht vollständig) in diesem Archiv.",
-        "Kein Fehler — zu jedem Punkt steht der Grund dabei. Es steht hier, damit du",
-        "weißt, was in dieser Datei NICHT steht; nichts wurde stillschweigend",
-        "weggelassen.", "",
-        "Anders als bei fehlenden Daten hilft ein zweiter Versuch hier nicht — die",
-        "Entscheidung fällt jedes Mal gleich aus.", "",
-    ].iter().map(|s| s.to_string()).collect();
-    out.push(format!("Anzahl: {}", oms.len()));
-    out.push(String::new());
-    out.extend(lines);
-    out.push("Ging beim Export zusätzlich etwas schief, steht das in fehlende-daten.txt".into());
-    out.push("und fehlende-medien.txt.".into());
-    out.push(String::new());
-    out.join("\n")
+    out.push(line(vec![t("omitted_outro")]));
+    out.push(blank());
+    out
 }
 
-fn unavailable_text() -> String {
-    [
-        "Chat-Medien nicht lesbar", "========================", "",
-        "Deine Fotos, Videos und Sprachnachrichten liegen in einem eigenen Speicher",
-        "auf diesem Gerät. Dieser Speicher war beim Export nicht lesbar, darum konnten",
-        "die Medien nicht beigelegt werden. Die Verweise stehen weiterhin in deinen",
-        "Daten (daten.json). Versuche den Export später noch einmal.", "",
-    ].join("\n")
+fn unavailable_lines() -> Vec<Value> {
+    vec![heading("unreadable_title", "="), blank(), line(vec![t("unreadable_text")]), blank()]
 }
 
-/// `renderAuskunft`: the server's Art. 15 block, wrapped — `None` without one.
-fn auskunft(i: &Jv) -> Option<String> {
+/// The fields of the server's block that get a heading, in this order (`h_<field>`).
+const INFO_FIELDS: &[&str] = &[
+    "was_das_ist", "verantwortlicher", "zwecke", "kategorien", "kategorien_ohne_werte", "empfaenger", "speicherdauer",
+    "deine_rechte", "beschwerderecht", "herkunft", "automatisierte_entscheidungen",
+];
+
+/// `auskunft.txt`: the server's Art. 15 block, sentence by sentence — `None` without one.
+fn info_lines(i: &Jv) -> Option<Vec<Value>> {
     let cats = arr(i.get("categories"));
     let server = cats.iter().find(|c| c.get("category").is_some_and(|x| x.is_str("server_konto")))?.get("data")?.clone();
     let a = server.get("auskunft").cloned()?;
-    if !a.truthy() || !matches!(a, Jv::Obj(_) | Jv::Arr(_)) {
+    if !matches!(a, Jv::Obj(_)) {
         return None;
     }
-    let mut z: Vec<String> = vec!["Auskunft nach Art. 15 DSGVO".into(), "=========================".into(), "".into()];
-    let mut absatz = |titel: &str, wert: Option<&Jv>| {
-        let Some(w) = wert.filter(|w| !matches!(w, Jv::Null)) else { return };
-        z.push(titel.to_string());
-        z.push("-".repeat(titel.encode_utf16().count()));
-        match w {
+    let mut out = vec![heading("info_title", "="), blank()];
+    for field in INFO_FIELDS {
+        let Some(value) = a.get(field).filter(|w| !matches!(w, Jv::Null)) else { continue };
+        out.push(heading(&format!("h_{field}"), "-"));
+        match value {
             Jv::Arr(list) => {
                 for e in list {
                     match e {
-                        Jv::Str(s) => z.push(format!("- {}", String::from_utf16_lossy(s))),
-                        Jv::Obj(_) | Jv::Arr(_) => {
-                            let anzahl = match e.get("zeilen") {
+                        Jv::Str(x) => out.push(line(vec![s("- "), json!({ "g": String::from_utf16_lossy(x) })])),
+                        Jv::Obj(_) => {
+                            let rows = match e.get("zeilen") {
                                 Some(Jv::Num(n)) => format!(" ({})", js_num(*n)),
                                 _ => String::new(),
                             };
-                            z.push(format!("- {}{anzahl}: {}", String::from_utf16_lossy(&string_or_empty(e.get("gruppe"))), String::from_utf16_lossy(&string_or_empty(e.get("beschreibung")))));
+                            let group = String::from_utf16_lossy(&string_or_empty(e.get("gruppe")));
+                            let what = String::from_utf16_lossy(&string_or_empty(e.get("beschreibung")));
+                            out.push(line(vec![s(format!("- {group}{rows}: ")), json!({ "g": what })]));
                         }
                         _ => {}
                     }
                 }
             }
-            other => z.push(String::from_utf16_lossy(&js_string(other))),
+            other => out.push(line(vec![json!({ "g": String::from_utf16_lossy(&js_string(other)) })])),
         }
-        z.push(String::new());
-    };
-    for (t, k) in [
-        ("Worum es geht", "was_das_ist"), ("Verantwortlicher", "verantwortlicher"), ("Zwecke der Verarbeitung", "zwecke"),
-        ("Kategorien der Daten (in Klammern: wie viele Zeilen)", "kategorien"), ("Kategorien ohne Werte", "kategorien_ohne_werte"),
-        ("Empfänger", "empfaenger"), ("Speicherdauer", "speicherdauer"), ("Deine Rechte", "deine_rechte"),
-        ("Beschwerderecht", "beschwerderecht"), ("Herkunft der Daten", "herkunft"), ("Automatisierte Entscheidungen", "automatisierte_entscheidungen"),
-    ] {
-        absatz(t, a.get(k));
+        out.push(blank());
     }
-    z.push("Die Daten selbst stehen in daten.json, deine Medien im Ordner medien/.".into());
-    Some(z.join("\n"))
+    out.push(line(vec![t("info_outro")]));
+    Some(out)
 }
 
 /// Combining marks the JavaScript class `\p{L}` leaves out but Rust's
@@ -594,11 +587,11 @@ pub fn query(q: &str, i: &Jv) -> Result<Value, CoreError> {
         "archiveOtherRefs" => Value::String(Jv::Arr(other_refs(i).list).text()),
         "archiveAnalyze" => Value::String(analyze(i)?.text()),
         "archivePlan" => archive_plan(i),
-        "archiveMissingText" => json!(missing_text(i)),
-        "archiveGapText" => json!(gap_text(i)),
-        "archiveOmissionText" => json!(omission_text(i)),
-        "archiveUnavailableText" => json!(unavailable_text()),
-        "archiveAuskunft" => auskunft(i).map_or(Value::Null, Value::String),
+        "archiveMissingLines" => Value::Array(missing_lines(i)),
+        "archiveGapLines" => Value::Array(gap_lines(i)),
+        "archiveOmissionLines" => Value::Array(omission_lines(i)),
+        "archiveUnavailableLines" => Value::Array(unavailable_lines()),
+        "archiveInfoLines" => info_lines(i).map_or(Value::Null, Value::Array),
         "archiveFolder" => {
             let idx = match i.get("index") {
                 Some(Jv::Num(n)) => *n,
