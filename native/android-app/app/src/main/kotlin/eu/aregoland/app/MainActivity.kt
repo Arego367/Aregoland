@@ -58,6 +58,7 @@ import eu.aregoland.app.live.IceServers
 import eu.aregoland.app.live.LineInbox
 import eu.aregoland.app.live.CalendarOutbox
 import eu.aregoland.app.live.CalendarInbox
+import eu.aregoland.app.live.TaskOutbox
 import eu.aregoland.app.live.LineOutbox
 import eu.aregoland.app.live.LineRoster
 import eu.aregoland.app.live.LineWake
@@ -207,6 +208,8 @@ class MainActivity : ComponentActivity() {
             val lineOutbox = remember(core) { LineOutbox(core, lineSelf, peerLinks, lineWake, NestMailRoute(core, pairLine, lineSelf, nestLine, lineTransfers, relayMailbox)) }
             // 4477nv/ow: the calendar's packets — one instance, it is a queue family of the outbox.
             val calendarOutbox = remember(core) { CalendarOutbox(core, lineSelf, lineOutbox) }
+            // 4477rb: the shared tasks' and lists' packets, a queue family of the same outbox.
+            remember(core) { TaskOutbox(core, lineSelf, lineOutbox) }
             // 6147k: what comes in on the line — the 1:1 text and the receipts.
             // 4477cr/cs/dx: the guardians' queue of a child account and its send over the server line —
             // a run after each queueing and at every presence (`auth_ok`, `presence_update`); 4477ct: the receipts.

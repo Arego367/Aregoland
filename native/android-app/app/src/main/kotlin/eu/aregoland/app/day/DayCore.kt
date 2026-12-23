@@ -38,6 +38,19 @@ fun JSONObject.member(k: String): Any? = opt(k)?.takeUnless { it == JSONObject.N
 fun undefMark(): JSONObject = JSONObject().put("\u0000u", 1)
 
 /**
+ * A packet as it leaves the device: without the members the core marked
+ * `undefined` (the web's `JSON.stringify` drops them; an array keeps the place
+ * as null). The mark is the border's alone — nobody else reads it.
+ */
+fun JSONObject.onWire(): JSONObject = unmarked(this) as JSONObject
+
+private fun unmarked(v: Any?): Any? = when (v) {
+    is JSONArray -> JSONArray().also { out -> for (i in 0 until v.length()) out.put(v.opt(i).takeUnless(::isUndef)?.let(::unmarked) ?: JSONObject.NULL) }
+    is JSONObject -> JSONObject().also { out -> for (k in v.keys()) v.opt(k)?.takeUnless(::isUndef)?.let { out.put(k, unmarked(it)) } }
+    else -> v
+}
+
+/**
  * `foreign(v, levels)` (`day-wire-guard.ts`): a foreign value as it crosses to
  * the core — a key starting with U+0000 gets one more in front, and a
  * container at the last level crosses empty.

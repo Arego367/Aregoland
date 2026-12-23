@@ -41,7 +41,7 @@ import java.util.concurrent.TimeUnit
 /**
  * A further queue of the travelling pot that resends on the same line (4477oi,
  * the web's ask sources, flush chains, receipt handlers and contact
- * rebuilders): the calendar today. Every call runs on the outbox's thread.
+ * rebuilders): the calendar and the shared tasks (4477rb). Every call runs on the outbox's thread.
  */
 interface QueueFamily {
     /** The ask-before-resend candidates of [target]'s waiting orders: kind (its row) and receipt id. */

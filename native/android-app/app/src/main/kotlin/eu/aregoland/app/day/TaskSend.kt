@@ -1,0 +1,33 @@
+package eu.aregoland.app.day
+
+import org.json.JSONObject
+
+/**
+ * What a shared task or list has to send, and to whom (card 5 5.41, 4477rb) —
+ * the web's `aregoland-send-task-*` events. A message comes with its fields
+ * as card 5 builds it; my name in it goes only where it may
+ * ([eu.aregoland.app.live.LineSelf]). My own devices are not among the
+ * recipients: they get the change over the account's sync.
+ */
+interface TaskSend {
+    /** `task_invite`: the task as it stands now, to its members and viewers — new ones and those who have it. */
+    fun invite(msg: JSONObject, to: List<String>)
+
+    /** `task_list_invite`: the list with its entries, the same way. */
+    fun inviteList(msg: JSONObject, to: List<String>)
+
+    /** `task_status_update`: my own state on a task (a call-off with it), to the other members and its creator. */
+    fun status(msg: JSONObject, to: List<String>)
+
+    /** `task_list_item_status`: my own state on an entry of a shared list. */
+    fun itemStatus(msg: JSONObject, to: List<String>)
+
+    /** `task_invite_revoke`: my task is deleted, or [to] are no longer in it. */
+    fun revoke(msg: JSONObject, to: List<String>)
+
+    /** `task_list_invite_revoke`: the same for my list. */
+    fun revokeList(msg: JSONObject, to: List<String>)
+
+    /** `task_invite_decline`: I left somebody else's task. */
+    fun leave(msg: JSONObject, to: List<String>)
+}

@@ -8,6 +8,7 @@ import eu.aregoland.app.day.Sending
 import eu.aregoland.app.day.askDay
 import eu.aregoland.app.day.invAsk
 import eu.aregoland.app.day.member
+import eu.aregoland.app.day.onWire
 import eu.aregoland.app.day.sameAccountAnswer
 import eu.aregoland.app.people.NameFacts
 import eu.aregoland.core.AppCore
@@ -55,6 +56,7 @@ class CalendarOutbox(
 ) : CalendarSend, QueueFamily {
 
     private val sendings = CalendarSendingRead(core, outbox)
+    private val pot = QueuePot(core, outbox, FAMILY, "invitations")
 
     init {
         outbox.add(this)
@@ -80,7 +82,7 @@ class CalendarOutbox(
         fun message(room: String): JSONObject? = built.getOrPut(room) {
             val to = outbox.targetOfRoom(room) ?: return@getOrPut null
             val shared = if (name.isNotEmpty() && self.nameMayReach(listOf(to))) name else ""
-            core.invAsk("message", JSONObject().put("ev", ev).put("to", to).put("me", me).put("name", shared)) as? JSONObject
+            (core.invAsk("message", JSONObject().put("ev", ev).put("to", to).put("me", me).put("name", shared)) as? JSONObject)?.onWire()
         }
         fun withAck(m: JSONObject, ack: String?): JSONObject = if (ack == null) m else JSONObject(m.toString()).put("_ob", ack)
         outbox.deliver(object : DoorPacket {
@@ -100,8 +102,7 @@ class CalendarOutbox(
             }
             override fun note(room: String, phase: String) {
                 // The sending history (`recordContactSend` / `markPacketSent`): the delta answer finds it there.
-                if (phase == "queued") outbox.deliveryAct(JSONObject().put("op", "cRecord").put("room", room).put("kind", HIST).put("key", eventId).put("now", now()))
-                else outbox.deliveryAct(JSONObject().put("op", "cMark").put("key", "$room|$HIST|$eventId").put("unacked", 0).put("now", now()))
+                pot.note(room, HIST, eventId, phase)
             }
         })
     }
@@ -203,60 +204,21 @@ class CalendarOutbox(
         })
     }
 
-    /**
-     * `addCalendarPending`: card 5 says what the entry drops, its order, row
-     * and receipt (`invitations` `park`); the pot's `calendar` family holds it
-     * for [room]'s target; the sending ledger learns target and receipt (and the
-     * first invitation's record once, 2076).
-     */
-    private fun park(room: String, item: JSONObject): Boolean {
-        val target = outbox.targetOfRoom(room) ?: return false
-        val orders = outbox.queueAct(JSONObject().put("op", "qLoadOf").put("target", target).put("family", FAMILY)) as? JSONArray ?: JSONArray()
-        val plan = core.askDay("invitations", "park", JSONObject().put("orders", orders).put("item", item)) as? JSONObject ?: return false
-        val drops = plan.optJSONArray("drops") ?: JSONArray()
-        if (drops.length() > 0) outbox.queueAct(JSONObject().put("op", "qRemove").put("target", target).put("receipts", drops))
-        val receipt = plan.opt("receipt").orNull() as? String ?: "local-${now().toString(36)}-${(Math.random() * 2_176_782_336.0).toLong().toString(36)}"
-        val row = plan.opt("row").orNull() ?: JSONObject.NULL
-        val parked = outbox.queueAct(
-            JSONObject().put("op", "qEnqueue").put("now", now()).put("family", FAMILY).put("kind", row).put("target", target)
-                .put("receipt", receipt).put("order", (plan.optJSONObject("order") ?: JSONObject()).toString()).put("tried", plan.opt("attempts") ?: 0),
-        ) == true
-        if (!parked) return false
-        (plan.opt("sending").orNull() as? String)?.let { noteParked(it, target, receipt) }
-        (plan.opt("first").orNull() as? String)?.let { first ->
-            val record = outbox.ledgerAct(JSONObject().put("op", "ledgerGet").put("id", first)) as? JSONObject
-            if (record?.optJSONObject("parked")?.has(target) != true) noteParked(first, target, receipt)
-        }
-        return true
-    }
-
-    /** `noteSendingParked`: the record of [sending] learns the target and the receipt now on its way. */
-    private fun noteParked(sending: String, target: String, receipt: String) {
-        outbox.ledgerAct(JSONObject().put("op", "parked").put("id", sending).put("target", target).put("receipt", receipt).put("now", now()))
-    }
+    /** `addCalendarPending`: parked for [room]'s target as card 5 plans it ([QueuePot.park]). */
+    private fun park(room: String, item: JSONObject): Boolean = outbox.targetOfRoom(room)?.let { pot.park(it, item) } ?: false
 
     // ── the resend (4477oi) ────────────────────────────────────────────────
 
-    private fun orders(target: String): JSONArray =
-        outbox.queueAct(JSONObject().put("op", "qLoadOf").put("target", target).put("family", FAMILY)) as? JSONArray ?: JSONArray()
-
-    /** `registerAskSource("calendar")`: the waiting entries that carry a receipt id (`invitations` `askItems`). */
-    override fun askCandidates(room: String, target: String): List<Pair<String?, String>> {
-        val items = core.askDay("invitations", "askItems", JSONObject().put("orders", orders(target))) as? JSONArray ?: return emptyList()
-        return (0 until items.length()).mapNotNull { items.optJSONObject(it) }.mapNotNull { i ->
-            val id = i.optString("id").ifEmpty { return@mapNotNull null }
-            (i.opt("kind").orNull() as? String) to id
-        }
-    }
+    /** `registerAskSource("calendar")`: the waiting entries that carry a receipt id. */
+    override fun askCandidates(room: String, target: String): List<Pair<String?, String>> = pot.askCandidates(target)
 
     /** `flushCalendarPendingQueueOnce`: card 5 says per order what to do; FIFO — the first one that does not go stops the room. */
     override fun flush(room: String) {
         if (!outbox.lineOpen(room)) return
         val target = outbox.targetOfRoom(room) ?: return
-        // 1831: stock entries get their deadline first (S15).
-        outbox.queueAct(JSONObject().put("op", "qDeadlines").put("now", now()).put("target", target).put("until", JSONObject.NULL).put("receipt", JSONObject.NULL))
+        pot.stampDeadlines(target)
         val acks = outbox.planAck(room)
-        val list = orders(target)
+        val list = pot.orders(target)
         var sent = 0
         for (i in 0 until list.length()) {
             val order = list.optJSONObject(i) ?: continue
@@ -265,18 +227,17 @@ class CalendarOutbox(
             when (step.optString("do")) {
                 // 3300g: an appointment request an older version parked goes without a send.
                 "former" -> {
-                    outbox.queueAct(JSONObject().put("op", "qRemove").put("target", target).put("receipts", JSONArray().put(order.optString("receipt"))))
+                    pot.remove(target, JSONArray().put(order.optString("receipt")))
                     continue
                 }
                 "ended" -> {
-                    (step.opt("hist").orNull() as? String)?.let { forget(room, it, step.optString("key")) }
+                    (step.opt("hist").orNull() as? String)?.let { pot.forget(room, it, step.optString("key")) }
                     continue
                 }
                 "send" -> Unit
                 else -> break
             }
-            if (outbox.queueAct(JSONObject().put("op", "qMayDeliver").put("order", order.toString()).put("acknowledges", acks).put("senderIsMine", false)) != true) continue
-            if (!outbox.brakeTurn(room, order)) continue
+            if (!pot.turn(room, order, acks)) continue
             val way = when (step.optString("way")) {
                 "invite" -> WAY_INVITE
                 "cancel" -> WAY_CANCEL
@@ -289,27 +250,13 @@ class CalendarOutbox(
             val row = step.optString("row")
             val key = step.optString("key")
             val receipt = step.opt("receipt").orNull() as? String
-            val ok = resend(room, row, receipt, (item.opt("attempts") as? Number)?.toInt() ?: 0, "queue") {
+            val ok = pot.resend(room, row, receipt, (item.opt("attempts") as? Number)?.toInt() ?: 0, "queue") {
                 outbox.sendOn(room, way, step.opt("msg").toString())
             } ?: continue
             if (!ok) break
             sent++
-            if (core.askDay("invitations", "after", JSONObject().put("item", item).put("acks", acks)) == "remove") {
-                val gone = match(target, item.optString("kind"), key)
-                if (gone.length() > 0) outbox.queueAct(JSONObject().put("op", "qRemove").put("target", target).put("receipts", gone))
-                continue
-            }
-            // 1831: at the cap nothing leaves — the trying ends, the entry stays with the sender (P16).
-            val first = match(target, item.optString("kind"), key).optString(0).ifEmpty { null }
-            val n = first?.let { (outbox.queueAct(JSONObject().put("op", "qAttempt").put("now", now()).put("target", target).put("receipt", it)) as? Number)?.toInt() } ?: 0
-            val cap = core.askDay("invitations", "capped", JSONObject().put("item", item).put("n", n)) as? JSONObject
-            if (cap?.optBoolean("end") == true) {
-                val receipts = match(target, item.optString("kind"), key)
-                for (j in 0 until receipts.length()) {
-                    outbox.queueAct(JSONObject().put("op", "qDeadlines").put("now", now()).put("target", target).put("until", now()).put("receipt", receipts.optString(j)))
-                }
-                (cap.opt("hist").orNull() as? String)?.let { forget(room, it, key) }
-            }
+            val end = pot.sent(target, item, item.optString("kind"), key, acks)
+            (end?.opt("hist").orNull() as? String)?.let { pot.forget(room, it, key) }
         }
         if (sent > 0) Log.i(TAG, "${room.takeLast(8)} pending resent (calendar) n=$sent")
     }
@@ -322,26 +269,26 @@ class CalendarOutbox(
     override fun acked(room: String, ids: List<String>) {
         if (ids.isEmpty()) return
         val target = outbox.targetOfRoom(room) ?: return
-        val list = orders(target)
+        val list = pot.orders(target)
         if (list.length() == 0) return
         val weg = core.askDay("invitations", "byAck", JSONObject().put("orders", list).put("ackIds", JSONArray(ids))) as? JSONObject ?: return
         val receipts = weg.optJSONArray("receipts") ?: return
         if (receipts.length() == 0) return
         weg.optJSONArray("forget")?.let { f ->
-            for (i in 0 until f.length()) f.optJSONArray(i)?.let { forget(room, it.optString(0), it.optString(1)) }
+            for (i in 0 until f.length()) f.optJSONArray(i)?.let { pot.forget(room, it.optString(0), it.optString(1)) }
         }
-        val gone = outbox.queueAct(JSONObject().put("op", "qRemove").put("target", target).put("receipts", receipts)) as? JSONArray ?: return
+        val gone = pot.remove(target, receipts)
         for (i in 0 until gone.length()) {
             val o = gone.optJSONObject(i) ?: continue
             val r = o.optString("receipt")
             val entry = o.optJSONObject("order") ?: continue
-            (core.askDay("invitations", "sending", JSONObject().put("item", entry)).orNull() as? String)?.let { reached(it, target, r) }
+            (core.askDay("invitations", "sending", JSONObject().put("item", entry)).orNull() as? String)?.let { pot.reached(it, target, r) }
             // 2076: any version of the invitation reaching this target means the first one arrived.
             if (entry.optString("kind") == "invite") {
                 val first = "invite-first:${entry.optString("eventId")}"
-                val record = outbox.ledgerAct(JSONObject().put("op", "ledgerGet").put("id", first)) as? JSONObject
+                val record = pot.record(first)
                 val fr = core.askDay("invitations", "firstReached", JSONObject().put("record", record ?: JSONObject.NULL).put("target", target)).orNull() as? String
-                if (fr != null) reached(first, target, fr)
+                if (fr != null) pot.reached(first, target, fr)
             }
         }
     }
@@ -360,12 +307,11 @@ class CalendarOutbox(
         val event = (0 until (ev?.length() ?: 0)).mapNotNull { ev!!.optJSONObject(it) }.firstOrNull { it.optString("id") == key } ?: return "gone"
         if (core.askDay("invitations", "withheld", JSONObject().put("ev", JSONObject().put("shielded", event.opt("shielded") ?: JSONObject.NULL).put("shieldedRecipients", event.opt("shieldedRecipients") ?: JSONObject.NULL))) == true) return "gone"
         if (!stillInvolved(event, peer)) return "gone"
-        val packet = "$room|$HIST|$key"
-        if (outbox.deliveryAct(JSONObject().put("op", "cRecent").put("key", packet).put("unacked", 0).put("now", now())) == true) return "sent"
+        if (pot.recentlySent(room, HIST, key)) return "sent"
         val name = ownName().takeIf { it.isNotEmpty() && self.nameMayReach(listOf(peer)) } ?: ""
-        val m = core.invAsk("message", JSONObject().put("ev", event).put("to", peer).put("me", me).put("name", name)) as? JSONObject ?: return "failed"
-        val ok = resend(room, ROW_INVITE, null, null, "delta") { outbox.sendOn(room, WAY_INVITE, m.toString()) } ?: return "sent"
-        if (ok) outbox.deliveryAct(JSONObject().put("op", "cMark").put("key", packet).put("unacked", 0).put("now", now()))
+        val m = (core.invAsk("message", JSONObject().put("ev", event).put("to", peer).put("me", me).put("name", name)) as? JSONObject)?.onWire() ?: return "failed"
+        val ok = pot.resend(room, ROW_INVITE, null, null, "delta") { outbox.sendOn(room, WAY_INVITE, m.toString()) } ?: return "sent"
+        if (ok) pot.mark(room, HIST, key)
         return if (ok) "sent" else "failed"
     }
 
@@ -385,45 +331,8 @@ class CalendarOutbox(
         return false
     }
 
-    /**
-     * `resendFromQueue`: the resend door's spacing (`resendOpen`) — null when
-     * not due yet — then the send, noted when spaced (`noteSend`).
-     */
-    private fun resend(room: String, row: String, receipt: String?, unacked: Int?, via: String, send: () -> Boolean): Boolean? {
-        val plan = outbox.deliveryAct(
-            JSONObject().put("op", "resendOpen").put("kind", row).put("room", room).put("receipt", receipt ?: JSONObject.NULL)
-                .put("unacked", unacked ?: JSONObject.NULL).put("via", via).put("now", now()),
-        ) as? JSONObject ?: return false
-        if (plan.optBoolean("notDue")) return null
-        val startedAt = now()
-        val ok = send()
-        if (ok && plan.optBoolean("spaced")) {
-            outbox.deliveryAct(
-                JSONObject().put("op", "noteSend").put("kind", row).put("room", room).put("receipt", receipt ?: JSONObject.NULL)
-                    .put("startedAt", startedAt).put("unacked", plan.opt("noteUnacked") ?: 0).put("now", now()),
-            )
-        }
-        return ok
-    }
-
-    /** `receiptsOf(target, kind, key)`: the stored orders of one entry (`invitations` `match`). */
-    private fun match(target: String, kind: String, key: String): JSONArray =
-        core.askDay("invitations", "match", JSONObject().put("orders", orders(target)).put("kind", kind).put("key", key)) as? JSONArray ?: JSONArray()
-
-    /** `forgetContactSend`: the sending history forgets the entry. */
-    private fun forget(room: String, hist: String, key: String) {
-        outbox.deliveryAct(JSONObject().put("op", "cForget").put("room", room).put("kind", hist).put("key", key))
-    }
-
-    /** `noteSendingReached`: the record of [sending] learns that [target] has [receipt]. */
-    private fun reached(sending: String, target: String, receipt: String) {
-        outbox.ledgerAct(JSONObject().put("op", "reached").put("id", sending).put("target", target).put("receipt", receipt).put("now", now()))
-    }
-
     /** `ownShareableName()`: the own name as it may be shared (card 0 `names` `ownShareable`), "" when none. */
     private fun ownName(): String = runCatching { NameFacts(core).names("ownShareable", JSONObject(), "") as? String }.getOrNull().orEmpty()
-
-    private fun now(): Long = System.currentTimeMillis()
 
     private companion object {
         const val TAG = "CalendarOutbox"

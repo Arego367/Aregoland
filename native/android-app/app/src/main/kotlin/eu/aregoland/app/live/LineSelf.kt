@@ -84,24 +84,94 @@ class LineSelf(
      * empty, one of my own devices or a contact who may see my „Persönliche
      * Daten" (`memberListMayCarryMyName`). False when the core cannot say.
      */
-    fun nameMayReach(ids: List<String>): Boolean {
+    fun nameMayReach(ids: List<String>): Boolean =
+        ownName(JSONObject().put("q", "reach").put("ids", JSONArray(ids)).put("speaker", JSONObject.NULL)) == true
+
+    /**
+     * A shared task's invitation (`task_invite`) as it may go to [recipients]
+     * (card 4 `ownName` `task`, 3005e; the web's `taskInviteWithOwnNameGated`):
+     * the task reaches every member, so unless all of them may see my name,
+     * the sender's name and my rows and call-offs in it go without. Null when
+     * the core cannot say — then nothing is sent.
+     */
+    fun gatedTask(msg: JSONObject, recipients: List<String>): JSONObject? {
+        val members = msg.optJSONArray("members") ?: JSONArray()
+        val task = msg.optJSONObject("task") ?: return null
+        val facts = nameFacts(msg, recipients).put("task", taskFacts(task)).put("members", rows(members))
+        val plan = ownName(JSONObject().put("q", "task").put("facts", facts.toString())) as? JSONObject ?: return null
+        if (!plan.has("gate")) return null
+        if (!plan.optBoolean("gate")) return msg
+        val out = JSONObject(msg.toString()).put("senderName", "")
+        blankRows(out.optJSONArray("members"), plan.optJSONArray("members"))
+        out.optJSONObject("task")?.let { blankTask(it, plan.optJSONObject("task")) }
+        return out
+    }
+
+    /** The same for a list (`task_list_invite`, the web's `taskListInviteWithOwnNameGated`): its members and its entries. */
+    fun gatedList(msg: JSONObject, recipients: List<String>): JSONObject? {
+        val list = msg.optJSONObject("list") ?: return null
+        val items = list.optJSONArray("items")
+        val facts = nameFacts(msg, recipients)
+            .put("invitedMembers", list.optJSONArray("invitedMembers")?.let(::rows) ?: JSONObject.NULL)
+            .put("invitedBy", list.opt("invitedBy") as? String ?: JSONObject.NULL)
+            .put("items", items?.let { a -> JSONArray().also { o -> for (i in 0 until a.length()) o.put(taskFacts(a.optJSONObject(i) ?: JSONObject())) } } ?: JSONObject.NULL)
+        val plan = ownName(JSONObject().put("q", "taskList").put("facts", facts.toString())) as? JSONObject ?: return null
+        if (!plan.has("gate")) return null
+        if (!plan.optBoolean("gate")) return msg
+        val out = JSONObject(msg.toString()).put("senderName", "")
+        val wire = out.getJSONObject("list")
+        blankRows(wire.optJSONArray("invitedMembers"), plan.optJSONArray("members"))
+        val plans = plan.optJSONArray("items")
+        wire.optJSONArray("items")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let { blankTask(it, plans?.optJSONObject(i)) } }
+        return out
+    }
+
+    private fun nameFacts(msg: JSONObject, recipients: List<String>) = JSONObject()
+        .put("recipients", JSONArray(recipients)).put("speaker", msg.opt("senderDeviceId") as? String ?: JSONObject.NULL)
+        .put("own", JSONArray((roster() + me()).filterNotNull().distinct()))
+
+    /** `[id, named]` of each member. */
+    private fun rows(members: JSONArray) = JSONArray().also { out ->
+        for (i in 0 until members.length()) members.optJSONObject(i).let { m -> out.put(JSONArray().put(m?.opt("deviceId") as? String ?: "").put(named(m))) }
+    }
+
+    private fun named(o: JSONObject?): Boolean = !(o?.opt("name") as? String).isNullOrEmpty()
+
+    private fun taskFacts(task: JSONObject): JSONObject {
+        val marks = task.optJSONObject("cancelMarks")?.let { m ->
+            JSONArray().also { out -> for (k in m.keys()) m.optJSONObject(k).let { c -> out.put(JSONArray().put(k).put(c?.opt("by") as? String ?: "").put(named(c))) } }
+        }
+        return JSONObject().put("rows", task.optJSONArray("invitedMembers")?.let(::rows) ?: JSONObject.NULL)
+            .put("invitedBy", task.opt("invitedBy") as? String ?: JSONObject.NULL).put("marks", marks ?: JSONObject.NULL)
+    }
+
+    private fun blankRows(rows: JSONArray?, at: JSONArray?) {
+        for (i in 0 until (at?.length() ?: 0)) rows?.optJSONObject(at!!.optInt(i, -1))?.put("name", "")
+    }
+
+    private fun blankTask(task: JSONObject, plan: JSONObject?) {
+        blankRows(task.optJSONArray("invitedMembers"), plan?.optJSONArray("rows"))
+        val marks = plan?.optJSONArray("marks") ?: return
+        for (i in 0 until marks.length()) task.optJSONObject("cancelMarks")?.optJSONObject(marks.optString(i))?.put("name", "")
+    }
+
+    /** One question of card 4's `ownName`, what it needs answered; null when it cannot say. */
+    private fun ownName(q: JSONObject): Any? {
         val answers = JSONObject()
         repeat(4) {
-            val r = core.ask(
-                CARD_PEOPLE, "ownName",
-                JSONObject().put("q", "reach").put("ids", JSONArray(ids)).put("speaker", JSONObject.NULL).put("answers", answers.toString()),
-            )
-            if (r is Boolean) return r
-            when ((r as? JSONObject)?.optString("need")) {
+            val r = core.ask(CARD_PEOPLE, "ownName", q.put("answers", answers.toString()))
+            val need = (r as? JSONObject)?.takeIf { it.has("need") } ?: return r
+            when (need.optString("need")) {
                 "further" -> answers.put("further", false)
                 "carry" -> {
                     val own = roster().toSet() + me()
-                    answers.put("carry", ids.all { it.isEmpty() || it in own || contactPersonal(it) })
+                    val ids = need.optJSONArray("ids") ?: JSONArray()
+                    answers.put("carry", (0 until ids.length()).all { i -> ids.optString(i).let { it.isEmpty() || it in own || contactPersonal(it) } })
                 }
-                else -> return false
+                else -> return null
             }
         }
-        return false
+        return null
     }
 
     /**
