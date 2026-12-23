@@ -11948,6 +11948,16 @@
             "fallback": "Der Rückfall nimmt unsere Server dazu"
           }
         },
+        "cameraless-caller": {
+          "title": "Videoanruf ohne eigene Kamera",
+          "steps": {
+            "free": "Mikrofon frei",
+            "refused": "Kamera gesperrt: der Anrufer sieht die Gegenseite",
+            "missing": "Keine Kamera da: der Anrufer sieht die Gegenseite, danach bleibt kein Bild stehen",
+            "house-start": "Haus-Anruf ohne Kamera begonnen: die anderen sind zu sehen",
+            "house-join": "Haus-Anruf ohne Kamera beigetreten: die anderen sind zu sehen"
+          }
+        },
         "lost-candidates": {
           "title": "Anruf: beim Klingeln verlorene Kandidaten kommen nach",
           "steps": {

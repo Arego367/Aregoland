@@ -106,6 +106,7 @@ import { armedForIncomingCall, busyNonce, GROUP_ALONE_MS, GROUP_CALL_RELEASED, g
 import { holdLeaveProbe, houseLeaveLines } from '@/app/lib/testmode/house-partner';
 import { SpaceCallManager } from '@/app/lib/space-call-manager';
 import type { CameraProblem } from '@/app/lib/camera-problem';
+import { isLinuxWebKit } from '@/app/lib/frame-e2ee';
 import { checkCameraProblem, checkCameraProblemAtStart } from '@/app/lib/testmode/camera-problem-check';
 import { houseCallE2EE } from '@/app/lib/testmode/house-call-e2ee';
 import { HouseCallWire } from '@/app/lib/testmode/house-call-wire';
@@ -8066,6 +8067,44 @@ const cameraSwitch = scenarioOf({
       await new Promise((r) => setTimeout(r, 300));
       a.destroy();
       b.destroy();
+      setOwnCall(null);
+    }
+  },
+});
+
+/**
+ * 6847 (card 4 4.133, 4.135; card 6 6.25; card 11 11.12): who has no camera
+ * sees the others in a video call (cameraless-call-check.ts). `refused`,
+ * `missing` — 1:1, the caller's camera is refused or not there, the called
+ * side's is on · `house-start`, `house-join` — the house and group engine.
+ * After it camera and screen change on that line, and no picture stays standing.
+ * Two Linux apps do not see each other in a 1:1 video call (6797), and here
+ * both ends are this device: those two steps are skipped there.
+ */
+const camerelessCaller = scenarioOf({
+  id: 'calls.cameraless-caller',
+  timeoutMs: 330_000,
+  async run(ctx) {
+    const { calls, houseCall } = getTestBridge();
+    const check = await import('@/app/lib/testmode/cameraless-call-check');
+    try {
+      const { CallManager } = await ctx.step('free', async () => {
+        const quiet = await pollFor(async () => !servingPartnerCall() && !calls.inCall() && !pageHidden() && (houseCall?.now()?.state ?? 'idle') === 'idle', HOUSE_CALL_WAIT_MS, ctx.signal);
+        if (!quiet) throw new Error(`das Mikrofon wurde nicht frei (${Math.round(HOUSE_CALL_WAIT_MS / 1000)} s gewartet: ${pageHidden() ? 'App im Hintergrund' : 'ein anderer Anruf läuft'})`);
+        const piece = await loadCallPiece();
+        setOwnCall('calling', null);
+        return piece;
+      });
+      if (isLinuxWebKit(navigator.userAgent)) {
+        ctx.skip('refused', 'two Linux apps in a 1:1 video call: 6797');
+        ctx.skip('missing', 'two Linux apps in a 1:1 video call: 6797');
+      } else {
+        await ctx.step('refused', () => check.checkCamerelessCaller(CallManager, 'NotAllowedError', false, ctx.signal));
+        await ctx.step('missing', () => check.checkCamerelessCaller(CallManager, 'NotFoundError', true, ctx.signal));
+      }
+      await ctx.step('house-start', () => check.checkCamerelessInHouse(true, ctx.signal));
+      await ctx.step('house-join', () => check.checkCamerelessInHouse(false, ctx.signal));
+    } finally {
       setOwnCall(null);
     }
   },
@@ -24784,6 +24823,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   nativeTrailLive,
   oneRing,
   cameraSwitch,
+  camerelessCaller,
   lostCandidates,
   screenShare,
   midCallMedia,

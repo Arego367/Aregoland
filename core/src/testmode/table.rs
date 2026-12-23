@@ -269,6 +269,8 @@ pub const SCENARIOS: &[Row] = &[
     // 4893 (card 4 4.133): the camera on and off in a running voice call —
     // two calls of the page, the call's own renegotiation.
     row("calls.camera-switch", "calls", &[], &["4.133", "4.131"], &["free", "voice", "camera", "on", "off"], None),
+    // 6847: who has no camera sees the others in a video call, 1:1 and house; no picture stays standing after a later change.
+    row("calls.cameraless-caller", "calls", &[], &["4.133", "4.135", "6.25", "11.12"], &["free", "refused", "missing", "house-start", "house-join"], None),
     // 6169 (card 4 4.136): a video call whose caller candidates were lost while
     // it rang, their nonces already burnt at the far end — the resends after the
     // answer go as new signals and connect it (diagnosis #385/#386).
