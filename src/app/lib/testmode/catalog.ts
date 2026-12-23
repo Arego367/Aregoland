@@ -385,7 +385,7 @@ import { ensureSealCert, getOpeningKey, getOwnSealCert, getOwnSealingKey, verify
 import { SEAL_PATHS, sealAndOpen, sealTarget } from '@/app/lib/testmode/seal-key-open';
 import { isScriptRole, SCRIPT_CHILD_ROLE } from '@/app/lib/testmode/script-roles';
 import { GUARDIAN_RELAY_ACK_WAIT_MS, GUARDIAN_RELAY_SCENARIO } from '@/app/lib/testmode/guardian-relay-partner';
-import { CHAT_EVENTS, hasReceipt, historyWith, isContact, newNonce, partnerContact, partners, pictureArrivalNote, RECEIPT_RELOAD_WAIT_MS, RECEIPT_WAIT_MS, receiptText, sendTestPicture, deleteForBothWith, sendText, sendTextWithId, testFileName, testDocumentName, testText, waitFor, waitForReceipt } from '@/app/lib/testmode/peer';
+import { CHAT_EVENTS, hasReceipt, historyWith, isContact, newNonce, partnerContact, partners, pictureArrivalNote, RECEIPT_RELOAD_WAIT_MS, RECEIPT_WAIT_MS, receiptText, sendTestPicture, deleteForBothWith, sendText, sendTextWithId, testFileName, testDocumentName, testText, waitFor, waitForPartner, waitForReceipt } from '@/app/lib/testmode/peer';
 import { PICTURE_GONE_SCENARIO, pictureGoneNonce } from '@/app/lib/testmode/media-gone-partner';
 import { createElement, useRef, useState, type ReactElement } from 'react';
 import MultiSelect from '@/app/components/MultiSelect';
@@ -3180,7 +3180,7 @@ const pocketDepositScenario = scenarioOf({
  */
 const pocketReceiptScenario = scenarioOf({
   id: 'family.pocket-receipt',
-  timeoutMs: RECEIPT_WAIT_MS + 60_000,
+  timeoutMs: RECEIPT_WAIT_MS + RECEIPT_RELOAD_WAIT_MS + 180_000,
   async run(ctx) {
     await whenCards();
     const { senderVerdict } = await import('@/app/lib/p2p-manager');
@@ -3210,14 +3210,14 @@ const pocketReceiptScenario = scenarioOf({
       if (left.join() !== other) throw new Error(`von eigenen Geräten und einem fremden bleiben ${left.length} Ziele statt nur des fremden`);
     });
     const to = ctx.role === 'elternteil' ? 'kind' : ctx.role === 'kind' ? 'elternteil' : null;
-    const partner = to && (await partners()).find((p) => p.role === to)?.deviceId;
-    const linked = !!partner && (ctx.role === 'elternteil' ? isMyChild(partner) : getVerwalter().includes(partner));
+    const partner = to ? (await partners()).find((p) => p.role === to) : undefined;
+    const linked = !!partner && (ctx.role === 'elternteil' ? isMyChild(partner.deviceId) : getVerwalter().includes(partner.deviceId));
     if (!partner || !linked) {
       for (const step of ['send', 'receipt']) ctx.skip(step, to ? `${to} is not linked to this device yet — house.child-care-times links it` : 'only elternteil and its child kind send each other pocket money');
       return;
     }
-    const childId = ctx.role === 'kind' ? me : partner;
-    const roomId = deriveRoomId(me, partner);
+    const childId = ctx.role === 'kind' ? me : partner.deviceId;
+    const roomId = deriveRoomId(me, partner.deviceId);
     const now = new Date().toISOString();
     const entry: PocketMoneyEntry = { id: `pm-testlauf-${nonce}`, childId, kind: 'credit', amountCents: 1, date: heutigerTag(), createdBy: me, createdAt: now };
     const waiting = () => loadPocketMoneyPending(roomId).find((p) => p.kind === 'entry' && p.entry.id === entry.id);
@@ -3231,13 +3231,13 @@ const pocketReceiptScenario = scenarioOf({
     window.addEventListener(CIRCLE_PENDING_CHANGED, look);
     try {
       await ctx.step('send', async () => {
-        window.dispatchEvent(new CustomEvent('aregoland-send-pocket-money-entry', { detail: { entry, targetDeviceIds: [partner] } }));
+        window.dispatchEvent(new CustomEvent('aregoland-send-pocket-money-entry', { detail: { entry, targetDeviceIds: [partner.deviceId] } }));
         if (!await pollFor(async () => { look(); return parked; }, 10_000, ctx.signal)) throw new Error('die Buchung wurde nicht zum Senden vorgemerkt');
       });
       await ctx.step('receipt', async () => {
-        if (!await pollFor(async () => { look(); return !waiting(); }, RECEIPT_WAIT_MS, ctx.signal)) {
-          throw new Error(`${to} hat die Buchung nicht quittiert (${RECEIPT_WAIT_MS / 1000} s gewartet, ${acknowledges ? 'die Leitung stand' : 'keine Leitung zu ihm'})`);
-        }
+        const cleared = () => { look(); return !waiting(); };
+        await waitForPartner(partner, cleared, [CIRCLE_PENDING_CHANGED], ctx.signal, `${to} hat die Buchung nicht quittiert`)
+          .catch((e: unknown) => { throw new Error(`${e instanceof Error ? e.message : String(e)}, ${acknowledges ? 'die Leitung stand' : 'keine Leitung zu ihm'}`); });
         if (!acknowledges) throw new Error(`die Buchung ist weg, aber ${to} hat nie gesagt, dass es Taschengeld quittiert`);
       });
     } finally {

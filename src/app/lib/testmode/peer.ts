@@ -316,7 +316,7 @@ export function pageJustStarted(ageMs: number): boolean {
  * 4088: a wait begun by a page that only just started gets the second wait
  * as well — after a code delivery both sides rebuild their line.
  */
-export async function waitForReceipt(
+export function waitForReceipt(
   p: Partner,
   nonces: string | readonly string[],
   signal: AbortSignal,
@@ -324,27 +324,51 @@ export async function waitForReceipt(
   firstMs: number = RECEIPT_WAIT_MS,
 ): Promise<void> {
   const all = typeof nonces === 'string' ? [nonces] : nonces;
-  const test = () => all.every((n) => hasReceipt(p.deviceId, n));
+  return waitForPartner(p, () => all.every((n) => hasReceipt(p.deviceId, n)), CHAT_EVENTS, signal, what, firstMs);
+}
+
+/** 6838: a wait that ends this much later than its time ran on a page the system had put to sleep. */
+const SLEPT_MS = 15_000;
+
+/**
+ * Waits for anything the partner's device has to answer, with the second wait
+ * `waitForReceipt` describes. 6838: this device asleep during the wait gets it
+ * too — 23.12. the iPhone stood still inside family.pocket-receipt, its 120 s
+ * ended after 206, and the partner had no line to answer on.
+ */
+export async function waitForPartner(
+  p: Partner,
+  test: () => boolean,
+  events: string[],
+  signal: AbortSignal,
+  what: string,
+  firstMs: number = RECEIPT_WAIT_MS,
+): Promise<void> {
   const ageMs = typeof performance === 'undefined' ? Number.NaN : performance.now();
   const partnerBuild = async () => (await fetchRoles())?.find((r) => r.role === p.role)?.lastVersion ?? null;
   // 4083: the partner's build when the wait starts, read beside it — not in front of it.
   const before = partnerBuild().catch(() => null);
+  const startedAt = Date.now();
   try {
-    await waitFor(test, CHAT_EVENTS, firstMs, signal, what);
+    await waitFor(test, events, firstMs, signal, what);
     return;
   } catch (e) {
     if (signal.aborted) throw e;
+    const tookMs = Date.now() - startedAt;
     const own = typeof __BUILD_COMMIT__ === 'string' ? __BUILD_COMMIT__ : '';
     const [was, theirs] = await Promise.all([before, partnerBuild().catch(() => null)]);
     if (test()) return;
-    if (!partnerReloadedDuringWait(was, theirs, own)) {
-      if (!pageJustStarted(ageMs)) throw e;
-      await waitFor(test, CHAT_EVENTS, RECEIPT_RELOAD_WAIT_MS, signal,
-        `${what}, auch nicht nach dem Start dieser Seite (sie war beim Senden ${Math.round(ageMs / 1000)} s alt; erst ${Math.round(firstMs / 1000)} s, dann`);
-      return;
-    }
-    const ran = partnerOnOtherBuild(theirs, own) ? theirs : was;
-    await waitFor(test, CHAT_EVENTS, RECEIPT_RELOAD_WAIT_MS, signal,
-      `${what}, auch nicht nach dem Neuladen dort (es lief ${ran === theirs ? 'zuletzt' : 'beim Senden'} auf ${ran}, dieses Gerät auf ${own}; erst ${Math.round(firstMs / 1000)} s, dann`);
+    const first = `erst ${Math.round(firstMs / 1000)} s, dann`;
+    if (partnerReloadedDuringWait(was, theirs, own)) {
+      const ran = partnerOnOtherBuild(theirs, own) ? theirs : was;
+      await waitFor(test, events, RECEIPT_RELOAD_WAIT_MS, signal,
+        `${what}, auch nicht nach dem Neuladen dort (es lief ${ran === theirs ? 'zuletzt' : 'beim Senden'} auf ${ran}, dieses Gerät auf ${own}; ${first}`);
+    } else if (pageJustStarted(ageMs)) {
+      await waitFor(test, events, RECEIPT_RELOAD_WAIT_MS, signal,
+        `${what}, auch nicht nach dem Start dieser Seite (sie war beim Senden ${Math.round(ageMs / 1000)} s alt; ${first}`);
+    } else if (tookMs > firstMs + SLEPT_MS) {
+      await waitFor(test, events, RECEIPT_RELOAD_WAIT_MS, signal,
+        `${what}, auch nicht nach dem Aufwachen dieses Geräts (es schlief beim Warten ${Math.round((tookMs - firstMs) / 1000)} s; ${first}`);
+    } else throw e;
   }
 }
