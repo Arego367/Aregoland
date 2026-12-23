@@ -3877,6 +3877,7 @@
     "isSpeaking": "говори в момента",
     "ownTile": "Ти",
     "hideSelf": "Скрий ме",
+    "connectingTo": "Свързване с {{names}} …",
     "showSelf": "Покажи ме"
   },
   "crisisHelp": {

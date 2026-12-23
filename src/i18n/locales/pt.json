@@ -3881,6 +3881,7 @@
     "isSpeaking": "está a falar",
     "ownTile": "Tu",
     "hideSelf": "Ocultar-me",
+    "connectingTo": "A estabelecer ligação com {{names}} …",
     "showSelf": "Mostrar-me"
   },
   "crisisHelp": {

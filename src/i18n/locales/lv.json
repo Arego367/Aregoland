@@ -3879,6 +3879,7 @@
     "isSpeaking": "pašlaik runā",
     "ownTile": "Tu",
     "hideSelf": "Paslēpt mani",
+    "connectingTo": "Notiek savienošana: {{names}} …",
     "showSelf": "Rādīt mani"
   },
   "crisisHelp": {

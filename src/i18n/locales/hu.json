@@ -3881,6 +3881,7 @@
     "isSpeaking": "most beszél",
     "ownTile": "Te",
     "hideSelf": "Saját kép elrejtése",
+    "connectingTo": "Kapcsolódás: {{names}} …",
     "showSelf": "Saját kép megjelenítése"
   },
   "crisisHelp": {

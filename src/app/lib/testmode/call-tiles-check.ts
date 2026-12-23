@@ -112,6 +112,59 @@ function ringUncut(at: string, page: Document, tile: HTMLElement): void {
   }
 }
 
+/**
+ * 6818: the turning circle of whoever there is no line to (`calls.unreachable`).
+ * In each window size all of them are missing: nothing for the first seconds,
+ * then on every tile one circle, whole, off the name and off the buttons. Under
+ * a shared screen the tile of the missing one stands first, and where a low
+ * window folds the row away the circle lies on the screen.
+ */
+export async function checkMissingCircle(signal: AbortSignal): Promise<void> {
+  const people = (count: number, line: (i: number) => 'connecting' | 'unreachable' | 'connected', screen?: MediaStream) => Array.from({ length: count - 1 }, (_, i) => ({
+    deviceId: `testlauf-call-tiles-${i}`, stream: null, screenStream: i === 0 ? screen ?? null : null, line: line(i),
+  }));
+  const shown = (page: Document) => page.querySelectorAll('[data-line-circle]').length;
+  const canvas = document.createElement('canvas');
+  const screen = canvas.captureStream();
+  const cases = ([[390, 844], [844, 390], [320, 568], [568, 320], [1280, 800]] as Size[]).flatMap((size) => [2, 3, 6].flatMap((count) => [true, false].map((mod) => ({ size, count, mod }))));
+  try {
+    await Promise.all([
+      ...cases.map(({ size, count, mod }) => inFrame(signal, size, 'always', async (page, draw) => {
+        const at = `${size.join('×')}, ${count} Personen${mod ? ', mit Knöpfen' : ''}`;
+        draw(count, { participants: people(count, (i) => (i % 2 ? 'unreachable' : 'connecting')), ...(mod ? {} : { moderatorIds: [] }) });
+        await wait(3_000);
+        if (shown(page)) throw new Error(`${at}: der Kreis steht schon nach 3 Sekunden da`);
+        await wait(3_000);
+        for (const tile of gridOf(page).tiles.filter((x) => x.hasAttribute('data-call-tile'))) {
+          const circle = tile.querySelector('[data-line-circle]');
+          if (!circle) throw new Error(`${at}: ein Feld ohne Kreis`);
+          const c = boxOf(circle);
+          if (c.width < 24 - SLACK || !inside(c, boxOf(tile))) throw new Error(`${at}: der Kreis (${sizeOf(c)}) liegt nicht ganz im Feld (${sizeOf(boxOf(tile))})`);
+          const name = tile.querySelector('span.truncate')?.parentElement;
+          if (!name || over(c, boxOf(name))) throw new Error(`${at}: der Kreis liegt über dem Namen`);
+          if ([...tile.querySelectorAll('button')].some((b) => over(c, boxOf(b)))) throw new Error(`${at}: der Kreis liegt über einem Knopf`);
+        }
+        draw(count, { participants: people(count, () => 'connected') }, false);
+        await wait(50);
+        if (shown(page)) throw new Error(`${at}: der Kreis bleibt, obwohl alle verbunden sind`);
+      })),
+      ...([[390, 844], [844, 390]] as Size[]).map((size) => inFrame(signal, size, 'always', async (page, draw) => {
+        const at = `${size.join('×')}, geteilter Bildschirm`;
+        draw(6, { participants: people(6, (i) => (i === 4 ? 'unreachable' : 'connected'), screen) });
+        await wait(6_000);
+        const first = gridOf(page).tiles.find((x) => x.hasAttribute('data-call-tile'));
+        if (!first?.querySelector('[data-line-circle]')) throw new Error(`${at}: wer nicht verbunden ist, steht nicht vorn`);
+        const low = page.querySelector('[data-line-missing-low]');
+        const seen = !!low && boxOf(low).height > 0;
+        if (seen !== size[1] <= 500) throw new Error(`${at}: der Kreis auf dem Bildschirm ${seen ? 'steht da, obwohl die Felder zu sehen sind' : 'fehlt'}`);
+        if (seen && !low.textContent?.includes('Beispiel 4')) throw new Error(`${at}: der Name neben dem Kreis fehlt`);
+      })),
+    ]);
+  } finally {
+    screen.getTracks().forEach((track) => track.stop());
+  }
+}
+
 /** Every count and kind of call in one window size. */
 export function checkTileButtons(signal: AbortSignal, size: Size): Promise<void> {
   return inFrame(signal, size, 'always', (page, draw) => {
@@ -192,4 +245,29 @@ export async function checkTilesStayScrolled(signal: AbortSignal): Promise<boole
     measured = tiles.some(slides) ? true : null;
   });
   return measured;
+}
+
+/**
+ * 6818: the call window of one side of a running call, fed by its engine.
+ * `says` = what a screen reader finds on the tile of a person there is no line
+ * to, null while there is no circle.
+ */
+export async function watchCallWindow(signal: AbortSignal, me: string, people: () => OverlayProps['participants']): Promise<{ says: () => string | null; done: () => void }> {
+  const { default: SpaceCallOverlay } = await import('@/app/components/SpaceCallOverlay');
+  const { host, root, done } = probeRoot(signal, 'position:fixed;left:0;top:0;width:390px;height:844px;opacity:0.01;pointer-events:none;overflow:hidden;transform:translateZ(0)', { 'aria-hidden': 'true', inert: '' });
+  const nothing = () => {};
+  const since = Date.now();
+  return {
+    says: () => {
+      flushSync(() => root.render(createElement(SpaceCallOverlay, {
+        callState: 'active', activeSince: since, mediaType: 'audio', spaceName: 'Testlauf', participants: people(),
+        localStream: null, localScreenStream: null, moderatorIds: [], myDeviceId: me, isScreenSharing: false,
+        getDisplayName: (id: string) => id, readAudioLevels: async () => new Map<string, number>(),
+        onLeave: nothing, onToggleMic: () => false, onToggleCamera: () => false, onMuteRemote: nothing, onKick: nothing,
+        onSwitchCamera: nothing, onToggleScreenShare: nothing,
+      })));
+      return host.querySelector('[data-call-tile] [data-line-missing]')?.textContent?.trim() ?? null;
+    },
+    done,
+  };
 }

@@ -3879,6 +3879,7 @@
     "isSpeaking": "pravkar govori",
     "ownTile": "Ti",
     "hideSelf": "Skrij me",
+    "connectingTo": "Vzpostavlja se povezava: {{names}} …",
     "showSelf": "Prikaži me"
   },
   "crisisHelp": {

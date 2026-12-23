@@ -3879,6 +3879,7 @@
     "isSpeaking": "teraz mówi",
     "ownTile": "Ty",
     "hideSelf": "Ukryj mnie",
+    "connectingTo": "Łączenie: {{names}} …",
     "showSelf": "Pokaż mnie"
   },
   "crisisHelp": {

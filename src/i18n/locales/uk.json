@@ -3881,6 +3881,7 @@
     "isSpeaking": "зараз говорить",
     "ownTile": "Ти",
     "hideSelf": "Сховати мене",
+    "connectingTo": "Встановлюється з'єднання: {{names}} …",
     "showSelf": "Показати мене"
   },
   "crisisHelp": {

@@ -3877,6 +3877,7 @@
     "isSpeaking": "snakker nå",
     "ownTile": "Du",
     "hideSelf": "Skjul meg",
+    "connectingTo": "Kobler til {{names}} …",
     "showSelf": "Vis meg"
   },
   "crisisHelp": {

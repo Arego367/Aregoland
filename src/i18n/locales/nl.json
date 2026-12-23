@@ -3877,6 +3877,7 @@
     "isSpeaking": "is aan het woord",
     "ownTile": "Jij",
     "hideSelf": "Mij verbergen",
+    "connectingTo": "Verbinding maken met {{names}} …",
     "showSelf": "Mij tonen"
   },
   "crisisHelp": {

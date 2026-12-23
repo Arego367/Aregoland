@@ -3881,6 +3881,7 @@
     "isSpeaking": "puhuu nyt",
     "ownTile": "Sinä",
     "hideSelf": "Piilota minut",
+    "connectingTo": "Yhdistetään: {{names}} …",
     "showSelf": "Näytä minut"
   },
   "crisisHelp": {

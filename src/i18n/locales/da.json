@@ -3877,6 +3877,7 @@
     "isSpeaking": "taler nu",
     "ownTile": "Dig",
     "hideSelf": "Skjul mig",
+    "connectingTo": "Opretter forbindelse til {{names}} …",
     "showSelf": "Vis mig"
   },
   "crisisHelp": {

@@ -3881,6 +3881,7 @@
     "isSpeaking": "parle en ce moment",
     "ownTile": "Toi",
     "hideSelf": "Me masquer",
+    "connectingTo": "Connexion à {{names}} …",
     "showSelf": "M'afficher"
   },
   "crisisHelp": {

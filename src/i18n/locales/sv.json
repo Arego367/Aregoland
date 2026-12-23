@@ -3877,6 +3877,7 @@
     "isSpeaking": "talar just nu",
     "ownTile": "Du",
     "hideSelf": "Dölj mig",
+    "connectingTo": "Ansluter till {{names}} …",
     "showSelf": "Visa mig"
   },
   "crisisHelp": {

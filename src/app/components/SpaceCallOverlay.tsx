@@ -16,7 +16,7 @@ import {
   Phone, PhoneOff, Video, VideoOff, Mic, MicOff,
   CameraOff, Users, Crown, X, Volume2,
   RotateCcw, Monitor, MonitorOff, UserPlus, WifiOff, MessageCircleQuestion,
-  Eye, EyeOff, User,
+  Eye, EyeOff, User, Loader2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation } from "@/i18n/react";
@@ -49,6 +49,8 @@ import { testCallsSilent } from '@/app/lib/test-app';
 import { useCallElapsed } from '@/app/hooks/use-call-elapsed';
 import { useOwnTracksOn } from '@/app/lib/call-track-switch';
 import { useCameraProblemShown } from '@/app/hooks/use-camera-problem-shown';
+import { useMissingLines } from '@/app/hooks/use-missing-lines';
+import { formatNameList } from '@/app/lib/list-format';
 import type {
   SpaceCallState, SpaceCallParticipant, CallMediaType,
 } from '@/app/lib/space-call-manager';
@@ -183,6 +185,8 @@ interface ParticipantTileProps {
   isSpeakerView: boolean;
   isPrimarySpeaker: boolean;
   showModControls: boolean;
+  /** 6818: no line to this person for 5 s — the sentence for the screen reader; everyone else sees the circle. */
+  connecting: string | null;
   /** 5058: extra grid placement (the top tile of the 3-split spans both columns). */
   spanClass?: string;
   onMute: () => void;
@@ -191,7 +195,7 @@ interface ParticipantTileProps {
 
 function ParticipantTile({
   participant, displayName, isModerator, isGuest, isActiveSpeaker,
-  isSpeakerView, isPrimarySpeaker, showModControls, spanClass = '', onMute, onKick,
+  isSpeakerView, isPrimarySpeaker, showModControls, connecting, spanClass = '', onMute, onKick,
 }: ParticipantTileProps) {
   const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -250,7 +254,7 @@ function ParticipantTile({
           }
         />
       )}
-      {!hasVideo && (
+      {!hasVideo && !connecting && (
         <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-background">
           <div className={`w-16 h-16 rounded-full flex items-center justify-center text-xl font-bold ${
             isActiveSpeaker ? 'bg-accent text-accent-fg' : 'bg-surface-2 text-fg-muted'
@@ -258,6 +262,15 @@ function ParticipantTile({
             {initials}
           </div>
         </div>
+      )}
+      {connecting && (
+        <LineMissing sentence={connecting} overPicture={hasVideo} underButtons={showModControls}>
+          <div className={`w-16 h-16 rounded-full flex items-center justify-center text-xl font-bold ${
+            isActiveSpeaker ? 'bg-accent text-accent-fg' : 'bg-surface-2 text-fg-muted'
+          }`}>
+            {initials}
+          </div>
+        </LineMissing>
       )}
 
       {/* Name + Moderator Badge — Aufschrift auf dem Videobild (0.1.27):
@@ -307,6 +320,43 @@ function ParticipantTile({
         </div>
       )}
     </motion.div>
+  );
+}
+
+// ── No Line (6818) ──────────────────────────────────────────────────────────
+
+/**
+ * The turning circle on the tile of whoever this device has no line to. The
+ * paddings keep it off the name below and the moderator's buttons above; a tile
+ * too low for both drops the initials, a very low one has it beside the buttons.
+ * No two of the size rules for one padding hold at once: their order is not ours.
+ */
+function LineMissing({ sentence, overPicture, underButtons, children }: {
+  sentence: string;
+  /** The last picture still stands: the circle lies on it, on a ground of its own. */
+  overPicture: boolean;
+  underButtons: boolean;
+  /** The initials. */
+  children: React.ReactNode;
+}) {
+  return (
+    <div data-line-missing="" className={`absolute inset-0 pointer-events-none [container-type:size] ${overPicture ? '' : 'bg-background'}`}>
+      <span className="sr-only">{sentence}</span>
+      <div className={`w-full h-full flex flex-col items-center justify-center gap-2 ${
+        overPicture ? (underButtons ? '[@container(min-height:130px)_and_(max-height:209px)]:pb-9' : '[@container(max-height:209px)]:pb-9') : 'pb-9'
+      } ${
+        underButtons
+          ? `${overPicture ? '[@container(min-height:130px)_and_(max-height:209px)]:pt-13' : 'pt-13'} [@container(max-height:129px)_and_(min-width:160px)]:p-2 [@container(max-height:129px)]:items-start [@container(max-height:129px)]:justify-start [@container(max-height:129px)_and_(max-width:159px)]:px-1 [@container(max-height:129px)_and_(max-width:159px)]:py-3`
+          : '[@container(max-height:129px)]:pt-1'
+      }`}>
+        {!overPicture && (
+          <div className={underButtons ? '[@container(max-height:209px)]:hidden' : '[@container(max-height:169px)]:hidden'}>{children}</div>
+        )}
+        <span data-line-circle="" className={`shrink-0 ${overPicture ? `rounded-full p-2 [@container(max-height:129px)]:p-0.5 ${MEDIA_SURFACE}` : 'text-fg'}`}>
+          <Loader2 size={40} aria-hidden="true" className={`animate-spin ${underButtons ? '[@container(max-height:129px)_and_(max-width:159px)]:size-6' : ''}`} />
+        </span>
+      </div>
+    </div>
   );
 }
 
@@ -451,11 +501,13 @@ function ScreenShareView({
   stream,
   sharerName,
   isLocal = false,
+  children,
 }: {
   stream: MediaStream;
   sharerName: string;
   /** 5043: the own screen (computer) — „Bildschirm wird geteilt", no name sentence. */
   isLocal?: boolean;
+  children?: React.ReactNode;
 }) {
   const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -480,6 +532,7 @@ function ScreenShareView({
           {isLocal ? t('call.screenShareActive') : t('call.screenShareRemote', { name: sharerName })}
         </span>
       </div>
+      {children}
     </div>
   );
 }
@@ -500,7 +553,7 @@ export default function SpaceCallOverlay({
   ownTile = false,
   questions,
 }: SpaceCallOverlayProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   // Hinter einer Sperre entscheidet der Schalter des Nutzers, nicht wir.
   const nameZeigen = !locked || showCallerName();
 
@@ -577,6 +630,14 @@ export default function SpaceCallOverlay({
     }
     return null;
   }, [isScreenSharing, localScreenStream, hintOnly, participants, namen, t]);
+  // 6818: whom there is no line to. Behind a lock all have one name, said once.
+  const { missing, announced } = useMissingLines(participants);
+  const namesOf = (ids: Iterable<string>) => formatNameList(i18n.language, [...new Set([...ids].map(namen))]);
+  const connectingTo = (ids: Iterable<string>) => t('spaceCall.connectingTo', { names: namesOf(ids) });
+  // In the row under a big shared screen they come first, else their tile lies outside the window.
+  const tiles = activeScreenShare && missing.size
+    ? [...participants.filter((p) => missing.has(p.deviceId)), ...participants.filter((p) => !missing.has(p.deviceId))]
+    : participants;
   const useSpeakerView = totalParticipants > 4;
   // 5058/6752: where I stand — a field of my own from 3 people on and under a
   // big shared screen, else the small draggable picture (`groupCallSplit`).
@@ -804,6 +865,11 @@ export default function SpaceCallOverlay({
         )}
       </LiveRegion>
 
+      {/* 6818: the circle on the tile, for whoever cannot see it. */}
+      <LiveRegion tone="polite">
+        {announced.length > 0 && <span className="sr-only">{connectingTo(announced)}</span>}
+      </LiveRegion>
+
       {/* Screen Share: prominente Position (grosses Fenster) */}
       {activeScreenShare && (
         <div className="pt-24 px-2 flex-1 min-h-0 max-h-[60vh]">
@@ -811,7 +877,18 @@ export default function SpaceCallOverlay({
             stream={activeScreenShare.stream}
             sharerName={activeScreenShare.sharerName}
             isLocal={activeScreenShare.isLocal}
-          />
+          >
+            {/* 6818: a low window folds the row of tiles away, the circle with it. */}
+            {missing.size > 0 && (
+              <div data-line-missing-low="" className="hidden [@media(max-height:500px)]:flex absolute bottom-3 inset-x-3 justify-center pointer-events-none">
+                <MediaLabel className="min-w-0">
+                  <Loader2 size={24} aria-hidden="true" className="shrink-0 animate-spin" />
+                  <span aria-hidden="true" className="text-xs font-medium truncate">{namesOf(missing)}</span>
+                  <span className="sr-only">{connectingTo(missing)}</span>
+                </MediaLabel>
+              </div>
+            )}
+          </ScreenShareView>
         </div>
       )}
 
@@ -861,7 +938,7 @@ export default function SpaceCallOverlay({
         <AnimatePresence mode="popLayout">
           {/* 6752: first in the row under a shared screen (seen without scrolling), last in a grid. */}
           {activeScreenShare && ownTileField}
-          {participants.map((p, i) => (
+          {tiles.map((p, i) => (
             <ParticipantTile
               key={p.deviceId}
               participant={p}
@@ -872,6 +949,7 @@ export default function SpaceCallOverlay({
               isSpeakerView={!activeScreenShare && useSpeakerView}
               isPrimarySpeaker={!activeScreenShare && useSpeakerView && p.deviceId === focusedSpeaker?.deviceId}
               showModControls={isMod && p.deviceId !== myDeviceId}
+              connecting={missing.has(p.deviceId) ? connectingTo([p.deviceId]) : null}
               // 5058: in the 3-split the first one spans the top row — with
               // the own tile (2 others + you) and hidden with 3 others.
               // Under a big shared screen the tiles stand in a scrolling row, wide

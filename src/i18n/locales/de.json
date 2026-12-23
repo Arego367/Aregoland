@@ -8126,6 +8126,7 @@
     "guestBadge": "Gast",
     "ownTile": "Du",
     "hideSelf": "Mich ausblenden",
+    "connectingTo": "Verbindung zu {{names}} wird aufgebaut …",
     "showSelf": "Mich einblenden",
     "muteParticipant": "Stummschalten",
     "removeParticipant": "Entfernen"
@@ -12055,7 +12056,9 @@
           "steps": {
             "free": "Mikrofon frei",
             "unreachable": "Beide bleiben im Anruf und gelten als nicht erreichbar",
-            "again": "Ist ein Weg da, verbinden sie sich von selbst"
+            "circle": "Nach fünf Sekunden dreht sich auf beiden Seiten der Kreis",
+            "again": "Ist ein Weg da, verbinden sie sich von selbst",
+            "place": "Der Kreis verdeckt weder Name noch Knöpfe"
           }
         },
         "group-live": {

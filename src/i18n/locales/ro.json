@@ -4360,6 +4360,7 @@
     "guestBadge": "Invitat",
     "ownTile": "Tu",
     "hideSelf": "Ascunde-mă",
+    "connectingTo": "Se stabilește conexiunea cu {{names}} …",
     "showSelf": "Arată-mă"
   },
   "crisisHelp": {

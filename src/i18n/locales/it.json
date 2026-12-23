@@ -3881,6 +3881,7 @@
     "isSpeaking": "sta parlando",
     "ownTile": "Tu",
     "hideSelf": "Nascondimi",
+    "connectingTo": "Connessione con {{names}} in corso …",
     "showSelf": "Mostrami"
   },
   "crisisHelp": {

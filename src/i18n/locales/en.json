@@ -7945,6 +7945,7 @@
     "guestBadge": "Guest",
     "ownTile": "You",
     "hideSelf": "Hide me",
+    "connectingTo": "Connecting to {{names}} …",
     "showSelf": "Show me",
     "muteParticipant": "Mute",
     "removeParticipant": "Remove"

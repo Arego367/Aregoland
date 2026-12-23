@@ -3878,6 +3878,7 @@
     "isSpeaking": "upravo govori",
     "ownTile": "Ti",
     "hideSelf": "Sakrij me",
+    "connectingTo": "Uspostavlja se veza: {{names}} …",
     "showSelf": "Prikaži me"
   },
   "crisisHelp": {

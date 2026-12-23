@@ -3878,6 +3878,7 @@
     "isSpeaking": "právě mluví",
     "ownTile": "Ty",
     "hideSelf": "Skrýt mě",
+    "connectingTo": "Navazuje se spojení: {{names}} …",
     "showSelf": "Zobrazit mě"
   },
   "crisisHelp": {

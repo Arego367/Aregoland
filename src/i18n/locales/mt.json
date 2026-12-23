@@ -3881,6 +3881,7 @@
     "isSpeaking": "qed jitkellem",
     "ownTile": "Int",
     "hideSelf": "Aħbini",
+    "connectingTo": "Qed issir il-konnessjoni ma’ {{names}} …",
     "showSelf": "Urini"
   },
   "crisisHelp": {
