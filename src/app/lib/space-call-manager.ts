@@ -481,6 +481,22 @@ function offerOnlySealableVideo(transceiver: RTCRtpTransceiver): void {
   }
 }
 
+/**
+ * 6800: Opus as the only codec of this sound line, for the Linux app. WebKitGTK
+ * can do it, but answers an offer that names PCMU too with PCMU alone: the
+ * voice ran in telephone quality both ways. ONLY WHILE ANSWERING: in an offer
+ * the same choice names Opus without its two channels (`opus/48000`), and
+ * Chromium takes the sound off the line. Its own offers get Opus by themselves.
+ */
+function speakOnlyOpus(transceiver: RTCRtpTransceiver): void {
+  try {
+    const opus = (RTCRtpReceiver.getCapabilities?.('audio')?.codecs ?? []).filter((c) => /\/opus$/i.test(c.mimeType));
+    if (opus.length) transceiver.setCodecPreferences?.(opus);
+  } catch (err) {
+    logCallDiag('Haus-Anruf Tonformat nicht gesetzt', String(err).slice(0, 80));
+  }
+}
+
 /** 5133: how long, after a description of a mesh line was applied, its receivers are looked at for a track no `ontrack` announced. */
 const UNANNOUNCED_TRACK_WATCH_MS = 15_000;
 /** 5133: how often within that time. */
@@ -2597,6 +2613,7 @@ export class SpaceCallManager {
     // its video codecs WebKitGTK gives one payload type to two of them, and
     // Chromium refuses the whole offer: no line at all.
     if (meshPeer.plainFrames) meshPeer.pc.getTransceivers().forEach((t) => { if (t.receiver.track?.kind === 'video') offerOnlySealableVideo(t); });
+    if (this.linuxWebKit && meshPeer.pc.signalingState === 'have-remote-offer') meshPeer.pc.getTransceivers().forEach((t) => { if (t.receiver.track?.kind === 'audio') speakOnlyOpus(t); });
     if (!this.hasFrameLayer(meshPeer)) return;
     let short = 0;
     for (const transceiver of meshPeer.pc.getTransceivers()) {
