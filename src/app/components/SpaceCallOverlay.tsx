@@ -226,6 +226,7 @@ function ParticipantTile({
   }, [participant.stream]);
 
   const initials = displayName.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  const besideCircle = connecting && showModControls ? NAME_BESIDE_CIRCLE[hasVideo ? 'picture' : 'initials'] : null;
 
   return (
     <motion.div
@@ -237,7 +238,7 @@ function ParticipantTile({
       data-call-tile={isPrimarySpeaker && isSpeakerView ? 'big' : 'small'}
       className={`relative rounded-2xl overflow-hidden ${
         isPrimarySpeaker && isSpeakerView ? `col-span-2 row-span-2 ${PINNED_BIG_TILE}` : ''
-      } ${spanClass} ${isActiveSpeaker ? 'ring-2 ring-accent' : 'ring-1 ring-line'} bg-background`}
+      } ${spanClass} ${isActiveSpeaker ? 'ring-2 ring-accent' : 'ring-1 ring-line'} ${connecting ? '[container-type:size]' : ''} bg-background`}
     >
       {/* The picture (6764: muted, the sound is `CallSound`'s): fills the tile, one pixel without one. */}
       {participant.stream && (
@@ -275,16 +276,16 @@ function ParticipantTile({
 
       {/* Name + Moderator Badge — Aufschrift auf dem Videobild (0.1.27):
           weiss auf eigener Fläche (trägt auch ohne Bild im hellen Theme), Bedeutung über Symbol + Text, nicht über Farbe. */}
-      <div className="absolute bottom-0 inset-x-0 p-2 flex">
+      <div className={`absolute bottom-0 inset-x-0 p-2 flex ${besideCircle?.row ?? ''}`}>
         <MediaLabel className="min-w-0">
           {isModerator && (
             <>
-              <Crown size={12} className="shrink-0" aria-hidden="true" />
+              <Crown size={12} className={`shrink-0 ${besideCircle?.crown ?? ''}`} aria-hidden="true" />
               <span className="sr-only">{t('spaceCall.isModerator')}</span>
             </>
           )}
           <span className="text-xs font-medium truncate">{displayName}</span>
-          {isGuest && <Badge className="shrink-0">{t('spaceCall.guestBadge')}</Badge>}
+          {isGuest && <Badge className={`shrink-0 ${besideCircle?.badge ?? ''}`}>{t('spaceCall.guestBadge')}</Badge>}
           {isActiveSpeaker && (
             <>
               <Volume2 size={12} className="shrink-0 animate-pulse" aria-hidden="true" />
@@ -326,6 +327,27 @@ function ParticipantTile({
 // ── No Line (6818) ──────────────────────────────────────────────────────────
 
 /**
+ * Where the circle stands on a tile with the moderator's buttons: under them,
+ * on a low tile beside them, and on one too narrow for that (under 136 px)
+ * bottom end, where the name gives way. A picture's circle has a ground around
+ * it, so its tile counts as low earlier.
+ */
+const CIRCLE_UNDER_BUTTONS = {
+  initials: 'pb-9 pt-13 [@container(max-height:129px)_and_(min-width:136px)]:items-start [@container(max-height:129px)_and_(min-width:136px)]:justify-start [@container(max-height:129px)_and_(min-width:160px)]:p-2 [@container(max-height:129px)_and_(min-width:136px)_and_(max-width:159px)]:px-1 [@container(max-height:129px)_and_(min-width:136px)_and_(max-width:159px)]:py-3 [@container(max-height:129px)_and_(max-width:135px)]:p-2 [@container(max-height:129px)_and_(max-width:135px)]:items-end [@container(max-height:129px)_and_(max-width:135px)]:justify-end',
+  picture: '[@container(min-height:150px)_and_(max-height:209px)]:pb-9 [@container(min-height:150px)_and_(max-height:209px)]:pt-13 [@container(max-height:149px)_and_(min-width:136px)]:items-start [@container(max-height:149px)_and_(min-width:136px)]:justify-start [@container(max-height:149px)_and_(min-width:160px)]:p-2 [@container(max-height:149px)_and_(min-width:136px)_and_(max-width:159px)]:px-1 [@container(max-height:149px)_and_(min-width:136px)_and_(max-width:159px)]:py-3 [@container(max-height:149px)_and_(max-width:135px)]:p-1 [@container(max-height:149px)_and_(max-width:135px)]:items-end [@container(max-height:149px)_and_(max-width:135px)]:justify-end',
+};
+
+/**
+ * The row of the name where the circle stands in it: crown and guest badge are
+ * not seen there while it turns, else nothing is left of the name. The screen
+ * reader still reads both.
+ */
+const NAME_BESIDE_CIRCLE = {
+  initials: { row: '[@container(max-height:129px)_and_(max-width:135px)]:pe-10', crown: '[@container(max-height:129px)_and_(max-width:135px)]:hidden', badge: '[@container(max-height:129px)_and_(max-width:135px)]:sr-only' },
+  picture: { row: '[@container(max-height:149px)_and_(max-width:135px)]:pe-10', crown: '[@container(max-height:149px)_and_(max-width:135px)]:hidden', badge: '[@container(max-height:149px)_and_(max-width:135px)]:sr-only' },
+};
+
+/**
  * The turning circle on the tile of whoever this device has no line to. The
  * paddings keep it off the name below and the moderator's buttons above; a tile
  * too low for both drops the initials, a very low one has it beside the buttons.
@@ -343,17 +365,14 @@ function LineMissing({ sentence, overPicture, underButtons, children }: {
     <div data-line-missing="" className={`absolute inset-0 pointer-events-none [container-type:size] ${overPicture ? '' : 'bg-background'}`}>
       <span className="sr-only">{sentence}</span>
       <div className={`w-full h-full flex flex-col items-center justify-center gap-2 ${
-        overPicture ? (underButtons ? '[@container(min-height:130px)_and_(max-height:209px)]:pb-9' : '[@container(max-height:209px)]:pb-9') : 'pb-9'
-      } ${
-        underButtons
-          ? `${overPicture ? '[@container(min-height:130px)_and_(max-height:209px)]:pt-13' : 'pt-13'} [@container(max-height:129px)_and_(min-width:160px)]:p-2 [@container(max-height:129px)]:items-start [@container(max-height:129px)]:justify-start [@container(max-height:129px)_and_(max-width:159px)]:px-1 [@container(max-height:129px)_and_(max-width:159px)]:py-3`
-          : '[@container(max-height:129px)]:pt-1'
+        underButtons ? (overPicture ? CIRCLE_UNDER_BUTTONS.picture : CIRCLE_UNDER_BUTTONS.initials)
+          : overPicture ? '[@container(max-height:209px)]:pb-9' : 'pb-9 [@container(max-height:129px)]:pt-1'
       }`}>
         {!overPicture && (
           <div className={underButtons ? '[@container(max-height:209px)]:hidden' : '[@container(max-height:169px)]:hidden'}>{children}</div>
         )}
-        <span data-line-circle="" className={`shrink-0 ${overPicture ? `rounded-full p-2 [@container(max-height:129px)]:p-0.5 ${MEDIA_SURFACE}` : 'text-fg'}`}>
-          <Loader2 size={40} aria-hidden="true" className={`animate-spin ${underButtons ? '[@container(max-height:129px)_and_(max-width:159px)]:size-6' : ''}`} />
+        <span data-line-circle="" className={`shrink-0 ${overPicture ? `rounded-full p-2 ${underButtons ? '[@container(max-height:149px)]:p-0.5' : '[@container(max-height:129px)]:p-0.5'} ${MEDIA_SURFACE}` : 'text-fg'}`}>
+          <Loader2 size={40} aria-hidden="true" className={`animate-spin ${!underButtons ? '' : overPicture ? '[@container(max-height:149px)_and_(max-width:159px)]:size-6' : '[@container(max-height:129px)_and_(max-width:159px)]:size-6'}`} />
         </span>
       </div>
     </div>

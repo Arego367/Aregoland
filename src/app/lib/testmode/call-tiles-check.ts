@@ -117,21 +117,25 @@ function ringUncut(at: string, page: Document, tile: HTMLElement): void {
  * In each window size all of them are missing: nothing for the first seconds,
  * then on every tile one circle, whole, off the name and off the buttons. Under
  * a shared screen the tile of the missing one stands first, and where a low
- * window folds the row away the circle lies on the screen.
+ * window folds the row away the circle lies on the screen. 6885: also over the
+ * last picture, and in sizes whose small tiles have no room beside the buttons;
+ * there a guest, a moderator and one who is both still have a name to read.
  */
 export async function checkMissingCircle(signal: AbortSignal): Promise<void> {
-  const people = (count: number, line: (i: number) => 'connecting' | 'unreachable' | 'connected', screen?: MediaStream) => Array.from({ length: count - 1 }, (_, i) => ({
-    deviceId: `testlauf-call-tiles-${i}`, stream: null, screenStream: i === 0 ? screen ?? null : null, line: line(i),
+  const people = (count: number, line: (i: number) => 'connecting' | 'unreachable' | 'connected', screen?: MediaStream, picture: MediaStream | null = null) => Array.from({ length: count - 1 }, (_, i) => ({
+    deviceId: `testlauf-call-tiles-${i}`, stream: picture, screenStream: i === 0 ? screen ?? null : null, line: line(i),
   }));
   const shown = (page: Document) => page.querySelectorAll('[data-line-circle]').length;
   const canvas = document.createElement('canvas');
   const screen = canvas.captureStream();
-  const cases = ([[390, 844], [844, 390], [320, 568], [568, 320], [1280, 800]] as Size[]).flatMap((size) => [2, 3, 6].flatMap((count) => [true, false].map((mod) => ({ size, count, mod }))));
+  const cases = ([[390, 844], [844, 390], [320, 568], [568, 320], [1280, 800]] as Size[]).flatMap((size) => [2, 3, 6].flatMap((count) => [true, false].map((mod) => ({ size, count, mod, picture: false, roles: false }))))
+    .concat(([[360, 640], [500, 320], [568, 320], [400, 560], [400, 510]] as Size[]).flatMap((size) => [true, false].map((picture) => ({ size, count: 6, mod: true, picture, roles: true }))));
   try {
     await Promise.all([
-      ...cases.map(({ size, count, mod }) => inFrame(signal, size, 'always', async (page, draw) => {
-        const at = `${size.join('×')}, ${count} Personen${mod ? ', mit Knöpfen' : ''}`;
-        draw(count, { participants: people(count, (i) => (i % 2 ? 'unreachable' : 'connecting')), ...(mod ? {} : { moderatorIds: [] }) });
+      ...cases.map(({ size, count, mod, picture, roles }) => inFrame(signal, size, 'always', async (page, draw) => {
+        const at = `${size.join('×')}, ${count} Personen${mod ? ', mit Knöpfen' : ''}${picture ? ', mit Bild' : ''}`;
+        draw(count, { participants: people(count, (i) => (i % 2 ? 'unreachable' : 'connecting'), undefined, picture ? screen : null), ...(mod ? {} : { moderatorIds: [] }),
+          ...(roles ? { guestIds: [1, 3].map((i) => `testlauf-call-tiles-${i}`), moderatorIds: [ME, ...[2, 3].map((i) => `testlauf-call-tiles-${i}`)] } : {}) });
         await wait(3_000);
         if (shown(page)) throw new Error(`${at}: der Kreis steht schon nach 3 Sekunden da`);
         await wait(3_000);
@@ -140,11 +144,14 @@ export async function checkMissingCircle(signal: AbortSignal): Promise<void> {
           if (!circle) throw new Error(`${at}: ein Feld ohne Kreis`);
           const c = boxOf(circle);
           if (c.width < 24 - SLACK || !inside(c, boxOf(tile))) throw new Error(`${at}: der Kreis (${sizeOf(c)}) liegt nicht ganz im Feld (${sizeOf(boxOf(tile))})`);
-          const name = tile.querySelector('span.truncate')?.parentElement;
-          if (!name || over(c, boxOf(name))) throw new Error(`${at}: der Kreis liegt über dem Namen`);
+          const text = tile.querySelector('span.truncate');
+          const name = text?.parentElement;
+          if (!text || !name || [name, ...name.querySelectorAll('*')].some((el) => over(c, boxOf(el)))) throw new Error(`${at}: der Kreis liegt über dem Namen`);
+          const sameRow = c.bottom > boxOf(name).top && c.top < boxOf(name).bottom;
+          if (roles && sameRow && boxOf(text).width < 40 - SLACK) throw new Error(`${at}: vom Namen sind nur ${Math.round(boxOf(text).width)} px zu sehen`);
           if ([...tile.querySelectorAll('button')].some((b) => over(c, boxOf(b)))) throw new Error(`${at}: der Kreis liegt über einem Knopf`);
         }
-        draw(count, { participants: people(count, () => 'connected') }, false);
+        draw(count, { participants: people(count, () => 'connected', undefined, picture ? screen : null) }, false);
         await wait(50);
         if (shown(page)) throw new Error(`${at}: der Kreis bleibt, obwohl alle verbunden sind`);
       })),
