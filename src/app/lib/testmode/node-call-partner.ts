@@ -20,6 +20,9 @@
  *   `[Testlauf] house.node-call-sfu <nonce>` (5661d) → the same join, but this
  *   call moves to the node's SFU above one participant: the receipt says this
  *   device is on the SFU and the founder's sound arrives here over it.
+ *   `[Testlauf] house.node-call-picture <nonce>` (6802) → in that same call
+ *   this device turns a drawn camera on; the receipt says the founder's
+ *   camera arrives here over the SFU and is decoded.
  *
  * While it holds the call it answers other partners' calls „busy"
  * (`holdForHouseCall`). Only the Testhaus is ever touched; nothing is sent
@@ -37,12 +40,14 @@ import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { houseLineOpen, onHouseLineFrame } from '@/app/lib/house-line';
 import { onHouseCallFrame } from '@/app/lib/house-call-line';
 import { SpaceCallManager } from '@/app/lib/space-call-manager';
-import { countSound } from '@/app/lib/testmode/node-call-media';
+import { countPictures, countSound, PICTURES_ENOUGH } from '@/app/lib/testmode/node-call-media';
+import { drawnPicture, type DrawnPicture } from '@/app/lib/testmode/drawn-picture';
 import { getLineProof } from '@/app/auth/ownership-proof';
 
 export const NODE_CALL_JOIN_SCENARIO = 'house.node-call-join';
 export const NODE_CALL_LEAVE_SCENARIO = 'house.node-call-leave';
 export const NODE_CALL_SFU_SCENARIO = 'house.node-call-sfu';
+export const NODE_CALL_PICTURE_SCENARIO = 'house.node-call-picture';
 /** How long the member waits for its own round to end before it joins. */
 export const NODE_CALL_FREE_WAIT_MS = 4 * 60_000;
 /** How long the node's seat and the founder's signals may take, each. */
@@ -60,7 +65,7 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const idHex = (id: unknown): string => String(id ?? '').replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
 
 /** The call held for a founder: its end, called by the leave text or the hold's time. */
-let held: { peer: string; end: () => Promise<void> } | null = null;
+let held: { peer: string; mgr: SpaceCallManager; camera: DrawnPicture | null; end: () => Promise<void> } | null = null;
 
 /** `house.node-call-join` from `peer`: join its Testhaus' call over the node and read its signals (`sfu`: its sound over the node's SFU). */
 export async function nodeCallJoin(peer: string, nonce: string, sfu = false): Promise<void> {
@@ -103,14 +108,17 @@ export async function nodeCallJoin(peer: string, nonce: string, sfu = false): Pr
   const end = async () => {
     if (ended) return;
     ended = true;
-    if (held?.end === end) held = null;
+    if (held?.end === end) {
+      held.camera?.stop();
+      held = null;
+    }
     offSignals();
     offJoined();
     try { if (mgr.getState() !== 'idle') await mgr.leave(); } catch { /* gone */ }
     mgr.destroy();
     holdForHouseCall(null);
   };
-  held = { peer, end };
+  held = { peer, mgr, camera: null, end };
   try {
     void mgr.join(sp.id, identity.deviceId, 'audio', houseCallE2EE(sp.id, identity.deviceId),
       (ws: WebSocket) => getLineProof(ws, identity, 'auth').catch(() => null) as Promise<Record<string, unknown> | null>);
@@ -140,6 +148,38 @@ export async function nodeCallJoin(peer: string, nonce: string, sfu = false): Pr
   await sendText(peer, receiptText(nonce));
   // The founder's leave text ends it; else the hold's time.
   setTimeout(() => { void end(); }, NODE_CALL_HOLD_MS);
+}
+
+/** 6802: the drawn camera into a running call — `setCamera` takes a live picture already in the call's stream as it is. */
+export async function drawnCameraOn(mgr: SpaceCallManager): Promise<DrawnPicture | null> {
+  const stream = mgr.getLocalStream();
+  if (!stream) return null;
+  const camera = drawnPicture();
+  stream.addTrack(camera.stream.getVideoTracks()[0]);
+  if (await mgr.setCamera(true)) return camera;
+  camera.stop();
+  return null;
+}
+
+/** `house.node-call-picture` from `peer`: a camera of ours into the call held for it, and its camera decoded here. */
+export async function nodeCallPicture(peer: string, nonce: string): Promise<void> {
+  const say = (why: string) => sendText(peer, trailText(nonce, why));
+  const call = held;
+  if (!call || call.peer !== peer) return say('dieses Gerät hält keinen Anruf dieses Gründers');
+  call.camera ??= await drawnCameraOn(call.mgr);
+  if (!call.camera) return say(`die Kamera ging im Anruf nicht an (Zustand ${call.mgr.getState()})`);
+  if (held !== call) {
+    call.camera.stop();
+    return say('der Anruf endete vor der Kamera');
+  }
+  let got = { packets: 0, decoded: 0 };
+  const until = Date.now() + NODE_CALL_SIGNAL_WAIT_MS;
+  while (got.decoded < PICTURES_ENOUGH && held === call && Date.now() < until) {
+    await pause(500);
+    got = countPictures(await call.mgr.sfuPictureStats(peer));
+  }
+  if (got.decoded < PICTURES_ENOUGH) return say(`von der Kamera des Gründers kamen hier über den Video-Server ${got.packets} Pakete an, ${got.decoded} Bilder lesbar (${NODE_CALL_SIGNAL_WAIT_MS / 1000} s gewartet)`);
+  await sendText(peer, receiptText(nonce));
 }
 
 /** `house.node-call-leave` from `peer`: hang up the call held for it, then the receipt. */

@@ -32,6 +32,21 @@ export function countSound(report: RTCStatsReport | null): { packets: number; de
   return { packets, decoded };
 }
 
+/** 6802: the pictures that arrived: their packets, and how many were decoded (a sealed one that does not open is never decoded). */
+export function countPictures(report: RTCStatsReport | null): { packets: number; decoded: number } {
+  let packets = 0;
+  let decoded = 0;
+  for (const s of statsOf(report)) {
+    if (s.type !== 'inbound-rtp' || (s.kind ?? s.mediaType) !== 'video') continue;
+    packets += Number(s.packetsReceived ?? 0);
+    decoded += Number(s.framesDecoded ?? 0);
+  }
+  return { packets, decoded };
+}
+
+/** 6802: so many decoded pictures count as „the camera arrives". */
+export const PICTURES_ENOUGH = 3;
+
 /** The two ends of the pair the line runs over, or null while none is chosen. */
 export function chosenEnds(report: RTCStatsReport | null): { local: { type: string; address: string }; remote: { type: string; address: string } } | null {
   const all = statsOf(report);

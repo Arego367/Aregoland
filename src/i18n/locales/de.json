@@ -11285,7 +11285,8 @@
             "member-left": "Der Knoten meldet, dass das Mitglied aufgelegt hat",
             "leave": "Nach dem Auflegen ist das Mikrofon frei",
             "sfu": "Beide Geräte gehen im Anruf auf den Video-Server des Knotens",
-            "sfu-sound": "Der Ton des Mitglieds kommt über den Video-Server des Knotens an"
+            "sfu-sound": "Der Ton des Mitglieds kommt über den Video-Server des Knotens an",
+            "sfu-picture": "Beide sehen die Kamera des anderen über den Video-Server des Knotens"
           }
         },
         "call-widen": {

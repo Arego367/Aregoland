@@ -730,9 +730,18 @@ export class SpaceCallManager {
   }
   /** 5661d: the statistics of `deviceId`'s sound as it arrives over the SFU, or null. */
   async sfuSoundStats(deviceId: string): Promise<RTCStatsReport | null> {
-    const hex = (id: string) => id.replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
-    const named = this.machine.read().participantIds.find((id) => hex(id) === hex(deviceId));
+    const named = this.participantNamed(deviceId);
     return (named && await this.livekit?.microphoneStats(named)) || null;
+  }
+  /** 6802: the same for `deviceId`'s camera. */
+  async sfuPictureStats(deviceId: string): Promise<RTCStatsReport | null> {
+    const named = this.participantNamed(deviceId);
+    return (named && await this.livekit?.cameraStats(named)) || null;
+  }
+  /** `deviceId` as this call's roster spells it. */
+  private participantNamed(deviceId: string): string | undefined {
+    const hex = (id: string) => id.replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
+    return this.machine.read().participantIds.find((id) => hex(id) === hex(deviceId));
   }
   /** 5661an: the statistics of the whole connection to the SFU, or null. */
   async sfuConnectionStats(): Promise<RTCStatsReport | null> { return (await this.livekit?.connectionStats()) ?? null; }

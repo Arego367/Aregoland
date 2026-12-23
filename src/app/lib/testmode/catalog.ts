@@ -49,7 +49,7 @@ import { checkSupportFiles } from '@/app/lib/support-message';
 import { loadSupportTickets, mergeAnswers, supportTicketStatus, supportWaitingSince, type SupportAnswer, type SupportTicket } from '@/app/lib/support-tickets';
 import { fetchOutsideChallenge, sendOutsideMessage } from '@/app/lib/support-outside-net';
 import { getTestBridge, type TestCalls } from '@/app/lib/testmode/app-bridge';
-import { isScreenShareSupported, streamFromFrames } from '@/app/lib/screen-capture';
+import { isScreenShareSupported } from '@/app/lib/screen-capture';
 import { callAudioControl, legacyCallAudioRoutes, videoCallWantsSpeaker } from '@/app/lib/call-audio-route';
 import { isContactRequestPending, memberIdentityKey, sendContactRequest, lockedChildTakesPairingFrom } from '@/app/lib/contact-pairing';
 import { isKeySelfCertifying } from '@/app/lib/learned-identity-keys';
@@ -149,8 +149,9 @@ import { setWishNode, wishNodeGrant } from '@/app/lib/space-wishes';
 import { houseNodeReadersOf } from '@/app/lib/node-sender-keys';
 import { houseLineNode, houseLineOpen, houseLineStates, onHouseLineFrame, reconcileHouseLines, sendOnHouseLine, type HouseLineFrame } from '@/app/lib/house-line';
 import { houseRelayFor, onHouseCallFrame } from '@/app/lib/house-call-line';
-import { NODE_CALL_FREE_WAIT_MS, NODE_CALL_JOIN_SCENARIO, NODE_CALL_LEAVE_SCENARIO, NODE_CALL_SFU_SCENARIO, NODE_CALL_SIGNAL_WAIT_MS } from '@/app/lib/testmode/node-call-partner';
-import { chosenEnds, countSound, notOnNode, relayHosts, soundOverRelay } from '@/app/lib/testmode/node-call-media';
+import { drawnPicture, type DrawnPicture } from '@/app/lib/testmode/drawn-picture';
+import { drawnCameraOn, NODE_CALL_FREE_WAIT_MS, NODE_CALL_JOIN_SCENARIO, NODE_CALL_LEAVE_SCENARIO, NODE_CALL_PICTURE_SCENARIO, NODE_CALL_SFU_SCENARIO, NODE_CALL_SIGNAL_WAIT_MS } from '@/app/lib/testmode/node-call-partner';
+import { chosenEnds, countPictures, countSound, notOnNode, PICTURES_ENOUGH, relayHosts, soundOverRelay } from '@/app/lib/testmode/node-call-media';
 import { houseRoomsHeld, sendToHouseRoom } from '@/app/lib/house-rooms';
 import { buildWhoamiUrl, createChildLinkPayload, electMainDeviceId, ensureEudiHashRegistered, EUDI_ANCHOR_CONFIRMED_KEY, getEudiHash, getOwnDeviceOrder, getSigningKey, getVerwalter, hasConfirmedVerwalter, isVerwalterConfirmedByServer, loadAlId, loadIdentity, ownDeviceOrder, readOwnClusterDevices, requiresTouchToSign, signStorageVoucher, type LinkedDevice, type UserIdentity } from '@/app/auth/identity';
 import { buildMyDeviceRosterMessage } from '@/app/lib/device-roster-share';
@@ -7943,40 +7944,6 @@ const lostCandidates = scenarioOf({
  */
 const SCREEN_SHARE_WAIT_MS = 15_000;
 
-/**
- * 5043 — a moving drawn picture as the test's „screen" (a picker needs a
- * person). 5059: it goes the Android app's way — JPEG pictures one by one
- * through `streamFromFrames`, the door's own turn of pictures into a track —
- * so every device checks that path too; `sourceEnded` says whether stopping
- * the track reached the source (in the app: the shell's capture).
- */
-function drawnScreen(): { stream: MediaStream; stop: () => void; sourceEnded: () => boolean } {
-  const canvas = document.createElement('canvas');
-  canvas.width = 320;
-  canvas.height = 180;
-  const g = canvas.getContext('2d');
-  let ended = false;
-  const stream = streamFromFrames({
-    width: canvas.width,
-    height: canvas.height,
-    async next(after) {
-      if (ended) return 'ended';
-      await new Promise((r) => setTimeout(r, 100));
-      if (!g) return null;
-      g.fillStyle = `hsl(${(after * 7) % 360}, 60%, 50%)`;
-      g.fillRect(0, 0, canvas.width, canvas.height);
-      const picture = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.7));
-      return picture ? { n: after + 1, picture } : null;
-    },
-    end() { ended = true; },
-  });
-  return {
-    stream,
-    stop: () => { stream.getTracks().forEach((t) => t.stop()); },
-    sourceEnded: () => ended,
-  };
-}
-
 const screenShare = scenarioOf({
   id: 'calls.screen-share',
   timeoutMs: 240_000,
@@ -8006,7 +7973,7 @@ const screenShare = scenarioOf({
     const sendA: (s: CallSignal) => Promise<boolean> = across(b, () => sendB);
     const sendB: (s: CallSignal) => Promise<boolean> = across(a, () => sendA);
     const bothActive = () => a.getState() === 'active' && b.getState() === 'active';
-    const drawn = drawnScreen();
+    const drawn = drawnPicture();
     try {
       await ctx.step('voice', async () => {
         void a.startCall('audio', sendA);
@@ -8126,8 +8093,8 @@ const midCallMedia = scenarioOf({
     const a = engine((p) => { cameraProblem = p; });
     const b = engine();
     const c = engine();
-    const cameras: ReturnType<typeof drawnScreen>[] = [];
-    const screen = drawnScreen();
+    const cameras: ReturnType<typeof drawnPicture>[] = [];
+    const screen = drawnPicture();
     const { host, root, done } = probeRoot(ctx.signal);
     let bound = 0;
     const seenBy = (m: SpaceCallManager) => m.getParticipants().find((p) => p.deviceId === idA);
@@ -8166,7 +8133,7 @@ const midCallMedia = scenarioOf({
     const join = (m: SpaceCallManager, id: string) => m.join(wire.spaceId, id, 'audio', wire.e2ee(id));
     /** A's camera: a drawn picture already in its stream — `setCamera` takes a live one as it is. */
     const cameraOn = async () => {
-      const camera = drawnScreen();
+      const camera = drawnPicture();
       cameras.push(camera);
       a.getLocalStream()?.addTrack(camera.stream.getVideoTracks()[0]);
       if (!await a.setCamera(true)) throw new Error('die Kamera ging im Anruf nicht an');
@@ -17770,10 +17737,14 @@ const houseTransport = scenarioOf({
  *    walk the app's own way there (the node's token, LiveKit, the frame keys);
  *    the member's receipt says the founder's sound reached it;
  *  - `sfu-sound`: the member's sound arrives here from the node's own machine
- *    and decodes — the call's keys fit, the SFU only passed sealed frames on.
+ *    and decodes — the call's keys fit, the SFU only passed sealed frames on;
+ *  - `sfu-picture` (6802): both turn a drawn camera on in that call; the
+ *    member's receipt says it decoded this device's pictures, and the
+ *    member's are decoded here.
  * Figures: `nodeFrames` (the node's call and question frames on the line),
  * `signals` (the member's sdp + ice from the node), `relay` (1 = node, 0 =
- * none), `turnPackets` and `sfuPackets` (sound that arrived over each).
+ * none), `turnPackets` and `sfuPackets` (sound that arrived over each),
+ * `sfuPictures` (pictures decoded here), `member<Role>` = 1 (who was asked in).
  */
 const NODE_CALL_QUESTION_TEXT = 'Prüf-Frage über den Knoten';
 const NODE_CALL_WAIT_MS = 30_000;
@@ -17796,7 +17767,7 @@ const houseNodeCall = scenarioOf({
   id: 'house.node-call',
   timeoutMs: 1_500_000,
   async run(ctx) {
-    const steps = ['line', 'free', 'join', 'relay', 'turn', 'question', 'member', 'signals', 'member-left', 'leave', 'sfu', 'sfu-sound'];
+    const steps = ['line', 'free', 'join', 'relay', 'turn', 'question', 'member', 'signals', 'member-left', 'leave', 'sfu', 'sfu-sound', 'sfu-picture'];
     if (ctx.role !== TESTHAUS_FOUNDER_ROLE) {
       for (const step of steps) ctx.skip(step, `the Testhaus' founder ${TESTHAUS_FOUNDER_ROLE} holds this call`);
       return;
@@ -17813,6 +17784,8 @@ const houseNodeCall = scenarioOf({
     let nodeRelay: RTCIceServer[] = [];
     let turnPackets = 0;
     let sfuPackets = 0;
+    let sfuPictures = 0;
+    let memberFigure: Record<string, number> = {};
     const countOff = onHouseLineFrame((s, f) => {
       if (s === sp.id && typeof f.type === 'string' && f.type.startsWith('space_call_')) nodeFrames++;
     });
@@ -17917,6 +17890,8 @@ const houseNodeCall = scenarioOf({
       // 5661c: a second member in the call — the node carries the call's signals
       // both ways and the member's leave (node-call-partner.ts).
       const member = await nodeCallMember(sp);
+      // Letters and digits only: the door drops any other figure name.
+      if (member) memberFigure = { [`member${member.role.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join('')}`]: 1 };
       if (!member) {
         for (const step of ['member', 'signals', 'member-left']) ctx.skip(step, 'no adult member of the Testhaus among the partners');
       } else {
@@ -17961,7 +17936,7 @@ const houseNodeCall = scenarioOf({
         if (m.getLocalStream()) throw new Error('nach dem Auflegen hält der Anruf das Mikrofon noch');
       });
       if (!member) {
-        for (const step of ['sfu', 'sfu-sound']) ctx.skip(step, 'no adult member of the Testhaus among the partners');
+        for (const step of ['sfu', 'sfu-sound', 'sfu-picture']) ctx.skip(step, 'no adult member of the Testhaus among the partners');
       } else {
         const sfuErrors: string[] = [];
         sfuCall = new SpaceCallManager({
@@ -17974,6 +17949,7 @@ const houseNodeCall = scenarioOf({
         c.setSfuAbove(1);
         const player = new Audio();
         player.muted = true;
+        let camera: DrawnPicture | null = null;
         let asked = false;
         try {
           await ctx.step('sfu', async () => {
@@ -18014,9 +17990,31 @@ const houseNodeCall = scenarioOf({
             if (elsewhere) throw new Error(`der Ton von ${member.role} kam nicht vom Rechner des Knotens (${elsewhere})`);
             testhausDiag(`node-call-sfu-sound:${sfuPackets}`, sp.id);
           });
+          await ctx.step('sfu-picture', async () => {
+            camera = await drawnCameraOn(c);
+            if (!camera) throw new Error(`die Kamera ging im Anruf nicht an (Zustand ${c.getState()})`);
+            const nonce = newNonce();
+            await sendText(member.deviceId, testText(NODE_CALL_PICTURE_SCENARIO, nonce));
+            let packets = 0;
+            const ok = await pollFor(async () => {
+              const got = countPictures(await c.sfuPictureStats(member.deviceId));
+              packets = got.packets;
+              sfuPictures = got.decoded;
+              return sfuPictures >= PICTURES_ENOUGH || partnerSaid(member.deviceId, nonce) !== null;
+            }, NODE_CALL_SIGNAL_WAIT_MS, ctx.signal);
+            if (ok) {
+              await waitFor(() => hasReceipt(member.deviceId, nonce) || partnerSaid(member.deviceId, nonce) !== null,
+                CHAT_EVENTS, NODE_CALL_SIGNAL_WAIT_MS + 30_000, ctx.signal, `${member.role} meldete die Kamera dieses Geräts nicht`);
+            }
+            const said = partnerSaid(member.deviceId, nonce);
+            if (said !== null) throw new Error(`${member.role}: ${said}`);
+            if (sfuPictures < PICTURES_ENOUGH) throw new Error(`von der Kamera von ${member.role} kamen über den Video-Server ${packets} Pakete an, ${sfuPictures} Bilder lesbar (${NODE_CALL_SIGNAL_WAIT_MS / 1000} s gewartet)`);
+            testhausDiag(`node-call-sfu-picture:${sfuPictures}`, sp.id);
+          });
         } finally {
           player.pause();
           player.srcObject = null;
+          (camera as DrawnPicture | null)?.stop();
           if (asked) void sendText(member.deviceId, testText(NODE_CALL_LEAVE_SCENARIO, newNonce())).catch(() => {});
           await c.leave().catch(() => {});
         }
@@ -18028,7 +18026,7 @@ const houseNodeCall = scenarioOf({
       sfuCall?.destroy();
       setOwnCall(null);
       // 5661an: also on a red — how far the sound came is what a red is read by.
-      ctx.figures?.({ nodeFrames, signals, relay: relayVia === 'node' ? 1 : 0, turnPackets, sfuPackets });
+      ctx.figures?.({ nodeFrames, signals, relay: relayVia === 'node' ? 1 : 0, turnPackets, sfuPackets, sfuPictures, ...memberFigure });
     }
   },
 });

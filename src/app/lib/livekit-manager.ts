@@ -320,6 +320,12 @@ export class LiveKitManager {
     return (await (track as RemoteTrack | undefined)?.getRTCStatsReport()) ?? null;
   }
 
+  /** 6802: the same for `identity`'s camera. */
+  async cameraStats(identity: string): Promise<RTCStatsReport | null> {
+    const track = this.room?.remoteParticipants.get(identity)?.getTrackPublication(Track.Source.Camera)?.track;
+    return (await (track as RemoteTrack | undefined)?.getRTCStatsReport()) ?? null;
+  }
+
   /**
    * 5661an: the statistics of the whole connection to the SFU, or null. Unlike
    * a receiver's they name every address the SFU announced, not only the
