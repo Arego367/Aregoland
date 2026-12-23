@@ -32,13 +32,16 @@ interface CallProblemsProps {
 
 export function CallProblems({ refusal = null, mic, camera, screen, callState, controlsShown, className, boxClassName }: CallProblemsProps) {
   const { t } = useTranslation();
-  const cameraShown = useCallProblemShown(camera, callState, controlsShown);
-  const screenShown = useCallProblemShown(screen, callState, controlsShown);
+  const cameraNow = useCallProblemShown(camera, callState, controlsShown);
+  const screenNow = useCallProblemShown(screen, callState, controlsShown);
   const stays = !!refusal || !!mic;
   const any = stays || !!camera || !!screen;
-  const shown = stays || (!!camera && cameraShown) || (!!screen && screenShown);
+  const shown = stays || (!!camera && cameraNow.shown) || (!!screen && screenNow.shown);
   // Alone they fade with the box; beside one that stays they give their room back.
-  const aside = (on: boolean) => (shown && !on ? 'sr-only' : undefined);
+  // In a low window two would lie over the buttons on the tiles: beside one that
+  // stays, the other gives its room back as soon as it has been read.
+  const aside = ({ shown: on, fresh }: typeof cameraNow) =>
+    (shown && !on ? 'sr-only' : stays && !fresh ? '[@media(max-height:500px)]:sr-only' : undefined);
   return (
     <div className={cn('inset-x-0 flex justify-center px-4 pointer-events-none transition-opacity', className, !shown && 'opacity-0')}>
       <div
@@ -49,8 +52,8 @@ export function CallProblems({ refusal = null, mic, camera, screen, callState, c
       >
         <InlineError className="mt-0 py-0.5">{refusal}</InlineError>
         <InlineError className="mt-0 py-0.5">{mic ? t(MIC_PROBLEM_TEXT[mic]) : null}</InlineError>
-        <div className={aside(cameraShown)}><InlineError className="mt-0 py-0.5">{camera ? t(CAMERA_PROBLEM_TEXT[camera]) : null}</InlineError></div>
-        <div className={aside(screenShown)}><InlineError className="mt-0 py-0.5">{screen ? t(SCREEN_PROBLEM_TEXT[screen]) : null}</InlineError></div>
+        <div className={aside(cameraNow)}><InlineError className="mt-0 py-0.5">{camera ? t(CAMERA_PROBLEM_TEXT[camera]) : null}</InlineError></div>
+        <div className={aside(screenNow)}><InlineError className="mt-0 py-0.5">{screen ? t(SCREEN_PROBLEM_TEXT[screen]) : null}</InlineError></div>
       </div>
     </div>
   );

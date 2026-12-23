@@ -28,6 +28,12 @@ const GIVE_UP_MS = 20_000;
 const QUIET_MS = 7_000;
 const LOOK_MS = 50;
 
+/** The system ends the capture: a track's own stop() fires no event. */
+export function endByHand(track: MediaStreamTrack): void {
+  track.stop();
+  track.dispatchEvent(new Event('ended'));
+}
+
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 async function until(ok: () => boolean, signal: AbortSignal, ms = WAIT_MS): Promise<boolean> {
@@ -41,7 +47,7 @@ async function until(ok: () => boolean, signal: AbortSignal, ms = WAIT_MS): Prom
 /** What the system answers while the check runs: an error's name, or `null` for the real device. */
 interface Answers { mic: string | null; camera: string | null }
 
-function standIn(answers: Answers): () => void {
+export function standIn(answers: Answers): () => void {
   const media = navigator.mediaDevices;
   const own = Object.getOwnPropertyDescriptor(media, 'getUserMedia');
   const real = media.getUserMedia.bind(media);
@@ -66,7 +72,7 @@ function standIn(answers: Answers): () => void {
  * heard `lose()`. While the check runs, listeners put on a track ask for them;
  * other browsers ignore the fourth argument. Set before the call begins.
  */
-function hearMadeEvents(): () => void {
+export function hearMadeEvents(): () => void {
   const proto = MediaStreamTrack.prototype;
   const own = Object.getOwnPropertyDescriptor(proto, 'addEventListener');
   const real = proto.addEventListener as (...a: unknown[]) => void;
@@ -115,12 +121,10 @@ async function checkWindow(side: Side, onDraw: (draw: () => void) => void, share
   };
   const saysMic = (want: MicProblem) => boxOf()?.dataset.micProblem === want && says(MIC_PROBLEM_TEXT[want]) && !!button('call.micOn') && !circle();
   const tapMic = () => (button('call.micOn') ?? button('call.micOff') ?? fail('der Mikrofon-Knopf fehlt')).click();
-  /** The system ends the capture: our own stop() fires no event. */
   const lose = () => {
     const track = mic();
     if (!track) return void fail('es gibt kein Mikrofon');
-    track.stop();
-    track.dispatchEvent(new Event('ended'));
+    endByHand(track);
   };
   onDraw(draw);
   try {

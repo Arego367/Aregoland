@@ -32,6 +32,7 @@ import {
   BaseKeyProvider,
   type E2EEOptions,
   type RemoteTrack,
+  type TrackPublication,
   type RemoteTrackPublication,
   type RemoteParticipant,
   type Participant,
@@ -116,6 +117,8 @@ export class LiveKitManager {
   private status: LiveKitStatus = 'disconnected';
   private streams = new Map<string, MediaStream>();        // identity → Kamera/Mic
   private screenStreams = new Map<string, MediaStream>();  // identity → Screen
+  /** 6831: mutes of `switchPublication` under way. */
+  private muting = 0;
   private screenPublication: LocalTrackPublication | null = null;
 
   constructor(callbacks: LiveKitCallbacks) {
@@ -182,7 +185,16 @@ export class LiveKitManager {
 
       // 6873: the node carries a moderator's mute out at the SFU too, and
       // LiveKit then switches our track off by itself — the call's screen reads it again.
-      const switched = (_pub: unknown, participant: Participant) => { if (participant.isLocal) ownTracksSwitched(); };
+      const switched = (pub: TrackPublication, participant: Participant) => {
+        if (!participant.isLocal) return;
+        // 6831: LiveKit mutes a microphone the moment it ends. Nobody switched
+        // it off: the track keeps its "on", so the call says it is lost
+        // (call-mic.ts) and the fresh one goes out unmuted. A mute of ours
+        // (`switchPublication`: the person's, a moderator's) stays one.
+        const lost = pub.source === Track.Source.Microphone && !this.muting ? pub.track?.mediaStreamTrack : undefined;
+        if (pub.isMuted && lost?.readyState === 'ended') lost.enabled = true;
+        ownTracksSwitched();
+      };
       room.on(RoomEvent.TrackMuted, switched);
       room.on(RoomEvent.TrackUnmuted, switched);
 
@@ -283,7 +295,10 @@ export class LiveKitManager {
    */
   async switchPublication(kind: 'audio' | 'video', on: boolean): Promise<void> {
     const track = this.room?.localParticipant.getTrackPublication(kind === 'audio' ? Track.Source.Microphone : Track.Source.Camera)?.track;
-    if (track) await (on ? (track as LocalTrack).unmute() : (track as LocalTrack).mute());
+    if (!track) return;
+    if (on) { await (track as LocalTrack).unmute(); return; }
+    this.muting += 1;
+    try { await (track as LocalTrack).mute(); } finally { this.muting -= 1; }
   }
 
   /** 6873: whether the SFU holds the microphone of `identity` — ours without one — muted; null while none is published. */

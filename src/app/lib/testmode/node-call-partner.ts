@@ -25,7 +25,10 @@
  *   camera arrives here over the SFU and is decoded.
  *   `[Testlauf] house.node-call-mic <nonce>` (6873) → in that same call this
  *   device switches its microphone on; the receipt says it is on here and at
- *   the SFU. The founder asks again after it has muted this device.
+ *   the SFU. The founder asks again after it has muted this device. The first
+ *   time (6831) the microphone is then lost twice over the SFU: once it cannot
+ *   be fetched again — the call says so and does not take it for switched off,
+ *   a tap brings it back — and once it comes back by itself, unmuted.
  *
  * While it holds the call it answers other partners' calls „busy"
  * (`holdForHouseCall`). Only the Testhaus is ever touched; nothing is sent
@@ -45,6 +48,7 @@ import { onHouseCallFrame } from '@/app/lib/house-call-line';
 import { SpaceCallManager } from '@/app/lib/space-call-manager';
 import { countPictures, countSound, PICTURES_ENOUGH } from '@/app/lib/testmode/node-call-media';
 import { drawnPicture, type DrawnPicture } from '@/app/lib/testmode/drawn-picture';
+import type { MicLoss } from '@/app/lib/call-mic';
 import { getLineProof } from '@/app/auth/ownership-proof';
 
 export const NODE_CALL_JOIN_SCENARIO = 'house.node-call-join';
@@ -69,7 +73,7 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const idHex = (id: unknown): string => String(id ?? '').replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
 
 /** The call held for a founder: its end, called by the leave text or the hold's time. */
-let held: { peer: string; mgr: SpaceCallManager; camera: DrawnPicture | null; end: () => Promise<void> } | null = null;
+let held: { peer: string; mgr: SpaceCallManager; camera: DrawnPicture | null; loss: MicLoss | null; micLost: boolean; end: () => Promise<void> } | null = null;
 
 /** `house.node-call-join` from `peer`: join its Testhaus' call over the node and read its signals (`sfu`: its sound over the node's SFU). */
 export async function nodeCallJoin(peer: string, nonce: string, sfu = false): Promise<void> {
@@ -106,7 +110,10 @@ export async function nodeCallJoin(peer: string, nonce: string, sfu = false): Pr
     onError: (e) => { errors.push(e.code); },
     onModeratorsChange: () => {},
     onKicked: () => { errors.push('kicked'); }, onMutedByModerator: () => {}, onScreenShareChange: () => {},
+    onMicLoss: (loss) => { if (held?.mgr === mgr) held.loss = loss; },
   });
+  // 6831: `nodeCallMic` ends the microphone by hand; set before the call listens to it.
+  const unhear = sfu ? (await import('@/app/lib/testmode/own-trouble-check')).hearMadeEvents() : () => {};
   if (sfu) mgr.setSfuAbove(1);
   let ended = false;
   const end = async () => {
@@ -118,11 +125,12 @@ export async function nodeCallJoin(peer: string, nonce: string, sfu = false): Pr
     }
     offSignals();
     offJoined();
+    unhear();
     try { if (mgr.getState() !== 'idle') await mgr.leave(); } catch { /* gone */ }
     mgr.destroy();
     holdForHouseCall(null);
   };
-  held = { peer, mgr, camera: null, end };
+  held = { peer, mgr, camera: null, loss: null, micLost: false, end };
   try {
     void mgr.join(sp.id, identity.deviceId, 'audio', houseCallE2EE(sp.id, identity.deviceId),
       (ws: WebSocket) => getLineProof(ws, identity, 'auth').catch(() => null) as Promise<Record<string, unknown> | null>);
@@ -202,7 +210,40 @@ export async function nodeCallMic(peer: string, nonce: string): Promise<void> {
   const on = () => mgr.isMicEnabled() && mgr.sfuMicMuted() === false;
   while (!on() && held === call && Date.now() < until) await pause(100);
   if (!on()) return say(`nach dem Einschalten ist das Mikrofon hier ${mgr.isMicEnabled() ? 'an' : 'aus'}, auf dem Video-Server ${mgr.sfuMicMuted() ? 'stumm' : 'nicht stumm'}`);
+  // A hidden page may lose its microphone by rule: nothing to see there.
+  if (!call.micLost && document.visibilityState === 'visible') {
+    call.micLost = true;
+    const why = await micLostOverSfu(call, on, () => held === call && Date.now() < until);
+    if (why) return say(why);
+  }
   await sendText(peer, receiptText(nonce));
+}
+
+/** 6831: the microphone of a call over the SFU lost twice (LiveKit mutes it as it ends). What went wrong, or null. */
+async function micLostOverSfu(call: NonNullable<typeof held>, on: () => boolean, going: () => boolean): Promise<string | null> {
+  const { mgr } = call;
+  const { standIn, endByHand } = await import('@/app/lib/testmode/own-trouble-check');
+  const mic = () => mgr.getLocalStream()?.getAudioTracks()[0];
+  const till = async (ok: () => boolean) => { while (!ok() && going()) await pause(100); return ok(); };
+  const back = () => call.loss === null && mic()?.readyState === 'live' && on();
+  const now = () => `hier ${mgr.isMicEnabled() ? 'an' : 'aus'}, auf dem Video-Server ${mgr.sfuMicMuted() ? 'stumm' : 'nicht stumm'}, gemeldet ${call.loss ?? 'nichts'}`;
+  const lose = () => { const track = mic(); if (track) endByHand(track); };
+  const answers: { mic: string | null; camera: string | null } = { mic: 'NotFoundError', camera: null };
+  const giveBack = standIn(answers);
+  try {
+    lose();
+    if (!await till(() => call.loss === 'missing')) return `das verlorene Mikrofon wurde nicht gemeldet (${now()})`;
+    if (!mgr.isMicEnabled()) return 'das verlorene Mikrofon gilt hier als selbst stumm geschaltet, der Satz im Anruf fehlt damit';
+    answers.mic = null;
+    mgr.toggleMic();
+    if (!await till(back)) return `mit einem Tipp kam das verlorene Mikrofon nicht zurück (${now()})`;
+    lose();
+    if (!await till(() => call.loss !== null)) return `der zweite Verlust des Mikrofons wurde nicht bemerkt (${now()})`;
+    if (!await till(back)) return `das verlorene Mikrofon kam nicht von selbst wieder an (${now()})`;
+    return null;
+  } finally {
+    giveBack();
+  }
 }
 
 /** `house.node-call-leave` from `peer`: hang up the call held for it, then the receipt. */

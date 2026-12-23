@@ -8,7 +8,7 @@ const READ_MS = 8_000;
  * controls, and long enough to be read when it is new or the call just got
  * active — then a tap on the call brings it back with them.
  */
-export function useCallProblemShown(problem: string | null, callState: string, controlsShown: boolean): boolean {
+export function useCallProblemShown(problem: string | null, callState: string, controlsShown: boolean): { shown: boolean; fresh: boolean } {
   const [fresh, setFresh] = useState(false);
   useEffect(() => {
     if (!problem) return;
@@ -16,5 +16,5 @@ export function useCallProblemShown(problem: string | null, callState: string, c
     const timer = setTimeout(() => setFresh(false), READ_MS);
     return () => clearTimeout(timer);
   }, [problem, callState]);
-  return fresh || controlsShown;
+  return { shown: fresh || controlsShown, fresh };
 }
