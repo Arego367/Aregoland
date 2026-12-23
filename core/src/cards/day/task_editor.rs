@@ -363,12 +363,12 @@ impl Session<'_> {
     /// (an occurrence opens its series) also `task`, `locked` (its content is
     /// somebody else's), `shared` (others get it), `holdsSubs` (it can have
     /// sub-tasks: not one itself, in no list) and its `subs`, the oldest
-    /// first. Nothing when it is gone.
-    pub fn editing(&mut self, id: Option<&Jv>, me: Option<&Jv>, own: &[Jv]) -> R<Option<Jv>> {
+    /// first. Nothing when it is gone. Without `all` the stored tasks.
+    pub fn editing(&mut self, id: Option<&Jv>, all: Option<&Jv>, me: Option<&Jv>, own: &[Jv]) -> R<Option<Jv>> {
         if !truthy(id) {
             return Ok(Some(obj(vec![("rows", Jv::Arr(vec![new_row()]))])));
         }
-        let all = self.load()?;
+        let all = self.tasks_or_stored(all)?;
         let Some(i) = position(&all, Some(&master_id(id)?))? else { return Ok(None) };
         let task = Some(&all[i]);
         let holds = !truthy(get(task, "parentTaskId")?) && !truthy(get(task, "listId")?);
@@ -430,8 +430,8 @@ impl Session<'_> {
 
 impl Session<'_> {
     /// The rows of a stored task, one per source: a doubled one (an old sync
-    /// edge) says nothing more. Without `events` the stored appointments.
-    pub fn wait_rows(&mut self, task: Option<&Jv>, events: Option<&Jv>) -> R<Vec<Jv>> {
+    /// edge) says nothing more. Without `all` and `events` the stored ones.
+    pub fn wait_rows(&mut self, task: Option<&Jv>, all: Option<&Jv>, events: Option<&Jv>) -> R<Vec<Jv>> {
         let deps = match def(task) {
             None | Some(Jv::Null) => return Ok(Vec::new()),
             t => dependencies(t)?,
@@ -439,7 +439,7 @@ impl Session<'_> {
         if deps.is_empty() {
             return Ok(Vec::new());
         }
-        let (all, events) = (self.load()?, self.events_or_stored(events)?);
+        let (all, events) = (self.tasks_or_stored(all)?, self.events_or_stored(events)?);
         let mut seen: Vec<(bool, String)> = Vec::new();
         let mut out = Vec::new();
         for dep in &deps {
@@ -484,8 +484,8 @@ impl Session<'_> {
     /// and none that waits for it, directly or over others (2944 e14: both
     /// would stay hidden for good) —, then the appointments that are not over,
     /// a series by its next occurrence. The order is the caller's.
-    pub fn wait_choices(&mut self, id: Option<&Jv>, own: &[Jv], events: Option<&Jv>) -> R<Vec<Jv>> {
-        let all = self.load()?;
+    pub fn wait_choices(&mut self, id: Option<&Jv>, all: Option<&Jv>, own: &[Jv], events: Option<&Jv>) -> R<Vec<Jv>> {
+        let all = self.tasks_or_stored(all)?;
         let me = if truthy(id) { key_text(Some(&master_id(id)?)) } else { String::new() };
         let mut waits: Vec<(String, Vec<String>)> = Vec::new();
         for t in &all {

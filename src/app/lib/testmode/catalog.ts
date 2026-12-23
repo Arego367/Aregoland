@@ -5127,18 +5127,18 @@ const taskPage = scenarioOf({
           { id: 'tm-page-over', title: 'Vorbei', date: '2020-01-01', startTime: '08:00', endTime: '09:00' },
           { id: 'tm-page-daily', title: 'Täglich', date: '2020-01-01', startTime: '00:00', endTime: '23:59', rrule: 'FREQ=DAILY' },
         ] as unknown as CalendarEvent[];
-        const choices = taskWaitChoices(id, [ME], events);
+        const choices = taskWaitChoices(id, undefined, [ME], events);
         const task = choices.find((r) => r.kind === 'task' && r.sourceTaskId === source);
         const event = choices.find((r) => r.kind === 'event' && r.sourceEventId === 'tm-page-daily');
         if (task?.kind !== 'task' || task.title !== 'Testlauf: Quelle' || task.mode !== 'COUNT' || task.threshold !== 1) throw new Error(`the task is offered as ${JSON.stringify(task)}`);
         if (event?.kind !== 'event' || !event.sourceEventDate || event.sourceEventDate !== event.date) throw new Error(`the series is offered as ${JSON.stringify(event)}`);
         if (choices.some((r) => r.kind === 'event' && r.sourceEventId === 'tm-page-over')) throw new Error('an appointment that is over can be waited for');
         changeTask(id, { dependsOn: taskWaitDeps([{ ...task, mode: 'TIME', intervalDays: 3 }, event]) }, ME, [ME]);
-        const rows = taskWaitRows(stored(id), events);
+        const rows = taskWaitRows(stored(id), undefined, events);
         const again = rows[0];
         if (rows.length !== 2 || again.kind !== 'task' || again.mode !== 'TIME' || again.intervalDays !== 3 || again.title !== 'Testlauf: Quelle') throw new Error(`opened again as ${JSON.stringify(rows)}`);
         if (rows[1].kind !== 'event' || rows[1].sourceEventDate !== event.sourceEventDate) throw new Error('the series lost its day');
-        if (taskWaitRows(stored(id), []).find((r) => r.kind === 'event')?.title !== undefined) throw new Error('an appointment that is gone still has a name');
+        if (taskWaitRows(stored(id), undefined, []).find((r) => r.kind === 'event')?.title !== undefined) throw new Error('an appointment that is gone still has a name');
       });
       await ctx.step('circle', async () => {
         const [source] = made.slice(-1);
@@ -5146,13 +5146,13 @@ const taskPage = scenarioOf({
         const below = addTask({ title: 'Testlauf: Unteraufgabe', parentTaskId: source }).id;
         made.push(third, below);
         // The source is waited for by the task and, over it, by the third.
-        const offered = taskWaitChoices(source, [ME], []).flatMap((r) => (r.kind === 'task' ? [r.sourceTaskId] : []));
+        const offered = taskWaitChoices(source, undefined, [ME], []).flatMap((r) => (r.kind === 'task' ? [r.sourceTaskId] : []));
         const wrong = [source, id, third, below].filter((x) => offered.includes(x));
         if (wrong.length) throw new Error(`${wrong.length} tasks are offered that would wait in a circle`);
-        const fresh = taskWaitChoices(undefined, [ME], []).flatMap((r) => (r.kind === 'task' ? [r.sourceTaskId] : []));
+        const fresh = taskWaitChoices(undefined, undefined, [ME], []).flatMap((r) => (r.kind === 'task' ? [r.sourceTaskId] : []));
         if (![source, id, third, below].every((x) => fresh.includes(x))) throw new Error('a new task is not offered every own task');
         changeTask(id, { dependsOn: null }, ME, [ME]);
-        if (taskWaitRows(stored(id), []).length) throw new Error('the task still waits after its switch went off');
+        if (taskWaitRows(stored(id), undefined, []).length) throw new Error('the task still waits after its switch went off');
       });
       // 5.49: what stands under „Sub-Aufgaben", and where there are none.
       await ctx.step('subs', async () => {
@@ -5160,10 +5160,25 @@ const taskPage = scenarioOf({
         const second = addTask({ title: 'Testlauf: zweite', parentTaskId: id }).id;
         made.push(first, second);
         updateTask(first, { createdAt: '2026-11-01T08:00:00.000Z' } as Partial<Task>);
-        const page = taskSubtasks(id, ME, [ME]);
+        const page = taskSubtasks(id, undefined, ME, [ME]);
         if (page?.map((t) => t.id).join() !== [first, second].join()) throw new Error(`the page shows ${JSON.stringify(page?.map((t) => t.title))}`);
-        if (taskSubtasks(first, ME, [ME])) throw new Error('a sub-task can have sub-tasks');
+        if (taskSubtasks(first, undefined, ME, [ME])) throw new Error('a sub-task can have sub-tasks');
         for (const x of made.splice(1)) removeTask(x);
+      });
+      // A house's tasks stand only with its page, never in the store: the page hands them in.
+      await ctx.step('house', async () => {
+        const room = (t: string, more: Partial<Task> = {}) =>
+          ({ id: `tm-page-house-${t}`, title: `Testlauf: Haus ${t}`, status: 'open', createdAt: '2026-11-01T08:00:00.000Z', invitedBy: ME, ...more }) as Task;
+        const parent = room('eins');
+        const waiting = room('drei', { dependsOn: [{ sourceTaskId: parent.id, threshold: 1 }] });
+        const all = [parent, room('zwei', { parentTaskId: parent.id }), waiting, room('vier'), ...loadTasks()];
+        const subs = taskSubtasks(parent.id, all, ME, [ME]);
+        if (subs?.map((t) => t.id).join() !== 'tm-page-house-zwei') throw new Error(`the house task shows ${JSON.stringify(subs?.map((t) => t.title))}`);
+        const offered = taskWaitChoices(parent.id, all, [ME], []).flatMap((r) => (r.kind === 'task' ? [r.sourceTaskId] : []));
+        if (!offered.includes('tm-page-house-vier') || !offered.includes(id)) throw new Error('another task of the house, or an own one, is not offered');
+        if (offered.some((x) => [parent.id, 'tm-page-house-zwei', waiting.id].includes(x))) throw new Error('the house task could wait for itself, its sub-task or one waiting for it');
+        const rows = taskWaitRows(waiting, all, []);
+        if (rows.length !== 1 || rows[0].title !== parent.title) throw new Error(`it waits for ${JSON.stringify(rows)}`);
       });
       // 4477th: a list made in a group hands its group to a new entry, unless the entry names its own.
       await ctx.step('group', async () => {

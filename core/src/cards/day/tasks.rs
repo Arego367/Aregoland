@@ -1579,6 +1579,15 @@ impl<'a> Session<'a> {
         self.event_past(&ev, occ, &t)
     }
 
+    /// The tasks the caller handed in, else the stored ones: a house's tasks
+    /// stand only with its page (card 6), never in the person's store.
+    pub(crate) fn tasks_or_stored(&mut self, all: Option<&Jv>) -> R<Vec<Jv>> {
+        match def(all) {
+            None => self.load(),
+            given => all_of(given),
+        }
+    }
+
     /// The appointments the caller handed in, else the stored ones.
     pub(crate) fn events_or_stored(&self, events: Option<&Jv>) -> R<Vec<Jv>> {
         if truthy(events) {
@@ -1899,7 +1908,7 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
             Some(list(s.list_rows(&all, &v("day"), &v("today"), &v("now"), g("listId"), g("events"), &me)?))
         }
         // 4477qz: the page „Neue Aufgabe" / „Aufgabe bearbeiten" (task_editor.rs).
-        "editing" => s.editing(g("id"), g("myDeviceId"), &super::members::own_of(g("own")))?,
+        "editing" => s.editing(g("id"), g("allTasks"), g("myDeviceId"), &super::members::own_of(g("own")))?,
         "reminderRow" => Some(match def(g("rule")) {
             None => super::task_editor::new_row(),
             rule => super::task_editor::rule_row(rule)?,
@@ -1913,8 +1922,8 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
             Some(super::task_editor::switch_fields(g("switches"), yes("hasDue"), yes("repeats"))?)
         }
         // 4477sq: „Wartet auf …" — the stored rows, what can be added, and what they save.
-        "waitRows" => Some(list(s.wait_rows(g("task"), g("events"))?)),
-        "waitChoices" => Some(list(s.wait_choices(g("id"), &super::members::own_of(g("own")), g("events"))?)),
+        "waitRows" => Some(list(s.wait_rows(g("task"), g("allTasks"), g("events"))?)),
+        "waitChoices" => Some(list(s.wait_choices(g("id"), g("allTasks"), &super::members::own_of(g("own")), g("events"))?)),
         "waitDeps" => Some(list(super::task_editor::wait_deps(g("rows"))?)),
         // 4477qy: the days „Verschieben" offers.
         "putOffDays" => Some(put_off_days(g("day"))?),

@@ -411,7 +411,7 @@ export default function TaskEditorModal({
   // Blocker-Picker-State (1155b → 805): Liste statt Einzel-Trigger. Bestand
   // (Einzelobjekt aus Alt-Replikaten) normalisiert `taskDependencies`.
   const [blockers, setBlockers] = useState<BlockerEntry[]>(() =>
-    taskWaitRows(initial, calendarEvents ?? []),
+    taskWaitRows(initial, allTasks, calendarEvents ?? []),
   );
   // Schnell-Anlage-Entwurf (805): Titel + Ziel ('' = freistehende Aufgabe).
   const [blockerDraftTitle, setBlockerDraftTitle] = useState("");
@@ -512,7 +512,7 @@ export default function TaskEditorModal({
   // nicht beendete Vorkommen.
   const waitChoices = useMemo(() => {
     const byTitle = (a: TaskWaitRow, b: TaskWaitRow) => (a.title || "").localeCompare(b.title || "");
-    const rows = allTasks || calendarEvents ? taskWaitChoices(initial?.id, ownIds, calendarEvents ?? []) : [];
+    const rows = allTasks || calendarEvents ? taskWaitChoices(initial?.id, allTasks, ownIds, calendarEvents ?? []) : [];
     return {
       tasks: allTasks ? rows.filter((r) => r.kind === "task").sort(byTitle) : [],
       events: rows.filter((r) => r.kind === "event").sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || byTitle(a, b)),
@@ -540,12 +540,12 @@ export default function TaskEditorModal({
   // Sub-Aufgaben (1155b): nur für Top-Level-Aufgaben außerhalb von Listen, und nur
   // im Bearbeiten-Modus (eine ID braucht's). Subs eines Subs sind per CRUD-Regel
   // unmöglich → für Sub-Aufgaben selbst auch versteckt.
-  // A house task holds no sub-tasks (4851e): the section and its hint stay away.
+  // A house task has them too (4894).
   const showSubtaskSection =
     !copyMode && !!initial?.id && !initial.parentTaskId && !initial.listId;
   // Which they are and in what order is the core's (4477sq); `allTasks` moves with every change.
   const subtasks = useMemo<Task[]>(
-    () => (showSubtaskSection && allTasks ? taskSubtasks(initial!.id, myDeviceId, ownIds) ?? [] : []),
+    () => (showSubtaskSection && allTasks ? taskSubtasks(initial!.id, allTasks, myDeviceId, ownIds) ?? [] : []),
     [showSubtaskSection, allTasks, initial, myDeviceId, ownIds],
   );
 

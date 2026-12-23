@@ -432,9 +432,13 @@ export type TaskWaitRow =
     }
   | { kind: "event"; sourceEventId: string; sourceEventDate?: string; title?: string; date?: string };
 
-/** What a stored task waits for, one row per source (core `waitRows`). */
-export const taskWaitRows = (task: Task | null | undefined, events?: readonly CalendarEvent[]): TaskWaitRow[] =>
-  tasksAsk("waitRows", { task: task ?? undefined, events });
+/**
+ * What a stored task waits for, one row per source (core `waitRows`).
+ * `allTasks` here and below = the tasks the page knows: a house's stand only
+ * there, not in the store; undefined = the stored ones.
+ */
+export const taskWaitRows = (task: Task | null | undefined, allTasks: readonly Task[] | undefined, events?: readonly CalendarEvent[]): TaskWaitRow[] =>
+  tasksAsk("waitRows", { task: task ?? undefined, allTasks, events });
 
 /**
  * What the task `id` (none = a new one) can wait for, as rows to add (core
@@ -443,16 +447,22 @@ export const taskWaitRows = (task: Task | null | undefined, events?: readonly Ca
  */
 export const taskWaitChoices = (
   id: string | undefined,
+  allTasks: readonly Task[] | undefined,
   own: Iterable<string>,
   events?: readonly CalendarEvent[],
-): TaskWaitRow[] => tasksAsk("waitChoices", { id, own: [...own], events, localToday: localTodayIso() });
+): TaskWaitRow[] => tasksAsk("waitChoices", { id, allTasks, own: [...own], events, localToday: localTodayIso() });
 
 /**
  * The sub-tasks the page of `id` shows, the oldest first (5.49, core
  * `editing`); undefined where there can be none: a sub-task, a list entry.
  */
-export function taskSubtasks(id: string, myDeviceId: string | null | undefined, own: Iterable<string>): Task[] | undefined {
-  const page = tasksAsk<{ holdsSubs?: boolean; subs?: Task[] } | undefined>("editing", { id, myDeviceId: myDeviceId ?? undefined, own: [...own] });
+export function taskSubtasks(
+  id: string,
+  allTasks: readonly Task[] | undefined,
+  myDeviceId: string | null | undefined,
+  own: Iterable<string>,
+): Task[] | undefined {
+  const page = tasksAsk<{ holdsSubs?: boolean; subs?: Task[] } | undefined>("editing", { id, allTasks, myDeviceId: myDeviceId ?? undefined, own: [...own] });
   return page?.holdsSubs ? page.subs : undefined;
 }
 
