@@ -1,3 +1,4 @@
+import { matchDeviceLanguage } from "@/i18n/device-language";
 import type { ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import PublicSpace from "./app/components/PublicSpace";
@@ -72,7 +73,26 @@ async function zeigeFehlerseite(): Promise<boolean> {
   document.open();
   document.write(text);
   document.close();
+  fehlerseiteUebersetzen(text);
   return true;
+}
+
+/**
+ * 6785ab: hier gilt weiter die CSP von `public.html` (kein Skript IN der Seite,
+ * public-csp.conf), das Skript der 404-Seite läuft also nicht. Darum setzt das
+ * Bündel ihre Worte ein — aus derselben Tabelle, die in der Seite steht.
+ */
+function fehlerseiteUebersetzen(text: string): void {
+  const tabelle = /\/\*WORDS\*\/([\s\S]*?)\/\*END\*\//.exec(text)?.[1];
+  if (!tabelle) return;
+  const worteJeSprache = JSON.parse(tabelle) as Record<string, Record<string, string>>;
+  const sprache = matchDeviceLanguage((code) => code === "de" || code in worteJeSprache);
+  const meine = worteJeSprache[sprache];
+  if (!meine) return; // Deutsch steht schon da.
+  document.documentElement.lang = sprache;
+  document.documentElement.dir = sprache === "ar" ? "rtl" : "ltr";
+  document.title = meine.title;
+  for (const teil of document.querySelectorAll<HTMLElement>("[data-t]")) teil.textContent = meine[teil.dataset.t!] ?? teil.textContent;
 }
 
 // 3400 (card 0.1.104 ⑥): `aregoland.eu/echtheit` — die Prüfseite für eine

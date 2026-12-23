@@ -8718,7 +8718,8 @@ const websiteWords = scenarioOf({
  * 2.3.10) speak the visitor's language (public-page-words-check.ts), drawn in
  * Greek from a made-up house: `page` — the page, each section's window and the
  * page of a missing house; what the house wrote stands in its own language;
- * `report` — „Inhalt melden" up to „Als Beweis speichern"; `others` — „Schreib
+ * `report` — „Inhalt melden" up to „Als Beweis speichern", and the words of the
+ * file it saves; `others` — „Schreib
  * uns", the authenticity check, every text of the table. Nothing is sent.
  */
 const publicPageWords = scenarioOf({

@@ -28,7 +28,7 @@ export function crc32(bytes: Uint8Array): number {
 }
 
 export interface ZipEntry {
-  /** The path inside the archive, `/`-separated, ASCII. */
+  /** The path inside the archive, `/`-separated; stored as UTF-8. */
   name: string;
   bytes: Uint8Array;
   /** The file's time; the archive stores it in DOS form (2-second steps, local time). */

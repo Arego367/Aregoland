@@ -25,22 +25,18 @@
 
 import { filledOnTouch } from "@/app/lib/core/lazy-table";
 import { loadPageCore, pageAsk } from "@/app/lib/core/page-core";
+import type { FilePart, ReportFileWords } from "@/report-file/words";
 
 export { loadPageCore } from "@/app/lib/core/page-core";
 
 export type PageReportReason = "insult" | "spam" | "inappropriate" | "threat" | "mobbing" | "copyright" | "other";
 
-interface Tables { reasons: PageReportReason[]; words: Record<PageReportReason, string>; note: number; name: number; contact: number }
+interface Tables { reasons: PageReportReason[]; note: number; name: number; contact: number }
 const tables = (): Tables => pageAsk<Tables>("tables", {});
 
 /** The seven reasons (0.1.104 + copyright, 3400g) — the node's `REPORT_REASONS` in the same order. */
 export const PAGE_REPORT_REASONS: readonly PageReportReason[] = filledOnTouch<PageReportReason[]>([], (t) => {
   t.push(...tables().reasons);
-});
-
-/** The words for them, as the page and the PDF write them (de only, 0.1.104). */
-export const PAGE_REPORT_REASON_WORD: Record<PageReportReason, string> = filledOnTouch({} as Record<PageReportReason, string>, (t) => {
-  Object.assign(t, tables().words);
 });
 
 /** The limits of the note, the name and the e-mail. */
@@ -199,6 +195,6 @@ export async function decodeHandover(fragment: string): Promise<PageReport | nul
   return pageAsk<PageReport | null>("handoverRead", { value, now: Date.now() });
 }
 
-/** The readable lines of a page report — for the PDF and `meldung.txt` (de, as the page). */
-export const pageReportLines = (r: PageReport, extra: { fingerprint: string; stampedAt: number | null; nodeOk: boolean | null; alId?: string | null }): string[] =>
-  pageAsk("lines", { report: r, extra });
+/** The readable lines of a page report — for the PDF and `meldung.txt`, in the language of `words` (6785). */
+export const pageReportLines = (r: PageReport, words: ReportFileWords, extra: { fingerprint: string; stampedAt: number | null; nodeOk: boolean | null; alId?: string | null }): string[] =>
+  pageAsk<FilePart[][]>("lines", { report: r, extra }).map(words.line);

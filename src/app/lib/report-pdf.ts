@@ -56,11 +56,16 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, width: number): strin
   return out;
 }
 
-/** Draws the pieces onto as many A4 pages as they need, numbered at the foot. */
-export function drawPdfPages(pieces: ReadonlyArray<PdfPiece>): HTMLCanvasElement[] {
+/** Draws the pieces onto as many A4 pages as they need, numbered at the foot; `rtl`: from the right edge (6785). */
+export function drawPdfPages(pieces: ReadonlyArray<PdfPiece>, rtl = false): HTMLCanvasElement[] {
   const pages: Page[] = [newPage()];
   let page = pages[0];
   const width = PAGE_W - 2 * MARGIN;
+  const write = (ctx: CanvasRenderingContext2D, text: string, y: number) => {
+    ctx.direction = rtl ? "rtl" : "ltr";
+    ctx.textAlign = rtl ? "right" : "left";
+    ctx.fillText(text, rtl ? PAGE_W - MARGIN : MARGIN, y);
+  };
   const room = (h: number) => {
     if (page.y + h <= PAGE_H - MARGIN) return;
     page = newPage();
@@ -74,7 +79,7 @@ export function drawPdfPages(pieces: ReadonlyArray<PdfPiece>): HTMLCanvasElement
       const w = Math.round(p.bitmap.width * scale);
       const h = Math.round(p.bitmap.height * scale);
       room(h + 10);
-      page.ctx.drawImage(p.bitmap, MARGIN, page.y, w, h);
+      page.ctx.drawImage(p.bitmap, rtl ? PAGE_W - MARGIN - w : MARGIN, page.y, w, h);
       page.y += h + 10;
       continue;
     }
@@ -85,14 +90,14 @@ export function drawPdfPages(pieces: ReadonlyArray<PdfPiece>): HTMLCanvasElement
       room(size + 10);
       page.ctx.font = font;
       page.ctx.fillStyle = p.color ?? "#111111";
-      page.ctx.fillText(l, MARGIN, page.y);
+      write(page.ctx, l, page.y);
       page.y += Math.round(size * 1.4);
     }
   }
   pages.forEach((p, i) => {
     p.ctx.font = `18px system-ui, Arial, sans-serif`;
     p.ctx.fillStyle = "#777777";
-    p.ctx.fillText(`Aregoland · ${i + 1} / ${pages.length}`, MARGIN, PAGE_H - MARGIN + 30);
+    write(p.ctx, `Aregoland · ${i + 1} / ${pages.length}`, PAGE_H - MARGIN + 30);
   });
   return pages.map((p) => p.canvas);
 }
@@ -154,9 +159,9 @@ export function pdfOfJpegPages(pages: ReadonlyArray<{ jpeg: Uint8Array; width: n
 }
 
 /** The pieces as one PDF file's bytes. */
-export async function buildPdf(pieces: ReadonlyArray<PdfPiece>, title: string): Promise<Uint8Array> {
+export async function buildPdf(pieces: ReadonlyArray<PdfPiece>, title: string, rtl = false): Promise<Uint8Array> {
   const pages = [];
-  for (const c of drawPdfPages(pieces)) pages.push({ jpeg: await jpegOf(c), width: c.width, height: c.height });
+  for (const c of drawPdfPages(pieces, rtl)) pages.push({ jpeg: await jpegOf(c), width: c.width, height: c.height });
   return pdfOfJpegPages(pages, title);
 }
 

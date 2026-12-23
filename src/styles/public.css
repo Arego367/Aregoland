@@ -56,6 +56,8 @@
 /* Aufgabe 3347r — der E-Mail-Link der Kontakt-Zeile (`mailtoHref`). Traegt
  * keine Klassen; steht hier, weil der Waechter jede Buendel-Datei verlangt. */
 @source '../app/lib/mailto-href.ts';
+/* Aufgabe 6785 — die Worte der gespeicherten Meldung (Datei, keine Klassen). */
+@source '../report-file/words.ts';
 @source '../app/lib/tel-href.ts';
 @source '../app/components/ContactPhone.tsx';
 /* Aufgabe 3312az — die Kacheln der zugeklappten Bereiche: `SectionTile` mit den

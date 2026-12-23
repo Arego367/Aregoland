@@ -14,7 +14,8 @@
  * The window speaks the visitor's language (6785, `pageWord`,
  * src/public-page/words.ts). What a report carries keeps its fixed values: the
  * reasons' ids and the fixed German name of a Bereich (`gespeichert`), so the
- * founder and we read the same whatever the visitor speaks.
+ * founder and we read the same whatever the visitor speaks. The files of „Als
+ * Datei" are the visitor's own: they speak their language (src/report-file).
  */
 import { usePageCore } from "@/app/hooks/use-page-core";
 import { useMemo, useState, type ReactNode } from "react";
@@ -23,7 +24,7 @@ import Button from "./Button";
 import LiveRegion from "./LiveRegion";
 import ReportCheckRow from "./ReportCheckRow";
 import { HouseText, InlineError, NoticeBox, TextField } from "@/public-page/plain";
-import { pageWord, pageWordParts, utcDay, utcTime, type PageWord } from "@/public-page/words";
+import { pageLanguage, pageWord, pageWordParts, utcDay, utcTime, type PageWord } from "@/public-page/words";
 import {
   PAGE_REPORT_LIMITS, PAGE_REPORT_REASONS, cleanContact, encodeHandover,
   nodeReportBody, pageReportFingerprint, pageReportLines, platformPagePart, verifyNodeProof,
@@ -32,6 +33,7 @@ import {
 import { buildPdf, handOverFiles } from "@/app/lib/report-pdf";
 import { aregolandApiBase, aregolandAppAddress, sendPublicReport, sendReportToNode, stampEvidence } from "@/app/lib/page-report-net";
 import { buildZip } from "@/app/lib/report-zip";
+import { loadReportFileWords } from "@/report-file/words";
 
 /** The app, where a copy is signed with the person's AL-ID. */
 
@@ -58,7 +60,7 @@ type Phase =
   | { kind: "sending" }
   | { kind: "sent"; founder: boolean; us: boolean }
   | { kind: "beweis" }
-  | { kind: "datei"; busy: boolean; done: boolean; stampedAt: number | null };
+  | { kind: "datei"; busy: boolean; done: boolean; stampedAt: number | null; files?: { pdf: string; zip: string } };
 
 /** 4457ab: shows once the page module (its rules) stands — loaded when „Melden" opens. */
 export default function PageReportWindow(props: PageReportWindowProps) {
@@ -145,20 +147,23 @@ function PageReportWindowBody({ data, seenAt, slug, houseName, bereiche, onZurue
       // Only the fingerprint goes to us, and only for a time: no name, no content.
       const stampedAt = await stampEvidence(aregolandApiBase(), fingerprint);
       const nodeOk = await verifyNodeProof(data);
-      const lines = pageReportLines(r, { fingerprint, stampedAt, nodeOk });
+      const words = await loadReportFileWords(pageLanguage());
+      const lines = pageReportLines(r, words, { fingerprint, stampedAt, nodeOk });
       const stamp = new Date(r.snapshot.seenAt).toISOString().slice(0, 19).replace(/[:T]/g, "-");
-      const pdf = await buildPdf(lines.map((l, i) => (i === 0 ? { kind: "text" as const, text: l, size: 36, bold: true } : l ? { kind: "text" as const, text: l } : { kind: "gap" as const, height: 16 })), `Meldung: ${houseName}`);
+      const files = { pdf: `${words.word("name")}-${stamp}.pdf`, zip: `${words.word("name")}-${stamp}.zip` };
+      const title = `${words.word("name")}: ${houseName}`;
+      const pdf = await buildPdf(lines.map((l, i) => (i === 0 ? { kind: "text" as const, text: l, size: 36, bold: true } : l ? { kind: "text" as const, text: l } : { kind: "gap" as const, height: 16 })), title, words.rtl);
       const enc = new TextEncoder();
       const zip = buildZip([
-        { name: `Meldung-${stamp}.pdf`, bytes: pdf },
+        { name: files.pdf, bytes: pdf },
         { name: "meldung.txt", bytes: enc.encode(lines.join("\n") + "\n") },
         { name: "meldung.json", bytes: enc.encode(JSON.stringify({ kind: "aregoland-page-report", v: 1, report: r, fingerprint, stamped_at: stampedAt }, null, 1)) },
       ]);
       await handOverFiles([
-        new File([pdf as BlobPart], `Meldung-${stamp}.pdf`, { type: "application/pdf" }),
-        new File([zip as BlobPart], `Meldung-${stamp}.zip`, { type: "application/zip" }),
-      ], `Meldung: ${houseName}`);
-      setPhase({ kind: "datei", busy: false, done: true, stampedAt });
+        new File([pdf as BlobPart], files.pdf, { type: "application/pdf" }),
+        new File([zip as BlobPart], files.zip, { type: "application/zip" }),
+      ], title);
+      setPhase({ kind: "datei", busy: false, done: true, stampedAt, files });
     } catch {
       setFileRefusal(pageWord("filesFailed"));
       setPhase({ kind: "datei", busy: false, done: false, stampedAt: null });
@@ -215,14 +220,13 @@ function PageReportWindowBody({ data, seenAt, slug, houseName, bereiche, onZurue
   }
 
   if (phase.kind === "datei" && phase.done) {
-    const stamp = new Date(seenAt).toISOString().slice(0, 19).replace(/[:T]/g, "-");
     return fenster(pageWord("saveProof"), () => setPhase({ kind: "beweis" }), bestaetigung(
       pageWord("savedTitle"),
       <>
         <p className="text-sm text-fg-muted">
           {pageWordParts("savedFiles", {
-            pdf: <span className="font-mono break-all" dir="ltr">Meldung-{stamp}.pdf</span>,
-            zip: <span className="font-mono break-all" dir="ltr">Meldung-{stamp}.zip</span>,
+            pdf: <span className="font-mono break-all" dir="auto">{phase.files?.pdf}</span>,
+            zip: <span className="font-mono break-all" dir="auto">{phase.files?.zip}</span>,
           })}
         </p>
         <p className="text-sm text-fg-muted">

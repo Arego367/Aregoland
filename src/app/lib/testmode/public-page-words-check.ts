@@ -1,7 +1,7 @@
 /**
  * 6785 — the public pages in Greek (scenario `house.public-page-words`): the
  * page of a made-up house with every block, each of its windows, the report
- * window, „Schreib uns" and the authenticity check. They have their own words
+ * window, the file of a saved report, „Schreib uns" and the authenticity check. They have their own words
  * (src/public-page/words.ts), so the app's language is not touched. What the
  * house wrote is German here: it must stand untouched and say its own
  * language. The answer of the house's node is laid in, no node is asked, the
@@ -14,8 +14,11 @@ import EchtheitSeite from '@/app/components/EchtheitSeite';
 import PublicSpace, { type PublicSpaceData } from '@/app/components/PublicSpace';
 import { SchreibUnsSeite } from '@/app/components/SchreibUns';
 import { loadPageCore } from '@/app/lib/core/page-core';
+import { nodeReportBody, pageReportLines, type PageData, type PageReport } from '@/app/lib/page-report';
+import { reportsAsk, reportsReady } from '@/app/lib/reports-core';
 import { noFixedWord } from '@/app/lib/testmode/greek-words';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
+import { loadReportFileWords, type FilePart } from '@/report-file/words';
 import { loadPageWords, pageLanguage, pageWord, pageWordList } from '@/public-page/words';
 
 const LANGUAGE = 'el';
@@ -117,6 +120,47 @@ export async function checkReportWords(signal: AbortSignal): Promise<void> {
     flushSync(() => save.click());
     noFixedWord('Als Beweis speichern', host, SAME_EVERYWHERE);
   });
+  await checkReportFile();
+}
+
+const report = (id: string | null, title: string | null, said: boolean): PageReport => ({
+  snapshot: { url: 'https://example.org/', host: 'example.org', slug: 'hausprobe', house: HOUSE, seenAt: Date.now(), data: PAGE() as unknown as PageData },
+  target: { kind: id ? 'block' : 'house', id, title },
+  reasons: said ? ['insult', 'spam', 'inappropriate', 'threat', 'mobbing', 'copyright', 'other'] : [],
+  note: '', name: '', goodFaith: said, contact: '',
+});
+
+/** Fixed in the file in every language: how the check value and the signature are made, the made-up values. */
+const SAME_IN_FILE = [...SAME_EVERYWHERE, /https?:\/\/\S*/, /\bUTC\b/, /\bSHA-256\b/, /\bECDSA\b/, /\bBase64\b/, /aregoland\/report-proof\/\S+/, /\bPROBE\d*\b/, /-[\dT-]+\.(?:pdf|zip)\b/];
+
+/** The saved report as a file (PDF, `meldung.txt`, `echtheit.txt`, its name): the saver's language; what is sent keeps its stored names. */
+async function checkReportFile(): Promise<void> {
+  await reportsReady();
+  const greek = await loadReportFileWords(LANGUAGE);
+  if (greek.language !== LANGUAGE) throw new Error('die griechischen Worte der Datei fehlen');
+  const read = (state: string, lines: readonly string[]) => {
+    const paper = document.createElement('div');
+    paper.append(...lines.map((l) => { const p = document.createElement('p'); p.textContent = l; return p; }));
+    noFixedWord(state, paper, SAME_IN_FILE);
+  };
+  const cases = [
+    { r: report(null, null, true), nodeOk: true, stampedAt: Date.now(), alId: 'PROBE1' },
+    { r: report('news', 'Neuigkeiten', true), nodeOk: false, stampedAt: null, alId: null },
+    { r: report('recht', 'Rechtliches', false), nodeOk: null, stampedAt: null, alId: null },
+  ];
+  for (const { r, ...extra } of cases) read('Datei der Meldung', pageReportLines(r, greek, { ...extra, fingerprint: 'PROBE2' }));
+  // The kept report in the app: the files' names and `echtheit.txt`.
+  type Own = Array<{ s: string } | { f: string; args?: Record<string, FilePart[]> }>;
+  const own = (line: Own) => greek.line(line.map((p): FilePart => ('f' in p ? { t: p.f, args: p.args } : p)));
+  for (const proof of [null, { fingerprint: 'PROBE2', deviceId: 'PROBE3', signature: 'PROBE4', confirmedAt: null }, { fingerprint: 'PROBE2', deviceId: 'PROBE3', signature: 'PROBE4', confirmedAt: Date.now(), confirmedAlId: 'PROBE1' }]) {
+    const kept = { id: 'PROBE', savedAt: Date.now(), target: { name: HOUSE }, reporter: { alId: 'PROBE1' }, messages: [], proof };
+    const plan = reportsAsk<{ names: { pdf: Own; zip: Own }; proofLines: Own[] }>({ q: 'share', op: 'files', input: JSON.stringify({ report: kept, canonical: '' }) });
+    read('echtheit.txt', plan.proofLines.map(own).map((l) => l.replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/, '')));
+    read('Name der Datei', [own(plan.names.pdf), own(plan.names.zip)]);
+  }
+  // What goes to the founder keeps the stored German name, whatever the visitor reads.
+  const sent = nodeReportBody(cases[1].r) as { target?: { title?: string } };
+  if (sent.target?.title !== undefined && sent.target.title !== 'Neuigkeiten') throw new Error('die gesendete Meldung trägt nicht mehr den gespeicherten Namen des Bereichs');
 }
 
 /** „Schreib uns", the authenticity check, and every single text of the table. */

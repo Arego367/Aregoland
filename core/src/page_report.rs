@@ -2,7 +2,7 @@
 //! houses", 3400; cover 4457 piece 6), moved into the core from
 //! `src/app/lib/page-report.ts`:
 //!
-//! * the seven reasons, their words and the limits;
+//! * the seven reasons and the limits;
 //! * cleaning a text, an e-mail and the reasons — the same on every side (the
 //!   node and our server clean the same way);
 //! * the node's canonical form of its page (`canonicalValue` of
@@ -15,7 +15,9 @@
 //! * the body to the node (never the reporter's identity) and the page part
 //!   of a report to us;
 //! * the handover into the app: what is packed, what is read back;
-//! * the readable lines for the PDF and `meldung.txt` (de, as the page).
+//! * the readable lines for the PDF and `meldung.txt`, as parts: which line
+//!   stands where. The words are the web's (6785, `src/report-file/words.json`),
+//!   in the language of whoever saves the file.
 //!
 //! What stays on the web: gzip and base64url of the handover fragment, the
 //! clock (handed in), the network. It answers through [`query`]: on the web
@@ -29,17 +31,6 @@ use crate::viewmodel::CoreError;
 
 /// The seven reasons — the node's `REPORT_REASONS` in the same order.
 pub const REASONS: [&str; 7] = ["insult", "spam", "inappropriate", "threat", "mobbing", "copyright", "other"];
-
-/// The words for them, as the page and the PDF write them (de only, 0.1.104).
-pub const REASON_WORDS: [(&str, &str); 7] = [
-    ("insult", "Beleidigung oder Belästigung"),
-    ("spam", "Spam oder Betrug"),
-    ("inappropriate", "Nacktbilder, Gewalt oder anderes Unangemessenes"),
-    ("threat", "Drohung oder Gefahr"),
-    ("mobbing", "Mobbing"),
-    ("copyright", "Urheberrecht oder Kopierschutz verletzt"),
-    ("other", "Etwas anderes"),
-];
 
 pub const NOTE_MAX: usize = 4000;
 pub const NAME_MAX: usize = 200;
@@ -619,12 +610,42 @@ fn when(v: Option<&Jv>) -> Result<String, CoreError> {
     Ok(format!("{} UTC", &t[..19]))
 }
 
-fn word(r: &Jv) -> U16 {
-    REASON_WORDS.iter().find(|(k, _)| r.is_str(k)).map(|(_, w)| u16s(w)).unwrap_or_default()
+/// A part of a line that stands as it is.
+fn text_part(text: U16) -> Jv {
+    let mut o = JsObject::new();
+    o.set("s", Jv::Str(text));
+    Jv::Obj(o)
 }
 
-/// `pageReportLines`: the readable lines of a page report (de, as the page).
-pub fn report_lines(r: &Jv, extra: &Jv) -> Result<Vec<U16>, CoreError> {
+/// A word by its key.
+fn word_part(key: &str) -> Jv {
+    let mut o = JsObject::new();
+    o.set("t", Jv::s(key));
+    Jv::Obj(o)
+}
+
+/// A word by its key with one argument.
+fn word_with(key: &str, name: &str, value: Jv) -> Jv {
+    let mut args = JsObject::new();
+    args.set(name, Jv::Arr(vec![value]));
+    let mut o = JsObject::new();
+    o.set("t", Jv::s(key));
+    o.set("args", Jv::Obj(args));
+    Jv::Obj(o)
+}
+
+/// `<word>: <value>`.
+fn fact(key: &str, value: Vec<Jv>) -> Vec<Jv> {
+    let mut out = vec![word_part(key), text_part(u16s(": "))];
+    out.extend(value);
+    out
+}
+
+/// `pageReportLines`: the readable lines of a page report as parts — a text
+/// (`{"s"}`), a word by its key with its arguments (`{"t", "args"}`), as in
+/// `cards/app/reports/share.rs`. The reported part's title carries its id
+/// (`{"s", "part"}`): under it the web knows our own names of the parts.
+pub fn report_lines(r: &Jv, extra: &Jv) -> Result<Vec<Vec<Jv>>, CoreError> {
     let rr = Some(r);
     let snap = need(rr, "snapshot")?;
     let sn = snap.as_ref();
@@ -633,85 +654,84 @@ pub fn report_lines(r: &Jv, extra: &Jv) -> Result<Vec<U16>, CoreError> {
     let reasons = need(rr, "reasons")?;
     let ex = |k: &str| member(Some(extra), k);
     let quote = quote(data.as_ref().unwrap_or(&Jv::Null), target.as_ref().unwrap_or(&Jv::Null))?;
-    let l = |text: String| u16s(&text);
-    let cat = |a: &str, b: U16| {
-        let mut out = u16s(a);
-        out.extend(b);
-        out
-    };
-    let mut out: Vec<U16> = vec![l("Meldung einer öffentlichen Seite".into()), Vec::new()];
-    out.push(cat("Haus: ", tpl(need(sn, "house")?.as_ref())));
-    out.push(cat("Adresse: ", tpl(need(sn, "url")?.as_ref())));
-    out.push(l(format!("Gesehen: {}", when(need(sn, "seenAt")?.as_ref())?)));
-    out.push(if need(target.as_ref(), "kind")?.is_some_and(|k| k.is_str("house")) {
-        l("Gemeldet: Das ganze Haus".into())
-    } else {
-        let title = match need(target.as_ref(), "title")? {
-            None | Some(Jv::Null) => need(target.as_ref(), "id")?,
-            t => t,
-        };
-        let mut x = cat("Gemeldet: Bereich „", tpl(title.as_ref()));
-        x.extend(u16s("“"));
-        x
-    });
-    let mut node = cat("Ausgeliefert von: Knoten ", tpl(need(sn, "host")?.as_ref()));
+    let plain = |text: &str| text_part(u16s(text));
+    let mut out: Vec<Vec<Jv>> = vec![vec![word_part("title")], Vec::new()];
+    out.push(fact("house", vec![text_part(tpl(need(sn, "house")?.as_ref()))]));
+    out.push(fact("address", vec![text_part(tpl(need(sn, "url")?.as_ref()))]));
+    out.push(fact("seen", vec![plain(&when(need(sn, "seenAt")?.as_ref())?)]));
+    out.push(fact(
+        "reported",
+        vec![if need(target.as_ref(), "kind")?.is_some_and(|k| k.is_str("house")) {
+            word_part("whole")
+        } else {
+            let id = need(target.as_ref(), "id")?;
+            let title = match need(target.as_ref(), "title")? {
+                None | Some(Jv::Null) => id.clone(),
+                t => t,
+            };
+            let mut part = JsObject::new();
+            part.set("s", Jv::Str(tpl(title.as_ref())));
+            part.set("part", Jv::Str(tpl(id.as_ref())));
+            word_with("block", "title", Jv::Obj(part))
+        }],
+    ));
+    let mut node = vec![word_with("node", "host", text_part(tpl(need(sn, "host")?.as_ref())))];
     let nid = member(member(data.as_ref(), "node_proof").as_ref(), "node_id");
     if truthy(nid.as_ref()) {
-        node.extend(u16s(" ("));
-        node.extend(tpl(nid.as_ref()));
-        node.extend(u16s(")"));
+        node.extend([plain(" ("), text_part(tpl(nid.as_ref())), plain(")")]);
     }
-    out.push(node);
-    let ok = ex("nodeOk");
-    out.push(l(format!(
-        "Unterschrift des Knotens: {}",
-        match &ok {
-            Some(Jv::Null) => "keine – die Seite kam nicht von einem Knoten",
-            o if truthy(o.as_ref()) => "geprüft, stimmt",
-            _ => "stimmt nicht",
-        }
-    )));
+    out.push(fact("servedBy", node));
+    out.push(fact(
+        "signature",
+        vec![word_part(match &ex("nodeOk") {
+            Some(Jv::Null) => "sigNone",
+            o if truthy(o.as_ref()) => "sigOk",
+            _ => "sigBad",
+        })],
+    ));
     let words = match &reasons {
         None | Some(Jv::Null) => return Err(type_error("Cannot read properties of undefined (reading 'length')")),
-        Some(Jv::Arr(a)) if !a.is_empty() => join(a.iter().map(word).collect(), ", "),
+        Some(Jv::Arr(a)) if !a.is_empty() => {
+            let mut ws = Vec::new();
+            for r in REASONS.iter().filter(|r| a.iter().any(|x| x.is_str(r))) {
+                if !ws.is_empty() {
+                    ws.push(plain(", "));
+                }
+                ws.push(word_part(&format!("reason_{r}")));
+            }
+            ws
+        }
         Some(Jv::Str(t)) if !t.is_empty() => return Err(type_error("r.reasons.map is not a function")),
-        _ => u16s("—"),
+        _ => vec![plain("—")],
     };
-    out.push(cat("Gründe: ", words));
-    let or_dash = |v: Option<Jv>| if truthy(v.as_ref()) { tpl(v.as_ref()) } else { u16s("—") };
-    out.push(cat("Notiz: ", or_dash(need(rr, "note")?)));
+    out.push(fact("reasons", words));
+    let or_dash = |v: Option<Jv>| vec![if truthy(v.as_ref()) { text_part(tpl(v.as_ref())) } else { plain("—") }];
+    out.push(fact("note", or_dash(need(rr, "note")?)));
     if includes(reasons.as_ref(), "copyright")? {
-        out.push(cat("Name: ", or_dash(need(rr, "name")?)));
-        out.push(l(format!("Angaben nach bestem Wissen: {}", if truthy(need(rr, "goodFaith")?.as_ref()) { "ja" } else { "nein" })));
+        out.push(fact("person", or_dash(need(rr, "name")?)));
+        out.push(fact("honest", vec![word_part(if truthy(need(rr, "goodFaith")?.as_ref()) { "yes" } else { "no" })]));
     }
     let contact = need(rr, "contact")?;
     if truthy(contact.as_ref()) {
-        out.push(cat("Antwort an: ", tpl(contact.as_ref())));
+        out.push(fact("answerTo", vec![text_part(tpl(contact.as_ref()))]));
     }
     out.push(Vec::new());
-    out.push(l("So sah es aus:".into()));
+    out.push(vec![word_part("looked"), plain(":")]);
     if quote.is_empty() {
-        out.push(l("—".into()));
+        out.push(vec![plain("—")]);
     } else {
-        out.extend(quote.split(|u| *u == 0x0A).map(<[u16]>::to_vec));
+        out.extend(quote.split(|u| *u == 0x0A).map(|l| if l.is_empty() { Vec::new() } else { vec![text_part(l.to_vec())] }));
     }
     out.push(Vec::new());
-    out.push(l("Echtheit".into()));
+    out.push(vec![word_part("proof")]);
     let al = ex("alId");
-    if truthy(al.as_ref()) {
-        let mut x = cat("Gespeichert in der App, unterschrieben für AL-ID ", tpl(al.as_ref()));
-        x.push(b'.' as u16);
-        out.push(x);
-    } else {
-        out.push(l("Gespeichert ohne Konto, ohne AL-ID.".into()));
-    }
-    let stamped = ex("stampedAt");
-    out.push(match &stamped {
-        Some(Jv::Null) => l("Prüfwert noch nicht bei Aregoland bestätigt.".into()),
-        other => l(format!("Prüfwert bei Aregoland bestätigt: {}", when(other.as_ref())?)),
-    });
-    out.push(cat("Prüfwert (SHA-256): ", tpl(ex("fingerprint").as_ref())));
-    out.push(l("Prüfen kann es jeder auf aregoland.eu/echtheit.".into()));
+    out.push(vec![if truthy(al.as_ref()) { word_with("inApp", "id", text_part(tpl(al.as_ref()))) } else { word_part("asFile") }]);
+    out.push(vec![match &ex("stampedAt") {
+        Some(Jv::Null) => word_part("stampNo"),
+        other => word_with("stampYes", "when", plain(&when(other.as_ref())?)),
+    }]);
+    out.push(fact("checkValue", vec![text_part(tpl(ex("fingerprint").as_ref()))]));
+    out.push(vec![word_part("anyone")]);
     Ok(out)
 }
 
@@ -726,13 +746,8 @@ pub fn query(q: &str, input: &str) -> Result<String, CoreError> {
     let report = || i.get("report").cloned().unwrap_or(Jv::Null);
     Ok(match q {
         "tables" => {
-            let mut words = JsObject::new();
-            for (k, w) in REASON_WORDS {
-                words.set(k, Jv::s(w));
-            }
             let mut o = JsObject::new();
             o.set("reasons", Jv::Arr(REASONS.iter().map(|r| Jv::s(r)).collect()));
-            o.set("words", Jv::Obj(words));
             o.set("note", Jv::Num(NOTE_MAX as f64));
             o.set("name", Jv::Num(NAME_MAX as f64));
             o.set("contact", Jv::Num(CONTACT_MAX as f64));
@@ -766,7 +781,7 @@ pub fn query(q: &str, input: &str) -> Result<String, CoreError> {
             handover_read(&get("value"), now).unwrap_or(Jv::Null).text()
         }
         "mailtoHref" => crate::page_mailto::mailto_href(i.get("raw"))?.map_or(Jv::Null, Jv::Str).text(),
-        "lines" => Jv::Arr(report_lines(&report(), &get("extra"))?.into_iter().map(Jv::Str).collect()).text(),
+        "lines" => Jv::Arr(report_lines(&report(), &get("extra"))?.into_iter().map(Jv::Arr).collect()).text(),
         other => return Err(bad(&format!("unknown question `{other}`"))),
     })
 }

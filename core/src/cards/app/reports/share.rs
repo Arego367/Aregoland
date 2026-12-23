@@ -7,7 +7,9 @@
 //! The words stay the web's: a line comes as parts — a text as it is
 //! (`{"s"}`), a word by its key with its arguments (`{"t", "args"}`, each
 //! argument again parts), a moment the device writes in its own way
-//! (`{"date"}`). The web turns the parts into text with its `t` and its
+//! (`{"date"}`). A word of the file itself (6785: its name, `echtheit.txt`, a
+//! page report's title) stands as `{"f", "args"}`: it comes from the file's own
+//! word table (`src/report-file/words.json`), not from the app's. The web turns the parts into text with its `t` and its
 //! clock, draws the PDF and packs the zip.
 
 use serde_json::{json, Value};
@@ -56,6 +58,11 @@ fn t(key: impl Into<String>) -> Value {
 
 fn t_args(key: &str, args: Value) -> Value {
     json!({ "t": key, "args": args })
+}
+
+/// A word of the file's own table.
+fn f(key: &str) -> Value {
+    json!({ "f": key })
 }
 
 fn date(v: Option<&Jv>) -> Value {
@@ -169,25 +176,26 @@ fn iso_of(v: Option<&Jv>) -> Result<String, CoreError> {
     }
 }
 
-/// `echtheit.txt`: the fingerprint, the device, the signed string, the
-/// signature, our confirmation — or that there is none.
-pub fn proof_text(rep: &Jv) -> Result<String, CoreError> {
-    let Some(p) = rep.get("proof").filter(|p| p.truthy()) else { return Ok("Kein Prüfwert.\n".into()) };
+/// `echtheit.txt` as parts: the fingerprint, the device, the signed string,
+/// the signature, our confirmation — or that there is none.
+pub fn proof_lines(rep: &Jv) -> Result<Value, CoreError> {
+    let Some(p) = rep.get("proof").filter(|p| p.truthy()) else { return Ok(json!([[f("none")]])) };
     let (fp, dev) = (tpl(p.get("fingerprint")), tpl(p.get("deviceId")));
-    let confirmed = match p.get("confirmedAt") {
-        Some(Jv::Null) => "noch nicht".to_string(),
-        at => iso_of(at)?,
-    };
-    let al = p.get("confirmedAlId").filter(|a| a.truthy()).map(|a| format!(" für AL-ID {}", tpl(Some(a)))).unwrap_or_default();
-    Ok([
-        format!("Prüfwert (SHA-256): {fp}"),
-        format!("Gerät (Aregoland-ID): {dev}"),
-        format!("Unterschrieben: aregoland/report-proof/v1|{dev}|{fp}"),
-        format!("Signatur (ECDSA P-256, Base64): {}", tpl(p.get("signature"))),
-        format!("Bestätigt von Aregoland: {confirmed}{al}"),
-        String::new(),
-    ]
-    .join("\n"))
+    let mut confirmed = vec![f("confirmedBy"), s(": ")];
+    confirmed.push(match p.get("confirmedAt") {
+        Some(Jv::Null) => f("notYet"),
+        at => s(iso_of(at)?),
+    });
+    if let Some(al) = p.get("confirmedAlId").filter(|a| a.truthy()) {
+        confirmed.extend([s(" "), json!({ "f": "forAlId", "args": { "id": [s(tpl(Some(al)))] } })]);
+    }
+    Ok(json!([
+        [f("checkValue"), s(format!(": {fp}"))],
+        [f("device"), s(format!(": {dev}"))],
+        [f("signed"), s(format!(": aregoland/report-proof/v1|{dev}|{fp}"))],
+        [f("signatureLine"), s(format!(": {}", tpl(p.get("signature"))))],
+        confirmed,
+    ]))
 }
 
 /// `JSON.stringify(v, null, 1)`.
@@ -253,12 +261,12 @@ fn confirmed_at(rep: &Jv) -> Jv {
     }
 }
 
-/// The files around a kept report: their names, `echtheit.txt` or
+/// The files around a kept report: their names (as parts), `echtheit.txt` or
 /// `meldung.json`, `pruefwert.json`, the media in the zip and the PDF's title.
 pub fn files(i: &Jv) -> Result<Value, CoreError> {
     let rep = i.get("report").ok_or_else(|| bad("no `report`"))?;
     let stamp: String = iso_of(rep.get("savedAt"))?.chars().take(19).map(|c| if c == ':' || c == 'T' { '-' } else { c }).collect();
-    let names = json!({ "pdf": format!("Meldung-{stamp}.pdf"), "zip": format!("Meldung-{stamp}.zip") });
+    let names = json!({ "pdf": [f("name"), s(format!("-{stamp}.pdf"))], "zip": [f("name"), s(format!("-{stamp}.zip"))] });
     if let Some(page) = rep.get("page").filter(|p| p.truthy()) {
         let mut o = JsObject::new();
         o.set("kind", Jv::s("aregoland-page-report"));
@@ -269,7 +277,7 @@ pub fn files(i: &Jv) -> Result<Value, CoreError> {
         o.set("confirmed_at", confirmed_at(rep));
         return Ok(json!({
             "names": names,
-            "pdfTitle": [s(format!("Meldung: {}", tpl(get(page, &["report", "snapshot", "house"]))))],
+            "pdfTitle": [f("name"), s(format!(": {}", tpl(get(page, &["report", "snapshot", "house"]))))],
             "json": { "name": "meldung.json", "text": pretty(&Jv::Obj(o)) },
         }));
     }
@@ -298,7 +306,7 @@ pub fn files(i: &Jv) -> Result<Value, CoreError> {
     Ok(json!({
         "names": names,
         "pdfTitle": [t("help.reportViewTitle"), s(format!(": {}", tpl(get(rep, &["target", "name"]))))],
-        "proofText": proof_text(rep)?,
+        "proofLines": proof_lines(rep)?,
         "json": { "name": "pruefwert.json", "text": pretty(&Jv::Obj(o)) },
         "media": media,
     }))

@@ -7,7 +7,9 @@
      Gleiches Aussehen wie die Rechts-Seiten (impressum.html), nichts von
      fremden Servern. Deutsch steht fest da; das Skript am Ende setzt die
      Sprache des Besuchers ein (6785), sonst Englisch. Es steht IN der Seite:
-     auf unseren Adressen liefert nginx keine weitere Datei dazu aus. -->
+     auf unseren Adressen liefert nginx keine weitere Datei dazu aus. Wo die
+     Haus-Seite diese hier einsetzt (src/public-main.tsx), verbietet ihre CSP
+     das Skript; dort liest das Bündel die Tabelle WORDS bis END als JSON. -->
 <html lang="de">
 <head>
   <meta charset="UTF-8" />
