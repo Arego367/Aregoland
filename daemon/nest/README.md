@@ -128,7 +128,7 @@ Q1422/Q1503; Designer-Blatt `Designer/In-Bau/Nest-Heimnetz-Fassung2-5995.html`):
   `CAP_NET_BIND_SERVICE`); ist er belegt, 8780.
 - **Für die App:** der Dienst `_aregoland-nest._tcp` mit TXT
   `v, name, host, state=new|linked, port` und `code` NUR solange nicht verbunden;
-  dasselbe ohne `code` unter `GET /nest-home.json`. Keine CORS-Freigabe, und
+  dasselbe ohne `code`, dazu `version`, unter `GET /nest-home.json`. Keine CORS-Freigabe, und
   ein fremder Host-Name wird auf die IP umgeleitet: Eine Website, die jemand im
   Heimnetz offen hat, liest weder Code noch Namen (6845).
 - **Nur das Heimnetz:** Seite und Namens-Antworten gehen nur an private Adressen

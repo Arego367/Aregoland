@@ -6,7 +6,9 @@
 //     port 80 held by something else (a person's own server with a web server)
 //     → HOME_FALLBACK_PORT, the console and the app learn the port;
 //   * the name and the service record (nest-mdns.js) the app browses (5995p).
-// Plus `GET /nest-home.json` — the TXT record's facts without the code.
+// Plus `GET /nest-home.json` — the TXT record's facts without the code, and
+// this program's version (as /nest/health names it): on a machine with several
+// Nests the test devices tell by it which one answers on a page's port.
 //
 // 6845: only the home network's people read this, no website they have open.
 // No CORS grant on any answer (the app searches by mDNS and never fetches this
@@ -60,6 +62,11 @@ export function homeFacts(state, port) {
     port: String(port),
     ...(!linked && state.code ? { code: state.code } : {}),
   };
+}
+
+/** This program's version (version.json next to it), '' when the file is missing. */
+function ownVersion() {
+  try { return String(JSON.parse(readFileSync(new URL('./version.json', import.meta.url), 'utf8')).version ?? ''); } catch { return ''; }
 }
 
 /**
@@ -148,7 +155,7 @@ export async function startHome({ initial = {}, log = () => {}, ports = [HOME_PO
     }
     if (path === '/nest-home.json') {
       const { code: _code, ...facts } = homeFacts(state, port);
-      const body = JSON.stringify(facts);
+      const body = JSON.stringify({ ...facts, version: ownVersion() });
       res.writeHead(200, { ...head, 'Content-Type': 'application/json; charset=utf-8' });
       res.end(req.method === 'HEAD' ? undefined : body);
       return;
