@@ -128,7 +128,7 @@ export const BAUSTEIN_FORMULARE: Partial<Record<SiteBlockId, BausteinFormular>> 
     introKey: "spaces.siteIntro_angebot",
     // 3312x: die Überschrift des Abschnitts. Leer bleibt es „Was wir machen“.
     felder: [
-      { key: "heading", labelKey: "spaces.siteField_heading", placeholder: "Was wir machen",
+      { key: "heading", labelKey: "spaces.siteField_heading", placeholderKey: "spaces.siteExample_offerHeading",
         hintKey: "spaces.siteHint_offerHeading" },
     ],
     liste: {

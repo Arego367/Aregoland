@@ -4,8 +4,10 @@
      (deploy/nginx/aregoland.conf). Darum stehen alle Links ABSOLUT: auf app.
      gibt es kein /impressum. (Die mitgebrachten Haus-Adressen, auf denen / das
      Haus und nicht Aregoland war, sind seit 3400eo weg.)
-     Gleiches Aussehen wie die Rechts-Seiten (impressum.html), nur Deutsch, kein
-     Skript, nichts von fremden Servern. -->
+     Gleiches Aussehen wie die Rechts-Seiten (impressum.html), nichts von
+     fremden Servern. Deutsch steht fest da; das Skript am Ende setzt die
+     Sprache des Besuchers ein (6785), sonst Englisch. Es steht IN der Seite:
+     auf unseren Adressen liefert nginx keine weitere Datei dazu aus. -->
 <html lang="de">
 <head>
   <meta charset="UTF-8" />
@@ -60,7 +62,7 @@
     a.ziel:hover, a.ziel:focus-visible { border-color: #93c5fd; background: rgba(55, 65, 81, 0.55); }
     a.ziel strong { display: block; color: #fff; font-size: 1.05rem; }
     a.ziel span { display: block; color: #9ca3af; font-size: 0.9rem; margin-top: 0.2rem; }
-    ul.recht { margin: 0; padding-left: 1.25rem; color: #d1d5db; }
+    ul.recht { margin: 0; padding-inline-start: 1.25rem; color: #d1d5db; }
     ul.recht li { margin-bottom: 0.4rem; }
     a { color: #93c5fd; }
     a:hover { color: #bfdbfe; }
@@ -70,32 +72,80 @@
 <body>
   <header class="hero">
     <div class="inner">
-      <p class="code">Fehler 404</p>
-      <h1>Diese Seite gibt es nicht</h1>
-      <p class="sub">Die Adresse ist vielleicht falsch geschrieben oder nicht mehr aktuell.</p>
+      <p class="code" data-t="code">Fehler 404</p>
+      <h1 data-t="h1">Diese Seite gibt es nicht</h1>
+      <p class="sub" data-t="sub">Die Adresse ist vielleicht falsch geschrieben oder nicht mehr aktuell.</p>
     </div>
   </header>
 
   <main class="wrap">
-    <h2>Weiter geht es hier</h2>
+    <h2 data-t="on">Weiter geht es hier</h2>
     <div class="ziele">
       <a class="ziel" href="https://app.aregoland.eu/">
-        <strong>Zur App</strong>
-        <span>Aregoland im Browser öffnen</span>
+        <strong data-t="app">Zur App</strong>
+        <span data-t="appText">Aregoland im Browser öffnen</span>
       </a>
       <a class="ziel" href="https://aregoland.de/">
-        <strong>Zum Aregoland-Haus</strong>
-        <span>Die öffentliche Seite von Aregoland</span>
+        <strong data-t="house">Zum Aregoland-Haus</strong>
+        <span data-t="houseText">Die öffentliche Seite von Aregoland</span>
       </a>
     </div>
 
-    <h2>Rechtliches</h2>
+    <h2 data-t="legal">Rechtliches</h2>
     <ul class="recht">
-      <li><a href="https://aregoland.de/impressum">Impressum</a></li>
-      <li><a href="https://aregoland.de/datenschutz">Datenschutzerklärung</a></li>
-      <li><a href="https://aregoland.de/nutzungsbedingungen">Nutzungsbedingungen</a></li>
-      <li><a href="https://aregoland.de/konto-loeschen">Konto löschen</a></li>
+      <li><a href="https://aregoland.de/impressum" data-t="imprint">Impressum</a></li>
+      <li><a href="https://aregoland.de/datenschutz" data-t="privacy">Datenschutzerklärung</a></li>
+      <li><a href="https://aregoland.de/nutzungsbedingungen" data-t="terms">Nutzungsbedingungen</a></li>
+      <li><a href="https://aregoland.de/konto-loeschen" data-t="delete">Konto löschen</a></li>
     </ul>
   </main>
+
+  <script>
+    // 6785: die Regel ist die der App (src/i18n/device-language.ts).
+    (function () {
+      var words = /*WORDS*/{
+        "ar": {"title":"الصفحة غير موجودة — Aregoland","code":"خطأ 404","h1":"هذه الصفحة غير موجودة","sub":"ربما كُتب العنوان بشكل خاطئ أو لم يعد صالحًا.","on":"تابع من هنا","app":"إلى التطبيق","appText":"فتح Aregoland في المتصفح","house":"إلى مساحة Aregoland","houseText":"الصفحة العامة لـ Aregoland","legal":"معلومات قانونية","imprint":"بيانات المسؤول","privacy":"سياسة الخصوصية","terms":"شروط الاستخدام","delete":"حذف الحساب"},
+        "bg": {"title":"Страницата не е намерена — Aregoland","code":"Грешка 404","h1":"Тази страница не съществува","sub":"Адресът може да е сгрешен или вече да не е актуален.","on":"Продължи оттук","app":"Към приложението","appText":"Отвори Aregoland в браузъра","house":"Към дома на Aregoland","houseText":"Публичната страница на Aregoland","legal":"Правни въпроси","imprint":"Правна информация","privacy":"Декларация за поверителност","terms":"Условия за ползване","delete":"Изтриване на акаунта"},
+        "cs": {"title":"Stránka nenalezena — Aregoland","code":"Chyba 404","h1":"Tato stránka neexistuje","sub":"Adresa je možná napsaná špatně nebo už neplatí.","on":"Pokračuj tady","app":"Do aplikace","appText":"Otevřít Aregoland v prohlížeči","house":"Do domu Aregoland","houseText":"Veřejná stránka Aregolandu","legal":"Právní informace","imprint":"Právní údaje","privacy":"Zásady ochrany osobních údajů","terms":"Podmínky používání","delete":"Smazat účet"},
+        "da": {"title":"Siden blev ikke fundet — Aregoland","code":"Fejl 404","h1":"Denne side findes ikke","sub":"Adressen er måske stavet forkert eller ikke længere aktuel.","on":"Gå videre her","app":"Til appen","appText":"Åbn Aregoland i browseren","house":"Til Aregoland-huset","houseText":"Aregolands offentlige side","legal":"Juridisk","imprint":"Juridiske oplysninger","privacy":"Privatlivspolitik","terms":"Brugsvilkår","delete":"Slet konto"},
+        "el": {"title":"Η σελίδα δεν βρέθηκε — Aregoland","code":"Σφάλμα 404","h1":"Αυτή η σελίδα δεν υπάρχει","sub":"Ίσως η διεύθυνση είναι γραμμένη λάθος ή δεν ισχύει πια.","on":"Συνέχισε εδώ","app":"Στην εφαρμογή","appText":"Άνοιγμα του Aregoland στο πρόγραμμα περιήγησης","house":"Στον χώρο του Aregoland","houseText":"Η δημόσια σελίδα του Aregoland","legal":"Νομικά","imprint":"Στοιχεία υπευθύνου","privacy":"Δήλωση προστασίας δεδομένων","terms":"Όροι χρήσης","delete":"Διαγραφή λογαριασμού"},
+        "en": {"title":"Page not found — Aregoland","code":"Error 404","h1":"This page does not exist","sub":"The address may be misspelled or out of date.","on":"Go on here","app":"To the app","appText":"Open Aregoland in the browser","house":"To the Aregoland Space","houseText":"The public page of Aregoland","legal":"Legal","imprint":"Legal notice","privacy":"Privacy policy","terms":"Terms of use","delete":"Delete account"},
+        "es": {"title":"Página no encontrada — Aregoland","code":"Error 404","h1":"Esta página no existe","sub":"Puede que la dirección esté mal escrita o ya no sea actual.","on":"Sigue por aquí","app":"A la app","appText":"Abrir Aregoland en el navegador","house":"Al espacio de Aregoland","houseText":"La página pública de Aregoland","legal":"Información legal","imprint":"Aviso legal","privacy":"Política de privacidad","terms":"Condiciones de uso","delete":"Borrar la cuenta"},
+        "et": {"title":"Lehte ei leitud — Aregoland","code":"Viga 404","h1":"Seda lehte ei ole olemas","sub":"Aadress võib olla valesti kirjutatud või aegunud.","on":"Jätka siit","app":"Rakendusse","appText":"Ava Aregoland brauseris","house":"Aregolandi majja","houseText":"Aregolandi avalik leht","legal":"Õigusinfo","imprint":"Õigusteave","privacy":"Privaatsuspoliitika","terms":"Kasutustingimused","delete":"Kustuta konto"},
+        "fi": {"title":"Sivua ei löytynyt — Aregoland","code":"Virhe 404","h1":"Tätä sivua ei ole","sub":"Osoite on ehkä kirjoitettu väärin tai vanhentunut.","on":"Jatka tästä","app":"Sovellukseen","appText":"Avaa Aregoland selaimessa","house":"Aregolandin tilaan","houseText":"Aregolandin julkinen sivu","legal":"Oikeudelliset asiat","imprint":"Oikeudelliset tiedot","privacy":"Tietosuojaseloste","terms":"Käyttöehdot","delete":"Poista tili"},
+        "fr": {"title":"Page introuvable — Aregoland","code":"Erreur 404","h1":"Cette page n’existe pas","sub":"L’adresse est peut-être mal écrite ou n’est plus à jour.","on":"Continue ici","app":"Vers l’application","appText":"Ouvrir Aregoland dans le navigateur","house":"Vers l’espace Aregoland","houseText":"La page publique d’Aregoland","legal":"Informations légales","imprint":"Mentions légales","privacy":"Politique de confidentialité","terms":"Conditions d’utilisation","delete":"Supprimer le compte"},
+        "hr": {"title":"Stranica nije pronađena — Aregoland","code":"Pogreška 404","h1":"Ova stranica ne postoji","sub":"Adresa je možda pogrešno napisana ili više nije aktualna.","on":"Nastavi ovdje","app":"U aplikaciju","appText":"Otvori Aregoland u pregledniku","house":"U kuću Aregoland","houseText":"Javna stranica Aregolanda","legal":"Pravne informacije","imprint":"Impresum","privacy":"Izjava o zaštiti podataka","terms":"Uvjeti korištenja","delete":"Izbriši račun"},
+        "hu": {"title":"Az oldal nem található — Aregoland","code":"404-es hiba","h1":"Ez az oldal nem létezik","sub":"Lehet, hogy a cím hibásan van írva, vagy már nem aktuális.","on":"Innen mehetsz tovább","app":"Az alkalmazáshoz","appText":"Az Aregoland megnyitása a böngészőben","house":"Az Aregoland teréhez","houseText":"Az Aregoland nyilvános oldala","legal":"Jogi tudnivalók","imprint":"Impresszum","privacy":"Adatvédelmi tájékoztató","terms":"Felhasználási feltételek","delete":"Fiók törlése"},
+        "it": {"title":"Pagina non trovata — Aregoland","code":"Errore 404","h1":"Questa pagina non esiste","sub":"Forse l’indirizzo è scritto male o non è più attuale.","on":"Continua qui","app":"All’app","appText":"Apri Aregoland nel browser","house":"Allo spazio Aregoland","houseText":"La pagina pubblica di Aregoland","legal":"Informazioni legali","imprint":"Note legali","privacy":"Informativa sulla privacy","terms":"Condizioni d’uso","delete":"Elimina l’account"},
+        "lt": {"title":"Puslapis nerastas — Aregoland","code":"Klaida 404","h1":"Šio puslapio nėra","sub":"Galbūt adresas parašytas neteisingai arba nebegalioja.","on":"Tęsk čia","app":"Į programėlę","appText":"Atidaryti Aregoland naršyklėje","house":"Į Aregoland erdvę","houseText":"Viešas Aregoland puslapis","legal":"Teisiniai dalykai","imprint":"Teisinė informacija","privacy":"Privatumo politika","terms":"Naudojimo sąlygos","delete":"Ištrinti paskyrą"},
+        "lv": {"title":"Lapa nav atrasta — Aregoland","code":"Kļūda 404","h1":"Šādas lapas nav","sub":"Iespējams, adrese ir uzrakstīta nepareizi vai vairs nav aktuāla.","on":"Turpini šeit","app":"Uz lietotni","appText":"Atvērt Aregoland pārlūkā","house":"Uz Aregoland māju","houseText":"Aregoland publiskā lapa","legal":"Juridiskie jautājumi","imprint":"Juridiskā informācija","privacy":"Privātuma politika","terms":"Lietošanas noteikumi","delete":"Dzēst kontu"},
+        "mt": {"title":"Il-paġna ma nstabitx — Aregoland","code":"Żball 404","h1":"Din il-paġna ma teżistix","sub":"L-indirizz forsi huwa miktub ħażin jew m’għadux aġġornat.","on":"Kompli minn hawn","app":"Mur fl-app","appText":"Iftaħ Aregoland fil-browser","house":"Mur fl-ispazju ta’ Aregoland","houseText":"Il-paġna pubblika ta’ Aregoland","legal":"Informazzjoni legali","imprint":"Avviż legali","privacy":"Dikjarazzjoni dwar il-protezzjoni tad-data","terms":"Termini tal-użu","delete":"Ħassar il-kont"},
+        "nl": {"title":"Pagina niet gevonden — Aregoland","code":"Fout 404","h1":"Deze pagina bestaat niet","sub":"Het adres is misschien verkeerd gespeld of niet meer actueel.","on":"Hier kun je verder","app":"Naar de app","appText":"Aregoland in de browser openen","house":"Naar het Aregoland-huis","houseText":"De openbare pagina van Aregoland","legal":"Juridisch","imprint":"Colofon","privacy":"Privacyverklaring","terms":"Gebruiksvoorwaarden","delete":"Account verwijderen"},
+        "no": {"title":"Siden ble ikke funnet — Aregoland","code":"Feil 404","h1":"Denne siden finnes ikke","sub":"Adressen er kanskje feilstavet eller ikke lenger aktuell.","on":"Gå videre her","app":"Til appen","appText":"Åpne Aregoland i nettleseren","house":"Til Aregoland-huset","houseText":"Den offentlige siden til Aregoland","legal":"Juridisk","imprint":"Juridisk informasjon","privacy":"Personvernerklæring","terms":"Bruksvilkår","delete":"Slett konto"},
+        "pl": {"title":"Nie znaleziono strony — Aregoland","code":"Błąd 404","h1":"Ta strona nie istnieje","sub":"Adres może zawierać błąd albo być nieaktualny.","on":"Przejdź dalej","app":"Do aplikacji","appText":"Otwórz Aregoland w przeglądarce","house":"Do domu Aregoland","houseText":"Publiczna strona Aregoland","legal":"Informacje prawne","imprint":"Nota prawna","privacy":"Polityka prywatności","terms":"Warunki korzystania","delete":"Usuń konto"},
+        "pt": {"title":"Página não encontrada — Aregoland","code":"Erro 404","h1":"Esta página não existe","sub":"O endereço pode estar mal escrito ou já não estar atualizado.","on":"Continua aqui","app":"Para a app","appText":"Abrir o Aregoland no navegador","house":"Para o espaço Aregoland","houseText":"A página pública do Aregoland","legal":"Informação legal","imprint":"Aviso legal","privacy":"Política de privacidade","terms":"Termos de utilização","delete":"Eliminar a conta"},
+        "ro": {"title":"Pagină negăsită — Aregoland","code":"Eroare 404","h1":"Această pagină nu există","sub":"Poate că adresa este scrisă greșit sau nu mai este actuală.","on":"Continuă aici","app":"Spre aplicație","appText":"Deschide Aregoland în browser","house":"Spre spațiul Aregoland","houseText":"Pagina publică Aregoland","legal":"Informații legale","imprint":"Mențiuni legale","privacy":"Politica de confidențialitate","terms":"Termeni de utilizare","delete":"Șterge contul"},
+        "ru": {"title":"Страница не найдена — Aregoland","code":"Ошибка 404","h1":"Такой страницы нет","sub":"Возможно, в адресе опечатка или он устарел.","on":"Куда дальше","app":"В приложение","appText":"Открыть Aregoland в браузере","house":"В дом Aregoland","houseText":"Открытая для всех страница Aregoland","legal":"Правовая информация","imprint":"Сведения о владельце","privacy":"Политика конфиденциальности","terms":"Условия использования","delete":"Удалить аккаунт"},
+        "sk": {"title":"Stránka sa nenašla — Aregoland","code":"Chyba 404","h1":"Táto stránka neexistuje","sub":"Adresa je možno napísaná nesprávne alebo už nie je aktuálna.","on":"Pokračuj tu","app":"Do aplikácie","appText":"Otvoriť Aregoland v prehliadači","house":"Do domu Aregoland","houseText":"Verejná stránka Aregolandu","legal":"Právne informácie","imprint":"Právne údaje","privacy":"Zásady ochrany osobných údajov","terms":"Podmienky používania","delete":"Zmazať účet"},
+        "sl": {"title":"Strani ni mogoče najti — Aregoland","code":"Napaka 404","h1":"Ta stran ne obstaja","sub":"Naslov je morda napačno napisan ali ni več aktualen.","on":"Nadaljuj tukaj","app":"V aplikacijo","appText":"Odpri Aregoland v brskalniku","house":"V hišo Aregoland","houseText":"Javna stran Aregolanda","legal":"Pravne informacije","imprint":"Pravno obvestilo","privacy":"Izjava o varstvu podatkov","terms":"Pogoji uporabe","delete":"Izbriši račun"},
+        "sv": {"title":"Sidan hittades inte — Aregoland","code":"Fel 404","h1":"Den här sidan finns inte","sub":"Adressen kan vara felstavad eller inaktuell.","on":"Fortsätt här","app":"Till appen","appText":"Öppna Aregoland i webbläsaren","house":"Till Aregoland-huset","houseText":"Aregolands offentliga sida","legal":"Juridiskt","imprint":"Juridisk information","privacy":"Integritetspolicy","terms":"Användarvillkor","delete":"Ta bort konto"},
+        "uk": {"title":"Сторінку не знайдено — Aregoland","code":"Помилка 404","h1":"Такої сторінки немає","sub":"Можливо, в адресі помилка або вона застаріла.","on":"Куди далі","app":"До застосунку","appText":"Відкрити Aregoland у браузері","house":"До дому Aregoland","houseText":"Публічна сторінка Aregoland","legal":"Правова інформація","imprint":"Відомості про власника","privacy":"Політика конфіденційності","terms":"Умови використання","delete":"Видалити акаунт"}
+      }/*END*/;
+      var tags = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ""]);
+      var code = "en";
+      for (var i = 0; i < tags.length; i++) {
+        var base = String(tags[i]).toLowerCase().split("-")[0];
+        if (base === "nb" || base === "nn") base = "no";
+        if (base === "de" || Object.prototype.hasOwnProperty.call(words, base)) { code = base; break; }
+      }
+      if (code === "de") return;
+      var mine = words[code];
+      document.documentElement.lang = code;
+      document.documentElement.dir = code === "ar" ? "rtl" : "ltr";
+      document.title = mine.title;
+      var parts = document.querySelectorAll("[data-t]");
+      for (var j = 0; j < parts.length; j++) parts[j].textContent = mine[parts[j].getAttribute("data-t")];
+    })();
+  </script>
 </body>
 </html>

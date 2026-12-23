@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { AlertCircle } from "lucide-react";
 import LiveRegion from "./LiveRegion";
-import { KIND_WORD_DE } from "./notice-tone";
 
 // Die EINE Form für „das ging nicht" (`0 App Module.md` 0.1.56). Eine Absage
 // steht dort, wo sie entstanden ist — unter dem Knopf, den der Nutzer gedrückt
@@ -23,7 +22,7 @@ import { KIND_WORD_DE } from "./notice-tone";
 // whole apparatus into the public Haus page's own bundle
 // (`vite.public.config.ts` refuses that). The core takes the word from
 // outside; `InlineError.tsx` is the app's shell (word translated),
-// `InlineErrorPlain` below the public page's (German, like the rest of it).
+// `public-page/plain.tsx` the public pages' (their own words, 6785).
 
 export interface InlineErrorProps {
   /**
@@ -74,9 +73,4 @@ export default function InlineErrorCore({ children, id, className, word }: Inlin
       )}
     </LiveRegion>
   );
-}
-
-/** The shell for a bundle without the app's vocabulary — the public Haus page. */
-export function InlineErrorPlain(props: InlineErrorProps) {
-  return <InlineErrorCore {...props} word={KIND_WORD_DE.error} />;
 }

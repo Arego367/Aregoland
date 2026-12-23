@@ -18,7 +18,6 @@ import {
 import { CalendarDays, Clock, Eye, EyeOff, Search, X, type LucideIcon } from "lucide-react";
 import { cn } from "./ui/utils";
 import InlineErrorCore from "./InlineErrorCore";
-import { KIND_WORD_DE } from "./notice-tone";
 import {
   dateMask,
   datePlaceholder,
@@ -55,8 +54,8 @@ import {
 //   * `TextField.tsx` — die App-Hülle: Worte aus `useTranslation`, Auswähler
 //     aus `DateTimePickers`. Alle sieben Formen. Für die App ändert sich
 //     nichts; ihre Aufrufstellen sehen nach wie vor `TextField`.
-//   * `TextFieldPlain` (unten in dieser Datei) — die wortlose Hülle für die
-//     öffentliche Seite: deutsche Texte, kein Auswähler, und darum sperrt ihr
+//   * `TextField` in `public-page/plain.tsx` — die Hülle der öffentlichen
+//     Seiten: ihre eigenen Worte (6785), kein Auswähler, und darum sperrt ihr
 //     Typ die Formen `date` und `time` gleich ganz aus (**P16**: ein Feld ohne
 //     Auswähler wäre ein halber Baustein, der so aussieht wie der ganze).
 //
@@ -117,28 +116,6 @@ export interface TextFieldWorte {
   /** The kind word before the field's error line („Fehler:", 0.1.56). */
   errorKind: string;
 }
-
-/**
- * Der Wortlaut, den der Kern selbst mitbringt — Deutsch, gleichlautend mit
- * `common.*` in `src/i18n/locales/de.json`. Er ist NICHT der Rückfall der App
- * (die bekommt ihre Worte immer übersetzt herein), sondern der Bestand der
- * wortlosen Hülle: die öffentliche Haus-Seite ist heute durchgehend deutsch
- * geschrieben, und ein Bündel ohne Wortschatz-Apparat kann nichts nachschlagen.
- */
-export const TEXT_FIELD_WORTE_DE: TextFieldWorte = {
-  showPassword: "Passwort anzeigen",
-  hidePassword: "Passwort verbergen",
-  clearSearch: "Suche leeren",
-  pickDate: "Datum wählen",
-  pickTime: "Uhrzeit wählen",
-  dateMaskDay: "TT",
-  dateMaskMonth: "MM",
-  dateMaskYear: "JJJJ",
-  timeMask: "HH:MM",
-  suggestions: "Vorschläge",
-  errorKind: KIND_WORD_DE.error,
-  suggestionCount: (count) => (count === 1 ? "1 Vorschlag" : `${count} Vorschläge`),
-};
 
 /**
  * Die beiden Auswähler der Formen `date` und `time` (`DateTimePickers.tsx`).
@@ -423,7 +400,7 @@ function lineHeightOf(style: CSSStyleDeclaration): number {
 /**
  * Der Kern des Eingabefeldes (0.1.37) — die ganze Sache, nur ohne den Weg zum
  * Wortschatz. Aufgerufen wird er nicht direkt, sondern über eine der beiden
- * Hüllen: `TextField` (App) oder `TextFieldPlain` (öffentliche Seite).
+ * Hüllen: `TextField` (App) oder `public-page/plain.tsx` (öffentliche Seite).
  */
 export const TextFieldCore = forwardRef<TextFieldElement, TextFieldCoreProps>(function TextFieldCore(
   {
@@ -1185,28 +1162,5 @@ export const TextFieldCore = forwardRef<TextFieldElement, TextFieldCoreProps>(fu
     </div>
   );
 });
-
-/**
- * Die wortlose Hülle — der Baustein 0.1.37 für ein Bündel ohne den
- * Wortschatz-Apparat der App. Heute ist das die öffentliche Haus-Seite
- * (`PublicSpace.tsx`, `vite.public.config.ts`).
- *
- * Sie ist NICHT eine zweite, abgespeckte Ausgabe des Feldes: gezeichnet wird
- * derselbe Kern, mit denselben Klassen, denselben Tap-Zielen und denselben
- * ARIA-Verbindungen. Sie legt nur zwei Dinge fest, die sie selbst weiss —
- * deutsche Texte und keinen Auswähler.
- *
- * Warum ohne `date`/`time`: der Auswähler hängt seinerseits am Wortschatz
- * (Monatsnamen, „heute", „Stunden"). Statt ein Datumsfeld ohne seinen
- * Auswähler zu zeichnen — das sähe aus wie der ganze Baustein und wäre keiner —
- * lässt der Typ die beiden Formen hier gar nicht erst zu. Braucht die
- * öffentliche Seite eines Tages ein Datum, wird das hier entschieden und nicht
- * in der Seite nachgebaut (**P3**).
- */
-export const TextFieldPlain = forwardRef<TextFieldElement, TextFieldPlainProps>(
-  function TextFieldPlain(props, ref) {
-    return <TextFieldCore ref={ref} {...props} worte={TEXT_FIELD_WORTE_DE} sprache="de" />;
-  },
-);
 
 export default TextFieldCore;

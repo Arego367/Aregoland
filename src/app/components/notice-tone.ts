@@ -47,18 +47,3 @@ export const NOTICE_KIND_KEY: Record<NoticeTone, string> = {
 
 /** The kind word of the error line (InlineError, 0.1.56). */
 export const ERROR_KIND_KEY = "common.noticeKindError";
-
-/**
- * The kind words as the bundle without the app's vocabulary writes them — the
- * public Haus page is German throughout. Same wording as `common.noticeKind*`
- * in `src/i18n/locales/de.json`; NOT the app's fallback (the app always gets
- * the translated word).
- */
-export const KIND_WORD_DE: Record<NoticeTone | "error", string> = {
-  error: "Fehler:",
-  danger: "Gefahr:",
-  warning: "Warnung:",
-  accent: "Hinweis:",
-  info: "Information:",
-  safe: "Bestätigt:",
-};

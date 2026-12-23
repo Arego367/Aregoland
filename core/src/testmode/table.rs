@@ -291,6 +291,7 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.emergency-words", "connection", &[], &["2.3.4", "0.27"], &["tab", "lock"], None),
     // 6785: the notices before the start, in the chosen language without a language file.
     row("connection.boot-notices", "connection", &[], &["0.30", "0.88", "0.1.76"], &["words", "copy"], None),
+    row("house.public-page-words", "house", &[], &["6.102", "6.106", "0.39", "0.1.104", "2.3.10"], &["page", "report", "others"], None),
     // 6735: the video call's hidden controls stay reachable by key, focus and screen reader.
     row("calls.controls-keyboard", "calls", &[], &["6.25", "11.12", "4.90"], &["hidden", "key", "focus"], None),
     // 6743: the speaking mark follows the sound that arrives, never a live but silent track.

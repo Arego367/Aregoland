@@ -88,6 +88,10 @@
  * Anfragen. Die beiden Bibliotheken tragen keine Klassen; sie stehen hier,
  * weil der Wächter jede Bündel-Datei verlangt. */
 @source '../app/components/SchreibUns.tsx';
+/* 6785 — die Worte der Seite in der Sprache des Besuchers und die Bausteine damit. */
+@source '../public-page/words.ts';
+@source '../public-page/plain.tsx';
+@source '../i18n/device-language.ts';
 @source '../app/lib/support-outside.ts';
 @source '../app/lib/support-outside-net.ts';
 /* 4457ab: the page module — its loader, its glue and the hook that waits for it (no classes, listed for the bundle guard). */

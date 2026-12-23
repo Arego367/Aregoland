@@ -14,17 +14,17 @@
  *     SHA-256, and every medium it names against the originals in the ZIP.
  * Three answers: „Echt und unverändert", „Weicht ab.", „Uns unbekannt."
  *
- * German only, in the frame of our public page; its bundle carries no word list.
+ * In the visitor's language, in the frame of our public page (6785, src/public-page/words.ts).
  */
 import { useRef, useState } from "react";
 import { FileUp } from "lucide-react";
-import { NoticeBoxPlain as NoticeBox } from "./NoticeBoxCore";
 import LiveRegion from "./LiveRegion";
-import { InlineErrorPlain as InlineError } from "./InlineErrorCore";
 import { pageReportFingerprint, verifyNodeProof, type PageReport } from "@/app/lib/page-report";
 import { aregolandApiBase, evidenceCheck } from "@/app/lib/page-report-net";
 import { readStoredZip } from "@/app/lib/report-zip";
 import { AregolandFusszeile } from "./PublicSpace";
+import { InlineError, NoticeBox } from "@/public-page/plain";
+import { pageWord, pageWordParts, utcDay, utcTime } from "@/public-page/words";
 
 type Result =
   | { kind: "ok"; since: number; host: string | null; nodeOk: boolean | null; alId: string | null }
@@ -34,13 +34,6 @@ type Result =
 async function sha256Hex(bytes: Uint8Array): Promise<string> {
   const d = await crypto.subtle.digest("SHA-256", bytes as BufferSource);
   return Array.from(new Uint8Array(d), (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-function utcDay(ms: number): string {
-  return new Date(ms).toLocaleDateString("de-DE", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" });
-}
-function utcTime(ms: number): string {
-  return new Date(ms).toLocaleTimeString("de-DE", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
 /** What we hold for a fingerprint — the earliest time, and the AL-ID if the app confirmed it. */
@@ -117,8 +110,8 @@ export default function EchtheitSeite() {
       setResult(await check(file));
     } catch (err) {
       setRefusal((err as Error).message === "offline"
-        ? "Server nicht erreichbar. Bitte versuche es später."
-        : "Das ist keine gespeicherte Meldung aus Aregoland.");
+        ? pageWord("offline")
+        : pageWord("notAReport"));
     } finally {
       setBusy(false);
     }
@@ -127,9 +120,9 @@ export default function EchtheitSeite() {
   return (
     <div className="min-h-screen bg-background text-fg font-sans">
       <div className="mx-auto max-w-[960px] px-4 py-8 space-y-5">
-        <h1 className="text-2xl font-bold text-fg">Echtheit prüfen</h1>
+        <h1 className="text-2xl font-bold text-fg">{pageWord("checkTitle")}</h1>
         <p className="text-sm text-fg-muted">
-          Hier prüfst du eine gespeicherte Meldung aus Aregoland. Die Datei bleibt in deinem Browser. Zu uns geht nur ihr Prüfwert.
+          {pageWord("checkIntro")}
         </p>
         <button
           type="button"
@@ -141,7 +134,7 @@ export default function EchtheitSeite() {
         >
           <FileUp size={28} className="text-fg-muted" aria-hidden="true" />
           <span className="text-sm text-fg">
-            Datei hier ablegen oder <span className="text-accent underline underline-offset-2">auswählen</span>
+            {pageWordParts("dropFile", { choose: <span className="text-accent underline underline-offset-2">{pageWord("dropFileChoose")}</span> })}
           </span>
           {name && <span className="text-xs font-mono text-fg-muted break-all">{busy ? `${name} …` : name}</span>}
         </button>
@@ -160,32 +153,32 @@ export default function EchtheitSeite() {
             <>
               <NoticeBox tone="accent">
                 <span className="text-sm">
-                  <b>Echt und unverändert</b> seit {utcDay(result.since)}, {utcTime(result.since)} (UTC).
+                  {pageWordParts("genuineSince", { genuine: <b>{pageWord("genuine")}</b>, day: utcDay(result.since), time: utcTime(result.since) })}
                   {result.host && (result.nodeOk === null
-                    ? ` Die Seite kam von ${result.host} ohne Unterschrift eines Knotens.`
+                    ? ` ${pageWord("fromNoSignature", { host: result.host })}`
                     : result.nodeOk
-                    ? ` Die Seite hat der Knoten ${result.host} ausgeliefert, seine Unterschrift stimmt.`
-                    : ` Die Seite kam vom Knoten ${result.host}, seine Unterschrift stimmt nicht.`)}
+                    ? ` ${pageWord("fromNodeOk", { host: result.host })}`
+                    : ` ${pageWord("fromNodeBad", { host: result.host })}`)}
                 </span>
               </NoticeBox>
               <p className="text-sm text-fg-muted">
-                {result.alId ? `Gespeichert in der App: unterschrieben für AL-ID ${result.alId}.` : "Als Datei ohne Konto: ohne AL-ID."}
+                {result.alId ? pageWord("savedInApp", { id: result.alId }) : pageWord("savedAsFile")}
               </p>
             </>
           )}
           {result?.kind === "changed" && (
             <NoticeBox tone="warning">
               <span className="text-sm">
-                <b>Weicht ab.</b>{" "}
+                <b>{pageWord("differs")}</b>{" "}
                 {result.since !== null
-                  ? `Diese Datei ist nicht mehr die, die am ${utcDay(result.since)} um ${utcTime(result.since)} (UTC) bestätigt wurde.`
-                  : "Diese Datei ist nicht mehr die, die gespeichert wurde."}
+                  ? pageWord("differsSince", { day: utcDay(result.since), time: utcTime(result.since) })
+                  : pageWord("differsPlain")}
               </span>
             </NoticeBox>
           )}
           {result?.kind === "unknown" && (
             <NoticeBox tone="warning">
-              <span className="text-sm"><b>Uns unbekannt.</b> Zu dieser Datei liegt bei uns kein Prüfwert.</span>
+              <span className="text-sm"><b>{pageWord("unknown")}</b> {pageWord("unknownText")}</span>
             </NoticeBox>
           )}
         </LiveRegion>

@@ -249,9 +249,9 @@ import { GroupEventsCard } from '@/app/components/GroupTasksArea';
 import ReadoutField from '@/app/components/ReadoutField';
 import InlineError from '@/app/components/InlineError';
 import NoticeBox from '@/app/components/NoticeBox';
-import { NoticeBoxPlain } from '@/app/components/NoticeBoxCore';
-import { InlineErrorPlain } from '@/app/components/InlineErrorCore';
-import { ERROR_KIND_KEY, KIND_WORD_DE, NOTICE_KIND_KEY, type NoticeTone } from '@/app/components/notice-tone';
+import { InlineError as InlineErrorPlain, NoticeBox as NoticeBoxPlain, TextField as TextFieldPlain } from '@/public-page/plain';
+import { pageWord } from '@/public-page/words';
+import { ERROR_KIND_KEY, NOTICE_KIND_KEY, type NoticeTone } from '@/app/components/notice-tone';
 import { chatReadTravels, readMarkOf } from '@/app/lib/chat-read-sync';
 import { housesNotMirrored, ownHouseTravels, scanOwnHouses } from '@/app/lib/own-house-mirror';
 import { deriveRoomId, createSharePayload, encodePayload, decodePayload, registerShortCode, redeemShortCode, contactQrBody, isShortCode, ShortCodeRegisterError } from '@/app/auth/share';
@@ -435,7 +435,6 @@ import { UpdateReadyEntry, UpdateReadyGate } from '@/app/components/UpdateReadyB
 import { SILENT_RESTART_HIDDEN_MS, silentRestartDue, pageHoldsTypedText } from '@/app/lib/version-sync';
 import SelectField from '@/app/components/SelectField';
 import ProfileAvatar from '@/app/components/ProfileAvatar';
-import { TextFieldPlain } from '@/app/components/TextFieldCore';
 import { commitCarriesPath, groupOfThree, mlsEngine, readAfter, removeOne, send, type MlsEngine } from '@/app/lib/testmode/mls-lifecycle';
 import { addPasswordEntry, countPasswordEntries, entryNameFor, getPasswordEntry, hasOtpSecret, loadPasswordEntries, removePasswordEntry, updatePasswordEntry } from '@/app/lib/passwords/entries';
 import { otpCode } from '@/app/lib/passwords/otp-code';
@@ -8651,6 +8650,25 @@ const websiteWords = scenarioOf({
 });
 
 /**
+ * 6785: the public pages (card 6 6.102, 6.106; card 0 0.39, 0.1.104; card 2
+ * 2.3.10) speak the visitor's language (public-page-words-check.ts), drawn in
+ * Greek from a made-up house: `page` — the page, each section's window and the
+ * page of a missing house; what the house wrote stands in its own language;
+ * `report` — „Inhalt melden" up to „Als Beweis speichern"; `others` — „Schreib
+ * uns", the authenticity check, every text of the table. Nothing is sent.
+ */
+const publicPageWords = scenarioOf({
+  id: 'house.public-page-words',
+  timeoutMs: 60_000,
+  async run(ctx) {
+    const check = await import('@/app/lib/testmode/public-page-words-check');
+    await ctx.step('page', () => check.checkPageWords(ctx.signal));
+    await ctx.step('report', () => check.checkReportWords(ctx.signal));
+    await ctx.step('others', () => check.checkOtherPageWords(ctx.signal));
+  },
+});
+
+/**
  * 6785: the notices before the start (card 0 0.30, 0.88, 0.1.76) speak the
  * chosen language without a language file (boot-notices-check.ts). `words` —
  * each of them is put up in Greek on a start screen of its own, off screen,
@@ -14345,10 +14363,10 @@ const messageKinds = scenarioOf({
       await ctx.step('plain', async () => {
         for (const tone of tones) {
           draw(createElement(NoticeBoxPlain, { tone, children: 'Probe' }));
-          box(tone, KIND_WORD_DE[tone]);
+          box(tone, pageWord(({ info: 'kindInfo', accent: 'kindHint', warning: 'kindWarning', danger: 'kindDanger', safe: 'kindConfirmed' } as const)[tone]));
         }
         draw(createElement(InlineErrorPlain, null, 'Senden ging nicht'));
-        if (bold() !== KIND_WORD_DE.error) throw new Error(`die öffentliche Fehlerzeile schreibt „${bold()}" statt „${KIND_WORD_DE.error}"`);
+        if (bold() !== pageWord('kindError')) throw new Error(`die öffentliche Fehlerzeile schreibt „${bold()}" statt „${pageWord('kindError')}"`);
       });
     } finally {
       done();
@@ -24382,6 +24400,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   websiteWords,
   emergencyWords,
   bootNotices,
+  publicPageWords,
   controlsKeyboard,
   speakingMark,
   nativeHandover,

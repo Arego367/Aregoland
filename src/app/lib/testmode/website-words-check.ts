@@ -18,13 +18,10 @@ const NODE = 'Δοκιμή';
 const HOST = 'site.example.org';
 
 /**
- * What stays as it is in every language: headings the public page prints in
- * German, only inside quotation marks (the page itself has no languages yet);
- * the law; addresses and the example of a number.
+ * What stays as it is in every language: the law; addresses and the example of a number.
  */
 const FIXED = [
-  /[«„“"](?:App öffnen|Links|Haus beitreten|Kontakt|Neuigkeiten|Was wir machen)[»“”"]/,
-  /^Was wir machen$/, /§ 5 DDG/, /https:\/\/(?:app\.aregoland\.eu\/\?invite=)?/, /\bapp\.aregoland\.eu\b/, /\bpost@example\.org\b/, /\bsite\.example\.org\b/, /^DE\d+$/, /\bAregoland\b/,
+  /§ 5 DDG/, /https:\/\/(?:app\.aregoland\.eu\/\?invite=)?/, /\bapp\.aregoland\.eu\b/, /\bpost@example\.org\b/, /\bsite\.example\.org\b/, /^DE\d+$/, /\bAregoland\b/,
 ];
 
 const TEXT: SiteBlockPayload = { heading: 'Άλφα', text: 'Βήτα' };

@@ -11,20 +11,21 @@
  * there with the person's AL-ID) or builds a PDF and a ZIP without an account,
  * whose fingerprint alone we stamp with a time.
  *
- * Texts are German only and stand here, as everywhere on this page — its
- * bundle carries no word list (vite.public.config.ts).
+ * The window speaks the visitor's language (6785, `pageWord`,
+ * src/public-page/words.ts). What a report carries keeps its fixed values: the
+ * reasons' ids and the fixed German name of a Bereich (`gespeichert`), so the
+ * founder and we read the same whatever the visitor speaks.
  */
 import { usePageCore } from "@/app/hooks/use-page-core";
 import { useMemo, useState, type ReactNode } from "react";
 import { ArrowLeft, CheckCircle2, ChevronRight, Download, Lock, Send, Smartphone } from "lucide-react";
 import Button from "./Button";
-import { NoticeBoxPlain as NoticeBox } from "./NoticeBoxCore";
 import LiveRegion from "./LiveRegion";
-import { InlineErrorPlain as InlineError } from "./InlineErrorCore";
 import ReportCheckRow from "./ReportCheckRow";
-import { TextFieldPlain } from "./TextFieldCore";
+import { HouseText, InlineError, NoticeBox, TextField } from "@/public-page/plain";
+import { pageWord, pageWordParts, utcDay, utcTime, type PageWord } from "@/public-page/words";
 import {
-  PAGE_REPORT_LIMITS, PAGE_REPORT_REASONS, PAGE_REPORT_REASON_WORD, cleanContact, encodeHandover,
+  PAGE_REPORT_LIMITS, PAGE_REPORT_REASONS, cleanContact, encodeHandover,
   nodeReportBody, pageReportFingerprint, pageReportLines, platformPagePart, verifyNodeProof,
   type PageData, type PageReport, type PageReportReason, type PageReportTarget,
 } from "@/app/lib/page-report";
@@ -41,11 +42,16 @@ export interface PageReportWindowProps {
   seenAt: number;
   slug: string;
   houseName: string;
-  /** The page's Bereiche in their order: one of them can be reported. */
-  bereiche: ReadonlyArray<{ id: string; titel: string }>;
+  /** The page's Bereiche in their order: one of them can be reported. `gespeichert`: the name the report carries. */
+  bereiche: ReadonlyArray<{ id: string; titel: string; gespeichert: string }>;
   /** Back out of the window. */
   onZurueck: () => void;
 }
+
+const REASON_WORD: Record<PageReportReason, PageWord> = {
+  insult: "reason_insult", spam: "reason_spam", inappropriate: "reason_inappropriate", threat: "reason_threat",
+  mobbing: "reason_mobbing", copyright: "reason_copyright", other: "reason_else",
+};
 
 type Phase =
   | { kind: "form" }
@@ -78,8 +84,10 @@ function PageReportWindowBody({ data, seenAt, slug, houseName, bereiche, onZurue
 
   const target: PageReportTarget = useMemo(() => {
     const b = bereiche.find((x) => x.id === ziel);
-    return b ? { kind: "block", id: b.id, title: b.titel } : { kind: "house", id: null, title: null };
+    return b ? { kind: "block", id: b.id, title: b.gespeichert } : { kind: "house", id: null, title: null };
   }, [bereiche, ziel]);
+  /** The reported Bereich as the visitor reads it. */
+  const zielTitel = bereiche.find((x) => x.id === ziel)?.titel ?? "";
 
   const report = (): PageReport => ({
     snapshot: {
@@ -112,12 +120,12 @@ function PageReportWindowBody({ data, seenAt, slug, houseName, bereiche, onZurue
       }));
     }
     if (results.some((s) => s === 429)) {
-      setRefusal("Für diese Seite kamen gerade sehr viele Meldungen. Bitte versuche es in einer Stunde wieder.");
+      setRefusal(pageWord("reportTooMany"));
       setPhase({ kind: "form" });
       return;
     }
     if (results.some((s) => s < 200 || s >= 300)) {
-      setRefusal("Server nicht erreichbar. Bitte versuche es später. Speichern geht trotzdem.");
+      setRefusal(pageWord("reportOffline"));
       setPhase({ kind: "form" });
       return;
     }
@@ -152,16 +160,12 @@ function PageReportWindowBody({ data, seenAt, slug, houseName, bereiche, onZurue
       ], `Meldung: ${houseName}`);
       setPhase({ kind: "datei", busy: false, done: true, stampedAt });
     } catch {
-      setFileRefusal("Die Dateien ließen sich nicht bauen. Bitte versuche es noch einmal.");
+      setFileRefusal(pageWord("filesFailed"));
       setPhase({ kind: "datei", busy: false, done: false, stampedAt: null });
     }
   };
 
-  const zielWort = (founder: boolean, us: boolean) =>
-    founder && us ? "den Gründer und Aregoland" : founder ? "den Gründer" : "Aregoland";
   const host = typeof location === "undefined" ? "" : location.host;
-  const utcTag = (ms: number) => new Date(ms).toLocaleDateString("de-DE", { timeZone: "UTC", day: "2-digit", month: "2-digit", year: "numeric" });
-  const utcZeit = (ms: number) => new Date(ms).toLocaleTimeString("de-DE", { timeZone: "UTC", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
   // The window's head — the same as a Bereich window of the page (PublicSpace.tsx).
   const fenster = (titel: string, zurueck: () => void, inhalt: ReactNode) => (
@@ -170,7 +174,7 @@ function PageReportWindowBody({ data, seenAt, slug, houseName, bereiche, onZurue
         <button
           type="button"
           onClick={zurueck}
-          aria-label="Zurück"
+          aria-label={pageWord("back")}
           data-device-back
           className="w-11 h-11 rounded-full flex items-center justify-center text-fg hover:bg-fg/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
@@ -195,80 +199,81 @@ function PageReportWindowBody({ data, seenAt, slug, houseName, bereiche, onZurue
   );
 
   if (phase.kind === "sent") {
-    return fenster("Inhalt melden", onZurueck, bestaetigung(
-      "Danke. Deine Meldung ist unterwegs.",
+    return fenster(pageWord("reportContent"), onZurueck, bestaetigung(
+      pageWord("reportThanks"),
       <>
-        <p className="text-sm text-fg-muted">Sie geht an {zielWort(phase.founder, phase.us)}.</p>
-        <p className="text-sm text-fg-muted">Eine Antwort kommt nur, wenn du eine E-Mail angegeben hast.</p>
+        <p className="text-sm text-fg-muted">{pageWord(phase.founder && phase.us ? "reportToBoth" : phase.founder ? "reportToFounder" : "reportToUs")}</p>
+        <p className="text-sm text-fg-muted">{pageWord("reportAnswer")}</p>
       </>,
       <>
         <Button variant="soft" tone="warning" block onClick={() => setPhase({ kind: "beweis" })}>
-          <Lock size={18} aria-hidden="true" />Auch als Beweis speichern
+          <Lock size={18} aria-hidden="true" />{pageWord("alsoProof")}
         </Button>
-        <Button block onClick={onZurueck}>Zurück zur Seite</Button>
+        <Button block onClick={onZurueck}>{pageWord("backToPage")}</Button>
       </>,
     ));
   }
 
   if (phase.kind === "datei" && phase.done) {
     const stamp = new Date(seenAt).toISOString().slice(0, 19).replace(/[:T]/g, "-");
-    return fenster("Als Beweis speichern", () => setPhase({ kind: "beweis" }), bestaetigung(
-      "Geladen. Noch nichts ging weg.",
+    return fenster(pageWord("saveProof"), () => setPhase({ kind: "beweis" }), bestaetigung(
+      pageWord("savedTitle"),
       <>
         <p className="text-sm text-fg-muted">
-          In deinen Downloads liegen <span className="font-mono break-all">Meldung-{stamp}.pdf</span> (zum Lesen) und{" "}
-          <span className="font-mono break-all">Meldung-{stamp}.zip</span> (mit dem Original und der Unterschrift des Knotens).
+          {pageWordParts("savedFiles", {
+            pdf: <span className="font-mono break-all" dir="ltr">Meldung-{stamp}.pdf</span>,
+            zip: <span className="font-mono break-all" dir="ltr">Meldung-{stamp}.zip</span>,
+          })}
         </p>
         <p className="text-sm text-fg-muted">
           {phase.stampedAt !== null
-            ? `Aregoland hat bestätigt: Diesen Prüfwert gab es am ${utcTag(phase.stampedAt)} um ${utcZeit(phase.stampedAt)} (UTC). Bei uns liegt nur der Prüfwert mit der Zeit, kein Inhalt und kein Name.`
-            : "Aregoland war gerade nicht erreichbar. Der Prüfwert ist noch nicht bestätigt."}
+            ? pageWord("stamped", { day: utcDay(phase.stampedAt), time: utcTime(phase.stampedAt) })
+            : pageWord("notStamped")}
         </p>
-        <p className="text-sm text-fg-muted">Prüfen kann es jeder auf aregoland.eu/echtheit.</p>
+        <p className="text-sm text-fg-muted">{pageWord("anyoneChecks")}</p>
       </>,
-      <Button block onClick={onZurueck}>Zurück zur Seite</Button>,
+      <Button block onClick={onZurueck}>{pageWord("backToPage")}</Button>,
     ));
   }
 
   if (phase.kind === "beweis" || phase.kind === "datei") {
-    const bereich = target.kind === "house" ? "das ganze Haus" : `der Bereich „${target.title}“`;
     // The switch row of the app's report window („Für mich speichern“), as a row that opens.
     const zeile = "w-full flex items-center gap-3 min-h-[56px] px-3 py-2 rounded-xl border border-line bg-surface text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60";
-    return fenster("Als Beweis speichern", () => { setPhase({ kind: "form" }); setFileRefusal(null); }, (
+    return fenster(pageWord("saveProof"), () => { setPhase({ kind: "form" }); setFileRefusal(null); }, (
       <div className="space-y-4">
         <p className="text-sm text-fg-muted">
-          Gespeichert wird genau, was du siehst: {bereich}, die Adresse {host}, die Zeit auf die Sekunde und deine Angaben. Der Knoten des Hauses unterschreibt, dass er die Seite so ausgeliefert hat.
+          {target.kind === "house" ? pageWord("proofHouse", { host }) : pageWord("proofBlock", { title: zielTitel, host })}
         </p>
         <button type="button" className={zeile} onClick={() => void inDieApp()}>
           <span className="shrink-0 w-9 h-9 rounded-lg bg-accent-soft text-accent flex items-center justify-center" aria-hidden="true"><Smartphone size={18} /></span>
           <span className="flex-1 min-w-0">
-            <span className="block text-sm font-semibold text-fg">In der App öffnen</span>
-            <span className="block text-xs text-fg-muted">Dort unterschreibt dein Gerät mit deiner AL-ID. Die Meldung liegt dann unter Hilfe › Meine Anliegen › Meine Meldungen.</span>
+            <span className="block text-sm font-semibold text-fg">{pageWord("openInApp")}</span>
+            <span className="block text-xs text-fg-muted">{pageWord("openInAppText")}</span>
           </span>
           <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
         </button>
         <button type="button" className={zeile} onClick={() => void alsDatei()} disabled={phase.kind === "datei" && phase.busy}>
           <span className="shrink-0 w-9 h-9 rounded-lg bg-warning-soft text-warning flex items-center justify-center" aria-hidden="true"><Download size={18} /></span>
           <span className="flex-1 min-w-0">
-            <span className="block text-sm font-semibold text-fg">Als Datei laden, ohne Konto</span>
-            <span className="block text-xs text-fg-muted">Eine PDF zum Lesen und eine ZIP mit dem Original. Wir bestätigen nur, dass es diesen Prüfwert zu dieser Zeit gab – nicht wer du bist.</span>
+            <span className="block text-sm font-semibold text-fg">{pageWord("asFile")}</span>
+            <span className="block text-xs text-fg-muted">{pageWord("asFileText")}</span>
           </span>
           <ChevronRight size={18} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
         </button>
         <InlineError>{fileRefusal}</InlineError>
-        <p className="text-xs text-fg-muted">Nichts davon geht an den Gründer oder an uns, solange du es nicht sendest oder zeigst.</p>
+        <p className="text-xs text-fg-muted">{pageWord("nothingSent")}</p>
       </div>
     ));
   }
 
-  return fenster("Inhalt melden", onZurueck, (
+  return fenster(pageWord("reportContent"), onZurueck, (
     <div className="space-y-5">
-      <p className="text-sm text-fg-muted">Du brauchst kein Konto. Alles unten ist freiwillig.</p>
+      <p className="text-sm text-fg-muted">{pageWord("reportIntro")}</p>
 
       <section>
-        <p className="text-sm font-semibold text-fg mb-2">Was meldest du?</p>
-        <div className="flex flex-col gap-1.5" role="radiogroup" aria-label="Was meldest du?">
-          {[{ id: "haus", text: "Das ganze Haus" }, ...bereiche.map((b) => ({ id: b.id, text: `Bereich „${b.titel}“` }))].map((o) => (
+        <p className="text-sm font-semibold text-fg mb-2">{pageWord("reportWhat")}</p>
+        <div className="flex flex-col gap-1.5" role="radiogroup" aria-label={pageWord("reportWhat")}>
+          {[{ id: "haus", text: pageWord("wholeHouse") }, ...bereiche.map((b) => ({ id: b.id, text: pageWord("sectionNamed", { title: b.titel }) }))].map((o) => (
             <ReportCheckRow key={o.id} on={ziel === o.id} onToggle={() => setZiel(o.id)}>{o.text}</ReportCheckRow>
           ))}
         </div>
@@ -276,83 +281,83 @@ function PageReportWindowBody({ data, seenAt, slug, houseName, bereiche, onZurue
 
       <section>
         <p className="text-sm font-semibold text-fg mb-2">
-          Warum meldest du? <span className="font-normal text-fg-muted">(freiwillig, mehrere möglich)</span>
+          {pageWord("reportWhy")} <span className="font-normal text-fg-muted">{pageWord("optionalSeveral")}</span>
         </p>
-        <div className="flex flex-col gap-1.5" role="group" aria-label="Warum meldest du?">
+        <div className="flex flex-col gap-1.5" role="group" aria-label={pageWord("reportWhy")}>
           {PAGE_REPORT_REASONS.map((r) => (
             <ReportCheckRow key={r} on={reasons.has(r)} onToggle={() => toggle(r)}>
-              {PAGE_REPORT_REASON_WORD[r]}
+              {pageWord(REASON_WORD[r])}
             </ReportCheckRow>
           ))}
         </div>
         <LiveRegion tone="polite">
           {reasons.has("threat") && (
             <NoticeBox tone="danger" className="mt-2">
-              <span className="text-sm"><b>Ist jemand gerade in Gefahr?</b> Ruf sofort 110 (Polizei) oder 112. Die Meldung liest niemand sofort.</span>
+              <span className="text-sm"><b>{pageWord("dangerTitle")}</b> {pageWord("dangerText")}</span>
             </NoticeBox>
           )}
         </LiveRegion>
         {reasons.has("copyright") && (
           <div className="mt-3 space-y-2">
-            <p className="text-xs text-fg-muted">Sag, welches Werk es ist und wem es gehört. Mit deinem Namen lässt sich die Meldung später vor Gericht verwenden.</p>
-            <TextFieldPlain label="Dein Name (freiwillig)" value={name} onChange={setName} maxLength={PAGE_REPORT_LIMITS.name} autoComplete="name" />
+            <p className="text-xs text-fg-muted">{pageWord("copyrightText")}</p>
+            <TextField label={pageWord("yourName")} value={name} onChange={setName} maxLength={PAGE_REPORT_LIMITS.name} autoComplete="name" />
             <ReportCheckRow on={goodFaith} onToggle={() => setGoodFaith((g) => !g)}>
-              Ich bin überzeugt, dass meine Angaben richtig und vollständig sind.
+              {pageWord("goodFaith")}
             </ReportCheckRow>
           </div>
         )}
       </section>
 
       <section>
-        <p className="text-sm font-semibold text-fg mb-2">Wer soll sie bekommen?</p>
-        <div className="flex flex-col gap-1.5" role="group" aria-label="Wer soll sie bekommen?">
+        <p className="text-sm font-semibold text-fg mb-2">{pageWord("reportWho")}</p>
+        <div className="flex flex-col gap-1.5" role="group" aria-label={pageWord("reportWho")}>
           {vomKnoten && (
             <ReportCheckRow on={toFounder} onToggle={() => setToFounder((v) => !v)}>
-              <span className="block">Der Gründer von {houseName}</span>
-              <span className="block text-xs text-fg-muted">Er kann die Seite ändern oder etwas entfernen.</span>
+              <span className="block">{pageWordParts("founderOf", { house: <HouseText>{houseName}</HouseText> })}</span>
+              <span className="block text-xs text-fg-muted">{pageWord("founderCan")}</span>
             </ReportCheckRow>
           )}
           <ReportCheckRow on={toUs} onToggle={() => setToUs((v) => !v)}>
             <span className="block">Aregoland</span>
-            <span className="block text-xs text-fg-muted">Wenn das Haus für ein zu junges Alter freigegeben ist. Wir können die Altersstufe hochsetzen, aber nichts von der Seite nehmen.</span>
+            <span className="block text-xs text-fg-muted">{pageWord("weCan")}</span>
           </ReportCheckRow>
         </div>
       </section>
 
-      <TextFieldPlain
+      <TextField
         form="multiline"
         rows={3}
-        label="Was genau ist das Problem? (freiwillig)"
+        label={pageWord("whatProblem")}
         value={note}
         onChange={setNote}
         maxLength={PAGE_REPORT_LIMITS.note}
       />
 
-      <TextFieldPlain
-        label="Deine E-Mail, falls man dir antworten soll (freiwillig)"
-        hint="Wer die Meldung bekommt, sieht sie und kann dir schreiben."
+      <TextField
+        label={pageWord("yourEmail")}
+        hint={pageWord("yourEmailHint")}
         value={contact}
         onChange={setContact}
         inputMode="email"
         autoComplete="email"
         maxLength={200}
-        error={contactBad ? "Das ist keine E-Mail-Adresse." : undefined}
+        error={contactBad ? pageWord("notAnEmail") : undefined}
       />
 
       <div className="flex flex-col gap-2 pt-1">
         <Button block onClick={() => void send()} disabled={phase.kind === "sending" || keinEmpfaenger || contactBad}>
           <Send size={18} aria-hidden="true" />
-          {phase.kind === "sending" ? "Wird gesendet …" : "Meldung senden"}
+          {phase.kind === "sending" ? pageWord("sending") : pageWord("sendReport")}
         </Button>
         {keinEmpfaenger && (
-          <p className="text-xs text-fg-muted">Wähle oben, wer sie bekommt – oder speichere sie nur als Beweis.</p>
+          <p className="text-xs text-fg-muted">{pageWord("chooseWho")}</p>
         )}
         <InlineError>{refusal}</InlineError>
         <Button variant="soft" tone="warning" block onClick={() => setPhase({ kind: "beweis" })} disabled={phase.kind === "sending"}>
           <Lock size={18} aria-hidden="true" />
-          Als Beweis speichern
+          {pageWord("saveProof")}
         </Button>
-        <p className="text-xs text-fg-muted">Speichern schickt nichts weg. Du kannst die Meldung später noch senden oder zeigen.</p>
+        <p className="text-xs text-fg-muted">{pageWord("savingSendsNothing")}</p>
       </div>
     </div>
   ));

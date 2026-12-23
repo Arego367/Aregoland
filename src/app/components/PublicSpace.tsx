@@ -7,13 +7,14 @@ import { mailtoHref } from "../lib/mailto-href";
 import ContactPhone from "./ContactPhone";
 import { usePageCore } from "../hooks/use-page-core";
 import Button, { buttonClasses } from "./Button";
-import { NoticeBoxPlain as NoticeBox } from "./NoticeBoxCore";
 import FormattedTextCore, { type FormattedTextEnv } from "./FormattedTextCore";
 import type { ParseOptions } from "@/app/lib/text-format";
 import PageReportWindow from "./PageReportWindow";
 import SchreibUns from "./SchreibUns";
 import type { PageData } from "@/app/lib/page-report";
 import { aregolandAppAddress } from "@/app/lib/page-report-net";
+import { HouseLanguage, HouseText, NoticeBox } from "@/public-page/plain";
+import { pageDate, pageDirection, pageNumber, pageWord, type PageWord } from "@/public-page/words";
 
 /**
  * Öffentlicher Render eines Hauses (1178b, seit 1421 nach Entwurf A). Seit
@@ -38,9 +39,14 @@ import { aregolandAppAddress } from "@/app/lib/page-report-net";
  * synchronisiert"; das konnte niemand abschalten, und genau dieser Zustand ist
  * am ersten Tag der Normalfall. Eine Seite mit nur einem Impressum ist KURZ,
  * nicht KAPUTT.
+ *
+ * SPRACHE (6785, Aras Q1927): die Seite spricht die Sprache des Besuchers
+ * (`pageWord`, src/public-page/words.ts). Was das Haus selbst geschrieben hat,
+ * steht unverändert da und trägt die Sprache des Hauses (`HouseText`). Was mit
+ * einer Meldung gespeichert wird, bleibt der feste Name (`gespeichert`).
  */
 
-interface PublicSpaceData {
+export interface PublicSpaceData {
   slug: string;
   space: {
     id: string;
@@ -113,10 +119,9 @@ interface SiteBlock {
   items?: Array<{ title?: string; text?: string; date?: string; url?: string }>;
 }
 
-/** Größe für Menschen, deutsch geschrieben („9,5 MB“) — die Seite spricht nur Deutsch. */
+/** Größe für Menschen, in der Schreibweise der Sprache („9,5 MB“). */
 function formatBytes(n: number): string {
-  const zahl = (wert: number, stellen: number) =>
-    wert.toLocaleString("de-DE", { maximumFractionDigits: stellen });
+  const zahl = pageNumber;
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${zahl(n / 1024, 1)} KB`;
   if (n < 1024 * 1024 * 1024) return `${zahl(n / (1024 * 1024), 1)} MB`;
@@ -131,20 +136,22 @@ function formatBytes(n: number): string {
  * Der Kern ohne den Wortschatz-Apparat (0.39) — seine zwei Namen stehen hier.
  */
 const SEITEN_PARSE: ParseOptions = { boxes: true, keepBreaks: true, links: false };
-const SEITEN_ENV: FormattedTextEnv = {
-  labels: { codeBlock: "Code, seitlich verschiebbar", table: "Tabelle, seitlich verschiebbar" },
+const seitenEnv = (): FormattedTextEnv => ({
+  labels: { codeBlock: pageWord("codeBlock"), table: pageWord("table") },
   renderLink: (_href, children, key) => <span key={key}>{children}</span>,
-};
+});
 
 function Absaetze({ text }: { text: string }) {
   return (
-    <FormattedTextCore
-      text={text}
-      variant="reader"
-      parse={SEITEN_PARSE}
-      env={SEITEN_ENV}
-      className="[&>:first-child]:mt-0 [&>:last-child]:mb-0"
-    />
+    <HouseText as="div">
+      <FormattedTextCore
+        text={text}
+        variant="reader"
+        parse={SEITEN_PARSE}
+        env={seitenEnv()}
+        className="[&>:first-child]:mt-0 [&>:last-child]:mb-0"
+      />
+    </HouseText>
   );
 }
 
@@ -169,7 +176,7 @@ function LangerText({ text, titel }: { text: string; titel: string }) {
       </div>
       {lang && (
         <Button variant="ghost" size="sm" onClick={() => setOffen((o) => !o)} aria-expanded={offen}>
-          {offen ? "Weniger zeigen" : `Ganzen Text lesen (${text.length.toLocaleString("de-DE")} Zeichen)`}
+          {offen ? pageWord("showLess") : pageWord("readAll", { n: text.length })}
         </Button>
       )}
       <span className="sr-only">{titel}</span>
@@ -190,10 +197,10 @@ type Geraet = Plattform | "iphone" | "ipad";
 const PLATTFORM_NAME: Record<Plattform, string> = {
   android: "Android", windows: "Windows", linux: "Linux", mac: "Mac",
 };
-const GERAET_NAME: Record<Geraet, string> = {
-  android: "Android-Handy", iphone: "iPhone", ipad: "iPad",
-  windows: "Windows-PC", linux: "Linux-PC", mac: "Mac",
-};
+const geraetName = (g: Geraet): string => ({
+  android: pageWord("deviceAndroid"), iphone: "iPhone", ipad: "iPad",
+  windows: pageWord("deviceWindows"), linux: pageWord("deviceLinux"), mac: "Mac",
+})[g];
 
 /** Für welches System ist diese Datei? Aus der Endung — sonst gehört sie nicht in die App-Karte. */
 function plattformVonDatei(name: string): Plattform | null {
@@ -266,14 +273,14 @@ function ZurApp({ programme }: { programme: Download[] }) {
   return (
     <>
       <section className="min-w-0 bg-surface border border-line rounded-2xl p-4">
-        <h2 className="text-lg font-bold text-fg mb-1">So fängst du an</h2>
-        <p className="text-sm text-fg-muted mb-3">Aregoland läuft im Browser. Ohne Installation, ohne Namen.</p>
+        <h2 className="text-lg font-bold text-fg mb-1">{pageWord("startTitle")}</h2>
+        <p className="text-sm text-fg-muted mb-3">{pageWord("startText")}</p>
         {appKnopf(knopfRef)}
-        <p className="text-xs text-fg-muted text-center mt-2">öffnet app.aregoland.eu</p>
+        <p className="text-xs text-fg-muted text-center mt-2">{pageWord("opensApp")}</p>
 
         {mitPlattform.length > 0 && (
           <div className="mt-4">
-            <p className="text-xs font-semibold text-fg-muted mb-1.5">Oder als Programm laden</p>
+            <p className="text-xs font-semibold text-fg-muted mb-1.5">{pageWord("orProgram")}</p>
             {meine.map(({ d, plattform }) => (
               <a
                 key={d.entry_id}
@@ -289,17 +296,17 @@ function ZurApp({ programme }: { programme: Download[] }) {
                   <span className="text-sm font-semibold">
                     {PLATTFORM_NAME[plattform]}{mehrfach(plattform) ? ` (${endung(d.file_name)})` : ""}
                   </span>{" "}
-                  <span className="inline-block align-middle px-2 py-0.5 text-[10px] font-semibold rounded-full bg-accent text-accent-fg">Für dein Gerät</span>
+                  <span className="inline-block align-middle px-2 py-0.5 text-[10px] font-semibold rounded-full bg-accent text-accent-fg">{pageWord("forYourDevice")}</span>
                   <span className="block text-xs text-fg-muted break-all">{d.file_name} · {formatBytes(d.size_bytes)}</span>
                 </span>
                 <span className="inline-flex items-center gap-1 text-sm font-semibold text-accent shrink-0">
-                  <Download size={16} aria-hidden="true" />Laden
+                  <Download size={16} aria-hidden="true" />{pageWord("download")}
                 </span>
               </a>
             ))}
             {meine.length === 0 && geraet && (
               <p className="text-xs text-fg-muted mb-1.5">
-                Für dein {GERAET_NAME[geraet]} gibt es kein Programm. Im Browser geht alles.
+                {pageWord("noProgram", { device: geraetName(geraet) })}
               </p>
             )}
             {andere.length > 0 && (
@@ -338,7 +345,7 @@ function AppKnopf({ knopfRef, inLeiste = false }: { knopfRef?: React.Ref<HTMLAnc
       className={buttonClasses({ variant: "primary", size: "lg", block: true, className: `gap-2 rounded-full min-h-[52px] text-base${inLeiste ? " md:max-w-[420px]" : ""}` })}
     >
       <SquareArrowRight size={18} aria-hidden="true" />
-      App öffnen
+      {pageWord("openApp")}
     </a>
   );
 }
@@ -465,10 +472,10 @@ function DateienBaustein({ dateien }: { dateien: Download[] }) {
       {bilder.length > 0 && (
         <div>
           <div className="flex items-center justify-between gap-2 mb-2">
-            <p className={unterTitel.replace(" mb-2", "")}>Bilder</p>
+            <p className={unterTitel.replace(" mb-2", "")}>{pageWord("pictures")}</p>
             {!allesDa && (
               <Button variant="secondary" size="sm" onClick={() => laden([...bilder, ...videos].map((d) => d.entry_id))}>
-                Alle laden
+                {pageWord("loadAll")}
               </Button>
             )}
           </div>
@@ -481,7 +488,7 @@ function DateienBaustein({ dateien }: { dateien: Download[] }) {
                   ref={(el) => { kachelRefs.current[i] = el; }}
                   type="button"
                   onClick={() => (da ? setGross(i) : laden([d.entry_id]))}
-                  aria-label={da ? `${d.title} ansehen` : `${d.title} laden`}
+                  aria-label={pageWord(da ? "view" : "loadItem", { title: d.title })}
                   className="relative aspect-square overflow-hidden rounded-xl bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 >
                   {da ? (
@@ -490,7 +497,7 @@ function DateienBaustein({ dateien }: { dateien: Download[] }) {
                       {/* On its own surface (6748): on the scrim a white picture left 3:1. */}
                       <span className="absolute inset-x-0 bottom-0 flex p-1">
                         <MediaLabel className="min-w-0 text-[11px] font-semibold text-start">
-                          <span className="min-w-0 line-clamp-2 break-words">{d.title}</span>
+                          <HouseText className="min-w-0 line-clamp-2 break-words">{d.title}</HouseText>
                         </MediaLabel>
                       </span>
                     </>
@@ -499,9 +506,9 @@ function DateienBaustein({ dateien }: { dateien: Download[] }) {
                       <span className="absolute inset-0 flex items-center justify-center text-fg-muted p-6">
                         <PlatzhalterGlyph className="w-full h-full max-w-[88px] max-h-[88px]" />
                       </span>
-                      <span className="absolute inset-x-0 bottom-0 p-1.5 text-[11px] font-semibold text-fg text-start line-clamp-2">
+                      <HouseText className="absolute inset-x-0 bottom-0 p-1.5 text-[11px] font-semibold text-fg text-start line-clamp-2">
                         {d.title}
-                      </span>
+                      </HouseText>
                     </>
                   )}
                 </button>
@@ -513,7 +520,7 @@ function DateienBaustein({ dateien }: { dateien: Download[] }) {
 
       {videos.length > 0 && (
         <div className="space-y-3">
-          <p className={unterTitel}>Videos</p>
+          <p className={unterTitel}>{pageWord("videos")}</p>
           {videos.map((d) => (
             <VideoKachel key={d.entry_id} datei={d} geladen={geladen.has(d.entry_id)} onLaden={() => laden([d.entry_id])} />
           ))}
@@ -522,14 +529,14 @@ function DateienBaustein({ dateien }: { dateien: Download[] }) {
 
       {zumLaden.length > 0 && (
         <div className="space-y-2">
-          <p className={unterTitel}>Zum Laden</p>
+          <p className={unterTitel}>{pageWord("toDownload")}</p>
           {zumLaden.map((d) => (
             <div key={d.entry_id} className="flex items-center gap-3 bg-surface border border-line rounded-xl p-3">
               <span className="w-10 h-10 rounded-lg bg-accent-soft text-accent flex items-center justify-center shrink-0">
                 <FileText size={18} aria-hidden="true" />
               </span>
               <div className="flex-1 min-w-0">
-                <h3 className="text-sm font-bold break-words">{d.title}</h3>
+                <HouseText as="h3" className="text-sm font-bold break-words">{d.title}</HouseText>
                 <p className="text-[11px] text-fg-muted break-all">{d.file_name} · {formatBytes(d.size_bytes)}</p>
               </div>
               <a
@@ -537,18 +544,18 @@ function DateienBaustein({ dateien }: { dateien: Download[] }) {
                 download={d.file_name}
                 rel="noopener noreferrer"
                 referrerPolicy="no-referrer"
-                aria-label={`${d.title} laden`}
+                aria-label={pageWord("loadItem", { title: d.title })}
                 className={buttonClasses({ variant: "primary", size: "sm", className: "gap-1.5 rounded-xl" })}
               >
                 <Download size={14} aria-hidden="true" />
-                Laden
+                {pageWord("download")}
               </a>
             </div>
           ))}
         </div>
       )}
 
-      <p className="text-xs text-fg-muted">Die Dateien liegen im Speicher des Hauses. Aregoland prüft ihren Inhalt nicht.</p>
+      <p className="text-xs text-fg-muted">{pageWord("filesNote")}</p>
 
       {gross !== null && bilder[gross] && (
         <Vollbild
@@ -589,13 +596,13 @@ function VideoKachel({ datei, geladen, onLaden }: { datei: Download; geladen: bo
       <button
         type="button"
         onClick={() => { setStarten(true); onLaden(); }}
-        aria-label={`${datei.title} laden und abspielen`}
+        aria-label={pageWord("loadAndPlay", { title: datei.title })}
         className="relative block w-full aspect-video overflow-hidden rounded-xl bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <span className="absolute inset-x-0 top-0 flex p-2">
           <MediaLabel className="min-w-0 text-xs font-semibold text-start">
             <Play size={12} className="shrink-0" aria-hidden="true" />
-            <span className="min-w-0 break-words">{datei.title} · {formatBytes(datei.size_bytes)}</span>
+            <span className="min-w-0 break-words"><HouseText>{datei.title}</HouseText> · {formatBytes(datei.size_bytes)}</span>
           </MediaLabel>
         </span>
         <span className="absolute inset-0 m-auto w-14 h-14 rounded-full bg-white/10 text-white flex items-center justify-center">
@@ -624,7 +631,7 @@ function VideoKachel({ datei, geladen, onLaden }: { datei: Download; geladen: bo
       <span className="pointer-events-none absolute inset-x-0 top-0 flex p-2">
         <MediaLabel className="min-w-0 text-xs font-semibold">
           <Play size={12} className="shrink-0" aria-hidden="true" />
-          <span className="min-w-0 break-words">{datei.title}{dauer !== null ? ` · ${laenge(dauer)}` : ` · ${formatBytes(datei.size_bytes)}`}</span>
+          <span className="min-w-0 break-words"><HouseText>{datei.title}</HouseText>{dauer !== null ? ` · ${laenge(dauer)}` : ` · ${formatBytes(datei.size_bytes)}`}</span>
         </MediaLabel>
       </span>
     </div>
@@ -658,10 +665,12 @@ function Vollbild({ bilder, index, geladen, onLaden, onWechsel, onZu }: {
 
   useEffect(() => { zuRef.current?.focus(); }, []);
   useEffect(() => {
+    // Von rechts nach links gelesen liegt „Zurück“ rechts.
+    const [tasteVor, tasteNach] = pageDirection() === "rtl" ? ["ArrowRight", "ArrowLeft"] : ["ArrowLeft", "ArrowRight"];
     const taste = (e: KeyboardEvent) => {
       if (e.key === "Escape") onZu();
-      else if (e.key === "ArrowLeft" && vor !== null) onWechsel(vor);
-      else if (e.key === "ArrowRight" && nach !== null) onWechsel(nach);
+      else if (e.key === tasteVor && vor !== null) onWechsel(vor);
+      else if (e.key === tasteNach && nach !== null) onWechsel(nach);
     };
     window.addEventListener("keydown", taste);
     return () => window.removeEventListener("keydown", taste);
@@ -672,8 +681,8 @@ function Vollbild({ bilder, index, geladen, onLaden, onWechsel, onZu }: {
   return (
     <div role="dialog" aria-modal="true" aria-label={d.title} className="fixed inset-0 z-50 bg-black flex flex-col">
       <div className="flex items-center gap-2 p-2">
-        <p className="flex-1 min-w-0 text-sm font-semibold text-white truncate px-2">{d.title}</p>
-        <button ref={zuRef} type="button" onClick={onZu} aria-label="Schließen" className={leiseKnopf}>
+        <HouseText as="p" className="flex-1 min-w-0 text-sm font-semibold text-white truncate px-2">{d.title}</HouseText>
+        <button ref={zuRef} type="button" onClick={onZu} aria-label={pageWord("close")} className={leiseKnopf}>
           <X size={20} aria-hidden="true" />
         </button>
       </div>
@@ -683,38 +692,38 @@ function Vollbild({ bilder, index, geladen, onLaden, onWechsel, onZu }: {
         ) : (
           <div className="flex flex-col items-center gap-3 text-white">
             <PlatzhalterGlyph className="w-24 h-24" />
-            <p className="text-sm font-semibold text-center">{d.title}</p>
-            <button type="button" onClick={() => onLaden(d.entry_id)} className={leiseKnopf}>Bild laden</button>
+            <HouseText as="p" className="text-sm font-semibold text-center">{d.title}</HouseText>
+            <button type="button" onClick={() => onLaden(d.entry_id)} className={leiseKnopf}>{pageWord("loadPicture")}</button>
           </div>
         )}
       </div>
       <div className="px-4 text-xs text-white space-y-0.5">
         <p className="break-all">{d.file_name} · {formatBytes(d.size_bytes)}</p>
-        {d.updated_at && <p>Geteilt am {formatDate(d.updated_at)}</p>}
+        {d.updated_at && <p>{pageWord("sharedOn", { date: formatDate(d.updated_at) })}</p>}
         {host && (
           <p className="break-all">
-            Von {host} ·{" "}
+            {pageWord("from", { host })} ·{" "}
             <a href={d.public_url!} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer" className="underline underline-offset-2 inline-flex items-center min-h-11">
-              Direkter Link
+              {pageWord("directLink")}
             </a>
           </p>
         )}
       </div>
       <div className="flex items-center justify-between gap-2 p-3">
         <button type="button" disabled={vor === null} onClick={() => vor !== null && onWechsel(vor)} className={leiseKnopf}>
-          <ChevronLeft size={18} aria-hidden="true" />Zurück
+          <ChevronLeft size={18} className="rtl-mirror" aria-hidden="true" />{pageWord("back")}
         </button>
         {da ? (
           <a href={d.public_url!} download={d.file_name} rel="noopener noreferrer" referrerPolicy="no-referrer" className={leiseKnopf}>
-            <Download size={16} aria-hidden="true" />Laden
+            <Download size={16} aria-hidden="true" />{pageWord("download")}
           </a>
         ) : (
           <button type="button" disabled className={leiseKnopf}>
-            <Download size={16} aria-hidden="true" />Laden
+            <Download size={16} aria-hidden="true" />{pageWord("download")}
           </button>
         )}
         <button type="button" disabled={nach === null} onClick={() => nach !== null && onWechsel(nach)} className={leiseKnopf}>
-          Weiter<ChevronRight size={18} aria-hidden="true" />
+          {pageWord("next")}<ChevronRight size={18} className="rtl-mirror" aria-hidden="true" />
         </button>
       </div>
     </div>
@@ -740,11 +749,11 @@ function LinkListe({ items }: { items: Array<{ title?: string; url?: string }> }
               <Link2 size={18} aria-hidden="true" />
             </span>
             <span className="flex-1 min-w-0">
-              <span className="block text-sm font-semibold break-words">{l.title}</span>
+              <HouseText className="block text-sm font-semibold break-words">{l.title}</HouseText>
               <span className="block text-xs text-fg-muted break-all">{host}</span>
             </span>
-            <ArrowUpRight size={16} className="text-accent shrink-0" aria-hidden="true" />
-            <span className="sr-only">(öffnet in einem neuen Tab)</span>
+            <ArrowUpRight size={16} className="text-accent shrink-0 rtl-mirror" aria-hidden="true" />
+            <span className="sr-only">{pageWord("newTab")}</span>
           </a>
         );
       })}
@@ -756,7 +765,7 @@ function formatDate(iso: string): string {
   if (!iso) return "";
   try {
     const d = new Date(iso.length === 10 ? `${iso}T00:00:00` : iso);
-    return d.toLocaleDateString("de-DE", { day: "2-digit", month: "long", year: "numeric" });
+    return pageDate(d, { day: "2-digit", month: "long", year: "numeric" });
   } catch {
     return iso;
   }
@@ -807,12 +816,12 @@ const KONTAKT_LINK =
 // dessen eigener Adresse; dort gibt es Aregolands Rechtsseiten nicht.
 const AREGOLAND_WURZEL = "https://aregoland.eu";
 const PLATTFORM_RECHTSSEITEN = [
-  { href: `${AREGOLAND_WURZEL}/impressum`, text: 'Impressum von Aregoland' },
-  { href: `${AREGOLAND_WURZEL}/datenschutz`, text: 'Datenschutz von Aregoland' },
+  { href: `${AREGOLAND_WURZEL}/impressum`, text: 'imprintOf' },
+  { href: `${AREGOLAND_WURZEL}/datenschutz`, text: 'privacyOf' },
   // 1718: DSA Art. 14 — wer hier ohne Konto landet, erreicht die Hilfe der App
   // nicht; die Bedingungen müssen trotzdem dastehen.
-  { href: `${AREGOLAND_WURZEL}/nutzungsbedingungen`, text: 'Nutzungsbedingungen von Aregoland' },
-] as const;
+  { href: `${AREGOLAND_WURZEL}/nutzungsbedingungen`, text: 'termsOf' },
+] as const satisfies ReadonlyArray<{ href: string; text: PageWord }>;
 
 /**
  * Die Fußzeile der Seite. Sie trägt den Verweis auf Aregolands eigene
@@ -831,7 +840,7 @@ function Fusszeile({
   return (
     <div className="mt-8 border-t border-line px-4 lg:px-8 py-5">
       <div className="flex items-center gap-3 flex-wrap">
-        <p className="text-[11px] text-fg-muted">© {hausName}</p>
+        <p className="text-[11px] text-fg-muted">© <HouseText>{hausName}</HouseText></p>
         {/* Ein Verweis steht nur da, wenn er trägt. Ein Link auf einen
             Abschnitt, den es nicht gibt, wäre ein „geht nicht" ohne Grund
             (**P14**) — und auf einer Seite, an der fast nichts an ist, wären
@@ -840,18 +849,18 @@ function Fusszeile({
             (`#recht`). Das Impressum ist damit von jeder Seite aus einen Tipp
             weit — auch aus jedem Fenster (§ 5 DDG: unmittelbar erreichbar). */}
         <a href="#recht" className={FUSS_LINK}>
-          Impressum dieses Hauses
+          {pageWord("imprintHouse")}
         </a>
         {hatDatenschutz && (
           <a href="#recht" className={FUSS_LINK}>
-            Datenschutz dieses Hauses
+            {pageWord("privacyHouse")}
           </a>
         )}
         {/* 3400 (card 0.1.104 ①): wer etwas auf dieser Seite sieht, das nicht
             in Ordnung ist, meldet es — ohne Konto, an den Gründer und/oder an
             uns. In der Zeile des Hauses, denn die Meldung geht an das Haus. */}
         <a href="#melden" className={FUSS_LINK}>
-          Inhalt melden
+          {pageWord("reportContent")}
         </a>
       </div>
 
@@ -860,10 +869,10 @@ function Fusszeile({
           hier darf das nicht, sonst fehlte er genau auf der fast leeren Seite,
           die am ersten Tag der Normalfall ist. */}
       <div className="flex items-center gap-x-3 flex-wrap">
-        <p className="text-[11px] text-fg-muted">Diese Seite läuft auf Aregoland.</p>
+        <p className="text-[11px] text-fg-muted">{pageWord("runsOn")}</p>
         {PLATTFORM_RECHTSSEITEN.map((seite) => (
           <a key={seite.href} href={seite.href} className={FUSS_LINK}>
-            {seite.text}
+            {pageWord(seite.text)}
           </a>
         ))}
       </div>
@@ -882,7 +891,7 @@ export function AregolandFusszeile() {
         <p className="text-[11px] text-fg-muted">© Aregoland</p>
         {PLATTFORM_RECHTSSEITEN.map((seite) => (
           <a key={seite.href} href={seite.href} className={FUSS_LINK}>
-            {seite.text}
+            {pageWord(seite.text)}
           </a>
         ))}
       </div>
@@ -906,11 +915,15 @@ interface Bereich {
   /** Zugleich die Adresse des Fensters: `#<id>`. */
   id: string;
   titel: string;
+  /** Der feste Name, der mit einer Meldung gespeichert wird — fehlt er, ist `titel` das Wort des Hauses (6785). */
+  gespeichert?: string;
   /** Die Überschrift, wenn er oben offen steht — `null`: keine (Willkommen ohne eigene). */
   ueberschrift: string | null;
   ton: SectionTileTone;
   icon: LucideIcon;
   vorschau: string;
+  /** Die Vorschau sind Worte der Seite, nicht des Hauses. */
+  vorschauFest?: boolean;
   anzahl?: number;
   offen: boolean;
   inhalt: React.ReactNode;
@@ -923,6 +936,8 @@ function fensterAusAdresse(): string {
   try { roh = decodeURIComponent(location.hash.slice(1)); } catch { return ""; }
   return roh.startsWith("recht") ? "recht" : roh;
 }
+
+const VORSCHAU = "mt-0.5 text-xs text-fg-muted leading-snug line-clamp-2 break-words";
 
 /** Die zugeklappten Bereiche als Kacheln — so viele je Reihe, wie Platz ist. */
 function Kacheln({ bereiche, gross, onGroesse, onOeffne, kachelRefs }: {
@@ -938,12 +953,12 @@ function Kacheln({ bereiche, gross, onGroesse, onOeffne, kachelRefs }: {
   const wahl = (an: boolean, seite: "s" | "e") =>
     `relative min-h-9 px-3 text-xs ${seite === "s" ? "rounded-s-full" : "rounded-e-full"} before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${an ? "bg-accent-soft text-accent font-semibold" : "text-fg-muted"}`;
   return (
-    <section aria-label="Bereiche" className="min-w-0">
+    <section aria-label={pageWord("sections")} className="min-w-0">
       <div className="flex items-center justify-between mb-2">
-        <p className="text-xs text-fg-muted">Bereiche</p>
-        <div role="group" aria-label="Größe der Kacheln" className="inline-flex border border-line-strong rounded-full">
-          <button type="button" aria-pressed={gross} onClick={() => onGroesse(true)} className={wahl(gross, "s")}>Groß</button>
-          <button type="button" aria-pressed={!gross} onClick={() => onGroesse(false)} className={wahl(!gross, "e")}>Klein</button>
+        <p className="text-xs text-fg-muted">{pageWord("sections")}</p>
+        <div role="group" aria-label={pageWord("tileSize")} className="inline-flex border border-line-strong rounded-full">
+          <button type="button" aria-pressed={gross} onClick={() => onGroesse(true)} className={wahl(gross, "s")}>{pageWord("big")}</button>
+          <button type="button" aria-pressed={!gross} onClick={() => onGroesse(false)} className={wahl(!gross, "e")}>{pageWord("small")}</button>
         </div>
       </div>
       <div
@@ -961,15 +976,17 @@ function Kacheln({ bereiche, gross, onGroesse, onOeffne, kachelRefs }: {
           >
             <SectionTile icon={b.icon} tone={b.ton} className={gross ? "w-[34px] h-[34px] rounded-lg" : "w-[30px] h-[30px] rounded-lg"} />
             <span className={`mt-2 font-semibold break-words ${gross ? "text-sm" : "text-[13px]"}`}>
-              {b.titel}
+              {b.gespeichert ? b.titel : <HouseText>{b.titel}</HouseText>}
               {b.anzahl !== undefined && (
                 <span className="ms-1.5 inline-block align-middle px-2 py-0.5 text-[10px] font-semibold rounded-full bg-surface-2 text-fg-muted">
-                  {b.anzahl}
+                  {pageNumber(b.anzahl)}
                 </span>
               )}
             </span>
             {gross && b.vorschau && (
-              <span className="mt-0.5 text-xs text-fg-muted leading-snug line-clamp-2 break-words">{b.vorschau}</span>
+              b.vorschauFest
+                ? <span className={VORSCHAU}>{b.vorschau}</span>
+                : <HouseText className={VORSCHAU}>{b.vorschau}</HouseText>
             )}
           </button>
         ))}
@@ -978,7 +995,7 @@ function Kacheln({ bereiche, gross, onGroesse, onOeffne, kachelRefs }: {
   );
 }
 
-export default function PublicSpace({ slug, schreibUns }: {
+export default function PublicSpace({ slug, schreibUns, vorgelegt }: {
   slug: string;
   /**
    * 3480 (card 2.3.10): „Schreib uns“ an UNSEREN Support — `offen` auf
@@ -987,14 +1004,22 @@ export default function PublicSpace({ slug, schreibUns }: {
    * eigenen Domain oder seinem Knoten) bekommt den Bereich nicht.
    */
   schreibUns?: "offen" | "kachel";
+  /**
+   * 6785: die Antwort des Knotens liegt schon vor (Szenario
+   * `house.public-page-words`) — nichts wird geholt, und statt der Adresse sagt
+   * dieser Wert, welches Fenster offen steht. `data: null`: kein Haus.
+   */
+  vorgelegt?: { data: PublicSpaceData | null; fenster: string };
 }) {
-  const [data, setData] = useState<PublicSpaceData | null>(null);
+  const [data, setData] = useState<PublicSpaceData | null>(vorgelegt?.data ?? null);
   // 3400: when the page was loaded — a saved report names the second it was seen.
   const [gesehen, setGesehen] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!vorgelegt);
   const [error, setError] = useState<string | null>(null);
 
+  const ausDerAdresse = !vorgelegt;
   useEffect(() => {
+    if (!ausDerAdresse) return;
     let cancelled = false;
     setLoading(true);
     setError(null);
@@ -1010,12 +1035,12 @@ export default function PublicSpace({ slug, schreibUns }: {
       .catch(() => { if (!cancelled) setError("network_error"); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [slug]);
+  }, [slug, ausDerAdresse]);
 
   // 3312az: ein Bereich als eigenes Fenster — die Adresse `#<bereich>` sagt
   // welches. Zurück im Browser führt auf die erste Seite, ein Gründer kann
   // direkt auf `…#termine` verweisen.
-  const [fenster, setFenster] = useState(fensterAusAdresse);
+  const [fenster, setFenster] = useState(() => vorgelegt?.fenster ?? fensterAusAdresse());
   const [gross, setGross] = useState(() => readLocal(KACHEL_GROESSE_KEY) !== "klein");
   const vonDerSeite = useRef(false);
   const seitenScroll = useRef(0);
@@ -1024,14 +1049,16 @@ export default function PublicSpace({ slug, schreibUns }: {
   const fensterTitelRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
+    if (!ausDerAdresse) return;
     const folge = () => setFenster(fensterAusAdresse());
     window.addEventListener("hashchange", folge);
     return () => window.removeEventListener("hashchange", folge);
-  }, []);
+  }, [ausDerAdresse]);
 
   // Ins Fenster: nach oben, der Fokus auf seinen Titel. Zurück: dorthin, wo
   // man war, und der Fokus wieder auf die Kachel, von der man kam.
   useEffect(() => {
+    if (!ausDerAdresse) return;
     if (fenster) {
       zuletztOffen.current = fenster;
       window.scrollTo(0, 0);
@@ -1043,7 +1070,7 @@ export default function PublicSpace({ slug, schreibUns }: {
       vonDerSeite.current = false;
       kachelRefs.current[id]?.focus({ preventScroll: true });
     }
-  }, [fenster]);
+  }, [fenster, ausDerAdresse]);
 
   const oeffne = (id: string) => {
     vonDerSeite.current = true;
@@ -1068,7 +1095,7 @@ export default function PublicSpace({ slug, schreibUns }: {
   if (loading) {
     return (
       <div className="min-h-screen bg-background text-fg font-sans flex items-center justify-center">
-        <p className="text-sm text-fg-muted">Lädt…</p>
+        <p className="text-sm text-fg-muted">{pageWord("loading")}</p>
       </div>
     );
   }
@@ -1080,7 +1107,7 @@ export default function PublicSpace({ slug, schreibUns }: {
   if (error === "network_error" || error === "server_error") {
     return (
       <div className="min-h-screen bg-background text-fg font-sans flex flex-col items-center justify-center px-6 text-center">
-        <p className="text-sm text-fg-muted">Konnte das Haus nicht laden. Bitte später erneut versuchen.</p>
+        <p className="text-sm text-fg-muted">{pageWord("loadFailed")}</p>
       </div>
     );
   }
@@ -1091,8 +1118,8 @@ export default function PublicSpace({ slug, schreibUns }: {
         <div className="w-16 h-16 rounded-full bg-danger-soft flex items-center justify-center mb-4">
           <Globe size={28} className="text-danger" aria-hidden="true" />
         </div>
-        <h1 className="text-xl font-bold mb-2">Diese Seite existiert nicht</h1>
-        <a href={AREGOLAND_WURZEL} className="mt-6 text-sm text-accent hover:text-accent underline">Zurück zu Aregoland</a>
+        <h1 className="text-xl font-bold mb-2">{pageWord("notFound")}</h1>
+        <a href={AREGOLAND_WURZEL} className="mt-6 text-sm text-accent hover:text-accent underline">{pageWord("backToAregoland")}</a>
       </div>
     );
   }
@@ -1100,12 +1127,16 @@ export default function PublicSpace({ slug, schreibUns }: {
   if (error) {
     return (
       <div className="min-h-screen bg-background text-fg font-sans flex flex-col items-center justify-center px-6 text-center">
-        <p className="text-sm text-fg-muted">Konnte das Haus nicht laden. Bitte später erneut versuchen.</p>
+        <p className="text-sm text-fg-muted">{pageWord("loadFailed")}</p>
       </div>
     );
   }
 
   const { space, impressum, events } = data;
+  // 6785: was das Haus geschrieben hat, spricht die Sprache des Hauses.
+  const gerahmt = (seite: React.ReactNode) => (
+    <HouseLanguage.Provider value={space.language || undefined}>{seite}</HouseLanguage.Provider>
+  );
   const blocks = data.site?.blocks ?? {};
   // Ein Server ohne die Card-6.94-Welle liefert das Feld noch nicht — dann ist
   // der Bereich leer statt kaputt.
@@ -1149,9 +1180,9 @@ export default function PublicSpace({ slug, schreibUns }: {
   const zeigeZahl = !!data.show_member_count && typeof space.member_count === "number";
 
   const rechtstexte = ([
-    ["recht:datenschutz", "Datenschutz"],
-    ["recht:agb", "AGB"],
-    ["recht:widerruf", "Widerruf"],
+    ["recht:datenschutz", pageWord("privacy")],
+    ["recht:agb", pageWord("terms")],
+    ["recht:widerruf", pageWord("withdrawal")],
   ] as const).filter(([id]) => (blocks[id]?.text ?? "").trim().length > 0);
 
   // 3312az: „oben offen“ entscheidet der Gründer je Baustein; ohne Angabe steht
@@ -1167,15 +1198,16 @@ export default function PublicSpace({ slug, schreibUns }: {
   // 3480: „Schreib uns“ — nur auf unserem eigenen Haus (Wurzel, /support, /hilfe).
   if (schreibUns) {
     bereiche.push({
-      id: "schreiben", titel: "Schreib uns", ueberschrift: "Schreib uns", ton: "blue", icon: Mail,
-      vorschau: "Ohne App und ohne Konto", offen: schreibUns === "offen",
+      id: "schreiben", titel: pageWord("writeUs"), gespeichert: "Schreib uns", ueberschrift: pageWord("writeUs"), ton: "blue", icon: Mail,
+      vorschau: pageWord("writeUsPreview"), vorschauFest: true, offen: schreibUns === "offen",
       inhalt: <SchreibUns />,
     });
   }
 
   if (blocks.willkommen?.heading || blocks.willkommen?.text) {
     bereiche.push({
-      id: "willkommen", titel: blocks.willkommen.heading || "Willkommen",
+      id: "willkommen", titel: blocks.willkommen.heading || pageWord("welcome"),
+      gespeichert: blocks.willkommen.heading ? undefined : "Willkommen",
       ueberschrift: blocks.willkommen.heading || null, ton: "teal", icon: Home,
       vorschau: blocks.willkommen.text ?? "", offen: offen("willkommen"),
       inhalt: blocks.willkommen.text ? <Absaetze text={blocks.willkommen.text} /> : null,
@@ -1184,7 +1216,7 @@ export default function PublicSpace({ slug, schreibUns }: {
 
   if (linkEintraege.length > 0) {
     bereiche.push({
-      id: "links", titel: "Links", ueberschrift: "Links", ton: "blue", icon: Link2,
+      id: "links", titel: pageWord("links"), gespeichert: "Links", ueberschrift: pageWord("links"), ton: "blue", icon: Link2,
       vorschau: linkEintraege.map((l) => l.title).join(" · "), offen: offen("links"),
       inhalt: <LinkListe items={linkEintraege} />,
     });
@@ -1192,15 +1224,16 @@ export default function PublicSpace({ slug, schreibUns }: {
 
   if (blocks.angebot && (blocks.angebot.items?.length ?? 0) > 0) {
     // 3312x: die eigene Überschrift des Hauses, sonst wie bisher.
-    const titel = blocks.angebot.heading?.trim() || "Was wir machen";
+    const eigene = blocks.angebot.heading?.trim();
+    const titel = eigene || pageWord("offer");
     bereiche.push({
-      id: "angebot", titel, ueberschrift: titel, ton: "amber", icon: Star,
+      id: "angebot", titel, gespeichert: eigene ? undefined : "Was wir machen", ueberschrift: titel, ton: "amber", icon: Star,
       vorschau: blocks.angebot.items!.map((e) => e.title).filter(Boolean).join(" · "), offen: offen("angebot"),
       inhalt: (
         <div className="space-y-2">
           {blocks.angebot.items!.map((eintrag, i) => (
             <div key={i} className="bg-surface border border-line rounded-xl p-4">
-              {eintrag.title && <h3 className="text-sm font-bold mb-1">{eintrag.title}</h3>}
+              {eintrag.title && <HouseText as="h3" className="text-sm font-bold mb-1">{eintrag.title}</HouseText>}
               {eintrag.text && <Absaetze text={eintrag.text} />}
             </div>
           ))}
@@ -1215,7 +1248,7 @@ export default function PublicSpace({ slug, schreibUns }: {
   if (beitreten) {
     bereiche.push({
       id: "beitreten", titel: beitreten.heading!, ueberschrift: beitreten.heading!, ton: "violet", icon: UserPlus,
-      vorschau: "Haus beitreten", offen: offen("beitreten"),
+      vorschau: pageWord("joinHouse"), vorschauFest: true, offen: offen("beitreten"),
       inhalt: (
         <>
           <div className="mb-3"><Absaetze text={beitreten.text!} /></div>
@@ -1224,12 +1257,12 @@ export default function PublicSpace({ slug, schreibUns }: {
             className={buttonClasses({ variant: "primary", size: "md", block: true, className: "gap-2" })}
           >
             <UserPlus size={16} aria-hidden="true" />
-            Haus beitreten
+            {pageWord("joinHouse")}
           </a>
           <p className="text-xs text-fg-muted text-center mt-2">
-            Der Gründer nimmt dich von Hand auf. Das kann etwas dauern.
+            {pageWord("joinByHand")}
           </p>
-          <p className="text-[11.5px] text-fg-muted text-center mt-0.5">öffnet app.aregoland.eu</p>
+          <p className="text-[11.5px] text-fg-muted text-center mt-0.5">{pageWord("opensApp")}</p>
         </>
       ),
     });
@@ -1238,19 +1271,19 @@ export default function PublicSpace({ slug, schreibUns }: {
   const k = blocks.kontakt;
   if (k && (k.address || k.phone || k.email || k.hours)) {
     bereiche.push({
-      id: "kontakt", titel: "Kontakt", ueberschrift: "Kontakt", ton: "blue", icon: MapPin,
+      id: "kontakt", titel: pageWord("contact"), gespeichert: "Kontakt", ueberschrift: pageWord("contact"), ton: "blue", icon: MapPin,
       vorschau: [k.address?.split("\n")[0], k.phone, k.email].filter(Boolean).join(" · "), offen: offen("kontakt"),
       inhalt: (
         <div className="bg-surface border border-line rounded-xl p-4 space-y-3">
           {k.address && (
             <div>
-              <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Anschrift</p>
-              <p className="text-sm text-fg-muted whitespace-pre-line">{k.address}</p>
+              <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">{pageWord("address")}</p>
+              <HouseText as="p" className="text-sm text-fg-muted whitespace-pre-line">{k.address}</HouseText>
             </div>
           )}
           {k.phone && (
             <div>
-              <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Telefon</p>
+              <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">{pageWord("phone")}</p>
               {/* 3312o: Telefon und E-Mail sind Felder, kein Freitext —
                   darum ein Link, ohne Ausnahme von „Text bleibt Text“.
                   6188: only when a dialable number is left (ContactPhone). */}
@@ -1260,7 +1293,7 @@ export default function PublicSpace({ slug, schreibUns }: {
           {k.email && (
             <div>
               <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1 flex items-center gap-1">
-                <MessageSquare size={10} aria-hidden="true" />E-Mail
+                <MessageSquare size={10} aria-hidden="true" />{pageWord("email")}
               </p>
               {/* 3347r: linked only as ONE plain address — a field with
                   `?cc=…` or a second recipient stays text (mailto-href.ts). */}
@@ -1276,9 +1309,9 @@ export default function PublicSpace({ slug, schreibUns }: {
           {k.hours && (
             <div>
               <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1 flex items-center gap-1">
-                <Clock size={10} aria-hidden="true" />Öffnungszeiten
+                <Clock size={10} aria-hidden="true" />{pageWord("hours")}
               </p>
-              <p className="text-sm text-fg-muted whitespace-pre-line">{k.hours}</p>
+              <HouseText as="p" className="text-sm text-fg-muted whitespace-pre-line">{k.hours}</HouseText>
             </div>
           )}
         </div>
@@ -1289,7 +1322,7 @@ export default function PublicSpace({ slug, schreibUns }: {
   if (blocks.news && (blocks.news.items?.length ?? 0) > 0) {
     const erster = blocks.news.items![0];
     bereiche.push({
-      id: "news", titel: "Neuigkeiten", ueberschrift: "Neuigkeiten", ton: "violet", icon: Newspaper,
+      id: "news", titel: pageWord("news"), gespeichert: "Neuigkeiten", ueberschrift: pageWord("news"), ton: "violet", icon: Newspaper,
       anzahl: blocks.news.items!.length,
       vorschau: [erster.title, erster.date && formatDate(erster.date)].filter(Boolean).join(" · "), offen: offen("news"),
       inhalt: (
@@ -1302,7 +1335,7 @@ export default function PublicSpace({ slug, schreibUns }: {
                   {formatDate(beitrag.date)}
                 </p>
               )}
-              {beitrag.title && <h3 className="text-sm font-bold mb-1">{beitrag.title}</h3>}
+              {beitrag.title && <HouseText as="h3" className="text-sm font-bold mb-1">{beitrag.title}</HouseText>}
               {beitrag.text && <Absaetze text={beitrag.text} />}
             </article>
           ))}
@@ -1314,9 +1347,9 @@ export default function PublicSpace({ slug, schreibUns }: {
   if (zeigeTermine) {
     const naechster = upcomingEvents[0];
     bereiche.push({
-      id: "termine", titel: "Termine", ueberschrift: "Termine", ton: "pink", icon: Calendar,
+      id: "termine", titel: pageWord("events"), gespeichert: "Termine", ueberschrift: pageWord("events"), ton: "pink", icon: Calendar,
       anzahl: upcomingEvents.length,
-      vorschau: `Nächster: ${naechster.title} · ${formatDate(naechster.event_date)}`, offen: offen("termine"),
+      vorschau: pageWord("nextEvent", { title: naechster.title, date: formatDate(naechster.event_date) }), vorschauFest: true, offen: offen("termine"),
       inhalt: (
         <div className="space-y-3">
           {upcomingEvents.map((ev) => (
@@ -1332,14 +1365,14 @@ export default function PublicSpace({ slug, schreibUns }: {
                   </>
                 )}
               </div>
-              <h3 className="text-sm font-bold mb-1">{ev.title}</h3>
+              <HouseText as="h3" className="text-sm font-bold mb-1">{ev.title}</HouseText>
               {ev.event_location && (
                 <p className="text-[11px] text-fg-muted mb-2 flex items-center gap-1">
-                  <MapPin size={10} aria-hidden="true" />{ev.event_location}
+                  <MapPin size={10} aria-hidden="true" /><HouseText>{ev.event_location}</HouseText>
                 </p>
               )}
               {ev.description && (
-                <p className="text-xs text-fg-muted leading-relaxed whitespace-pre-line">{ev.description}</p>
+                <HouseText as="p" className="text-xs text-fg-muted leading-relaxed whitespace-pre-line">{ev.description}</HouseText>
               )}
             </div>
           ))}
@@ -1356,12 +1389,13 @@ export default function PublicSpace({ slug, schreibUns }: {
     const nVideos = offeneDateien.filter((d) => hatEndung(d.file_name, VIDEO_ENDUNGEN)).length;
     const nLaden = offeneDateien.length - nBilder - nVideos;
     bereiche.push({
-      id: "dateien", titel: "Dateien", ueberschrift: "Dateien", ton: "indigo", icon: Package,
+      id: "dateien", titel: pageWord("files"), gespeichert: "Dateien", ueberschrift: pageWord("files"), ton: "indigo", icon: Package,
       vorschau: [
-        nBilder > 0 && `${nBilder} ${nBilder === 1 ? "Bild" : "Bilder"}`,
-        nVideos > 0 && `${nVideos} ${nVideos === 1 ? "Video" : "Videos"}`,
-        nLaden > 0 && `${nLaden} zum Laden`,
+        nBilder > 0 && pageWord("pictureCount", { n: nBilder }),
+        nVideos > 0 && pageWord("videoCount", { n: nVideos }),
+        nLaden > 0 && pageWord("downloadCount", { n: nLaden }),
       ].filter(Boolean).join(" · "),
+      vorschauFest: true,
       offen: offen("dateien"),
       inhalt: <DateienBaustein dateien={offeneDateien} />,
     });
@@ -1375,29 +1409,29 @@ export default function PublicSpace({ slug, schreibUns }: {
     <>
       <div className="bg-surface border border-line rounded-xl p-5 space-y-4">
         <div>
-          <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Verantwortlich</p>
-          <p className="text-sm text-fg-muted whitespace-pre-line">{impressum.name}</p>
+          <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">{pageWord("responsible")}</p>
+          <HouseText as="p" className="text-sm text-fg-muted whitespace-pre-line">{impressum.name}</HouseText>
         </div>
         <div>
-          <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Anschrift</p>
-          <p className="text-sm text-fg-muted whitespace-pre-line">{impressum.address}</p>
+          <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">{pageWord("address")}</p>
+          <HouseText as="p" className="text-sm text-fg-muted whitespace-pre-line">{impressum.address}</HouseText>
         </div>
         <div>
           <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1 flex items-center gap-1">
-            <MessageSquare size={10} aria-hidden="true" />Kontakt
+            <MessageSquare size={10} aria-hidden="true" />{pageWord("contact")}
           </p>
-          <p className="text-sm text-fg-muted whitespace-pre-line">{impressum.contact}</p>
+          <HouseText as="p" className="text-sm text-fg-muted whitespace-pre-line">{impressum.contact}</HouseText>
         </div>
         {impressum.vertretung && (
           <div>
-            <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Vertreten durch</p>
-            <p className="text-sm text-fg-muted whitespace-pre-line">{impressum.vertretung}</p>
+            <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">{pageWord("representedBy")}</p>
+            <HouseText as="p" className="text-sm text-fg-muted whitespace-pre-line">{impressum.vertretung}</HouseText>
           </div>
         )}
         {impressum.register && (
           <div>
-            <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Register</p>
-            <p className="text-sm text-fg-muted whitespace-pre-line">{impressum.register}</p>
+            <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">{pageWord("register")}</p>
+            <HouseText as="p" className="text-sm text-fg-muted whitespace-pre-line">{impressum.register}</HouseText>
           </div>
         )}
         {/* „Umsatzsteuer", nicht „USt-IdNr." (1435): die haeufigste wahre
@@ -1407,24 +1441,23 @@ export default function PublicSpace({ slug, schreibUns }: {
             sie schief. Die neutrale Ueberschrift traegt beides. */}
         {impressum.ustid && (
           <div>
-            <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">Umsatzsteuer</p>
-            <p className="text-sm text-fg-muted whitespace-pre-line">{impressum.ustid}</p>
+            <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider mb-1">{pageWord("vat")}</p>
+            <HouseText as="p" className="text-sm text-fg-muted whitespace-pre-line">{impressum.ustid}</HouseText>
           </div>
         )}
       </div>
       <NoticeBox tone="info" className="mt-3">
-        Aregoland stellt nur die Plattform — die Verantwortung für Inhalte und
-        Impressum-Angaben dieses Hauses liegt beim oben genannten Verantwortlichen (§ 5 DDG).
+        {pageWord("platformOnly")}
       </NoticeBox>
     </>
   );
   bereiche.push({
-    id: "recht", titel: "Rechtliches", ueberschrift: "Rechtliches", ton: "green", icon: FileText,
-    vorschau: ["Impressum", ...rechtstexte.map(([, titel]) => titel)].join(" · "), offen: false,
+    id: "recht", titel: pageWord("legal"), gespeichert: "Rechtliches", ueberschrift: pageWord("legal"), ton: "green", icon: FileText,
+    vorschau: [pageWord("imprint"), ...rechtstexte.map(([, titel]) => titel)].join(" · "), vorschauFest: true, offen: false,
     inhalt: (
       <div className="space-y-8">
         <section>
-          <BlockTitel>Impressum</BlockTitel>
+          <BlockTitel>{pageWord("imprint")}</BlockTitel>
           {impressumKasten}
         </section>
         {rechtstexte.map(([id, titel]) => (
@@ -1449,7 +1482,7 @@ export default function PublicSpace({ slug, schreibUns }: {
 
   // ── „Inhalt melden“ (3400, card 0.1.104 ②/③) — ein Fenster der Seite ───────
   if (fenster === "melden") {
-    return (
+    return gerahmt(
       <div className="min-h-screen bg-background text-fg font-sans">
         <div className="mx-auto max-w-[960px]">
           <PageReportWindow
@@ -1457,7 +1490,7 @@ export default function PublicSpace({ slug, schreibUns }: {
             seenAt={gesehen || Date.now()}
             slug={data.slug || slug}
             houseName={space.name}
-            bereiche={bereiche.map((b) => ({ id: b.id, titel: b.titel }))}
+            bereiche={bereiche.map((b) => ({ id: b.id, titel: b.titel, gespeichert: b.gespeichert ?? b.titel }))}
             onZurueck={zurueck}
           />
           {fussZeile}
@@ -1469,20 +1502,20 @@ export default function PublicSpace({ slug, schreibUns }: {
   // ── Ein Bereich allein, in seinem Fenster ──────────────────────────────────
   const imFenster = bereiche.find((b) => b.id === fenster);
   if (imFenster) {
-    return (
+    return gerahmt(
       <div className="min-h-screen bg-background text-fg font-sans" style={zeigeApp ? LEISTEN_PLATZ : undefined}>
         <div className="mx-auto max-w-[960px]">
           <div className="sticky top-0 z-10 bg-background border-b border-line flex items-center gap-1 px-1.5 py-1">
             <button
               type="button"
               onClick={zurueck}
-              aria-label="Zurück"
+              aria-label={pageWord("back")}
               className="w-11 h-11 rounded-full flex items-center justify-center text-fg hover:bg-fg/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <ArrowLeft size={20} className="rtl-mirror" aria-hidden="true" />
             </button>
             <h1 ref={fensterTitelRef} tabIndex={-1} className="text-lg font-bold text-fg truncate focus:outline-none">
-              {imFenster.titel}
+              {imFenster.gespeichert ? imFenster.titel : <HouseText>{imFenster.titel}</HouseText>}
             </h1>
           </div>
           <div className="px-4 py-6">
@@ -1499,7 +1532,7 @@ export default function PublicSpace({ slug, schreibUns }: {
   const oben = bereiche.filter((b) => b.offen);
   const zu = bereiche.filter((b) => !b.offen);
 
-  return (
+  return gerahmt(
     // Mit „Zur App“ hält die Seite unten den Platz der festen Leiste frei —
     // ihre gemessene Höhe plus 16 px —, damit sie nie die Rechts-Verweise der
     // Fußzeile verdeckt (card 0.1.102).
@@ -1525,7 +1558,7 @@ export default function PublicSpace({ slug, schreibUns }: {
         <div className="relative h-36 overflow-hidden bg-accent">
           <MediaScrim side="bottom" />
           <div className="absolute bottom-0 start-0 p-4 w-full z-10">
-            <h1 className="font-bold text-white text-2xl">{space.name}</h1>
+            <HouseText as="h1" className="font-bold text-white text-2xl text-start">{space.name}</HouseText>
             {zeigeZahl && (
               <p className="text-xs text-white mt-1 flex items-center gap-1 flex-wrap">
                 {/* Die Mitglieder-Zahl steht hier NUR, wenn der Gründer sie
@@ -1535,7 +1568,7 @@ export default function PublicSpace({ slug, schreibUns }: {
                 {zeigeZahl && (
                   <>
                     <Users size={11} aria-hidden="true" />
-                    {space.member_count} {space.member_count === 1 ? "Mitglied" : "Mitglieder"}
+                    {pageWord("memberCount", { n: space.member_count! })}
                   </>
                 )}
               </p>
@@ -1549,7 +1582,7 @@ export default function PublicSpace({ slug, schreibUns }: {
               der Seite stand sie nie. Erster Absatz unter dem Banner, nie IM
               Banner — dort würde sie gekappt (Aras, 3312k). Leer: nichts. */}
           {space.description?.trim() && (
-            <p className="max-w-[72ch] text-base text-fg leading-relaxed whitespace-pre-line">{space.description}</p>
+            <HouseText as="p" className="max-w-[72ch] text-base text-fg leading-relaxed whitespace-pre-line">{space.description}</HouseText>
           )}
 
           {/* Der Baukasten (3568, card 0.1.102 piece 9): ein Raster, so viele
@@ -1565,7 +1598,7 @@ export default function PublicSpace({ slug, schreibUns }: {
                 Ab 640 px im Kasten der Karte (0.1.29), darunter ohne. */}
             {oben.map((b) => (
               <section key={b.id} id={`bereich-${b.id}`} className="min-w-0 sm:bg-surface sm:border sm:border-line sm:rounded-2xl sm:p-4">
-                {b.ueberschrift && <BlockTitel>{b.ueberschrift}</BlockTitel>}
+                {b.ueberschrift && <BlockTitel>{b.gespeichert ? b.ueberschrift : <HouseText>{b.ueberschrift}</HouseText>}</BlockTitel>}
                 {b.inhalt}
               </section>
             ))}

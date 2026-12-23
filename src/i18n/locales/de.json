@@ -8053,7 +8053,8 @@
     "siteExample_link": "Unser erstes Video",
     "siteExample_join": "Komm dazu",
     "siteExample_hours": "Mo–Fr 9–17 Uhr\nSa nach Absprache",
-    "siteLoading": "Wird geladen …"
+    "siteLoading": "Wird geladen …",
+    "siteExample_offerHeading": "Was wir machen"
   },
   "childProfile": {
     "title": "Kinder-Profile"
@@ -11897,6 +11898,14 @@
             "states": "Bereich „Webseite“ auf Griechisch",
             "ask": "Nachfragen auf Griechisch",
             "sheets": "Bausteine auf Griechisch"
+          }
+        },
+        "public-page-words": {
+          "title": "Öffentliche Seiten in der Sprache des Besuchers",
+          "steps": {
+            "page": "Seite eines Hauses auf Griechisch",
+            "report": "„Inhalt melden“ auf Griechisch",
+            "others": "„Schreib uns“ und Echtheit auf Griechisch"
           }
         }
       },

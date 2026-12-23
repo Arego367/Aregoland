@@ -1,3 +1,4 @@
+import type { ReactElement } from "react";
 import { createRoot } from "react-dom/client";
 import PublicSpace from "./app/components/PublicSpace";
 import "./styles/public.css";
@@ -6,6 +7,7 @@ import EchtheitSeite from "./app/components/EchtheitSeite";
 import { SchreibUnsSeite } from "./app/components/SchreibUns";
 import { AregolandFusszeile } from "./app/components/PublicSpace";
 import { aregolandApiBase } from "./app/lib/page-report-net";
+import { loadPageWords, pageDirection } from "./public-page/words";
 
 /** 3400: die Prüfseite. */
 const ECHTHEIT_PFAD = "echtheit";
@@ -80,12 +82,25 @@ async function zeigeFehlerseite(): Promise<boolean> {
 // Hauses (seine eigene Domain, sein Knoten) fragt `/public-root` genauso.
 const unsereAdresse = aregolandApiBase() === "";
 
+/**
+ * 6785: die Seite spricht die Sprache des Besuchers. Ihre Worte sind da, bevor
+ * etwas gezeichnet wird, und `lang`/`dir` sagen, was wirklich dasteht — auch
+ * wenn die Sprachdatei nicht kam und Englisch steht.
+ */
+const worte = loadPageWords();
+async function zeige(seite: ReactElement): Promise<void> {
+  const sprache = await worte;
+  document.documentElement.lang = sprache;
+  document.documentElement.dir = pageDirection();
+  createRoot(document.getElementById("root")!).render(seite);
+}
+
 if (normalizedPath().toLowerCase() === ECHTHEIT_PFAD) {
-  createRoot(document.getElementById("root")!).render(<EchtheitSeite />);
+  void zeige(<EchtheitSeite />);
 } else if (unsereAdresse && SCHREIB_UNS_PFADE.has(normalizedPath().toLowerCase())) {
   // Ohne Haus auf der Wurzel steht das Formular allein — eine Nachricht geht trotzdem.
   rootSpaceSlug().then((wurzel) => {
-    createRoot(document.getElementById("root")!).render(
+    void zeige(
       wurzel
         ? <PublicSpace slug={wurzel} schreibUns="offen" />
         : <SchreibUnsSeite fusszeile={<AregolandFusszeile />} />,
@@ -97,7 +112,7 @@ if (normalizedPath().toLowerCase() === ECHTHEIT_PFAD) {
     return;
   }
   if (!ziel.vonWurzel && (await hausFehlt(ziel.slug)) && (await zeigeFehlerseite())) return;
-  createRoot(document.getElementById("root")!).render(
+  void zeige(
     <PublicSpace slug={ziel.slug} schreibUns={ziel.vonWurzel && unsereAdresse ? "kachel" : undefined} />,
   );
 });

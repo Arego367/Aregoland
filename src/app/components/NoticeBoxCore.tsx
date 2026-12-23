@@ -12,9 +12,9 @@ import type { ReactNode } from "react";
 //
 // The kind word comes from outside (same split as InlineErrorCore and
 // TextFieldCore): `NoticeBox.tsx` is the app's shell with the translated word,
-// `NoticeBoxPlain` below serves the public Haus page in German.
+// `public-page/plain.tsx` serves the public pages (their own words, 6785).
 
-import { KIND_WORD_DE, NOTICE_GLYPH, NOTICE_TONE, type NoticeTone } from "./notice-tone";
+import { NOTICE_GLYPH, NOTICE_TONE, type NoticeTone } from "./notice-tone";
 
 export interface NoticeBoxProps {
   /**
@@ -45,9 +45,4 @@ export default function NoticeBoxCore({ tone = "info", children, className, word
       </div>
     </div>
   );
-}
-
-/** The shell for a bundle without the app's vocabulary — the public Haus page. */
-export function NoticeBoxPlain(props: NoticeBoxProps) {
-  return <NoticeBoxCore {...props} word={KIND_WORD_DE[props.tone ?? "info"]} />;
 }

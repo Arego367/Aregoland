@@ -10,17 +10,16 @@
  * only then it goes (`sendOutsideMessage`). A field only robots fill rides
  * along hidden; the server drops what fills it.
  *
- * German only, like the whole public page (vite.public.config.ts: the page
- * carries no word list of the app). Built from the canonical blocks the page
- * already carries: `TextFieldPlain` (0.1.37), `Button` (0.1.7), `NoticeBox`
+ * It speaks the visitor's language, like the whole public page (6785,
+ * `pageWord`, src/public-page/words.ts). Built from the canonical blocks the
+ * page already carries: `TextField` (0.1.37), `Button` (0.1.7), `NoticeBox`
  * (0.1.12), `InlineError` (0.1.56).
  */
 import { useRef, useState, type ReactNode } from "react";
 import { Send } from "lucide-react";
 import Button from "./Button";
-import { NoticeBoxPlain as NoticeBox } from "./NoticeBoxCore";
-import { InlineErrorPlain as InlineError } from "./InlineErrorCore";
-import { TextFieldPlain } from "./TextFieldCore";
+import { InlineError, NoticeBox, TextField } from "@/public-page/plain";
+import { pageWord } from "@/public-page/words";
 import {
   SUPPORT_OUTSIDE_REPLY_MAX, SUPPORT_OUTSIDE_TEXT_MAX, replyAddressOk, sealMessage, solveWork,
 } from "@/app/lib/support-outside";
@@ -37,11 +36,11 @@ const VERWEIS = "text-sm text-fg-muted underline underline-offset-2";
 
 /** The refusal's sentence for a status and code (0.1.56) — each its own. */
 function absageText(status: number, error: string | null): string {
-  if (status === 0) return "Keine Verbindung zum Server. Prüf deine Verbindung und versuch es noch einmal.";
-  if (error === "day_full") return "Heute sind schon sehr viele Nachrichten angekommen. Versuch es bitte morgen noch einmal.";
-  if (status === 429) return "Du hast gerade mehrere Nachrichten geschickt. Versuch es in einer Stunde noch einmal.";
-  if (status === 503) return "Der Support ist gerade nicht erreichbar — das liegt an uns, nicht an dir. Versuch es später noch einmal.";
-  return "Das kam gerade nicht bei uns an. Versuch es noch einmal.";
+  if (status === 0) return pageWord("noConnection");
+  if (error === "day_full") return pageWord("dayFull");
+  if (status === 429) return pageWord("tooMany");
+  if (status === 503) return pageWord("supportDown");
+  return pageWord("notArrived");
 }
 
 export default function SchreibUns() {
@@ -78,7 +77,7 @@ export default function SchreibUns() {
         nonce = await solveWork(c.challenge, sealed, c.bits, { signal: abbruch.current.signal });
       } catch {
         setPhase({ kind: "edit" });
-        setAbsage("Dein Browser kann die Nachricht nicht verschlüsseln. Versuch es mit einem aktuellen Browser noch einmal.");
+        setAbsage(pageWord("cannotEncrypt"));
         return;
       }
       setPhase({ kind: "sendet" });
@@ -103,13 +102,13 @@ export default function SchreibUns() {
       <div className="space-y-3">
         <NoticeBox tone="safe">
           <span className="text-sm">
-            <b>Angekommen. Danke!</b>{" "}
+            <b>{pageWord("arrived")}</b>{" "}
             {phase.mitAdresse
-              ? "Ein Mensch aus unserem Team liest deine Nachricht und antwortet dir per E-Mail — nicht sofort, sondern nach einer Weile."
-              : "Ein Mensch aus unserem Team liest deine Nachricht. Ohne E-Mail-Adresse können wir dir nicht antworten."}
+              ? pageWord("arrivedMail")
+              : pageWord("arrivedNoMail")}
           </span>
         </NoticeBox>
-        <Button variant="soft" block onClick={() => setPhase({ kind: "edit" })}>Noch eine Nachricht schreiben</Button>
+        <Button variant="soft" block onClick={() => setPhase({ kind: "edit" })}>{pageWord("writeAnother")}</Button>
       </div>
     );
   }
@@ -117,56 +116,56 @@ export default function SchreibUns() {
   return (
     <div className="space-y-3">
       <p className="text-sm text-fg-muted leading-relaxed">
-        Du hast die App nicht oder kommst nicht hinein? Schreib uns hier — ohne Konto.
+        {pageWord("writeIntro")}
       </p>
-      <TextFieldPlain
+      <TextField
         form="multiline"
         rows={5}
-        label="Deine Nachricht"
-        placeholder="Was ist passiert? Wobei können wir helfen?"
+        label={pageWord("yourMessage")}
+        placeholder={pageWord("messagePlaceholder")}
         hint={`${text.length} / ${SUPPORT_OUTSIDE_TEXT_MAX}`}
         value={text}
         onChange={setText}
         maxLength={SUPPORT_OUTSIDE_TEXT_MAX}
         disabled={laeuft}
       />
-      <TextFieldPlain
-        label="Deine E-Mail für die Antwort (freiwillig)"
-        hint="Nur, um dir zu antworten — danach löschen wir sie. Ohne Adresse können wir dir nicht antworten."
+      <TextField
+        label={pageWord("answerEmail")}
+        hint={pageWord("answerEmailHint")}
         value={antwortAn}
         onChange={setAntwortAn}
         inputMode="email"
         autoComplete="email"
         maxLength={SUPPORT_OUTSIDE_REPLY_MAX}
         disabled={laeuft}
-        error={adresseFalsch ? "Das ist keine E-Mail-Adresse." : undefined}
+        error={adresseFalsch ? pageWord("notAnEmail") : undefined}
       />
       {/* Die Falle (3480): für Menschen weder zu sehen noch zu erreichen. */}
-      <div aria-hidden="true" className="absolute -left-[10000px] w-px h-px overflow-hidden">
+      <div aria-hidden="true" className="absolute -start-[10000px] w-px h-px overflow-hidden">
         <label>
-          Webseite
+          Website
           <input type="text" name="website" tabIndex={-1} autoComplete="off" value={falle} onChange={(e) => setFalle(e.target.value)} />
         </label>
       </div>
       <div className="flex flex-col gap-2 pt-1">
         <Button block onClick={() => void senden()} disabled={leer || adresseFalsch || laeuft}>
           <Send size={18} aria-hidden="true" />
-          {phase.kind === "rechnet" ? "Wird vorbereitet …" : phase.kind === "sendet" ? "Wird gesendet …" : "Nachricht senden"}
+          {phase.kind === "rechnet" ? pageWord("preparing") : phase.kind === "sendet" ? pageWord("sending") : pageWord("sendMessage")}
         </Button>
         <InlineError>{absage}</InlineError>
         <p className="text-xs text-fg-muted leading-relaxed">
-          Vor dem Senden rechnet dein Gerät ein paar Sekunden. So halten wir Massen-Nachrichten fern — ohne Rätselbilder und ohne dich zu verfolgen.
+          {pageWord("whyWait")}
         </p>
       </div>
       <div className="bg-surface border border-line rounded-xl p-4 space-y-2">
-        <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider">So antworten wir</p>
+        <p className="text-[10px] font-bold text-fg-muted uppercase tracking-wider">{pageWord("howWeAnswer")}</p>
         <p className="text-sm text-fg-muted leading-relaxed">
-          Ein Mensch aus unserem Team liest jede Nachricht. Die Antwort kommt per E-Mail an die Adresse, die du angibst — nicht sofort, sondern nach einer Weile.
+          {pageWord("howWeAnswer1")}
         </p>
         <p className="text-sm text-fg-muted leading-relaxed">
-          Dein Browser verschlüsselt die Nachricht, bevor sie losgeht. Unser Server kann sie nicht lesen und löscht sie, sobald unser Support sie abgeholt hat. Anhänge nehmen wir hier nicht an, und Links bleiben Text.
+          {pageWord("howWeAnswer2")}
         </p>
-        <a href="https://aregoland.eu/datenschutz" className={VERWEIS}>Datenschutz von Aregoland</a>
+        <a href="https://aregoland.eu/datenschutz" className={VERWEIS}>{pageWord("privacyOf")}</a>
       </div>
     </div>
   );
@@ -180,7 +179,7 @@ export function SchreibUnsSeite({ fusszeile }: { fusszeile: ReactNode }) {
   return (
     <div className="min-h-screen bg-background text-fg font-sans">
       <main className="mx-auto max-w-[960px] px-4 py-8">
-        <h1 className="text-2xl font-bold text-fg mb-4">Aregoland · Schreib uns</h1>
+        <h1 className="text-2xl font-bold text-fg mb-4">Aregoland · {pageWord("writeUs")}</h1>
         <SchreibUns />
       </main>
       {fusszeile}

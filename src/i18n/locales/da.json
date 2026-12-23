@@ -3724,7 +3724,7 @@
     "siteStaysIn": "Det kommer ikke ud:",
     "siteStaysInText": "Alt andet fra huset — rum, chats, medlemmer.",
     "siteStandKopf": "Står ellers i sidehovedet ved siden af navnet",
-    "siteStandAppOn": "Til · knappen „App öffnen“ øverst på siden",
+    "siteStandAppOn": "Til · knappen „Åbn appen“ øverst på siden",
     "siteStandAppOff": "Fra",
     "siteStandEvents": "De af husets aftaler, der er markeret som offentlige",
     "siteStandFiles": "Husets delte filer",
@@ -3750,7 +3750,7 @@
     "siteOut_impressum2": "postadresse",
     "siteOut_impressum3": "kontakt",
     "siteOut_impressum4": "repræsentation, register og moms, hvis du udfylder dem",
-    "siteOut_app1": "at knappen „App öffnen“ står øverst på siden — den fører til app.aregoland.eu",
+    "siteOut_app1": "at knappen „Åbn appen“ står øverst på siden — den fører til app.aregoland.eu",
     "siteOut_heading": "overskriften",
     "siteOut_text": "din tekst",
     "siteOut_links1": "titel og adresse på hvert link",
@@ -3800,9 +3800,9 @@
     "siteIntro_willkommen": "Det første afsnit på din side, helt øverst over alt andet.",
     "siteIntro_angebot": "Står som sit eget afsnit på siden — ét kort pr. punkt, i denne rækkefølge.",
     "siteIntro_links": "Står som afsnittet „Links“ på siden. Hvert punkt bliver et link, der åbner i en ny fane; nedenunder står, hvor det fører hen.",
-    "siteIntro_beitreten": "Et afsnit med knappen „Haus beitreten“. Den fører ind i appen via din invitation; nedenunder står altid, at du selv godkender nye medlemmer. Det er kun offentligt med alle tre oplysninger.",
+    "siteIntro_beitreten": "Et afsnit med knappen „Bliv medlem af huset“. Den fører ind i appen via din invitation; nedenunder står altid, at du selv godkender nye medlemmer. Det er kun offentligt med alle tre oplysninger.",
     "siteIntro_kontakt": "Står som sit eget afsnit „Kontakt“ på siden. Det, du lader være tomt, bliver udeladt der.",
-    "siteIntro_news": "Står som afsnittet „Neuigkeiten“ på siden, i denne rækkefølge. Hvem i huset der har skrevet et opslag, kommer aldrig med ud.",
+    "siteIntro_news": "Står som afsnittet „Nyheder“ på siden, i denne rækkefølge. Hvem i huset der har skrevet et opslag, kommer aldrig med ud.",
     "siteIntro_datenschutz": "Hele din tekst om privatliv. Den får sit eget afsnit, og alle sider linker til den.",
     "siteIntro_agb": "Alle dine handelsbetingelser. De får deres eget afsnit på siden.",
     "siteIntro_widerruf": "Hele din tekst om fortrydelsesret. Den får sit eget afsnit på siden.",
@@ -3828,7 +3828,7 @@
     "siteHint_register": "Registerdomstol og nummer. Lad feltet være tomt, hvis du ikke står i noget register.",
     "siteHint_vat": "Dit momsnummer — eller den sætning, der gælder for dig.",
     "siteHint_paragraphs": "Tomme linjer forbliver tomme linjer — afsnit står på siden, som du laver dem her.",
-    "siteHint_offerHeading": "Lad feltet være tomt, så står der „Was wir machen“.",
+    "siteHint_offerHeading": "Lad feltet være tomt, så står der „Det tilbyder vi“.",
     "siteHint_https": "Kun adresser, der begynder med https://.",
     "siteHint_steps": "Linjer forbliver linjer — en nummereret vejledning står, som du skriver den.",
     "siteHint_invite": "Opret en invitation i huset, og indsæt linket her. Den gælder, så længe din enhed åbner appen mindst hver 3. dag.",
@@ -3851,7 +3851,8 @@
     "sitePublishErr_link_invalid": "Et link skal have en titel og en adresse, der begynder med https://.",
     "sitePublishErr_invite_invalid": "Det er ikke et invitationslink til et Aregoland-hus.",
     "sitePublishErr_beitreten_incomplete": "„Bliv medlem af huset“ skal have overskrift, tekst og invitationslink, før det kan være offentligt.",
-    "siteLoading": "Indlæser …"
+    "siteLoading": "Indlæser …",
+    "siteExample_offerHeading": "Det tilbyder vi"
   },
   "childProfile": {
     "title": "Børneprofiler"

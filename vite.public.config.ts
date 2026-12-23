@@ -37,6 +37,9 @@ const PUBLIC_CSS = path.resolve(projectDir, 'src/styles/public.css');
 /** Der Wortschatz-Apparat der App — genau das, was hier draussen bleiben soll. */
 const WORTSCHATZ_DIR = path.resolve(projectDir, 'src/i18n') + path.sep;
 
+/** 6785: welche unserer Sprachen der Browser spricht — eine Regel für alle, ohne einen einzigen Text und ohne Import. */
+const SPRACH_REGEL = path.join(WORTSCHATZ_DIR, 'device-language.ts');
+
 /**
  * Vite plugin: die zwei Riegel des öffentlichen Bündels.
  *
@@ -70,7 +73,7 @@ function oeffentlichesBuendelPruefen(): Plugin {
           // und virtuelle Module (\0…) haben keine Datei.
           if (!id.startsWith(projectDir) || id.includes('node_modules') || id.startsWith('\0')) continue;
           if (!/\.(tsx|ts|jsx|js)$/.test(id)) continue;
-          if (id.startsWith(WORTSCHATZ_DIR)) wortschatz.push(path.relative(projectDir, id));
+          if (id.startsWith(WORTSCHATZ_DIR) && id !== SPRACH_REGEL) wortschatz.push(path.relative(projectDir, id));
           if (muster.some((p) => id === p || abdeckt(p, id))) continue;
           fehlend.push(path.relative(projectDir, id));
         }
@@ -95,9 +98,9 @@ function oeffentlichesBuendelPruefen(): Plugin {
           `dorthin findet man über die Import-Kette der zuletzt hinzugefügten Datei.\n` +
           `  Ein Baustein, der eigene Texte hat, bekommt sie von aussen gereicht statt sie ` +
           `sich zu holen — Vorbild ist das Eingabefeld (0.1.37, TextFieldCore.tsx + ` +
-          `TextFieldPlain).\n` +
-          `  Soll die öffentliche Seite wirklich übersetzt werden, ist das eine ` +
-          `Produktentscheidung und diese Prüfung fällt bewusst weg — nicht nebenbei.`,
+          `public-page/plain.tsx).\n` +
+          `  Die Seite hat eigene Worte in 27 Sprachen (src/public-page/words.ts, 6785); ` +
+          `ein Besucher lädt davon genau eine.`,
         );
       }
 
