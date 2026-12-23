@@ -2121,7 +2121,10 @@
       "errAcceptFailed": "The call couldn't be answered.",
       "errSetupFailed": "The call couldn't be set up.",
       "noContactTitle": "{{name}} isn't in your contacts",
-      "noContactText": "Calls usually only ring for contacts. You can write a message instead."
+      "noContactText": "Calls usually only ring for contacts. You can write a message instead.",
+      "errNoLine": "Cannot connect to the other person.",
+      "errPeerOffline": "The other person is offline — a call is not possible right now.",
+      "errConnecting": "Connecting to the other person — try again in a moment."
     },
     "clearedByPeer": "The chat history was deleted by the other side.",
     "restore": {
@@ -2542,7 +2545,9 @@
     "idVoucherRightsWarn": "We don't check third-party names and brands beforehand. If someone who really owns the name gets in touch later, you'll get a different AL-ID — your account and your contacts stay.",
     "idUnique": "This ID belongs only to you. You can pass it on — then the other person knows it's you. Nobody can search for you with it. You can't choose it, but you can swap it for a new one.",
     "idUniqueAdult": "This ID belongs only to you. You can pass it on — then the other person knows it's you. Nobody can search for you with it. You can choose it yourself or swap it for a new one.",
-    "privacyNote": "All the following data is optional. It is <u>not</u> stored on the server, but stays only locally on your device."
+    "privacyNote": "All the following data is optional. It is <u>not</u> stored on the server, but stays only locally on your device.",
+    "firstNameExample": "Alex",
+    "lastNameExample": "Smith"
   },
   "settings": {
     "title": "Settings",
@@ -4198,7 +4203,8 @@
       "weatherValues": "Displayed values",
       "groupDesktop": "Desktop"
     },
-    "ownCloudGroupTitle": "Own Cloud"
+    "ownCloudGroupTitle": "Own Cloud",
+    "childDeviceCount": "Devices: {{n}}"
   },
   "startScreen": {
     "tilesReset": "Reset to default",
@@ -5390,7 +5396,9 @@
         "url": "Server URL",
         "username": "Username",
         "appPassword": "App password",
-        "connect": "Connect"
+        "connect": "Connect",
+        "labelExample": "Private",
+        "usernameExample": "me"
       },
       "setup": {
         "title": "Set up {{provider}} access",
@@ -5875,7 +5883,8 @@
       "failUnreachable": "{{name}}'s Nest can't be reached right now. Try again in a moment.",
       "failGone": "This invitation is no longer valid. {{name}} can invite you again.",
       "failOther": "That didn't work. Try again in a moment."
-    }
+    },
+    "desktopPickFolder": "Choose the folder for your documents"
   },
   "spaceCloud": {
     "noBridgeOnline": "No Guardian device is online right now. A file can only be transferred once a device of the Founder or a Guardian is online.",
@@ -7784,7 +7793,9 @@
     "guestBadge": "Guest",
     "ownTile": "You",
     "hideSelf": "Hide me",
-    "showSelf": "Show me"
+    "showSelf": "Show me",
+    "muteParticipant": "Mute",
+    "removeParticipant": "Remove"
   },
   "crisisHelp": {
     "title": "You are not alone",

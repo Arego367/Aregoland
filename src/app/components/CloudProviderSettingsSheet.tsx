@@ -808,13 +808,13 @@ export function CloudProviderSettingsSheet({
                 label={t('cloud.providers.nextcloud.labelField')}
                 value={ncLabel}
                 onChange={setNcLabel}
-                placeholder="Privat"
+                placeholder={t('cloud.providers.nextcloud.labelExample')}
               />
               <TextField
                 label={t('cloud.providers.nextcloud.url')}
                 value={ncUrl}
                 onChange={setNcUrl}
-                placeholder="https://meine-nextcloud.de"
+                placeholder="https://cloud.example.com"
                 error={ncUrlProblem ? providerUrlProblemText(t, ncUrlProblem) : undefined}
                 required
                 inputMode="url"
@@ -825,7 +825,7 @@ export function CloudProviderSettingsSheet({
                 label={t('cloud.providers.nextcloud.username')}
                 value={ncUser}
                 onChange={setNcUser}
-                placeholder="ich"
+                placeholder={t('cloud.providers.nextcloud.usernameExample')}
                 required
                 autoComplete="username"
                 spellCheck={false}

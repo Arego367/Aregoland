@@ -4251,7 +4251,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         <button key={gid} onClick={() => setSelectedChild(rep.child_id)} className="w-full p-4 border-b border-line last:border-0 flex items-center justify-between hover:bg-surface-2 transition-colors text-start">
                           <div className="flex items-center gap-3">
                             <div className="w-10 h-10 rounded-full bg-icon-pink-solid flex items-center justify-center text-white font-bold text-sm">{initial}</div>
-                            <div><div className="font-medium">{name}</div><div className="text-xs text-fg-muted">FSK {fsk} — {t('settings.childFskProtected')}{devices.length > 1 ? ` · ${devices.length} Geräte` : ''}</div></div>
+                            <div><div className="font-medium">{name}</div><div className="text-xs text-fg-muted">FSK {fsk} — {t('settings.childFskProtected')}{devices.length > 1 ? ` · ${t('settings.childDeviceCount', { n: devices.length })}` : ''}</div></div>
                           </div>
                           <ChevronRight size={20} className="text-fg-muted rtl-mirror" />
                         </button>

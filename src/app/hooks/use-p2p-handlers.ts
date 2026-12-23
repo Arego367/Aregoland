@@ -739,8 +739,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         const me = ownIdentityForRoom(transportRoomId);
         const senderId = getPeerIdFromRoomId(roomId, me?.deviceId);
         if (me && senderId) {
-          const preview = msg.type === 'image' ? 'Bild'
-            : msg.type === 'file' ? (msg.fileName ?? 'Datei')
+          const preview = msg.type === 'image' ? i18n.t('chat.messageText.image')
+            : msg.type === 'file' ? (msg.fileName ?? i18n.t('chat.file.fallbackName'))
             : msg.text.length > 60 ? msg.text.slice(0, 60) + '...' : msg.text;
           if (
             routeStrangerForChildLock({
@@ -964,8 +964,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           // 1827: a request to call back notifies like a message, worded as what it is.
           const callbackText = msg.callback ? i18n.t('absence.callbackTheirs', { name }) : null;
           const preview = callbackText ? callbackText
-            : msg.type === 'image' ? 'Bild'
-            : msg.type === 'file' ? (msg.fileName ?? 'Datei')
+            : msg.type === 'image' ? i18n.t('chat.messageText.image')
+            : msg.type === 'file' ? (msg.fileName ?? i18n.t('chat.file.fallbackName'))
             : msg.type === 'task_discussion_marker' && msg.relatedTaskTitle
             ? `📋 ${msg.relatedTaskTitle}: ${msg.text.length > 40 ? msg.text.slice(0, 40) + '...' : msg.text}`
             : msg.text.length > 60 ? msg.text.slice(0, 60) + '...' : msg.text;
@@ -4604,7 +4604,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         const metaNow = loadGroupMeta(groupRoomId);
         savePersistedChat({
           id: groupRoomId,
-          name: metaNow?.name ?? acceptGroupName(msg.groupMeta?.name) ?? 'Gruppe',
+          name: metaNow?.name ?? acceptGroupName(msg.groupMeta?.name) ?? i18n.t('groupCall.fallbackName'),
           avatarUrl: metaNow?.avatar ?? acceptGroupAvatar(msg.groupMeta?.avatar) ?? '',
           isGroup: true,
           lastMessage: msg.text,
@@ -4659,9 +4659,9 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         incrementChatUnread(groupRoomId);
         setTotalUnread(getTotalUnread());
         const metaNow = loadGroupMeta(groupRoomId);
-        const groupName = metaNow?.name ?? acceptGroupName(msg.groupMeta?.name) ?? 'Gruppe';
-        const preview = msg.type === 'image' ? 'Bild'
-          : msg.type === 'file' ? (msg.fileName ?? 'Datei')
+        const groupName = metaNow?.name ?? acceptGroupName(msg.groupMeta?.name) ?? i18n.t('groupCall.fallbackName');
+        const preview = msg.type === 'image' ? i18n.t('chat.messageText.image')
+          : msg.type === 'file' ? (msg.fileName ?? i18n.t('chat.file.fallbackName'))
           : msg.text.length > 60 ? msg.text.slice(0, 60) + '...' : msg.text;
         // 550o: Der Gruppen-Toast folgt derselben Inhalt-Staffelung wie der
         // 1:1-Toast und die System-Benachrichtigung (effectiveChatPreviewLevel):
@@ -5157,7 +5157,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // owner check (`mayChangeGroupAreas`) has a list to ask.
         applyGroupAreasFromWire(evt.groupId, evt.groupMeta?.areas, evt.senderDeviceId);
         const metaNow = loadGroupMeta(evt.groupId);
-        const groupName = metaNow?.name ?? acceptGroupName(evt.groupMeta?.name) ?? 'Gruppe';
+        const groupName = metaNow?.name ?? acceptGroupName(evt.groupMeta?.name) ?? i18n.t('groupCall.fallbackName');
         // 0.1.78: the one toast on being taken back in — the same as in
         // `member_added` below, which an own other device may still get.
         if (wasEndedBeforeAnnounce && !groupMembershipEnded(evt.groupId, me.deviceId)) {

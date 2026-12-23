@@ -269,7 +269,7 @@ function DeleteRowResetAccount({ onResetAccount, t }: { onResetAccount?: () => P
             )}
             <div className="flex flex-col gap-2">
               <Button variant="danger" onClick={handleFinalConfirm} block>
-                {t('common.retry') ?? 'Erneut versuchen'}
+                {t('common.retry')}
               </Button>
               <AlertDialogCancel asChild>
                 <Button variant="secondary" block>

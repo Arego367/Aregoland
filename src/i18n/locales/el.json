@@ -451,7 +451,8 @@
     "tasksShowInAlltag": "Εμφάνιση στην Ημέρα",
     "tasksVisibleCount": "Ορατές εργασίες",
     "tasksVisibleInGroup": "Εργασίες ορατές στην ομάδα",
-    "areaPageTitle": "{{area}} · {{name}}"
+    "areaPageTitle": "{{area}} · {{name}}",
+    "timetableMinutesN": "{{n}} λεπτά"
   },
   "diary": {
     "title": "Ημερολόγιο",
@@ -870,7 +871,15 @@
     "send": "Αποστολή",
     "openGroupProfile": "Άνοιγμα προφίλ ομάδας",
     "openContactDetail": "Άνοιγμα στοιχείων επαφής",
-    "mediaLoading": "Φορτώνεται…"
+    "mediaLoading": "Φορτώνεται…",
+    "messageText": {
+      "image": "Εικόνα"
+    },
+    "call": {
+      "errNoLine": "Δεν είναι δυνατή η σύνδεση με τον παραλήπτη.",
+      "errPeerOffline": "Ο παραλήπτης είναι εκτός σύνδεσης — η κλήση δεν είναι δυνατή τώρα.",
+      "errConnecting": "Η σύνδεση με τον παραλήπτη δημιουργείται — δοκίμασε ξανά σε λίγο."
+    }
   },
   "people": {
     "addContact": "Προσθήκη επαφής",
@@ -954,7 +963,8 @@
     "shareContactConfirm": "Πρόταση «{{contact}}» σε «{{target}}»",
     "shareContactSuccess": "Η επαφή «{{contact}}» προτάθηκε σε «{{target}}»",
     "shareContactSuccessHint": "Η επαφή «{{target}}» βλέπει τώρα την πρόταση και μπορεί να στείλει μόνη της αίτημα.",
-    "shareContactError": "Η πρόταση δεν στάλθηκε. Δοκίμασε ξανά αμέσως."
+    "shareContactError": "Η πρόταση δεν στάλθηκε. Δοκίμασε ξανά αμέσως.",
+    "you": "Εσύ"
   },
   "birthday": {
     "section": "Γενέθλια",
@@ -1044,7 +1054,9 @@
     "contactType": "Τύπος",
     "contactLabel": "Ετικέτα",
     "contactLabelPlaceholder": "π.χ. Προσωπικό, Εργασία…",
-    "alIdUnknown": "AL-ID άγνωστο"
+    "alIdUnknown": "AL-ID άγνωστο",
+    "firstNameExample": "Γιάννης",
+    "lastNameExample": "Παπαδόπουλος"
   },
   "settings": {
     "title": "Ρυθμίσεις",
@@ -1692,7 +1704,9 @@
     "fskMethodNone": "Δεν έχει επιλεγεί ακόμα",
     "fskMethodParent": "Ορίστηκε από τους κηδεμόνες σου",
     "fskSection": "Επίπεδο FSK",
-    "nestRecoveryTitle": "Διάσωση λογαριασμού"
+    "nestRecoveryTitle": "Διάσωση λογαριασμού",
+    "deviceFallbackUnknown": "Συσκευή",
+    "childDeviceCount": "Συσκευές: {{n}}"
   },
   "startScreen": {
     "tilesReset": "Επαναφορά στις προεπιλογές",
@@ -2637,7 +2651,9 @@
         "url": "Διεύθυνση διακομιστή",
         "username": "Όνομα χρήστη",
         "appPassword": "Κωδικός εφαρμογής",
-        "connect": "Σύνδεση"
+        "connect": "Σύνδεση",
+        "labelExample": "Προσωπικό",
+        "usernameExample": "ego"
       },
       "setup": {
         "title": "Ρύθμιση πρόσβασης: {{provider}}",
@@ -2687,7 +2703,8 @@
       "removeFinalTitle": "Να αφαιρεθεί πραγματικά το Nest;",
       "removeFinalBody": "Το „{{device}}“ εξαφανίζεται από τον λογαριασμό σου και από όλες τις συσκευές σου. Αυτό δεν αναιρείται.",
       "removeFinalConfirm": "Οριστική αφαίρεση"
-    }
+    },
+    "desktopPickFolder": "Επιλογή φακέλου"
   },
   "spaceCloud": {
     "noBridgeOnline": "Αυτή τη στιγμή δεν είναι σε σύνδεση καμία συσκευή διαχειριστή. Ένα αρχείο μπορεί να μεταφερθεί μόνο όταν είναι σε σύνδεση μια συσκευή του ιδρυτή ή κάποιου διαχειριστή.",
@@ -3673,7 +3690,15 @@
     "maxParticipantsReached": "Συμπληρώθηκε ο μέγιστος αριθμός συμμετεχόντων",
     "kicked": "Σε αφαίρεσε ο συντονιστής",
     "mutedByModerator": "Ο συντονιστής σε έκανε σίγαση",
-    "activeParticipants": "{{count}} ενεργοί"
+    "activeParticipants": "{{count}} ενεργοί",
+    "muteParticipant": "Σίγαση",
+    "removeParticipant": "Αφαίρεση",
+    "isModerator": "Συντονιστής",
+    "guestBadge": "Επισκέπτης",
+    "isSpeaking": "μιλάει τώρα",
+    "ownTile": "Εσύ",
+    "hideSelf": "Απόκρυψη δικής μου εικόνας",
+    "showSelf": "Εμφάνιση δικής μου εικόνας"
   },
   "crisisHelp": {
     "title": "Δεν είσαι μόνος/η",
@@ -4198,5 +4223,9 @@
     "takeCount_other": "{{count}} στοιχεία",
     "askDesc_one": "Δεν χρησιμοποιήθηκε εδώ και έναν μήνα. Μένει μέχρι να το διαγράψεις.",
     "askDesc_other": "Δεν χρησιμοποιήθηκε εδώ και {{count}} μήνες. Μένει μέχρι να το διαγράψεις."
+  },
+  "screenLoad": {
+    "crashTitle": "Παρουσιάστηκε σφάλμα σε αυτή την οθόνη.",
+    "reload": "Επαναφόρτωση"
   }
 }

@@ -451,7 +451,8 @@
     "tasksShowInAlltag": "Megjelenítés a Nap nézetben",
     "tasksVisibleCount": "Látható feladatok",
     "tasksVisibleInGroup": "A csoportban látható feladatok",
-    "areaPageTitle": "{{area}} · {{name}}"
+    "areaPageTitle": "{{area}} · {{name}}",
+    "timetableMinutesN": "{{n}} perc"
   },
   "diary": {
     "title": "Napló",
@@ -870,7 +871,15 @@
     "send": "Küldés",
     "openGroupProfile": "Csoportprofil megnyitása",
     "openContactDetail": "Névjegy részleteinek megnyitása",
-    "mediaLoading": "Betöltés…"
+    "mediaLoading": "Betöltés…",
+    "messageText": {
+      "image": "Kép"
+    },
+    "call": {
+      "errNoLine": "Nem lehet kapcsolódni a másik félhez.",
+      "errPeerOffline": "A másik fél offline — most nem lehet hívni.",
+      "errConnecting": "A kapcsolat épp felépül — próbáld újra egy pillanat múlva."
+    }
   },
   "people": {
     "addContact": "Névjegy hozzáadása",
@@ -954,7 +963,8 @@
     "shareContactConfirm": "{{contact}} ajánlása neki: {{target}}",
     "shareContactSuccess": "{{contact}} ajánlva neki: {{target}}",
     "shareContactSuccessHint": "{{target}} mostantól látja az ajánlást, és maga indíthat kérést.",
-    "shareContactError": "Az ajánlás nem sikerült. Kérjük, próbáld meg mindjárt újra."
+    "shareContactError": "Az ajánlás nem sikerült. Kérjük, próbáld meg mindjárt újra.",
+    "you": "Te"
   },
   "birthday": {
     "section": "Születésnap",
@@ -1044,7 +1054,9 @@
     "contactType": "Típus",
     "contactLabel": "Megnevezés",
     "contactLabelPlaceholder": "pl. Magán, Munka…",
-    "alIdUnknown": "AL-ID ismeretlen"
+    "alIdUnknown": "AL-ID ismeretlen",
+    "firstNameExample": "János",
+    "lastNameExample": "Kovács"
   },
   "settings": {
     "title": "Beállítások",
@@ -1692,7 +1704,9 @@
     "fskMethodNone": "Még nincs kiválasztva",
     "fskMethodParent": "A gondviselőid állították be",
     "fskSection": "FSK-szint",
-    "nestRecoveryTitle": "Fiókmentés"
+    "nestRecoveryTitle": "Fiókmentés",
+    "deviceFallbackUnknown": "Eszköz",
+    "childDeviceCount": "Eszközök: {{n}}"
   },
   "startScreen": {
     "tilesReset": "Visszaállítás alapértelmezettre",
@@ -2637,7 +2651,9 @@
         "url": "Szerver-URL",
         "username": "Felhasználónév",
         "appPassword": "Alkalmazásjelszó",
-        "connect": "Csatlakoztatás"
+        "connect": "Csatlakoztatás",
+        "labelExample": "Privát",
+        "usernameExample": "en"
       },
       "setup": {
         "title": "{{provider}} hozzáférés beállítása",
@@ -2687,7 +2703,8 @@
       "removeFinalTitle": "Biztosan eltávolítod a Nestet?",
       "removeFinalBody": "„{{device}}” eltűnik a fiókodból és az összes eszközödről. Ez nem vonható vissza.",
       "removeFinalConfirm": "Végleges eltávolítás"
-    }
+    },
+    "desktopPickFolder": "Mappa kiválasztása"
   },
   "spaceCloud": {
     "noBridgeOnline": "Jelenleg egyetlen kezelésre jogosult eszköz sincs online. Fájlt csak akkor lehet átvinni, ha az alapító vagy egy kezelési joggal rendelkező tag eszköze online van.",
@@ -3673,7 +3690,15 @@
     "maxParticipantsReached": "A maximális résztvevőszám elérve",
     "kicked": "A moderátor eltávolított téged",
     "mutedByModerator": "A moderátor némított téged",
-    "activeParticipants": "{{count}} aktív"
+    "activeParticipants": "{{count}} aktív",
+    "muteParticipant": "Némítás",
+    "removeParticipant": "Eltávolítás",
+    "isModerator": "Moderátor",
+    "guestBadge": "Vendég",
+    "isSpeaking": "most beszél",
+    "ownTile": "Te",
+    "hideSelf": "Saját kép elrejtése",
+    "showSelf": "Saját kép megjelenítése"
   },
   "crisisHelp": {
     "title": "Nem vagy egyedül",
@@ -4198,5 +4223,9 @@
     "takeCount_other": "{{count}} adat",
     "askDesc_one": "Egy hónapja nem használtad. Megmarad, amíg nem törlöd.",
     "askDesc_other": "{{count}} hónapja nem használtad. Megmarad, amíg nem törlöd."
+  },
+  "screenLoad": {
+    "crashTitle": "Hiba történt ezen a képernyőn.",
+    "reload": "Újratöltés"
   }
 }

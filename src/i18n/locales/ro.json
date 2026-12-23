@@ -473,7 +473,8 @@
     "tasksShowInAlltag": "Afișează în Cotidian",
     "tasksVisibleCount": "Sarcini vizibile",
     "tasksVisibleInGroup": "Sarcini vizibile în grup",
-    "areaPageTitle": "{{area}} · {{name}}"
+    "areaPageTitle": "{{area}} · {{name}}",
+    "timetableMinutesN": "{{n}} min"
   },
   "diary": {
     "title": "Jurnal",
@@ -919,7 +920,15 @@
     "send": "Trimite",
     "openGroupProfile": "Deschide profilul grupului",
     "openContactDetail": "Deschide detaliile contactului",
-    "mediaLoading": "Se încarcă …"
+    "mediaLoading": "Se încarcă …",
+    "messageText": {
+      "image": "Imagine"
+    },
+    "call": {
+      "errNoLine": "Conexiunea cu destinatarul nu este posibilă.",
+      "errPeerOffline": "Destinatarul este offline — apelul nu este posibil acum.",
+      "errConnecting": "Se stabilește conexiunea cu destinatarul — încearcă din nou imediat."
+    }
   },
   "people": {
     "addContact": "Adaugă contact",
@@ -1009,7 +1018,8 @@
     "shareContactConfirm": "Recomandă {{contact}} lui {{target}}",
     "shareContactSuccess": "{{contact}} recomandat lui {{target}}",
     "shareContactSuccessHint": "{{target}} vede acum recomandarea și poate trimite singur o cerere.",
-    "shareContactError": "Recomandarea nu a funcționat. Te rugăm să încerci din nou imediat."
+    "shareContactError": "Recomandarea nu a funcționat. Te rugăm să încerci din nou imediat.",
+    "you": "Tu"
   },
   "birthday": {
     "section": "Zi de naștere",
@@ -1126,7 +1136,9 @@
     "contactType": "Tip",
     "contactLabel": "Etichetă",
     "contactLabelPlaceholder": "de ex. Personal, Serviciu…",
-    "alIdUnknown": "AL-ID necunoscut"
+    "alIdUnknown": "AL-ID necunoscut",
+    "firstNameExample": "Ion",
+    "lastNameExample": "Popescu"
   },
   "settings": {
     "title": "Setări",
@@ -2051,7 +2063,8 @@
     },
     "fskMethodNone": "Încă neales",
     "fskMethodParent": "Stabilit de tutorii tăi",
-    "fskSection": "Nivel FSK"
+    "fskSection": "Nivel FSK",
+    "childDeviceCount": "Dispozitive: {{n}}"
   },
   "startScreen": {
     "tilesReset": "Resetează la valorile implicite",
@@ -3069,7 +3082,9 @@
         "url": "URL server",
         "username": "Nume de utilizator",
         "appPassword": "Parolă de aplicație",
-        "connect": "Conectează"
+        "connect": "Conectează",
+        "labelExample": "Privat",
+        "usernameExample": "eu"
       },
       "setup": {
         "title": "Configurează accesul {{provider}}",
@@ -3119,7 +3134,8 @@
       "removeFinalTitle": "Sigur elimini Nest-ul?",
       "removeFinalBody": "„{{device}}” dispare din contul tău și de pe toate dispozitivele tale. Acțiunea nu poate fi anulată.",
       "removeFinalConfirm": "Elimină definitiv"
-    }
+    },
+    "desktopPickFolder": "Alege dosarul"
   },
   "spaceCloud": {
     "noBridgeOnline": "Chiar acum niciun dispozitiv de administrator nu este online. Un fișier poate fi transferat abia când un dispozitiv al Fondatorului sau al unui administrator este online.",
@@ -4163,7 +4179,13 @@
     "mutedByModerator": "Moderatorul te-a pus pe mut",
     "activeParticipants": "{{count}} activ",
     "isModerator": "Moderator",
-    "isSpeaking": "vorbește acum"
+    "isSpeaking": "vorbește acum",
+    "muteParticipant": "Dezactivează sunetul",
+    "removeParticipant": "Elimină",
+    "guestBadge": "Invitat",
+    "ownTile": "Tu",
+    "hideSelf": "Ascunde-mă",
+    "showSelf": "Arată-mă"
   },
   "crisisHelp": {
     "title": "Nu ești singur",
@@ -4722,5 +4744,9 @@
     "takeCount_other": "{{count}} informații",
     "askDesc_one": "Nefolosit de o lună. Rămâne până îl ștergi.",
     "askDesc_other": "Nefolosit de {{count}} luni. Rămâne până îl ștergi."
+  },
+  "screenLoad": {
+    "crashTitle": "A apărut o eroare pe acest ecran.",
+    "reload": "Reîncarcă"
   }
 }

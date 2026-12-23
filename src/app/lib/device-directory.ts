@@ -14,6 +14,7 @@
  * davon.
  */
 
+import i18n from "@/i18n/i18n";
 import { provenAttestedIds } from "@/app/lib/contact-device-rosters";
 import { getDeviceLastSeen } from "@/app/lib/device-last-seen";
 import { queryCard, CoreCard } from "@/app/lib/core/app-core";
@@ -71,7 +72,7 @@ export function buildDeviceCards(deviceIds: string[]): DeviceCard[] {
 
   return withProfiles.map(({ deviceId, profile }) => ({
     deviceId,
-    label: labels.get(deviceId) ?? "Gerät",
+    label: labels.get(deviceId) ?? i18n.t("settings.deviceFallbackUnknown"),
     art: deviceArtLabel(profile),
     kind: profile?.kind ?? null,
     appVersion: profile?.appVersion ?? null,

@@ -450,7 +450,8 @@
     "tasksShowInAlltag": "Pokaż w Dniu",
     "tasksVisibleCount": "Widoczne zadania",
     "tasksVisibleInGroup": "Zadania widoczne w grupie",
-    "areaPageTitle": "{{area}} · {{name}}"
+    "areaPageTitle": "{{area}} · {{name}}",
+    "timetableMinutesN": "{{n}} min"
   },
   "diary": {
     "title": "Dziennik",
@@ -869,7 +870,15 @@
     "send": "Wyślij",
     "openGroupProfile": "Otwórz profil grupy",
     "openContactDetail": "Otwórz szczegóły kontaktu",
-    "mediaLoading": "Ładowanie …"
+    "mediaLoading": "Ładowanie …",
+    "messageText": {
+      "image": "Obraz"
+    },
+    "call": {
+      "errNoLine": "Nie można połączyć się z odbiorcą.",
+      "errPeerOffline": "Odbiorca jest offline — połączenie nie jest teraz możliwe.",
+      "errConnecting": "Trwa łączenie z odbiorcą — spróbuj ponownie za chwilę."
+    }
   },
   "people": {
     "addContact": "Dodaj kontakt",
@@ -953,7 +962,8 @@
     "shareContactConfirm": "Poleć {{contact}} osobie {{target}}",
     "shareContactSuccess": "Polecono {{contact}} osobie {{target}}",
     "shareContactSuccessHint": "{{target}} widzi teraz polecenie i może samodzielnie wysłać zapytanie.",
-    "shareContactError": "Polecenie się nie powiodło. Spróbuj ponownie za chwilę."
+    "shareContactError": "Polecenie się nie powiodło. Spróbuj ponownie za chwilę.",
+    "you": "Ty"
   },
   "birthday": {
     "section": "Urodziny",
@@ -1043,7 +1053,9 @@
     "contactType": "Typ",
     "contactLabel": "Etykieta",
     "contactLabelPlaceholder": "np. Prywatny, Praca…",
-    "alIdUnknown": "AL-ID nieznany"
+    "alIdUnknown": "AL-ID nieznany",
+    "firstNameExample": "Jan",
+    "lastNameExample": "Kowalski"
   },
   "settings": {
     "title": "Ustawienia",
@@ -1690,7 +1702,9 @@
     "fskMethodNone": "Jeszcze nie wybrano",
     "fskMethodParent": "Ustawione przez Twoich opiekunów",
     "fskSection": "Poziom FSK",
-    "nestRecoveryTitle": "Ratowanie konta"
+    "nestRecoveryTitle": "Ratowanie konta",
+    "deviceFallbackUnknown": "Urządzenie",
+    "childDeviceCount": "Urządzenia: {{n}}"
   },
   "startScreen": {
     "tilesReset": "Przywróć domyślne",
@@ -2634,7 +2648,9 @@
         "url": "Adres URL serwera",
         "username": "Nazwa użytkownika",
         "appPassword": "Hasło aplikacji",
-        "connect": "Połącz"
+        "connect": "Połącz",
+        "labelExample": "Prywatne",
+        "usernameExample": "ja"
       },
       "setup": {
         "title": "Skonfiguruj dostęp do {{provider}}",
@@ -2684,7 +2700,8 @@
       "removeFinalTitle": "Na pewno usunąć Nest?",
       "removeFinalBody": "„{{device}}” zniknie z twojego konta i ze wszystkich twoich urządzeń. Tego nie można cofnąć.",
       "removeFinalConfirm": "Usuń na zawsze"
-    }
+    },
+    "desktopPickFolder": "Wybierz folder"
   },
   "spaceCloud": {
     "noBridgeOnline": "Obecnie żadne urządzenie administratora nie jest online. Plik można przesłać dopiero, gdy urządzenie założyciela lub administratora będzie online.",
@@ -3671,7 +3688,15 @@
     "maxParticipantsReached": "Osiągnięto maksymalną liczbę uczestników",
     "kicked": "Zostałeś usunięty przez moderatora",
     "mutedByModerator": "Moderator wyciszył Cię",
-    "activeParticipants": "{{count}} aktywnych"
+    "activeParticipants": "{{count}} aktywnych",
+    "muteParticipant": "Wycisz",
+    "removeParticipant": "Usuń",
+    "isModerator": "Moderator",
+    "guestBadge": "Gość",
+    "isSpeaking": "teraz mówi",
+    "ownTile": "Ty",
+    "hideSelf": "Ukryj mnie",
+    "showSelf": "Pokaż mnie"
   },
   "crisisHelp": {
     "title": "Nie jesteś sam",
@@ -4196,5 +4221,9 @@
     "takeCount_other": "{{count}} informacji",
     "askDesc_one": "Nieużywany od miesiąca. Zostaje, dopóki go nie usuniesz.",
     "askDesc_other": "Nieużywany od {{count}} miesięcy. Zostaje, dopóki go nie usuniesz."
+  },
+  "screenLoad": {
+    "crashTitle": "Na tym ekranie wystąpił błąd.",
+    "reload": "Wczytaj ponownie"
   }
 }

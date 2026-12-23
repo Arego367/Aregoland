@@ -451,7 +451,8 @@
     "tasksShowInAlltag": "Afficher dans Jour",
     "tasksVisibleCount": "Tâches affichées",
     "tasksVisibleInGroup": "Tâches affichées dans le groupe",
-    "areaPageTitle": "{{area}} · {{name}}"
+    "areaPageTitle": "{{area}} · {{name}}",
+    "timetableMinutesN": "{{n}} min"
   },
   "diary": {
     "title": "Journal",
@@ -870,7 +871,15 @@
     "send": "Envoyer",
     "openGroupProfile": "Ouvrir le profil du groupe",
     "openContactDetail": "Ouvrir les détails du contact",
-    "mediaLoading": "Chargement …"
+    "mediaLoading": "Chargement …",
+    "messageText": {
+      "image": "Image"
+    },
+    "call": {
+      "errNoLine": "Connexion au destinataire impossible.",
+      "errPeerOffline": "Le destinataire est hors ligne — appel impossible pour l'instant.",
+      "errConnecting": "Connexion au destinataire en cours — réessaie dans un instant."
+    }
   },
   "people": {
     "addContact": "Ajouter un contact",
@@ -954,7 +963,8 @@
     "shareContactConfirm": "Recommander {{contact}} à {{target}}",
     "shareContactSuccess": "{{contact}} recommandé à {{target}}",
     "shareContactSuccessHint": "{{target}} voit maintenant la recommandation et peut lancer une demande lui-même.",
-    "shareContactError": "La recommandation n'a pas marché. Réessaie dans un instant."
+    "shareContactError": "La recommandation n'a pas marché. Réessaie dans un instant.",
+    "you": "Toi"
   },
   "birthday": {
     "section": "Anniversaire",
@@ -1044,7 +1054,9 @@
     "contactType": "Type",
     "contactLabel": "Libellé",
     "contactLabelPlaceholder": "p. ex. Personnel, Travail…",
-    "alIdUnknown": "AL-ID inconnu"
+    "alIdUnknown": "AL-ID inconnu",
+    "firstNameExample": "Jean",
+    "lastNameExample": "Dupont"
   },
   "settings": {
     "title": "Paramètres",
@@ -1692,7 +1704,9 @@
     "fskMethodNone": "Pas encore choisi",
     "fskMethodParent": "Défini par tes tuteurs",
     "fskSection": "Niveau FSK",
-    "nestRecoveryTitle": "Sauvetage du compte"
+    "nestRecoveryTitle": "Sauvetage du compte",
+    "deviceFallbackUnknown": "Appareil",
+    "childDeviceCount": "Appareils : {{n}}"
   },
   "startScreen": {
     "tilesReset": "Rétablir les valeurs par défaut",
@@ -2637,7 +2651,9 @@
         "url": "URL du serveur",
         "username": "Nom d'utilisateur",
         "appPassword": "Mot de passe d'application",
-        "connect": "Connecter"
+        "connect": "Connecter",
+        "labelExample": "Privé",
+        "usernameExample": "moi"
       },
       "setup": {
         "title": "Configurer l'accès {{provider}}",
@@ -2687,7 +2703,8 @@
       "removeFinalTitle": "Vraiment retirer le Nest ?",
       "removeFinalBody": "« {{device}} » disparaît de ton compte et de tous tes appareils. Cette action est irréversible.",
       "removeFinalConfirm": "Retirer définitivement"
-    }
+    },
+    "desktopPickFolder": "Choisir un dossier"
   },
   "spaceCloud": {
     "noBridgeOnline": "Aucun appareil de tuteur n'est en ligne pour le moment. Un fichier ne peut être transféré que lorsqu'un appareil du fondateur ou d'un tuteur est en ligne.",
@@ -3673,7 +3690,15 @@
     "maxParticipantsReached": "Nombre maximal de participants atteint",
     "kicked": "Le modérateur t'a exclu",
     "mutedByModerator": "Le modérateur t'a mis en sourdine",
-    "activeParticipants": "{{count}} actifs"
+    "activeParticipants": "{{count}} actifs",
+    "muteParticipant": "Couper le son",
+    "removeParticipant": "Retirer",
+    "isModerator": "Modérateur",
+    "guestBadge": "Invité",
+    "isSpeaking": "parle en ce moment",
+    "ownTile": "Toi",
+    "hideSelf": "Me masquer",
+    "showSelf": "M'afficher"
   },
   "crisisHelp": {
     "title": "Tu n'es pas seul",
@@ -4198,5 +4223,9 @@
     "takeCount_other": "{{count}} informations",
     "askDesc_one": "Inutilisé depuis {{count}} mois. Il reste jusqu’à ce que tu le supprimes.",
     "askDesc_other": "Inutilisé depuis {{count}} mois. Il reste jusqu’à ce que tu le supprimes."
+  },
+  "screenLoad": {
+    "crashTitle": "Une erreur s'est produite sur cet écran.",
+    "reload": "Recharger"
   }
 }

@@ -450,7 +450,8 @@
     "tasksShowInAlltag": "Vis i Dag",
     "tasksVisibleCount": "Synlige opgaver",
     "tasksVisibleInGroup": "Synlige opgaver i gruppen",
-    "areaPageTitle": "{{area}} · {{name}}"
+    "areaPageTitle": "{{area}} · {{name}}",
+    "timetableMinutesN": "{{n}} min"
   },
   "diary": {
     "title": "Dagbog",
@@ -869,7 +870,15 @@
     "send": "Send",
     "openGroupProfile": "Åbn gruppeprofil",
     "openContactDetail": "Åbn kontaktdetaljer",
-    "mediaLoading": "Indlæses …"
+    "mediaLoading": "Indlæses …",
+    "messageText": {
+      "image": "Billede"
+    },
+    "call": {
+      "errNoLine": "Der kan ikke oprettes forbindelse til modtageren.",
+      "errPeerOffline": "Modtageren er offline — opkald er ikke muligt lige nu.",
+      "errConnecting": "Forbindelsen til modtageren oprettes — prøv igen om lidt."
+    }
   },
   "people": {
     "addContact": "Tilføj kontakt",
@@ -953,7 +962,8 @@
     "shareContactConfirm": "Anbefal {{contact}} til {{target}}",
     "shareContactSuccess": "{{contact}} anbefalet til {{target}}",
     "shareContactSuccessHint": "{{target}} ser nu anbefalingen og kan selv starte en anmodning.",
-    "shareContactError": "Anbefalingen lykkedes ikke. Prøv igen om lidt."
+    "shareContactError": "Anbefalingen lykkedes ikke. Prøv igen om lidt.",
+    "you": "Dig"
   },
   "birthday": {
     "section": "Fødselsdag",
@@ -1043,7 +1053,9 @@
     "contactType": "Type",
     "contactLabel": "Betegnelse",
     "contactLabelPlaceholder": "f.eks. Privat, Arbejde…",
-    "alIdUnknown": "AL-ID ukendt"
+    "alIdUnknown": "AL-ID ukendt",
+    "firstNameExample": "Anders",
+    "lastNameExample": "Jensen"
   },
   "settings": {
     "title": "Indstillinger",
@@ -1690,7 +1702,9 @@
     "fskMethodNone": "Ikke valgt endnu",
     "fskMethodParent": "Sat af dine værger",
     "fskSection": "FSK-niveau",
-    "nestRecoveryTitle": "Kontoredning"
+    "nestRecoveryTitle": "Kontoredning",
+    "deviceFallbackUnknown": "Enhed",
+    "childDeviceCount": "Enheder: {{n}}"
   },
   "startScreen": {
     "tilesReset": "Nulstil til standard",
@@ -2634,7 +2648,9 @@
         "url": "Server-URL",
         "username": "Brugernavn",
         "appPassword": "App-adgangskode",
-        "connect": "Forbind"
+        "connect": "Forbind",
+        "labelExample": "Privat",
+        "usernameExample": "mig"
       },
       "setup": {
         "title": "Opsæt {{provider}}-adgang",
@@ -2684,7 +2700,8 @@
       "removeFinalTitle": "Vil du virkelig fjerne Nest?",
       "removeFinalBody": "„{{device}}“ forsvinder fra din konto og fra alle dine enheder. Det kan ikke fortrydes.",
       "removeFinalConfirm": "Fjern endeligt"
-    }
+    },
+    "desktopPickFolder": "Vælg mappe"
   },
   "spaceCloud": {
     "noBridgeOnline": "Lige nu er der ingen administratorenhed online. En fil kan først overføres, når en enhed tilhørende grundlæggeren eller en administrator er online.",
@@ -3669,7 +3686,15 @@
     "maxParticipantsReached": "Maksimalt antal deltagere nået",
     "kicked": "Du er blevet fjernet af moderatoren",
     "mutedByModerator": "Moderatoren har slået din lyd fra",
-    "activeParticipants": "{{count}} aktive"
+    "activeParticipants": "{{count}} aktive",
+    "muteParticipant": "Slå lyden fra",
+    "removeParticipant": "Fjern",
+    "isModerator": "Moderator",
+    "guestBadge": "Gæst",
+    "isSpeaking": "taler nu",
+    "ownTile": "Dig",
+    "hideSelf": "Skjul mig",
+    "showSelf": "Vis mig"
   },
   "crisisHelp": {
     "title": "Du er ikke alene",
@@ -4194,5 +4219,9 @@
     "takeCount_other": "{{count}} oplysninger",
     "askDesc_one": "Ikke brugt i en måned. Den bliver, indtil du sletter den.",
     "askDesc_other": "Ikke brugt i {{count}} måneder. Den bliver, indtil du sletter den."
+  },
+  "screenLoad": {
+    "crashTitle": "Der opstod en fejl på denne skærm.",
+    "reload": "Genindlæs"
   }
 }

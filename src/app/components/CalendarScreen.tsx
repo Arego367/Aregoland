@@ -6128,7 +6128,7 @@ function ConflictModal({
                   {p.kind === 'counter' && p.counterDate && p.counterStartTime && (
                     <div className="text-sm text-fg">
                       {p.counterDate} · {p.counterStartTime}
-                      {p.counterDurationMinutes ? ` (${p.counterDurationMinutes} Min)` : ''}
+                      {p.counterDurationMinutes ? ` (${t('kreis.timetableMinutesN', { n: p.counterDurationMinutes })})` : ''}
                     </div>
                   )}
                   {p.note && <div className="text-xs text-fg-muted mt-1">{p.note}</div>}

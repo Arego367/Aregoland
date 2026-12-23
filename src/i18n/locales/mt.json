@@ -451,7 +451,8 @@
     "tasksShowInAlltag": "Uri f'Jum",
     "tasksVisibleCount": "Kompiti li jidhru",
     "tasksVisibleInGroup": "Kompiti li jidhru fil-grupp",
-    "areaPageTitle": "{{area}} · {{name}}"
+    "areaPageTitle": "{{area}} · {{name}}",
+    "timetableMinutesN": "{{n}} min"
   },
   "diary": {
     "title": "Djarju",
@@ -870,7 +871,15 @@
     "send": "Ibgħat",
     "openGroupProfile": "Iftaħ il-profil tal-grupp",
     "openContactDetail": "Iftaħ id-dettalji tal-kuntatt",
-    "mediaLoading": "Qed jillowdja …"
+    "mediaLoading": "Qed jillowdja …",
+    "messageText": {
+      "image": "Stampa"
+    },
+    "call": {
+      "errNoLine": "Mhux possibbli tikkonnettja mar-riċevitur.",
+      "errPeerOffline": "Ir-riċevitur hu offline — bħalissa ma tistax iċċempel.",
+      "errConnecting": "Il-konnessjoni mar-riċevitur qed issir — erġa' pprova ftit ieħor."
+    }
   },
   "people": {
     "addContact": "Żid kuntatt",
@@ -954,7 +963,8 @@
     "shareContactConfirm": "Irrakkomanda lil {{contact}} lil {{target}}",
     "shareContactSuccess": "{{contact}} ġie rrakkomandat lil {{target}}",
     "shareContactSuccessHint": "{{target}} issa jara r-rakkomandazzjoni u jista’ jibda talba hu stess.",
-    "shareContactError": "Ir-rakkomandazzjoni ma rnexxietx. Jekk jogħġbok erġa’ pprova mill-ewwel."
+    "shareContactError": "Ir-rakkomandazzjoni ma rnexxietx. Jekk jogħġbok erġa’ pprova mill-ewwel.",
+    "you": "Int"
   },
   "birthday": {
     "section": "Għeluq snin",
@@ -1044,7 +1054,9 @@
     "contactType": "Tip",
     "contactLabel": "Deskrizzjoni",
     "contactLabelPlaceholder": "eż. Personali, Xogħol…",
-    "alIdUnknown": "AL-ID mhux magħruf"
+    "alIdUnknown": "AL-ID mhux magħruf",
+    "firstNameExample": "Ġanni",
+    "lastNameExample": "Borg"
   },
   "settings": {
     "title": "Issettjar",
@@ -1692,7 +1704,9 @@
     "fskMethodNone": "Għadu ma ntgħażilx",
     "fskMethodParent": "Issettjat mill-kustodji tiegħek",
     "fskSection": "Livell FSK",
-    "nestRecoveryTitle": "Salvataġġ tal-kont"
+    "nestRecoveryTitle": "Salvataġġ tal-kont",
+    "deviceFallbackUnknown": "Apparat",
+    "childDeviceCount": "Apparati: {{n}}"
   },
   "startScreen": {
     "tilesReset": "Irrisettja għall-istandard",
@@ -2637,7 +2651,9 @@
         "url": "URL tas-server",
         "username": "Isem tal-utent",
         "appPassword": "Password tal-app",
-        "connect": "Qabbad"
+        "connect": "Qabbad",
+        "labelExample": "Privat",
+        "usernameExample": "jien"
       },
       "setup": {
         "title": "Issettja l-aċċess għal {{provider}}",
@@ -2687,7 +2703,8 @@
       "removeFinalTitle": "Verament tneħħi n-Nest?",
       "removeFinalBody": "“{{device}}” jisparixxi mill-kont tiegħek u mill-apparati kollha tiegħek. Dan ma jistax jitreġġa’ lura.",
       "removeFinalConfirm": "Neħħi għal kollox"
-    }
+    },
+    "desktopPickFolder": "Agħżel folder"
   },
   "spaceCloud": {
     "noBridgeOnline": "Bħalissa m’hemm l-ebda apparat ta’ amministratur onlajn. Fajl jista’ jiġi trasferit biss meta jkun onlajn apparat tal-fundatur jew ta’ amministratur.",
@@ -3673,7 +3690,15 @@
     "maxParticipantsReached": "Intlaħaq l-għadd massimu ta’ parteċipanti",
     "kicked": "Il-moderatur neħħiek",
     "mutedByModerator": "Il-moderatur silenzjak",
-    "activeParticipants": "{{count}} attivi"
+    "activeParticipants": "{{count}} attivi",
+    "muteParticipant": "Itfi l-ħoss",
+    "removeParticipant": "Neħħi",
+    "isModerator": "Moderatur",
+    "guestBadge": "Mistieden",
+    "isSpeaking": "qed jitkellem",
+    "ownTile": "Int",
+    "hideSelf": "Aħbini",
+    "showSelf": "Urini"
   },
   "crisisHelp": {
     "title": "M’intix waħdek",
@@ -4198,5 +4223,9 @@
     "takeCount_other": "{{count}} dettalji",
     "askDesc_one": "Ma ntużax għal xahar. Jibqa’ sakemm tħassru.",
     "askDesc_other": "Ma ntużax għal {{count}} xhur. Jibqa’ sakemm tħassru."
+  },
+  "screenLoad": {
+    "crashTitle": "Seħħ żball fuq din l-iskrin.",
+    "reload": "Erġa' tella'"
   }
 }

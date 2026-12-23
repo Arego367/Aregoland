@@ -284,6 +284,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calls.group-split", "calls", &[], &["11.12", "6.25"], &["split", "remembered"], None),
     // 6760: the call key between a guest and a member of a house call who are no contacts.
     row("calls.guest-key", "calls", &[], &["6.25", "4.12"], &["peers", "sender", "key"], None),
+    // 6785: the call screen drawn in Greek — no word of it is fixed in the code.
+    row("calls.call-words", "calls", &[], &["6.25", "11.12"], &["free", "tiles", "own"], None),
     // 6735: the video call's hidden controls stay reachable by key, focus and screen reader.
     row("calls.controls-keyboard", "calls", &[], &["6.25", "11.12", "4.90"], &["hidden", "key", "focus"], None),
     // 6743: the speaking mark follows the sound that arrives, never a live but silent track.

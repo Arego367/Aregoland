@@ -450,7 +450,8 @@
     "tasksShowInAlltag": "Rādīt sadaļā Diena",
     "tasksVisibleCount": "Redzamie uzdevumi",
     "tasksVisibleInGroup": "Grupā redzamie uzdevumi",
-    "areaPageTitle": "{{area}} · {{name}}"
+    "areaPageTitle": "{{area}} · {{name}}",
+    "timetableMinutesN": "{{n}} min"
   },
   "diary": {
     "title": "Dienasgrāmata",
@@ -869,7 +870,15 @@
     "send": "Sūtīt",
     "openGroupProfile": "Atvērt grupas profilu",
     "openContactDetail": "Atvērt kontakta informāciju",
-    "mediaLoading": "Tiek ielādēts…"
+    "mediaLoading": "Tiek ielādēts…",
+    "messageText": {
+      "image": "Attēls"
+    },
+    "call": {
+      "errNoLine": "Nevar izveidot savienojumu ar saņēmēju.",
+      "errPeerOffline": "Saņēmējs ir bezsaistē — pašlaik zvanīt nevar.",
+      "errConnecting": "Notiek savienojuma izveide ar saņēmēju — pēc brīža mēģini vēlreiz."
+    }
   },
   "people": {
     "addContact": "Pievienot kontaktu",
@@ -953,7 +962,8 @@
     "shareContactConfirm": "Ieteikt {{contact}} kontaktam {{target}}",
     "shareContactSuccess": "{{contact}} ieteikts kontaktam {{target}}",
     "shareContactSuccessHint": "{{target}} tagad redz ieteikumu un var savā vārdā sākt pieprasījumu.",
-    "shareContactError": "Ieteikšana neizdevās. Lūdzu, mēģini vēlreiz."
+    "shareContactError": "Ieteikšana neizdevās. Lūdzu, mēģini vēlreiz.",
+    "you": "Tu"
   },
   "birthday": {
     "section": "Dzimšanas diena",
@@ -1043,7 +1053,9 @@
     "contactType": "Tips",
     "contactLabel": "Apzīmējums",
     "contactLabelPlaceholder": "piem. Personīgais, Darba…",
-    "alIdUnknown": "AL-ID nezināms"
+    "alIdUnknown": "AL-ID nezināms",
+    "firstNameExample": "Jānis",
+    "lastNameExample": "Bērziņš"
   },
   "settings": {
     "title": "Iestatījumi",
@@ -1691,7 +1703,9 @@
     "fskMethodNone": "Vēl nav izvēlēts",
     "fskMethodParent": "Iestatījuši tavi aizbildņi",
     "fskSection": "FSK līmenis",
-    "nestRecoveryTitle": "Konta glābšana"
+    "nestRecoveryTitle": "Konta glābšana",
+    "deviceFallbackUnknown": "Ierīce",
+    "childDeviceCount": "Ierīces: {{n}}"
   },
   "startScreen": {
     "tilesReset": "Atiestatīt uz noklusējumu",
@@ -2636,7 +2650,9 @@
         "url": "Servera URL",
         "username": "Lietotājvārds",
         "appPassword": "Lietotnes parole",
-        "connect": "Savienot"
+        "connect": "Savienot",
+        "labelExample": "Privāts",
+        "usernameExample": "es"
       },
       "setup": {
         "title": "Iestatīt {{provider}} piekļuvi",
@@ -2686,7 +2702,8 @@
       "removeFinalTitle": "Vai tiešām noņemt Nest?",
       "removeFinalBody": "“{{device}}” pazūd no tava konta un no visām tavām ierīcēm. To nevar atsaukt.",
       "removeFinalConfirm": "Noņemt neatgriezeniski"
-    }
+    },
+    "desktopPickFolder": "Izvēlies mapi"
   },
   "spaceCloud": {
     "noBridgeOnline": "Šobrīd tiešsaistē nav nevienas administratora ierīces. Failu var pārsūtīt tikai tad, kad tiešsaistē ir dibinātāja vai administratora ierīce.",
@@ -3671,7 +3688,15 @@
     "maxParticipantsReached": "Sasniegts maksimālais dalībnieku skaits",
     "kicked": "Moderators tevi izslēdza no zvana",
     "mutedByModerator": "Moderators tevi apklusināja",
-    "activeParticipants": "{{count}} aktīvi"
+    "activeParticipants": "{{count}} aktīvi",
+    "muteParticipant": "Izslēgt skaņu",
+    "removeParticipant": "Noņemt",
+    "isModerator": "Moderators",
+    "guestBadge": "Viesis",
+    "isSpeaking": "pašlaik runā",
+    "ownTile": "Tu",
+    "hideSelf": "Paslēpt mani",
+    "showSelf": "Rādīt mani"
   },
   "crisisHelp": {
     "title": "Tu neesi viens",
@@ -4195,5 +4220,9 @@
     "takeCount_other": "{{count}} lauki",
     "askDesc_one": "Nav lietots {{count}} mēnesi. Tas paliek, līdz tu to izdzēsīsi.",
     "askDesc_other": "Nav lietots {{count}} mēnešus. Tas paliek, līdz tu to izdzēsīsi."
+  },
+  "screenLoad": {
+    "crashTitle": "Šajā ekrānā radās kļūda.",
+    "reload": "Ielādēt vēlreiz"
   }
 }

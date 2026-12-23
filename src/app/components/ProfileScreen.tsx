@@ -1269,14 +1269,14 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
                     value={profile.firstName}
                     onChange={(v) => update({ firstName: v })}
                     label={t('profile.firstName')}
-                    placeholder="Max"
+                    placeholder={t('profile.firstNameExample')}
                     readOnly={isChild}
                   />
                   <TextField
                     value={profile.lastName}
                     onChange={(v) => update({ lastName: v })}
                     label={t('profile.lastName')}
-                    placeholder="Mustermann"
+                    placeholder={t('profile.lastNameExample')}
                     readOnly={isChild}
                   />
                </div>

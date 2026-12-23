@@ -89,14 +89,14 @@ export async function getRootFolder(): Promise<string | null> {
   return path && path.length > 0 ? path : null;
 }
 
-/** Wurzel-Ordner setzen (per System-Dialog) — Rückgabe der gewählte Pfad oder null. */
-export async function pickRootFolder(): Promise<string | null> {
+/** Wurzel-Ordner setzen (per System-Dialog) — Rückgabe der gewählte Pfad oder null. `title` heads the dialog, in the app language. */
+export async function pickRootFolder(title: string): Promise<string | null> {
   if (!isTauri()) throw new Error('tauri_only');
   const dialog = await getDialog();
   const result = await dialog.open({
     directory: true,
     multiple: false,
-    title: 'Wolke-Ordner wählen',
+    title,
   });
   const picked = Array.isArray(result) ? result[0] : result;
   if (!picked) return null;

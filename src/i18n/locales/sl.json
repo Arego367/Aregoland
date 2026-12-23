@@ -450,7 +450,8 @@
     "tasksShowInAlltag": "Prikaži v Dan",
     "tasksVisibleCount": "Vidne naloge",
     "tasksVisibleInGroup": "Naloge, vidne v skupini",
-    "areaPageTitle": "{{area}} · {{name}}"
+    "areaPageTitle": "{{area}} · {{name}}",
+    "timetableMinutesN": "{{n}} min"
   },
   "diary": {
     "title": "Dnevnik",
@@ -869,7 +870,15 @@
     "send": "Pošlji",
     "openGroupProfile": "Odpri profil skupine",
     "openContactDetail": "Odpri podrobnosti stika",
-    "mediaLoading": "Nalaganje …"
+    "mediaLoading": "Nalaganje …",
+    "messageText": {
+      "image": "Slika"
+    },
+    "call": {
+      "errNoLine": "Povezava s prejemnikom ni mogoča.",
+      "errPeerOffline": "Prejemnik ni povezan — klic trenutno ni mogoč.",
+      "errConnecting": "Povezava s prejemnikom se vzpostavlja — poskusi znova čez trenutek."
+    }
   },
   "people": {
     "addContact": "Dodaj stik",
@@ -953,7 +962,8 @@
     "shareContactConfirm": "Priporoči {{contact}} osebi {{target}}",
     "shareContactSuccess": "{{contact}} priporočen osebi {{target}}",
     "shareContactSuccessHint": "{{target}} zdaj vidi priporočilo in lahko sam sproži zahtevo.",
-    "shareContactError": "Priporočanje ni uspelo. Prosimo, poskusi takoj znova."
+    "shareContactError": "Priporočanje ni uspelo. Prosimo, poskusi takoj znova.",
+    "you": "Ti"
   },
   "birthday": {
     "section": "Rojstni dan",
@@ -1043,7 +1053,9 @@
     "contactType": "Vrsta",
     "contactLabel": "Oznaka",
     "contactLabelPlaceholder": "npr. Zasebno, Delo…",
-    "alIdUnknown": "AL-ID neznan"
+    "alIdUnknown": "AL-ID neznan",
+    "firstNameExample": "Janez",
+    "lastNameExample": "Novak"
   },
   "settings": {
     "title": "Nastavitve",
@@ -1690,7 +1702,9 @@
     "fskMethodNone": "Še ni izbrano",
     "fskMethodParent": "Nastavili tvoji skrbniki",
     "fskSection": "Stopnja FSK",
-    "nestRecoveryTitle": "Reševanje računa"
+    "nestRecoveryTitle": "Reševanje računa",
+    "deviceFallbackUnknown": "Naprava",
+    "childDeviceCount": "Naprave: {{n}}"
   },
   "startScreen": {
     "tilesReset": "Ponastavi na privzeto",
@@ -2634,7 +2648,9 @@
         "url": "URL strežnika",
         "username": "Uporabniško ime",
         "appPassword": "App-geslo",
-        "connect": "Poveži"
+        "connect": "Poveži",
+        "labelExample": "Zasebno",
+        "usernameExample": "jaz"
       },
       "setup": {
         "title": "Nastavi dostop do {{provider}}",
@@ -2684,7 +2700,8 @@
       "removeFinalTitle": "Res odstranim Nest?",
       "removeFinalBody": "»{{device}}« izgine iz tvojega računa in z vseh tvojih naprav. Tega ni mogoče razveljaviti.",
       "removeFinalConfirm": "Odstrani za vedno"
-    }
+    },
+    "desktopPickFolder": "Izberi mapo"
   },
   "spaceCloud": {
     "noBridgeOnline": "Trenutno nobena naprava upravitelja ni online. Datoteko je mogoče prenesti šele, ko je online naprava ustanovitelja ali upravitelja.",
@@ -3671,7 +3688,15 @@
     "maxParticipantsReached": "Doseženo največje število udeležencev",
     "kicked": "Moderator te je odstranil",
     "mutedByModerator": "Moderator te je utišal",
-    "activeParticipants": "{{count}} aktivnih"
+    "activeParticipants": "{{count}} aktivnih",
+    "muteParticipant": "Izklopi zvok",
+    "removeParticipant": "Odstrani",
+    "isModerator": "Moderator",
+    "guestBadge": "Gost",
+    "isSpeaking": "pravkar govori",
+    "ownTile": "Ti",
+    "hideSelf": "Skrij me",
+    "showSelf": "Prikaži me"
   },
   "crisisHelp": {
     "title": "Nisi sam",
@@ -4196,5 +4221,9 @@
     "takeCount_other": "{{count}} podatkov",
     "askDesc_one": "Ni bil uporabljen {{count}} mesec. Ostane, dokler ga ne izbrišeš.",
     "askDesc_other": "Ni bil uporabljen {{count}} mesecev. Ostane, dokler ga ne izbrišeš."
+  },
+  "screenLoad": {
+    "crashTitle": "Na tem zaslonu je prišlo do napake.",
+    "reload": "Znova naloži"
   }
 }

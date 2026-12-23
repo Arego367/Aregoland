@@ -450,7 +450,8 @@
     "tasksShowInAlltag": "Visa i Dag",
     "tasksVisibleCount": "Synliga uppgifter",
     "tasksVisibleInGroup": "Synliga uppgifter i gruppen",
-    "areaPageTitle": "{{area}} · {{name}}"
+    "areaPageTitle": "{{area}} · {{name}}",
+    "timetableMinutesN": "{{n}} min"
   },
   "diary": {
     "title": "Dagbok",
@@ -869,7 +870,15 @@
     "send": "Skicka",
     "openGroupProfile": "Öppna gruppprofil",
     "openContactDetail": "Öppna kontaktdetaljer",
-    "mediaLoading": "Laddar …"
+    "mediaLoading": "Laddar …",
+    "messageText": {
+      "image": "Bild"
+    },
+    "call": {
+      "errNoLine": "Det går inte att ansluta till mottagaren.",
+      "errPeerOffline": "Mottagaren är offline — det går inte att ringa just nu.",
+      "errConnecting": "Anslutningen till mottagaren upprättas — försök igen om en stund."
+    }
   },
   "people": {
     "addContact": "Lägg till kontakt",
@@ -953,7 +962,8 @@
     "shareContactConfirm": "Rekommendera {{contact}} till {{target}}",
     "shareContactSuccess": "{{contact}} rekommenderad till {{target}}",
     "shareContactSuccessHint": "{{target}} ser nu rekommendationen och kan själv skicka en förfrågan.",
-    "shareContactError": "Det gick inte att rekommendera. Försök igen om en stund."
+    "shareContactError": "Det gick inte att rekommendera. Försök igen om en stund.",
+    "you": "Du"
   },
   "birthday": {
     "section": "Födelsedag",
@@ -1043,7 +1053,9 @@
     "contactType": "Typ",
     "contactLabel": "Etikett",
     "contactLabelPlaceholder": "t.ex. Privat, Arbete…",
-    "alIdUnknown": "AL-ID okänt"
+    "alIdUnknown": "AL-ID okänt",
+    "firstNameExample": "Anna",
+    "lastNameExample": "Andersson"
   },
   "settings": {
     "title": "Inställningar",
@@ -1690,7 +1702,9 @@
     "fskMethodNone": "Inte valt ännu",
     "fskMethodParent": "Satt av dina vårdnadshavare",
     "fskSection": "FSK-nivå",
-    "nestRecoveryTitle": "Kontoräddning"
+    "nestRecoveryTitle": "Kontoräddning",
+    "deviceFallbackUnknown": "Enhet",
+    "childDeviceCount": "Enheter: {{n}}"
   },
   "startScreen": {
     "tilesReset": "Återställ till standard",
@@ -2634,7 +2648,9 @@
         "url": "Server-URL",
         "username": "Användarnamn",
         "appPassword": "App-lösenord",
-        "connect": "Anslut"
+        "connect": "Anslut",
+        "labelExample": "Privat",
+        "usernameExample": "jag"
       },
       "setup": {
         "title": "Ställ in {{provider}}-åtkomst",
@@ -2684,7 +2700,8 @@
       "removeFinalTitle": "Vill du verkligen ta bort ditt Nest?",
       "removeFinalBody": "”{{device}}” försvinner från ditt konto och från alla dina enheter. Det går inte att ångra.",
       "removeFinalConfirm": "Ta bort för gott"
-    }
+    },
+    "desktopPickFolder": "Välj mapp"
   },
   "spaceCloud": {
     "noBridgeOnline": "Just nu är ingen administratörsenhet online. En fil kan först överföras när en enhet som tillhör grundaren eller en administratör är online.",
@@ -3669,7 +3686,15 @@
     "maxParticipantsReached": "Max antal deltagare uppnått",
     "kicked": "Du blev borttagen av moderatorn",
     "mutedByModerator": "Moderatorn har stängt av ditt ljud",
-    "activeParticipants": "{{count}} aktiva"
+    "activeParticipants": "{{count}} aktiva",
+    "muteParticipant": "Stäng av ljudet",
+    "removeParticipant": "Ta bort",
+    "isModerator": "Moderator",
+    "guestBadge": "Gäst",
+    "isSpeaking": "talar just nu",
+    "ownTile": "Du",
+    "hideSelf": "Dölj mig",
+    "showSelf": "Visa mig"
   },
   "crisisHelp": {
     "title": "Du är inte ensam",
@@ -4194,5 +4219,9 @@
     "takeCount_other": "{{count}} uppgifter",
     "askDesc_one": "Inte använd på en månad. Den finns kvar tills du raderar den.",
     "askDesc_other": "Inte använd på {{count}} månader. Den finns kvar tills du raderar den."
+  },
+  "screenLoad": {
+    "crashTitle": "Ett fel uppstod på den här skärmen.",
+    "reload": "Ladda om"
   }
 }

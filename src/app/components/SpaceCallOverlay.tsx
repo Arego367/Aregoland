@@ -257,8 +257,8 @@ function ParticipantTile({
             size="icon"
             onClick={(e) => { e.stopPropagation(); onMute(); }}
             className={`${MEDIA_SURFACE} hover:bg-danger hover:text-danger-fg`}
-            title="Stummschalten"
-            aria-label="Stummschalten"
+            title={t('spaceCall.muteParticipant')}
+            aria-label={t('spaceCall.muteParticipant')}
           >
             <MicOff size={14} aria-hidden="true" />
           </Button>
@@ -267,8 +267,8 @@ function ParticipantTile({
             size="icon"
             onClick={(e) => { e.stopPropagation(); onKick(); }}
             className={`${MEDIA_SURFACE} hover:bg-danger hover:text-danger-fg`}
-            title="Entfernen"
-            aria-label="Entfernen"
+            title={t('spaceCall.removeParticipant')}
+            aria-label={t('spaceCall.removeParticipant')}
           >
             <X size={14} aria-hidden="true" />
           </Button>

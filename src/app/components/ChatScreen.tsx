@@ -24,7 +24,7 @@ import { CenteredAlertDialog, AlertDialogTitle } from "@/app/components/ui/AppDi
 import { PageDeleteQuestion } from "@/app/components/PageBar";
 import { ContactDeleteQuestion } from "@/app/components/ContactDeleteQuestion";
 import RadioCardGroup from "./RadioCardGroup";
-import { replyForWire, type WireReply } from "@/app/lib/reply-quote";
+import { REPLY_OWN_LABEL, replyForWire, type WireReply } from "@/app/lib/reply-quote";
 import { loadHistory, saveHistory, clearChatLocal, isPersistableRoom, withdrawTextSending, type StoredMessage } from "@/app/lib/chats";
 import { useContactAbsence } from "@/app/hooks/use-contact-absence";
 import { hideAbsenceLineToday, isAbsenceLineHiddenToday, isAbsentToday } from "@/app/lib/contact-absence-store";
@@ -1058,7 +1058,7 @@ export default function ChatScreen({
 
     const newMsg: Message = {
       id: msgId,
-      text: 'Foto',
+      text: t('chat.messageText.image'),
       sender: 'me',
       timestamp: ts,
       at: sentAt,
@@ -1073,11 +1073,11 @@ export default function ChatScreen({
     // localStorage — genau das, was die Trennung verhindern soll.
     const storedMsg = await externalizeMedia(newMsg, 'direct');
     appendOwnMessage(storedMsg); // 896: sofort persistent, nicht erst im Effekt
-    onLastMessageRef.current?.('Bild');
+    onLastMessageRef.current?.(t('chat.messageText.image'));
 
     const sent = await sendP2PFile(base64, `foto_${msgId}.jpg`, 'image/jpeg', msgId, undefined, sentAt);
     setMessages((prev) => prev.map((m) => m.id === msgId ? { ...m, status: sent ? m.status : 'pending' } : m));
-  }, [closeCamera, sendP2PFile, appendOwnMessage]);
+  }, [closeCamera, sendP2PFile, appendOwnMessage, t]);
 
   // Kamera-Cleanup beim Unmount
   useEffect(() => {
@@ -1287,10 +1287,10 @@ export default function ChatScreen({
         // 1337: Klares Feedback statt stummem Schlucken des Klicks.
         const msg =
           p2pStatus === 'error'
-            ? (p2pError ?? 'Verbindung zum Empfänger nicht möglich.')
+            ? (p2pError ?? t('chat.call.errNoLine'))
             : p2pStatus === 'disconnected'
-              ? 'Empfänger ist offline — Anruf gerade nicht möglich.'
-              : 'Verbindung zum Empfänger wird gerade aufgebaut — gleich nochmal versuchen.';
+              ? t('chat.call.errPeerOffline')
+              : t('chat.call.errConnecting');
         setCallError(msg);
         return;
       }
@@ -2365,7 +2365,7 @@ export default function ChatScreen({
         status: "sent",
         type: "text",
         // In a circle the quoted message's author is its member, not the circle's name.
-        replyTo: replyTo ? { id: replyTo.id, text: replyTo.text, sender: replyTo.sender === "me" ? "Du" : (replyTo.senderLabel || chatName) } : undefined,
+        replyTo: replyTo ? { id: replyTo.id, text: replyTo.text, sender: replyTo.sender === "me" ? REPLY_OWN_LABEL : (replyTo.senderLabel || chatName) } : undefined,
       };
       appendOwnMessage(newMessage); // 896: sofort persistent, nicht erst im Effekt
       onLastMessageRef.current?.(inputText);
@@ -2486,7 +2486,7 @@ export default function ChatScreen({
         break;
       }
       appendOwnMessage(storedMsg); // 896: sofort persistent, nicht erst im Effekt
-      onLastMessageRef.current?.(isImage ? 'Bild' : file.name);
+      onLastMessageRef.current?.(isImage ? i18n.t('chat.messageText.image') : file.name);
 
       // Gestückelt über P2P senden. `mediaId` reicht der Wiederhol-Queue als
       // Verweis — die Bytes liegen schon im Medien-Speicher und werden nicht je
@@ -3438,7 +3438,7 @@ export default function ChatScreen({
                       fester Blau- und Grau-Wert. */}
                   {msg.replyTo && (
                     <div className="mb-2 rounded-lg p-2 text-xs border-s-4 bg-current/15 border-current/50">
-                      <p className="font-bold opacity-80 mb-0.5">{msg.replyTo.sender}</p>
+                      <p className="font-bold opacity-80 mb-0.5">{msg.replyTo.sender === REPLY_OWN_LABEL ? t('contactDetail.you') : msg.replyTo.sender}</p>
                       <p className="line-clamp-1 opacity-70">{msg.replyTo.text}</p>
                     </div>
                   )}

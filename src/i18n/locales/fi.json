@@ -451,7 +451,8 @@
     "tasksShowInAlltag": "Näytä Päivä-näkymässä",
     "tasksVisibleCount": "Näkyvät tehtävät",
     "tasksVisibleInGroup": "Ryhmässä näkyvät tehtävät",
-    "areaPageTitle": "{{area}} · {{name}}"
+    "areaPageTitle": "{{area}} · {{name}}",
+    "timetableMinutesN": "{{n}} min"
   },
   "diary": {
     "title": "Päiväkirja",
@@ -870,7 +871,15 @@
     "send": "Lähetä",
     "openGroupProfile": "Avaa ryhmäprofiili",
     "openContactDetail": "Avaa yhteystiedon tiedot",
-    "mediaLoading": "Ladataan …"
+    "mediaLoading": "Ladataan …",
+    "messageText": {
+      "image": "Kuva"
+    },
+    "call": {
+      "errNoLine": "Vastaanottajaan ei saada yhteyttä.",
+      "errPeerOffline": "Vastaanottaja on offline-tilassa — puhelu ei onnistu juuri nyt.",
+      "errConnecting": "Yhteyttä vastaanottajaan muodostetaan — yritä hetken päästä uudelleen."
+    }
   },
   "people": {
     "addContact": "Lisää yhteystieto",
@@ -954,7 +963,8 @@
     "shareContactConfirm": "Suosittele {{contact}} käyttäjälle {{target}}",
     "shareContactSuccess": "{{contact}} suositeltu käyttäjälle {{target}}",
     "shareContactSuccessHint": "{{target}} näkee nyt suosituksen ja voi itse lähettää pyynnön.",
-    "shareContactError": "Suositteleminen ei onnistunut. Yritä kohta uudelleen."
+    "shareContactError": "Suositteleminen ei onnistunut. Yritä kohta uudelleen.",
+    "you": "Sinä"
   },
   "birthday": {
     "section": "Syntymäpäivä",
@@ -1044,7 +1054,9 @@
     "contactType": "Tyyppi",
     "contactLabel": "Nimike",
     "contactLabelPlaceholder": "esim. Henkilökohtainen, Työ…",
-    "alIdUnknown": "AL-ID tuntematon"
+    "alIdUnknown": "AL-ID tuntematon",
+    "firstNameExample": "Matti",
+    "lastNameExample": "Virtanen"
   },
   "settings": {
     "title": "Asetukset",
@@ -1692,7 +1704,9 @@
     "fskMethodNone": "Ei vielä valittu",
     "fskMethodParent": "Huoltajiesi asettama",
     "fskSection": "FSK-taso",
-    "nestRecoveryTitle": "Tilin pelastus"
+    "nestRecoveryTitle": "Tilin pelastus",
+    "deviceFallbackUnknown": "Laite",
+    "childDeviceCount": "Laitteita: {{n}}"
   },
   "startScreen": {
     "tilesReset": "Palauta oletukset",
@@ -2637,7 +2651,9 @@
         "url": "Palvelimen URL",
         "username": "Käyttäjänimi",
         "appPassword": "Sovellussalasana",
-        "connect": "Yhdistä"
+        "connect": "Yhdistä",
+        "labelExample": "Yksityinen",
+        "usernameExample": "mina"
       },
       "setup": {
         "title": "Määritä {{provider}}-yhteys",
@@ -2687,7 +2703,8 @@
       "removeFinalTitle": "Poistetaanko Nest varmasti?",
       "removeFinalBody": "”{{device}}” katoaa tililtäsi ja kaikilta laitteiltasi. Tätä ei voi perua.",
       "removeFinalConfirm": "Poista lopullisesti"
-    }
+    },
+    "desktopPickFolder": "Valitse kansio"
   },
   "spaceCloud": {
     "noBridgeOnline": "Juuri nyt yhtään ylläpitäjän laitetta ei ole verkossa. Tiedosto voidaan siirtää vasta, kun perustajan tai ylläpitäjän laite on verkossa.",
@@ -3673,7 +3690,15 @@
     "maxParticipantsReached": "Osallistujien enimmäismäärä saavutettu",
     "kicked": "Moderaattori poisti sinut",
     "mutedByModerator": "Moderaattori mykisti sinut",
-    "activeParticipants": "{{count}} aktiivisena"
+    "activeParticipants": "{{count}} aktiivisena",
+    "muteParticipant": "Mykistä",
+    "removeParticipant": "Poista",
+    "isModerator": "Moderaattori",
+    "guestBadge": "Vieras",
+    "isSpeaking": "puhuu nyt",
+    "ownTile": "Sinä",
+    "hideSelf": "Piilota minut",
+    "showSelf": "Näytä minut"
   },
   "crisisHelp": {
     "title": "Et ole yksin",
@@ -4198,5 +4223,9 @@
     "takeCount_other": "{{count}} tietoa",
     "askDesc_one": "Ei käytetty kuukauteen. Se säilyy, kunnes poistat sen.",
     "askDesc_other": "Ei käytetty {{count}} kuukauteen. Se säilyy, kunnes poistat sen."
+  },
+  "screenLoad": {
+    "crashTitle": "Tässä näkymässä tapahtui virhe.",
+    "reload": "Lataa uudelleen"
   }
 }

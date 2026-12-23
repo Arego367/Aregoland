@@ -451,7 +451,8 @@
     "tasksShowInAlltag": "Mostrar en Día",
     "tasksVisibleCount": "Tareas visibles",
     "tasksVisibleInGroup": "Tareas visibles en el grupo",
-    "areaPageTitle": "{{area}} · {{name}}"
+    "areaPageTitle": "{{area}} · {{name}}",
+    "timetableMinutesN": "{{n}} min"
   },
   "diary": {
     "title": "Diario",
@@ -870,7 +871,15 @@
     "send": "Enviar",
     "openGroupProfile": "Abrir el perfil del grupo",
     "openContactDetail": "Abrir los detalles del contacto",
-    "mediaLoading": "Cargando…"
+    "mediaLoading": "Cargando…",
+    "messageText": {
+      "image": "Imagen"
+    },
+    "call": {
+      "errNoLine": "No se puede conectar con la otra persona.",
+      "errPeerOffline": "La otra persona está sin conexión: ahora no se puede llamar.",
+      "errConnecting": "Se está conectando con la otra persona: inténtalo de nuevo en un momento."
+    }
   },
   "people": {
     "addContact": "Añadir contacto",
@@ -954,7 +963,8 @@
     "shareContactConfirm": "Recomendar {{contact}} a {{target}}",
     "shareContactSuccess": "{{contact}} recomendado a {{target}}",
     "shareContactSuccessHint": "{{target}} ya ve la recomendación y puede iniciar una solicitud por sí mismo.",
-    "shareContactError": "La recomendación no ha funcionado. Inténtalo de nuevo enseguida."
+    "shareContactError": "La recomendación no ha funcionado. Inténtalo de nuevo enseguida.",
+    "you": "Tú"
   },
   "birthday": {
     "section": "Cumpleaños",
@@ -1044,7 +1054,9 @@
     "contactType": "Tipo",
     "contactLabel": "Etiqueta",
     "contactLabelPlaceholder": "p. ej. Personal, Trabajo…",
-    "alIdUnknown": "AL-ID desconocida"
+    "alIdUnknown": "AL-ID desconocida",
+    "firstNameExample": "Juan",
+    "lastNameExample": "García"
   },
   "settings": {
     "title": "Ajustes",
@@ -1692,7 +1704,9 @@
     "fskMethodNone": "Aún no elegido",
     "fskMethodParent": "Fijado por tus tutores",
     "fskSection": "Nivel FSK",
-    "nestRecoveryTitle": "Rescate de la cuenta"
+    "nestRecoveryTitle": "Rescate de la cuenta",
+    "deviceFallbackUnknown": "Dispositivo",
+    "childDeviceCount": "Dispositivos: {{n}}"
   },
   "startScreen": {
     "tilesReset": "Restablecer los valores predeterminados",
@@ -2637,7 +2651,9 @@
         "url": "URL del servidor",
         "username": "Nombre de usuario",
         "appPassword": "Contraseña de app",
-        "connect": "Conectar"
+        "connect": "Conectar",
+        "labelExample": "Privado",
+        "usernameExample": "yo"
       },
       "setup": {
         "title": "Configurar el acceso de {{provider}}",
@@ -2687,7 +2703,8 @@
       "removeFinalTitle": "¿Quitar de verdad el Nest?",
       "removeFinalBody": "«{{device}}» desaparece de tu cuenta y de todos tus dispositivos. No se puede deshacer.",
       "removeFinalConfirm": "Quitar definitivamente"
-    }
+    },
+    "desktopPickFolder": "Elegir carpeta"
   },
   "spaceCloud": {
     "noBridgeOnline": "Ahora mismo no hay ningún dispositivo de un tutor en línea. Un archivo solo se puede transferir cuando esté en línea un dispositivo del fundador o de un tutor.",
@@ -3673,7 +3690,15 @@
     "maxParticipantsReached": "Se ha alcanzado el número máximo de participantes",
     "kicked": "El moderador te ha expulsado",
     "mutedByModerator": "El moderador te ha silenciado",
-    "activeParticipants": "{{count}} activos"
+    "activeParticipants": "{{count}} activos",
+    "muteParticipant": "Silenciar",
+    "removeParticipant": "Quitar",
+    "isModerator": "Moderador",
+    "guestBadge": "Invitado",
+    "isSpeaking": "está hablando",
+    "ownTile": "Tú",
+    "hideSelf": "Ocultarme",
+    "showSelf": "Mostrarme"
   },
   "crisisHelp": {
     "title": "No estás solo",
@@ -4198,5 +4223,9 @@
     "takeCount_other": "{{count}} datos",
     "askDesc_one": "Sin usar desde hace un mes. Se queda hasta que lo borres.",
     "askDesc_other": "Sin usar desde hace {{count}} meses. Se queda hasta que lo borres."
+  },
+  "screenLoad": {
+    "crashTitle": "Se ha producido un error en esta pantalla.",
+    "reload": "Recargar"
   }
 }

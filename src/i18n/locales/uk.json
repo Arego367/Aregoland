@@ -450,7 +450,8 @@
     "tasksShowInAlltag": "Показувати в «День»",
     "tasksVisibleCount": "Видимі завдання",
     "tasksVisibleInGroup": "Завдання, видимі в групі",
-    "areaPageTitle": "{{area}} · {{name}}"
+    "areaPageTitle": "{{area}} · {{name}}",
+    "timetableMinutesN": "{{n}} хв"
   },
   "diary": {
     "title": "Щоденник",
@@ -869,7 +870,15 @@
     "send": "Надіслати",
     "openGroupProfile": "Відкрити профіль групи",
     "openContactDetail": "Відкрити інформацію про контакт",
-    "mediaLoading": "Завантаження…"
+    "mediaLoading": "Завантаження…",
+    "messageText": {
+      "image": "Зображення"
+    },
+    "call": {
+      "errNoLine": "Не вдається з'єднатися зі співрозмовником.",
+      "errPeerOffline": "Співрозмовник не в мережі — зателефонувати зараз неможливо.",
+      "errConnecting": "З'єднання зі співрозмовником встановлюється — спробуй ще раз за мить."
+    }
   },
   "people": {
     "addContact": "Додати контакт",
@@ -953,7 +962,8 @@
     "shareContactConfirm": "Порекомендувати {{contact}} користувачу {{target}}",
     "shareContactSuccess": "{{contact}} рекомендовано користувачу {{target}}",
     "shareContactSuccessHint": "{{target}} тепер бачить рекомендацію і може самостійно надіслати запит.",
-    "shareContactError": "Рекомендацію не вдалося надіслати. Спробуйте, будь ласка, ще раз."
+    "shareContactError": "Рекомендацію не вдалося надіслати. Спробуйте, будь ласка, ще раз.",
+    "you": "Ти"
   },
   "birthday": {
     "section": "День народження",
@@ -1043,7 +1053,9 @@
     "contactType": "Тип",
     "contactLabel": "Позначення",
     "contactLabelPlaceholder": "напр. Особистий, Робочий…",
-    "alIdUnknown": "AL-ID невідомий"
+    "alIdUnknown": "AL-ID невідомий",
+    "firstNameExample": "Іван",
+    "lastNameExample": "Шевченко"
   },
   "settings": {
     "title": "Налаштування",
@@ -1691,7 +1703,9 @@
     "fskMethodNone": "Ще не вибрано",
     "fskMethodParent": "Встановлено вашими опікунами",
     "fskSection": "Рівень FSK",
-    "nestRecoveryTitle": "Порятунок облікового запису"
+    "nestRecoveryTitle": "Порятунок облікового запису",
+    "deviceFallbackUnknown": "Пристрій",
+    "childDeviceCount": "Пристрої: {{n}}"
   },
   "startScreen": {
     "tilesReset": "Скинути до стандартних",
@@ -2636,7 +2650,9 @@
         "url": "URL сервера",
         "username": "Ім'я користувача",
         "appPassword": "Пароль застосунку",
-        "connect": "Підключити"
+        "connect": "Підключити",
+        "labelExample": "Особисте",
+        "usernameExample": "ya"
       },
       "setup": {
         "title": "Налаштувати доступ до {{provider}}",
@@ -2686,7 +2702,8 @@
       "removeFinalTitle": "Справді видалити Nest?",
       "removeFinalBody": "«{{device}}» зникне з твого облікового запису та з усіх твоїх пристроїв. Це не можна скасувати.",
       "removeFinalConfirm": "Видалити назавжди"
-    }
+    },
+    "desktopPickFolder": "Вибери папку"
   },
   "spaceCloud": {
     "noBridgeOnline": "Зараз немає в мережі жодного пристрою адміністратора. Файл можна буде передати лише тоді, коли в мережі з'явиться пристрій засновника або адміністратора.",
@@ -3673,7 +3690,15 @@
     "maxParticipantsReached": "Досягнуто максимальної кількості учасників",
     "kicked": "Вас видалив модератор",
     "mutedByModerator": "Модератор вимкнув ваш мікрофон",
-    "activeParticipants": "активних {{count}}"
+    "activeParticipants": "активних {{count}}",
+    "muteParticipant": "Вимкнути звук",
+    "removeParticipant": "Видалити",
+    "isModerator": "Модератор",
+    "guestBadge": "Гість",
+    "isSpeaking": "зараз говорить",
+    "ownTile": "Ти",
+    "hideSelf": "Сховати мене",
+    "showSelf": "Показати мене"
   },
   "crisisHelp": {
     "title": "Ви не самі",
@@ -4198,5 +4223,9 @@
     "takeCount_other": "Пунктів: {{count}}",
     "askDesc_one": "Не використовується {{count}} місяць. Залишається, доки ти його не видалиш.",
     "askDesc_other": "Місяців без використання: {{count}}. Залишається, доки ти його не видалиш."
+  },
+  "screenLoad": {
+    "crashTitle": "На цьому екрані сталася помилка.",
+    "reload": "Перезавантажити"
   }
 }

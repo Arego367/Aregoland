@@ -450,7 +450,8 @@
     "tasksShowInAlltag": "Tonen in Dag",
     "tasksVisibleCount": "Zichtbare taken",
     "tasksVisibleInGroup": "Zichtbare taken in de groep",
-    "areaPageTitle": "{{area}} · {{name}}"
+    "areaPageTitle": "{{area}} · {{name}}",
+    "timetableMinutesN": "{{n}} min"
   },
   "diary": {
     "title": "Dagboek",
@@ -869,7 +870,15 @@
     "send": "Verzenden",
     "openGroupProfile": "Groepsprofiel openen",
     "openContactDetail": "Contactdetails openen",
-    "mediaLoading": "Wordt geladen …"
+    "mediaLoading": "Wordt geladen …",
+    "messageText": {
+      "image": "Afbeelding"
+    },
+    "call": {
+      "errNoLine": "Verbinding met de ontvanger is niet mogelijk.",
+      "errPeerOffline": "De ontvanger is offline — bellen kan nu niet.",
+      "errConnecting": "Er wordt verbinding gemaakt met de ontvanger — probeer het zo nog eens."
+    }
   },
   "people": {
     "addContact": "Contact toevoegen",
@@ -953,7 +962,8 @@
     "shareContactConfirm": "{{contact}} aanbevelen bij {{target}}",
     "shareContactSuccess": "{{contact}} aanbevolen bij {{target}}",
     "shareContactSuccessHint": "{{target}} ziet nu de aanbeveling en kan zelf een aanvraag starten.",
-    "shareContactError": "Het aanbevelen is niet gelukt. Probeer het zo meteen nog eens."
+    "shareContactError": "Het aanbevelen is niet gelukt. Probeer het zo meteen nog eens.",
+    "you": "Jij"
   },
   "birthday": {
     "section": "Verjaardag",
@@ -1043,7 +1053,9 @@
     "contactType": "Type",
     "contactLabel": "Label",
     "contactLabelPlaceholder": "bijv. Privé, Werk…",
-    "alIdUnknown": "AL-ID onbekend"
+    "alIdUnknown": "AL-ID onbekend",
+    "firstNameExample": "Jan",
+    "lastNameExample": "Jansen"
   },
   "settings": {
     "title": "Instellingen",
@@ -1690,7 +1702,9 @@
     "fskMethodNone": "Nog niet gekozen",
     "fskMethodParent": "Ingesteld door je voogden",
     "fskSection": "FSK-niveau",
-    "nestRecoveryTitle": "Accountredding"
+    "nestRecoveryTitle": "Accountredding",
+    "deviceFallbackUnknown": "Apparaat",
+    "childDeviceCount": "Apparaten: {{n}}"
   },
   "startScreen": {
     "tilesReset": "Terugzetten naar standaard",
@@ -2634,7 +2648,9 @@
         "url": "Server-URL",
         "username": "Gebruikersnaam",
         "appPassword": "App-wachtwoord",
-        "connect": "Verbinden"
+        "connect": "Verbinden",
+        "labelExample": "Privé",
+        "usernameExample": "ik"
       },
       "setup": {
         "title": "{{provider}}-toegang instellen",
@@ -2684,7 +2700,8 @@
       "removeFinalTitle": "Nest echt verwijderen?",
       "removeFinalBody": "‘{{device}}’ verdwijnt uit je account en van al je apparaten. Dit kan niet ongedaan worden gemaakt.",
       "removeFinalConfirm": "Definitief verwijderen"
-    }
+    },
+    "desktopPickFolder": "Map kiezen"
   },
   "spaceCloud": {
     "noBridgeOnline": "Op dit moment is er geen apparaat van een beheerder online. Een bestand kan pas worden overgedragen zodra een apparaat van de oprichter of een beheerder online is.",
@@ -3669,7 +3686,15 @@
     "maxParticipantsReached": "Maximaal aantal deelnemers bereikt",
     "kicked": "Je bent door de moderator verwijderd",
     "mutedByModerator": "De moderator heeft je gedempt",
-    "activeParticipants": "{{count}} actief"
+    "activeParticipants": "{{count}} actief",
+    "muteParticipant": "Dempen",
+    "removeParticipant": "Verwijderen",
+    "isModerator": "Moderator",
+    "guestBadge": "Gast",
+    "isSpeaking": "is aan het woord",
+    "ownTile": "Jij",
+    "hideSelf": "Mij verbergen",
+    "showSelf": "Mij tonen"
   },
   "crisisHelp": {
     "title": "Je bent niet alleen",
@@ -4194,5 +4219,9 @@
     "takeCount_other": "{{count}} gegevens",
     "askDesc_one": "Al een maand niet gebruikt. Het blijft tot je het verwijdert.",
     "askDesc_other": "Al {{count}} maanden niet gebruikt. Het blijft tot je het verwijdert."
+  },
+  "screenLoad": {
+    "crashTitle": "Op dit scherm is een fout opgetreden.",
+    "reload": "Opnieuw laden"
   }
 }

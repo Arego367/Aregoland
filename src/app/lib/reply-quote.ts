@@ -21,6 +21,13 @@
 import type { StoredMessage } from "@/app/lib/chats";
 import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 
+/**
+ * How a stored quote marks an own message — a mark the core reads back
+ * (`wire_small.rs`), the same in every language. A screen never prints it but
+ * says `contactDetail.you` in the app language (6785).
+ */
+export const REPLY_OWN_LABEL = "Du";
+
 /*
  * 4931b: cutting, reading and labelling the quote are the core's (card App
  * part `wire`, `core/src/cards/app/wire_small.rs`, card 0 0.134.8). Here
@@ -81,7 +88,7 @@ export function replyFromWire(
 ): NonNullable<StoredMessage["replyTo"]> {
   const own = history.find((m) => m.id === re.id) ?? null;
   const a = wireText<{ reply: NonNullable<StoredMessage["replyTo"]>; nameOf?: string; isMe?: string }>("fromWire", { re, own: own && pick(own), senderName });
-  if (a.isMe !== undefined) a.reply.sender = isMe(a.isMe) ? "Du" : nameOf(a.isMe);
+  if (a.isMe !== undefined) a.reply.sender = isMe(a.isMe) ? REPLY_OWN_LABEL : nameOf(a.isMe);
   else if (a.nameOf !== undefined) a.reply.sender = nameOf(a.nameOf);
   return a.reply;
 }

@@ -450,7 +450,8 @@
     "tasksShowInAlltag": "Покажи в Ден",
     "tasksVisibleCount": "Видими задачи",
     "tasksVisibleInGroup": "Задачи, видими в групата",
-    "areaPageTitle": "{{area}} · {{name}}"
+    "areaPageTitle": "{{area}} · {{name}}",
+    "timetableMinutesN": "{{n}} мин"
   },
   "diary": {
     "title": "Дневник",
@@ -869,7 +870,15 @@
     "send": "Изпращане",
     "openGroupProfile": "Отваряне на групов профил",
     "openContactDetail": "Отваряне на детайли за контакт",
-    "mediaLoading": "Зарежда се …"
+    "mediaLoading": "Зарежда се …",
+    "messageText": {
+      "image": "Изображение"
+    },
+    "call": {
+      "errNoLine": "Няма връзка с отсрещната страна.",
+      "errPeerOffline": "Отсрещната страна е офлайн — в момента обаждане не е възможно.",
+      "errConnecting": "Връзката с отсрещната страна се установява — опитай пак след малко."
+    }
   },
   "people": {
     "addContact": "Добавяне на контакт",
@@ -953,7 +962,8 @@
     "shareContactConfirm": "Препоръчване на {{contact}} на {{target}}",
     "shareContactSuccess": "{{contact}} е препоръчан на {{target}}",
     "shareContactSuccessHint": "{{target}} вече вижда препоръката и може сам да изпрати заявка.",
-    "shareContactError": "Препоръчването не проработи. Моля, опитай отново веднага."
+    "shareContactError": "Препоръчването не проработи. Моля, опитай отново веднага.",
+    "you": "Ти"
   },
   "birthday": {
     "section": "Рожден ден",
@@ -1043,7 +1053,9 @@
     "contactType": "Тип",
     "contactLabel": "Наименование",
     "contactLabelPlaceholder": "напр. Личен, Работа…",
-    "alIdUnknown": "AL-ID неизвестен"
+    "alIdUnknown": "AL-ID неизвестен",
+    "firstNameExample": "Иван",
+    "lastNameExample": "Иванов"
   },
   "settings": {
     "title": "Настройки",
@@ -1690,7 +1702,9 @@
     "fskMethodNone": "Още не е избрано",
     "fskMethodParent": "Зададено от настойниците ти",
     "fskSection": "Ниво FSK",
-    "nestRecoveryTitle": "Спасяване на акаунта"
+    "nestRecoveryTitle": "Спасяване на акаунта",
+    "deviceFallbackUnknown": "Устройство",
+    "childDeviceCount": "Устройства: {{n}}"
   },
   "startScreen": {
     "tilesReset": "Връщане към стандартните настройки",
@@ -2634,7 +2648,9 @@
         "url": "URL на сървъра",
         "username": "Потребителско име",
         "appPassword": "Парола за приложение",
-        "connect": "Свързване"
+        "connect": "Свързване",
+        "labelExample": "Лично",
+        "usernameExample": "az"
       },
       "setup": {
         "title": "Настройване на достъп до {{provider}}",
@@ -2684,7 +2700,8 @@
       "removeFinalTitle": "Наистина ли да премахнете Nest?",
       "removeFinalBody": "„{{device}}“ изчезва от профила ви и от всичките ви устройства. Това не може да бъде отменено.",
       "removeFinalConfirm": "Премахни окончателно"
-    }
+    },
+    "desktopPickFolder": "Избор на папка"
   },
   "spaceCloud": {
     "noBridgeOnline": "В момента нито едно устройство на администратор не е онлайн. Файл може да бъде прехвърлен едва когато устройство на основателя или на администратор е онлайн.",
@@ -3669,7 +3686,15 @@
     "maxParticipantsReached": "Достигнат е максималният брой участници",
     "kicked": "Модераторът те премахна от обаждането.",
     "mutedByModerator": "Модераторът те заглуши.",
-    "activeParticipants": "{{count}} активни"
+    "activeParticipants": "{{count}} активни",
+    "muteParticipant": "Изключване на звука",
+    "removeParticipant": "Премахване",
+    "isModerator": "Модератор",
+    "guestBadge": "Гост",
+    "isSpeaking": "говори в момента",
+    "ownTile": "Ти",
+    "hideSelf": "Скрий ме",
+    "showSelf": "Покажи ме"
   },
   "crisisHelp": {
     "title": "Не си сам",
@@ -4194,5 +4219,9 @@
     "takeCount_other": "{{count}} данни",
     "askDesc_one": "Не е използван от един месец. Остава, докато не го изтриеш.",
     "askDesc_other": "Не е използван от {{count}} месеца. Остава, докато не го изтриеш."
+  },
+  "screenLoad": {
+    "crashTitle": "На този екран възникна грешка.",
+    "reload": "Презареждане"
   }
 }

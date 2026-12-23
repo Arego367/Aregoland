@@ -450,7 +450,8 @@
     "tasksShowInAlltag": "Rodyti skiltyje Diena",
     "tasksVisibleCount": "Matomos užduotys",
     "tasksVisibleInGroup": "Grupėje matomos užduotys",
-    "areaPageTitle": "{{area}} · {{name}}"
+    "areaPageTitle": "{{area}} · {{name}}",
+    "timetableMinutesN": "{{n}} min"
   },
   "diary": {
     "title": "Dienoraštis",
@@ -869,7 +870,15 @@
     "send": "Siųsti",
     "openGroupProfile": "Atidaryti grupės profilį",
     "openContactDetail": "Atidaryti kontakto informaciją",
-    "mediaLoading": "Įkeliama…"
+    "mediaLoading": "Įkeliama…",
+    "messageText": {
+      "image": "Paveikslėlis"
+    },
+    "call": {
+      "errNoLine": "Nepavyksta prisijungti prie gavėjo.",
+      "errPeerOffline": "Gavėjas neprisijungęs — šiuo metu skambinti negalima.",
+      "errConnecting": "Jungiamasi prie gavėjo — netrukus bandyk dar kartą."
+    }
   },
   "people": {
     "addContact": "Pridėti kontaktą",
@@ -953,7 +962,8 @@
     "shareContactConfirm": "Rekomenduoti {{contact}} kontaktui {{target}}",
     "shareContactSuccess": "{{contact}} rekomenduotas kontaktui {{target}}",
     "shareContactSuccessHint": "{{target}} dabar mato rekomendaciją ir gali pats pradėti užklausą.",
-    "shareContactError": "Rekomenduoti nepavyko. Prašome bandyti dar kartą."
+    "shareContactError": "Rekomenduoti nepavyko. Prašome bandyti dar kartą.",
+    "you": "Tu"
   },
   "birthday": {
     "section": "Gimtadienis",
@@ -1043,7 +1053,9 @@
     "contactType": "Tipas",
     "contactLabel": "Pavadinimas",
     "contactLabelPlaceholder": "pvz. Asmeninis, Darbas…",
-    "alIdUnknown": "AL-ID nežinomas"
+    "alIdUnknown": "AL-ID nežinomas",
+    "firstNameExample": "Jonas",
+    "lastNameExample": "Jonaitis"
   },
   "settings": {
     "title": "Nustatymai",
@@ -1691,7 +1703,9 @@
     "fskMethodNone": "Dar nepasirinkta",
     "fskMethodParent": "Nustatė jūsų globėjai",
     "fskSection": "FSK lygis",
-    "nestRecoveryTitle": "Paskyros gelbėjimas"
+    "nestRecoveryTitle": "Paskyros gelbėjimas",
+    "deviceFallbackUnknown": "Įrenginys",
+    "childDeviceCount": "Įrenginiai: {{n}}"
   },
   "startScreen": {
     "tilesReset": "Atstatyti į numatytuosius",
@@ -2636,7 +2650,9 @@
         "url": "Serverio URL",
         "username": "Naudotojo vardas",
         "appPassword": "Programos slaptažodis",
-        "connect": "Prijungti"
+        "connect": "Prijungti",
+        "labelExample": "Asmeninis",
+        "usernameExample": "as"
       },
       "setup": {
         "title": "{{provider}} prieigos nustatymas",
@@ -2686,7 +2702,8 @@
       "removeFinalTitle": "Tikrai pašalinti Nest?",
       "removeFinalBody": "„{{device}}“ dings iš tavo paskyros ir iš visų tavo įrenginių. To negalima atšaukti.",
       "removeFinalConfirm": "Pašalinti visam laikui"
-    }
+    },
+    "desktopPickFolder": "Pasirink aplanką"
   },
   "spaceCloud": {
     "noBridgeOnline": "Šiuo metu neprisijungęs nė vienas tvarkytojo įrenginys. Failą bus galima perkelti tik tada, kai prisijungs įkūrėjo arba tvarkytojo įrenginys.",
@@ -3672,7 +3689,15 @@
     "maxParticipantsReached": "Pasiektas maksimalus dalyvių skaičius",
     "kicked": "Moderatorius jus pašalino",
     "mutedByModerator": "Moderatorius jus nutildė",
-    "activeParticipants": "{{count}} aktyvūs"
+    "activeParticipants": "{{count}} aktyvūs",
+    "muteParticipant": "Nutildyti",
+    "removeParticipant": "Pašalinti",
+    "isModerator": "Moderatorius",
+    "guestBadge": "Svečias",
+    "isSpeaking": "dabar kalba",
+    "ownTile": "Tu",
+    "hideSelf": "Slėpti mane",
+    "showSelf": "Rodyti mane"
   },
   "crisisHelp": {
     "title": "Jūs nesate vienas",
@@ -4197,5 +4222,9 @@
     "takeCount_other": "{{count}} laukų",
     "askDesc_one": "Nenaudotas {{count}} mėnesį. Liks, kol jo neištrinsi.",
     "askDesc_other": "Nenaudotas {{count}} mėnesių. Liks, kol jo neištrinsi."
+  },
+  "screenLoad": {
+    "crashTitle": "Šiame ekrane įvyko klaida.",
+    "reload": "Įkelti iš naujo"
   }
 }

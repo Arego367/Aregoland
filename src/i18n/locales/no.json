@@ -450,7 +450,8 @@
     "tasksShowInAlltag": "Vis i Dag",
     "tasksVisibleCount": "Synlige oppgaver",
     "tasksVisibleInGroup": "Synlige oppgaver i gruppen",
-    "areaPageTitle": "{{area}} · {{name}}"
+    "areaPageTitle": "{{area}} · {{name}}",
+    "timetableMinutesN": "{{n}} min"
   },
   "diary": {
     "title": "Dagbok",
@@ -869,7 +870,15 @@
     "send": "Send",
     "openGroupProfile": "Åpne gruppeprofil",
     "openContactDetail": "Åpne kontaktdetaljer",
-    "mediaLoading": "Laster …"
+    "mediaLoading": "Laster …",
+    "messageText": {
+      "image": "Bilde"
+    },
+    "call": {
+      "errNoLine": "Kan ikke koble til mottakeren.",
+      "errPeerOffline": "Mottakeren er frakoblet — det går ikke an å ringe akkurat nå.",
+      "errConnecting": "Kobler til mottakeren — prøv igjen om et øyeblikk."
+    }
   },
   "people": {
     "addContact": "Legg til kontakt",
@@ -953,7 +962,8 @@
     "shareContactConfirm": "Anbefal {{contact}} til {{target}}",
     "shareContactSuccess": "{{contact}} anbefalt til {{target}}",
     "shareContactSuccessHint": "{{target}} ser nå anbefalingen og kan selv sende en forespørsel.",
-    "shareContactError": "Anbefalingen gikk ikke. Prøv gjerne igjen med en gang."
+    "shareContactError": "Anbefalingen gikk ikke. Prøv gjerne igjen med en gang.",
+    "you": "Du"
   },
   "birthday": {
     "section": "Bursdag",
@@ -1043,7 +1053,9 @@
     "contactType": "Type",
     "contactLabel": "Betegnelse",
     "contactLabelPlaceholder": "f.eks. Privat, Jobb…",
-    "alIdUnknown": "AL-ID ukjent"
+    "alIdUnknown": "AL-ID ukjent",
+    "firstNameExample": "Ola",
+    "lastNameExample": "Nordmann"
   },
   "settings": {
     "title": "Innstillinger",
@@ -1690,7 +1702,9 @@
     "fskMethodNone": "Ikke valgt ennå",
     "fskMethodParent": "Satt av vergene dine",
     "fskSection": "FSK-nivå",
-    "nestRecoveryTitle": "Kontoredning"
+    "nestRecoveryTitle": "Kontoredning",
+    "deviceFallbackUnknown": "Enhet",
+    "childDeviceCount": "Enheter: {{n}}"
   },
   "startScreen": {
     "tilesReset": "Tilbakestill til standard",
@@ -2634,7 +2648,9 @@
         "url": "Server-URL",
         "username": "Brukernavn",
         "appPassword": "App-passord",
-        "connect": "Koble til"
+        "connect": "Koble til",
+        "labelExample": "Privat",
+        "usernameExample": "meg"
       },
       "setup": {
         "title": "Sett opp {{provider}}-tilgang",
@@ -2684,7 +2700,8 @@
       "removeFinalTitle": "Vil du virkelig fjerne Nesten?",
       "removeFinalBody": "«{{device}}» forsvinner fra kontoen din og fra alle enhetene dine. Dette kan ikke angres.",
       "removeFinalConfirm": "Fjern for godt"
-    }
+    },
+    "desktopPickFolder": "Velg mappe"
   },
   "spaceCloud": {
     "noBridgeOnline": "Akkurat nå er ingen administrator-enhet online. En fil kan først overføres når en enhet som tilhører grunnleggeren eller en administrator er online.",
@@ -3669,7 +3686,15 @@
     "maxParticipantsReached": "Maksimalt antall deltakere nådd",
     "kicked": "Du ble fjernet av moderatoren",
     "mutedByModerator": "Moderatoren har dempet deg",
-    "activeParticipants": "{{count}} aktive"
+    "activeParticipants": "{{count}} aktive",
+    "muteParticipant": "Slå av lyden",
+    "removeParticipant": "Fjern",
+    "isModerator": "Moderator",
+    "guestBadge": "Gjest",
+    "isSpeaking": "snakker nå",
+    "ownTile": "Du",
+    "hideSelf": "Skjul meg",
+    "showSelf": "Vis meg"
   },
   "crisisHelp": {
     "title": "Du er ikke alene",
@@ -4194,5 +4219,9 @@
     "takeCount_other": "{{count}} opplysninger",
     "askDesc_one": "Ikke brukt på en måned. Den blir værende til du sletter den.",
     "askDesc_other": "Ikke brukt på {{count}} måneder. Den blir værende til du sletter den."
+  },
+  "screenLoad": {
+    "crashTitle": "Det oppstod en feil på denne skjermen.",
+    "reload": "Last inn på nytt"
   }
 }

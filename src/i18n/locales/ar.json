@@ -451,7 +451,8 @@
     "tasksShowInAlltag": "العرض في يوم",
     "tasksVisibleCount": "المهام الظاهرة",
     "tasksVisibleInGroup": "المهام الظاهرة في المجموعة",
-    "areaPageTitle": "{{area}} · {{name}}"
+    "areaPageTitle": "{{area}} · {{name}}",
+    "timetableMinutesN": "{{n}} د"
   },
   "diary": {
     "title": "المفكرة",
@@ -870,7 +871,15 @@
     "send": "إرسال",
     "openGroupProfile": "فتح ملف المجموعة",
     "openContactDetail": "فتح تفاصيل جهة الاتصال",
-    "mediaLoading": "جارٍ التحميل…"
+    "mediaLoading": "جارٍ التحميل…",
+    "messageText": {
+      "image": "صورة"
+    },
+    "call": {
+      "errNoLine": "تعذّر الاتصال بالطرف الآخر.",
+      "errPeerOffline": "الطرف الآخر غير متصل — لا يمكن الاتصال الآن.",
+      "errConnecting": "جارٍ الاتصال بالطرف الآخر — حاول مرة أخرى بعد لحظة."
+    }
   },
   "people": {
     "addContact": "إضافة جهة اتصال",
@@ -954,7 +963,8 @@
     "shareContactConfirm": "التوصية بـ «{{contact}}» لـ «{{target}}»",
     "shareContactSuccess": "تمت التوصية بـ «{{contact}}» لـ «{{target}}»",
     "shareContactSuccessHint": "ترى الآن جهة الاتصال «{{target}}» التوصية ويمكنها أن تبدأ طلباً بنفسها.",
-    "shareContactError": "لم تنجح التوصية. حاول مرة أخرى بعد قليل."
+    "shareContactError": "لم تنجح التوصية. حاول مرة أخرى بعد قليل.",
+    "you": "أنت"
   },
   "birthday": {
     "section": "عيد الميلاد",
@@ -1044,7 +1054,9 @@
     "contactType": "النوع",
     "contactLabel": "التسمية",
     "contactLabelPlaceholder": "مثال: شخصي، عمل…",
-    "alIdUnknown": "AL-ID غير معروف"
+    "alIdUnknown": "AL-ID غير معروف",
+    "firstNameExample": "أحمد",
+    "lastNameExample": "محمد"
   },
   "settings": {
     "title": "الإعدادات",
@@ -1692,7 +1704,9 @@
     "fskMethodNone": "لم يُختر بعد",
     "fskMethodParent": "حدّده أوصياؤك",
     "fskSection": "مستوى FSK",
-    "nestRecoveryTitle": "إنقاذ الحساب"
+    "nestRecoveryTitle": "إنقاذ الحساب",
+    "deviceFallbackUnknown": "جهاز",
+    "childDeviceCount": "الأجهزة: {{n}}"
   },
   "startScreen": {
     "tilesReset": "إعادة التعيين إلى الافتراضي",
@@ -2637,7 +2651,9 @@
         "url": "عنوان الخادم",
         "username": "اسم المستخدم",
         "appPassword": "كلمة مرور التطبيق",
-        "connect": "ربط"
+        "connect": "ربط",
+        "labelExample": "خاص",
+        "usernameExample": "ana"
       },
       "setup": {
         "title": "إعداد بيانات الوصول إلى {{provider}}",
@@ -2687,7 +2703,8 @@
       "removeFinalTitle": "هل تريد حقًا إزالة Nest؟",
       "removeFinalBody": "سيختفي „{{device}}“ من حسابك ومن جميع أجهزتك. لا يمكن التراجع عن ذلك.",
       "removeFinalConfirm": "إزالة نهائيًا"
-    }
+    },
+    "desktopPickFolder": "اختيار مجلد"
   },
   "spaceCloud": {
     "noBridgeOnline": "لا يوجد حاليًا جهاز لأي مشرف متصل. لا يمكن نقل ملف إلا عندما يكون جهاز المؤسس أو أحد المشرفين متصلًا.",
@@ -3673,7 +3690,15 @@
     "maxParticipantsReached": "تم الوصول إلى الحد الأقصى لعدد المشاركين",
     "kicked": "تمت إزالتك من قِبل المشرف",
     "mutedByModerator": "قام المشرف بكتم صوتك",
-    "activeParticipants": "{{count}} مشارك نشط"
+    "activeParticipants": "{{count}} مشارك نشط",
+    "muteParticipant": "كتم الصوت",
+    "removeParticipant": "إزالة",
+    "isModerator": "المشرف",
+    "guestBadge": "ضيف",
+    "isSpeaking": "يتحدث الآن",
+    "ownTile": "أنت",
+    "hideSelf": "إخفائي",
+    "showSelf": "إظهاري"
   },
   "crisisHelp": {
     "title": "أنت لست وحدك",
@@ -4198,5 +4223,9 @@
     "takeCount_other": "المعلومات: {{count}}",
     "askDesc_one": "لم يُستخدم منذ شهر. يبقى حتى تحذفه.",
     "askDesc_other": "لم يُستخدم منذ مدة (بالأشهر: {{count}}). يبقى حتى تحذفه."
+  },
+  "screenLoad": {
+    "crashTitle": "حدث خطأ في هذه الشاشة.",
+    "reload": "إعادة التحميل"
   }
 }

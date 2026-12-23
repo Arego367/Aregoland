@@ -451,7 +451,8 @@
     "tasksShowInAlltag": "Näita vaates Päev",
     "tasksVisibleCount": "Nähtavad ülesanded",
     "tasksVisibleInGroup": "Grupis nähtavad ülesanded",
-    "areaPageTitle": "{{area}} · {{name}}"
+    "areaPageTitle": "{{area}} · {{name}}",
+    "timetableMinutesN": "{{n}} min"
   },
   "diary": {
     "title": "Päevik",
@@ -870,7 +871,15 @@
     "send": "Saada",
     "openGroupProfile": "Ava grupi profiil",
     "openContactDetail": "Ava kontakti üksikasjad",
-    "mediaLoading": "Laadimine …"
+    "mediaLoading": "Laadimine …",
+    "messageText": {
+      "image": "Pilt"
+    },
+    "call": {
+      "errNoLine": "Teise poolega ei saa ühendust.",
+      "errPeerOffline": "Teine pool on võrgust väljas — praegu ei saa helistada.",
+      "errConnecting": "Ühendust teise poolega luuakse — proovi kohe uuesti."
+    }
   },
   "people": {
     "addContact": "Lisa kontakt",
@@ -954,7 +963,8 @@
     "shareContactConfirm": "Soovita {{contact}} kontaktile {{target}}",
     "shareContactSuccess": "{{contact}} soovitatud kontaktile {{target}}",
     "shareContactSuccessHint": "{{target}} näeb nüüd soovitust ja saab ise päringu käivitada.",
-    "shareContactError": "Soovitamine ei õnnestunud. Palun proovi kohe uuesti."
+    "shareContactError": "Soovitamine ei õnnestunud. Palun proovi kohe uuesti.",
+    "you": "Sina"
   },
   "birthday": {
     "section": "Sünnipäev",
@@ -1044,7 +1054,9 @@
     "contactType": "Tüüp",
     "contactLabel": "Nimetus",
     "contactLabelPlaceholder": "nt Isiklik, Töö…",
-    "alIdUnknown": "AL-ID teadmata"
+    "alIdUnknown": "AL-ID teadmata",
+    "firstNameExample": "Mari",
+    "lastNameExample": "Tamm"
   },
   "settings": {
     "title": "Seaded",
@@ -1692,7 +1704,9 @@
     "fskMethodNone": "Veel valimata",
     "fskMethodParent": "Määratud sinu eestkostjate poolt",
     "fskSection": "FSK tase",
-    "nestRecoveryTitle": "Konto päästmine"
+    "nestRecoveryTitle": "Konto päästmine",
+    "deviceFallbackUnknown": "Seade",
+    "childDeviceCount": "Seadmeid: {{n}}"
   },
   "startScreen": {
     "tilesReset": "Lähtesta vaikeseadetele",
@@ -2637,7 +2651,9 @@
         "url": "Serveri URL",
         "username": "Kasutajanimi",
         "appPassword": "Rakenduse parool",
-        "connect": "Ühenda"
+        "connect": "Ühenda",
+        "labelExample": "Isiklik",
+        "usernameExample": "mina"
       },
       "setup": {
         "title": "Seadista {{provider}} ligipääs",
@@ -2687,7 +2703,8 @@
       "removeFinalTitle": "Kas tõesti eemaldada Nest?",
       "removeFinalBody": "„{{device}}“ kaob sinu kontolt ja kõigist sinu seadmetest. Seda ei saa tagasi võtta.",
       "removeFinalConfirm": "Eemalda lõplikult"
-    }
+    },
+    "desktopPickFolder": "Vali kaust"
   },
   "spaceCloud": {
     "noBridgeOnline": "Hetkel ei ole ühtegi eestkostja seadet võrgus. Faili saab üle kanda alles siis, kui võrgus on asutaja või mõne eestkostja seade.",
@@ -3673,7 +3690,15 @@
     "maxParticipantsReached": "Maksimaalne osalejate arv on täis",
     "kicked": "Moderaator eemaldas sind",
     "mutedByModerator": "Moderaator vaigistas sind",
-    "activeParticipants": "{{count}} aktiivne"
+    "activeParticipants": "{{count}} aktiivne",
+    "muteParticipant": "Vaigista",
+    "removeParticipant": "Eemalda",
+    "isModerator": "Moderaator",
+    "guestBadge": "Külaline",
+    "isSpeaking": "räägib praegu",
+    "ownTile": "Sina",
+    "hideSelf": "Peida mind",
+    "showSelf": "Näita mind"
   },
   "crisisHelp": {
     "title": "Sa ei ole üksi",
@@ -4198,5 +4223,9 @@
     "takeCount_other": "{{count}} andmeüksust",
     "askDesc_one": "Pole kuu aega kasutatud. See jääb alles, kuni sa selle kustutad.",
     "askDesc_other": "Pole {{count}} kuud kasutatud. See jääb alles, kuni sa selle kustutad."
+  },
+  "screenLoad": {
+    "crashTitle": "Sellel kuval tekkis viga.",
+    "reload": "Laadi uuesti"
   }
 }

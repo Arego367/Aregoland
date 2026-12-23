@@ -450,7 +450,8 @@
     "tasksShowInAlltag": "Zobraziť v Deň",
     "tasksVisibleCount": "Viditeľné úlohy",
     "tasksVisibleInGroup": "Úlohy viditeľné v skupine",
-    "areaPageTitle": "{{area}} · {{name}}"
+    "areaPageTitle": "{{area}} · {{name}}",
+    "timetableMinutesN": "{{n}} min"
   },
   "diary": {
     "title": "Denník",
@@ -869,7 +870,15 @@
     "send": "Odoslať",
     "openGroupProfile": "Otvoriť profil skupiny",
     "openContactDetail": "Otvoriť podrobnosti kontaktu",
-    "mediaLoading": "Načítava sa …"
+    "mediaLoading": "Načítava sa …",
+    "messageText": {
+      "image": "Obrázok"
+    },
+    "call": {
+      "errNoLine": "S príjemcom sa nedá spojiť.",
+      "errPeerOffline": "Príjemca je offline — volať teraz nie je možné.",
+      "errConnecting": "Spojenie s príjemcom sa práve nadväzuje — skús to o chvíľu znova."
+    }
   },
   "people": {
     "addContact": "Pridať kontakt",
@@ -953,7 +962,8 @@
     "shareContactConfirm": "Odporučiť {{contact}} pre {{target}}",
     "shareContactSuccess": "{{contact}} odporučený pre {{target}}",
     "shareContactSuccessHint": "{{target}} teraz vidí odporúčanie a môže sám poslať žiadosť.",
-    "shareContactError": "Odporučenie sa nepodarilo. Skús to prosím znova."
+    "shareContactError": "Odporučenie sa nepodarilo. Skús to prosím znova.",
+    "you": "Ty"
   },
   "birthday": {
     "section": "Narodeniny",
@@ -1043,7 +1053,9 @@
     "contactType": "Typ",
     "contactLabel": "Označenie",
     "contactLabelPlaceholder": "napr. Súkromné, Práca…",
-    "alIdUnknown": "AL-ID neznáme"
+    "alIdUnknown": "AL-ID neznáme",
+    "firstNameExample": "Ján",
+    "lastNameExample": "Novák"
   },
   "settings": {
     "title": "Nastavenia",
@@ -1690,7 +1702,9 @@
     "fskMethodNone": "Zatiaľ nevybrané",
     "fskMethodParent": "Nastavené tvojimi opatrovníkmi",
     "fskSection": "Stupeň FSK",
-    "nestRecoveryTitle": "Záchrana účtu"
+    "nestRecoveryTitle": "Záchrana účtu",
+    "deviceFallbackUnknown": "Zariadenie",
+    "childDeviceCount": "Zariadenia: {{n}}"
   },
   "startScreen": {
     "tilesReset": "Obnoviť predvolené",
@@ -2634,7 +2648,9 @@
         "url": "URL servera",
         "username": "Používateľské meno",
         "appPassword": "Heslo aplikácie",
-        "connect": "Pripojiť"
+        "connect": "Pripojiť",
+        "labelExample": "Súkromné",
+        "usernameExample": "ja"
       },
       "setup": {
         "title": "Nastaviť prístup k {{provider}}",
@@ -2684,7 +2700,8 @@
       "removeFinalTitle": "Naozaj odstrániť Nest?",
       "removeFinalBody": "„{{device}}“ zmizne z tvojho účtu a zo všetkých tvojich zariadení. Nedá sa to vrátiť späť.",
       "removeFinalConfirm": "Odstrániť natrvalo"
-    }
+    },
+    "desktopPickFolder": "Vybrať priečinok"
   },
   "spaceCloud": {
     "noBridgeOnline": "Momentálne nie je online žiadne zariadenie správcu. Súbor sa dá preniesť až vtedy, keď je online zariadenie zakladateľa alebo správcu.",
@@ -3670,7 +3687,15 @@
     "maxParticipantsReached": "Dosiahnutý maximálny počet účastníkov",
     "kicked": "Moderátor ťa odstránil.",
     "mutedByModerator": "Moderátor ťa stlmil.",
-    "activeParticipants": "{{count}} aktívnych"
+    "activeParticipants": "{{count}} aktívnych",
+    "muteParticipant": "Stlmiť",
+    "removeParticipant": "Odstrániť",
+    "isModerator": "Moderátor",
+    "guestBadge": "Hosť",
+    "isSpeaking": "práve hovorí",
+    "ownTile": "Ty",
+    "hideSelf": "Skryť ma",
+    "showSelf": "Zobraziť ma"
   },
   "crisisHelp": {
     "title": "Nie si sám",
@@ -4195,5 +4220,9 @@
     "takeCount_other": "{{count}} údajov",
     "askDesc_one": "Nepoužitý už mesiac. Zostane, kým ho nevymažeš.",
     "askDesc_other": "Nepoužitý už {{count}} mesiacov. Zostane, kým ho nevymažeš."
+  },
+  "screenLoad": {
+    "crashTitle": "Na tejto obrazovke sa vyskytla chyba.",
+    "reload": "Načítať znova"
   }
 }

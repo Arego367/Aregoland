@@ -341,7 +341,8 @@ private fun Bubble(m: ChatView.Message, media: (ChatView.Message) -> ByteArray?,
                 Column(
                     Modifier.padding(bottom = 8.dp).background(ink.copy(alpha = 0.15f), RoundedCornerShape(8.dp)).padding(8.dp),
                 ) {
-                    Text(who, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = ink.copy(alpha = 0.8f))
+                    // „Du" is the stored mark of an own message, not a text to show (card 0 0.134.8, 6785).
+                    Text(if (who == "Du") label(R.string.contactDetail__you) else who, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = ink.copy(alpha = 0.8f))
                     Text(text, style = MaterialTheme.typography.labelSmall, color = ink.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }

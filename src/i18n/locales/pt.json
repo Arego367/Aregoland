@@ -451,7 +451,8 @@
     "tasksShowInAlltag": "Mostrar em Dia",
     "tasksVisibleCount": "Tarefas visíveis",
     "tasksVisibleInGroup": "Tarefas visíveis no grupo",
-    "areaPageTitle": "{{area}} · {{name}}"
+    "areaPageTitle": "{{area}} · {{name}}",
+    "timetableMinutesN": "{{n}} min"
   },
   "diary": {
     "title": "Diário",
@@ -870,7 +871,15 @@
     "send": "Enviar",
     "openGroupProfile": "Abrir o perfil do grupo",
     "openContactDetail": "Abrir os detalhes do contacto",
-    "mediaLoading": "A carregar …"
+    "mediaLoading": "A carregar …",
+    "messageText": {
+      "image": "Imagem"
+    },
+    "call": {
+      "errNoLine": "Não é possível ligar ao destinatário.",
+      "errPeerOffline": "O destinatário está offline — não é possível ligar agora.",
+      "errConnecting": "A ligar ao destinatário — tenta novamente dentro de momentos."
+    }
   },
   "people": {
     "addContact": "Adicionar contacto",
@@ -954,7 +963,8 @@
     "shareContactConfirm": "Recomendar {{contact}} a {{target}}",
     "shareContactSuccess": "{{contact}} recomendado a {{target}}",
     "shareContactSuccessHint": "{{target}} vê agora a recomendação e pode iniciar um pedido por si próprio.",
-    "shareContactError": "A recomendação não resultou. Tenta novamente daqui a pouco."
+    "shareContactError": "A recomendação não resultou. Tenta novamente daqui a pouco.",
+    "you": "Tu"
   },
   "birthday": {
     "section": "Aniversário",
@@ -1044,7 +1054,9 @@
     "contactType": "Tipo",
     "contactLabel": "Etiqueta",
     "contactLabelPlaceholder": "ex. Pessoal, Trabalho…",
-    "alIdUnknown": "AL-ID desconhecido"
+    "alIdUnknown": "AL-ID desconhecido",
+    "firstNameExample": "João",
+    "lastNameExample": "Silva"
   },
   "settings": {
     "title": "Definições",
@@ -1692,7 +1704,9 @@
     "fskMethodNone": "Ainda não escolhido",
     "fskMethodParent": "Definido pelos teus tutores",
     "fskSection": "Nível FSK",
-    "nestRecoveryTitle": "Resgate da conta"
+    "nestRecoveryTitle": "Resgate da conta",
+    "deviceFallbackUnknown": "Dispositivo",
+    "childDeviceCount": "Dispositivos: {{n}}"
   },
   "startScreen": {
     "tilesReset": "Repor os valores predefinidos",
@@ -2637,7 +2651,9 @@
         "url": "URL do servidor",
         "username": "Nome de utilizador",
         "appPassword": "Palavra-passe da aplicação",
-        "connect": "Ligar"
+        "connect": "Ligar",
+        "labelExample": "Privado",
+        "usernameExample": "eu"
       },
       "setup": {
         "title": "Configurar o acesso a {{provider}}",
@@ -2687,7 +2703,8 @@
       "removeFinalTitle": "Remover mesmo o Nest?",
       "removeFinalBody": "«{{device}}» desaparece da tua conta e de todos os teus dispositivos. Isto não pode ser anulado.",
       "removeFinalConfirm": "Remover definitivamente"
-    }
+    },
+    "desktopPickFolder": "Escolher pasta"
   },
   "spaceCloud": {
     "noBridgeOnline": "De momento não há nenhum dispositivo de gestor online. Um ficheiro só pode ser transferido quando um dispositivo do Fundador ou de um gestor estiver online.",
@@ -3673,7 +3690,15 @@
     "maxParticipantsReached": "Número máximo de participantes atingido",
     "kicked": "Foste removido pelo moderador",
     "mutedByModerator": "O moderador silenciou-te",
-    "activeParticipants": "{{count}} ativos"
+    "activeParticipants": "{{count}} ativos",
+    "muteParticipant": "Silenciar",
+    "removeParticipant": "Remover",
+    "isModerator": "Moderador",
+    "guestBadge": "Convidado",
+    "isSpeaking": "está a falar",
+    "ownTile": "Tu",
+    "hideSelf": "Ocultar-me",
+    "showSelf": "Mostrar-me"
   },
   "crisisHelp": {
     "title": "Não estás sozinho",
@@ -4198,5 +4223,9 @@
     "takeCount_other": "{{count}} dados",
     "askDesc_one": "Sem uso há {{count}} mês. Fica até o apagares.",
     "askDesc_other": "Sem uso há {{count}} meses. Fica até o apagares."
+  },
+  "screenLoad": {
+    "crashTitle": "Ocorreu um erro neste ecrã.",
+    "reload": "Recarregar"
   }
 }

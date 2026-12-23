@@ -450,7 +450,8 @@
     "tasksShowInAlltag": "Показывать в «День»",
     "tasksVisibleCount": "Видимые задачи",
     "tasksVisibleInGroup": "Задачи, видимые в группе",
-    "areaPageTitle": "{{area}} · {{name}}"
+    "areaPageTitle": "{{area}} · {{name}}",
+    "timetableMinutesN": "{{n}} мин"
   },
   "diary": {
     "title": "Дневник",
@@ -869,7 +870,15 @@
     "send": "Отправить",
     "openGroupProfile": "Открыть профиль группы",
     "openContactDetail": "Открыть информацию о контакте",
-    "mediaLoading": "Загрузка…"
+    "mediaLoading": "Загрузка…",
+    "messageText": {
+      "image": "Изображение"
+    },
+    "call": {
+      "errNoLine": "Не удаётся соединиться с собеседником.",
+      "errPeerOffline": "Собеседник не в сети — позвонить сейчас нельзя.",
+      "errConnecting": "Соединение с собеседником устанавливается — попробуй ещё раз чуть позже."
+    }
   },
   "people": {
     "addContact": "Добавить контакт",
@@ -953,7 +962,8 @@
     "shareContactConfirm": "Порекомендовать {{contact}} контакту {{target}}",
     "shareContactSuccess": "{{contact}} рекомендован(а) контакту {{target}}",
     "shareContactSuccessHint": "{{target}} теперь видит рекомендацию и может самостоятельно отправить запрос.",
-    "shareContactError": "Рекомендация не удалась. Пожалуйста, попробуйте ещё раз через минуту."
+    "shareContactError": "Рекомендация не удалась. Пожалуйста, попробуйте ещё раз через минуту.",
+    "you": "Ты"
   },
   "birthday": {
     "section": "День рождения",
@@ -1043,7 +1053,9 @@
     "contactType": "Тип",
     "contactLabel": "Название",
     "contactLabelPlaceholder": "напр. Личный, Рабочий…",
-    "alIdUnknown": "AL-ID неизвестен"
+    "alIdUnknown": "AL-ID неизвестен",
+    "firstNameExample": "Иван",
+    "lastNameExample": "Иванов"
   },
   "settings": {
     "title": "Настройки",
@@ -1691,7 +1703,9 @@
     "fskMethodNone": "Ещё не выбрано",
     "fskMethodParent": "Установлено вашими опекунами",
     "fskSection": "Уровень FSK",
-    "nestRecoveryTitle": "Спасение аккаунта"
+    "nestRecoveryTitle": "Спасение аккаунта",
+    "deviceFallbackUnknown": "Устройство",
+    "childDeviceCount": "Устройства: {{n}}"
   },
   "startScreen": {
     "tilesReset": "Восстановить настройки по умолчанию",
@@ -2636,7 +2650,9 @@
         "url": "URL сервера",
         "username": "Имя пользователя",
         "appPassword": "Пароль приложения",
-        "connect": "Подключить"
+        "connect": "Подключить",
+        "labelExample": "Личное",
+        "usernameExample": "ya"
       },
       "setup": {
         "title": "Настроить доступ к {{provider}}",
@@ -2686,7 +2702,8 @@
       "removeFinalTitle": "Точно удалить Nest?",
       "removeFinalBody": "«{{device}}» исчезнет из твоего аккаунта и со всех твоих устройств. Это нельзя отменить.",
       "removeFinalConfirm": "Удалить навсегда"
-    }
+    },
+    "desktopPickFolder": "Выбери папку"
   },
   "spaceCloud": {
     "noBridgeOnline": "Сейчас в сети нет ни одного устройства администратора. Передать файл можно будет только тогда, когда в сети появится устройство основателя или администратора.",
@@ -3673,7 +3690,15 @@
     "maxParticipantsReached": "Достигнуто максимальное количество участников",
     "kicked": "Вы были удалены модератором",
     "mutedByModerator": "Модератор отключил ваш микрофон",
-    "activeParticipants": "{{count}} активно"
+    "activeParticipants": "{{count}} активно",
+    "muteParticipant": "Выключить звук",
+    "removeParticipant": "Удалить",
+    "isModerator": "Модератор",
+    "guestBadge": "Гость",
+    "isSpeaking": "сейчас говорит",
+    "ownTile": "Ты",
+    "hideSelf": "Скрыть меня",
+    "showSelf": "Показать меня"
   },
   "crisisHelp": {
     "title": "Вы не одни",
@@ -4198,5 +4223,9 @@
     "takeCount_other": "Пунктов: {{count}}",
     "askDesc_one": "Не используется {{count}} месяц. Остаётся, пока ты его не удалишь.",
     "askDesc_other": "Месяцев без использования: {{count}}. Остаётся, пока ты его не удалишь."
+  },
+  "screenLoad": {
+    "crashTitle": "На этом экране произошла ошибка.",
+    "reload": "Перезагрузить"
   }
 }

@@ -2059,7 +2059,10 @@
       "errAcceptFailed": "Anruf konnte nicht angenommen werden.",
       "errSetupFailed": "Anruf konnte nicht aufgebaut werden.",
       "noContactTitle": "{{name}} ist nicht in deinen Kontakten",
-      "noContactText": "Anrufe klingeln meist nur bei Kontakten. Du kannst stattdessen eine Nachricht schreiben."
+      "noContactText": "Anrufe klingeln meist nur bei Kontakten. Du kannst stattdessen eine Nachricht schreiben.",
+      "errNoLine": "Verbindung zum Empfänger nicht möglich.",
+      "errPeerOffline": "Empfänger ist offline — Anruf gerade nicht möglich.",
+      "errConnecting": "Verbindung zum Empfänger wird gerade aufgebaut — gleich nochmal versuchen."
     },
     "clearedByPeer": "Der Chatverlauf wurde von der anderen Seite gelöscht.",
     "storageFullTrimmed": "Der Speicher ist voll. Die ältesten Nachrichten in diesem Chat wurden gelöscht, damit neue ankommen.",
@@ -2610,7 +2613,9 @@
     "editContact": "Kontakt bearbeiten",
     "contactType": "Typ",
     "contactLabel": "Bezeichnung",
-    "contactLabelPlaceholder": "z. B. Privat, Arbeit …"
+    "contactLabelPlaceholder": "z. B. Privat, Arbeit …",
+    "firstNameExample": "Max",
+    "lastNameExample": "Mustermann"
   },
   "settings": {
     "title": "Einstellungen",
@@ -4266,7 +4271,8 @@
       "weatherValues": "Angezeigte Werte",
       "groupDesktop": "Desktop"
     },
-    "ownCloudGroupTitle": "Eigene Cloud"
+    "ownCloudGroupTitle": "Eigene Cloud",
+    "childDeviceCount": "Geräte: {{n}}"
   },
   "startScreen": {
     "tilesReset": "Auf Standard zurücksetzen",
@@ -5471,7 +5477,9 @@
         "url": "Server-URL",
         "username": "Benutzername",
         "appPassword": "App-Passwort",
-        "connect": "Verbinden"
+        "connect": "Verbinden",
+        "labelExample": "Privat",
+        "usernameExample": "ich"
       },
       "setup": {
         "title": "{{provider}}-Zugang einrichten",
@@ -5943,7 +5951,8 @@
       "failUnreachable": "Das Nest von {{name}} ist gerade nicht erreichbar. Versuch es gleich noch einmal.",
       "failGone": "Diese Einladung gilt nicht mehr. {{name}} kann dich neu einladen.",
       "failOther": "Das hat nicht geklappt. Versuch es gleich noch einmal."
-    }
+    },
+    "desktopPickFolder": "Wolke-Ordner wählen"
   },
   "spaceCloud": {
     "noBridgeOnline": "Gerade ist kein Verwalter-Gerät online. Eine Datei kann erst übertragen werden, wenn ein Gerät des Gründers oder eines Verwalters online ist.",
@@ -7965,7 +7974,9 @@
     "guestBadge": "Gast",
     "ownTile": "Du",
     "hideSelf": "Mich ausblenden",
-    "showSelf": "Mich einblenden"
+    "showSelf": "Mich einblenden",
+    "muteParticipant": "Stummschalten",
+    "removeParticipant": "Entfernen"
   },
   "crisisHelp": {
     "title": "Du bist nicht allein",

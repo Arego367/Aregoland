@@ -236,7 +236,7 @@ export function ProviderChainSheet({
     if (provider === DESKTOP_PROVIDER) {
       void (async () => {
         let root = await getRootFolder().catch(() => null);
-        if (!root) root = await pickRootFolder().catch(() => null);
+        if (!root) root = await pickRootFolder(t('cloud.desktopPickFolder')).catch(() => null);
         if (!root) return;
         setDesktopRoot(root);
         appendEntry(provider);
