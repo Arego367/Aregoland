@@ -5970,7 +5970,7 @@ export class P2PManager {
         if (!restAsk<boolean>('answer', { state: c.pc.signalingState })) return;
         const pc = c.pc;
         const key = await deriveSessionKey(c._ephKP!.privateKey, signal.ek);
-        await pc.setRemoteDescription({ type: 'answer', sdp: signal.sdp });
+        await timedMuxPart('pc.setRemote', () => pc.setRemoteDescription({ type: 'answer', sdp: signal.sdp }));
         if (c.pc !== pc) return;
         c.sessionKey = key;
         c.buildStep = 'Answer angenommen'; // 4138
@@ -6130,7 +6130,9 @@ export class P2PManager {
     if (superseded()) return;
     let pc: RTCPeerConnection;
     try {
-      pc = new RTCPeerConnection({ iceServers });
+      // 6491ag: the WebRTC calls below run after awaits, outside the frame the line's
+      // watch times, and each can wait on the WebRTC threads — timed as pieces too.
+      pc = timedMuxPart('pc.new', () => new RTCPeerConnection({ iceServers }));
     } catch (err) {
       // 3425: a runtime without WebRTC (an old Linux shell on Ubuntu's WebKit,
       // a browser with WebRTC switched off) throws here. Before, that ended as
@@ -6203,11 +6205,11 @@ export class P2PManager {
     pc.ondatachannel = ({ channel }) => { if (c.pc === pc) this.bindChannel(c, channel); };
 
     if (isInitiator) {
-      const ch = pc.createDataChannel('chat', { ordered: true });
+      const ch = timedMuxPart('channel.new', () => pc.createDataChannel('chat', { ordered: true }));
       this.bindChannel(c, ch);
       step('Offer bauen');
-      const offer = await pc.createOffer();
-      await pc.setLocalDescription(offer);
+      const offer = await timedMuxPart('pc.offer', () => pc.createOffer());
+      await timedMuxPart('pc.setLocal', () => pc.setLocalDescription(offer));
       if (abandon()) return;
       // 379e: signalCapable = „ich kann die geprüfte Leitung" (Store da), nicht
       // „Session steht". 3534g: die Leitung ist Olm; beide Seiten öffnen ihre
@@ -6223,11 +6225,11 @@ export class P2PManager {
       const key = await deriveSessionKey(ephKP.privateKey, offerMsg.ek);
       if (abandon()) return;
       c.sessionKey = key;
-      await pc.setRemoteDescription({ type: 'offer', sdp: offerMsg.sdp });
+      await timedMuxPart('pc.setRemote', () => pc.setRemoteDescription({ type: 'offer', sdp: offerMsg.sdp }));
       // 538: vor dem Offer getrickelte Kandidaten jetzt nachschieben.
       await this.flushPendingIce(c);
-      const answer = await pc.createAnswer();
-      await pc.setLocalDescription(answer);
+      const answer = await timedMuxPart('pc.answer', () => pc.createAnswer());
+      await timedMuxPart('pc.setLocal', () => pc.setLocalDescription(answer));
       if (abandon()) return;
       // 379e: Capability (Store da), nicht Session-Zustand — siehe offer.
       this.mux.sendToRoom(c.roomId, sdpFrame('answer', answer.sdp ?? '', myPubJwk, !!this.storeOf(c)));

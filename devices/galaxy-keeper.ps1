@@ -59,6 +59,11 @@
 # emulator up at least $StarveUpMin minutes whose 5-minute load average is at
 # least $StarveLoad (its 4 cores busy) is cold-restarted, too - at most once in
 # $StarveBoundMin minutes, and only between jobs and hand walks like the rest.
+# 6491ag: 23.12.2026 kind's app took several times its usual CPU from about
+# 04:08Z on, 7 h after the emulator's start; pc.close then held the page up to
+# 80 s, and after the cold restart at 05:15Z the CPU was back to normal. The
+# bound was 8 h, so the keeper could not act: it is 3 h now, and Starve-Look
+# keeps the busiest threads of each case in C:\kz\starve-looks first.
 # 6564: the third Galaxy silence after a hand walk (6508, 6511, 17.12 6470aj:
 # the native app left at Menschen, android-erwachsen silent 05:08-05:57 UTC,
 # a hand relaunch the cure each time). Two causes: every hand line reset the
@@ -115,7 +120,7 @@ $SilentMin = 20       # the longest scenario waits about 6 min on its partner
 $HandQuietMin = 20    # a hand walk waits on the phone between its commands
 $BoundMin = 30
 $RebootBoundMin = 60
-$StarveUpMin = 480    # 6552: a fresh emulator may be busy; starving came after 12-20 h
+$StarveUpMin = 180    # 6552: a fresh emulator may be busy; 6491ag: it slowed down after 7 h already (was 480)
 $StarveLoad = 4.0     # 5-minute load average, the emulator's 4 cores
 $StarveBoundMin = 360
 $LookupNames = @('relay.aregoland.eu', 'dev.aregoland.eu')
@@ -198,6 +203,15 @@ function Lookup-Dead {
 		if ((Adb shell "ping -c1 -W3 $n 2>&1 | head -1") -notmatch 'unknown host') { return $false }
 	}
 	return $true
+}
+# 6491ag: what eats the starved emulator - load, memory and the busiest threads,
+# before the cold restart wipes it. One file per case, the last 10 are kept.
+function Starve-Look {
+	$dir = Join-Path $Base 'starve-looks'
+	New-Item -ItemType Directory -Force -Path $dir | Out-Null
+	$text = Adb shell "cat /proc/uptime /proc/loadavg; grep -E 'MemAvail|SwapFree|SwapTotal' /proc/meminfo; echo == threads; top -H -b -d 3 -n 2 -m 40; echo == processes; top -b -n 1 -m 20"
+	Set-Content -Path (Join-Path $dir "$Serial-$(Get-Date -Format 'yyyyMMdd-HHmmss').txt") -Value $text -Encoding UTF8
+	Get-ChildItem $dir -Filter "$Serial-*.txt" | Sort-Object Name -Descending | Select-Object -Skip 10 | Remove-Item -Force -ErrorAction SilentlyContinue
 }
 function Cold-Restart([string]$why, [string]$markFile) {
 	$script_ = Join-Path $Base 'emulator-reboot.ps1'
@@ -298,6 +312,7 @@ if ($Serial -match '^emulator-\d+$') {
 	$starveFile = Join-Path $Base "galaxy-keeper-$Serial.starved"
 	$st = Starve-State
 	if ($st.UpMin -ge $StarveUpMin -and $st.Load5 -ge $StarveLoad -and (Age-Min $starveFile) -ge $StarveBoundMin) {
+		Starve-Look
 		Cold-Restart "starving (up $($st.UpMin) min, load5 $($st.Load5))" $starveFile
 		return
 	}
