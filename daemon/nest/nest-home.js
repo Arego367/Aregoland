@@ -6,8 +6,11 @@
 //     port 80 held by something else (a person's own server with a web server)
 //     → HOME_FALLBACK_PORT, the console and the app learn the port;
 //   * the name and the service record (nest-mdns.js) the app browses (5995p).
-// Plus `GET /nest-home.json` — the same facts as the TXT record, for an app
-// that found the Nest by its address.
+// Plus `GET /nest-home.json` — the TXT record's facts without the code.
+//
+// 6845: only the home network's people read this, no website they have open.
+// No CORS grant on any answer (the app searches by mDNS and never fetches this
+// from its own page), and a foreign host name gets no content (isHomeHost).
 //
 // What it shows: the Nest's name; while NOT linked the pairing code (Aras
 // Q1411/Q1422: whoever in the same Wi-Fi comes first gets a fresh Nest); once
@@ -46,7 +49,7 @@ export function isLocalAddress(addr) {
   return a === '::1' || /^fe[89ab][0-9a-f]:/.test(a) || /^f[cd][0-9a-f]{2}:/.test(a);
 }
 
-/** The facts for the app (TXT record and /nest-home.json): never a code once linked. */
+/** The facts of the TXT record: never a code once linked. */
 export function homeFacts(state, port) {
   const linked = !!state.linked;
   return {
@@ -57,6 +60,21 @@ export function homeFacts(state, port) {
     port: String(port),
     ...(!linked && state.code ? { code: state.code } : {}),
   };
+}
+
+/**
+ * 6845: is the page asked for under a name of the home network? A website can
+ * point its own domain at the Nest's private address (DNS rebinding); the
+ * browser then takes the Nest's page for the website's own and lets it read
+ * the code. An IP address, a `.local` name, `localhost` and a name without a
+ * dot cannot be such a domain. Every other name is sent on to the IP address.
+ */
+export function isHomeHost(header) {
+  const h = String(header ?? '').trim().toLowerCase();
+  if (/^\[[0-9a-f:.]+\](:\d+)?$/.test(h)) return true;
+  const name = h.replace(/:\d+$/, '').replace(/\.$/, '');
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(name)) return true;
+  return /^[a-z0-9_-]+(\.local)?$/.test(name);
 }
 
 /**
@@ -122,9 +140,16 @@ export async function startHome({ initial = {}, log = () => {}, ports = [HOME_PO
       'Referrer-Policy': 'no-referrer',
     };
     if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, { ...head, Allow: 'GET, HEAD' }); res.end(); return; }
+    if (!isHomeHost(req.headers.host)) {
+      const own = String(req.socket.localAddress ?? '').replace(/^::ffff:/, '');
+      res.writeHead(302, { ...head, Location: `${homeAddress(own, port)}/` });
+      res.end();
+      return;
+    }
     if (path === '/nest-home.json') {
-      const body = JSON.stringify(homeFacts(state, port));
-      res.writeHead(200, { ...head, 'Content-Type': 'application/json; charset=utf-8', 'Access-Control-Allow-Origin': '*' });
+      const { code: _code, ...facts } = homeFacts(state, port);
+      const body = JSON.stringify(facts);
+      res.writeHead(200, { ...head, 'Content-Type': 'application/json; charset=utf-8' });
       res.end(req.method === 'HEAD' ? undefined : body);
       return;
     }
