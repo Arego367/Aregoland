@@ -4,8 +4,8 @@
 # page must stand), open a chat with B, cold-close and start again - the chosen
 # page stands, never the chat. At the end the value goes back to „Übersicht"
 # (the default the other step files and the test loop expect).
-#   adb-steps devices/steps/4992-start-alltag-menschen.txt a=RZGL618P50X apkg=eu.aregoland.app.test toB=AL-T-107A0
-# toB: a contact in A's Menschen list (AL-T-107A0 is one on the Galaxy,
+#   adb-steps devices/steps/4992-start-alltag-menschen.txt a=RZGL618P50X apkg=eu.aregoland.app.test toB=AL-T-109TF
+# toB: a contact in A's Menschen list (AL-T-109TF is one on the Galaxy,
 # AL-T-102YF is not). Needs a debuggable build (close-cold, pid-new).
 # Starts with the value on „Übersicht". A run that fails in between leaves
 # „Alltag" or „Menschen" set: put it back with
