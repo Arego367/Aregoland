@@ -674,6 +674,8 @@ export class SpaceCallManager {
   private earlyIce = new Map<string, RTCIceCandidateInit[]>();
   /** 6800: tries in a row to build a lost line again, per device (`retryLostLine`). */
   private lostLineTries = new Map<string, number>();
+  /** 6800: devices whose line did not stand on the own Nest's relay: their next lines in this call take our servers too (`meshConfig`). */
+  private nestCarriesNot = new Set<string>();
   // SDP handling per peer runs one after another: an offer, a renegotiation
   // offer and an answer for the same peer must not interleave their awaits.
   private sdpChains = new Map<string, Promise<void>>();
@@ -1793,6 +1795,7 @@ export class SpaceCallManager {
     this.meshPeers.clear();
     this.earlyIce.clear();
     this.lostLineTries.clear();
+    this.nestCarriesNot.clear();
     this.keyWaitLogged.clear();
   }
 
@@ -2117,6 +2120,12 @@ export class SpaceCallManager {
     // 5586: without a node line, the own Nest's relay when its probe was green.
     const node = await houseRelayFor(this.spaceId);
     const own = node ? null : await callIceServers();
+    if (own?.nest && this.nestCarriesNot.has(peerId)) {
+      const all = await nestFallbackServers(own.servers);
+      // WebKitGTK takes its relay candidate from the first TURN server alone (measured on 2.52.6): ours goes first there.
+      own.servers = this.linuxWebKit ? [...all.slice(own.servers.length), ...own.servers] : all;
+      own.nest = false;
+    }
     const iceServers = node ? node.iceServers : own!.servers;
     const via = node ? node.via : own!.nest ? 'nest' : 'server';
     const start = callStart(iceServers, false, loadRelayStart());
@@ -2154,6 +2163,18 @@ export class SpaceCallManager {
     if (!meshPeer.nestRelay) return;
     meshPeer.nestRelay = false;
     const { pc, deviceId } = meshPeer;
+    if (meshPeer.plainFrames) {
+      // 6800: with the Linux app no restart but a new line (`refitLine`):
+      // Chromium refuses WebKitGTK's restart offer, and the line never stood.
+      logCallDiag('Haus-Anruf Nest-Relay trägt nicht', `an=${deviceId.slice(0, 12)}… steht nach ${waited} ms nicht — neue Leitung mit unseren Servern`);
+      this.nestCarriesNot.add(deviceId);
+      this.queueSdpTask(deviceId, async () => {
+        if (this.meshPeers.get(deviceId) !== meshPeer || pc.signalingState !== 'stable' || pc.connectionState === 'connected') return;
+        if (this.mode !== 'mesh' || this.state !== 'active') return;
+        await this.rebuildLine(meshPeer, 'Nest-Relay trägt nicht');
+      });
+      return;
+    }
     logCallDiag('Haus-Anruf Nest-Relay trägt nicht', `an=${deviceId.slice(0, 12)}… steht nach ${waited} ms nicht — unsere Server dazu, ICE-Neustart`);
     const servers = await nestFallbackServers(pc.getConfiguration().iceServers ?? []);
     if (this.meshPeers.get(deviceId) !== meshPeer || pc.signalingState === 'closed') return;
@@ -3208,9 +3229,14 @@ export class SpaceCallManager {
   private lineNegotiated(peer: MeshPeer): void {
     if (peer.negotiated) return;
     peer.negotiated = true;
+    const first = !peer.rebuilding; // a rebuilt line is looked at since its offer (`rebuildLine`)
     peer.rebuilding = false;
     if (this.mode !== 'mesh') return;
-    if (peer.plainFrames) { this.refitLine(peer); return; } // 6800
+    if (peer.plainFrames) { // 6800
+      if (peer.offerer && first) this.lookLineStands(peer);
+      this.refitLine(peer);
+      return;
+    }
     let unplaced = false;
     for (const stream of [this.media.getStream(), this.screenStream]) {
       const track = stream?.getVideoTracks()[0];
@@ -3275,10 +3301,16 @@ export class SpaceCallManager {
     await this.createMeshOffer(deviceId, { receive, plain: peer.plainFrames });
     this.emitParticipants();
     const fresh = this.meshPeers.get(deviceId);
-    if (fresh?.rebuilding) setTimeout(() => {
-      if (this.meshPeers.get(deviceId) !== fresh || fresh.pc.connectionState === 'connected') return;
-      logCallDiag('Haus-Anruf neue Leitung steht nicht', `an=${deviceId.slice(0, 12)}… ${fresh.pc.connectionState}/${fresh.pc.signalingState} nach ${REBUILT_LINE_STANDS_MS / 1000} s`);
-      if (!this.retryLostLine(fresh)) this.dropMeshLine(fresh);
+    if (fresh?.rebuilding) this.lookLineStands(fresh);
+  }
+
+  /** 6800: a line that does not stand after REBUILT_LINE_STANDS_MS is built again — one that got no relay address never fails by itself, it hangs. */
+  private lookLineStands(peer: MeshPeer): void {
+    const { deviceId, pc } = peer;
+    setTimeout(() => {
+      if (this.meshPeers.get(deviceId) !== peer || pc.connectionState === 'connected') return;
+      logCallDiag('Haus-Anruf neue Leitung steht nicht', `an=${deviceId.slice(0, 12)}… ${pc.connectionState}/${pc.signalingState} nach ${REBUILT_LINE_STANDS_MS / 1000} s`);
+      if (!this.retryLostLine(peer)) this.dropMeshLine(peer);
     }, REBUILT_LINE_STANDS_MS);
   }
 
@@ -3302,6 +3334,7 @@ export class SpaceCallManager {
       return false;
     }
     this.lostLineTries.set(deviceId, tries);
+    if (peer.nestRelay) this.nestCarriesNot.add(deviceId); // 6800: not again over the relay alone that did not carry it
     this.queueSdpTask(deviceId, async () => {
       if (this.meshPeers.get(deviceId) !== peer || this.mode !== 'mesh' || this.state !== 'active') return;
       await this.rebuildLine(peer, `kam nicht zustande, Versuch ${tries}`);
@@ -3393,6 +3426,7 @@ export class SpaceCallManager {
     this.meshPeers.clear();
     this.earlyIce.clear();
     this.lostLineTries.clear();
+    this.nestCarriesNot.clear();
     this.keyWaitLogged.clear();
     this.sdpChains.clear();
 
