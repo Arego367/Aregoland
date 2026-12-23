@@ -68,10 +68,19 @@ data class Sending(
 /** The sync pot of received invitations (`calendar-sync.ts`). */
 internal const val POT_INVITATION = "cal_invitation"
 
+/** `tombstonedAt`: when [id] of [pot] was deleted here (ms), 0 = no deletion note. */
+internal fun AppCore.tombstonedAt(pot: String, id: String): Double =
+    (ask(CARD_ACCOUNT, "sync", JSONObject().put("q", "tombstonedAt").put("pot", pot).put("id", id)) as? Number)?.toDouble() ?: 0.0
+
+/** `isSenderAccountProven(id, line)`: whether an id is the person on the other end of the line to [line]. */
+internal fun AppCore.provenOn(line: String?): (String) -> Boolean {
+    val same = sameAccountAnswer()
+    return { id -> !line.isNullOrEmpty() && id.isNotEmpty() && same(JSONObject().put("k", "same").put("t", JSONArray().put(id).put(line))) }
+}
+
 /** `addInvitation`: a received invitation stored; its record, or null when a deletion note holds it off. */
 internal fun AppCore.addInvitation(invite: JSONObject): JSONObject? {
-    val q = JSONObject().put("q", "tombstonedAt").put("pot", POT_INVITATION).put("id", invite.optString("eventId"))
-    val tomb = (ask(CARD_ACCOUNT, "sync", q) as? Number)?.toDouble() ?: 0.0
+    val tomb = tombstonedAt(POT_INVITATION, invite.optString("eventId"))
     val added = actDay("invitations", "add", JSONObject().put("inv", invite).put("tombstoned", tomb > 0)) as? JSONObject
     return if (added?.optBoolean("saved") == true) added.optJSONObject("record") ?: JSONObject() else null
 }

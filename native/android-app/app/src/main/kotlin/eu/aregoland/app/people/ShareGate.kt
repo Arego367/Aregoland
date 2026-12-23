@@ -36,7 +36,7 @@ class ShareGate(
 
     /**
      * `apply` (in at once), `held` (waits for „Annehmen") or `dropped`. [share]
-     * is what card 5 names of it, [payload] what would be stored, [known]
+     * is what it is, from whom and its title, [payload] what would be stored, [known]
      * whether it is stored already.
      */
     fun gate(share: JSONObject, payload: JSONObject, known: Boolean, proven: (String) -> Boolean): String {
@@ -72,6 +72,22 @@ class ShareGate(
     fun toGuardian(kind: String, objectId: String): Boolean =
         act(JSONObject().put("op", "toGuardian").put("kind", kind).put("objectId", objectId)
             .put("locked", own.childLocked()).put("guardians", guardians.guardians().size)) == true
+
+    /**
+     * `withdrawHeldShare`: what still waits for „Annehmen" goes when the
+     * sharer's account on this line takes it back, without a decline note;
+     * true = it waited here.
+     */
+    fun withdraw(kind: String, objectId: String, peer: String?, proven: (String) -> Boolean): Boolean {
+        val answers = JSONObject()
+        repeat(3) {
+            val r = act(JSONObject().put("op", "withdraw").put("kind", kind).put("objectId", objectId)
+                .put("peer", peer ?: JSONObject.NULL).put("answers", answers.toString())) as? JSONObject ?: return false
+            if (!r.has("need")) return r.optBoolean("done")
+            answers.put("proven", proven(r.opt("from") as? String ?: ""))
+        }
+        return false
+    }
 
     private fun act(a: JSONObject): Any? = JSONTokener(core.act(CARD_PEOPLE, JSONObject().put("consent", a).toString())).nextValue().orNull()
 }

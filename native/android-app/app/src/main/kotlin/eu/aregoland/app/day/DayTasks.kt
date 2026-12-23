@@ -1,10 +1,8 @@
 package eu.aregoland.app.day
 
-import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_CIRCLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.local
-import eu.aregoland.app.core.orNull
 import eu.aregoland.app.people.NameFacts
 import eu.aregoland.app.people.myDeviceId
 import eu.aregoland.core.AppCore
@@ -21,7 +19,7 @@ import org.json.JSONObject
  * What a person does to an own task (4477qy) — tick, count, put off, call
  * off, open again — is one action of the same part each, and so are the pages
  * „Neue Aufgabe" and „Aufgabe bearbeiten" ([editing], [save], [remove],
- * 4477qz); what the core names beside it is done here ([replay]): the change
+ * 4477qz); what the core names beside it is done by [TaskStore]: the change
  * is noted for the own devices. The task's pictures: [photos] (4477sr). Not
  * yet here: a shared task (its state has to travel, 4477rb), the
  * reminders and the notices of a task let go or finished by its last sub-task
@@ -220,6 +218,8 @@ class DayTasks internal constructor(
     private val names: NameFacts,
     private val unknownName: String,
 ) {
+    private val store = TaskStore(core)
+
     /** The tasks' pictures on this device. */
     val photos = TaskPhotos(core, this)
 
@@ -359,14 +359,7 @@ class DayTasks internal constructor(
 
     private fun places(): JSONObject? = core.local(TASK_PLACES)?.let { runCatching { JSONObject(it) }.getOrNull() }
 
-    /** `ownDeviceIds`: this device and the person's linked ones (native has no further profiles). */
-    internal fun ownIds(me: String?): Set<String> {
-        val linked = names.fact("ownDevices", "") as? JSONArray
-        return LinkedHashSet<String>().apply {
-            me?.let(::add)
-            for (i in 0 until (linked?.length() ?: 0)) (linked?.opt(i) as? String)?.takeIf { it.isNotEmpty() }?.let(::add)
-        }
-    }
+    internal fun ownIds(me: String?): Set<String> = store.ownIds(me)
 
     /** The buttons stand: the task is the person's to act on, and its state has nobody else to reach (4477rb). */
     internal fun acts(facts: JSONObject): Boolean = facts.optBoolean("acts") && !facts.optBoolean("shared")
@@ -502,61 +495,10 @@ class DayTasks internal constructor(
     }
 
     /** One action of the tasks part with what it names beside the change; nothing is written while the core still asks. */
-    internal fun act(q: String, args: JSONObject): Any? {
-        val today = DayView.today()
-        val done = answered(args.put("today", today).put("localToday", today)) { core.actDay("tasks", q, it) }
-        replay(records(done?.optJSONArray("fx")))
-        return done?.member("ret")
-    }
-
-    /** `replayTaskEffects`: `saved` is the store's own change event; the rest that can come here waits for cover 4480. */
-    private fun replay(effects: List<JSONObject>) {
-        for (e in effects) {
-            when (e.optString("e")) {
-                "upsert" -> e.optJSONObject("task")?.let { noteChanged(POT_TASK, it) }
-                "remove" -> (e.member("id") as? String)?.let { noteRemoved(POT_TASK, it) }
-                "listUpsert" -> e.optJSONObject("list")?.let { noteChanged(POT_LIST, it) }
-                "listRemove" -> (e.member("id") as? String)?.let { noteRemoved(POT_LIST, it) }
-            }
-        }
-    }
-
-    /** `broadcastTaskUpsert`, `broadcastListUpsert`: the change in the account's history (card 2 `sync` `upsert`), as the own devices get it. */
-    private fun noteChanged(pot: String, record: JSONObject) {
-        val note = JSONObject().put("op", "upsert").put("pot", pot).put("id", record.optString("id"))
-            .put("stamp", record.member("updatedAt") as? String ?: "").put("hidden", false).put("vol", false).put("origin", deviceName()).put("resend", false)
-        core.act(CARD_ACCOUNT, JSONObject().put("sync", note).toString())
-    }
-
-    private fun deviceName(): String = core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "deviceName")).orNull() as? String ?: ""
-
-    /** `broadcastTaskRemove`, `broadcastListRemove`: the deletion in the account's history, so no device brings it back. */
-    private fun noteRemoved(pot: String, id: String) {
-        val note = JSONObject().put("op", "remove").put("pot", pot).put("ids", JSONArray().put(id)).put("many", false)
-            .put("origin", deviceName()).put("at", System.currentTimeMillis()).put("hidden", JSONArray().put(false))
-        core.act(CARD_ACCOUNT, JSONObject().put("sync", note).toString())
-    }
+    internal fun act(q: String, args: JSONObject): Any? = store.act(q, args)
 
     /** One question of the tasks part. */
-    internal fun ask(q: String, args: JSONObject): Any? = answered(args) { core.askDay("tasks", q, it) }?.member("ret")
-
-    /** One [call], the platform's clock answered until the core stops asking (`tasksCall`). */
-    private fun answered(args: JSONObject, call: (JSONObject) -> Any?): JSONObject? {
-        val clock = JSONObject().put("walls", JSONObject()).put("days", JSONObject()).put("parses", JSONObject()).put("provens", JSONObject())
-        repeat(MAX_ROUNDS) {
-            val done = call(args.put("clock", clock)) as? JSONObject ?: return null
-            val need = done.optJSONArray("need") ?: return done
-            for (n in records(need)) {
-                val t = n.member("t") as? String ?: continue
-                when (n.optString("k")) {
-                    "day" -> clock.getJSONObject("days").put(t, DayView.localDay(t) ?: JSONObject.NULL)
-                    "wall" -> clock.getJSONObject("walls").put(t, stampMs(t) ?: JSONObject.NULL)
-                    "parse" -> clock.getJSONObject("parses").put(t, stampMs(t) ?: JSONObject.NULL)
-                }
-            }
-        }
-        return null
-    }
+    internal fun ask(q: String, args: JSONObject): Any? = store.ask(q, args)
 
     internal fun title(o: JSONObject): String = o.member("title") as? String ?: ""
 
@@ -566,14 +508,9 @@ class DayTasks internal constructor(
 
     companion object {
         private const val OWN = ""
-        /** `POT_TASK` (`tasks-sync.ts`). */
-        private const val POT_TASK = "task"
-        /** `POT_TASK_LIST`. */
-        private const val POT_LIST = "task_list"
         /** Who else a task goes to: its members and, in a group, who may see it. */
         private val SHARED_WITH = listOf("invitedMembers", "viewers")
         private const val TASK_PLACES = "aregoland_task_places"
-        private const val MAX_ROUNDS = 10
         /** „Aufgaben auf einmal": the choices and the default (`TASKS_AT_ONCE`). */
         private val AT_ONCE = 2..5
         private const val AT_ONCE_DEFAULT = 3

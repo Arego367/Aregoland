@@ -53,7 +53,7 @@ class LineInbox(
     private val outbox: LineOutbox? = null,
     /** The guardians' queue a stranger's request to a child account goes to (4477cr); the app shares it with the send (4477dx). */
     private val relay: GuardianRelay = GuardianRelay(core) { self.me() },
-    /** 4477nw: the packet table's handlers on native (the calendar's). */
+    /** 4477nw: the packet table's handlers on native (the calendar's, the shared tasks'). */
     private val takers: List<PacketTaker> = emptyList(),
     /**
      * 4477go: the list row's word for a medium (the web's `previewFor`):
@@ -251,9 +251,9 @@ class LineInbox(
 
     /**
      * `takePacket`: a packet of the table goes to the handler the core named
-     * ([PacketTaker], 4477nw: the calendar's), the receipt id split off where
+     * ([PacketTaker]: the calendar's 4477nw, the shared tasks' 4477up), the receipt id split off where
      * the core says so; its receipt once that handler filed it (1844). A
-     * handler not on native yet (tasks, house, moments) withholds it as „no
+     * handler not on native yet (house, moments) withholds it as „no
      * handler" and the sender keeps it — another device of mine that has the
      * handler files it.
      */

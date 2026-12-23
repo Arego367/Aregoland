@@ -11393,6 +11393,17 @@
             "queue": "Die Warteschlange ordnet Meldungen nach Tag und zählt alte Versuche einmal"
           }
         },
+        "task-received": {
+          "title": "Geteilte Aufgaben und Listen: empfangen",
+          "steps": {
+            "invite": "Eine geteilte Aufgabe kommt an, eine in fremdem Namen nicht",
+            "list": "Eine geteilte Liste kommt mit ihren Einträgen an",
+            "status": "Das „Erledigt“ des Partners steht bei ihm, mein Teil bleibt offen",
+            "withdraw": "Zurückgezogenes ist markiert, ein Fremder kann nichts zurückziehen",
+            "late": "Eine verspätete Einladung holt eine gelöschte Aufgabe nicht zurück",
+            "leave": "Wer meine Aufgabe verlässt, steht nicht mehr darin"
+          }
+        },
         "meals": {
           "title": "Alltag: Essen-Karte",
           "steps": {

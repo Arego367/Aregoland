@@ -5,7 +5,6 @@ import eu.aregoland.app.account.GuardianFacts
 import eu.aregoland.app.account.HeldCalendarInvites
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
-import eu.aregoland.app.core.orNull
 import eu.aregoland.app.day.CalendarSend
 import eu.aregoland.app.day.ChildProposals
 import eu.aregoland.app.day.actDay
@@ -15,14 +14,13 @@ import eu.aregoland.app.day.askDay
 import eu.aregoland.app.day.foreign
 import eu.aregoland.app.day.member
 import eu.aregoland.app.day.noteInvitationRemoved
-import eu.aregoland.app.day.sameAccountAnswer
+import eu.aregoland.app.day.provenOn
 import eu.aregoland.app.day.undefMark
 import eu.aregoland.app.people.ShareGate
 import eu.aregoland.app.people.ShareNotices
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
-import org.json.JSONTokener
 
 /**
  * A handler of the live line's packet table (card 0 `packetrx`, 4931aa) on
@@ -99,7 +97,7 @@ class CalendarInbox(
             ?: return never(room, "invite: malformed")
         val eventId = inv.optString("eventId")
         val organizer = inv.optString("organizerDeviceId")
-        val proven = provenOn(peer)
+        val proven = core.provenOn(peer)
         // 2944c: the organizer is proven on the line; a stored or waiting invitation keeps the one it has.
         val existing = core.askDay("invitations", "get", JSONObject().put("eventId", eventId)) as? JSONObject
         val stored = existing?.member("organizerDeviceId") as? String
@@ -140,7 +138,7 @@ class CalendarInbox(
 
         val added = core.addInvitation(record) ?: return never(room, "invite: deleted here before")
         // 873g: only one that is new here, and nothing of a shielded one.
-        if (existing == null && inv.member("blocked") != true) notices.filed(organizer)
+        if (existing == null && inv.member("blocked") != true) notices.filed(ShareNotices.CALENDAR, organizer)
         if (added.member("myStatus") == "pending") {
             val answered = (facts.opt("series") as? JSONObject)?.member("myStatus") as? String
             when {
@@ -163,7 +161,7 @@ class CalendarInbox(
             ?: return never(room, "proposal: malformed")
         val child = read.optString("childDeviceId")
         val mine = core.ask(CARD_PEOPLE, "family", JSONObject().put("q", "isMine").put("id", child)) == true
-        if (!mine || !provenOn(peer)(child)) return notYet(room, "proposal: sender is no proven child of mine")
+        if (!mine || !core.provenOn(peer)(child)) return notYet(room, "proposal: sender is no proven child of mine")
         val me = me() ?: return notYet(room, "proposal: no identity")
         proposals.file(read, me)
         Log.i(TAG, "${room.takeLast(8)} proposal filed")
@@ -174,7 +172,7 @@ class CalendarInbox(
     private fun proposalAnswer(room: String, peer: String?, p: JSONObject): String {
         val read = core.askDay("wire", "proposalResponse", JSONObject().put("raw", foreign(p, 3))) as? JSONObject
             ?: return never(room, "proposal answer: malformed")
-        return when (val done = proposals.applied(read, peer, provenOn(peer))) {
+        return when (val done = proposals.applied(read, peer, core.provenOn(peer))) {
             "yes" -> done.also { Log.i(TAG, "${room.takeLast(8)} proposal answer filed") }
             "never" -> never(room, "proposal answer: no such proposal here")
             else -> notYet(room, "proposal answer: not from the guardian asked")
@@ -219,7 +217,7 @@ class CalendarInbox(
 
     private fun rsvp(room: String, peer: String?, p: JSONObject): String {
         val responder = p.opt("responderDeviceId") as? String ?: ""
-        val proven = provenOn(peer)
+        val proven = core.provenOn(peer)
         if (!proven(responder)) return notYet(room, "rsvp: responder not proven on this line")
         val args = JSONObject().put("eventId", p.opt("eventId") ?: JSONObject.NULL).put("status", p.opt("status") ?: JSONObject.NULL)
         var done = core.actDay("events", "rsvp", args)
@@ -241,13 +239,13 @@ class CalendarInbox(
 
     private fun cancel(room: String, peer: String?, p: JSONObject): String {
         val eventId = p.opt("eventId") as? String ?: ""
-        val proven = provenOn(peer)
+        val proven = core.provenOn(peer)
         val args = JSONObject().put("eventId", eventId)
         (p.opt("origin") as? String)?.let { args.put("origin", it) }
         (p.opt("deletedAt") as? String)?.let { args.put("deletedAt", it).put("parsed", held.dateMs(it)) }
         val to = provenAsk("cancelWay", args, proven) ?: JSONObject()
         val done = when (to.optString("do")) {
-            "held" -> if (withdrawShare(eventId, peer, proven) || held.withdraw(eventId, proven)) "withdrawn while waiting" else null
+            "held" -> if (shares.withdraw("calendar", eventId, peer, proven) || held.withdraw(eventId, proven)) "withdrawn while waiting" else null
             "cancel" -> {
                 val a = JSONObject().put("eventId", eventId).put("origin", to.opt("origin")).put("at", to.opt("at"))
                 when (val r = core.actDay("invitations", "cancel", a)) {
@@ -260,27 +258,6 @@ class CalendarInbox(
         } ?: return notYet(room, "cancel: no invitation of this sender here")
         Log.i(TAG, "${room.takeLast(8)} cancel filed ($done)")
         return "yes"
-    }
-
-    /** `withdrawHeldShare("calendar", …)`: an invitation still waiting for „Annehmen" goes, without a decline note. */
-    private fun withdrawShare(eventId: String, peer: String?, proven: (String) -> Boolean): Boolean {
-        val answers = JSONObject()
-        repeat(3) {
-            val r = action(CARD_PEOPLE, "consent", JSONObject().put("op", "withdraw").put("kind", "calendar").put("objectId", eventId)
-                .put("peer", peer ?: JSONObject.NULL).put("answers", answers.toString())) as? JSONObject ?: return false
-            if (!r.has("need")) return r.optBoolean("done")
-            answers.put("proven", proven(r.opt("from") as? String ?: ""))
-        }
-        return false
-    }
-
-    private fun action(card: UByte, part: String, a: JSONObject): Any? =
-        JSONTokener(core.act(card, JSONObject().put(part, a).toString())).nextValue().orNull()
-
-    /** `isSenderAccountProven(id, peer)`: whether an id is the person on the other end of this line. */
-    private fun provenOn(peer: String?): (String) -> Boolean {
-        val same = core.sameAccountAnswer()
-        return { id -> !peer.isNullOrEmpty() && id.isNotEmpty() && same(JSONObject().put("k", "same").put("t", JSONArray().put(id).put(peer))) }
     }
 
     private fun notYet(room: String, why: String): String {

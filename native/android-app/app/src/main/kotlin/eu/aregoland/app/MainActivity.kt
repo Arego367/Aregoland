@@ -58,6 +58,7 @@ import eu.aregoland.app.live.IceServers
 import eu.aregoland.app.live.LineInbox
 import eu.aregoland.app.live.CalendarOutbox
 import eu.aregoland.app.live.CalendarInbox
+import eu.aregoland.app.live.TaskInbox
 import eu.aregoland.app.live.TaskOutbox
 import eu.aregoland.app.live.LineOutbox
 import eu.aregoland.app.live.LineRoster
@@ -84,6 +85,7 @@ import eu.aregoland.app.people.PeopleList
 import eu.aregoland.app.people.ReportSend
 import eu.aregoland.app.people.RequestAnswer
 import eu.aregoland.app.people.ScanClassify
+import eu.aregoland.app.people.ShareConsent
 import eu.aregoland.app.people.ShareNotices
 import eu.aregoland.app.people.ShortCodeRedeem
 import eu.aregoland.app.settings.AppLanguage
@@ -251,7 +253,10 @@ class MainActivity : ComponentActivity() {
                     f.start()
                 }
             }
-            val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox, guardianRelay, listOf(CalendarInbox(core, HeldCalendarInvites(core, guardianRelay), calendarOutbox, ShareNotices(this, core, ::notice)) { lineSelf.me() })) { type ->
+            val shareNotices = remember(core) { ShareNotices(this, core, ::notice) }
+            // 4477up: what waits in „Mit dir geteilt" and is known by now goes when the app comes to the front.
+            val shareConsent = remember(core) { ShareConsent(core, calendarOutbox) }
+            val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox, guardianRelay, listOf(CalendarInbox(core, HeldCalendarInvites(core, guardianRelay), calendarOutbox, shareNotices) { lineSelf.me() }, TaskInbox(core, shareNotices) { lineSelf.me() })) { type ->
                     when (type) {
                         "image" -> context.getString(R.string.chat__messageText__image)
                         "audio" -> context.getString(R.string.chat__messageText__voice)
@@ -308,6 +313,9 @@ class MainActivity : ComponentActivity() {
                             ownNestLine.startAsync()
                             ownNestMail.poke()
                             relayMailbox.takeOnOpen()
+                            Thread({
+                                runCatching { shareConsent.reconcile() }.onFailure { Log.w("ShareConsent", "waiting shares not checked", it) }
+                            }, "share-consent").start()
                         }
                         Lifecycle.Event.ON_STOP -> {
                             // 6469: held wake catch-ups go before the app can be frozen.
