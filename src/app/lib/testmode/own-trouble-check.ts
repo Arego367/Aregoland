@@ -59,6 +59,30 @@ function standIn(answers: Answers): () => void {
   };
 }
 
+/**
+ * 6893: Firefox hands an event made by hand to no `addEventListener` listener
+ * of a track (its default `wantsUntrusted` is off there, unlike on any other
+ * target; the system's own events do arrive), so the microphone watch never
+ * heard `lose()`. While the check runs, listeners put on a track ask for them;
+ * other browsers ignore the fourth argument. Set before the call begins.
+ */
+function hearMadeEvents(): () => void {
+  const proto = MediaStreamTrack.prototype;
+  const own = Object.getOwnPropertyDescriptor(proto, 'addEventListener');
+  const real = proto.addEventListener as (...a: unknown[]) => void;
+  Object.defineProperty(proto, 'addEventListener', {
+    configurable: true,
+    writable: true,
+    value(this: MediaStreamTrack, type: string, listener: unknown, options?: unknown) {
+      real.call(this, type, listener, options ?? false, true);
+    },
+  });
+  return () => {
+    if (own) Object.defineProperty(proto, 'addEventListener', own);
+    else delete (proto as unknown as { addEventListener?: unknown }).addEventListener;
+  };
+}
+
 /** One call with its window, as the checks see it. */
 interface Side {
   kind: string;
@@ -186,6 +210,7 @@ export async function checkOwnTroubleOneToOne(Call: typeof CallManager, signal: 
   const sendB: (s: CallSignal) => Promise<boolean> = across(a, () => sendA);
   const running = () => a.getState() === 'active' && b.getState() === 'active';
   let draw = () => {};
+  const unhear = hearMadeEvents();
   try {
     void a.startCall('audio', sendA);
     if (!await until(() => b.getState() === 'incoming', signal)) throw new Error(`Einzelanruf: es klingelte nicht (A ${a.getState()}, B ${b.getState()})`);
@@ -208,6 +233,7 @@ export async function checkOwnTroubleOneToOne(Call: typeof CallManager, signal: 
       running,
     }, (d) => { draw = d; }, mayShare(), signal);
   } finally {
+    unhear();
     a.onStreamsChange(() => {});
     try { a.hangup(); } catch { /* nothing runs */ }
     try { b.hangup(); } catch { /* nothing runs */ }
@@ -236,6 +262,7 @@ export async function checkOwnTroubleInHouse(signal: AbortSignal): Promise<void>
   const a = engine(true);
   const b = engine(false);
   const running = () => a.isPeerConnected(idB) && b.isPeerConnected(idA);
+  const unhear = hearMadeEvents();
   try {
     void a.join(wire.spaceId, idA, 'audio', wire.e2ee(idA));
     if (!await until(() => a.getState() === 'active', signal)) throw new Error(`Haus-Anruf: der Beitritt ging nicht (${a.getState()} ${errors.join(', ')})`);
@@ -259,6 +286,7 @@ export async function checkOwnTroubleInHouse(signal: AbortSignal): Promise<void>
     }, (d) => { draw = d; }, mayShare(), signal);
     if (errors.length) throw new Error(`Haus-Anruf: gemeldet wurde ${errors.join(', ')}`);
   } finally {
+    unhear();
     for (const m of [b, a]) {
       if (m.getState() !== 'idle') await m.leave().catch(() => {});
       m.destroy();
