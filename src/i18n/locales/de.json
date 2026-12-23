@@ -11424,6 +11424,18 @@
             "private": "Ohne Mitglieder gehört die Liste mit ihren Einträgen nur noch mir"
           }
         },
+        "task-share": {
+          "title": "Aufgabe für andere: was ihre Seite speichert",
+          "steps": {
+            "make": "Eine neue Aufgabe geht an die Gewählten, nicht an meine Geräte",
+            "people": "Wer drin bleibt, behält seine Antwort, wer herausfällt, erfährt es",
+            "alone": "Wer selbst nicht mitmacht, steht nicht in der Aufgabe",
+            "list": "Eine Aufgabe in einer geteilten Liste geht auch an deren Mitglieder",
+            "viewers": "Wer nur zusehen darf, bekommt die Aufgabe auch",
+            "refused": "Eine fremde oder gelöschte Aufgabe wird nicht geschrieben",
+            "private": "Ohne andere gehört die Aufgabe nur noch mir"
+          }
+        },
         "task-answers": {
           "title": "Geteilte Aufgaben: meine Antwort",
           "steps": {

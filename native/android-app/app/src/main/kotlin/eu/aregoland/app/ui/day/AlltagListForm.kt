@@ -72,7 +72,7 @@ import kotlinx.coroutines.withContext
  * it has one row per person from the contacts and „Ich mache selbst mit".
  * Somebody else's list opens to look at, with „Löschen" only.
  *
- * Not yet here: who else of a group sees it (4477sw; what stands stays) and
+ * Not yet here: who else of a group sees it (4477vv; what stands stays) and
  * the kind „Einkaufsliste" (4477re).
  */
 
@@ -88,15 +88,15 @@ internal val ListStartSaver = listSaver<ListStart?, String?>(
 /** What the page reads before it opens; [of] null = a new list. */
 private class ListRead(val of: ListEditing?, val people: InvitePeople)
 
-/** [onSaved] gets the list's id; [onDone] closes without one. Without [invites] a new list stays the person's alone: the task page cannot send into a shared one yet (4477sw). */
+/** [onSaved] gets the list's id; [onDone] closes without one. */
 @Composable
-fun AlltagListForm(day: DayView, start: ListStart, onSaved: (String) -> Unit, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit, invites: Boolean = true) {
+fun AlltagListForm(day: DayView, start: ListStart, onSaved: (String) -> Unit, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit) {
     var read by remember { mutableStateOf<ListRead?>(null) }
     var gone by remember { mutableStateOf(false) }
     LaunchedEffect(start) {
         val r = withContext(Dispatchers.Default) {
             runCatching {
-                val people = if (invites) day.invitePeople() else InvitePeople(emptyList(), emptyMap())
+                val people = day.invitePeople()
                 if (start.id == null) ListRead(null, people) else day.lists.editing(start.id)?.let { ListRead(it, people) }
             }.getOrNull()
         }

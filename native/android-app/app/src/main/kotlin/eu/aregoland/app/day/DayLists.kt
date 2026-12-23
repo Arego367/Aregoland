@@ -161,7 +161,7 @@ class DayLists internal constructor(private val core: AppCore, private val day: 
             members = people(members, own),
             invitedBy = inviter(item, members, own),
             acts = tasks.acts(e),
-            opens = tasks.opens(item),
+            opens = tasks.opens(item, own),
             withdrawn = tasks.withdrawn(e),
             subs = subs,
         )

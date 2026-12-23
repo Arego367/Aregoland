@@ -140,6 +140,7 @@ pub mod store;
 pub mod sync;
 pub mod own_answer;
 pub mod own_list;
+pub mod own_task;
 pub mod tasks;
 pub mod task_editor;
 pub mod task_photos;

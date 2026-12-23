@@ -48,7 +48,6 @@ import { durationMinutesOf, expandEventSegments, fromMinutes, segmentToDisplayEv
 import {
   loadTasks,
   addTask,
-  changeTask,
   removeTask,
   markTaskDone,
   unmarkTaskDone,
@@ -61,6 +60,7 @@ import {
   CANCEL_MARK_ONE_OFF,
   loadTaskLists,
   addListEntry,
+  saveTask,
   saveTaskList,
   removeTaskList,
   keepRevokedList,
@@ -81,7 +81,7 @@ import {
   reportLocalApproval,
   decideLocalApproval,
 } from "@/app/lib/tasks";
-import { taskViewOnly, taskViewerTargets } from "@/app/lib/task-invitations";
+import { taskViewOnly } from "@/app/lib/task-invitations";
 import {
   DAY_LAYOUT_EVENT,
   loadDayLayout,
@@ -513,7 +513,7 @@ export default function DayView({
   // Kontakt-Picker für Mitglieder-Auswahl (1108d).
   //
   // 732 (Forgejo #70): ZWEI Namen, und das ist Absicht. `displayName` ist der
-  // Name, den `buildInvitedMembers` als `TaskInvitedMember.name` in die Aufgabe
+  // Name, den `saveTask` als `TaskInvitedMember.name` in die Aufgabe
   // schreibt — die geht per Sync an alle Mitglieder, dort darf mein rein lokaler
   // Spitzname nicht hinein (`contact-notes.ts`). `label` ist die reine Anzeige im
   // Picker, dort gewinnt der Spitzname.
@@ -711,47 +711,6 @@ export default function DayView({
   const timeBlockById = useMemo(
     () => new Map(timeBlocks.map((b) => [b.id, b] as const)),
     [timeBlocks],
-  );
-
-  /** Hilfs-Helfer: Mitglieder-Liste aus IDs + eigenem Eintrag bauen (1108d). */
-  const buildInvitedMembers = useCallback(
-    (memberIds: string[], existing?: TaskInvitedMember[], includeSelf: boolean = true): TaskInvitedMember[] => {
-      const stamp = new Date().toISOString();
-      const existingMap = new Map<string, TaskInvitedMember>();
-      for (const m of existing ?? []) existingMap.set(m.deviceId, m);
-      const out: TaskInvitedMember[] = [];
-      // Sender nur aufnehmen, wenn er selbst mitmacht (5.66). Aus = er stellt die
-      // Aufgabe nur (bleibt Urheber), ist aber kein Erlediger.
-      // Mein Eintrag konto-weit (2944 e5): steht er unter der Kennung meines
-      // anderen Geräts, bleibt er das — keine zweite Zeile für dieselbe Person.
-      if (includeSelf) {
-        const mine = (existing ?? []).find((m) => m.deviceId === myDeviceId)
-          ?? (existing ?? []).find((m) => isMineId(m.deviceId, myDeviceId, ownIds));
-        const me = mine ?? {
-          deviceId: myDeviceId,
-          name: myName,
-          status: 'open' as TaskStatus,
-          updatedAt: stamp,
-        };
-        out.push(me);
-      }
-      for (const id of memberIds) {
-        if (isMineId(id, myDeviceId, ownIds)) continue;
-        const prev = existingMap.get(id);
-        const contact = contactPicker.find((c) => c.deviceId === id);
-        out.push(prev ?? {
-          // 1187: nie der Anfang einer Geräte-Kennung als Name — diese Zeile
-          // reist mit der Aufgabe an alle Mitglieder. Ein leerer Kontakt-Name
-          // fällt in `resolvePeerName` auf die Auflösung.
-          deviceId: id,
-          name: resolvePeerName(id, contact?.displayName),
-          status: 'open',
-          updatedAt: stamp,
-        });
-      }
-      return out;
-    },
-    [contactPicker, myDeviceId, myName, ownIds],
   );
 
   /** Sendet `task_invite` an alle frischen Mitglieder (1108d). */
@@ -988,83 +947,43 @@ export default function DayView({
     // Recurrence-Vorkommen-IDs (`master@date`) bearbeiten den Master.
     const occ = parseTaskOccurrenceId(id);
     const targetId = occ ? occ.masterId : id;
-    const existing = tasks.find((t) => t.id === targetId);
-    // Defense-in-depth (163b): eingeladene Aufgaben sind inhaltlich gesperrt.
-    // Der Editor blendet Speichern bei readOnly aus — falls dieser Pfad trotzdem
-    // erreicht wird, hier hart abbrechen, damit kein fremder Stand per LWW an
-    // alle Mitglieder broadcastet wird. Status pflegt der Empfänger separat.
-    if (existing && isContentLockedFor(existing, myDeviceId)) return;
-    const memberIds = patch.invitedMemberIds ?? [];
-    const previousIds = (existing?.invitedMembers ?? [])
-      .filter((m) => !isMineId(m.deviceId, myDeviceId, ownIds))
-      .map((m) => m.deviceId);
-    const list = patch.listId
-      ? taskLists.find((l) => l.id === patch.listId)
-      : undefined;
-    const inheritedIds = list?.invitedMembers
-      ?.filter((m) => !isMineId(m.deviceId, myDeviceId, ownIds))
-      .map((m) => m.deviceId) ?? [];
-    const allMemberIds = Array.from(new Set([...memberIds, ...inheritedIds]));
-    // Selbst-Teilnahme (5.66): der Schalter erscheint nur bei selbst gewählten
-    // Mitgliedern. Fehlt seine Angabe, bleibt der bestehende Stand stehen — und
-    // bei einer erst geerbten Mitgliedschaft entscheidet die Liste.
-    const existingMembers = existing?.invitedMembers ?? [];
-    const listMembers = list?.invitedMembers ?? [];
-    const includeSelf = patch.includeSelf ?? (
-      existingMembers.length > 0
-        ? existingMembers.some((m) => isMineId(m.deviceId, myDeviceId, ownIds))
-        : listMembers.length === 0 || listMembers.some((m) => isMineId(m.deviceId, myDeviceId, ownIds))
-    );
-    const invitedMembers = allMemberIds.length > 0
-      ? buildInvitedMembers(allMemberIds, existing?.invitedMembers, includeSelf)
-      : undefined;
-
-    // 4115t: the viewers of a group task (one id per person, never invited).
-    const viewers = patch.viewerIds?.length ? patch.viewerIds : undefined;
-    const updated = changeTask(targetId, {
-      ...patch,
-      photos: patch.photos ? taskPhotoRefs(patch.photos) : existing?.photos,
-      invitedMembers,
-      invitedBy: invitedMembers || viewers ? (existing?.invitedBy ?? myDeviceId) : undefined,
-      groupId: patch.groupId ?? existing?.groupId,
-      viewers,
-    }, myDeviceId, ownIds);
+    // What it writes, who gets it and who was taken out is the core's
+    // (`saveTask`); somebody else's task (163b) and one that is gone stay as they are.
+    const { task: updated, to, removed, owner } = saveTask(targetId, {
+      // Without photos of its own the page leaves the stored ones.
+      patch: (({ photos, ...rest }) => ({ ...rest, ...(photos ? { photos: taskPhotoRefs(photos) } : {}) }))(patch),
+      // 1187: this name travels to every member — resolved, never the start of a device id.
+      members: (patch.invitedMemberIds ?? []).map((deviceId) => ({
+        deviceId,
+        name: resolvePeerName(deviceId, contactPicker.find((c) => c.deviceId === deviceId)?.displayName),
+      })),
+      includeSelf: patch.includeSelf,
+      viewers: patch.viewerIds ?? [],
+    }, { deviceId: myDeviceId, name: myName, own: ownIds });
     setEditingTask(null);
     refreshTasksAndLists();
+    if (!updated) return;
 
     // Inhalts-Edit an alle Eingeladenen broadcasten (1108d). Wir senden bewusst
     // immer an alle aktuellen Mitglieder, damit Bestand und Frische denselben
     // Stand sehen — Empfänger mergen via LWW über `updatedAt`.
-    // 4115t: the viewers who are no member get it too, view only.
-    const viewerIds = updated ? taskViewerTargets(updated, myDeviceId) : [];
-    const reachedIds = [...(invitedMembers ? allMemberIds : []), ...viewerIds];
-    if (updated && reachedIds.length > 0) {
-      dispatchTaskInvites(updated, reachedIds);
-    }
+    if (to.length > 0) dispatchTaskInvites(updated, to);
     // 4698: the photos after the task (new ones stored here first).
-    if (updated) storeAndSendTaskPhotos(updated, patch.photos, reachedIds.filter((id) => !isMineId(id, myDeviceId, ownIds)), itemSpeakerOf(updated, myDeviceId));
+    storeAndSendTaskPhotos(updated, patch.photos, to, itemSpeakerOf(updated, myDeviceId));
 
-    // 817g: Aus einer geteilten Aufgabe entfernte Mitglieder (vorher drin, jetzt
-    // nicht mehr) bekommen ein `task_invite_revoke` mit origin 'removed' — bei
-    // ihnen erscheint der Behalten/Löschen-Banner. Vorher erfuhr der
-    // Rausgeworfene den Rauswurf nie (Diff-Logik war ungenutzt). Nur der Ersteller
-    // wirft raus (Guard oben), `senderDeviceId` = das stabile Ersteller-Gerät.
-    if (myDeviceId && existing?.invitedBy && isMineId(existing.invitedBy, myDeviceId, ownIds)) {
-      // 4115t: an unticked viewer gets the same as a member taken out.
-      const reachedBefore = [...previousIds, ...taskViewerTargets(existing, myDeviceId)];
-      const removedIds = [...new Set(reachedBefore)].filter((id) => !reachedIds.includes(id));
-      if (removedIds.length > 0) {
-        const revokeMsg: TaskInviteRevokeMessage = {
-          _t: 'task_invite_revoke',
-          taskId: targetId,
-          senderDeviceId: existing.invitedBy,
-          origin: 'removed',
-          deletedAt: new Date().toISOString(),
-        };
-        window.dispatchEvent(new CustomEvent('aregoland-send-task-invite-revoke', {
-          detail: { msg: revokeMsg, recipientDeviceIds: removedIds },
-        }));
-      }
+    // 817g: who was taken out gets a `task_invite_revoke` with origin 'removed'
+    // — the Behalten/Löschen banner; `senderDeviceId` = the creator's device.
+    if (owner && removed?.length) {
+      const revokeMsg: TaskInviteRevokeMessage = {
+        _t: 'task_invite_revoke',
+        taskId: targetId,
+        senderDeviceId: owner,
+        origin: 'removed',
+        deletedAt: new Date().toISOString(),
+      };
+      window.dispatchEvent(new CustomEvent('aregoland-send-task-invite-revoke', {
+        detail: { msg: revokeMsg, recipientDeviceIds: removed },
+      }));
     }
   };
 

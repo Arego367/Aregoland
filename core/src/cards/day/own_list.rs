@@ -30,7 +30,7 @@ pub struct Own<'a> {
 }
 
 impl Own<'_> {
-    fn is(&self, id: Option<&Jv>) -> bool {
+    pub(super) fn is(&self, id: Option<&Jv>) -> bool {
         same(id, self.me) || has(self.ids, id)
     }
 }
@@ -48,12 +48,12 @@ pub struct Page<'a> {
     pub alone: bool,
 }
 
-fn said(state: &str) -> Answer {
+pub(super) fn said(state: &str) -> Answer {
     Answer::Ret(Some(obj(vec![("state", Jv::s(state)), ("to", Jv::Arr(Vec::new()))])))
 }
 
 /// The people of `members` who are not me, each once: `(id, name)`.
-fn others(members: &[Jv], own: &Own) -> R<Vec<(Jv, Jv)>> {
+pub(super) fn others(members: &[Jv], own: &Own) -> R<Vec<(Jv, Jv)>> {
     let mut out: Vec<(Jv, Jv)> = Vec::new();
     for m in members {
         let id = get(Some(m), "deviceId")?;
@@ -66,7 +66,7 @@ fn others(members: &[Jv], own: &Own) -> R<Vec<(Jv, Jv)>> {
 }
 
 /// `ids`, then each of `more` that is not among them.
-fn joined(people: &[(Jv, Jv)], more: Vec<Jv>) -> Vec<Jv> {
+pub(super) fn joined(people: &[(Jv, Jv)], more: Vec<Jv>) -> Vec<Jv> {
     let mut to: Vec<Jv> = people.iter().map(|(id, _)| id.clone()).collect();
     for v in more {
         if !has(&to, Some(&v)) {
@@ -165,34 +165,8 @@ impl Session<'_> {
         if truthy(get(list, "revoked")?) {
             return Ok(said("withdrawn"));
         }
-        let members = member_list(get(list, "invitedMembers")?)?;
-        let people = others(&members, own)?;
-        let mut patch = vec![("title", or_undef(title.cloned())), ("listId", or_undef(list_id.cloned()))];
-        let viewers = get(list, "viewers")?.filter(|v| matches!(v, Jv::Arr(a) if !a.is_empty()));
-        if !people.is_empty() {
-            let now = self.now_iso();
-            let row = |id: Jv, name: Jv| obj(vec![("deviceId", id), ("name", name), ("status", Jv::s("open")), ("updatedAt", now.clone())]);
-            let mut rows = Vec::new();
-            for m in &members {
-                if own.is(get(Some(m), "deviceId")?) {
-                    rows.push(row(or_undef(own.me.cloned()), or_undef(own.name.cloned())));
-                    break;
-                }
-            }
-            rows.extend(people.iter().map(|(id, name)| row(id.clone(), name.clone())));
-            patch.push(("invitedMembers", Jv::Arr(rows)));
-        }
-        if !people.is_empty() || viewers.is_some() {
-            patch.push(("invitedBy", or_undef(own.me.cloned())));
-        }
-        if let Some(v) = viewers {
-            patch.push(("viewers", v.clone()));
-        }
-        let task = match self.make(Some(&obj(patch)), new_id)? {
-            Answer::Ret(Some(t)) => t,
-            needs => return Ok(needs),
-        };
-        let to = joined(&people, viewer_ids(Some(&task), own.me, own.ids));
-        Ok(Answer::Ret(Some(obj(vec![("state", Jv::s("saved")), ("task", task), ("to", Jv::Arr(to))]))))
+        let patch = obj(vec![("title", or_undef(title.cloned())), ("listId", or_undef(list_id.cloned()))]);
+        let page = super::own_task::TaskPage { id: None, new_id, patch: Some(&patch), viewers: None, members: None, takes_part: None };
+        self.save_task(&page, own)
     }
 }

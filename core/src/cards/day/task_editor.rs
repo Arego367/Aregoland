@@ -548,7 +548,7 @@ impl Session<'_> {
     }
 }
 
-fn master_id(id: Option<&Jv>) -> R<Jv> {
+pub(super) fn master_id(id: Option<&Jv>) -> R<Jv> {
     Ok(match parse_occ(id)? {
         Some((m, _)) => Jv::Str(m),
         None => or_undef(id.cloned()),

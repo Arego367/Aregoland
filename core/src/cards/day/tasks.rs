@@ -2017,12 +2017,25 @@ pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "remoteDecision" => (Ok(Some(Jv::Bool(s.remote_decision(g("taskId"), g("memberDeviceId"), g("decision"), g("updatedAt"), g("occDate"), &super::members::own_of(g("own")))?))), false),
         "addList" => ret_of(s.add_list(g("input"), g("newId"))?),
         "updateList" => (Ok(s.update_list(g("id"), g("patch"))?), false),
-        // 4477vg: what a person writes at a list, and who hears of it (own_list.rs).
-        "saveList" | "addEntry" => {
+        // 4477vg, 4477sw: what a person writes at a list or a task, and who hears of it (own_list.rs, own_task.rs).
+        "saveList" | "addEntry" | "saveTask" => {
             let ids = super::members::own_of(g("own"));
             let own = super::own_list::Own { me: g("myDeviceId"), name: g("name"), ids: &ids };
             if q == "addEntry" {
                 ret_of(s.add_entry(g("listId"), g("title"), g("newId"), &own)?)
+            } else if q == "saveTask" {
+                let page = super::own_task::TaskPage {
+                    id: g("id"),
+                    new_id: g("newId"),
+                    patch: g("patch"),
+                    viewers: g("viewers"),
+                    members: g("members"),
+                    takes_part: match g("includeSelf") {
+                        Some(Jv::Bool(b)) => Some(*b),
+                        _ => None,
+                    },
+                };
+                ret_of(s.save_task(&page, &own)?)
             } else {
                 let page = super::own_list::Page {
                     id: g("id"),

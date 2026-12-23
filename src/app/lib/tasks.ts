@@ -637,6 +637,23 @@ export function addListEntry(
 }
 
 /**
+ * What the task page saves (4477sw, core `own_task.rs`): a new task (`id`
+ * null) or a stored one (an occurrence writes its series), with its people
+ * (without me; left out = as stored) and those of its list. `includeSelf` left
+ * out = as it was, else as in the list (5.66); `viewers` left out = as stored,
+ * on a new task its list's (4115t). `to` = who gets it as an invitation,
+ * `removed` = who is out now: they get the withdrawal, spoken by `owner`.
+ * `gone` and `locked` (somebody else's) write nothing.
+ */
+export function saveTask(
+  id: string | null,
+  page: { patch: TaskPageFields; members?: { deviceId: string; name: ShareableName }[]; includeSelf?: boolean; viewers?: string[] },
+  me: TaskSpeaker,
+): { state: "saved" | "gone" | "locked"; task?: Task; to: string[]; removed?: string[]; owner?: string } {
+  return tasksActWithId("saveTask", { id: id ?? undefined, ...page, myDeviceId: me.deviceId || undefined, name: me.name, own: [...me.own] });
+}
+
+/**
  * Entfernt die Liste. Tasks der Liste bleiben bestehen — ihre `listId` wird
  * gelöscht, sodass sie als freistehende Tasks weiterleben (kein Datenverlust).
  * War die Liste GETEILT (817b), verlieren die frei werdenden Items ihre Teilung

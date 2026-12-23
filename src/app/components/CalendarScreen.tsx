@@ -123,8 +123,7 @@ import {
   eventHasActiveReminder,
 } from "@/app/lib/reminder-scheduler";
 import { askNotificationPermissionOnUse } from "@/app/lib/notif-permission-ask";
-import { loadTasks, loadTaskLists, makeTask, addListEntry, ownDeviceIds, saveTaskList } from "@/app/lib/tasks";
-import { taskViewerTargets } from "@/app/lib/task-invitations";
+import { loadTasks, loadTaskLists, makeTask, addListEntry, ownDeviceIds, saveTask, saveTaskList } from "@/app/lib/tasks";
 import { declineConflictEvent, altApplyState, type AltApplyState } from "@/app/lib/calendar-conflict-actions";
 import { loadInvitations, invitationsToEvents, answerInvitation, keepRevokedInvitation, deleteRevokedInvitation, uninvitedPersons, inviteTargets, shieldWithheldDelivery, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
 import { loadContacts } from "@/app/auth/contacts";
@@ -164,7 +163,7 @@ import {
   type ReceivedEventAlternativeProposal,
 } from "@/app/lib/event-alternative-proposals";
 import type { TaskInviteMessage, TaskListInviteMessage } from "@/app/lib/p2p-manager";
-import type { TaskInvitedMember, TaskList, TaskStatus } from "@/app/types";
+import type { TaskList } from "@/app/types";
 import { Inbox, Plus, CornerDownRight, SlidersHorizontal } from "lucide-react";
 import TaskEditorModal, { type TaskEditorPatch, type ContactPickerEntry } from "./TaskEditorModal";
 import TaskListEditorModal, { type TaskListEditorPatch } from "./TaskListEditorModal";
@@ -2033,79 +2032,35 @@ export default function CalendarScreen({
     const myName = ownShareableNameAs(myDeviceId);
     if (!myDeviceId) return;
     const contacts = loadContacts();
-    const lists = loadTaskLists();
-    const memberIds = patch.invitedMemberIds ?? [];
-    const list = patch.listId ? lists.find((l) => l.id === patch.listId) : undefined;
-    const inheritedIds = list?.invitedMembers
-      ?.filter((m) => m.deviceId !== myDeviceId)
-      .map((m) => m.deviceId) ?? [];
-    const allMemberIds = Array.from(new Set([...memberIds, ...inheritedIds]));
-    const stamp = new Date().toISOString();
-    // Selbst-Teilnahme (5.66): Default an; `includeSelf === false` → der Ersteller
-    // stellt die Aufgabe nur (bleibt Urheber `invitedBy`), ist aber kein Erlediger.
-    // Ohne eigene Angabe (der Schalter erscheint nur bei selbst gewählten
-    // Mitgliedern) entscheidet die Liste: wer sich aus einer geteilten Liste
-    // ausgetragen hat, steht auch in ihren Einträgen nicht als Erlediger.
-    const listOptedOutOfSelf = !!list?.invitedMembers?.length
-      && !list.invitedMembers.some((m) => m.deviceId === myDeviceId);
-    const includeSelf = patch.includeSelf ?? !listOptedOutOfSelf;
-    const otherMembers = allMemberIds
-      .filter((id) => id !== myDeviceId)
-      .map((id) => {
-        const c = contacts.find((ct) => ct.deviceId === id);
-        return {
-          deviceId: id,
-          name: pickerName(id, c?.displayName),
-          status: "open" as TaskStatus,
-          updatedAt: stamp,
-        };
-      });
-    const invitedMembers: TaskInvitedMember[] | undefined =
-      allMemberIds.length > 0
-        ? [
-            ...(includeSelf
-              ? [{ deviceId: myDeviceId, name: myName, status: "open" as TaskStatus, updatedAt: stamp }]
-              : []),
-            ...otherMembers,
-          ]
-        : undefined;
-    // 4115t: who of the group sees it besides the members — an entry of a
-    // list made in a group sees the list's viewers unless it says otherwise.
-    const viewers = patch.viewerIds ?? (patch.groupId ? undefined : list?.viewers);
-    const created = makeTask({
-      ...patch,
-      photos: taskPhotoRefs(patch.photos),
-      invitedMembers,
-      invitedBy: invitedMembers || viewers?.length ? myDeviceId : undefined,
-      // Without one of its own the core takes the list's (`make`, 4477th).
-      groupId: patch.groupId,
-      viewers: viewers?.length ? viewers : undefined,
-    });
+    // Its people, those of its list, who only looks at it and who gets it: the core's (`saveTask`).
+    const { task: created, to } = saveTask(null, {
+      patch: { ...patch, photos: taskPhotoRefs(patch.photos) },
+      members: (patch.invitedMemberIds ?? []).map((id) => ({
+        deviceId: id,
+        name: pickerName(id, contacts.find((ct) => ct.deviceId === id)?.displayName),
+      })),
+      includeSelf: patch.includeSelf,
+      viewers: patch.viewerIds,
+    }, { deviceId: myDeviceId, name: myName, own: ownDeviceIds() });
+    if (!created) return;
     setCreatedTaskId(created.id);
-    {
-      // 4115t: the members, and the viewers who are none (view only).
-      const recipients = [
-        ...(invitedMembers ? allMemberIds.filter((id) => id !== myDeviceId) : []),
-        ...taskViewerTargets(created, myDeviceId),
-      ];
-      if (recipients.length > 0) {
-        const msg: TaskInviteMessage = {
-          _t: "task_invite",
-          taskId: created.id,
-          senderDeviceId: myDeviceId,
-          senderName: myName,
-          task: created,
-          members: created.invitedMembers ?? [],
-        };
-        window.dispatchEvent(
-          new CustomEvent("aregoland-send-task-invite", {
-            detail: { msg, recipientDeviceIds: recipients },
-          }),
-        );
-      }
-      // 4698: the photos after the task — the people's devices know it then.
-      storeAndSendTaskPhotos(created, patch.photos, recipients, itemSpeakerOf(created, myDeviceId));
+    if (to.length > 0) {
+      const msg: TaskInviteMessage = {
+        _t: "task_invite",
+        taskId: created.id,
+        senderDeviceId: myDeviceId,
+        senderName: myName,
+        task: created,
+        members: created.invitedMembers ?? [],
+      };
+      window.dispatchEvent(
+        new CustomEvent("aregoland-send-task-invite", {
+          detail: { msg, recipientDeviceIds: to },
+        }),
+      );
     }
+    // 4698: the photos after the task — the people's devices know it then.
+    storeAndSendTaskPhotos(created, patch.photos, to, itemSpeakerOf(created, myDeviceId));
   };
 
   // Schnell-Anlage aus dem Blocker-Picker (805): legt den Draft-Eintrag als

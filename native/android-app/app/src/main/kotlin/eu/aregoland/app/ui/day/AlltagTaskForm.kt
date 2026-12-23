@@ -52,8 +52,10 @@ import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayView
+import eu.aregoland.app.day.InvitePeople
 import eu.aregoland.app.day.TaskDepends
 import eu.aregoland.app.day.TaskEditing
+import eu.aregoland.app.day.TaskFor
 import eu.aregoland.app.day.TaskReminderRow
 import eu.aregoland.app.day.member
 import eu.aregoland.app.day.undefMark
@@ -87,7 +89,12 @@ import org.json.JSONObject
  * „Aufgabe erstellen". A picked photo is stored at once and deleted again
  * when no task took it (`TaskPhotos.sweep`).
  *
- * Not yet here: „Für wen" — so only a task that is the person's alone opens (4477sw).
+ * „Für wen" (4477sw, 1108d, 5.60, 5.66) stands between „Wann" and „Was" once
+ * there is a contact: one row per person, me first, and with somebody else in
+ * it „Erledigung muss ich bestätigen". Saving sends the task to them and to
+ * the people of its list, and tells who was taken out (`TaskAnswers`).
+ *
+ * Not yet here: a task of a group (4477vv) and somebody else's (4477vw).
  */
 
 /** Where the page starts: the stored task or occurrence [id], or a new one with the due date [due]. */
@@ -106,6 +113,8 @@ private class TaskRead(
     val lockedRule: List<Pair<String, String?>>?,
     val color: String,
     val row: List<String>,
+    val people: InvitePeople,
+    val ownName: String,
 )
 
 private val CHOICES = listOf(
@@ -136,7 +145,7 @@ fun AlltagTaskForm(day: DayView, paint: DayPaint, start: TaskStart, onDone: () -
                 day.tasks.editing(start.id)?.let { of ->
                     val (repeat, locked) = ruleRepeat(day, of.task?.member("recurrence") as? String ?: "", of.task?.member("dueDate") as? String ?: start.due)
                     val color = (of.task?.member("color") as? String).orEmpty()
-                    TaskRead(of, repeat, locked, if (color.isEmpty()) "" else paint.valueOf(color), paint.row())
+                    TaskRead(of, repeat, locked, if (color.isEmpty()) "" else paint.valueOf(color), paint.row(), day.invitePeople(), day.ownName())
                 }
             }.getOrNull()
         }
@@ -144,7 +153,7 @@ fun AlltagTaskForm(day: DayView, paint: DayPaint, start: TaskStart, onDone: () -
         gone = r == null
     }
     BackHandler { onDone() }
-    // The task went meanwhile, or somebody joined it on another device.
+    // The task went meanwhile, or has no page here.
     if (gone) LaunchedEffect(Unit) { onDone() }
     read?.let { TaskForm(day, paint, start, it, onDone, onOpen, onMenu) }
 }
@@ -166,6 +175,10 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
         mutableStateOf(TaskDepends(r.of.switches.timeBlockOn || r.of.waits.isNotEmpty(), r.of.waits.isNotEmpty(), r.of.waits))
     }
     var color by rememberSaveable { mutableStateOf(r.color) }
+    // Who else it is for, without me: stored ids stay, a picked one is its row's.
+    var people by rememberSaveable(stateSaver = PickedSaver) { mutableStateOf(r.of.people.keys.toList()) }
+    var withMe by rememberSaveable { mutableStateOf(r.of.withMe) }
+    var approval by rememberSaveable { mutableStateOf(r.of.approval) }
     var colourRow by rememberSaveable { mutableStateOf(r.row) }
     var colourPageOpen by rememberSaveable { mutableStateOf(false) }
     var moreOpen by rememberSaveable { mutableStateOf(false) }
@@ -296,7 +309,6 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
             },
             onDone = { makingList = false },
             onMenu = onMenu,
-            invites = false,
         )
         return
     }
@@ -338,6 +350,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
         val repeat = rep
         val switches = sw
         val waitsFor = depends
+        val whom = if (r.of.asksPeople) TaskFor(people, r.people.rows.associate { it.id to it.snapshot }, withMe, approval) else null
         val fields = JSONObject()
             .put("title", said)
             .put("dueDate", if (hasDue) due else undefMark())
@@ -353,7 +366,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
             // A rule the fields cannot express is not named, so it stays.
             val rule = if (hasDue && !ruleLocked) repeatRule(day, repeat) else null
             if (!ruleLocked) fields.put("recurrence", rule ?: undefMark())
-            day.tasks.save(if (editing) task?.optString("id") else null, fields, rows, switches, hasDue && (ruleLocked || rule != null), waitsFor, photos, picked)
+            day.tasks.save(if (editing) task?.optString("id") else null, fields, rows, switches, hasDue && (ruleLocked || rule != null), waitsFor, photos, picked, whom)
         }
     }
 
@@ -390,7 +403,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                                     final = label(if (series) R.string.day__taskDeleteFinalSeries else R.string.day__taskDeleteFinal),
                                     onCancel = { asking = false },
                                     onConfirm = { write { day.tasks.remove(task.optString("id"), picked) } },
-                                )
+                                ) { if (r.of.people.isNotEmpty()) Small(label(R.string.day__editorTaskDeleteSharedHint)) }
                             } else {
                                 if (editing) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -438,6 +451,13 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                     DateField(label(R.string.day__taskCard__dueDate), due, ::changeDue, { picking = "due" }, error = null, modifier = Modifier.fillMaxWidth())
                     HorizontalDivider(color = colors.line)
                     TaskReminders(reminders, hasDue, onPickDate = { picking = it.toString() }, onAdd = { reminders = reminders + day.tasks.newReminder() }) { reminders = it }
+                }
+                if (r.of.asksPeople && (r.people.rows.isNotEmpty() || people.isNotEmpty())) {
+                    Group(label(R.string.day__taskGroupFor)) {
+                        Small(label(R.string.day__peopleFromContacts))
+                        WhomPart(day, r, people, { people = it }, withMe) { withMe = it }
+                        if (people.isNotEmpty()) SwitchLine(label(R.string.day__editorRequiresApproval), null, approval) { approval = it }
+                    }
                 }
                 Group(label(R.string.day__taskGroupWhat)) {
                     OutlinedTextField(
@@ -489,6 +509,23 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                 }
             }
         }
+    }
+}
+
+/** The people of the task: me first, then one row per contact; a member who is no contact any more keeps a row under the stored name. */
+@Composable
+private fun WhomPart(day: DayView, r: TaskRead, people: List<String>, onPeople: (List<String>) -> Unit, withMe: Boolean, onWithMe: (Boolean) -> Unit) {
+    val known = r.people.rows
+    val left = r.of.people.filterKeys { id -> known.none { r.people.same(it.id, id) } }
+    val rows = listOf(PersonRow(SELF_ROW, label(R.string.day__peopleSelfRow, r.ownName.ifEmpty { label(R.string.menschen__unknownLabel) }), label(R.string.day__peopleYou))) +
+        known.map { PersonRow(it.id, it.label, it.label) } + left.map { (id, name) -> PersonRow(id, name, name) }
+    val pickedRows = rows.drop(1).map { it.value }.filter { row -> people.any { r.people.same(it, row) } }
+    PeoplePart(rows, (if (withMe || people.isEmpty()) listOf(SELF_ROW) else emptyList()) + pickedRows) { next ->
+        // No task for nobody: one tick stays; me alone is an own task.
+        onWithMe(SELF_ROW in next)
+        var out = people.filter { x -> pickedRows.none { it !in next && r.people.same(it, x) } }
+        for (id in next) if (id != SELF_ROW && id !in pickedRows) out = day.togglePerson(out, id, r.people)
+        onPeople(out)
     }
 }
 

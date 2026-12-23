@@ -78,16 +78,43 @@ internal class TaskAnswers(private val core: AppCore, private val send: TaskSend
         return list.optString("id")
     }
 
-    /** „+ Eintrag" (core `addEntry`): the entry takes its list's people, and they get it. */
-    fun addEntry(list: String, title: String) {
-        val said = asked("addEntry", mine().put("listId", list).put("title", title)) ?: return
-        val task = said.member("task") as? JSONObject ?: return
-        val to = ids(said.optJSONArray("to"))
-        val me = core.myDeviceId()
-        if (me != null && to.isNotEmpty()) invite(task, me, to)
+    /** „+ Eintrag" (core `addEntry`): the entry takes its list's people, and they get it; the entry's id. */
+    fun addEntry(list: String, title: String): String? = told(asked("addEntry", mine().put("listId", list).put("title", title)))
+
+    /**
+     * What the task page saves (4477sw, core `own_task.rs` `saveTask`): a new
+     * task ([id] null) or a stored one with the page's fields [patch], its
+     * [people] (id and the name they are sent with, without me; null = as
+     * stored) and those of its list; [withMe] = I do it too (5.66), null = as
+     * it was, else as in the list. They get the task, who was taken out the
+     * withdrawal. The task's id, null when nothing was written.
+     */
+    fun saveTask(id: String?, patch: JSONObject, people: List<Pair<String, String>>?, withMe: Boolean?): String? {
+        val args = mine().put("id", id ?: undefMark()).put("patch", patch)
+        if (people != null) args.put("members", JSONArray(people.map { (p, name) -> JSONObject().put("deviceId", p).put("name", name) }))
+        if (withMe != null) args.put("includeSelf", withMe)
+        return told(asked("saveTask", args))
     }
 
-    /** Who acts, as `own_list.rs` reads it. */
+    /** Sends what the core said of a task just written; its id. */
+    private fun told(said: JSONObject?): String? {
+        val task = said?.member("task") as? JSONObject ?: return null
+        val id = task.optString("id")
+        val me = core.myDeviceId() ?: return id
+        val to = ids(said.optJSONArray("to"))
+        if (to.isNotEmpty()) invite(task, me, to)
+        val out = ids(said.optJSONArray("removed"))
+        if (out.isNotEmpty()) {
+            send?.revoke(
+                JSONObject().put("_t", "task_invite_revoke").put("taskId", id).put("senderDeviceId", said.member("owner") as? String ?: me)
+                    .put("origin", "removed").put("deletedAt", isoNow()),
+                out,
+            )
+        }
+        return id
+    }
+
+    /** Who acts, as `own_list.rs` and `own_task.rs` read it. */
     private fun mine(): JSONObject {
         val me = core.myDeviceId()
         return JSONObject().put("myDeviceId", me ?: undefMark()).put("name", ownName()).put("own", JSONArray(store.ownIds(me)))
