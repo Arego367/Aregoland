@@ -8155,6 +8155,8 @@ const midCallMedia = scenarioOf({
       await ctx.step('camera-off', async () => {
         if (!await a.setCamera(false)) throw new Error('die Kamera ging im Anruf nicht aus');
         const off = await quickly(async () => seenBy(b)?.stream?.getVideoTracks().every((t) => t.muted) ?? false, MID_CALL_WAIT_MS, ctx.signal);
+        // 6811: a pair with the Linux app builds its line anew here; one that found no way leaves B without any stream of A, not with a standing picture.
+        if (!off && !seenBy(b)?.stream) throw new Error(`nach „Kamera aus“ kam die Leitung zwischen A und B nicht wieder (A ${a.peerLineState(idB)}, B ${b.peerLineState(idA)})`);
         if (!off) throw new Error('bei B blieb das Bild von A stehen');
         await hears('nach „Kamera aus“');
         bound++; // the call view opened again: a new element on the same stream
