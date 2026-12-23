@@ -686,7 +686,7 @@ pub const SCENARIOS: &[Row] = &[
     // 5927o/z: one-code Nest pairing as read here — a pasted Nest code, the device row's name, a Nest's keep mode, words; local only.
     row("connection.nest-one-code", "connection", &[], &["10.88", "10.26", "10.12"], &["code", "name", "mode", "words"], None),
     // 5995q: „Nest hinzufügen“ in the home network — the Nest's app link, a found Nest's name, where the search is offered, one search (figures), words; nothing stored or sent to us.
-    row("connection.nest-home", "connection", &[], &["10.92", "10.91", "10.66"], &["link", "name", "offered", "search", "words", "whose", "own"], None),
+    row("connection.nest-home", "connection", &[], &["10.92", "10.91", "10.66"], &["link", "name", "offered", "search", "words", "whose", "own", "website"], None),
     // 5356b: our own Argon2id on the device — RFC vector, both sets timed (figures), a weak record refused; once a day.
     row("connection.argon2", "connection", &[], &["0.134.1"], &["rfc", "default", "fallback", "refuse"], Some(24.0 * HOUR)),
     // 5356t: the Konto-Rettung page's recovery key — shown words and QR open it, a sealed copy opens with them, words; once a day (Argon2id).

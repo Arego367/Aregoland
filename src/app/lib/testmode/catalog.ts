@@ -23699,6 +23699,10 @@ const nestOneCode = scenarioOf({
  * `own` (live): where this device finds its Nest at home, the Nest answers
  * there by its id and the stored address list stays as it was. Skipped without
  * an own Nest, in an https browser, and where the Nest is not in this network.
+ * `website` (live, 6845): this page is a foreign website to the Nest's page at
+ * home. A blind request reaches it; reading `/nest-home.json` or `/` is refused
+ * by the browser, since the Nest grants no origin. Skipped where `own` is, and
+ * for a Nest older than 1.101.
  */
 const nestHome = scenarioOf({
   id: 'connection.nest-home',
@@ -23798,13 +23802,14 @@ const nestHome = scenarioOf({
     const { homeWayPossible, lookForNestAtHome, nestShownAddress } = await import('@/app/lib/nest/nest-home-way');
     const t = getNestByteTransport();
     const nests = t.getEndpoints().filter((e) => !e.guest && !!e.deviceId);
-    if (!homeWayPossible()) { ctx.skip('own', 'an https browser page cannot fetch http at home'); return; }
-    if (!nests.length) { ctx.skip('own', 'no own Nest bound by id on this device'); return; }
+    const skipLive = (why: string) => { ctx.skip('own', why); ctx.skip('website', why); };
+    if (!homeWayPossible()) { skipLive('an https browser page cannot fetch http at home'); return; }
+    if (!nests.length) { skipLive('no own Nest bound by id on this device'); return; }
     const before = JSON.stringify(t.getStoredEndpoints());
     const looked = await Promise.all(nests.map(async (ep) => ({ ep, home: await lookForNestAtHome(ep.url, true) })));
     const hit = looked.find((l) => l.home);
     ctx.figures?.({ nestAtHome: looked.filter((l) => l.home).length });
-    if (!hit?.home) { ctx.skip('own', `none of ${nests.length} own Nest(s) found in this home network (page ${location.protocol})`); return; }
+    if (!hit?.home) { skipLive(`none of ${nests.length} own Nest(s) found in this home network (page ${location.protocol})`); return; }
     const { ep, home } = hit;
     await ctx.step('own', async () => {
       const { res, way } = await nestRotateFetch(ep.url, 'GET', null, 15_000, 'home');
@@ -23814,6 +23819,30 @@ const nestHome = scenarioOf({
       if (typeof info?.deviceId !== 'string' || !sameDeviceId(info.deviceId, ep.deviceId!)) throw new Error('im Heimnetz antwortet nicht das eigene Nest');
       if (nestShownAddress(ep.url) !== home.shown) throw new Error('die gezeigte Adresse ist nicht die gefundene');
       if (JSON.stringify(t.getStoredEndpoints()) !== before) throw new Error('die gespeicherte Adress-Liste hat sich geändert');
+    });
+    const health = await fetch(`${home.origin}/nest/health`, { cache: 'no-store', signal: AbortSignal.timeout(8_000) })
+      .then((r) => r.json()).catch(() => null) as { version?: unknown } | null;
+    const [major, minor] = String(health?.version ?? '').split('.').map(Number);
+    if (!(major > 1 || (major === 1 && minor >= 101))) { ctx.skip('website', `own Nest runs ${String(health?.version ?? 'an unknown version')}, needs 1.101`); return; }
+    const ask = (url: string, mode: RequestMode) => fetch(url, { mode, cache: 'no-store', signal: AbortSignal.timeout(5_000) });
+    // The page's port: 80, or 8780 where 80 was taken (10.91). A blind request
+    // tells nothing about who answers, so both are asked and both must stay shut.
+    const pages: string[] = [];
+    for (const port of ['', ':8780']) {
+      const base = `http://${new URL(home.origin).hostname}${port}`;
+      if (await ask(`${base}/nest-home.json`, 'no-cors').then(() => true, () => false)) pages.push(base);
+    }
+    if (!pages.length) { ctx.skip('website', 'the Nest\u2019s page at home answers on neither port'); return; }
+    await ctx.step('website', async () => {
+      for (const base of pages) {
+        for (const path of ['/nest-home.json', '/']) {
+          let status: number | null = null;
+          try { status = (await ask(base + path, 'cors')).status; } catch (e) {
+            if ((e as Error)?.name === 'TimeoutError') throw new Error(`${path} did not answer in time, so nothing is proven`);
+          }
+          if (status !== null) throw new Error(`a website can read ${path} of the Nest (status ${status})`);
+        }
+      }
     });
   },
 });

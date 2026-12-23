@@ -10945,7 +10945,8 @@
             "search": "Suche im Heimnetz endet und nennt nur neue Nests",
             "words": "Texte der Suche im Heimnetz",
             "whose": "Nur das eigene Nest zählt, kein fremdes",
-            "own": "Eigenes Nest im Heimnetz unter al-nest.local gefunden"
+            "own": "Eigenes Nest im Heimnetz unter al-nest.local gefunden",
+            "website": "Keine Website liest die Seite des Nests"
           }
         },
         "nest-one-code": {
