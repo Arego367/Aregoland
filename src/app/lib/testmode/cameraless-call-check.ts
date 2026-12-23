@@ -6,7 +6,10 @@
  * Two calls of this page talk to each other. The camera's answer is stood in
  * for while one ask runs — refused for one side, a drawn picture for the other
  * — so it runs on every device; microphone, lines, renegotiation and decoding
- * are the real ones. A picture counts only when it is decoded AND changes.
+ * are the real ones. A picture counts only when it is decoded AND changes, in
+ * an element on the WHOLE stream, as the call window has it: with a silent
+ * line's track first in the stream the window stays empty, however alive the
+ * other one is (6847h).
  */
 import type { CallManager } from '@/app/lib/call-manager';
 import type { CallSignal } from '@/app/lib/p2p-manager';
@@ -18,7 +21,7 @@ import { HouseCallWire } from '@/app/lib/testmode/house-call-wire';
 const WAIT_MS = 30_000;
 const LOOK_MS = 250;
 
-type Track = () => MediaStreamTrack | undefined;
+type Picture = () => MediaStream | null | undefined;
 
 async function until(ok: () => boolean, signal: AbortSignal, ms = WAIT_MS): Promise<boolean> {
   for (const end = Date.now() + ms; Date.now() < end && !signal.aborted;) {
@@ -52,7 +55,7 @@ async function cameraIs<T>(camera: DrawnPicture | string, ask: () => Promise<T>)
 }
 
 /** The picture is decoded here and moves: three different colours of the drawn one. */
-async function moves(track: Track, signal: AbortSignal): Promise<boolean> {
+async function moves(picture: Picture, signal: AbortSignal): Promise<boolean> {
   const view = document.createElement('video');
   view.muted = true;
   view.playsInline = true;
@@ -64,11 +67,11 @@ async function moves(track: Track, signal: AbortSignal): Promise<boolean> {
   const seen = new Set<string>();
   try {
     return await until(() => {
-      const t = track();
-      if (!t || t.muted || !g) return false;
-      if ((view.srcObject as MediaStream | null)?.getTracks()[0] !== t) {
+      const stream = picture();
+      if (!stream?.getVideoTracks().some((t) => !t.muted) || !g) return false;
+      if (view.srcObject !== stream) {
         seen.clear();
-        view.srcObject = new MediaStream([t]);
+        view.srcObject = stream;
         void view.play().catch(() => {});
       }
       if (view.videoWidth > 2) {
@@ -83,8 +86,7 @@ async function moves(track: Track, signal: AbortSignal): Promise<boolean> {
   }
 }
 
-const stateOf = (track: Track) => { const t = track(); return t ? `Spur ${t.readyState}${t.muted ? ', stumm' : ''}` : 'keine Spur'; };
-const live = (tracks: MediaStreamTrack[] | undefined) => tracks?.find((t) => !t.muted && t.readyState === 'live') ?? tracks?.[0];
+const stateOf = (picture: Picture) => picture()?.getVideoTracks().map((t) => `Spur ${t.readyState}${t.muted ? ', stumm' : ''}`).join(' + ') || 'keine Spur';
 
 /** What both kinds of call offer to the checks: `less` has no camera at the start, `more` has one. */
 interface Pair {
@@ -92,9 +94,9 @@ interface Pair {
   less: CallManager | SpaceCallManager;
   more: CallManager | SpaceCallManager;
   /** The other side's camera and screen, as `less` and as `more` get them. */
-  atLess: Track;
-  atMore: Track;
-  screenAtMore: Track;
+  atLess: Picture;
+  atMore: Picture;
+  screenAtMore: Picture;
   running: () => boolean;
   /** 6889: how long the first picture took — a slow device and a broken line read the same without it. */
   firstPictureMs?: number;
@@ -107,13 +109,13 @@ async function pathOf(p: Pair): Promise<string> {
   return `${first}; ohne Kamera begonnen: ${await p.less.videoReport()}; Gegenseite: ${await p.more.videoReport()}`;
 }
 
-async function see(p: Pair, when: string, who: string, track: Track, signal: AbortSignal): Promise<void> {
-  if (!await moves(track, signal)) throw new Error(`${p.kind}, ${when}: ${who} (${stateOf(track)}${p.running() ? '' : ', der Anruf läuft nicht mehr'}${await pathOf(p)})`);
+async function see(p: Pair, when: string, who: string, picture: Picture, signal: AbortSignal): Promise<void> {
+  if (!await moves(picture, signal)) throw new Error(`${p.kind}, ${when}: ${who} (${stateOf(picture)}${p.running() ? '' : ', der Anruf läuft nicht mehr'}${await pathOf(p)})`);
 }
 
-async function gone(p: Pair, when: string, who: string, track: Track, signal: AbortSignal): Promise<void> {
-  if (!await until(() => { const t = track(); return !t || t.muted || t.readyState === 'ended'; }, signal)) {
-    throw new Error(`${p.kind}, ${when}: ${who} (${stateOf(track)})`);
+async function gone(p: Pair, when: string, who: string, picture: Picture, signal: AbortSignal): Promise<void> {
+  if (!await until(() => (picture()?.getVideoTracks() ?? []).every((t) => t.muted || t.readyState === 'ended'), signal)) {
+    throw new Error(`${p.kind}, ${when}: ${who} (${stateOf(picture)})`);
   }
 }
 
@@ -123,26 +125,45 @@ async function changeOnThatLine(p: Pair, pictures: DrawnPicture[], signal: Abort
   const turnOn = async (m: Pair['less'], who: string) => {
     if (!await cameraIs(drawn(), () => m.setCamera(true))) throw new Error(`${p.kind}: „Kamera an“ ging bei ${who} nicht`);
   };
+  const turnOff = async (m: Pair['less'], who: string) => {
+    if (!await m.setCamera(false)) throw new Error(`${p.kind}: „Kamera aus“ ging bei ${who} nicht`);
+  };
   const shares = SpaceCallManager.screenShareAllowedAt(loadFskLevel());
-  if (shares) {
+  const share = async (when: string) => {
+    if (!shares) return;
     const screen = drawn();
     await p.less.startScreenShare(async () => screen.stream);
-    await see(p, 'ohne Kamera geteilt', 'der Bildschirm kommt nicht an', p.screenAtMore, signal);
-    await see(p, 'ohne Kamera geteilt', 'das Bild der Gegenseite ist weg', p.atLess, signal);
-  }
+    await see(p, when, 'der Bildschirm kommt nicht an', p.screenAtMore, signal);
+    await see(p, when, 'das Bild der Gegenseite ist weg', p.atLess, signal);
+  };
+  const endShare = async (when: string) => {
+    if (!shares) return;
+    await p.less.stopScreenShare();
+    if (!await until(() => !p.screenAtMore(), signal)) throw new Error(`${p.kind}, ${when}: der Bildschirm bleibt stehen (${stateOf(p.screenAtMore)})`);
+    await see(p, when, 'das Bild der Gegenseite ist weg', p.atLess, signal);
+  };
+  /** The other side's camera may sit on the line our screen came to: it must go and come back all the same. */
+  const otherOffAndOn = async (when: string) => {
+    await turnOff(p.more, 'der Gegenseite');
+    await gone(p, `${when}, nach „Kamera aus“ der Gegenseite`, 'ihr letztes Bild bleibt stehen', p.atLess, signal);
+    await turnOn(p.more, 'der Gegenseite');
+    await see(p, `${when}, nach erneutem „Kamera an“ der Gegenseite`, 'ihr Bild kommt nicht wieder', p.atLess, signal);
+  };
+  // 6847h: the whole share while this side has no camera.
+  await share('ohne Kamera geteilt');
+  await otherOffAndOn('ohne Kamera');
+  await endShare('ohne Kamera, nach „Teilen beenden“');
+  // Then with a camera turned on while sharing, off and on again around the end of the share.
+  await share('zum zweiten Mal geteilt');
   await turnOn(p.less, 'dem, der ohne begann');
   await see(p, 'nach „Kamera an“', 'das Bild kommt drüben nicht an', p.atMore, signal);
   await see(p, 'nach „Kamera an“', 'das Bild der Gegenseite ist weg', p.atLess, signal);
-  // The other side's camera may sit on the line our screen came to: it must go all the same.
-  if (!await p.more.setCamera(false)) throw new Error(`${p.kind}: „Kamera aus“ ging bei der Gegenseite nicht`);
-  await gone(p, 'nach „Kamera aus“ der Gegenseite', 'ihr letztes Bild bleibt stehen', p.atLess, signal);
-  await turnOn(p.more, 'der Gegenseite');
-  await see(p, 'nach erneutem „Kamera an“ der Gegenseite', 'ihr Bild kommt nicht wieder', p.atLess, signal);
-  if (shares) {
-    await p.less.stopScreenShare();
-    await gone(p, 'nach „Teilen beenden“', 'der Bildschirm bleibt stehen', p.screenAtMore, signal);
-    await see(p, 'nach „Teilen beenden“', 'das Bild der Gegenseite ist weg', p.atLess, signal);
-  }
+  await otherOffAndOn('mit Kamera');
+  await turnOff(p.less, 'dem, der ohne begann');
+  await gone(p, 'nach „Kamera aus“', 'das letzte Bild bleibt drüben stehen', p.atMore, signal);
+  await endShare('mit Kamera, nach „Teilen beenden“');
+  await turnOn(p.less, 'dem, der ohne begann');
+  await see(p, 'nach erneutem „Kamera an“', 'das Bild kommt drüben nicht wieder', p.atMore, signal);
   if (!p.running()) throw new Error(`${p.kind}: der Anruf endete unterwegs`);
 }
 
@@ -163,9 +184,9 @@ export async function checkCamerelessCaller(Call: typeof CallManager, refusal: s
   const running = () => a.getState() === 'active' && b.getState() === 'active';
   const p: Pair = {
     kind: `Einzelanruf (${refusal})`, less: a, more: b, running,
-    atLess: () => live(a.getRemoteStream()?.getVideoTracks()),
-    atMore: () => live(b.getRemoteStream()?.getVideoTracks()),
-    screenAtMore: () => b.getRemoteScreenStream()?.getVideoTracks()[0],
+    atLess: () => a.getRemoteStream(),
+    atMore: () => b.getRemoteStream(),
+    screenAtMore: () => b.getRemoteScreenStream(),
   };
   try {
     await cameraIs(refusal, () => a.startCall('video', sendA));
@@ -206,9 +227,9 @@ export async function checkCamerelessInHouse(starts: boolean, signal: AbortSigna
   const running = () => less.isPeerConnected(idMore) && more.isPeerConnected(idLess);
   const p: Pair = {
     kind: starts ? 'Haus-Anruf, ohne Kamera begonnen' : 'Haus-Anruf, ohne Kamera beigetreten', less, more, running,
-    atLess: () => live(seen(less, idMore)?.stream?.getVideoTracks()),
-    atMore: () => live(seen(more, idLess)?.stream?.getVideoTracks()),
-    screenAtMore: () => seen(more, idLess)?.screenStream?.getVideoTracks()[0],
+    atLess: () => seen(less, idMore)?.stream,
+    atMore: () => seen(more, idLess)?.stream,
+    screenAtMore: () => seen(more, idLess)?.screenStream,
   };
   const join = async (m: SpaceCallManager, id: string, camera: DrawnPicture | string) => {
     await cameraIs(camera, async () => {

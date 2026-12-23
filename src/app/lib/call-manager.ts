@@ -1335,7 +1335,7 @@ export class CallManager {
     this.remoteStream = new MediaStream();
     this.remoteScreenStream = null;
     this.remoteMainStreamId = null;
-    pc.ontrack = ({ track, streams }) => {
+    pc.ontrack = ({ track, streams, transceiver }) => {
       console.log('[CallManager] ontrack — Remote:', track.kind, 'enabled:', track.enabled);
       // 5043: the microphone's stream is the other side's main one (its camera
       // comes on it too); a video track on another stream is its screen share.
@@ -1362,6 +1362,13 @@ export class CallManager {
       // Wichtigstes Diagnose-Signal für „ich höre den anderen nicht": kommt der
       // Remote-Audio-Track überhaupt an? Fehlt diese Zeile, fließt kein fremder Ton.
       logCallDiag('ontrack (Ton/Bild der Gegenseite kommt an)', `${track.kind} enabled=${track.enabled} state=${track.readyState}`);
+      // 6847h: one person has one camera (as in the house call, 6764). It comes back on another
+      // line when our screen went out on its first one; the silent old track would stay the shown one.
+      if (track.kind === 'video') {
+        for (const { mid, receiver } of pc.getTransceivers()) {
+          if (receiver.track !== track && receiver.track?.kind === 'video' && mid !== transceiver.mid) this.remoteStream!.removeTrack(receiver.track);
+        }
+      }
       this.remoteStream!.addTrack(track);
       // Neuen Stream erzeugen damit React re-rendert
       this.remoteStream = new MediaStream(this.remoteStream!.getTracks());
