@@ -163,6 +163,13 @@
     -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!--
+      6880: the system's fingerprint/PIN prompt (BiometricPrompt) before every
+      vault fill (AutofillAuthActivity) and every passkey (PasskeyConfirmActivity).
+      Without this line authenticate() throws a SecurityException: the fill
+      crashed the app, the passkey was refused. Granted at install, nobody is asked.
+    -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <!--
       Kein Google-Auto-Backup (Speicher-Umbau, nativer App-Store): das von Tauri
