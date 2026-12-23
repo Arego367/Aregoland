@@ -34,6 +34,12 @@ fi
 # Container-Eckdaten abfragen.
 read -rp "Container-ID (frei, z.B. 950): " CTID </dev/tty
 CTID="${CTID:?Container-ID nötig}"
+# 6808: a taken ID ends here. Further down a failure names the container left
+# behind and how to remove it — that must never point at one that was here before.
+if pct status "$CTID" >/dev/null 2>&1 || qm status "$CTID" >/dev/null 2>&1; then
+  echo "Die ID $CTID ist schon vergeben. Bitte eine freie wählen. Es wurde nichts verändert." >&2
+  exit 1
+fi
 read -rp "Speicher-Pool (z.B. local-lvm): " STORAGE </dev/tty
 STORAGE="${STORAGE:-local-lvm}"
 read -rp "Platten-Größe in GB [200]: " DISK </dev/tty
@@ -48,9 +54,12 @@ CTNAME="${CTNAME:-aregoland-nest}"
 # fährt inzwischen Debian 13; eine festgenagelte Fassung verschwindet
 # irgendwann aus `pveam available`, und dann bricht das Skript an einer Stelle
 # ab, die mit dem Nest nichts zu tun hat.
-TEMPLATE="$(pveam available --section system | awk '/debian-[0-9]+-standard/{print $2}' | sort -V | tail -1)"
+# 6808: only templates of the host's own architecture — the list carries amd64
+# and arm64 side by side, and a container of the other one does not start.
+ARCH="$(dpkg --print-architecture)"
+TEMPLATE="$(pveam available --section system | awk -v end="_$ARCH[.]tar[.]" '$2 ~ /^debian-[0-9]+-standard_/ && $2 ~ end {print $2}' | sort -V | tail -1)"
 if [[ -z "$TEMPLATE" ]]; then
-  echo "Kein Debian-Standard-Template gefunden. Bitte 'pveam update' ausführen." >&2
+  echo "Kein Debian-Standard-Template für $ARCH gefunden. Bitte 'pveam update' ausführen." >&2
   exit 1
 fi
 echo "Verwende Vorlage $TEMPLATE."
@@ -59,6 +68,19 @@ if ! grep -q "$TEMPLATE" <<<"$(pveam list local)"; then
   echo "Lade Template $TEMPLATE …"
   pveam download local "$TEMPLATE"
 fi
+
+# 6808: when creating or starting fails, say whether a container stayed behind.
+container_failed() {
+  echo "" >&2
+  echo "$1" >&2
+  if pct config "$CTID" >/dev/null 2>&1; then
+    echo "Der Container $CTID ist auf diesem Host liegen geblieben. So entfernst du ihn:" >&2
+    echo "  pct stop $CTID; pct destroy $CTID" >&2
+  else
+    echo "Es ist kein Container $CTID liegen geblieben." >&2
+  fi
+  exit 1
+}
 
 echo "Erstelle Container $CTID ($CTNAME) …"
 pct create "$CTID" "local:vztmpl/$TEMPLATE" \
@@ -69,12 +91,13 @@ pct create "$CTID" "local:vztmpl/$TEMPLATE" \
   --features nesting=1 \
   --unprivileged 1 \
   --onboot 1 \
-  --cmode tty
-pct start "$CTID"
+  --cmode tty || container_failed "Der Container $CTID konnte nicht angelegt werden."
+pct start "$CTID" || container_failed "Der Container $CTID startet nicht."
 sleep 5
 # 6116g: dieser Container gehört dem Nest allein — sein Updater hält die
 # Konsole zu (nest-console-lock.js liest diese Marke).
-pct exec "$CTID" -- touch /etc/aregoland-nest-locked
+pct exec "$CTID" -- touch /etc/aregoland-nest-locked \
+  || container_failed "Der Container $CTID ist angelegt, antwortet aber nicht."
 
 # 5927k: der Host-Befehl zum (Neu-)Verbinden — er liegt bereit, bevor gekoppelt
 # wird, damit ein Strg+C nie in „command not found“ endet. Er merkt sich den
