@@ -2806,7 +2806,7 @@
     "deleteRequestFromHint": "{{name}} žiada o odstránenie tohto spisu.",
     "deleteRequestReason": "Dôvod: {{reason}}",
     "deleteRequestNoReason": "Dôvod nebol uvedený.",
-    "deleteRequestDecisionPlaceholder": "Zdôvodnenie tvojho rozhodnutia (pri zamietnutí viditeľné pre pacienta)",
+    "deleteRequestDecisionPlaceholder": "Zdôvodnenie tvojho rozhodnutia (voliteľné)",
     "deleteRequestAccept": "Prijať a odstrániť",
     "deleteRequestReject": "Zamietnuť",
     "share": {

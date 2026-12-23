@@ -2806,7 +2806,7 @@
     "deleteRequestFromHint": "{{name}} помоли за изтриване на това досие.",
     "deleteRequestReason": "Причина: {{reason}}",
     "deleteRequestNoReason": "Не е посочена причина.",
-    "deleteRequestDecisionPlaceholder": "Обосновка за твоето решение (видима за пациента при отхвърляне)",
+    "deleteRequestDecisionPlaceholder": "Обосновка за твоето решение (незадължително)",
     "deleteRequestAccept": "Приемане и изтриване",
     "deleteRequestReject": "Отхвърляне",
     "share": {

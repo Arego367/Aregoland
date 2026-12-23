@@ -2809,7 +2809,7 @@
     "deleteRequestFromHint": "{{name}} ha chiesto l'eliminazione di questo fascicolo.",
     "deleteRequestReason": "Motivo: {{reason}}",
     "deleteRequestNoReason": "Nessun motivo indicato.",
-    "deleteRequestDecisionPlaceholder": "Motivazione della tua decisione (in caso di rifiuto visibile al paziente)",
+    "deleteRequestDecisionPlaceholder": "Motivazione della tua decisione (facoltativo)",
     "deleteRequestAccept": "Accetta ed elimina",
     "deleteRequestReject": "Rifiuta",
     "share": {

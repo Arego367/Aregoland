@@ -3232,7 +3232,7 @@
     "deleteRequestFromHint": "{{name}} a cerut ștergerea acestui fișier.",
     "deleteRequestReason": "Motiv: {{reason}}",
     "deleteRequestNoReason": "Niciun motiv indicat.",
-    "deleteRequestDecisionPlaceholder": "Motivația deciziei tale (vizibilă pentru pacient în caz de refuz)",
+    "deleteRequestDecisionPlaceholder": "Motivația deciziei tale (opțional)",
     "deleteRequestAccept": "Acceptă și șterge",
     "deleteRequestReject": "Refuză",
     "share": {

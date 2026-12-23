@@ -5503,7 +5503,7 @@
       "relayToLabel": "Range to",
       "relayApply": "Apply",
       "relayDefaults": "Default ports",
-      "relayBadPorts": "These ports don't fit together. The two ports must differ and lie outside the range; the range spans at most 16383 ports.",
+      "relayBadPorts": "These ports don't work. Every port must be between 1024 and 65535. The two ports must differ and lie outside the range; the range spans at most 16383 ports.",
       "relayAddress": "Whoever you call sees your Nest's address ({{ip}}) while the call is set up. If your Nest is at home, that is your home address.",
       "relayAddressNoIp": "Whoever you call sees your Nest's address while the call is set up. If your Nest is at home, that is your home address.",
       "relaySaveFailed": "Your choice did not reach the Nest. Try again in a moment.",
@@ -5970,7 +5970,7 @@
     "deleteRequestFromHint": "{{name}} has asked for this record to be deleted.",
     "deleteRequestReason": "Reason: {{reason}}",
     "deleteRequestNoReason": "No reason given.",
-    "deleteRequestDecisionPlaceholder": "Reason for your decision (shown to the patient if you decline)",
+    "deleteRequestDecisionPlaceholder": "Reason for your decision (optional)",
     "deleteRequestAccept": "Accept and delete",
     "deleteRequestReject": "Decline",
     "share": {

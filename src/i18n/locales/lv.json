@@ -2808,7 +2808,7 @@
     "deleteRequestFromHint": "{{name}} lūdz izdzēst šo lietu.",
     "deleteRequestReason": "Iemesls: {{reason}}",
     "deleteRequestNoReason": "Iemesls nav norādīts.",
-    "deleteRequestDecisionPlaceholder": "Pamatojums tavam lēmumam (redzams pacientam, ja noraidīsi)",
+    "deleteRequestDecisionPlaceholder": "Pamatojums tavam lēmumam (neobligāti)",
     "deleteRequestAccept": "Pieņemt un dzēst",
     "deleteRequestReject": "Noraidīt",
     "share": {

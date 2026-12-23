@@ -2809,7 +2809,7 @@
     "deleteRequestFromHint": "{{name}} a demandé la suppression de ce dossier.",
     "deleteRequestReason": "Motif : {{reason}}",
     "deleteRequestNoReason": "Aucun motif indiqué.",
-    "deleteRequestDecisionPlaceholder": "Justification de ta décision (visible pour le patient en cas de refus)",
+    "deleteRequestDecisionPlaceholder": "Justification de ta décision (facultatif)",
     "deleteRequestAccept": "Accepter et supprimer",
     "deleteRequestReject": "Refuser",
     "share": {

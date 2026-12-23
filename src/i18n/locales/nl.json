@@ -2806,7 +2806,7 @@
     "deleteRequestFromHint": "{{name}} heeft om verwijdering van dit dossier gevraagd.",
     "deleteRequestReason": "Reden: {{reason}}",
     "deleteRequestNoReason": "Geen reden opgegeven.",
-    "deleteRequestDecisionPlaceholder": "Motivatie voor je beslissing (bij afwijzen zichtbaar voor de patiënt)",
+    "deleteRequestDecisionPlaceholder": "Motivatie voor je beslissing (optioneel)",
     "deleteRequestAccept": "Accepteren en verwijderen",
     "deleteRequestReject": "Afwijzen",
     "share": {

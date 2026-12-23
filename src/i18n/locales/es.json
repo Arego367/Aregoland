@@ -2809,7 +2809,7 @@
     "deleteRequestFromHint": "{{name}} ha pedido borrar este expediente.",
     "deleteRequestReason": "Motivo: {{reason}}",
     "deleteRequestNoReason": "No se ha indicado ningún motivo.",
-    "deleteRequestDecisionPlaceholder": "Justificación de tu decisión (visible para el paciente si rechazas)",
+    "deleteRequestDecisionPlaceholder": "Justificación de tu decisión (opcional)",
     "deleteRequestAccept": "Aceptar y borrar",
     "deleteRequestReject": "Rechazar",
     "share": {

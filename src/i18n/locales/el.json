@@ -2809,7 +2809,7 @@
     "deleteRequestFromHint": "{{name}} ζήτησε τη διαγραφή αυτού του αρχείου.",
     "deleteRequestReason": "Αιτιολογία: {{reason}}",
     "deleteRequestNoReason": "Δεν δόθηκε αιτιολογία.",
-    "deleteRequestDecisionPlaceholder": "Αιτιολόγηση της απόφασής σου (σε περίπτωση απόρριψης είναι ορατή στον ασθενή)",
+    "deleteRequestDecisionPlaceholder": "Αιτιολόγηση της απόφασής σου (προαιρετικά)",
     "deleteRequestAccept": "Αποδοχή και διαγραφή",
     "deleteRequestReject": "Απόρριψη",
     "share": {

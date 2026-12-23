@@ -2806,7 +2806,7 @@
     "deleteRequestFromHint": "Prośba o usunięcie tych akt od {{name}}.",
     "deleteRequestReason": "Powód: {{reason}}",
     "deleteRequestNoReason": "Nie podano powodu.",
-    "deleteRequestDecisionPlaceholder": "Uzasadnienie Twojej decyzji (widoczne dla pacjenta w przypadku odrzucenia)",
+    "deleteRequestDecisionPlaceholder": "Uzasadnienie Twojej decyzji (opcjonalnie)",
     "deleteRequestAccept": "Zaakceptuj i usuń",
     "deleteRequestReject": "Odrzuć",
     "share": {

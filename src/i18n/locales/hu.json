@@ -2809,7 +2809,7 @@
     "deleteRequestFromHint": "{{name}} kérte ennek az aktának a törlését.",
     "deleteRequestReason": "Indok: {{reason}}",
     "deleteRequestNoReason": "Nincs megadva indok.",
-    "deleteRequestDecisionPlaceholder": "A döntésed indoklása (elutasítás esetén a páciens is látja)",
+    "deleteRequestDecisionPlaceholder": "A döntésed indoklása (nem kötelező)",
     "deleteRequestAccept": "Elfogadás és törlés",
     "deleteRequestReject": "Elutasítás",
     "share": {

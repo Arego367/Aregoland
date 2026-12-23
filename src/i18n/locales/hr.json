@@ -2806,7 +2806,7 @@
     "deleteRequestFromHint": "{{name}} traži brisanje ovog dosjea.",
     "deleteRequestReason": "Razlog: {{reason}}",
     "deleteRequestNoReason": "Razlog nije naveden.",
-    "deleteRequestDecisionPlaceholder": "Obrazloženje tvoje odluke (kod odbijanja vidljivo pacijentu)",
+    "deleteRequestDecisionPlaceholder": "Obrazloženje tvoje odluke (neobavezno)",
     "deleteRequestAccept": "Prihvati i izbriši",
     "deleteRequestReject": "Odbij",
     "share": {

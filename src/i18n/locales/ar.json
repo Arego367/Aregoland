@@ -2809,7 +2809,7 @@
     "deleteRequestFromHint": "طلب «{{name}}» حذف هذا الملف.",
     "deleteRequestReason": "السبب: {{reason}}",
     "deleteRequestNoReason": "لم يُذكر أي سبب.",
-    "deleteRequestDecisionPlaceholder": "مبرر قرارك (يظهر للمريض عند الرفض)",
+    "deleteRequestDecisionPlaceholder": "مبرر قرارك (اختياري)",
     "deleteRequestAccept": "قبول وحذف",
     "deleteRequestReject": "رفض",
     "share": {

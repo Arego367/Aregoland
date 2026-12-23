@@ -2808,7 +2808,7 @@
     "deleteRequestFromHint": "{{name}} paprašė pašalinti šią bylą.",
     "deleteRequestReason": "Priežastis: {{reason}}",
     "deleteRequestNoReason": "Priežastis nenurodyta.",
-    "deleteRequestDecisionPlaceholder": "Jūsų sprendimo pagrindimas (atmetimo atveju matomas pacientui)",
+    "deleteRequestDecisionPlaceholder": "Jūsų sprendimo pagrindimas (neprivaloma)",
     "deleteRequestAccept": "Priimti ir pašalinti",
     "deleteRequestReject": "Atmesti",
     "share": {

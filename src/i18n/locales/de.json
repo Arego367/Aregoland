@@ -5722,7 +5722,7 @@
       "relayToLabel": "Bereich bis",
       "relayApply": "Übernehmen",
       "relayDefaults": "Standard-Ports",
-      "relayBadPorts": "Diese Ports passen nicht zusammen. Die zwei Ports müssen verschieden sein und dürfen nicht im Bereich liegen, der Bereich umfasst höchstens 16383 Ports.",
+      "relayBadPorts": "Mit diesen Ports geht es nicht. Jeder Port muss zwischen 1024 und 65535 liegen. Die zwei Ports müssen verschieden sein und dürfen nicht im Bereich liegen, der Bereich umfasst höchstens 16383 Ports.",
       "relayAddress": "Wer mit dir telefoniert, sieht beim Aufbau des Anrufs die Adresse deines Nests ({{ip}}). Steht dein Nest zuhause, ist das deine Heim-Adresse.",
       "relayAddressNoIp": "Wer mit dir telefoniert, sieht beim Aufbau des Anrufs die Adresse deines Nests. Steht dein Nest zuhause, ist das deine Heim-Adresse.",
       "relaySaveFailed": "Deine Wahl kam nicht beim Nest an. Versuch es gleich noch einmal.",
@@ -6045,7 +6045,7 @@
     "deleteRequestFromHint": "{{name}} hat um Löschung dieser Akte gebeten.",
     "deleteRequestReason": "Grund: {{reason}}",
     "deleteRequestNoReason": "Kein Grund angegeben.",
-    "deleteRequestDecisionPlaceholder": "Begründung für deine Entscheidung (bei Ablehnen sichtbar für den Patient)",
+    "deleteRequestDecisionPlaceholder": "Begründung für deine Entscheidung (optional)",
     "deleteRequestAccept": "Annehmen und löschen",
     "deleteRequestReject": "Ablehnen",
     "share": {

@@ -2806,7 +2806,7 @@
     "deleteRequestFromHint": "{{name}} har bedt om sletning af denne journal.",
     "deleteRequestReason": "Årsag: {{reason}}",
     "deleteRequestNoReason": "Ingen årsag angivet.",
-    "deleteRequestDecisionPlaceholder": "Begrundelse for din beslutning (synlig for patienten ved afvisning)",
+    "deleteRequestDecisionPlaceholder": "Begrundelse for din beslutning (valgfri)",
     "deleteRequestAccept": "Accepter og slet",
     "deleteRequestReject": "Afvis",
     "share": {

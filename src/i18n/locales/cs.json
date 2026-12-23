@@ -2806,7 +2806,7 @@
     "deleteRequestFromHint": "{{name}} požádal/a o smazání tohoto spisu.",
     "deleteRequestReason": "Důvod: {{reason}}",
     "deleteRequestNoReason": "Důvod nebyl uveden.",
-    "deleteRequestDecisionPlaceholder": "Zdůvodnění tvého rozhodnutí (při zamítnutí viditelné pro pacienta)",
+    "deleteRequestDecisionPlaceholder": "Zdůvodnění tvého rozhodnutí (volitelné)",
     "deleteRequestAccept": "Přijmout a smazat",
     "deleteRequestReject": "Zamítnout",
     "share": {

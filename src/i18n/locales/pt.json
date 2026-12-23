@@ -2809,7 +2809,7 @@
     "deleteRequestFromHint": "{{name}} pediu a eliminação desta ficha.",
     "deleteRequestReason": "Motivo: {{reason}}",
     "deleteRequestNoReason": "Sem motivo indicado.",
-    "deleteRequestDecisionPlaceholder": "Justificação da tua decisão (visível para o paciente em caso de recusa)",
+    "deleteRequestDecisionPlaceholder": "Justificação da tua decisão (opcional)",
     "deleteRequestAccept": "Aceitar e eliminar",
     "deleteRequestReject": "Recusar",
     "share": {

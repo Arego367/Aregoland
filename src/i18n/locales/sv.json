@@ -2806,7 +2806,7 @@
     "deleteRequestFromHint": "{{name}} har bett om att den här akten tas bort.",
     "deleteRequestReason": "Anledning: {{reason}}",
     "deleteRequestNoReason": "Ingen anledning angiven.",
-    "deleteRequestDecisionPlaceholder": "Motivering för ditt beslut (synlig för patienten vid avslag)",
+    "deleteRequestDecisionPlaceholder": "Motivering för ditt beslut (valfritt)",
     "deleteRequestAccept": "Acceptera och ta bort",
     "deleteRequestReject": "Avslå",
     "share": {

@@ -2806,7 +2806,7 @@
     "deleteRequestFromHint": "{{name}} prosi za brisanje tega spisa.",
     "deleteRequestReason": "Razlog: {{reason}}",
     "deleteRequestNoReason": "Razlog ni naveden.",
-    "deleteRequestDecisionPlaceholder": "Obrazložitev tvoje odločitve (pri zavrnitvi vidna bolniku)",
+    "deleteRequestDecisionPlaceholder": "Obrazložitev tvoje odločitve (neobvezno)",
     "deleteRequestAccept": "Sprejmi in izbriši",
     "deleteRequestReject": "Zavrni",
     "share": {

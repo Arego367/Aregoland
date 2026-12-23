@@ -2808,7 +2808,7 @@
     "deleteRequestFromHint": "От {{name}} поступила просьба удалить этот документ.",
     "deleteRequestReason": "Причина: {{reason}}",
     "deleteRequestNoReason": "Причина не указана.",
-    "deleteRequestDecisionPlaceholder": "Обоснование вашего решения (при отказе будет видно пациенту)",
+    "deleteRequestDecisionPlaceholder": "Обоснование вашего решения (необязательно)",
     "deleteRequestAccept": "Принять и удалить",
     "deleteRequestReject": "Отклонить",
     "share": {

@@ -2809,7 +2809,7 @@
     "deleteRequestFromHint": "{{name}} on pyytänyt tämän tiedoston poistamista.",
     "deleteRequestReason": "Syy: {{reason}}",
     "deleteRequestNoReason": "Syytä ei ilmoitettu.",
-    "deleteRequestDecisionPlaceholder": "Perustelu päätöksellesi (näkyy potilaalle, jos hylkäät)",
+    "deleteRequestDecisionPlaceholder": "Perustelu päätöksellesi (valinnainen)",
     "deleteRequestAccept": "Hyväksy ja poista",
     "deleteRequestReject": "Hylkää",
     "share": {

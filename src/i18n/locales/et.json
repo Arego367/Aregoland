@@ -2809,7 +2809,7 @@
     "deleteRequestFromHint": "{{name}} palus selle toimiku kustutamist.",
     "deleteRequestReason": "Põhjus: {{reason}}",
     "deleteRequestNoReason": "Põhjust ei ole märgitud.",
-    "deleteRequestDecisionPlaceholder": "Sinu otsuse põhjendus (tagasilükkamise korral nähtav patsiendile)",
+    "deleteRequestDecisionPlaceholder": "Sinu otsuse põhjendus (valikuline)",
     "deleteRequestAccept": "Nõustu ja kustuta",
     "deleteRequestReject": "Lükka tagasi",
     "share": {

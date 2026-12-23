@@ -2809,7 +2809,7 @@
     "deleteRequestFromHint": "{{name}} talab it-tħassir ta’ dan l-inkartament.",
     "deleteRequestReason": "Raġuni: {{reason}}",
     "deleteRequestNoReason": "L-ebda raġuni mogħtija.",
-    "deleteRequestDecisionPlaceholder": "Il-motivazzjoni tad-deċiżjoni tiegħek (tidher lill-pazjent jekk tirrifjuta)",
+    "deleteRequestDecisionPlaceholder": "Il-motivazzjoni tad-deċiżjoni tiegħek (fakultattiv)",
     "deleteRequestAccept": "Aċċetta u ħassar",
     "deleteRequestReject": "Irrifjuta",
     "share": {

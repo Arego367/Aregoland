@@ -2806,7 +2806,7 @@
     "deleteRequestFromHint": "{{name}} har bedt om at denne filen slettes.",
     "deleteRequestReason": "Grunn: {{reason}}",
     "deleteRequestNoReason": "Ingen grunn oppgitt.",
-    "deleteRequestDecisionPlaceholder": "Begrunnelse for avgjørelsen din (synlig for pasienten ved avslag)",
+    "deleteRequestDecisionPlaceholder": "Begrunnelse for avgjørelsen din (valgfritt)",
     "deleteRequestAccept": "Godta og slett",
     "deleteRequestReject": "Avslå",
     "share": {
