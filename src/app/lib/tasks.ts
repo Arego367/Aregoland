@@ -414,6 +414,51 @@ export const taskSwitchFields = (
 ): Pick<Task, "dueTime" | "priority" | "priorityEscalation" | "allowMultiTap" | "timesPerDay" | "timeBlockId" | "listId"> =>
   tasksAsk("switchFields", { switches, hasDue, repeats });
 
+/**
+ * One row of „Wartet auf …" on the task page (805, core `task_editor.rs`):
+ * a task or list entry with its count or days, or an appointment, over once
+ * it is past. `title` is the source's (none = it is gone).
+ */
+export type TaskWaitRow =
+  | {
+      kind: "task";
+      sourceTaskId: string;
+      mode: "COUNT" | "TIME";
+      threshold: number;
+      intervalDays: number;
+      lastResolvedAt?: string;
+      title?: string;
+      listId?: string;
+    }
+  | { kind: "event"; sourceEventId: string; sourceEventDate?: string; title?: string; date?: string };
+
+/** What a stored task waits for, one row per source (core `waitRows`). */
+export const taskWaitRows = (task: Task | null | undefined, events?: readonly CalendarEvent[]): TaskWaitRow[] =>
+  tasksAsk("waitRows", { task: task ?? undefined, events });
+
+/**
+ * What the task `id` (none = a new one) can wait for, as rows to add (core
+ * `waitChoices`): own tasks and entries that do not wait for it themselves
+ * (2944 e14), then the appointments not over yet. Unsorted.
+ */
+export const taskWaitChoices = (
+  id: string | undefined,
+  own: Iterable<string>,
+  events?: readonly CalendarEvent[],
+): TaskWaitRow[] => tasksAsk("waitChoices", { id, own: [...own], events, localToday: localTodayIso() });
+
+/**
+ * The sub-tasks the page of `id` shows, the oldest first (5.49, core
+ * `editing`); undefined where there can be none: a sub-task, a list entry.
+ */
+export function taskSubtasks(id: string, myDeviceId: string | null | undefined, own: Iterable<string>): Task[] | undefined {
+  const page = tasksAsk<{ holdsSubs?: boolean; subs?: Task[] } | undefined>("editing", { id, myDeviceId: myDeviceId ?? undefined, own: [...own] });
+  return page?.holdsSubs ? page.subs : undefined;
+}
+
+/** What the rows save as `dependsOn` (core `waitDeps`). */
+export const taskWaitDeps = (rows: readonly TaskWaitRow[]): TaskDependency[] => tasksAsk("waitDeps", { rows });
+
 /** Removes the task with its sub-tasks (5.34); an occurrence id ticks that occurrence instead. */
 export function removeTask(id: string): void {
   removeTaskInternal(id, true);

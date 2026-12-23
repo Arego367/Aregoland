@@ -48,14 +48,16 @@ import {
   TASK_PRIORITY_DEFAULT,
 } from "@/app/types";
 import {
-  taskDependencies,
+  taskSubtasks,
   taskSwitches,
   taskSwitchFields,
-  isCalendarEventPast,
+  taskWaitChoices,
+  taskWaitDeps,
+  taskWaitRows,
+  type TaskWaitRow,
   ownDeviceIds,
 } from "@/app/lib/tasks";
 import { isRRuleEditableInForm, rruleLabel } from "@/app/lib/rrule";
-import { eventDatesInRange } from "@/app/lib/event-span";
 import Button from "./Button";
 import CollapsibleSection, { SectionRow } from "./CollapsibleSection";
 import { FormGroup, FormPart, FormHead } from "./FormGroup";
@@ -282,71 +284,11 @@ function reminderChoiceLabel(row: ReminderRow, t: TFn): string {
  *    Bauhaus") — wird erst beim Speichern über `onCreateBlockerTask` real.
  */
 type BlockerEntry =
-  | {
-      kind: 'task';
-      sourceTaskId: string;
-      mode: 'COUNT' | 'TIME';
-      threshold: number;
-      intervalDays: number;
-      lastResolvedAt?: string;
-    }
-  | { kind: 'event'; sourceEventId: string; sourceEventDate?: string }
+  | TaskWaitRow
   | { kind: 'draft'; draftId: string; title: string; listId?: string };
 
-const DEFAULT_TRIGGER_COUNT = 1;
-const DEFAULT_TRIGGER_DAYS = 30;
-
-function dependenciesToBlockers(deps: TaskDependency[] | undefined): BlockerEntry[] {
-  const out: BlockerEntry[] = [];
-  // Dedupe pro Quelle — doppelte Einträge auf dieselbe Quelle (Sync-/Bestand-
-  // Kanten) sind bei UND-Logik bedeutungslos und würden React-Keys kollidieren.
-  const seen = new Set<string>();
-  for (const dep of deps ?? []) {
-    if (dep.sourceEventId) {
-      if (seen.has(`e:${dep.sourceEventId}`)) continue;
-      seen.add(`e:${dep.sourceEventId}`);
-      out.push({
-        kind: 'event',
-        sourceEventId: dep.sourceEventId,
-        sourceEventDate: dep.sourceEventDate,
-      });
-    } else if (dep.sourceTaskId) {
-      if (seen.has(`t:${dep.sourceTaskId}`)) continue;
-      seen.add(`t:${dep.sourceTaskId}`);
-      const timeMode = dep.intervalDays != null && dep.intervalDays > 0;
-      out.push({
-        kind: 'task',
-        sourceTaskId: dep.sourceTaskId,
-        mode: timeMode ? 'TIME' : 'COUNT',
-        threshold: dep.threshold ?? DEFAULT_TRIGGER_COUNT,
-        intervalDays: timeMode ? dep.intervalDays! : DEFAULT_TRIGGER_DAYS,
-        lastResolvedAt: dep.lastResolvedAt,
-      });
-    }
-  }
-  return out;
-}
-
-function blockerToDependency(b: BlockerEntry): TaskDependency | null {
-  if (b.kind === 'event') {
-    return { sourceEventId: b.sourceEventId, sourceEventDate: b.sourceEventDate };
-  }
-  if (b.kind === 'task') {
-    if (b.mode === 'TIME') {
-      return {
-        sourceTaskId: b.sourceTaskId,
-        intervalDays: Math.max(1, Math.floor(b.intervalDays)),
-        lastResolvedAt: b.lastResolvedAt,
-      };
-    }
-    return {
-      sourceTaskId: b.sourceTaskId,
-      threshold: Math.max(1, Math.floor(b.threshold)),
-      lastResolvedAt: b.lastResolvedAt,
-    };
-  }
-  return null; // Drafts löst handleSave über onCreateBlockerTask auf.
-}
+/** One key per source, so none is offered or added twice. */
+const waitKey = (r: TaskWaitRow): string => (r.kind === 'task' ? `task:${r.sourceTaskId}` : `event:${r.sourceEventId}`);
 
 /**
  * Die eine Flaeche fuer JEDE Blocker-Zeile — aufklappend oder nicht (0.1.36).
@@ -469,7 +411,7 @@ export default function TaskEditorModal({
   // Blocker-Picker-State (1155b → 805): Liste statt Einzel-Trigger. Bestand
   // (Einzelobjekt aus Alt-Replikaten) normalisiert `taskDependencies`.
   const [blockers, setBlockers] = useState<BlockerEntry[]>(() =>
-    dependenciesToBlockers(initial ? taskDependencies(initial) : undefined),
+    taskWaitRows(initial, calendarEvents ?? []),
   );
   // Schnell-Anlage-Entwurf (805): Titel + Ziel ('' = freistehende Aufgabe).
   const [blockerDraftTitle, setBlockerDraftTitle] = useState("");
@@ -565,65 +507,17 @@ export default function TaskEditorModal({
   // aktuelle Task und dessen eigene Subs (Anti-Loop). Eingeladene Tasks werden
   // ausgeblendet — deren `completedDates` reflektieren nur den lokalen
   // Member-Status.
-  // Keine Kreise (2944 e14): eine Aufgabe, die — direkt oder über weitere
-  // Blocker — selbst auf DIESE wartet, kann nicht ihr Blocker sein. Sonst warteten
-  // beide aufeinander und blieben für immer unsichtbar (`isTaskVisible`).
-  const triggerSources = useMemo<{ task: Task; list: TaskList | undefined }[]>(() => {
-    if (!allTasks) return [];
-    const selfId = initial?.id;
-    const listById = new Map(lists.map((l) => [l.id, l] as const));
-    const depsOf = new Map<string, string[]>();
-    for (const t of allTasks) {
-      depsOf.set(t.id, taskDependencies(t).map((d) => d.sourceTaskId).filter((x): x is string => !!x));
-    }
-    const waitsOnSelf = (startId: string): boolean => {
-      if (!selfId) return false;
-      const seen = new Set<string>();
-      const stack = [startId];
-      while (stack.length) {
-        const id = stack.pop()!;
-        if (seen.has(id)) continue;
-        seen.add(id);
-        for (const dep of depsOf.get(id) ?? []) {
-          // Vorkommen-Kennungen (`master@datum`) zählen über den Master.
-          const depId = dep.split("@")[0];
-          if (depId === selfId) return true;
-          stack.push(depId);
-        }
-      }
-      return false;
+  // Keine Kreise (2944 e14) — die Regel steht im Kern (`waitChoices`, 4477sq),
+  // ebenso die Termine (805): kommende ab heute, bei Serien das nächste noch
+  // nicht beendete Vorkommen.
+  const waitChoices = useMemo(() => {
+    const byTitle = (a: TaskWaitRow, b: TaskWaitRow) => (a.title || "").localeCompare(b.title || "");
+    const rows = allTasks || calendarEvents ? taskWaitChoices(initial?.id, ownIds, calendarEvents ?? []) : [];
+    return {
+      tasks: allTasks ? rows.filter((r) => r.kind === "task").sort(byTitle) : [],
+      events: rows.filter((r) => r.kind === "event").sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "") || byTitle(a, b)),
     };
-    return allTasks
-      .filter((t) => t.id !== selfId)
-      .filter((t) => !(selfId && t.parentTaskId === selfId))
-      .filter((t) => !waitsOnSelf(t.id))
-      .filter((t) => !t.invitedBy || ownIds.has(t.invitedBy))
-      .map((t) => ({ task: t, list: t.listId ? listById.get(t.listId) : undefined }))
-      .sort((a, b) => (a.task.title || "").localeCompare(b.task.title || ""));
-  }, [allTasks, initial?.id, lists, ownIds]);
-
-  // Blocker-Quellen Termine (805): kommende Termine ab heute (LOKALES Datum —
-  // Termine leben in lokaler Wanduhrzeit), bei Serien das nächste noch nicht
-  // beendete Vorkommen (das wird in `sourceEventDate` festgehalten). Bereits
-  // beendete Termine wären als Blocker sofort erfüllt und bleiben draußen —
-  // auch heutige, deren Endzeit schon vorbei ist (`isCalendarEventPast`).
-  const eventChoices = useMemo<{ event: CalendarEvent; date: string }[]>(() => {
-    if (!calendarEvents) return [];
-    const now = new Date();
-    const m = now.getMonth() + 1;
-    const dd = now.getDate();
-    const today = `${now.getFullYear()}-${m < 10 ? "0" : ""}${m}-${dd < 10 ? "0" : ""}${dd}`;
-    const horizonMs = Date.parse(`${today}T00:00:00Z`) + 400 * 86_400_000;
-    const horizon = new Date(horizonMs).toISOString().slice(0, 10);
-    const out: { event: CalendarEvent; date: string }[] = [];
-    for (const ev of calendarEvents) {
-      // Wiederholung UND Spanne (5.4.4) in einem — sonst fehlte eine Schulung,
-      // die gestern begann und heute noch läuft.
-      const next = eventDatesInRange(ev, today, horizon).find((d) => !isCalendarEventPast(ev, d));
-      if (next) out.push({ event: ev, date: next });
-    }
-    return out.sort((a, b) => a.date.localeCompare(b.date) || (a.event.title || "").localeCompare(b.event.title || ""));
-  }, [calendarEvents]);
+  }, [allTasks, calendarEvents, initial?.id, ownIds]);
 
   // Anzeige-Label eines Blockers — Task-Quellen auch außerhalb der wählbaren
   // `triggerSources` auflösen (Bestand kann z.B. auf eingeladene Tasks zeigen).
@@ -632,7 +526,7 @@ export default function TaskEditorModal({
     if (b.kind === 'event') {
       const ev = calendarEvents?.find((e) => e.id === b.sourceEventId);
       if (!ev) return t("day.editorBlockerEventGone");
-      const date = b.sourceEventDate ?? ev.date;
+      const date = b.date ?? b.sourceEventDate ?? ev.date;
       return `${ev.title} — ${new Date(`${date}T00:00:00`).toLocaleDateString(appLocale())}`;
     }
     const source = allTasks?.find((s) => s.id === b.sourceTaskId);
@@ -649,12 +543,11 @@ export default function TaskEditorModal({
   // A house task holds no sub-tasks (4851e): the section and its hint stay away.
   const showSubtaskSection =
     !copyMode && !!initial?.id && !initial.parentTaskId && !initial.listId;
-  const subtasks = useMemo<Task[]>(() => {
-    if (!showSubtaskSection || !allTasks) return [];
-    return allTasks
-      .filter((t) => t.parentTaskId === initial!.id)
-      .sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""));
-  }, [showSubtaskSection, allTasks, initial]);
+  // Which they are and in what order is the core's (4477sq); `allTasks` moves with every change.
+  const subtasks = useMemo<Task[]>(
+    () => (showSubtaskSection && allTasks ? taskSubtasks(initial!.id, myDeviceId, ownIds) ?? [] : []),
+    [showSubtaskSection, allTasks, initial, myDeviceId, ownIds],
+  );
 
   // Picking a row picks the PERSON: unpicking drops every id of hers, including
   // one a selection from before the fold still carries (1967b).
@@ -675,17 +568,16 @@ export default function TaskEditorModal({
     const recurrence = !canRecur ? undefined : rruleLocked ? initial?.recurrence : repeatToRRule(repeat);
     // Blocker auflösen (805): Drafts werden erst JETZT über den Parent angelegt
     // — bricht der Nutzer den Editor vorher ab, ist nichts entstanden.
-    const resolvedDeps: TaskDependency[] = [];
+    const waitRows: TaskWaitRow[] = [];
     for (const b of blockers) {
       // 5267: only what stands under a switch that is on.
       if (!dependsOnAny || (b.kind === 'draft' ? !beforeOn : !waitsOn)) continue;
       if (b.kind === 'draft') {
         const created = onCreateBlockerTask?.({ title: b.title, listId: b.listId });
-        if (created) resolvedDeps.push({ sourceTaskId: created.id, threshold: 1 });
+        if (created) waitRows.push({ kind: 'task', sourceTaskId: created.id, mode: 'COUNT', threshold: 1, intervalDays: 1 });
         continue;
       }
-      const dep = blockerToDependency(b);
-      if (dep) resolvedDeps.push(dep);
+      waitRows.push(b);
     }
     // Entwurf VOR `onSave` abschließen: `onSave` schließt das Modal, und ein
     // State-Setzer danach liefe auf einer bereits ausgehängten Komponente ins
@@ -706,7 +598,7 @@ export default function TaskEditorModal({
       reminders: savedReminders.reminders,
       recurrence,
       invitedMemberIds: memberIds.length > 0 ? memberIds : undefined,
-      dependsOn: resolvedDeps.length > 0 ? resolvedDeps : null,
+      dependsOn: waitRows.length > 0 ? taskWaitDeps(waitRows) : null,
       // 5267/4477sp: a switch turned off drops what stands under it (core `switchFields`).
       ...taskSwitchFields({
         dueTimeOn: dueTimeOn && !house, dueTime,
@@ -762,46 +654,9 @@ export default function TaskEditorModal({
   // ── Blocker-Handler (805) ──────────────────────────────────────────────────
 
   const addBlockerFromSelect = (value: string) => {
-    if (value.startsWith('task:')) {
-      const sourceTaskId = value.slice(5);
-      setBlockers((prev) =>
-        // Guard gegen Doppel-Adds: dieselbe Quelle zweimal aus der Liste
-        // gegriffen fügt sie nicht zweimal ein. (Beim früheren nativen Select
-        // war er zusätzlich nötig, weil dort schon die Pfeiltasten-Navigation
-        // pro Schritt ein change-Event feuerte; das Auswahl-Feld meldet erst
-        // beim Bestätigen.)
-        prev.some((b) => b.kind === 'task' && b.sourceTaskId === sourceTaskId)
-          ? prev
-          : [
-              ...prev,
-              {
-                kind: 'task',
-                sourceTaskId,
-                mode: 'COUNT',
-                threshold: DEFAULT_TRIGGER_COUNT,
-                intervalDays: DEFAULT_TRIGGER_DAYS,
-              },
-            ],
-      );
-    } else if (value.startsWith('event:')) {
-      const sourceEventId = value.slice(6);
-      const choice = eventChoices.find((c) => c.event.id === sourceEventId);
-      if (!choice) return;
-      setBlockers((prev) =>
-        prev.some((b) => b.kind === 'event' && b.sourceEventId === sourceEventId)
-          ? prev
-          : [
-              ...prev,
-              {
-                kind: 'event',
-                sourceEventId,
-                // Nur Serien halten ihr Vorkommen fest — einmalige Termine lesen ihr
-                // Datum live vom Event, damit eine Verschiebung mitwandert.
-                sourceEventDate: choice.event.rrule ? choice.date : undefined,
-              },
-            ],
-      );
-    }
+    const choice = [...selectableTaskSources, ...selectableEventChoices].find((r) => waitKey(r) === value);
+    // Guard gegen Doppel-Adds: dieselbe Quelle steht nie zweimal da.
+    if (choice) setBlockers((prev) => (prev.some((b) => b.kind !== 'draft' && waitKey(b) === value) ? prev : [...prev, choice]));
   };
 
   const removeBlocker = (idx: number) => {
@@ -824,14 +679,9 @@ export default function TaskEditorModal({
   };
 
   // Schon verknüpfte Quellen aus dem Add-Select ausblenden (kein Doppel-Blocker).
-  const usedTaskIds = new Set(
-    blockers.flatMap((b) => (b.kind === 'task' ? [b.sourceTaskId] : [])),
-  );
-  const usedEventIds = new Set(
-    blockers.flatMap((b) => (b.kind === 'event' ? [b.sourceEventId] : [])),
-  );
-  const selectableTaskSources = triggerSources.filter((e) => !usedTaskIds.has(e.task.id));
-  const selectableEventChoices = eventChoices.filter((c) => !usedEventIds.has(c.event.id));
+  const usedSources = new Set(blockers.flatMap((b) => (b.kind === 'draft' ? [] : [waitKey(b)])));
+  const selectableTaskSources = waitChoices.tasks.filter((r) => !usedSources.has(waitKey(r)));
+  const selectableEventChoices = waitChoices.events.filter((r) => !usedSources.has(waitKey(r)));
 
   const handleKey = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !readOnly) handleSave();
@@ -1438,17 +1288,15 @@ export default function TaskEditorModal({
                               noMatch: (query) => t("day.blockerSearchNone", { query }),
                             }}
                             options={[
-                              ...selectableTaskSources.map(({ task, list }) => ({
-                                value: `task:${task.id}`,
+                              ...selectableTaskSources.map((r) => ({
+                                value: waitKey(r),
                                 group: t("day.editorBlockerGroupTasks"),
-                                label: list
-                                  ? t("day.editorTriggerSourceListPrefix", { list: list.title, title: task.title })
-                                  : task.title,
+                                label: blockerLabel(r),
                               })),
-                              ...selectableEventChoices.map(({ event, date }) => ({
-                                value: `event:${event.id}`,
+                              ...selectableEventChoices.map((r) => ({
+                                value: waitKey(r),
                                 group: t("day.editorBlockerGroupEvents"),
-                                label: `${event.title} — ${new Date(`${date}T00:00:00`).toLocaleDateString(appLocale())}`,
+                                label: blockerLabel(r),
                               })),
                             ]}
                           />

@@ -36,6 +36,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,6 +71,12 @@ import org.json.JSONObject
 
 /** Where the proposal form starts: the shown day, or the tapped free slot with its full hour. */
 data class ProposalStart(val date: String, val startTime: String? = null)
+
+/** The open form across a configuration change; nothing saved = none open. */
+internal val ProposalStartSaver = listSaver<ProposalStart?, String?>(
+    save = { if (it == null) emptyList() else listOf(it.date, it.startTime) },
+    restore = { l -> if (l.isEmpty()) null else ProposalStart(l[0].orEmpty(), l[1]) },
+)
 
 /** [tick] moves with every change of the stores: the last proposals are read again (an answer came in). */
 @Composable

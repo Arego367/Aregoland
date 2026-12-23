@@ -175,7 +175,7 @@ pub fn parse_midnight(s: &[u16]) -> f64 {
 }
 
 /// `new Date(ms).toISOString().slice(0, 10)` for a day the store holds.
-fn iso_day(ms: f64) -> R<Jv> {
+pub(crate) fn iso_day(ms: f64) -> R<Jv> {
     if !ms.is_finite() || ms.abs() > 8.64e15 {
         return Err(CoreError::Format("RangeError: Invalid time value".into()));
     }
@@ -1538,7 +1538,7 @@ fn next_day(date: &Jv) -> R<Jv> {
 }
 
 impl<'a> Session<'a> {
-    fn local_today(&self) -> Jv {
+    pub(crate) fn local_today(&self) -> Jv {
         or_undef(self.local_today.clone())
     }
 
@@ -1577,6 +1577,14 @@ impl<'a> Session<'a> {
         let t = self.local_today();
         let ev = def(ev).cloned().ok_or_else(|| type_error("Cannot read properties of undefined (reading 'date')"))?;
         self.event_past(&ev, occ, &t)
+    }
+
+    /// The appointments the caller handed in, else the stored ones.
+    pub(crate) fn events_or_stored(&self, events: Option<&Jv>) -> R<Vec<Jv>> {
+        if truthy(events) {
+            return js::iterate(events);
+        }
+        Ok(super::events::load(self.cx))
     }
 
     /// `resolveEvents(deps, events)`.
@@ -1904,6 +1912,10 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
             let yes = |n: &str| matches!(g(n), Some(Jv::Bool(true)));
             Some(super::task_editor::switch_fields(g("switches"), yes("hasDue"), yes("repeats"))?)
         }
+        // 4477sq: „Wartet auf …" — the stored rows, what can be added, and what they save.
+        "waitRows" => Some(list(s.wait_rows(g("task"), g("events"))?)),
+        "waitChoices" => Some(list(s.wait_choices(g("id"), &super::members::own_of(g("own")), g("events"))?)),
+        "waitDeps" => Some(list(super::task_editor::wait_deps(g("rows"))?)),
         // 4477qy: the days „Verschieben" offers.
         "putOffDays" => Some(put_off_days(g("day"))?),
         "waitingOn" => {

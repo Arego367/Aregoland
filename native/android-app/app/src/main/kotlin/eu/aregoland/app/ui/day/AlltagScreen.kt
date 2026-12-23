@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -213,10 +214,10 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     }
     var replying by remember { mutableStateOf(false) }
     // 4477jt: the form — a new appointment (free slot) or the own one from its card.
-    var form by remember { mutableStateOf<FormStart?>(null) }
+    var form by rememberSaveable(stateSaver = FormStartSaver) { mutableStateOf<FormStart?>(null) }
     // 4477qz: the task page — a tapped task or a new one.
-    var taskAt by remember { mutableStateOf<TaskStart?>(null) }
-    var proposing by remember { mutableStateOf<ProposalStart?>(null) }
+    var taskAt by rememberSaveable(stateSaver = TaskStartSaver) { mutableStateOf<TaskStart?>(null) }
+    var proposing by rememberSaveable(stateSaver = ProposalStartSaver) { mutableStateOf<ProposalStart?>(null) }
     // null = not read yet: a free slot opens nothing until it is known who may create.
     var proposes by remember { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(day, tick) { proposes = withContext(Dispatchers.Default) { runCatching { day.proposesToGuardian() }.getOrNull() } }
@@ -227,7 +228,8 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     }
     val taskStart = taskAt
     if (taskStart != null) {
-        AlltagTaskForm(day, paint, taskStart, onDone = { taskAt = null }, onMenu = onMenu)
+        // A sub-task opened from its parent's page starts afresh.
+        key(taskStart) { AlltagTaskForm(day, paint, taskStart, onDone = { taskAt = null }, onOpen = { taskAt = TaskStart(it) }, onMenu = onMenu) }
         return
     }
     // 4477nx: a child not yet deciding for itself proposes instead (5.30).

@@ -65,7 +65,7 @@ import { stampUpdatedAt } from '@/app/lib/calendar-sync';
 import { mergeTaskReplicas } from '@/app/lib/tasks-sync';
 import { buildCalendarResync, chunkCalendarResync } from '@/app/lib/calendar-resync';
 import { callSync } from '@/app/lib/day-core';
-import { TASKS_KEY, addTask, addTaskList, askInTaskSession, cancelTask, changeTask, dayTaskRows, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, loadTaskLists, loadTasks, makeTask, markTaskDone, putOffDays, putOffTask, removeTask, reopenTask, removeTaskList, taskDeadlinePassed, taskReminderRow, taskReminderRules, taskSwitches, taskSwitchFields, taskTicksNeeded, taskTurn, taskWaitingOn, tickTask, unmarkTaskDone, updateTask, updateTaskList } from '@/app/lib/tasks';
+import { TASKS_KEY, addTask, addTaskList, askInTaskSession, cancelTask, changeTask, dayTaskRows, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, loadTaskLists, loadTasks, makeTask, markTaskDone, putOffDays, putOffTask, removeTask, reopenTask, removeTaskList, taskDeadlinePassed, taskReminderRow, taskReminderRules, taskSwitches, taskSubtasks, taskSwitchFields, taskTicksNeeded, taskTurn, taskWaitChoices, taskWaitDeps, taskWaitRows, taskWaitingOn, tickTask, unmarkTaskDone, updateTask, updateTaskList } from '@/app/lib/tasks';
 import { renderReminderText, genericReminderTitle } from '@/app/lib/reminder-text';
 import { buildSnapshot } from '@/app/lib/day-widget';
 import { loadDayWidgetFilter } from '@/app/lib/day-preferences';
@@ -5118,6 +5118,52 @@ const taskPage = scenarioOf({
         if (t?.dueTime || t?.priorityEscalation || t?.timesPerDay || t?.timeBlockId || t?.allowMultiTap) throw new Error(`a switch turned off left ${JSON.stringify(t)}`);
         if (t?.priority !== 5 || t.recurrence !== 'FREQ=DAILY') throw new Error('the priority is not normal again, or the repetition went');
         if (taskSwitchFields({ ...kept, rises: true }, true, false).priorityEscalation) throw new Error('„Wird wichtiger“ was saved without a repetition');
+      });
+      // 4477sq: „Wartet auf …" — the rows a task opens with, what they save, what can be added.
+      await ctx.step('waits', async () => {
+        const source = makeTask({ title: 'Testlauf: Quelle' }).id;
+        made.push(source);
+        const events = [
+          { id: 'tm-page-over', title: 'Vorbei', date: '2020-01-01', startTime: '08:00', endTime: '09:00' },
+          { id: 'tm-page-daily', title: 'Täglich', date: '2020-01-01', startTime: '00:00', endTime: '23:59', rrule: 'FREQ=DAILY' },
+        ] as unknown as CalendarEvent[];
+        const choices = taskWaitChoices(id, [ME], events);
+        const task = choices.find((r) => r.kind === 'task' && r.sourceTaskId === source);
+        const event = choices.find((r) => r.kind === 'event' && r.sourceEventId === 'tm-page-daily');
+        if (task?.kind !== 'task' || task.title !== 'Testlauf: Quelle' || task.mode !== 'COUNT' || task.threshold !== 1) throw new Error(`the task is offered as ${JSON.stringify(task)}`);
+        if (event?.kind !== 'event' || !event.sourceEventDate || event.sourceEventDate !== event.date) throw new Error(`the series is offered as ${JSON.stringify(event)}`);
+        if (choices.some((r) => r.kind === 'event' && r.sourceEventId === 'tm-page-over')) throw new Error('an appointment that is over can be waited for');
+        changeTask(id, { dependsOn: taskWaitDeps([{ ...task, mode: 'TIME', intervalDays: 3 }, event]) }, ME, [ME]);
+        const rows = taskWaitRows(stored(id), events);
+        const again = rows[0];
+        if (rows.length !== 2 || again.kind !== 'task' || again.mode !== 'TIME' || again.intervalDays !== 3 || again.title !== 'Testlauf: Quelle') throw new Error(`opened again as ${JSON.stringify(rows)}`);
+        if (rows[1].kind !== 'event' || rows[1].sourceEventDate !== event.sourceEventDate) throw new Error('the series lost its day');
+        if (taskWaitRows(stored(id), []).find((r) => r.kind === 'event')?.title !== undefined) throw new Error('an appointment that is gone still has a name');
+      });
+      await ctx.step('circle', async () => {
+        const [source] = made.slice(-1);
+        const third = makeTask({ title: 'Testlauf: dritte', dependsOn: [{ sourceTaskId: id, threshold: 1 }] }).id;
+        const below = addTask({ title: 'Testlauf: Unteraufgabe', parentTaskId: source }).id;
+        made.push(third, below);
+        // The source is waited for by the task and, over it, by the third.
+        const offered = taskWaitChoices(source, [ME], []).flatMap((r) => (r.kind === 'task' ? [r.sourceTaskId] : []));
+        const wrong = [source, id, third, below].filter((x) => offered.includes(x));
+        if (wrong.length) throw new Error(`${wrong.length} tasks are offered that would wait in a circle`);
+        const fresh = taskWaitChoices(undefined, [ME], []).flatMap((r) => (r.kind === 'task' ? [r.sourceTaskId] : []));
+        if (![source, id, third, below].every((x) => fresh.includes(x))) throw new Error('a new task is not offered every own task');
+        changeTask(id, { dependsOn: null }, ME, [ME]);
+        if (taskWaitRows(stored(id), []).length) throw new Error('the task still waits after its switch went off');
+      });
+      // 5.49: what stands under „Sub-Aufgaben", and where there are none.
+      await ctx.step('subs', async () => {
+        const first = addTask({ title: 'Testlauf: erste', parentTaskId: id }).id;
+        const second = addTask({ title: 'Testlauf: zweite', parentTaskId: id }).id;
+        made.push(first, second);
+        updateTask(first, { createdAt: '2026-11-01T08:00:00.000Z' } as Partial<Task>);
+        const page = taskSubtasks(id, ME, [ME]);
+        if (page?.map((t) => t.id).join() !== [first, second].join()) throw new Error(`the page shows ${JSON.stringify(page?.map((t) => t.title))}`);
+        if (taskSubtasks(first, ME, [ME])) throw new Error('a sub-task can have sub-tasks');
+        for (const x of made.splice(1)) removeTask(x);
       });
       // 4477th: a list made in a group hands its group to a new entry, unless the entry names its own.
       await ctx.step('group', async () => {

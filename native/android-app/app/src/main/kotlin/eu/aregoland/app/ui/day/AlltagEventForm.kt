@@ -41,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -104,6 +105,12 @@ data class FormStart(
     val instanceDate: String? = null,
     /** „Duplizieren" (4477ml): the copy's JSON (core `events` `duplicate`) — a NEW appointment starting from its values. */
     val copy: String? = null,
+)
+
+/** The open form across a configuration change; nothing saved = none open. */
+internal val FormStartSaver = listSaver<FormStart?, String?>(
+    save = { if (it == null) emptyList() else listOf(it.eventId, it.date, it.startTime, it.instanceDate, it.copy) },
+    restore = { l -> if (l.isEmpty()) null else FormStart(l[0], l[1].orEmpty(), l[2], l[3], l[4]) },
 )
 
 /**

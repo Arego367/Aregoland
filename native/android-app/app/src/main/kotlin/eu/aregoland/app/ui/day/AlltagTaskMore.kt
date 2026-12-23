@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
+import eu.aregoland.app.day.TaskDepends
 import eu.aregoland.app.day.TaskEditing
 import eu.aregoland.app.day.TaskSwitches
 import eu.aregoland.app.ui.gallery.label
@@ -27,13 +28,13 @@ import org.json.JSONObject
 /*
  * The switches of „Weitere Angaben" on the task page below the repetition
  * (card 5 5.39, 5.58; 5267), native 4477sp: „Muss bis zu einer Uhrzeit",
- * the priority with „Wird wichtiger", several times a day, the time block and
- * the list. What belongs to a switch shows while it is on; which stand on for
+ * the priority with „Wird wichtiger", several times a day, „Hängt von etwas
+ * ab" around the time block and what it waits for (`AlltagTaskWaits.kt`,
+ * 4477sq), and the list. What belongs to a switch shows while it is on; which stand on for
  * a stored task and what one turned off drops is the core's (`switches`,
  * `switchFields`).
  *
- * Not yet here: „Wartet auf …" with the switch „Hängt von etwas ab" around it
- * and the time block (4477sq), „Neue Liste" beside the field (4477ra).
+ * Not yet here: „Neue Liste" beside the field (4477ra).
  */
 
 private val PRIORITIES = 1..10
@@ -47,18 +48,27 @@ internal val TaskSwitchesSaver = Saver<TaskSwitches, String>(
 
 /** The closed line of „Weitere Angaben": the names of the switches that are on. */
 @Composable
-internal fun taskMoreSummary(v: TaskSwitches, hasDue: Boolean, repeats: Boolean, waits: Boolean): String = listOfNotNull(
+internal fun taskMoreSummary(v: TaskSwitches, hasDue: Boolean, repeats: Boolean, depends: TaskDepends): String = listOfNotNull(
     if (repeats) label(R.string.day__editorSumRepeat) else null,
     if (v.dueTimeOn && hasDue) label(R.string.day__editorSumDueTime, v.dueTime) else null,
     if (v.priorityOn) label(R.string.day__taskCard__priority) else null,
     if (v.multiOn) label(R.string.day__editorSumTimesPerDay, v.timesPerDay.coerceAtLeast(2)) else null,
-    if (v.timeBlockOn || waits) label(R.string.day__editorSumDepends) else null,
+    if (depends.on && (v.timeBlockOn || (depends.waitsOn && depends.rows.isNotEmpty()) || (depends.beforeOn && depends.drafts.isNotEmpty()))) label(R.string.day__editorSumDepends) else null,
     if (v.listOn) label(R.string.day__taskCard__list) else null,
 ).joinToString(" · ")
 
 /** The switches, each behind its line; [repeats] = the task has a repetition. */
 @Composable
-internal fun TaskSwitchParts(v: TaskSwitches, of: TaskEditing, hasDue: Boolean, repeats: Boolean, onChange: (TaskSwitches) -> Unit) {
+internal fun TaskSwitchParts(
+    v: TaskSwitches,
+    of: TaskEditing,
+    hasDue: Boolean,
+    repeats: Boolean,
+    depends: TaskDepends,
+    onPickWait: () -> Unit,
+    onDepends: (TaskDepends) -> Unit,
+    onChange: (TaskSwitches) -> Unit,
+) {
     val colors = Aregoland.colors
     // On the due date, so only with one.
     if (hasDue) {
@@ -93,16 +103,20 @@ internal fun TaskSwitchParts(v: TaskSwitches, of: TaskEditing, hasDue: Boolean, 
             }
         }
     }
-    if (of.blocks.isNotEmpty() || of.switches.timeBlockOn) {
-        Part {
-            SwitchLine(label(R.string.day__editorInTimeBlock), null, v.timeBlockOn) { onChange(v.copy(timeBlockOn = it)) }
-            if (v.timeBlockOn) {
-                val none = "" to label(R.string.day__editorTimeBlockNone)
-                // A block that was deleted stays named until another is chosen.
-                val missing = label(R.string.day__editorTimeBlockMissing)
-                val gone = if (v.timeBlockId.isEmpty() || of.blocks.any { it.first == v.timeBlockId }) emptyList() else listOf(v.timeBlockId to missing)
-                PickSelect(listOf(none) + gone + of.blocks, v.timeBlockId, label(R.string.day__taskCard__timeBlock), Modifier.fillMaxWidth()) { onChange(v.copy(timeBlockId = it)) }
+    Part {
+        SwitchLine(label(R.string.day__editorDependsSwitch), label(R.string.day__editorDependsHint), depends.on) { onDepends(depends.copy(on = it)) }
+        if (depends.on) {
+            if (of.blocks.isNotEmpty() || of.switches.timeBlockOn) {
+                SwitchLine(label(R.string.day__editorInTimeBlock), null, v.timeBlockOn) { onChange(v.copy(timeBlockOn = it)) }
+                if (v.timeBlockOn) {
+                    val none = "" to label(R.string.day__editorTimeBlockNone)
+                    // A block that was deleted stays named until another is chosen.
+                    val missing = label(R.string.day__editorTimeBlockMissing)
+                    val gone = if (v.timeBlockId.isEmpty() || of.blocks.any { it.first == v.timeBlockId }) emptyList() else listOf(v.timeBlockId to missing)
+                    PickSelect(listOf(none) + gone + of.blocks, v.timeBlockId, label(R.string.day__taskCard__timeBlock), Modifier.fillMaxWidth()) { onChange(v.copy(timeBlockId = it)) }
+                }
             }
+            TaskWaitParts(depends, of, onPickWait, onDepends)
         }
     }
     if (of.lists.isNotEmpty() || of.switches.listOn) {
@@ -134,7 +148,7 @@ private fun Part(content: @Composable () -> Unit) {
 
 /** A switch with its name and a line on what it does; the whole row switches. */
 @Composable
-private fun SwitchLine(title: String, hint: String?, on: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SwitchLine(title: String, hint: String?, on: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = on, role = Role.Switch, onValueChange = onChange),
         horizontalArrangement = Arrangement.spacedBy(12.dp),

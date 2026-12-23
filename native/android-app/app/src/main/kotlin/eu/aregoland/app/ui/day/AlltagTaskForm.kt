@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayView
+import eu.aregoland.app.day.TaskDepends
 import eu.aregoland.app.day.TaskEditing
 import eu.aregoland.app.day.TaskReminderRow
 import eu.aregoland.app.day.member
@@ -72,12 +74,21 @@ import org.json.JSONObject
  * task has „Löschen", asked twice. What a field means for the task is the
  * core's (`task_editor.rs`); a value of a part not shown here stays as stored.
  *
- * Not yet here: sub-tasks and „Wartet auf …" (4477sq), „Duplizieren" and photos (4477sr), „Für wen" —
+ * Below stand the sub-tasks of a stored task (5.49, 4477sq): one added or
+ * opened stands at once; a new task says it has to be saved first.
+ *
+ * Not yet here: „Duplizieren" and photos (4477sr), „Für wen" —
  * so only a task that is the person's alone opens (4477rb).
  */
 
 /** Where the page starts: the stored task or occurrence [id], or a new one with the due date [due]. */
 data class TaskStart(val id: String?, val due: String = "")
+
+/** The open page across a configuration change; nothing saved = none open. */
+internal val TaskStartSaver = listSaver<TaskStart?, String?>(
+    save = { if (it == null) emptyList() else listOf(it.id, it.due) },
+    restore = { l -> if (l.isEmpty()) null else TaskStart(l[0], l[1].orEmpty()) },
+)
 
 /** What the page reads before it opens: the task and its rows, the repeat fields, a rule the fields cannot express in words, the stored colour and the colour row. */
 private class TaskRead(
@@ -107,7 +118,7 @@ private val TaskReminderSaver = Saver<List<TaskReminderRow>, String>(
 )
 
 @Composable
-fun AlltagTaskForm(day: DayView, paint: DayPaint, start: TaskStart, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+fun AlltagTaskForm(day: DayView, paint: DayPaint, start: TaskStart, onDone: () -> Unit, onOpen: (String) -> Unit, onMenu: (MenuEntry) -> Unit) {
     var read by remember { mutableStateOf<TaskRead?>(null) }
     var gone by remember { mutableStateOf(false) }
     LaunchedEffect(start) {
@@ -126,11 +137,11 @@ fun AlltagTaskForm(day: DayView, paint: DayPaint, start: TaskStart, onDone: () -
     BackHandler { onDone() }
     // The task went meanwhile, or somebody joined it on another device.
     if (gone) LaunchedEffect(Unit) { onDone() }
-    read?.let { TaskForm(day, paint, start, it, onDone, onMenu) }
+    read?.let { TaskForm(day, paint, start, it, onDone, onOpen, onMenu) }
 }
 
 @Composable
-private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRead, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRead, onDone: () -> Unit, onOpen: (String) -> Unit, onMenu: (MenuEntry) -> Unit) {
     val colors = Aregoland.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -141,6 +152,10 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
     var reminders by rememberSaveable(stateSaver = TaskReminderSaver) { mutableStateOf(r.of.reminders) }
     var rep by rememberSaveable(stateSaver = RepeatSaver) { mutableStateOf(r.repeat) }
     var sw by rememberSaveable(stateSaver = TaskSwitchesSaver) { mutableStateOf(r.of.switches) }
+    // A saved task opens with „Hängt von etwas ab" on when it does.
+    var depends by rememberSaveable(stateSaver = TaskDependsSaver) {
+        mutableStateOf(TaskDepends(r.of.switches.timeBlockOn || r.of.waits.isNotEmpty(), r.of.waits.isNotEmpty(), r.of.waits))
+    }
     var color by rememberSaveable { mutableStateOf(r.color) }
     var colourRow by rememberSaveable { mutableStateOf(r.row) }
     var colourPageOpen by rememberSaveable { mutableStateOf(false) }
@@ -148,7 +163,11 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
     var asking by rememberSaveable { mutableStateOf(false) }
     // What the date choice is open for: "due", "until" or the number of a reminder row.
     var picking by rememberSaveable { mutableStateOf<String?>(null) }
+    var pickingWait by rememberSaveable { mutableStateOf(false) }
+    var subTitle by rememberSaveable { mutableStateOf("") }
     var writing by remember { mutableStateOf(false) }
+    // Kept while a page of a choice stands in front.
+    val scroll = rememberScrollState()
 
     // The last whole date: while one is typed the field holds none.
     var anchor by rememberSaveable { mutableStateOf(due) }
@@ -212,6 +231,21 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
         return
     }
 
+    if (pickingWait) {
+        BackHandler { pickingWait = false }
+        TaskWaitPage(
+            choices = r.of.choices.filter { c -> depends.rows.none { it.key == c.key } },
+            listNames = r.of.listNames,
+            onPick = {
+                depends = depends.copy(rows = depends.rows + it)
+                pickingWait = false
+            },
+            onBack = { pickingWait = false },
+            onMenu = onMenu,
+        )
+        return
+    }
+
     /** One write, then the page closes; a second tap waits for nothing more. */
     fun write(change: () -> Unit) {
         if (writing) return
@@ -232,6 +266,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
         val rows = reminders
         val repeat = rep
         val switches = sw
+        val waitsFor = depends
         val fields = JSONObject()
             .put("title", said)
             .put("dueDate", if (hasDue) due else undefMark())
@@ -242,7 +277,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
             // A rule the fields cannot express is not named, so it stays.
             val rule = if (hasDue && !ruleLocked) repeatRule(day, repeat) else null
             if (!ruleLocked) fields.put("recurrence", rule ?: undefMark())
-            day.tasks.save(task?.optString("id"), fields, rows, switches, hasDue && (ruleLocked || rule != null))
+            day.tasks.save(task?.optString("id"), fields, rows, switches, hasDue && (ruleLocked || rule != null), waitsFor)
         }
     }
 
@@ -299,7 +334,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { inner ->
-        Box(Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().padding(inner).verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 Group(label(R.string.calendar__form__groupWhen)) {
                     OutlinedTextField(
@@ -339,7 +374,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                 }
                 // „Weitere Angaben": its line names the switches that are on.
                 val repeats = hasDue && (ruleLocked || rep.on)
-                MoreCard(taskMoreSummary(sw, hasDue, repeats, r.of.waits), moreOpen, { moreOpen = !moreOpen }) {
+                MoreCard(taskMoreSummary(sw, hasDue, repeats, depends), moreOpen, { moreOpen = !moreOpen }) {
                     val locked = r.lockedRule
                     val needsDue = if (hasDue) null else label(R.string.day__editorRecurNeedsDueDate)
                     if (locked != null) {
@@ -351,7 +386,12 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                     } else {
                         RepeatPart(rep, due, untilError, onPickUntil = { picking = "until" }, blockedBy = needsDue) { rep = it }
                     }
-                    TaskSwitchParts(sw, r.of, hasDue, repeats) { sw = it }
+                    TaskSwitchParts(sw, r.of, hasDue, repeats, depends, onPickWait = { pickingWait = true }, onDepends = { depends = it }) { sw = it }
+                }
+                if (task != null && r.of.holdsSubs) {
+                    TaskSubsGroup(day, task.optString("id"), subTitle, { subTitle = it }, onOpen)
+                } else if (task == null && !(sw.listOn && sw.listId.isNotEmpty())) {
+                    Small(label(R.string.day__editorSubtasksNeedSave))
                 }
             }
         }

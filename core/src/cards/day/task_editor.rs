@@ -21,6 +21,14 @@
 //! each, [`switch_fields`] what they save: a switch turned off drops what
 //! stands under it (the priority goes back to normal).
 //!
+//! **„Wartet auf …"** (805, 4477sq): one row is `{kind: "task",
+//! sourceTaskId, mode: "COUNT"|"TIME", threshold, intervalDays,
+//! lastResolvedAt?}` or `{kind: "event", sourceEventId, sourceEventDate?}`,
+//! with the source's `title` (none = it is gone), a task's `listId` and an
+//! appointment's `date`. [`Session::wait_rows`] reads the stored ones,
+//! [`Session::wait_choices`] offers what can be added, [`wait_deps`] is what
+//! they save.
+//!
 //! What stays with the caller: who the members are and how they are named,
 //! sending the task, its pictures, and the words.
 
@@ -28,10 +36,10 @@ use crate::js::JsObject;
 use crate::jsv::jv::Jv;
 use crate::viewmodel::CoreError;
 
-use super::js::{self, def, get, iterate_or_empty, or_undef, to_num, truthy, undef};
+use super::js::{self, def, get, iterate_or_empty, or_undef, same, to_num, truthy, undef};
 use super::members::locked;
 use super::reminders::minute_of_day;
-use super::tasks::{clamp_priority, dependencies, is_invited, key_text, obj, parse_occ, position, priority, Answer, Session, PRIORITY_DEFAULT};
+use super::tasks::{clamp_priority, dependencies, is_invited, iso_day, key_text, obj, parse_midnight, parse_occ, position, priority, Answer, Session, DAY_MS, PRIORITY_DEFAULT};
 
 type R<T> = Result<T, CoreError>;
 
@@ -237,6 +245,68 @@ pub fn switch_fields(sw: Option<&Jv>, has_due: bool, repeats: bool) -> R<Jv> {
     ]))
 }
 
+/// „nach X-mal Erledigung" starts at once, „nach X Tagen" at 30.
+const WAIT_TIMES: f64 = 1.0;
+const WAIT_DAYS: f64 = 30.0;
+/// How far ahead an appointment can be waited for, in days.
+const WAIT_AHEAD: f64 = 400.0;
+
+fn wait_task_row(id: Jv, days: Option<f64>, times: Option<Jv>, resolved: Option<Jv>, source: Option<&Jv>) -> R<Jv> {
+    let of = |k: &str| -> R<Jv> {
+        Ok(match source {
+            Some(_) => or_undef(get(source, k)?.cloned()),
+            None => undef(),
+        })
+    };
+    Ok(obj(vec![
+        ("kind", Jv::s("task")),
+        ("sourceTaskId", id),
+        ("mode", Jv::s(if days.is_some() { "TIME" } else { "COUNT" })),
+        ("threshold", times.unwrap_or(Jv::Num(WAIT_TIMES))),
+        ("intervalDays", Jv::Num(days.unwrap_or(WAIT_DAYS))),
+        ("lastResolvedAt", or_undef(resolved)),
+        ("title", of("title")?),
+        ("listId", of("listId")?),
+    ]))
+}
+
+/// What the rows save as the task's `dependsOn`; a row without a source (one
+/// still to be made) saves nothing.
+pub fn wait_deps(rows: Option<&Jv>) -> R<Vec<Jv>> {
+    let whole = |v: Option<&Jv>| {
+        let n = to_num(v).floor();
+        Jv::Num(if n >= 1.0 { n } else { 1.0 })
+    };
+    let mut out = Vec::new();
+    for r in iterate_or_empty(rows)? {
+        let r = Some(&r);
+        let mut dep = JsObject::new();
+        let (event, task) = (get(r, "sourceEventId")?, get(r, "sourceTaskId")?);
+        if truthy(event) {
+            dep.set("sourceEventId", or_undef(event.cloned()));
+            let date = get(r, "sourceEventDate")?;
+            if truthy(date) {
+                dep.set("sourceEventDate", or_undef(date.cloned()));
+            }
+        } else if truthy(task) {
+            dep.set("sourceTaskId", or_undef(task.cloned()));
+            if get(r, "mode")?.is_some_and(|m| m.is_str("TIME")) {
+                dep.set("intervalDays", whole(get(r, "intervalDays")?));
+            } else {
+                dep.set("threshold", whole(get(r, "threshold")?));
+            }
+            let resolved = get(r, "lastResolvedAt")?;
+            if truthy(resolved) {
+                dep.set("lastResolvedAt", or_undef(resolved.cloned()));
+            }
+        } else {
+            continue;
+        }
+        out.push(Jv::Obj(dep));
+    }
+    Ok(out)
+}
+
 /// The page's `patch` as the members a task takes, over the `stored` one
 /// (none = a new task). `reminderRows` stands for `reminder` and `reminders`.
 fn fields(patch: Option<&Jv>, stored: Option<&Jv>) -> R<JsObject<Jv>> {
@@ -291,7 +361,9 @@ fn fields(patch: Option<&Jv>, stored: Option<&Jv>) -> R<JsObject<Jv>> {
 impl Session<'_> {
     /// What the page opens with: `{rows}` for a new task; for the task `id`
     /// (an occurrence opens its series) also `task`, `locked` (its content is
-    /// somebody else's) and `shared` (others get it). Nothing when it is gone.
+    /// somebody else's), `shared` (others get it), `holdsSubs` (it can have
+    /// sub-tasks: not one itself, in no list) and its `subs`, the oldest
+    /// first. Nothing when it is gone.
     pub fn editing(&mut self, id: Option<&Jv>, me: Option<&Jv>, own: &[Jv]) -> R<Option<Jv>> {
         if !truthy(id) {
             return Ok(Some(obj(vec![("rows", Jv::Arr(vec![new_row()]))])));
@@ -299,12 +371,24 @@ impl Session<'_> {
         let all = self.load()?;
         let Some(i) = position(&all, Some(&master_id(id)?))? else { return Ok(None) };
         let task = Some(&all[i]);
+        let holds = !truthy(get(task, "parentTaskId")?) && !truthy(get(task, "listId")?);
+        let mut subs = Vec::new();
+        if holds {
+            for t in &all {
+                if same(get(Some(t), "parentTaskId")?, get(task, "id")?) {
+                    subs.push((key_text(get(Some(t), "createdAt")?), t.clone()));
+                }
+            }
+            subs.sort_by(|a, b| a.0.cmp(&b.0));
+        }
         let viewers = matches!(get(task, "viewers")?, Some(Jv::Arr(a)) if !a.is_empty());
         Ok(Some(obj(vec![
             ("task", all[i].clone()),
             ("rows", Jv::Arr(rows_of(task)?)),
             ("locked", Jv::Bool(locked(task, me, own)?)),
             ("shared", Jv::Bool(viewers || is_invited(task)?)),
+            ("holdsSubs", Jv::Bool(holds)),
+            ("subs", Jv::Arr(subs.into_iter().map(|(_, t)| t).collect())),
         ])))
     }
 
@@ -341,6 +425,126 @@ impl Session<'_> {
             Answer::Ret(Some(task)) => Ok(obj(vec![("state", Jv::s("saved")), ("task", task)])),
             _ => Ok(say("gone")),
         }
+    }
+}
+
+impl Session<'_> {
+    /// The rows of a stored task, one per source: a doubled one (an old sync
+    /// edge) says nothing more. Without `events` the stored appointments.
+    pub fn wait_rows(&mut self, task: Option<&Jv>, events: Option<&Jv>) -> R<Vec<Jv>> {
+        let deps = match def(task) {
+            None | Some(Jv::Null) => return Ok(Vec::new()),
+            t => dependencies(t)?,
+        };
+        if deps.is_empty() {
+            return Ok(Vec::new());
+        }
+        let (all, events) = (self.load()?, self.events_or_stored(events)?);
+        let mut seen: Vec<(bool, String)> = Vec::new();
+        let mut out = Vec::new();
+        for dep in &deps {
+            let dep = Some(dep);
+            let event = get(dep, "sourceEventId")?;
+            let is_event = truthy(event);
+            let id = if is_event { event } else { get(dep, "sourceTaskId")? };
+            let key = (is_event, key_text(id));
+            if !truthy(id) || seen.contains(&key) {
+                continue;
+            }
+            seen.push(key);
+            if is_event {
+                let source = position(&events, id)?.map(|i| &events[i]);
+                let held = get(dep, "sourceEventDate")?.filter(|d| truthy(Some(d))).cloned();
+                let (title, date) = match source {
+                    Some(_) => (get(source, "title")?.cloned(), get(source, "date")?.cloned()),
+                    None => (None, None),
+                };
+                out.push(obj(vec![
+                    ("kind", Jv::s("event")),
+                    ("sourceEventId", or_undef(id.cloned())),
+                    ("sourceEventDate", or_undef(held.clone())),
+                    ("title", or_undef(title)),
+                    ("date", or_undef(held.or(date))),
+                ]));
+                continue;
+            }
+            let days = match def(get(dep, "intervalDays")?) {
+                Some(Jv::Num(n)) if *n > 0.0 => Some(*n),
+                _ => None,
+            };
+            let times = get(dep, "threshold")?.filter(|t| !matches!(t, Jv::Null)).cloned();
+            let source = position(&all, id)?.map(|i| &all[i]);
+            out.push(wait_task_row(or_undef(id.cloned()), days, times, get(dep, "lastResolvedAt")?.cloned(), source)?);
+        }
+        Ok(out)
+    }
+
+    /// What the task `id` (none = a new one) can wait for, as fresh rows: the
+    /// person's own tasks and list entries — not itself, not its sub-tasks
+    /// and none that waits for it, directly or over others (2944 e14: both
+    /// would stay hidden for good) —, then the appointments that are not over,
+    /// a series by its next occurrence. The order is the caller's.
+    pub fn wait_choices(&mut self, id: Option<&Jv>, own: &[Jv], events: Option<&Jv>) -> R<Vec<Jv>> {
+        let all = self.load()?;
+        let me = if truthy(id) { key_text(Some(&master_id(id)?)) } else { String::new() };
+        let mut waits: Vec<(String, Vec<String>)> = Vec::new();
+        for t in &all {
+            let mut on = Vec::new();
+            for d in dependencies(Some(t))? {
+                let source = get(Some(&d), "sourceTaskId")?;
+                if truthy(source) {
+                    // An occurrence counts as its series.
+                    on.push(key_text(source).split('@').next().unwrap_or_default().to_string());
+                }
+            }
+            waits.push((key_text(get(Some(t), "id")?), on));
+        }
+        // Everything that waits for this task, step by step outwards.
+        let mut circle: Vec<String> = if me.is_empty() { Vec::new() } else { vec![me.clone()] };
+        let mut at = 0;
+        while at < circle.len() {
+            let on = circle[at].clone();
+            for (t, sources) in &waits {
+                if sources.contains(&on) && !circle.contains(t) {
+                    circle.push(t.clone());
+                }
+            }
+            at += 1;
+        }
+        let mut out = Vec::new();
+        for t in &all {
+            let t = Some(t);
+            let by = get(t, "invitedBy")?;
+            let theirs = truthy(by) && !own.iter().any(|o| same(Some(o), by));
+            let mine_below = !me.is_empty() && key_text(get(t, "parentTaskId")?) == me;
+            if theirs || mine_below || circle.contains(&key_text(get(t, "id")?)) {
+                continue;
+            }
+            out.push(wait_task_row(or_undef(get(t, "id")?.cloned()), None, None, None, t)?);
+        }
+        let today = self.local_today();
+        let until = iso_day(parse_midnight(&js::to_str(Some(&today))) + WAIT_AHEAD * DAY_MS)?;
+        for ev in self.events_or_stored(events)? {
+            let mut next = None;
+            // A broken appointment is none to wait for; it takes no other along.
+            for d in super::span::dates_in_range(Some(&ev), Some(&today), Some(&until)).unwrap_or_default() {
+                if !self.calendar_event_past(Some(&ev), Some(&d))? {
+                    next = Some(d);
+                    break;
+                }
+            }
+            let Some(date) = next else { continue };
+            let series = truthy(get(Some(&ev), "rrule")?);
+            out.push(obj(vec![
+                ("kind", Jv::s("event")),
+                ("sourceEventId", or_undef(get(Some(&ev), "id")?.cloned())),
+                // Only a series holds its occurrence; a single one moves along with its day.
+                ("sourceEventDate", if series { date.clone() } else { undef() }),
+                ("title", or_undef(get(Some(&ev), "title")?.cloned())),
+                ("date", date),
+            ]));
+        }
+        Ok(out)
     }
 }
 

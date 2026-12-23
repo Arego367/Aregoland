@@ -10996,6 +10996,9 @@
             "depends": "Was nur mit Datum oder Wiederholung gilt, geht mit ihnen",
             "switches": "Die Schalter stehen so, wie die Aufgabe gespeichert ist",
             "off": "Ein ausgeschalteter Schalter nimmt mit, was unter ihm stand",
+            "waits": "Worauf die Aufgabe wartet, steht nach dem Speichern wieder da",
+            "circle": "Zwei Aufgaben können nicht aufeinander warten",
+            "subs": "Sub-Aufgaben stehen auf der Seite ihrer Aufgabe, die älteste zuerst",
             "group": "Eine neue Aufgabe in der Liste einer Gruppe gehört zur Gruppe",
             "locked": "Eine fremde Aufgabe wird nicht umgeschrieben"
           }
