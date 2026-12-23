@@ -96,10 +96,19 @@ interface Pair {
   atMore: Track;
   screenAtMore: Track;
   running: () => boolean;
+  /** 6889: how long the first picture took — a slow device and a broken line read the same without it. */
+  firstPictureMs?: number;
+}
+
+/** 6889: where the picture stopped — frames sent, received and decoded at both ends (1:1 only; counts, no content). */
+async function pathOf(p: Pair): Promise<string> {
+  const first = p.firstPictureMs == null ? '' : `; erstes Bild nach ${(p.firstPictureMs / 1000).toFixed(1)} s`;
+  if (!('videoReport' in p.less) || !('videoReport' in p.more)) return first;
+  return `${first}; ohne Kamera begonnen: ${await p.less.videoReport()}; Gegenseite: ${await p.more.videoReport()}`;
 }
 
 async function see(p: Pair, when: string, who: string, track: Track, signal: AbortSignal): Promise<void> {
-  if (!await moves(track, signal)) throw new Error(`${p.kind}, ${when}: ${who} (${stateOf(track)}${p.running() ? '' : ', der Anruf läuft nicht mehr'})`);
+  if (!await moves(track, signal)) throw new Error(`${p.kind}, ${when}: ${who} (${stateOf(track)}${p.running() ? '' : ', der Anruf läuft nicht mehr'}${await pathOf(p)})`);
 }
 
 async function gone(p: Pair, when: string, who: string, track: Track, signal: AbortSignal): Promise<void> {
@@ -164,9 +173,11 @@ export async function checkCamerelessCaller(Call: typeof CallManager, refusal: s
     if (a.getLocalStream()?.getVideoTracks().length) throw new Error(`${p.kind}: der Anrufer hat doch eine Kamera`);
     await cameraIs(pictures[0], () => b.acceptCall());
     if (!await until(running, signal)) throw new Error(`${p.kind}: der Anruf kam nicht zustande (A ${a.getState()}, B ${b.getState()}; A: ${await a.iceReport()}; B: ${await b.iceReport()})`);
+    const asked = Date.now();
     if (!await moves(p.atLess, signal)) {
       throw new Error(`${p.kind}: der Anrufer ohne Kamera sieht die Gegenseite nicht (${stateOf(p.atLess)}; A: ${await a.videoReport()}; B: ${await b.videoReport()})`);
     }
+    p.firstPictureMs = Date.now() - asked;
     if (change) await changeOnThatLine(p, pictures, signal);
   } finally {
     try { a.hangup(); } catch { /* nothing runs */ }
@@ -210,7 +221,9 @@ export async function checkCamerelessInHouse(starts: boolean, signal: AbortSigna
     await join(more, idMore, pictures[0]);
     if (!starts) await join(less, idLess, 'NotAllowedError');
     if (!await until(running, signal)) throw new Error(`${p.kind}: die Leitung stand nicht (${less.peerLineState(idMore)}, ${more.peerLineState(idLess)} ${errors.join(', ')})`);
+    const asked = Date.now();
     await see(p, 'von Anfang an', 'wer ohne Kamera dabei ist, sieht die Gegenseite nicht', p.atLess, signal);
+    p.firstPictureMs = Date.now() - asked;
     await changeOnThatLine(p, pictures, signal);
   } finally {
     for (const m of [more, less]) {
