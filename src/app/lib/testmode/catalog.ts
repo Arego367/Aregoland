@@ -8071,7 +8071,8 @@ const screenShare = scenarioOf({
  * again) · on again · A shares its screen: B decodes it · C joins while the
  * share runs and decodes it too. Under FSK 16 the share steps are skipped.
  */
-const MID_CALL_WAIT_MS = 20_000;
+// 6813: long enough for a line that loses its way: the browser says so after about 17 s, then it is built again.
+const MID_CALL_WAIT_MS = 45_000;
 
 const midCallMedia = scenarioOf({
   id: 'calls.mid-call-media',
@@ -8189,6 +8190,19 @@ const midCallMedia = scenarioOf({
         await cameraOn();
         await decodes(b, 'B', 'camera');
         await hears('nach dem zweiten „Kamera an“');
+        // 6813: the line is lost, on one end and then on both at once, as when a network goes. Nobody left the call, so it comes back.
+        for (const [when, lose] of [
+          ['nach verlorener Leitung bei A', () => a.loseLine(idB)],
+          ['nach verlorener Leitung bei A und B', () => Promise.all([a.loseLine(idB), b.loseLine(idA)])],
+        ] as [string, () => Promise<unknown>][]) {
+          await lose();
+          if (!await quickly(async () => a.isPeerConnected(idB) && b.isPeerConnected(idA), MID_CALL_WAIT_MS, ctx.signal)) {
+            throw new Error(`${when}: sie kam nicht wieder (A ${a.peerLineState(idB)}, B ${b.peerLineState(idA)})`);
+          }
+          await decodes(b, `${when}: B`, 'camera');
+          await hears(when);
+          await sealed(b, idB, when);
+        }
       });
       if (!SpaceCallManager.screenShareAllowedAt(loadFskLevel())) {
         ctx.skip('share', 'no screen share under FSK 16');
