@@ -75,10 +75,12 @@ import java.util.Locale
  *
  * An own task has its buttons and its counter, a finished one „Wieder
  * öffnen", and a card finished here leaves „Rückgängig" at its place until
- * the day or the view is left (4477qy, AlltagTaskActs.kt).
+ * the day or the view is left (4477qy, AlltagTaskActs.kt). A tap on a card, a
+ * sub-task or a held-back task opens its page, „Neue Aufgabe" stands below
+ * the cards (4477qz, AlltagTaskForm.kt).
  *
- * Not yet here: the buttons of a shared task and a withdrawn one (4477rb), the
- * tap that opens the task, „Neue Aufgabe" and a task's photos (4477qz), a
+ * Not yet here: the buttons and the page of a shared task and a withdrawn one
+ * (4477rb), a task's photos (4477sr), a
  * report to check (4477rc), the house's tasks (4477rd).
  */
 
@@ -107,13 +109,14 @@ internal fun TasksCard(
                     Hint(label(if (card.finished.isEmpty()) R.string.day__bubbleEmpty else R.string.day__allDoneToday))
                 }
                 TaskList(sections, card.atOnce, paint, acts)
+                AddRow(label(R.string.day__taskNew), acts.onNew)
             }
             if (card.blocked.isNotEmpty()) {
                 val shown = folds[FOLD_BLOCKED] == true
                 InlineFold(
                     label(R.string.day__bubbleBlockedTitle), label(R.string.day__bubbleBlockedCountHint, card.blocked.size.toString()),
                     R.drawable.ic_eye, shown, { onFold(FOLD_BLOCKED, !shown) },
-                ) { card.blocked.forEach { BlockedRow(it) } }
+                ) { card.blocked.forEach { BlockedRow(it, acts.onOpen) } }
             }
             val shown = folds[FOLD_FINISHED] == true
             val n = card.finished.size
@@ -191,7 +194,7 @@ private fun TaskCardView(task: TaskCardRow, paint: DayPaint, acts: TaskActs, mar
         if (task.color != null) Box(Modifier.width(4.dp).fillMaxHeight().background(paintOf(paint, task.color)))
         Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row {
-                TaskHead(task, paint, Modifier.weight(1f))
+                TaskHead(task, paint, Modifier.weight(1f).then(openTask(task.opens) { acts.onOpen(task.id) }))
                 if (task.acts && task.count > 0) TapCounter(task.count, { acts.onMore(task.id) }, { acts.onLess(task.id) })
             }
             task.subs.forEach { sub ->
@@ -199,7 +202,7 @@ private fun TaskCardView(task: TaskCardRow, paint: DayPaint, acts: TaskActs, mar
                     Glyph(R.drawable.ic_corner_down_right, null, tint = colors.textMuted, size = 12.dp)
                     Text(
                         sub.title,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).then(openTask(sub.opens) { acts.onOpen(sub.id) }).padding(vertical = 14.dp),
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textMuted,
                         maxLines = 1,
@@ -347,7 +350,7 @@ internal fun InlineFold(title: String, summary: String, icon: Int, open: Boolean
 
 /** `BlockedItemRow`: the title and „Wartet auf: …". */
 @Composable
-internal fun BlockedRow(task: BlockedTask) {
+internal fun BlockedRow(task: BlockedTask, onOpen: (String) -> Unit) {
     val colors = Aregoland.colors
     val locale = appFormatLocale()
     val parts = task.waits.map { w ->
@@ -359,7 +362,7 @@ internal fun BlockedRow(task: BlockedTask) {
         }
     }
     Row(
-        Modifier.fillMaxWidth().alpha(0.7f).padding(8.dp).semantics(mergeDescendants = true) {},
+        Modifier.fillMaxWidth().alpha(0.7f).then(openTask(task.opens) { onOpen(task.id) }).padding(8.dp).semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Box(Modifier.padding(top = 2.dp).size(16.dp).border(2.dp, colors.line, RoundedCornerShape(4.dp)))

@@ -65,7 +65,7 @@ import { stampUpdatedAt } from '@/app/lib/calendar-sync';
 import { mergeTaskReplicas } from '@/app/lib/tasks-sync';
 import { buildCalendarResync, chunkCalendarResync } from '@/app/lib/calendar-resync';
 import { callSync } from '@/app/lib/day-core';
-import { TASKS_KEY, addTask, addTaskList, askInTaskSession, cancelTask, dayTaskRows, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, loadTaskLists, loadTasks, markTaskDone, putOffDays, putOffTask, removeTask, reopenTask, removeTaskList, taskDeadlinePassed, taskTicksNeeded, taskTurn, taskWaitingOn, tickTask, unmarkTaskDone, updateTaskList } from '@/app/lib/tasks';
+import { TASKS_KEY, addTask, addTaskList, askInTaskSession, cancelTask, changeTask, dayTaskRows, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, loadTaskLists, loadTasks, makeTask, markTaskDone, putOffDays, putOffTask, removeTask, reopenTask, removeTaskList, taskDeadlinePassed, taskReminderRow, taskReminderRules, taskTicksNeeded, taskTurn, taskWaitingOn, tickTask, unmarkTaskDone, updateTask, updateTaskList } from '@/app/lib/tasks';
 import { renderReminderText, genericReminderTitle } from '@/app/lib/reminder-text';
 import { buildSnapshot } from '@/app/lib/day-widget';
 import { loadDayWidgetFilter } from '@/app/lib/day-preferences';
@@ -4476,6 +4476,8 @@ const taskWindow = scenarioOf({
   id: 'calendar.task-window',
   timeoutMs: 10_000,
   async run(ctx) {
+    // 4477qz: the rows are read and written by the core's cards module.
+    await whenCards();
     await ctx.step('rows', async () => {
       const rules = [
         { atMinutes: 540, channel: 'push' as const },
@@ -4936,6 +4938,58 @@ const taskActs = scenarioOf({
         if (!stored(id)?.cancelledAt || stored(id)?.completedAt) throw new Error('called off reads as done');
         reopenTask(id);
         if (stored(id)?.status !== 'open' || stored(id)?.cancelledAt) throw new Error('it does not open again');
+      });
+    } finally {
+      for (const id of made) removeTask(id);
+    }
+  },
+});
+
+/**
+ * 4477qz (card 5 5.39, 5.45): the page „Neue Aufgabe" / „Aufgabe bearbeiten"
+ * hands its fields to the core, on the web and in the native app — what it
+ * names is written, what it does not name stays, and what only stands with a
+ * due date or a repetition goes with it. Makes its own tasks and removes them.
+ */
+const taskPage = scenarioOf({
+  id: 'calendar.task-page',
+  timeoutMs: 30_000,
+  async run(ctx) {
+    await whenCards();
+    const ME = 'tm-page-me';
+    const made: string[] = [];
+    const stored = (id: string) => loadTasks().find((x) => x.id === id);
+    try {
+      let id = '';
+      await ctx.step('make', async () => {
+        id = makeTask({
+          title: 'Testlauf: Aufgabenseite', dueDate: '2026-11-04', description: 'Zeile', color: 'green',
+          recurrence: 'FREQ=WEEKLY;BYDAY=WE', dueTime: '17:00', priority: 7, priorityEscalation: true, ...taskReminderRules([taskReminderRow()], true),
+        }).id;
+        made.push(id);
+        const t = stored(id);
+        if (t?.status !== 'open' || t.recurrence !== 'FREQ=WEEKLY;BYDAY=WE' || t.dueTime !== '17:00' || !t.priorityEscalation) throw new Error(`made as ${JSON.stringify(t)}`);
+        if (t.reminder?.atMinutes !== 540 || t.reminders?.length !== 1) throw new Error('the 09:00 reminder is not on it');
+      });
+      await ctx.step('change', async () => {
+        changeTask(`${id}@2026-11-11`, { title: 'Testlauf: umbenannt', description: undefined }, ME, [ME]);
+        const t = stored(id);
+        if (t?.title !== 'Testlauf: umbenannt' || t.description !== undefined) throw new Error('a named field was not written');
+        if (t.color !== 'green' || t.priority !== 7 || t.recurrence !== 'FREQ=WEEKLY;BYDAY=WE') throw new Error('a field not named was changed');
+      });
+      await ctx.step('depends', async () => {
+        changeTask(id, { recurrence: undefined }, ME, [ME]);
+        if (stored(id)?.priorityEscalation || stored(id)?.dueTime !== '17:00') throw new Error('„Wird wichtiger“ stayed without the repetition');
+        changeTask(id, { recurrence: 'FREQ=DAILY', dueDate: undefined }, ME, [ME]);
+        if (stored(id)?.recurrence || stored(id)?.dueTime) throw new Error('the repetition or „Muss bis“ stayed without the due date');
+      });
+      await ctx.step('locked', async () => {
+        const theirs = makeTask({ title: 'Testlauf: fremd', invitedBy: 'tm-page-other', invitedMembers: [{ deviceId: ME, name: 'Ich', status: 'open', updatedAt: '2026-11-01T08:00:00.000Z' }] as unknown as Task['invitedMembers'] }).id;
+        made.push(theirs);
+        if (changeTask(theirs, { title: 'Testlauf: umgeschrieben' }, ME, [ME]) || stored(theirs)?.title !== 'Testlauf: fremd') throw new Error("somebody else's task was rewritten");
+        // Unshared before it goes, or its deletion would try to reach the made-up device.
+        updateTask(theirs, { invitedBy: undefined, invitedMembers: undefined });
+        if (changeTask('tm-nobody', { title: 'x' }, ME, [ME])) throw new Error('a task that is gone was written');
       });
     } finally {
       for (const id of made) removeTask(id);
@@ -24123,6 +24177,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   taskDeadline,
   dayRows,
   taskActs,
+  taskPage,
   taskTurns,
   taskPlaces,
   houseTaskOwnScenario,

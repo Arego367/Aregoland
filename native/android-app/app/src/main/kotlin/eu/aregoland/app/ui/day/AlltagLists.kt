@@ -1,8 +1,10 @@
 package eu.aregoland.app.ui.day
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,9 +62,10 @@ import eu.aregoland.app.ui.theme.Aregoland
  * sub-entries indented below theirs, and „Blockierte Aufgaben" folded.
  *
  * The box of an own entry ticks, a counted one has its counter, a long press
- * on the entry puts it off (4477qy).
+ * on the entry puts it off (4477qy), a tap on its text opens its page
+ * (4477qz).
  *
- * Not yet here: ticking a shared entry (4477rb), the tap that opens an entry (4477qz), „+ Eintrag", „Neue Liste" and the pencil (4477ra),
+ * Not yet here: ticking a shared entry (4477rb), „+ Eintrag", „Neue Liste" and the pencil (4477ra),
  * a withdrawn list or entry and a shared list's small chat (4477rb), a report
  * to check (4477rc), house tasks put into a list (4477rd), the shopping list
  * (4477re).
@@ -137,7 +140,7 @@ private fun ListBlock(list: DayList, folds: Map<String, Boolean>, onFold: (Strin
             InlineFold(
                 label(R.string.day__bubbleBlockedTitle), label(R.string.day__bubbleBlockedCountHint, list.blocked.size.toString()),
                 R.drawable.ic_eye, shown, { onFold(fold, !shown) },
-            ) { list.blocked.forEach { BlockedRow(it) } }
+            ) { list.blocked.forEach { BlockedRow(it, acts.onOpen) } }
         }
     }
 }
@@ -148,7 +151,7 @@ private fun ListBlock(list: DayList, folds: Map<String, Boolean>, onFold: (Strin
 private fun EntryRow(entry: ListEntry, paint: DayPaint, acts: TaskActs, nested: Boolean) {
     val colors = Aregoland.colors
     Row(
-        Modifier.fillMaxWidth().then(if (entry.acts) putOffPress(entry.id, acts.onPutOff) else Modifier)
+        Modifier.fillMaxWidth().then(if (entry.acts && !entry.opens) putOffPress(entry.id, acts.onPutOff) else Modifier)
             .padding(start = if (nested) 32.dp else 8.dp, end = 8.dp).semantics(mergeDescendants = true) {},
     ) {
         if (nested) {
@@ -159,7 +162,7 @@ private fun EntryRow(entry: ListEntry, paint: DayPaint, acts: TaskActs, nested: 
         TickBox(entry) { acts.onTick(entry.id) }
         if (entry.acts && entry.count > 0) TapCounter(entry.count, { acts.onMore(entry.id) }, { acts.onLess(entry.id) })
         Column(
-            Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = 6.dp),
+            Modifier.weight(1f).then(entryTap(entry, acts)).heightIn(min = 48.dp).padding(vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -206,6 +209,21 @@ private fun EntryRow(entry: ListEntry, paint: DayPaint, acts: TaskActs, nested: 
             }
         }
     }
+}
+
+/** The text of an entry: a tap opens its page, a long press puts it off (when it is the person's to act on). */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun entryTap(entry: ListEntry, acts: TaskActs): Modifier = if (!entry.opens) {
+    Modifier
+} else {
+    Modifier.combinedClickable(
+        role = Role.Button,
+        onClickLabel = label(R.string.day__taskOpenEditor),
+        onLongClickLabel = if (entry.acts) label(R.string.day__cardSnooze) else null,
+        onLongClick = if (entry.acts) ({ acts.onPutOff(entry.id) }) else null,
+        onClick = { acts.onOpen(entry.id) },
+    )
 }
 
 /** A long press on an own entry (`AppContextMenu`): „Verschieben"; TalkBack offers it by name. */

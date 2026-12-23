@@ -97,32 +97,39 @@ internal fun ColourLabelPart(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val heading = label(R.string.calendar__colorAndLabel)
         Text(heading, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = colors.textMuted)
-        val shown = if (color in row) row else row + color
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            shown.forEach { value ->
-                val name = colourName(remember(value) { paint.name(value) })
-                ColourSwatch(paint, value, name, value == color) { onColor(value) }
-            }
-            // „+" opens „Farbe wählen" (`common.colors.more`).
-            val more = label(R.string.common__colors__more)
-            Box(
-                Modifier
-                    .size(48.dp)
-                    .clickable(role = Role.Button, onClickLabel = more, onClick = onMore)
-                    .semantics { contentDescription = more },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    Modifier.size(32.dp).border(1.dp, colors.line, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) { Glyph(R.drawable.ic_plus, contentDescription = null, tint = colors.textMuted, size = 16.dp) }
-            }
-        }
+        ColourRow(paint, row, color, onColor, onMore)
         LabelField(labels, labelText, heading) { next ->
             // Picking a saved label (a suggestion, 0.1.37) takes its colour along.
             val saved = labels.firstOrNull { it.name.equals(next.trim(), ignoreCase = true) }
             if (saved != null && !saved.name.equals(labelText.trim(), ignoreCase = true)) onColor(paint.valueOf(saved.color))
             onLabel(next)
+        }
+    }
+}
+
+/** The person's colour row with „+"; a colour the row lost stands at the end, an empty [color] chooses none. */
+@Composable
+internal fun ColourRow(paint: DayPaint, row: List<String>, color: String, onColor: (String) -> Unit, onMore: () -> Unit) {
+    val colors = Aregoland.colors
+    val shown = if (color.isEmpty() || color in row) row else row + color
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        shown.forEach { value ->
+            val name = colourName(remember(value) { paint.name(value) })
+            ColourSwatch(paint, value, name, value == color) { onColor(value) }
+        }
+        // „+" opens „Farbe wählen" (`common.colors.more`).
+        val more = label(R.string.common__colors__more)
+        Box(
+            Modifier
+                .size(48.dp)
+                .clickable(role = Role.Button, onClickLabel = more, onClick = onMore)
+                .semantics { contentDescription = more },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.size(32.dp).border(1.dp, colors.line, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) { Glyph(R.drawable.ic_plus, contentDescription = null, tint = colors.textMuted, size = 16.dp) }
         }
     }
 }

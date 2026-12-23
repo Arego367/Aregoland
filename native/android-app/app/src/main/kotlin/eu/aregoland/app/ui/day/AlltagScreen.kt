@@ -214,6 +214,8 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     var replying by remember { mutableStateOf(false) }
     // 4477jt: the form — a new appointment (free slot) or the own one from its card.
     var form by remember { mutableStateOf<FormStart?>(null) }
+    // 4477qz: the task page — a tapped task or a new one.
+    var taskAt by remember { mutableStateOf<TaskStart?>(null) }
     var proposing by remember { mutableStateOf<ProposalStart?>(null) }
     // null = not read yet: a free slot opens nothing until it is known who may create.
     var proposes by remember { mutableStateOf<Boolean?>(null) }
@@ -221,6 +223,11 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     val formStart = form
     if (formStart != null) {
         AlltagEventForm(day, paint, formStart, onDone = { form = null }, onMenu = onMenu)
+        return
+    }
+    val taskStart = taskAt
+    if (taskStart != null) {
+        AlltagTaskForm(day, paint, taskStart, onDone = { taskAt = null }, onMenu = onMenu)
         return
     }
     // 4477nx: a child not yet deciding for itself proposes instead (5.30).
@@ -452,6 +459,9 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                     onMore = { id -> write(id, false) { day.tasks.more(id) } },
                     onLess = { id -> write(id, false) { day.tasks.less(id) } },
                     onReopen = { id -> write(id, true) { day.tasks.reopen(id) } },
+                    onOpen = { id -> taskAt = TaskStart(id) },
+                    // A new task is due on the shown day, today without a date (as on the web).
+                    onNew = { taskAt = TaskStart(null, if (shownDay == today) "" else shownDay) },
                 ),
             )
         } else if (view == VIEW_MONTH) {

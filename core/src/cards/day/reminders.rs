@@ -415,6 +415,21 @@ fn taking_part(s: Option<Option<Jv>>) -> Option<Option<Jv>> {
     }
 }
 
+/// `reminderMinuteOfDay(r)`.
+pub(crate) fn minute_of_day(r: Option<&Jv>) -> R<f64> {
+    let at = get(r, "atMinutes")?;
+    if let Some(Jv::Num(n)) = def(at) {
+        if n.is_finite() {
+            return Ok(js::max(0.0, js::min(1439.0, n.floor())));
+        }
+    }
+    let off = match def(get(r, "offsetMinutes")?) {
+        None | Some(Jv::Null) => Jv::Num(0.0),
+        Some(x) => x.clone(),
+    };
+    Ok(js::max(0.0, js::min(1439.0, TASK_ANCHOR_HOUR * 60.0 - to_num(Some(&off)))))
+}
+
 struct Planner<'a> {
     zone: Zone,
     now: f64,
@@ -836,21 +851,6 @@ impl<'a> Planner<'a> {
         Ok(change(Vec::new(), vec![prefix], put, Some(self.now), Vec::new()))
     }
 
-    /// `reminderMinuteOfDay(r)`.
-    fn minute_of_day(r: Option<&Jv>) -> R<f64> {
-        let at = get(r, "atMinutes")?;
-        if let Some(Jv::Num(n)) = def(at) {
-            if n.is_finite() {
-                return Ok(js::max(0.0, js::min(1439.0, n.floor())));
-            }
-        }
-        let off = match def(get(r, "offsetMinutes")?) {
-            None | Some(Jv::Null) => Jv::Num(0.0),
-            Some(x) => x.clone(),
-        };
-        Ok(js::max(0.0, js::min(1439.0, TASK_ANCHOR_HOUR * 60.0 - to_num(Some(&off)))))
-    }
-
     fn task_entry(&self, task: Option<&Jv>, date: &Jv, fire: f64, row: usize) -> R<Jv> {
         let mut msg = JsObject::new();
         msg.set("k", Jv::s("task"));
@@ -1036,7 +1036,7 @@ impl<'a> Planner<'a> {
 
     /// One reminder row of a task.
     fn task_row(&self, task: Option<&Jv>, reminder: Option<&Jv>, row: usize, mine: &Option<Jv>) -> R<Vec<Jv>> {
-        let minute = Self::minute_of_day(reminder)?;
+        let minute = minute_of_day(reminder)?;
         let mut out = Vec::new();
         // „An einem bestimmten Tag" (4894): once, needs no due date.
         let on = get(reminder, "onDate")?;

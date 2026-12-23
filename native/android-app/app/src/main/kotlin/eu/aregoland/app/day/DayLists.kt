@@ -42,6 +42,8 @@ data class ListEntry(
     val invitedBy: String?,
     /** The box ticks and the entry can be put off. */
     val acts: Boolean,
+    /** A tap opens its page. */
+    val opens: Boolean,
     val subs: List<ListEntry>,
 )
 
@@ -104,6 +106,7 @@ class DayLists internal constructor(private val core: AppCore, private val day: 
             members = people(members, own),
             invitedBy = inviter(item, members, own),
             acts = tasks.acts(e),
+            opens = tasks.opens(item),
             subs = subs,
         )
     }

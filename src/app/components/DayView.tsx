@@ -48,7 +48,7 @@ import { durationMinutesOf, expandEventSegments, fromMinutes, segmentToDisplayEv
 import {
   loadTasks,
   addTask,
-  updateTask,
+  changeTask,
   removeTask,
   markTaskDone,
   unmarkTaskDone,
@@ -1027,33 +1027,14 @@ export default function DayView({
 
     // 4115t: the viewers of a group task (one id per person, never invited).
     const viewers = patch.viewerIds?.length ? patch.viewerIds : undefined;
-    const updated = updateTask(targetId, {
-      title: patch.title,
-      dueDate: patch.dueDate,
-      listId: patch.listId,
-      description: patch.description,
+    const updated = changeTask(targetId, {
+      ...patch,
       photos: patch.photos ? taskPhotoRefs(patch.photos) : existing?.photos,
-      color: patch.color,
-      reminder: patch.reminder,
-      reminders: patch.reminders,
-      recurrence: patch.recurrence,
       invitedMembers,
       invitedBy: invitedMembers || viewers ? (existing?.invitedBy ?? myDeviceId) : undefined,
       groupId: patch.groupId ?? existing?.groupId,
       viewers,
-      dependsOn: patch.dependsOn === null ? undefined : patch.dependsOn,
-      // 5267: a one-off task keeps the switch with its count („Wie oft am Tag").
-      allowMultiTap: patch.recurrence || patch.timesPerDay ? patch.allowMultiTap : undefined,
-      timesPerDay: patch.timesPerDay,
-      dueTime: patch.dueTime,
-      turns: patch.recurrence ? patch.turns : undefined,
-      timeBlockId: patch.timeBlockId,
-      priority: patch.priority,
-      priorityEscalation: patch.recurrence ? patch.priorityEscalation : undefined,
-      // Freigabe-Schalter (5.60): nur geteilt; wiederkehrend pro Vorkommen (11.24).
-      requiresApproval:
-        invitedMembers ? patch.requiresApproval : undefined,
-    });
+    }, myDeviceId, ownIds);
     setEditingTask(null);
     refreshTasksAndLists();
 

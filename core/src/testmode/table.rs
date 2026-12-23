@@ -568,6 +568,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calendar.day-rows", "calendar", &[], &["5.37", "5.50", "5.57", "5.59"], &["day", "order", "held", "own", "card", "list"], None),
     // 4477qy: what a tap does to an own task, for the web and the native app.
     row("calendar.task-acts", "calendar", &[], &["5.37", "5.49", "5.50"], &["days", "tick", "counted", "putOff", "callOff"], None),
+    // 4477qz: the task page hands its fields to the core, for the web and the native app; makes its own tasks and removes them.
+    row("calendar.task-page", "calendar", &[], &["5.39", "5.45"], &["make", "change", "depends", "locked"], None),
     row("calendar.task-places", "calendar", &[], &["0.1.119"], &["defaults", "group", "house", "alltag"], None),
     // 4894u (P160): a house task's own list, time block and „Wartet auf …" stay on this device; the house task and another member's device get none.
     row("house.task-own", "house", &[], &["0.1.119"], &["fields", "own", "other"], None),

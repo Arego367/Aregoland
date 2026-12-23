@@ -19,9 +19,10 @@ import org.json.JSONObject
  * stand only the names, the group's stage and the sections.
  *
  * What a person does to an own task (4477qy) — tick, count, put off, call
- * off, open again — is one action of the same part each; what the core names
- * beside it is done here ([replay]): the change is noted for the own devices.
- * Not yet here: a shared task (its state has to travel, 4477rb), the
+ * off, open again — is one action of the same part each, and so are the pages
+ * „Neue Aufgabe" and „Aufgabe bearbeiten" ([editing], [save], [remove],
+ * 4477qz); what the core names beside it is done here ([replay]): the change
+ * is noted for the own devices. Not yet here: a shared task (its state has to travel, 4477rb), the
  * reminders and the notices of a task let go or finished by its last sub-task
  * (cover 4480).
  */
@@ -32,13 +33,19 @@ data class TaskBlock(val name: String, val color: String?, val icon: String?)
 /** Who is up on the day and who after. */
 data class TaskTurn(val up: String, val next: String)
 
-/** An open sub-task on its parent's card; [acts] = its „Erledigt" stands. */
-data class SubTask(val id: String, val title: String, val acts: Boolean)
+/** An open sub-task on its parent's card; [acts] = its „Erledigt" stands, [opens] = a tap opens its page. */
+data class SubTask(val id: String, val title: String, val acts: Boolean, val opens: Boolean)
+
+/** One row of „Erinnerung" on the task page (4894): [choice] due/day1/week1/custom/date, [minutes] of the day, [n] and [unit] (days/weeks) of „Eigene", [date] of its own day. */
+data class TaskReminderRow(val choice: String, val minutes: Int, val n: Int, val unit: String, val date: String)
+
+/** What the task page opens with: the stored [task] (null = a new one) and its reminder rows. */
+class TaskEditing(val task: JSONObject?, val reminders: List<TaskReminderRow>)
 
 /** The days „Verschieben" offers; [key] as the core names them. */
 enum class PutOff(internal val key: String) { TOMORROW("tomorrow"), WEEKEND("weekend"), NEXT_WEEK("nextWeek") }
 
-/** One task card. [acts] = its buttons stand. [people] = who does it, the others first; [count] = the taps of a counted habit, 0 = none. */
+/** One task card. [acts] = its buttons stand, [opens] = a tap opens its page. [people] = who does it, the others first; [count] = the taps of a counted habit, 0 = none. */
 data class TaskCardRow(
     val id: String,
     val title: String,
@@ -59,6 +66,7 @@ data class TaskCardRow(
     val subs: List<SubTask>,
     val subsDone: Int,
     val acts: Boolean,
+    val opens: Boolean,
 )
 
 /** A heading with its cards; [group] = the group's name, null = „Eigene Aufgaben", empty = a group nothing names. */
@@ -72,7 +80,7 @@ sealed interface TaskWait {
     data class Task(val title: String) : TaskWait
 }
 
-data class BlockedTask(val id: String, val title: String, val waits: List<TaskWait>)
+data class BlockedTask(val id: String, val title: String, val waits: List<TaskWait>, val opens: Boolean)
 
 /** A finished task: when (ms, null = no stamp), whether it was called off, by whom when it was somebody else, and whether „Wieder öffnen" stands. */
 data class FinishedTask(val id: String, val title: String, val at: Long?, val calledOff: Boolean, val by: String?, val reopens: Boolean)
@@ -135,7 +143,7 @@ class DayTasks internal constructor(
     /** A held-back task with what it waits for on [date]. */
     internal fun blocked(item: JSONObject, events: JSONArray, date: String, today: String): BlockedTask {
         val q = JSONObject().put("task", item).put("events", events).put("today", date).put("localToday", today)
-        return BlockedTask(item.optString("id"), title(item), records(ask("waitingOn", q) as? JSONArray).mapNotNull { w -> waitOf(w) })
+        return BlockedTask(item.optString("id"), title(item), records(ask("waitingOn", q) as? JSONArray).mapNotNull { w -> waitOf(w) }, opens(item))
     }
 
     private class Row(val item: JSONObject, val group: String?, val of: JSONObject)
@@ -165,10 +173,11 @@ class DayTasks internal constructor(
             count = f.optInt("count"),
             subs = records(f.optJSONArray("subs")).map { sub ->
                 val shared = records(sub.member("invitedMembers") as? JSONArray).isNotEmpty()
-                SubTask(sub.optString("id"), title(sub), acts && !shared && sub.member("viewer") != true)
+                SubTask(sub.optString("id"), title(sub), acts && !shared && sub.member("viewer") != true, opens(sub))
             },
             subsDone = f.optInt("subsDone"),
             acts = acts,
+            opens = opens(item),
         )
     }
 
@@ -235,20 +244,63 @@ class DayTasks internal constructor(
     /** The buttons stand: the task is the person's to act on, and its state has nobody else to reach (4477rb). */
     internal fun acts(facts: JSONObject): Boolean = facts.optBoolean("acts") && !facts.optBoolean("shared")
 
+    /** A tap opens its page: the task is the person's alone — an edit of a shared one has to travel (4477rb). */
+    internal fun opens(item: JSONObject): Boolean = item.member("viewer") != true &&
+        (item.member("invitedBy") as? String).isNullOrEmpty() &&
+        SHARED_WITH.all { ((item.member(it) as? JSONArray)?.length() ?: 0) == 0 }
+
+    /** What the page opens with: [id] = a stored task (an occurrence opens its series), null = a new one; null when it is gone or not the person's alone. */
+    fun editing(id: String?): TaskEditing? {
+        val me = core.myDeviceId()
+        val said = ask("editing", JSONObject().put("id", id ?: undefMark()).put("myDeviceId", me ?: undefMark()).put("own", JSONArray(ownIds(me)))) as? JSONObject
+            ?: return null
+        if (said.optBoolean("locked") || said.optBoolean("shared")) return null
+        return TaskEditing(said.member("task") as? JSONObject, records(said.optJSONArray("rows")).map(::reminderRow))
+    }
+
+    /** The row „Erinnerung hinzufügen" adds. */
+    fun newReminder(): TaskReminderRow = reminderRow(ask("reminderRow", JSONObject()) as? JSONObject ?: JSONObject())
+
+    private fun reminderRow(r: JSONObject) = TaskReminderRow(
+        r.member("choice") as? String ?: "due", r.optInt("minutes"), r.optInt("customN", 1), r.member("customUnit") as? String ?: "days", r.member("date") as? String ?: "",
+    )
+
+    /**
+     * What the page hands back: [fields] onto the task [id], or a new one
+     * (null). A field not named stays as stored, one marked `undefined` goes
+     * (core `task_editor.rs`).
+     */
+    fun save(id: String?, fields: JSONObject, reminders: List<TaskReminderRow>) {
+        val rows = reminders.map {
+            JSONObject().put("choice", it.choice).put("minutes", it.minutes).put("customN", it.n).put("customUnit", it.unit).put("date", it.date)
+        }
+        val patch = JSONObject(fields.toString()).put("reminderRows", JSONArray(rows))
+        if (id == null) {
+            val first = act("make", JSONObject().put("patch", patch)) as? JSONObject
+            if (first?.optBoolean("needId") == true) act("make", JSONObject().put("patch", patch).put("newId", java.util.UUID.randomUUID().toString()))
+        } else {
+            val me = core.myDeviceId()
+            act("change", JSONObject().put("id", id).put("patch", patch).put("myDeviceId", me ?: undefMark()).put("own", JSONArray(ownIds(me))))
+        }
+    }
+
+    /** „Löschen": the task with its sub-tasks, a series as a whole ([id] = the stored task's). */
+    fun remove(id: String) { act("remove", JSONObject().put("id", id)) }
+
     /** The tick of a card, a sub-task or an entry: done, or open again. */
-    fun tick(id: String) = act("tick", JSONObject().put("id", id))
+    fun tick(id: String) { act("tick", JSONObject().put("id", id)) }
 
     /** One more on a counted habit. */
-    fun more(id: String) = act("done", JSONObject().put("id", id))
+    fun more(id: String) { act("done", JSONObject().put("id", id)) }
 
     /** One less. */
-    fun less(id: String) = act("unmark", JSONObject().put("id", id))
+    fun less(id: String) { act("unmark", JSONObject().put("id", id)) }
 
     /** „Absagen": out of the day, not counted as done. */
-    fun callOff(id: String) = act("cancel", JSONObject().put("id", id))
+    fun callOff(id: String) { act("cancel", JSONObject().put("id", id)) }
 
     /** „Wieder öffnen" and „Rückgängig". */
-    fun reopen(id: String) = act("reopen", JSONObject().put("id", id))
+    fun reopen(id: String) { act("reopen", JSONObject().put("id", id)) }
 
     /** „Verschieben" from the shown day [from]. */
     fun putOff(id: String, from: String, to: PutOff) {
@@ -258,22 +310,36 @@ class DayTasks internal constructor(
     }
 
     /** One action of the tasks part with what it names beside the change; nothing is written while the core still asks. */
-    private fun act(q: String, args: JSONObject) {
+    private fun act(q: String, args: JSONObject): Any? {
         val today = DayView.today()
         val done = answered(args.put("today", today).put("localToday", today)) { core.actDay("tasks", q, it) }
         replay(records(done?.optJSONArray("fx")))
+        return done?.member("ret")
     }
 
     /** `replayTaskEffects`: `saved` is the store's own change event; the rest that can come here waits for cover 4480. */
     private fun replay(effects: List<JSONObject>) {
-        for (e in effects) if (e.optString("e") == "upsert") e.optJSONObject("task")?.let { noteChanged(it) }
+        for (e in effects) {
+            when (e.optString("e")) {
+                "upsert" -> e.optJSONObject("task")?.let { noteChanged(it) }
+                "remove" -> (e.member("id") as? String)?.let { noteRemoved(it) }
+            }
+        }
     }
 
     /** `broadcastTaskUpsert`: the change in the account's history (card 2 `sync` `upsert`), as the own devices get it. */
     private fun noteChanged(task: JSONObject) {
-        val origin = core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "deviceName")).orNull() as? String ?: ""
         val note = JSONObject().put("op", "upsert").put("pot", POT_TASK).put("id", task.optString("id"))
-            .put("stamp", task.member("updatedAt") as? String ?: "").put("hidden", false).put("vol", false).put("origin", origin).put("resend", false)
+            .put("stamp", task.member("updatedAt") as? String ?: "").put("hidden", false).put("vol", false).put("origin", deviceName()).put("resend", false)
+        core.act(CARD_ACCOUNT, JSONObject().put("sync", note).toString())
+    }
+
+    private fun deviceName(): String = core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "deviceName")).orNull() as? String ?: ""
+
+    /** `broadcastTaskRemove`: the deletion in the account's history, so no device brings the task back. */
+    private fun noteRemoved(id: String) {
+        val note = JSONObject().put("op", "remove").put("pot", POT_TASK).put("ids", JSONArray().put(id)).put("many", false)
+            .put("origin", deviceName()).put("at", System.currentTimeMillis()).put("hidden", JSONArray().put(false))
         core.act(CARD_ACCOUNT, JSONObject().put("sync", note).toString())
     }
 
@@ -308,6 +374,8 @@ class DayTasks internal constructor(
         private const val OWN = ""
         /** `POT_TASK` (`tasks-sync.ts`). */
         private const val POT_TASK = "task"
+        /** Who else a task goes to: its members and, in a group, who may see it. */
+        private val SHARED_WITH = listOf("invitedMembers", "viewers")
         private const val TASK_PLACES = "aregoland_task_places"
         private const val MAX_ROUNDS = 10
         /** „Aufgaben auf einmal": the choices and the default (`TASKS_AT_ONCE`). */

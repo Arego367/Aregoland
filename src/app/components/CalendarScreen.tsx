@@ -123,7 +123,7 @@ import {
   eventHasActiveReminder,
 } from "@/app/lib/reminder-scheduler";
 import { askNotificationPermissionOnUse } from "@/app/lib/notif-permission-ask";
-import { loadTasks, loadTaskLists, addTask, addTaskList, updateTaskList, setListMembers } from "@/app/lib/tasks";
+import { loadTasks, loadTaskLists, addTask, makeTask, addTaskList, updateTaskList, setListMembers } from "@/app/lib/tasks";
 import { taskViewerTargets } from "@/app/lib/task-invitations";
 import { declineConflictEvent, altApplyState, type AltApplyState } from "@/app/lib/calendar-conflict-actions";
 import { loadInvitations, invitationsToEvents, answerInvitation, keepRevokedInvitation, deleteRevokedInvitation, uninvitedPersons, inviteTargets, shieldWithheldDelivery, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
@@ -2072,33 +2072,13 @@ export default function CalendarScreen({
     // 4115t: who of the group sees it besides the members — an entry of a
     // list made in a group sees the list's viewers unless it says otherwise.
     const viewers = patch.viewerIds ?? (patch.groupId ? undefined : list?.viewers);
-    const created = addTask({
-      title: patch.title,
-      dueDate: patch.dueDate,
-      listId: patch.listId,
-      description: patch.description,
+    const created = makeTask({
+      ...patch,
       photos: taskPhotoRefs(patch.photos),
-      color: patch.color,
-      reminder: patch.reminder,
-      reminders: patch.reminders,
-      recurrence: patch.recurrence,
       invitedMembers,
       invitedBy: invitedMembers || viewers?.length ? myDeviceId : undefined,
       groupId: patch.groupId ?? list?.groupId,
       viewers: viewers?.length ? viewers : undefined,
-      dependsOn: patch.dependsOn === null ? undefined : patch.dependsOn,
-      // 5267: a one-off task keeps the switch with its count („Wie oft am Tag").
-      allowMultiTap: patch.recurrence || patch.timesPerDay ? patch.allowMultiTap : undefined,
-      timesPerDay: patch.timesPerDay,
-      dueTime: patch.dueTime,
-      turns: patch.recurrence ? patch.turns : undefined,
-      timeBlockId: patch.timeBlockId,
-      priority: patch.priority,
-      priorityEscalation: patch.recurrence ? patch.priorityEscalation : undefined,
-      // Freigabe-Schalter (5.60): nur geteilt. Wiederkehrend ist erlaubt — dann
-      // pro Vorkommen gemeldet/bestätigt (11.24), wie in DayView/Editor.
-      requiresApproval:
-        invitedMembers ? patch.requiresApproval : undefined,
     });
     setCreatedTaskId(created.id);
     {

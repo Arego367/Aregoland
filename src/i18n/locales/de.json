@@ -10985,6 +10985,15 @@
             "callOff": "Abgesagt zählt nicht als erledigt und geht wieder auf"
           }
         },
+        "task-page": {
+          "title": "Aufgabe anlegen und bearbeiten",
+          "steps": {
+            "make": "Eine neue Aufgabe trägt alles, was auf der Seite steht",
+            "change": "Beim Bearbeiten ändert sich nur, was die Seite nennt",
+            "depends": "Was nur mit Datum oder Wiederholung gilt, geht mit ihnen",
+            "locked": "Eine fremde Aufgabe wird nicht umgeschrieben"
+          }
+        },
         "native-invitation-card": {
           "title": "Native: Einladung auf der Termin-Karte",
           "steps": {

@@ -58,6 +58,7 @@ import type { TaskCancelMark } from "@/app/types";
 export { CANCEL_MARK_ONE_OFF } from "@/app/lib/task-cancel";
 import type {
   Task,
+  TaskReminder,
   TaskDependency,
   TaskList,
   RevokeOrigin,
@@ -326,6 +327,57 @@ export function addTask(
 export function updateTask(id: string, patch: Partial<Omit<Task, "id" | "createdAt">>): Task | undefined {
   return tasksAct<Task | undefined>("update", { id, patch });
 }
+
+/** The members of a task its page may write (core `task_editor.rs` `FIELDS`). */
+export type TaskPageFields = Partial<Omit<Task, "id" | "createdAt" | "updatedAt" | "status" | "dependsOn">> & {
+  /** `null` = none any more. */
+  dependsOn?: Task["dependsOn"] | null;
+};
+
+/**
+ * A new task from the page's fields (4477qz, core `make`): what only stands
+ * with a due date, a repetition or members goes with it.
+ */
+export function makeTask(patch: TaskPageFields): Task {
+  return tasksActWithId<Task>("make", { patch });
+}
+
+/**
+ * The page's fields onto a stored task (core `change`); an occurrence id
+ * writes its series. A field not named stays, one named `undefined` goes.
+ * `undefined` when the task is gone or its content is somebody else's (163b).
+ */
+export function changeTask(
+  id: string,
+  patch: TaskPageFields,
+  myDeviceId: string | null | undefined,
+  own: Iterable<string>,
+): Task | undefined {
+  return tasksAct<{ state: "saved" | "locked" | "gone"; task?: Task }>("change", {
+    id, patch, myDeviceId: myDeviceId ?? undefined, own: [...own],
+  }).task;
+}
+
+/** One row of „Erinnerung" on the task page (4894) without its key. */
+export interface TaskReminderFields {
+  choice: "due" | "day1" | "week1" | "custom" | "date";
+  minutes: number;
+  customN: number;
+  customUnit: "days" | "weeks";
+  date: string;
+}
+
+/** A stored rule as its row; without one the row a new task starts with (core `reminderRow`). */
+export const taskReminderRow = (rule?: TaskReminder): TaskReminderFields => tasksAsk("reminderRow", { rule });
+
+/** A row as the rule the task keeps (core `reminderRule`). */
+export const taskReminderRule = (row: TaskReminderFields): TaskReminder => tasksAsk("reminderRule", { row });
+
+/** What the task saves of its rows (core `reminderRules`). */
+export const taskReminderRules = (
+  rows: readonly TaskReminderFields[],
+  hasDue: boolean,
+): { reminders?: TaskReminder[]; reminder?: TaskReminder } => tasksAsk("reminderRules", { rows, hasDue });
 
 /** Removes the task with its sub-tasks (5.34); an occurrence id ticks that occurrence instead. */
 export function removeTask(id: string): void {

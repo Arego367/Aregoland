@@ -37,10 +37,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
+import eu.aregoland.app.day.DayView
 import eu.aregoland.app.ui.gallery.EvenSegments
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.theme.Aregoland
+import org.json.JSONObject
 
 /*
  * The Wiederholung part of the appointment form (card 5 5.5, `RepeatPart`;
@@ -62,6 +64,65 @@ data class RepeatValue(
     val end: String,
     val count: Int,
     val until: String,
+)
+
+/** The fields for a stored [rule] (`repeatFromRRule`; none = the switch off) at the day [base], and — where they cannot express it — the rule's words, shown locked. */
+internal fun ruleRepeat(day: DayView, rule: String, base: String): Pair<RepeatValue, List<Pair<String, String?>>?> {
+    val preset = listOfNotNull(weekdayCodeOf(base))
+    val off = RepeatValue(false, 1, "weeks", preset, "never", 10, "")
+    if (rule.isEmpty()) return off to null
+    // A rule the core cannot read at all stays as it is, shown locked.
+    val p = day.parseRule(rule) ?: return off to day.ruleLabel(rule)
+    val byday = p.optJSONArray("byday")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+    val value = RepeatValue(
+        on = true,
+        n = maxOf(1, p.optInt("interval", 1)),
+        unit = DayView.UNIT_FREQ.entries.firstOrNull { it.value == p.optString("freq") }?.key ?: "weeks",
+        weekdays = byday.ifEmpty { preset },
+        end = if (p.has("count")) "count" else if (p.has("until")) "until" else "never",
+        count = if (p.has("count")) p.optInt("count") else 10,
+        until = p.optString("until"),
+    )
+    return value to (if (day.ruleEditable(rule)) null else day.ruleLabel(rule))
+}
+
+/** The rule the fields mean (`repeatToRRule`: BYDAY only for weeks, Monday first); null with the switch off. */
+internal fun repeatRule(day: DayView, v: RepeatValue): String? = if (!v.on) {
+    null
+} else {
+    day.buildRule(
+        DayView.UNIT_FREQ.getValue(v.unit),
+        v.n,
+        v.count.coerceAtLeast(1).takeIf { v.end == "count" },
+        v.until.takeIf { v.end == "until" && it.isNotEmpty() },
+        if (v.unit == "weeks") BYDAY_ORDER.filter { it in v.weekdays } else emptyList(),
+    )
+}
+
+/** The anchor day moved from [before] to [after]: the weekday follows while it is still only the preset (`repeatFollowAnchor`). */
+internal fun repeatFollow(v: RepeatValue, before: String, after: String): RepeatValue {
+    val was = weekdayCodeOf(before)
+    val now = weekdayCodeOf(after) ?: return v
+    return if (v.weekdays == listOfNotNull(was)) v.copy(weekdays = listOf(now)) else v
+}
+
+/** Series end „am Datum" (2944b #21): without a date an endless series, before the [anchor] one without any occurrence — the line for its field ([before] in the page's words), or null. */
+@Composable
+internal fun repeatUntilError(v: RepeatValue, anchor: String, before: Int): String? = when {
+    !v.on || v.end != "until" -> null
+    !isDate(v.until) -> label(R.string.calendar__recurEndUntilMissing)
+    isDate(anchor) && v.until < anchor -> label(before)
+    else -> null
+}
+
+/** The repeat fields across a configuration change, as one line of text. */
+internal val RepeatSaver = androidx.compose.runtime.saveable.Saver<RepeatValue, String>(
+    save = { v -> JSONObject().put("on", v.on).put("n", v.n).put("unit", v.unit).put("wd", org.json.JSONArray(v.weekdays)).put("end", v.end).put("count", v.count).put("until", v.until).toString() },
+    restore = { t ->
+        val o = JSONObject(t)
+        val wd = o.optJSONArray("wd")?.let { a -> (0 until a.length()).map { a.optString(it) } }.orEmpty()
+        RepeatValue(o.optBoolean("on"), o.optInt("n", 1), o.optString("unit", "weeks"), wd, o.optString("end", "never"), o.optInt("count", 10), o.optString("until"))
+    },
 )
 
 /** BYDAY codes Monday first (`BYDAY_ORDER`). */
@@ -89,10 +150,12 @@ private val UNIT_MANY = mapOf(
 )
 private val ENDS = listOf("never", "count", "until")
 
+/** [blockedBy] = why it cannot repeat yet (a task without a due date): the switch stands grey with that line. */
 @Composable
-internal fun RepeatPart(v: RepeatValue, anchorDate: String, untilError: String?, onPickUntil: () -> Unit, onChange: (RepeatValue) -> Unit) {
+internal fun RepeatPart(v: RepeatValue, anchorDate: String, untilError: String?, onPickUntil: () -> Unit, blockedBy: String? = null, onChange: (RepeatValue) -> Unit) {
     val colors = Aregoland.colors
     val preset = weekdayCodeOf(anchorDate)
+    val on = v.on && blockedBy == null
     fun withPreset(next: RepeatValue) = if (next.weekdays.isEmpty() && preset != null) next.copy(weekdays = listOf(preset)) else next
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val repeatText = label(R.string.calendar__form__repeat)
@@ -100,13 +163,14 @@ internal fun RepeatPart(v: RepeatValue, anchorDate: String, untilError: String?,
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .toggleable(value = v.on, role = Role.Switch) { next -> onChange(if (next) withPreset(v.copy(on = true)) else v.copy(on = false)) },
+                .toggleable(value = on, enabled = blockedBy == null, role = Role.Switch) { next -> onChange(if (next) withPreset(v.copy(on = true)) else v.copy(on = false)) },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(repeatText, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = colors.text)
-            Switch(checked = v.on, onCheckedChange = null)
+            Switch(checked = on, onCheckedChange = null, enabled = blockedBy == null)
         }
-        if (!v.on) return@Column
+        if (blockedBy != null) Text(blockedBy, style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+        if (!on) return@Column
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(label(R.string.calendar__form__every), style = MaterialTheme.typography.bodyMedium, color = colors.text)
             val intervalName = label(R.string.calendar__recurrenceIntervalValue)

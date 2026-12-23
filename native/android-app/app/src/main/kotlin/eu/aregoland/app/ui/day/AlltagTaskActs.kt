@@ -79,7 +79,16 @@ internal class TaskActs(
     val onLess: (id: String) -> Unit,
     /** „Wieder öffnen" and „Rückgängig". */
     val onReopen: (id: String) -> Unit,
+    /** The page of a task, a sub-task or an entry (4477qz). */
+    val onOpen: (id: String) -> Unit,
+    /** „Neue Aufgabe". */
+    val onNew: () -> Unit,
 )
+
+/** The tap that opens a task's page, read out as „Aufgabe öffnen"; none when it does not open. */
+@Composable
+internal fun openTask(opens: Boolean, open: () -> Unit): Modifier =
+    if (opens) Modifier.clickable(onClickLabel = label(R.string.day__taskOpenEditor), role = Role.Button, onClick = open) else Modifier
 
 /** „Erledigt · Verschieben · Absagen". */
 @OptIn(ExperimentalLayoutApi::class)

@@ -1890,6 +1890,14 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
             let v = |n: &str| or_undef(g(n).cloned());
             Some(list(s.list_rows(&all, &v("day"), &v("today"), &v("now"), g("listId"), g("events"), &me)?))
         }
+        // 4477qz: the page „Neue Aufgabe" / „Aufgabe bearbeiten" (task_editor.rs).
+        "editing" => s.editing(g("id"), g("myDeviceId"), &super::members::own_of(g("own")))?,
+        "reminderRow" => Some(match def(g("rule")) {
+            None => super::task_editor::new_row(),
+            rule => super::task_editor::rule_row(rule)?,
+        }),
+        "reminderRule" => Some(super::task_editor::row_rule(g("row").unwrap_or(&Jv::Null))?),
+        "reminderRules" => Some(super::task_editor::saved_rules(g("rows"), matches!(g("hasDue"), Some(Jv::Bool(true))))?),
         // 4477qy: the days „Verschieben" offers.
         "putOffDays" => Some(put_off_days(g("day"))?),
         "waitingOn" => {
@@ -1953,6 +1961,8 @@ pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         }
         "add" => ret_of(s.add(g("input"), g("newId"))?),
         "update" => ret_of(s.update(g("id"), g("patch"))?),
+        "make" => ret_of(s.make(g("patch"), g("newId"))?),
+        "change" => (Ok(Some(s.change(g("id"), g("patch"), g("myDeviceId"), &super::members::own_of(g("own")))?)), false),
         "remove" => {
             s.remove(g("id"), !matches!(g("notify"), Some(Jv::Bool(false))))?;
             (Ok(None), false)

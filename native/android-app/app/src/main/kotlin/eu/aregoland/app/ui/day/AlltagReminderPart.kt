@@ -110,7 +110,7 @@ internal fun MoreCard(summary: String, open: Boolean, onToggle: () -> Unit, cont
             }
             Column(Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = colors.text)
-                Text(summary, style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
+                if (summary.isNotEmpty()) Text(summary, style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
             }
             Glyph(if (open) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, contentDescription = null)
         }
@@ -161,7 +161,7 @@ internal fun ReminderPart(day: DayView, rows: List<ReminderRow>, onChange: (List
 
 /** A plain select (0.1.32) of [options] (id to shown text). */
 @Composable
-private fun PickSelect(options: List<Pair<String, String>>, value: String, name: String, modifier: Modifier, onPick: (String) -> Unit) {
+internal fun PickSelect(options: List<Pair<String, String>>, value: String, name: String, modifier: Modifier, onPick: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }, modifier = modifier) {
         OutlinedTextField(

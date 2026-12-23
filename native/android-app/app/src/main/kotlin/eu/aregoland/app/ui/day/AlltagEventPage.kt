@@ -241,23 +241,24 @@ fun AlltagEventPage(
     }
 }
 
-/**
- * `PageDeleteQuestion` (0.1.8, 0.1.124): the delete asked twice in the page's
- * bar. Stage 1 the line „Termin „…“ löschen?", at a series the scope (smallest
- * preselected), „Abbrechen" and the red „Löschen"; stage 2 „Bist du sicher?",
- * what is gone after, the red „Ja, löschen" and the safe „Abbrechen", which
- * takes the focus. Stage 2 is read out.
- */
+/** The delete of an appointment ([PageDeleteQuestion]): at a series the scope (smallest preselected), and what is gone after it. */
 @Composable
 private fun DeleteQuestion(title: String, series: Boolean, onCancel: () -> Unit, onConfirm: (String) -> Unit) {
     val colors = Aregoland.colors
-    var stage by rememberSaveable { mutableStateOf(1) }
     var scope by rememberSaveable { mutableStateOf("one") }
-    val safeFocus = remember { FocusRequester() }
-    val full = Modifier.fillMaxWidth().heightIn(min = 44.dp)
-    val danger = ButtonDefaults.buttonColors(containerColor = colors.danger, contentColor = colors.dangerFg)
-    if (stage == 1) {
-        Text(label(R.string.calendar__deleteTitle, title), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = colors.text)
+    PageDeleteQuestion(
+        question = label(R.string.calendar__deleteTitle, title),
+        final = label(
+            when {
+                !series -> R.string.calendar__deleteFinalOne
+                scope == "future" -> R.string.calendar__deleteFinalFuture
+                scope == "all" -> R.string.calendar__deleteFinalAll
+                else -> R.string.calendar__deleteFinalOne
+            },
+        ),
+        onCancel = onCancel,
+        onConfirm = { onConfirm(scope) },
+    ) {
         if (series) {
             Column(Modifier.selectableGroup()) {
                 Text(label(R.string.calendar__recurDeletePrompt), style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
@@ -275,6 +276,26 @@ private fun DeleteQuestion(title: String, series: Boolean, onCancel: () -> Unit,
                     }
             }
         }
+    }
+}
+
+/**
+ * `PageDeleteQuestion` (0.1.8, 0.1.124): the delete asked twice in the page's
+ * bar. Stage 1 the line [question], a [choice] to make first, „Abbrechen" and
+ * the red „Löschen"; stage 2 „Bist du sicher?", what is gone after ([final]),
+ * the red „Ja, löschen" and the safe „Abbrechen", which takes the focus.
+ * Stage 2 is read out.
+ */
+@Composable
+internal fun PageDeleteQuestion(question: String, final: String, onCancel: () -> Unit, onConfirm: () -> Unit, choice: @Composable () -> Unit = {}) {
+    val colors = Aregoland.colors
+    var stage by rememberSaveable { mutableStateOf(1) }
+    val safeFocus = remember { FocusRequester() }
+    val full = Modifier.fillMaxWidth().heightIn(min = 44.dp)
+    val danger = ButtonDefaults.buttonColors(containerColor = colors.danger, contentColor = colors.dangerFg)
+    if (stage == 1) {
+        Text(question, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = colors.text)
+        choice()
         Button(onClick = onCancel, modifier = full, colors = ButtonDefaults.buttonColors(containerColor = colors.surface2, contentColor = colors.text)) {
             Text(label(R.string.common__cancel))
         }
@@ -283,20 +304,12 @@ private fun DeleteQuestion(title: String, series: Boolean, onCancel: () -> Unit,
             Text(" " + label(R.string.common__delete))
         }
     } else {
-        val final = label(
-            when {
-                !series -> R.string.calendar__deleteFinalOne
-                scope == "future" -> R.string.calendar__deleteFinalFuture
-                scope == "all" -> R.string.calendar__deleteFinalAll
-                else -> R.string.calendar__deleteFinalOne
-            },
-        )
         val sure = label(R.string.common__confirmSureTitle)
         Column(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
             Text(sure, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = colors.text)
             Text(final, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
         }
-        Button(onClick = { onConfirm(scope) }, modifier = full, colors = danger) {
+        Button(onClick = onConfirm, modifier = full, colors = danger) {
             Glyph(R.drawable.ic_trash_2, null, size = 16.dp)
             Text(" " + label(R.string.common__confirmYesDelete))
         }

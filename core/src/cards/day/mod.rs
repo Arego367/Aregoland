@@ -139,6 +139,7 @@ pub mod household;
 pub mod store;
 pub mod sync;
 pub mod tasks;
+pub mod task_editor;
 pub mod task_invitations;
 pub mod task_messages;
 pub mod week_plan;
