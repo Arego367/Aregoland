@@ -24,8 +24,10 @@ export function useCallControlsAutoHide(
       timerRef.current = setTimeout(() => {
         const active = typeof document !== 'undefined' ? document.activeElement : null;
         const el = containerRef.current;
-        // Focus inside the call (a button of the controls): keep them.
-        if (el && active && active !== document.body && el.contains(active)) {
+        // Focus inside the call (a button of the controls): keep them. 6755:
+        // not for the scrolling tiles merely tapped, a tap focuses them too.
+        const tapped = !!active?.matches('[data-call-tiles]:not(:focus-visible)');
+        if (el && active && active !== document.body && !tapped && el.contains(active)) {
           arm();
           return;
         }

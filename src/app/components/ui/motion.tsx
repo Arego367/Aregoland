@@ -483,6 +483,36 @@ function unpin(el: HTMLElement): void {
   el.style.pointerEvents = "";
 }
 
+/**
+ * How far everything around the element is scrolled. An element taken out of
+ * the flow does not scroll along, so for it this counts nothing.
+ */
+function scrolledAround(el: HTMLElement): { x: number; y: number; moves: boolean } {
+  let x = 0;
+  let y = 0;
+  for (let up = el.parentElement; up; up = up.parentElement) {
+    x += up.scrollLeft;
+    y += up.scrollTop;
+  }
+  const { position } = getComputedStyle(el);
+  return { x, y, moves: position !== "absolute" && position !== "fixed" };
+}
+
+/**
+ * Where the element lies at rest: its box without the movement running on it.
+ * A redraw in the middle of a slide would else take the place on the way for
+ * its own, and the next one slid it in again.
+ */
+function restingPlace(el: HTMLElement): { left: number; top: number } {
+  const rect = el.getBoundingClientRect();
+  const { transform } = getComputedStyle(el);
+  const moved = transform && transform !== "none" ? new DOMMatrixReadOnly(transform) : null;
+  return {
+    left: rect.left + (rect.width - el.offsetWidth) / 2 - (moved?.m41 ?? 0),
+    top: rect.top + (rect.height - el.offsetHeight) / 2 - (moved?.m42 ?? 0),
+  };
+}
+
 function useMotionBehaviour(
   nodeRef: React.MutableRefObject<HTMLElement | null>,
   props: MotionProps,
@@ -608,17 +638,21 @@ function useMotionBehaviour(
 
   // Weich an die neue Stelle rücken (FLIP): erst dorthin springen, wo es war,
   // dann von dort zur neuen Stelle bewegen.
-  const lastRectRef = React.useRef<DOMRect | null>(null);
+  // 6755: scrolling is no new place. What was scrolled since the last look is
+  // taken off, else every redraw after a scroll slid the tiles in again.
+  const lastRectRef = React.useRef<{ rect: ReturnType<typeof restingPlace>; scrolled: ReturnType<typeof scrolledAround> } | null>(null);
   React.useLayoutEffect(() => {
     if (!layout) return;
     const el = nodeRef.current;
     if (!el) return;
-    const rect = el.getBoundingClientRect();
+    const rect = restingPlace(el);
     const previous = lastRectRef.current;
-    lastRectRef.current = rect;
+    const scrolled = scrolledAround(el);
+    lastRectRef.current = { rect, scrolled };
     if (!previous || busyRef.current || reducedRef.current || isExiting) return;
-    const dx = previous.left - rect.left;
-    const dy = previous.top - rect.top;
+    const by = previous.scrolled.moves ? previous.scrolled : scrolled;
+    const dx = previous.rect.left - rect.left - (scrolled.x - by.x);
+    const dy = previous.rect.top - rect.top - (scrolled.y - by.y);
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
     const resting = el.style.transform || "none";
     try {

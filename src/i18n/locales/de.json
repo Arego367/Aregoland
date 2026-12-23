@@ -12048,6 +12048,16 @@
             "remembered": "„Mich ausblenden“ bleibt auf dem Gerät"
           }
         },
+        "tile-buttons": {
+          "title": "Haus- und Gruppenanruf – Knöpfe auf den Feldern",
+          "steps": {
+            "free": "Kein anderer Anruf läuft",
+            "low": "Handy quer oder mit geteiltem Bildschirm: jeder Knopf ganz da, das große Bild bleibt stehen",
+            "narrow": "Schmales Fenster: jeder Knopf ganz da",
+            "upright": "Handy hochkant: jeder Knopf ganz da",
+            "still": "Geschobene Felder bleiben, wo sie sind"
+          }
+        },
         "group-accept": {
           "title": "Gruppen-Anruf – Partner nimmt an",
           "steps": {

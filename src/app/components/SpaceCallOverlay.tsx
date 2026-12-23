@@ -11,7 +11,7 @@
  * beim App-/Tab-Wechsel mehr (5043)
  */
 
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import {
   Phone, PhoneOff, Video, VideoOff, Mic, MicOff,
   CameraOff, Users, Crown, X, Volume2,
@@ -140,6 +140,36 @@ interface SpaceCallOverlayProps {
   };
 }
 
+// ── Tile Area (6755) ────────────────────────────────────────────────────────
+
+/**
+ * From 3 people on no tile is lower than its buttons (8 + 44 px) with the name
+ * under them: 5.25rem. What does not fit scrolls. From 5 people on the big
+ * picture stands beside small ones; in a window up to 500 px high it is pinned
+ * on the left (`PINNED_BIG_TILE`) and only the others scroll, in two columns, in
+ * one up to 480 px width (split screen on a phone; it wins over the next rule).
+ * Under 360 px width two columns, a third would be narrower than two buttons.
+ */
+const SPLIT_ROWS = 'grid-rows-[repeat(2,minmax(5.25rem,1fr))]';
+const SPEAKER_GRID = 'grid-cols-3 grid-rows-[minmax(5.25rem,2fr)_minmax(5.25rem,1fr)]'
+  + ' max-[360px]:grid-cols-2 max-[360px]:grid-rows-none'
+  + ' [@media(max-height:500px)]:grid-cols-2 [@media(max-height:500px)]:grid-rows-none [@media(max-height:500px)]:ps-[calc(50%_+_0.25rem)]'
+  + ' [@media(max-height:500px)_and_(max-width:480px)]:grid-cols-1!';
+/** Placed in the frame around the scrolling grid, 2 px inside it like the grid's own tiles. */
+const PINNED_BIG_TILE = '[@media(max-height:500px)]:absolute [@media(max-height:500px)]:inset-y-0.5 [@media(max-height:500px)]:start-0.5 [@media(max-height:500px)]:w-[calc(50%_-_0.375rem)]';
+
+/**
+ * Do the grid's rows need more height than it has? Read from its tracks, not
+ * from `scrollHeight`, which a tile on its way to a new place stretches.
+ */
+function rowsOverflow(grid: HTMLElement): boolean {
+  const style = getComputedStyle(grid);
+  const rows = style.gridTemplateRows.split(' ').map(parseFloat).filter(Number.isFinite);
+  const gaps = Math.max(0, rows.length - 1) * (parseFloat(style.rowGap) || 0);
+  const need = rows.reduce((sum, row) => sum + row, gaps) + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+  return need > grid.clientHeight + 1;
+}
+
 // ── Participant Tile ────────────────────────────────────────────────────────
 
 interface ParticipantTileProps {
@@ -199,8 +229,9 @@ function ParticipantTile({
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.8 }}
       transition={{ duration: 0.3 }}
+      data-call-tile={isPrimarySpeaker && isSpeakerView ? 'big' : 'small'}
       className={`relative rounded-2xl overflow-hidden ${
-        isPrimarySpeaker && isSpeakerView ? 'col-span-2 row-span-2' : ''
+        isPrimarySpeaker && isSpeakerView ? `col-span-2 row-span-2 ${PINNED_BIG_TILE}` : ''
       } ${spanClass} ${isActiveSpeaker ? 'ring-2 ring-accent' : 'ring-1 ring-line'} bg-background`}
     >
       {/* The picture (6764: muted, the sound is `CallSound`'s): fills the tile, one pixel without one. */}
@@ -558,6 +589,15 @@ export default function SpaceCallOverlay({
   const splitPlan = groupCallSplit({ ownTile, videoLayout: isVideoCall, totalParticipants, bigScreenShare: !!activeScreenShare, selfHidden });
   const splitLayout = splitPlan.split;
   const showOwnTile = splitPlan.showOwnTile;
+  // 6755: the tiles scroll where they do not fit, and only then the grid is a
+  // stop for the keyboard. Asked at every draw: the running time draws each
+  // second, so a turned phone or somebody coming is seen without a watcher.
+  const tilesRef = useRef<HTMLDivElement>(null);
+  const tilesMayScroll = !activeScreenShare && totalParticipants > 2;
+  const [tilesOverflow, setTilesOverflow] = useState(false);
+  useLayoutEffect(() => {
+    setTilesOverflow(tilesMayScroll && !!tilesRef.current && rowsOverflow(tilesRef.current));
+  });
   // 5059b: sharing from another app, the Android app's picture-in-picture window shows only the speaker.
   const inPictureInPicture = usePictureInPicture();
 
@@ -792,23 +832,36 @@ export default function SpaceCallOverlay({
 
       {/* Participant Grid / Speaker View. 6750: the control bar below stands in
           the flow, so the tiles end above it however many rows its buttons
-          need; `minmax(0,…)` rows keep a picture from pushing under it.
+          need; no row grows with its picture, so none pushes under it.
           Under a big shared screen on a low window (a phone held sideways)
           the row gives its height to the screen; `invisible` takes its buttons
           out of the tab order. The sound does not hang on the tiles (6764). */}
       {participants.map((p) => p.stream && <CallSound key={`sound-${p.deviceId}`} stream={p.stream} />)}
-      <div className={`${activeScreenShare ? 'h-32 py-2 shrink-0 px-2 [@media(max-height:500px)]:h-0 [@media(max-height:500px)]:py-0 [@media(max-height:500px)]:invisible' : `flex-1 min-h-0 ${ownScreenShare ? 'pt-2' : 'pt-24'} px-2`} ${
-        activeScreenShare
-          ? 'flex gap-2 overflow-x-auto'
-          : useSpeakerView
-          ? 'grid grid-cols-3 grid-rows-[minmax(0,2fr)_minmax(0,1fr)] auto-rows-[minmax(0,1fr)] gap-2'
-          : splitLayout
-          ? `grid gap-2 grid-rows-2 ${splitPlan.cols === 1 ? 'grid-cols-1' : 'grid-cols-2'}`
-          : `grid gap-2 auto-rows-[minmax(0,1fr)] ${
-              totalParticipants <= 2 ? 'grid-cols-1' :
-              totalParticipants <= 4 ? 'grid-cols-2' : 'grid-cols-2'
-            }`
-      }`}>
+      {/* 6755: three boxes for one list, so no picture is mounted anew when the
+          layout changes: the outer one keeps clear of the header, the frame
+          holds the pinned big tile, and the grid in it scrolls. It has no
+          position of its own, else the pinned tile would scroll along. Its
+          2 px inside keep the ring of whoever speaks uncut. */}
+      <div className={activeScreenShare
+        ? 'h-32 shrink-0 [@media(max-height:500px)]:h-0 [@media(max-height:500px)]:invisible'
+        : `flex-1 min-h-0 ${tilesMayScroll ? `${ownScreenShare ? 'pt-1.5' : 'pt-[5.875rem]'} px-1.5` : `${ownScreenShare ? 'pt-2' : 'pt-24'} px-2`}`}>
+      <div className="relative h-full overflow-clip">
+      <div
+        ref={tilesRef}
+        data-call-tiles=""
+        {...(tilesOverflow ? { tabIndex: 0, role: 'group', 'aria-label': t('spaceCall.activeParticipants', { count: totalParticipants }) } : {})}
+        className={`h-full gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent ${
+          activeScreenShare
+            ? 'flex overflow-x-auto p-2 [@media(max-height:500px)]:py-0'
+            : tilesMayScroll
+            ? `grid overflow-y-auto overscroll-contain p-0.5 auto-rows-[minmax(5.25rem,1fr)] ${
+                useSpeakerView ? SPEAKER_GRID
+                  : splitLayout ? `${SPLIT_ROWS} ${splitPlan.cols === 1 ? 'grid-cols-1' : 'grid-cols-2'}`
+                  : 'grid-cols-2'
+              }`
+            : 'grid auto-rows-[minmax(0,1fr)] grid-cols-1'
+        }`}
+      >
         <AnimatePresence mode="popLayout">
           {/* 6752: first in the row under a shared screen (seen without scrolling), last in a grid. */}
           {activeScreenShare && ownTileField}
@@ -834,6 +887,8 @@ export default function SpaceCallOverlay({
           ))}
           {!activeScreenShare && ownTileField}
         </AnimatePresence>
+      </div>
+      </div>
       </div>
 
       {/* Local PiP (video layout, two people) */}

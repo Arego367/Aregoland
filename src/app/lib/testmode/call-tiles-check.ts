@@ -1,0 +1,178 @@
+/**
+ * 6755 — every button on a tile of the house and group call can be reached
+ * whole, in any window. The real call screen is drawn with made-up people in a
+ * frame of the asked size (its media rules read the frame), and each button is
+ * scrolled into view the way a finger does it: by the grid alone. Part of
+ * `calls.tile-buttons`; no call, no camera, nothing sent or stored.
+ */
+
+import { createElement, type ComponentProps } from 'react';
+import { createPortal, flushSync } from 'react-dom';
+import { MotionConfig } from '@/app/components/ui/motion';
+import { loadGroupCallSelfHidden } from '@/app/lib/group-call-self-view';
+import { probeRoot } from '@/app/lib/testmode/probe-root';
+
+const ME = 'testlauf-call-tiles-me';
+const COUNTS = [3, 4, 5, 8, 12] as const;
+/** The smallest a finger is given, in px, and what rounding may take of it. */
+const TOUCH = 44;
+const SLACK = 0.6;
+
+type OverlayProps = ComponentProps<typeof import('@/app/components/SpaceCallOverlay').default>;
+type Size = readonly [width: number, height: number];
+type Draw = (count: number, over?: Partial<OverlayProps>, fresh?: boolean) => void;
+
+const CALLS: ReadonlyArray<readonly [name: string, over: Partial<OverlayProps>]> = [
+  ['Haus, Video', { mediaType: 'video' }],
+  ['Gruppe, Video', { mediaType: 'video', ownTile: true }],
+  ['Haus, Sprache', { mediaType: 'audio' }],
+  ['Gruppe, Sprache', { mediaType: 'audio', ownTile: true }],
+];
+
+const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** A frame of the given size with the app's styles, the call screen in it. */
+async function inFrame(signal: AbortSignal, [width, height]: Size, motion: 'always' | 'never', run: (page: Document, draw: Draw) => void | Promise<void>): Promise<void> {
+  const { default: SpaceCallOverlay } = await import('@/app/components/SpaceCallOverlay');
+  const { host, root, done } = probeRoot(
+    signal,
+    `position:fixed;left:0;top:0;width:${width}px;height:${height}px;opacity:0.01;pointer-events:none;overflow:hidden;transform:translateZ(0)`,
+    { 'aria-hidden': 'true', inert: '' },
+  );
+  const frame = document.createElement('iframe');
+  frame.style.cssText = `border:0;display:block;width:${width}px;height:${height}px;max-width:none`;
+  // Outside the root's own box: React empties that one at its first draw.
+  const shell = document.createElement('div');
+  try {
+    host.before(shell);
+    shell.style.cssText = host.style.cssText;
+    shell.setAttribute('aria-hidden', 'true');
+    shell.inert = true;
+    shell.append(frame);
+    signal.addEventListener('abort', () => shell.remove(), { once: true });
+    const page = frame.contentDocument;
+    if (!page) throw new Error('der Rahmen kam nicht');
+    page.open();
+    page.write('<!doctype html><html><head></head><body></body></html>');
+    page.close();
+    page.documentElement.className = document.documentElement.className;
+    await Promise.all([...document.querySelectorAll<HTMLElement>('style,link[rel="stylesheet"]')].map((sheet) => new Promise<void>((ok, no) => {
+      const copy = page.importNode(sheet, true);
+      if (copy.tagName === 'LINK') {
+        copy.addEventListener('load', () => ok(), { once: true });
+        copy.addEventListener('error', () => no(new Error('die Gestaltung kam nicht in den Rahmen')), { once: true });
+      }
+      page.head.append(copy);
+      if (copy.tagName !== 'LINK') ok();
+    })));
+    const nothing = () => {};
+    let n = 0;
+    await run(page, (count, over, fresh = true) => {
+      if (fresh) n++;
+      const props: OverlayProps = {
+        callState: 'active', activeSince: Date.now(), mediaType: 'video', spaceName: 'Testlauf',
+        participants: Array.from({ length: count - 1 }, (_, i) => ({ deviceId: `testlauf-call-tiles-${i}`, stream: null, screenStream: null })),
+        localStream: null, localScreenStream: null, moderatorIds: [ME], myDeviceId: ME, isScreenSharing: false,
+        getDisplayName: (id: string) => `Maximiliane Beispiel ${id.split('-').pop()}`, readAudioLevels: async () => new Map<string, number>(),
+        onLeave: nothing, onToggleMic: () => false, onToggleCamera: () => false, onSetCamera: async () => false, onSwitchCamera: nothing,
+        onToggleScreenShare: nothing, onMuteRemote: nothing, onKick: nothing, onAddParticipant: nothing,
+        ...over,
+      };
+      flushSync(() => root.render(createPortal(
+        createElement(MotionConfig, { reducedMotion: motion, children: createElement(SpaceCallOverlay, { ...props, key: n }) }),
+        page.body,
+      )));
+    });
+  } finally {
+    done();
+    shell.remove();
+  }
+}
+
+const boxOf = (el: Element) => el.getBoundingClientRect();
+const inside = (a: DOMRect, b: DOMRect) => a.left >= b.left - SLACK && a.right <= b.right + SLACK && a.top >= b.top - SLACK && a.bottom <= b.bottom + SLACK;
+const over = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > SLACK && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > SLACK;
+const sizeOf = (r: DOMRect) => `${Math.round(r.width)}×${Math.round(r.height)}`;
+
+function gridOf(page: Document): { grid: HTMLElement; tiles: HTMLElement[] } {
+  const grid = page.querySelector<HTMLElement>('[data-call-tiles]');
+  if (!grid) throw new Error('das Raster steht nicht da');
+  return { grid, tiles: [...grid.querySelectorAll<HTMLElement>('[data-call-tile],[data-own-tile]')] };
+}
+
+/** Every count and kind of call in one window size. */
+export function checkTileButtons(signal: AbortSignal, size: Size): Promise<void> {
+  return inFrame(signal, size, 'always', (page, draw) => {
+    const view = page.defaultView!;
+    if (view.innerWidth !== size[0] || view.innerHeight !== size[1]) throw new Error(`der Rahmen ist ${view.innerWidth}×${view.innerHeight} statt ${size.join('×')}`);
+    const wholeWindow = new DOMRect(0, 0, size[0], size[1]);
+    for (const [call, props] of CALLS) for (const count of COUNTS) {
+      const at = `${size.join('×')}, ${call}, ${count} Personen`;
+      draw(count, props);
+      const { grid, tiles } = gridOf(page);
+      const own = tiles.filter((tile) => tile.hasAttribute('data-own-tile')).length;
+      const wantOwn = !loadGroupCallSelfHidden() && (props.mediaType === 'video' || (!!props.ownTile && count <= 4)) ? 1 : 0;
+      if (tiles.length !== count - 1 + wantOwn || own !== wantOwn) throw new Error(`${at}: ${tiles.length} Felder, davon ${own} eigenes`);
+
+      const area = boxOf(grid.parentElement!);
+      for (const [i, tile] of tiles.entries()) {
+        const buttons = [...tile.querySelectorAll('button')];
+        const wantButtons = tile.hasAttribute('data-own-tile') ? 1 : 2;
+        if (buttons.length !== wantButtons) throw new Error(`${at}, Feld ${i + 1}: ${buttons.length} statt ${wantButtons} Knöpfe`);
+        const name = tile.querySelector('span.truncate')?.parentElement;
+        if (!name) throw new Error(`${at}, Feld ${i + 1}: kein Name`);
+        for (const button of buttons) {
+          const where = `${at}, Feld ${i + 1}, „${button.getAttribute('aria-label')}“`;
+          const before = boxOf(button);
+          if (before.bottom > area.bottom) grid.scrollTop += before.bottom - area.bottom + 8;
+          else if (before.top < area.top) grid.scrollTop -= area.top - before.top + 8;
+          const b = boxOf(button);
+          if (b.width < TOUCH - SLACK || b.height < TOUCH - SLACK) throw new Error(`${where}: nur ${sizeOf(b)}`);
+          if (!inside(b, boxOf(tile))) throw new Error(`${where}: vom Feld (${sizeOf(boxOf(tile))}) abgeschnitten`);
+          if (!inside(b, area) || !inside(b, wholeWindow)) throw new Error(`${where}: lässt sich nicht ganz ins Bild schieben`);
+          if (over(b, boxOf(name))) throw new Error(`${where}: liegt über dem Namen`);
+        }
+      }
+
+      const scrolls = grid.scrollHeight > grid.clientHeight + 1;
+      if (scrolls !== (grid.tabIndex === 0)) throw new Error(`${at}: das Raster ${scrolls ? 'schiebt sich, ist aber mit der Tastatur nicht erreichbar' : 'schiebt sich nicht, hält aber die Tastatur auf'}`);
+      const big = grid.querySelector('[data-call-tile="big"]');
+      if (!!big !== count > 4) throw new Error(`${at}: ${big ? 'ein' : 'kein'} großes Bild`);
+      if (big && size[1] <= 500) {
+        grid.scrollTop = 0;
+        const top = boxOf(big);
+        grid.scrollTop = grid.scrollHeight;
+        const end = boxOf(big);
+        if (top.top !== end.top) throw new Error(`${at}: das große Bild schiebt sich mit`);
+        if (!inside(end, area) || end.height < area.height - 5 || Math.abs(end.width - area.width / 2) > 8) throw new Error(`${at}: das große Bild ist ${sizeOf(end)} in ${sizeOf(area)}`);
+        if (tiles.some((tile) => tile !== big && over(boxOf(tile), end))) throw new Error(`${at}: ein Feld liegt unter dem großen Bild`);
+      }
+    }
+  });
+}
+
+const slides = (tile: HTMLElement) => tile.getAnimations().some((a) => (a.effect as KeyframeEffect | null)?.getKeyframes().some((k) => String(k.transform).includes('translate')));
+
+/**
+ * The tiles stay where they were scrolled to when the screen draws again (it
+ * does each second). Answers whether a tile was seen sliding to a really new
+ * place, `null` when this window held the motion back: then nothing was measured.
+ */
+export async function checkTilesStayScrolled(signal: AbortSignal): Promise<boolean | null> {
+  let measured: boolean | null = null;
+  await inFrame(signal, [844, 390], 'never', async (page, draw) => {
+    draw(12);
+    await wait(600);
+    const { grid, tiles } = gridOf(page);
+    grid.scrollTop = 100;
+    if (grid.scrollTop < 90) throw new Error(`das Raster ließ sich nur ${grid.scrollTop} schieben`);
+    draw(12, { spaceName: 'Testlauf 2' }, false);
+    const moved = tiles.filter(slides).length;
+    if (moved) throw new Error(`nach dem Schieben rutschten ${moved} Felder von selbst`);
+    // The other way round: somebody new in front moves the others, and that is seen sliding.
+    const more = Array.from({ length: 11 }, (_, i) => ({ deviceId: `testlauf-call-tiles-${(i + 10) % 11}`, stream: null, screenStream: null }));
+    draw(12, { participants: more }, false);
+    measured = tiles.some(slides) ? true : null;
+  });
+  return measured;
+}

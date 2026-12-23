@@ -286,6 +286,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calls.guest-key", "calls", &[], &["6.25", "4.12"], &["peers", "sender", "key"], None),
     // 6785: the call screen drawn in Greek — no word of it is fixed in the code.
     row("calls.call-words", "calls", &[], &["6.25", "11.12"], &["free", "tiles", "own"], None),
+    // 6755: every button on a call tile whole and reachable, in low, narrow and upright windows.
+    row("calls.tile-buttons", "calls", &[], &["6.25", "11.12"], &["free", "low", "narrow", "upright", "still"], None),
     // 6785: the website settings and the emergency hotlines, drawn in Greek like the call screen.
     row("house.website-words", "house", &[], &["6.107"], &["states", "ask", "sheets"], None),
     row("connection.emergency-words", "connection", &[], &["2.3.4", "0.27"], &["tab", "lock"], None),

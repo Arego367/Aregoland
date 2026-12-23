@@ -8655,6 +8655,45 @@ const callWords = scenarioOf({
 });
 
 /**
+ * 6755 (card 6 6.25, card 11 11.12): the buttons on the tiles of the house and
+ * group call can be reached whole in any window (call-tiles-check.ts), with 3,
+ * 4, 5, 8 and 12 people, video and voice. `free` — no call runs here, the
+ * drawn screen would take its sound route; `low` — a phone held sideways or in
+ * split screen, the big picture stays while the others scroll; `narrow`, `upright` — the other
+ * two shapes; `still` — a redraw does not slide the scrolled tiles back.
+ */
+const tileButtons = scenarioOf({
+  id: 'calls.tile-buttons',
+  timeoutMs: 330_000,
+  async run(ctx) {
+    const { calls, houseCall } = getTestBridge();
+    const check = await import('@/app/lib/testmode/call-tiles-check');
+    try {
+      await ctx.step('free', async () => {
+        const quiet = await pollFor(async () => !servingPartnerCall() && !calls.inCall() && (houseCall?.now()?.state ?? 'idle') === 'idle', 240_000, ctx.signal);
+        if (!quiet) throw new Error('es läuft durchgehend ein anderer Anruf (240 s gewartet)');
+        setOwnCall('calling', null);
+      });
+      await ctx.step('low', async () => {
+        await check.checkTileButtons(ctx.signal, [844, 390]);
+        await check.checkTileButtons(ctx.signal, [568, 320]);
+        // Split screen on a phone: low and narrow, the others in one column.
+        await check.checkTileButtons(ctx.signal, [360, 400]);
+        await check.checkTileButtons(ctx.signal, [440, 420]);
+      });
+      await ctx.step('narrow', () => check.checkTileButtons(ctx.signal, [320, 568]));
+      await ctx.step('upright', () => check.checkTileButtons(ctx.signal, [390, 844]));
+      await ctx.step('still', async () => {
+        const slid = await check.checkTilesStayScrolled(ctx.signal);
+        ctx.figures?.({ tilesSlideMeasured: slid === null ? null : 1 });
+      });
+    } finally {
+      setOwnCall(null);
+    }
+  },
+});
+
+/**
  * 6785: the founder's website settings (card 6.107) speak the app's language
  * in every word (website-words-check.ts), drawn in Greek with a made-up node
  * and made-up blocks: `states` — no node, a node without a domain, the page
@@ -24422,6 +24461,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   groupSplit,
   guestKey,
   callWords,
+  tileButtons,
   websiteWords,
   emergencyWords,
   bootNotices,
