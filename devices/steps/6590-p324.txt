@@ -3,7 +3,7 @@
 # (AregoPage delivery <line>, 4355ah), no Diagnose page and no hand tap.
 # A = a phone test app (emu1 = emulator-5554), B = kind2 (the Linux test app,
 # own Nest aregoland-nest3), {toB} = B's name as A's Menschen list shows it
-# (`dev-testrolle liste`).
+# (`dev-testrolle liste`; at emu1 it is AL-T-100JZ, not „Zweites Kind").
 # The way - in this order, at once:
 #   1. kz-device laptop hold --for 15
 #   2. kz-hand linux pause-test 5          (B's app gone for 5 min, then back by itself)
@@ -11,9 +11,13 @@
 #   4. after the run: kz-device laptop result <id>; kz-device laptop release
 # SEE in the result: shot p324-sent shows the bubble with one tick (the run
 # stops unless „Gesendet" shows within 30 s); logcat-p324-emulator-5554.txt holds
-# `delivery nest card in device=<B> taken|same`, `delivery nest hand-over
-# device=<B> way=line|inbox` and `delivery nest answer held taken`, never
-# `no Nest card of this person`; shot p324-delivered shows two ticks after B
+# `delivery nest hand-over device=<B> way=line|inbox nest=<B's Nest>` and
+# `delivery nest answer held taken`, never `no Nest card of this person`.
+# 6632: the hand-over line with `nest=` IS the proof that A holds B's checked
+# Nest card. `nest card in device=<B>` is not expected here: it is written when
+# B connects, before this log starts (B is paused), and at most once per 10 min.
+# The hand-over line too comes once per 10 min and app start: leave 10 min
+# between two runs. Shot p324-delivered shows two ticks after B
 # came back (the run stops unless „Gesendet" is gone within 6 min).
 # Limit: an older message of A to B still at one tick holds „Gesendet" on the
 # screen - the last step then fails although the new one arrived; read the shot.
