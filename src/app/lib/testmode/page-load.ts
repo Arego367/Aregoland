@@ -173,17 +173,23 @@ export interface PageLoadWindow {
 /** 6491d: a line frame handled in less time is not counted. */
 export const MUX_SLOW_MS = 20;
 
-/** 6491d: the line's slow frames — `Leitung: joined×40/12.3s, … (längster joined 2.4s); `, or nothing under a second in all. */
+/**
+ * 6491d: the line's slow frames — `Leitung: joined×40/12.3s, … (längster joined 2.4s); `,
+ * or nothing under a second in all. 6491ab: the pieces (6491k) follow on their
+ * own total: since 6491s the closes run in a task of their own, outside every
+ * frame, and tied to the frames' second they stayed unnamed.
+ */
 export function slowFrames(w: Pick<PageLoadWindow, 'mux' | 'muxLongest' | 'muxParts'>, k: number): string {
-  if (!w.mux || w.mux.size === 0) return '';
-  const all = [...w.mux.values()].reduce((a, c) => a + c.chars, 0);
-  if (all < 1000) return '';
+  const total = (m: Map<string, Count> | undefined): number => [...(m?.values() ?? [])].reduce((a, c) => a + c.chars, 0);
   const counted = (m: Map<string, Count>): string => [...m.entries()].sort((a, b) => b[1].chars - a[1].chars).slice(0, k)
     .map(([type, c]) => `${type}×${c.n}/${(c.chars / 1000).toFixed(1)}s`).join(', ');
-  const longest = w.muxLongest ? ` (längster ${w.muxLongest.type} ${(w.muxLongest.ms / 1000).toFixed(1)}s)` : '';
-  // 6491k: which piece of the frames held the page.
-  const parts = w.muxParts && w.muxParts.size > 0 ? ` darin ${counted(w.muxParts)}` : '';
-  return `Leitung: ${counted(w.mux)}${longest}${parts}; `;
+  let text = '';
+  if (w.mux && total(w.mux) >= 1000) {
+    const longest = w.muxLongest ? ` (längster ${w.muxLongest.type} ${(w.muxLongest.ms / 1000).toFixed(1)}s)` : '';
+    text += `Leitung: ${counted(w.mux)}${longest}; `;
+  }
+  if (w.muxParts && total(w.muxParts) >= 1000) text += `Leitungs-Stücke: ${counted(w.muxParts)}; `;
+  return text;
 }
 
 function add(map: Map<string, Count>, key: string, chars: number): void {

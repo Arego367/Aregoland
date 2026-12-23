@@ -80,6 +80,7 @@ import { houseRoles, houseText } from "@/app/lib/core/house-core";
 import { holdIce } from "@/app/lib/core/ice-hold-core";
 import { HouseCallDedupe, houseRelayFor, copyCallFrameToHouseLine, joinCallOverHouseLine, onHouseCallFrame, onHouseQuestionFrame, takeHouseQuestionFrame } from '@/app/lib/house-call-line';
 import { houseLineOpen, onHouseLineOpen, sendOnHouseLine } from '@/app/lib/house-line';
+import { timedMuxPart } from '@/app/lib/mux-dispatch-watch';
 export type { SpaceCallState, SpaceCallMode, CallMediaType, SpaceCallError } from '@/app/lib/space-call-machine';
 export { MESH_PARTICIPANT_CAP } from '@/app/lib/space-call-machine';
 /**
@@ -1092,7 +1093,7 @@ export class SpaceCallManager {
             // 5345: a line closed here leaves no state change behind — say it.
             logCallDiag('Haus-Anruf Teilnehmer gegangen, Leitung zu', `an=${cmd.id.slice(0, 12)}… ${this.leftWhy.get(cmd.id) ?? (cmd.why ? `grund=${cmd.why}` : 'grund=?')}`);
             this.terminatePeerWorkers(peer);
-            peer.pc.close();
+            timedMuxPart('house-pc.close', () => peer.pc.close());
             this.meshPeers.delete(cmd.id);
           }
           this.remoteScreenStreams.delete(cmd.id);
@@ -1765,7 +1766,7 @@ export class SpaceCallManager {
       peer.pc.onconnectionstatechange = null;
       peer.pc.onicecandidate = null;
       peer.pc.ontrack = null;
-      try { peer.pc.close(); } catch { /* ok */ }
+      try { timedMuxPart('house-pc.close', () => peer.pc.close()); } catch { /* ok */ }
     }
     this.meshPeers.clear();
     this.earlyIce.clear();
@@ -1840,7 +1841,7 @@ export class SpaceCallManager {
       console.warn('[SpaceCallManager] Offer nicht gesendet — Call-Sender-Key fehlt (fail-closed)');
       logCallDiag('Haus-Anruf Angebot ohne Schlüssel, Leitung verworfen', `an=${peerId.slice(0, 12)}…`);
       this.terminatePeerWorkers(meshPeer);
-      try { pc.close(); } catch { /* ok */ }
+      try { timedMuxPart('house-pc.close', () => pc.close()); } catch { /* ok */ }
       this.meshPeers.delete(peerId);
       return;
     }
@@ -1972,7 +1973,7 @@ export class SpaceCallManager {
         console.warn('[SpaceCallManager] Answer nicht gesendet — Call-Sender-Key fehlt (fail-closed)');
         logCallDiag('Haus-Anruf Antwort ohne Schlüssel, Leitung verworfen', `an=${fromId.slice(0, 12)}…`);
         this.terminatePeerWorkers(meshPeer);
-        try { pc.close(); } catch { /* ok */ }
+        try { timedMuxPart('house-pc.close', () => pc.close()); } catch { /* ok */ }
         this.meshPeers.delete(fromId);
         // 5345: the tile of the dropped line goes with it.
         this.emitParticipants();
@@ -2502,11 +2503,12 @@ export class SpaceCallManager {
   /** 5382: this line is lost — its workers, its connection and its participant go. */
   private dropMeshLine(meshPeer: MeshPeer): void {
     if (meshPeer.shakyTimer) { clearTimeout(meshPeer.shakyTimer); meshPeer.shakyTimer = undefined; }
-    this.terminatePeerWorkers(meshPeer);
-    meshPeer.pc.close();
+    // 6491ab: kind's page stood still 10.1 s in here — each piece timed for the page-load measure.
+    timedMuxPart('house-workers', () => this.terminatePeerWorkers(meshPeer));
+    timedMuxPart('house-pc.close', () => meshPeer.pc.close());
     if (this.meshPeers.get(meshPeer.deviceId) === meshPeer) {
       this.meshPeers.delete(meshPeer.deviceId);
-      this.emitParticipants();
+      timedMuxPart('house-participants', () => this.emitParticipants());
     }
   }
 
@@ -3238,7 +3240,7 @@ export class SpaceCallManager {
     pc.ontrack = null;
     if (peer.shakyTimer) { clearTimeout(peer.shakyTimer); peer.shakyTimer = undefined; }
     this.terminatePeerWorkers(peer);
-    try { pc.close(); } catch { /* ok */ }
+    try { timedMuxPart('house-pc.close', () => pc.close()); } catch { /* ok */ }
     this.meshPeers.delete(deviceId);
     if (this.remoteScreenStreams.delete(deviceId)) this.callbacks.onScreenShareChange(false, deviceId);
   }
@@ -3309,7 +3311,7 @@ export class SpaceCallManager {
     // Mesh aufraeumen
     for (const peer of this.meshPeers.values()) {
       this.terminatePeerWorkers(peer);
-      peer.pc.close();
+      timedMuxPart('house-pc.close', () => peer.pc.close());
     }
     this.meshPeers.clear();
     this.earlyIce.clear();
