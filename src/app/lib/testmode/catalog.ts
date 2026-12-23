@@ -197,7 +197,9 @@ import { endTransfer, isTransferStalled, progressTransfer, startTransfer, transf
 import { getSpaceAttachmentFolder, spaceHasAttachmentStorage } from '@/app/lib/space-attachment-transfer';
 import { getSpaceFolderName } from '@/app/lib/space-cloud-api';
 import { askCircle } from '@/app/lib/core/pocket-money-core';
-import { applyPocketMoneyEntryFromPeer, type PocketMoneyEntry } from '@/app/lib/pocket-money';
+import { applyPocketMoneyEntryFromPeer, loadPocketMoneyPending, removePocketMoneyPending, type PocketMoneyEntry } from '@/app/lib/pocket-money';
+import { othersOnly } from '@/app/lib/delivery-targets';
+import { getAccountRoster } from '@/app/lib/account-devices';
 import { openVoiceRecorder, VOICE_AUDIO_CONSTRAINTS, voiceRecorderMime } from '@/app/lib/voice-recorder';
 import { momentPickKind, pickedFileMime } from '@/app/lib/picked-file-type';
 import { cameraConstraints, cameraRecorderMime, cameraRefusalKey, grabPhotoFrame, hasVideoInput } from '@/app/lib/camera-capture';
@@ -3160,6 +3162,90 @@ const pocketDepositScenario = scenarioOf({
       const left = JSON.parse(askCircle<string>('pocketMoney', false, { q: 'ledger', child, aliases: [child], today })) as unknown[];
       if (left.length !== 0) throw new Error(`${left.length} Test-Buchungen liegen noch da`);
     });
+  },
+});
+
+/**
+ * 6838 (cards 11.14, 4.12): pocket money arrives and is receipted. With
+ * „Nachrichten von Unbekannten" off a guardian's own second device was a
+ * stranger to the sender gate, its pocket money dropped without a receipt.
+ * `own` — this account's own device is no stranger (asked from a made-up
+ * device's side of the line, so no second device is needed); `guardians` — the
+ * family's packets of a co-member pass, a plain message does not; `targets` —
+ * own devices get no delivery order; `send` and `receipt` — elternteil and its
+ * linked child kind send each other a real booking over the line and wait
+ * until the receipt clears it. The booking is a `credit`: the receiver places
+ * its sender and acknowledges it, but never keeps one that comes over the
+ * line (11.14), so nothing stays in either ledger. Every other role skips the
+ * last two steps.
+ */
+const pocketReceiptScenario = scenarioOf({
+  id: 'family.pocket-receipt',
+  timeoutMs: RECEIPT_WAIT_MS + 60_000,
+  async run(ctx) {
+    await whenCards();
+    const { senderVerdict } = await import('@/app/lib/p2p-manager');
+    const { identity } = getTestBridge();
+    const me = identity.deviceId;
+    const nonce = newNonce();
+    const other = `testlauf-geraet-${nonce}`;
+    const own = getAccountRoster().map((d) => d.deviceId);
+    if (!shouldDropFromUnknown(other, me)) ctx.skip('own', 'strangers may write to this device, nothing is dropped');
+    else if (!own.includes(me)) ctx.skip('own', 'this device does not stand in its own device list yet');
+    else {
+      await ctx.step('own', async () => {
+        const room = [me, other].sort().join(':');
+        const verdict = senderVerdict(room, other);
+        if (verdict !== 'pass') throw new Error(`ein eigenes Gerät gilt am Tor für Unbekannte als ${verdict}`);
+        if (senderVerdict(room, me) === 'pass') throw new Error('ein fremdes Gerät kommt durch das Tor für Unbekannte');
+      });
+    }
+    await ctx.step('guardians', async () => {
+      for (const t of ['pocket_money_config', 'pocket_money_entry', 'pocket_money_request', 'family_reward']) {
+        if (!coMemberFramePasses(t, JSON.stringify({ _t: t }))) throw new Error(`${t} eines zweiten Verwalters ohne Kontakt wird verworfen`);
+      }
+      if (coMemberFramePasses('msg', JSON.stringify({ _t: 'msg' }))) throw new Error('eine Einzel-Nachricht eines Fremden kommt durch');
+    });
+    await ctx.step('targets', async () => {
+      const left = othersOnly([me, ...own, other, other], me);
+      if (left.join() !== other) throw new Error(`von eigenen Geräten und einem fremden bleiben ${left.length} Ziele statt nur des fremden`);
+    });
+    const to = ctx.role === 'elternteil' ? 'kind' : ctx.role === 'kind' ? 'elternteil' : null;
+    const partner = to && (await partners()).find((p) => p.role === to)?.deviceId;
+    const linked = !!partner && (ctx.role === 'elternteil' ? isMyChild(partner) : getVerwalter().includes(partner));
+    if (!partner || !linked) {
+      for (const step of ['send', 'receipt']) ctx.skip(step, to ? `${to} is not linked to this device yet — house.child-care-times links it` : 'only elternteil and its child kind send each other pocket money');
+      return;
+    }
+    const childId = ctx.role === 'kind' ? me : partner;
+    const roomId = deriveRoomId(me, partner);
+    const now = new Date().toISOString();
+    const entry: PocketMoneyEntry = { id: `pm-testlauf-${nonce}`, childId, kind: 'credit', amountCents: 1, date: heutigerTag(), createdBy: me, createdAt: now };
+    const waiting = () => loadPocketMoneyPending(roomId).find((p) => p.kind === 'entry' && p.entry.id === entry.id);
+    let parked = false;
+    // Whether the partner said it acknowledges pocket money — else the send alone clears the order.
+    let acknowledges = false;
+    const look = () => {
+      parked ||= !!waiting();
+      acknowledges ||= getTestBridge().manager.peerSupportsPocketMoneyAck(roomId);
+    };
+    window.addEventListener(CIRCLE_PENDING_CHANGED, look);
+    try {
+      await ctx.step('send', async () => {
+        window.dispatchEvent(new CustomEvent('aregoland-send-pocket-money-entry', { detail: { entry, targetDeviceIds: [partner] } }));
+        if (!await pollFor(async () => { look(); return parked; }, 10_000, ctx.signal)) throw new Error('die Buchung wurde nicht zum Senden vorgemerkt');
+      });
+      await ctx.step('receipt', async () => {
+        if (!await pollFor(async () => { look(); return !waiting(); }, RECEIPT_WAIT_MS, ctx.signal)) {
+          throw new Error(`${to} hat die Buchung nicht quittiert (${RECEIPT_WAIT_MS / 1000} s gewartet, ${acknowledges ? 'die Leitung stand' : 'keine Leitung zu ihm'})`);
+        }
+        if (!acknowledges) throw new Error(`die Buchung ist weg, aber ${to} hat nie gesagt, dass es Taschengeld quittiert`);
+      });
+    } finally {
+      window.removeEventListener(CIRCLE_PENDING_CHANGED, look);
+      const left = waiting();
+      if (left) removePocketMoneyPending(roomId, left);
+    }
   },
 });
 
@@ -24267,6 +24353,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   groupCreateScenario,
   costSplitScenario,
   pocketDepositScenario,
+  pocketReceiptScenario,
   groupAreasScenario,
   calendarInvite,
   reminder,

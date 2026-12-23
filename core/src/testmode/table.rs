@@ -545,6 +545,8 @@ pub const SCENARIOS: &[Row] = &[
     row("family.cost-split", "family", &[], &["11.22"], &["split", "debts", "settle", "names", "gone"], None),
     // 5489: the guardian's deposit raises the balance, a child's deposit over the line is refused, a deposit is corrected; a test child, dropped at the end.
     row("family.pocket-deposit", "family", &[], &["11.14"], &["deposit", "child", "correct", "words", "gone"], None),
+    // 6838: pocket money arrives and is receipted — an own device, the child and a co-guardian pass the 4.12 filter, no order to own devices; a real send elternteil ↔ kind (a credit booking: receipted, never kept).
+    row("family.pocket-receipt", "family", &["partner"], &["11.14", "4.12"], &["own", "guardians", "targets", "send", "receipt"], None),
     // 4136: the group areas reach a member who is no contact (the 4.12 filter), and each area's own check keeps a non-member out; example ids only.
     row("family.group-areas", "family", &[], &["11.18", "11.19", "11.21", "11.22", "11.23", "11.52", "4.12"], &["pinboard", "pinboardLink", "bring", "poll", "cost", "budget", "budgetForm", "food", "household"], None),
     row("calendar.invite", "calendar", &["partner"], &["5.6"], &["partner", "invite", "accepted", "cancel", "cancelSeen"], None),

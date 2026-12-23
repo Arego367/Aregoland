@@ -5,7 +5,8 @@
 //! * **who sends** (`sender`): the peer of a pair room (`me:peer`, the part
 //!   that is not me); a blocked peer is dropped before anything is opened;
 //!   when strangers are blocked (`shouldDropFromUnknown`) a co-member of a
-//!   group whose roster is vouched here (2950e) or a fellow member of a Haus
+//!   group whose roster is vouched here (2950e), the other guardian of a child
+//!   of mine (6838, told in the same fact) or a fellow member of a Haus
 //!   (4713e) is a `coMember`, somebody this device meets in the house call
 //!   running here (6760, `callLine`: a guest on a member's device, anyone in
 //!   the call on the guest's) a `callPeer`, anybody else a `stranger`; else it
@@ -16,8 +17,8 @@
 //!   3509ao); of a co-member only the frames a co-member may send pass
 //!   (`coMemberPasses`): group traffic, its receipts and the ask before a
 //!   resend (2943dl), the Termin frames between members (4113j), the group
-//!   areas' packets (4136, `areaTypes`) and the Haus packets between members
-//!   (4713e); of a `callPeer` only the call key (`group_call_key`), everything
+//!   areas' packets (4136, `areaTypes`), the Haus packets between members
+//!   (4713e) and the family's packets between guardians (6838); of a `callPeer` only the call key (`group_call_key`), everything
 //!   else as a stranger's.
 //!
 //! The lookups (blocked, the unknown rule, the vouched roster, the Haus, the
@@ -43,6 +44,9 @@ pub const AREA_FRAMES: &[&str] = &[
     "group_areas", "pinboard_post", "bring_list_post", "attachment_start", "attachment_chunk",
     "poll_post", "cost_item", "budget_item", "timetable_plan", "food_offer_post",
 ];
+/// 6838: what the guardians of one child send each other (card 11.14, 11.24).
+/// Who may write what is the receiver's own check (`pocketMoneySenderRole`).
+pub const FAMILY_FRAMES: &[&str] = &["pocket_money_config", "pocket_money_entry", "pocket_money_request", "family_reward"];
 const HOUSE_MEMBER_FRAMES: &[&str] = &["absence_relay", "booking_relay", "room_task_upsert", "room_task_remove", "room_task_comment"];
 
 fn is_one_of(t: Option<&Jv>, set: &[&str]) -> bool {
@@ -56,6 +60,7 @@ pub fn co_member_passes(t: Option<&Jv>, text: &str) -> bool {
         || is_one_of(t, MEMBER_CALENDAR_FRAMES)
         || is_one_of(t, AREA_FRAMES)
         || is_one_of(t, HOUSE_MEMBER_FRAMES)
+        || is_one_of(t, FAMILY_FRAMES)
 }
 
 /// The peer of a pair room: the first part that is not me, `None` without one.

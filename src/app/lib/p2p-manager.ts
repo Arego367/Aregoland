@@ -69,7 +69,7 @@ import {
   shouldAnswerHaveRequest,
   type HaveItem,
 } from '@/app/lib/contact-delivery';
-import { CHAT_SIGNAL_MALFORMED_WHY, neverFiled, receiptIsDue, settleReceipt, settleStoredReceipt, vouchedIdOf, VOUCHED_ELSEWHERE_WHY, type ReceiptVerdict } from '@/app/lib/receipt-verdict';
+import { CHAT_SIGNAL_MALFORMED_WHY, CO_MEMBER_FRAME_WHY, neverFiled, receiptIsDue, settleReceipt, settleStoredReceipt, vouchedIdOf, VOUCHED_ELSEWHERE_WHY, type ReceiptVerdict } from '@/app/lib/receipt-verdict';
 
 /** Why a slot packet of an older client is receipted without being kept (3300g). */
 const SLOT_REQUEST_GONE_WHY = 'Terminanfragen gibt es nicht mehr (3300g) — ein Nachsenden änderte nichts.';
@@ -80,6 +80,7 @@ import { timedMuxPart } from '@/app/lib/mux-dispatch-watch';
 import { isUnknownSender, shouldDropFromUnknown, shouldDropIncomingFrom } from '@/app/lib/menschen-unknown';
 import { isVouchedGroupCoMember, isGroupTraffic } from '@/app/lib/menschen-group-members';
 import { isHouseCoMember } from '@/app/lib/house-co-member';
+import { isCoGuardian } from '@/app/lib/co-guardian';
 import { isRunningHouseCallLinePeer } from '@/app/lib/house-call-guest';
 import { CoreCard, queryCard } from '@/app/lib/core/app-core';
 import { absorbGroupActorProof, groupPacketJson, isProvenKinship } from '@/app/lib/group-actor-proof';
@@ -751,7 +752,7 @@ export function senderVerdict(roomId: string, me: string | null | undefined): Se
         else if (name === 'vouched') f.vouched = isVouchedGroupCoMember(peer, {
           isMine: (id) => isProvenKinship(id, me ?? ''),
           isKnown: (id) => !isUnknownSender(id, me),
-        });
+        }) || isCoGuardian(peer); // 6838: the other guardian of a child of mine
         else if (name === 'house') f.house = isHouseCoMember(peer, me);
         // 6760: a guest and a member of the running house call are mostly no contacts — their call key has to come through.
         else if (name === 'callLine') f.callLine = isRunningHouseCallLinePeer(peer);
@@ -7071,7 +7072,13 @@ export class P2PManager {
           this.acknowledgeDroppedStranger(c.roomId, text);
           return;
         }
-        if (onward === 'drop') return;
+        if (onward === 'drop') {
+          // 6838: said on this device's probe — a queued packet dropped here came
+          // back round after round, and neither side's report could say why.
+          const dropped = JSON.parse(rxAck<string>('strangerIds', { room: c.roomId, text })) as { ob: string | null } | null;
+          if (dropped?.ob) noteReceiptWithheld(c.roomId, [dropped.ob], CO_MEMBER_FRAME_WHY);
+          return;
+        }
 
         // 1477: Der Konto-Beleg eines Zweitgeräts — hier aufgenommen und NICHT
         // in den zwölf Gruppen-Handlern darunter (**S12**), damit auch der

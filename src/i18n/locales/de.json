@@ -11924,6 +11924,16 @@
             "rows": "Zwei Zeilen und „weitere“, ein nur für andere gestellter Termin bleibt sichtbar"
           }
         },
+        "pocket-receipt": {
+          "title": "Taschengeld: kommt an und wird quittiert",
+          "steps": {
+            "own": "Ein anderes eigenes Gerät gilt nicht als fremd",
+            "guardians": "Taschengeld eines zweiten Verwalters kommt durch, eine Nachricht eines Fremden nicht",
+            "targets": "An die eigenen Geräte geht keine Sendung, die auf eine Quittung wartet",
+            "send": "Eine Buchung geht an das Kind oder den Verwalter",
+            "receipt": "Das andere Gerät quittiert sie"
+          }
+        },
         "group-areas": {
           "title": "Gruppen-Bereiche: auch für Mitglieder ohne Kontakt",
           "steps": {

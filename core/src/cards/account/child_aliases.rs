@@ -126,8 +126,8 @@ fn own_device_id(cx: &Context) -> String {
     }
 }
 
-/// TS `ownAccountDeviceIds`.
-fn own_account_ids(cx: &Context) -> Vec<String> {
+/// TS `ownAccountDeviceIds` — also the sender gate's (card 4, `menschen.rs`, 6838).
+pub(crate) fn own_account_ids(cx: &Context) -> Vec<String> {
     let Some(Jv::Obj(o)) = read(cx, &keys::AREGOLAND_ACCOUNT_DEVICES) else { return Vec::new() };
     let mut out = Vec::new();
     for (k, v) in o.iter() {

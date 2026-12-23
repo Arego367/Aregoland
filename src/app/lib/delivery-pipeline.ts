@@ -996,7 +996,7 @@ const SHOPPING_MIRROR_WHY =
 
 /** 4350d: whom pocket money goes to, and what clears it. */
 const POCKET_MONEY_ANCHOR_WHY =
-  "Every device of the child's round the sender names (`targetDeviceIds`: the child's devices and the co-guardians') but my own — no sibling resolved here: the round already lists each device.";
+  "Every device of the child's round the sender names (`targetDeviceIds`: the child's devices and the co-guardians') none of my own account's (6838: those get it through the own-device sync) — no sibling resolved here: the round already lists each device.";
 const POCKET_MONEY_ACK_WHY =
   "An app version before 4350d does not acknowledge pocket money (`pocketMoneyAckCapable` absent from its handshake). Towards it the send success clears the entry, as before; towards a device that acknowledges, only its receipt does — it comes once the child's or guardian's device took it in (or for good refused it).";
 const POCKET_MONEY_MIRROR_WHY =

@@ -68,6 +68,7 @@
  * oder seinen Taschengeld-Stand. Das ist nicht der Preis, das ist der Schaden.
  */
 
+import { getAccountRoster } from "@/app/lib/account-devices";
 import { getAttestedContactDevices } from "@/app/lib/contact-device-rosters";
 import { buildPersonIndex } from "@/app/lib/person-identity";
 import { deliveryAsk } from "@/app/lib/core/delivery-core";
@@ -135,6 +136,17 @@ export function deliveryFanOut(
   const proven = buildPersonIndex({ provenOnly: true });
   const book = Object.fromEntries(anchors.map((a) => [a, { devices: proven.devicesOf(a) }]));
   return deliveryAsk<string[]>({ q: "fanOut", anchors, exclude: opts?.exclude ?? null, book });
+}
+
+/**
+ * 6838: the devices of OTHER people among `ids`. A child's round names every
+ * guardian, so my own account stands in it too — but my other devices get
+ * pocket money and family points through the own-device sync, never as a
+ * delivery order that waits for a receipt.
+ */
+export function othersOnly(ids: readonly string[], myDeviceId: string): string[] {
+  const own = new Set([myDeviceId, ...getAccountRoster().map((d) => d.deviceId)]);
+  return [...new Set(ids)].filter((id) => !!id && !own.has(id));
 }
 
 /**

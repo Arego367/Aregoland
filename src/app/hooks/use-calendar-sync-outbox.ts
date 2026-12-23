@@ -64,6 +64,7 @@ import {
   taskInviteGroups,
   ownAnswerSilenced,
 } from "@/app/lib/task-invitations";
+import { othersOnly } from "@/app/lib/delivery-targets";
 import { recordContactSend, markPacketSent, packetKey } from "@/app/lib/contact-delivery";
 import { savePendingMessage, updateMessagesStatus } from "@/app/lib/chats";
 import {
@@ -1168,7 +1169,7 @@ export function useCalendarSyncOutbox(opts: {
       // receipt of a device that acknowledges (`pocketMoneyAckCapable`), else by
       // the send success; without a line it goes to the recipient's Nest. 3313:
       // the wake is the circle's (`moment`); `silent` = the carried balance lifted on opening the circle, nothing anyone did.
-      await deliver("pocket-money", { fromDeviceId: myDeviceId, anchors: detail.targetDeviceIds.filter((id) => !!id && id !== myDeviceId) }, {
+      await deliver("pocket-money", { fromDeviceId: myDeviceId, anchors: othersOnly(detail.targetDeviceIds, myDeviceId) }, {
         ensure: (t) => manager.connect(t.roomId),
         acknowledges: (t) => manager.peerSupportsPocketMoneyAck(t.roomId),
         park: (t, ack) => addPocketMoneyPending(t.roomId, item, ack),
@@ -1197,7 +1198,7 @@ export function useCalendarSyncOutbox(opts: {
       // receipt of a device that acknowledges (`pocketMoneyAckCapable`), else by
       // the send success; without a line it goes to the recipient's Nest. 3313:
       // the wake is the circle's (`moment`).
-      await deliver("pocket-money", { fromDeviceId: myDeviceId, anchors: detail.targetDeviceIds.filter((id) => !!id && id !== myDeviceId) }, {
+      await deliver("pocket-money", { fromDeviceId: myDeviceId, anchors: othersOnly(detail.targetDeviceIds, myDeviceId) }, {
         ensure: (t) => manager.connect(t.roomId),
         acknowledges: (t) => manager.peerSupportsPocketMoneyAck(t.roomId),
         park: (t, ack) => addPocketMoneyPending(t.roomId, item, ack),
@@ -1217,7 +1218,7 @@ export function useCalendarSyncOutbox(opts: {
       // receipt of a device that acknowledges (`pocketMoneyAckCapable`), else by
       // the send success; without a line it goes to the recipient's Nest. 3313:
       // the wake is the circle's (`moment`).
-      await deliver("pocket-money", { fromDeviceId: myDeviceId, anchors: detail.targetDeviceIds.filter((id) => !!id && id !== myDeviceId) }, {
+      await deliver("pocket-money", { fromDeviceId: myDeviceId, anchors: othersOnly(detail.targetDeviceIds, myDeviceId) }, {
         ensure: (t) => manager.connect(t.roomId),
         acknowledges: (t) => manager.peerSupportsPocketMoneyAck(t.roomId),
         park: (t, ack) => addPocketMoneyPending(t.roomId, item, ack),
@@ -1232,8 +1233,7 @@ export function useCalendarSyncOutbox(opts: {
     const onSendFamilyReward = async (e: Event) => {
       const detail = (e as CustomEvent<{ award: FamilyRewardMessage['award']; targetDeviceIds: string[] }>).detail;
       if (!detail?.award || !Array.isArray(detail.targetDeviceIds)) return;
-      for (const target of detail.targetDeviceIds) {
-        if (!target || target === myDeviceId) continue;
+      for (const target of othersOnly(detail.targetDeviceIds, myDeviceId)) {
         const roomId = deriveRoomId(myDeviceId, target);
         manager.connect(roomId);
         // 1975: mit Quittungs-Kennung, und JE ZIEL einer eigenen — der Punkt geht

@@ -435,6 +435,10 @@ export const SHOPPING_NOT_MEMBER_WHY =
 export const SHOPPING_DROPPED_WHY =
   "Diese Einkaufsliste ist hier schon einmal abgelehnt worden oder das Konto nimmt Geteiltes nur vom Verwalter an (`gateIncomingShare`). Ein Nachsenden fiele genauso aus.";
 
+/** 6838: a packet from a mere co-member that the rule for strangers does not let through. */
+export const CO_MEMBER_FRAME_WHY =
+  "„Nachrichten von Unbekannten“ ist aus, und der Absender ist hier kein Kontakt, sondern nur Mitglied derselben Gruppe oder desselben Hauses (`senderFrameFate`). Diese Sorte Paket kommt von so jemandem nicht durch. Darum keine Quittung: wird er Kontakt, soll das Paket wiederkommen.";
+
 /** 4350d: a pocket money packet without its setting, booking or wish. */
 export const POCKET_MONEY_MALFORMED_WHY =
   "Das Taschengeld-Paket trägt weder Einstellung noch Buchung noch Wunsch. Dasselbe Paket noch einmal bliebe leer.";

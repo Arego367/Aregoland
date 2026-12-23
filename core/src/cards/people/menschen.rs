@@ -18,7 +18,9 @@
 //!   value over. Their default follows the request switch's (2943bv), and at
 //!   a device's first sync „block" wins on either side (1685);
 //! * who is an unknown sender — neither a direct contact nor a PROVEN further
-//!   device of one (1650, never a claimed one), seen from a further own
+//!   device of one (1650, never a claimed one), and none of my own (6838: a
+//!   device of my account, a child linked to me, my guardian — none of them
+//!   has to stand in the contact list), seen from a further own
 //!   identity only that identity's contacts count (3301 H4e) — and the four
 //!   gates over it (packets, requests, a stranger's call, an incoming call;
 //!   550q, 2952jn).
@@ -366,6 +368,30 @@ enum Gate {
     Need(&'static str),
 }
 
+/// 6838: a sender that is mine without being a contact — another device of my
+/// account, a child linked to me, or my guardian. Until 6838 only the contact
+/// list was asked: with strangers blocked (the default from 12) my own second
+/// device was a stranger, or a mere co-member of our house, and what it sent
+/// over the pair line (pocket money) was dropped without a receipt or a word.
+#[cfg(any(not(target_arch = "wasm32"), not(feature = "test-module")))]
+fn is_mine(cx: &Context, id: &str) -> Result<bool, CoreError> {
+    use crate::cards::account::{child_aliases, identity};
+    if child_aliases::own_account_ids(cx).iter().any(|d| d == id) || super::family::children(cx).iter().any(|c| c.get("childId").is_some_and(|x| x.is_str(id))) {
+        return Ok(true);
+    }
+    let guardians = identity::query(cx, identity::Query::Guardians)?;
+    Ok(match guardians.as_str().and_then(Jv::parse) {
+        Some(Jv::Arr(list)) => list.iter().any(|g| g.is_str(id)),
+        _ => false,
+    })
+}
+
+/// The test module registers no card and holds no account list: it never answers this gate.
+#[cfg(all(target_arch = "wasm32", feature = "test-module"))]
+fn is_mine(_cx: &Context, _id: &str) -> Result<bool, CoreError> {
+    Ok(false)
+}
+
 fn unknown_sender(cx: &Context, id: &str, me: Option<&str>, i: &GateIn) -> Result<Gate, CoreError> {
     if id.is_empty() {
         return Ok(Gate::Is(true));
@@ -382,7 +408,7 @@ fn unknown_sender(cx: &Context, id: &str, me: Option<&str>, i: &GateIn) -> Resul
         Some(Jv::Str(s)) => Some(crate::jsv::jv::lossy(s)),
         _ => None,
     }).collect();
-    if ids.iter().any(|c| c == id) {
+    if ids.iter().any(|c| c == id) || is_mine(cx, id)? {
         return Ok(Gate::Is(false));
     }
     let Some(input) = &i.persons else { return Ok(Gate::Need("persons")) };
