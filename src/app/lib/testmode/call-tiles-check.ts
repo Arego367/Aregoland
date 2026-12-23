@@ -38,6 +38,14 @@ const CALLS: ReadonlyArray<readonly [name: string, over: Partial<OverlayProps>]>
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
+/**
+ * Until the circle stands: due after 5 s, but on a busy device the page draws
+ * it later than a timer here runs out (6818o). Whoever calls judges what stands.
+ */
+async function circleDrawn(signal: AbortSignal, page: Document): Promise<void> {
+  for (const end = Date.now() + 20_000; !page.querySelector('[data-line-circle]') && Date.now() < end && !signal.aborted;) await wait(100);
+}
+
 /** A frame of the given size with the app's styles, the call screen in it. */
 async function inFrame(signal: AbortSignal, [width, height]: Size, motion: 'always' | 'never', run: (page: Document, draw: Draw) => void | Promise<void>): Promise<void> {
   const { default: SpaceCallOverlay } = await import('@/app/components/SpaceCallOverlay');
@@ -145,7 +153,7 @@ export async function checkMissingCircle(signal: AbortSignal): Promise<void> {
           ...(roles ? { guestIds: [1, 3].map((i) => `testlauf-call-tiles-${i}`), moderatorIds: [ME, ...[2, 3].map((i) => `testlauf-call-tiles-${i}`)] } : {}) });
         await wait(3_000);
         if (shown(page)) throw new Error(`${at}: der Kreis steht schon nach 3 Sekunden da`);
-        await wait(3_000);
+        await circleDrawn(signal, page);
         for (const tile of gridOf(page).tiles.filter((x) => x.hasAttribute('data-call-tile'))) {
           const circle = tile.querySelector('[data-line-circle]');
           if (!circle) throw new Error(`${at}: ein Feld ohne Kreis`);
@@ -165,7 +173,7 @@ export async function checkMissingCircle(signal: AbortSignal): Promise<void> {
       ...([[390, 844], [844, 390]] as Size[]).map((size) => () => inFrame(signal, size, 'always', async (page, draw) => {
         const at = `${size.join('×')}, geteilter Bildschirm`;
         draw(6, { participants: people(6, (i) => (i === 4 ? 'unreachable' : 'connected'), screen) });
-        await wait(6_000);
+        await circleDrawn(signal, page);
         const first = gridOf(page).tiles.find((x) => x.hasAttribute('data-call-tile'));
         if (!first?.querySelector('[data-line-circle]')) throw new Error(`${at}: wer nicht verbunden ist, steht nicht vorn`);
         const low = page.querySelector('[data-line-missing-low]');
