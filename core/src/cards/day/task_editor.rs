@@ -308,9 +308,20 @@ impl Session<'_> {
         ])))
     }
 
-    /// A new task from the page's fields.
+    /// A new task from the page's fields. Without a group of its own it takes
+    /// the one its list was made in (4115t).
     pub fn make(&mut self, patch: Option<&Jv>, new_id: Option<&Jv>) -> R<Answer> {
-        let input = Jv::Obj(fields(patch, None)?);
+        let mut input = fields(patch, None)?;
+        if !truthy(def(input.get("groupId"))) && truthy(def(input.get("listId"))) {
+            let lists = self.load_lists();
+            if let Some(i) = position(&lists, def(input.get("listId")))? {
+                let group = get(Some(&lists[i]), "groupId")?.filter(|g| truthy(Some(g))).cloned();
+                if let Some(group) = group {
+                    input.set("groupId", group);
+                }
+            }
+        }
+        let input = Jv::Obj(input);
         self.add(Some(&input), new_id)
     }
 

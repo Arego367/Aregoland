@@ -5025,6 +5025,23 @@ const taskPage = scenarioOf({
         if (t?.priority !== 5 || t.recurrence !== 'FREQ=DAILY') throw new Error('the priority is not normal again, or the repetition went');
         if (taskSwitchFields({ ...kept, rises: true }, true, false).priorityEscalation) throw new Error('„Wird wichtiger“ was saved without a repetition');
       });
+      // 4477th: a list made in a group hands its group to a new entry, unless the entry names its own.
+      await ctx.step('group', async () => {
+        const list = addTaskList({ title: 'Testlauf: Gruppenliste' });
+        try {
+          updateTaskList(list.id, { groupId: 'tm-page-group' });
+          const inList = makeTask({ title: 'Testlauf: Eintrag', listId: list.id }).id;
+          const named = makeTask({ title: 'Testlauf: andere Gruppe', listId: list.id, groupId: 'tm-page-other-group' }).id;
+          const alone = makeTask({ title: 'Testlauf: ohne Liste' }).id;
+          made.push(inList, named, alone);
+          if (stored(inList)?.groupId !== 'tm-page-group') throw new Error(`the entry has the group ${String(stored(inList)?.groupId)}`);
+          if (stored(named)?.groupId !== 'tm-page-other-group') throw new Error("the list's group replaced the entry's own");
+          if (stored(alone)?.groupId) throw new Error('a task in no list has a group');
+        } finally {
+          for (const id of made.splice(1)) removeTask(id);
+          removeTaskList(list.id);
+        }
+      });
       await ctx.step('locked', async () => {
         const theirs = makeTask({ title: 'Testlauf: fremd', invitedBy: 'tm-page-other', invitedMembers: [{ deviceId: ME, name: 'Ich', status: 'open', updatedAt: '2026-11-01T08:00:00.000Z' }] as unknown as Task['invitedMembers'] }).id;
         made.push(theirs);

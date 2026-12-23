@@ -10996,6 +10996,7 @@
             "depends": "Was nur mit Datum oder Wiederholung gilt, geht mit ihnen",
             "switches": "Die Schalter stehen so, wie die Aufgabe gespeichert ist",
             "off": "Ein ausgeschalteter Schalter nimmt mit, was unter ihm stand",
+            "group": "Eine neue Aufgabe in der Liste einer Gruppe gehört zur Gruppe",
             "locked": "Eine fremde Aufgabe wird nicht umgeschrieben"
           }
         },

@@ -123,7 +123,7 @@ import {
   eventHasActiveReminder,
 } from "@/app/lib/reminder-scheduler";
 import { askNotificationPermissionOnUse } from "@/app/lib/notif-permission-ask";
-import { loadTasks, loadTaskLists, addTask, makeTask, addTaskList, updateTaskList, setListMembers } from "@/app/lib/tasks";
+import { loadTasks, loadTaskLists, makeTask, addTaskList, updateTaskList, setListMembers } from "@/app/lib/tasks";
 import { taskViewerTargets } from "@/app/lib/task-invitations";
 import { declineConflictEvent, altApplyState, type AltApplyState } from "@/app/lib/calendar-conflict-actions";
 import { loadInvitations, invitationsToEvents, answerInvitation, keepRevokedInvitation, deleteRevokedInvitation, uninvitedPersons, inviteTargets, shieldWithheldDelivery, type ReceivedInvitation } from "@/app/lib/calendar-invitations";
@@ -2077,7 +2077,8 @@ export default function CalendarScreen({
       photos: taskPhotoRefs(patch.photos),
       invitedMembers,
       invitedBy: invitedMembers || viewers?.length ? myDeviceId : undefined,
-      groupId: patch.groupId ?? list?.groupId,
+      // Without one of its own the core takes the list's (`make`, 4477th).
+      groupId: patch.groupId,
       viewers: viewers?.length ? viewers : undefined,
     });
     setCreatedTaskId(created.id);
@@ -2149,13 +2150,17 @@ export default function CalendarScreen({
             }),
           ]
         : undefined;
-    const created = addTask({
+    // 4115t/4477th: as any new entry of a group list — its group (core `make`) and its viewers.
+    const viewers = list?.viewers?.length ? list.viewers : undefined;
+    const created = makeTask({
       title: draft.title,
       listId: draft.listId,
       invitedMembers,
-      invitedBy: invitedMembers ? myDeviceId : undefined,
+      invitedBy: invitedMembers || viewers ? myDeviceId : undefined,
+      viewers,
     });
-    if (invitedMembers && inheritedIds.length > 0) {
+    const recipients = [...(invitedMembers ? inheritedIds : []), ...taskViewerTargets(created, myDeviceId)];
+    if (recipients.length > 0) {
       const msg: TaskInviteMessage = {
         _t: "task_invite",
         taskId: created.id,
@@ -2166,7 +2171,7 @@ export default function CalendarScreen({
       };
       window.dispatchEvent(
         new CustomEvent("aregoland-send-task-invite", {
-          detail: { msg, recipientDeviceIds: inheritedIds },
+          detail: { msg, recipientDeviceIds: recipients },
         }),
       );
     }

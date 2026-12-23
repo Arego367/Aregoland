@@ -336,7 +336,8 @@ export type TaskPageFields = Partial<Omit<Task, "id" | "createdAt" | "updatedAt"
 
 /**
  * A new task from the page's fields (4477qz, core `make`): what only stands
- * with a due date, a repetition or members goes with it.
+ * with a due date, a repetition or members goes with it; without a group of
+ * its own it takes the one its list was made in.
  */
 export function makeTask(patch: TaskPageFields): Task {
   return tasksActWithId<Task>("make", { patch });
