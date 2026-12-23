@@ -11263,6 +11263,8 @@
             "subs": "Sub-Aufgaben stehen auf der Seite ihrer Aufgabe, die älteste zuerst",
             "house": "Eine Aufgabe im Haus zeigt ihre Sub-Aufgaben und kann auf andere Aufgaben des Hauses warten",
             "group": "Eine neue Aufgabe in der Liste einer Gruppe gehört zur Gruppe",
+            "photos": "Ein entferntes Foto geht, die anderen Fotos der Aufgabe bleiben",
+            "copy": "Die Kopie einer Aufgabe behält ihre Fotos, wenn die erste gelöscht wird",
             "locked": "Eine fremde Aufgabe wird nicht umgeschrieben"
           }
         },

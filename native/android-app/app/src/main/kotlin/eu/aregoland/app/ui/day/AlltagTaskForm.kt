@@ -2,7 +2,11 @@
 
 package eu.aregoland.app.ui.day
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,6 +64,7 @@ import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
 import eu.aregoland.app.ui.theme.Aregoland
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -77,8 +82,12 @@ import org.json.JSONObject
  * Below stand the sub-tasks of a stored task (5.49, 4477sq): one added or
  * opened stands at once; a new task says it has to be saved first.
  *
- * Not yet here: „Duplizieren" and photos (4477sr), „Für wen" —
- * so only a task that is the person's alone opens (4477rb).
+ * „Duplizieren" (4477sr) turns the page into „Neue Aufgabe" with everything
+ * as it stands and the photos as the copy's own; nothing is saved before
+ * „Aufgabe erstellen". A picked photo is stored at once and deleted again
+ * when no task took it (`TaskPhotos.sweep`).
+ *
+ * Not yet here: „Für wen" — so only a task that is the person's alone opens (4477rb).
  */
 
 /** Where the page starts: the stored task or occurrence [id], or a new one with the due date [due]. */
@@ -165,6 +174,13 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
     var picking by rememberSaveable { mutableStateOf<String?>(null) }
     var pickingWait by rememberSaveable { mutableStateOf(false) }
     var subTitle by rememberSaveable { mutableStateOf("") }
+    var photos by rememberSaveable(stateSaver = TaskPhotosSaver) { mutableStateOf(r.of.photos) }
+    var picked by rememberSaveable(stateSaver = PickedSaver) { mutableStateOf(emptyList<String>()) }
+    // „Duplizieren" was tapped: the page makes a new task from here on.
+    var copied by rememberSaveable { mutableStateOf(false) }
+    val editing = task != null && !copied
+    // A photo or the copies being made; saving waits for it.
+    var making by remember { mutableStateOf<Job?>(null) }
     var writing by remember { mutableStateOf(false) }
     // Kept while a page of a choice stands in front.
     val scroll = rememberScrollState()
@@ -181,6 +197,37 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
         due = next
     }
 
+    fun make(work: suspend () -> Unit) {
+        if (making != null || writing) return
+        making = scope.launch {
+            work()
+            making = null
+        }
+    }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        if (uri != null) make {
+            // An unreadable picture adds nothing.
+            withContext(Dispatchers.IO) { day.tasks.photos.take(context.applicationContext, uri) }?.let {
+                picked = picked + it.id
+                photos = photos + it
+            }
+        }
+    }
+
+    /** Leaves without saving; what was picked here goes first. */
+    fun leave(then: () -> Unit) {
+        if (writing) return
+        if (making == null && picked.isEmpty()) return then()
+        writing = true
+        scope.launch {
+            making?.join()
+            withContext(Dispatchers.IO) { runCatching { day.tasks.photos.sweep(picked) } }
+            then()
+        }
+    }
+
+    BackHandler { leave(onDone) }
     BackHandler(enabled = asking) { asking = false }
     val hasDue = isDate(due)
     val ruleLocked = r.lockedRule != null
@@ -251,6 +298,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
         if (writing) return
         writing = true
         scope.launch {
+            making?.join()
             withContext(Dispatchers.Default) { runCatching(change) }
             onDone()
         }
@@ -273,20 +321,33 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
             .put("description", description.trim().ifEmpty { null } ?: undefMark())
             // An untouched colour stays as it was stored.
             .put("color", if (color.isEmpty()) undefMark() else if (color == r.color) task?.member("color") ?: color else color)
+        if (copied) {
+            // What this page does not show goes along to the copy.
+            task?.member("groupId")?.let { fields.put("groupId", it) }
+            if (ruleLocked && hasDue) task?.member("recurrence")?.let { fields.put("recurrence", it) }
+        }
         write {
             // A rule the fields cannot express is not named, so it stays.
             val rule = if (hasDue && !ruleLocked) repeatRule(day, repeat) else null
             if (!ruleLocked) fields.put("recurrence", rule ?: undefMark())
-            day.tasks.save(task?.optString("id"), fields, rows, switches, hasDue && (ruleLocked || rule != null), waitsFor)
+            day.tasks.save(if (editing) task?.optString("id") else null, fields, rows, switches, hasDue && (ruleLocked || rule != null), waitsFor, photos, picked)
         }
+    }
+
+    fun duplicate() = make {
+        val own = withContext(Dispatchers.IO) { day.tasks.photos.copies(photos) }
+        picked = picked + own.map { it.id }
+        photos = own
+        title = "${title.trim().ifEmpty { untitled }} ${context.getString(R.string.calendar__copySuffix)}"
+        copied = true
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(label(if (task != null) R.string.day__taskEdit else R.string.day__taskNew)) },
+                title = { Text(label(if (editing) R.string.day__taskEdit else R.string.day__taskNew)) },
                 navigationIcon = {
-                    IconButton(onClick = onDone) {
+                    IconButton(onClick = { leave(onDone) }) {
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())
                     }
                 },
@@ -299,27 +360,33 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                     HorizontalDivider(color = colors.line)
                     Box(Modifier.fillMaxWidth().imePadding().padding(16.dp), contentAlignment = Alignment.Center) {
                         Column(Modifier.widthIn(max = 512.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (asking && task != null) {
+                            if (asking && task != null && editing) {
                                 val series = (task.member("recurrence") as? String).orEmpty().isNotEmpty()
                                 PageDeleteQuestion(
                                     question = label(R.string.day__taskDeleteTitle, title.trim().ifEmpty { task.member("title") as? String ?: "" }),
                                     final = label(if (series) R.string.day__taskDeleteFinalSeries else R.string.day__taskDeleteFinal),
                                     onCancel = { asking = false },
-                                    onConfirm = { write { day.tasks.remove(task.optString("id")) } },
+                                    onConfirm = { write { day.tasks.remove(task.optString("id"), picked) } },
                                 )
                             } else {
-                                if (task != null) {
-                                    OutlinedButton(
-                                        onClick = { asking = true },
-                                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
-                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
-                                    ) {
-                                        Glyph(R.drawable.ic_trash_2, null, tint = colors.danger, size = 16.dp)
-                                        Text(" " + label(R.string.day__editorDelete))
+                                if (editing) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        OutlinedButton(
+                                            onClick = { asking = true },
+                                            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                                            colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
+                                        ) {
+                                            Glyph(R.drawable.ic_trash_2, null, tint = colors.danger, size = 16.dp)
+                                            Text(" " + label(R.string.day__editorDelete))
+                                        }
+                                        OutlinedButton(onClick = ::duplicate, enabled = making == null, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
+                                            Glyph(R.drawable.ic_copy, null, size = 16.dp)
+                                            Text(" " + label(R.string.calendar__duplicate))
+                                        }
                                     }
                                 }
                                 Button(onClick = ::save, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-                                    if (task != null) {
+                                    if (editing) {
                                         Glyph(R.drawable.ic_check, null, size = 16.dp)
                                         Text(" " + label(R.string.day__editorSave))
                                     } else {
@@ -357,6 +424,10 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    TaskPhotosField(photos, making != null, day.tasks.photos::bytes, onRemove = { p -> photos = photos.filter { it.id != p.id } }) {
+                        // A device without the system's picker and without a files app adds nothing.
+                        runCatching { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+                    }
                     HorizontalDivider(color = colors.line)
                     Text(label(R.string.day__taskCard__color), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = colors.textMuted)
                     ColourRow(paint, colourRow, color, onColor = { color = it }, onMore = { colourPageOpen = true })
@@ -388,9 +459,9 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                     }
                     TaskSwitchParts(sw, r.of, hasDue, repeats, depends, onPickWait = { pickingWait = true }, onDepends = { depends = it }) { sw = it }
                 }
-                if (task != null && r.of.holdsSubs) {
-                    TaskSubsGroup(day, task.optString("id"), subTitle, { subTitle = it }, onOpen)
-                } else if (task == null && !(sw.listOn && sw.listId.isNotEmpty())) {
+                if (task != null && editing && r.of.holdsSubs) {
+                    TaskSubsGroup(day, task.optString("id"), subTitle, { subTitle = it }, onOpen = { id -> leave { onOpen(id) } })
+                } else if (!editing && !(sw.listOn && sw.listId.isNotEmpty())) {
                     Small(label(R.string.day__editorSubtasksNeedSave))
                 }
             }

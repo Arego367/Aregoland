@@ -80,8 +80,7 @@ import java.util.Locale
  * the cards (4477qz, AlltagTaskForm.kt).
  *
  * Not yet here: the buttons and the page of a shared task and a withdrawn one
- * (4477rb), a task's photos (4477sr), a
- * report to check (4477rc), the house's tasks (4477rd).
+ * (4477rb), a report to check (4477rc), the house's tasks (4477rd).
  */
 
 @Composable
@@ -151,16 +150,18 @@ private fun slots(card: DayTaskCard, marks: List<JustFinished>): List<Pair<Strin
     }
 }
 
-/** `FixedTaskList`: as high as the first N cards; a missing one counts like the first. */
+/** `FixedTaskList`: as high as the first N cards; a missing one, and one with photos, counts like the first without. */
 @Composable
 private fun TaskList(sections: List<Pair<String?, List<Slot>>>, atOnce: Int, paint: DayPaint, acts: TaskActs) {
     val heights = remember { mutableStateMapOf<String, Int>() }
     val ids = sections.flatMap { s -> s.second.map { it.key } }
-    val first = ids.firstOrNull()?.let { heights[it] }
+    val pictured = sections.flatMap { it.second }.filter { it is Slot.Card && it.row.photos.isNotEmpty() }.mapTo(HashSet()) { it.key }
+    val plain = ids.firstOrNull { it !in pictured }
+    val first = if (plain != null) heights[plain] else if (ids.isEmpty()) null else with(LocalDensity.current) { PLAIN_CARD.roundToPx() }
     val max: Dp = if (first == null) {
         Dp.Unspecified
     } else {
-        with(LocalDensity.current) { (0 until atOnce).sumOf { i -> ids.getOrNull(i)?.let { heights[it] } ?: first }.toDp() } + GAP * (atOnce - 1)
+        with(LocalDensity.current) { (0 until atOnce).sumOf { i -> ids.getOrNull(i)?.takeIf { it !in pictured }?.let { heights[it] } ?: first }.toDp() } + GAP * (atOnce - 1)
     }
     Column(
         Modifier.fillMaxWidth().heightIn(max = max).verticalScroll(rememberScrollState()),
@@ -192,27 +193,30 @@ private fun TaskCardView(task: TaskCardRow, paint: DayPaint, acts: TaskActs, mar
     val shape = RoundedCornerShape(16.dp)
     Row(modifier.fillMaxWidth().clip(shape).background(colors.surface).border(1.dp, colors.line, shape).height(IntrinsicSize.Min)) {
         if (task.color != null) Box(Modifier.width(4.dp).fillMaxHeight().background(paintOf(paint, task.color)))
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row {
-                TaskHead(task, paint, Modifier.weight(1f).then(openTask(task.opens) { acts.onOpen(task.id) }))
-                if (task.acts && task.count > 0) TapCounter(task.count, { acts.onMore(task.id) }, { acts.onLess(task.id) })
-            }
-            task.subs.forEach { sub ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Glyph(R.drawable.ic_corner_down_right, null, tint = colors.textMuted, size = 12.dp)
-                    Text(
-                        sub.title,
-                        modifier = Modifier.weight(1f).then(openTask(sub.opens) { acts.onOpen(sub.id) }).padding(vertical = 14.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    if (sub.acts) CardButton(R.string.day__cardDone, label(R.string.day__cardDoneAria, sub.title), colors.accent) { acts.onTick(sub.id) }
+        Column(Modifier.weight(1f)) {
+            if (task.photos.isNotEmpty()) TaskPhotoStrip(task.photos, acts.picture)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row {
+                    TaskHead(task, paint, Modifier.weight(1f).then(openTask(task.opens) { acts.onOpen(task.id) }))
+                    if (task.acts && task.count > 0) TapCounter(task.count, { acts.onMore(task.id) }, { acts.onLess(task.id) })
                 }
+                task.subs.forEach { sub ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Glyph(R.drawable.ic_corner_down_right, null, tint = colors.textMuted, size = 12.dp)
+                        Text(
+                            sub.title,
+                            modifier = Modifier.weight(1f).then(openTask(sub.opens) { acts.onOpen(sub.id) }).padding(vertical = 14.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (sub.acts) CardButton(R.string.day__cardDone, label(R.string.day__cardDoneAria, sub.title), colors.accent) { acts.onTick(sub.id) }
+                    }
+                }
+                if (task.subsDone > 0) Small(label(R.string.day__subsDone, task.subsDone.toString(), (task.subs.size + task.subsDone).toString()))
+                if (task.acts) CardButtons(task.title, { acts.onDone(mark()) }, { acts.onPutOff(task.id) }, { acts.onCancel(mark()) })
             }
-            if (task.subsDone > 0) Small(label(R.string.day__subsDone, task.subsDone.toString(), (task.subs.size + task.subsDone).toString()))
-            if (task.acts) CardButtons(task.title, { acts.onDone(mark()) }, { acts.onPutOff(task.id) }, { acts.onCancel(mark()) })
         }
     }
 }
@@ -422,6 +426,8 @@ internal const val CARD_TASKS = "tasks"
 private const val FOLD_BLOCKED = "tasks.blocked"
 private const val FOLD_FINISHED = "tasks.finished"
 private val GAP = 8.dp
+/** `PLAIN_CARD_FALLBACK_PX`: a card without photos where every card has some. */
+private val PLAIN_CARD = 104.dp
 
 /** `BLOCK_TYPE_ICONS`: the icon of a block's type by its key. */
 private val BLOCK_ICONS = mapOf(

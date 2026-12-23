@@ -83,6 +83,8 @@ internal class TaskActs(
     val onOpen: (id: String) -> Unit,
     /** „Neue Aufgabe". */
     val onNew: () -> Unit,
+    /** The bytes of a task's photo; null when it is not on this device. Called off the main thread. */
+    val picture: (id: String) -> ByteArray?,
 )
 
 /** The tap that opens a task's page, read out as „Aufgabe öffnen"; none when it does not open. */

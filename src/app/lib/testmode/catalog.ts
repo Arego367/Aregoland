@@ -5196,6 +5196,31 @@ const taskPage = scenarioOf({
           removeTaskList(list.id);
         }
       });
+      // 4477sr: which stored pictures a task and its sub-tasks carry, and which no task carries any more.
+      const PHOTO = (n: number) => ({ attachmentId: `att-${String(n).padStart(20, '0')}`, mime: 'image/jpeg' });
+      const loose = (...n: number[]) =>
+        askInTaskSession<string[]>('tasks', 'loosePhotos', { ids: n.map((x) => PHOTO(x).attachmentId) }).map((x) => Number(x.slice(4))).join();
+      await ctx.step('photos', async () => {
+        changeTask(id, { photos: [PHOTO(1), PHOTO(2)] }, ME, [ME]);
+        const below = addTask({ title: 'Testlauf: mit Foto', parentTaskId: id }).id;
+        made.push(below);
+        updateTask(below, { photos: [PHOTO(3)] });
+        if (loose(1, 2, 3, 4) !== '4') throw new Error(`of four pictures ${loose(1, 2, 3, 4)} would be deleted`);
+        changeTask(id, { photos: [PHOTO(2)] }, ME, [ME]);
+        if (loose(1, 2, 3) !== '1') throw new Error('the photo taken off is not the one deleted');
+        changeTask(id, { title: 'Testlauf: Fotos' }, ME, [ME]);
+        if (stored(id)?.photos?.[0]?.attachmentId !== PHOTO(2).attachmentId) throw new Error('a page that does not name the photos took them off');
+        const all = askInTaskSession<string[]>('tasks', 'photosOf', { id: `${id}@2026-11-11` });
+        if (all.join() !== [PHOTO(2), PHOTO(3)].map((p) => p.attachmentId).join()) throw new Error(`the task and its sub-task carry ${JSON.stringify(all)}`);
+      });
+      await ctx.step('copy', async () => {
+        const copy = makeTask({ title: 'Testlauf: Fotos (Kopie)', photos: [PHOTO(5)] }).id;
+        made.push(copy);
+        removeTask(id);
+        if (loose(2, 3, 5) !== '2,3') throw new Error('deleting the task touches the pictures of its copy, or leaves its own');
+        changeTask(copy, { photos: undefined }, ME, [ME]);
+        if (stored(copy)?.photos || loose(5) !== '5') throw new Error('the last photo did not leave the task');
+      });
       await ctx.step('locked', async () => {
         const theirs = makeTask({ title: 'Testlauf: fremd', invitedBy: 'tm-page-other', invitedMembers: [{ deviceId: ME, name: 'Ich', status: 'open', updatedAt: '2026-11-01T08:00:00.000Z' }] as unknown as Task['invitedMembers'] }).id;
         made.push(theirs);

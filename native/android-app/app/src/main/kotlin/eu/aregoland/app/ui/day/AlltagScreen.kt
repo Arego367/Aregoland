@@ -464,6 +464,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                     onOpen = { id -> taskAt = TaskStart(id) },
                     // A new task is due on the shown day, today without a date (as on the web).
                     onNew = { taskAt = TaskStart(null, if (shownDay == today) "" else shownDay) },
+                    picture = day.tasks.photos::bytes,
                 ),
             )
         } else if (view == VIEW_MONTH) {

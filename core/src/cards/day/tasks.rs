@@ -1925,6 +1925,9 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "waitRows" => Some(list(s.wait_rows(g("task"), g("allTasks"), g("events"))?)),
         "waitChoices" => Some(list(s.wait_choices(g("id"), g("allTasks"), &super::members::own_of(g("own")), g("events"))?)),
         "waitDeps" => Some(list(super::task_editor::wait_deps(g("rows"))?)),
+        // 4477sr: the stored pictures of a task, and those no task carries (task_photos.rs).
+        "photosOf" => Some(list(s.photos_of(g("id"))?)),
+        "loosePhotos" => Some(list(s.loose_photos(g("ids"))?)),
         // 4477qy: the days „Verschieben" offers.
         "putOffDays" => Some(put_off_days(g("day"))?),
         "waitingOn" => {

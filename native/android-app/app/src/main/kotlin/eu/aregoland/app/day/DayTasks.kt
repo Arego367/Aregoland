@@ -22,7 +22,8 @@ import org.json.JSONObject
  * off, open again — is one action of the same part each, and so are the pages
  * „Neue Aufgabe" and „Aufgabe bearbeiten" ([editing], [save], [remove],
  * 4477qz); what the core names beside it is done here ([replay]): the change
- * is noted for the own devices. Not yet here: a shared task (its state has to travel, 4477rb), the
+ * is noted for the own devices. The task's pictures: [photos] (4477sr). Not
+ * yet here: a shared task (its state has to travel, 4477rb), the
  * reminders and the notices of a task let go or finished by its last sub-task
  * (cover 4480).
  */
@@ -155,6 +156,7 @@ class TaskEditing(
     val ownLists: List<Pair<String, String>>,
     val listNames: Map<String, String>,
     val holdsSubs: Boolean,
+    val photos: List<TaskPhoto>,
 )
 
 /** The days „Verschieben" offers; [key] as the core names them. */
@@ -182,6 +184,8 @@ data class TaskCardRow(
     val subsDone: Int,
     val acts: Boolean,
     val opens: Boolean,
+    /** The ids of its photos, in order. */
+    val photos: List<String>,
 )
 
 /** A heading with its cards; [group] = the group's name, null = „Eigene Aufgaben", empty = a group nothing names. */
@@ -216,6 +220,9 @@ class DayTasks internal constructor(
     private val names: NameFacts,
     private val unknownName: String,
 ) {
+    /** The tasks' pictures on this device. */
+    val photos = TaskPhotos(core, this)
+
     /** The card of [date]; [today] and [now] (`YYYY-MM-DDTHH:MM`) are this device's clock. */
     fun card(date: String, today: String = DayView.today(), now: String = localNow()): DayTaskCard {
         val me = core.myDeviceId()
@@ -293,7 +300,12 @@ class DayTasks internal constructor(
             subsDone = f.optInt("subsDone"),
             acts = acts,
             opens = opens(item),
+            photos = photosOn(item).map { it.id },
         )
+    }
+
+    private fun photosOn(task: JSONObject?): List<TaskPhoto> = records(task?.member("photos") as? JSONArray).mapNotNull { p ->
+        (p.member("attachmentId") as? String)?.takeIf { it.isNotEmpty() }?.let { TaskPhoto(it, p.member("mime") as? String ?: "") }
     }
 
     private fun finishedRow(item: JSONObject, f: JSONObject): FinishedTask {
@@ -395,6 +407,7 @@ class DayTasks internal constructor(
             ownLists = mine.map { it.optString("id") to title(it) },
             listNames = lists.associate { it.optString("id") to title(it) },
             holdsSubs = said.optBoolean("holdsSubs"),
+            photos = photosOn(task),
         )
     }
 
@@ -420,9 +433,15 @@ class DayTasks internal constructor(
      * (null). A field not named stays as stored, one marked `undefined` goes
      * (core `task_editor.rs`). What the [switches] save is the core's too;
      * [repeats] = the task has a repetition. The tasks to be made before it
-     * ([depends]) come first, then it waits for them.
+     * ([depends]) come first, then it waits for them. Its [pictures] go onto
+     * it as references; of these, the ones it had and the ones [picked] on the
+     * page, those no task carries afterwards are deleted.
      */
-    fun save(id: String?, fields: JSONObject, reminders: List<TaskReminderRow>, switches: TaskSwitches, repeats: Boolean, depends: TaskDepends) {
+    fun save(
+        id: String?, fields: JSONObject, reminders: List<TaskReminderRow>, switches: TaskSwitches, repeats: Boolean, depends: TaskDepends,
+        pictures: List<TaskPhoto>, picked: List<String>,
+    ) {
+        val had = id?.let(photos::of).orEmpty()
         val rows = reminders.map {
             JSONObject().put("choice", it.choice).put("minutes", it.minutes).put("customN", it.n).put("customUnit", it.unit).put("date", it.date)
         }
@@ -436,6 +455,7 @@ class DayTasks internal constructor(
             (withId("make", JSONObject().put("patch", first))?.member("id") as? String)?.let(TaskWaitRow::once)
         }
         val waits = ask("waitDeps", JSONObject().put("rows", JSONArray((rowsOn + made).map { it.json() }))) as? JSONArray
+        patch.put("photos", if (pictures.isEmpty()) undefMark() else JSONArray(pictures.map { JSONObject().put("attachmentId", it.id).put("mime", it.mime) }))
         patch.put("dependsOn", waits?.takeIf { it.length() > 0 } ?: undefMark())
         if (id == null) {
             withId("make", JSONObject().put("patch", patch))
@@ -443,6 +463,7 @@ class DayTasks internal constructor(
             val me = core.myDeviceId()
             act("change", JSONObject().put("id", id).put("patch", patch).put("myDeviceId", me ?: undefMark()).put("own", JSONArray(ownIds(me))))
         }
+        photos.sweep(had + picked)
     }
 
     /** A new task: the core asks for its id first, then makes it; the task as stored. */
@@ -451,8 +472,12 @@ class DayTasks internal constructor(
         return if (first?.optBoolean("needId") == true) act(q, args.put("newId", java.util.UUID.randomUUID().toString())) as? JSONObject else first
     }
 
-    /** „Löschen": the task with its sub-tasks, a series as a whole ([id] = the stored task's). */
-    fun remove(id: String) { act("remove", JSONObject().put("id", id)) }
+    /** „Löschen": the task with its sub-tasks and their pictures, a series as a whole ([id] = the stored task's); [picked] = what its page took meanwhile. */
+    fun remove(id: String, picked: List<String>) {
+        val had = photos.of(id)
+        act("remove", JSONObject().put("id", id))
+        photos.sweep(had + picked)
+    }
 
     /** The tick of a card, a sub-task or an entry: done, or open again. */
     fun tick(id: String) { act("tick", JSONObject().put("id", id)) }

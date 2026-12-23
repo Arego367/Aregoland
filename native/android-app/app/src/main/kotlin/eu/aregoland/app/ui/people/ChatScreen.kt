@@ -411,13 +411,13 @@ private fun picture(m: ChatView.Message, media: (ChatView.Message) -> ByteArray?
         value = withContext(Dispatchers.IO) { runCatching { media(m)?.let(::decodePicture) }.getOrNull() }
     }
 
-/** Decodes [bytes] scaled down by powers of two until its longer edge fits [PICTURE_EDGE]. */
-internal fun decodePicture(bytes: ByteArray): ImageBitmap? {
+/** Decodes [bytes] scaled down by powers of two while its longer edge stays at least [edge] px. */
+internal fun decodePicture(bytes: ByteArray, edge: Int = PICTURE_EDGE): ImageBitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
     var sample = 1
-    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= PICTURE_EDGE) sample *= 2
+    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= edge) sample *= 2
     val opts = BitmapFactory.Options().apply { inSampleSize = sample }
     return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)?.asImageBitmap()
 }

@@ -5,6 +5,7 @@ import eu.aregoland.app.core.CARD_APP
 import eu.aregoland.app.core.ask
 import eu.aregoland.core.AppCore
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -72,6 +73,21 @@ class LineMedia(private val core: AppCore) {
         }
         meta.put("size", bytes.size).put("windows", windows).put("storedAt", isoOf(System.currentTimeMillis()))
         return core.mediaSeal(id, meta.toString())
+    }
+
+    /** A whole medium's bytes; null when it is not here, broken, or larger than [max]. Call it off the main thread. */
+    fun read(id: String, max: Long): ByteArray? {
+        val size = core.mediaMeta(id)?.let { JSONObject(it).optLong("size", -1) } ?: return null
+        if (size < 0 || size > max) return null
+        val out = ByteArrayOutputStream(size.toInt())
+        var i = 0
+        while (out.size() < size) {
+            val w = core.mediaReadWindow(id, i.toUInt()) ?: return null
+            if (w.isEmpty()) return null
+            out.write(w)
+            i++
+        }
+        return out.toByteArray().takeIf { it.size.toLong() == size }
     }
 
     /** `newChatMediaId`: `cm-` and 16 hex digits. */

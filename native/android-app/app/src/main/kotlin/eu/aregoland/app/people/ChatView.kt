@@ -4,6 +4,7 @@ import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
+import eu.aregoland.app.live.LineMedia
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -174,25 +175,11 @@ class ChatView(
      * call it off the main thread.
      */
     fun bytes(m: Message, max: Long = MEDIA_MAX_BYTES): ByteArray? {
-        m.mediaId?.let { id -> return runCatching { stored(id, max) }.getOrNull() }
+        m.mediaId?.let { id -> return runCatching { LineMedia(core).read(id, max) }.getOrNull() }
         val data = m.fileData ?: return null
         val raw = if (data.startsWith("data:")) data.substringAfter(',', "") else data
         if (raw.length / 4L * 3 > max) return null
         return runCatching { android.util.Base64.decode(raw, android.util.Base64.DEFAULT) }.getOrNull()
-    }
-
-    private fun stored(id: String, max: Long): ByteArray? {
-        val size = core.mediaMeta(id)?.let { JSONObject(it).optLong("size", -1) } ?: return null
-        if (size < 0 || size > max) return null
-        val out = java.io.ByteArrayOutputStream(size.toInt())
-        var i = 0
-        while (out.size() < size) {
-            val w = core.mediaReadWindow(id, i.toUInt()) ?: return null
-            if (w.isEmpty()) return null
-            out.write(w)
-            i++
-        }
-        return out.toByteArray().takeIf { it.size.toLong() == size }
     }
 
     private fun hasRow(id: String): Boolean {
