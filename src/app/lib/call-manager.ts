@@ -36,6 +36,8 @@
 
 import { MediaStreamManager, type AcquireResult } from '@/app/lib/media-stream-manager';
 import { cameraProblemOf, type CameraProblem } from '@/app/lib/camera-problem';
+import { CallMic, micAsk, type MicLoss } from '@/app/lib/call-mic';
+import type { ScreenProblem } from '@/app/lib/screen-problem';
 import { type CallSignal } from '@/app/lib/p2p-manager';
 import { callIceServers, NEST_CONNECT_MS, nestFallbackServers } from '@/app/lib/nest/nest-call-relay';
 import { ICE_PAIRS_EVENT, iceTallyText, ICE_TALLY_EVENT, logCallDiag, notePendingOffer, pairTallyText, newIceTally, tallyCandidate, tallyIceError, tallyRemoteSdp } from '@/app/lib/call-diagnostics';
@@ -69,16 +71,6 @@ import { acceptGo, acceptWait, callNote, directPin, iceFlush, iceOwn, iceTheirs,
  */
 function mediaAsk<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { callmedia: { q, a: JSON.stringify(a) } });
-}
-
-/*
- * 4932r: the microphone watch is the core's (card App part `callmic`,
- * `core/src/cards/app/call_mic.rs`): when a muted microphone is replaced, how
- * often, and which sender takes the new one. The tracks, timers and page
- * events stay here.
- */
-function micAsk<T>(q: string, a: Record<string, unknown>): T {
-  return queryCard<T>(CoreCard.App, { callmic: { q, a: JSON.stringify(a) } });
 }
 
 /*
@@ -119,12 +111,17 @@ export type { CallState, CallType } from '@/app/lib/call-machine';
 export { RING_TIMEOUT_MS } from '@/app/lib/call-machine';
 export { ringAcceptMaxMs } from '@/app/lib/call-care';
 
+/** 6831: the own microphone lost in the running call, and why the last try to share the screen failed. */
+export interface OwnCallTrouble { mic: MicLoss | null; screen: ScreenProblem | null }
+
 type SendSignalFn = (signal: CallSignal) => Promise<boolean>;
 type StateChangeCb = (state: CallState, callType: CallType) => void;
 type StreamsChangeCb = (
   localStream: MediaStream | null,
   remoteStream: MediaStream | null,
   cameraProblem: CameraProblem | null,
+  /** 6831: what else of this device's own does not go; `null` — the call is over. */
+  trouble: OwnCallTrouble | null,
 ) => void;
 type ErrorCb = (err: unknown, phase: 'start' | 'accept') => void;
 /** 5043: the own shared screen (null: not sharing) and the other side's, if any. */
@@ -162,6 +159,15 @@ export class CallManager {
   private screenShareCb: ScreenShareCb | null = null;
   /** 6809: why this call has no camera here (`null`: nothing is wrong with it). */
   private cameraProblem: CameraProblem | null = null;
+  private screenProblem: ScreenProblem | null = null;
+  /** 5219/6831: the microphone of the running call — taken by the system, fetched again, or gone. */
+  private readonly mic = new CallMic({
+    media: this.media,
+    state: () => this.getState(),
+    swap: (track, old) => this.swapMic(track, old),
+    changed: () => this.emitStreams(),
+    name: 'Anruf',
+  });
   private sendSignal: SendSignalFn | null = null;
   private pendingIceCandidates: RTCIceCandidateInit[] = [];
   // Ausgehende Warteschlange fuer kritische Signale (offer/answer/ice).
@@ -277,6 +283,11 @@ export class CallManager {
   getRemoteStream(): MediaStream | null { return this.remoteStream; }
   isCameraUnavailable(): boolean { return this.cameraProblem !== null; }
   getCameraProblem(): CameraProblem | null { return this.cameraProblem; }
+  getTrouble(): OwnCallTrouble { return { mic: this.mic.loss, screen: this.screenProblem }; }
+  /** 6831: the tracks on this call's lines, for the test mode. */
+  sentTracks(): (MediaStreamTrack | null)[] { return this.pc?.getSenders().map((s) => s.track) ?? []; }
+  /** 6831: the person wants to be heard — a microphone that is gone is asked for again. */
+  retryMic(): boolean { return this.mic.retry(); }
   /**
    * 4910 — the network path of the running call in one line: the candidate
    * tally (TURN, local/remote types, gathering) and the candidate pairs by
@@ -458,6 +469,8 @@ export class CallManager {
       pc: !!pc, state: this.getState(), sharing: !!this.screenStream,
       custom: capture !== openScreenCapture, supported: isScreenShareSupported(), fsk: loadFskLevel(),
     })) return false;
+    // 6831: a new try — the same reason again must show (and be read out) as a new one.
+    this.setScreenProblem(null);
     let stream: MediaStream;
     try {
       stream = await capture();
@@ -465,6 +478,7 @@ export class CallManager {
       if (!isScreenCaptureCancel(err)) {
         console.warn('[CallManager] Bildschirm teilen fehlgeschlagen:', err);
         logCallDiag('Bildschirm teilen nicht möglich', String(err));
+        if (this.pc === pc) this.setScreenProblem('failed');
       }
       return false;
     }
@@ -472,6 +486,10 @@ export class CallManager {
     // Hung up (or a second share) while the picker was open: nothing goes out.
     if (!mediaAsk<boolean>('screenKeep', { track: !!track, samePc: this.pc === pc, state: this.getState(), sharing: !!this.screenStream })) {
       stream.getTracks().forEach((t) => t.stop());
+      if (!track && this.pc === pc && !this.screenStream) {
+        logCallDiag('Bildschirm teilen nicht möglich', 'keine Bildspur');
+        this.setScreenProblem('noTrack');
+      }
       return false;
     }
     this.screenStream = stream;
@@ -484,6 +502,8 @@ export class CallManager {
       console.warn('[CallManager] Bildschirm-Spur nicht angelegt:', err);
       this.dropOwnScreen();
       this.emitScreen();
+      logCallDiag('Bildschirm teilen nicht möglich', String(err));
+      this.setScreenProblem('failed');
       return false;
     }
     this.emitScreen();
@@ -523,6 +543,12 @@ export class CallManager {
     this.remoteScreenStream = null;
     this.remoteMainStreamId = null;
     if (had) this.emitScreen();
+  }
+
+  private setScreenProblem(problem: ScreenProblem | null): void {
+    if (this.screenProblem === problem) return;
+    this.screenProblem = problem;
+    this.emitStreams();
   }
 
   private emitScreen(): void {
@@ -664,6 +690,8 @@ export class CallManager {
           this.remoteStream = null;
           this.dropScreens();
           this.cameraProblem = null;
+          this.screenProblem = null;
+          this.mic.stop();
           this.pendingIceCandidates = [];
           from = 'idle'; // the machine went to 'idle' quietly (no 'ended' flicker)
           break;
@@ -754,6 +782,7 @@ export class CallManager {
       this.media.getStream(),
       this.remoteStream,
       this.cameraProblem,
+      this.getTrouble(),
     );
   }
 
@@ -826,8 +855,7 @@ export class CallManager {
         return;
       }
       this.cameraProblem = cameraProblem;
-      this.micAgainTries = 0;
-      this.watchMic(stream.getAudioTracks()[0], myGen);
+      this.mic.start(stream.getAudioTracks()[0]);
 
       // 2. RTCPeerConnection erstellen (separater PC fuer Media)
       // 5285: relay-only at the start (call-path.ts) — the direct way follows in the call.
@@ -1017,8 +1045,7 @@ export class CallManager {
         return;
       }
       this.cameraProblem = cameraProblem;
-      this.micAgainTries = 0;
-      this.watchMic(stream.getAudioTracks()[0], myGen);
+      this.mic.start(stream.getAudioTracks()[0]);
       logCallDiag('getUserMedia erhalten (Angerufener)', `tracks=${stream.getTracks().map((t) => t.kind).join('+') || 'keine'} camUnavail=${cameraProblem ?? 'nein'}`);
 
       // 2. Lokale Tracks dem PC hinzufuegen
@@ -1159,73 +1186,13 @@ export class CallManager {
   getActiveSince(): number | null { return this.activeSince; }
   isCameraEnabled(): boolean { return this.media.isCameraEnabled(); }
 
-  /** 5219: how often this call took a fresh microphone after iOS stopped the capture. */
-  private micAgainTries = 0;
-
-  /**
-   * 5219 — the house call's microphone watch (5204) for the 1:1 call. The
-   * iPhone shell must report every VoIP push to CallKit, also a late one for
-   * the call the page already took (past the 8-s claim, or a `callaccept` /
-   * `callcancel` with nothing ringing, VoipCalls.swift); the report interrupts
-   * the audio session and WebKit leaves the capture track muted — the call
-   * stands, the other side hears nothing. A track that goes muted while the
-   * page is visible and stays so for the core's grace (`call_mic.rs`, 1.5 s) is replaced by a
-   * fresh one (`micAgain`) on the call's audio sender, at most
-   * the core's `MIC_AGAIN_MAX` (3) times per call. `gen` is the call's setup token: a later
-   * call never acts on this one's track.
-   * 6062: iOS may also END the capture (the iPhone's „ck ende q0" in a group
-   * call) — an ended track is replaced the same way (`ended` too; the core's
-   * `look` takes it), and a fresh microphone refused while the audio session is
-   * still interrupted is looked at again after the grace (an ended track brings
-   * no further event).
-   */
-  private watchMic(track: MediaStreamTrack | undefined, gen: number): void {
-    // A stand-in track without events (the call smokes' fakes) has nothing to watch.
-    if (!track || typeof track.addEventListener !== 'function') return;
-    const look = () => this.lookMic(track, gen);
-    track.addEventListener('mute', look);
-    track.addEventListener('ended', look);
-    if (track.muted || track.readyState === 'ended') look();
-  }
-
-  /** 5219/6062: after the grace, asks the core whether this lost microphone is replaced now. */
-  private lookMic(track: MediaStreamTrack, gen: number): void {
-    setTimeout(() => {
-      const way = micAsk<string>('look', {
-        sameCall: this.machine.read().gen === gen, state: this.getState(), muted: track.muted, ready: track.readyState,
-        current: this.media.getStream()?.getAudioTracks()[0] === track,
-        hidden: typeof document !== 'undefined' && document.visibilityState !== 'visible',
-      });
-      if (way === 'stop') return;
-      if (way === 'waitVisible') {
-        // A hidden page may lose the microphone by rule; it is looked at again on return.
-        const back = () => { document.removeEventListener('visibilitychange', back); this.lookMic(track, gen); };
-        document.addEventListener('visibilitychange', back);
-        return;
-      }
-      void this.takeMicAgain(track, gen);
-    }, micAsk<number>('graceMs', {}));
-  }
-
-  private async takeMicAgain(old: MediaStreamTrack, gen: number): Promise<void> {
-    if (!micAsk<boolean>('again', { tries: this.micAgainTries })) return;
-    this.micAgainTries += 1;
-    let track: MediaStreamTrack;
-    try {
-      track = await this.media.micAgain();
-    } catch (err) {
-      logCallDiag('Anruf Mikrofon neu geholt: nein', err instanceof Error ? err.name : String(err));
-      // 6062: asked again after the grace while tries remain — not after a cleanup.
-      if ((err as Error)?.name !== 'MediaAcquireCancelledError') this.lookMic(old, gen);
-      return;
-    }
-    if (this.machine.read().gen !== gen) return;
-    logCallDiag('Anruf Mikrofon neu geholt', `versuch=${this.micAgainTries}${track.muted ? ' noch-stumm' : ''}${this.peerTag}`);
+  /** 5219: the fresh microphone on the call's audio sender. */
+  private async swapMic(track: MediaStreamTrack, old: MediaStreamTrack | undefined): Promise<void> {
     const pc = this.pc;
     if (pc) {
       const senders = pc.getSenders();
       const txs = pc.getTransceivers();
-      const at = senders.findIndex((s) => s.track === old);
+      const at = old ? senders.findIndex((s) => s.track === old) : -1;
       const pick = micAsk<{ sender?: number; tx?: number } | null>('sender', {
         oldSender: at >= 0 ? at : null,
         kinds: txs.map((t) => ({ sent: t.sender.track?.kind, recv: t.receiver.track?.kind })),
@@ -1234,7 +1201,6 @@ export class CallManager {
       if (sender) await sender.replaceTrack(track).catch(() => {});
     }
     this.emitStreams();
-    this.watchMic(track, gen);
   }
 
   /** Kamera wechseln (Front ↔ Back) und Track auf PC ersetzen. */
@@ -1758,6 +1724,8 @@ export class CallManager {
     this.remoteStream = null;
     this.dropScreens();
     this.cameraProblem = null;
+    this.screenProblem = null;
+    this.mic.stop();
     this.pendingIceCandidates = [];
   }
 

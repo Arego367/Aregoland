@@ -210,6 +210,8 @@ import { computeOwnFamilyRound } from "@/app/lib/family-round";
 import { migrateFamilyGroupsToNormalGroups } from "@/app/lib/family-group-migrate";
 import { SpaceCallManager, type SpaceCallState, type SpaceCallParticipant, type CallMediaType } from "@/app/lib/space-call-manager";
 import type { CameraProblem } from "@/app/lib/camera-problem";
+import type { MicLoss } from "@/app/lib/call-mic";
+import type { ScreenProblem } from "@/app/lib/screen-problem";
 import { generateGroupCallSpaceId, buildGroupCallE2EE, cleanupGroupCallKeys, maxGroupCallMembers } from "@/app/lib/group-call";
 import { groupCallLiveMessage, groupCallLiveTeller, groupCallLiveSendTo, groupCallLiveTimes, groupCallLiveOf, groupCallLiveFull, setOwnGroupCallSpace } from "@/app/lib/group-call-live";
 import { ownDeviceIds } from "@/app/lib/tasks";
@@ -514,6 +516,8 @@ export default function App() {
   // Absage im laufenden/startenden Gruppen-Anruf — sie steht im Anruf-Bild.
   const [groupCallError, setGroupCallError] = useState<string | null>(null);
   const [groupCallCameraProblem, setGroupCallCameraProblem] = useState<CameraProblem | null>(null);
+  const [groupCallMicLoss, setGroupCallMicLoss] = useState<MicLoss | null>(null);
+  const [groupCallScreenProblem, setGroupCallScreenProblem] = useState<ScreenProblem | null>(null);
   // Was aus dem Annehmen einer Kontakt-Anfrage wurde — steht im Blatt (0.1.56).
   const [contactRequestResult, setContactRequestResult] = useState<string | null>(null);
   // Dasselbe für die angenommene Kontakt-Empfehlung.
@@ -3270,6 +3274,8 @@ export default function App() {
       },
       onLocalStream: setGroupCallLocalStream,
       onCameraProblem: setGroupCallCameraProblem,
+      onMicLoss: setGroupCallMicLoss,
+      onScreenProblem: setGroupCallScreenProblem,
       // 1197: Der Anruf meldet eine Kennung, keinen fertigen Satz — den Text
       // baut die App aus ihren eigenen Sprachen. `space_banned`/`not_a_member`
       // bleiben stumm (sie verrieten Sperre bzw. Rauswurf); im Gruppen-Anruf
@@ -6334,6 +6340,8 @@ export default function App() {
         reconnecting={groupCallReconnecting}
         callError={groupCallError}
         cameraProblem={groupCallCameraProblem}
+        micLoss={groupCallMicLoss}
+        screenProblem={groupCallScreenProblem}
         moderatorIds={groupCallModeratorIds}
         myDeviceId={identity.deviceId}
         guestIds={groupCallGuestIds}

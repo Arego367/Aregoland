@@ -137,6 +137,8 @@ import SpaceFounderGoneNotice from "./SpaceFounderGoneNotice";
 import { markFounderGone, clearFounderGone, allFounderGone, SPACE_FOUNDER_GONE_EVENT, type SpaceFounderGone } from "@/app/lib/space-founder-gone-status";
 import InlineError from "./InlineError";
 import type { CameraProblem } from "@/app/lib/camera-problem";
+import type { MicLoss } from "@/app/lib/call-mic";
+import type { ScreenProblem } from "@/app/lib/screen-problem";
 import SettingRow from "./SettingRow";
 import LiveRegion from "./LiveRegion";
 import { loadChatStorageState, CHAT_STORAGE_STATE_EVENT, type ChatStorageTrouble } from "@/app/lib/chat-storage-state";
@@ -1771,6 +1773,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // auf den Bildschirm.
   const [spaceCallError, setSpaceCallError] = useState<string | null>(null);
   const [spaceCallCameraProblem, setSpaceCallCameraProblem] = useState<CameraProblem | null>(null);
+  const [spaceCallMicLoss, setSpaceCallMicLoss] = useState<MicLoss | null>(null);
+  const [spaceCallScreenProblem, setSpaceCallScreenProblem] = useState<ScreenProblem | null>(null);
   // Voller Speicher im offenen Kanal — Zustand, kein Knopf-Ergebnis (0.1.56).
   const [channelStorageTrouble, setChannelStorageTrouble] = useState<ChatStorageTrouble | null>(null);
   useEffect(() => {
@@ -3142,6 +3146,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       },
       onLocalStream: setSpaceCallLocalStream,
       onCameraProblem: setSpaceCallCameraProblem,
+      onMicLoss: setSpaceCallMicLoss,
+      onScreenProblem: setSpaceCallScreenProblem,
       onError: (err) => {
         console.error("[SpaceCall] Fehler:", err.code);
         // 1197: Kennung → Text, hier und nicht im Server. Zwei Kennungen bleiben
@@ -9724,6 +9730,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           isScreenSharing={spaceCallIsScreenSharing}
           reconnecting={spaceCallReconnecting}
           cameraProblem={spaceCallCameraProblem}
+          micLoss={spaceCallMicLoss}
+          screenProblem={spaceCallScreenProblem}
           sfuStranded={spaceCallSfuStranded}
           onRejoin={handleRejoinSpaceCall}
           moderatorIds={spaceCallModeratorIds}

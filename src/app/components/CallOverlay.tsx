@@ -7,7 +7,7 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Phone, PhoneOff, Video, VideoOff, Mic, MicOff, CameraOff, UserPlus, Circle, Square, Clock, X, Monitor, MonitorOff } from 'lucide-react';
+import { Loader2, Phone, PhoneOff, Video, VideoOff, Mic, MicOff, CameraOff, UserPlus, Circle, Square, Clock, X, Monitor, MonitorOff } from 'lucide-react';
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation } from "@/i18n/react";
 import { ImageWithFallback } from '@/app/components/ImageWithFallback';
@@ -29,9 +29,10 @@ import { setCallAnnouncement } from '@/app/lib/call-announcement';
 import { testCallsSilent } from '@/app/lib/test-app';
 import { trackIsOff, useCallElapsed } from '@/app/hooks/use-call-elapsed';
 import CallSound from './CallSound';
-import { useCameraProblemShown } from '@/app/hooks/use-camera-problem-shown';
-import InlineError from '@/app/components/InlineError';
-import { CAMERA_PROBLEM_TEXT, type CameraProblem } from '@/app/lib/camera-problem';
+import { CallProblems } from '@/app/components/CallProblems';
+import type { CameraProblem } from '@/app/lib/camera-problem';
+import type { MicLoss } from '@/app/lib/call-mic';
+import type { ScreenProblem } from '@/app/lib/screen-problem';
 import type { CallRecordingState, CallRecordingActions } from '@/app/hooks/useCallRecording';
 import { loadFsk } from '@/app/auth/fsk';
 import { isScreenShareSupported, ownShareHintOnly, setScreenSharePipTile } from '@/app/lib/screen-capture';
@@ -60,6 +61,12 @@ interface CallOverlayProps {
   remoteStream: MediaStream | null;
   /** 6809: why this device has no camera in the call — the window says it; the camera button stays and asks again. */
   cameraProblem?: CameraProblem | null;
+  /** 6831: the system took the own microphone — the circle while it is fetched again, then off with the reason. */
+  micLoss?: MicLoss | null;
+  /** 6831: the person wants to be heard again — asks for a microphone that is gone. */
+  onMicRetry?: () => void;
+  /** 6831: why the last try to share the own screen failed. */
+  screenProblem?: ScreenProblem | null;
   /**
    * 4893: die eigene Kamera im laufenden Anruf an/aus — aus dem Sprachanruf
    * wird ein Videoanruf und zurück, ohne Auflegen. Antwortet, ob es geklappt hat.
@@ -127,6 +134,8 @@ interface CallControlsProps {
   /** 6809: no camera yet and the call not running — a tap could not ask for one (`cameraSwitch`). */
   cameraUnavailable?: boolean;
   isMuted: boolean;
+  /** 6831: the microphone is being fetched again. */
+  micFetching?: boolean;
   isCameraOff: boolean;
   /** 4893: the camera switches in the running call — in a voice call too. */
   cameraSwitch?: boolean;
@@ -145,7 +154,7 @@ interface CallControlsProps {
 }
 
 function CallControls({
-  callType, callState, cameraUnavailable, isMuted, isCameraOff, cameraSwitch,
+  callType, callState, cameraUnavailable, isMuted, micFetching = false, isCameraOff, cameraSwitch,
   onToggleMute, onToggleCamera, onHangup, onAddParticipant,
   isScreenSharing = false, onToggleScreenShare,
   recording, onRecordToggle,
@@ -158,7 +167,7 @@ function CallControls({
   return (
     <div className="relative flex flex-wrap justify-center gap-3 sm:gap-5">
       <CallControlButton
-        icon={isMuted ? <MicOff size={24} aria-hidden="true" /> : <Mic size={24} aria-hidden="true" />}
+        icon={isMuted ? <MicOff size={24} aria-hidden="true" /> : micFetching ? <Loader2 size={32} className="animate-spin" aria-hidden="true" /> : <Mic size={24} aria-hidden="true" />}
         onClick={onToggleMute}
         // Stumm ist ein echter Warn-Zustand (dich hört gerade keiner) → voll rot
         // (0.1.27). Das durchgestrichene Mikro trägt ihn mit, nicht die Farbe allein.
@@ -280,7 +289,7 @@ function RecordingIndicator({ elapsed }: { elapsed: number }) {
 export default function CallOverlay({
   callState, activeSince, callType, contactName, contactAvatar,
   onAccept, onReject, onHangup, localStream, remoteStream,
-  cameraProblem = null, onSetCamera, onAddParticipant,
+  cameraProblem = null, micLoss = null, onMicRetry, screenProblem = null, onSetCamera, onAddParticipant,
   recording, recordingActions, soundEnabled = true,
   remoteAcceptPending = false,
   instant = false,
@@ -348,6 +357,8 @@ export default function CallOverlay({
   // 3489fg: a test device's call starts with its microphone muted.
   const [isMuted, setIsMuted] = useState(() => trackIsOff(localStream?.getAudioTracks()[0], testCallsSilent()));
   const [isCameraOff, setIsCameraOff] = useState(() => trackIsOff(localStream?.getVideoTracks()[0], false));
+  // 6831: gone for good — nobody hears this side, whatever its switch says. Muted by the person: nothing to say.
+  const micGone = micLoss !== null && micLoss !== 'fetching' ? micLoss : null;
   // 4893: a camera switch is running (camera prompt, renegotiation) — one at a time.
   const [cameraBusy, setCameraBusy] = useState(false);
   const [, setCameraTick] = useState(0);
@@ -384,7 +395,6 @@ export default function CallOverlay({
     if (!videoView) return;
     resetHideTimer();
   }, [videoView, resetHideTimer]);
-  const cameraProblemShown = useCameraProblemShown(cameraProblem, callState, controlsVisible || !videoView);
 
   // 504o/4470 — Setzen beim Übergang auf 'active' und Freigeben beim Verlassen
   // (nur wenn DIESES Overlay die Route gesetzt hat, 955) stehen in
@@ -474,8 +484,14 @@ export default function CallOverlay({
   const toggleMute = useCallback(() => {
     if (!localStream) return;
     const audio = localStream.getAudioTracks()[0];
+    if (micGone) {
+      if (audio) audio.enabled = true;
+      setIsMuted(false);
+      onMicRetry?.();
+      return;
+    }
     if (audio) { audio.enabled = !audio.enabled; setIsMuted(!audio.enabled); }
-  }, [localStream]);
+  }, [localStream, micGone, onMicRetry]);
 
   const toggleCamera = useCallback(() => {
     if (!localStream) return;
@@ -696,21 +712,22 @@ export default function CallOverlay({
         </>
       )}
 
-      {/* 6809: why the own camera did not come on, in the voice view as in the
+      {/* 6809/6831: what of the own does not go, in the voice view as in the
           video view — on a surface of its own like the group call's refusal.
-          The refusal itself stands from the start (0.1.64), only its sentence
-          comes. In the video view it stays clear of the own picture's start
-          place and fades with the controls; on a low window it stands in the
-          corner beside picture, name and time. */}
-      <div className={cn(
-        'absolute top-[calc(7rem_+_env(safe-area-inset-top))] [@media(max-height:500px)]:top-[calc(1rem_+_env(safe-area-inset-top))] inset-x-0 z-20 flex justify-center [@media(max-height:500px)]:justify-start px-4 pointer-events-none transition-opacity',
-        isVideoCallActive && 'pe-36',
-        !cameraProblemShown && 'opacity-0',
-      )}>
-        <div data-camera-problem={cameraProblem ?? undefined} className={cameraProblem ? 'max-w-md [@media(max-height:500px)]:max-w-[calc(50vw_-_6rem)] rounded-xl bg-surface px-3 py-2 shadow-lg' : undefined}>
-          <InlineError className="mt-0">{cameraProblem ? t(CAMERA_PROBLEM_TEXT[cameraProblem]) : null}</InlineError>
-        </div>
-      </div>
+          In the video view it stays clear of the own picture's start place; on
+          a low window it stands in the corner beside picture, name and time. */}
+      <CallProblems
+        mic={isMuted ? null : micGone}
+        camera={cameraProblem}
+        screen={screenProblem}
+        callState={callState}
+        controlsShown={controlsVisible || !videoView}
+        className={cn(
+          'absolute top-[calc(7rem_+_env(safe-area-inset-top))] [@media(max-height:500px)]:top-[calc(1rem_+_env(safe-area-inset-top))] z-20 [@media(max-height:500px)]:justify-start',
+          isVideoCallActive && 'pe-36',
+        )}
+        boxClassName="max-w-md [@media(max-height:500px)]:max-w-[calc(50vw_-_6rem)]"
+      />
 
       {/* 6753: the shared screen and the control bar share one column, so the
           screen ends above the bar however many rows its buttons wrap into —
@@ -872,7 +889,8 @@ export default function CallOverlay({
                 callType={callType}
                 callState={callState}
                 cameraUnavailable={cameraUnavailable}
-                isMuted={isMuted}
+                isMuted={isMuted || micGone !== null}
+                micFetching={micLoss === 'fetching'}
                 isCameraOff={isCameraOff || !hasLocalVideo}
                 cameraSwitch={!!onSetCamera && callState === 'active'}
                 onToggleMute={toggleMute}

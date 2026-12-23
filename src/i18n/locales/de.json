@@ -4849,6 +4849,9 @@
     "hangup": "Auflegen",
     "noCamera": "Keine Kamera",
     "cameraMissing": "Keine Kamera gefunden.",
+    "micFailed": "Man hört dich nicht. Tippe auf das Mikrofon.",
+    "micMissing": "Man hört dich nicht: Kein Mikrofon gefunden.",
+    "micRefused": "Man hört dich nicht: Das Mikrofon ist nicht freigegeben. Bitte erlaube den Zugriff in den Einstellungen deines Browsers oder Geräts.",
     "cameraRefused": "Die Kamera ist nicht freigegeben. Bitte erlaube den Zugriff in den Einstellungen deines Browsers oder Geräts.",
     "cameraNotSwitched": "Die Kamera ließ sich nicht wechseln.",
     "cameraFailed": "Die Kamera ließ sich nicht einschalten.",
@@ -11982,6 +11985,14 @@
             "missing": "Keine Kamera da: der Anrufer sieht die Gegenseite, danach bleibt kein Bild stehen",
             "house-start": "Haus-Anruf ohne Kamera begonnen: die anderen sind zu sehen",
             "house-join": "Haus-Anruf ohne Kamera beigetreten: die anderen sind zu sehen"
+          }
+        },
+        "own-trouble": {
+          "title": "Anruf: Mikrofon weg oder Teilen geht nicht – das Fenster sagt es",
+          "steps": {
+            "free": "Mikrofon frei",
+            "one": "Anruf zu zweit: Kreis, Satz, und ein Tipp holt das Mikrofon zurück",
+            "house": "Haus- und Gruppenanruf: Kreis, Satz, und ein Tipp holt das Mikrofon zurück"
           }
         },
         "lost-candidates": {

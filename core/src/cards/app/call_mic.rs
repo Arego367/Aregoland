@@ -1,5 +1,5 @@
 //! The microphone watch of a 1:1 call (4932r), moved into the core from
-//! `src/app/lib/call-manager.ts` (`watchMic`, `takeMicAgain`; 5219, as the
+//! `src/app/lib/call-manager.ts` (today `call-mic.ts`, one for all calls, 6831; 5219, as the
 //! house call's 5204). Asked as card App part `callmic`:
 //!
 //! * **when a muted microphone is replaced** (`graceMs`, `look`): a track

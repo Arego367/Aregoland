@@ -28,7 +28,7 @@
  * P2PManager selbst.
  */
 
-import { CallManager, type CallState, type CallType } from "@/app/lib/call-manager";
+import { CallManager, type CallState, type CallType, type OwnCallTrouble } from "@/app/lib/call-manager";
 import { MediaStreamManager, type AcquireResult } from "@/app/lib/media-stream-manager";
 import type { CameraProblem } from "@/app/lib/camera-problem";
 import { ensureCallTargetsConnected } from "@/app/lib/call-targets";
@@ -58,6 +58,7 @@ type StreamsChangeCb = (
   localStream: MediaStream | null,
   remoteStream: MediaStream | null,
   cameraProblem: CameraProblem | null,
+  trouble: OwnCallTrouble | null,
 ) => void;
 type ErrorCb = (err: unknown, phase: "start" | "accept") => void;
 type PeerRingingCb = (ringing: boolean) => void;
@@ -332,6 +333,8 @@ export class CallOrchestrator {
 
   toggleMic(): boolean { return this.primary()?.toggleMic() ?? false; }
   toggleCamera(): boolean { return this.primary()?.toggleCamera() ?? false; }
+  /** 6831 — a microphone that is gone is asked for again (the winner's line). */
+  retryMic(): boolean { return this.primary()?.retryMic() ?? false; }
   isMicEnabled(): boolean { return this.primary()?.isMicEnabled() ?? false; }
   /** 6765: when the one call began to stand — see `use-call-elapsed.ts`. */
   getActiveSince(): number | null { return this.primary()?.getActiveSince() ?? null; }
@@ -369,8 +372,8 @@ export class CallOrchestrator {
     // 5285: a chat line that already runs direct lets the call start direct.
     m.setChatLineProbe(() => deliveryLineIsDirect(roomId));
     m.onStateChange(() => this.recompute());
-    m.onStreamsChange((local, remote, cameraProblem) => {
-      if (roomId === this.effectiveRoom()) this.streamsChangeCb?.(local, remote, cameraProblem);
+    m.onStreamsChange((local, remote, cameraProblem, trouble) => {
+      if (roomId === this.effectiveRoom()) this.streamsChangeCb?.(local, remote, cameraProblem, trouble);
     });
     m.onScreenShareChange((ownScreen, remoteScreen) => {
       if (roomId === this.effectiveRoom()) this.screenShareCb?.(ownScreen, remoteScreen);
@@ -410,7 +413,7 @@ export class CallOrchestrator {
     const winner = this.managers.get(winnerRoom);
     if (winner) {
       this.streamsChangeCb?.(
-        winner.getLocalStream(), winner.getRemoteStream(), winner.getCameraProblem(),
+        winner.getLocalStream(), winner.getRemoteStream(), winner.getCameraProblem(), winner.getTrouble(),
       );
     }
   }
@@ -478,7 +481,7 @@ export class CallOrchestrator {
     this.lastState = state;
     this.stateChangeCb?.(state, type);
     if (how.clear) {
-      this.streamsChangeCb?.(null, null, null);
+      this.streamsChangeCb?.(null, null, null, null);
       this.screenShareCb?.(null, null);
     }
   }

@@ -38,8 +38,11 @@ import CallControlsLayer from './CallControlsLayer';
 import { useActiveSpeaker } from '@/app/hooks/use-active-speaker';
 import { useCallControlsAutoHide } from '@/app/hooks/use-call-controls-auto-hide';
 import { MediaScrim, MediaLabel, MEDIA_SURFACE } from './MediaOverlay';
-import InlineError from "@/app/components/InlineError";
-import { CAMERA_PROBLEM_TEXT, type CameraProblem } from "@/app/lib/camera-problem";
+import { cn } from "@/app/components/ui/utils";
+import { CallProblems } from "@/app/components/CallProblems";
+import type { CameraProblem } from "@/app/lib/camera-problem";
+import type { MicLoss } from "@/app/lib/call-mic";
+import type { ScreenProblem } from "@/app/lib/screen-problem";
 import LiveRegion from "@/app/components/LiveRegion";
 import StatusCard from "@/app/components/StatusCard";
 import CallQuestionsSheet from "@/app/components/CallQuestionsSheet";
@@ -48,7 +51,6 @@ import { callQuestionsBadgeCount, type CallQuestionAction, type CallQuestionsVie
 import { testCallsSilent } from '@/app/lib/test-app';
 import { useCallElapsed } from '@/app/hooks/use-call-elapsed';
 import { useOwnTracksOn } from '@/app/lib/call-track-switch';
-import { useCameraProblemShown } from '@/app/hooks/use-camera-problem-shown';
 import { useMissingLines } from '@/app/hooks/use-missing-lines';
 import { formatNameList } from '@/app/lib/list-format';
 import type {
@@ -72,14 +74,20 @@ interface SpaceCallOverlayProps {
   /** Signaling-Verbindung wird nach Abbruch (z.B. Server-Neustart) neu aufgebaut. */
   reconnecting?: boolean;
   /**
-   * Was am Anruf nicht ging (Beitritt abgelehnt, Bildschirm-Teilen nicht
-   * möglich). Steht IM Anruf-Bild und bleibt stehen, bis der nächste Versuch
+   * Was am Anruf nicht ging (Beitritt abgelehnt). Steht IM Anruf-Bild und bleibt stehen, bis der nächste Versuch
    * läuft (`0 App Module.md` 0.1.56) — ein Toast wäre hier besonders schlecht:
    * wer im Anruf ist, schaut auf das Bild, nicht auf den Bildschirmrand.
    */
   callError?: string | null;
   /** 6809: why the own camera did not come on or change — said in the same place. */
   cameraProblem?: CameraProblem | null;
+  /**
+   * 6831: the system took the own microphone — the circle while it is fetched
+   * again, then off with the reason. The tap (`onToggleMic`) asks for it again.
+   */
+  micLoss?: MicLoss | null;
+  /** 6831: why the last try to share the own screen failed — said in the same place. */
+  screenProblem?: ScreenProblem | null;
   /**
    * 3278: Die SFU des Hauses ist weg und es sind mehr da, als das Mesh traegt
    * (`onSfuStrandedChange`) — der Anruf steht ohne Bild und Ton. Die Karte sagt
@@ -563,6 +571,8 @@ export default function SpaceCallOverlay({
   participants, localStream, localScreenStream, moderatorIds, myDeviceId, isScreenSharing,
   callError = null,
   cameraProblem = null,
+  micLoss = null,
+  screenProblem = null,
   reconnecting = false,
   sfuStranded = false, onRejoin,
   getDisplayName, readAudioLevels, onLeave, onToggleMic, onToggleCamera, onSetCamera,
@@ -604,7 +614,11 @@ export default function SpaceCallOverlay({
   // 6873: read from the tracks, never kept here — a moderator switches them too.
   const { mic: micOn, camera: ownCameraLive } = useOwnTracksOn(localStream);
   // 5144: a test device's microphone starts off (media-stream-manager) — the button says so.
-  const isMuted = micOn === null ? testCallsSilent() : !micOn;
+  const mutedHere = micOn === null ? testCallsSilent() : !micOn;
+  // 6831: gone for good — nobody hears this side, whatever its switch says. Muted by the person: nothing to say.
+  const micGone = micLoss !== null && micLoss !== 'fetching' ? micLoss : null;
+  const isMuted = mutedHere || micGone !== null;
+  const micFetching = micLoss === 'fetching';
   const elapsed = useCallElapsed(activeSince);
   // 504o — Lautsprecher/Hörer wie im 1:1-Anruf (CallOverlay): Start IMMER Hörer,
   // Knopf schaltet auf Lautsprecher. Nur auf nativer Android-Hülle (AudioManager).
@@ -694,8 +708,6 @@ export default function SpaceCallOverlay({
     containerRef, callState === 'active' && isVideoCall, 4000,
   );
 
-  const cameraProblemShown = useCameraProblemShown(cameraProblem, callState, controlsVisible || !isVideoCall);
-
   const formatTime = (s: number) =>
     `${Math.floor(s / 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}`;
 
@@ -726,7 +738,9 @@ export default function SpaceCallOverlay({
   // 5060am: while the own share runs in the phone app the controls stay (one tap stops it).
   /** The own small picture (`LocalPip`) is there. */
   const ownPip = isVideoCall && callState === 'active' && !splitPlan.ownField;
-  const refusal = callError ?? (cameraProblem ? t(CAMERA_PROBLEM_TEXT[cameraProblem]) : null);
+  // 6831: a sentence that stays takes the room below the header, and what follows stands under it.
+  const problemStays = !!callError || (!mutedHere && micGone !== null);
+  const belowHeader = problemStays ? 'pt-2 [@media(max-height:500px)]:pt-24' : 'pt-24';
   const showControls = controlsVisible || !isVideoCall || callState !== 'active' || (isScreenSharing && hintOnly);
   // 4893: with the switch, a camera that is off is no missing camera.
   const cameraSwitch = !!onSetCamera && callState === 'active';
@@ -853,17 +867,27 @@ export default function SpaceCallOverlay({
         )}
       </LiveRegion>
 
-      {/* Die Absage im Anruf — an ihrem Ort, und sie bleibt stehen. Auf dem
-          dunklen Anruf-Bild sitzt sie in einer eigenen Fläche, damit die
+      {/* Die Absage im Anruf — an ihrem Ort, und sie bleibt stehen; mit ihr
+          (6809/6831), was am eigenen Mikrofon, an der Kamera und am Teilen nicht
+          geht. Auf dem dunklen Anruf-Bild in einer eigenen Fläche, damit die
           Gefahr-Rolle lesbar bleibt (0.1.2: Fläche wählt die Aufschrift).
-          Hülle und Absage stehen immer (0.1.64), nur der Satz und die Fläche kommen
-          mit dem Fehler — ohne ihn ist die Hülle null hoch und fängt keinen Tipp.
-          6809: beside the own small picture's start place, never over it. */}
-      <div className={`absolute top-36 inset-x-0 z-30 flex justify-center px-4 ${ownPip ? 'ps-32' : ''} transition-opacity ${!callError && !cameraProblemShown ? 'opacity-0 pointer-events-none' : ''}`}>
-        <div data-camera-problem={cameraProblem ?? undefined} className={refusal ? "max-w-md w-full rounded-xl bg-surface px-3 py-2 shadow-lg" : undefined}>
-          <InlineError className="mt-0">{refusal}</InlineError>
-        </div>
-      </div>
+          6809: beside the own small picture's start place, never over it.
+          6831: what stays (the refusal, the lost microphone) has room of its own
+          above the tiles, else it would cover the moderator's buttons for the
+          rest of the call; a low window has none — there it stands in the
+          header, between name and time. */}
+      <CallProblems
+        refusal={callError}
+        mic={mutedHere ? null : micGone}
+        camera={cameraProblem}
+        screen={screenProblem}
+        callState={callState}
+        controlsShown={controlsVisible || !isVideoCall}
+        className={cn('z-30', ownPip && 'ps-32', problemStays
+          ? 'relative shrink-0 pt-24 [@media(max-height:500px)]:absolute [@media(max-height:500px)]:top-3 [@media(max-height:500px)]:pt-0 [@media(max-height:500px)]:justify-end [@media(max-height:500px)]:pe-24'
+          : 'absolute top-36')}
+        boxClassName={cn('max-w-md w-full', problemStays && '[@media(max-height:500px)]:max-w-[max(16rem,calc(100vw_-_24rem))] [@media(max-height:500px)]:w-auto')}
+      />
 
       {/* 3278: Knoten weg, zu viele fuers Mesh — Zustand mit dem Knopf, der ihn
           loest (0.1.13). Kommt waehrend des Anrufs dazu, darum im Ansage-Bereich
@@ -891,7 +915,7 @@ export default function SpaceCallOverlay({
 
       {/* Screen Share: prominente Position (grosses Fenster) */}
       {activeScreenShare && (
-        <div className="pt-24 px-2 flex-1 min-h-0 max-h-[60vh]">
+        <div className={`${belowHeader} px-2 flex-1 min-h-0 max-h-[60vh]`}>
           <ScreenShareView
             stream={activeScreenShare.stream}
             sharerName={activeScreenShare.sharerName}
@@ -913,7 +937,7 @@ export default function SpaceCallOverlay({
 
       {/* 5043: own share running — the hint above the tiles (no own big view). */}
       {ownScreenShare && (
-        <div className={`${activeScreenShare ? 'pt-2' : 'pt-24'} px-2 shrink-0 flex justify-center`}>
+        <div className={`${activeScreenShare ? 'pt-2' : belowHeader} px-2 shrink-0 flex justify-center`}>
           <div className="bg-accent backdrop-blur-sm rounded-lg px-3 py-1 flex items-center gap-2">
             <Monitor size={14} className="text-fg" aria-hidden="true" />
             <span className="text-xs text-fg font-medium">{t('call.screenShareActive')}</span>
@@ -936,7 +960,7 @@ export default function SpaceCallOverlay({
           tile fills the frame, so there nothing may clip. */}
       <div className={activeScreenShare
         ? 'h-32 shrink-0 [@media(max-height:500px)]:h-0 [@media(max-height:500px)]:invisible'
-        : `flex-1 min-h-0 ${tilesMayScroll ? `${ownScreenShare ? 'pt-1.5' : 'pt-[5.875rem]'} px-1.5` : `${ownScreenShare ? 'pt-2' : 'pt-24'} px-2`}`}>
+        : `flex-1 min-h-0 ${tilesMayScroll ? `${ownScreenShare ? 'pt-1.5' : problemStays ? 'pt-1.5 [@media(max-height:500px)]:pt-[5.875rem]' : 'pt-[5.875rem]'} px-1.5` : `${ownScreenShare ? 'pt-2' : belowHeader} px-2`}`}>
       <div className={`relative h-full ${tilesMayScroll ? 'overflow-clip' : ''}`}>
       <div
         ref={tilesRef}
@@ -1014,7 +1038,7 @@ export default function SpaceCallOverlay({
                 onClick={onToggleMic}
                 state={isMuted ? 'warn' : 'off'}
                 label={isMuted ? t('call.micOn') : t('call.micOff')}
-                icon={isMuted ? <MicOff size={24} aria-hidden="true" /> : <Mic size={24} aria-hidden="true" />}
+                icon={isMuted ? <MicOff size={24} aria-hidden="true" /> : micFetching ? <Loader2 size={32} className="animate-spin" aria-hidden="true" /> : <Mic size={24} aria-hidden="true" />}
               />
 
               {/* Camera — im Video-Call, seit 4893 in jedem laufenden Anruf.

@@ -62,9 +62,13 @@ export function ownShareHintOnly(): boolean {
   return isNativeShell();
 }
 
-/** A cancelled picker is no error — the person changed their mind. */
+/**
+ * A cancelled picker is no error — the person changed their mind. 6831: a Mac
+ * that does not let the browser record the screen answers under the same name;
+ * only Chromium's words („Permission denied by system") tell the two apart.
+ */
 export function isScreenCaptureCancel(err: unknown): boolean {
-  return err instanceof DOMException && err.name === 'NotAllowedError';
+  return err instanceof DOMException && err.name === 'NotAllowedError' && !/by system/i.test(err.message);
 }
 
 // ── 5060bb: the iPhone's small window while sharing ─────────────────────────

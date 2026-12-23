@@ -30,6 +30,8 @@
 import { audioEnergyOf, loudnessBetween, type AudioEnergy } from '@/app/lib/call-speaker';
 import { MediaStreamManager, MediaAcquireCancelledError } from '@/app/lib/media-stream-manager';
 import { cameraProblemOf, cameraSwitchProblemOf, type CameraProblem } from '@/app/lib/camera-problem';
+import { CallMic, type MicLoss } from '@/app/lib/call-mic';
+import type { ScreenProblem } from '@/app/lib/screen-problem';
 import { spaceAdmissionTicket } from '@/app/lib/space-admission';
 import { logDiag } from '@/app/lib/diagnostics';
 import { candidateTypesText, ICE_PAIRS_EVENT, LEFT_COPY_DROPPED, LEFT_TAKEN, logCallDiag, pairTallyText } from '@/app/lib/call-diagnostics';
@@ -260,6 +262,10 @@ export interface SpaceCallCallbacks {
   onError: (error: SpaceCallError) => void;
   /** 6809: why the own camera could not be turned on (or changed); `null` — a new try, or the call is over. */
   onCameraProblem?: (problem: CameraProblem | null) => void;
+  /** 6831: the own microphone was lost in the running call — being fetched again, or gone and why; `null`: it runs. */
+  onMicLoss?: (loss: MicLoss | null) => void;
+  /** 6831: why the own screen could not be shared; `null` — a new try, or the call is over. */
+  onScreenProblem?: (problem: ScreenProblem | null) => void;
   onModeratorsChange: (moderatorIds: string[]) => void;
   onKicked: () => void;
   onMutedByModerator: (track: 'audio' | 'video') => void;
@@ -478,19 +484,6 @@ interface LostLine {
 
 /** 5286: how long after a line's direct-way restart its answer may take before the offer is rolled back. */
 const MESH_DIRECT_ANSWER_MS = 8_000;
-
-/** 5204: how long a muted microphone track may stay so before the call takes a fresh one. */
-const MIC_MUTE_GRACE_MS = 1_500;
-/** 5204: fresh microphones per call at most. */
-const MIC_AGAIN_MAX = 3;
-
-/**
- * 5204/6062: the call's microphone is lost — muted while live (WebKit after an
- * audio session interruption) or ended (iOS took the capture for good).
- */
-export function micLost(track: Pick<MediaStreamTrack, 'muted' | 'readyState'>): boolean {
-  return track.readyState === 'ended' || (track.muted && track.readyState === 'live');
-}
 
 /** 6764: VP8 and the repair formats that carry it — what a video line with the frame layer may use. */
 const SEALABLE_VIDEO = /^video\/(vp8|rtx|red|ulpfec|flexfec-03)$/i;
@@ -1344,8 +1337,7 @@ export class SpaceCallManager {
       this.callbacks.onCameraProblem?.(cameraProblem);
       logCallDiag('Haus-Anruf Mikrofon da');
       this.callbacks.onLocalStream(this.media.getStream());
-      this.micAgainTries = 0;
-      this.watchMic(this.media.getStream()?.getAudioTracks()[0]);
+      this.mic.start(this.media.getStream()?.getAudioTracks()[0]);
 
       // 5658a: the call on the house's node too — now and whenever its line comes back.
       this.houseOpenOff?.();
@@ -2926,6 +2918,8 @@ export class SpaceCallManager {
   // ── Media Controls ────────────────────────────────────────────────────
 
   toggleMic(): boolean {
+    // 6831: gone for good the button shows it off — the tap asks for it again.
+    if (this.mic.retry()) return this.switchTrack('audio', true);
     return this.switchTrack('audio', !this.media.isMicEnabled());
   }
 
@@ -3031,67 +3025,17 @@ export class SpaceCallManager {
       ?? null;
   }
 
-  /** 5204: how often this call took a fresh microphone after iOS stopped the capture. */
-  private micAgainTries = 0;
+  /** 5204/6831: the microphone of the running call — taken by the system, fetched again, or gone. */
+  private readonly mic = new CallMic({
+    media: this.media,
+    state: () => this.state,
+    swap: (track) => this.swapMic(track),
+    changed: (loss) => this.callbacks.onMicLoss?.(loss),
+    name: 'Haus-Anruf',
+  });
 
-  /**
-   * 5204: iOS may stop the microphone of a running call — the CallKit report
-   * the shell must make for every VoIP push (also one for a call the page took
-   * already, VoipCalls.swift) interrupts the audio session, and WebKit leaves
-   * the capture track muted: the call stood, the others heard nothing (kind
-   * calling the iPhone, calls.group-accept). A track that goes muted while the
-   * page is visible and stays so for `MIC_MUTE_GRACE_MS` is replaced by a fresh
-   * one (`micAgain`), at most `MIC_AGAIN_MAX` times per call.
-   * 6062: iOS may also END the capture track (kind calling the iPhone, „ck
-   * ende q0": CallKit rang, the track stood `ended`, the line sent 0 B) — an
-   * ended track is the call's microphone gone for good, so it is replaced the
-   * same way. Our own stop() fires no `ended`; a track we replaced is no
-   * longer the stream's, so only the capture iOS took is looked at.
-   */
-  private watchMic(track: MediaStreamTrack | undefined): void {
-    if (!track || typeof track.addEventListener !== 'function') return;
-    const spaceId = this.spaceId;
-    const look = () => {
-      setTimeout(() => {
-        if (this.spaceId !== spaceId || this.state === 'idle') return;
-        if (!micLost(track)) return;
-        if (this.media.getStream()?.getAudioTracks()[0] !== track) return;
-        if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
-          // A hidden page may lose the microphone by rule; it is looked at again on return.
-          const back = () => { document.removeEventListener('visibilitychange', back); look(); };
-          document.addEventListener('visibilitychange', back);
-          return;
-        }
-        void this.takeMicAgain(spaceId);
-      }, MIC_MUTE_GRACE_MS);
-    };
-    track.addEventListener('mute', look);
-    track.addEventListener('ended', look);
-    if (micLost(track)) look();
-  }
-
-  private async takeMicAgain(spaceId: string | null): Promise<void> {
-    if (this.micAgainTries >= MIC_AGAIN_MAX) return;
-    this.micAgainTries += 1;
-    let track: MediaStreamTrack;
-    try {
-      track = await this.media.micAgain();
-    } catch (err) {
-      logCallDiag('Haus-Anruf Mikrofon neu geholt: nein', err instanceof Error ? err.name : String(err));
-      // 6062: the audio session may still be interrupted when the first fresh
-      // microphone is asked; an ended track brings no further event, so the
-      // call asks again after the grace while tries remain.
-      if (!(err instanceof MediaAcquireCancelledError) && this.spaceId === spaceId && this.state !== 'idle') {
-        setTimeout(() => {
-          if (this.spaceId !== spaceId || this.state === 'idle') return;
-          const now = this.media.getStream()?.getAudioTracks()[0];
-          if (now && micLost(now)) void this.takeMicAgain(spaceId);
-        }, MIC_MUTE_GRACE_MS);
-      }
-      return;
-    }
-    if (this.spaceId !== spaceId) return;
-    logCallDiag('Haus-Anruf Mikrofon neu geholt', `versuch=${this.micAgainTries}${track.muted ? ' noch-stumm' : ''}`);
+  /** 5204: the fresh microphone on every line of the call. */
+  private async swapMic(track: MediaStreamTrack): Promise<void> {
     if (this.mode === 'sfu' && this.livekit) {
       await this.livekit.replaceMicTrack(track).catch(() => {});
     } else {
@@ -3101,8 +3045,10 @@ export class SpaceCallManager {
       }
     }
     this.callbacks.onLocalStream(this.media.getStream());
-    this.watchMic(track);
   }
+
+  /** 6831: the tracks on the lines to the others (mesh), for the test mode. */
+  sentTracks(): (MediaStreamTrack | null)[] { return [...this.meshPeers.values()].flatMap((p) => p.pc.getSenders().map((s) => s.track)); }
 
   isMicEnabled(): boolean { return this.media.isMicEnabled(); }
   isCameraEnabled(): boolean { return this.media.isCameraEnabled(); }
@@ -3152,8 +3098,9 @@ export class SpaceCallManager {
       console.warn('[SpaceCallManager] startScreenShare — bereits aktiv');
       return;
     }
+    this.callbacks.onScreenProblem?.(null);
     if (capture === openScreenCapture && !SpaceCallManager.isScreenShareSupported()) {
-      this.callbacks.onError({ code: 'screenshare_unsupported' });
+      this.callbacks.onScreenProblem?.('unsupported');
       return;
     }
     // FSK gate here as well, not only in the overlay: other callers start the
@@ -3171,7 +3118,7 @@ export class SpaceCallManager {
       if (!screenTrack) {
         this.screenStream.getTracks().forEach((t) => t.stop());
         this.screenStream = null;
-        this.callbacks.onError({ code: 'screenshare_no_track' });
+        if (this.state === 'active') this.callbacks.onScreenProblem?.('noTrack');
         return;
       }
       // 571 sensors-Sonde: Bildschirm-Freigabe an.
@@ -3212,7 +3159,8 @@ export class SpaceCallManager {
         this.screenStream.getTracks().forEach((t) => { t.onended = null; t.stop(); });
         this.screenStream = null;
       }
-      this.callbacks.onError({ code: 'screenshare_failed' });
+      logCallDiag('Haus-Anruf: Bildschirm teilen nicht möglich', String(err));
+      if (this.state === 'active') this.callbacks.onScreenProblem?.('failed');
     }
   }
 
@@ -3615,6 +3563,8 @@ export class SpaceCallManager {
     this.media.cleanup();
     this.callbacks.onLocalStream(null);
     this.callbacks.onCameraProblem?.(null);
+    this.callbacks.onScreenProblem?.(null);
+    this.mic.stop();
 
     // WebSocket schliessen
     if (this.ws) {
