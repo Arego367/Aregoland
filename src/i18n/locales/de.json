@@ -11753,7 +11753,7 @@
         "group-split": {
           "title": "Gruppenanruf – Aufteilung mit eigenem Bild",
           "steps": {
-            "split": "Eigenes Feld bei 3, 4, ab 5 und unter einem geteilten Bildschirm; zu zweit keines",
+            "split": "Eigenes Feld bei 3, 4, ab 5 und unter einem geteilten Bildschirm, zu zweit keines; beim Teilen rückt es nach vorn",
             "remembered": "„Mich ausblenden“ bleibt auf dem Gerät"
           }
         },

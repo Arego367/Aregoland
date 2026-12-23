@@ -8322,6 +8322,10 @@ const groupSplit = scenarioOf({
       ] as const) {
         if (got.split || got.ownField || got.showOwnTile) throw new Error(`${name} bekam ein eigenes Feld: ${JSON.stringify(got)}`);
       }
+      // 6752h: the tiles follow a new order on the page, and a moved picture keeps running.
+      const { checkTileOrder } = await import('@/app/lib/testmode/tile-order');
+      const moved = await checkTileOrder(ctx.signal);
+      ctx.figures?.({ movedPicturePlaying: moved === null ? null : 1 });
     });
     await ctx.step('remembered', async () => {
       const before = view.loadGroupCallSelfHidden();
