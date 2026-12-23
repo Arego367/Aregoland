@@ -86,7 +86,13 @@
     "durationUnitAria": "{{label}} — enhet",
     "imageLoadFailed": "Bildet kunne ikke lastes inn",
     "pickYear": "Velg år",
-    "typeYearError": "Skriv inn et år fra {{min}} til {{max}}."
+    "typeYearError": "Skriv inn et år fra {{min}} til {{max}}.",
+    "noticeKindError": "Feil:",
+    "noticeKindDanger": "Fare:",
+    "noticeKindWarning": "Advarsel:",
+    "noticeKindHint": "Merk:",
+    "noticeKindInfo": "Informasjon:",
+    "noticeKindConfirmed": "Bekreftet:"
   },
   "dragSort": {
     "handle": "Flytt {{name}}"
@@ -3671,7 +3677,169 @@
     "schoolHolidayTypeLabel": "Type",
     "schoolHolidayType_holiday": "Holiday",
     "schoolHolidayType_closure": "Closure",
-    "schoolHolidayType_teacher_day": "Teacher Day"
+    "schoolHolidayType_teacher_day": "Teacher Day",
+    "siteOnlineIntro": "Det som er slått på her, ligger på det åpne internettet — og kan leses uten Aregoland-konto.",
+    "siteToNodes": "Til knutepunktene",
+    "siteReadFailed": "Knutepunktene i huset ditt kunne ikke leses akkurat nå. Prøv igjen om litt.",
+    "siteReadAgain": "Prøv igjen",
+    "siteNoNode": "Nettsiden din ligger på et knutepunkt i huset ditt, under din egen adresse — ikke hos Aregoland. Sett først opp et knutepunkt for hele huset.",
+    "siteNoDomain": "Knutepunktet ditt «{{name}}» har ikke egen adresse ennå. Uten den blir det ingen nettside. Sett opp domenet ditt på knutepunktet, så ligger siden din der.",
+    "siteOnNode": "På knutepunktet ditt «{{name}}». Adresse og sertifikat setter du opp på knutepunktet.",
+    "siteNonePublic": "Ingen blokk er slått på ennå — siden viser bare den juridiske informasjonen din.",
+    "sitePublicCount": "Offentlige blokker: {{n}} av {{total}}",
+    "siteNodeOnline": "Knutepunktet er online — siden din kan nås.",
+    "siteNodeOffline": "Knutepunktet er offline",
+    "siteNodeOfflineText": "— siden din kan ikke nås akkurat nå. Den er tilbake så snart knutepunktet kjører.",
+    "siteBlocks": "Blokker",
+    "siteFromHouse": "Fra huset",
+    "siteFromHouseHint": "Avtaler og filer kommer fra selve huset. Her bestemmer du bare om de også vises på nettsiden.",
+    "siteHeaderShows": "Hva toppen av siden viser",
+    "siteMandatory": "Påkrevd",
+    "siteMandatoryTitle": "En side uten en ansvarlig finnes ikke (§ 5 DDG)",
+    "siteAlwaysThere": "Vises alltid — påkrevd opplysning",
+    "siteOpenTop": "åpen øverst",
+    "siteFolded": "lukket",
+    "siteOpenTopNamed": "{{name}}: åpen øverst",
+    "siteEditNamed": "Rediger: {{name}}",
+    "siteShowNamed": "Vis offentlig: {{name}}",
+    "siteAskShow": "Vil du vise «{{name}}» offentlig?",
+    "siteAskHide": "Vil du skjule «{{name}}» igjen?",
+    "siteAskShowText": "Denne blokken forlater ende-til-ende-krypteringen. Når den er slått på, ligger den på knutepunktet i huset ditt og kan leses av alle på internett — uten Aregoland-konto, uten å logge inn.",
+    "siteAskHideText": "Blokken forsvinner fra siden din med en gang. Det søkemotorer eller lesere allerede har kopiert, kan vi ikke hente tilbake — det kan ingen.",
+    "siteMakePublic": "Gjør offentlig",
+    "siteHide": "Skjul",
+    "siteGoesOut": "Dette går ut:",
+    "siteStaysIn": "Dette går ikke ut:",
+    "siteStaysInText": "Alt annet fra huset — rom, chatter, medlemmer.",
+    "siteStandKopf": "Står ellers øverst på siden ved siden av navnet",
+    "siteStandAppOn": "På · knappen «App öffnen» øverst på siden",
+    "siteStandAppOff": "Av",
+    "siteStandEvents": "Avtalene i huset som er merket som offentlige",
+    "siteStandFiles": "De delte filene i huset",
+    "siteStandEmpty": "Ingenting fylt ut ennå",
+    "siteEntries_one": "{{count}} oppføring",
+    "siteEntries_other": "{{count}} oppføringer",
+    "siteChars": "Tegn: {{n}}",
+    "siteName_impressum": "Juridisk informasjon",
+    "siteName_app": "Til appen",
+    "siteName_willkommen": "Velkommen",
+    "siteName_links": "Lenker",
+    "siteName_angebot": "Dette tilbyr vi",
+    "siteName_beitreten": "Bli med i huset",
+    "siteName_kontakt": "Kontakt",
+    "siteName_news": "Nyheter",
+    "siteName_datenschutz": "Personvern",
+    "siteName_agb": "Vilkår",
+    "siteName_widerruf": "Angrerett",
+    "siteName_termine": "Avtaler",
+    "siteName_dateien": "Filer",
+    "siteName_kopf": "Vis antall medlemmer",
+    "siteOut_impressum1": "navnet på den ansvarlige",
+    "siteOut_impressum2": "postadresse",
+    "siteOut_impressum3": "kontakt",
+    "siteOut_impressum4": "representasjon, register og mva., hvis du fyller det ut",
+    "siteOut_app1": "at knappen «App öffnen» står øverst på siden — den fører til app.aregoland.eu",
+    "siteOut_heading": "overskriften",
+    "siteOut_text": "teksten din",
+    "siteOut_links1": "tittel og adresse for hver lenke",
+    "siteOut_angebot1": "tittel og tekst for hver oppføring",
+    "siteOut_beitreten3": "invitasjonslenken — den som har den, kan spørre om å få komme inn i huset",
+    "siteOut_kontakt1": "postadressen",
+    "siteOut_kontakt2": "telefonnummeret",
+    "siteOut_kontakt3": "e-postadressen",
+    "siteOut_kontakt4": "åpningstidene",
+    "siteOut_news1": "hvert innlegg med dato, tittel og tekst",
+    "siteOut_news2": "IKKE: hvem i huset som har skrevet det",
+    "siteOut_datenschutz1": "hele personvernteksten din",
+    "siteOut_agb1": "hele teksten med vilkårene dine",
+    "siteOut_widerruf1": "hele teksten din om angrerett",
+    "siteOut_termine1": "tittel, dato, klokkeslett og sted for hver offentlige avtale",
+    "siteOut_termine2": "IKKE: hvem som har sagt ja",
+    "siteOut_dateien1": "tittel, filnavn og størrelse for hver delte fil",
+    "siteOut_dateien2": "bilder og videoer vises direkte på siden — alle på nettet ser dem, også barn",
+    "siteOut_dateien3": "kontrollsummen og HUSETS ID i seglet følger med, siden viser dem ikke",
+    "siteOut_kopf1": "hvor mange mennesker som er i huset — bare tallet, aldri et navn",
+    "siteBlockPublic": "Denne blokken er offentlig akkurat nå. Lagrede endringer er ute med en gang.",
+    "siteBlockHidden": "Denne blokken er ikke offentlig akkurat nå. Det du skriver her, blir liggende til du slår den på.",
+    "siteItemEntry": "Oppføring {{n}}",
+    "siteItemEntryRemove": "Fjern oppføring {{n}}",
+    "siteItemEntryAdd": "Legg til oppføring",
+    "siteItemEntryMax": "Det går ikke med mer enn {{max}} oppføringer — fjern en for å legge til en ny.",
+    "siteItemLink": "Lenke {{n}}",
+    "siteItemLinkRemove": "Fjern lenke {{n}}",
+    "siteItemLinkAdd": "Legg til lenke",
+    "siteItemLinkMax": "Det går ikke med mer enn {{max}} lenker — fjern en for å legge til en ny.",
+    "siteItemPost": "Innlegg {{n}}",
+    "siteItemPostRemove": "Fjern innlegg {{n}}",
+    "siteItemPostAdd": "Legg til innlegg",
+    "siteItemPostMax": "Det går ikke med mer enn {{max}} innlegg — fjern ett for å legge til et nytt.",
+    "siteItemCount": "{{n}} av {{max}}",
+    "siteEmptied": "Du har tømt alt. Lagrer du slik, slås blokken av — den kan ikke være offentlig når den er tom.",
+    "siteSaving": "Lagrer …",
+    "siteFormatHint": "Det du markerer her, vises på siden din som overskrift, liste, fet skrift eller i en boks. Hver linje forblir en linje.",
+    "siteErrMandatory": "Denne opplysningen er påkrevd.",
+    "siteErrHttps": "Adressen må begynne med https://.",
+    "siteErrLinkTitle": "En lenke må ha en tittel.",
+    "siteErrPhone": "Det er ikke et telefonnummer. Skriv inn et nummer, eller la feltet stå tomt.",
+    "siteErrInvite": "Det er ikke en invitasjonslenke til et Aregoland-hus.",
+    "siteErrJoinNeeds": "«Bli med i huset» trenger denne opplysningen.",
+    "siteErrEmpty": "Skriv noe først — blokken kan ikke være offentlig når den er tom.",
+    "siteIntro_impressum": "Disse opplysningene står nederst på siden din. De er påkrevd (§ 5 DDG) og kan ikke slås av.",
+    "siteIntro_willkommen": "Den første delen av siden din, helt øverst over alt annet.",
+    "siteIntro_angebot": "Står som en egen del på siden — ett kort per oppføring, i denne rekkefølgen.",
+    "siteIntro_links": "Står som delen «Links» på siden. Hver oppføring blir en lenke som åpnes i en ny fane; under står det hvor den fører.",
+    "siteIntro_beitreten": "En del med knappen «Haus beitreten». Den fører inn i appen via invitasjonen din; under står det alltid at du selv godkjenner nye medlemmer. Den er bare offentlig med alle tre opplysningene.",
+    "siteIntro_kontakt": "Står som en egen del «Kontakt» på siden. Det du lar stå tomt, utelates der.",
+    "siteIntro_news": "Står som delen «Neuigkeiten» på siden, i denne rekkefølgen. Hvem i huset som har skrevet et innlegg, blir aldri med ut.",
+    "siteIntro_datenschutz": "Hele personvernteksten din. Den får sin egen del, og alle sider lenker til den.",
+    "siteIntro_agb": "Alle vilkårene dine. De får sin egen del på siden.",
+    "siteIntro_widerruf": "Hele teksten din om angrerett. Den får sin egen del på siden.",
+    "siteField_responsible": "Ansvarlig",
+    "siteField_address": "Postadresse",
+    "siteField_contact": "Kontakt",
+    "siteField_represented": "Representert ved",
+    "siteField_register": "Register",
+    "siteField_vat": "Mva.",
+    "siteField_heading": "Overskrift",
+    "siteField_text": "Tekst",
+    "siteField_title": "Tittel",
+    "siteField_url": "Adresse",
+    "siteField_invite": "Invitasjonslenke",
+    "siteField_phone": "Telefon",
+    "siteField_email": "E-post",
+    "siteField_hours": "Åpningstider",
+    "siteField_date": "Dato",
+    "siteHint_responsible": "Personen eller firmaet som står ansvarlig for denne siden.",
+    "siteHint_address": "Gate, postnummer, sted, land — en adresse der du får post.",
+    "siteHint_contact": "E-post eller telefonnummer der noen faktisk får tak i deg.",
+    "siteHint_represented": "Bare for firmaer og foreninger: hvem som representerer dem. La ellers stå tomt.",
+    "siteHint_register": "Registerdomstol og nummer. La stå tomt hvis du ikke står i noe register.",
+    "siteHint_vat": "Mva-nummeret ditt — eller setningen som gjelder for deg.",
+    "siteHint_paragraphs": "Tomme linjer forblir tomme linjer — avsnitt står på siden slik du lager dem her.",
+    "siteHint_offerHeading": "La stå tomt, så står det «Was wir machen» der.",
+    "siteHint_https": "Bare adresser som begynner med https://.",
+    "siteHint_steps": "Linjer forblir linjer — en nummerert veiledning står slik du skriver den.",
+    "siteHint_invite": "Lag en invitasjon i huset og lim inn lenken her. Den gjelder så lenge enheten din åpner appen minst hver 3. dag.",
+    "siteExample_responsible": "Eksempel Snekkerverksted",
+    "siteExample_address": "Eksempelveien 14\n1234 Eksempelby\nNorge",
+    "siteExample_register": "Eksempelregisteret, nr. 12345",
+    "siteExample_heading": "Tre som varer",
+    "siteExample_offer": "Møbler etter mål",
+    "siteExample_link": "Vår første video",
+    "siteExample_join": "Bli med",
+    "siteExample_hours": "Man–fre kl. 9–17\nLør etter avtale",
+    "websiteSectionTitle": "Nettside",
+    "calendarSubToWebsite": "Til området Nettside",
+    "sitePublishErr_no_account": "Ingen konto på denne enheten.",
+    "sitePublishErr_block_not_founder": "Bare grunnleggeren av dette huset kan endre nettsiden.",
+    "sitePublishErr_impressum_locked": "Den juridiske informasjonen kan ikke slås av: en side uten en ansvarlig finnes ikke (§ 5 DDG).",
+    "sitePublishErr_block_not_kept": "Det er ikke mer plass på denne enheten — endringen er ikke lagret.",
+    "sitePublishErr_unknown_block": "Serveren kjenner ikke denne blokken — appen er trolig eldre enn serveren.",
+    "sitePublishErr_block_empty": "Uten innhold kan ikke blokken være offentlig. Skriv noe først.",
+    "sitePublishErr_link_invalid": "En lenke må ha en tittel og en adresse som begynner med https://.",
+    "sitePublishErr_invite_invalid": "Det er ikke en invitasjonslenke til et Aregoland-hus.",
+    "sitePublishErr_beitreten_incomplete": "«Bli med i huset» trenger overskrift, tekst og invitasjonslenke før det kan være offentlig.",
+    "siteLoading": "Laster …"
   },
   "childProfile": {
     "title": "Barneprofiler"
@@ -3727,7 +3895,92 @@
     "bedienung": {
       "searchPlaceholder": "Søk i bruksanvisningen …",
       "noResults": "Ingen treff."
-    }
+    },
+    "emergencyCat": {
+      "akut": "Akutt nødsituasjon",
+      "krise-suizid": "Psykisk krise & selvmord",
+      "kinder-jugend": "Barn & unge",
+      "gewalt": "Vold i hjemmet & seksuell vold",
+      "opferhilfe": "Hjelp til ofre",
+      "sucht": "Avhengighet",
+      "schwangerschaft": "Gravid i nød",
+      "cybermobbing": "Nettmobbing & problemer på nettet"
+    },
+    "emergencyContact": {
+      "polizei": {
+        "name": "Politi",
+        "desc": "Ved akutt fare, lovbrudd eller mistenkelige observasjoner."
+      },
+      "rettung-feuerwehr": {
+        "name": "Ambulanse & brannvesen",
+        "desc": "Ved akutt sykdom, brann eller ulykke."
+      },
+      "giftnotruf-berlin": {
+        "name": "Giftinformasjon (Berlin)",
+        "desc": "Råd ved forgiftning — delt inn etter region. Eksempel Berlin/Brandenburg. Andre tyske delstater har egne numre."
+      },
+      "telefonseelsorge": {
+        "desc": "Anonym, gratis rådgivning ved psykiske kriser, ensomhet eller selvmordstanker. Telefon, chat og e-post."
+      },
+      "u25": {
+        "name": "U25 nettrådgivning",
+        "desc": "Rådgivning på e-post for ungdom og unge voksne under 25 med selvmordstanker. Støtte fra opplærte jevnaldrende rådgivere."
+      },
+      "depressionshilfe": {
+        "name": "Deutsche Depressionshilfe — informasjonstelefon",
+        "desc": "Informasjon om depresjon, behandlingsmuligheter og hjelp i regionen.",
+        "hours": "Man, tir, tor 13:00–17:00 · ons, fre 08:30–12:30"
+      },
+      "nummer-gegen-kummer-kind": {
+        "name": "Nummer gegen Kummer — telefon for barn og unge",
+        "desc": "Gratis og anonym rådgivning for barn og unge, uansett hva det gjelder.",
+        "hours": "Man–lør 14:00–20:00"
+      },
+      "elterntelefon": {
+        "desc": "Rådgivning for foreldre om oppdragelse, bekymringer og konflikter i familien.",
+        "hours": "Man–fre 09:00–17:00 · tir, tor til 19:00"
+      },
+      "krisenchat": {
+        "desc": "Rådgivning på nettchat i krisesituasjoner — for unge opp til 25 år."
+      },
+      "hilfetelefon-frauen": {
+        "desc": "Rådgivning for kvinner som er utsatt for vold. 18 språk, også på tegnspråk og i lettlest språk."
+      },
+      "hilfetelefon-missbrauch": {
+        "desc": "Rådgivning for berørte og deres nærmeste ved seksuell vold mot barn og unge.",
+        "hours": "Man, ons, fre 09:00–14:00 · tir, tor 15:00–20:00"
+      },
+      "hilfetelefon-maenner": {
+        "desc": "Rådgivning for menn som har opplevd vold i hjemmet eller seksuell vold.",
+        "hours": "Man–tor 08:00–20:00 · fre 08:00–15:00"
+      },
+      "weisser-ring": {
+        "name": "WEISSER RING — telefon for ofre",
+        "desc": "Hjelp i hele Tyskland for ofre for kriminalitet og deres pårørende.",
+        "hours": "Daglig 07:00–22:00"
+      },
+      "sucht-drogen-hotline": {
+        "desc": "Rådgivning i hele Tyskland ved avhengighet og rusproblemer — også for pårørende."
+      },
+      "blaues-kreuz": {
+        "desc": "Forening for hjelp mot avhengighet med selvhjelpsgrupper og rådgivningssteder — søk i hele Tyskland via nettsiden."
+      },
+      "bzga-sucht": {
+        "name": "BZgA — rådgivning om forebygging av avhengighet",
+        "desc": "Telefonrådgivning fra Bundeszentrale für gesundheitliche Aufklärung om forebygging av avhengighet.",
+        "hours": "Man–tor 10:00–22:00 · fre–søn 10:00–18:00"
+      },
+      "schwangere-in-not": {
+        "desc": "Anonym og fortrolig rådgivning ved tvil eller konflikt om et svangerskap og ved spørsmål om fortrolig fødsel."
+      },
+      "nummer-gegen-kummer-cyber": {
+        "desc": "Også det første stedet å henvende seg ved nettmobbing, stress på nettet eller ubehagelige kontakter på nett."
+      },
+      "juuuport": {
+        "desc": "Nettrådgivning av unge for unge ved nettmobbing, stress på nettet og hatefulle ytringer."
+      }
+    },
+    "emergencySub": "Hjelp i en krise — med en gang"
   },
   "menschen": {
     "title": "Personer",
@@ -4223,5 +4476,10 @@
   "screenLoad": {
     "crashTitle": "Det oppstod en feil på denne skjermen.",
     "reload": "Last inn på nytt"
+  },
+  "lockEmergency": {
+    "title": "Nødkontakter",
+    "hint": "Trykk på et telefonnummer for å ringe direkte. Låsen forblir aktiv.",
+    "back": "Tilbake til låsen"
   }
 }

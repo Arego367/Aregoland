@@ -1,5 +1,6 @@
 import { useTranslation } from "@/i18n/react";
 import { getEmergencyCategories } from "@/app/data/emergencyContacts";
+import { emergencyText } from "@/app/lib/emergency-text";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import EmergencyContactCard from "./EmergencyContactCard";
 
@@ -39,7 +40,7 @@ export default function EmergencyContactsTab({ onBack, onOpenProfile, onOpenQRCo
           {getEmergencyCategories().map((cat) => (
             <section key={cat.id} className="space-y-3">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-fg-muted px-1">
-                {cat.title}
+                {emergencyText(t, cat.titleKey)}
               </h2>
               <div className="space-y-3">
                 {cat.contacts.map((c) => (

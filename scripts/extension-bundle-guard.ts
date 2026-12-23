@@ -28,10 +28,12 @@ export const EXTENSION_STAND_INS: Readonly<Record<string, string>> = {
 /**
  * The packed folder of one browser (`dist-extension/<browser>/`, icons and
  * manifest included) may hold at most this many bytes. Measured after the cut
- * (3724): 383 000 bytes (Chromium and Firefox alike, was 12 MB); the bound
- * leaves ~30 % room for the extension's own growth.
+ * (3724): 383 000 bytes (Chromium and Firefox alike, was 12 MB). Since 6785
+ * the extension's own texts stand in the app's 27 languages — ~138 000 bytes,
+ * once per package — which makes 521 000; the bound leaves ~25 % room for the
+ * extension's own growth and is still far below anything of the app.
  */
-export const EXTENSION_MAX_BYTES = 500_000;
+export const EXTENSION_MAX_BYTES = 650_000;
 
 const NEVER: ReadonlyArray<readonly [RegExp, string]> = [
   [/\.wasm$/, "WebAssembly"],

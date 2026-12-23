@@ -5,19 +5,25 @@
 
 export interface EmergencyContact {
   id: string;
+  /** As the organisation calls itself — shown unchanged in every language, unless `nameKey` stands beside it. */
   name: string;
-  description: string;
+  /** Language key for a generic name („Polizei") or a generic word after the organisation's name (6785). */
+  nameKey?: string;
+  descriptionKey: string;
   phone?: string;
   altPhones?: string[];
   websiteUrl?: string;
   chatUrl?: string;
   mailUrl?: string;
-  hours?: string;
+  /** The same in every language. */
+  hours?: "24/7";
+  /** Language key for hours that name weekdays. */
+  hoursKey?: string;
 }
 
 export interface EmergencyCategory {
   id: string;
-  title: string;
+  titleKey: string;
   contacts: EmergencyContact[];
 }
 
@@ -25,33 +31,38 @@ export interface EmergencyCategory {
 // closed test phase the app shows German hotlines for everyone. To add a country
 // later (e.g. "FR"), add a new ISO-3166 alpha-2 key with that country's
 // categories; no UI change is needed (getEmergencyCategories resolves the list
-// and falls back to DE). Per-language variants of the names/descriptions can
-// likewise be layered on later without touching the UI or the callers.
+// and falls back to DE). The words around the hotlines — titles, descriptions,
+// generic names, weekdays — are language keys (6785); names of organisations,
+// numbers and addresses stand here and are the same in every language. Read them
+// through `src/app/lib/emergency-text.ts`: a language file that never came
+// must still leave the name and the number standing.
 export const emergencyContactsByCountry: Record<string, EmergencyCategory[]> = {
   DE: [
   {
     id: "akut",
-    title: "Akuter Notfall",
+    titleKey: "help.emergencyCat.akut",
     contacts: [
       {
         id: "polizei",
         name: "Polizei",
-        description: "Bei akuter Gefahr, Straftaten oder verdächtigen Beobachtungen.",
+        nameKey: "help.emergencyContact.polizei.name",
+        descriptionKey: "help.emergencyContact.polizei.desc",
         phone: "110",
         hours: "24/7",
       },
       {
         id: "rettung-feuerwehr",
         name: "Rettungsdienst & Feuerwehr",
-        description: "Bei medizinischem Notfall, Feuer oder Unfall.",
+        nameKey: "help.emergencyContact.rettung-feuerwehr.name",
+        descriptionKey: "help.emergencyContact.rettung-feuerwehr.desc",
         phone: "112",
         hours: "24/7",
       },
       {
         id: "giftnotruf-berlin",
         name: "Giftnotruf (Berlin)",
-        description:
-          "Beratung bei Vergiftungen — regional zuständig. Beispiel Berlin/Brandenburg. Andere Bundesländer haben eigene Nummern.",
+        nameKey: "help.emergencyContact.giftnotruf-berlin.name",
+        descriptionKey: "help.emergencyContact.giftnotruf-berlin.desc",
         phone: "030 19240",
         hours: "24/7",
       },
@@ -59,13 +70,12 @@ export const emergencyContactsByCountry: Record<string, EmergencyCategory[]> = {
   },
   {
     id: "krise-suizid",
-    title: "Seelische Krise & Suizid",
+    titleKey: "help.emergencyCat.krise-suizid",
     contacts: [
       {
         id: "telefonseelsorge",
         name: "Telefonseelsorge",
-        description:
-          "Anonyme, kostenfreie Beratung bei seelischen Krisen, Einsamkeit oder Suizidgedanken. Telefon, Chat und Mail.",
+        descriptionKey: "help.emergencyContact.telefonseelsorge.desc",
         phone: "116 123",
         altPhones: ["0800 1110111", "0800 1110222"],
         websiteUrl: "https://online.telefonseelsorge.de/",
@@ -74,41 +84,43 @@ export const emergencyContactsByCountry: Record<string, EmergencyCategory[]> = {
       {
         id: "u25",
         name: "U25 Online-Beratung",
-        description:
-          "Mail-Beratung für Jugendliche und junge Erwachsene unter 25 mit Suizidgedanken. Begleitung durch geschulte Peer-Berater.",
+        nameKey: "help.emergencyContact.u25.name",
+        descriptionKey: "help.emergencyContact.u25.desc",
         websiteUrl: "https://www.u25-deutschland.de/",
       },
       {
         id: "depressionshilfe",
         name: "Deutsche Depressionshilfe — Info-Telefon",
-        description: "Auskunft zu Depression, Behandlungswegen und regionalen Hilfsangeboten.",
+        nameKey: "help.emergencyContact.depressionshilfe.name",
+        descriptionKey: "help.emergencyContact.depressionshilfe.desc",
         phone: "0800 33 44 533",
-        hours: "Mo, Di, Do 13:00–17:00 · Mi, Fr 08:30–12:30",
+        hoursKey: "help.emergencyContact.depressionshilfe.hours",
       },
     ],
   },
   {
     id: "kinder-jugend",
-    title: "Kinder & Jugendliche",
+    titleKey: "help.emergencyCat.kinder-jugend",
     contacts: [
       {
         id: "nummer-gegen-kummer-kind",
         name: "Nummer gegen Kummer — Kinder- und Jugendtelefon",
-        description: "Kostenfreie und anonyme Beratung für Kinder und Jugendliche bei jedem Anliegen.",
+        nameKey: "help.emergencyContact.nummer-gegen-kummer-kind.name",
+        descriptionKey: "help.emergencyContact.nummer-gegen-kummer-kind.desc",
         phone: "116 111",
-        hours: "Mo–Sa 14:00–20:00",
+        hoursKey: "help.emergencyContact.nummer-gegen-kummer-kind.hours",
       },
       {
         id: "elterntelefon",
         name: "Elterntelefon",
-        description: "Beratung für Eltern bei Erziehungsfragen, Sorgen und Konflikten in der Familie.",
+        descriptionKey: "help.emergencyContact.elterntelefon.desc",
         phone: "0800 111 0 550",
-        hours: "Mo–Fr 09:00–17:00 · Di, Do bis 19:00",
+        hoursKey: "help.emergencyContact.elterntelefon.hours",
       },
       {
         id: "krisenchat",
         name: "krisenchat",
-        description: "Online-Chat-Beratung in Krisensituationen — für junge Menschen bis 25 Jahre.",
+        descriptionKey: "help.emergencyContact.krisenchat.desc",
         chatUrl: "https://krisenchat.de/",
         hours: "24/7",
       },
@@ -116,79 +128,80 @@ export const emergencyContactsByCountry: Record<string, EmergencyCategory[]> = {
   },
   {
     id: "gewalt",
-    title: "Häusliche & sexualisierte Gewalt",
+    titleKey: "help.emergencyCat.gewalt",
     contacts: [
       {
         id: "hilfetelefon-frauen",
         name: "Hilfetelefon Gewalt gegen Frauen",
-        description:
-          "Beratung für Frauen, die von Gewalt betroffen sind. 18 Sprachen, auch in Gebärdensprache und leichter Sprache.",
+        descriptionKey: "help.emergencyContact.hilfetelefon-frauen.desc",
         phone: "116 016",
         hours: "24/7",
       },
       {
         id: "hilfetelefon-missbrauch",
         name: "Hilfetelefon Sexueller Missbrauch",
-        description: "Beratung für Betroffene und Bezugspersonen bei sexualisierter Gewalt gegen Kinder und Jugendliche.",
+        descriptionKey: "help.emergencyContact.hilfetelefon-missbrauch.desc",
         phone: "0800 22 55 530",
-        hours: "Mo, Mi, Fr 09:00–14:00 · Di, Do 15:00–20:00",
+        hoursKey: "help.emergencyContact.hilfetelefon-missbrauch.hours",
       },
       {
         id: "hilfetelefon-maenner",
         name: "Hilfetelefon Gewalt an Männern",
-        description: "Beratung für Männer, die häusliche oder sexualisierte Gewalt erlebt haben.",
+        descriptionKey: "help.emergencyContact.hilfetelefon-maenner.desc",
         phone: "0800 123 99 00",
-        hours: "Mo–Do 08:00–20:00 · Fr 08:00–15:00",
+        hoursKey: "help.emergencyContact.hilfetelefon-maenner.hours",
       },
     ],
   },
   {
     id: "opferhilfe",
-    title: "Opferhilfe",
+    titleKey: "help.emergencyCat.opferhilfe",
     contacts: [
       {
         id: "weisser-ring",
         name: "WEISSER RING — Opfer-Telefon",
-        description: "Bundesweite Hilfe für Opfer von Kriminalität und ihre Angehörigen.",
+        nameKey: "help.emergencyContact.weisser-ring.name",
+        descriptionKey: "help.emergencyContact.weisser-ring.desc",
         phone: "116 006",
-        hours: "Täglich 07:00–22:00",
+        hoursKey: "help.emergencyContact.weisser-ring.hours",
       },
     ],
   },
   {
     id: "sucht",
-    title: "Sucht",
+    titleKey: "help.emergencyCat.sucht",
     contacts: [
       {
         id: "sucht-drogen-hotline",
         name: "Sucht & Drogen Hotline",
-        description: "Bundesweite Beratung bei Sucht- und Drogenproblemen — auch für Angehörige.",
+        descriptionKey: "help.emergencyContact.sucht-drogen-hotline.desc",
         phone: "01806 313 031",
         hours: "24/7",
       },
       {
         id: "blaues-kreuz",
         name: "Blaues Kreuz",
-        description: "Suchthilfeverband mit Selbsthilfegruppen und Beratungsstellen — bundesweite Suche über die Website.",
+        descriptionKey: "help.emergencyContact.blaues-kreuz.desc",
         websiteUrl: "https://www.blaues-kreuz.de/",
       },
       {
         id: "bzga-sucht",
         name: "BZgA — Beratung zur Suchtvorbeugung",
-        description: "Telefonische Beratung der Bundeszentrale für gesundheitliche Aufklärung zur Sucht­vorbeugung.",
+        nameKey: "help.emergencyContact.bzga-sucht.name",
+        descriptionKey: "help.emergencyContact.bzga-sucht.desc",
         phone: "0221 89 20 31",
-        hours: "Mo–Do 10:00–22:00 · Fr–So 10:00–18:00",
+        hoursKey: "help.emergencyContact.bzga-sucht.hours",
       },
     ],
   },
   {
     id: "schwangerschaft",
-    title: "Schwangerschaft in Not",
+    titleKey: "help.emergencyCat.schwangerschaft",
     contacts: [
       {
         id: "schwangere-in-not",
         name: "Hilfetelefon Schwangere in Not",
-        description: "Anonyme und vertrauliche Beratung bei Schwangerschaftskonflikten und Fragen zur vertraulichen Geburt.",
+        descriptionKey: "help.emergencyContact.schwangere-in-not.desc",
         phone: "0800 40 40 020",
         hours: "24/7",
       },
@@ -196,19 +209,20 @@ export const emergencyContactsByCountry: Record<string, EmergencyCategory[]> = {
   },
   {
     id: "cybermobbing",
-    title: "Cybermobbing & Internet-Probleme",
+    titleKey: "help.emergencyCat.cybermobbing",
     contacts: [
       {
         id: "nummer-gegen-kummer-cyber",
         name: "Nummer gegen Kummer — Kinder- und Jugendtelefon",
-        description: "Auch erste Anlaufstelle bei Cybermobbing, Stress im Netz oder unangenehmen Kontakten online.",
+        nameKey: "help.emergencyContact.nummer-gegen-kummer-kind.name",
+        descriptionKey: "help.emergencyContact.nummer-gegen-kummer-cyber.desc",
         phone: "116 111",
-        hours: "Mo–Sa 14:00–20:00",
+        hoursKey: "help.emergencyContact.nummer-gegen-kummer-kind.hours",
       },
       {
         id: "juuuport",
         name: "juuuport",
-        description: "Online-Beratung von Jugendlichen für Jugendliche bei Cybermobbing, Stress im Netz und Hate Speech.",
+        descriptionKey: "help.emergencyContact.juuuport.desc",
         websiteUrl: "https://www.juuuport.de/",
       },
     ],

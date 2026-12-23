@@ -99,7 +99,13 @@
     "change": "Modifică",
     "imageLoadFailed": "Imaginea nu a putut fi încărcată",
     "pickYear": "Alege anul",
-    "typeYearError": "Introdu un an între {{min}} și {{max}}."
+    "typeYearError": "Introdu un an între {{min}} și {{max}}.",
+    "noticeKindError": "Eroare:",
+    "noticeKindDanger": "Pericol:",
+    "noticeKindWarning": "Avertisment:",
+    "noticeKindHint": "Notă:",
+    "noticeKindInfo": "Informație:",
+    "noticeKindConfirmed": "Confirmat:"
   },
   "dragSort": {
     "handle": "Mută {{name}}",
@@ -4162,7 +4168,169 @@
     "nodesRoomsChosen": "{{count}} din {{total}} camere selectate",
     "createRoomMembersChosen": "{{count}} din {{total}} membri selectați",
     "unreadCountAria": "{{count}} necitite",
-    "bookingRequestsPendingAria": "{{count}} cereri deschise"
+    "bookingRequestsPendingAria": "{{count}} cereri deschise",
+    "siteOnlineIntro": "Ce este pornit aici se află pe internetul deschis — se poate citi fără cont Aregoland.",
+    "siteToNodes": "La secțiunea Noduri",
+    "siteReadFailed": "Nodurile spațiului tău nu au putut fi citite acum. Încearcă din nou imediat.",
+    "siteReadAgain": "Încearcă din nou",
+    "siteNoNode": "Site-ul tău web se află pe un nod al spațiului tău, la propria ta adresă — nu la Aregoland. Configurează mai întâi un nod pentru tot spațiul.",
+    "siteNoDomain": "Nodul tău „{{name}}” nu are încă o adresă proprie. Fără ea nu există site web. Configurează-ți domeniul pe nod, iar pagina ta se va găsi la acea adresă.",
+    "siteOnNode": "Pe nodul tău „{{name}}”. Adresa și certificatul se configurează pe nod.",
+    "siteNonePublic": "Încă niciun bloc pornit — pagina arată doar mențiunile tale legale.",
+    "sitePublicCount": "Blocuri publice: {{n}} din {{total}}",
+    "siteNodeOnline": "Nod online — pagina ta este accesibilă.",
+    "siteNodeOffline": "Nod offline",
+    "siteNodeOfflineText": "— pagina ta nu este accesibilă acum. Revine de îndată ce nodul funcționează.",
+    "siteBlocks": "Blocuri",
+    "siteFromHouse": "Din spațiu",
+    "siteFromHouseHint": "Evenimentele și fișierele vin chiar din spațiu. Aici alegi doar dacă apar și pe site-ul web.",
+    "siteHeaderShows": "Ce arată antetul",
+    "siteMandatory": "Obligatoriu",
+    "siteMandatoryTitle": "Nu există pagină fără o persoană responsabilă (§ 5 DDG)",
+    "siteAlwaysThere": "Apare mereu — informație obligatorie",
+    "siteOpenTop": "deschis sus",
+    "siteFolded": "restrâns",
+    "siteOpenTopNamed": "{{name}}: deschis sus",
+    "siteEditNamed": "Editează: {{name}}",
+    "siteShowNamed": "Arată public: {{name}}",
+    "siteAskShow": "Arăți public „{{name}}”?",
+    "siteAskHide": "Ascunzi din nou „{{name}}”?",
+    "siteAskShowText": "Acest bloc iese din criptarea end-to-end. De când îl pornești, se află pe nodul spațiului tău și poate fi citit de oricine pe internet — fără cont Aregoland, fără autentificare.",
+    "siteAskHideText": "Blocul dispare imediat de pe pagina ta. Ce au copiat deja motoarele de căutare sau cititorii nu putem aduce înapoi — nimeni nu poate.",
+    "siteMakePublic": "Fă public",
+    "siteHide": "Ascunde",
+    "siteGoesOut": "Ce iese:",
+    "siteStaysIn": "Ce nu iese:",
+    "siteStaysInText": "Tot restul din spațiu — camere, chaturi, membri.",
+    "siteStandKopf": "Altfel apare în antet, lângă nume",
+    "siteStandAppOn": "Pornit · butonul „App öffnen” în partea de sus a paginii",
+    "siteStandAppOff": "Oprit",
+    "siteStandEvents": "Evenimentele spațiului marcate ca publice",
+    "siteStandFiles": "Fișierele partajate ale spațiului",
+    "siteStandEmpty": "Încă nimic completat",
+    "siteEntries_one": "Intrări: {{count}}",
+    "siteEntries_other": "Intrări: {{count}}",
+    "siteChars": "Caractere: {{n}}",
+    "siteName_impressum": "Mențiuni legale",
+    "siteName_app": "Spre aplicație",
+    "siteName_willkommen": "Bun venit",
+    "siteName_links": "Linkuri",
+    "siteName_angebot": "Ofertă",
+    "siteName_beitreten": "Alătură-te spațiului",
+    "siteName_kontakt": "Contact",
+    "siteName_news": "Noutăți",
+    "siteName_datenschutz": "Confidențialitate",
+    "siteName_agb": "Termeni și condiții",
+    "siteName_widerruf": "Drept de retragere",
+    "siteName_termine": "Evenimente",
+    "siteName_dateien": "Fișiere",
+    "siteName_kopf": "Arată numărul de membri",
+    "siteOut_impressum1": "numele persoanei responsabile",
+    "siteOut_impressum2": "adresa poștală",
+    "siteOut_impressum3": "contactul",
+    "siteOut_impressum4": "reprezentarea, registrul și TVA-ul, dacă le completezi",
+    "siteOut_app1": "faptul că în partea de sus a paginii se află butonul „App öffnen” — duce la app.aregoland.eu",
+    "siteOut_heading": "titlul",
+    "siteOut_text": "textul tău",
+    "siteOut_links1": "titlul și adresa fiecărui link",
+    "siteOut_angebot1": "titlul și textul fiecărei intrări",
+    "siteOut_beitreten3": "linkul de invitație — cine îl are poate cere să intre în spațiu",
+    "siteOut_kontakt1": "adresa poștală",
+    "siteOut_kontakt2": "numărul de telefon",
+    "siteOut_kontakt3": "adresa de e-mail",
+    "siteOut_kontakt4": "programul",
+    "siteOut_news1": "fiecare articol cu dată, titlu și text",
+    "siteOut_news2": "NU: cine din spațiu l-a scris",
+    "siteOut_datenschutz1": "tot textul tău de confidențialitate",
+    "siteOut_agb1": "tot textul termenilor și condițiilor tale",
+    "siteOut_widerruf1": "toată informarea ta privind dreptul de retragere",
+    "siteOut_termine1": "titlul, data, ora și locul fiecărui eveniment public",
+    "siteOut_termine2": "NU: cine a confirmat",
+    "siteOut_dateien1": "titlul, numele și mărimea fiecărui fișier partajat",
+    "siteOut_dateien2": "pagina arată direct imaginile și videoclipurile — oricine de pe internet le vede, și copiii",
+    "siteOut_dateien3": "suma de control și identificatorul SPAȚIULUI din sigiliu ies și ele, pagina nu le arată",
+    "siteOut_kopf1": "câți oameni sunt în spațiu — doar numărul, niciodată un nume",
+    "siteBlockPublic": "Acest bloc este public acum. Modificările salvate apar imediat afară.",
+    "siteBlockHidden": "Acest bloc nu este public acum. Ce completezi aici rămâne în așteptare până îl pornești.",
+    "siteItemEntry": "Intrarea {{n}}",
+    "siteItemEntryRemove": "Elimină intrarea {{n}}",
+    "siteItemEntryAdd": "Adaugă o intrare",
+    "siteItemEntryMax": "Numărul maxim de intrări este {{max}} — elimină una ca să creezi una nouă.",
+    "siteItemLink": "Linkul {{n}}",
+    "siteItemLinkRemove": "Elimină linkul {{n}}",
+    "siteItemLinkAdd": "Adaugă un link",
+    "siteItemLinkMax": "Numărul maxim de linkuri este {{max}} — elimină unul ca să creezi unul nou.",
+    "siteItemPost": "Articolul {{n}}",
+    "siteItemPostRemove": "Elimină articolul {{n}}",
+    "siteItemPostAdd": "Adaugă un articol",
+    "siteItemPostMax": "Numărul maxim de articole este {{max}} — elimină unul ca să creezi unul nou.",
+    "siteItemCount": "{{n}} din {{max}}",
+    "siteEmptied": "Ai golit tot. Dacă salvezi așa, blocul se oprește — gol nu poate fi public.",
+    "siteSaving": "Se salvează …",
+    "siteFormatHint": "Ce marchezi aici apare pe pagina ta ca titlu, listă, text îngroșat sau casetă. Fiecare rând rămâne un rând.",
+    "siteErrMandatory": "Această informație este obligatorie.",
+    "siteErrHttps": "Adresa trebuie să înceapă cu https://.",
+    "siteErrLinkTitle": "Un link are nevoie de un titlu.",
+    "siteErrPhone": "Acesta nu este un număr de telefon. Scrie un număr sau lasă câmpul gol.",
+    "siteErrInvite": "Acesta nu este un link de invitație al unui spațiu Aregoland.",
+    "siteErrJoinNeeds": "„Alătură-te spațiului” are nevoie de această informație.",
+    "siteErrEmpty": "Completează mai întâi ceva — gol, blocul nu poate fi public.",
+    "siteIntro_impressum": "Aceste informații stau în partea de jos a paginii tale. Sunt obligatorii (§ 5 DDG) și nu pot fi oprite.",
+    "siteIntro_willkommen": "Prima secțiune a paginii tale, chiar sus, deasupra tuturor celorlalte.",
+    "siteIntro_angebot": "Apare ca secțiune proprie pe pagină — câte un card pentru fiecare intrare, în această ordine.",
+    "siteIntro_links": "Apare ca secțiunea „Links” pe pagină. Fiecare intrare devine un link care se deschide într-o filă nouă; dedesubt scrie unde duce.",
+    "siteIntro_beitreten": "O secțiune cu butonul „Haus beitreten”. Duce în aplicație prin invitația ta; dedesubt scrie mereu că accepți manual membrii noi. Este publică doar cu toate cele trei informații.",
+    "siteIntro_kontakt": "Apare ca secțiune proprie „Kontakt” pe pagină. Ce lași gol nu apare acolo.",
+    "siteIntro_news": "Apare ca secțiunea „Neuigkeiten” pe pagină, în această ordine. Cine din spațiu a scris un articol nu iese niciodată.",
+    "siteIntro_datenschutz": "Tot textul tău de confidențialitate. Primește o secțiune proprie și un link din fiecare pagină.",
+    "siteIntro_agb": "Toți termenii și condițiile tale. Primesc o secțiune proprie pe pagină.",
+    "siteIntro_widerruf": "Toată informarea ta privind dreptul de retragere. Primește o secțiune proprie pe pagină.",
+    "siteField_responsible": "Responsabil",
+    "siteField_address": "Adresă poștală",
+    "siteField_contact": "Contact",
+    "siteField_represented": "Reprezentat de",
+    "siteField_register": "Registru",
+    "siteField_vat": "TVA",
+    "siteField_heading": "Titlul secțiunii",
+    "siteField_text": "Text",
+    "siteField_title": "Titlu",
+    "siteField_url": "Adresă",
+    "siteField_invite": "Link de invitație",
+    "siteField_phone": "Telefon",
+    "siteField_email": "E-mail",
+    "siteField_hours": "Program",
+    "siteField_date": "Dată",
+    "siteHint_responsible": "Persoana sau firma care răspunde pentru această pagină.",
+    "siteHint_address": "Stradă, cod poștal, localitate, țară — o adresă la care primești poștă.",
+    "siteHint_contact": "E-mail sau număr de telefon la care poți fi contactat cu adevărat.",
+    "siteHint_represented": "Doar pentru firme și asociații: cine le reprezintă. Altfel lasă gol.",
+    "siteHint_register": "Instanța registrului și numărul. Lasă gol dacă nu ești în niciun registru.",
+    "siteHint_vat": "Codul tău de TVA — sau propoziția care ți se aplică.",
+    "siteHint_paragraphs": "Rândurile goale rămân goale — paragrafele apar pe pagină așa cum le pui aici.",
+    "siteHint_offerHeading": "Dacă lași gol, acolo va scrie „Was wir machen”.",
+    "siteHint_https": "Doar adrese care încep cu https://.",
+    "siteHint_steps": "Rândurile rămân rânduri — instrucțiunile numerotate apar așa cum le scrii.",
+    "siteHint_invite": "Creează o invitație în spațiu și inserează linkul ei aici. Este valabilă cât timp dispozitivul tău deschide aplicația cel puțin o dată la 3 zile.",
+    "siteExample_responsible": "Tâmplăria Exemplu",
+    "siteExample_address": "Strada Exemplului 14\n123456 Exemplești\nȚara",
+    "siteExample_register": "Registrul Comerțului Exemplești, nr. 12345",
+    "siteExample_heading": "Lemn care durează",
+    "siteExample_offer": "Mobilă la comandă",
+    "siteExample_link": "Primul nostru videoclip",
+    "siteExample_join": "Vino alături de noi",
+    "siteExample_hours": "Lu–Vi 9:00–17:00\nSâ cu programare",
+    "websiteSectionTitle": "Site web",
+    "calendarSubToWebsite": "La secțiunea Site web",
+    "sitePublishErr_no_account": "Niciun cont pe acest dispozitiv.",
+    "sitePublishErr_block_not_founder": "Doar fondatorul acestui spațiu poate modifica site-ul web.",
+    "sitePublishErr_impressum_locked": "Mențiunile legale nu pot fi oprite: nu există pagină fără o persoană responsabilă (§ 5 DDG).",
+    "sitePublishErr_block_not_kept": "Pe acest dispozitiv nu mai este loc — modificarea nu este salvată.",
+    "sitePublishErr_unknown_block": "Serverul nu cunoaște acest bloc — probabil aplicația este mai veche decât el.",
+    "sitePublishErr_block_empty": "Fără conținut, blocul nu poate fi public. Completează mai întâi ceva.",
+    "sitePublishErr_link_invalid": "Un link are nevoie de un titlu și de o adresă care începe cu https://.",
+    "sitePublishErr_invite_invalid": "Acesta nu este un link de invitație al unui spațiu Aregoland.",
+    "sitePublishErr_beitreten_incomplete": "„Alătură-te spațiului” are nevoie de titlu, text și link de invitație înainte de a putea fi public.",
+    "siteLoading": "Se încarcă …"
   },
   "childProfile": {
     "title": "Profiluri copii"
@@ -4222,7 +4390,92 @@
     "link": {
       "openAria": "{{topic}} — citește în manualul de utilizare",
       "readMore": "Capitolul întreg din manualul de utilizare"
-    }
+    },
+    "emergencyCat": {
+      "akut": "Urgență imediată",
+      "krise-suizid": "Criză psihică și suicid",
+      "kinder-jugend": "Copii și tineri",
+      "gewalt": "Violență domestică și sexuală",
+      "opferhilfe": "Ajutor pentru victime",
+      "sucht": "Dependență",
+      "schwangerschaft": "Sarcină în situație dificilă",
+      "cybermobbing": "Hărțuire online și probleme pe internet"
+    },
+    "emergencyContact": {
+      "polizei": {
+        "name": "Poliția",
+        "desc": "În caz de pericol imediat, infracțiuni sau observații suspecte."
+      },
+      "rettung-feuerwehr": {
+        "name": "Ambulanța și pompierii",
+        "desc": "În caz de urgență medicală, incendiu sau accident."
+      },
+      "giftnotruf-berlin": {
+        "name": "Informații toxicologice (Berlin)",
+        "desc": "Consiliere în caz de intoxicație — în funcție de regiune. Exemplu: Berlin/Brandenburg. Celelalte landuri germane au numere proprii."
+      },
+      "telefonseelsorge": {
+        "desc": "Consiliere anonimă și gratuită în crize psihice, singurătate sau gânduri de suicid. Telefon, chat și e-mail."
+      },
+      "u25": {
+        "name": "U25 Consiliere online",
+        "desc": "Consiliere prin e-mail pentru adolescenți și tineri sub 25 de ani cu gânduri de suicid. Sprijin din partea unor tineri voluntari instruiți."
+      },
+      "depressionshilfe": {
+        "name": "Deutsche Depressionshilfe — linie de informare",
+        "desc": "Informații despre depresie, tratamente și ajutor în regiunea ta.",
+        "hours": "Lu, Ma, Jo 13:00–17:00 · Mi, Vi 08:30–12:30"
+      },
+      "nummer-gegen-kummer-kind": {
+        "name": "Nummer gegen Kummer — telefon pentru copii și tineri",
+        "desc": "Consiliere gratuită și anonimă pentru copii și tineri, în orice problemă.",
+        "hours": "Lu–Sâ 14:00–20:00"
+      },
+      "elterntelefon": {
+        "desc": "Consiliere pentru părinți în întrebări despre educație, griji și conflicte în familie.",
+        "hours": "Lu–Vi 09:00–17:00 · Ma, Jo până la 19:00"
+      },
+      "krisenchat": {
+        "desc": "Consiliere prin chat în situații de criză — pentru tineri până la 25 de ani."
+      },
+      "hilfetelefon-frauen": {
+        "desc": "Consiliere pentru femei afectate de violență. 18 limbi, și în limbajul semnelor și în limbaj ușor de înțeles."
+      },
+      "hilfetelefon-missbrauch": {
+        "desc": "Consiliere pentru persoanele afectate și cei apropiați lor în cazuri de violență sexuală împotriva copiilor și tinerilor.",
+        "hours": "Lu, Mi, Vi 09:00–14:00 · Ma, Jo 15:00–20:00"
+      },
+      "hilfetelefon-maenner": {
+        "desc": "Consiliere pentru bărbați care au trăit violență domestică sau sexuală.",
+        "hours": "Lu–Jo 08:00–20:00 · Vi 08:00–15:00"
+      },
+      "weisser-ring": {
+        "name": "WEISSER RING — telefon pentru victime",
+        "desc": "Ajutor în toată Germania pentru victimele infracțiunilor și rudele lor.",
+        "hours": "Zilnic 07:00–22:00"
+      },
+      "sucht-drogen-hotline": {
+        "desc": "Consiliere în toată Germania pentru probleme de dependență și droguri — și pentru rude."
+      },
+      "blaues-kreuz": {
+        "desc": "Asociație de ajutor în dependențe, cu grupuri de sprijin și centre de consiliere — căutare în toată Germania pe site-ul web."
+      },
+      "bzga-sucht": {
+        "name": "BZgA — consiliere pentru prevenirea dependenței",
+        "desc": "Consiliere telefonică de la Bundeszentrale für gesundheitliche Aufklärung pentru prevenirea dependenței.",
+        "hours": "Lu–Jo 10:00–22:00 · Vi–Du 10:00–18:00"
+      },
+      "schwangere-in-not": {
+        "desc": "Consiliere anonimă și confidențială în conflicte legate de sarcină și întrebări despre nașterea confidențială."
+      },
+      "nummer-gegen-kummer-cyber": {
+        "desc": "Și un prim loc la care poți apela în caz de hărțuire online, stres pe internet sau contacte neplăcute online."
+      },
+      "juuuport": {
+        "desc": "Consiliere online de la tineri pentru tineri despre hărțuire online, stres pe internet și discurs de ură."
+      }
+    },
+    "emergencySub": "Ajutor într-o criză — imediat"
   },
   "menschen": {
     "title": "Persoane",
@@ -4748,5 +5001,10 @@
   "screenLoad": {
     "crashTitle": "A apărut o eroare pe acest ecran.",
     "reload": "Reîncarcă"
+  },
+  "lockEmergency": {
+    "title": "Contacte de urgență",
+    "hint": "Atingerea unui număr de telefon sună direct. Blocarea rămâne activă.",
+    "back": "Înapoi la blocare"
   }
 }

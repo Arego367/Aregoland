@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { useTranslation } from "@/i18n/react";
 import { ArrowLeft, Phone } from "lucide-react";
 import { getEmergencyCategories } from "@/app/data/emergencyContacts";
+import { emergencyText } from "@/app/lib/emergency-text";
 import Button from "./Button";
 import EmergencyContactCard from "./EmergencyContactCard";
 
@@ -109,7 +110,7 @@ export default function LockEmergencyPanel({ onBack }: { onBack: () => void }) {
         {getEmergencyCategories().map((cat) => (
           <section key={cat.id} className="space-y-3">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-fg-muted px-1">
-              {cat.title}
+              {emergencyText(t, cat.titleKey)}
             </h3>
             <div className="space-y-3">
               {cat.contacts.map((c) => (

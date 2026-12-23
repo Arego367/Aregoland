@@ -2,6 +2,7 @@ import { Phone, Globe, MessageSquare, Mail, Clock } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import type { EmergencyContact } from "@/app/data/emergencyContacts";
 import SettingsCard from "./SettingsCard";
+import { emergencyHours, emergencyName, emergencyText } from "@/app/lib/emergency-text";
 import { telHref } from "@/app/lib/tel-href";
 
 /**
@@ -21,18 +22,20 @@ import { telHref } from "@/app/lib/tel-href";
 
 export default function EmergencyContactCard({ contact }: { contact: EmergencyContact }) {
   const { t } = useTranslation();
+  const name = emergencyName(t, contact);
+  const hours = emergencyHours(t, contact);
   const hasAlt = contact.altPhones && contact.altPhones.length > 0;
   const hasLink = Boolean(contact.websiteUrl || contact.chatUrl || contact.mailUrl);
 
   return (
     <SettingsCard className="space-y-3">
       <div className="space-y-1">
-        <h3 className="font-semibold text-base">{contact.name}</h3>
-        <p className="text-sm text-fg-muted leading-relaxed">{contact.description}</p>
-        {contact.hours && (
+        <h3 className="font-semibold text-base">{name}</h3>
+        <p className="text-sm text-fg-muted leading-relaxed">{emergencyText(t, contact.descriptionKey)}</p>
+        {hours && (
           <div className="flex items-center gap-1.5 text-xs text-fg-muted pt-1">
             <Clock size={12} className="shrink-0" aria-hidden="true" />
-            <span>{contact.hours}</span>
+            <span>{hours}</span>
           </div>
         )}
       </div>
@@ -40,7 +43,7 @@ export default function EmergencyContactCard({ contact }: { contact: EmergencyCo
       {contact.phone && (
         <a
           href={telHref(contact.phone) ?? undefined}
-          aria-label={t("help.emergencyCallAria", { name: contact.name, number: contact.phone })}
+          aria-label={t("help.emergencyCallAria", { name, number: contact.phone })}
           className="flex items-center justify-center gap-2 w-full bg-danger hover:bg-danger active:bg-danger text-danger-fg font-semibold py-3 px-4 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           <Phone size={18} className="shrink-0" aria-hidden="true" />
@@ -58,7 +61,7 @@ export default function EmergencyContactCard({ contact }: { contact: EmergencyCo
             <a
               key={p}
               href={telHref(p) ?? undefined}
-              aria-label={t("help.emergencyCallAria", { name: contact.name, number: p })}
+              aria-label={t("help.emergencyCallAria", { name, number: p })}
               className="flex items-center gap-1.5 min-h-[44px] bg-surface-2 hover:bg-surface-2 active:bg-surface-2 text-fg text-sm py-2 px-3 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <Phone size={14} className="shrink-0" aria-hidden="true" />
@@ -75,7 +78,7 @@ export default function EmergencyContactCard({ contact }: { contact: EmergencyCo
               href={contact.chatUrl}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label={t("help.emergencyChatAria", { name: contact.name })}
+              aria-label={t("help.emergencyChatAria", { name })}
               className="flex items-center gap-1.5 min-h-[44px] bg-accent-soft hover:bg-accent-soft text-accent text-sm py-2 px-3 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <MessageSquare size={14} className="shrink-0" aria-hidden="true" />
@@ -87,7 +90,7 @@ export default function EmergencyContactCard({ contact }: { contact: EmergencyCo
               href={contact.websiteUrl}
               target="_blank"
               rel="noopener noreferrer"
-              aria-label={t("help.emergencyWebsiteAria", { name: contact.name })}
+              aria-label={t("help.emergencyWebsiteAria", { name })}
               className="flex items-center gap-1.5 min-h-[44px] bg-accent-soft hover:bg-accent-soft text-accent text-sm py-2 px-3 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <Globe size={14} className="shrink-0" aria-hidden="true" />
@@ -97,7 +100,7 @@ export default function EmergencyContactCard({ contact }: { contact: EmergencyCo
           {contact.mailUrl && (
             <a
               href={contact.mailUrl.startsWith("mailto:") ? contact.mailUrl : `mailto:${contact.mailUrl}`}
-              aria-label={t("help.emergencyMailAria", { name: contact.name })}
+              aria-label={t("help.emergencyMailAria", { name })}
               className="flex items-center gap-1.5 min-h-[44px] bg-icon-violet-soft hover:bg-icon-violet-soft text-icon-violet text-sm py-2 px-3 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <Mail size={14} className="shrink-0" aria-hidden="true" />

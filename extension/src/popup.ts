@@ -8,7 +8,8 @@
  * rows for the open page), „Benutzer", „Passwort".
  */
 
-import { TEXTS, fill } from "./texts";
+import { fill, isRtl } from "./language";
+import { LANGUAGE, TEXTS } from "./texts";
 import type { FillAnswer, PairCodeAnswer, PairQrAnswer, PasskeyPromptAnswer, Request, StateAnswer, UnlockAnswer, VaultAnswer } from "./messages";
 import { base32Decode } from "@/app/lib/passwords/base32";
 import { splitCode, totp, totpSecondsLeft } from "@/app/lib/passwords/totp";
@@ -18,6 +19,8 @@ import { assertQuickUnlock, quickUnlockAvailable, registerQuickUnlock } from "./
 import { encodeQr, qrMatrixToPath } from "@/app/lib/qr-encode";
 
 const app = document.getElementById("app")!;
+document.documentElement.lang = LANGUAGE;
+document.documentElement.dir = isRtl(LANGUAGE) ? "rtl" : "ltr";
 
 function ask<T>(req: Request): Promise<T> {
   return chrome.runtime.sendMessage<T>(req);
@@ -68,7 +71,7 @@ function browserLabel(): string {
   const ua = navigator.userAgent;
   const browser = /Firefox\//.test(ua) ? "Firefox" : /Edg\//.test(ua) ? "Edge" : /Brave/.test(ua) ? "Brave" : "Chrome";
   const os = /Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /Linux/.test(ua) ? "Linux" : "";
-  return os ? `${browser} auf ${os}` : browser;
+  return os ? `${browser} · ${os}` : browser;
 }
 
 function qrSvg(text: string): SVGSVGElement {
@@ -275,7 +278,7 @@ async function renderUnlocked(s: StateAnswer): Promise<void> {
     { value: "all", label: TEXTS.filterAll },
     ...(vault.hiddenFilters.includes("passwords") ? [] : [{ value: "passwords" as const, label: TEXTS.filterPasswords }]),
     ...(vault.hiddenFilters.includes("codes") ? [] : [{ value: "codes" as const, label: TEXTS.filterCodes }]),
-    ...[...vault.filters].sort((a, b) => a.name.localeCompare(b.name, "de")).map((f: VaultSnapshotFilter) => ({ value: `own:${f.id}` as const, label: f.name })),
+    ...[...vault.filters].sort((a, b) => a.name.localeCompare(b.name, LANGUAGE)).map((f: VaultSnapshotFilter) => ({ value: `own:${f.id}` as const, label: f.name })),
   ];
   if (!filters.some((f) => f.value === view.filter)) view.filter = "all";
   const doubled = twins(vault.items);
@@ -290,7 +293,7 @@ async function renderUnlocked(s: StateAnswer): Promise<void> {
     const shown = vault.items
       .filter((i) => (picked ? picked.has(i.id) : view.filter === "passwords" ? !!i.password : view.filter === "codes" ? !!i.otp : true))
       .filter((i) => !q || [i.name, i.username, i.url, i.otp?.account, i.otp?.issuer].filter(Boolean).join(" ").toLowerCase().includes(q))
-      .sort((a, b) => a.name.localeCompare(b.name, "de"));
+      .sort((a, b) => a.name.localeCompare(b.name, LANGUAGE));
     const forPage = page ? shown.filter((i) => entryMatches(i.url, page.host)) : [];
     const rest = shown.filter((i) => !forPage.includes(i));
     if (page) {
@@ -385,7 +388,7 @@ async function renderPasskey(s: StateAnswer, reqId: string): Promise<void> {
   let picked = req.rows[0].id;
   const list = el("ul", { className: "pk", role: "radiogroup", ariaLabel: TEXTS.pkGetTitle });
   for (const row of req.rows) {
-    const made = new Date(row.createdAt).toLocaleDateString("de", { day: "2-digit", month: "2-digit", year: "numeric" });
+    const made = new Date(row.createdAt).toLocaleDateString(LANGUAGE, { day: "2-digit", month: "2-digit", year: "numeric" });
     const item = el("li", {
       className: "row", role: "radio", tabIndex: 0, ariaChecked: String(row.id === picked),
       onclick: () => { picked = row.id; list.querySelectorAll("li").forEach((li) => li.setAttribute("aria-checked", String(li === item))); },

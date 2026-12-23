@@ -86,7 +86,13 @@
     "durationUnitAria": "{{label}} — eenheid",
     "imageLoadFailed": "Afbeelding kon niet worden geladen",
     "pickYear": "Jaar kiezen",
-    "typeYearError": "Voer een jaar in van {{min}} tot {{max}}."
+    "typeYearError": "Voer een jaar in van {{min}} tot {{max}}.",
+    "noticeKindError": "Fout:",
+    "noticeKindDanger": "Gevaar:",
+    "noticeKindWarning": "Waarschuwing:",
+    "noticeKindHint": "Opmerking:",
+    "noticeKindInfo": "Informatie:",
+    "noticeKindConfirmed": "Bevestigd:"
   },
   "dragSort": {
     "handle": "{{name}} verplaatsen"
@@ -3671,7 +3677,169 @@
     "schoolHolidayTypeLabel": "Type",
     "schoolHolidayType_holiday": "Holiday",
     "schoolHolidayType_closure": "Closure",
-    "schoolHolidayType_teacher_day": "Teacher Day"
+    "schoolHolidayType_teacher_day": "Teacher Day",
+    "siteOnlineIntro": "Wat hier aan staat, staat op het open internet — leesbaar zonder Aregoland-account.",
+    "siteToNodes": "Naar de knooppunten",
+    "siteReadFailed": "De knooppunten van je huis konden net niet worden gelezen. Probeer het zo meteen opnieuw.",
+    "siteReadAgain": "Opnieuw proberen",
+    "siteNoNode": "Je website staat op een knooppunt van je huis, onder je eigen adres — niet bij Aregoland. Zet eerst een knooppunt op voor het hele huis.",
+    "siteNoDomain": "Je knooppunt „{{name}}” heeft nog geen eigen adres. Zonder adres is er geen website. Stel je domein in op het knooppunt, dan staat je pagina daar.",
+    "siteOnNode": "Op je knooppunt „{{name}}”. Adres en certificaat stel je in op het knooppunt.",
+    "siteNonePublic": "Nog geen blok aan — de pagina toont alleen je colofon.",
+    "sitePublicCount": "Openbare blokken: {{n}} van {{total}}",
+    "siteNodeOnline": "Knooppunt online — je pagina is bereikbaar.",
+    "siteNodeOffline": "Knooppunt offline",
+    "siteNodeOfflineText": "— je pagina is nu niet bereikbaar. Ze is er weer zodra het knooppunt draait.",
+    "siteBlocks": "Blokken",
+    "siteFromHouse": "Uit het huis",
+    "siteFromHouseHint": "Afspraken en bestanden komen uit het huis zelf. Hier bepaal je alleen of ze ook op de website verschijnen.",
+    "siteHeaderShows": "Wat de kop toont",
+    "siteMandatory": "Verplicht",
+    "siteMandatoryTitle": "Een pagina zonder verantwoordelijke bestaat niet (§ 5 DDG)",
+    "siteAlwaysThere": "Staat er altijd — verplichte informatie",
+    "siteOpenTop": "bovenaan open",
+    "siteFolded": "ingeklapt",
+    "siteOpenTopNamed": "{{name}}: bovenaan open",
+    "siteEditNamed": "{{name}} bewerken",
+    "siteShowNamed": "Openbaar tonen: {{name}}",
+    "siteAskShow": "„{{name}}” openbaar tonen?",
+    "siteAskHide": "„{{name}}” weer verbergen?",
+    "siteAskShowText": "Dit blok verlaat de end-to-end-versleuteling. Zodra je het inschakelt, staat het op het knooppunt van je huis en kan iedereen op internet het lezen — zonder Aregoland-account, zonder aanmelden.",
+    "siteAskHideText": "Het blok is meteen van je pagina verdwenen. Wat zoekmachines of lezers al hebben gekopieerd, kunnen we niet terughalen — dat kan niemand.",
+    "siteMakePublic": "Openbaar maken",
+    "siteHide": "Verbergen",
+    "siteGoesOut": "Wat naar buiten gaat:",
+    "siteStaysIn": "Wat niet naar buiten gaat:",
+    "siteStaysInText": "Al het andere uit het huis — kamers, chats, leden.",
+    "siteStandKopf": "Staat anders in de kop naast de naam",
+    "siteStandAppOn": "Aan · knop „App öffnen” bovenaan de pagina",
+    "siteStandAppOff": "Uit",
+    "siteStandEvents": "De afspraken van het huis die als openbaar zijn gemarkeerd",
+    "siteStandFiles": "De vrijgegeven bestanden van het huis",
+    "siteStandEmpty": "Nog niets ingevuld",
+    "siteEntries_one": "{{count}} item",
+    "siteEntries_other": "{{count}} items",
+    "siteChars": "Tekens: {{n}}",
+    "siteName_impressum": "Colofon",
+    "siteName_app": "Naar de app",
+    "siteName_willkommen": "Welkom",
+    "siteName_links": "Links",
+    "siteName_angebot": "Aanbod",
+    "siteName_beitreten": "Toetreden tot het huis",
+    "siteName_kontakt": "Contact",
+    "siteName_news": "Nieuws",
+    "siteName_datenschutz": "Privacy",
+    "siteName_agb": "Algemene voorwaarden",
+    "siteName_widerruf": "Herroepingsrecht",
+    "siteName_termine": "Afspraken",
+    "siteName_dateien": "Bestanden",
+    "siteName_kopf": "Aantal leden tonen",
+    "siteOut_impressum1": "naam van de verantwoordelijke",
+    "siteOut_impressum2": "postadres",
+    "siteOut_impressum3": "contact",
+    "siteOut_impressum4": "vertegenwoordiging, register en btw, als je die invult",
+    "siteOut_app1": "dat bovenaan de pagina de knop „App öffnen” staat — die leidt naar app.aregoland.eu",
+    "siteOut_heading": "de kop",
+    "siteOut_text": "je tekst",
+    "siteOut_links1": "titel en adres van elke link",
+    "siteOut_angebot1": "titel en tekst van elk item",
+    "siteOut_beitreten3": "de uitnodigingslink — wie die heeft, kan vragen om tot het huis toe te treden",
+    "siteOut_kontakt1": "het postadres",
+    "siteOut_kontakt2": "het telefoonnummer",
+    "siteOut_kontakt3": "het e-mailadres",
+    "siteOut_kontakt4": "de openingstijden",
+    "siteOut_news1": "elk bericht met datum, titel en tekst",
+    "siteOut_news2": "NIET: wie in het huis het heeft geschreven",
+    "siteOut_datenschutz1": "je hele privacytekst",
+    "siteOut_agb1": "de hele tekst van je algemene voorwaarden",
+    "siteOut_widerruf1": "je hele tekst over het herroepingsrecht",
+    "siteOut_termine1": "titel, datum, tijd en plaats van elke openbare afspraak",
+    "siteOut_termine2": "NIET: wie heeft toegezegd",
+    "siteOut_dateien1": "titel, bestandsnaam en grootte van elk vrijgegeven bestand",
+    "siteOut_dateien2": "afbeeldingen en video's toont de pagina direct — iedereen op internet ziet ze, ook kinderen",
+    "siteOut_dateien3": "de controlesom en de ID van het HUIS in het zegel gaan mee, de pagina toont ze niet",
+    "siteOut_kopf1": "hoeveel mensen er in het huis zijn — alleen het aantal, nooit een naam",
+    "siteBlockPublic": "Dit blok is nu openbaar. Opgeslagen wijzigingen staan meteen online.",
+    "siteBlockHidden": "Dit blok is nu niet openbaar. Wat je hier invult, blijft bewaard tot je het inschakelt.",
+    "siteItemEntry": "Item {{n}}",
+    "siteItemEntryRemove": "Item {{n}} verwijderen",
+    "siteItemEntryAdd": "Item toevoegen",
+    "siteItemEntryMax": "Meer dan {{max}} items kan niet — haal er een weg om een nieuw item toe te voegen.",
+    "siteItemLink": "Link {{n}}",
+    "siteItemLinkRemove": "Link {{n}} verwijderen",
+    "siteItemLinkAdd": "Link toevoegen",
+    "siteItemLinkMax": "Meer dan {{max}} links kan niet — haal er een weg om een nieuwe toe te voegen.",
+    "siteItemPost": "Bericht {{n}}",
+    "siteItemPostRemove": "Bericht {{n}} verwijderen",
+    "siteItemPostAdd": "Bericht toevoegen",
+    "siteItemPostMax": "Meer dan {{max}} berichten kan niet — haal er een weg om een nieuw bericht toe te voegen.",
+    "siteItemCount": "{{n}} van {{max}}",
+    "siteEmptied": "Je hebt alles leeggemaakt. Als je zo opslaat, gaat het blok uit — leeg kan het niet openbaar zijn.",
+    "siteSaving": "Wordt opgeslagen …",
+    "siteFormatHint": "Wat je hier markeert, staat op je pagina als kop, lijst, vet of in een kader. Elke regel blijft een regel.",
+    "siteErrMandatory": "Dit is verplicht.",
+    "siteErrHttps": "Het adres moet met https:// beginnen.",
+    "siteErrLinkTitle": "Een link heeft een titel nodig.",
+    "siteErrPhone": "Dat is geen telefoonnummer. Vul een nummer in of laat het veld leeg.",
+    "siteErrInvite": "Dat is geen uitnodigingslink van een Aregoland-huis.",
+    "siteErrJoinNeeds": "„Toetreden tot het huis” heeft deze informatie nodig.",
+    "siteErrEmpty": "Vul eerst iets in — leeg kan het blok niet openbaar zijn.",
+    "siteIntro_impressum": "Deze gegevens staan onderaan je pagina. Ze zijn verplicht (§ 5 DDG) en kunnen niet worden uitgeschakeld.",
+    "siteIntro_willkommen": "Het eerste deel van je pagina, helemaal bovenaan, boven al het andere.",
+    "siteIntro_angebot": "Staat als eigen deel op de pagina — één kaart per item, in deze volgorde.",
+    "siteIntro_links": "Staat als deel „Links” op de pagina. Elk item wordt een link die in een nieuw tabblad opent; eronder staat waar die heen leidt.",
+    "siteIntro_beitreten": "Een deel met de knop „Haus beitreten”. Die leidt via je uitnodiging naar de app; eronder staat altijd dat je nieuwe leden zelf toelaat. Het is alleen openbaar als alle drie de gegevens zijn ingevuld.",
+    "siteIntro_kontakt": "Staat als eigen deel „Kontakt” op de pagina. Wat je leeg laat, wordt daar weggelaten.",
+    "siteIntro_news": "Staat als deel „Neuigkeiten” op de pagina, in deze volgorde. Wie in het huis een bericht heeft geschreven, gaat nooit mee naar buiten.",
+    "siteIntro_datenschutz": "Je hele privacytekst. Die krijgt een eigen deel en er staat een link naartoe op elke pagina.",
+    "siteIntro_agb": "Je volledige algemene voorwaarden. Ze krijgen een eigen deel op de pagina.",
+    "siteIntro_widerruf": "Je hele tekst over het herroepingsrecht. Die krijgt een eigen deel op de pagina.",
+    "siteField_responsible": "Verantwoordelijk",
+    "siteField_address": "Postadres",
+    "siteField_contact": "Contact",
+    "siteField_represented": "Vertegenwoordigd door",
+    "siteField_register": "Register",
+    "siteField_vat": "Btw",
+    "siteField_heading": "Kop",
+    "siteField_text": "Tekst",
+    "siteField_title": "Titel",
+    "siteField_url": "Adres",
+    "siteField_invite": "Uitnodigingslink",
+    "siteField_phone": "Telefoon",
+    "siteField_email": "E-mail",
+    "siteField_hours": "Openingstijden",
+    "siteField_date": "Datum",
+    "siteHint_responsible": "De persoon of het bedrijf dat voor deze pagina instaat.",
+    "siteHint_address": "Straat, postcode, plaats, land — een adres waar post je bereikt.",
+    "siteHint_contact": "E-mail of telefoonnummer waarop iemand je echt kan bereiken.",
+    "siteHint_represented": "Alleen bij bedrijven en verenigingen: wie ze vertegenwoordigt. Laat anders leeg.",
+    "siteHint_register": "Registerrechtbank en nummer. Laat leeg als je in geen register staat.",
+    "siteHint_vat": "Je btw-nummer — of de zin die voor jou geldt.",
+    "siteHint_paragraphs": "Lege regels blijven lege regels — alinea's staan op de pagina zoals je ze hier maakt.",
+    "siteHint_offerHeading": "Laat leeg, dan staat er „Was wir machen”.",
+    "siteHint_https": "Alleen adressen die met https:// beginnen.",
+    "siteHint_steps": "Regels blijven regels — een genummerde uitleg staat er zoals je die schrijft.",
+    "siteHint_invite": "Maak in het huis een uitnodiging en plak de link hier. Die is geldig zolang je apparaat de app minstens elke 3 dagen opent.",
+    "siteExample_responsible": "Timmerbedrijf Voorbeeld",
+    "siteExample_address": "Voorbeeldstraat 14\n1234 AB Voorbeeldstad\nNederland",
+    "siteExample_register": "Voorbeeldregister, nr. 12345",
+    "siteExample_heading": "Hout dat blijft",
+    "siteExample_offer": "Meubels op maat",
+    "siteExample_link": "Onze eerste video",
+    "siteExample_join": "Doe mee",
+    "siteExample_hours": "Ma–vr 9–17 uur\nZa op afspraak",
+    "websiteSectionTitle": "Website",
+    "calendarSubToWebsite": "Naar het gedeelte Website",
+    "sitePublishErr_no_account": "Geen account op dit apparaat.",
+    "sitePublishErr_block_not_founder": "Alleen de oprichter van dit huis kan de website wijzigen.",
+    "sitePublishErr_impressum_locked": "Het colofon kan niet worden uitgeschakeld: een pagina zonder verantwoordelijke bestaat niet (§ 5 DDG).",
+    "sitePublishErr_block_not_kept": "Er is geen ruimte meer op dit apparaat — de wijziging is niet opgeslagen.",
+    "sitePublishErr_unknown_block": "De server kent dit blok niet — de app is waarschijnlijk ouder dan de server.",
+    "sitePublishErr_block_empty": "Zonder inhoud kan het blok niet openbaar zijn. Vul eerst iets in.",
+    "sitePublishErr_link_invalid": "Een link heeft een titel nodig en een adres dat met https:// begint.",
+    "sitePublishErr_invite_invalid": "Dat is geen uitnodigingslink van een Aregoland-huis.",
+    "sitePublishErr_beitreten_incomplete": "„Toetreden tot het huis” heeft een kop, tekst en uitnodigingslink nodig voordat het openbaar kan zijn.",
+    "siteLoading": "Wordt geladen …"
   },
   "childProfile": {
     "title": "Kinderprofielen"
@@ -3727,7 +3895,92 @@
     "bedienung": {
       "searchPlaceholder": "Zoeken in de handleiding …",
       "noResults": "Geen resultaten."
-    }
+    },
+    "emergencyCat": {
+      "akut": "Acuut noodgeval",
+      "krise-suizid": "Psychische crisis & zelfdoding",
+      "kinder-jugend": "Kinderen & jongeren",
+      "gewalt": "Huiselijk & seksueel geweld",
+      "opferhilfe": "Slachtofferhulp",
+      "sucht": "Verslaving",
+      "schwangerschaft": "Zwanger in nood",
+      "cybermobbing": "Cyberpesten & internetproblemen"
+    },
+    "emergencyContact": {
+      "polizei": {
+        "name": "Politie",
+        "desc": "Bij acuut gevaar, misdrijven of verdachte waarnemingen."
+      },
+      "rettung-feuerwehr": {
+        "name": "Ambulance & brandweer",
+        "desc": "Bij een medisch noodgeval, brand of ongeval."
+      },
+      "giftnotruf-berlin": {
+        "name": "Gifnoodnummer (Berlijn)",
+        "desc": "Advies bij vergiftiging — per regio geregeld. Voorbeeld Berlijn/Brandenburg. Andere Duitse deelstaten hebben eigen nummers."
+      },
+      "telefonseelsorge": {
+        "desc": "Anonieme, gratis hulp bij psychische crises, eenzaamheid of gedachten aan zelfdoding. Telefoon, chat en e-mail."
+      },
+      "u25": {
+        "name": "U25 onlinehulp",
+        "desc": "Hulp per e-mail voor jongeren en jongvolwassenen onder de 25 met gedachten aan zelfdoding. Begeleiding door getrainde leeftijdsgenoten."
+      },
+      "depressionshilfe": {
+        "name": "Deutsche Depressionshilfe — informatielijn",
+        "desc": "Informatie over depressie, behandelmogelijkheden en hulp in de regio.",
+        "hours": "Ma, di, do 13:00–17:00 · wo, vr 08:30–12:30"
+      },
+      "nummer-gegen-kummer-kind": {
+        "name": "Nummer gegen Kummer — telefoonlijn voor kinderen en jongeren",
+        "desc": "Gratis en anonieme hulp voor kinderen en jongeren, waar het ook over gaat.",
+        "hours": "Ma–za 14:00–20:00"
+      },
+      "elterntelefon": {
+        "desc": "Hulp voor ouders bij opvoedvragen, zorgen en conflicten in het gezin.",
+        "hours": "Ma–vr 09:00–17:00 · di, do tot 19:00"
+      },
+      "krisenchat": {
+        "desc": "Hulp via onlinechat in crisissituaties — voor jonge mensen tot 25 jaar."
+      },
+      "hilfetelefon-frauen": {
+        "desc": "Hulp voor vrouwen die met geweld te maken hebben. 18 talen, ook in gebarentaal en eenvoudige taal."
+      },
+      "hilfetelefon-missbrauch": {
+        "desc": "Hulp voor slachtoffers en naasten bij seksueel geweld tegen kinderen en jongeren.",
+        "hours": "Ma, wo, vr 09:00–14:00 · di, do 15:00–20:00"
+      },
+      "hilfetelefon-maenner": {
+        "desc": "Hulp voor mannen die huiselijk of seksueel geweld hebben meegemaakt.",
+        "hours": "Ma–do 08:00–20:00 · vr 08:00–15:00"
+      },
+      "weisser-ring": {
+        "name": "WEISSER RING — telefoonlijn voor slachtoffers",
+        "desc": "Hulp in heel Duitsland voor slachtoffers van misdrijven en hun naasten.",
+        "hours": "Dagelijks 07:00–22:00"
+      },
+      "sucht-drogen-hotline": {
+        "desc": "Hulp in heel Duitsland bij verslavings- en drugsproblemen — ook voor naasten."
+      },
+      "blaues-kreuz": {
+        "desc": "Vereniging voor verslavingshulp met zelfhulpgroepen en adviespunten — zoeken in heel Duitsland via de website."
+      },
+      "bzga-sucht": {
+        "name": "BZgA — advies over verslavingspreventie",
+        "desc": "Telefonisch advies van de Bundeszentrale für gesundheitliche Aufklärung over verslavingspreventie.",
+        "hours": "Ma–do 10:00–22:00 · vr–zo 10:00–18:00"
+      },
+      "schwangere-in-not": {
+        "desc": "Anonieme en vertrouwelijke hulp bij een ongewenste of moeilijke zwangerschap en bij vragen over vertrouwelijk bevallen."
+      },
+      "nummer-gegen-kummer-cyber": {
+        "desc": "Ook het eerste aanspreekpunt bij cyberpesten, stress op internet of vervelende contacten online."
+      },
+      "juuuport": {
+        "desc": "Onlinehulp van jongeren voor jongeren bij cyberpesten, stress op internet en haatberichten."
+      }
+    },
+    "emergencySub": "Hulp bij een crisis — meteen"
   },
   "menschen": {
     "title": "Mensen",
@@ -4223,5 +4476,10 @@
   "screenLoad": {
     "crashTitle": "Op dit scherm is een fout opgetreden.",
     "reload": "Opnieuw laden"
+  },
+  "lockEmergency": {
+    "title": "Noodcontacten",
+    "hint": "Tik op een telefoonnummer om direct te bellen. De vergrendeling blijft actief.",
+    "back": "Terug naar de vergrendeling"
   }
 }

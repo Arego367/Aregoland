@@ -286,6 +286,9 @@ pub const SCENARIOS: &[Row] = &[
     row("calls.guest-key", "calls", &[], &["6.25", "4.12"], &["peers", "sender", "key"], None),
     // 6785: the call screen drawn in Greek — no word of it is fixed in the code.
     row("calls.call-words", "calls", &[], &["6.25", "11.12"], &["free", "tiles", "own"], None),
+    // 6785: the website settings and the emergency hotlines, drawn in Greek like the call screen.
+    row("house.website-words", "house", &[], &["6.107"], &["states", "ask", "sheets"], None),
+    row("connection.emergency-words", "connection", &[], &["2.3.4", "0.27"], &["tab", "lock"], None),
     // 6735: the video call's hidden controls stay reachable by key, focus and screen reader.
     row("calls.controls-keyboard", "calls", &[], &["6.25", "11.12", "4.90"], &["hidden", "key", "focus"], None),
     // 6743: the speaking mark follows the sound that arrives, never a live but silent track.

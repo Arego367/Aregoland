@@ -9,7 +9,7 @@
  */
 
 import { SealedStore, type KV, type LockState, type DeviceKey, type SealedState } from "./sealed-store";
-import { TEXTS } from "./texts";
+import { LANGUAGE, TEXTS } from "./texts";
 import type { FillAnswer, PairCodeAnswer, PairQrAnswer, PasskeyPromptAnswer, Request, StateAnswer, UnlockAnswer, VaultAnswer } from "./messages";
 import { fillLogin } from "./fill-login";
 import type { FieldKind } from "./fields";
@@ -65,7 +65,7 @@ async function ensureEngine(): Promise<void> {
       await chrome.offscreen.createDocument({
         url: "engine.html",
         reasons: ["WEB_RTC"],
-        justification: "Verbindung zu den eigenen Aregoland-Geräten, um den Tresor zu empfangen.",
+        justification: "Connection to the person's own Aregoland devices, to receive the vault.",
       });
     }
     return;
@@ -312,7 +312,7 @@ async function answerContent(req: ContentRequest, page: { host: string; tabId: n
   if (req.kind === "cs-suggest") {
     if (!matching.length) return { state: "none" } satisfies SuggestAnswer;
     const rows: SuggestRow[] = [];
-    for (const i of [...matching].sort((a, b) => a.name.localeCompare(b.name, "de"))) {
+    for (const i of [...matching].sort((a, b) => a.name.localeCompare(b.name, LANGUAGE))) {
       if (req.field === "code") {
         const c = await codeNow(i);
         if (c) rows.push({ id: i.id, name: i.name, title: i.name, code: c.code, left: c.left });

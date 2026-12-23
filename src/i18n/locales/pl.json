@@ -86,7 +86,13 @@
     "durationUnitAria": "{{label}} — jednostka",
     "imageLoadFailed": "Nie udało się wczytać obrazu",
     "pickYear": "Wybierz rok",
-    "typeYearError": "Wpisz rok od {{min}} do {{max}}."
+    "typeYearError": "Wpisz rok od {{min}} do {{max}}.",
+    "noticeKindError": "Błąd:",
+    "noticeKindDanger": "Niebezpieczeństwo:",
+    "noticeKindWarning": "Ostrzeżenie:",
+    "noticeKindHint": "Wskazówka:",
+    "noticeKindInfo": "Informacja:",
+    "noticeKindConfirmed": "Potwierdzono:"
   },
   "dragSort": {
     "handle": "Przesuń {{name}}"
@@ -3673,7 +3679,169 @@
     "schoolHolidayTypeLabel": "Typ",
     "schoolHolidayType_holiday": "Ferie",
     "schoolHolidayType_closure": "Zamknięcie",
-    "schoolHolidayType_teacher_day": "Dzień pedagogiczny"
+    "schoolHolidayType_teacher_day": "Dzień pedagogiczny",
+    "siteOnlineIntro": "To, co jest tu włączone, znajduje się w otwartym internecie — można to przeczytać bez konta Aregoland.",
+    "siteToNodes": "Do sekcji Węzły",
+    "siteReadFailed": "Nie udało się teraz odczytać węzłów twojego domu. Spróbuj ponownie za chwilę.",
+    "siteReadAgain": "Spróbuj ponownie",
+    "siteNoNode": "Twoja strona internetowa leży na węźle twojego domu, pod twoim własnym adresem — nie w Aregoland. Najpierw ustaw węzeł dla całego domu.",
+    "siteNoDomain": "Twój węzeł „{{name}}” nie ma jeszcze własnego adresu. Bez niego nie ma strony internetowej. Ustaw swoją domenę na węźle, a twoja strona będzie pod nią dostępna.",
+    "siteOnNode": "Na twoim węźle „{{name}}”. Adres i certyfikat ustawiasz na węźle.",
+    "siteNonePublic": "Żaden blok nie jest jeszcze włączony — strona pokazuje tylko twoją notę prawną.",
+    "sitePublicCount": "Publiczne bloki: {{n}} z {{total}}",
+    "siteNodeOnline": "Węzeł online — twoja strona jest dostępna.",
+    "siteNodeOffline": "Węzeł offline",
+    "siteNodeOfflineText": "— twoja strona jest teraz niedostępna. Wróci, gdy tylko węzeł zacznie działać.",
+    "siteBlocks": "Bloki",
+    "siteFromHouse": "Z domu",
+    "siteFromHouseHint": "Terminy i pliki pochodzą z samego domu. Tutaj decydujesz tylko, czy pojawią się też na stronie internetowej.",
+    "siteHeaderShows": "Co pokazuje górny pasek",
+    "siteMandatory": "Wymagane",
+    "siteMandatoryTitle": "Strona musi podawać osobę odpowiedzialną (§ 5 DDG)",
+    "siteAlwaysThere": "Zawsze widoczne — informacja wymagana",
+    "siteOpenTop": "otwarte u góry",
+    "siteFolded": "zwinięte",
+    "siteOpenTopNamed": "{{name}}: otwarte u góry",
+    "siteEditNamed": "Edytuj: {{name}}",
+    "siteShowNamed": "Pokaż publicznie: {{name}}",
+    "siteAskShow": "Pokazać „{{name}}” publicznie?",
+    "siteAskHide": "Ukryć ponownie „{{name}}”?",
+    "siteAskShowText": "Ten blok wychodzi poza szyfrowanie end-to-end. Od chwili włączenia leży na węźle twojego domu i może go przeczytać każdy w internecie — bez konta Aregoland, bez logowania.",
+    "siteAskHideText": "Blok od razu znika z twojej strony. Tego, co skopiowały już wyszukiwarki lub czytelnicy, nie możemy cofnąć — nikt nie może.",
+    "siteMakePublic": "Upublicznij",
+    "siteHide": "Ukryj",
+    "siteGoesOut": "Co wychodzi na zewnątrz:",
+    "siteStaysIn": "Co nie wychodzi na zewnątrz:",
+    "siteStaysInText": "Wszystko inne z domu — pokoje, czaty, członkowie.",
+    "siteStandKopf": "W przeciwnym razie widnieje na górnym pasku obok nazwy",
+    "siteStandAppOn": "Włączone · przycisk „App öffnen” u góry strony",
+    "siteStandAppOff": "Wyłączone",
+    "siteStandEvents": "Terminy domu oznaczone jako publiczne",
+    "siteStandFiles": "Udostępnione pliki domu",
+    "siteStandEmpty": "Nic jeszcze nie wpisano",
+    "siteEntries_one": "Pozycje: {{count}}",
+    "siteEntries_other": "Pozycje: {{count}}",
+    "siteChars": "Znaki: {{n}}",
+    "siteName_impressum": "Nota prawna",
+    "siteName_app": "Do aplikacji",
+    "siteName_willkommen": "Witamy",
+    "siteName_links": "Linki",
+    "siteName_angebot": "Oferta",
+    "siteName_beitreten": "Dołącz do domu",
+    "siteName_kontakt": "Kontakt",
+    "siteName_news": "Aktualności",
+    "siteName_datenschutz": "Ochrona danych",
+    "siteName_agb": "Regulamin",
+    "siteName_widerruf": "Prawo odstąpienia",
+    "siteName_termine": "Terminy",
+    "siteName_dateien": "Pliki",
+    "siteName_kopf": "Pokaż liczbę członków",
+    "siteOut_impressum1": "imię i nazwisko lub nazwa osoby odpowiedzialnej",
+    "siteOut_impressum2": "adres pocztowy",
+    "siteOut_impressum3": "kontakt",
+    "siteOut_impressum4": "reprezentacja, rejestr i VAT, jeśli je wpiszesz",
+    "siteOut_app1": "to, że u góry strony jest przycisk „App öffnen” — prowadzi do app.aregoland.eu",
+    "siteOut_heading": "nagłówek",
+    "siteOut_text": "twój tekst",
+    "siteOut_links1": "tytuł i adres każdego linku",
+    "siteOut_angebot1": "tytuł i tekst każdej pozycji",
+    "siteOut_beitreten3": "link z zaproszeniem — kto go ma, może poprosić o dołączenie do domu",
+    "siteOut_kontakt1": "adres pocztowy",
+    "siteOut_kontakt2": "numer telefonu",
+    "siteOut_kontakt3": "adres e-mail",
+    "siteOut_kontakt4": "godziny otwarcia",
+    "siteOut_news1": "każdy wpis z datą, tytułem i tekstem",
+    "siteOut_news2": "NIE: kto w domu go napisał",
+    "siteOut_datenschutz1": "cały twój tekst o ochronie danych",
+    "siteOut_agb1": "cały tekst twojego regulaminu",
+    "siteOut_widerruf1": "całe twoje pouczenie o prawie odstąpienia",
+    "siteOut_termine1": "tytuł, data, godzina i miejsce każdego publicznego terminu",
+    "siteOut_termine2": "NIE: kto potwierdził udział",
+    "siteOut_dateien1": "tytuł, nazwa pliku i rozmiar każdego udostępnionego pliku",
+    "siteOut_dateien2": "zdjęcia i filmy strona pokazuje bezpośrednio — widzi je każdy w sieci, także dzieci",
+    "siteOut_dateien3": "suma kontrolna i identyfikator DOMU w pieczęci idą razem z nimi, strona ich nie pokazuje",
+    "siteOut_kopf1": "ile osób jest w domu — tylko liczba, nigdy imię",
+    "siteBlockPublic": "Ten blok jest teraz publiczny. Zapisane zmiany są od razu widoczne na zewnątrz.",
+    "siteBlockHidden": "Ten blok nie jest teraz publiczny. To, co tu wpiszesz, poczeka, aż go włączysz.",
+    "siteItemEntry": "Pozycja {{n}}",
+    "siteItemEntryRemove": "Usuń pozycję {{n}}",
+    "siteItemEntryAdd": "Dodaj pozycję",
+    "siteItemEntryMax": "Nie można mieć więcej pozycji niż {{max}} — usuń jedną, aby dodać nową.",
+    "siteItemLink": "Link {{n}}",
+    "siteItemLinkRemove": "Usuń link {{n}}",
+    "siteItemLinkAdd": "Dodaj link",
+    "siteItemLinkMax": "Nie można mieć więcej linków niż {{max}} — usuń jeden, aby dodać nowy.",
+    "siteItemPost": "Wpis {{n}}",
+    "siteItemPostRemove": "Usuń wpis {{n}}",
+    "siteItemPostAdd": "Dodaj wpis",
+    "siteItemPostMax": "Nie można mieć więcej wpisów niż {{max}} — usuń jeden, aby dodać nowy.",
+    "siteItemCount": "{{n}} z {{max}}",
+    "siteEmptied": "Wszystko jest wyczyszczone. Jeśli tak zapiszesz, blok się wyłączy — pusty nie może być publiczny.",
+    "siteSaving": "Zapisywanie …",
+    "siteFormatHint": "To, co tu zaznaczysz, pojawi się na twojej stronie jako nagłówek, lista, pogrubienie lub w ramce. Każdy wiersz pozostaje wierszem.",
+    "siteErrMandatory": "Ta informacja jest wymagana.",
+    "siteErrHttps": "Adres musi zaczynać się od https://.",
+    "siteErrLinkTitle": "Link musi mieć tytuł.",
+    "siteErrPhone": "To nie jest numer telefonu. Wpisz numer albo zostaw pole puste.",
+    "siteErrInvite": "To nie jest link z zaproszeniem do domu w Aregoland.",
+    "siteErrJoinNeeds": "Ta informacja jest potrzebna dla „Dołącz do domu”.",
+    "siteErrEmpty": "Najpierw coś wpisz — pusty blok nie może być publiczny.",
+    "siteIntro_impressum": "Te informacje znajdują się na dole twojej strony. Są wymagane (§ 5 DDG) i nie można ich wyłączyć.",
+    "siteIntro_willkommen": "Pierwsza sekcja twojej strony, na samej górze, nad wszystkim innym.",
+    "siteIntro_angebot": "Jest na stronie jako osobna sekcja — jedna karta na pozycję, w tej kolejności.",
+    "siteIntro_links": "Jest na stronie jako sekcja „Links”. Każda pozycja staje się linkiem, który otwiera się w nowej karcie; pod nim widać, dokąd prowadzi.",
+    "siteIntro_beitreten": "Sekcja z przyciskiem „Haus beitreten”. Prowadzi on przez twoje zaproszenie do aplikacji; pod nim zawsze widać informację, że nowych członków przyjmujesz ręcznie. Sekcja jest publiczna tylko ze wszystkimi trzema informacjami.",
+    "siteIntro_kontakt": "Jest na stronie jako osobna sekcja „Kontakt”. To, co zostawisz puste, się tam nie pojawi.",
+    "siteIntro_news": "Jest na stronie jako sekcja „Neuigkeiten”, w tej kolejności. To, kto w domu napisał wpis, nigdy nie wychodzi na zewnątrz.",
+    "siteIntro_datenschutz": "Cały twój tekst o ochronie danych. Otrzymuje osobną sekcję i prowadzi do niego link z każdej strony.",
+    "siteIntro_agb": "Cały twój regulamin. Otrzymuje na stronie osobną sekcję.",
+    "siteIntro_widerruf": "Całe twoje pouczenie o prawie odstąpienia. Otrzymuje na stronie osobną sekcję.",
+    "siteField_responsible": "Osoba odpowiedzialna",
+    "siteField_address": "Adres pocztowy",
+    "siteField_contact": "Kontakt",
+    "siteField_represented": "Reprezentacja",
+    "siteField_register": "Rejestr",
+    "siteField_vat": "VAT",
+    "siteField_heading": "Nagłówek",
+    "siteField_text": "Tekst",
+    "siteField_title": "Tytuł",
+    "siteField_url": "Adres",
+    "siteField_invite": "Link z zaproszeniem",
+    "siteField_phone": "Telefon",
+    "siteField_email": "E-mail",
+    "siteField_hours": "Godziny otwarcia",
+    "siteField_date": "Data",
+    "siteHint_responsible": "Osoba lub firma, która odpowiada za tę stronę.",
+    "siteHint_address": "Ulica, kod pocztowy, miejscowość, kraj — adres, pod który dociera do ciebie poczta.",
+    "siteHint_contact": "E-mail lub numer telefonu, pod którym naprawdę można się z tobą skontaktować.",
+    "siteHint_represented": "Tylko dla firm i stowarzyszeń: kto je reprezentuje. W innym razie zostaw puste.",
+    "siteHint_register": "Sąd rejestrowy i numer. Zostaw puste, jeśli nie figurujesz w żadnym rejestrze.",
+    "siteHint_vat": "Twój numer VAT — albo zdanie, które ciebie dotyczy.",
+    "siteHint_paragraphs": "Puste wiersze pozostają puste — akapity są na stronie takie, jak je tu ustawisz.",
+    "siteHint_offerHeading": "Zostaw puste, a będzie tam „Was wir machen”.",
+    "siteHint_https": "Tylko adresy, które zaczynają się od https://.",
+    "siteHint_steps": "Wiersze pozostają wierszami — numerowana instrukcja wygląda tak, jak ją napiszesz.",
+    "siteHint_invite": "Utwórz w domu zaproszenie i wklej tu jego link. Jest ważne, dopóki twoje urządzenie otwiera aplikację co najmniej raz na 3 dni.",
+    "siteExample_responsible": "Stolarnia Przykład",
+    "siteExample_address": "ul. Przykładowa 14\n12-345 Przykładowo\nPolska",
+    "siteExample_register": "Sąd Przykładowy, nr 12345",
+    "siteExample_heading": "Drewno, które zostaje",
+    "siteExample_offer": "Meble na wymiar",
+    "siteExample_link": "Nasz pierwszy film",
+    "siteExample_join": "Dołącz do nas",
+    "siteExample_hours": "Pn.–Pt. 9–17\nSob. po uzgodnieniu",
+    "websiteSectionTitle": "Strona internetowa",
+    "calendarSubToWebsite": "Do sekcji Strona internetowa",
+    "sitePublishErr_no_account": "Brak konta na tym urządzeniu.",
+    "sitePublishErr_block_not_founder": "Tylko założyciel tego domu może zmieniać stronę internetową.",
+    "sitePublishErr_impressum_locked": "Noty prawnej nie można wyłączyć: nie ma strony bez osoby odpowiedzialnej (§ 5 DDG).",
+    "sitePublishErr_block_not_kept": "Na tym urządzeniu nie ma już miejsca — zmiana nie została zapisana.",
+    "sitePublishErr_unknown_block": "Serwer nie zna tego bloku — aplikacja jest prawdopodobnie starsza niż serwer.",
+    "sitePublishErr_block_empty": "Bez treści blok nie może być publiczny. Najpierw coś wpisz.",
+    "sitePublishErr_link_invalid": "Link musi mieć tytuł i adres, który zaczyna się od https://.",
+    "sitePublishErr_invite_invalid": "To nie jest link z zaproszeniem do domu w Aregoland.",
+    "sitePublishErr_beitreten_incomplete": "„Dołącz do domu” wymaga nagłówka, tekstu i linku z zaproszeniem, zanim będzie mogło być publiczne.",
+    "siteLoading": "Wczytywanie…"
   },
   "childProfile": {
     "title": "Profile dzieci"
@@ -3729,7 +3897,92 @@
     "bedienung": {
       "searchPlaceholder": "Szukaj w instrukcji obsługi…",
       "noResults": "Brak wyników."
-    }
+    },
+    "emergencyCat": {
+      "akut": "Nagły wypadek",
+      "krise-suizid": "Kryzys psychiczny i samobójstwo",
+      "kinder-jugend": "Dzieci i młodzież",
+      "gewalt": "Przemoc domowa i seksualna",
+      "opferhilfe": "Pomoc ofiarom",
+      "sucht": "Uzależnienie",
+      "schwangerschaft": "Ciąża w trudnej sytuacji",
+      "cybermobbing": "Cyberprzemoc i problemy w internecie"
+    },
+    "emergencyContact": {
+      "polizei": {
+        "name": "Policja",
+        "desc": "W razie bezpośredniego zagrożenia, przestępstw lub podejrzanych obserwacji."
+      },
+      "rettung-feuerwehr": {
+        "name": "Pogotowie ratunkowe i straż pożarna",
+        "desc": "W razie nagłego zagrożenia zdrowia, pożaru lub wypadku."
+      },
+      "giftnotruf-berlin": {
+        "name": "Telefon alarmowy w razie zatruć (Berlin)",
+        "desc": "Porady przy zatruciach — według regionu. Przykład Berlin/Brandenburgia. Inne kraje związkowe Niemiec mają własne numery."
+      },
+      "telefonseelsorge": {
+        "desc": "Anonimowe, bezpłatne wsparcie w kryzysach psychicznych, samotności lub przy myślach samobójczych. Telefon, czat i e-mail."
+      },
+      "u25": {
+        "name": "U25 poradnia online",
+        "desc": "Porady e-mailowe dla młodzieży i młodych dorosłych poniżej 25 lat z myślami samobójczymi. Wspierają ich przeszkoleni rówieśnicy."
+      },
+      "depressionshilfe": {
+        "name": "Deutsche Depressionshilfe — telefon informacyjny",
+        "desc": "Informacje o depresji, możliwościach leczenia i pomocy w regionie.",
+        "hours": "Pn., Wt., Czw. 13:00–17:00 · Śr., Pt. 08:30–12:30"
+      },
+      "nummer-gegen-kummer-kind": {
+        "name": "Nummer gegen Kummer — telefon dla dzieci i młodzieży",
+        "desc": "Bezpłatne i anonimowe porady dla dzieci i młodzieży w każdej sprawie.",
+        "hours": "Pn.–Sob. 14:00–20:00"
+      },
+      "elterntelefon": {
+        "desc": "Porady dla rodziców w sprawach wychowania, trosk i konfliktów w rodzinie.",
+        "hours": "Pn.–Pt. 09:00–17:00 · Wt., Czw. do 19:00"
+      },
+      "krisenchat": {
+        "desc": "Porady na czacie online w sytuacjach kryzysowych — dla młodych ludzi do 25 lat."
+      },
+      "hilfetelefon-frauen": {
+        "desc": "Porady dla kobiet dotkniętych przemocą. 18 języków, także w języku migowym i w języku łatwym do zrozumienia."
+      },
+      "hilfetelefon-missbrauch": {
+        "desc": "Porady dla osób dotkniętych i ich bliskich w przypadkach przemocy seksualnej wobec dzieci i młodzieży.",
+        "hours": "Pn., Śr., Pt. 09:00–14:00 · Wt., Czw. 15:00–20:00"
+      },
+      "hilfetelefon-maenner": {
+        "desc": "Porady dla mężczyzn, którzy doświadczyli przemocy domowej lub seksualnej.",
+        "hours": "Pn.–Czw. 08:00–20:00 · Pt. 08:00–15:00"
+      },
+      "weisser-ring": {
+        "name": "WEISSER RING — telefon dla ofiar",
+        "desc": "Pomoc dla ofiar przestępstw i ich bliskich w całych Niemczech.",
+        "hours": "Codziennie 07:00–22:00"
+      },
+      "sucht-drogen-hotline": {
+        "desc": "Porady w całych Niemczech przy uzależnieniach i problemach z narkotykami — także dla bliskich."
+      },
+      "blaues-kreuz": {
+        "desc": "Związek pomocy uzależnionym z grupami samopomocy i poradniami — wyszukiwanie w całych Niemczech na stronie internetowej."
+      },
+      "bzga-sucht": {
+        "name": "BZgA — porady w zakresie zapobiegania uzależnieniom",
+        "desc": "Porady telefoniczne w zakresie zapobiegania uzależnieniom, których udziela Bundeszentrale für gesundheitliche Aufklärung.",
+        "hours": "Pn.–Czw. 10:00–22:00 · Pt.–Niedz. 10:00–18:00"
+      },
+      "schwangere-in-not": {
+        "desc": "Anonimowe i poufne porady w konfliktach związanych z ciążą i w pytaniach o poufny poród."
+      },
+      "nummer-gegen-kummer-cyber": {
+        "desc": "Także pierwsze miejsce, do którego można się zwrócić przy cyberprzemocy, stresie w sieci lub nieprzyjemnych kontaktach online."
+      },
+      "juuuport": {
+        "desc": "Porady online od młodzieży dla młodzieży przy cyberprzemocy, stresie w sieci i mowie nienawiści."
+      }
+    },
+    "emergencySub": "Pomoc w kryzysie — natychmiast"
   },
   "menschen": {
     "title": "Osoby",
@@ -4225,5 +4478,10 @@
   "screenLoad": {
     "crashTitle": "Na tym ekranie wystąpił błąd.",
     "reload": "Wczytaj ponownie"
+  },
+  "lockEmergency": {
+    "title": "Kontakty alarmowe",
+    "hint": "Dotknięcie numeru telefonu łączy bezpośrednio. Blokada pozostaje włączona.",
+    "back": "Wróć do blokady"
   }
 }

@@ -7721,7 +7721,158 @@
     "nodeReachCauseWrongName": "Its certificate is for a different name.",
     "nodeReachCauseSelfSigned": "It issued its certificate itself, so devices don't trust it.",
     "nodeReachCauseNoLine": "It has no house line set up. Without it the Space can't work.",
-    "nodeReachUnknown": "The server didn't check whether it can be reached from outside."
+    "nodeReachUnknown": "The server didn't check whether it can be reached from outside.",
+    "siteOnlineIntro": "Whatever is switched on here is on the open internet — readable without an Aregoland account.",
+    "siteToNodes": "Go to the node section",
+    "siteReadFailed": "The nodes of your Space could not be read just now. Try again in a moment.",
+    "siteReadAgain": "Try again",
+    "siteNoNode": "Your website lives on a node of your Space, under your own address — not with Aregoland. First set up a node for the whole Space.",
+    "siteNoDomain": "Your node “{{name}}” has no address of its own yet. Without one there is no website. Set up your domain on the node, and your page will be found there.",
+    "siteOnNode": "On your node “{{name}}”. You set up the address and certificate on the node.",
+    "siteNonePublic": "No block switched on yet — the page shows only your legal notice.",
+    "sitePublicCount": "{{n}} of {{total}} blocks public",
+    "siteNodeOnline": "Node online — your page can be reached.",
+    "siteNodeOffline": "Node offline",
+    "siteNodeOfflineText": "— your page cannot be reached right now. It will be back as soon as the node is running.",
+    "siteBlocks": "Blocks",
+    "siteFromHouse": "From the Space",
+    "siteFromHouseHint": "Events and files come from the Space itself. Here you only decide whether they also appear on the website.",
+    "siteHeaderShows": "What the header shows",
+    "siteMandatory": "Required",
+    "siteMandatoryTitle": "A page must name the person responsible for it (§ 5 DDG)",
+    "siteAlwaysThere": "Always shown — required information",
+    "siteOpenTop": "open at top",
+    "siteFolded": "folded",
+    "siteOpenTopNamed": "{{name}}: open at top",
+    "siteEditNamed": "Edit {{name}}",
+    "siteShowNamed": "Show {{name}} publicly",
+    "siteAskShow": "Show “{{name}}” publicly?",
+    "siteAskHide": "Hide “{{name}}” again?",
+    "siteAskShowText": "This block leaves end-to-end encryption. Once switched on, it lies on the node of your Space and can be read by anyone on the internet — without an Aregoland account, without signing in.",
+    "siteAskHideText": "The block is gone from your page at once. What search engines or readers have already copied we cannot take back — nobody can.",
+    "siteMakePublic": "Make public",
+    "siteHide": "Hide",
+    "siteGoesOut": "What goes out:",
+    "siteStaysIn": "What does not go out:",
+    "siteStaysInText": "Everything else from the Space — rooms, chats, members.",
+    "siteStandKopf": "Otherwise stands in the header next to the name",
+    "siteStandAppOn": "On · button „App öffnen“ at the top of the page",
+    "siteStandAppOff": "Off",
+    "siteStandEvents": "The events of the Space marked as public",
+    "siteStandFiles": "The shared files of the Space",
+    "siteStandEmpty": "Nothing entered yet",
+    "siteEntries_one": "{{count}} entry",
+    "siteEntries_other": "{{count}} entries",
+    "siteChars": "{{n}} characters",
+    "siteName_impressum": "Legal notice",
+    "siteName_app": "To the app",
+    "siteName_willkommen": "Welcome",
+    "siteName_links": "Links",
+    "siteName_angebot": "What we offer",
+    "siteName_beitreten": "Join Space",
+    "siteName_kontakt": "Contact",
+    "siteName_news": "News",
+    "siteName_datenschutz": "Privacy",
+    "siteName_agb": "Terms",
+    "siteName_widerruf": "Right of withdrawal",
+    "siteName_termine": "Events",
+    "siteName_dateien": "Files",
+    "siteName_kopf": "Show number of members",
+    "siteOut_impressum1": "Name of the person responsible",
+    "siteOut_impressum2": "Postal address",
+    "siteOut_impressum3": "Contact",
+    "siteOut_impressum4": "Representation, register and VAT, if you enter them",
+    "siteOut_app1": "that the button „App öffnen“ stands at the top of the page — it leads to app.aregoland.eu",
+    "siteOut_heading": "the heading",
+    "siteOut_text": "your text",
+    "siteOut_links1": "title and address of every link",
+    "siteOut_angebot1": "title and text of every entry",
+    "siteOut_beitreten3": "the invitation link — whoever has it can ask to join the Space",
+    "siteOut_kontakt1": "the postal address",
+    "siteOut_kontakt2": "the phone number",
+    "siteOut_kontakt3": "the email address",
+    "siteOut_kontakt4": "the opening hours",
+    "siteOut_news1": "every post with date, title and text",
+    "siteOut_news2": "NOT: who in the Space wrote it",
+    "siteOut_datenschutz1": "your whole privacy text",
+    "siteOut_agb1": "your whole terms text",
+    "siteOut_widerruf1": "your whole notice on the right of withdrawal",
+    "siteOut_termine1": "title, date, time and place of every public event",
+    "siteOut_termine2": "NOT: who said yes",
+    "siteOut_dateien1": "title, file name and size of every shared file",
+    "siteOut_dateien2": "the page shows pictures and videos directly — everyone online sees them, children too",
+    "siteOut_dateien3": "the checksum and the ID of the SPACE in the seal go along, the page does not show them",
+    "siteOut_kopf1": "how many people are in the Space — only the number, never a name",
+    "siteBlockPublic": "This block is public right now. Saved changes are out at once.",
+    "siteBlockHidden": "This block is not public right now. What you enter here stays put until you switch it on.",
+    "siteItemEntry": "Entry {{n}}",
+    "siteItemEntryRemove": "Remove entry {{n}}",
+    "siteItemEntryAdd": "Add entry",
+    "siteItemEntryMax": "More than {{max}} entries are not possible — remove one to add a new one.",
+    "siteItemLink": "Link {{n}}",
+    "siteItemLinkRemove": "Remove link {{n}}",
+    "siteItemLinkAdd": "Add link",
+    "siteItemLinkMax": "More than {{max}} links are not possible — remove one to add a new one.",
+    "siteItemPost": "Post {{n}}",
+    "siteItemPostRemove": "Remove post {{n}}",
+    "siteItemPostAdd": "Add post",
+    "siteItemPostMax": "More than {{max}} posts are not possible — remove one to add a new one.",
+    "siteItemCount": "{{n}} of {{max}}",
+    "siteEmptied": "You have cleared everything. If you save like this, the block switches off — it cannot be public while empty.",
+    "siteSaving": "Saving …",
+    "siteFormatHint": "What you mark here appears on your page as a heading, a list, bold or in a box. Every line stays a line.",
+    "siteErrMandatory": "This information is required.",
+    "siteErrHttps": "The address must begin with https://.",
+    "siteErrLinkTitle": "A link needs a title.",
+    "siteErrPhone": "That is not a phone number. Enter a number or leave the field empty.",
+    "siteErrInvite": "That is not an invitation link of an Aregoland Space.",
+    "siteErrJoinNeeds": "“Join Space” needs this information.",
+    "siteErrEmpty": "Enter something first — the block cannot be public while empty.",
+    "siteIntro_impressum": "This information stands at the bottom of your page. It is required (§ 5 DDG) and cannot be switched off.",
+    "siteIntro_willkommen": "The first section of your page, at the very top above everything else.",
+    "siteIntro_angebot": "Stands as its own section on the page — one card per entry, in this order.",
+    "siteIntro_links": "Stands as the section „Links“ on the page. Every entry becomes a link that opens in a new tab; below it stands where it leads.",
+    "siteIntro_beitreten": "A section with the button „Haus beitreten“. It leads into the app through your invitation; below it always says that you accept new members by hand. It is public only with all three pieces of information.",
+    "siteIntro_kontakt": "Stands as its own section „Kontakt“ on the page. What you leave empty is left out there.",
+    "siteIntro_news": "Stands as the section „Neuigkeiten“ on the page, in this order. Who in the Space wrote a post never goes out with it.",
+    "siteIntro_datenschutz": "Your whole privacy text. It gets its own section and is linked from every page.",
+    "siteIntro_agb": "Your whole terms and conditions. They get their own section on the page.",
+    "siteIntro_widerruf": "Your whole notice on the right of withdrawal. It gets its own section on the page.",
+    "siteField_responsible": "Responsible",
+    "siteField_address": "Postal address",
+    "siteField_contact": "Contact",
+    "siteField_represented": "Represented by",
+    "siteField_register": "Register",
+    "siteField_vat": "VAT",
+    "siteField_heading": "Heading",
+    "siteField_text": "Text",
+    "siteField_title": "Title",
+    "siteField_url": "Address",
+    "siteField_invite": "Invitation link",
+    "siteField_phone": "Phone",
+    "siteField_email": "Email",
+    "siteField_hours": "Opening hours",
+    "siteField_date": "Date",
+    "siteHint_responsible": "The person or company that answers for this page.",
+    "siteHint_address": "Street, postcode, town, country — an address where post reaches you.",
+    "siteHint_contact": "Email or phone number where someone can really reach you.",
+    "siteHint_represented": "Only for companies and associations: who represents them. Otherwise leave empty.",
+    "siteHint_register": "Register court and number. Leave empty if you are in no register.",
+    "siteHint_vat": "Your VAT number — or the sentence that applies to you.",
+    "siteHint_paragraphs": "Empty lines stay empty lines — paragraphs stand on the page the way you set them here.",
+    "siteHint_offerHeading": "Leave empty, then it says „Was wir machen“ there.",
+    "siteHint_https": "Only addresses that begin with https://.",
+    "siteHint_steps": "Lines stay lines — numbered instructions appear the way you write them.",
+    "siteHint_invite": "Create an invitation in the Space and paste its link here. It is valid as long as your device opens the app at least every 3 days.",
+    "siteExample_responsible": "Example Joinery",
+    "siteExample_address": "14 Example Street\n12345 Exampletown\nCountry",
+    "siteExample_register": "Example court, no. 12345",
+    "siteExample_heading": "Wood that lasts",
+    "siteExample_offer": "Made-to-measure furniture",
+    "siteExample_link": "Our first video",
+    "siteExample_join": "Join us",
+    "siteExample_hours": "Mon–Fri 9 am–5 pm\nSat by appointment",
+    "siteLoading": "Loading …"
   },
   "childProfile": {
     "title": "Child Profiles"
@@ -8065,7 +8216,91 @@
     "reportAmend": "Add to it",
     "reportAmendTitle": "Add to report",
     "reportAmendSave": "Save change",
-    "reportAmended": "Added to"
+    "reportAmended": "Added to",
+    "emergencyCat": {
+      "akut": "Acute emergency",
+      "krise-suizid": "Mental crisis & suicide",
+      "kinder-jugend": "Children & young people",
+      "gewalt": "Domestic & sexual violence",
+      "opferhilfe": "Victim support",
+      "sucht": "Addiction",
+      "schwangerschaft": "Pregnancy in distress",
+      "cybermobbing": "Cyberbullying & internet problems"
+    },
+    "emergencyContact": {
+      "polizei": {
+        "name": "Police",
+        "desc": "For immediate danger, crimes or suspicious observations."
+      },
+      "rettung-feuerwehr": {
+        "name": "Ambulance & fire service",
+        "desc": "For a medical emergency, fire or accident."
+      },
+      "giftnotruf-berlin": {
+        "name": "Poison control (Berlin)",
+        "desc": "Advice on poisoning — responsible by region. Example Berlin/Brandenburg. Other German states have their own numbers."
+      },
+      "telefonseelsorge": {
+        "desc": "Anonymous, free counselling for mental crises, loneliness or suicidal thoughts. Phone, chat and email."
+      },
+      "u25": {
+        "name": "U25 online counselling",
+        "desc": "Email counselling for teenagers and young adults under 25 with suicidal thoughts. Support from trained peer counsellors."
+      },
+      "depressionshilfe": {
+        "name": "Deutsche Depressionshilfe — information line",
+        "desc": "Information on depression, treatment options and regional help.",
+        "hours": "Mon, Tue, Thu 13:00–17:00 · Wed, Fri 08:30–12:30"
+      },
+      "nummer-gegen-kummer-kind": {
+        "name": "Nummer gegen Kummer — helpline for children and young people",
+        "desc": "Free and anonymous counselling for children and young people on any concern.",
+        "hours": "Mon–Sat 14:00–20:00"
+      },
+      "elterntelefon": {
+        "desc": "Counselling for parents on questions of upbringing, worries and conflicts in the family.",
+        "hours": "Mon–Fri 09:00–17:00 · Tue, Thu until 19:00"
+      },
+      "krisenchat": {
+        "desc": "Online chat counselling in crisis situations — for young people up to 25."
+      },
+      "hilfetelefon-frauen": {
+        "desc": "Counselling for women affected by violence. 18 languages, also in sign language and easy language."
+      },
+      "hilfetelefon-missbrauch": {
+        "desc": "Counselling for those affected and people close to them in cases of sexual violence against children and young people.",
+        "hours": "Mon, Wed, Fri 09:00–14:00 · Tue, Thu 15:00–20:00"
+      },
+      "hilfetelefon-maenner": {
+        "desc": "Counselling for men who have experienced domestic or sexual violence.",
+        "hours": "Mon–Thu 08:00–20:00 · Fri 08:00–15:00"
+      },
+      "weisser-ring": {
+        "name": "WEISSER RING — helpline for victims",
+        "desc": "Help across Germany for victims of crime and their relatives.",
+        "hours": "Daily 07:00–22:00"
+      },
+      "sucht-drogen-hotline": {
+        "desc": "Counselling across Germany for addiction and drug problems — also for relatives."
+      },
+      "blaues-kreuz": {
+        "desc": "Addiction support association with self-help groups and advice centres — search across Germany on the website."
+      },
+      "bzga-sucht": {
+        "name": "BZgA — advice on preventing addiction",
+        "desc": "Phone advice from the Bundeszentrale für gesundheitliche Aufklärung on preventing addiction.",
+        "hours": "Mon–Thu 10:00–22:00 · Fri–Sun 10:00–18:00"
+      },
+      "schwangere-in-not": {
+        "desc": "Anonymous and confidential counselling on pregnancy conflicts and questions about confidential birth."
+      },
+      "nummer-gegen-kummer-cyber": {
+        "desc": "Also the first place to turn to for cyberbullying, stress on the net or unpleasant contacts online."
+      },
+      "juuuport": {
+        "desc": "Online counselling by young people for young people on cyberbullying, stress on the net and hate speech."
+      }
+    }
   },
   "menschen": {
     "title": "People",

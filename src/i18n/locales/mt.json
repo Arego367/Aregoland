@@ -86,7 +86,13 @@
     "durationUnitAria": "{{label}} — unità",
     "imageLoadFailed": "L-immaġni ma setgħetx titgħabba",
     "pickYear": "Agħżel sena",
-    "typeYearError": "Daħħal sena minn {{min}} sa {{max}}."
+    "typeYearError": "Daħħal sena minn {{min}} sa {{max}}.",
+    "noticeKindError": "Żball:",
+    "noticeKindDanger": "Periklu:",
+    "noticeKindWarning": "Twissija:",
+    "noticeKindHint": "Nota:",
+    "noticeKindInfo": "Informazzjoni:",
+    "noticeKindConfirmed": "Ikkonfermat:"
   },
   "dragSort": {
     "handle": "Ċaqlaq {{name}}"
@@ -3675,7 +3681,169 @@
     "schoolHolidayTypeLabel": "Tip",
     "schoolHolidayType_holiday": "Vaganzi",
     "schoolHolidayType_closure": "Jum ta’ għeluq",
-    "schoolHolidayType_teacher_day": "Jum pedagoġiku"
+    "schoolHolidayType_teacher_day": "Jum pedagoġiku",
+    "siteOnlineIntro": "Dak kollu li hu mixgħul hawn jinsab fuq l-internet miftuħ — jinqara mingħajr kont Aregoland.",
+    "siteToNodes": "Mur fit-taqsima tan-nodi",
+    "siteReadFailed": "In-nodi tal-ispazju tiegħek ma setgħux jinqraw bħalissa. Erġa’ pprova ftit ieħor.",
+    "siteReadAgain": "Erġa’ pprova",
+    "siteNoNode": "Il-websajt tiegħek tinsab fuq nodu tal-ispazju tiegħek, taħt l-indirizz tiegħek stess — mhux għand Aregoland. L-ewwel waqqaf nodu għall-ispazju kollu.",
+    "siteNoDomain": "In-nodu tiegħek “{{name}}” għad m’għandux indirizz tiegħu. Mingħajru m’hemmx websajt. Issettja d-dominju tiegħek fin-nodu, u l-paġna tiegħek tkun tinsab hemm.",
+    "siteOnNode": "Fuq in-nodu tiegħek “{{name}}”. L-indirizz u ċ-ċertifikat tissettjahom fin-nodu.",
+    "siteNonePublic": "Għad m’hemm l-ebda blokka mixgħula — il-paġna turi biss l-avviż legali tiegħek.",
+    "sitePublicCount": "Blokok pubbliċi: {{n}} minn {{total}}",
+    "siteNodeOnline": "In-nodu huwa online — il-paġna tiegħek tista’ tintlaħaq.",
+    "siteNodeOffline": "In-nodu huwa offline",
+    "siteNodeOfflineText": "— il-paġna tiegħek ma tistax tintlaħaq bħalissa. Terġa’ tkun hemm hekk kif in-nodu jkun qed jaħdem.",
+    "siteBlocks": "Blokok",
+    "siteFromHouse": "Mill-ispazju",
+    "siteFromHouseHint": "L-appuntamenti u l-fajls ġejjin mill-ispazju stess. Hawn tiddeċiedi biss jekk jidhrux ukoll fuq il-websajt.",
+    "siteHeaderShows": "X’turi l-parti ta’ fuq",
+    "siteMandatory": "Obbligatorju",
+    "siteMandatoryTitle": "Paġna għandha ssemmi min hu responsabbli għaliha (§ 5 DDG)",
+    "siteAlwaysThere": "Dejjem tidher — informazzjoni obbligatorja",
+    "siteOpenTop": "miftuħa fuq",
+    "siteFolded": "magħluqa",
+    "siteOpenTopNamed": "{{name}}: miftuħa fuq",
+    "siteEditNamed": "Editja: {{name}}",
+    "siteShowNamed": "Uri pubblikament: {{name}}",
+    "siteAskShow": "Turi “{{name}}” pubblikament?",
+    "siteAskHide": "Terġa’ taħbi “{{name}}”?",
+    "siteAskShowText": "Din il-blokka toħroġ miċ-ċifrar minn tarf sa tarf. Malli tinxtegħel, tkun fuq in-nodu tal-ispazju tiegħek u jista’ jaqraha kulħadd fuq l-internet — mingħajr kont Aregoland, mingħajr ma jidħol.",
+    "siteAskHideText": "Il-blokka titneħħa mill-paġna tiegħek minnufih. Dak li l-magni tat-tiftix jew il-qarrejja diġà kkupjaw ma nistgħux niġbruh lura — ħadd ma jista’.",
+    "siteMakePublic": "Agħmilha pubblika",
+    "siteHide": "Aħbi",
+    "siteGoesOut": "X’joħroġ:",
+    "siteStaysIn": "X’ma joħroġx:",
+    "siteStaysInText": "Il-bqija kollha mill-ispazju — kmamar, chats, membri.",
+    "siteStandKopf": "Meta jinxtegħel, jidher fil-parti ta’ fuq ħdejn l-isem",
+    "siteStandAppOn": "Mixgħul · buttuna “App öffnen” fin-naħa ta’ fuq tal-paġna",
+    "siteStandAppOff": "Mitfi",
+    "siteStandEvents": "L-appuntamenti tal-ispazju mmarkati bħala pubbliċi",
+    "siteStandFiles": "Il-fajls maqsuma tal-ispazju",
+    "siteStandEmpty": "Għadu ma ddaħħal xejn",
+    "siteEntries_one": "Entrati: {{count}}",
+    "siteEntries_other": "Entrati: {{count}}",
+    "siteChars": "Karattri: {{n}}",
+    "siteName_impressum": "Avviż legali",
+    "siteName_app": "Lejn l-app",
+    "siteName_willkommen": "Merħba",
+    "siteName_links": "Links",
+    "siteName_angebot": "X’noffru",
+    "siteName_beitreten": "Issieħeb fl-ispazju",
+    "siteName_kontakt": "Kuntatt",
+    "siteName_news": "Aħbarijiet",
+    "siteName_datenschutz": "Privatezza",
+    "siteName_agb": "Termini u kundizzjonijiet",
+    "siteName_widerruf": "Dritt ta’ rtirar",
+    "siteName_termine": "Appuntamenti",
+    "siteName_dateien": "Fajls",
+    "siteName_kopf": "Uri n-numru ta’ membri",
+    "siteOut_impressum1": "l-isem tal-persuna responsabbli",
+    "siteOut_impressum2": "indirizz postali",
+    "siteOut_impressum3": "kuntatt",
+    "siteOut_impressum4": "ir-rappreżentanza, ir-reġistru u l-VAT, jekk iddaħħalhom",
+    "siteOut_app1": "li fin-naħa ta’ fuq tal-paġna hemm il-buttuna “App öffnen” — twassal għal app.aregoland.eu",
+    "siteOut_heading": "l-intestatura",
+    "siteOut_text": "it-test tiegħek",
+    "siteOut_links1": "it-titlu u l-indirizz ta’ kull link",
+    "siteOut_angebot1": "it-titlu u t-test ta’ kull entrata",
+    "siteOut_beitreten3": "il-link tal-istedina — min għandu dan jista’ jitlob li jidħol fl-ispazju",
+    "siteOut_kontakt1": "l-indirizz postali",
+    "siteOut_kontakt2": "in-numru tat-telefon",
+    "siteOut_kontakt3": "l-indirizz tal-email",
+    "siteOut_kontakt4": "il-ħinijiet tal-ftuħ",
+    "siteOut_news1": "kull post bid-data, it-titlu u t-test",
+    "siteOut_news2": "MHUX: min kitbu fl-ispazju",
+    "siteOut_datenschutz1": "it-test kollu tiegħek dwar il-privatezza",
+    "siteOut_agb1": "it-test kollu tat-termini u l-kundizzjonijiet tiegħek",
+    "siteOut_widerruf1": "l-avviż kollu tiegħek dwar id-dritt ta’ rtirar",
+    "siteOut_termine1": "it-titlu, id-data, il-ħin u l-post ta’ kull appuntament pubbliku",
+    "siteOut_termine2": "MHUX: min qal li ġej",
+    "siteOut_dateien1": "it-titlu, l-isem tal-fajl u d-daqs ta’ kull fajl maqsum",
+    "siteOut_dateien2": "il-paġna turi r-ritratti u l-vidjos direttament — jarahom kulħadd fuq l-internet, anke t-tfal",
+    "siteOut_dateien3": "iċ-checksum u l-identifikatur tal-ISPAZJU fis-siġill joħorġu wkoll, il-paġna ma turihomx",
+    "siteOut_kopf1": "kemm hemm nies fl-ispazju — in-numru biss, qatt isem",
+    "siteBlockPublic": "Din il-blokka hija pubblika bħalissa. Il-bidliet issejvjati joħorġu minnufih.",
+    "siteBlockHidden": "Din il-blokka mhix pubblika bħalissa. Dak li ddaħħal hawn jibqa’ hawn sakemm tixgħelha.",
+    "siteItemEntry": "Entrata {{n}}",
+    "siteItemEntryRemove": "Neħħi l-entrata {{n}}",
+    "siteItemEntryAdd": "Żid entrata",
+    "siteItemEntryMax": "Aktar minn {{max}} entrata mhux possibbli — neħħi waħda biex iżżid oħra ġdida.",
+    "siteItemLink": "Link {{n}}",
+    "siteItemLinkRemove": "Neħħi l-link {{n}}",
+    "siteItemLinkAdd": "Żid link",
+    "siteItemLinkMax": "Aktar minn {{max}} link mhux possibbli — neħħi wieħed biex iżżid ieħor ġdid.",
+    "siteItemPost": "Post {{n}}",
+    "siteItemPostRemove": "Neħħi l-post {{n}}",
+    "siteItemPostAdd": "Żid post",
+    "siteItemPostMax": "Aktar minn {{max}} post mhux possibbli — neħħi wieħed biex iżżid ieħor ġdid.",
+    "siteItemCount": "{{n}} minn {{max}}",
+    "siteEmptied": "Battalt kollox. Jekk tissejvja hekk, il-blokka tintefa — vojta ma tistax tkun pubblika.",
+    "siteSaving": "Qed jiġi ssejvjat …",
+    "siteFormatHint": "Dak li timmarka hawn jidher fuq il-paġna tiegħek bħala intestatura, lista, b’tipa ħoxna jew f’kaxxa. Kull linja tibqa’ linja.",
+    "siteErrMandatory": "Din l-informazzjoni hija obbligatorja.",
+    "siteErrHttps": "L-indirizz irid jibda b’https://.",
+    "siteErrLinkTitle": "Link jeħtieġ titlu.",
+    "siteErrPhone": "Dan mhuwiex numru tat-telefon. Daħħal numru jew ħalli l-kaxxa vojta.",
+    "siteErrInvite": "Dan mhuwiex link ta’ stedina għal spazju Aregoland.",
+    "siteErrJoinNeeds": "Il-blokka “Issieħeb fl-ispazju” teħtieġ din l-informazzjoni.",
+    "siteErrEmpty": "L-ewwel daħħal xi ħaġa — il-blokka ma tistax tkun pubblika meta tkun vojta.",
+    "siteIntro_impressum": "Din l-informazzjoni tidher fil-qiegħ tal-paġna tiegħek. Hija obbligatorja (§ 5 DDG) u ma tistax tintefa.",
+    "siteIntro_willkommen": "L-ewwel taqsima tal-paġna tiegħek, fuq nett, fuq kull ħaġa oħra.",
+    "siteIntro_angebot": "Tidher bħala taqsima għaliha fuq il-paġna — karta għal kull entrata, f’din l-ordni.",
+    "siteIntro_links": "Tidher bħala t-taqsima “Links” fuq il-paġna. Kull entrata ssir link li jinfetaħ f’tab ġdida; taħtu jinkiteb fejn iwassal.",
+    "siteIntro_beitreten": "Taqsima bil-buttuna “Haus beitreten”. Twassal għall-app permezz tal-istedina tiegħek; taħtha dejjem jinkiteb li taċċetta l-membri l-ġodda bl-idejn. Tkun pubblika biss bit-tliet informazzjonijiet kollha.",
+    "siteIntro_kontakt": "Tidher bħala taqsima għaliha “Kontakt” fuq il-paġna. Dak li tħalli vojt ma jidhirx hemm.",
+    "siteIntro_news": "Tidher bħala t-taqsima “Neuigkeiten” fuq il-paġna, f’din l-ordni. Min kiteb post fl-ispazju qatt ma joħroġ miegħu.",
+    "siteIntro_datenschutz": "It-test kollu tiegħek dwar il-privatezza. Ikollu taqsima għalih u jkun hemm link għalih minn kull paġna.",
+    "siteIntro_agb": "It-termini u l-kundizzjonijiet kollha tiegħek. Ikollhom taqsima għalihom fuq il-paġna.",
+    "siteIntro_widerruf": "L-avviż kollu tiegħek dwar id-dritt ta’ rtirar. Ikollu taqsima għalih fuq il-paġna.",
+    "siteField_responsible": "Responsabbli",
+    "siteField_address": "Indirizz postali",
+    "siteField_contact": "Kuntatt",
+    "siteField_represented": "Irrappreżentat minn",
+    "siteField_register": "Reġistru",
+    "siteField_vat": "VAT",
+    "siteField_heading": "Intestatura",
+    "siteField_text": "Test",
+    "siteField_title": "Titlu",
+    "siteField_url": "Indirizz",
+    "siteField_invite": "Link tal-istedina",
+    "siteField_phone": "Telefon",
+    "siteField_email": "Email",
+    "siteField_hours": "Ħinijiet tal-ftuħ",
+    "siteField_date": "Data",
+    "siteHint_responsible": "Il-persuna jew il-kumpanija li twieġeb għal din il-paġna.",
+    "siteHint_address": "Triq, kodiċi postali, belt, pajjiż — indirizz fejn tasallek il-posta.",
+    "siteHint_contact": "Email jew numru tat-telefon fejn wieħed jista’ tassew jilħqek.",
+    "siteHint_represented": "Għal kumpaniji u għaqdiet biss: min jirrappreżentahom. Inkella ħalliha vojta.",
+    "siteHint_register": "Il-qorti tar-reġistru u n-numru. Ħalliha vojta jekk m’intix f’xi reġistru.",
+    "siteHint_vat": "In-numru tal-VAT tiegħek — jew is-sentenza li tapplika għalik.",
+    "siteHint_paragraphs": "Il-linji vojta jibqgħu linji vojta — il-paragrafi jidhru fuq il-paġna kif tpoġġihom hawn.",
+    "siteHint_offerHeading": "Ħalliha vojta, u hemm jinkiteb “Was wir machen”.",
+    "siteHint_https": "Indirizzi li jibdew b’https:// biss.",
+    "siteHint_steps": "Il-linji jibqgħu linji — struzzjonijiet innumerati jidhru kif tiktibhom.",
+    "siteHint_invite": "Oħloq stedina fl-ispazju u waħħal il-link tagħha hawn. Tibqa’ valida sakemm l-apparat tiegħek jiftaħ l-app mill-inqas kull 3 ijiem.",
+    "siteExample_responsible": "Mastrudaxxa Eżempju",
+    "siteExample_address": "14, Triq l-Eżempju\nBelt l-Eżempju 12345\nPajjiż",
+    "siteExample_register": "Qorti Eżempju, nru 12345",
+    "siteExample_heading": "Injam li jdum",
+    "siteExample_offer": "Għamara bil-qies",
+    "siteExample_link": "L-ewwel vidjo tagħna",
+    "siteExample_join": "Ingħaqad magħna",
+    "siteExample_hours": "Tn–Ġim 9:00–17:00\nSib b’appuntament",
+    "websiteSectionTitle": "Websajt",
+    "calendarSubToWebsite": "Mur fit-taqsima Websajt",
+    "sitePublishErr_no_account": "M’hemm l-ebda kont fuq dan l-apparat.",
+    "sitePublishErr_block_not_founder": "Il-fundatur ta’ dan l-ispazju biss jista’ jbiddel il-websajt.",
+    "sitePublishErr_impressum_locked": "L-avviż legali ma jistax jintefa: ma teżistix paġna mingħajr persuna responsabbli (§ 5 DDG).",
+    "sitePublishErr_block_not_kept": "M’għadx hemm spazju fuq dan l-apparat — il-bidla ma ġietx issejvjata.",
+    "sitePublishErr_unknown_block": "Is-server ma jafx b’din il-blokka — l-app x’aktarx hija eqdem mis-server.",
+    "sitePublishErr_block_empty": "Mingħajr kontenut il-blokka ma tistax tkun pubblika. L-ewwel daħħal xi ħaġa.",
+    "sitePublishErr_link_invalid": "Link jeħtieġ titlu u indirizz li jibda b’https://.",
+    "sitePublishErr_invite_invalid": "Dan mhuwiex link ta’ stedina għal spazju Aregoland.",
+    "sitePublishErr_beitreten_incomplete": "“Issieħeb fl-ispazju” teħtieġ intestatura, test u link tal-istedina qabel tkun tista’ ssir pubblika.",
+    "siteLoading": "Qed jillowdja …"
   },
   "childProfile": {
     "title": "Profili tat-Tfal"
@@ -3731,7 +3899,92 @@
     "bedienung": {
       "searchPlaceholder": "Fittex fil-manwal tal-utent …",
       "noResults": "L-ebda riżultat."
-    }
+    },
+    "emergencyCat": {
+      "akut": "Emerġenza akuta",
+      "krise-suizid": "Kriżi mentali u suwiċidju",
+      "kinder-jugend": "Tfal u żgħażagħ",
+      "gewalt": "Vjolenza domestika u sesswali",
+      "opferhilfe": "Għajnuna għall-vittmi",
+      "sucht": "Vizzju",
+      "schwangerschaft": "Tqala f’diffikultà",
+      "cybermobbing": "Cyberbullying u problemi fuq l-internet"
+    },
+    "emergencyContact": {
+      "polizei": {
+        "name": "Pulizija",
+        "desc": "F’każ ta’ periklu immedjat, reati jew xi ħaġa suspettuża."
+      },
+      "rettung-feuerwehr": {
+        "name": "Ambulanza u servizz tat-tifi tan-nar",
+        "desc": "F’każ ta’ emerġenza medika, nar jew inċident."
+      },
+      "giftnotruf-berlin": {
+        "name": "Linja għall-avvelenament (Berlin)",
+        "desc": "Pariri dwar l-avvelenament — responsabbli skont ir-reġjun. Eżempju: Berlin/Brandenburg. Stati oħra tal-Ġermanja għandhom in-numri tagħhom."
+      },
+      "telefonseelsorge": {
+        "desc": "Pariri anonimi u b’xejn f’każ ta’ kriżi mentali, solitudni jew ħsibijiet ta’ suwiċidju. Telefon, chat u email."
+      },
+      "u25": {
+        "name": "U25 pariri online",
+        "desc": "Pariri bl-email għal adolexxenti u żgħażagħ taħt il-25 sena b’ħsibijiet ta’ suwiċidju. Appoġġ minn konsulenti mħarrġa tal-istess età."
+      },
+      "depressionshilfe": {
+        "name": "Deutsche Depressionshilfe — linja ta’ informazzjoni",
+        "desc": "Informazzjoni dwar id-depressjoni, it-trattament u l-għajnuna reġjonali.",
+        "hours": "Tn, Tli, Ħam 13:00–17:00 · Erb, Ġim 08:30–12:30"
+      },
+      "nummer-gegen-kummer-kind": {
+        "name": "Nummer gegen Kummer — linja għat-tfal u ż-żgħażagħ",
+        "desc": "Pariri b’xejn u anonimi għat-tfal u ż-żgħażagħ dwar kwalunkwe tħassib.",
+        "hours": "Tn–Sib 14:00–20:00"
+      },
+      "elterntelefon": {
+        "desc": "Pariri għall-ġenituri dwar it-trobbija, it-tħassib u l-kunflitti fil-familja.",
+        "hours": "Tn–Ġim 09:00–17:00 · Tli, Ħam sa 19:00"
+      },
+      "krisenchat": {
+        "desc": "Pariri b’chat online f’sitwazzjonijiet ta’ kriżi — għaż-żgħażagħ sa 25 sena."
+      },
+      "hilfetelefon-frauen": {
+        "desc": "Pariri għan-nisa milquta mill-vjolenza. 18-il lingwa, anke bil-lingwa tas-sinjali u b’lingwa faċli."
+      },
+      "hilfetelefon-missbrauch": {
+        "desc": "Pariri għall-persuni milquta u għal dawk qrib tagħhom f’każ ta’ vjolenza sesswali kontra tfal u żgħażagħ.",
+        "hours": "Tn, Erb, Ġim 09:00–14:00 · Tli, Ħam 15:00–20:00"
+      },
+      "hilfetelefon-maenner": {
+        "desc": "Pariri għall-irġiel li għaddew minn vjolenza domestika jew sesswali.",
+        "hours": "Tn–Ħam 08:00–20:00 · Ġim 08:00–15:00"
+      },
+      "weisser-ring": {
+        "name": "WEISSER RING — linja għall-vittmi",
+        "desc": "Għajnuna fil-Ġermanja kollha għall-vittmi tal-kriminalità u l-qraba tagħhom.",
+        "hours": "Kuljum 07:00–22:00"
+      },
+      "sucht-drogen-hotline": {
+        "desc": "Pariri fil-Ġermanja kollha dwar problemi ta’ vizzju u droga — anke għall-qraba."
+      },
+      "blaues-kreuz": {
+        "desc": "Għaqda ta’ għajnuna kontra l-vizzju bi gruppi ta’ għajnuna reċiproka u ċentri ta’ pariri — tfittxija fil-Ġermanja kollha fuq il-websajt."
+      },
+      "bzga-sucht": {
+        "name": "BZgA — pariri dwar il-prevenzjoni tal-vizzju",
+        "desc": "Pariri bit-telefon mill-Bundeszentrale für gesundheitliche Aufklärung dwar il-prevenzjoni tal-vizzju.",
+        "hours": "Tn–Ħam 10:00–22:00 · Ġim–Ħad 10:00–18:00"
+      },
+      "schwangere-in-not": {
+        "desc": "Pariri anonimi u kunfidenzjali dwar kunflitti fit-tqala u mistoqsijiet dwar it-twelid kunfidenzjali."
+      },
+      "nummer-gegen-kummer-cyber": {
+        "desc": "Ukoll l-ewwel post fejn tirrikorri f’każ ta’ cyberbullying, stress fuq l-internet jew kuntatti spjaċevoli online."
+      },
+      "juuuport": {
+        "desc": "Pariri online minn żgħażagħ għal żgħażagħ dwar cyberbullying, stress fuq l-internet u diskors ta’ mibegħda."
+      }
+    },
+    "emergencySub": "Għajnuna fi kriżi — minnufih"
   },
   "menschen": {
     "title": "Nies",
@@ -4227,5 +4480,10 @@
   "screenLoad": {
     "crashTitle": "Seħħ żball fuq din l-iskrin.",
     "reload": "Erġa' tella'"
+  },
+  "lockEmergency": {
+    "title": "Kuntatti ta’ emerġenza",
+    "hint": "Ittappja numru tat-telefon biex iċċempel direttament. Is-sakkar jibqa’ fis-seħħ.",
+    "back": "Lura għas-sakkar"
   }
 }

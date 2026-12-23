@@ -86,7 +86,13 @@
     "durationUnitAria": "{{label}} — unité",
     "imageLoadFailed": "Impossible de charger l’image",
     "pickYear": "Choisir une année",
-    "typeYearError": "Saisis une année entre {{min}} et {{max}}."
+    "typeYearError": "Saisis une année entre {{min}} et {{max}}.",
+    "noticeKindError": "Erreur :",
+    "noticeKindDanger": "Danger :",
+    "noticeKindWarning": "Avertissement :",
+    "noticeKindHint": "Remarque :",
+    "noticeKindInfo": "Information :",
+    "noticeKindConfirmed": "Confirmé :"
   },
   "dragSort": {
     "handle": "Déplacer {{name}}"
@@ -3675,7 +3681,169 @@
     "schoolHolidayTypeLabel": "Type",
     "schoolHolidayType_holiday": "Vacances",
     "schoolHolidayType_closure": "Fermeture",
-    "schoolHolidayType_teacher_day": "Journée pédagogique"
+    "schoolHolidayType_teacher_day": "Journée pédagogique",
+    "siteOnlineIntro": "Ce qui est activé ici se trouve sur l’internet ouvert — lisible sans compte Aregoland.",
+    "siteToNodes": "Aller à la section des nœuds",
+    "siteReadFailed": "Impossible de lire les nœuds de ton espace pour le moment. Réessaie dans un instant.",
+    "siteReadAgain": "Réessayer",
+    "siteNoNode": "Ton site web se trouve sur un nœud de ton espace, sous ta propre adresse — pas chez Aregoland. Installe d’abord un nœud pour tout l’espace.",
+    "siteNoDomain": "Ton nœud « {{name}} » n’a pas encore d’adresse à lui. Sans elle, pas de site web. Configure ton domaine sur le nœud, et ta page se trouvera à cette adresse.",
+    "siteOnNode": "Sur ton nœud « {{name}} ». L’adresse et le certificat se configurent sur le nœud.",
+    "siteNonePublic": "Aucun bloc activé pour l’instant — la page n’affiche que tes mentions légales.",
+    "sitePublicCount": "Blocs publics : {{n}} sur {{total}}",
+    "siteNodeOnline": "Nœud en ligne — ta page est accessible.",
+    "siteNodeOffline": "Nœud hors ligne",
+    "siteNodeOfflineText": "— ta page n’est pas accessible pour le moment. Elle reviendra dès que le nœud fonctionnera.",
+    "siteBlocks": "Blocs",
+    "siteFromHouse": "Depuis l’espace",
+    "siteFromHouseHint": "Les rendez-vous et les fichiers viennent de l’espace lui-même. Ici, tu décides seulement s’ils apparaissent aussi sur le site web.",
+    "siteHeaderShows": "Ce que montre l’en-tête",
+    "siteMandatory": "Obligatoire",
+    "siteMandatoryTitle": "Pas de page sans personne responsable (§ 5 DDG)",
+    "siteAlwaysThere": "Toujours affiché — information obligatoire",
+    "siteOpenTop": "ouvert en haut",
+    "siteFolded": "replié",
+    "siteOpenTopNamed": "{{name}} : ouvert en haut",
+    "siteEditNamed": "Modifier : {{name}}",
+    "siteShowNamed": "Afficher publiquement : {{name}}",
+    "siteAskShow": "Afficher « {{name}} » publiquement ?",
+    "siteAskHide": "Masquer à nouveau « {{name}} » ?",
+    "siteAskShowText": "Ce bloc quitte le chiffrement de bout en bout. Dès que tu l’actives, il se trouve sur le nœud de ton espace et peut être lu par n’importe qui sur internet — sans compte Aregoland, sans connexion.",
+    "siteAskHideText": "Le bloc disparaît aussitôt de ta page. Ce que des moteurs de recherche ou des lecteurs ont déjà copié, nous ne pouvons pas le récupérer — personne ne le peut.",
+    "siteMakePublic": "Rendre public",
+    "siteHide": "Masquer",
+    "siteGoesOut": "Ce qui sort :",
+    "siteStaysIn": "Ce qui ne sort pas :",
+    "siteStaysInText": "Tout le reste de l’espace — salles, chats, membres.",
+    "siteStandKopf": "Sinon, il s’affiche dans l’en-tête à côté du nom",
+    "siteStandAppOn": "Activé · bouton « App öffnen » en haut de la page",
+    "siteStandAppOff": "Désactivé",
+    "siteStandEvents": "Les rendez-vous de l’espace marqués comme publics",
+    "siteStandFiles": "Les fichiers partagés de l’espace",
+    "siteStandEmpty": "Rien de saisi pour l’instant",
+    "siteEntries_one": "{{count}} entrée",
+    "siteEntries_other": "{{count}} entrées",
+    "siteChars": "Caractères : {{n}}",
+    "siteName_impressum": "Mentions légales",
+    "siteName_app": "Vers l’application",
+    "siteName_willkommen": "Bienvenue",
+    "siteName_links": "Liens",
+    "siteName_angebot": "Offre",
+    "siteName_beitreten": "Rejoindre l’espace",
+    "siteName_kontakt": "Contact",
+    "siteName_news": "Actualités",
+    "siteName_datenschutz": "Confidentialité",
+    "siteName_agb": "Conditions générales",
+    "siteName_widerruf": "Droit de rétractation",
+    "siteName_termine": "Rendez-vous",
+    "siteName_dateien": "Fichiers",
+    "siteName_kopf": "Afficher le nombre de membres",
+    "siteOut_impressum1": "nom de la personne responsable",
+    "siteOut_impressum2": "adresse postale",
+    "siteOut_impressum3": "contact",
+    "siteOut_impressum4": "représentation, registre et TVA, si tu les indiques",
+    "siteOut_app1": "le fait que le bouton « App öffnen » se trouve en haut de la page — il mène à app.aregoland.eu",
+    "siteOut_heading": "le titre",
+    "siteOut_text": "ton texte",
+    "siteOut_links1": "titre et adresse de chaque lien",
+    "siteOut_angebot1": "titre et texte de chaque entrée",
+    "siteOut_beitreten3": "le lien d’invitation — quiconque l’a peut demander à rejoindre l’espace",
+    "siteOut_kontakt1": "l’adresse postale",
+    "siteOut_kontakt2": "le numéro de téléphone",
+    "siteOut_kontakt3": "l’adresse e-mail",
+    "siteOut_kontakt4": "les horaires d’ouverture",
+    "siteOut_news1": "chaque article avec date, titre et texte",
+    "siteOut_news2": "PAS : qui l’a écrit dans l’espace",
+    "siteOut_datenschutz1": "tout ton texte de confidentialité",
+    "siteOut_agb1": "tout le texte de tes conditions générales",
+    "siteOut_widerruf1": "toute ton information sur le droit de rétractation",
+    "siteOut_termine1": "titre, date, heure et lieu de chaque rendez-vous public",
+    "siteOut_termine2": "PAS : qui a accepté",
+    "siteOut_dateien1": "titre, nom et taille de chaque fichier partagé",
+    "siteOut_dateien2": "la page affiche directement les images et les vidéos — tout le monde sur le net les voit, les enfants aussi",
+    "siteOut_dateien3": "la somme de contrôle et l’identifiant de l’ESPACE dans le sceau partent aussi, la page ne les affiche pas",
+    "siteOut_kopf1": "combien de personnes sont dans l’espace — seulement le nombre, jamais un nom",
+    "siteBlockPublic": "Ce bloc est public en ce moment. Les modifications enregistrées sont aussitôt en ligne.",
+    "siteBlockHidden": "Ce bloc n’est pas public en ce moment. Ce que tu saisis ici reste en attente jusqu’à ce que tu l’actives.",
+    "siteItemEntry": "Entrée {{n}}",
+    "siteItemEntryRemove": "Enlever l’entrée {{n}}",
+    "siteItemEntryAdd": "Ajouter une entrée",
+    "siteItemEntryMax": "Pas plus de {{max}} entrées possibles — enlèves-en une pour en créer une nouvelle.",
+    "siteItemLink": "Lien {{n}}",
+    "siteItemLinkRemove": "Enlever le lien {{n}}",
+    "siteItemLinkAdd": "Ajouter un lien",
+    "siteItemLinkMax": "Pas plus de {{max}} liens possibles — enlèves-en un pour en créer un nouveau.",
+    "siteItemPost": "Article {{n}}",
+    "siteItemPostRemove": "Enlever l’article {{n}}",
+    "siteItemPostAdd": "Ajouter un article",
+    "siteItemPostMax": "Pas plus de {{max}} articles possibles — enlèves-en un pour en créer un nouveau.",
+    "siteItemCount": "{{n}} sur {{max}}",
+    "siteEmptied": "Tu as tout vidé. Si tu enregistres ainsi, le bloc se désactive — vide, il ne peut pas être public.",
+    "siteSaving": "Enregistrement …",
+    "siteFormatHint": "Ce que tu marques ici apparaît sur ta page comme titre, liste, texte en gras ou encadré. Chaque ligne reste une ligne.",
+    "siteErrMandatory": "Cette information est obligatoire.",
+    "siteErrHttps": "L’adresse doit commencer par https://.",
+    "siteErrLinkTitle": "Un lien a besoin d’un titre.",
+    "siteErrPhone": "Ce n’est pas un numéro de téléphone. Saisis un numéro ou laisse le champ vide.",
+    "siteErrInvite": "Ce n’est pas un lien d’invitation d’un espace Aregoland.",
+    "siteErrJoinNeeds": "« Rejoindre l’espace » a besoin de cette information.",
+    "siteErrEmpty": "Saisis d’abord quelque chose — vide, le bloc ne peut pas être public.",
+    "siteIntro_impressum": "Ces informations se trouvent en bas de ta page. Elles sont obligatoires (§ 5 DDG) et ne peuvent pas être désactivées.",
+    "siteIntro_willkommen": "La première section de ta page, tout en haut, au-dessus de tout le reste.",
+    "siteIntro_angebot": "Forme une section à part sur la page — une carte par entrée, dans cet ordre.",
+    "siteIntro_links": "Apparaît comme section « Links » sur la page. Chaque entrée devient un lien qui s’ouvre dans un nouvel onglet ; en dessous est indiqué où il mène.",
+    "siteIntro_beitreten": "Une section avec le bouton « Haus beitreten ». Il mène à l’application par ton invitation ; en dessous, il est toujours indiqué que tu acceptes les nouveaux membres à la main. Elle n’est publique qu’avec les trois informations.",
+    "siteIntro_kontakt": "Apparaît comme section à part « Kontakt » sur la page. Ce que tu laisses vide n’y figure pas.",
+    "siteIntro_news": "Apparaît comme section « Neuigkeiten » sur la page, dans cet ordre. Le nom de qui a écrit un article dans l’espace ne sort jamais.",
+    "siteIntro_datenschutz": "Tout ton texte de confidentialité. Il a sa propre section et un lien depuis chaque page.",
+    "siteIntro_agb": "Toutes tes conditions générales. Elles ont leur propre section sur la page.",
+    "siteIntro_widerruf": "Toute ton information sur le droit de rétractation. Elle a sa propre section sur la page.",
+    "siteField_responsible": "Responsable",
+    "siteField_address": "Adresse postale",
+    "siteField_contact": "Contact",
+    "siteField_represented": "Représenté par",
+    "siteField_register": "Registre",
+    "siteField_vat": "TVA",
+    "siteField_heading": "Titre de la section",
+    "siteField_text": "Texte",
+    "siteField_title": "Titre",
+    "siteField_url": "Adresse",
+    "siteField_invite": "Lien d’invitation",
+    "siteField_phone": "Téléphone",
+    "siteField_email": "E-mail",
+    "siteField_hours": "Horaires d’ouverture",
+    "siteField_date": "Date",
+    "siteHint_responsible": "La personne ou l’entreprise qui répond de cette page.",
+    "siteHint_address": "Rue, code postal, ville, pays — une adresse où le courrier t’arrive.",
+    "siteHint_contact": "E-mail ou numéro de téléphone où l’on peut vraiment te joindre.",
+    "siteHint_represented": "Seulement pour les entreprises et les associations : qui les représente. Sinon, laisse vide.",
+    "siteHint_register": "Tribunal du registre et numéro. Laisse vide si tu n’es dans aucun registre.",
+    "siteHint_vat": "Ton numéro de TVA — ou la phrase qui s’applique à toi.",
+    "siteHint_paragraphs": "Les lignes vides restent vides — les paragraphes apparaissent sur la page comme tu les places ici.",
+    "siteHint_offerHeading": "Si tu laisses vide, il y sera écrit « Was wir machen ».",
+    "siteHint_https": "Seulement des adresses qui commencent par https://.",
+    "siteHint_steps": "Les lignes restent des lignes — des instructions numérotées apparaissent comme tu les écris.",
+    "siteHint_invite": "Crée une invitation dans l’espace et colle son lien ici. Elle est valable tant que ton appareil ouvre l’application au moins tous les 3 jours.",
+    "siteExample_responsible": "Menuiserie Exemple",
+    "siteExample_address": "14 rue de l’Exemple\n12345 Exempleville\nPays",
+    "siteExample_register": "Tribunal d’Exempleville, n° 12345",
+    "siteExample_heading": "Du bois qui dure",
+    "siteExample_offer": "Meubles sur mesure",
+    "siteExample_link": "Notre première vidéo",
+    "siteExample_join": "Rejoins-nous",
+    "siteExample_hours": "Lun–Ven 9 h–17 h\nSam sur rendez-vous",
+    "websiteSectionTitle": "Site web",
+    "calendarSubToWebsite": "Aller à la section Site web",
+    "sitePublishErr_no_account": "Aucun compte sur cet appareil.",
+    "sitePublishErr_block_not_founder": "Seul le fondateur de cet espace peut modifier le site web.",
+    "sitePublishErr_impressum_locked": "Les mentions légales ne peuvent pas être désactivées : pas de page sans personne responsable (§ 5 DDG).",
+    "sitePublishErr_block_not_kept": "Il n’y a plus de place sur cet appareil — la modification n’est pas enregistrée.",
+    "sitePublishErr_unknown_block": "Le serveur ne connaît pas ce bloc — l’application est sans doute plus ancienne que lui.",
+    "sitePublishErr_block_empty": "Sans contenu, le bloc ne peut pas être public. Saisis d’abord quelque chose.",
+    "sitePublishErr_link_invalid": "Un lien a besoin d’un titre et d’une adresse qui commence par https://.",
+    "sitePublishErr_invite_invalid": "Ce n’est pas un lien d’invitation d’un espace Aregoland.",
+    "sitePublishErr_beitreten_incomplete": "« Rejoindre l’espace » a besoin d’un titre, d’un texte et d’un lien d’invitation avant de pouvoir être public.",
+    "siteLoading": "Chargement …"
   },
   "childProfile": {
     "title": "Profils enfants"
@@ -3731,7 +3899,92 @@
     "bedienung": {
       "searchPlaceholder": "Rechercher dans le mode d'emploi …",
       "noResults": "Aucun résultat."
-    }
+    },
+    "emergencyCat": {
+      "akut": "Urgence immédiate",
+      "krise-suizid": "Crise psychique et suicide",
+      "kinder-jugend": "Enfants et jeunes",
+      "gewalt": "Violences conjugales, familiales et sexuelles",
+      "opferhilfe": "Aide aux victimes",
+      "sucht": "Addiction",
+      "schwangerschaft": "Grossesse en détresse",
+      "cybermobbing": "Cyberharcèlement et problèmes sur internet"
+    },
+    "emergencyContact": {
+      "polizei": {
+        "name": "Police",
+        "desc": "En cas de danger immédiat, de délit ou d’observation suspecte."
+      },
+      "rettung-feuerwehr": {
+        "name": "Ambulance et pompiers",
+        "desc": "En cas d’urgence médicale, d’incendie ou d’accident."
+      },
+      "giftnotruf-berlin": {
+        "name": "Centre antipoison (Berlin)",
+        "desc": "Conseils en cas d’intoxication — compétence par région. Exemple : Berlin/Brandebourg. Les autres Länder allemands ont leurs propres numéros."
+      },
+      "telefonseelsorge": {
+        "desc": "Écoute anonyme et gratuite en cas de crise psychique, de solitude ou de pensées suicidaires. Téléphone, chat et e-mail."
+      },
+      "u25": {
+        "name": "U25 Aide en ligne",
+        "desc": "Aide par e-mail pour les adolescents et les jeunes adultes de moins de 25 ans qui ont des pensées suicidaires. Accompagnement par des jeunes bénévoles formés."
+      },
+      "depressionshilfe": {
+        "name": "Deutsche Depressionshilfe — ligne d’information",
+        "desc": "Informations sur la dépression, les traitements et les aides régionales.",
+        "hours": "Lun, Mar, Jeu 13:00–17:00 · Mer, Ven 08:30–12:30"
+      },
+      "nummer-gegen-kummer-kind": {
+        "name": "Nummer gegen Kummer — ligne d’écoute pour enfants et jeunes",
+        "desc": "Écoute gratuite et anonyme pour les enfants et les jeunes, quel que soit le problème.",
+        "hours": "Lun–Sam 14:00–20:00"
+      },
+      "elterntelefon": {
+        "desc": "Écoute pour les parents : questions d’éducation, soucis et conflits dans la famille.",
+        "hours": "Lun–Ven 09:00–17:00 · Mar, Jeu jusqu’à 19:00"
+      },
+      "krisenchat": {
+        "desc": "Aide par chat en situation de crise — pour les jeunes jusqu’à 25 ans."
+      },
+      "hilfetelefon-frauen": {
+        "desc": "Aide pour les femmes victimes de violences. 18 langues, aussi en langue des signes et en langage facile à lire et à comprendre."
+      },
+      "hilfetelefon-missbrauch": {
+        "desc": "Aide pour les personnes concernées et leurs proches en cas de violences sexuelles contre des enfants et des jeunes.",
+        "hours": "Lun, Mer, Ven 09:00–14:00 · Mar, Jeu 15:00–20:00"
+      },
+      "hilfetelefon-maenner": {
+        "desc": "Aide pour les hommes qui ont subi des violences conjugales, familiales ou sexuelles.",
+        "hours": "Lun–Jeu 08:00–20:00 · Ven 08:00–15:00"
+      },
+      "weisser-ring": {
+        "name": "WEISSER RING — ligne d’aide aux victimes",
+        "desc": "Aide dans toute l’Allemagne pour les victimes de crimes et délits et leurs proches.",
+        "hours": "Tous les jours 07:00–22:00"
+      },
+      "sucht-drogen-hotline": {
+        "desc": "Aide dans toute l’Allemagne pour les problèmes d’addiction et de drogue — aussi pour les proches."
+      },
+      "blaues-kreuz": {
+        "desc": "Association d’aide aux personnes dépendantes, avec groupes d’entraide et centres de conseil — recherche dans toute l’Allemagne sur le site web."
+      },
+      "bzga-sucht": {
+        "name": "BZgA — conseils pour prévenir les addictions",
+        "desc": "Conseils par téléphone de la Bundeszentrale für gesundheitliche Aufklärung pour prévenir les addictions.",
+        "hours": "Lun–Jeu 10:00–22:00 · Ven–Dim 10:00–18:00"
+      },
+      "schwangere-in-not": {
+        "desc": "Conseils anonymes et confidentiels en cas de grossesse conflictuelle et pour les questions sur l’accouchement confidentiel."
+      },
+      "nummer-gegen-kummer-cyber": {
+        "desc": "Aussi un premier contact en cas de cyberharcèlement, de stress sur le net ou de contacts désagréables en ligne."
+      },
+      "juuuport": {
+        "desc": "Aide en ligne par des jeunes pour des jeunes en cas de cyberharcèlement, de stress sur le net et de discours de haine."
+      }
+    },
+    "emergencySub": "De l’aide en cas de crise — tout de suite"
   },
   "menschen": {
     "title": "Personnes",
@@ -4227,5 +4480,10 @@
   "screenLoad": {
     "crashTitle": "Une erreur s'est produite sur cet écran.",
     "reload": "Recharger"
+  },
+  "lockEmergency": {
+    "title": "Contacts d’urgence",
+    "hint": "Appuyer sur un numéro de téléphone appelle directement. Le verrouillage reste en place.",
+    "back": "Retour au verrouillage"
   }
 }

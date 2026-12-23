@@ -86,7 +86,13 @@
     "durationUnitAria": "{{label}} — jednotka",
     "imageLoadFailed": "Obrázek se nepodařilo načíst",
     "pickYear": "Vybrat rok",
-    "typeYearError": "Zadej prosím rok od {{min}} do {{max}}."
+    "typeYearError": "Zadej prosím rok od {{min}} do {{max}}.",
+    "noticeKindError": "Chyba:",
+    "noticeKindDanger": "Nebezpečí:",
+    "noticeKindWarning": "Varování:",
+    "noticeKindHint": "Upozornění:",
+    "noticeKindInfo": "Informace:",
+    "noticeKindConfirmed": "Potvrzeno:"
   },
   "dragSort": {
     "handle": "Přesunout {{name}}"
@@ -3672,7 +3678,169 @@
     "schoolHolidayTypeLabel": "Type",
     "schoolHolidayType_holiday": "Holiday",
     "schoolHolidayType_closure": "Closure",
-    "schoolHolidayType_teacher_day": "Teacher Day"
+    "schoolHolidayType_teacher_day": "Teacher Day",
+    "siteOnlineIntro": "Co je tady zapnuté, je na otevřeném internetu — čitelné i bez účtu Aregoland.",
+    "siteToNodes": "Do sekce Uzly",
+    "siteReadFailed": "Uzly tvého domu se teď nepodařilo načíst. Zkus to za chvíli znovu.",
+    "siteReadAgain": "Zkusit znovu",
+    "siteNoNode": "Tvůj web leží na uzlu tvého domu, pod tvou vlastní adresou — ne u Aregolandu. Nejdřív zřiď uzel pro celý dům.",
+    "siteNoDomain": "Tvůj uzel „{{name}}“ ještě nemá vlastní adresu. Bez ní web nejde. Nastav na uzlu svou doménu a tvoje stránka bude na ní.",
+    "siteOnNode": "Na tvém uzlu „{{name}}“. Adresu a certifikát nastavíš na uzlu.",
+    "siteNonePublic": "Zatím není zapnutý žádný blok — stránka ukazuje jen tvoje právní údaje.",
+    "sitePublicCount": "Veřejné bloky: {{n}} z {{total}}",
+    "siteNodeOnline": "Uzel je online — tvoje stránka je dostupná.",
+    "siteNodeOffline": "Uzel je offline",
+    "siteNodeOfflineText": "— tvoje stránka teď není dostupná. Vrátí se, jakmile uzel poběží.",
+    "siteBlocks": "Bloky",
+    "siteFromHouse": "Z domu",
+    "siteFromHouseHint": "Termíny a soubory pocházejí přímo z domu. Tady určuješ jen to, zda se objeví i na webu.",
+    "siteHeaderShows": "Co ukazuje záhlaví",
+    "siteMandatory": "Povinné",
+    "siteMandatoryTitle": "Stránka bez odpovědné osoby není možná (§ 5 DDG)",
+    "siteAlwaysThere": "Je tu vždy — povinný údaj",
+    "siteOpenTop": "otevřeno nahoře",
+    "siteFolded": "sbaleno",
+    "siteOpenTopNamed": "{{name}}: otevřeno nahoře",
+    "siteEditNamed": "Upravit: {{name}}",
+    "siteShowNamed": "Zobrazit veřejně: {{name}}",
+    "siteAskShow": "Zobrazit „{{name}}“ veřejně?",
+    "siteAskHide": "Znovu skrýt „{{name}}“?",
+    "siteAskShowText": "Tento blok opustí koncové šifrování. Od zapnutí leží na uzlu tvého domu a může ho číst kdokoli na internetu — bez účtu Aregoland, bez přihlášení.",
+    "siteAskHideText": "Z tvé stránky blok zmizí hned. Co už zkopírovaly vyhledávače nebo čtenáři, nemůžeme vzít zpět — to nemůže nikdo.",
+    "siteMakePublic": "Zveřejnit",
+    "siteHide": "Skrýt",
+    "siteGoesOut": "Co jde ven:",
+    "siteStaysIn": "Co ven nejde:",
+    "siteStaysInText": "Všechno ostatní z domu — místnosti, chaty, členové.",
+    "siteStandKopf": "Jinak je v záhlaví vedle názvu",
+    "siteStandAppOn": "Zapnuto · tlačítko „App öffnen“ nahoře na stránce",
+    "siteStandAppOff": "Vypnuto",
+    "siteStandEvents": "Termíny domu označené jako veřejné",
+    "siteStandFiles": "Sdílené soubory domu",
+    "siteStandEmpty": "Zatím nic nevyplněno",
+    "siteEntries_one": "Položky: {{count}}",
+    "siteEntries_other": "Položky: {{count}}",
+    "siteChars": "Znaky: {{n}}",
+    "siteName_impressum": "Právní údaje",
+    "siteName_app": "Do aplikace",
+    "siteName_willkommen": "Vítejte",
+    "siteName_links": "Odkazy",
+    "siteName_angebot": "Nabídka",
+    "siteName_beitreten": "Vstoupit do domu",
+    "siteName_kontakt": "Kontakt",
+    "siteName_news": "Novinky",
+    "siteName_datenschutz": "Ochrana osobních údajů",
+    "siteName_agb": "Obchodní podmínky",
+    "siteName_widerruf": "Odstoupení od smlouvy",
+    "siteName_termine": "Termíny",
+    "siteName_dateien": "Soubory",
+    "siteName_kopf": "Zobrazit počet členů",
+    "siteOut_impressum1": "jméno odpovědné osoby",
+    "siteOut_impressum2": "poštovní adresa",
+    "siteOut_impressum3": "kontakt",
+    "siteOut_impressum4": "zastoupení, rejstřík a DPH, pokud je vyplníš",
+    "siteOut_app1": "to, že nahoře na stránce je tlačítko „App öffnen“ — vede na app.aregoland.eu",
+    "siteOut_heading": "nadpis",
+    "siteOut_text": "tvůj text",
+    "siteOut_links1": "název a adresa každého odkazu",
+    "siteOut_angebot1": "název a text každé položky",
+    "siteOut_beitreten3": "odkaz s pozvánkou — kdo ho má, může požádat o vstup do domu",
+    "siteOut_kontakt1": "poštovní adresa",
+    "siteOut_kontakt2": "telefonní číslo",
+    "siteOut_kontakt3": "e-mailová adresa",
+    "siteOut_kontakt4": "otevírací doba",
+    "siteOut_news1": "každý příspěvek s datem, názvem a textem",
+    "siteOut_news2": "NE: kdo v domě ho napsal",
+    "siteOut_datenschutz1": "celý tvůj text o ochraně osobních údajů",
+    "siteOut_agb1": "celý text tvých obchodních podmínek",
+    "siteOut_widerruf1": "celé tvoje poučení o odstoupení od smlouvy",
+    "siteOut_termine1": "název, datum, čas a místo každého veřejného termínu",
+    "siteOut_termine2": "NE: kdo potvrdil účast",
+    "siteOut_dateien1": "název, jméno souboru a velikost každého sdíleného souboru",
+    "siteOut_dateien2": "obrázky a videa ukazuje stránka přímo — vidí je každý na internetu, i děti",
+    "siteOut_dateien3": "kontrolní součet a identifikátor DOMU v pečeti jdou s nimi, stránka je neukazuje",
+    "siteOut_kopf1": "kolik lidí je v domě — jen číslo, nikdy jméno",
+    "siteBlockPublic": "Tento blok je právě veřejný. Uložené změny jsou hned venku.",
+    "siteBlockHidden": "Tento blok teď není veřejný. Co sem zapíšeš, zůstane ležet, dokud ho nezapneš.",
+    "siteItemEntry": "Položka {{n}}",
+    "siteItemEntryRemove": "Odebrat položku {{n}}",
+    "siteItemEntryAdd": "Přidat položku",
+    "siteItemEntryMax": "Více položek než {{max}} nejde — chceš-li přidat novou, jednu odeber.",
+    "siteItemLink": "Odkaz {{n}}",
+    "siteItemLinkRemove": "Odebrat odkaz {{n}}",
+    "siteItemLinkAdd": "Přidat odkaz",
+    "siteItemLinkMax": "Více odkazů než {{max}} nejde — chceš-li přidat nový, jeden odeber.",
+    "siteItemPost": "Příspěvek {{n}}",
+    "siteItemPostRemove": "Odebrat příspěvek {{n}}",
+    "siteItemPostAdd": "Přidat příspěvek",
+    "siteItemPostMax": "Více příspěvků než {{max}} nejde — chceš-li přidat nový, jeden odeber.",
+    "siteItemCount": "{{n}} z {{max}}",
+    "siteEmptied": "Všechno je vymazané. Když to takhle uložíš, blok se vypne — prázdný nemůže být veřejný.",
+    "siteSaving": "Ukládá se …",
+    "siteFormatHint": "Co tady označíš, bude na tvé stránce jako nadpis, seznam, tučně nebo v rámečku. Každý řádek zůstane řádkem.",
+    "siteErrMandatory": "Tento údaj je povinný.",
+    "siteErrHttps": "Adresa musí začínat https://.",
+    "siteErrLinkTitle": "Odkaz potřebuje název.",
+    "siteErrPhone": "To není telefonní číslo. Zadej číslo, nebo nech pole prázdné.",
+    "siteErrInvite": "To není odkaz s pozvánkou do domu v Aregolandu.",
+    "siteErrJoinNeeds": "Tento údaj je potřeba pro „Vstoupit do domu“.",
+    "siteErrEmpty": "Nejdřív něco vyplň — prázdný blok nemůže být veřejný.",
+    "siteIntro_impressum": "Tyto údaje jsou dole na tvé stránce. Jsou povinné (§ 5 DDG) a nedají se vypnout.",
+    "siteIntro_willkommen": "První část tvé stránky, úplně nahoře nade vším ostatním.",
+    "siteIntro_angebot": "Je na stránce jako samostatná část — jedna karta na položku, v tomto pořadí.",
+    "siteIntro_links": "Je na stránce jako část „Links“. Z každé položky bude odkaz, který se otevře na nové kartě; pod ním stojí, kam vede.",
+    "siteIntro_beitreten": "Část s tlačítkem „Haus beitreten“. Vede přes tvou pozvánku do aplikace; pod ním vždy stojí, že nové členy přijímáš ručně. Veřejná je jen se všemi třemi údaji.",
+    "siteIntro_kontakt": "Je na stránce jako samostatná část „Kontakt“. Co necháš prázdné, tam nebude.",
+    "siteIntro_news": "Je na stránce jako část „Neuigkeiten“, v tomto pořadí. Kdo v domě příspěvek napsal, ven nikdy nejde.",
+    "siteIntro_datenschutz": "Celý tvůj text o ochraně osobních údajů. Dostane samostatnou část a odkazuje na něj každá stránka.",
+    "siteIntro_agb": "Celé tvoje obchodní podmínky. Dostanou na stránce samostatnou část.",
+    "siteIntro_widerruf": "Celé tvoje poučení o odstoupení od smlouvy. Dostane na stránce samostatnou část.",
+    "siteField_responsible": "Odpovědná osoba",
+    "siteField_address": "Poštovní adresa",
+    "siteField_contact": "Kontakt",
+    "siteField_represented": "Zastoupení",
+    "siteField_register": "Rejstřík",
+    "siteField_vat": "DPH",
+    "siteField_heading": "Nadpis",
+    "siteField_text": "Text",
+    "siteField_title": "Název",
+    "siteField_url": "Adresa",
+    "siteField_invite": "Odkaz s pozvánkou",
+    "siteField_phone": "Telefon",
+    "siteField_email": "E-mail",
+    "siteField_hours": "Otevírací doba",
+    "siteField_date": "Datum",
+    "siteHint_responsible": "Osoba nebo firma, která za tuto stránku odpovídá.",
+    "siteHint_address": "Ulice, PSČ, obec, země — adresa, na které tě zastihne pošta.",
+    "siteHint_contact": "E-mail nebo telefonní číslo, na kterém tě opravdu někdo zastihne.",
+    "siteHint_represented": "Jen u firem a spolků: kdo je zastupuje. Jinak nech prázdné.",
+    "siteHint_register": "Rejstříkový soud a číslo. Nech prázdné, pokud v žádném rejstříku nejsi.",
+    "siteHint_vat": "Tvoje DIČ — nebo věta, která pro tebe platí.",
+    "siteHint_paragraphs": "Prázdné řádky zůstanou prázdnými řádky — odstavce budou na stránce tak, jak je tady uděláš.",
+    "siteHint_offerHeading": "Nech prázdné a bude tam stát „Was wir machen“.",
+    "siteHint_https": "Jen adresy, které začínají https://.",
+    "siteHint_steps": "Řádky zůstanou řádky — číslovaný návod tam bude tak, jak ho napíšeš.",
+    "siteHint_invite": "Vytvoř v domě pozvánku a vlož sem její odkaz. Platí, dokud tvoje zařízení otevře aplikaci aspoň jednou za 3 dny.",
+    "siteExample_responsible": "Truhlářství Vzor",
+    "siteExample_address": "Ukázková 14\n123 45 Vzorov\nČesko",
+    "siteExample_register": "Vzorový soud, č. 12345",
+    "siteExample_heading": "Dřevo, které vydrží",
+    "siteExample_offer": "Nábytek na míru",
+    "siteExample_link": "Naše první video",
+    "siteExample_join": "Přidej se",
+    "siteExample_hours": "Po–Pá 9–17 h\nSo po domluvě",
+    "websiteSectionTitle": "Web",
+    "calendarSubToWebsite": "Do sekce Web",
+    "sitePublishErr_no_account": "V tomto zařízení není žádný účet.",
+    "sitePublishErr_block_not_founder": "Web může měnit jen zakladatel tohoto domu.",
+    "sitePublishErr_impressum_locked": "Právní údaje nejdou vypnout: stránka bez odpovědné osoby není možná (§ 5 DDG).",
+    "sitePublishErr_block_not_kept": "V tomto zařízení už není místo — změna není uložená.",
+    "sitePublishErr_unknown_block": "Server tento blok nezná — aplikace je nejspíš starší než server.",
+    "sitePublishErr_block_empty": "Bez obsahu nemůže být blok veřejný. Nejdřív něco vyplň.",
+    "sitePublishErr_link_invalid": "Odkaz potřebuje název a adresu, která začíná https://.",
+    "sitePublishErr_invite_invalid": "To není odkaz s pozvánkou do domu v Aregolandu.",
+    "sitePublishErr_beitreten_incomplete": "„Vstoupit do domu“ potřebuje nadpis, text a odkaz s pozvánkou, než může být veřejné.",
+    "siteLoading": "Načítá se …"
   },
   "childProfile": {
     "title": "Dětské profily"
@@ -3728,7 +3896,92 @@
     "bedienung": {
       "searchPlaceholder": "Hledat v návodu k obsluze …",
       "noResults": "Žádné výsledky."
-    }
+    },
+    "emergencyCat": {
+      "akut": "Akutní nouze",
+      "krise-suizid": "Duševní krize a sebevražda",
+      "kinder-jugend": "Děti a mladiství",
+      "gewalt": "Domácí a sexuální násilí",
+      "opferhilfe": "Pomoc obětem",
+      "sucht": "Závislost",
+      "schwangerschaft": "Těhotenství v tísni",
+      "cybermobbing": "Kyberšikana a problémy na internetu"
+    },
+    "emergencyContact": {
+      "polizei": {
+        "name": "Policie",
+        "desc": "Při akutním nebezpečí, trestných činech nebo podezřelých pozorováních."
+      },
+      "rettung-feuerwehr": {
+        "name": "Záchranná služba a hasiči",
+        "desc": "Při zdravotní nouzi, požáru nebo nehodě."
+      },
+      "giftnotruf-berlin": {
+        "name": "Toxikologická linka (Berlín)",
+        "desc": "Poradenství při otravách — podle regionu. Příklad Berlín/Braniborsko. Jiné německé spolkové země mají vlastní čísla."
+      },
+      "telefonseelsorge": {
+        "desc": "Anonymní, bezplatné poradenství při duševních krizích, osamělosti nebo myšlenkách na sebevraždu. Telefon, chat a e-mail."
+      },
+      "u25": {
+        "name": "U25 online poradna",
+        "desc": "E-mailové poradenství pro mladistvé a mladé dospělé do 25 let s myšlenkami na sebevraždu. Doprovázejí je vyškolení vrstevníci."
+      },
+      "depressionshilfe": {
+        "name": "Deutsche Depressionshilfe — informační telefon",
+        "desc": "Informace o depresi, možnostech léčby a pomoci v regionu.",
+        "hours": "Po, Út, Čt 13:00–17:00 · St, Pá 08:30–12:30"
+      },
+      "nummer-gegen-kummer-kind": {
+        "name": "Nummer gegen Kummer — telefon pro děti a mladistvé",
+        "desc": "Bezplatné a anonymní poradenství pro děti a mladistvé s jakoukoli starostí.",
+        "hours": "Po–So 14:00–20:00"
+      },
+      "elterntelefon": {
+        "desc": "Poradenství pro rodiče při otázkách výchovy, starostech a konfliktech v rodině.",
+        "hours": "Po–Pá 09:00–17:00 · Út, Čt do 19:00"
+      },
+      "krisenchat": {
+        "desc": "Poradenství přes online chat v krizových situacích — pro mladé lidi do 25 let."
+      },
+      "hilfetelefon-frauen": {
+        "desc": "Poradenství pro ženy, které zažívají násilí. 18 jazyků, také ve znakovém jazyce a ve snadno srozumitelném jazyce."
+      },
+      "hilfetelefon-missbrauch": {
+        "desc": "Poradenství pro postižené a jejich blízké při sexuálním násilí na dětech a mladistvých.",
+        "hours": "Po, St, Pá 09:00–14:00 · Út, Čt 15:00–20:00"
+      },
+      "hilfetelefon-maenner": {
+        "desc": "Poradenství pro muže, kteří zažili domácí nebo sexuální násilí.",
+        "hours": "Po–Čt 08:00–20:00 · Pá 08:00–15:00"
+      },
+      "weisser-ring": {
+        "name": "WEISSER RING — telefon pro oběti",
+        "desc": "Pomoc obětem trestných činů a jejich blízkým v celém Německu.",
+        "hours": "Denně 07:00–22:00"
+      },
+      "sucht-drogen-hotline": {
+        "desc": "Poradenství při závislosti a problémech s drogami v celém Německu — i pro blízké."
+      },
+      "blaues-kreuz": {
+        "desc": "Sdružení pro pomoc při závislosti se svépomocnými skupinami a poradnami — vyhledávání po celém Německu na webu."
+      },
+      "bzga-sucht": {
+        "name": "BZgA — poradenství k prevenci závislosti",
+        "desc": "Telefonické poradenství k prevenci závislosti, které poskytuje Bundeszentrale für gesundheitliche Aufklärung.",
+        "hours": "Po–Čt 10:00–22:00 · Pá–Ne 10:00–18:00"
+      },
+      "schwangere-in-not": {
+        "desc": "Anonymní a důvěrné poradenství při konfliktech kolem těhotenství a otázkách k důvěrnému porodu."
+      },
+      "nummer-gegen-kummer-cyber": {
+        "desc": "Také první místo, kam se obrátit při kyberšikaně, stresu na internetu nebo nepříjemných kontaktech online."
+      },
+      "juuuport": {
+        "desc": "Online poradenství od mladých pro mladé při kyberšikaně, stresu na internetu a nenávistných projevech."
+      }
+    },
+    "emergencySub": "Pomoc v krizi — hned"
   },
   "menschen": {
     "title": "Lidé",
@@ -4224,5 +4477,10 @@
   "screenLoad": {
     "crashTitle": "Na této obrazovce došlo k chybě.",
     "reload": "Načíst znovu"
+  },
+  "lockEmergency": {
+    "title": "Nouzové kontakty",
+    "hint": "Klepnutím na telefonní číslo rovnou zavoláš. Zámek přitom zůstane.",
+    "back": "Zpět na zámek"
   }
 }

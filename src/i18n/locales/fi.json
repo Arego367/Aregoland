@@ -86,7 +86,13 @@
     "durationUnitAria": "{{label}} — yksikkö",
     "imageLoadFailed": "Kuvaa ei voitu ladata",
     "pickYear": "Valitse vuosi",
-    "typeYearError": "Anna vuosi väliltä {{min}}–{{max}}."
+    "typeYearError": "Anna vuosi väliltä {{min}}–{{max}}.",
+    "noticeKindError": "Virhe:",
+    "noticeKindDanger": "Vaara:",
+    "noticeKindWarning": "Varoitus:",
+    "noticeKindHint": "Huomautus:",
+    "noticeKindInfo": "Tieto:",
+    "noticeKindConfirmed": "Vahvistettu:"
   },
   "dragSort": {
     "handle": "Siirrä {{name}}"
@@ -3675,7 +3681,169 @@
     "schoolHolidayTypeLabel": "Tyyppi",
     "schoolHolidayType_holiday": "Loma",
     "schoolHolidayType_closure": "Sulkupäivä",
-    "schoolHolidayType_teacher_day": "Pedagoginen päivä"
+    "schoolHolidayType_teacher_day": "Pedagoginen päivä",
+    "siteOnlineIntro": "Se, mikä on täällä päällä, on avoimessa internetissä — luettavissa ilman Aregoland-tiliä.",
+    "siteToNodes": "Siirry solmuihin",
+    "siteReadFailed": "Tilasi solmuja ei juuri nyt voitu lukea. Yritä hetken päästä uudelleen.",
+    "siteReadAgain": "Yritä uudelleen",
+    "siteNoNode": "Verkkosivustosi on tilasi solmulla, omassa osoitteessasi — ei Aregolandilla. Ota ensin käyttöön solmu koko tilalle.",
+    "siteNoDomain": "Solmullasi ”{{name}}” ei ole vielä omaa osoitetta. Ilman sitä ei ole verkkosivustoa. Määritä verkkotunnuksesi solmulla, niin sivusi löytyy sieltä.",
+    "siteOnNode": "Solmullasi ”{{name}}”. Osoitteen ja varmenteen määrität solmulla.",
+    "siteNonePublic": "Yhtään lohkoa ei ole vielä päällä — sivulla näkyvät vain oikeudelliset tietosi.",
+    "sitePublicCount": "Julkisia lohkoja: {{n}}/{{total}}",
+    "siteNodeOnline": "Solmu verkossa — sivusi on tavoitettavissa.",
+    "siteNodeOffline": "Solmu ei ole verkossa",
+    "siteNodeOfflineText": "— sivusi ei ole juuri nyt tavoitettavissa. Se palaa heti, kun solmu on käynnissä.",
+    "siteBlocks": "Lohkot",
+    "siteFromHouse": "Tilasta",
+    "siteFromHouseHint": "Tapahtumat ja tiedostot tulevat itse tilasta. Tässä päätät vain, näkyvätkö ne myös verkkosivustolla.",
+    "siteHeaderShows": "Mitä ylätunniste näyttää",
+    "siteMandatory": "Pakollinen",
+    "siteMandatoryTitle": "Sivulla on aina oltava vastuuhenkilö (§ 5 DDG)",
+    "siteAlwaysThere": "Näkyy aina — pakollinen tieto",
+    "siteOpenTop": "avoinna ylhäällä",
+    "siteFolded": "suljettu",
+    "siteOpenTopNamed": "{{name}}: avoinna ylhäällä",
+    "siteEditNamed": "Muokkaa: {{name}}",
+    "siteShowNamed": "Näytä julkisesti: {{name}}",
+    "siteAskShow": "Näytetäänkö ”{{name}}” julkisesti?",
+    "siteAskHide": "Piilotetaanko ”{{name}}” taas?",
+    "siteAskShowText": "Tämä lohko poistuu päästä päähän -salauksen piiristä. Kun se on päällä, se on tilasi solmulla ja kuka tahansa internetissä voi lukea sen — ilman Aregoland-tiliä, ilman kirjautumista.",
+    "siteAskHideText": "Lohko katoaa sivultasi heti. Sitä, minkä hakukoneet tai lukijat ovat jo kopioineet, emme voi hakea takaisin — kukaan ei voi.",
+    "siteMakePublic": "Julkista",
+    "siteHide": "Piilota",
+    "siteGoesOut": "Mitä menee ulos:",
+    "siteStaysIn": "Mitä ei mene ulos:",
+    "siteStaysInText": "Kaikki muu tilasta — huoneet, keskustelut, jäsenet.",
+    "siteStandKopf": "Näkyy muuten ylätunnisteessa nimen vieressä",
+    "siteStandAppOn": "Päällä · painike ”App öffnen” sivun yläosassa",
+    "siteStandAppOff": "Pois päältä",
+    "siteStandEvents": "Tilan julkisiksi merkityt tapahtumat",
+    "siteStandFiles": "Tilan jaetut tiedostot",
+    "siteStandEmpty": "Ei vielä mitään täytettynä",
+    "siteEntries_one": "{{count}} merkintä",
+    "siteEntries_other": "{{count}} merkintää",
+    "siteChars": "Merkkejä: {{n}}",
+    "siteName_impressum": "Oikeudelliset tiedot",
+    "siteName_app": "Sovellukseen",
+    "siteName_willkommen": "Tervetuloa",
+    "siteName_links": "Linkit",
+    "siteName_angebot": "Mitä tarjoamme",
+    "siteName_beitreten": "Liity tilaan",
+    "siteName_kontakt": "Yhteystiedot",
+    "siteName_news": "Uutiset",
+    "siteName_datenschutz": "Tietosuoja",
+    "siteName_agb": "Käyttöehdot",
+    "siteName_widerruf": "Peruuttamisoikeus",
+    "siteName_termine": "Tapahtumat",
+    "siteName_dateien": "Tiedostot",
+    "siteName_kopf": "Näytä jäsenten määrä",
+    "siteOut_impressum1": "vastuuhenkilön nimi",
+    "siteOut_impressum2": "postiosoite",
+    "siteOut_impressum3": "yhteystiedot",
+    "siteOut_impressum4": "edustaja, rekisteri ja arvonlisävero, jos täytät ne",
+    "siteOut_app1": "että sivun yläosassa on painike ”App öffnen” — se vie osoitteeseen app.aregoland.eu",
+    "siteOut_heading": "otsikko",
+    "siteOut_text": "tekstisi",
+    "siteOut_links1": "jokaisen linkin otsikko ja osoite",
+    "siteOut_angebot1": "jokaisen merkinnän otsikko ja teksti",
+    "siteOut_beitreten3": "kutsulinkki — jolla se on, voi pyytää päästä tilaan",
+    "siteOut_kontakt1": "postiosoite",
+    "siteOut_kontakt2": "puhelinnumero",
+    "siteOut_kontakt3": "sähköpostiosoite",
+    "siteOut_kontakt4": "aukioloajat",
+    "siteOut_news1": "jokainen julkaisu: päivämäärä, otsikko ja teksti",
+    "siteOut_news2": "EI: kuka tilassa sen kirjoitti",
+    "siteOut_datenschutz1": "koko tietosuojatekstisi",
+    "siteOut_agb1": "käyttöehtojesi koko teksti",
+    "siteOut_widerruf1": "koko tekstisi peruuttamisoikeudesta",
+    "siteOut_termine1": "jokaisen julkisen tapahtuman otsikko, päivämäärä, kellonaika ja paikka",
+    "siteOut_termine2": "EI: kuka on luvannut tulla",
+    "siteOut_dateien1": "jokaisen jaetun tiedoston otsikko, tiedostonimi ja koko",
+    "siteOut_dateien2": "kuvat ja videot näkyvät sivulla suoraan — kaikki verkossa näkevät ne, myös lapset",
+    "siteOut_dateien3": "tarkistussumma ja sinetissä oleva TILAN tunniste menevät mukana, sivu ei näytä niitä",
+    "siteOut_kopf1": "kuinka monta ihmistä tilassa on — vain luku, ei koskaan nimeä",
+    "siteBlockPublic": "Tämä lohko on nyt julkinen. Tallennetut muutokset näkyvät ulos heti.",
+    "siteBlockHidden": "Tämä lohko ei ole nyt julkinen. Se, mitä kirjoitat tähän, säilyy, kunnes kytket lohkon päälle.",
+    "siteItemEntry": "Merkintä {{n}}",
+    "siteItemEntryRemove": "Poista merkintä {{n}}",
+    "siteItemEntryAdd": "Lisää merkintä",
+    "siteItemEntryMax": "Merkintöjä voi olla enintään {{max}} — poista yksi, jotta voit lisätä uuden.",
+    "siteItemLink": "Linkki {{n}}",
+    "siteItemLinkRemove": "Poista linkki {{n}}",
+    "siteItemLinkAdd": "Lisää linkki",
+    "siteItemLinkMax": "Linkkejä voi olla enintään {{max}} — poista yksi, jotta voit lisätä uuden.",
+    "siteItemPost": "Julkaisu {{n}}",
+    "siteItemPostRemove": "Poista julkaisu {{n}}",
+    "siteItemPostAdd": "Lisää julkaisu",
+    "siteItemPostMax": "Julkaisuja voi olla enintään {{max}} — poista yksi, jotta voit lisätä uuden.",
+    "siteItemCount": "{{n}}/{{max}}",
+    "siteEmptied": "Olet tyhjentänyt kaiken. Jos tallennat näin, lohko menee pois päältä — tyhjänä se ei voi olla julkinen.",
+    "siteSaving": "Tallennetaan …",
+    "siteFormatHint": "Se, minkä merkitset tässä, näkyy sivullasi otsikkona, luettelona, lihavoituna tai laatikossa. Jokainen rivi pysyy rivinä.",
+    "siteErrMandatory": "Tämä tieto on pakollinen.",
+    "siteErrHttps": "Osoitteen alussa on oltava https://.",
+    "siteErrLinkTitle": "Linkki tarvitsee otsikon.",
+    "siteErrPhone": "Tämä ei ole puhelinnumero. Kirjoita numero tai jätä kenttä tyhjäksi.",
+    "siteErrInvite": "Tämä ei ole Aregoland-tilan kutsulinkki.",
+    "siteErrJoinNeeds": "”Liity tilaan” tarvitsee tämän tiedon.",
+    "siteErrEmpty": "Kirjoita ensin jotain — tyhjänä lohko ei voi olla julkinen.",
+    "siteIntro_impressum": "Nämä tiedot ovat sivusi alaosassa. Ne ovat pakollisia (§ 5 DDG), eikä niitä voi kytkeä pois.",
+    "siteIntro_willkommen": "Sivusi ensimmäinen osio, ylimpänä kaiken muun yläpuolella.",
+    "siteIntro_angebot": "Näkyy sivulla omana osionaan — yksi kortti merkintää kohti, tässä järjestyksessä.",
+    "siteIntro_links": "Näkyy sivulla osiona ”Links”. Jokaisesta merkinnästä tulee linkki, joka avautuu uuteen välilehteen; sen alla lukee, minne se vie.",
+    "siteIntro_beitreten": "Osio, jossa on painike ”Haus beitreten”. Se vie sovellukseen kutsusi kautta; sen alla lukee aina, että hyväksyt uudet jäsenet itse. Osio on julkinen vain, kun kaikki kolme tietoa on annettu.",
+    "siteIntro_kontakt": "Näkyy sivulla omana osionaan ”Kontakt”. Se, minkä jätät tyhjäksi, jää sieltä pois.",
+    "siteIntro_news": "Näkyy sivulla osiona ”Neuigkeiten”, tässä järjestyksessä. Tieto siitä, kuka tilassa julkaisun kirjoitti, ei koskaan mene ulos.",
+    "siteIntro_datenschutz": "Koko tietosuojatekstisi. Se saa oman osion, ja siihen on linkki jokaiselta sivulta.",
+    "siteIntro_agb": "Käyttöehtosi kokonaisuudessaan. Ne saavat sivulla oman osion.",
+    "siteIntro_widerruf": "Koko tekstisi peruuttamisoikeudesta. Se saa sivulla oman osion.",
+    "siteField_responsible": "Vastuuhenkilö",
+    "siteField_address": "Postiosoite",
+    "siteField_contact": "Yhteystiedot",
+    "siteField_represented": "Edustaja",
+    "siteField_register": "Rekisteri",
+    "siteField_vat": "Arvonlisävero",
+    "siteField_heading": "Otsikko",
+    "siteField_text": "Teksti",
+    "siteField_title": "Otsikko",
+    "siteField_url": "Osoite",
+    "siteField_invite": "Kutsulinkki",
+    "siteField_phone": "Puhelin",
+    "siteField_email": "Sähköposti",
+    "siteField_hours": "Aukioloajat",
+    "siteField_date": "Päivämäärä",
+    "siteHint_responsible": "Henkilö tai yritys, joka vastaa tästä sivusta.",
+    "siteHint_address": "Katu, postinumero, paikkakunta, maa — osoite, josta posti tavoittaa sinut.",
+    "siteHint_contact": "Sähköposti tai puhelinnumero, josta sinut todella tavoittaa.",
+    "siteHint_represented": "Vain yrityksille ja yhdistyksille: kuka niitä edustaa. Muuten jätä tyhjäksi.",
+    "siteHint_register": "Rekisterituomioistuin ja numero. Jätä tyhjäksi, jos et ole missään rekisterissä.",
+    "siteHint_vat": "ALV-numerosi — tai lause, joka koskee sinua.",
+    "siteHint_paragraphs": "Tyhjät rivit pysyvät tyhjinä riveinä — kappaleet näkyvät sivulla niin kuin teet ne tässä.",
+    "siteHint_offerHeading": "Jätä tyhjäksi, niin siinä lukee ”Was wir machen”.",
+    "siteHint_https": "Vain osoitteet, joiden alussa on https://.",
+    "siteHint_steps": "Rivit pysyvät riveinä — numeroitu ohje näkyy niin kuin sen kirjoitat.",
+    "siteHint_invite": "Luo tilassa kutsu ja liitä sen linkki tähän. Se on voimassa niin kauan kuin laitteesi avaa sovelluksen vähintään 3 päivän välein.",
+    "siteExample_responsible": "Puusepänliike Esimerkki",
+    "siteExample_address": "Esimerkkikatu 14\n12345 Esimerkkilä\nSuomi",
+    "siteExample_register": "Esimerkkirekisteri, nro 12345",
+    "siteExample_heading": "Puuta, joka kestää",
+    "siteExample_offer": "Huonekaluja mittojen mukaan",
+    "siteExample_link": "Ensimmäinen videomme",
+    "siteExample_join": "Tule mukaan",
+    "siteExample_hours": "Ma–pe klo 9–17\nLa sopimuksen mukaan",
+    "websiteSectionTitle": "Verkkosivusto",
+    "calendarSubToWebsite": "Siirry osioon Verkkosivusto",
+    "sitePublishErr_no_account": "Tällä laitteella ei ole tiliä.",
+    "sitePublishErr_block_not_founder": "Vain tämän tilan perustaja voi muuttaa verkkosivustoa.",
+    "sitePublishErr_impressum_locked": "Oikeudellisia tietoja ei voi kytkeä pois: sivulla on aina oltava vastuuhenkilö (§ 5 DDG).",
+    "sitePublishErr_block_not_kept": "Tällä laitteella ei ole enää tilaa — muutosta ei tallennettu.",
+    "sitePublishErr_unknown_block": "Palvelin ei tunne tätä lohkoa — sovellus on luultavasti palvelinta vanhempi.",
+    "sitePublishErr_block_empty": "Ilman sisältöä lohko ei voi olla julkinen. Kirjoita ensin jotain.",
+    "sitePublishErr_link_invalid": "Linkki tarvitsee otsikon ja osoitteen, jonka alussa on https://.",
+    "sitePublishErr_invite_invalid": "Tämä ei ole Aregoland-tilan kutsulinkki.",
+    "sitePublishErr_beitreten_incomplete": "”Liity tilaan” tarvitsee otsikon, tekstin ja kutsulinkin, ennen kuin se voi olla julkinen.",
+    "siteLoading": "Ladataan …"
   },
   "childProfile": {
     "title": "Lasten profiilit"
@@ -3731,7 +3899,92 @@
     "bedienung": {
       "searchPlaceholder": "Hae käyttöohjeesta …",
       "noResults": "Ei tuloksia."
-    }
+    },
+    "emergencyCat": {
+      "akut": "Akuutti hätätilanne",
+      "krise-suizid": "Mielenterveyden kriisi & itsemurha",
+      "kinder-jugend": "Lapset & nuoret",
+      "gewalt": "Lähisuhdeväkivalta & seksuaalinen väkivalta",
+      "opferhilfe": "Apua uhreille",
+      "sucht": "Riippuvuus",
+      "schwangerschaft": "Raskaana ja hädässä",
+      "cybermobbing": "Nettikiusaaminen & ongelmat netissä"
+    },
+    "emergencyContact": {
+      "polizei": {
+        "name": "Poliisi",
+        "desc": "Välitön vaara, rikos tai epäilyttävä havainto."
+      },
+      "rettung-feuerwehr": {
+        "name": "Ambulanssi & palokunta",
+        "desc": "Sairauskohtaus, tulipalo tai onnettomuus."
+      },
+      "giftnotruf-berlin": {
+        "name": "Myrkytystietokeskus (Berliini)",
+        "desc": "Neuvontaa myrkytyksissä — vastuu jakautuu alueittain. Esimerkkinä Berliini/Brandenburg. Muilla Saksan osavaltioilla on omat numeronsa."
+      },
+      "telefonseelsorge": {
+        "desc": "Nimetöntä, maksutonta apua mielen kriiseissä, yksinäisyydessä tai itsemurha-ajatuksissa. Puhelin, chat ja sähköposti."
+      },
+      "u25": {
+        "name": "U25-verkkoneuvonta",
+        "desc": "Apua sähköpostitse alle 25-vuotiaille nuorille ja nuorille aikuisille, joilla on itsemurha-ajatuksia. Tukena koulutetut vertaisneuvojat."
+      },
+      "depressionshilfe": {
+        "name": "Deutsche Depressionshilfe — neuvontapuhelin",
+        "desc": "Tietoa masennuksesta, hoitovaihtoehdoista ja alueellisesta avusta.",
+        "hours": "Ma, ti, to 13:00–17:00 · ke, pe 08:30–12:30"
+      },
+      "nummer-gegen-kummer-kind": {
+        "name": "Nummer gegen Kummer — lasten ja nuorten puhelin",
+        "desc": "Maksutonta ja nimetöntä apua lapsille ja nuorille missä tahansa asiassa.",
+        "hours": "Ma–la 14:00–20:00"
+      },
+      "elterntelefon": {
+        "desc": "Apua vanhemmille kasvatuskysymyksissä, huolissa ja perheen ristiriidoissa.",
+        "hours": "Ma–pe 09:00–17:00 · ti, to 19:00 asti"
+      },
+      "krisenchat": {
+        "desc": "Apua verkkochatissa kriisitilanteissa — enintään 25-vuotiaille nuorille."
+      },
+      "hilfetelefon-frauen": {
+        "desc": "Apua naisille, jotka kohtaavat väkivaltaa. 18 kieltä, myös viittomakielellä ja selkokielellä."
+      },
+      "hilfetelefon-missbrauch": {
+        "desc": "Apua uhreille ja heidän läheisilleen, kun lapsiin tai nuoriin on kohdistunut seksuaalista väkivaltaa.",
+        "hours": "Ma, ke, pe 09:00–14:00 · ti, to 15:00–20:00"
+      },
+      "hilfetelefon-maenner": {
+        "desc": "Apua miehille, jotka ovat kokeneet lähisuhdeväkivaltaa tai seksuaalista väkivaltaa.",
+        "hours": "Ma–to 08:00–20:00 · pe 08:00–15:00"
+      },
+      "weisser-ring": {
+        "name": "WEISSER RING — uhrien puhelin",
+        "desc": "Apua rikosten uhreille ja heidän läheisilleen koko Saksassa.",
+        "hours": "Päivittäin 07:00–22:00"
+      },
+      "sucht-drogen-hotline": {
+        "desc": "Apua riippuvuus- ja huumeongelmiin koko Saksassa — myös läheisille."
+      },
+      "blaues-kreuz": {
+        "desc": "Riippuvuuksiin apua antava järjestö, jolla on vertaistukiryhmiä ja neuvontapisteitä — haku koko Saksasta verkkosivustolla."
+      },
+      "bzga-sucht": {
+        "name": "BZgA — neuvontaa riippuvuuksien ehkäisystä",
+        "desc": "Puhelinneuvontaa riippuvuuksien ehkäisystä. Palvelun tarjoaa Bundeszentrale für gesundheitliche Aufklärung.",
+        "hours": "Ma–to 10:00–22:00 · pe–su 10:00–18:00"
+      },
+      "schwangere-in-not": {
+        "desc": "Nimetöntä ja luottamuksellista apua raskauteen liittyvissä ristiriidoissa ja kysymyksissä luottamuksellisesta synnytyksestä."
+      },
+      "nummer-gegen-kummer-cyber": {
+        "desc": "Myös ensimmäinen paikka, josta saa apua nettikiusaamiseen, stressiin netissä tai epämiellyttäviin yhteydenottoihin verkossa."
+      },
+      "juuuport": {
+        "desc": "Nuorten verkkoneuvontaa nuorille: nettikiusaaminen, stressi netissä ja vihapuhe."
+      }
+    },
+    "emergencySub": "Apua kriisissä — heti"
   },
   "menschen": {
     "title": "Ihmiset",
@@ -4227,5 +4480,10 @@
   "screenLoad": {
     "crashTitle": "Tässä näkymässä tapahtui virhe.",
     "reload": "Lataa uudelleen"
+  },
+  "lockEmergency": {
+    "title": "Hätäyhteystiedot",
+    "hint": "Puhelinnumeron napauttaminen soittaa suoraan. Lukitus pysyy päällä.",
+    "back": "Takaisin lukitukseen"
   }
 }

@@ -45,17 +45,19 @@ import {
   type SiteBlockId, type SiteBlockPayload, type SitePublishError,
 } from "@/app/lib/space-site-publish";
 import { pageNodeState, type PageNodeState } from "@/app/lib/space-site-node";
+import type { TFunction } from "@/i18n/lookup";
 import { useTranslation } from "@/i18n/react";
 
 /** Ein Baustein, wie ihn der Gründer sieht. */
 interface BausteinDef {
   id: SiteBlockId;
-  name: string;
+  /** Language key of its name (6785: no words in the table). */
+  nameKey: string;
   ton: SectionTileTone;
   icon: typeof Globe;
   /** Das Impressum trägt ein Schloss statt eines Schalters — Pflicht (§ 5 DDG). */
   pflicht?: boolean;
-  /** Was hinausgeht — Feld für Feld, für den Dialog vor dem Einschalten (S6). */
+  /** Was hinausgeht — Feld für Feld, für den Dialog vor dem Einschalten (S6); Sprachschlüssel. */
   raus: string[];
 }
 
@@ -66,66 +68,66 @@ interface BausteinDef {
  */
 const BAUSTEINE: BausteinDef[] = [
   {
-    id: "impressum", name: "Impressum", ton: "green", icon: FileText, pflicht: true,
+    id: "impressum", nameKey: "spaces.siteName_impressum", ton: "green", icon: FileText, pflicht: true,
     // „Umsatzsteuer", nicht „USt-IdNr." — gleiche Wortwahl wie das Feld im
     // Bearbeiten-Blatt und die Überschrift auf der Seite (1435). Eine
     // Aufzählung, die eine NUMMER ankündigt, passt nicht zu der Angabe, die
     // die meisten kleinen Häuser wirklich machen: einer Verneinung.
-    raus: ["Name des Verantwortlichen", "Anschrift", "Kontakt", "Vertretung, Register und Umsatzsteuer, wenn du sie einträgst"],
+    raus: ["spaces.siteOut_impressum1", "spaces.siteOut_impressum2", "spaces.siteOut_impressum3", "spaces.siteOut_impressum4"],
   },
   {
     // 3312o (card 0.1.102): nur der Schalter. Text und Ziel des Knopfs stehen
     // fest — kein Haus kann ihn woandershin zeigen lassen.
-    id: "app", name: "Zur App", ton: "indigo", icon: Smartphone,
-    raus: ["dass oben auf der Seite der Knopf „App öffnen“ steht — er führt zu app.aregoland.eu"],
+    id: "app", nameKey: "spaces.siteName_app", ton: "indigo", icon: Smartphone,
+    raus: ["spaces.siteOut_app1"],
   },
   {
-    id: "willkommen", name: "Willkommen", ton: "teal", icon: Home,
-    raus: ["die Überschrift", "deinen Text"],
+    id: "willkommen", nameKey: "spaces.siteName_willkommen", ton: "teal", icon: Home,
+    raus: ["spaces.siteOut_heading", "spaces.siteOut_text"],
   },
   {
-    id: "links", name: "Links", ton: "blue", icon: Link2,
-    raus: ["Titel und Adresse jedes Links"],
+    id: "links", nameKey: "spaces.siteName_links", ton: "blue", icon: Link2,
+    raus: ["spaces.siteOut_links1"],
   },
   {
-    id: "angebot", name: "Angebot", ton: "amber", icon: Star,
-    raus: ["Titel und Text jedes Eintrags"],
+    id: "angebot", nameKey: "spaces.siteName_angebot", ton: "amber", icon: Star,
+    raus: ["spaces.siteOut_angebot1"],
   },
   {
     // 3312ab: der Weg von außen ins Haus — über die Einladung des Hauses.
-    id: "beitreten", name: "Haus beitreten", ton: "violet", icon: UserPlus,
-    raus: ["die Überschrift", "deinen Text", "den Einladungslink — wer ihn hat, kann anfragen, ins Haus zu kommen"],
+    id: "beitreten", nameKey: "spaces.siteName_beitreten", ton: "violet", icon: UserPlus,
+    raus: ["spaces.siteOut_heading", "spaces.siteOut_text", "spaces.siteOut_beitreten3"],
   },
   {
-    id: "kontakt", name: "Kontakt", ton: "blue", icon: MapPin,
-    raus: ["die Anschrift", "die Telefonnummer", "die E-Mail-Adresse", "die Öffnungszeiten"],
+    id: "kontakt", nameKey: "spaces.siteName_kontakt", ton: "blue", icon: MapPin,
+    raus: ["spaces.siteOut_kontakt1", "spaces.siteOut_kontakt2", "spaces.siteOut_kontakt3", "spaces.siteOut_kontakt4"],
   },
   {
-    id: "news", name: "Neuigkeiten", ton: "violet", icon: Newspaper,
-    raus: ["jeden Beitrag mit Datum, Titel und Text", "NICHT: wer im Haus ihn geschrieben hat"],
+    id: "news", nameKey: "spaces.siteName_news", ton: "violet", icon: Newspaper,
+    raus: ["spaces.siteOut_news1", "spaces.siteOut_news2"],
   },
   {
-    id: "recht:datenschutz", name: "Datenschutz", ton: "cyan", icon: FileText,
-    raus: ["deinen ganzen Datenschutz-Text"],
+    id: "recht:datenschutz", nameKey: "spaces.siteName_datenschutz", ton: "cyan", icon: FileText,
+    raus: ["spaces.siteOut_datenschutz1"],
   },
   {
-    id: "recht:agb", name: "AGB", ton: "indigo", icon: FileText,
-    raus: ["deinen ganzen AGB-Text"],
+    id: "recht:agb", nameKey: "spaces.siteName_agb", ton: "indigo", icon: FileText,
+    raus: ["spaces.siteOut_agb1"],
   },
   {
-    id: "recht:widerruf", name: "Widerruf", ton: "pink", icon: FileText,
-    raus: ["deine ganze Widerrufsbelehrung"],
+    id: "recht:widerruf", nameKey: "spaces.siteName_widerruf", ton: "pink", icon: FileText,
+    raus: ["spaces.siteOut_widerruf1"],
   },
 ];
 
 /** Termine und Dateien haben ihre eigenen Wege — hier nur der Schalter. */
 const ANHAENGE: BausteinDef[] = [
-  { id: "termine", name: "Termine", ton: "pink", icon: Calendar,
-    raus: ["Titel, Datum, Uhrzeit und Ort jedes öffentlichen Termins", "NICHT: wer zugesagt hat"] },
-  { id: "dateien", name: "Dateien", ton: "indigo", icon: Package,
+  { id: "termine", nameKey: "spaces.siteName_termine", ton: "pink", icon: Calendar,
+    raus: ["spaces.siteOut_termine1", "spaces.siteOut_termine2"] },
+  { id: "dateien", nameKey: "spaces.siteName_dateien", ton: "indigo", icon: Package,
     // 3312ae: Bilder und Videos stehen als Bild bzw. Film auf der Seite — das
     // muss der Gründer VOR dem Einschalten lesen (**S6**): jeder im Netz sieht sie.
-    raus: ["Titel, Dateiname und Größe jeder freigegebenen Datei", "Bilder und Videos zeigt die Seite direkt — jeder im Netz sieht sie, auch Kinder", "Prüfsumme und die Kennung des HAUSES im Siegel gehen mit, die Seite zeigt sie nicht"] },
+    raus: ["spaces.siteOut_dateien1", "spaces.siteOut_dateien2", "spaces.siteOut_dateien3"] },
 ];
 
 export interface WebsiteSectionProps {
@@ -142,10 +144,12 @@ export interface WebsiteSectionProps {
   onGeaendert: () => void;
   /** „Zur Knoten-Sektion" — öffnet den Abschnitt „Knoten". */
   onZuKnoten: () => void;
+  /** The node state given instead of read — the test run draws every state with it (6785). */
+  knotenStand?: PageNodeState;
 }
 
 export default function WebsiteSection({
-  spaceId, bausteine, onGeaendert, onZuKnoten, impressumSchnappschuss,
+  spaceId, bausteine, onGeaendert, onZuKnoten, impressumSchnappschuss, knotenStand,
 }: WebsiteSectionProps) {
   const { t } = useTranslation();
   /** A lib refusal as text in the active language — translated at render, so a language switch follows. */
@@ -161,11 +165,12 @@ export default function WebsiteSection({
   // `undefined`: wird gelesen. `null`: ließ sich nicht lesen — dann steht das
   // da, statt „kein Knoten" zu behaupten (**P16**). Neu gelesen, wenn ein
   // Knoten aufgestellt oder entfernt wird (`use-inbox-listener.ts`).
-  const [knoten, setKnoten] = useState<PageNodeState | null | undefined>(undefined);
+  const [knoten, setKnoten] = useState<PageNodeState | null | undefined>(knotenStand);
   /** „Noch einmal" nach einem Lesefehler (3400dh): liest neu, die Box bleibt bis zur Antwort. */
   const [leseRunde, setLeseRunde] = useState(0);
   const [liestNeu, setLiestNeu] = useState(false);
   useEffect(() => {
+    if (knotenStand) return;
     let abgebrochen = false;
     const lesen = () => {
       void pageNodeState(spaceId).then((k) => {
@@ -178,7 +183,7 @@ export default function WebsiteSection({
     const knotenEvents = ["aregoland-space-node-registered", "aregoland-space-node-revoked"];
     for (const e of knotenEvents) window.addEventListener(e, lesen);
     return () => { abgebrochen = true; for (const e of knotenEvents) window.removeEventListener(e, lesen); };
-  }, [spaceId, leseRunde]);
+  }, [spaceId, leseRunde, knotenStand]);
 
   const alle = [...BAUSTEINE, ...ANHAENGE];
   const anzahlAn = alle.filter((b) => bausteine[b.id]?.enabled).length;
@@ -219,7 +224,8 @@ export default function WebsiteSection({
   function zeile(def: BausteinDef) {
     const an = !!bausteine[def.id]?.enabled;
     const inhalt = standVon(def);
-    const stand = standText(def, inhalt, an);
+    const name = t(def.nameKey);
+    const stand = standText(t, def, inhalt, an);
     // Ein Baustein ohne eigene Felder (Kopfzeile, Termine, Dateien) hat nichts
     // zu bearbeiten — dort steht darum KEIN Stift. Lieber kein Knopf als einer,
     // der sich der Sprachausgabe ankündigt und dann schweigt (**R5**/**P14**).
@@ -229,9 +235,9 @@ export default function WebsiteSection({
         <div className="flex items-center gap-3 py-2.5">
           <SectionTile icon={def.icon} tone={def.ton} className="w-8 h-8 rounded-lg shrink-0" />
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold">{def.name}</p>
+            <p className="text-sm font-semibold">{name}</p>
             <p className="text-[11px] text-fg-muted leading-snug">
-              {def.pflicht && <span className="text-warning font-semibold">Pflicht · </span>}
+              {def.pflicht && <span className="text-warning font-semibold">{t("spaces.siteMandatory")} · </span>}
               {stand}
             </p>
           </div>
@@ -250,8 +256,8 @@ export default function WebsiteSection({
                 className="text-[11px] px-2.5"
               >
                 {/* Name as content: Android drops an aria-label on a toggle (3636). */}
-                <span className="sr-only">{`${def.name}: oben offen`}</span>
-                <span aria-hidden="true">{offen ? "oben offen" : "zugeklappt"}</span>
+                <span className="sr-only">{t("spaces.siteOpenTopNamed", { name })}</span>
+                <span aria-hidden="true">{t(offen ? "spaces.siteOpenTop" : "spaces.siteFolded")}</span>
               </Button>
             );
           })()}
@@ -259,7 +265,7 @@ export default function WebsiteSection({
             <Button
               variant="ghost"
               size="icon"
-              aria-label={`${def.name} bearbeiten`}
+              aria-label={t("spaces.siteEditNamed", { name })}
               onClick={() => setBlatt({ def, wollteEinschalten: false })}
             >
               <Pencil size={15} aria-hidden="true" />
@@ -270,10 +276,10 @@ export default function WebsiteSection({
             // gesperrter Schalter wäre ein „geht nicht" ohne Erklärung (P14).
             <span
               className="w-11 flex items-center justify-center text-fg-muted"
-              title="Eine Seite ohne Verantwortlichen gibt es nicht (§ 5 DDG)"
+              title={t("spaces.siteMandatoryTitle")}
             >
               <Lock size={16} aria-hidden="true" />
-              <span className="sr-only">Steht immer — Pflichtangabe</span>
+              <span className="sr-only">{t("spaces.siteAlwaysThere")}</span>
             </span>
           ) : (
             <Toggle
@@ -291,7 +297,7 @@ export default function WebsiteSection({
                 setFrage({ def, einschalten: !an });
               }}
               disabled={laeuft === def.id}
-              aria-label={`${def.name} öffentlich zeigen`}
+              aria-label={t("spaces.siteShowNamed", { name })}
             />
           )}
         </div>
@@ -304,17 +310,17 @@ export default function WebsiteSection({
   /** Der Weg zum Abschnitt „Knoten" — in den beiden Zuständen ohne Seite. */
   const zuKnoten = (
     <button type="button" onClick={onZuKnoten} className="inline-flex items-center min-h-11 text-[11px] font-medium text-warning underline">
-      Zur Knoten-Sektion
+      {t("spaces.siteToNodes")}
     </button>
   );
   const kopf = (
     <p className="text-xs text-fg-muted leading-relaxed">
-      Was hier an ist, steht im offenen Internet — lesbar ohne Aregoland-Konto.
+      {t("spaces.siteOnlineIntro")}
     </p>
   );
 
   if (knoten === undefined) {
-    return <div className="space-y-4">{kopf}<p className="text-[11px] text-fg-muted">Wird geladen …</p></div>;
+    return <div className="space-y-4">{kopf}<p className="text-[11px] text-fg-muted">{t("spaces.siteLoading")}</p></div>;
   }
   if (knoten === null) {
     return (
@@ -322,7 +328,7 @@ export default function WebsiteSection({
         {kopf}
         {/* P14: der Weg weiter steht neben der Absage — wie beim Haus, wenn der Server nicht antwortet. */}
         <NoticeBox tone="warning">
-          <p>Die Knoten deines Hauses ließen sich gerade nicht lesen. Versuch es gleich noch einmal.</p>
+          <p>{t("spaces.siteReadFailed")}</p>
           <Button
             variant="secondary"
             size="sm"
@@ -330,7 +336,7 @@ export default function WebsiteSection({
             disabled={liestNeu}
             onClick={() => { setLiestNeu(true); setLeseRunde((n) => n + 1); }}
           >
-            Noch einmal
+            {t("spaces.siteReadAgain")}
           </Button>
         </NoticeBox>
       </div>
@@ -345,8 +351,8 @@ export default function WebsiteSection({
         <NoticeBox tone="accent">
           <span>
             {knoten.kind === "none"
-              ? "Deine Webseite liegt auf einem Knoten deines Hauses, unter deiner eigenen Adresse — nicht bei Aregoland. Stell zuerst einen Knoten für das ganze Haus auf."
-              : `Dein Knoten „${knoten.name}“ hat noch keine eigene Adresse. Ohne sie gibt es keine Webseite. Richte deine Domain am Knoten ein, dann steht deine Seite darunter.`}
+              ? t("spaces.siteNoNode")
+              : t("spaces.siteNoDomain", { name: knoten.name })}
           </span>
           {zuKnoten}
         </NoticeBox>
@@ -364,28 +370,28 @@ export default function WebsiteSection({
         <div className="min-w-0">
           <p className="text-sm font-semibold text-accent break-all">{adresseVon(knoten.url)}</p>
           <p className="text-[11px] text-fg-muted leading-snug">
-            Auf deinem Knoten „{knoten.name}“. Adresse und Zertifikat richtest du am Knoten ein.
+            {t("spaces.siteOnNode", { name: knoten.name })}
           </p>
           <p className="text-[11px] text-fg-muted">
             {anzahlAn === 0
-              ? "Noch kein Baustein an — die Seite zeigt nur dein Impressum."
-              : `${anzahlAn} von ${alle.length} Bausteinen öffentlich`}
+              ? t("spaces.siteNonePublic")
+              : t("spaces.sitePublicCount", { n: anzahlAn, total: alle.length })}
           </p>
         </div>
       </div>
       {knoten.online ? (
         <p className="flex items-center gap-2 text-[11px] text-fg-muted">
           <span className="w-2 h-2 rounded-full bg-accent shrink-0" aria-hidden="true" />
-          Knoten online — deine Seite ist erreichbar.
+          {t("spaces.siteNodeOnline")}
         </p>
       ) : (
         <NoticeBox tone="warning">
-          <b>Knoten offline</b> — deine Seite ist gerade nicht erreichbar. Sie ist wieder da, sobald der Knoten läuft.
+          <b>{t("spaces.siteNodeOffline")}</b> {t("spaces.siteNodeOfflineText")}
         </NoticeBox>
       )}
 
       <div>
-        <p className="text-[10px] font-bold text-fg-muted uppercase tracking-widest mb-1">Bausteine</p>
+        <p className="text-[10px] font-bold text-fg-muted uppercase tracking-widest mb-1">{t("spaces.siteBlocks")}</p>
         <div className="bg-surface border border-line rounded-xl px-3">
           {BAUSTEINE.map(zeile)}
         </div>
@@ -393,25 +399,24 @@ export default function WebsiteSection({
 
       <div>
         <p className="text-[10px] font-bold text-fg-muted uppercase tracking-widest mb-1">
-          Aus dem Haus
+          {t("spaces.siteFromHouse")}
         </p>
         <div className="bg-surface border border-line rounded-xl px-3">
           {ANHAENGE.map(zeile)}
         </div>
         <p className="text-[11px] text-fg-muted mt-1.5 leading-snug">
-          Termine und Dateien kommen aus dem Haus selbst. Hier steht nur, ob sie auch
-          auf der Webseite erscheinen.
+          {t("spaces.siteFromHouseHint")}
         </p>
       </div>
 
       <div>
         <p className="text-[10px] font-bold text-fg-muted uppercase tracking-widest mb-1">
-          Was die Kopfzeile zeigt
+          {t("spaces.siteHeaderShows")}
         </p>
         <div className="bg-surface border border-line rounded-xl px-3">
           {zeile({
-            id: "kopf", name: "Mitglieder-Zahl zeigen", ton: "green", icon: Users,
-            raus: ["wie viele Menschen im Haus sind — nur die Zahl, nie ein Name"],
+            id: "kopf", nameKey: "spaces.siteName_kopf", ton: "green", icon: Users,
+            raus: ["spaces.siteOut_kopf1"],
           })}
         </div>
       </div>
@@ -425,16 +430,12 @@ export default function WebsiteSection({
         open={!!frage}
         onOpenChange={(offen: boolean) => { if (!offen) setFrage(null); }}
         title={
-          frage?.einschalten
-            ? `„${frage.def.name}" öffentlich zeigen?`
-            : `„${frage?.def.name ?? ""}" wieder verstecken?`
+          t(frage?.einschalten ? "spaces.siteAskShow" : "spaces.siteAskHide", { name: frage ? t(frage.def.nameKey) : "" })
         }
         description={
-          frage?.einschalten
-            ? "Dieser Baustein verlässt die Ende-zu-Ende-Verschlüsselung. Ab dem Einschalten liegt er auf dem Knoten deines Hauses und kann von jedem im Internet gelesen werden — ohne Aregoland-Konto, ohne Anmeldung."
-            : "Von deiner Seite ist der Baustein sofort weg. Was Suchmaschinen oder Leser bereits kopiert haben, können wir nicht zurückholen — das kann niemand."
+          t(frage?.einschalten ? "spaces.siteAskShowText" : "spaces.siteAskHideText")
         }
-        confirmLabel={frage?.einschalten ? "Öffentlich schalten" : "Verstecken"}
+        confirmLabel={t(frage?.einschalten ? "spaces.siteMakePublic" : "spaces.siteHide")}
         variant={frage?.einschalten ? "default" : "destructive"}
         busy={!!frage && laeuft === frage.def.id}
         onConfirm={() => {
@@ -445,12 +446,12 @@ export default function WebsiteSection({
       >
         {frage?.einschalten && (
           <div className="mb-5 p-3 bg-surface-2 rounded-xl text-[13px] leading-relaxed">
-            <p className="font-semibold mb-1">Was hinausgeht:</p>
+            <p className="font-semibold mb-1">{t("spaces.siteGoesOut")}</p>
             <ul className="list-disc ps-5 space-y-0.5 text-fg-muted">
-              {frage.def.raus.map((r) => <li key={r}>{r}</li>)}
+              {frage.def.raus.map((r) => <li key={r}>{t(r)}</li>)}
             </ul>
-            <p className="font-semibold mt-2 mb-1">Was nicht hinausgeht:</p>
-            <p className="text-fg-muted">Alles andere aus dem Haus — Räume, Chats, Mitglieder.</p>
+            <p className="font-semibold mt-2 mb-1">{t("spaces.siteStaysIn")}</p>
+            <p className="text-fg-muted">{t("spaces.siteStaysInText")}</p>
           </div>
         )}
       </ConfirmDialog>
@@ -465,7 +466,7 @@ export default function WebsiteSection({
         <WebsiteBlockSheet
           spaceId={spaceId}
           blockId={blatt.def.id}
-          name={blatt.def.name}
+          name={t(blatt.def.nameKey)}
           formular={BAUSTEIN_FORMULARE[blatt.def.id]!}
           payload={standVon(blatt.def)}
           enabled={!!bausteine[blatt.def.id]?.enabled}
@@ -493,18 +494,18 @@ function adresseVon(url: string): string {
 }
 
 /** Kurzer Stand einer Zeile — was drinsteht, nicht was möglich wäre. */
-function standText(def: BausteinDef, payload: SiteBlockPayload | undefined, an: boolean): string {
-  if (def.id === "kopf") return "Steht sonst in der Kopfzeile neben dem Namen";
-  if (def.id === "app") return an ? "An · Knopf „App öffnen“ oben auf der Seite" : "Aus";
-  if (def.id === "termine") return "Die als öffentlich markierten Termine des Hauses";
-  if (def.id === "dateien") return "Die freigegebenen Dateien des Hauses";
-  if (!siteBlockHatInhalt(def.id, payload)) return "Noch nichts eingetragen";
+function standText(t: TFunction, def: BausteinDef, payload: SiteBlockPayload | undefined, an: boolean): string {
+  if (def.id === "kopf") return t("spaces.siteStandKopf");
+  if (def.id === "app") return t(an ? "spaces.siteStandAppOn" : "spaces.siteStandAppOff");
+  if (def.id === "termine") return t("spaces.siteStandEvents");
+  if (def.id === "dateien") return t("spaces.siteStandFiles");
+  if (!siteBlockHatInhalt(def.id, payload)) return t("spaces.siteStandEmpty");
   const inhalt = (payload ?? {}) as Record<string, unknown>;
 
   const grenzen = SITE_LIMITS[def.id];
   if (grenzen?.maxEintraege) {
     const n = payload?.items?.length ?? 0;
-    const anzahl = `${n} ${n === 1 ? "Eintrag" : "Einträge"}`;
+    const anzahl = t("spaces.siteEntries", { count: n });
     // 3312x: eine eigene Überschrift steht vorn — sie ist, was der Gründer wiedererkennt.
     const eigeneUeberschrift = String(payload?.heading ?? "").trim();
     return eigeneUeberschrift ? `${einzeilig(eigeneUeberschrift)} · ${anzahl}` : anzahl;
@@ -516,9 +517,10 @@ function standText(def: BausteinDef, payload: SiteBlockPayload | undefined, an: 
   // wiedererkennt. Eine reine Zeichenzahl sagt ihm nicht, WAS dort steht.
   const kopf = String(inhalt.heading ?? "").trim();
   const text = String(inhalt.text ?? "");
-  if (kopf && text.trim()) return `${einzeilig(kopf)} · ${text.length.toLocaleString(appLocale())} Zeichen`;
+  const zeichen = t("spaces.siteChars", { n: text.length.toLocaleString(appLocale()) });
+  if (kopf && text.trim()) return `${einzeilig(kopf)} · ${zeichen}`;
   if (kopf) return einzeilig(kopf);
-  if (text.trim()) return `${text.length.toLocaleString(appLocale())} Zeichen`;
+  if (text.trim()) return zeichen;
 
   // Alles Übrige — Kontakt zum Beispiel hat gar kein `text`-Feld und stand bis
   // 1435 auch mit voller Anschrift auf „Noch nichts eingetragen". Hier zählt,

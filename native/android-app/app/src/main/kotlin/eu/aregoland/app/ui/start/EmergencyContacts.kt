@@ -1,6 +1,7 @@
 package eu.aregoland.app.ui.start
 
 import android.content.Context
+import eu.aregoland.app.ui.legal.LegalPages
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -9,6 +10,8 @@ import org.json.JSONObject
  * generator writes them from `src/app/data/emergencyContacts.ts` into
  * `native/shared/generated/content/emergency-contacts.json` (part `content`),
  * which the app carries as an asset — no second list (card 0 0.27).
+ * The words around the hotlines are locale keys, read from the string resources
+ * (6785); names of organisations and numbers stand in the list itself.
  * Bundled, never fetched: a lock stands without a connection, and a list that
  * must load first is a failure instead of a hotline.
  */
@@ -31,9 +34,12 @@ object EmergencyContacts {
 
     /** The country's categories, the fallback country's when it has none (as `getEmergencyCategories`). */
     fun categories(context: Context, country: String? = null): List<EmergencyCategory> =
-        parse(context.assets.open(ASSET).bufferedReader().use { it.readText() }, country)
+        parse(context.assets.open(ASSET).bufferedReader().use { it.readText() }, country) { key ->
+            LegalPages.resId(context, key).let { if (it == 0) "" else context.getString(it) }
+        }
 
-    fun parse(json: String, country: String? = null): List<EmergencyCategory> {
+    /** [text] gives a locale key's text in the current language, empty when there is none (6785). */
+    fun parse(json: String, country: String? = null, text: (String) -> String): List<EmergencyCategory> {
         val root = JSONObject(json)
         val countries = root.getJSONObject("countries")
         val key = country?.takeIf { countries.has(it) } ?: root.getString("defaultCountry")
@@ -41,20 +47,20 @@ object EmergencyContacts {
         return (0 until cats.length()).map { i ->
             val c = cats.getJSONObject(i)
             val list = c.getJSONArray("contacts")
-            EmergencyCategory(c.getString("id"), c.getString("title"), (0 until list.length()).map { contact(list.getJSONObject(it)) })
+            EmergencyCategory(c.getString("id"), text(c.getString("titleKey")), (0 until list.length()).map { contact(list.getJSONObject(it), text) })
         }
     }
 
-    private fun contact(o: JSONObject) = EmergencyContact(
+    private fun contact(o: JSONObject, text: (String) -> String) = EmergencyContact(
         id = o.getString("id"),
-        name = o.getString("name"),
-        description = o.getString("description"),
+        name = o.optStringOrNull("nameKey")?.let(text)?.ifEmpty { null } ?: o.getString("name"),
+        description = text(o.getString("descriptionKey")),
         phone = o.optStringOrNull("phone"),
         altPhones = o.optJSONArray("altPhones")?.strings() ?: emptyList(),
         websiteUrl = o.optStringOrNull("websiteUrl"),
         chatUrl = o.optStringOrNull("chatUrl"),
         mailUrl = o.optStringOrNull("mailUrl"),
-        hours = o.optStringOrNull("hours"),
+        hours = o.optStringOrNull("hours") ?: o.optStringOrNull("hoursKey")?.let(text)?.ifEmpty { null },
     )
 
     private fun JSONObject.optStringOrNull(k: String): String? = if (has(k) && !isNull(k)) getString(k) else null

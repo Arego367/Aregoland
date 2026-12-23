@@ -86,7 +86,13 @@
     "durationUnitAria": "{{label}} — jednotka",
     "imageLoadFailed": "Obrázok sa nepodarilo načítať",
     "pickYear": "Vybrať rok",
-    "typeYearError": "Zadaj prosím rok od {{min}} do {{max}}."
+    "typeYearError": "Zadaj prosím rok od {{min}} do {{max}}.",
+    "noticeKindError": "Chyba:",
+    "noticeKindDanger": "Nebezpečenstvo:",
+    "noticeKindWarning": "Varovanie:",
+    "noticeKindHint": "Upozornenie:",
+    "noticeKindInfo": "Informácia:",
+    "noticeKindConfirmed": "Potvrdené:"
   },
   "dragSort": {
     "handle": "Presunúť {{name}}"
@@ -3672,7 +3678,169 @@
     "schoolHolidayTypeLabel": "Type",
     "schoolHolidayType_holiday": "Holiday",
     "schoolHolidayType_closure": "Closure",
-    "schoolHolidayType_teacher_day": "Teacher Day"
+    "schoolHolidayType_teacher_day": "Teacher Day",
+    "siteOnlineIntro": "Čo je tu zapnuté, je na otvorenom internete — čitateľné aj bez účtu Aregoland.",
+    "siteToNodes": "Do sekcie Uzly",
+    "siteReadFailed": "Uzly tvojho domu sa teraz nepodarilo načítať. Skús to o chvíľu znova.",
+    "siteReadAgain": "Skúsiť znova",
+    "siteNoNode": "Tvoja webová stránka leží na uzle tvojho domu, pod tvojou vlastnou adresou — nie u Aregolandu. Najprv zriaď uzol pre celý dom.",
+    "siteNoDomain": "Tvoj uzol „{{name}}“ ešte nemá vlastnú adresu. Bez nej webová stránka nejde. Nastav na uzle svoju doménu a tvoja stránka bude na nej.",
+    "siteOnNode": "Na tvojom uzle „{{name}}“. Adresu a certifikát nastavíš na uzle.",
+    "siteNonePublic": "Zatiaľ nie je zapnutý žiadny blok — stránka ukazuje iba tvoje právne údaje.",
+    "sitePublicCount": "Verejné bloky: {{n}} z {{total}}",
+    "siteNodeOnline": "Uzol je online — tvoja stránka je dostupná.",
+    "siteNodeOffline": "Uzol je offline",
+    "siteNodeOfflineText": "— tvoja stránka teraz nie je dostupná. Vráti sa, len čo uzol pobeží.",
+    "siteBlocks": "Bloky",
+    "siteFromHouse": "Z domu",
+    "siteFromHouseHint": "Termíny a súbory pochádzajú priamo z domu. Tu určuješ iba to, či sa objavia aj na webovej stránke.",
+    "siteHeaderShows": "Čo ukazuje záhlavie",
+    "siteMandatory": "Povinné",
+    "siteMandatoryTitle": "Stránka bez zodpovednej osoby nie je možná (§ 5 DDG)",
+    "siteAlwaysThere": "Je tu vždy — povinný údaj",
+    "siteOpenTop": "otvorené hore",
+    "siteFolded": "zbalené",
+    "siteOpenTopNamed": "{{name}}: otvorené hore",
+    "siteEditNamed": "Upraviť: {{name}}",
+    "siteShowNamed": "Zobraziť verejne: {{name}}",
+    "siteAskShow": "Zobraziť „{{name}}“ verejne?",
+    "siteAskHide": "Znova skryť „{{name}}“?",
+    "siteAskShowText": "Tento blok opustí end-to-end šifrovanie. Od zapnutia leží na uzle tvojho domu a môže ho čítať ktokoľvek na internete — bez účtu Aregoland, bez prihlásenia.",
+    "siteAskHideText": "Z tvojej stránky blok zmizne hneď. Čo už skopírovali vyhľadávače alebo čitatelia, nemôžeme vziať späť — to nemôže nikto.",
+    "siteMakePublic": "Zverejniť",
+    "siteHide": "Skryť",
+    "siteGoesOut": "Čo ide von:",
+    "siteStaysIn": "Čo von nejde:",
+    "siteStaysInText": "Všetko ostatné z domu — miestnosti, chaty, členovia.",
+    "siteStandKopf": "Inak je v záhlaví vedľa názvu",
+    "siteStandAppOn": "Zapnuté · tlačidlo „App öffnen“ hore na stránke",
+    "siteStandAppOff": "Vypnuté",
+    "siteStandEvents": "Termíny domu označené ako verejné",
+    "siteStandFiles": "Zdieľané súbory domu",
+    "siteStandEmpty": "Zatiaľ nič nevyplnené",
+    "siteEntries_one": "Položky: {{count}}",
+    "siteEntries_other": "Položky: {{count}}",
+    "siteChars": "Znaky: {{n}}",
+    "siteName_impressum": "Právne údaje",
+    "siteName_app": "Do aplikácie",
+    "siteName_willkommen": "Vitajte",
+    "siteName_links": "Odkazy",
+    "siteName_angebot": "Ponuka",
+    "siteName_beitreten": "Vstúpiť do domu",
+    "siteName_kontakt": "Kontakt",
+    "siteName_news": "Novinky",
+    "siteName_datenschutz": "Ochrana osobných údajov",
+    "siteName_agb": "Obchodné podmienky",
+    "siteName_widerruf": "Odstúpenie od zmluvy",
+    "siteName_termine": "Termíny",
+    "siteName_dateien": "Súbory",
+    "siteName_kopf": "Zobraziť počet členov",
+    "siteOut_impressum1": "meno zodpovednej osoby",
+    "siteOut_impressum2": "poštová adresa",
+    "siteOut_impressum3": "kontakt",
+    "siteOut_impressum4": "zastúpenie, register a DPH, ak ich vyplníš",
+    "siteOut_app1": "to, že hore na stránke je tlačidlo „App öffnen“ — vedie na app.aregoland.eu",
+    "siteOut_heading": "nadpis",
+    "siteOut_text": "tvoj text",
+    "siteOut_links1": "názov a adresa každého odkazu",
+    "siteOut_angebot1": "názov a text každej položky",
+    "siteOut_beitreten3": "odkaz s pozvánkou — kto ho má, môže požiadať o vstup do domu",
+    "siteOut_kontakt1": "poštová adresa",
+    "siteOut_kontakt2": "telefónne číslo",
+    "siteOut_kontakt3": "e-mailová adresa",
+    "siteOut_kontakt4": "otváracie hodiny",
+    "siteOut_news1": "každý príspevok s dátumom, názvom a textom",
+    "siteOut_news2": "NIE: kto v dome ho napísal",
+    "siteOut_datenschutz1": "celý tvoj text o ochrane osobných údajov",
+    "siteOut_agb1": "celý text tvojich obchodných podmienok",
+    "siteOut_widerruf1": "celé tvoje poučenie o odstúpení od zmluvy",
+    "siteOut_termine1": "názov, dátum, čas a miesto každého verejného termínu",
+    "siteOut_termine2": "NIE: kto potvrdil účasť",
+    "siteOut_dateien1": "názov, meno súboru a veľkosť každého zdieľaného súboru",
+    "siteOut_dateien2": "obrázky a videá ukazuje stránka priamo — vidí ich každý na internete, aj deti",
+    "siteOut_dateien3": "kontrolný súčet a identifikátor DOMU v pečati idú s nimi, stránka ich neukazuje",
+    "siteOut_kopf1": "koľko ľudí je v dome — iba číslo, nikdy meno",
+    "siteBlockPublic": "Tento blok je práve verejný. Uložené zmeny sú hneď vonku.",
+    "siteBlockHidden": "Tento blok teraz nie je verejný. Čo sem zapíšeš, zostane ležať, kým ho nezapneš.",
+    "siteItemEntry": "Položka {{n}}",
+    "siteItemEntryRemove": "Odstrániť položku {{n}}",
+    "siteItemEntryAdd": "Pridať položku",
+    "siteItemEntryMax": "Viac položiek ako {{max}} nejde — ak chceš pridať novú, jednu odstráň.",
+    "siteItemLink": "Odkaz {{n}}",
+    "siteItemLinkRemove": "Odstrániť odkaz {{n}}",
+    "siteItemLinkAdd": "Pridať odkaz",
+    "siteItemLinkMax": "Viac odkazov ako {{max}} nejde — ak chceš pridať nový, jeden odstráň.",
+    "siteItemPost": "Príspevok {{n}}",
+    "siteItemPostRemove": "Odstrániť príspevok {{n}}",
+    "siteItemPostAdd": "Pridať príspevok",
+    "siteItemPostMax": "Viac príspevkov ako {{max}} nejde — ak chceš pridať nový, jeden odstráň.",
+    "siteItemCount": "{{n}} z {{max}}",
+    "siteEmptied": "Všetko je vymazané. Ak to takto uložíš, blok sa vypne — prázdny nemôže byť verejný.",
+    "siteSaving": "Ukladá sa …",
+    "siteFormatHint": "Čo tu označíš, bude na tvojej stránke ako nadpis, zoznam, tučne alebo v rámčeku. Každý riadok zostane riadkom.",
+    "siteErrMandatory": "Tento údaj je povinný.",
+    "siteErrHttps": "Adresa sa musí začínať https://.",
+    "siteErrLinkTitle": "Odkaz potrebuje názov.",
+    "siteErrPhone": "To nie je telefónne číslo. Zadaj číslo alebo nechaj pole prázdne.",
+    "siteErrInvite": "To nie je odkaz s pozvánkou do domu v Aregolande.",
+    "siteErrJoinNeeds": "Tento údaj je potrebný pre „Vstúpiť do domu“.",
+    "siteErrEmpty": "Najprv niečo vyplň — prázdny blok nemôže byť verejný.",
+    "siteIntro_impressum": "Tieto údaje sú dole na tvojej stránke. Sú povinné (§ 5 DDG) a nedajú sa vypnúť.",
+    "siteIntro_willkommen": "Prvá časť tvojej stránky, úplne hore nad všetkým ostatným.",
+    "siteIntro_angebot": "Je na stránke ako samostatná časť — jedna karta na položku, v tomto poradí.",
+    "siteIntro_links": "Je na stránke ako časť „Links“. Z každej položky bude odkaz, ktorý sa otvorí na novej karte; pod ním stojí, kam vedie.",
+    "siteIntro_beitreten": "Časť s tlačidlom „Haus beitreten“. Vedie cez tvoju pozvánku do aplikácie; pod ním vždy stojí, že nových členov prijímaš ručne. Verejná je iba so všetkými tromi údajmi.",
+    "siteIntro_kontakt": "Je na stránke ako samostatná časť „Kontakt“. Čo necháš prázdne, tam nebude.",
+    "siteIntro_news": "Je na stránke ako časť „Neuigkeiten“, v tomto poradí. Kto v dome príspevok napísal, von nikdy nejde.",
+    "siteIntro_datenschutz": "Celý tvoj text o ochrane osobných údajov. Dostane samostatnú časť a odkazuje naň každá stránka.",
+    "siteIntro_agb": "Celé tvoje obchodné podmienky. Dostanú na stránke samostatnú časť.",
+    "siteIntro_widerruf": "Celé tvoje poučenie o odstúpení od zmluvy. Dostane na stránke samostatnú časť.",
+    "siteField_responsible": "Zodpovedná osoba",
+    "siteField_address": "Poštová adresa",
+    "siteField_contact": "Kontakt",
+    "siteField_represented": "Zastúpenie",
+    "siteField_register": "Register",
+    "siteField_vat": "DPH",
+    "siteField_heading": "Nadpis",
+    "siteField_text": "Text",
+    "siteField_title": "Názov",
+    "siteField_url": "Adresa",
+    "siteField_invite": "Odkaz s pozvánkou",
+    "siteField_phone": "Telefón",
+    "siteField_email": "E-mail",
+    "siteField_hours": "Otváracie hodiny",
+    "siteField_date": "Dátum",
+    "siteHint_responsible": "Osoba alebo firma, ktorá za túto stránku zodpovedá.",
+    "siteHint_address": "Ulica, PSČ, obec, krajina — adresa, na ktorej ťa zastihne pošta.",
+    "siteHint_contact": "E-mail alebo telefónne číslo, na ktorom ťa naozaj niekto zastihne.",
+    "siteHint_represented": "Iba pri firmách a spolkoch: kto ich zastupuje. Inak nechaj prázdne.",
+    "siteHint_register": "Registrový súd a číslo. Nechaj prázdne, ak nie si v žiadnom registri.",
+    "siteHint_vat": "Tvoje IČ DPH — alebo veta, ktorá pre teba platí.",
+    "siteHint_paragraphs": "Prázdne riadky zostanú prázdnymi riadkami — odseky budú na stránke tak, ako ich tu urobíš.",
+    "siteHint_offerHeading": "Nechaj prázdne a bude tam stáť „Was wir machen“.",
+    "siteHint_https": "Iba adresy, ktoré sa začínajú https://.",
+    "siteHint_steps": "Riadky zostanú riadkami — číslovaný návod tam bude tak, ako ho napíšeš.",
+    "siteHint_invite": "Vytvor v dome pozvánku a vlož sem jej odkaz. Platí, kým tvoje zariadenie otvorí aplikáciu aspoň raz za 3 dni.",
+    "siteExample_responsible": "Stolárstvo Vzor",
+    "siteExample_address": "Ukážková 14\n123 45 Vzorovce\nSlovensko",
+    "siteExample_register": "Vzorový súd, č. 12345",
+    "siteExample_heading": "Drevo, ktoré vydrží",
+    "siteExample_offer": "Nábytok na mieru",
+    "siteExample_link": "Naše prvé video",
+    "siteExample_join": "Pridaj sa",
+    "siteExample_hours": "Po – Pia 9 – 17 h\nSo po dohode",
+    "websiteSectionTitle": "Webová stránka",
+    "calendarSubToWebsite": "Do sekcie Webová stránka",
+    "sitePublishErr_no_account": "V tomto zariadení nie je žiadny účet.",
+    "sitePublishErr_block_not_founder": "Webovú stránku môže meniť iba zakladateľ tohto domu.",
+    "sitePublishErr_impressum_locked": "Právne údaje sa nedajú vypnúť: stránka bez zodpovednej osoby nie je možná (§ 5 DDG).",
+    "sitePublishErr_block_not_kept": "V tomto zariadení už nie je miesto — zmena nie je uložená.",
+    "sitePublishErr_unknown_block": "Server tento blok nepozná — aplikácia je zrejme staršia ako server.",
+    "sitePublishErr_block_empty": "Bez obsahu nemôže byť blok verejný. Najprv niečo vyplň.",
+    "sitePublishErr_link_invalid": "Odkaz potrebuje názov a adresu, ktorá sa začína https://.",
+    "sitePublishErr_invite_invalid": "To nie je odkaz s pozvánkou do domu v Aregolande.",
+    "sitePublishErr_beitreten_incomplete": "„Vstúpiť do domu“ potrebuje nadpis, text a odkaz s pozvánkou, až potom môže byť verejné.",
+    "siteLoading": "Načítava sa …"
   },
   "childProfile": {
     "title": "Detské profily"
@@ -3728,7 +3896,92 @@
     "bedienung": {
       "searchPlaceholder": "Hľadať v návode na obsluhu …",
       "noResults": "Žiadne výsledky."
-    }
+    },
+    "emergencyCat": {
+      "akut": "Akútna núdza",
+      "krise-suizid": "Duševná kríza a samovražda",
+      "kinder-jugend": "Deti a mladiství",
+      "gewalt": "Domáce a sexuálne násilie",
+      "opferhilfe": "Pomoc obetiam",
+      "sucht": "Závislosť",
+      "schwangerschaft": "Tehotenstvo v tiesni",
+      "cybermobbing": "Kyberšikana a problémy na internete"
+    },
+    "emergencyContact": {
+      "polizei": {
+        "name": "Polícia",
+        "desc": "Pri akútnom nebezpečenstve, trestných činoch alebo podozrivých pozorovaniach."
+      },
+      "rettung-feuerwehr": {
+        "name": "Záchranná služba a hasiči",
+        "desc": "Pri zdravotnej núdzi, požiari alebo nehode."
+      },
+      "giftnotruf-berlin": {
+        "name": "Toxikologická linka (Berlín)",
+        "desc": "Poradenstvo pri otravách — podľa regiónu. Príklad Berlín/Brandenbursko. Iné nemecké spolkové krajiny majú vlastné čísla."
+      },
+      "telefonseelsorge": {
+        "desc": "Anonymné, bezplatné poradenstvo pri duševných krízach, osamelosti alebo myšlienkach na samovraždu. Telefón, chat a e-mail."
+      },
+      "u25": {
+        "name": "U25 online poradňa",
+        "desc": "E-mailové poradenstvo pre mladistvých a mladých dospelých do 25 rokov s myšlienkami na samovraždu. Sprevádzajú ich vyškolení rovesníci."
+      },
+      "depressionshilfe": {
+        "name": "Deutsche Depressionshilfe — informačný telefón",
+        "desc": "Informácie o depresii, možnostiach liečby a pomoci v regióne.",
+        "hours": "Po, Ut, Št 13:00–17:00 · St, Pia 08:30–12:30"
+      },
+      "nummer-gegen-kummer-kind": {
+        "name": "Nummer gegen Kummer — telefón pre deti a mladistvých",
+        "desc": "Bezplatné a anonymné poradenstvo pre deti a mladistvých s akoukoľvek starosťou.",
+        "hours": "Po–So 14:00–20:00"
+      },
+      "elterntelefon": {
+        "desc": "Poradenstvo pre rodičov pri otázkach výchovy, starostiach a konfliktoch v rodine.",
+        "hours": "Po–Pia 09:00–17:00 · Ut, Št do 19:00"
+      },
+      "krisenchat": {
+        "desc": "Poradenstvo cez online chat v krízových situáciách — pre mladých ľudí do 25 rokov."
+      },
+      "hilfetelefon-frauen": {
+        "desc": "Poradenstvo pre ženy, ktoré zažívajú násilie. 18 jazykov, aj v posunkovom jazyku a v ľahko zrozumiteľnom jazyku."
+      },
+      "hilfetelefon-missbrauch": {
+        "desc": "Poradenstvo pre postihnutých a ich blízkych pri sexuálnom násilí na deťoch a mladistvých.",
+        "hours": "Po, St, Pia 09:00–14:00 · Ut, Št 15:00–20:00"
+      },
+      "hilfetelefon-maenner": {
+        "desc": "Poradenstvo pre mužov, ktorí zažili domáce alebo sexuálne násilie.",
+        "hours": "Po–Št 08:00–20:00 · Pia 08:00–15:00"
+      },
+      "weisser-ring": {
+        "name": "WEISSER RING — telefón pre obete",
+        "desc": "Pomoc obetiam trestných činov a ich blízkym v celom Nemecku.",
+        "hours": "Denne 07:00–22:00"
+      },
+      "sucht-drogen-hotline": {
+        "desc": "Poradenstvo pri závislosti a problémoch s drogami v celom Nemecku — aj pre blízkych."
+      },
+      "blaues-kreuz": {
+        "desc": "Združenie na pomoc pri závislosti so svojpomocnými skupinami a poradňami — vyhľadávanie po celom Nemecku na webovej stránke."
+      },
+      "bzga-sucht": {
+        "name": "BZgA — poradenstvo k prevencii závislosti",
+        "desc": "Telefonické poradenstvo k prevencii závislosti, ktoré poskytuje Bundeszentrale für gesundheitliche Aufklärung.",
+        "hours": "Po–Št 10:00–22:00 · Pia–Ne 10:00–18:00"
+      },
+      "schwangere-in-not": {
+        "desc": "Anonymné a dôverné poradenstvo pri konfliktoch okolo tehotenstva a otázkach k dôvernému pôrodu."
+      },
+      "nummer-gegen-kummer-cyber": {
+        "desc": "Aj prvé miesto, kam sa obrátiť pri kyberšikane, strese na internete alebo nepríjemných kontaktoch online."
+      },
+      "juuuport": {
+        "desc": "Online poradenstvo od mladých pre mladých pri kyberšikane, strese na internete a nenávistných prejavoch."
+      }
+    },
+    "emergencySub": "Pomoc v kríze — hneď"
   },
   "menschen": {
     "title": "Ľudia",
@@ -4224,5 +4477,10 @@
   "screenLoad": {
     "crashTitle": "Na tejto obrazovke sa vyskytla chyba.",
     "reload": "Načítať znova"
+  },
+  "lockEmergency": {
+    "title": "Núdzové kontakty",
+    "hint": "Ťuknutím na telefónne číslo zavoláš priamo. Zámka pritom zostane.",
+    "back": "Späť na zámku"
   }
 }

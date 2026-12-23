@@ -48,9 +48,13 @@ import { useTranslation } from "@/i18n/react";
 /** Ein Feld im Formular. Die Höchstlänge steht nicht hier — sie kommt aus `SITE_LIMITS`. */
 export interface BausteinFeld {
   key: string;
-  label: string;
+  /** Language keys (6785): the table holds no words. */
+  labelKey: string;
   form?: "text" | "multiline" | "date";
-  hint?: string;
+  hintKey?: string;
+  /** An example in the app's language … */
+  placeholderKey?: string;
+  /** … or one that reads the same in every language (an address, a number). */
   placeholder?: string;
   /** Ohne dieses Feld nimmt das Blatt nichts an. Heute nur das Impressum (§ 5 DDG). */
   pflicht?: boolean;
@@ -70,9 +74,10 @@ export interface BausteinFeld {
 /** Wie ein Baustein bearbeitet wird — Einzelfelder ODER eine Liste gleichartiger Einträge. */
 export interface BausteinFormular {
   /** Ein Satz darüber: was aus dem Eingetragenen auf der Seite wird. */
-  intro: string;
+  introKey: string;
   felder?: BausteinFeld[];
-  liste?: { eintragName: string; eintragNamePlural: string; felder: BausteinFeld[] };
+  /** `itemKey`: the entry's name; `…Remove`, `…Add` and `…Max` stand beside it in the language files. */
+  liste?: { itemKey: string; felder: BausteinFeld[] };
 }
 
 /**
@@ -85,116 +90,113 @@ export interface BausteinFormular {
  */
 export const BAUSTEIN_FORMULARE: Partial<Record<SiteBlockId, BausteinFormular>> = {
   impressum: {
-    intro: "Diese Angaben stehen unten auf deiner Seite. Sie sind Pflicht (§ 5 DDG) und lassen sich nicht abschalten.",
+    introKey: "spaces.siteIntro_impressum",
     felder: [
-      { key: "name", label: "Verantwortlich", pflicht: true,
-        hint: "Der Mensch oder die Firma, die für diese Seite geradesteht.",
-        placeholder: "Tischlerei Vogt" },
-      { key: "address", label: "Anschrift", form: "multiline", rows: 3, pflicht: true,
-        hint: "Straße, Postleitzahl, Ort, Land — eine Anschrift, an der dich Post erreicht.",
-        placeholder: "Am Mühlgraben 14\n34212 Melsungen\nDeutschland" },
-      { key: "contact", label: "Kontakt", form: "multiline", rows: 2, pflicht: true,
-        hint: "E-Mail oder Telefonnummer, unter der dich jemand wirklich erreicht.",
+      { key: "name", labelKey: "spaces.siteField_responsible", pflicht: true,
+        hintKey: "spaces.siteHint_responsible",
+        placeholderKey: "spaces.siteExample_responsible" },
+      { key: "address", labelKey: "spaces.siteField_address", form: "multiline", rows: 3, pflicht: true,
+        hintKey: "spaces.siteHint_address",
+        placeholderKey: "spaces.siteExample_address" },
+      { key: "contact", labelKey: "spaces.siteField_contact", form: "multiline", rows: 2, pflicht: true,
+        hintKey: "spaces.siteHint_contact",
         placeholder: "post@example.org" },
-      { key: "vertretung", label: "Vertreten durch",
-        hint: "Nur bei Firmen und Vereinen: wer sie vertritt. Sonst leer lassen." },
-      { key: "register", label: "Register",
-        hint: "Registergericht und Nummer. Leer lassen, wenn du in keinem Register stehst.",
-        placeholder: "Amtsgericht Kassel, HRB 12345" },
+      { key: "vertretung", labelKey: "spaces.siteField_represented",
+        hintKey: "spaces.siteHint_represented" },
+      { key: "register", labelKey: "spaces.siteField_register",
+        hintKey: "spaces.siteHint_register",
+        placeholderKey: "spaces.siteExample_register" },
       // Die Überschrift auf der Seite heißt „Umsatzsteuer", nicht „USt-IdNr." —
       // die häufigste wahre Angabe ist bei kleinen Häusern eine VERNEINUNG
       // („Kleinunternehmer nach § 19 UStG"), und unter „USt-IdNr." gelesen
       // stünde sie schief. Das Feld nimmt darum einen Satz, nicht nur eine
       // Nummer, und ist mehrzeilig.
-      { key: "ustid", label: "Umsatzsteuer", form: "multiline", rows: 2,
-        hint: "Deine USt-IdNr. — oder der Satz, der bei dir gilt.",
+      { key: "ustid", labelKey: "spaces.siteField_vat", form: "multiline", rows: 2,
+        hintKey: "spaces.siteHint_vat",
         placeholder: "DE123456789" },
     ],
   },
   willkommen: {
-    intro: "Der erste Abschnitt deiner Seite, ganz oben über allem anderen.",
+    introKey: "spaces.siteIntro_willkommen",
     felder: [
-      { key: "heading", label: "Überschrift", placeholder: "Holz, das bleibt" },
-      { key: "text", label: "Text", form: "multiline", rows: 6, formatiert: true,
-        hint: "Leerzeilen bleiben Leerzeilen — Absätze stehen auf der Seite so, wie du sie hier setzt." },
+      { key: "heading", labelKey: "spaces.siteField_heading", placeholderKey: "spaces.siteExample_heading" },
+      { key: "text", labelKey: "spaces.siteField_text", form: "multiline", rows: 6, formatiert: true,
+        hintKey: "spaces.siteHint_paragraphs" },
     ],
   },
   angebot: {
-    intro: "Steht als eigener Abschnitt auf der Seite — eine Karte je Eintrag, in dieser Reihenfolge.",
+    introKey: "spaces.siteIntro_angebot",
     // 3312x: die Überschrift des Abschnitts. Leer bleibt es „Was wir machen“.
     felder: [
-      { key: "heading", label: "Überschrift", placeholder: "Was wir machen",
-        hint: "Leer lassen, dann steht dort „Was wir machen“." },
+      { key: "heading", labelKey: "spaces.siteField_heading", placeholder: "Was wir machen",
+        hintKey: "spaces.siteHint_offerHeading" },
     ],
     liste: {
-      eintragName: "Eintrag",
-      eintragNamePlural: "Einträge",
+      itemKey: "spaces.siteItemEntry",
       felder: [
-        { key: "title", label: "Titel", placeholder: "Möbel nach Maß" },
-        { key: "text", label: "Text", form: "multiline", rows: 3, formatiert: true },
+        { key: "title", labelKey: "spaces.siteField_title", placeholderKey: "spaces.siteExample_offer" },
+        { key: "text", labelKey: "spaces.siteField_text", form: "multiline", rows: 3, formatiert: true },
       ],
     },
   },
   // 3312o (card 0.1.102): die einzige Stelle, an der eine Adresse ein Link
   // wird. Text bleibt überall sonst Text (Aras, 3312k).
   links: {
-    intro: "Steht als Abschnitt „Links“ auf der Seite. Jeder Eintrag wird ein Link, der in einem neuen Tab aufgeht; darunter steht, wohin er führt.",
+    introKey: "spaces.siteIntro_links",
     liste: {
-      eintragName: "Link",
-      eintragNamePlural: "Links",
+      itemKey: "spaces.siteItemLink",
       felder: [
-        { key: "title", label: "Titel", placeholder: "Unser erstes Video" },
-        { key: "url", label: "Adresse", inputMode: "url", httpsAdresse: true,
-          placeholder: "https://…", hint: "Nur Adressen, die mit https:// beginnen." },
+        { key: "title", labelKey: "spaces.siteField_title", placeholderKey: "spaces.siteExample_link" },
+        { key: "url", labelKey: "spaces.siteField_url", inputMode: "url", httpsAdresse: true,
+          placeholder: "https://…", hintKey: "spaces.siteHint_https" },
       ],
     },
   },
   // 3312ab (card 0.1.102 piece 5): der Weg von außen ins Haus — über seine
   // Einladung. Knopf-Beschriftung und die Zeile darunter stehen fest.
   beitreten: {
-    intro: "Ein Abschnitt mit dem Knopf „Haus beitreten“. Er führt über deine Einladung in die App; darunter steht immer, dass du Beitritte von Hand annimmst. Öffentlich steht er nur mit allen drei Angaben.",
+    introKey: "spaces.siteIntro_beitreten",
     felder: [
-      { key: "heading", label: "Überschrift", placeholder: "Komm dazu" },
-      { key: "text", label: "Text", form: "multiline", rows: 6, formatiert: true,
-        hint: "Zeilen bleiben Zeilen — eine nummerierte Anleitung steht so da, wie du sie schreibst." },
-      { key: "invite", label: "Einladungslink", inputMode: "url", einladung: true,
+      { key: "heading", labelKey: "spaces.siteField_heading", placeholderKey: "spaces.siteExample_join" },
+      { key: "text", labelKey: "spaces.siteField_text", form: "multiline", rows: 6, formatiert: true,
+        hintKey: "spaces.siteHint_steps" },
+      { key: "invite", labelKey: "spaces.siteField_invite", inputMode: "url", einladung: true,
         placeholder: "https://app.aregoland.eu/?invite=…",
-        hint: "Erzeuge im Haus eine Einladung und füge ihren Link hier ein. Sie gilt, solange dein Gerät die App mindestens alle 3 Tage öffnet." },
+        hintKey: "spaces.siteHint_invite" },
     ],
   },
   kontakt: {
-    intro: "Steht als eigener Abschnitt „Kontakt“ auf der Seite. Was du leer lässt, fällt dort weg.",
+    introKey: "spaces.siteIntro_kontakt",
     felder: [
-      { key: "address", label: "Anschrift", form: "multiline", rows: 3 },
-      { key: "phone", label: "Telefon", inputMode: "tel", placeholder: "05661 / 91 44 08" },
-      { key: "email", label: "E-Mail", inputMode: "email", placeholder: "post@example.org" },
-      { key: "hours", label: "Öffnungszeiten", form: "multiline", rows: 3,
-        placeholder: "Mo–Fr 9–17 Uhr\nSa nach Absprache" },
+      { key: "address", labelKey: "spaces.siteField_address", form: "multiline", rows: 3 },
+      { key: "phone", labelKey: "spaces.siteField_phone", inputMode: "tel", placeholder: "05661 / 91 44 08" },
+      { key: "email", labelKey: "spaces.siteField_email", inputMode: "email", placeholder: "post@example.org" },
+      { key: "hours", labelKey: "spaces.siteField_hours", form: "multiline", rows: 3,
+        placeholderKey: "spaces.siteExample_hours" },
     ],
   },
   news: {
-    intro: "Steht als Abschnitt „Neuigkeiten“ auf der Seite, in dieser Reihenfolge. Wer im Haus einen Beitrag geschrieben hat, geht nie mit hinaus.",
+    introKey: "spaces.siteIntro_news",
     liste: {
-      eintragName: "Beitrag",
-      eintragNamePlural: "Beiträge",
+      itemKey: "spaces.siteItemPost",
       felder: [
-        { key: "date", label: "Datum", form: "date" },
-        { key: "title", label: "Titel" },
-        { key: "text", label: "Text", form: "multiline", rows: 4, formatiert: true },
+        { key: "date", labelKey: "spaces.siteField_date", form: "date" },
+        { key: "title", labelKey: "spaces.siteField_title" },
+        { key: "text", labelKey: "spaces.siteField_text", form: "multiline", rows: 4, formatiert: true },
       ],
     },
   },
   "recht:datenschutz": {
-    intro: "Dein ganzer Datenschutz-Text. Er bekommt einen eigenen Abschnitt und wird von jeder Seite aus verlinkt.",
-    felder: [{ key: "text", label: "Text", form: "multiline", rows: 12, formatiert: true }],
+    introKey: "spaces.siteIntro_datenschutz",
+    felder: [{ key: "text", labelKey: "spaces.siteField_text", form: "multiline", rows: 12, formatiert: true }],
   },
   "recht:agb": {
-    intro: "Deine ganzen Geschäftsbedingungen. Sie bekommen einen eigenen Abschnitt auf der Seite.",
-    felder: [{ key: "text", label: "Text", form: "multiline", rows: 12, formatiert: true }],
+    introKey: "spaces.siteIntro_agb",
+    felder: [{ key: "text", labelKey: "spaces.siteField_text", form: "multiline", rows: 12, formatiert: true }],
   },
   "recht:widerruf": {
-    intro: "Deine ganze Widerrufsbelehrung. Sie bekommt einen eigenen Abschnitt auf der Seite.",
-    felder: [{ key: "text", label: "Text", form: "multiline", rows: 12, formatiert: true }],
+    introKey: "spaces.siteIntro_widerruf",
+    felder: [{ key: "text", labelKey: "spaces.siteField_text", form: "multiline", rows: 12, formatiert: true }],
   },
 };
 
@@ -288,7 +290,7 @@ export default function WebsiteBlockSheet({
     // „Angaben unvollständig" (0.1.56).
     const fehlend: Record<string, string> = {};
     for (const f of formular.felder ?? []) {
-      if (f.pflicht && !(werte[f.key] ?? "").trim()) fehlend[f.key] = "Diese Angabe ist Pflicht.";
+      if (f.pflicht && !(werte[f.key] ?? "").trim()) fehlend[f.key] = t("spaces.siteErrMandatory");
     }
     // 3312o: ein Link braucht Titel UND eine `https:`-Adresse. Der Server weist
     // ihn sonst ab; hier steht die Absage schon unter dem Feld des Eintrags.
@@ -297,9 +299,9 @@ export default function WebsiteBlockSheet({
       for (const f of listenFelder) {
         const wert = (e[f.key] ?? "").trim();
         if (f.httpsAdresse && !siteLinkUrlGueltig(wert)) {
-          fehlend[`${i}:${f.key}`] = "Die Adresse muss mit https:// beginnen.";
+          fehlend[`${i}:${f.key}`] = t("spaces.siteErrHttps");
         } else if (blockId === "links" && f.key === "title" && !wert) {
-          fehlend[`${i}:${f.key}`] = "Ein Link braucht einen Titel.";
+          fehlend[`${i}:${f.key}`] = t("spaces.siteErrLinkTitle");
         }
       }
     });
@@ -309,7 +311,7 @@ export default function WebsiteBlockSheet({
     if (blockId === "kontakt") {
       const tel = (werte.phone ?? "").trim();
       if (tel && telHref(tel) === null) {
-        fehlend.phone = "Das ist keine Telefonnummer. Trag eine Nummer ein oder lass das Feld leer.";
+        fehlend.phone = t("spaces.siteErrPhone");
       }
     }
     // 3312ab: eine Einladung wird in die Form gebracht, die der Server nimmt —
@@ -321,14 +323,14 @@ export default function WebsiteBlockSheet({
       if (!f.einladung || !wert) continue;
       const normal = einladungsLinkNormal(wert);
       if (normal) bereinigt[f.key] = normal;
-      else fehlend[f.key] = "Das ist kein Einladungslink eines Aregoland-Hauses.";
+      else fehlend[f.key] = t("spaces.siteErrInvite");
     }
     // „Haus beitreten“ steht öffentlich nur mit allen drei Angaben — die Absage
     // steht unter dem Feld, das fehlt, statt erst vom Server zu kommen.
     const sollAnSein = blockId === "beitreten" && (wollteEinschalten || enabled);
     if (sollAnSein && irgendwasDrin(bereinigt)) {
       for (const f of formular.felder ?? []) {
-        if (!(bereinigt[f.key] ?? "").trim() && !fehlend[f.key]) fehlend[f.key] = "Diese Angabe braucht „Haus beitreten“.";
+        if (!(bereinigt[f.key] ?? "").trim() && !fehlend[f.key]) fehlend[f.key] = t("spaces.siteErrJoinNeeds");
       }
     }
     if (Object.keys(fehlend).length) { setFeldFehler(fehlend); return; }
@@ -338,7 +340,7 @@ export default function WebsiteBlockSheet({
     // Aus dem Schalter gekommen und immer noch leer: dann gibt es nichts
     // einzuschalten. Der Grund steht unter dem Knopf, der nicht ging (**P14**).
     if (wollteEinschalten && brauchtInhalt && !hatInhalt) {
-      setFehler("Trag zuerst etwas ein — leer kann der Baustein nicht öffentlich stehen.");
+      setFehler(t("spaces.siteErrEmpty"));
       return;
     }
 
@@ -359,6 +361,7 @@ export default function WebsiteBlockSheet({
     const fehlerKey = listenEintrag === undefined ? f.key : `${listenEintrag}:${f.key}`;
     // Ein Feld NEBEN der Liste hat seine Grenze in `kopf` (3312x).
     const max = istListe && listenEintrag === undefined ? grenzen?.kopf?.[f.key] : grenzen?.felder?.[f.key];
+    const hint = f.hintKey && t(f.hintKey);
     if (f.formatiert) {
       return (
         <FormatierFeld
@@ -367,7 +370,7 @@ export default function WebsiteBlockSheet({
           wert={wert}
           setze={setze}
           max={max}
-          hint={feldFehler[fehlerKey] ? undefined : f.hint}
+          hint={feldFehler[fehlerKey] ? undefined : hint}
           error={feldFehler[fehlerKey]}
         />
       );
@@ -377,14 +380,14 @@ export default function WebsiteBlockSheet({
         key={f.key}
         value={wert}
         onChange={setze}
-        label={f.label}
+        label={t(f.labelKey)}
         form={f.form ?? "text"}
         rows={f.rows}
         size="sm"
-        placeholder={f.placeholder}
+        placeholder={f.placeholderKey ? t(f.placeholderKey) : f.placeholder}
         inputMode={f.inputMode}
         maxLength={max}
-        hint={feldFehler[fehlerKey] ? undefined : f.hint}
+        hint={feldFehler[fehlerKey] ? undefined : hint}
         error={feldFehler[fehlerKey]}
       />
     );
@@ -400,22 +403,20 @@ export default function WebsiteBlockSheet({
       className="space-y-4"
     >
       <div className="flex items-center justify-between gap-2">
-        <DialogTitle className="text-lg font-bold text-fg">{name} bearbeiten</DialogTitle>
+        <DialogTitle className="text-lg font-bold text-fg">{t("spaces.siteEditNamed", { name })}</DialogTitle>
         <DialogClose asChild>
-          <Button variant="ghost" size="icon" disabled={laeuft} aria-label="Schließen" className="text-fg-muted hover:text-fg">
+          <Button variant="ghost" size="icon" disabled={laeuft} aria-label={t("common.close")} className="text-fg-muted hover:text-fg">
             <X size={20} aria-hidden="true" />
           </Button>
         </DialogClose>
       </div>
 
-      <p className="text-xs text-fg-muted leading-relaxed">{formular.intro}</p>
+      <p className="text-xs text-fg-muted leading-relaxed">{t(formular.introKey)}</p>
 
       {/* Was gerade gilt — der Gründer soll beim Tippen wissen, ob er an einem
           öffentlichen oder an einem stillen Baustein schreibt (**S6**). */}
       <p className="text-[11px] text-fg-muted">
-        {enabled
-          ? "Dieser Baustein steht gerade öffentlich. Gespeicherte Änderungen sind sofort draußen."
-          : "Dieser Baustein steht gerade nicht öffentlich. Was du hier einträgst, bleibt liegen, bis du ihn einschaltest."}
+        {t(enabled ? "spaces.siteBlockPublic" : "spaces.siteBlockHidden")}
       </p>
 
       <div className="space-y-3">
@@ -429,12 +430,12 @@ export default function WebsiteBlockSheet({
             <div key={i} className="bg-surface-2 rounded-xl p-3 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[11px] font-bold text-fg-muted uppercase tracking-wider">
-                  {formular.liste!.eintragName} {i + 1}
+                  {t(formular.liste!.itemKey, { n: i + 1 })}
                 </p>
                 <Button
                   variant="ghost"
                   size="icon"
-                  aria-label={`${formular.liste!.eintragName} ${i + 1} entfernen`}
+                  aria-label={t(`${formular.liste!.itemKey}Remove`, { n: i + 1 })}
                   className="text-danger hover:text-danger hover:bg-danger-soft focus-visible:ring-danger"
                   onClick={() => {
                     // Die Absagen hängen an der Nummer des Eintrags — nach dem
@@ -461,29 +462,28 @@ export default function WebsiteBlockSheet({
             onClick={() => setEintraege((liste) => [...liste, ausPayload(listenFelder, {})])}
           >
             <Plus size={14} aria-hidden="true" />
-            {formular.liste!.eintragName} hinzufügen
+            {t(`${formular.liste!.itemKey}Add`)}
           </Button>
           <p className="text-[11px] text-fg-muted">
             {eintraege.length >= maxEintraege
-              ? `Mehr als ${maxEintraege} ${formular.liste!.eintragNamePlural} gehen nicht — nimm einen weg, um einen neuen anzulegen.`
-              : `${eintraege.length} von ${maxEintraege}`}
+              ? t(`${formular.liste!.itemKey}Max`, { max: maxEintraege })
+              : t("spaces.siteItemCount", { n: eintraege.length, max: maxEintraege })}
           </p>
         </div>
       )}
 
       {schaltetAus && (
         <NoticeBox tone="warning">
-          Du hast alles geleert. Speicherst du so, geht der Baustein aus — leer kann er nicht
-          öffentlich stehen.
+          {t("spaces.siteEmptied")}
         </NoticeBox>
       )}
 
       <div className="flex gap-2 pt-1">
         <Button variant="secondary" onClick={onClose} disabled={laeuft} className="flex-1">
-          Abbrechen
+          {t("common.cancel")}
         </Button>
         <Button onClick={() => void speichere()} disabled={laeuft} className="flex-1">
-          {laeuft ? "Wird gespeichert …" : "Speichern"}
+          {laeuft ? t("spaces.siteSaving") : t("common.save")}
         </Button>
       </div>
 
@@ -514,6 +514,7 @@ function FormatierFeld({ feld, wert, setze, max, hint, error }: {
   hint?: string;
   error?: string;
 }) {
+  const { t } = useTranslation();
   const ref = useRef<TextFieldElement | null>(null);
   const [offen, setOffen] = useState(false);
   const [kastenTon, setKastenTon] = useState<BoxTone | null>(null);
@@ -569,7 +570,7 @@ function FormatierFeld({ feld, wert, setze, max, hint, error }: {
   return (
     <div>
       <FormatToolbar
-        leading={<span className="text-sm font-medium text-fg">{feld.label}</span>}
+        leading={<span className="text-sm font-medium text-fg">{t(feld.labelKey)}</span>}
         open={offen}
         onToggle={setOffen}
         tools={SEITEN_WERKZEUGE}
@@ -583,17 +584,17 @@ function FormatierFeld({ feld, wert, setze, max, hint, error }: {
           const r = setBoxTone(stand.current.wert, ref.current?.selectionStart ?? 0, ton);
           if (r) uebernimm(r);
         }}
-        hint="Was du hier markierst, steht auf deiner Seite als Überschrift, Liste, fett oder im Kasten. Jede Zeile bleibt eine Zeile."
+        hint={t("spaces.siteFormatHint")}
       />
       <TextField
         ref={ref}
         value={wert}
         onChange={setze}
-        ariaLabel={feld.label}
+        ariaLabel={t(feld.labelKey)}
         form="multiline"
         rows={feld.rows}
         size="sm"
-        placeholder={feld.placeholder}
+        placeholder={feld.placeholderKey ? t(feld.placeholderKey) : feld.placeholder}
         maxLength={max}
         hint={hint}
         error={error}

@@ -6,7 +6,7 @@
  *
  * - A login field (user or password) or a 2FA code field gets the card under it
  *   when the vault has entries for this domain; otherwise nothing at all.
- * - Locked: one row „Aregoland ist gesperrt · Tippen zum Entsperren" that opens
+ * - Locked: one row `cardLocked` that opens
  *   the extension window — never a PIN field in the page.
  * - Drawn in a closed Shadow DOM: the page's CSS cannot reach in, ours not out,
  *   and the page's scripts cannot read the rows.
@@ -15,7 +15,8 @@
  */
 import { fieldKind, loginPair, putValue, type FieldKind } from "./fields";
 import type { ContentRequest, SuggestAnswer, SuggestRow, TakeAnswer } from "./content-protocol";
-import { TEXTS, fill } from "./texts";
+import { CARD_LANGUAGE, CARD_TEXTS } from "./card-texts";
+import { fill, isRtl } from "./language";
 
 const CSS = `
 :host { all: initial; }
@@ -29,7 +30,7 @@ button:focus-visible { box-shadow: inset 0 0 0 2px #6366f1; }
 .tile { width: 28px; height: 28px; border-radius: 8px; background: #4f46e5; color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; flex: none; }
 .txt { display: flex; flex-direction: column; min-width: 0; }
 .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.code { font: 600 15px ui-monospace, monospace; letter-spacing: .04em; }
+.code { font: 600 15px ui-monospace, monospace; letter-spacing: .04em; direction: ltr; unicode-bidi: isolate; text-align: start; }
 .muted { color: #4b5563; font-size: 12px; }
 .foot { display: flex; align-items: center; gap: 6px; padding: 6px 8px 4px; font-size: 11px; }
 .mark { width: 16px; height: 16px; border-radius: 4px; background: #6366f1; color: #fff; font: 700 10px system-ui; display: inline-flex; align-items: center; justify-content: center; }
@@ -104,13 +105,13 @@ function buildRow(row: SuggestRow): HTMLButtonElement {
   tile.setAttribute("aria-hidden", "true");
   const txt = Object.assign(document.createElement("span"), { className: "txt" });
   if (row.code !== undefined) {
-    txt.append(Object.assign(document.createElement("span"), { className: "title", textContent: fill(TEXTS.cardCodeTitle, { name: row.name }) }));
+    txt.append(Object.assign(document.createElement("span"), { className: "title", textContent: fill(CARD_TEXTS.cardCodeTitle, { name: row.name }) }));
     const line = Object.assign(document.createElement("span"), { className: "code" });
     const left = Object.assign(document.createElement("span"), { className: "muted" });
     let s = row.left ?? 30;
     const paint = () => {
       line.textContent = split(row.code ?? "");
-      left.textContent = fill(TEXTS.cardSecondsLeft, { s });
+      left.textContent = fill(CARD_TEXTS.cardSecondsLeft, { s });
     };
     paint();
     txt.append(line, left);
@@ -138,13 +139,15 @@ function show(rows: HTMLButtonElement[]): void {
   style.textContent = CSS;
   card = document.createElement("div");
   card.className = "card";
+  card.lang = CARD_LANGUAGE;
+  card.dir = isRtl(CARD_LANGUAGE) ? "rtl" : "ltr";
   card.setAttribute("role", "listbox");
-  card.setAttribute("aria-label", TEXTS.cardAria);
+  card.setAttribute("aria-label", CARD_TEXTS.cardAria);
   card.append(...rows);
   const foot = Object.assign(document.createElement("div"), { className: "foot muted" });
   const mark = Object.assign(document.createElement("span"), { className: "mark", textContent: "A" });
   mark.setAttribute("aria-hidden", "true");
-  foot.append(mark, TEXTS.name);
+  foot.append(mark, CARD_TEXTS.name);
   card.append(foot);
   card.addEventListener("keydown", (ev) => {
     const list = rowsIn();
@@ -178,7 +181,7 @@ async function open(el: HTMLInputElement, k: FieldKind): Promise<void> {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.setAttribute("role", "option");
-    btn.textContent = TEXTS.cardLocked;
+    btn.textContent = CARD_TEXTS.cardLocked;
     btn.addEventListener("click", (ev) => { if (ev.isTrusted) { void ask({ kind: "cs-open" }); close(false); } });
     show([btn]);
     return;

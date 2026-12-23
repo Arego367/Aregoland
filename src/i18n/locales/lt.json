@@ -86,7 +86,13 @@
     "durationUnitAria": "{{label}} — vienetas",
     "imageLoadFailed": "Nepavyko įkelti paveikslėlio",
     "pickYear": "Pasirinkti metus",
-    "typeYearError": "Įvesk metus nuo {{min}} iki {{max}}."
+    "typeYearError": "Įvesk metus nuo {{min}} iki {{max}}.",
+    "noticeKindError": "Klaida:",
+    "noticeKindDanger": "Pavojus:",
+    "noticeKindWarning": "Įspėjimas:",
+    "noticeKindHint": "Pastaba:",
+    "noticeKindInfo": "Informacija:",
+    "noticeKindConfirmed": "Patvirtinta:"
   },
   "dragSort": {
     "handle": "Perkelti {{name}}"
@@ -3674,7 +3680,169 @@
     "schoolHolidayTypeLabel": "Tipas",
     "schoolHolidayType_holiday": "Atostogos",
     "schoolHolidayType_closure": "Nedarbo diena",
-    "schoolHolidayType_teacher_day": "Pedagoginė diena"
+    "schoolHolidayType_teacher_day": "Pedagoginė diena",
+    "siteOnlineIntro": "Viskas, kas čia įjungta, yra atvirame internete — galima skaityti be Aregoland paskyros.",
+    "siteToNodes": "Į mazgų skiltį",
+    "siteReadFailed": "Tavo erdvės mazgų šiuo metu nepavyko nuskaityti. Netrukus bandyk dar kartą.",
+    "siteReadAgain": "Bandyti dar kartą",
+    "siteNoNode": "Tavo svetainė yra tavo erdvės mazge, tavo nuosavu adresu — ne pas Aregoland. Pirmiausia sukurk mazgą visai erdvei.",
+    "siteNoDomain": "Tavo mazgas „{{name}}“ dar neturi savo adreso. Be jo nėra svetainės. Mazge nustatyk savo domeną, ir tavo puslapis bus ten.",
+    "siteOnNode": "Tavo mazge „{{name}}“. Adresą ir sertifikatą nustatai mazge.",
+    "siteNonePublic": "Dar neįjungtas nė vienas blokas — puslapis rodo tik tavo teisinę informaciją.",
+    "sitePublicCount": "Vieši blokai: {{n}} iš {{total}}",
+    "siteNodeOnline": "Mazgas prisijungęs — tavo puslapis pasiekiamas.",
+    "siteNodeOffline": "Mazgas neprisijungęs",
+    "siteNodeOfflineText": "— tavo puslapis dabar nepasiekiamas. Jis vėl bus pasiekiamas, kai tik mazgas veiks.",
+    "siteBlocks": "Blokai",
+    "siteFromHouse": "Iš erdvės",
+    "siteFromHouseHint": "Susitikimai ir failai ateina iš pačios erdvės. Čia tik nurodai, ar jie rodomi ir svetainėje.",
+    "siteHeaderShows": "Ką rodo viršutinė juosta",
+    "siteMandatory": "Privaloma",
+    "siteMandatoryTitle": "Puslapyje turi būti nurodyta, kas už jį atsako (§ 5 DDG)",
+    "siteAlwaysThere": "Rodoma visada — privaloma informacija",
+    "siteOpenTop": "viršuje atverta",
+    "siteFolded": "suskleista",
+    "siteOpenTopNamed": "{{name}}: viršuje atverta",
+    "siteEditNamed": "Redaguoti: {{name}}",
+    "siteShowNamed": "Rodyti viešai: {{name}}",
+    "siteAskShow": "Rodyti „{{name}}“ viešai?",
+    "siteAskHide": "Vėl paslėpti „{{name}}“?",
+    "siteAskShowText": "Šis blokas palieka ištisinį šifravimą. Įjungus jis yra tavo erdvės mazge ir jį internete gali skaityti bet kas — be Aregoland paskyros, be prisijungimo.",
+    "siteAskHideText": "Iš tavo puslapio blokas dingsta iškart. To, ką paieškos sistemos ar skaitytojai jau nukopijavo, susigrąžinti negalime — to negali niekas.",
+    "siteMakePublic": "Padaryti viešą",
+    "siteHide": "Paslėpti",
+    "siteGoesOut": "Kas išeina į viešumą:",
+    "siteStaysIn": "Kas neišeina į viešumą:",
+    "siteStaysInText": "Visa kita iš erdvės — kambariai, pokalbiai, nariai.",
+    "siteStandKopf": "Įjungus rodoma viršutinėje juostoje šalia pavadinimo",
+    "siteStandAppOn": "Įjungta · mygtukas „App öffnen“ puslapio viršuje",
+    "siteStandAppOff": "Išjungta",
+    "siteStandEvents": "Erdvės susitikimai, pažymėti kaip vieši",
+    "siteStandFiles": "Bendrinami erdvės failai",
+    "siteStandEmpty": "Dar nieko neįvesta",
+    "siteEntries_one": "Įrašų: {{count}}",
+    "siteEntries_other": "Įrašų: {{count}}",
+    "siteChars": "Ženklų: {{n}}",
+    "siteName_impressum": "Teisinė informacija",
+    "siteName_app": "Į programėlę",
+    "siteName_willkommen": "Sveiki atvykę",
+    "siteName_links": "Nuorodos",
+    "siteName_angebot": "Pasiūla",
+    "siteName_beitreten": "Prisijungti prie erdvės",
+    "siteName_kontakt": "Kontaktai",
+    "siteName_news": "Naujienos",
+    "siteName_datenschutz": "Privatumas",
+    "siteName_agb": "Taisyklės ir sąlygos",
+    "siteName_widerruf": "Teisė atsisakyti sutarties",
+    "siteName_termine": "Susitikimai",
+    "siteName_dateien": "Failai",
+    "siteName_kopf": "Rodyti narių skaičių",
+    "siteOut_impressum1": "atsakingo asmens vardas ir pavardė",
+    "siteOut_impressum2": "pašto adresas",
+    "siteOut_impressum3": "kontaktai",
+    "siteOut_impressum4": "atstovas, registras ir PVM, jei juos įvedi",
+    "siteOut_app1": "kad puslapio viršuje yra mygtukas „App öffnen“ — jis veda į app.aregoland.eu",
+    "siteOut_heading": "antraštė",
+    "siteOut_text": "tavo tekstas",
+    "siteOut_links1": "kiekvienos nuorodos pavadinimas ir adresas",
+    "siteOut_angebot1": "kiekvieno įrašo pavadinimas ir tekstas",
+    "siteOut_beitreten3": "kvietimo nuoroda — kas ją turi, gali prašyti priimti į erdvę",
+    "siteOut_kontakt1": "pašto adresas",
+    "siteOut_kontakt2": "telefono numeris",
+    "siteOut_kontakt3": "el. pašto adresas",
+    "siteOut_kontakt4": "darbo laikas",
+    "siteOut_news1": "kiekvienas įrašas su data, pavadinimu ir tekstu",
+    "siteOut_news2": "NE: kas erdvėje jį parašė",
+    "siteOut_datenschutz1": "visas tavo privatumo tekstas",
+    "siteOut_agb1": "visas tavo taisyklių ir sąlygų tekstas",
+    "siteOut_widerruf1": "visa tavo informacija apie teisę atsisakyti sutarties",
+    "siteOut_termine1": "kiekvieno viešo susitikimo pavadinimas, data, laikas ir vieta",
+    "siteOut_termine2": "NE: kas sutiko dalyvauti",
+    "siteOut_dateien1": "kiekvieno bendrinamo failo pavadinimas, failo vardas ir dydis",
+    "siteOut_dateien2": "nuotraukas ir vaizdo įrašus puslapis rodo tiesiogiai — juos internete mato visi, taip pat ir vaikai",
+    "siteOut_dateien3": "kartu keliauja kontrolinė suma ir ERDVĖS identifikatorius antspaude, puslapis jų nerodo",
+    "siteOut_kopf1": "kiek žmonių yra erdvėje — tik skaičius, niekada vardas",
+    "siteBlockPublic": "Šis blokas dabar viešas. Išsaugoti pakeitimai iškart matomi visiems.",
+    "siteBlockHidden": "Šis blokas dabar neviešas. Tai, ką čia įvedi, lieka čia, kol jį įjungsi.",
+    "siteItemEntry": "Įrašas {{n}}",
+    "siteItemEntryRemove": "Pašalinti įrašą {{n}}",
+    "siteItemEntryAdd": "Pridėti įrašą",
+    "siteItemEntryMax": "Daugiau kaip {{max}} įrašų negalima — pašalink vieną, kad pridėtum naują.",
+    "siteItemLink": "Nuoroda {{n}}",
+    "siteItemLinkRemove": "Pašalinti nuorodą {{n}}",
+    "siteItemLinkAdd": "Pridėti nuorodą",
+    "siteItemLinkMax": "Daugiau kaip {{max}} nuorodų negalima — pašalink vieną, kad pridėtum naują.",
+    "siteItemPost": "Įrašas {{n}}",
+    "siteItemPostRemove": "Pašalinti įrašą {{n}}",
+    "siteItemPostAdd": "Pridėti įrašą",
+    "siteItemPostMax": "Daugiau kaip {{max}} įrašų negalima — pašalink vieną, kad pridėtum naują.",
+    "siteItemCount": "{{n}} iš {{max}}",
+    "siteEmptied": "Viską ištrynei. Jei taip išsaugosi, blokas išsijungs — tuščias jis negali būti viešas.",
+    "siteSaving": "Išsaugoma …",
+    "siteFormatHint": "Tai, ką čia pažymi, tavo puslapyje bus antraštė, sąrašas, paryškintas tekstas arba tekstas rėmelyje. Kiekviena eilutė lieka eilute.",
+    "siteErrMandatory": "Ši informacija privaloma.",
+    "siteErrHttps": "Adresas turi prasidėti https://.",
+    "siteErrLinkTitle": "Nuorodai reikia pavadinimo.",
+    "siteErrPhone": "Tai ne telefono numeris. Įvesk numerį arba palik laukelį tuščią.",
+    "siteErrInvite": "Tai ne Aregoland erdvės kvietimo nuoroda.",
+    "siteErrJoinNeeds": "Blokui „Prisijungti prie erdvės“ reikia šios informacijos.",
+    "siteErrEmpty": "Pirmiausia ką nors įvesk — tuščias blokas negali būti viešas.",
+    "siteIntro_impressum": "Ši informacija yra tavo puslapio apačioje. Ji privaloma (§ 5 DDG) ir jos negalima išjungti.",
+    "siteIntro_willkommen": "Pirmoji tavo puslapio skiltis, pačiame viršuje, virš viso kito.",
+    "siteIntro_angebot": "Puslapyje tai atskira skiltis — po vieną kortelę kiekvienam įrašui, šia tvarka.",
+    "siteIntro_links": "Puslapyje tai skiltis „Links“. Kiekvienas įrašas tampa nuoroda, kuri atsidaro naujame skirtuke; po ja parašyta, kur ji veda.",
+    "siteIntro_beitreten": "Skiltis su mygtuku „Haus beitreten“. Jis per tavo kvietimą veda į programėlę; po juo visada parašyta, kad naujus narius priimi rankiniu būdu. Vieša ji tik tada, kai užpildyti visi trys laukeliai.",
+    "siteIntro_kontakt": "Puslapyje tai atskira skiltis „Kontakt“. Ko neužpildai, to ten nerodo.",
+    "siteIntro_news": "Puslapyje tai skiltis „Neuigkeiten“, šia tvarka. Kas erdvėje parašė įrašą, niekada neskelbiama.",
+    "siteIntro_datenschutz": "Visas tavo privatumo tekstas. Jis gauna atskirą skiltį, o nuoroda į jį yra kiekviename puslapyje.",
+    "siteIntro_agb": "Visos tavo taisyklės ir sąlygos. Jos puslapyje gauna atskirą skiltį.",
+    "siteIntro_widerruf": "Visa tavo informacija apie teisę atsisakyti sutarties. Ji puslapyje gauna atskirą skiltį.",
+    "siteField_responsible": "Atsakingas asmuo",
+    "siteField_address": "Pašto adresas",
+    "siteField_contact": "Kontaktai",
+    "siteField_represented": "Atstovauja",
+    "siteField_register": "Registras",
+    "siteField_vat": "PVM",
+    "siteField_heading": "Antraštė",
+    "siteField_text": "Tekstas",
+    "siteField_title": "Pavadinimas",
+    "siteField_url": "Adresas",
+    "siteField_invite": "Kvietimo nuoroda",
+    "siteField_phone": "Telefonas",
+    "siteField_email": "El. paštas",
+    "siteField_hours": "Darbo laikas",
+    "siteField_date": "Data",
+    "siteHint_responsible": "Žmogus arba įmonė, atsakantys už šį puslapį.",
+    "siteHint_address": "Gatvė, pašto kodas, miestas, šalis — adresas, kuriuo tave pasiekia paštas.",
+    "siteHint_contact": "El. paštas arba telefono numeris, kuriuo tave tikrai galima pasiekti.",
+    "siteHint_represented": "Tik įmonėms ir asociacijoms: kas joms atstovauja. Kitu atveju palik tuščią.",
+    "siteHint_register": "Registro teismas ir numeris. Palik tuščią, jei nesi jokiame registre.",
+    "siteHint_vat": "Tavo PVM kodas — arba sakinys, kuris tau taikomas.",
+    "siteHint_paragraphs": "Tuščios eilutės lieka tuščiomis eilutėmis — pastraipos puslapyje yra tokios, kokias čia sudėlioji.",
+    "siteHint_offerHeading": "Palik tuščią, tada ten bus parašyta „Was wir machen“.",
+    "siteHint_https": "Tik adresai, prasidedantys https://.",
+    "siteHint_steps": "Eilutės lieka eilutėmis — sunumeruota instrukcija rodoma taip, kaip ją parašai.",
+    "siteHint_invite": "Erdvėje sukurk kvietimą ir įklijuok jo nuorodą čia. Jis galioja, kol tavo įrenginys atidaro programėlę bent kas 3 dienas.",
+    "siteExample_responsible": "Pavyzdinė stalių dirbtuvė",
+    "siteExample_address": "Pavyzdžio g. 14\n12345 Pavyzdinis miestas\nŠalis",
+    "siteExample_register": "Pavyzdinis teismas, Nr. 12345",
+    "siteExample_heading": "Mediena, kuri išlieka",
+    "siteExample_offer": "Baldai pagal matmenis",
+    "siteExample_link": "Mūsų pirmasis vaizdo įrašas",
+    "siteExample_join": "Prisijunk prie mūsų",
+    "siteExample_hours": "Pr–Pn 9–17 val.\nŠt pagal susitarimą",
+    "websiteSectionTitle": "Svetainė",
+    "calendarSubToWebsite": "Į skiltį „Svetainė“",
+    "sitePublishErr_no_account": "Šiame įrenginyje nėra paskyros.",
+    "sitePublishErr_block_not_founder": "Svetainę gali keisti tik šios erdvės įkūrėjas.",
+    "sitePublishErr_impressum_locked": "Teisinės informacijos išjungti negalima: puslapis turi turėti atsakingą asmenį (§ 5 DDG).",
+    "sitePublishErr_block_not_kept": "Šiame įrenginyje nebėra vietos — pakeitimas neišsaugotas.",
+    "sitePublishErr_unknown_block": "Serveris šio bloko nepažįsta — programėlė tikriausiai senesnė už serverį.",
+    "sitePublishErr_block_empty": "Be turinio blokas negali būti viešas. Pirmiausia ką nors įvesk.",
+    "sitePublishErr_link_invalid": "Nuorodai reikia pavadinimo ir adreso, prasidedančio https://.",
+    "sitePublishErr_invite_invalid": "Tai ne Aregoland erdvės kvietimo nuoroda.",
+    "sitePublishErr_beitreten_incomplete": "Blokui „Prisijungti prie erdvės“ reikia antraštės, teksto ir kvietimo nuorodos, kad jis galėtų būti viešas.",
+    "siteLoading": "Įkeliama …"
   },
   "childProfile": {
     "title": "Vaikų profiliai"
@@ -3730,7 +3898,92 @@
     "bedienung": {
       "searchPlaceholder": "Ieškoti naudojimo instrukcijoje…",
       "noResults": "Nieko nerasta."
-    }
+    },
+    "emergencyCat": {
+      "akut": "Ūmi nelaimė",
+      "krise-suizid": "Dvasinė krizė ir savižudybė",
+      "kinder-jugend": "Vaikai ir jaunuoliai",
+      "gewalt": "Smurtas artimoje aplinkoje ir seksualinis smurtas",
+      "opferhilfe": "Pagalba nukentėjusiesiems",
+      "sucht": "Priklausomybė",
+      "schwangerschaft": "Nėštumas ir sunki padėtis",
+      "cybermobbing": "Patyčios internete ir interneto problemos"
+    },
+    "emergencyContact": {
+      "polizei": {
+        "name": "Policija",
+        "desc": "Kilus tiesioginiam pavojui, įvykus nusikaltimui ar pastebėjus ką nors įtartino."
+      },
+      "rettung-feuerwehr": {
+        "name": "Greitoji pagalba ir ugniagesiai",
+        "desc": "Prireikus skubios medicinos pagalbos, kilus gaisrui ar įvykus nelaimei."
+      },
+      "giftnotruf-berlin": {
+        "name": "Apsinuodijimų pagalbos linija (Berlynas)",
+        "desc": "Patarimai apsinuodijus — atsakomybė pagal regioną. Pavyzdys: Berlynas/Brandenburgas. Kitos Vokietijos žemės turi savo numerius."
+      },
+      "telefonseelsorge": {
+        "desc": "Anoniminės nemokamos konsultacijos ištikus dvasinei krizei, jaučiant vienatvę ar kilus minčių apie savižudybę. Telefonas, pokalbis ir el. paštas."
+      },
+      "u25": {
+        "name": "U25 internetinės konsultacijos",
+        "desc": "Konsultacijos el. paštu paaugliams ir jauniems suaugusiesiems iki 25 metų, turintiems minčių apie savižudybę. Padeda apmokyti bendraamžiai konsultantai."
+      },
+      "depressionshilfe": {
+        "name": "Deutsche Depressionshilfe — informacijos telefonas",
+        "desc": "Informacija apie depresiją, gydymo galimybes ir pagalbą regionuose.",
+        "hours": "Pr, An, Kt 13:00–17:00 · Tr, Pn 08:30–12:30"
+      },
+      "nummer-gegen-kummer-kind": {
+        "name": "Nummer gegen Kummer — vaikų ir jaunimo linija",
+        "desc": "Nemokamos anoniminės konsultacijos vaikams ir jaunuoliams bet kokiu klausimu.",
+        "hours": "Pr–Št 14:00–20:00"
+      },
+      "elterntelefon": {
+        "desc": "Konsultacijos tėvams auklėjimo klausimais, dėl rūpesčių ir konfliktų šeimoje.",
+        "hours": "Pr–Pn 09:00–17:00 · An, Kt iki 19:00"
+      },
+      "krisenchat": {
+        "desc": "Konsultacijos internetiniu pokalbiu krizės atveju — jauniems žmonėms iki 25 metų."
+      },
+      "hilfetelefon-frauen": {
+        "desc": "Konsultacijos moterims, patiriančioms smurtą. 18 kalbų, taip pat gestų kalba ir lengvai suprantama kalba."
+      },
+      "hilfetelefon-missbrauch": {
+        "desc": "Konsultacijos nukentėjusiesiems ir jų artimiesiems dėl seksualinio smurto prieš vaikus ir jaunuolius.",
+        "hours": "Pr, Tr, Pn 09:00–14:00 · An, Kt 15:00–20:00"
+      },
+      "hilfetelefon-maenner": {
+        "desc": "Konsultacijos vyrams, patyrusiems smurtą artimoje aplinkoje ar seksualinį smurtą.",
+        "hours": "Pr–Kt 08:00–20:00 · Pn 08:00–15:00"
+      },
+      "weisser-ring": {
+        "name": "WEISSER RING — nukentėjusiųjų linija",
+        "desc": "Pagalba nusikaltimų aukoms ir jų artimiesiems visoje Vokietijoje.",
+        "hours": "Kasdien 07:00–22:00"
+      },
+      "sucht-drogen-hotline": {
+        "desc": "Konsultacijos dėl priklausomybės ir narkotikų problemų visoje Vokietijoje — taip pat ir artimiesiems."
+      },
+      "blaues-kreuz": {
+        "desc": "Pagalbos dėl priklausomybių asociacija su savitarpio pagalbos grupėmis ir konsultacijų centrais — paieška visoje Vokietijoje svetainėje."
+      },
+      "bzga-sucht": {
+        "name": "BZgA — konsultacijos dėl priklausomybės prevencijos",
+        "desc": "Bundeszentrale für gesundheitliche Aufklärung konsultacijos telefonu dėl priklausomybės prevencijos.",
+        "hours": "Pr–Kt 10:00–22:00 · Pn–Sk 10:00–18:00"
+      },
+      "schwangere-in-not": {
+        "desc": "Anoniminės ir konfidencialios konsultacijos dėl nėštumo konfliktų ir konfidencialaus gimdymo."
+      },
+      "nummer-gegen-kummer-cyber": {
+        "desc": "Taip pat pirmoji vieta, kur kreiptis dėl patyčių internete, streso tinkle ar nemalonių kontaktų internete."
+      },
+      "juuuport": {
+        "desc": "Jaunuolių internetinės konsultacijos jaunuoliams dėl patyčių internete, streso tinkle ir neapykantos kalbos."
+      }
+    },
+    "emergencySub": "Pagalba ištikus krizei — iškart"
   },
   "menschen": {
     "title": "Žmonės",
@@ -4226,5 +4479,10 @@
   "screenLoad": {
     "crashTitle": "Šiame ekrane įvyko klaida.",
     "reload": "Įkelti iš naujo"
+  },
+  "lockEmergency": {
+    "title": "Skubios pagalbos kontaktai",
+    "hint": "Bakstelėjus telefono numerį, skambinama iškart. Užraktas lieka.",
+    "back": "Atgal į užraktą"
   }
 }

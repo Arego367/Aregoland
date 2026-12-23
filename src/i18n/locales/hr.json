@@ -86,7 +86,13 @@
     "durationUnitAria": "{{label}} — jedinica",
     "imageLoadFailed": "Slika se nije mogla učitati",
     "pickYear": "Odaberi godinu",
-    "typeYearError": "Unesi godinu od {{min}} do {{max}}."
+    "typeYearError": "Unesi godinu od {{min}} do {{max}}.",
+    "noticeKindError": "Pogreška:",
+    "noticeKindDanger": "Opasnost:",
+    "noticeKindWarning": "Upozorenje:",
+    "noticeKindHint": "Napomena:",
+    "noticeKindInfo": "Informacija:",
+    "noticeKindConfirmed": "Potvrđeno:"
   },
   "dragSort": {
     "handle": "Premjesti {{name}}"
@@ -3672,7 +3678,169 @@
     "schoolHolidayTypeLabel": "Type",
     "schoolHolidayType_holiday": "Holiday",
     "schoolHolidayType_closure": "Closure",
-    "schoolHolidayType_teacher_day": "Teacher Day"
+    "schoolHolidayType_teacher_day": "Teacher Day",
+    "siteOnlineIntro": "Što je ovdje uključeno, nalazi se na otvorenom internetu — može se čitati i bez računa Aregoland.",
+    "siteToNodes": "Na odjeljak Čvorovi",
+    "siteReadFailed": "Čvorovi tvoje kuće trenutačno se nisu mogli učitati. Pokušaj ponovno za koji trenutak.",
+    "siteReadAgain": "Pokušaj ponovno",
+    "siteNoNode": "Tvoja web-stranica nalazi se na čvoru tvoje kuće, pod tvojom vlastitom adresom — ne kod Aregolanda. Najprije postavi čvor za cijelu kuću.",
+    "siteNoDomain": "Tvoj čvor „{{name}}” još nema vlastitu adresu. Bez nje nema web-stranice. Postavi svoju domenu na čvoru i tvoja će stranica biti na njoj.",
+    "siteOnNode": "Na tvojem čvoru „{{name}}”. Adresu i certifikat postavljaš na čvoru.",
+    "siteNonePublic": "Još nijedan blok nije uključen — stranica prikazuje samo tvoj impresum.",
+    "sitePublicCount": "Javni blokovi: {{n}} od {{total}}",
+    "siteNodeOnline": "Čvor je na mreži — tvoja je stranica dostupna.",
+    "siteNodeOffline": "Čvor je izvan mreže",
+    "siteNodeOfflineText": "— tvoja stranica trenutačno nije dostupna. Vratit će se čim čvor proradi.",
+    "siteBlocks": "Blokovi",
+    "siteFromHouse": "Iz kuće",
+    "siteFromHouseHint": "Termini i datoteke dolaze iz same kuće. Ovdje određuješ samo hoće li se pojaviti i na web-stranici.",
+    "siteHeaderShows": "Što prikazuje zaglavlje",
+    "siteMandatory": "Obavezno",
+    "siteMandatoryTitle": "Stranica mora navesti odgovornu osobu (§ 5 DDG)",
+    "siteAlwaysThere": "Uvijek prikazano — obavezan podatak",
+    "siteOpenTop": "otvoreno na vrhu",
+    "siteFolded": "sklopljeno",
+    "siteOpenTopNamed": "{{name}}: otvoreno na vrhu",
+    "siteEditNamed": "Uredi: {{name}}",
+    "siteShowNamed": "Prikaži javno: {{name}}",
+    "siteAskShow": "Prikazati „{{name}}” javno?",
+    "siteAskHide": "Ponovno sakriti „{{name}}”?",
+    "siteAskShowText": "Ovaj blok izlazi iz end-to-end enkripcije. Od uključivanja nalazi se na čvoru tvoje kuće i može ga čitati svatko na internetu — bez računa Aregoland, bez prijave.",
+    "siteAskHideText": "Blok odmah nestaje s tvoje stranice. Ono što su tražilice ili čitatelji već kopirali ne možemo vratiti — to ne može nitko.",
+    "siteMakePublic": "Objavi javno",
+    "siteHide": "Sakrij",
+    "siteGoesOut": "Što izlazi van:",
+    "siteStaysIn": "Što ne izlazi van:",
+    "siteStaysInText": "Sve ostalo iz kuće — sobe, razgovori, članovi.",
+    "siteStandKopf": "Inače stoji u zaglavlju pokraj naziva",
+    "siteStandAppOn": "Uključeno · gumb „App öffnen” na vrhu stranice",
+    "siteStandAppOff": "Isključeno",
+    "siteStandEvents": "Termini kuće označeni kao javni",
+    "siteStandFiles": "Podijeljene datoteke kuće",
+    "siteStandEmpty": "Još ništa nije uneseno",
+    "siteEntries_one": "Stavke: {{count}}",
+    "siteEntries_other": "Stavke: {{count}}",
+    "siteChars": "Znakovi: {{n}}",
+    "siteName_impressum": "Impresum",
+    "siteName_app": "U aplikaciju",
+    "siteName_willkommen": "Dobrodošli",
+    "siteName_links": "Poveznice",
+    "siteName_angebot": "Ponuda",
+    "siteName_beitreten": "Pridruži se kući",
+    "siteName_kontakt": "Kontakt",
+    "siteName_news": "Novosti",
+    "siteName_datenschutz": "Zaštita podataka",
+    "siteName_agb": "Opći uvjeti",
+    "siteName_widerruf": "Odustanak od ugovora",
+    "siteName_termine": "Termini",
+    "siteName_dateien": "Datoteke",
+    "siteName_kopf": "Prikaži broj članova",
+    "siteOut_impressum1": "ime odgovorne osobe",
+    "siteOut_impressum2": "poštanska adresa",
+    "siteOut_impressum3": "kontakt",
+    "siteOut_impressum4": "zastupanje, registar i PDV, ako ih uneseš",
+    "siteOut_app1": "to da je na vrhu stranice gumb „App öffnen” — vodi na app.aregoland.eu",
+    "siteOut_heading": "naslov odjeljka",
+    "siteOut_text": "tvoj tekst",
+    "siteOut_links1": "naslov i adresa svake poveznice",
+    "siteOut_angebot1": "naslov i tekst svake stavke",
+    "siteOut_beitreten3": "poveznica s pozivnicom — tko je ima, može zatražiti pristup kući",
+    "siteOut_kontakt1": "poštanska adresa",
+    "siteOut_kontakt2": "telefonski broj",
+    "siteOut_kontakt3": "adresa e-pošte",
+    "siteOut_kontakt4": "radno vrijeme",
+    "siteOut_news1": "svaka objava s datumom, naslovom i tekstom",
+    "siteOut_news2": "NE: tko ju je u kući napisao",
+    "siteOut_datenschutz1": "cijeli tvoj tekst o zaštiti podataka",
+    "siteOut_agb1": "cijeli tekst tvojih općih uvjeta",
+    "siteOut_widerruf1": "cijela tvoja obavijest o pravu na odustanak od ugovora",
+    "siteOut_termine1": "naslov, datum, vrijeme i mjesto svakog javnog termina",
+    "siteOut_termine2": "NE: tko je potvrdio dolazak",
+    "siteOut_dateien1": "naslov, naziv datoteke i veličina svake podijeljene datoteke",
+    "siteOut_dateien2": "slike i videozapise stranica prikazuje izravno — vidi ih svatko na internetu, i djeca",
+    "siteOut_dateien3": "kontrolni zbroj i oznaka KUĆE u pečatu idu s njima, stranica ih ne prikazuje",
+    "siteOut_kopf1": "koliko je ljudi u kući — samo broj, nikad ime",
+    "siteBlockPublic": "Ovaj je blok trenutačno javan. Spremljene promjene odmah su vani.",
+    "siteBlockHidden": "Ovaj blok trenutačno nije javan. Ono što ovdje uneseš čeka dok ga ne uključiš.",
+    "siteItemEntry": "Stavka {{n}}",
+    "siteItemEntryRemove": "Ukloni stavku {{n}}",
+    "siteItemEntryAdd": "Dodaj stavku",
+    "siteItemEntryMax": "Više stavki od {{max}} nije moguće — ukloni jednu da dodaš novu.",
+    "siteItemLink": "Poveznica {{n}}",
+    "siteItemLinkRemove": "Ukloni poveznicu {{n}}",
+    "siteItemLinkAdd": "Dodaj poveznicu",
+    "siteItemLinkMax": "Više poveznica od {{max}} nije moguće — ukloni jednu da dodaš novu.",
+    "siteItemPost": "Objava {{n}}",
+    "siteItemPostRemove": "Ukloni objavu {{n}}",
+    "siteItemPostAdd": "Dodaj objavu",
+    "siteItemPostMax": "Više objava od {{max}} nije moguće — ukloni jednu da dodaš novu.",
+    "siteItemCount": "{{n}} od {{max}}",
+    "siteEmptied": "Sve je ispražnjeno. Ako ovako spremiš, blok se isključuje — prazan ne može biti javan.",
+    "siteSaving": "Spremanje …",
+    "siteFormatHint": "Što ovdje označiš, na tvojoj je stranici naslov, popis, podebljano ili u okviru. Svaki redak ostaje redak.",
+    "siteErrMandatory": "Ovaj je podatak obavezan.",
+    "siteErrHttps": "Adresa mora počinjati s https://.",
+    "siteErrLinkTitle": "Poveznica treba naslov.",
+    "siteErrPhone": "To nije telefonski broj. Unesi broj ili ostavi polje prazno.",
+    "siteErrInvite": "To nije poveznica s pozivnicom u kuću u Aregolandu.",
+    "siteErrJoinNeeds": "Ovaj je podatak potreban za „Pridruži se kući”.",
+    "siteErrEmpty": "Najprije nešto unesi — prazan blok ne može biti javan.",
+    "siteIntro_impressum": "Ovi podaci stoje na dnu tvoje stranice. Obavezni su (§ 5 DDG) i ne mogu se isključiti.",
+    "siteIntro_willkommen": "Prvi odjeljak tvoje stranice, na samom vrhu iznad svega ostalog.",
+    "siteIntro_angebot": "Stoji na stranici kao zaseban odjeljak — jedna kartica po stavci, ovim redoslijedom.",
+    "siteIntro_links": "Stoji na stranici kao odjeljak „Links”. Svaka stavka postaje poveznica koja se otvara u novoj kartici; ispod nje piše kamo vodi.",
+    "siteIntro_beitreten": "Odjeljak s gumbom „Haus beitreten”. Vodi preko tvoje pozivnice u aplikaciju; ispod uvijek piše da nove članove primaš ručno. Javan je samo sa sva tri podatka.",
+    "siteIntro_kontakt": "Stoji na stranici kao zaseban odjeljak „Kontakt”. Što ostaviš prazno, ondje se ne prikazuje.",
+    "siteIntro_news": "Stoji na stranici kao odjeljak „Neuigkeiten”, ovim redoslijedom. Tko je u kući napisao objavu, nikad ne izlazi van.",
+    "siteIntro_datenschutz": "Cijeli tvoj tekst o zaštiti podataka. Dobiva zaseban odjeljak i na njega vodi poveznica sa svake stranice.",
+    "siteIntro_agb": "Cijeli tvoji opći uvjeti. Dobivaju zaseban odjeljak na stranici.",
+    "siteIntro_widerruf": "Cijela tvoja obavijest o pravu na odustanak od ugovora. Dobiva zaseban odjeljak na stranici.",
+    "siteField_responsible": "Odgovorna osoba",
+    "siteField_address": "Poštanska adresa",
+    "siteField_contact": "Kontakt",
+    "siteField_represented": "Zastupa",
+    "siteField_register": "Registar",
+    "siteField_vat": "PDV",
+    "siteField_heading": "Naslov odjeljka",
+    "siteField_text": "Tekst",
+    "siteField_title": "Naslov",
+    "siteField_url": "Adresa",
+    "siteField_invite": "Poveznica s pozivnicom",
+    "siteField_phone": "Telefon",
+    "siteField_email": "E-pošta",
+    "siteField_hours": "Radno vrijeme",
+    "siteField_date": "Datum",
+    "siteHint_responsible": "Osoba ili tvrtka koja odgovara za ovu stranicu.",
+    "siteHint_address": "Ulica, poštanski broj, mjesto, država — adresa na koju ti stiže pošta.",
+    "siteHint_contact": "E-pošta ili telefonski broj na koji te netko stvarno može dobiti.",
+    "siteHint_represented": "Samo za tvrtke i udruge: tko ih zastupa. Inače ostavi prazno.",
+    "siteHint_register": "Registarski sud i broj. Ostavi prazno ako nisi ni u jednom registru.",
+    "siteHint_vat": "Tvoj PDV broj — ili rečenica koja vrijedi za tebe.",
+    "siteHint_paragraphs": "Prazni reci ostaju prazni reci — odlomci su na stranici onakvi kakve ovdje složiš.",
+    "siteHint_offerHeading": "Ostavi prazno i ondje će pisati „Was wir machen”.",
+    "siteHint_https": "Samo adrese koje počinju s https://.",
+    "siteHint_steps": "Reci ostaju reci — numerirane upute izgledaju onako kako ih napišeš.",
+    "siteHint_invite": "Stvori pozivnicu u kući i zalijepi ovdje njezinu poveznicu. Vrijedi dok tvoj uređaj otvara aplikaciju barem jednom u 3 dana.",
+    "siteExample_responsible": "Stolarija Primjer",
+    "siteExample_address": "Primjerna ulica 14\n12345 Primjerovo\nHrvatska",
+    "siteExample_register": "Primjerni sud, br. 12345",
+    "siteExample_heading": "Drvo koje traje",
+    "siteExample_offer": "Namještaj po mjeri",
+    "siteExample_link": "Naš prvi videozapis",
+    "siteExample_join": "Pridruži nam se",
+    "siteExample_hours": "Pon – pet 9 – 17 h\nSub po dogovoru",
+    "websiteSectionTitle": "Web-stranica",
+    "calendarSubToWebsite": "Na odjeljak Web-stranica",
+    "sitePublishErr_no_account": "Na ovom uređaju nema računa.",
+    "sitePublishErr_block_not_founder": "Samo osnivač ove kuće može mijenjati web-stranicu.",
+    "sitePublishErr_impressum_locked": "Impresum se ne može isključiti: nema stranice bez odgovorne osobe (§ 5 DDG).",
+    "sitePublishErr_block_not_kept": "Na ovom uređaju više nema mjesta — promjena nije spremljena.",
+    "sitePublishErr_unknown_block": "Poslužitelj ne poznaje ovaj blok — aplikacija je vjerojatno starija od njega.",
+    "sitePublishErr_block_empty": "Bez sadržaja blok ne može biti javan. Najprije nešto unesi.",
+    "sitePublishErr_link_invalid": "Poveznica treba naslov i adresu koja počinje s https://.",
+    "sitePublishErr_invite_invalid": "To nije poveznica s pozivnicom u kuću u Aregolandu.",
+    "sitePublishErr_beitreten_incomplete": "„Pridruži se kući” treba naslov odjeljka, tekst i poveznicu s pozivnicom prije nego što može biti javno.",
+    "siteLoading": "Učitava se …"
   },
   "childProfile": {
     "title": "Profili djece"
@@ -3728,7 +3896,92 @@
     "bedienung": {
       "searchPlaceholder": "Pretraži upute za korištenje …",
       "noResults": "Nema rezultata."
-    }
+    },
+    "emergencyCat": {
+      "akut": "Akutni hitni slučaj",
+      "krise-suizid": "Psihička kriza i samoubojstvo",
+      "kinder-jugend": "Djeca i mladi",
+      "gewalt": "Obiteljsko i seksualno nasilje",
+      "opferhilfe": "Pomoć žrtvama",
+      "sucht": "Ovisnost",
+      "schwangerschaft": "Trudnoća u teškoj situaciji",
+      "cybermobbing": "Elektroničko nasilje i problemi na internetu"
+    },
+    "emergencyContact": {
+      "polizei": {
+        "name": "Policija",
+        "desc": "Kod neposredne opasnosti, kaznenih djela ili sumnjivih opažanja."
+      },
+      "rettung-feuerwehr": {
+        "name": "Hitna pomoć i vatrogasci",
+        "desc": "Kod hitnog medicinskog slučaja, požara ili nesreće."
+      },
+      "giftnotruf-berlin": {
+        "name": "Hitna linija za trovanja (Berlin)",
+        "desc": "Savjetovanje kod trovanja — nadležnost po regijama. Primjer Berlin/Brandenburg. Druge njemačke savezne zemlje imaju svoje brojeve."
+      },
+      "telefonseelsorge": {
+        "desc": "Anonimno, besplatno savjetovanje kod psihičkih kriza, usamljenosti ili suicidalnih misli. Telefon, chat i e-pošta."
+      },
+      "u25": {
+        "name": "U25 online savjetovanje",
+        "desc": "Savjetovanje e-poštom za mlade i mlade odrasle ispod 25 godina sa suicidalnim mislima. Podršku pružaju obučeni vršnjaci."
+      },
+      "depressionshilfe": {
+        "name": "Deutsche Depressionshilfe — informativni telefon",
+        "desc": "Informacije o depresiji, mogućnostima liječenja i pomoći u regiji.",
+        "hours": "Pon, uto, čet 13:00–17:00 · Sri, pet 08:30–12:30"
+      },
+      "nummer-gegen-kummer-kind": {
+        "name": "Nummer gegen Kummer — telefon za djecu i mlade",
+        "desc": "Besplatno i anonimno savjetovanje za djecu i mlade o svakoj brizi.",
+        "hours": "Pon–sub 14:00–20:00"
+      },
+      "elterntelefon": {
+        "desc": "Savjetovanje za roditelje o pitanjima odgoja, brigama i sukobima u obitelji.",
+        "hours": "Pon–pet 09:00–17:00 · Uto, čet do 19:00"
+      },
+      "krisenchat": {
+        "desc": "Savjetovanje putem online chata u kriznim situacijama — za mlade do 25 godina."
+      },
+      "hilfetelefon-frauen": {
+        "desc": "Savjetovanje za žene pogođene nasiljem. 18 jezika, također na znakovnom jeziku i na lako razumljivom jeziku."
+      },
+      "hilfetelefon-missbrauch": {
+        "desc": "Savjetovanje za pogođene i njima bliske osobe kod seksualnog nasilja nad djecom i mladima.",
+        "hours": "Pon, sri, pet 09:00–14:00 · Uto, čet 15:00–20:00"
+      },
+      "hilfetelefon-maenner": {
+        "desc": "Savjetovanje za muškarce koji su doživjeli obiteljsko ili seksualno nasilje.",
+        "hours": "Pon–čet 08:00–20:00 · Pet 08:00–15:00"
+      },
+      "weisser-ring": {
+        "name": "WEISSER RING — telefon za žrtve",
+        "desc": "Pomoć žrtvama kriminala i njihovim bližnjima u cijeloj Njemačkoj.",
+        "hours": "Svaki dan 07:00–22:00"
+      },
+      "sucht-drogen-hotline": {
+        "desc": "Savjetovanje u cijeloj Njemačkoj kod ovisnosti i problema s drogama — i za bližnje."
+      },
+      "blaues-kreuz": {
+        "desc": "Udruga za pomoć ovisnicima s grupama samopomoći i savjetovalištima — pretraga po cijeloj Njemačkoj na web-stranici."
+      },
+      "bzga-sucht": {
+        "name": "BZgA — savjetovanje o prevenciji ovisnosti",
+        "desc": "Telefonsko savjetovanje o prevenciji ovisnosti koje pruža Bundeszentrale für gesundheitliche Aufklärung.",
+        "hours": "Pon–čet 10:00–22:00 · Pet–ned 10:00–18:00"
+      },
+      "schwangere-in-not": {
+        "desc": "Anonimno i povjerljivo savjetovanje kod sukoba oko trudnoće i pitanja o povjerljivom porodu."
+      },
+      "nummer-gegen-kummer-cyber": {
+        "desc": "Također prvo mjesto za obraćanje kod elektroničkog nasilja, stresa na internetu ili neugodnih kontakata online."
+      },
+      "juuuport": {
+        "desc": "Online savjetovanje mladih za mlade kod elektroničkog nasilja, stresa na internetu i govora mržnje."
+      }
+    },
+    "emergencySub": "Pomoć u krizi — odmah"
   },
   "menschen": {
     "title": "Ljudi",
@@ -4224,5 +4477,10 @@
   "screenLoad": {
     "crashTitle": "Na ovom zaslonu došlo je do pogreške.",
     "reload": "Učitaj ponovno"
+  },
+  "lockEmergency": {
+    "title": "Hitni kontakti",
+    "hint": "Dodirom na telefonski broj izravno pozivaš. Zaključavanje pritom ostaje.",
+    "back": "Natrag na zaključani zaslon"
   }
 }

@@ -1,95 +1,15 @@
 /**
- * The extension's German interface texts (597au). New texts are German only
- * (the maintenance loop translates); the extension has no language switch of
- * its own yet, so they live here and not in the app's de.json.
+ * The texts of the extension's window and badge (597au) in the app's 27
+ * languages (6785), one table in `texts.json`, English the source. The fill
+ * card has its own small table (`card-texts.ts`): its content script is one
+ * bundle that would carry all of this a second time. The app's language files
+ * stay out (3724). „Wolke › Geräte …" are the app's own labels per language:
+ * when one changes there, it changes here.
  */
-export const TEXTS = {
-  name: "Aregoland",
-  stateUnpaired: "noch nicht verbunden",
-  stateLocked: "gesperrt",
-  stateUnlocked: "entsperrt",
-  stateUnlockedFor: "entsperrt · {m} min",
-  badgeUnpaired: "Aregoland: nicht verbunden",
-  badgeLocked: "Aregoland: gesperrt",
-  badgeUnlocked: "Aregoland: entsperrt",
-  pinLabel: "PIN",
-  pinUnlock: "Entsperren",
-  pinWrong: "Falsche PIN.",
-  pinWait: "Zu viele Versuche. Versuch es in {s} Sekunden noch einmal.",
-  pinTooShort: "Mindestens 6 Ziffern.",
-  quickUnlock: "Mit Windows Hello oder Touch ID entsperren",
-  quickUnavailable: "Windows Hello oder Touch ID gibt es in diesem Browser nicht. Entsperren geht mit deiner PIN.",
-  lock: "Jetzt sperren",
-  close: "Schließen",
-  searchOpen: "Suchen",
-  search: "Im Tresor suchen",
-  filterButton: "Filter: {name}",
-  filterAll: "Alle",
-  filterPasswords: "Passwörter",
-  filterCodes: "2FA-Codes",
-  filterEmpty: "In diesem Filter ist nichts.",
-  nothingFound: "Nichts gefunden für „{q}“.",
-  vaultEmpty: "Dein Tresor ist noch leer.",
-  forThisPage: "Für diese Seite · {host}",
-  allEntries: "Alle Einträge",
-  noneForPage: "Kein Eintrag passt zu {host}.",
-  fillOnlyHere: "„Ausfüllen“ gibt es nur bei Einträgen, die zur offenen Seite passen.",
-  fill: "Ausfüllen",
-  copyUser: "Benutzer",
-  copyPassword: "Passwort",
-  copiedUser: "Benutzername kopiert",
-  copiedPassword: "Passwort kopiert",
-  copiedCode: "Code für {name} kopiert",
-  codeAria: "Code für {name} kopieren: {code}, noch {s} Sekunden",
-  copyFailed: "Kopieren ging nicht.",
-  filled: "Ausgefüllt.",
-  fillNoField: "Auf dieser Seite gibt es kein Anmeldefeld.",
-  fillNotThisPage: "Dieser Eintrag gehört nicht zu dieser Seite.",
-  fillFailed: "Ausfüllen ging auf dieser Seite nicht.",
-  pairTitle: "Mit Aregoland verbinden",
-  pairStep1: "Öffne Aregoland auf deinem Handy: Wolke › Geräte › Gerät verbinden, und scanne diesen Code.",
-  pairCodeAsText: "Kein Scanner zur Hand? „Code einfügen statt scannen“ nimmt auch diesen Text:",
-  pairCopy: "Code kopieren",
-  pairCopied: "Kopiert",
-  pairStep2: "Dein Handy zeigt jetzt einen Code. Tipp ihn hier ein:",
-  pairCodeLabel: "Code vom Handy",
-  pairCodeSubmit: "Weiter",
-  pairCodeWrong: "Der Code passt nicht. Schau noch einmal aufs Handy.",
-  pinSetTitle: "PIN für die Erweiterung",
-  pinSetHint: "Mit dieser PIN entsperrst du die Erweiterung an diesem PC. Mindestens 6 Ziffern.",
-  pinSetLabel: "Neue PIN",
-  pinSetRepeat: "PIN wiederholen",
-  pinSetMismatch: "Die beiden PINs sind nicht gleich.",
-  pinSetSubmit: "PIN festlegen",
-  quickOffer: "Windows Hello oder Touch ID einrichten",
-  unlockedWaiting: "Warte auf deine Geräte … Sobald eines online ist, kommt dein Tresor.",
-  removedTitle: "Diese Erweiterung wurde in Aregoland entfernt.",
-  removedHint: "Sie bekommt keinen neuen Stand mehr. Lösch, was sie noch hat, und verbinde sie neu, wenn du sie wieder nutzen willst.",
-  removedWipe: "Alles in der Erweiterung löschen",
-  cardAria: "Vorschläge von Aregoland",
-  cardLocked: "Aregoland ist gesperrt · Tippen zum Entsperren",
-  cardCodeTitle: "2FA-Code für {name}",
-  cardSecondsLeft: "noch {s} s",
-  pkGetTitle: "Mit Passkey anmelden",
-  pkCreateTitle: "Neuer Passkey",
-  pkAsks: "{site} fragt nach einem Passkey.",
-  pkMadeOn: "angelegt {date} auf {device}",
-  pkSignIn: "Anmelden",
-  pkOtherWay: "Anders anmelden",
-  pkOtherWayHint: "„Anders anmelden“ gibt die Frage an den Browser zurück.",
-  pkDone: "Angemeldet.",
-  pkFinish: "Fertig",
-  pkUnlockFirst: "Erst entsperren, dann geht es weiter.",
-  pkNone: "Für {site} liegt kein Passkey in deinem Tresor.",
-  pkToBrowserOnly: "Weiter im Browser",
-  pkCreateNote: "Neue Passkeys legst du am Handy an. Die Erweiterung liest deinen Tresor nur und kann nichts hineinschreiben.",
-  pkToBrowser: "An den Browser geben",
-  pkCancel: "Abbrechen",
-  pkToBrowserHint: "Gibst du sie an den Browser, landet der Passkey bei ihm, nicht im Tresor.",
-  pkGone: "Die Seite fragt nicht mehr.",
-  forgotPin: "PIN vergessen? Entferne die Erweiterung in Aregoland unter Wolke › Geräte und verbinde sie neu. Dein Tresor bleibt auf deinen anderen Geräten.",
-} as const;
+import table from "./texts.json";
+import { inBrowserLanguage } from "./language";
 
-export function fill(text: string, values: Record<string, string | number>): string {
-  return text.replace(/\{(\w+)\}/g, (_, k: string) => String(values[k] ?? ""));
-}
+const found = inBrowserLanguage(table);
+
+export const LANGUAGE = found.language;
+export const TEXTS = { name: "Aregoland", ...found.texts };

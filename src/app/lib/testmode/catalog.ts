@@ -8631,6 +8631,42 @@ const callWords = scenarioOf({
 });
 
 /**
+ * 6785: the founder's website settings (card 6.107) speak the app's language
+ * in every word (website-words-check.ts), drawn in Greek with a made-up node
+ * and made-up blocks: `states` — no node, a node without a domain, the page
+ * on its node; `ask` — the question before a block goes public, with all it
+ * sends; `sheets` — the edit sheet of every block, its refusals included.
+ * Headings of the public page stay German, in quotation marks. Nothing is
+ * stored or sent, no node is asked.
+ */
+const websiteWords = scenarioOf({
+  id: 'house.website-words',
+  timeoutMs: 60_000,
+  async run(ctx) {
+    const check = await import('@/app/lib/testmode/website-words-check');
+    await ctx.step('states', () => check.checkSectionWords(ctx.signal));
+    await ctx.step('ask', () => check.checkAskWords(ctx.signal));
+    await ctx.step('sheets', () => check.checkSheetWords(ctx.signal));
+  },
+});
+
+/**
+ * 6785: the emergency hotlines (card 1 2.3.4) speak the app's language around
+ * the numbers (emergency-words-check.ts), drawn in Greek: `tab` — the help
+ * area's list; `lock` — the same list on a lock. Names of organisations and
+ * numbers stand unchanged; every number is still there. Nothing is dialled.
+ */
+const emergencyWords = scenarioOf({
+  id: 'connection.emergency-words',
+  timeoutMs: 60_000,
+  async run(ctx) {
+    const check = await import('@/app/lib/testmode/emergency-words-check');
+    await ctx.step('tab', () => check.checkTabWords(ctx.signal));
+    await ctx.step('lock', () => check.checkLockWords(ctx.signal));
+  },
+});
+
+/**
  * 6735: the controls of a running video call (house, group and 1:1 call) hide
  * after a while, but stay reachable by keyboard and screen reader. Draws the
  * shared layer with the shared auto-hide off screen (a short delay instead of
@@ -14430,7 +14466,7 @@ const telLink = scenarioOf({
       });
       await ctx.step('emergency', async () => {
         draw(createElement(EmergencyContactCard, {
-          contact: { id: 'probe', name: 'Probe', description: 'Probe', phone: '116 111', altPhones: ['kein Anschluss'] } satisfies EmergencyContact,
+          contact: { id: 'probe', name: 'Probe', descriptionKey: 'help.emergencyIntro', phone: '116 111', altPhones: ['kein Anschluss'] } satisfies EmergencyContact,
         }));
         const hrefs = [...host.querySelectorAll('a')].map((x) => x.getAttribute('href'));
         if (!hrefs.includes('tel:116111')) throw new Error('die Hauptnummer ist kein tel:-Link');
@@ -24320,6 +24356,8 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   groupSplit,
   guestKey,
   callWords,
+  websiteWords,
+  emergencyWords,
   controlsKeyboard,
   speakingMark,
   nativeHandover,

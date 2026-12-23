@@ -16,7 +16,9 @@
  * together with the web components by `legal-pages.ts`.
  *
  * The emergency file is the source's data as it is: every country (today only DE), the
- * fallback country, categories and contacts in source order, no field added.
+ * fallback country, categories and contacts in source order, no field added. The
+ * words around the hotlines are locale keys (6785): a native screen reads them
+ * from its string resources, names of organisations and numbers from here.
  */
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -27,7 +29,7 @@ import type { Part } from './types';
 export const EMERGENCY_SOURCE = 'src/app/data/emergencyContacts.ts';
 export const EMERGENCY_OUT = 'content/emergency-contacts.json';
 
-const CONTACT_FIELDS = ['id', 'name', 'description', 'phone', 'altPhones', 'websiteUrl', 'chatUrl', 'mailUrl', 'hours'];
+const CONTACT_FIELDS = ['id', 'name', 'nameKey', 'descriptionKey', 'phone', 'altPhones', 'websiteUrl', 'chatUrl', 'mailUrl', 'hours', 'hoursKey'];
 
 export const part: Part = {
   name: 'content',
@@ -54,10 +56,10 @@ export const part: Part = {
     for (const [country, cats] of Object.entries<any[]>(data.countries ?? {})) {
       if (!Array.isArray(cats) || cats.length === 0) bad.push(`content: ${country} has no categories`);
       for (const cat of cats ?? []) {
-        if (!cat.id || !cat.title || !Array.isArray(cat.contacts) || cat.contacts.length === 0) bad.push(`content: ${country}/${cat.id} is incomplete`);
+        if (!cat.id || !cat.titleKey || !Array.isArray(cat.contacts) || cat.contacts.length === 0) bad.push(`content: ${country}/${cat.id} is incomplete`);
         for (const c of cat.contacts ?? []) {
           for (const k of Object.keys(c)) if (!CONTACT_FIELDS.includes(k)) bad.push(`content: ${country}/${c.id} has a field the native apps do not read: ${k}`);
-          if (!c.id || !c.name || !c.description) bad.push(`content: ${country}/${c.id ?? '?'} lacks id, name or description`);
+          if (!c.id || !c.name || !c.descriptionKey) bad.push(`content: ${country}/${c.id ?? '?'} lacks id, name or description key`);
           if (!c.phone && !c.websiteUrl && !c.chatUrl && !c.mailUrl) bad.push(`content: ${country}/${c.id} has no way to reach it`);
         }
       }

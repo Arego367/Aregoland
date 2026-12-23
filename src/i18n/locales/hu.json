@@ -86,7 +86,13 @@
     "durationUnitAria": "{{label}} — mértékegység",
     "imageLoadFailed": "A kép nem tölthető be",
     "pickYear": "Év kiválasztása",
-    "typeYearError": "Adj meg egy évet {{min}} és {{max}} között."
+    "typeYearError": "Adj meg egy évet {{min}} és {{max}} között.",
+    "noticeKindError": "Hiba:",
+    "noticeKindDanger": "Veszély:",
+    "noticeKindWarning": "Figyelmeztetés:",
+    "noticeKindHint": "Megjegyzés:",
+    "noticeKindInfo": "Információ:",
+    "noticeKindConfirmed": "Megerősítve:"
   },
   "dragSort": {
     "handle": "{{name}} áthelyezése"
@@ -3675,7 +3681,169 @@
     "schoolHolidayTypeLabel": "Típus",
     "schoolHolidayType_holiday": "Szünet",
     "schoolHolidayType_closure": "Zárva tartási nap",
-    "schoolHolidayType_teacher_day": "Pedagógiai nap"
+    "schoolHolidayType_teacher_day": "Pedagógiai nap",
+    "siteOnlineIntro": "Ami itt be van kapcsolva, az a nyílt interneten van — Aregoland-fiók nélkül is olvasható.",
+    "siteToNodes": "Ugrás a csomópontokhoz",
+    "siteReadFailed": "A tered csomópontjait most nem sikerült beolvasni. Próbáld újra egy pillanat múlva.",
+    "siteReadAgain": "Újra",
+    "siteNoNode": "A weboldalad a tered egyik csomópontján van, a saját címeden — nem az Aregolandnál. Először állíts be egy csomópontot az egész térhez.",
+    "siteNoDomain": "A(z) „{{name}}” csomópontodnak még nincs saját címe. Enélkül nincs weboldal. Állítsd be a domainedet a csomóponton, és az oldalad ott lesz elérhető.",
+    "siteOnNode": "A(z) „{{name}}” csomópontodon. A címet és a tanúsítványt a csomóponton állítod be.",
+    "siteNonePublic": "Még egy blokk sincs bekapcsolva — az oldal csak az impresszumodat mutatja.",
+    "sitePublicCount": "Nyilvános blokkok: {{n}} / {{total}}",
+    "siteNodeOnline": "A csomópont online — az oldalad elérhető.",
+    "siteNodeOffline": "A csomópont offline",
+    "siteNodeOfflineText": "— az oldalad most nem érhető el. Újra elérhető lesz, amint a csomópont fut.",
+    "siteBlocks": "Blokkok",
+    "siteFromHouse": "A térből",
+    "siteFromHouseHint": "Az események és a fájlok magából a térből jönnek. Itt csak azt döntöd el, hogy a weboldalon is megjelenjenek-e.",
+    "siteHeaderShows": "Mit mutat a fejléc",
+    "siteMandatory": "Kötelező",
+    "siteMandatoryTitle": "Az oldalon szerepelnie kell, ki felel érte (§ 5 DDG)",
+    "siteAlwaysThere": "Mindig látszik — kötelező adat",
+    "siteOpenTop": "felül nyitva",
+    "siteFolded": "összecsukva",
+    "siteOpenTopNamed": "{{name}}: felül nyitva",
+    "siteEditNamed": "Szerkesztés: {{name}}",
+    "siteShowNamed": "Nyilvános megjelenítés: {{name}}",
+    "siteAskShow": "Nyilvánosan megjelenjen: „{{name}}”?",
+    "siteAskHide": "Újra elrejted: „{{name}}”?",
+    "siteAskShowText": "Ez a blokk kikerül a végpontok közötti titkosításból. A bekapcsolástól a tered csomópontján van, és az interneten bárki elolvashatja — Aregoland-fiók és bejelentkezés nélkül.",
+    "siteAskHideText": "Az oldaladról a blokk azonnal eltűnik. Amit a keresők vagy az olvasók már lemásoltak, azt nem tudjuk visszahozni — ezt senki sem tudja.",
+    "siteMakePublic": "Nyilvánossá tétel",
+    "siteHide": "Elrejtés",
+    "siteGoesOut": "Ami kikerül:",
+    "siteStaysIn": "Ami nem kerül ki:",
+    "siteStaysInText": "Minden más a térből — szobák, csevegések, tagok.",
+    "siteStandKopf": "Bekapcsolva a fejlécben, a név mellett áll",
+    "siteStandAppOn": "Be · „App öffnen” gomb az oldal tetején",
+    "siteStandAppOff": "Ki",
+    "siteStandEvents": "A tér nyilvánosnak jelölt eseményei",
+    "siteStandFiles": "A tér megosztott fájljai",
+    "siteStandEmpty": "Még nincs kitöltve",
+    "siteEntries_one": "{{count}} tétel",
+    "siteEntries_other": "{{count}} tétel",
+    "siteChars": "{{n}} karakter",
+    "siteName_impressum": "Impresszum",
+    "siteName_app": "Az alkalmazáshoz",
+    "siteName_willkommen": "Üdvözlünk",
+    "siteName_links": "Linkek",
+    "siteName_angebot": "Kínálat",
+    "siteName_beitreten": "Csatlakozás a térhez",
+    "siteName_kontakt": "Kapcsolat",
+    "siteName_news": "Hírek",
+    "siteName_datenschutz": "Adatvédelem",
+    "siteName_agb": "Szerződési feltételek",
+    "siteName_widerruf": "Elállási jog",
+    "siteName_termine": "Események",
+    "siteName_dateien": "Fájlok",
+    "siteName_kopf": "Taglétszám megjelenítése",
+    "siteOut_impressum1": "a felelős személy neve",
+    "siteOut_impressum2": "postacím",
+    "siteOut_impressum3": "kapcsolat",
+    "siteOut_impressum4": "képviselő, nyilvántartás és áfa, ha megadod őket",
+    "siteOut_app1": "hogy az oldal tetején ott az „App öffnen” gomb — az app.aregoland.eu címre vezet",
+    "siteOut_heading": "a címsor",
+    "siteOut_text": "a szöveged",
+    "siteOut_links1": "minden link címe és webcíme",
+    "siteOut_angebot1": "minden tétel címe és szövege",
+    "siteOut_beitreten3": "a meghívólink — akinek megvan, kérheti a felvételét a térbe",
+    "siteOut_kontakt1": "a postacím",
+    "siteOut_kontakt2": "a telefonszám",
+    "siteOut_kontakt3": "az e-mail-cím",
+    "siteOut_kontakt4": "a nyitvatartás",
+    "siteOut_news1": "minden bejegyzés dátummal, címmel és szöveggel",
+    "siteOut_news2": "NEM: hogy ki írta a térben",
+    "siteOut_datenschutz1": "a teljes adatvédelmi szöveged",
+    "siteOut_agb1": "a szerződési feltételeid teljes szövege",
+    "siteOut_widerruf1": "a teljes tájékoztatód az elállási jogról",
+    "siteOut_termine1": "minden nyilvános esemény címe, dátuma, időpontja és helye",
+    "siteOut_termine2": "NEM: hogy ki jelezte, hogy jön",
+    "siteOut_dateien1": "minden megosztott fájl címe, fájlneve és mérete",
+    "siteOut_dateien2": "a képeket és videókat az oldal közvetlenül mutatja — a neten mindenki látja őket, a gyerekek is",
+    "siteOut_dateien3": "az ellenőrző összeg és a TÉR azonosítója a pecsétben velük megy, az oldal nem mutatja őket",
+    "siteOut_kopf1": "hányan vannak a térben — csak a szám, soha nem név",
+    "siteBlockPublic": "Ez a blokk most nyilvános. A mentett módosítások azonnal kikerülnek.",
+    "siteBlockHidden": "Ez a blokk most nem nyilvános. Amit itt megadsz, itt marad, amíg be nem kapcsolod.",
+    "siteItemEntry": "{{n}}. tétel",
+    "siteItemEntryRemove": "{{n}}. tétel eltávolítása",
+    "siteItemEntryAdd": "Tétel hozzáadása",
+    "siteItemEntryMax": "{{max}} tételnél több nem lehet — távolíts el egyet, ha újat szeretnél felvenni.",
+    "siteItemLink": "{{n}}. link",
+    "siteItemLinkRemove": "{{n}}. link eltávolítása",
+    "siteItemLinkAdd": "Link hozzáadása",
+    "siteItemLinkMax": "{{max}} linknél több nem lehet — távolíts el egyet, ha újat szeretnél felvenni.",
+    "siteItemPost": "{{n}}. bejegyzés",
+    "siteItemPostRemove": "{{n}}. bejegyzés eltávolítása",
+    "siteItemPostAdd": "Bejegyzés hozzáadása",
+    "siteItemPostMax": "{{max}} bejegyzésnél több nem lehet — távolíts el egyet, ha újat szeretnél felvenni.",
+    "siteItemCount": "{{n}} / {{max}}",
+    "siteEmptied": "Mindent kiürítettél. Ha így mented, a blokk kikapcsol — üresen nem lehet nyilvános.",
+    "siteSaving": "Mentés …",
+    "siteFormatHint": "Amit itt megjelölsz, az oldaladon címsorként, listaként, félkövéren vagy keretben jelenik meg. Minden sor külön sor marad.",
+    "siteErrMandatory": "Ez az adat kötelező.",
+    "siteErrHttps": "A címnek így kell kezdődnie: https://.",
+    "siteErrLinkTitle": "A linknek kell egy cím.",
+    "siteErrPhone": "Ez nem telefonszám. Adj meg egy számot, vagy hagyd üresen a mezőt.",
+    "siteErrInvite": "Ez nem egy Aregoland-tér meghívólinkje.",
+    "siteErrJoinNeeds": "A „Csatlakozás a térhez” blokkhoz kell ez az adat.",
+    "siteErrEmpty": "Előbb írj be valamit — üresen a blokk nem lehet nyilvános.",
+    "siteIntro_impressum": "Ezek az adatok az oldalad alján állnak. Kötelezőek (§ 5 DDG), és nem kapcsolhatók ki.",
+    "siteIntro_willkommen": "Az oldalad első szakasza, legfelül, minden más fölött.",
+    "siteIntro_angebot": "Külön szakaszként jelenik meg az oldalon — tételenként egy kártya, ebben a sorrendben.",
+    "siteIntro_links": "„Links” szakaszként jelenik meg az oldalon. Minden tételből egy link lesz, amely új lapon nyílik meg; alatta az áll, hová vezet.",
+    "siteIntro_beitreten": "Egy szakasz a „Haus beitreten” gombbal. A meghívódon keresztül az alkalmazásba vezet; alatta mindig ott áll, hogy az új tagokat kézzel fogadod el. Csak mindhárom adattal nyilvános.",
+    "siteIntro_kontakt": "Külön „Kontakt” szakaszként jelenik meg az oldalon. Amit üresen hagysz, az ott kimarad.",
+    "siteIntro_news": "„Neuigkeiten” szakaszként jelenik meg az oldalon, ebben a sorrendben. Az soha nem kerül ki, hogy a térben ki írta a bejegyzést.",
+    "siteIntro_datenschutz": "A teljes adatvédelmi szöveged. Külön szakaszt kap, és minden oldalról link vezet rá.",
+    "siteIntro_agb": "A teljes szerződési feltételeid. Külön szakaszt kapnak az oldalon.",
+    "siteIntro_widerruf": "A teljes tájékoztatód az elállási jogról. Külön szakaszt kap az oldalon.",
+    "siteField_responsible": "Felelős",
+    "siteField_address": "Postacím",
+    "siteField_contact": "Kapcsolat",
+    "siteField_represented": "Képviselő",
+    "siteField_register": "Nyilvántartás",
+    "siteField_vat": "Áfa",
+    "siteField_heading": "Címsor",
+    "siteField_text": "Szöveg",
+    "siteField_title": "Cím",
+    "siteField_url": "Webcím",
+    "siteField_invite": "Meghívólink",
+    "siteField_phone": "Telefon",
+    "siteField_email": "E-mail",
+    "siteField_hours": "Nyitvatartás",
+    "siteField_date": "Dátum",
+    "siteHint_responsible": "Az a személy vagy cég, aki felel ezért az oldalért.",
+    "siteHint_address": "Utca, irányítószám, település, ország — egy cím, ahol a posta elér.",
+    "siteHint_contact": "E-mail vagy telefonszám, amelyen tényleg elérnek.",
+    "siteHint_represented": "Csak cégeknél és egyesületeknél: ki képviseli őket. Egyébként hagyd üresen.",
+    "siteHint_register": "Cégbíróság és szám. Hagyd üresen, ha egyik nyilvántartásban sem szerepelsz.",
+    "siteHint_vat": "Az áfaszámod — vagy a rád érvényes mondat.",
+    "siteHint_paragraphs": "Az üres sorok üres sorok maradnak — a bekezdések úgy állnak az oldalon, ahogy itt beállítod.",
+    "siteHint_offerHeading": "Hagyd üresen, és ez áll majd ott: „Was wir machen”.",
+    "siteHint_https": "Csak https:// kezdetű címek.",
+    "siteHint_steps": "A sorok sorok maradnak — egy számozott útmutató úgy jelenik meg, ahogy leírod.",
+    "siteHint_invite": "Hozz létre egy meghívót a térben, és illeszd be ide a linkjét. Addig érvényes, amíg az eszközöd legalább 3 naponta megnyitja az alkalmazást.",
+    "siteExample_responsible": "Minta Asztalosműhely",
+    "siteExample_address": "Minta utca 14.\n12345 Mintaváros\nOrszág",
+    "siteExample_register": "Minta Cégbíróság, 12345. szám",
+    "siteExample_heading": "Fa, ami megmarad",
+    "siteExample_offer": "Egyedi méretre készült bútor",
+    "siteExample_link": "Az első videónk",
+    "siteExample_join": "Tarts velünk",
+    "siteExample_hours": "H–P 9–17 óra\nSzo megbeszélés szerint",
+    "websiteSectionTitle": "Weboldal",
+    "calendarSubToWebsite": "Ugrás a Weboldal részhez",
+    "sitePublishErr_no_account": "Ezen az eszközön nincs fiók.",
+    "sitePublishErr_block_not_founder": "A weboldalt csak ennek a térnek az alapítója módosíthatja.",
+    "sitePublishErr_impressum_locked": "Az impresszum nem kapcsolható ki: nincs oldal felelős nélkül (§ 5 DDG).",
+    "sitePublishErr_block_not_kept": "Ezen az eszközön nincs több hely — a módosítás nincs elmentve.",
+    "sitePublishErr_unknown_block": "A szerver nem ismeri ezt a blokkot — az alkalmazás valószínűleg régebbi nála.",
+    "sitePublishErr_block_empty": "Tartalom nélkül a blokk nem lehet nyilvános. Előbb írj be valamit.",
+    "sitePublishErr_link_invalid": "A linkhez kell egy cím és egy https:// kezdetű webcím.",
+    "sitePublishErr_invite_invalid": "Ez nem egy Aregoland-tér meghívólinkje.",
+    "sitePublishErr_beitreten_incomplete": "A „Csatlakozás a térhez” blokkhoz címsor, szöveg és meghívólink kell, mielőtt nyilvános lehet.",
+    "siteLoading": "Betöltés …"
   },
   "childProfile": {
     "title": "Gyermekprofilok"
@@ -3731,7 +3899,92 @@
     "bedienung": {
       "searchPlaceholder": "Keresés a használati útmutatóban …",
       "noResults": "Nincs találat."
-    }
+    },
+    "emergencyCat": {
+      "akut": "Azonnali vészhelyzet",
+      "krise-suizid": "Lelki válság és öngyilkosság",
+      "kinder-jugend": "Gyermekek és fiatalok",
+      "gewalt": "Családon belüli és szexuális erőszak",
+      "opferhilfe": "Áldozatsegítés",
+      "sucht": "Függőség",
+      "schwangerschaft": "Várandósság nehéz helyzetben",
+      "cybermobbing": "Internetes zaklatás és netes problémák"
+    },
+    "emergencyContact": {
+      "polizei": {
+        "name": "Rendőrség",
+        "desc": "Közvetlen veszély, bűncselekmény vagy gyanús megfigyelés esetén."
+      },
+      "rettung-feuerwehr": {
+        "name": "Mentők és tűzoltóság",
+        "desc": "Orvosi vészhelyzet, tűz vagy baleset esetén."
+      },
+      "giftnotruf-berlin": {
+        "name": "Mérgezési segélyvonal (Berlin)",
+        "desc": "Tanácsadás mérgezés esetén — területenként illetékes. Példa: Berlin/Brandenburg. A többi német tartománynak saját száma van."
+      },
+      "telefonseelsorge": {
+        "desc": "Névtelen, ingyenes tanácsadás lelki válság, magány vagy öngyilkossági gondolatok esetén. Telefon, csevegés és e-mail."
+      },
+      "u25": {
+        "name": "U25 online tanácsadás",
+        "desc": "E-mailes tanácsadás 25 év alatti fiataloknak és fiatal felnőtteknek öngyilkossági gondolatok esetén. Képzett kortárs segítők kísérnek."
+      },
+      "depressionshilfe": {
+        "name": "Deutsche Depressionshilfe — információs vonal",
+        "desc": "Tájékoztatás a depresszióról, a kezelési lehetőségekről és a helyi segítségről.",
+        "hours": "H, K, Cs 13:00–17:00 · Sze, P 08:30–12:30"
+      },
+      "nummer-gegen-kummer-kind": {
+        "name": "Nummer gegen Kummer — segélyvonal gyermekeknek és fiataloknak",
+        "desc": "Ingyenes és névtelen tanácsadás gyermekeknek és fiataloknak bármilyen gondban.",
+        "hours": "H–Szo 14:00–20:00"
+      },
+      "elterntelefon": {
+        "desc": "Tanácsadás szülőknek nevelési kérdésekben, gondok és családi konfliktusok esetén.",
+        "hours": "H–P 09:00–17:00 · K, Cs 19:00-ig"
+      },
+      "krisenchat": {
+        "desc": "Online csevegéses tanácsadás válsághelyzetben — fiataloknak 25 éves korig."
+      },
+      "hilfetelefon-frauen": {
+        "desc": "Tanácsadás erőszakot elszenvedő nőknek. 18 nyelven, jelnyelven és könnyen érthető nyelven is."
+      },
+      "hilfetelefon-missbrauch": {
+        "desc": "Tanácsadás érintetteknek és a hozzájuk közel állóknak gyermekek és fiatalok elleni szexuális erőszak esetén.",
+        "hours": "H, Sze, P 09:00–14:00 · K, Cs 15:00–20:00"
+      },
+      "hilfetelefon-maenner": {
+        "desc": "Tanácsadás férfiaknak, akik családon belüli vagy szexuális erőszakot éltek át.",
+        "hours": "H–Cs 08:00–20:00 · P 08:00–15:00"
+      },
+      "weisser-ring": {
+        "name": "WEISSER RING — áldozatsegítő vonal",
+        "desc": "Segítség bűncselekmények áldozatainak és hozzátartozóiknak egész Németországban.",
+        "hours": "Naponta 07:00–22:00"
+      },
+      "sucht-drogen-hotline": {
+        "desc": "Tanácsadás függőségi és drogproblémák esetén egész Németországban — hozzátartozóknak is."
+      },
+      "blaues-kreuz": {
+        "desc": "Függőknek segítő szövetség önsegítő csoportokkal és tanácsadó központokkal — országos keresés a weboldalon."
+      },
+      "bzga-sucht": {
+        "name": "BZgA — tanácsadás a függőség megelőzéséről",
+        "desc": "A Bundeszentrale für gesundheitliche Aufklärung telefonos tanácsadása a függőség megelőzéséről.",
+        "hours": "H–Cs 10:00–22:00 · P–V 10:00–18:00"
+      },
+      "schwangere-in-not": {
+        "desc": "Névtelen és bizalmas tanácsadás várandóssági konfliktusok és a bizalmas szülés kérdéseiben."
+      },
+      "nummer-gegen-kummer-cyber": {
+        "desc": "Elsőként ide is fordulhatsz internetes zaklatás, netes stressz vagy kellemetlen online kapcsolatok esetén."
+      },
+      "juuuport": {
+        "desc": "Fiatalok online tanácsadása fiataloknak internetes zaklatás, netes stressz és gyűlöletbeszéd esetén."
+      }
+    },
+    "emergencySub": "Segítség válságban — azonnal"
   },
   "menschen": {
     "title": "Emberek",
@@ -4227,5 +4480,10 @@
   "screenLoad": {
     "crashTitle": "Hiba történt ezen a képernyőn.",
     "reload": "Újratöltés"
+  },
+  "lockEmergency": {
+    "title": "Segélyvonalak vészhelyzetben",
+    "hint": "A telefonszámra koppintva azonnal indul a hívás. A zárolás közben megmarad.",
+    "back": "Vissza a zároláshoz"
   }
 }

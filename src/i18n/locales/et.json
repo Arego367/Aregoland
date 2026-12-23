@@ -86,7 +86,13 @@
     "durationUnitAria": "{{label}} — ühik",
     "imageLoadFailed": "Pilti ei õnnestunud laadida",
     "pickYear": "Vali aasta",
-    "typeYearError": "Sisesta aasta vahemikus {{min}}–{{max}}."
+    "typeYearError": "Sisesta aasta vahemikus {{min}}–{{max}}.",
+    "noticeKindError": "Viga:",
+    "noticeKindDanger": "Oht:",
+    "noticeKindWarning": "Hoiatus:",
+    "noticeKindHint": "Märkus:",
+    "noticeKindInfo": "Teave:",
+    "noticeKindConfirmed": "Kinnitatud:"
   },
   "dragSort": {
     "handle": "Liiguta {{name}}"
@@ -3675,7 +3681,169 @@
     "schoolHolidayTypeLabel": "Tüüp",
     "schoolHolidayType_holiday": "Vaheaeg",
     "schoolHolidayType_closure": "Sulgemispäev",
-    "schoolHolidayType_teacher_day": "Pedagoogiline päev"
+    "schoolHolidayType_teacher_day": "Pedagoogiline päev",
+    "siteOnlineIntro": "Mis on siin sisse lülitatud, on avatud internetis — loetav ilma Aregolandi kontota.",
+    "siteToNodes": "Sõlmede jaotisse",
+    "siteReadFailed": "Sinu maja sõlmi ei saanud praegu lugeda. Proovi kohe uuesti.",
+    "siteReadAgain": "Proovi uuesti",
+    "siteNoNode": "Sinu veebileht asub sinu maja sõlmes, sinu enda aadressil — mitte Aregolandi juures. Sea kõigepealt üles sõlm kogu maja jaoks.",
+    "siteNoDomain": "Sinu sõlmel „{{name}}“ ei ole veel oma aadressi. Ilma selleta veebilehte ei ole. Seadista sõlmes oma domeen, siis on su leht sellel aadressil.",
+    "siteOnNode": "Sinu sõlmes „{{name}}“. Aadressi ja sertifikaadi seadistad sõlmes.",
+    "siteNonePublic": "Ükski plokk pole veel sees — leht näitab ainult sinu õigusteavet.",
+    "sitePublicCount": "Avalikke plokke: {{n}} / {{total}}",
+    "siteNodeOnline": "Sõlm on võrgus — sinu leht on kättesaadav.",
+    "siteNodeOffline": "Sõlm on võrgust väljas",
+    "siteNodeOfflineText": "— sinu leht ei ole praegu kättesaadav. See on tagasi kohe, kui sõlm töötab.",
+    "siteBlocks": "Plokid",
+    "siteFromHouse": "Majast",
+    "siteFromHouseHint": "Sündmused ja failid tulevad majast endast. Siin määrad ainult, kas need ilmuvad ka veebilehel.",
+    "siteHeaderShows": "Mida päis näitab",
+    "siteMandatory": "Kohustuslik",
+    "siteMandatoryTitle": "Lehel peab olema kirjas, kes selle eest vastutab (§ 5 DDG)",
+    "siteAlwaysThere": "Alati nähtav — kohustuslik teave",
+    "siteOpenTop": "üleval avatud",
+    "siteFolded": "kokku volditud",
+    "siteOpenTopNamed": "{{name}}: üleval avatud",
+    "siteEditNamed": "Muuda: {{name}}",
+    "siteShowNamed": "Näita avalikult: {{name}}",
+    "siteAskShow": "Kas näidata „{{name}}“ avalikult?",
+    "siteAskHide": "Kas peita „{{name}}“ uuesti?",
+    "siteAskShowText": "See plokk väljub otspunktkrüpteeringust. Sisselülitamisest alates asub see sinu maja sõlmes ja seda saab internetis lugeda igaüks — ilma Aregolandi kontota, ilma sisselogimiseta.",
+    "siteAskHideText": "Sinu lehelt kaob plokk kohe. Mida otsingumootorid või lugejad on juba kopeerinud, seda me tagasi võtta ei saa — seda ei saa keegi.",
+    "siteMakePublic": "Tee avalikuks",
+    "siteHide": "Peida",
+    "siteGoesOut": "Mis läheb välja:",
+    "siteStaysIn": "Mis ei lähe välja:",
+    "siteStaysInText": "Kõik muu majast — toad, vestlused, liikmed.",
+    "siteStandKopf": "Sisselülitatuna on see päises nime kõrval",
+    "siteStandAppOn": "Sees · nupp „App öffnen“ lehe ülaosas",
+    "siteStandAppOff": "Väljas",
+    "siteStandEvents": "Maja sündmused, mis on märgitud avalikuks",
+    "siteStandFiles": "Maja jagatud failid",
+    "siteStandEmpty": "Midagi pole veel sisestatud",
+    "siteEntries_one": "{{count}} kirje",
+    "siteEntries_other": "{{count}} kirjet",
+    "siteChars": "Tähemärke: {{n}}",
+    "siteName_impressum": "Õigusteave",
+    "siteName_app": "Rakendusse",
+    "siteName_willkommen": "Tere tulemast",
+    "siteName_links": "Lingid",
+    "siteName_angebot": "Pakkumine",
+    "siteName_beitreten": "Liitu majaga",
+    "siteName_kontakt": "Kontakt",
+    "siteName_news": "Uudised",
+    "siteName_datenschutz": "Privaatsus",
+    "siteName_agb": "Tüüptingimused",
+    "siteName_widerruf": "Taganemisõigus",
+    "siteName_termine": "Sündmused",
+    "siteName_dateien": "Failid",
+    "siteName_kopf": "Näita liikmete arvu",
+    "siteOut_impressum1": "vastutaja nimi",
+    "siteOut_impressum2": "postiaadress",
+    "siteOut_impressum3": "kontakt",
+    "siteOut_impressum4": "esindaja, register ja käibemaks, kui sa need sisestad",
+    "siteOut_app1": "et lehe ülaosas on nupp „App öffnen“ — see viib aadressile app.aregoland.eu",
+    "siteOut_heading": "pealkiri",
+    "siteOut_text": "sinu tekst",
+    "siteOut_links1": "iga lingi pealkiri ja aadress",
+    "siteOut_angebot1": "iga kirje pealkiri ja tekst",
+    "siteOut_beitreten3": "kutselink — kellel see on, saab paluda majja vastuvõtmist",
+    "siteOut_kontakt1": "postiaadress",
+    "siteOut_kontakt2": "telefoninumber",
+    "siteOut_kontakt3": "e-posti aadress",
+    "siteOut_kontakt4": "lahtiolekuajad",
+    "siteOut_news1": "iga postitus koos kuupäeva, pealkirja ja tekstiga",
+    "siteOut_news2": "MITTE: kes majas selle kirjutas",
+    "siteOut_datenschutz1": "kogu sinu privaatsustekst",
+    "siteOut_agb1": "kogu sinu tüüptingimuste tekst",
+    "siteOut_widerruf1": "kogu sinu taganemisõiguse teave",
+    "siteOut_termine1": "iga avaliku sündmuse pealkiri, kuupäev, kellaaeg ja koht",
+    "siteOut_termine2": "MITTE: kes on lubanud tulla",
+    "siteOut_dateien1": "iga jagatud faili pealkiri, failinimi ja suurus",
+    "siteOut_dateien2": "pilte ja videoid näitab leht otse — neid näeb võrgus igaüks, ka lapsed",
+    "siteOut_dateien3": "kontrollsumma ja MAJA tunnus pitseris lähevad kaasa, leht neid ei näita",
+    "siteOut_kopf1": "kui palju inimesi majas on — ainult arv, mitte kunagi nimi",
+    "siteBlockPublic": "See plokk on praegu avalik. Salvestatud muudatused on kohe väljas.",
+    "siteBlockHidden": "See plokk ei ole praegu avalik. Mida sa siia sisestad, jääb ootele, kuni sa ploki sisse lülitad.",
+    "siteItemEntry": "Kirje {{n}}",
+    "siteItemEntryRemove": "Eemalda kirje {{n}}",
+    "siteItemEntryAdd": "Lisa kirje",
+    "siteItemEntryMax": "Üle {{max}} kirje ei saa olla — eemalda üks, et lisada uus.",
+    "siteItemLink": "Link {{n}}",
+    "siteItemLinkRemove": "Eemalda link {{n}}",
+    "siteItemLinkAdd": "Lisa link",
+    "siteItemLinkMax": "Üle {{max}} lingi ei saa olla — eemalda üks, et lisada uus.",
+    "siteItemPost": "Postitus {{n}}",
+    "siteItemPostRemove": "Eemalda postitus {{n}}",
+    "siteItemPostAdd": "Lisa postitus",
+    "siteItemPostMax": "Üle {{max}} postituse ei saa olla — eemalda üks, et lisada uus.",
+    "siteItemCount": "{{n}} / {{max}}",
+    "siteEmptied": "Sa tühjendasid kõik. Kui sa nii salvestad, lülitub plokk välja — tühjana ei saa see avalik olla.",
+    "siteSaving": "Salvestan …",
+    "siteFormatHint": "Mida sa siin märgid, on sinu lehel pealkirjana, loendina, paksus kirjas või kastis. Iga rida jääb reaks.",
+    "siteErrMandatory": "See teave on kohustuslik.",
+    "siteErrHttps": "Aadress peab algama https://-ga.",
+    "siteErrLinkTitle": "Link vajab pealkirja.",
+    "siteErrPhone": "See ei ole telefoninumber. Sisesta number või jäta väli tühjaks.",
+    "siteErrInvite": "See ei ole Aregolandi maja kutselink.",
+    "siteErrJoinNeeds": "Plokk „Liitu majaga“ vajab seda teavet.",
+    "siteErrEmpty": "Sisesta kõigepealt midagi — tühjana ei saa plokk avalik olla.",
+    "siteIntro_impressum": "See teave on sinu lehe allosas. See on kohustuslik (§ 5 DDG) ja seda ei saa välja lülitada.",
+    "siteIntro_willkommen": "Sinu lehe esimene jaotis, kõige ülal, enne kõike muud.",
+    "siteIntro_angebot": "On lehel eraldi jaotisena — üks kaart iga kirje kohta, selles järjekorras.",
+    "siteIntro_links": "On lehel jaotisena „Links“. Igast kirjest saab link, mis avaneb uuel kaardil; selle all on kirjas, kuhu see viib.",
+    "siteIntro_beitreten": "Jaotis nupuga „Haus beitreten“. See viib sinu kutse kaudu rakendusse; selle all on alati kirjas, et võtad uued liikmed vastu käsitsi. Avalik on see ainult siis, kui kõik kolm välja on täidetud.",
+    "siteIntro_kontakt": "On lehel eraldi jaotisena „Kontakt“. Mille sa tühjaks jätad, seda seal ei ole.",
+    "siteIntro_news": "On lehel jaotisena „Neuigkeiten“, selles järjekorras. Kes majas postituse kirjutas, ei lähe kunagi kaasa.",
+    "siteIntro_datenschutz": "Kogu sinu privaatsustekst. See saab eraldi jaotise ja sellele viib link igalt lehelt.",
+    "siteIntro_agb": "Kõik sinu tüüptingimused. Need saavad lehel eraldi jaotise.",
+    "siteIntro_widerruf": "Kogu sinu taganemisõiguse teave. See saab lehel eraldi jaotise.",
+    "siteField_responsible": "Vastutaja",
+    "siteField_address": "Postiaadress",
+    "siteField_contact": "Kontakt",
+    "siteField_represented": "Esindaja",
+    "siteField_register": "Register",
+    "siteField_vat": "Käibemaks",
+    "siteField_heading": "Jaotise pealkiri",
+    "siteField_text": "Tekst",
+    "siteField_title": "Pealkiri",
+    "siteField_url": "Aadress",
+    "siteField_invite": "Kutselink",
+    "siteField_phone": "Telefon",
+    "siteField_email": "E-post",
+    "siteField_hours": "Lahtiolekuajad",
+    "siteField_date": "Kuupäev",
+    "siteHint_responsible": "Inimene või ettevõte, kes selle lehe eest vastutab.",
+    "siteHint_address": "Tänav, postiindeks, koht, riik — aadress, kus post sinuni jõuab.",
+    "siteHint_contact": "E-post või telefoninumber, millelt sind päriselt kätte saab.",
+    "siteHint_represented": "Ainult ettevõtetele ja ühingutele: kes neid esindab. Muidu jäta tühjaks.",
+    "siteHint_register": "Registrikohus ja number. Jäta tühjaks, kui sa pole üheski registris.",
+    "siteHint_vat": "Sinu käibemaksukohustuslase number — või lause, mis sinu kohta kehtib.",
+    "siteHint_paragraphs": "Tühjad read jäävad tühjadeks ridadeks — lõigud on lehel nii, nagu sa need siin paned.",
+    "siteHint_offerHeading": "Jäta tühjaks, siis on seal „Was wir machen“.",
+    "siteHint_https": "Ainult aadressid, mis algavad https://-ga.",
+    "siteHint_steps": "Read jäävad ridadeks — nummerdatud juhend on seal nii, nagu sa selle kirjutad.",
+    "siteHint_invite": "Loo majas kutse ja kleebi selle link siia. See kehtib seni, kuni sinu seade avab rakenduse vähemalt iga 3 päeva tagant.",
+    "siteExample_responsible": "Näidise Puutöökoda",
+    "siteExample_address": "Näidise tänav 14\n12345 Näidislinn\nRiik",
+    "siteExample_register": "Näidiskohus, nr 12345",
+    "siteExample_heading": "Puit, mis püsib",
+    "siteExample_offer": "Mööbel mõõtude järgi",
+    "siteExample_link": "Meie esimene video",
+    "siteExample_join": "Tule meiega",
+    "siteExample_hours": "E–R 9–17\nL kokkuleppel",
+    "websiteSectionTitle": "Veebileht",
+    "calendarSubToWebsite": "Veebilehe jaotisse",
+    "sitePublishErr_no_account": "Selles seadmes pole kontot.",
+    "sitePublishErr_block_not_founder": "Veebilehte saab muuta ainult selle maja asutaja.",
+    "sitePublishErr_impressum_locked": "Õigusteavet ei saa välja lülitada: lehel peab olema vastutaja (§ 5 DDG).",
+    "sitePublishErr_block_not_kept": "Selles seadmes pole enam ruumi — muudatust ei salvestatud.",
+    "sitePublishErr_unknown_block": "Server ei tunne seda plokki — rakendus on tõenäoliselt serverist vanem.",
+    "sitePublishErr_block_empty": "Ilma sisuta ei saa plokk avalik olla. Sisesta kõigepealt midagi.",
+    "sitePublishErr_link_invalid": "Link vajab pealkirja ja aadressi, mis algab https://-ga.",
+    "sitePublishErr_invite_invalid": "See ei ole Aregolandi maja kutselink.",
+    "sitePublishErr_beitreten_incomplete": "„Liitu majaga“ vajab pealkirja, teksti ja kutselinki, enne kui see saab avalik olla.",
+    "siteLoading": "Laadimine …"
   },
   "childProfile": {
     "title": "Laste profiilid"
@@ -3731,7 +3899,92 @@
     "bedienung": {
       "searchPlaceholder": "Otsi kasutusjuhendist …",
       "noResults": "Tulemusi ei leitud."
-    }
+    },
+    "emergencyCat": {
+      "akut": "Äge hädaolukord",
+      "krise-suizid": "Hingeline kriis ja enesetapp",
+      "kinder-jugend": "Lapsed ja noored",
+      "gewalt": "Lähisuhte- ja seksuaalvägivald",
+      "opferhilfe": "Ohvriabi",
+      "sucht": "Sõltuvus",
+      "schwangerschaft": "Rasedus ja hädaolukord",
+      "cybermobbing": "Küberkiusamine ja internetiprobleemid"
+    },
+    "emergencyContact": {
+      "polizei": {
+        "name": "Politsei",
+        "desc": "Vahetu ohu, kuriteo või kahtlase tähelepaneku korral."
+      },
+      "rettung-feuerwehr": {
+        "name": "Kiirabi ja tuletõrje",
+        "desc": "Meditsiinilise hädaolukorra, tulekahju või õnnetuse korral."
+      },
+      "giftnotruf-berlin": {
+        "name": "Mürgistusinfo liin (Berliin)",
+        "desc": "Nõu mürgistuse korral — vastutus piirkonniti. Näide: Berliin/Brandenburg. Teistel Saksamaa liidumaadel on oma numbrid."
+      },
+      "telefonseelsorge": {
+        "desc": "Anonüümne, tasuta nõustamine hingelise kriisi, üksinduse või enesetapumõtete korral. Telefon, vestlus ja e-post."
+      },
+      "u25": {
+        "name": "U25 veebinõustamine",
+        "desc": "E-posti teel nõustamine enesetapumõtetega noortele ja noortele täiskasvanutele vanuses alla 25. Toetavad koolitatud omaealised nõustajad."
+      },
+      "depressionshilfe": {
+        "name": "Deutsche Depressionshilfe — infotelefon",
+        "desc": "Teave depressiooni, ravivõimaluste ja piirkondliku abi kohta.",
+        "hours": "E, T, N 13:00–17:00 · K, R 08:30–12:30"
+      },
+      "nummer-gegen-kummer-kind": {
+        "name": "Nummer gegen Kummer — laste ja noorte telefon",
+        "desc": "Tasuta ja anonüümne nõustamine lastele ja noortele iga mure korral.",
+        "hours": "E–L 14:00–20:00"
+      },
+      "elterntelefon": {
+        "desc": "Nõustamine vanematele kasvatusküsimuste, murede ja perekonflikti korral.",
+        "hours": "E–R 09:00–17:00 · T, N kuni 19:00"
+      },
+      "krisenchat": {
+        "desc": "Nõustamine veebivestluses kriisiolukorras — noortele kuni 25. eluaastani."
+      },
+      "hilfetelefon-frauen": {
+        "desc": "Nõustamine vägivalda kogenud naistele. 18 keelt, ka viipekeeles ja lihtsas keeles."
+      },
+      "hilfetelefon-missbrauch": {
+        "desc": "Nõustamine kannatanutele ja nende lähedastele laste ja noorte vastu suunatud seksuaalvägivalla korral.",
+        "hours": "E, K, R 09:00–14:00 · T, N 15:00–20:00"
+      },
+      "hilfetelefon-maenner": {
+        "desc": "Nõustamine meestele, kes on kogenud lähisuhte- või seksuaalvägivalda.",
+        "hours": "E–N 08:00–20:00 · R 08:00–15:00"
+      },
+      "weisser-ring": {
+        "name": "WEISSER RING — ohvriabi telefon",
+        "desc": "Abi kuriteoohvritele ja nende lähedastele kogu Saksamaal.",
+        "hours": "Iga päev 07:00–22:00"
+      },
+      "sucht-drogen-hotline": {
+        "desc": "Nõustamine sõltuvus- ja uimastiprobleemide korral kogu Saksamaal — ka lähedastele."
+      },
+      "blaues-kreuz": {
+        "desc": "Sõltuvusabi ühing eneseabirühmade ja nõustamiskeskustega — otsing üle Saksamaa veebilehel."
+      },
+      "bzga-sucht": {
+        "name": "BZgA — nõustamine sõltuvuse ennetamiseks",
+        "desc": "Bundeszentrale für gesundheitliche Aufklärung nõustab telefoni teel sõltuvuse ennetamise küsimustes.",
+        "hours": "E–N 10:00–22:00 · R–P 10:00–18:00"
+      },
+      "schwangere-in-not": {
+        "desc": "Anonüümne ja konfidentsiaalne nõustamine rasedusega seotud konfliktide ja konfidentsiaalse sünnituse küsimustes."
+      },
+      "nummer-gegen-kummer-cyber": {
+        "desc": "Ka esimene koht, kuhu pöörduda küberkiusamise, võrgustressi või ebameeldivate veebikontaktide korral."
+      },
+      "juuuport": {
+        "desc": "Noorte veebinõustamine noortele küberkiusamise, võrgustressi ja vihakõne korral."
+      }
+    },
+    "emergencySub": "Abi kriisi korral — kohe"
   },
   "menschen": {
     "title": "Inimesed",
@@ -4227,5 +4480,10 @@
   "screenLoad": {
     "crashTitle": "Sellel kuval tekkis viga.",
     "reload": "Laadi uuesti"
+  },
+  "lockEmergency": {
+    "title": "Abi hädaolukorras",
+    "hint": "Telefoninumbri puudutamine helistab otse. Lukustus jääb kehtima.",
+    "back": "Tagasi lukustuse juurde"
   }
 }

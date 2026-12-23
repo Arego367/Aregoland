@@ -86,7 +86,13 @@
     "durationUnitAria": "{{label}} — vienība",
     "imageLoadFailed": "Attēlu neizdevās ielādēt",
     "pickYear": "Izvēlēties gadu",
-    "typeYearError": "Ievadi gadu no {{min}} līdz {{max}}."
+    "typeYearError": "Ievadi gadu no {{min}} līdz {{max}}.",
+    "noticeKindError": "Kļūda:",
+    "noticeKindDanger": "Bīstami:",
+    "noticeKindWarning": "Brīdinājums:",
+    "noticeKindHint": "Piezīme:",
+    "noticeKindInfo": "Informācija:",
+    "noticeKindConfirmed": "Apstiprināts:"
   },
   "dragSort": {
     "handle": "Pārvietot {{name}}"
@@ -3673,7 +3679,169 @@
     "schoolHolidayTypeLabel": "Veids",
     "schoolHolidayType_holiday": "Brīvlaiks",
     "schoolHolidayType_closure": "Slēgšanas diena",
-    "schoolHolidayType_teacher_day": "Pedagoģiskā diena"
+    "schoolHolidayType_teacher_day": "Pedagoģiskā diena",
+    "siteOnlineIntro": "Viss, kas šeit ir ieslēgts, ir atklātā internetā — lasāms bez Aregoland konta.",
+    "siteToNodes": "Uz mezglu sadaļu",
+    "siteReadFailed": "Tavas mājas mezglus šobrīd neizdevās nolasīt. Pēc brīža mēģini vēlreiz.",
+    "siteReadAgain": "Mēģināt vēlreiz",
+    "siteNoNode": "Tava tīmekļa vietne atrodas tavas mājas mezglā, ar tavu paša adresi — nevis pie Aregoland. Vispirms izveido mezglu visai mājai.",
+    "siteNoDomain": "Tavam mezglam „{{name}}“ vēl nav savas adreses. Bez tās nav tīmekļa vietnes. Iestati mezglā savu domēnu, un tava lapa būs atrodama tur.",
+    "siteOnNode": "Tavā mezglā „{{name}}“. Adresi un sertifikātu tu iestati mezglā.",
+    "siteNonePublic": "Vēl nav ieslēgts neviens bloks — lapa rāda tikai tavu juridisko informāciju.",
+    "sitePublicCount": "Publiski bloki: {{n}} no {{total}}",
+    "siteNodeOnline": "Mezgls ir tiešsaistē — tava lapa ir sasniedzama.",
+    "siteNodeOffline": "Mezgls ir bezsaistē",
+    "siteNodeOfflineText": "— tava lapa pašlaik nav sasniedzama. Tā būs atpakaļ, tiklīdz mezgls darbosies.",
+    "siteBlocks": "Bloki",
+    "siteFromHouse": "No mājas",
+    "siteFromHouseHint": "Notikumi un faili nāk no pašas mājas. Šeit tu nosaki tikai to, vai tie parādās arī tīmekļa vietnē.",
+    "siteHeaderShows": "Ko rāda galvene",
+    "siteMandatory": "Obligāti",
+    "siteMandatoryTitle": "Lapā jābūt norādītam, kurš par to atbild (§ 5 DDG)",
+    "siteAlwaysThere": "Vienmēr redzams — obligāta informācija",
+    "siteOpenTop": "augšā atvērts",
+    "siteFolded": "aizvērts",
+    "siteOpenTopNamed": "{{name}}: augšā atvērts",
+    "siteEditNamed": "Rediģēt: {{name}}",
+    "siteShowNamed": "Rādīt publiski: {{name}}",
+    "siteAskShow": "Vai rādīt „{{name}}“ publiski?",
+    "siteAskHide": "Vai atkal paslēpt „{{name}}“?",
+    "siteAskShowText": "Šis bloks atstāj pilnīgo šifrēšanu. No ieslēgšanas brīža tas atrodas tavas mājas mezglā, un internetā to var lasīt ikviens — bez Aregoland konta, bez pieteikšanās.",
+    "siteAskHideText": "No tavas lapas bloks pazūd uzreiz. To, ko meklētājprogrammas vai lasītāji jau ir nokopējuši, mēs nevaram atgūt — to nevar neviens.",
+    "siteMakePublic": "Padarīt publisku",
+    "siteHide": "Paslēpt",
+    "siteGoesOut": "Kas tiek publicēts:",
+    "siteStaysIn": "Kas netiek publicēts:",
+    "siteStaysInText": "Viss pārējais no mājas — istabas, čati, dalībnieki.",
+    "siteStandKopf": "Ieslēgts tas ir redzams galvenē blakus nosaukumam",
+    "siteStandAppOn": "Ieslēgts · poga „App öffnen“ lapas augšā",
+    "siteStandAppOff": "Izslēgts",
+    "siteStandEvents": "Mājas notikumi, kas atzīmēti kā publiski",
+    "siteStandFiles": "Mājas kopīgotie faili",
+    "siteStandEmpty": "Vēl nekas nav ievadīts",
+    "siteEntries_one": "Ieraksti: {{count}}",
+    "siteEntries_other": "Ieraksti: {{count}}",
+    "siteChars": "Rakstzīmes: {{n}}",
+    "siteName_impressum": "Juridiskā informācija",
+    "siteName_app": "Uz lietotni",
+    "siteName_willkommen": "Laipni lūdzam",
+    "siteName_links": "Saites",
+    "siteName_angebot": "Piedāvājums",
+    "siteName_beitreten": "Pievienoties mājai",
+    "siteName_kontakt": "Kontakti",
+    "siteName_news": "Jaunumi",
+    "siteName_datenschutz": "Privātums",
+    "siteName_agb": "Noteikumi",
+    "siteName_widerruf": "Atteikuma tiesības",
+    "siteName_termine": "Notikumi",
+    "siteName_dateien": "Faili",
+    "siteName_kopf": "Rādīt dalībnieku skaitu",
+    "siteOut_impressum1": "atbildīgās personas vārds",
+    "siteOut_impressum2": "pasta adrese",
+    "siteOut_impressum3": "kontakti",
+    "siteOut_impressum4": "pārstāvis, reģistrs un PVN, ja tu tos ievadi",
+    "siteOut_app1": "ka lapas augšā ir poga „App öffnen“ — tā ved uz app.aregoland.eu",
+    "siteOut_heading": "virsraksts",
+    "siteOut_text": "tavs teksts",
+    "siteOut_links1": "katras saites nosaukums un adrese",
+    "siteOut_angebot1": "katra ieraksta nosaukums un teksts",
+    "siteOut_beitreten3": "ielūguma saite — kam tā ir, tas var lūgt uzņemšanu mājā",
+    "siteOut_kontakt1": "pasta adrese",
+    "siteOut_kontakt2": "tālruņa numurs",
+    "siteOut_kontakt3": "e-pasta adrese",
+    "siteOut_kontakt4": "darba laiks",
+    "siteOut_news1": "katrs ieraksts ar datumu, nosaukumu un tekstu",
+    "siteOut_news2": "NE: kurš mājā to uzrakstīja",
+    "siteOut_datenschutz1": "viss tavs privātuma teksts",
+    "siteOut_agb1": "viss tavs noteikumu teksts",
+    "siteOut_widerruf1": "visa tava informācija par atteikuma tiesībām",
+    "siteOut_termine1": "katra publiskā notikuma nosaukums, datums, laiks un vieta",
+    "siteOut_termine2": "NE: kurš ir apstiprinājis dalību",
+    "siteOut_dateien1": "katra kopīgotā faila nosaukums, faila vārds un lielums",
+    "siteOut_dateien2": "attēlus un video lapa rāda uzreiz — tos tīmeklī redz ikviens, arī bērni",
+    "siteOut_dateien3": "kontrolsumma un MĀJAS identifikators zīmogā tiek nosūtīti līdzi, lapa tos nerāda",
+    "siteOut_kopf1": "cik cilvēku ir mājā — tikai skaits, nekad vārds",
+    "siteBlockPublic": "Šis bloks pašlaik ir publisks. Saglabātās izmaiņas ir redzamas uzreiz.",
+    "siteBlockHidden": "Šis bloks pašlaik nav publisks. Tas, ko tu šeit ievadi, paliek šeit, līdz tu bloku ieslēdz.",
+    "siteItemEntry": "Ieraksts {{n}}",
+    "siteItemEntryRemove": "Noņemt ierakstu {{n}}",
+    "siteItemEntryAdd": "Pievienot ierakstu",
+    "siteItemEntryMax": "Vairāk par {{max}} ierakstiem nevar būt — noņem vienu, lai pievienotu jaunu.",
+    "siteItemLink": "Saite {{n}}",
+    "siteItemLinkRemove": "Noņemt saiti {{n}}",
+    "siteItemLinkAdd": "Pievienot saiti",
+    "siteItemLinkMax": "Vairāk par {{max}} saitēm nevar būt — noņem vienu, lai pievienotu jaunu.",
+    "siteItemPost": "Ieraksts {{n}}",
+    "siteItemPostRemove": "Noņemt ierakstu {{n}}",
+    "siteItemPostAdd": "Pievienot ierakstu",
+    "siteItemPostMax": "Vairāk par {{max}} ierakstiem nevar būt — noņem vienu, lai pievienotu jaunu.",
+    "siteItemCount": "{{n}} no {{max}}",
+    "siteEmptied": "Tu visu izdzēsi. Ja tā saglabāsi, bloks izslēgsies — tukšs tas nevar būt publisks.",
+    "siteSaving": "Saglabā …",
+    "siteFormatHint": "Tas, ko tu šeit atzīmē, tavā lapā ir virsraksts, saraksts, treknraksts vai teksts rāmī. Katra rinda paliek rinda.",
+    "siteErrMandatory": "Šī informācija ir obligāta.",
+    "siteErrHttps": "Adresei jāsākas ar https://.",
+    "siteErrLinkTitle": "Saitei vajadzīgs nosaukums.",
+    "siteErrPhone": "Tas nav tālruņa numurs. Ievadi numuru vai atstāj lauku tukšu.",
+    "siteErrInvite": "Tā nav Aregoland mājas ielūguma saite.",
+    "siteErrJoinNeeds": "Blokam „Pievienoties mājai“ vajadzīga šī informācija.",
+    "siteErrEmpty": "Vispirms kaut ko ievadi — tukšs bloks nevar būt publisks.",
+    "siteIntro_impressum": "Šī informācija ir tavas lapas apakšā. Tā ir obligāta (§ 5 DDG), un to nevar izslēgt.",
+    "siteIntro_willkommen": "Tavas lapas pirmā sadaļa, pašā augšā virs visa pārējā.",
+    "siteIntro_angebot": "Lapā tā ir atsevišķa sadaļa — viena kartīte katram ierakstam, šādā secībā.",
+    "siteIntro_links": "Lapā tā ir sadaļa „Links“. Katrs ieraksts kļūst par saiti, kas atveras jaunā cilnē; zem tās ir rakstīts, kurp tā ved.",
+    "siteIntro_beitreten": "Sadaļa ar pogu „Haus beitreten“. Tā ar tavu ielūgumu ved uz lietotni; zem tās vienmēr rakstīts, ka jaunus dalībniekus tu apstiprini pats. Publiska tā ir tikai tad, ja aizpildīti visi trīs lauki.",
+    "siteIntro_kontakt": "Lapā tā ir atsevišķa sadaļa „Kontakt“. Tas, ko atstāj tukšu, tur netiek rādīts.",
+    "siteIntro_news": "Lapā tā ir sadaļa „Neuigkeiten“, šādā secībā. Tas, kurš mājā ierakstu uzrakstījis, nekad netiek publicēts.",
+    "siteIntro_datenschutz": "Viss tavs privātuma teksts. Tam ir sava sadaļa, un saite uz to ir katrā lapā.",
+    "siteIntro_agb": "Visi tavi noteikumi. Tiem lapā ir sava sadaļa.",
+    "siteIntro_widerruf": "Visa tava informācija par atteikuma tiesībām. Tai lapā ir sava sadaļa.",
+    "siteField_responsible": "Atbildīgais",
+    "siteField_address": "Pasta adrese",
+    "siteField_contact": "Kontakti",
+    "siteField_represented": "Pārstāvis",
+    "siteField_register": "Reģistrs",
+    "siteField_vat": "PVN",
+    "siteField_heading": "Virsraksts",
+    "siteField_text": "Teksts",
+    "siteField_title": "Nosaukums",
+    "siteField_url": "Adrese",
+    "siteField_invite": "Ielūguma saite",
+    "siteField_phone": "Tālrunis",
+    "siteField_email": "E-pasts",
+    "siteField_hours": "Darba laiks",
+    "siteField_date": "Datums",
+    "siteHint_responsible": "Cilvēks vai uzņēmums, kas atbild par šo lapu.",
+    "siteHint_address": "Iela, pasta indekss, pilsēta, valsts — adrese, kurā tevi sasniedz pasts.",
+    "siteHint_contact": "E-pasts vai tālruņa numurs, kur tevi tiešām var sasniegt.",
+    "siteHint_represented": "Tikai uzņēmumiem un biedrībām: kas tos pārstāv. Citādi atstāj tukšu.",
+    "siteHint_register": "Reģistra tiesa un numurs. Atstāj tukšu, ja neesi nevienā reģistrā.",
+    "siteHint_vat": "Tavs PVN numurs — vai teikums, kas uz tevi attiecas.",
+    "siteHint_paragraphs": "Tukšas rindas paliek tukšas rindas — rindkopas lapā ir tādas, kādas tu tās šeit izveido.",
+    "siteHint_offerHeading": "Atstāj tukšu, tad tur būs rakstīts „Was wir machen“.",
+    "siteHint_https": "Tikai adreses, kas sākas ar https://.",
+    "siteHint_steps": "Rindas paliek rindas — numurēta pamācība izskatās tā, kā tu to uzraksti.",
+    "siteHint_invite": "Izveido mājā ielūgumu un ielīmē tā saiti šeit. Tas ir derīgs, kamēr tava ierīce atver lietotni vismaz reizi 3 dienās.",
+    "siteExample_responsible": "Parauga galdniecība",
+    "siteExample_address": "Parauga iela 14\nParaugpilsēta, 12345\nValsts",
+    "siteExample_register": "Parauga tiesa, Nr. 12345",
+    "siteExample_heading": "Koks, kas paliek",
+    "siteExample_offer": "Mēbeles pēc izmēra",
+    "siteExample_link": "Mūsu pirmais video",
+    "siteExample_join": "Nāc mums pievienoties",
+    "siteExample_hours": "P–Pk 9.00–17.00\nS pēc vienošanās",
+    "websiteSectionTitle": "Tīmekļa vietne",
+    "calendarSubToWebsite": "Uz sadaļu „Tīmekļa vietne“",
+    "sitePublishErr_no_account": "Šajā ierīcē nav konta.",
+    "sitePublishErr_block_not_founder": "Tīmekļa vietni var mainīt tikai šīs mājas dibinātājs.",
+    "sitePublishErr_impressum_locked": "Juridisko informāciju nevar izslēgt: lapai jābūt atbildīgajam (§ 5 DDG).",
+    "sitePublishErr_block_not_kept": "Šajā ierīcē vairs nav vietas — izmaiņa nav saglabāta.",
+    "sitePublishErr_unknown_block": "Serveris šo bloku nepazīst — lietotne, visticamāk, ir vecāka par serveri.",
+    "sitePublishErr_block_empty": "Bez satura bloks nevar būt publisks. Vispirms kaut ko ievadi.",
+    "sitePublishErr_link_invalid": "Saitei vajadzīgs nosaukums un adrese, kas sākas ar https://.",
+    "sitePublishErr_invite_invalid": "Tā nav Aregoland mājas ielūguma saite.",
+    "sitePublishErr_beitreten_incomplete": "Blokam „Pievienoties mājai“ vajadzīgs virsraksts, teksts un ielūguma saite, pirms tas var būt publisks.",
+    "siteLoading": "Ielādē …"
   },
   "childProfile": {
     "title": "Bērnu profili"
@@ -3729,7 +3897,92 @@
     "bedienung": {
       "searchPlaceholder": "Meklēt lietošanas pamācībā …",
       "noResults": "Nav rezultātu."
-    }
+    },
+    "emergencyCat": {
+      "akut": "Akūta ārkārtas situācija",
+      "krise-suizid": "Garīga krīze un pašnāvība",
+      "kinder-jugend": "Bērni un jaunieši",
+      "gewalt": "Vardarbība ģimenē un seksuāla vardarbība",
+      "opferhilfe": "Palīdzība cietušajiem",
+      "sucht": "Atkarība",
+      "schwangerschaft": "Grūtniecība grūtībās",
+      "cybermobbing": "Kiberuzmākšanās un interneta problēmas"
+    },
+    "emergencyContact": {
+      "polizei": {
+        "name": "Policija",
+        "desc": "Tūlītēju briesmu, noziegumu vai aizdomīgu novērojumu gadījumā."
+      },
+      "rettung-feuerwehr": {
+        "name": "Neatliekamā palīdzība un ugunsdzēsēji",
+        "desc": "Medicīniskas ārkārtas situācijas, ugunsgrēka vai negadījuma gadījumā."
+      },
+      "giftnotruf-berlin": {
+        "name": "Saindēšanās palīdzības tālrunis (Berlīne)",
+        "desc": "Padomi saindēšanās gadījumā — atbildība pa reģioniem. Piemērs: Berlīne/Brandenburga. Citām Vācijas federālajām zemēm ir savi numuri."
+      },
+      "telefonseelsorge": {
+        "desc": "Anonīmas bezmaksas konsultācijas garīgas krīzes, vientulības vai pašnāvības domu gadījumā. Tālrunis, tērzēšana un e-pasts."
+      },
+      "u25": {
+        "name": "U25 tiešsaistes konsultācijas",
+        "desc": "Konsultācijas e-pastā pusaudžiem un jauniem pieaugušajiem līdz 25 gadu vecumam ar pašnāvības domām. Atbalstu sniedz apmācīti vienaudži."
+      },
+      "depressionshilfe": {
+        "name": "Deutsche Depressionshilfe — informācijas tālrunis",
+        "desc": "Informācija par depresiju, ārstēšanas iespējām un palīdzību reģionos.",
+        "hours": "P, O, C 13:00–17:00 · T, Pk 08:30–12:30"
+      },
+      "nummer-gegen-kummer-kind": {
+        "name": "Nummer gegen Kummer — bērnu un jauniešu tālrunis",
+        "desc": "Bezmaksas anonīmas konsultācijas bērniem un jauniešiem par jebkuru jautājumu.",
+        "hours": "P–S 14:00–20:00"
+      },
+      "elterntelefon": {
+        "desc": "Konsultācijas vecākiem par audzināšanu, raizēm un konfliktiem ģimenē.",
+        "hours": "P–Pk 09:00–17:00 · O, C līdz 19:00"
+      },
+      "krisenchat": {
+        "desc": "Konsultācijas tiešsaistes tērzēšanā krīzes situācijās — jauniešiem līdz 25 gadu vecumam."
+      },
+      "hilfetelefon-frauen": {
+        "desc": "Konsultācijas sievietēm, kuras cietušas no vardarbības. 18 valodas, arī zīmju valodā un vieglajā valodā."
+      },
+      "hilfetelefon-missbrauch": {
+        "desc": "Konsultācijas cietušajiem un viņu tuviniekiem par seksuālu vardarbību pret bērniem un jauniešiem.",
+        "hours": "P, T, Pk 09:00–14:00 · O, C 15:00–20:00"
+      },
+      "hilfetelefon-maenner": {
+        "desc": "Konsultācijas vīriešiem, kuri piedzīvojuši vardarbību ģimenē vai seksuālu vardarbību.",
+        "hours": "P–C 08:00–20:00 · Pk 08:00–15:00"
+      },
+      "weisser-ring": {
+        "name": "WEISSER RING — cietušo tālrunis",
+        "desc": "Palīdzība noziegumos cietušajiem un viņu tuviniekiem visā Vācijā.",
+        "hours": "Katru dienu 07:00–22:00"
+      },
+      "sucht-drogen-hotline": {
+        "desc": "Konsultācijas par atkarības un narkotiku problēmām visā Vācijā — arī tuviniekiem."
+      },
+      "blaues-kreuz": {
+        "desc": "Atkarību palīdzības apvienība ar pašpalīdzības grupām un konsultāciju centriem — meklēšana visā Vācijā tīmekļa vietnē."
+      },
+      "bzga-sucht": {
+        "name": "BZgA — konsultācijas par atkarības profilaksi",
+        "desc": "Bundeszentrale für gesundheitliche Aufklärung konsultācijas pa tālruni par atkarības profilaksi.",
+        "hours": "P–C 10:00–22:00 · Pk–Sv 10:00–18:00"
+      },
+      "schwangere-in-not": {
+        "desc": "Anonīmas un konfidenciālas konsultācijas par grūtniecības konfliktiem un konfidenciālām dzemdībām."
+      },
+      "nummer-gegen-kummer-cyber": {
+        "desc": "Arī pirmā vieta, kur vērsties kiberuzmākšanās, stresa tīmeklī vai nepatīkamu kontaktu gadījumā tiešsaistē."
+      },
+      "juuuport": {
+        "desc": "Jauniešu tiešsaistes konsultācijas jauniešiem par kiberuzmākšanos, stresu tīmeklī un naida runu."
+      }
+    },
+    "emergencySub": "Palīdzība krīzē — uzreiz"
   },
   "menschen": {
     "title": "Cilvēki",
@@ -4224,5 +4477,10 @@
   "screenLoad": {
     "crashTitle": "Šajā ekrānā radās kļūda.",
     "reload": "Ielādēt vēlreiz"
+  },
+  "lockEmergency": {
+    "title": "Palīdzības kontakti ārkārtas situācijā",
+    "hint": "Pieskaroties tālruņa numuram, zvans sākas uzreiz. Bloķēšana paliek spēkā.",
+    "back": "Atpakaļ uz bloķēšanu"
   }
 }

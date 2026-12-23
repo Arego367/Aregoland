@@ -1,0 +1,164 @@
+{
+ "en": {
+  "cardAria": "Suggestions from Aregoland",
+  "cardLocked": "Aregoland is locked · Tap to unlock",
+  "cardCodeTitle": "2FA code for {name}",
+  "cardSecondsLeft": "{s} s left"
+ },
+ "de": {
+  "cardAria": "Vorschläge von Aregoland",
+  "cardLocked": "Aregoland ist gesperrt · Tippen zum Entsperren",
+  "cardCodeTitle": "2FA-Code für {name}",
+  "cardSecondsLeft": "noch {s} s"
+ },
+ "ar": {
+  "cardAria": "اقتراحات من Aregoland",
+  "cardLocked": "Aregoland مقفل · انقر لفتح القفل",
+  "cardCodeTitle": "رمز 2FA لـ {name}",
+  "cardSecondsLeft": "بقي {s} ث"
+ },
+ "bg": {
+  "cardAria": "Предложения от Aregoland",
+  "cardLocked": "Aregoland е заключен · Докосни за отключване",
+  "cardCodeTitle": "2FA код за {name}",
+  "cardSecondsLeft": "още {s} с"
+ },
+ "cs": {
+  "cardAria": "Návrhy od Aregolandu",
+  "cardLocked": "Aregoland je zamčený · Klepnutím odemkni",
+  "cardCodeTitle": "Kód 2FA pro {name}",
+  "cardSecondsLeft": "ještě {s} s"
+ },
+ "da": {
+  "cardAria": "Forslag fra Aregoland",
+  "cardLocked": "Aregoland er låst · Tryk for at låse op",
+  "cardCodeTitle": "2FA-kode til {name}",
+  "cardSecondsLeft": "{s} s tilbage"
+ },
+ "el": {
+  "cardAria": "Προτάσεις από το Aregoland",
+  "cardLocked": "Το Aregoland είναι κλειδωμένο · Πάτησε για ξεκλείδωμα",
+  "cardCodeTitle": "Κωδικός 2FA για {name}",
+  "cardSecondsLeft": "ακόμη {s} δ."
+ },
+ "es": {
+  "cardAria": "Sugerencias de Aregoland",
+  "cardLocked": "Aregoland está bloqueado · Toca para desbloquear",
+  "cardCodeTitle": "Código 2FA de {name}",
+  "cardSecondsLeft": "quedan {s} s"
+ },
+ "et": {
+  "cardAria": "Aregolandi soovitused",
+  "cardLocked": "Aregoland on lukus · Puuduta, et avada",
+  "cardCodeTitle": "2FA-kood: {name}",
+  "cardSecondsLeft": "jäänud {s} s"
+ },
+ "fi": {
+  "cardAria": "Aregolandin ehdotukset",
+  "cardLocked": "Aregoland on lukittu · Avaa lukitus napauttamalla",
+  "cardCodeTitle": "2FA-koodi: {name}",
+  "cardSecondsLeft": "{s} s jäljellä"
+ },
+ "fr": {
+  "cardAria": "Suggestions d’Aregoland",
+  "cardLocked": "Aregoland est verrouillé · Appuie pour déverrouiller",
+  "cardCodeTitle": "Code 2FA pour {name}",
+  "cardSecondsLeft": "encore {s} s"
+ },
+ "hr": {
+  "cardAria": "Prijedlozi Aregolanda",
+  "cardLocked": "Aregoland je zaključan · Dodirni za otključavanje",
+  "cardCodeTitle": "Kod 2FA za {name}",
+  "cardSecondsLeft": "još {s} s"
+ },
+ "hu": {
+  "cardAria": "Az Aregoland javaslatai",
+  "cardLocked": "Az Aregoland zárolva van · Koppints a feloldáshoz",
+  "cardCodeTitle": "2FA-kód: {name}",
+  "cardSecondsLeft": "még {s} mp"
+ },
+ "it": {
+  "cardAria": "Suggerimenti di Aregoland",
+  "cardLocked": "Aregoland è bloccato · Tocca per sbloccare",
+  "cardCodeTitle": "Codice 2FA per {name}",
+  "cardSecondsLeft": "ancora {s} s"
+ },
+ "lt": {
+  "cardAria": "Aregoland pasiūlymai",
+  "cardLocked": "Aregoland užrakinta · Bakstelėk, kad atrakintum",
+  "cardCodeTitle": "2FA kodas: {name}",
+  "cardSecondsLeft": "liko {s} s"
+ },
+ "lv": {
+  "cardAria": "Aregoland ieteikumi",
+  "cardLocked": "Aregoland ir bloķēts · Pieskaries, lai atbloķētu",
+  "cardCodeTitle": "2FA kods: {name}",
+  "cardSecondsLeft": "vēl {s} s"
+ },
+ "mt": {
+  "cardAria": "Suġġerimenti minn Aregoland",
+  "cardLocked": "Aregoland imsakkar · Ittappja biex tiftaħ",
+  "cardCodeTitle": "Kodiċi 2FA għal {name}",
+  "cardSecondsLeft": "fadal {s} s"
+ },
+ "nl": {
+  "cardAria": "Suggesties van Aregoland",
+  "cardLocked": "Aregoland is vergrendeld · Tik om te ontgrendelen",
+  "cardCodeTitle": "2FA-code voor {name}",
+  "cardSecondsLeft": "nog {s} s"
+ },
+ "no": {
+  "cardAria": "Forslag fra Aregoland",
+  "cardLocked": "Aregoland er låst · Trykk for å låse opp",
+  "cardCodeTitle": "2FA-kode for {name}",
+  "cardSecondsLeft": "{s} s igjen"
+ },
+ "pl": {
+  "cardAria": "Propozycje od Aregoland",
+  "cardLocked": "Aregoland jest zablokowany · Dotknij, aby odblokować",
+  "cardCodeTitle": "Kod 2FA dla {name}",
+  "cardSecondsLeft": "jeszcze {s} s"
+ },
+ "pt": {
+  "cardAria": "Sugestões do Aregoland",
+  "cardLocked": "O Aregoland está bloqueado · Toca para desbloquear",
+  "cardCodeTitle": "Código 2FA de {name}",
+  "cardSecondsLeft": "ainda {s} s"
+ },
+ "ro": {
+  "cardAria": "Sugestii de la Aregoland",
+  "cardLocked": "Aregoland este blocat · Atinge pentru deblocare",
+  "cardCodeTitle": "Cod 2FA pentru {name}",
+  "cardSecondsLeft": "încă {s} s"
+ },
+ "ru": {
+  "cardAria": "Подсказки от Aregoland",
+  "cardLocked": "Aregoland заблокирован · Нажми, чтобы разблокировать",
+  "cardCodeTitle": "Код 2FA для {name}",
+  "cardSecondsLeft": "ещё {s} с"
+ },
+ "sk": {
+  "cardAria": "Návrhy od Aregolandu",
+  "cardLocked": "Aregoland je zamknutý · Ťuknutím odomkni",
+  "cardCodeTitle": "Kód 2FA pre {name}",
+  "cardSecondsLeft": "ešte {s} s"
+ },
+ "sl": {
+  "cardAria": "Predlogi Aregolanda",
+  "cardLocked": "Aregoland je zaklenjen · Tapni za odklepanje",
+  "cardCodeTitle": "Koda 2FA za {name}",
+  "cardSecondsLeft": "še {s} s"
+ },
+ "sv": {
+  "cardAria": "Förslag från Aregoland",
+  "cardLocked": "Aregoland är låst · Tryck för att låsa upp",
+  "cardCodeTitle": "2FA-kod för {name}",
+  "cardSecondsLeft": "{s} s kvar"
+ },
+ "uk": {
+  "cardAria": "Підказки від Aregoland",
+  "cardLocked": "Aregoland заблоковано · Натисни, щоб розблокувати",
+  "cardCodeTitle": "Код 2FA для {name}",
+  "cardSecondsLeft": "ще {s} с"
+ }
+}
