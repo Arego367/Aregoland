@@ -161,6 +161,9 @@ data class TaskEditing(
 /** The days „Verschieben" offers; [key] as the core names them. */
 enum class PutOff(internal val key: String) { TOMORROW("tomorrow"), WEEKEND("weekend"), NEXT_WEEK("nextWeek") }
 
+/** A task or list whose creator deleted it or took this person out ([removed]); [id] = the stored one. It stands until „Behalten“ or „Löschen“. */
+data class Withdrawn(val id: String, val removed: Boolean)
+
 /** One task card. [acts] = its buttons stand, [opens] = a tap opens its page. [people] = who does it, the others first; [count] = the taps of a counted habit, 0 = none. */
 data class TaskCardRow(
     val id: String,
@@ -185,6 +188,7 @@ data class TaskCardRow(
     val opens: Boolean,
     /** The ids of its photos, in order. */
     val photos: List<String>,
+    val withdrawn: Withdrawn?,
 )
 
 /** A heading with its cards; [group] = the group's name, null = „Eigene Aufgaben", empty = a group nothing names. */
@@ -304,6 +308,7 @@ class DayTasks internal constructor(
             acts = acts,
             opens = opens(item),
             photos = photosOn(item).map { it.id },
+            withdrawn = withdrawn(f),
         )
     }
 
@@ -368,6 +373,10 @@ class DayTasks internal constructor(
 
     /** The buttons stand: the task is the person's to act on, and its done needs no approval (its report is 4477rc). */
     internal fun acts(facts: JSONObject): Boolean = facts.optBoolean("acts") && !facts.optBoolean("byApproval")
+
+    /** What the core's facts say of a withdrawn task. */
+    internal fun withdrawn(facts: JSONObject): Withdrawn? =
+        (facts.member("withdrawn") as? JSONObject)?.let { Withdrawn(it.optString("id"), it.member("origin") == "removed") }
 
     /** A tap opens its page: the task is the person's alone — the page of a shared one is 4477sw. */
     internal fun opens(item: JSONObject): Boolean = item.member("viewer") != true &&
@@ -475,6 +484,16 @@ class DayTasks internal constructor(
         val had = photos.of(id)
         act("remove", JSONObject().put("id", id))
         photos.sweep(had + picked)
+    }
+
+    /** „Behalten" at a withdrawn task: it becomes the person's own (817g). */
+    fun keepWithdrawn(id: String) { act("keepRevoked", JSONObject().put("taskId", id)) }
+
+    /** „Löschen" there: it goes with its pictures, a late invitation is held off; nobody hears of it. */
+    fun deleteWithdrawn(id: String) {
+        val had = photos.of(id)
+        act("deleteRevoked", JSONObject().put("taskId", id))
+        photos.sweep(had)
     }
 
     /** The tick of a card, a sub-task or an entry: done, or open again. */

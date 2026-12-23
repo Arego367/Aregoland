@@ -11405,6 +11405,7 @@
             "list": "Eine geteilte Liste kommt mit ihren Einträgen an",
             "status": "Das „Erledigt“ des Partners steht bei ihm, mein Teil bleibt offen",
             "withdraw": "Zurückgezogenes ist markiert, ein Fremder kann nichts zurückziehen",
+            "keep": "Eine behaltene Liste gehört mit ihren Einträgen nur noch mir",
             "late": "Eine verspätete Einladung holt eine gelöschte Aufgabe nicht zurück",
             "leave": "Wer meine Aufgabe verlässt, steht nicht mehr darin"
           }

@@ -46,6 +46,7 @@ data class ListEntry(
     val acts: Boolean,
     /** A tap opens its page. */
     val opens: Boolean,
+    val withdrawn: Withdrawn?,
     val subs: List<ListEntry>,
 )
 
@@ -61,6 +62,7 @@ data class DayList(
     val blocked: List<BlockedTask>,
     /** The list is the person's alone: it can be edited and takes a new entry. */
     val edits: Boolean,
+    val withdrawn: Withdrawn?,
 )
 
 class DayLists internal constructor(private val core: AppCore, private val day: DayView, private val tasks: DayTasks) {
@@ -88,6 +90,7 @@ class DayLists internal constructor(private val core: AppCore, private val day: 
                 },
                 blocked = held.mapNotNull { r -> r.optJSONObject("item")?.let { tasks.blocked(it, events.value, date, today) } },
                 edits = tasks.opens(list),
+                withdrawn = (list.member("revoked") as? JSONObject)?.let { Withdrawn(list.optString("id"), it.member("origin") == "removed") },
             )
         }
     }
@@ -110,6 +113,16 @@ class DayLists internal constructor(private val core: AppCore, private val day: 
 
     /** „Löschen": the list goes, its entries stay as tasks of their own. */
     fun remove(id: String) { tasks.act("removeList", JSONObject().put("id", id)) }
+
+    /** „Behalten" at a withdrawn list: it and its entries become the person's own (817b). */
+    fun keepWithdrawn(id: String) { tasks.act("keepRevokedList", JSONObject().put("listId", id)) }
+
+    /** „Löschen" there: it goes with its entries and their pictures; nobody hears of it. */
+    fun deleteWithdrawn(id: String) {
+        val had = tasks.records(tasks.ask("load", JSONObject()) as? JSONArray).filter { it.member("listId") == id }.flatMap { tasks.photos.of(it.optString("id")) }
+        tasks.act("deleteRevokedList", JSONObject().put("listId", id))
+        tasks.photos.sweep(had)
+    }
 
     /** „+ Eintrag": a new entry of the own list [id]; one made in a group belongs to that group (core `make`). */
     fun addEntry(id: String, title: String) { tasks.withId("make", JSONObject().put("patch", JSONObject().put("title", title).put("listId", id))) }
@@ -134,6 +147,7 @@ class DayLists internal constructor(private val core: AppCore, private val day: 
             invitedBy = inviter(item, members, own),
             acts = tasks.acts(e),
             opens = tasks.opens(item),
+            withdrawn = tasks.withdrawn(e),
             subs = subs,
         )
     }

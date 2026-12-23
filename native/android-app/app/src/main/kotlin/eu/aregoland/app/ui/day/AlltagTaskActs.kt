@@ -87,6 +87,11 @@ internal class TaskActs(
     val onAddEntry: (list: String, title: String) -> Unit,
     /** The page of a list: the pencil at its name, or „Neue Liste" (null). */
     val onList: (id: String?) -> Unit,
+    /** „Behalten" and „Löschen" at a withdrawn task and at a withdrawn list (4477ur). */
+    val onKeepTask: (id: String) -> Unit,
+    val onDeleteTask: (id: String) -> Unit,
+    val onKeepList: (id: String) -> Unit,
+    val onDeleteList: (id: String) -> Unit,
     /** The bytes of a task's photo; null when it is not on this device. Called off the main thread. */
     val picture: (id: String) -> ByteArray?,
 )

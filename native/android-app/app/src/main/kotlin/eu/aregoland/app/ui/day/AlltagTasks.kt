@@ -80,7 +80,7 @@ import java.util.Locale
  * the cards (4477qz, AlltagTaskForm.kt).
  *
  * The buttons stand on a shared card too (4477uq). Not yet here: the page of a
- * shared task (4477sw), a withdrawn one (4477ur), a report to give or to check
+ * shared task (4477sw), a report to give or to check
  * (4477rc), the house's tasks (4477rd).
  */
 
@@ -216,6 +216,7 @@ private fun TaskCardView(task: TaskCardRow, paint: DayPaint, acts: TaskActs, mar
                     }
                 }
                 if (task.subsDone > 0) Small(label(R.string.day__subsDone, task.subsDone.toString(), (task.subs.size + task.subsDone).toString()))
+                task.withdrawn?.let { WithdrawnTask(it, task.title, acts.onKeepTask, acts.onDeleteTask) }
                 if (task.acts) CardButtons(task.title, { acts.onDone(mark()) }, { acts.onPutOff(task.id) }, { acts.onCancel(mark()) })
             }
         }

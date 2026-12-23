@@ -23,8 +23,8 @@ import org.json.JSONObject
  * change: a sender not proven yet, a task not here yet. Then the sender
  * keeps it.
  *
- * A withdrawal only marks the task or list; „Behalten" and „Löschen" on it
- * are 4477ur. The notices of a member's done, put off or reported task are
+ * A withdrawal only marks the task or list; „Behalten" and „Löschen" stand
+ * on its card (`ui/day/AlltagAnswerPart.kt`). The notices of a member's done, put off or reported task are
  * system notices (cover 4480).
  */
 class TaskInbox(

@@ -86,9 +86,9 @@ import eu.aregoland.app.ui.theme.Aregoland
  * at the foot of the card (4477ra).
  *
  * A shared entry is ticked and put off as an own one (4477uq). Not yet here:
- * new entries and the pencil of a shared list, a withdrawn list or entry and
- * a shared list's small chat (4477ur), a report to give or to check (4477rc), house tasks put into a list (4477rd), the shopping list
- * (4477re).
+ * new entries, the pencil and the small chat of a shared list (4477vg), a
+ * report to give or to check (4477rc), house tasks put into a list (4477rd),
+ * the shopping list (4477re).
  */
 
 @Composable
@@ -153,11 +153,17 @@ private fun ListBlock(list: DayList, folds: Map<String, Boolean>, onFold: (Strin
                 list.invitedBy?.let { InvitedBy(it) }
             }
         }
+        list.withdrawn?.let {
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) { WithdrawnList(it, list.title, acts.onKeepList, acts.onDeleteList) }
+        }
         Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (list.entries.isEmpty() && list.blocked.isEmpty()) Hint(label(R.string.day__bubbleEmpty))
             list.entries.forEach { e ->
                 key(e.id) {
                     EntryRow(e, paint, acts, nested = false)
+                    e.withdrawn?.let {
+                        Box(Modifier.padding(start = 56.dp, end = 8.dp)) { WithdrawnTask(it, e.title, acts.onKeepTask, acts.onDeleteTask) }
+                    }
                     e.subs.forEach { sub -> key(sub.id) { EntryRow(sub, paint, acts, nested = true) } }
                 }
             }

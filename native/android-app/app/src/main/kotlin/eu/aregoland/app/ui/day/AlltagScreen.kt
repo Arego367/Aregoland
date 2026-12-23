@@ -473,6 +473,10 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                     onNew = { taskAt = TaskStart(null, if (shownDay == today) "" else shownDay) },
                     onAddEntry = { list, title -> write(list, false) { day.lists.addEntry(list, title) } },
                     onList = { id -> listAt = ListStart(id) },
+                    onKeepTask = { id -> write(id, false) { day.tasks.keepWithdrawn(id) } },
+                    onDeleteTask = { id -> write(id, false) { day.tasks.deleteWithdrawn(id) } },
+                    onKeepList = { id -> write(id, false) { day.lists.keepWithdrawn(id) } },
+                    onDeleteList = { id -> write(id, false) { day.lists.deleteWithdrawn(id) } },
                     picture = day.tasks.photos::bytes,
                 ),
             )

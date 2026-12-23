@@ -18,8 +18,8 @@ import org.json.JSONObject
 internal class TaskAnswers(private val core: AppCore, private val send: TaskSend?) {
     private val names = NameFacts(core)
 
-    /** The tasks part, with the leave of a deleted task that is somebody else's. */
-    val store = TaskStore(core, ::left)
+    /** The tasks part, with what the people of a deleted task or list have to hear. */
+    val store = TaskStore(core, ::left, ::listLeft)
 
     /** `tick`, `putOff` (until the day [until]), `callOff` or `reopen` on a task, a sub-task, an entry or an occurrence. */
     fun answer(what: String, id: String, until: String? = null) {
@@ -49,17 +49,41 @@ internal class TaskAnswers(private val core: AppCore, private val send: TaskSend
         }
     }
 
-    /** `dispatchInviteRemovalMessages`: a deleted task of somebody else is left (`task_invite_decline`); withdrawing one's own is 4477ur. */
+    /**
+     * `dispatchInviteRemovalMessages`: a deleted task goes to its people —
+     * somebody else's is left (`task_invite_decline`), my own is withdrawn as
+     * the id its copies hold (`task_invite_revoke`).
+     */
     private fun left(task: JSONObject) {
         val me = core.myDeviceId() ?: return
         val plan = core.askDay("taskinvites", "removal", JSONObject().put("task", task).put("me", me).put("own", JSONArray(store.ownIds(me)))) as? JSONObject
-        if (plan?.optString("way") != "decline") return
-        send?.leave(
-            JSONObject().put("_t", "task_invite_decline").put("taskId", task.optString("id")).put("deviceId", plan.member("deviceId") as? String ?: me)
-                .put("name", plan.member("name") as? String ?: ownName()).put("updatedAt", isoNow()),
-            ids(plan.optJSONArray("recipients")),
-        )
+            ?: return
+        val to = ids(plan.optJSONArray("recipients"))
+        when (plan.optString("way")) {
+            "decline" -> send?.leave(
+                JSONObject().put("_t", "task_invite_decline").put("taskId", task.optString("id")).put("deviceId", plan.member("deviceId") as? String ?: me)
+                    .put("name", plan.member("name") as? String ?: ownName()).put("updatedAt", isoNow()),
+                to,
+            )
+            "revoke" -> send?.revoke(withdrawal("task_invite_revoke", plan, me, "deleted").put("taskId", task.optString("id")), to)
+        }
     }
+
+    /** `dispatchListRevokeMessages`: only its creator withdraws a list; [e] = the core's `listRevoke`. */
+    private fun listLeft(e: JSONObject) {
+        val me = core.myDeviceId() ?: return
+        val list = e.optJSONObject("list") ?: return
+        val origin = e.optString("origin")
+        val plan = core.askDay(
+            "taskinvites", "listRevoke",
+            JSONObject().put("list", list).put("origin", origin).put("ids", e.optJSONArray("ids") ?: JSONArray()).put("me", me).put("own", JSONArray(store.ownIds(me))),
+        ) as? JSONObject
+        if (plan?.optString("way") != "revoke") return
+        send?.revokeList(withdrawal("task_list_invite_revoke", plan, me, origin).put("listId", list.optString("id")), ids(plan.optJSONArray("recipients")))
+    }
+
+    private fun withdrawal(type: String, plan: JSONObject, me: String, origin: String): JSONObject =
+        JSONObject().put("_t", type).put("senderDeviceId", plan.member("senderDeviceId") as? String ?: me).put("origin", origin).put("deletedAt", isoNow())
 
     private fun mine(type: String, msg: JSONObject, me: String): JSONObject =
         JSONObject(msg.toString()).put("_t", type).put("deviceId", me).put("name", ownName())

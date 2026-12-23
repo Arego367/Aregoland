@@ -65,7 +65,7 @@ import { stampUpdatedAt } from '@/app/lib/calendar-sync';
 import { mergeTaskReplicas } from '@/app/lib/tasks-sync';
 import { buildCalendarResync, chunkCalendarResync } from '@/app/lib/calendar-resync';
 import { callSync } from '@/app/lib/day-core';
-import { TASKS_KEY, addTask, addTaskList, answerTask, askInTaskSession, changeTask, changeTaskList, dayTaskRows, deleteRevokedList, deleteRevokedTask, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, loadTaskLists, loadTasks, makeTask, markTaskDone, putOffDays, removeTask, removeTaskList, taskDeadlinePassed, taskReminderRow, taskReminderRules, taskSwitches, taskSubtasks, taskSwitchFields, taskTicksNeeded, taskTurn, taskWaitChoices, taskWaitDeps, taskWaitRows, taskWaitingOn, unmarkTaskDone, updateTask, updateTaskList } from '@/app/lib/tasks';
+import { TASKS_KEY, addTask, addTaskList, answerTask, askInTaskSession, changeTask, changeTaskList, dayTaskRows, deleteRevokedList, deleteRevokedTask, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, keepRevokedList, loadTaskLists, loadTasks, makeTask, markTaskDone, putOffDays, removeTask, removeTaskList, taskDeadlinePassed, taskReminderRow, taskReminderRules, taskSwitches, taskSubtasks, taskSwitchFields, taskTicksNeeded, taskTurn, taskWaitChoices, taskWaitDeps, taskWaitRows, taskWaitingOn, unmarkTaskDone, updateTask, updateTaskList } from '@/app/lib/tasks';
 import { renderReminderText, genericReminderTitle } from '@/app/lib/reminder-text';
 import { buildSnapshot } from '@/app/lib/day-widget';
 import { loadDayWidgetFilter } from '@/app/lib/day-preferences';
@@ -6950,6 +6950,17 @@ const taskReceived = scenarioOf({
         if (!handleTaskInviteRevoke(gone, P) || stored(one)?.revoked?.origin !== 'deleted') throw new Error('the withdrawn task is not marked');
         const off = { _t: 'task_list_invite_revoke', listId, senderDeviceId: P, origin: 'removed', deletedAt: at } as unknown as Parameters<typeof handleTaskListInviteRevoke>[0];
         if (!handleTaskListInviteRevoke(off, P) || list()?.revoked?.origin !== 'removed') throw new Error('the withdrawn list is not marked');
+        // 4477ur: what the native card asks — the question names the stored task, the buttons are gone.
+        const facts = askInTaskSession<{ acts: boolean; withdrawn: { id: string; origin: string } | null }>('tasks', 'cardFacts', { item: stored(one), allTasks: loadTasks(), day: '2026-11-10', today: '2026-11-10', localToday: '2026-11-10', now: '2026-11-10T09:00', events: [], myDeviceId: ME, own: [ME] });
+        if (facts.withdrawn?.id !== one || facts.withdrawn.origin !== 'deleted' || facts.acts) throw new Error(`the withdrawn task's card reads ${JSON.stringify({ withdrawn: facts.withdrawn, acts: facts.acts })}`);
+      });
+      // 4477ur: „Behalten" makes the list and its entries my own.
+      await ctx.step('keep', async () => {
+        keepRevokedList(listId);
+        const l = list();
+        if (!l || l.revoked || l.invitedBy || l.invitedMembers?.length) throw new Error(`the kept list is ${JSON.stringify(l)}`);
+        const e = stored(entry);
+        if (e?.listId !== listId || e.invitedBy || e.invitedMembers?.length) throw new Error(`the kept entry is ${JSON.stringify(e)}`);
       });
       await ctx.step('late', async () => {
         deleteRevokedTask(one);
@@ -6969,7 +6980,9 @@ const taskReceived = scenarioOf({
       // „Löschen" on something withdrawn tells nobody; what is not marked yet is marked first.
       const end = { senderDeviceId: P, origin: 'deleted', deletedAt: later(0) };
       if (stored(one)) { handleTaskInviteRevoke({ _t: 'task_invite_revoke', taskId: one, ...end } as unknown as Parameters<typeof handleTaskInviteRevoke>[0], P); deleteRevokedTask(one); }
+      if (list() && !list()?.invitedBy) removeTaskList(listId);
       if (list()) { handleTaskListInviteRevoke({ _t: 'task_list_invite_revoke', listId, ...end } as unknown as Parameters<typeof handleTaskListInviteRevoke>[0], P); deleteRevokedList(listId); }
+      if (stored(entry)) own.push(entry);
       for (const id of own) {
         if (member(id, P)) updateTask(id, { invitedMembers: undefined });
         removeTask(id);

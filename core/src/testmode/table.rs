@@ -652,7 +652,7 @@ pub const SCENARIOS: &[Row] = &[
     // 4099c: card 5's invited tasks on the core (5.41, part `taskinvites` 5.82), example packets only.
     row("calendar.task-invites", "calendar", &[], &["5.41", "5.82"], &["accept", "forged", "status", "queue"], None),
     // 4477up: what a partner's packets do to the stored tasks and lists (5.41), for the web and the native app; its own test records only.
-    row("calendar.task-received", "calendar", &[], &["5.41"], &["invite", "list", "status", "withdraw", "late", "leave"], None),
+    row("calendar.task-received", "calendar", &[], &["5.41"], &["invite", "list", "status", "withdraw", "keep", "late", "leave"], None),
     // 4477uq: a person's own tap on a shared task — what it stores and who hears of it (core `own_answer.rs`), its own test records only, nothing is sent.
     row("calendar.task-answers", "calendar", &[], &["5.37", "5.41", "5.49", "5.60"], &["tick", "day", "putOff", "callOff", "entry", "refused", "turn"], None),
     // 4025: card 5's time blocks on the core (5.10, 5.58, part `blocks` 5.80), local only.

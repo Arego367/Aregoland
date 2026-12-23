@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.EventCard
 import eu.aregoland.app.day.Sending
+import eu.aregoland.app.day.Withdrawn
 import eu.aregoland.app.ui.gallery.EvenSegments
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
@@ -50,11 +51,42 @@ private val ANSWERS = listOf(
  * the own appointment; not at a shielded one, which holds nothing to keep) and
  * „Löschen". It stands instead of the answer row.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WithdrawnBanner(inv: EventCard.Invitation, title: String, onKeep: () -> Unit, onDelete: () -> Unit) {
-    val colors = Aregoland.colors
     val removed = inv.withdrawn == "removed"
+    WithdrawnNotice(
+        label(if (removed) R.string.calendar__eventRevokedRemovedTitle else R.string.calendar__eventRevokedDeletedTitle),
+        label(if (removed) R.string.calendar__eventRevokedRemovedBody else R.string.calendar__eventRevokedDeletedBody),
+        if (inv.canKeep) Choice(label(R.string.calendar__eventRevokedKeep), label(R.string.calendar__eventRevokedKeepAria, title), onKeep) else null,
+        Choice(label(R.string.calendar__eventRevokedDelete), label(R.string.calendar__eventRevokedDeleteAria, title), onDelete),
+    )
+}
+
+/** The same at a withdrawn task (817g) on its card or entry. */
+@Composable
+internal fun WithdrawnTask(w: Withdrawn, title: String, onKeep: (String) -> Unit, onDelete: (String) -> Unit) = WithdrawnNotice(
+    label(if (w.removed) R.string.day__taskRevokedRemovedTitle else R.string.day__taskRevokedDeletedTitle),
+    label(if (w.removed) R.string.day__taskRevokedRemovedBody else R.string.day__taskRevokedDeletedBody),
+    Choice(label(R.string.day__taskRevokedKeep), label(R.string.day__taskRevokedKeepAria, title)) { onKeep(w.id) },
+    Choice(label(R.string.day__taskRevokedDelete), label(R.string.day__taskRevokedDeleteAria, title)) { onDelete(w.id) },
+)
+
+/** The same at a withdrawn list (817b), under its name. */
+@Composable
+internal fun WithdrawnList(w: Withdrawn, title: String, onKeep: (String) -> Unit, onDelete: (String) -> Unit) = WithdrawnNotice(
+    label(if (w.removed) R.string.day__listRevokedRemovedTitle else R.string.day__listRevokedDeletedTitle),
+    label(if (w.removed) R.string.day__listRevokedRemovedBody else R.string.day__listRevokedDeletedBody),
+    Choice(label(R.string.day__listRevokedKeep), label(R.string.day__listRevokedKeepAria, title)) { onKeep(w.id) },
+    Choice(label(R.string.day__listRevokedDelete), label(R.string.day__listRevokedDeleteAria, title)) { onDelete(w.id) },
+)
+
+/** A button of the notice; [spoken] names the thing too. */
+private class Choice(val text: String, val spoken: String, val act: () -> Unit)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WithdrawnNotice(title: String, body: String, keep: Choice?, delete: Choice) {
+    val colors = Aregoland.colors
     Row(
         Modifier
             .fillMaxWidth()
@@ -65,34 +97,23 @@ internal fun WithdrawnBanner(inv: EventCard.Invitation, title: String, onKeep: (
     ) {
         Glyph(R.drawable.ic_info, label(R.string.common__noticeKindInfo), tint = colors.textMuted, size = 16.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                label(if (removed) R.string.calendar__eventRevokedRemovedTitle else R.string.calendar__eventRevokedDeletedTitle),
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.text,
-            )
-            Text(
-                label(if (removed) R.string.calendar__eventRevokedRemovedBody else R.string.calendar__eventRevokedDeletedBody),
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textMuted,
-            )
+            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = colors.text)
+            Text(body, style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
             FlowRow(
                 Modifier.padding(top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (inv.canKeep) {
-                    val keep = label(R.string.calendar__eventRevokedKeepAria, title)
-                    OutlinedButton(onClick = onKeep, modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = keep }) {
-                        Text(label(R.string.calendar__eventRevokedKeep), modifier = Modifier.clearAndSetSemantics {})
+                if (keep != null) {
+                    OutlinedButton(onClick = keep.act, modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = keep.spoken }) {
+                        Text(keep.text, modifier = Modifier.clearAndSetSemantics {})
                     }
                 }
-                val delete = label(R.string.calendar__eventRevokedDeleteAria, title)
                 Button(
-                    onClick = onDelete,
-                    modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = delete },
+                    onClick = delete.act,
+                    modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = delete.spoken },
                     colors = ButtonDefaults.buttonColors(containerColor = colors.danger, contentColor = colors.dangerFg),
-                ) { Text(label(R.string.calendar__eventRevokedDelete), modifier = Modifier.clearAndSetSemantics {}) }
+                ) { Text(delete.text, modifier = Modifier.clearAndSetSemantics {}) }
             }
         }
     }

@@ -19,6 +19,8 @@ internal class TaskStore(
     private val core: AppCore,
     /** A shared task that was deleted here (`inviteRemoval`): its people have to hear of it. */
     private val removed: (JSONObject) -> Unit = {},
+    /** My shared list was deleted here, or people were taken out of it (`listRevoke`: `list`, `origin`, `ids`). */
+    private val listLeft: (JSONObject) -> Unit = {},
 ) {
     private val names = NameFacts(core)
 
@@ -73,6 +75,7 @@ internal class TaskStore(
                 "upsert" -> e.optJSONObject("task")?.let { noteChanged(POT_TASK, it) }
                 "remove" -> (e.member("id") as? String)?.let { noteRemoved(POT_TASK, it) }
                 "inviteRemoval" -> e.optJSONObject("task")?.let(removed)
+                "listRevoke" -> listLeft(e)
                 "listUpsert" -> e.optJSONObject("list")?.let { noteChanged(POT_LIST, it) }
                 "listRemove" -> (e.member("id") as? String)?.let { noteRemoved(POT_LIST, it) }
                 // The deletion notes hold off a late invitation; its pots are named as the store names them.
