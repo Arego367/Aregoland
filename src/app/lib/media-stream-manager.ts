@@ -16,6 +16,7 @@
 import { logCallDiag } from '@/app/lib/call-diagnostics';
 import { logDiag } from '@/app/lib/diagnostics';
 import { testCallsSilent } from '@/app/lib/test-app';
+import { ownTracksSwitched, switchOwnTrack } from '@/app/lib/call-track-switch';
 import { cameraProblemOf, type CameraProblem } from '@/app/lib/camera-problem';
 
 export type MediaKind = 'audio' | 'video';
@@ -227,11 +228,16 @@ export class MediaStreamManager {
 
   /** Mikrofon ein/aus (track.enabled), kein Stream-Neustart. Gibt neuen State zurück. */
   toggleMic(): boolean {
-    const track = this.stream?.getAudioTracks()[0];
+    return this.switchTrack('audio', !this.isMicEnabled());
+  }
+
+  /** 6873: the one place that switches the call's microphone or camera track. Answers whether it is on now. */
+  switchTrack(kind: MediaKind, on: boolean): boolean {
+    const track = (kind === 'audio' ? this.stream?.getAudioTracks() : this.stream?.getVideoTracks())?.[0];
     if (!track) return false;
-    track.enabled = !track.enabled;
-    console.log('[MediaStreamManager] Mic toggled:', track.enabled ? 'on' : 'off');
-    return track.enabled;
+    switchOwnTrack(track, on);
+    console.log(`[MediaStreamManager] ${kind === 'audio' ? 'Mic' : 'Camera'} switched:`, on ? 'on' : 'off');
+    return on;
   }
 
   /** Gibt true zurück wenn Mikrofon aktiv. */
@@ -274,11 +280,7 @@ export class MediaStreamManager {
 
   /** Kamera ein/aus (track.enabled), kein Stream-Neustart. Gibt neuen State zurück. */
   toggleCamera(): boolean {
-    const track = this.stream?.getVideoTracks()[0];
-    if (!track) return false;
-    track.enabled = !track.enabled;
-    console.log('[MediaStreamManager] Camera toggled:', track.enabled ? 'on' : 'off');
-    return track.enabled;
+    return this.switchTrack('video', !this.isCameraEnabled());
   }
 
   /** Gibt true zurück wenn Kamera aktiv. */
@@ -299,7 +301,7 @@ export class MediaStreamManager {
     const stream = this.stream;
     if (!stream) throw new MediaAcquireCancelledError();
     const live = stream.getVideoTracks().find((t) => t.readyState === 'live');
-    if (live) { live.enabled = true; return live; }
+    if (live) { switchOwnTrack(live, true); return live; }
     const myGen = this.gen;
     const got = await getUserMediaNoted({ video: { facingMode: this.currentFacingMode } });
     const track = got.getVideoTracks()[0];
@@ -324,6 +326,7 @@ export class MediaStreamManager {
     if (!stream || tracks.length === 0) return false;
     tracks.forEach((t) => { t.stop(); stream.removeTrack(t); });
     logDiag('sensors', 'camera off (call)');
+    ownTracksSwitched();
     return true;
   }
 

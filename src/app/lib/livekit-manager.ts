@@ -22,6 +22,7 @@
  *   5. Disconnect + Cleanup
  */
 
+import { ownTracksSwitched } from '@/app/lib/call-track-switch';
 import {
   Room,
   RoomEvent,
@@ -179,6 +180,12 @@ export class LiveKitManager {
         this.handleParticipantDisconnected(participant),
       );
 
+      // 6873: the node carries a moderator's mute out at the SFU too, and
+      // LiveKit then switches our track off by itself — the call's screen reads it again.
+      const switched = (_pub: unknown, participant: Participant) => { if (participant.isLocal) ownTracksSwitched(); };
+      room.on(RoomEvent.TrackMuted, switched);
+      room.on(RoomEvent.TrackUnmuted, switched);
+
       // 5764a: a house with a node line hands the node's ICE servers; with
       // them set, LiveKit takes none of the SFU's answer (makeRTCConfiguration).
       await room.connect(url, token, rtcConfig ? { rtcConfig } : undefined);
@@ -245,6 +252,7 @@ export class LiveKitManager {
     if (!this.room || this.room.state !== ConnectionState.Connected) return;
     for (const [, pub] of this.room.localParticipant.trackPublications) {
       if (pub.source === Track.Source.Camera && pub.track) {
+        await this.switchPublication('video', track.enabled); // 6873
         await (pub.track as LocalTrack).replaceTrack(track);
         return;
       }
@@ -266,11 +274,30 @@ export class LiveKitManager {
     }
   }
 
+  /**
+   * 6873: the publication of the own microphone or camera follows its track.
+   * One muted at the SFU (a moderator's mute) passes nothing on until it is
+   * unmuted here, however loud the track; and LiveKit gives a track that takes
+   * another's place the publication's on/off, not the track's own.
+   * `mute`/`unmute` keep their order and do nothing when it is so already.
+   */
+  async switchPublication(kind: 'audio' | 'video', on: boolean): Promise<void> {
+    const track = this.room?.localParticipant.getTrackPublication(kind === 'audio' ? Track.Source.Microphone : Track.Source.Camera)?.track;
+    if (track) await (on ? (track as LocalTrack).unmute() : (track as LocalTrack).mute());
+  }
+
+  /** 6873: whether the SFU holds the microphone of `identity` — ours without one — muted; null while none is published. */
+  microphoneMuted(identity?: string): boolean | null {
+    const who = identity === undefined ? this.room?.localParticipant : this.room?.remoteParticipants.get(identity);
+    return who?.getTrackPublication(Track.Source.Microphone)?.isMuted ?? null;
+  }
+
   /** 5204: the microphone track replaced (a fresh one after iOS stopped the capture). */
   async replaceMicTrack(newTrack: MediaStreamTrack): Promise<void> {
     if (!this.room) return;
     for (const [, pub] of this.room.localParticipant.trackPublications) {
       if (pub.source === Track.Source.Microphone && pub.track) {
+        await this.switchPublication('audio', newTrack.enabled); // 6873
         await (pub.track as LocalTrack).replaceTrack(newTrack);
         return;
       }
@@ -282,6 +309,7 @@ export class LiveKitManager {
     if (!this.room) return;
     for (const [, pub] of this.room.localParticipant.trackPublications) {
       if (pub.source === Track.Source.Camera && pub.track) {
+        await this.switchPublication('video', newTrack.enabled); // 6873
         await (pub.track as LocalTrack).replaceTrack(newTrack);
         return;
       }

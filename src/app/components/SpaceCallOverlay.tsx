@@ -46,7 +46,8 @@ import CallQuestionsSheet from "@/app/components/CallQuestionsSheet";
 import { groupCallSplit, loadGroupCallSelfHidden, saveGroupCallSelfHidden } from '@/app/lib/group-call-self-view';
 import { callQuestionsBadgeCount, type CallQuestionAction, type CallQuestionsView } from '@/app/lib/call-questions';
 import { testCallsSilent } from '@/app/lib/test-app';
-import { trackIsOff, useCallElapsed } from '@/app/hooks/use-call-elapsed';
+import { useCallElapsed } from '@/app/hooks/use-call-elapsed';
+import { useOwnTracksOn } from '@/app/lib/call-track-switch';
 import { useCameraProblemShown } from '@/app/hooks/use-camera-problem-shown';
 import type {
   SpaceCallState, SpaceCallParticipant, CallMediaType,
@@ -89,8 +90,8 @@ interface SpaceCallOverlayProps {
   /** 6743: how loud everybody else in the call is right now (`SpaceCallManager.participantAudioLevels`). */
   readAudioLevels: () => Promise<ReadonlyMap<string, number>>;
   onLeave: () => void;
-  onToggleMic: () => boolean;
-  onToggleCamera: () => boolean;
+  onToggleMic: () => void;
+  onToggleCamera: () => void;
   /**
    * 4893: die eigene Kamera im laufenden Haus-Anruf an/aus — Sprach- ↔ Videoanruf,
    * ohne den Anruf zu verlassen. Antwortet, ob es geklappt hat.
@@ -391,17 +392,16 @@ function OwnTile({
  * carries the moderator's buttons.
  */
 function LocalPip({
-  stream, isCameraOff, cameraUnavailable, containerRef,
+  stream, cameraLive, cameraUnavailable, containerRef,
 }: {
   stream: MediaStream | null;
-  isCameraOff: boolean;
+  cameraLive: boolean;
   cameraUnavailable: boolean;
   containerRef: React.RefObject<HTMLDivElement | null>;
 }) {
   const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const hasVideo = !cameraUnavailable && !isCameraOff &&
-    (stream?.getVideoTracks().some(t => t.readyState === 'live' && t.enabled) ?? false);
+  const hasVideo = !cameraUnavailable && cameraLive;
 
   // 4893: the own picture can come mid-call (camera on in a voice call) — the
   // element mounts then; the ref binds it as soon as it is there.
@@ -529,9 +529,10 @@ export default function SpaceCallOverlay({
     [nameZeigen, getDisplayName, t],
   );
   const containerRef = useRef<HTMLDivElement>(null);
+  // 6873: read from the tracks, never kept here — a moderator switches them too.
+  const { mic: micOn, camera: ownCameraLive } = useOwnTracksOn(localStream);
   // 5144: a test device's microphone starts off (media-stream-manager) — the button says so.
-  const [isMuted, setIsMuted] = useState(() => trackIsOff(localStream?.getAudioTracks()[0], testCallsSilent()));
-  const [isCameraOff, setIsCameraOff] = useState(() => trackIsOff(localStream?.getVideoTracks()[0], false));
+  const isMuted = micOn === null ? testCallsSilent() : !micOn;
   const elapsed = useCallElapsed(activeSince);
   // 504o — Lautsprecher/Hörer wie im 1:1-Anruf (CallOverlay): Start IMMER Hörer,
   // Knopf schaltet auf Lautsprecher. Nur auf nativer Android-Hülle (AudioManager).
@@ -541,7 +542,6 @@ export default function SpaceCallOverlay({
   // followed and released in useCallAudioRoute; only the Android shell routes.
   // 4893: a house video call — or the own camera on in a voice call — runs on
   // the loudspeaker where the earpiece would play.
-  const ownCameraLive = !isCameraOff && (localStream?.getVideoTracks().some((t) => t.readyState === 'live' && t.enabled) ?? false);
   const audioRoute = useCallAudioRoute(callState === 'active', mediaType === 'video' || ownCameraLive);
   // 4893: one camera switch at a time (camera prompt, renegotiation).
   const [cameraBusy, setCameraBusy] = useState(false);
@@ -619,24 +619,16 @@ export default function SpaceCallOverlay({
   const formatTime = (s: number) =>
     `${Math.floor(s / 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}`;
 
-  const handleToggleMic = useCallback(() => {
-    const enabled = onToggleMic();
-    setIsMuted(!enabled);
-  }, [onToggleMic]);
-
   const handleToggleCamera = useCallback(() => {
     // 4893: in the running call the camera really goes on or off (voice ↔ video).
     if (onSetCamera && callState === 'active') {
       if (cameraBusy) return;
       const want = !ownCameraLive;
       setCameraBusy(true);
-      void onSetCamera(want)
-        .then((ok) => { if (ok) setIsCameraOff(!want); })
-        .finally(() => setCameraBusy(false));
+      void onSetCamera(want).finally(() => setCameraBusy(false));
       return;
     }
-    const enabled = onToggleCamera();
-    setIsCameraOff(!enabled);
+    onToggleCamera();
   }, [onToggleCamera, onSetCamera, callState, cameraBusy, ownCameraLive]);
 
   // 5060bb: the iPhone shell draws its own small window — the speaker's tile goes to it.
@@ -899,7 +891,7 @@ export default function SpaceCallOverlay({
       {ownPip && (
         <LocalPip
           stream={localStream}
-          isCameraOff={isCameraOff}
+          cameraLive={ownCameraLive}
           cameraUnavailable={!!cameraUnavailable}
           containerRef={containerRef}
         />
@@ -922,7 +914,7 @@ export default function SpaceCallOverlay({
             <div className="relative flex flex-wrap justify-center gap-3 sm:gap-5">
               {/* Mic — stumm ist ein echter Warn-Zustand (0.1.27) → voll rot */}
               <CallControlButton
-                onClick={handleToggleMic}
+                onClick={onToggleMic}
                 state={isMuted ? 'warn' : 'off'}
                 label={isMuted ? t('call.micOn') : t('call.micOff')}
                 icon={isMuted ? <MicOff size={24} aria-hidden="true" /> : <Mic size={24} aria-hidden="true" />}

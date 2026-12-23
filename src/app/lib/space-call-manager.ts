@@ -751,6 +751,10 @@ export class SpaceCallManager {
     const named = this.participantNamed(deviceId);
     return (named && await this.livekit?.cameraStats(named)) || null;
   }
+  /** 6873: whether the SFU holds `deviceId`'s microphone (the own without one) muted, null while none is there. */
+  sfuMicMuted(deviceId?: string): boolean | null {
+    return this.livekit?.microphoneMuted(deviceId === undefined ? undefined : this.participantNamed(deviceId) ?? deviceId) ?? null;
+  }
   /** `deviceId` as this call's roster spells it. */
   private participantNamed(deviceId: string): string | undefined {
     const hex = (id: string) => id.replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
@@ -2915,25 +2919,25 @@ export class SpaceCallManager {
     const track = trackIn as 'audio' | 'video';
     console.log('[SpaceCallManager] Gemutet vom Moderator:', track);
 
-    if (track === 'audio') {
-      const audioTrack = this.media.getStream()?.getAudioTracks()[0];
-      if (audioTrack) audioTrack.enabled = false;
-    } else {
-      const videoTrack = this.media.getStream()?.getVideoTracks()[0];
-      if (videoTrack) videoTrack.enabled = false;
-    }
-
+    this.switchTrack(track === 'audio' ? 'audio' : 'video', false);
     this.callbacks.onMutedByModerator(track);
   }
 
   // ── Media Controls ────────────────────────────────────────────────────
 
   toggleMic(): boolean {
-    return this.media.toggleMic();
+    return this.switchTrack('audio', !this.media.isMicEnabled());
   }
 
   toggleCamera(): boolean {
-    return this.media.toggleCamera();
+    return this.switchTrack('video', !this.media.isCameraEnabled());
+  }
+
+  /** 6873: the own microphone or camera, by the own tap and by a moderator alike — over the SFU its publication goes along. */
+  private switchTrack(kind: 'audio' | 'video', on: boolean): boolean {
+    const now = this.media.switchTrack(kind, on);
+    if (this.mode === 'sfu') void this.livekit?.switchPublication(kind, now).catch(() => {});
+    return now;
   }
 
   /**

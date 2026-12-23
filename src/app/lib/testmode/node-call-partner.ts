@@ -23,6 +23,9 @@
  *   `[Testlauf] house.node-call-picture <nonce>` (6802) → in that same call
  *   this device turns a drawn camera on; the receipt says the founder's
  *   camera arrives here over the SFU and is decoded.
+ *   `[Testlauf] house.node-call-mic <nonce>` (6873) → in that same call this
+ *   device switches its microphone on; the receipt says it is on here and at
+ *   the SFU. The founder asks again after it has muted this device.
  *
  * While it holds the call it answers other partners' calls „busy"
  * (`holdForHouseCall`). Only the Testhaus is ever touched; nothing is sent
@@ -48,6 +51,7 @@ export const NODE_CALL_JOIN_SCENARIO = 'house.node-call-join';
 export const NODE_CALL_LEAVE_SCENARIO = 'house.node-call-leave';
 export const NODE_CALL_SFU_SCENARIO = 'house.node-call-sfu';
 export const NODE_CALL_PICTURE_SCENARIO = 'house.node-call-picture';
+export const NODE_CALL_MIC_SCENARIO = 'house.node-call-mic';
 /** How long the member waits for its own round to end before it joins. */
 export const NODE_CALL_FREE_WAIT_MS = 4 * 60_000;
 /** How long the node's seat and the founder's signals may take, each. */
@@ -179,6 +183,25 @@ export async function nodeCallPicture(peer: string, nonce: string): Promise<void
     got = countPictures(await call.mgr.sfuPictureStats(peer));
   }
   if (got.decoded < PICTURES_ENOUGH) return say(`von der Kamera des Gründers kamen hier über den Video-Server ${got.packets} Pakete an, ${got.decoded} Bilder lesbar (${NODE_CALL_SIGNAL_WAIT_MS / 1000} s gewartet)`);
+  await sendText(peer, receiptText(nonce));
+}
+
+/**
+ * `house.node-call-mic` from `peer`: the microphone, off until now, on as the
+ * own button does it — here and at the SFU. Asked twice: a test device's
+ * starts off, and the founder mutes it in between.
+ */
+export async function nodeCallMic(peer: string, nonce: string): Promise<void> {
+  const say = (why: string) => sendText(peer, trailText(nonce, why));
+  const call = held;
+  if (!call || call.peer !== peer) return say('dieses Gerät hält keinen Anruf dieses Gründers');
+  const { mgr } = call;
+  if (mgr.isMicEnabled()) return say('das Mikrofon ist hier an, es sollte aus sein');
+  mgr.toggleMic();
+  const until = Date.now() + NODE_CALL_SIGNAL_WAIT_MS;
+  const on = () => mgr.isMicEnabled() && mgr.sfuMicMuted() === false;
+  while (!on() && held === call && Date.now() < until) await pause(100);
+  if (!on()) return say(`nach dem Einschalten ist das Mikrofon hier ${mgr.isMicEnabled() ? 'an' : 'aus'}, auf dem Video-Server ${mgr.sfuMicMuted() ? 'stumm' : 'nicht stumm'}`);
   await sendText(peer, receiptText(nonce));
 }
 

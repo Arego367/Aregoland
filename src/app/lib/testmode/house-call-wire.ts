@@ -1,7 +1,8 @@
 /**
  * 6764: a house call between calls of ONE page (`calls.mid-call-media`). The
  * wire stands in for the server's call line: it seats each call, names it to
- * the others and carries their sealed SDP and ICE — nothing else. The calls,
+ * the others and carries their sealed SDP and ICE and the
+ * moderator's mute (6873) — nothing else. The calls,
  * their mesh lines, the renegotiation and the frame encryption are the real ones.
  */
 import type { SpaceCallE2EE } from '@/app/lib/space-call-manager';
@@ -46,6 +47,11 @@ export class HouseCallWire {
     if (f.type === 'space_call_sdp' || f.type === 'space_call_ice') {
       if (this.noWay && f.type === 'space_call_ice') return;
       this.seats.get(String(f.targetId))?.give({ ...f, fromId: from.deviceId });
+      return;
+    }
+    if (f.type === 'space_call_mute_remote') { // 6873: from the moderator, the first one seated
+      if (from.deviceId !== [...this.seats.keys()][0]) return;
+      this.seats.get(String(f.targetId))?.give({ type: 'space_call_muted_by_moderator', spaceId, targetId: f.targetId, moderatorId: from.deviceId, track: f.track });
       return;
     }
     if (f.type === 'space_call_leave') this.gone(from);
