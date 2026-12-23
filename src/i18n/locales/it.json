@@ -879,7 +879,9 @@
     "openContactDetail": "Apri i dettagli del contatto",
     "mediaLoading": "Caricamento …",
     "messageText": {
-      "image": "Immagine"
+      "image": "Immagine",
+      "voice": "Messaggio vocale",
+      "call": "Chiamata"
     },
     "call": {
       "errNoLine": "Impossibile connettersi al destinatario.",

@@ -878,7 +878,9 @@
     "openContactDetail": "Atvērt kontakta informāciju",
     "mediaLoading": "Tiek ielādēts…",
     "messageText": {
-      "image": "Attēls"
+      "image": "Attēls",
+      "voice": "Balss ziņa",
+      "call": "Zvans"
     },
     "call": {
       "errNoLine": "Nevar izveidot savienojumu ar saņēmēju.",

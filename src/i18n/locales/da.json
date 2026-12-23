@@ -878,7 +878,9 @@
     "openContactDetail": "Åbn kontaktdetaljer",
     "mediaLoading": "Indlæses …",
     "messageText": {
-      "image": "Billede"
+      "image": "Billede",
+      "voice": "Talebesked",
+      "call": "Opkald"
     },
     "call": {
       "errNoLine": "Der kan ikke oprettes forbindelse til modtageren.",

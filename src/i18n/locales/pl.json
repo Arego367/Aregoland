@@ -878,7 +878,9 @@
     "openContactDetail": "Otwórz szczegóły kontaktu",
     "mediaLoading": "Ładowanie …",
     "messageText": {
-      "image": "Obraz"
+      "image": "Obraz",
+      "voice": "Wiadomość głosowa",
+      "call": "Połączenie"
     },
     "call": {
       "errNoLine": "Nie można połączyć się z odbiorcą.",

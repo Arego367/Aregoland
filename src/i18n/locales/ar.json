@@ -879,7 +879,9 @@
     "openContactDetail": "فتح تفاصيل جهة الاتصال",
     "mediaLoading": "جارٍ التحميل…",
     "messageText": {
-      "image": "صورة"
+      "image": "صورة",
+      "voice": "رسالة صوتية",
+      "call": "مكالمة"
     },
     "call": {
       "errNoLine": "تعذّر الاتصال بالطرف الآخر.",

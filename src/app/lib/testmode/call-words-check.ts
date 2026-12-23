@@ -3,13 +3,15 @@
  * language files. The real call screen is drawn with made-up people while the
  * app speaks Greek: whatever then still stands in Latin letters is a text
  * written into the code (or one the Greek file lacks). Read are the visible
- * words and what a screen reader or a tooltip says. Part of `calls.call-words`;
+ * words and what a screen reader or a tooltip says. With them the line a chat's
+ * row, a toast and a quote show for a picture and a voice message. Part of `calls.call-words`;
  * no call, no camera, nothing sent or stored — the chosen language stays as set.
  */
 
 import { createElement, type ComponentProps } from 'react';
 import { flushSync } from 'react-dom';
 import i18n from '@/i18n/i18n';
+import { messagePreview, quotedText, VOICE_STORED_TEXT } from '@/app/lib/message-preview';
 import { drawnInGreek, noFixedWord, wordsOf } from '@/app/lib/testmode/greek-words';
 
 const ME = 'testlauf-call-words-me';
@@ -57,9 +59,18 @@ export function checkTileWords(signal: AbortSignal): Promise<void> {
   });
 }
 
-/** The own small picture without a camera and with the camera off. */
-export function checkOwnPictureWords(signal: AbortSignal): Promise<void> {
-  return inGreek(signal, (draw) => {
+/** A picture and a voice message in a chat's row and in a quote; their stored text is a file name, a German word. */
+function checkMessageLines(signal: AbortSignal): Promise<void> {
+  return drawnInGreek(signal, ({ draw }) => {
+    const lines = [messagePreview({ type: 'image', text: 'pruef.png', fileName: 'pruef.png' }), messagePreview({ type: 'audio', text: VOICE_STORED_TEXT }), quotedText(VOICE_STORED_TEXT)];
+    noFixedWord('Zeile im Chat für Bild und Sprachnachricht', draw(lines.map((line, i) => createElement('p', { key: i }, line))));
+  });
+}
+
+/** The own small picture without a camera and with the camera off, and a chat's line for a picture and a voice message. */
+export async function checkOwnPictureWords(signal: AbortSignal): Promise<void> {
+  await checkMessageLines(signal);
+  await inGreek(signal, (draw) => {
     for (const [state, key, over] of [
       ['zu zweit ohne Kamera', 'call.noCamera', {}],
       ['zu zweit, Kamera aus', 'call.cameraOff', { onSetCamera: async () => false }],

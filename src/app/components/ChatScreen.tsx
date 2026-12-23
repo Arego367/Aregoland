@@ -24,6 +24,7 @@ import { CenteredAlertDialog, AlertDialogTitle } from "@/app/components/ui/AppDi
 import { PageDeleteQuestion } from "@/app/components/PageBar";
 import { ContactDeleteQuestion } from "@/app/components/ContactDeleteQuestion";
 import RadioCardGroup from "./RadioCardGroup";
+import { messagePreview, quotedText, VOICE_STORED_TEXT } from "@/app/lib/message-preview";
 import { REPLY_OWN_LABEL, replyForWire, type WireReply } from "@/app/lib/reply-quote";
 import { loadHistory, saveHistory, clearChatLocal, isPersistableRoom, withdrawTextSending, type StoredMessage } from "@/app/lib/chats";
 import { useContactAbsence } from "@/app/hooks/use-contact-absence";
@@ -2053,7 +2054,7 @@ export default function ChatScreen({
         // 3522bz: in its place by the sender's send time within one sender's burst.
         return insertReceived(prev, msg);
       });
-      onLastMessageRef.current?.(msg.text);
+      onLastMessageRef.current?.(messagePreview(msg));
     };
     registerMessageHandler(handler);
     return () => unregisterMessageHandler();
@@ -2552,13 +2553,13 @@ export default function ChatScreen({
           const ts = clockStamp(sentAt);
 
           const newMsg: Message = {
-            id: msgId, text: 'Sprachnachricht', sender: 'me', timestamp: ts, at: sentAt,
+            id: msgId, text: VOICE_STORED_TEXT, sender: 'me', timestamp: ts, at: sentAt,
             status: 'sent', type: 'audio',
             fileData: dataUrl, fileName: 'voice.webm', fileMime: mimeType,
           };
           const storedMsg = await externalizeMedia(newMsg, 'direct');
           appendOwnMessage(storedMsg); // 896: sofort persistent, nicht erst im Effekt
-          onLastMessageRef.current?.('Sprachnachricht');
+          onLastMessageRef.current?.(i18n.t('chat.messageText.voice'));
 
           const sent = await sendP2PFile(base64, 'voice.webm', mimeType, msgId, undefined, sentAt);
           setMessages((prev) => prev.map((m) => m.id === msgId ? { ...m, status: sent ? m.status : 'pending' } : m));
@@ -3439,7 +3440,7 @@ export default function ChatScreen({
                   {msg.replyTo && (
                     <div className="mb-2 rounded-lg p-2 text-xs border-s-4 bg-current/15 border-current/50">
                       <p className="font-bold opacity-80 mb-0.5">{msg.replyTo.sender === REPLY_OWN_LABEL ? t('contactDetail.you') : msg.replyTo.sender}</p>
-                      <p className="line-clamp-1 opacity-70">{msg.replyTo.text}</p>
+                      <p className="line-clamp-1 opacity-70">{quotedText(msg.replyTo.text)}</p>
                     </div>
                   )}
                   {msg.type === 'image' && hasMedia(msg) && (
@@ -3575,7 +3576,7 @@ export default function ChatScreen({
                 <Reply size={20} className="text-accent mt-1 shrink-0" aria-hidden="true" />
                 <div className="border-s-2 border-accent ps-3">
                   <p className="text-accent text-xs font-bold mb-0.5">{t('chat.reply.to', { name: replyTo.sender === "me" ? t('chat.reply.you') : displayName })}</p>
-                  <p className="text-fg-muted text-sm line-clamp-1">{replyTo.text}</p>
+                  <p className="text-fg-muted text-sm line-clamp-1">{quotedText(replyTo.text)}</p>
                 </div>
               </div>
               <button onClick={() => setReplyTo(null)} className="min-h-[44px] min-w-[44px] -my-[6px] flex items-center justify-center hover:bg-fg/10 rounded-full text-fg-muted hover:text-fg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" aria-label={t('chat.reply.discard')}><X size={20} aria-hidden="true" /></button>

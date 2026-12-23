@@ -878,7 +878,9 @@
     "openContactDetail": "Otevřít podrobnosti kontaktu",
     "mediaLoading": "Načítá se …",
     "messageText": {
-      "image": "Obrázek"
+      "image": "Obrázek",
+      "voice": "Hlasová zpráva",
+      "call": "Hovor"
     },
     "call": {
       "errNoLine": "S druhou stranou se nelze spojit.",

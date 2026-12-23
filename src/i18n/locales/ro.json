@@ -928,7 +928,9 @@
     "openContactDetail": "Deschide detaliile contactului",
     "mediaLoading": "Se încarcă …",
     "messageText": {
-      "image": "Imagine"
+      "image": "Imagine",
+      "voice": "Mesaj vocal",
+      "call": "Apel"
     },
     "call": {
       "errNoLine": "Conexiunea cu destinatarul nu este posibilă.",

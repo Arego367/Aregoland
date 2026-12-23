@@ -878,7 +878,9 @@
     "openContactDetail": "Contactdetails openen",
     "mediaLoading": "Wordt geladen …",
     "messageText": {
-      "image": "Afbeelding"
+      "image": "Afbeelding",
+      "voice": "Spraakbericht",
+      "call": "Oproep"
     },
     "call": {
       "errNoLine": "Verbinding met de ontvanger is niet mogelijk.",

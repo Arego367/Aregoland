@@ -879,7 +879,9 @@
     "openContactDetail": "Abrir os detalhes do contacto",
     "mediaLoading": "A carregar …",
     "messageText": {
-      "image": "Imagem"
+      "image": "Imagem",
+      "voice": "Mensagem de voz",
+      "call": "Chamada"
     },
     "call": {
       "errNoLine": "Não é possível ligar ao destinatário.",

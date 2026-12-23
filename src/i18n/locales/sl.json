@@ -878,7 +878,9 @@
     "openContactDetail": "Odpri podrobnosti stika",
     "mediaLoading": "Nalaganje …",
     "messageText": {
-      "image": "Slika"
+      "image": "Slika",
+      "voice": "Glasovno sporočilo",
+      "call": "Klic"
     },
     "call": {
       "errNoLine": "Povezava s prejemnikom ni mogoča.",

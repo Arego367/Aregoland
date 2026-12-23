@@ -878,7 +878,9 @@
     "openContactDetail": "Atidaryti kontakto informaciją",
     "mediaLoading": "Įkeliama…",
     "messageText": {
-      "image": "Paveikslėlis"
+      "image": "Paveikslėlis",
+      "voice": "Balso žinutė",
+      "call": "Skambutis"
     },
     "call": {
       "errNoLine": "Nepavyksta prisijungti prie gavėjo.",

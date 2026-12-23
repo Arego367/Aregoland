@@ -879,7 +879,9 @@
     "openContactDetail": "Avaa yhteystiedon tiedot",
     "mediaLoading": "Ladataan …",
     "messageText": {
-      "image": "Kuva"
+      "image": "Kuva",
+      "voice": "Ääniviesti",
+      "call": "Puhelu"
     },
     "call": {
       "errNoLine": "Vastaanottajaan ei saada yhteyttä.",

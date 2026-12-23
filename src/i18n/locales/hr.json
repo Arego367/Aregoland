@@ -878,7 +878,9 @@
     "openContactDetail": "Otvori detalje kontakta",
     "mediaLoading": "Učitava se …",
     "messageText": {
-      "image": "Slika"
+      "image": "Slika",
+      "voice": "Glasovna poruka",
+      "call": "Poziv"
     },
     "call": {
       "errNoLine": "Veza s primateljem nije moguća.",

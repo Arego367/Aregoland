@@ -879,7 +879,9 @@
     "openContactDetail": "Iftaħ id-dettalji tal-kuntatt",
     "mediaLoading": "Qed jillowdja …",
     "messageText": {
-      "image": "Stampa"
+      "image": "Stampa",
+      "voice": "Messaġġ bil-vuċi",
+      "call": "Telefonata"
     },
     "call": {
       "errNoLine": "Mhux possibbli tikkonnettja mar-riċevitur.",

@@ -879,7 +879,9 @@
     "openContactDetail": "Névjegy részleteinek megnyitása",
     "mediaLoading": "Betöltés…",
     "messageText": {
-      "image": "Kép"
+      "image": "Kép",
+      "voice": "Hangüzenet",
+      "call": "Hívás"
     },
     "call": {
       "errNoLine": "Nem lehet kapcsolódni a másik félhez.",

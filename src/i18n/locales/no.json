@@ -878,7 +878,9 @@
     "openContactDetail": "Åpne kontaktdetaljer",
     "mediaLoading": "Laster …",
     "messageText": {
-      "image": "Bilde"
+      "image": "Bilde",
+      "voice": "Talemelding",
+      "call": "Anrop"
     },
     "call": {
       "errNoLine": "Kan ikke koble til mottakeren.",

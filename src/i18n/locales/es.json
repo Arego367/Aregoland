@@ -879,7 +879,9 @@
     "openContactDetail": "Abrir los detalles del contacto",
     "mediaLoading": "Cargando…",
     "messageText": {
-      "image": "Imagen"
+      "image": "Imagen",
+      "voice": "Mensaje de voz",
+      "call": "Llamada"
     },
     "call": {
       "errNoLine": "No se puede conectar con la otra persona.",

@@ -878,7 +878,9 @@
     "openContactDetail": "Öppna kontaktdetaljer",
     "mediaLoading": "Laddar …",
     "messageText": {
-      "image": "Bild"
+      "image": "Bild",
+      "voice": "Röstmeddelande",
+      "call": "Samtal"
     },
     "call": {
       "errNoLine": "Det går inte att ansluta till mottagaren.",

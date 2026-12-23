@@ -879,7 +879,9 @@
     "openContactDetail": "Ava kontakti üksikasjad",
     "mediaLoading": "Laadimine …",
     "messageText": {
-      "image": "Pilt"
+      "image": "Pilt",
+      "voice": "Häälsõnum",
+      "call": "Kõne"
     },
     "call": {
       "errNoLine": "Teise poolega ei saa ühendust.",

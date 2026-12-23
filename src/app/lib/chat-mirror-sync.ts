@@ -79,7 +79,7 @@ import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { loadContacts } from "@/app/auth/contacts";
 import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import { resolveCanonicalRoomId } from "@/app/lib/app-helpers";
-import i18n from "@/i18n/i18n";
+import { messagePreview } from "@/app/lib/message-preview";
 import { peopleAsk } from "@/app/lib/core/people-core";
 
 /** Topf-Name am gemeinsamen Daten-Verteiler. */
@@ -95,19 +95,6 @@ interface ChatMirrorItem {
    * conversation, never under the page's with the same peer. Absent = the page's.
    */
   identityId?: string;
-}
-
-/** Kurzer Vorschau-Text für die Chat-/Menschen-Liste (analog use-p2p-handlers). */
-function previewFor(msg: StoredMessage): string {
-  // 2943 (I LOW 8): through the language files, not hard-coded German.
-  if (msg.type === "image") return i18n.t("chat.messageText.image");
-  if (msg.type === "audio") return i18n.t("chat.messageText.voice");
-  if (msg.type === "file") return msg.fileName ?? i18n.t("chat.file.fallbackName");
-  if (msg.type === "call") return i18n.t("chat.messageText.call");
-  if (msg.type === "task_discussion_marker" && msg.relatedTaskTitle) {
-    return `📋 ${msg.relatedTaskTitle}: ${msg.text}`;
-  }
-  return msg.text;
 }
 
 /**
@@ -269,8 +256,8 @@ export const chatMirrorPot: SyncPotSpec<ChatMirrorItem> = { // test seam (2943l)
     // „—", obwohl die Nachricht darunter lesbar ist. Der Backfill legt sie
     // darum an, mit der Zeit der Nachricht selbst statt mit `Date.now()`; eine
     // bestehende Zeile lässt `applyBackfilledChatPreview` in Ruhe.
-    if (ctx.live) applyMirroredChatPreview(localRoomId, previewFor(message), item.identityId);
-    else applyBackfilledChatPreview(localRoomId, previewFor(message), Date.parse(message.timestamp) || 0, item.identityId);
+    if (ctx.live) applyMirroredChatPreview(localRoomId, messagePreview(message), item.identityId);
+    else applyBackfilledChatPreview(localRoomId, messagePreview(message), Date.parse(message.timestamp) || 0, item.identityId);
     window.dispatchEvent(
       new CustomEvent("aregoland-chat-history-changed", {
         detail: { roomId: localRoomId },

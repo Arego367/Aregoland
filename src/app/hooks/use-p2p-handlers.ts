@@ -309,6 +309,7 @@ import {
   type WakeupRouting,
 } from "@/app/lib/delivery-wake";
 import i18n from "@/i18n/i18n";
+import { messagePreview } from "@/app/lib/message-preview";
 import { showAppToast } from "@/app/lib/app-toast";
 import { endMyGroupMembership, groupMembershipEnded, isMyGroupEntry } from "@/app/lib/group-membership-ended";
 import { settleGroupInviteHeardFrom } from "@/app/lib/circle-pending-sweep";
@@ -739,9 +740,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         const me = ownIdentityForRoom(transportRoomId);
         const senderId = getPeerIdFromRoomId(roomId, me?.deviceId);
         if (me && senderId) {
-          const preview = msg.type === 'image' ? i18n.t('chat.messageText.image')
-            : msg.type === 'file' ? (msg.fileName ?? i18n.t('chat.file.fallbackName'))
-            : msg.text.length > 60 ? msg.text.slice(0, 60) + '...' : msg.text;
+          const preview = messagePreview(msg, 60);
           if (
             routeStrangerForChildLock({
               senderId,
@@ -939,11 +938,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
 
       if (chatId) {
-        const lastMessageText = msg.type === 'task_discussion_marker' && msg.relatedTaskTitle
-          ? `📋 ${msg.relatedTaskTitle}: ${msg.text}`
-          : msg.callback
-          ? i18n.t('absence.callbackAsks')
-          : msg.text;
+        const lastMessageText = msg.callback ? i18n.t('absence.callbackAsks') : messagePreview(msg);
         // The row shows the message's own time (`at`), not the arrival.
         updateChatLastMessage(chatId, lastMessageText, stored.at);
         setChatListVersion((v) => v + 1);
@@ -963,12 +958,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             : chatId;
           // 1827: a request to call back notifies like a message, worded as what it is.
           const callbackText = msg.callback ? i18n.t('absence.callbackTheirs', { name }) : null;
-          const preview = callbackText ? callbackText
-            : msg.type === 'image' ? i18n.t('chat.messageText.image')
-            : msg.type === 'file' ? (msg.fileName ?? i18n.t('chat.file.fallbackName'))
-            : msg.type === 'task_discussion_marker' && msg.relatedTaskTitle
-            ? `📋 ${msg.relatedTaskTitle}: ${msg.text.length > 40 ? msg.text.slice(0, 40) + '...' : msg.text}`
-            : msg.text.length > 60 ? msg.text.slice(0, 60) + '...' : msg.text;
+          const preview = callbackText ?? messagePreview(msg, 60);
           // 873g: EINE Entscheidung für Toast, native Meldung UND System-
           // Benachrichtigung — decideNotif bündelt Master + Kategorie-Schalter +
           // Ruhe-Modus (Stumm pro Chat, Ruhezeit, Kalender-Block). Vorher folgte
@@ -4607,7 +4597,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
           name: metaNow?.name ?? acceptGroupName(msg.groupMeta?.name) ?? i18n.t('groupCall.fallbackName'),
           avatarUrl: metaNow?.avatar ?? acceptGroupAvatar(msg.groupMeta?.avatar) ?? '',
           isGroup: true,
-          lastMessage: msg.text,
+          lastMessage: messagePreview(msg),
           roomId: groupRoomId,
           time: clockStamp(),
           sortKey: Date.now(),
@@ -4652,7 +4642,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // keine Meldung: das Nachsenden bringt sie wieder und meldet sie dann.
         if (filed.filed !== 'yes') return filed;
         if (fromOwnDevice) {
-          updateChatLastMessage(groupRoomId, `${senderLabel}: ${msg.text}`, stored.at);
+          updateChatLastMessage(groupRoomId, `${senderLabel}: ${messagePreview(msg)}`, stored.at);
           setChatListVersion((v) => v + 1);
           return filed;
         }
@@ -4660,9 +4650,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         setTotalUnread(getTotalUnread());
         const metaNow = loadGroupMeta(groupRoomId);
         const groupName = metaNow?.name ?? acceptGroupName(msg.groupMeta?.name) ?? i18n.t('groupCall.fallbackName');
-        const preview = msg.type === 'image' ? i18n.t('chat.messageText.image')
-          : msg.type === 'file' ? (msg.fileName ?? i18n.t('chat.file.fallbackName'))
-          : msg.text.length > 60 ? msg.text.slice(0, 60) + '...' : msg.text;
+        const preview = messagePreview(msg, 60);
         // 550o: Der Gruppen-Toast folgt derselben Inhalt-Staffelung wie der
         // 1:1-Toast und die System-Benachrichtigung (effectiveChatPreviewLevel):
         // none = generisch, sender = Gruppe + Absender (kein Inhalt),
@@ -4772,7 +4760,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // wieder, darum blieb ein geschlossener Gruppen-Chat ohne Ungelesen-Punkt.
       // updateChatLastMessage fasst den Zähler nun nicht mehr an (s. chats.ts),
       // die Reihenfolge ist damit unkritisch.
-      updateChatLastMessage(groupRoomId, `${senderLabel}: ${msg.text}`, stored.at);
+      updateChatLastMessage(groupRoomId, `${senderLabel}: ${messagePreview(msg)}`, stored.at);
       setChatListVersion((v) => v + 1);
       // 1844/2013: das Urteil des Verlaufs aus dem Zweig oben, nicht die Annahme,
       // der Schreibaufruf habe geklappt.
