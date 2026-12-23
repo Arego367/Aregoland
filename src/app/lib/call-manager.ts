@@ -360,20 +360,24 @@ export class CallManager {
    * The renegotiation is the running call's own (454d): an offer marked as a
    * restart — never a new call — that the other side answers in its
    * renegotiation branch. Answers whether the camera is now as asked; a
-   * refused or missing camera is kept as `cameraProblem` (the window says why,
-   * the button goes).
+   * refused or missing camera is kept as `cameraProblem` (the window says why;
+   * the button stays, and each try starts without the old reason).
    */
   async setCamera(on: boolean): Promise<boolean> {
     const pc = this.pc;
     if (!mediaAsk<boolean>('cameraGate', { pc: !!pc, state: this.getState(), stream: !!this.media.getStream() })) return false;
     const line = pc!;
     const tx = this.cameraTransceiver(line);
+    if (this.cameraProblem) {
+      // 6809: a new try — the same reason again must show (and be read out) as a new one.
+      this.cameraProblem = null;
+      this.emitStreams();
+    }
     try {
       const plan = mediaAsk<{ way: string; dir: RTCRtpTransceiverDirection | null }>('cameraDir', { on, tx: !!tx, dir: tx?.direction });
       if (on) {
         const track = await this.media.cameraOn();
         if (this.pc !== line) return false;
-        this.cameraProblem = null;
         const stream = this.media.getStream()!;
         if (tx && plan.way === 'replace') {
           await tx.sender.replaceTrack(track);

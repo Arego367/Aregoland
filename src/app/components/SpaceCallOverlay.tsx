@@ -652,6 +652,8 @@ export default function SpaceCallOverlay({
   if (callState === 'idle') return null;
 
   // 5060am: while the own share runs in the phone app the controls stay (one tap stops it).
+  /** The own small picture (`LocalPip`) is there. */
+  const ownPip = isVideoCall && callState === 'active' && !splitPlan.ownField;
   const refusal = callError ?? (cameraProblem ? t(CAMERA_PROBLEM_TEXT[cameraProblem]) : null);
   const showControls = controlsVisible || !isVideoCall || callState !== 'active' || (isScreenSharing && hintOnly);
   // 4893: with the switch, a camera that is off is no missing camera.
@@ -783,8 +785,9 @@ export default function SpaceCallOverlay({
           dunklen Anruf-Bild sitzt sie in einer eigenen Fläche, damit die
           Gefahr-Rolle lesbar bleibt (0.1.2: Fläche wählt die Aufschrift).
           Hülle und Absage stehen immer (0.1.64), nur der Satz und die Fläche kommen
-          mit dem Fehler — ohne ihn ist die Hülle null hoch und fängt keinen Tipp. */}
-      <div className={`absolute top-36 inset-x-0 z-30 flex justify-center px-4 transition-opacity ${!callError && !cameraProblemShown ? 'opacity-0 pointer-events-none' : ''}`}>
+          mit dem Fehler — ohne ihn ist die Hülle null hoch und fängt keinen Tipp.
+          6809: beside the own small picture's start place, never over it. */}
+      <div className={`absolute top-36 inset-x-0 z-30 flex justify-center px-4 ${ownPip ? 'ps-32' : ''} transition-opacity ${!callError && !cameraProblemShown ? 'opacity-0 pointer-events-none' : ''}`}>
         <div data-camera-problem={cameraProblem ?? undefined} className={refusal ? "max-w-md w-full rounded-xl bg-surface px-3 py-2 shadow-lg" : undefined}>
           <InlineError className="mt-0">{refusal}</InlineError>
         </div>
@@ -893,7 +896,7 @@ export default function SpaceCallOverlay({
       </div>
 
       {/* Local PiP (video layout, two people) */}
-      {isVideoCall && callState === 'active' && !splitPlan.ownField && (
+      {ownPip && (
         <LocalPip
           stream={localStream}
           isCameraOff={isCameraOff}

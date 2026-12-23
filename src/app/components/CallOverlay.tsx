@@ -58,7 +58,7 @@ interface CallOverlayProps {
   onHangup: () => void;
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
-  /** 6809: why this device has no camera in the call — the window says it, the camera button goes. */
+  /** 6809: why this device has no camera in the call — the window says it; the camera button stays and asks again. */
   cameraProblem?: CameraProblem | null;
   /**
    * 4893: die eigene Kamera im laufenden Anruf an/aus — aus dem Sprachanruf
@@ -124,6 +124,7 @@ interface CallOverlayProps {
 interface CallControlsProps {
   callType: CallType;
   callState: CallState;
+  /** 6809: no camera yet and the call not running — a tap could not ask for one (`cameraSwitch`). */
   cameraUnavailable?: boolean;
   isMuted: boolean;
   isCameraOff: boolean;
@@ -175,7 +176,7 @@ function CallControls({
           label={isScreenSharing ? t('call.screenShareStop') : t('call.screenShare')}
         />
       )}
-      {(callType === 'video' || cameraSwitch) && !cameraUnavailable && (
+      {(cameraSwitch || (callType === 'video' && !cameraUnavailable)) && (
         <CallControlButton
           icon={isCameraOff ? <VideoOff size={24} aria-hidden="true" /> : <Video size={24} aria-hidden="true" />}
           onClick={onToggleCamera}
@@ -370,9 +371,10 @@ export default function CallOverlay({
   const [remoteVideoLive, setRemoteVideoLive] = useState(false);
   // 4893 — the video view: own camera on or the other side's picture there.
   // Both off: the voice call's view, in a call that started as video too. A
-  // video call without a camera here keeps its view (and its hint).
+  // video call without a camera here keeps its view (and its hint), also while
+  // the camera is asked for again (6809).
   const videoView = callState === 'active'
-    && (ownCameraLive || remoteVideoLive || (callType === 'video' && cameraUnavailable));
+    && (ownCameraLive || remoteVideoLive || (callType === 'video' && (cameraUnavailable || cameraBusy)));
   // ── Auto-Hide Controls (nur bei aktivem Video-Anruf) ─────────────────────
   // 6735: a key, or focus inside the call, shows them too — and they stay
   // while focus sits in them.
@@ -685,7 +687,7 @@ export default function CallOverlay({
               <div className="w-full h-full bg-surface flex flex-col items-center justify-center gap-2">
                 <CameraOff size={20} className="text-fg-muted" aria-hidden="true" />
                 <span className="text-[10px] text-fg-muted text-center px-1">
-                  {cameraUnavailable ? t('call.noCamera') : t('call.cameraOff')}
+                  {cameraProblem === 'missing' ? t('call.noCamera') : t('call.cameraOff')}
                 </span>
               </div>
             )}
