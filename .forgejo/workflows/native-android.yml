@@ -9,7 +9,8 @@ name: Build Aregoland Kotlin shell (Android, test)
 # `native-android-preview`. No release keystore, no Play upload, no
 # advertised-latest; desktop/ is not touched (native/android/build-shell.sh).
 #
-# Trigger: a push to main that touches the shell, or by hand. The bundle it
+# Trigger: a push to main that touches the shell or the Tauri plugin's Kotlin
+# and resources, which :plugin-core compiles into it (6857), or by hand. The bundle it
 # embeds changes with every app commit; that alone does not rebuild it — the
 # test shell is rebuilt when the shell changes, or by hand for a fresh bundle.
 on:
@@ -18,6 +19,7 @@ on:
     paths:
       - 'native/android/**'
       - 'native/shared/**'
+      - 'desktop/tauri-plugin-aregolandnative/android/**'
       - '.forgejo/workflows/native-android.yml'
   workflow_dispatch:
 

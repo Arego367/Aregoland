@@ -87,7 +87,7 @@ class MainActivity : Activity() {
 
         if (!IpcBridge.isSupported()) {
             setContentView(TextView(this).apply {
-                setText(R.string.webview_too_old)
+                setText(eu.aregoland.plugin.nativebridge.R.string.webview_too_old)
                 gravity = Gravity.CENTER
                 setPadding(48, 48, 48, 48)
             })
