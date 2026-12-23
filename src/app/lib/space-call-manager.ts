@@ -163,6 +163,15 @@ export function sameRemoteSession(offerSdp: string, remoteSdp: string | null | u
   return !!now && now === id(offerSdp);
 }
 
+/**
+ * 6800: how many pictures the other end sends by its description. Its tracks do
+ * not tell it: the Linux app keeps an arriving picture's track muted for good.
+ */
+export function picturesSent(remoteSdp: string | null | undefined): number {
+  return (remoteSdp ?? '').split(/^(?=m=)/m)
+    .filter((part) => part.startsWith('m=video') && !/^a=(recvonly|inactive)\s*$/m.test(part)).length;
+}
+
 /** Glare on a live connection: the side with the smaller device id is polite — it rolls back. */
 export function renegotiationPlan(myDeviceId: string | null, peerId: string, signalingState: string): 'answer' | 'rollback' | 'ignore' {
   return cask('renegotiationPlan', { myDeviceId, peerId, signalingState });
@@ -421,6 +430,15 @@ const CALL_LINE_CLOSED_DIAG = 'Haus-Anruf Leitung zu';
 /** 5382: how long a mesh line may stand 'disconnected' before it counts as lost (the 1:1 call's grace). */
 const MESH_SHAKY_GRACE_MS = 15_000; // as call-machine.ts RECONNECT_GRACE_MS
 
+/**
+ * 6800: how long a line with the Linux app that was built anew may take to
+ * stand. Real calls took 1 to 3 s, up to 6.6 s on a slow machine; WebKitGTK
+ * itself gives up after about 7 s, but not when it never got a relay address.
+ */
+const PLAIN_LINE_STANDS_MS = 12_000;
+/** 6800: so often in a row such a line is built again before its participant goes. */
+const PLAIN_LINE_TRIES = 3;
+
 /** 5286: how long after a line's direct-way restart its answer may take before the offer is rolled back. */
 const MESH_DIRECT_ANSWER_MS = 8_000;
 
@@ -630,6 +648,8 @@ export class SpaceCallManager {
   // delivered independently). Kept per sender and handed to the peer when it
   // is created; trickle candidates are sent once, a dropped one is gone.
   private earlyIce = new Map<string, RTCIceCandidateInit[]>();
+  /** 6800: tries in a row to build a line with the Linux app again, per device (`retryPlainLine`). */
+  private plainLineTries = new Map<string, number>();
   // SDP handling per peer runs one after another: an offer, a renegotiation
   // offer and an answer for the same peer must not interleave their awaits.
   private sdpChains = new Map<string, Promise<void>>();
@@ -1076,6 +1096,7 @@ export class SpaceCallManager {
           this.remoteScreenStreams.delete(cmd.id);
           this.sfuRemoteStreams.delete(cmd.id);
           this.earlyIce.delete(cmd.id);
+          this.plainLineTries.delete(cmd.id);
           this.leftWhy.delete(cmd.id);
           break;
         }
@@ -1746,6 +1767,7 @@ export class SpaceCallManager {
     }
     this.meshPeers.clear();
     this.earlyIce.clear();
+    this.plainLineTries.clear();
     this.keyWaitLogged.clear();
   }
 
@@ -1922,7 +1944,12 @@ export class SpaceCallManager {
       this.setupMeshPcCallbacks(meshPeer);
 
       // Lokale Tracks hinzufuegen — each with its frame encryption (6764).
-      await this.addLocalTracks(meshPeer);
+      // 6800: the Linux app never ANSWERS another engine with a picture of its
+      // own. WebKitGTK then names its own header extension numbers instead of
+      // the offer's, and Chromium refuses the answer („RTP extension ID
+      // reassignment not supported"). It answers with the sound; `lineNegotiated`
+      // sees the picture missing and builds the line from this end.
+      await this.addLocalTracks(meshPeer, !this.linuxWebKit || peerPlain);
       await this.loadLineWorkers(meshPeer, this.newLines(meshPeer, sdp));
 
       await pc.setRemoteDescription({ type: 'offer', sdp });
@@ -2426,6 +2453,7 @@ export class SpaceCallManager {
       }
       // 5286: this line stands (over the relay) — now it looks for its direct way.
       if (s === 'connected') void this.lookForDirectMesh(meshPeer);
+      if (s === 'connected') this.plainLineTries.delete(deviceId);
       if (s === 'connected' && meshPeer.shakyTimer) {
         clearTimeout(meshPeer.shakyTimer);
         meshPeer.shakyTimer = undefined;
@@ -2442,7 +2470,7 @@ export class SpaceCallManager {
           meshPeer.shakyTimer = undefined;
           if (this.meshPeers.get(deviceId) !== meshPeer || pc.connectionState === 'connected') return;
           logCallDiag('Haus-Anruf Leitung kam nicht wieder', `an=${deviceId.slice(0, 12)}… ${pc.connectionState} nach ${Math.round(this.meshShakyGraceMs / 1000)} s`);
-          this.dropMeshLine(meshPeer);
+          if (!this.retryPlainLine(meshPeer)) this.dropMeshLine(meshPeer);
         }, this.meshShakyGraceMs);
       }
       if (s === 'failed') void this.reportAndDropFailedLine(meshPeer);
@@ -2465,7 +2493,7 @@ export class SpaceCallManager {
       ICE_PAIRS_EVENT,
       `Haus-Leitung an=${deviceId.slice(0, 12)}… ${stats ? `${pairTallyText(stats)}; ${candidateTypesText(stats)}` : 'Statistik kam nicht'}; ice=${pc.iceConnectionState} sammeln=${pc.iceGatheringState}`,
     );
-    this.dropMeshLine(meshPeer);
+    if (!this.retryPlainLine(meshPeer)) this.dropMeshLine(meshPeer);
   }
 
   /** 5382: this line is lost — its workers, its connection and its participant go. */
@@ -2561,7 +2589,7 @@ export class SpaceCallManager {
   }
 
   /** Our tracks onto a new line. */
-  private async addLocalTracks(meshPeer: MeshPeer): Promise<void> {
+  private async addLocalTracks(meshPeer: MeshPeer, pictures = true): Promise<void> {
     const { pc } = meshPeer;
     if (typeof RTCRtpScriptTransform === 'undefined') console.warn('[SpaceCallManager] RTCRtpScriptTransform nicht verfuegbar — E2EE inaktiv');
     await this.loadLineWorkers(meshPeer, Math.max(1, this.media.getStream()?.getTracks().length ?? 0));
@@ -2571,13 +2599,13 @@ export class SpaceCallManager {
     // A camera that came while the workers loaded needs one more.
     // 6800: the sound first. WebKit names a stream's picture first, and an offer
     // in that order leaves the sound's track muted for good in the Linux app.
-    const tracks = () => [...stream.getAudioTracks(), ...stream.getVideoTracks()].filter((t) => !sent.includes(t));
+    const tracks = () => [...stream.getAudioTracks(), ...(pictures ? stream.getVideoTracks() : [])].filter((t) => !sent.includes(t));
     await this.loadLineWorkers(meshPeer, tracks().length);
     if ((pc.signalingState as RTCSignalingState) === 'closed') return;
     for (const track of tracks()) pc.addTrack(track, stream);
     // 6800: a line with the Linux app takes nothing on later, so the shared screen goes on it now.
     const screen = this.screenStream?.getVideoTracks()[0];
-    if (meshPeer.plainFrames && this.screenStream && screen?.readyState === 'live') pc.addTrack(screen, this.screenStream);
+    if (pictures && meshPeer.plainFrames && this.screenStream && screen?.readyState === 'live') pc.addTrack(screen, this.screenStream);
     this.armLine(meshPeer);
   }
 
@@ -3139,13 +3167,44 @@ export class SpaceCallManager {
     return wanted.length === sent.length && wanted.every((track) => sent.includes(track ?? null));
   }
 
-  private async rebuildLine(peer: MeshPeer): Promise<void> {
+  private async rebuildLine(peer: MeshPeer, why = 'Bild wechselt'): Promise<void> {
     const { deviceId } = peer;
-    const pictures = [...peer.remoteStream.getVideoTracks(), ...(this.remoteScreenStreams.get(deviceId)?.getVideoTracks() ?? [])];
-    logCallDiag('Haus-Anruf Leitung neu gebaut', `an=${deviceId.slice(0, 12)}… Bild wechselt, Linux-App dabei`);
+    const receive = picturesSent(peer.pc.remoteDescription?.sdp);
+    logCallDiag('Haus-Anruf Leitung neu gebaut', `an=${deviceId.slice(0, 12)}… ${why}, Linux-App dabei`);
     this.takeLineDown(peer);
-    await this.createMeshOffer(deviceId, { receive: pictures.filter((track) => track.readyState === 'live' && !track.muted).length });
+    await this.createMeshOffer(deviceId, { receive });
     this.emitParticipants();
+    const fresh = this.meshPeers.get(deviceId);
+    if (fresh?.rebuilding) setTimeout(() => {
+      if (this.meshPeers.get(deviceId) !== fresh || fresh.pc.connectionState === 'connected') return;
+      logCallDiag('Haus-Anruf neue Leitung steht nicht', `an=${deviceId.slice(0, 12)}… ${fresh.pc.connectionState}/${fresh.pc.signalingState} nach ${PLAIN_LINE_STANDS_MS / 1000} s`);
+      if (!this.retryPlainLine(fresh)) this.dropMeshLine(fresh);
+    }, PLAIN_LINE_STANDS_MS);
+  }
+
+  /**
+   * 6800: A LINE WITH THE LINUX APP THAT FAILED IS BUILT AGAIN while its
+   * participant is still in the call. Each picture that comes or goes builds a
+   * line, and on a slow machine one of many finds no way in the about 7 s
+   * WebKitGTK gives it; dropped then, the person vanished from the call though
+   * both still stood in it. Answers false when the line is to go: another
+   * kind of line, the participant has left, or PLAIN_LINE_TRIES are used up.
+   */
+  private retryPlainLine(peer: MeshPeer): boolean {
+    const { deviceId } = peer;
+    if (this.meshPeers.get(deviceId) !== peer) return true; // replaced meanwhile, nothing to drop
+    const tries = (this.plainLineTries.get(deviceId) ?? 0) + 1;
+    if (!peer.plainFrames || this.mode !== 'mesh' || this.state !== 'active' || this.shuttingDown
+      || tries > PLAIN_LINE_TRIES || !this.machine.read().participantIds.includes(deviceId)) {
+      this.plainLineTries.delete(deviceId);
+      return false;
+    }
+    this.plainLineTries.set(deviceId, tries);
+    this.queueSdpTask(deviceId, async () => {
+      if (this.meshPeers.get(deviceId) !== peer || this.mode !== 'mesh' || this.state !== 'active') return;
+      await this.rebuildLine(peer, `kam nicht zustande, Versuch ${tries}`);
+    });
+    return true;
   }
 
   /** A line goes for a new one: its callbacks first, so its end reports nothing and touches no new entry. */
@@ -3231,6 +3290,7 @@ export class SpaceCallManager {
     }
     this.meshPeers.clear();
     this.earlyIce.clear();
+    this.plainLineTries.clear();
     this.keyWaitLogged.clear();
     this.sdpChains.clear();
 
