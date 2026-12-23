@@ -295,6 +295,7 @@ class MainActivity : ComponentActivity() {
                 val watch = LifecycleEventObserver { _, event ->
                     when (event) {
                         Lifecycle.Event.ON_START -> {
+                            lineWake.resume()
                             lineInbox.start()
                             lineOutbox.start()
                             nestLine.start()

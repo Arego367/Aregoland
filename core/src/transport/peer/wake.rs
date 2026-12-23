@@ -45,6 +45,11 @@ fn chat_kind(kind: &str) -> bool {
     kind == "message" || kind == "file"
 }
 
+/// 6469 `SILENT_WAKE_KINDS`: never a notice, a server pot of their own.
+fn silent_kind(kind: &str) -> bool {
+    kind == "revoke" || kind == "deliver"
+}
+
 /// `wakePause(n)`.
 pub fn pause(n: u32) -> f64 {
     (FIRST_PAUSE_MS * PAUSE_GROWTH.powi(n.saturating_sub(1) as i32)).min(MAX_PAUSE_MS)
@@ -104,6 +109,7 @@ struct Prev {
     last_chats: Option<Chats>,
     last_chat_kind: Option<String>,
     last_chat_at: f64,
+    last_sound_at: f64,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -121,6 +127,10 @@ struct Series {
     last_chat_kind: Option<String>,
     /// 6469: when that last message/file wake-up went out.
     last_chat_at: f64,
+    /// 6469: when the last wake-up that can show a notice went out.
+    last_sound_at: f64,
+    /// 6469: the newest send — a refusal takes back only that one's state.
+    last_sent: Option<(String, Chats)>,
     catch_up_at: Option<f64>,
     /// 6469: [`WakeBook::flush`] handed the held catch-up out — it skips the pause.
     flushed: bool,
@@ -138,6 +148,22 @@ impl Series {
         self.last_chat_kind.as_deref() == Some(kind)
             && covered(&self.last_chats, chats)
             && now - self.last_chat_at < MAX_PAUSE_MS
+    }
+
+    /// 6469 `wakeRhythmHold`: until when the 20 s rhythm holds the occasion
+    /// back, and whether it knocks then; `None` = now. A chat occasion is
+    /// covered only by a chat wake-up inside the rhythm, never by an older one
+    /// behind a silent knock, and does not wait for a silent knock.
+    fn rhythm_hold(&self, kind: &str, chats: &Chats, now: f64, leaving: bool) -> Option<(f64, bool)> {
+        let chat = chat_kind(kind);
+        if chat && self.chat_covered(kind, chats, now) && now - self.last_chat_at < THROTTLE_MS {
+            return Some((self.last_chat_at + THROTTLE_MS, false));
+        }
+        if leaving {
+            return None;
+        }
+        let until = (if chat { self.last_sound_at } else { self.last_any_at }) + THROTTLE_MS;
+        (now < until).then_some((until, kind != "deliver"))
     }
 
     /// `holdKind`.
@@ -200,11 +226,10 @@ impl WakeBook {
                 return WakeDo::Held { why: "paused".into() };
             }
         }
-        if now - s.last_any_at < THROTTLE_MS {
-            let other_chat = chat_kind(kind) && (s.last_chat_kind.as_deref() != Some(kind) || !covered(&s.last_chats, &chats));
-            if catch_up || other_chat || (kind != "deliver" && !chat_kind(kind)) {
+        if let Some((until, keep)) = s.rhythm_hold(kind, &chats, now, catch_up && s.flushed) {
+            if catch_up || keep {
                 s.hold(kind, &chats);
-                s.catch_up_at = Some(s.last_any_at + THROTTLE_MS);
+                s.catch_up_at = Some(until);
             }
             return WakeDo::Held { why: "throttled".into() };
         }
@@ -217,8 +242,13 @@ impl WakeBook {
             last_chats: s.last_chats.clone(),
             last_chat_kind: s.last_chat_kind.clone(),
             last_chat_at: s.last_chat_at,
+            last_sound_at: s.last_sound_at,
         });
+        s.last_sent = Some((kind.to_string(), chats.clone()));
         s.last_any_at = now;
+        if !silent_kind(kind) {
+            s.last_sound_at = now;
+        }
         s.sent += 1;
         s.flushed = false;
         if kind != "deliver" {
@@ -250,12 +280,25 @@ impl WakeBook {
             return;
         }
         let Some(s) = self.series.get_mut(target) else { return };
+        // 6469: a text may go out while a silent knock's answer is still open —
+        // the older one's refusal does not take back what the newer recorded.
+        let of_newest = s.last_sent.as_ref().is_some_and(|(k, c)| k == kind && (!chat_kind(kind) || *c == chats));
         if status == Some(429) {
             if kind != "deliver" {
                 s.sent = s.sent.saturating_sub(1);
+                // 6469: a refused call posted no notice — it covers no later occasion.
+                if let Some(p) = s.prev.as_ref().filter(|_| of_newest) {
+                    s.last_chats = p.last_chats.clone();
+                    s.last_chat_kind = p.last_chat_kind.clone();
+                    s.last_chat_at = p.last_chat_at;
+                }
                 s.hold(kind, &if chat_kind(kind) { chats } else { None });
                 s.catch_up_at = Some(now + RATE_LIMIT_RETRY_MS);
             }
+            return;
+        }
+        if !of_newest {
+            s.sent = s.sent.saturating_sub(1);
             return;
         }
         let Some(p) = s.prev.take() else { return };
@@ -266,6 +309,7 @@ impl WakeBook {
         s.last_chats = p.last_chats;
         s.last_chat_kind = p.last_chat_kind;
         s.last_chat_at = p.last_chat_at;
+        s.last_sound_at = p.last_sound_at;
         if p.held_kind.is_some() && kind != "deliver" {
             s.held_kind = p.held_kind;
             s.held_chats = p.held_chats;
@@ -291,8 +335,8 @@ impl WakeBook {
     }
 
     /// 6469: every held catch-up at once, each taken off its series and marked
-    /// to skip the pause when asked again (`catch_up`). For an app about to be
-    /// stopped: Android freezes it, and a catch-up left to a timer never fires.
+    /// to skip the pause and the rhythm when asked again (`catch_up`). For an
+    /// app about to be stopped: Android freezes it, and a catch-up left to a timer never fires.
     pub fn flush(&mut self) -> Vec<CatchUp> {
         let mut out = Vec::new();
         for (target, s) in self.series.iter_mut() {

@@ -33,6 +33,10 @@ class LineWake(
     private val thread = Executors.newSingleThreadScheduledExecutor { Thread(it, "aregoland-wake").apply { isDaemon = true } }
     private var catchUp: ScheduledFuture<*>? = null
 
+    /** 6469: the app is in the background — nothing may wait for a timer there. */
+    @Volatile
+    private var stopped = false
+
     /**
      * `sendWakeup`: one wake-up of [kind] to [target], naming [chats] (null =
      * untagged). [answered] hears the web's result word: the server's status
@@ -43,7 +47,7 @@ class LineWake(
         val d = book.ask(target, kind, chats, false, now())
         if (!d.send) {
             log(target, "wake $kind ${d.why}")
-            arm()
+            if (stopped) sendHeld() else arm()
             answered?.let { a -> runCatching { a(if (d.why == "paused") "pausiert" else "gedrosselt") } }
             return false
         }
@@ -59,9 +63,20 @@ class LineWake(
 
     /**
      * 6469: the app goes to the background — every held catch-up knocks now
-     * (past its pause), before Android freezes the app and its timer with it.
+     * (past its pause and the 20 s rhythm), before Android freezes the app and
+     * its timer with it; what is held from here on goes at once too.
      */
     fun flush() {
+        stopped = true
+        sendHeld()
+    }
+
+    /** 6469: the app is in front again — the held ones wait for their time as always. */
+    fun resume() {
+        stopped = false
+    }
+
+    private fun sendHeld() {
         for (c in book.flush()) go(c)
         arm()
     }

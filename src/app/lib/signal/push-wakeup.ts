@@ -459,6 +459,10 @@ interface WakeSeries {
   lastChatKind?: WakeupKind;
   /** 6469: when that last message/file wake-up went out. */
   lastChatAt?: number;
+  /** 6469: when the last wake-up that can show a notice went out (not `revoke`/`deliver`). */
+  lastSoundAt?: number;
+  /** 6469: counts the sends — a refusal takes back only the newest one's state. */
+  sendNo?: number;
   /** Der eine Nachschlag am Ende der Pause, falls einer ansteht. */
   catchUp: ReturnType<typeof setTimeout> | null;
   /** Was der Nachschlag tut — für ein Lebenszeichen, das ihn vorzieht. */
@@ -516,6 +520,37 @@ export function wakePauseHoldUntil(
   if (CHAT_WAKE_KINDS.has(kind) && !chatNoticeCovers(s, kind, c, now)) return 0;
   const until = pausedUntil(s, now);
   return now < until ? until : 0;
+}
+
+/** 6469: the kinds that never show a notice; the server counts them in a pot of their own (3536c). */
+const SILENT_WAKE_KINDS: ReadonlySet<WakeupKind> = new Set<WakeupKind>(['revoke', 'deliver']);
+
+/** 6469: what of a series decides whether an occasion waits for the 20-s rhythm. */
+export type WakeRhythmState = Pick<WakeSeries, 'lastAnyAt' | 'lastSoundAt' | 'lastChats' | 'lastChatKind' | 'lastChatAt'>;
+
+/**
+ * 6469: until when the 20-s rhythm holds an occasion back (`until`, 0 = knock
+ * now), and whether it knocks then as the catch-up (`keep`) or is covered by a
+ * knock a moment ago. For a chat occasion only a chat wake-up INSIDE the
+ * rhythm covers — same kind, its chats (3495cd, 3522am) — never an older one
+ * behind a silent knock: P341 swallowed a text 7 s after a `revoke`, its last
+ * notice 7 min old. Such a text also does not wait for the silent knock's 20 s
+ * (another pot on the server), because the page may be hidden by then. `leaving`
+ * = no timer may be trusted (a catch-up flushed at hiding, a chat occasion on
+ * a page already hidden): it knocks now. Pure: the scenario
+ * `connection.held-wake-hidden` reads it on made-up series.
+ */
+export function wakeRhythmHold(
+  s: WakeRhythmState, kind: WakeupKind, chats: WakeChats, now: number, leaving = false,
+): { until: number; keep: boolean } {
+  const chat = CHAT_WAKE_KINDS.has(kind);
+  if (chat && kind === s.lastChatKind && wakeChatsCovered(s.lastChats, chats)
+    && s.lastChatAt !== undefined && now - s.lastChatAt < MESSAGE_WAKEUP_THROTTLE_MS) {
+    return { until: s.lastChatAt + MESSAGE_WAKEUP_THROTTLE_MS, keep: false };
+  }
+  if (leaving) return { until: 0, keep: false };
+  const until = (chat ? (s.lastSoundAt ?? 0) : s.lastAnyAt) + MESSAGE_WAKEUP_THROTTLE_MS;
+  return now < until ? { until, keep: kind !== 'deliver' } : { until: 0, keep: false };
 }
 
 function seriesSnapshot(s: WakeSeries, now: number): WakeSeriesSnapshot {
@@ -889,39 +924,32 @@ async function wakeTarget(
     retry(Math.max(pauseUntil, series.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS));
     return noteWakeupSend(kind, 'pausiert');
   }
-  if (now - series.lastAnyAt < MESSAGE_WAKEUP_THROTTLE_MS) {
-    // Der Nachschlag darf am 20-s-Takt nicht verfallen (ein `deliver` kann ihn
-    // gerade belegt haben) — er wartet die paar Sekunden ab.
-    if (isCatchUp) {
+  // 6469: a flushed catch-up, and a chat occasion on a page already hidden,
+  // cannot trust a timer — the page may be frozen before it fires.
+  const flushed = isCatchUp && opts.flush === true;
+  const rhythm = wakeRhythmHold(series, kind, chats, now, flushed || (CHAT_WAKE_KINDS.has(kind) && appHidden()));
+  if (rhythm.until > 0) {
+    // Held for the catch-up when the rhythm opens:
+    // - the catch-up itself (a `deliver` may just have taken the slot);
+    // - 3495cd/3522am: a chat occasion the wake-up a moment ago does not stand
+    //   for — other chats (perhaps only muted ones), or the other kind;
+    // - 5523ad: a house report, booking, appointment, task … — the wake-up a
+    //   moment ago had not brought the line up (a line clears the series,
+    //   `clearMessageWakeupThrottle`), and nothing else knocks for it (P203: a
+    //   „Krank" never reached the board).
+    // `deliver` never knocks again (956).
+    if (isCatchUp || rhythm.keep) {
       holdKind(series, kind, chats);
-      // 6469: a flushed catch-up stays flushed across those seconds.
-      retry(series.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS, opts.flush === true);
-    } else if (CHAT_WAKE_KINDS.has(kind) && (kind !== series.lastChatKind || !wakeChatsCovered(series.lastChats, chats))) {
-      // 3495cd: the wake-up a moment ago named other chats — perhaps only muted
-      // ones, whose receiver showed nothing. This occasion is not covered by it:
-      // it knocks as the catch-up when the rhythm opens, with its own tags.
-      // 3522am: the same for a wake-up of the other kind — a text's notice does
-      // not stand for a file.
-      holdKind(series, kind, chats);
-      retry(series.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS);
-    } else if (kind !== 'deliver' && !CHAT_WAKE_KINDS.has(kind)) {
-      // 5523ad: a house report, booking, appointment, task … that falls into
-      // the 20-s rhythm was swallowed: the wake-up a moment ago had not brought
-      // the line up (a line clears the series, `clearMessageWakeupThrottle`),
-      // and nothing else knocks for this occasion — it stayed parked while
-      // both devices were online (P203: a „Krank" never reached the board). It
-      // knocks once as the catch-up when the rhythm opens; a line that comes up
-      // before clears the series and the catch-up with it. A chat's own rules
-      // stay as above (3495cd); `deliver` never knocks again (956).
-      holdKind(series, kind, chats);
-      retry(series.lastAnyAt + MESSAGE_WAKEUP_THROTTLE_MS);
+      retry(rhythm.until, flushed);
     }
     return noteWakeupSend(kind, 'gedrosselt');
   }
   const prev = { lastAt: series.lastAt, lastAnyAt: series.lastAnyAt, paused: series.paused,
     heldKind: series.heldKind, heldChats: series.heldChats, lastChats: series.lastChats, lastChatKind: series.lastChatKind,
-    lastChatAt: series.lastChatAt };
+    lastChatAt: series.lastChatAt, lastSoundAt: series.lastSoundAt };
+  const sendNo = series.sendNo = (series.sendNo ?? 0) + 1;
   series.lastAnyAt = now;
+  if (!SILENT_WAKE_KINDS.has(kind)) series.lastSoundAt = now;
   series.sent++;
   if (kind !== 'deliver') {
     if (now - series.firstAt >= WAKE_FIRST_WINDOW_MS) series.paused++;
@@ -936,6 +964,9 @@ async function wakeTarget(
   // den 20-s-Platz noch als Weckruf der Serie.
   const unsend = () => {
     if (wakeSeriesByTarget.get(targetDeviceId) !== series) return;
+    // 6469: a text may go out while a silent knock's answer is still open — the
+    // older call's refusal must not take back what the newer one recorded.
+    if (series.sendNo !== sendNo) { series.sent--; return; }
     series.lastAt = prev.lastAt;
     series.lastAnyAt = prev.lastAnyAt;
     series.paused = prev.paused;
@@ -944,6 +975,7 @@ async function wakeTarget(
     series.lastChats = prev.lastChats;
     series.lastChatKind = prev.lastChatKind;
     series.lastChatAt = prev.lastChatAt;
+    series.lastSoundAt = prev.lastSoundAt;
     if (prev.heldKind && kind !== 'deliver') {
       series.heldKind = prev.heldKind;
       series.heldChats = prev.heldChats;
@@ -1020,6 +1052,13 @@ async function wakeTarget(
       // once the minute is free.
       else if (kind !== 'deliver' && kind !== 'space' && wakeSeriesByTarget.get(targetDeviceId) === series) {
         series.sent--;
+        // 6469: a refused call posted no notice — it covers no later occasion,
+        // or its own catch-up would wait out a pause behind it.
+        if (series.sendNo === sendNo) {
+          series.lastChats = prev.lastChats;
+          series.lastChatKind = prev.lastChatKind;
+          series.lastChatAt = prev.lastChatAt;
+        }
         holdKind(series, kind, chats);
         retry(Date.now() + WAKE_RATE_LIMIT_RETRY_MS);
       }
@@ -1079,7 +1118,7 @@ function scheduleCatchUp(series: WakeSeries, delayMs: number, fire: (flush?: boo
  * 6469: every held catch-up knocks NOW when the page goes hidden, past its
  * pause. Android freezes a hidden WebView within minutes and its timers with
  * it — a catch-up left to its timer fired only at the next thaw (#414: 17 h).
- * One that still falls into the 20-s rhythm waits those seconds, as always.
+ * It does not wait for the 20-s rhythm either (P341): those seconds are a timer too.
  */
 export function flushHeldWakes(): void {
   for (const s of wakeSeriesByTarget.values()) {
