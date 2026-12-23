@@ -22,7 +22,7 @@
  * Symbol bei der Uhr noch einen Autostart, und im Browser erst recht nicht.
  */
 
-import i18n, { deviceLanguage, hasChosenLanguage, i18nReady } from '@/i18n/i18n';
+import i18n, { deviceLanguage, i18nReady, UNCHOSEN_LANGUAGE } from '@/i18n/i18n';
 import { isDesktopShell } from './desktop-updater';
 
 export interface DesktopBehavior {
@@ -102,18 +102,17 @@ export async function presentDesktopWindow(): Promise<boolean> {
  * 6785: tell the shell which language the app speaks — its tray menu („Open",
  * „Quit") follows, also at the next start before a page has loaded. A shell
  * older than this command keeps its menu.
+ *
+ * Called once by the start (main-app.tsx), before the language screen, and it
+ * stays for the page's life. Asked is what i18n speaks, not what is stored: the
+ * first choice is stored only after `languageChanged` has fired.
  */
-export function setupTrayLanguage(): () => void {
-  if (!isDesktopShell()) return () => {};
-  let live = true;
+export function setupTrayLanguage(): void {
+  if (!isDesktopShell()) return;
   const push = () => {
-    const language = hasChosenLanguage() ? i18n.language : deviceLanguage();
-    if (live) void invokeDesktop<void>('desktop_set_language', { language }).catch(() => { /* older shell */ });
+    const language = i18n.language === UNCHOSEN_LANGUAGE ? deviceLanguage() : i18n.language;
+    void invokeDesktop<void>('desktop_set_language', { language }).catch(() => { /* older shell */ });
   };
   void i18nReady.then(push, () => {});
   i18n.on('languageChanged', push);
-  return () => {
-    live = false;
-    i18n.off('languageChanged', push);
-  };
 }

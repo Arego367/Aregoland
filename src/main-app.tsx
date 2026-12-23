@@ -7,6 +7,7 @@
   // System-Navigationsleiste auf Android.
   import "./styles/app-lock.css";
   import { i18nReady, hasChosenLanguage, takePendingLanguage, setLanguage, ensureChosenLanguage } from "./i18n/i18n";
+  import { setupTrayLanguage } from "./app/lib/desktop-background";
   import { sayLanguageUnavailable } from "./app/lib/language-start-notice";
   import { followLateLanguageChoice } from "./app/lib/language-late-choice";
   import { sayBootStuck } from "./app/lib/boot-stuck-notice";
@@ -228,6 +229,10 @@ import { diagErrorText } from "./app/lib/diag-error";
     // `language-late-choice.ts` for that trade and why a shorter deadline would
     // only have moved it.
     const languageStand = await ensureChosenLanguage();
+
+    // 6785: the PC app's tray menu speaks the language from the language screen on,
+    // not only once <App /> stands (0.30).
+    setupTrayLanguage();
 
     // 1059: Den Bildschirm, auf dem der Nutzer gleich landet, JETZT schon holen.
     // Die Bildschirme liegen seit dem Aufteilen in eigenen Stücken; ohne das
