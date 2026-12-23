@@ -57,6 +57,8 @@ const PAGE = (): PublicSpaceData => ({
 
 /** In Latin letters in every language: names, addresses, files, units, the law, the Greek word for e-mail; „Website" is a field only robots fill. */
 const SAME_EVERYWHERE = [
+  // The report window names the address it is open on: dev, the app, a house's own (6858). Empty would split every word.
+  ...(location.host ? [location.host] : []),
   /\bAregoland\b/, /\b(?:app\.)?aregoland\.eu(?:\/echtheit)?/, /\bemail\b/, /\bAndroid\b/, /\bWindows\b/, /\bLinux\b/, /\bMac\b/, /\biPhone\b/, /\biPad\b/,
   /\bAL-ID\b/, /\bPDF\b/, /\bZIP\b/, /\(UTC\)/, /§ 5 DDG/, /\b(?:files\.)?example\.org\b/, /\bpost@/, /\b[a-f]\.(?:jpg|png|mp4|pdf|apk|exe)\b/, /\.(?:apk|exe)\b/, /\{\w+\}/, /\bWebsite\b/,
   new RegExp(`\\b${HOUSE}(?: \\p{Script=Latin}+)?`),
