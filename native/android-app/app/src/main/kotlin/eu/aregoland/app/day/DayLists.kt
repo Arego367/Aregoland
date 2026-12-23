@@ -11,7 +11,9 @@ import org.json.JSONObject
  * Which entries a list has, in which order, their sub-entries, whose state a
  * row shows and what is held back is card 5 `tasks` in the core (`lists`,
  * `listRows`, `waitingOn`); here stand only the names. An entry is ticked,
- * counted and put off as any task ([DayTasks.tick], 4477qy).
+ * counted and put off as any task ([DayTasks.tick], 4477qy). What the page
+ * „Neue Liste" / „Liste bearbeiten" and „+ Eintrag" write (4477ra): [save],
+ * [remove], [addEntry].
  */
 
 /** How far a member is with a shared entry. */
@@ -57,6 +59,8 @@ data class DayList(
     val invitedBy: String?,
     val entries: List<ListEntry>,
     val blocked: List<BlockedTask>,
+    /** The list is the person's alone: it can be edited and takes a new entry. */
+    val edits: Boolean,
 )
 
 class DayLists internal constructor(private val core: AppCore, private val day: DayView, private val tasks: DayTasks) {
@@ -83,9 +87,32 @@ class DayLists internal constructor(private val core: AppCore, private val day: 
                     r.optJSONObject("entry")?.let { e -> entry(e, tasks.records(r.optJSONArray("subs")).map { entry(it, emptyList(), own, blocks) }, own, blocks) }
                 },
                 blocked = held.mapNotNull { r -> r.optJSONObject("item")?.let { tasks.blocked(it, events.value, date, today) } },
+                edits = tasks.opens(list),
             )
         }
     }
+
+    /** The title the page opens with; null when the list is gone or not the person's alone. */
+    fun titleOf(id: String): String? =
+        tasks.records(tasks.ask("lists", JSONObject()) as? JSONArray).firstOrNull { it.optString("id") == id && tasks.opens(it) }?.let { tasks.title(it) }
+
+    /** A new list (null) or the new title of [id]; the list's id, null when nothing was written. */
+    fun save(id: String?, title: String): String? {
+        val fields = JSONObject().put("title", title)
+        val me = core.myDeviceId()
+        val list = if (id == null) {
+            tasks.withId("addList", JSONObject().put("input", fields))
+        } else {
+            tasks.act("changeList", JSONObject().put("id", id).put("patch", fields).put("myDeviceId", me ?: undefMark()).put("own", JSONArray(tasks.ownIds(me)))) as? JSONObject
+        }
+        return list?.member("id") as? String
+    }
+
+    /** „Löschen": the list goes, its entries stay as tasks of their own. */
+    fun remove(id: String) { tasks.act("removeList", JSONObject().put("id", id)) }
+
+    /** „+ Eintrag": a new entry of the own list [id]; one made in a group belongs to that group (core `make`). */
+    fun addEntry(id: String, title: String) { tasks.withId("make", JSONObject().put("patch", JSONObject().put("title", title).put("listId", id))) }
 
     private fun entry(e: JSONObject, subs: List<ListEntry>, own: Collection<String>, blocks: Lazy<List<JSONObject>>): ListEntry {
         val item = e.optJSONObject("item") ?: JSONObject()

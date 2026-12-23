@@ -887,6 +887,16 @@ impl<'a> Session<'a> {
         Ok(Some(Jv::Obj(o)))
     }
 
+    /// What the list page saves (4477ra): [`Session::update_list`] unless the
+    /// list is gone or its content is somebody else's (163b) — then nothing.
+    pub fn change_list(&mut self, id: Option<&Jv>, patch: Option<&Jv>, me: Option<&Jv>, own: &[Jv]) -> R<Option<Jv>> {
+        let stored = self.load_lists();
+        match position(&stored, id)? {
+            Some(i) if !super::members::locked(Some(&stored[i]), me, own)? => self.update_list(id, patch),
+            _ => Ok(None),
+        }
+    }
+
     /// `removeTaskList(id)`.
     pub fn remove_list(&mut self, id: Option<&Jv>) -> R<()> {
         let before = self.load_lists();
@@ -2015,6 +2025,7 @@ pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         "remoteDecision" => (Ok(Some(Jv::Bool(s.remote_decision(g("taskId"), g("memberDeviceId"), g("decision"), g("updatedAt"), g("occDate"), &super::members::own_of(g("own")))?))), false),
         "addList" => ret_of(s.add_list(g("input"), g("newId"))?),
         "updateList" => (Ok(s.update_list(g("id"), g("patch"))?), false),
+        "changeList" => (Ok(s.change_list(g("id"), g("patch"), g("myDeviceId"), &super::members::own_of(g("own")))?), false),
         "removeList" => {
             s.remove_list(g("id"))?;
             (Ok(None), false)

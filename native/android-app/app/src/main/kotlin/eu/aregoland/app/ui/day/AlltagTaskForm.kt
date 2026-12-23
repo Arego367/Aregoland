@@ -175,6 +175,10 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
     var pickingWait by rememberSaveable { mutableStateOf(false) }
     var subTitle by rememberSaveable { mutableStateOf("") }
     var photos by rememberSaveable(stateSaver = TaskPhotosSaver) { mutableStateOf(r.of.photos) }
+    // „Neue Liste" beside the list field: its page is open.
+    var makingList by rememberSaveable { mutableStateOf(false) }
+    // What the page can choose from; a list made from here comes in.
+    var of by remember { mutableStateOf(r.of) }
     var picked by rememberSaveable(stateSaver = PickedSaver) { mutableStateOf(emptyList<String>()) }
     // „Duplizieren" was tapped: the page makes a new task from here on.
     var copied by rememberSaveable { mutableStateOf(false) }
@@ -278,11 +282,29 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
         return
     }
 
+    if (makingList) {
+        AlltagListForm(
+            day, ListStart(null),
+            onSaved = { id ->
+                sw = sw.copy(listId = id)
+                makingList = false
+                scope.launch {
+                    withContext(Dispatchers.Default) { runCatching { day.tasks.editing(start.id) }.getOrNull() }?.let {
+                        of = of.copy(lists = it.lists, ownLists = it.ownLists, listNames = it.listNames)
+                    }
+                }
+            },
+            onDone = { makingList = false },
+            onMenu = onMenu,
+        )
+        return
+    }
+
     if (pickingWait) {
         BackHandler { pickingWait = false }
         TaskWaitPage(
             choices = r.of.choices.filter { c -> depends.rows.none { it.key == c.key } },
-            listNames = r.of.listNames,
+            listNames = of.listNames,
             onPick = {
                 depends = depends.copy(rows = depends.rows + it)
                 pickingWait = false
@@ -457,7 +479,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                     } else {
                         RepeatPart(rep, due, untilError, onPickUntil = { picking = "until" }, blockedBy = needsDue) { rep = it }
                     }
-                    TaskSwitchParts(sw, r.of, hasDue, repeats, depends, onPickWait = { pickingWait = true }, onDepends = { depends = it }) { sw = it }
+                    TaskSwitchParts(sw, of, hasDue, repeats, depends, onPickWait = { pickingWait = true }, onNewList = { makingList = true }, onDepends = { depends = it }) { sw = it }
                 }
                 if (task != null && editing && r.of.holdsSubs) {
                     TaskSubsGroup(day, task.optString("id"), subTitle, { subTitle = it }, onOpen = { id -> leave { onOpen(id) } })

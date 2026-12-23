@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -92,7 +93,8 @@ internal fun DayTab(
     acts: TaskActs,
 ) {
     Column(
-        Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 8.dp, vertical = 8.dp),
+        // The field of a new entry stays above the keyboard.
+        Modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(horizontal = 8.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (read == null) return@Column

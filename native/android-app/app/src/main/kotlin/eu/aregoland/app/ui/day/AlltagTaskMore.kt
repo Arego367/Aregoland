@@ -11,6 +11,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.ui.Alignment
@@ -21,6 +22,7 @@ import eu.aregoland.app.R
 import eu.aregoland.app.day.TaskDepends
 import eu.aregoland.app.day.TaskEditing
 import eu.aregoland.app.day.TaskSwitches
+import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.theme.Aregoland
 import org.json.JSONObject
@@ -66,6 +68,7 @@ internal fun TaskSwitchParts(
     repeats: Boolean,
     depends: TaskDepends,
     onPickWait: () -> Unit,
+    onNewList: () -> Unit,
     onDepends: (TaskDepends) -> Unit,
     onChange: (TaskSwitches) -> Unit,
 ) {
@@ -119,12 +122,14 @@ internal fun TaskSwitchParts(
             TaskWaitParts(depends, of, onPickWait, onDepends)
         }
     }
-    if (of.lists.isNotEmpty() || of.switches.listOn) {
-        Part {
-            SwitchLine(label(R.string.day__editorInList), null, v.listOn) { onChange(v.copy(listOn = it)) }
-            if (v.listOn) {
-                PickSelect(listOf("" to label(R.string.day__editorListNone)) + of.lists, v.listId, label(R.string.day__taskCard__list), Modifier.fillMaxWidth()) { onChange(v.copy(listId = it)) }
+    Part {
+        SwitchLine(label(R.string.day__editorInList), null, v.listOn) { onChange(v.copy(listOn = it)) }
+        if (v.listOn) {
+            TextButton(onClick = onNewList) {
+                Glyph(R.drawable.ic_plus, contentDescription = null, size = 16.dp)
+                Text(" " + label(R.string.day__listNew))
             }
+            PickSelect(listOf("" to label(R.string.day__editorListNone)) + of.lists, v.listId, label(R.string.day__taskCard__list), Modifier.fillMaxWidth()) { onChange(v.copy(listId = it)) }
         }
     }
 }

@@ -11284,6 +11284,16 @@
             "locked": "Eine fremde Aufgabe wird nicht umgeschrieben"
           }
         },
+        "list-page": {
+          "title": "Liste anlegen, umbenennen und löschen",
+          "steps": {
+            "make": "Eine neue Liste steht mit ihrem Namen und ohne Einträge da",
+            "entry": "Ein neuer Eintrag liegt offen in seiner Liste",
+            "change": "Umbenennen ändert den Namen und lässt die Einträge stehen",
+            "locked": "Eine fremde Liste wird nicht umbenannt",
+            "remove": "Die gelöschte Liste ist weg, ihr Eintrag bleibt als eigene Aufgabe"
+          }
+        },
         "native-invitation-card": {
           "title": "Native: Einladung auf der Termin-Karte",
           "steps": {

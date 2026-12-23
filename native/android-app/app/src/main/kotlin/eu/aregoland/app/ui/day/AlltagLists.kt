@@ -1,5 +1,6 @@
 package eu.aregoland.app.ui.day
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,15 +21,28 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.Role
@@ -39,6 +53,8 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -65,8 +81,11 @@ import eu.aregoland.app.ui.theme.Aregoland
  * on the entry puts it off (4477qy), a tap on its text opens its page
  * (4477qz).
  *
- * Not yet here: ticking a shared entry (4477rb), „+ Eintrag", „Neue Liste" and the pencil (4477ra),
- * a withdrawn list or entry and a shared list's small chat (4477rb), a report
+ * An own list has the pencil at its name (its page, `AlltagListForm.kt`) and
+ * „+ Eintrag" below its entries, which writes in place; „Neue Liste" stands
+ * at the foot of the card (4477ra).
+ *
+ * Not yet here: ticking a shared entry, its new entries and its pencil (4477rb), a withdrawn list or entry and a shared list's small chat (4477rb), a report
  * to check (4477rc), house tasks put into a list (4477rd), the shopping list
  * (4477re).
  */
@@ -90,6 +109,7 @@ internal fun ListsCard(lists: List<DayList>, open: Boolean, folds: Map<String, B
                     ListBlock(list, folds, onFold, paint, acts)
                 }
             }
+            Column(Modifier.padding(8.dp)) { AddRow(label(R.string.day__listNew)) { acts.onList(null) } }
         }
     }
 }
@@ -98,21 +118,28 @@ internal fun ListsCard(lists: List<DayList>, open: Boolean, folds: Map<String, B
 private fun ListBlock(list: DayList, folds: Map<String, Boolean>, onFold: (String, Boolean) -> Unit, paint: DayPaint, acts: TaskActs) {
     val colors = Aregoland.colors
     Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).semantics(mergeDescendants = true) { heading() },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Glyph(R.drawable.ic_list_checks, null, tint = colors.warning, size = 18.dp)
-            Column(Modifier.weight(1f)) {
-                Text(
-                    list.title,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = colors.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Small(label(R.string.day__bubbleCount, list.open.toString(), list.total.toString()))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 10.dp).semantics(mergeDescendants = true) { heading() },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Glyph(R.drawable.ic_list_checks, null, tint = colors.warning, size = 18.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        list.title,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Small(label(R.string.day__bubbleCount, list.open.toString(), list.total.toString()))
+                }
+            }
+            if (list.edits) {
+                IconButton(onClick = { acts.onList(list.id) }) {
+                    Glyph(R.drawable.ic_pencil, "${label(R.string.day__bubbleEdit)}: ${list.title}", tint = colors.textMuted, size = 16.dp)
+                }
             }
         }
         if (list.members.isNotEmpty()) {
@@ -133,6 +160,7 @@ private fun ListBlock(list: DayList, folds: Map<String, Boolean>, onFold: (Strin
                     e.subs.forEach { sub -> key(sub.id) { EntryRow(sub, paint, acts, nested = true) } }
                 }
             }
+            if (list.edits) NewEntry { title -> acts.onAddEntry(list.id, title) }
         }
         if (list.blocked.isNotEmpty()) {
             val fold = "$CARD_LISTS.${list.id}.blocked"
@@ -143,6 +171,48 @@ private fun ListBlock(list: DayList, folds: Map<String, Boolean>, onFold: (Strin
             ) { list.blocked.forEach { BlockedRow(it, acts.onOpen) } }
         }
     }
+}
+
+/** „+ Eintrag": a tap turns it into a field; „Fertig" or leaving the field adds what was typed, an empty one adds nothing. */
+@Composable
+private fun NewEntry(onAdd: (String) -> Unit) {
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var draft by rememberSaveable { mutableStateOf("") }
+    if (!adding) {
+        TextButton(onClick = { adding = true }, modifier = Modifier.heightIn(min = 48.dp)) {
+            Glyph(R.drawable.ic_plus, contentDescription = null, size = 14.dp)
+            Text(" " + label(R.string.day__addItem))
+        }
+        return
+    }
+    val focus = remember { FocusRequester() }
+    var had by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    fun submit() {
+        val said = draft.trim()
+        draft = ""
+        adding = false
+        if (said.isNotEmpty()) onAdd(said)
+    }
+    BackHandler {
+        draft = ""
+        adding = false
+    }
+    val name = label(R.string.day__itemPlaceholder)
+    OutlinedTextField(
+        value = draft,
+        onValueChange = { draft = it },
+        placeholder = { Text(name) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { submit() }),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).focusRequester(focus)
+            .onFocusChanged {
+                if (had && !it.isFocused && adding) submit()
+                had = it.isFocused
+            }
+            .semantics { contentDescription = name },
+    )
 }
 
 /** `ItemRow`: the box as it stands, the title with its marks, put off until, and how far the others are. */

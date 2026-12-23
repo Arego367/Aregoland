@@ -144,7 +144,7 @@ data class TaskSubLine(val id: String, val title: String, val done: Boolean, val
  * what it can be put into, by id, [ownLists] = where a new task goes,
  * [listNames] = every list's name. [holdsSubs] = it can have sub-tasks.
  */
-class TaskEditing(
+data class TaskEditing(
     val task: JSONObject?,
     val reminders: List<TaskReminderRow>,
     val switches: TaskSwitches,
@@ -467,7 +467,7 @@ class DayTasks internal constructor(
     }
 
     /** A new task: the core asks for its id first, then makes it; the task as stored. */
-    private fun withId(q: String, args: JSONObject): JSONObject? {
+    internal fun withId(q: String, args: JSONObject): JSONObject? {
         val first = act(q, args) as? JSONObject
         return if (first?.optBoolean("needId") == true) act(q, args.put("newId", java.util.UUID.randomUUID().toString())) as? JSONObject else first
     }
@@ -502,7 +502,7 @@ class DayTasks internal constructor(
     }
 
     /** One action of the tasks part with what it names beside the change; nothing is written while the core still asks. */
-    private fun act(q: String, args: JSONObject): Any? {
+    internal fun act(q: String, args: JSONObject): Any? {
         val today = DayView.today()
         val done = answered(args.put("today", today).put("localToday", today)) { core.actDay("tasks", q, it) }
         replay(records(done?.optJSONArray("fx")))
@@ -513,24 +513,26 @@ class DayTasks internal constructor(
     private fun replay(effects: List<JSONObject>) {
         for (e in effects) {
             when (e.optString("e")) {
-                "upsert" -> e.optJSONObject("task")?.let { noteChanged(it) }
-                "remove" -> (e.member("id") as? String)?.let { noteRemoved(it) }
+                "upsert" -> e.optJSONObject("task")?.let { noteChanged(POT_TASK, it) }
+                "remove" -> (e.member("id") as? String)?.let { noteRemoved(POT_TASK, it) }
+                "listUpsert" -> e.optJSONObject("list")?.let { noteChanged(POT_LIST, it) }
+                "listRemove" -> (e.member("id") as? String)?.let { noteRemoved(POT_LIST, it) }
             }
         }
     }
 
-    /** `broadcastTaskUpsert`: the change in the account's history (card 2 `sync` `upsert`), as the own devices get it. */
-    private fun noteChanged(task: JSONObject) {
-        val note = JSONObject().put("op", "upsert").put("pot", POT_TASK).put("id", task.optString("id"))
-            .put("stamp", task.member("updatedAt") as? String ?: "").put("hidden", false).put("vol", false).put("origin", deviceName()).put("resend", false)
+    /** `broadcastTaskUpsert`, `broadcastListUpsert`: the change in the account's history (card 2 `sync` `upsert`), as the own devices get it. */
+    private fun noteChanged(pot: String, record: JSONObject) {
+        val note = JSONObject().put("op", "upsert").put("pot", pot).put("id", record.optString("id"))
+            .put("stamp", record.member("updatedAt") as? String ?: "").put("hidden", false).put("vol", false).put("origin", deviceName()).put("resend", false)
         core.act(CARD_ACCOUNT, JSONObject().put("sync", note).toString())
     }
 
     private fun deviceName(): String = core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "deviceName")).orNull() as? String ?: ""
 
-    /** `broadcastTaskRemove`: the deletion in the account's history, so no device brings the task back. */
-    private fun noteRemoved(id: String) {
-        val note = JSONObject().put("op", "remove").put("pot", POT_TASK).put("ids", JSONArray().put(id)).put("many", false)
+    /** `broadcastTaskRemove`, `broadcastListRemove`: the deletion in the account's history, so no device brings it back. */
+    private fun noteRemoved(pot: String, id: String) {
+        val note = JSONObject().put("op", "remove").put("pot", pot).put("ids", JSONArray().put(id)).put("many", false)
             .put("origin", deviceName()).put("at", System.currentTimeMillis()).put("hidden", JSONArray().put(false))
         core.act(CARD_ACCOUNT, JSONObject().put("sync", note).toString())
     }
@@ -566,6 +568,8 @@ class DayTasks internal constructor(
         private const val OWN = ""
         /** `POT_TASK` (`tasks-sync.ts`). */
         private const val POT_TASK = "task"
+        /** `POT_TASK_LIST`. */
+        private const val POT_LIST = "task_list"
         /** Who else a task goes to: its members and, in a group, who may see it. */
         private val SHARED_WITH = listOf("invitedMembers", "viewers")
         private const val TASK_PLACES = "aregoland_task_places"

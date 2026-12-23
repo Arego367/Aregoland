@@ -83,6 +83,10 @@ internal class TaskActs(
     val onOpen: (id: String) -> Unit,
     /** „Neue Aufgabe". */
     val onNew: () -> Unit,
+    /** „+ Eintrag" at the list [list]. */
+    val onAddEntry: (list: String, title: String) -> Unit,
+    /** The page of a list: the pencil at its name, or „Neue Liste" (null). */
+    val onList: (id: String?) -> Unit,
     /** The bytes of a task's photo; null when it is not on this device. Called off the main thread. */
     val picture: (id: String) -> ByteArray?,
 )

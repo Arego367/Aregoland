@@ -65,7 +65,7 @@ import { stampUpdatedAt } from '@/app/lib/calendar-sync';
 import { mergeTaskReplicas } from '@/app/lib/tasks-sync';
 import { buildCalendarResync, chunkCalendarResync } from '@/app/lib/calendar-resync';
 import { callSync } from '@/app/lib/day-core';
-import { TASKS_KEY, addTask, addTaskList, askInTaskSession, cancelTask, changeTask, dayTaskRows, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, loadTaskLists, loadTasks, makeTask, markTaskDone, putOffDays, putOffTask, removeTask, reopenTask, removeTaskList, taskDeadlinePassed, taskReminderRow, taskReminderRules, taskSwitches, taskSubtasks, taskSwitchFields, taskTicksNeeded, taskTurn, taskWaitChoices, taskWaitDeps, taskWaitRows, taskWaitingOn, tickTask, unmarkTaskDone, updateTask, updateTaskList } from '@/app/lib/tasks';
+import { TASKS_KEY, addTask, addTaskList, askInTaskSession, cancelTask, changeTask, changeTaskList, dayTaskRows, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, loadTaskLists, loadTasks, makeTask, markTaskDone, putOffDays, putOffTask, removeTask, reopenTask, removeTaskList, taskDeadlinePassed, taskReminderRow, taskReminderRules, taskSwitches, taskSubtasks, taskSwitchFields, taskTicksNeeded, taskTurn, taskWaitChoices, taskWaitDeps, taskWaitRows, taskWaitingOn, tickTask, unmarkTaskDone, updateTask, updateTaskList } from '@/app/lib/tasks';
 import { renderReminderText, genericReminderTitle } from '@/app/lib/reminder-text';
 import { buildSnapshot } from '@/app/lib/day-widget';
 import { loadDayWidgetFilter } from '@/app/lib/day-preferences';
@@ -5232,6 +5232,59 @@ const taskPage = scenarioOf({
       });
     } finally {
       for (const id of made) removeTask(id);
+    }
+  },
+});
+
+/**
+ * 4477ra (card 5 5.39, 5.46): the page „Neue Liste" / „Liste bearbeiten" and
+ * „+ Eintrag" — what they write, on the web and in the native app. Makes its
+ * own lists and entries and removes them.
+ */
+const listPage = scenarioOf({
+  id: 'calendar.list-page',
+  timeoutMs: 30_000,
+  async run(ctx) {
+    await whenCards();
+    const ME = 'tm-list-me';
+    const made: string[] = [];
+    const lists: string[] = [];
+    const list = (id: string) => loadTaskLists().find((l) => l.id === id);
+    try {
+      await ctx.step('make', async () => {
+        lists.push(addTaskList({ title: 'Testlauf: Liste' }).id);
+        if (list(lists[0])?.title !== 'Testlauf: Liste' || list(lists[0])?.items.length) throw new Error(`made as ${JSON.stringify(list(lists[0]))}`);
+      });
+      await ctx.step('entry', async () => {
+        made.push(makeTask({ title: 'Testlauf: Eintrag', listId: lists[0] }).id);
+        const items = list(lists[0])?.items ?? [];
+        if (items.map((t) => t.id).join() !== made[0] || items[0].status !== 'open') throw new Error(`the list holds ${JSON.stringify(items.map((t) => t.title))}`);
+      });
+      await ctx.step('change', async () => {
+        const before = list(lists[0])?.updatedAt ?? '';
+        const next = changeTaskList(lists[0], { title: 'Testlauf: umbenannt' }, ME, [ME]);
+        if (next?.title !== 'Testlauf: umbenannt' || list(lists[0])?.title !== next.title) throw new Error('the new name was not written');
+        if (list(lists[0])?.items.length !== 1 || (list(lists[0])?.updatedAt ?? '') < before) throw new Error('renaming lost the entry or the newer time');
+        if (changeTaskList('tm-no-list', { title: 'x' }, ME, [ME])) throw new Error('a list that is gone was written');
+      });
+      await ctx.step('locked', async () => {
+        const theirs = addTaskList({ title: 'Testlauf: fremde Liste' }).id;
+        lists.push(theirs);
+        updateTaskList(theirs, { invitedBy: 'tm-list-other' } as Parameters<typeof updateTaskList>[1]);
+        const refused = changeTaskList(theirs, { title: 'Testlauf: umgeschrieben' }, ME, [ME]);
+        const title = list(theirs)?.title;
+        updateTaskList(theirs, { invitedBy: undefined } as Parameters<typeof updateTaskList>[1]);
+        if (refused || title !== 'Testlauf: fremde Liste') throw new Error("somebody else's list was renamed");
+      });
+      await ctx.step('remove', async () => {
+        removeTaskList(lists[0]);
+        const entry = loadTasks().find((t) => t.id === made[0]);
+        if (list(lists[0])) throw new Error('the list still stands');
+        if (!entry || entry.listId) throw new Error('its entry did not stay as a task of its own');
+      });
+    } finally {
+      for (const id of made) removeTask(id);
+      for (const id of lists) if (list(id)) removeTaskList(id);
     }
   },
 });
@@ -24815,6 +24868,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   dayRows,
   taskActs,
   taskPage,
+  listPage,
   taskTurns,
   taskPlaces,
   houseTaskOwnScenario,

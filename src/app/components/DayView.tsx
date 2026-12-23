@@ -64,7 +64,7 @@ import {
   applyTaskCancelMark,
   CANCEL_MARK_ONE_OFF,
   loadTaskLists,
-  updateTaskList,
+  changeTaskList,
   removeTaskList,
   keepRevokedList,
   deleteRevokedList,
@@ -1088,16 +1088,21 @@ export default function DayView({
     // Defense-in-depth (163b): eingeladene Listen sind inhaltlich gesperrt — kein
     // Titel-/Mitglieder-Broadcast durch einen Empfänger (LWW). Item-Status pflegt
     // der Empfänger separat über broadcastListItemStatus.
+    // The core refuses it, and a list that is gone (`changeList`).
     const existingList = taskLists.find((l) => l.id === id);
-    if (existingList && isContentLockedFor(existingList, myDeviceId)) return;
     // 4115t: the group it was made in, and its viewers (view only).
-    const afterTitle = updateTaskList(id, {
+    const afterTitle = changeTaskList(id, {
       title: patch.title,
       ...(patch.groupId ? { groupId: patch.groupId } : {}),
       viewers: patch.viewerIds?.length ? patch.viewerIds : undefined,
-    });
+    }, myDeviceId, ownIds);
+    if (!afterTitle) {
+      setEditingList(null);
+      setTaskLists(loadTaskLists());
+      return;
+    }
     const memberIds = patch.invitedMemberIds ?? [];
-    const listViewerIds = afterTitle && myDeviceId
+    const listViewerIds = myDeviceId
       ? taskViewerTargets({ ...afterTitle, invitedMembers: memberIds.map((deviceId) => ({ deviceId, name: "", role: "editor" as const })) }, myDeviceId)
       : [];
     // 4115t: unticked viewers who are no member now hear of it as a member

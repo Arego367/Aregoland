@@ -603,6 +603,17 @@ export function updateTaskList(
 }
 
 /**
+ * What the list page saves (4477ra, core `changeList`): undefined and nothing
+ * written when the list is gone or somebody else's.
+ */
+export const changeTaskList = (
+  id: string,
+  patch: Partial<Pick<TaskList, "title" | "groupId" | "viewers">>,
+  myDeviceId: string | null | undefined,
+  own: Iterable<string>,
+): TaskList | undefined => tasksAct("changeList", { id, patch, myDeviceId: myDeviceId ?? undefined, own: [...own] });
+
+/**
  * Entfernt die Liste. Tasks der Liste bleiben bestehen — ihre `listId` wird
  * gelöscht, sodass sie als freistehende Tasks weiterleben (kein Datenverlust).
  * War die Liste GETEILT (817b), verlieren die frei werdenden Items ihre Teilung

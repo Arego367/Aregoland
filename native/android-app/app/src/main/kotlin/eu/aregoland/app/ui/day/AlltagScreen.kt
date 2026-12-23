@@ -217,6 +217,8 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     var form by rememberSaveable(stateSaver = FormStartSaver) { mutableStateOf<FormStart?>(null) }
     // 4477qz: the task page — a tapped task or a new one.
     var taskAt by rememberSaveable(stateSaver = TaskStartSaver) { mutableStateOf<TaskStart?>(null) }
+    // 4477ra: the list page — a list's pencil or a new one.
+    var listAt by rememberSaveable(stateSaver = ListStartSaver) { mutableStateOf<ListStart?>(null) }
     var proposing by rememberSaveable(stateSaver = ProposalStartSaver) { mutableStateOf<ProposalStart?>(null) }
     // null = not read yet: a free slot opens nothing until it is known who may create.
     var proposes by remember { mutableStateOf<Boolean?>(null) }
@@ -230,6 +232,11 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     if (taskStart != null) {
         // A sub-task opened from its parent's page starts afresh.
         key(taskStart) { AlltagTaskForm(day, paint, taskStart, onDone = { taskAt = null }, onOpen = { taskAt = TaskStart(it) }, onMenu = onMenu) }
+        return
+    }
+    val listStart = listAt
+    if (listStart != null) {
+        AlltagListForm(day, listStart, onSaved = { listAt = null }, onDone = { listAt = null }, onMenu = onMenu)
         return
     }
     // 4477nx: a child not yet deciding for itself proposes instead (5.30).
@@ -464,6 +471,8 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                     onOpen = { id -> taskAt = TaskStart(id) },
                     // A new task is due on the shown day, today without a date (as on the web).
                     onNew = { taskAt = TaskStart(null, if (shownDay == today) "" else shownDay) },
+                    onAddEntry = { list, title -> write(list, false) { day.lists.addEntry(list, title) } },
+                    onList = { id -> listAt = ListStart(id) },
                     picture = day.tasks.photos::bytes,
                 ),
             )
