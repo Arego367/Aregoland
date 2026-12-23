@@ -19,13 +19,15 @@
  *
  *   `[Testlauf] house.node-call-sfu <nonce>` (5661d) → the same join, but this
  *   call moves to the node's SFU above one participant: the receipt says this
- *   device is on the SFU and the founder's sound arrives here over it.
+ *   device is on the SFU and the founder's sound arrives here over it; its own
+ *   microphone, off before the move, is still off after it (6831) and only
+ *   then switched on, so that the founder hears it.
  *   `[Testlauf] house.node-call-picture <nonce>` (6802) → in that same call
  *   this device turns a drawn camera on; the receipt says the founder's
  *   camera arrives here over the SFU and is decoded.
  *   `[Testlauf] house.node-call-mic <nonce>` (6873) → in that same call this
- *   device switches its microphone on; the receipt says it is on here and at
- *   the SFU. The founder asks again after it has muted this device. The first
+ *   device's microphone is on, here and at the SFU; the founder asks again
+ *   after it has muted this device, which then switches it on itself. The first
  *   time (6831) the microphone is then lost twice over the SFU: once it cannot
  *   be fetched again — the call says so and does not take it for switched off,
  *   a tap brings it back — and once it comes back by itself, unmuted.
@@ -49,6 +51,7 @@ import { SpaceCallManager } from '@/app/lib/space-call-manager';
 import { countPictures, countSound, PICTURES_ENOUGH } from '@/app/lib/testmode/node-call-media';
 import { drawnPicture, type DrawnPicture } from '@/app/lib/testmode/drawn-picture';
 import type { MicLoss } from '@/app/lib/call-mic';
+import { testCallsSilent } from '@/app/lib/test-app';
 import { getLineProof } from '@/app/auth/ownership-proof';
 
 export const NODE_CALL_JOIN_SCENARIO = 'house.node-call-join';
@@ -73,7 +76,7 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const idHex = (id: unknown): string => String(id ?? '').replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
 
 /** The call held for a founder: its end, called by the leave text or the hold's time. */
-let held: { peer: string; mgr: SpaceCallManager; camera: DrawnPicture | null; loss: MicLoss | null; micLost: boolean; end: () => Promise<void> } | null = null;
+let held: { peer: string; mgr: SpaceCallManager; camera: DrawnPicture | null; loss: MicLoss | null; micAsked: boolean; end: () => Promise<void> } | null = null;
 
 /** `house.node-call-join` from `peer`: join its Testhaus' call over the node and read its signals (`sfu`: its sound over the node's SFU). */
 export async function nodeCallJoin(peer: string, nonce: string, sfu = false): Promise<void> {
@@ -115,6 +118,8 @@ export async function nodeCallJoin(peer: string, nonce: string, sfu = false): Pr
   // 6831: `nodeCallMic` ends the microphone by hand; set before the call listens to it.
   const unhear = sfu ? (await import('@/app/lib/testmode/own-trouble-check')).hearMadeEvents() : () => {};
   if (sfu) mgr.setSfuAbove(1);
+  // A test device's microphone is off from the start (5144).
+  const offBefore = testCallsSilent();
   let ended = false;
   const end = async () => {
     if (ended) return;
@@ -130,7 +135,7 @@ export async function nodeCallJoin(peer: string, nonce: string, sfu = false): Pr
     mgr.destroy();
     holdForHouseCall(null);
   };
-  held = { peer, mgr, camera: null, loss: null, micLost: false, end };
+  held = { peer, mgr, camera: null, loss: null, micAsked: false, end };
   try {
     void mgr.join(sp.id, identity.deviceId, 'audio', houseCallE2EE(sp.id, identity.deviceId),
       (ws: WebSocket) => getLineProof(ws, identity, 'auth').catch(() => null) as Promise<Record<string, unknown> | null>);
@@ -150,6 +155,11 @@ export async function nodeCallJoin(peer: string, nonce: string, sfu = false): Pr
       if (errors.length) throw new Error(`der Haus-Anruf meldete ${errors.join(', ')}`);
       if (way.mode !== 'sfu') throw new Error(`der Anruf ging hier nicht auf den Video-Server des Knotens (${way.error ?? (way.available ? 'kein Wechsel' : 'der Knoten bietet keinen an')})`);
       if (packets === 0) throw new Error(`über den Video-Server des Knotens kam hier kein Ton des Gründers an (${NODE_CALL_SIGNAL_WAIT_MS / 1000} s gewartet)`);
+      // 6831: LiveKit switched a microphone on that was off when it was handed over.
+      // The founder's sound may be here before the own microphone is out there.
+      while (mgr.sfuMicMuted() === null && !ended && Date.now() < signalsUntil) await pause(100);
+      if (offBefore && (mgr.isMicEnabled() || mgr.sfuMicMuted() !== true)) throw new Error(`das Mikrofon war stumm und ist nach dem Wechsel auf den Video-Server hier ${mgr.isMicEnabled() ? 'an' : 'aus'}, dort ${mgr.sfuMicMuted() ? 'stumm' : 'nicht stumm'}`);
+      if (!mgr.isMicEnabled()) mgr.toggleMic();
     }
     while (!sfu && (sdp === 0 || ice === 0) && Date.now() < signalsUntil && !ended) await pause(500);
     if (!sfu && (sdp === 0 || ice === 0)) throw new Error(`über den Knoten kamen vom Gründer ${sdp} SDP und ${ice} ICE (${NODE_CALL_SIGNAL_WAIT_MS / 1000} s gewartet)`);
@@ -195,24 +205,25 @@ export async function nodeCallPicture(peer: string, nonce: string): Promise<void
 }
 
 /**
- * `house.node-call-mic` from `peer`: the microphone, off until now, on as the
- * own button does it — here and at the SFU. Asked twice: a test device's
- * starts off, and the founder mutes it in between.
+ * `house.node-call-mic` from `peer`: the microphone on, here and at the
+ * SFU. Asked twice: it is on since the move, the founder mutes it in between,
+ * and then the own button switches it on again.
  */
 export async function nodeCallMic(peer: string, nonce: string): Promise<void> {
   const say = (why: string) => sendText(peer, trailText(nonce, why));
   const call = held;
   if (!call || call.peer !== peer) return say('dieses Gerät hält keinen Anruf dieses Gründers');
   const { mgr } = call;
-  if (mgr.isMicEnabled()) return say('das Mikrofon ist hier an, es sollte aus sein');
-  mgr.toggleMic();
+  const first = !call.micAsked;
+  call.micAsked = true;
+  if (!first && mgr.isMicEnabled()) return say('das Mikrofon ist hier an, es sollte aus sein');
+  if (!mgr.isMicEnabled()) mgr.toggleMic();
   const until = Date.now() + NODE_CALL_SIGNAL_WAIT_MS;
   const on = () => mgr.isMicEnabled() && mgr.sfuMicMuted() === false;
   while (!on() && held === call && Date.now() < until) await pause(100);
   if (!on()) return say(`nach dem Einschalten ist das Mikrofon hier ${mgr.isMicEnabled() ? 'an' : 'aus'}, auf dem Video-Server ${mgr.sfuMicMuted() ? 'stumm' : 'nicht stumm'}`);
   // A hidden page may lose its microphone by rule: nothing to see there.
-  if (!call.micLost && document.visibilityState === 'visible') {
-    call.micLost = true;
+  if (first && document.visibilityState === 'visible') {
     const why = await micLostOverSfu(call, on, () => held === call && Date.now() < until);
     if (why) return say(why);
   }

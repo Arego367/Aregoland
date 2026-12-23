@@ -18836,7 +18836,8 @@ const houseTransport = scenarioOf({
  *  - `sfu-picture` (6802): both turn a drawn camera on in that call; the
  *    member's receipt says it decoded this device's pictures, and the
  *    member's are decoded here;
- *  - `sfu-mute` (6873): the member's microphone on, muted by this device as
+ *  - `sfu-mute` (6873): the member's microphone, on since the move (6831: off
+ *    before it and still off after it, then switched on), muted by this device as
  *    the moderator — the SFU holds it muted — and on again by the member's own
  *    switch: the SFU passes it on again.
  * Figures: `nodeFrames` (the node's call and question frames on the line),
@@ -19058,6 +19059,8 @@ const houseNodeCall = scenarioOf({
             if (sfuErrors.length) throw new Error(`der Haus-Anruf meldete ${sfuErrors.join(', ')}`);
             if (c.getState() !== 'active') throw new Error(`der zweite Haus-Anruf kam nicht zustande (Zustand ${c.getState()})`);
             if (!c.sfuWay().available) throw new Error(c.sfuWay().error ?? 'der Knoten bietet dem Anruf keinen Video-Server an');
+            // 6831: a test device's microphone starts off, and one that is off passes no sound over the SFU.
+            if (!c.isMicEnabled()) c.toggleMic();
             const nonce = newNonce();
             asked = true;
             await sendText(member.deviceId, testText(NODE_CALL_SFU_SCENARIO, nonce));

@@ -30,6 +30,8 @@ import {
   VideoPresets,
   ConnectionState,
   BaseKeyProvider,
+  LocalAudioTrack,
+  LocalVideoTrack,
   type E2EEOptions,
   type RemoteTrack,
   type TrackPublication,
@@ -159,6 +161,10 @@ export class LiveKitManager {
           resolution: VideoPresets.h720.resolution,
         },
         e2ee: e2eeOptions,
+        // 6831: the tracks are the call's, not LiveKit's. It stopped them when
+        // the SFU went (without an event, so nobody noticed), and the call went
+        // on over the mesh or the next server with a dead microphone.
+        stopLocalTrackOnUnpublish: false,
       });
 
       room.on(RoomEvent.Connected, () => this.setStatus('connected'));
@@ -224,17 +230,27 @@ export class LiveKitManager {
   async publishTracks(localStream: MediaStream): Promise<void> {
     if (!this.room || this.room.state !== ConnectionState.Connected) return;
 
-    for (const track of localStream.getAudioTracks()) {
-      await this.room.localParticipant.publishTrack(track, {
-        source: Track.Source.Microphone,
-      });
-    }
-    for (const track of localStream.getVideoTracks()) {
-      await this.room.localParticipant.publishTrack(track, {
-        source: Track.Source.Camera,
-        videoEncoding: VideoPresets.h720.encoding,
-      });
-    }
+    for (const track of localStream.getAudioTracks()) await this.publishOwn('audio', track);
+    for (const track of localStream.getVideoTracks()) await this.publishOwn('video', track);
+  }
+
+  /**
+   * The microphone or camera out to the SFU, on or off as it is. 6831: a
+   * track handed to LiveKit as it stands is switched ON by it — who had muted
+   * themselves went live when the call moved to the video server. So one that
+   * is off is muted before it is published.
+   */
+  private async publishOwn(kind: 'audio' | 'video', track: MediaStreamTrack): Promise<void> {
+    const local = this.room?.localParticipant;
+    if (!local) return;
+    const on = track.enabled;
+    const own = kind === 'audio' ? new LocalAudioTrack(track, track.getConstraints()) : new LocalVideoTrack(track, track.getConstraints());
+    if (!on) await own.mute();
+    await local.publishTrack(own, kind === 'audio'
+      ? { source: Track.Source.Microphone }
+      : { source: Track.Source.Camera, videoEncoding: VideoPresets.h720.encoding });
+    // Switched while it was being published: the publication follows.
+    if (track.enabled !== on) await this.switchPublication(kind, track.enabled);
   }
 
   /** Screen-Share-Track als eigene Quelle publishen. */
@@ -269,10 +285,7 @@ export class LiveKitManager {
         return;
       }
     }
-    await this.room.localParticipant.publishTrack(track, {
-      source: Track.Source.Camera,
-      videoEncoding: VideoPresets.h720.encoding,
-    });
+    await this.publishOwn('video', track);
   }
 
   /** 4893 — the camera out of the SFU call: its publication goes, the others unsubscribe it. */
@@ -337,7 +350,7 @@ export class LiveKitManager {
     // Erst loslassen, dann trennen: ihr `Disconnected` ist dann kein Verlust (3278).
     this.room = null;
     if (room) {
-      try { room.disconnect(); } catch { /* ok */ }
+      try { void room.disconnect(false); } catch { /* ok */ }
     }
     this.keyProvider = null;
     this.screenPublication = null;
