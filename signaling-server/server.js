@@ -10132,7 +10132,10 @@ function releaseConnectionIdentity(ws, deviceId) {
     if (sockets) {
       sockets.delete(ws);
       // Report offline only when no other tab/device is connected any more.
-      if (sockets.size === 0) onlineUsers.delete(deviceId);
+      if (sockets.size === 0) {
+        onlineUsers.delete(deviceId);
+        joinsAfterFounderLeft(deviceId); // 6832
+      }
     }
     // Clear the hidden set when no socket of this id is left.
     if (wasHidden && (!sockets || sockets.size === 0)) {
@@ -14722,7 +14725,40 @@ function founderDevicesOnline(spaceId) {
   return ids.filter((id) => [...(onlineUsers.get(id) ?? [])].some((ws) => ws.readyState === 1)).length;
 }
 
-/** 3510do: hand open requests to the house's granted node(s) online — `userIds` or every open one. Returns the copies sent. */
+// 6832: a request that came while a founder device was still online stays with
+// the founder. When his last device goes, the node takes it over as if it had
+// come now. Before, it waited for the node's next login (days), and whoever
+// asked in the seconds before the founder closed his app waited with it. The
+// pause lets a line that only reconnects come back first.
+const FOUNDER_LEFT_HAND_MS = 10_000;
+const founderLeftTimers = new Map(); // device id → timer
+function joinsAfterFounderLeft(deviceId) {
+  const id = String(deviceId);
+  if (!db || founderLeftTimers.has(id)) return;
+  const timer = setTimeout(() => {
+    founderLeftTimers.delete(id);
+    if (onlineUsers.has(id)) return;
+    try {
+      // The row names the stored founder device; the one that left may be another of his.
+      const ids = collectPermittedAccountDeviceIds(id).map(String);
+      const rows = db.exec(
+        `SELECT DISTINCT space_id FROM join_requests WHERE status = 'pending' AND gruender_id IN (${ids.map(() => '?').join(',')})`, ids);
+      for (const [spaceId] of rows.length ? rows[0].values : []) {
+        const sent = handInviteJoinsToNode(String(spaceId));
+        if (sent) console.log(`[join] open requests handed to the node after the founder left (${sent})`);
+      }
+    } catch (err) { console.error('[join] handing after the founder left failed:', err?.message || err); }
+  }, FOUNDER_LEFT_HAND_MS);
+  timer.unref?.();
+  founderLeftTimers.set(id, timer);
+}
+
+/**
+ * 3510do: hand open requests to the house's granted node(s) online — `userIds`
+ * or every open one. Returns the copies sent. With neither `userIds` nor `only`
+ * (6832, the founder left) a request without a code goes only to a line that
+ * was not given it yet: the node shows it to the admins and keeps it.
+ */
 function handInviteJoinsToNode(spaceId, { userIds = null, only = null } = {}) {
   if (!db || !spaceId) return 0;
   // 6525cp: a fresh request (userIds named) that does not reach a node says
@@ -14755,7 +14791,12 @@ function handInviteJoinsToNode(spaceId, { userIds = null, only = null } = {}) {
       if (!vollmachtKnoten(String(spaceId), String(session.node_id))) continue;
       // 3510eo: each node gets only the copy sealed for it.
       const own = found.nodeSealed.find((x) => x?.node_id === String(session.node_id));
-      try { nodeWs.send(JSON.stringify({ ...found.frame, ...(own ? { node_sealed: own.sealed } : {}) })); sent++; toThis++; } catch {}
+      const shown = (nodeWs._joinsShown ??= new Set());
+      if (!found.frame.invite && !userIds && !only && shown.has(String(userId))) continue;
+      try {
+        nodeWs.send(JSON.stringify({ ...found.frame, ...(own ? { node_sealed: own.sealed } : {}) })); sent++; toThis++;
+        if (!found.frame.invite) shown.add(String(userId));
+      } catch {}
     }
     if (fresh) console.log(toThis ? `[join] invite request handed to the node (${toThis})` : '[join] invite request not handed to the node: no granted node online');
   }
@@ -19824,7 +19865,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       ]);
       // 3510do: a founder's invite with no founder device online — the house's
       // node carries it out (`joinForNode`; 3510eo: without a code its admins decide); a node that is away gets it
-      // at its next login.
+      // at its next login, one asked while a founder device is on when that one leaves (6832).
       handInviteJoinsToNode(String(space_id), { userIds: [String(user_id)] });
 
       res.writeHead(200, { 'Content-Type': 'application/json' });

@@ -163,7 +163,10 @@ export async function memberJoinFounder(peer: string, nonce: string): Promise<vo
     await reconcileGroup(sp.id);
 
     await sendText(peer, trailText(joinNonce.away(nonce), 'weg'));
-    // The word has to leave before every socket closes.
+    // The word has to leave before every socket closes. J knocks on that word,
+    // so its request usually still finds this device online; the server hands
+    // it to the node about 10 s after this device left (6832). Nobody answers
+    // it before: the founder's app takes nobody in without a tap.
     await pause(8_000);
     away = true;
     stepAway(MEMBER_JOIN_FOUNDER_MS);

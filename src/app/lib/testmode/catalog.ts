@@ -18719,7 +18719,7 @@ const houseMemberAway = scenarioOf({
  *  - `leave`: J's main identity leaves the Testhaus (as „Haus verlassen") — the
  *    founder sees it and removes its leaf, then says „weg" and steps off the
  *    server (away.ts) for {@link MEMBER_JOIN_FOUNDER_MS};
- *  - `join`: with no founder device on, J makes the profile „Prüf-J <nonce>"
+ *  - `join`: as the founder leaves, J makes the profile „Prüf-J <nonce>"
  *    as the join dialog does (`bindJoinProfile`, „neu"), looks the code up and
  *    knocks under it (`sendHouseJoin`); the node carries the founder's code out
  *    (3510do) — green when the house stands here with the profile in its roster;
@@ -18848,7 +18848,10 @@ const houseMemberJoinAway = scenarioOf({
         await sendText(founder.deviceId, trailText(joinNonce.left(nonce), 'ausgetreten'));
         await ask(() => fromFounder(joinNonce.away(nonce)) !== null, MEMBER_JOIN_LEAVE_WAIT_MS + 2 * 60_000, `${TESTHAUS_FOUNDER_ROLE} sagte nicht „weg"`);
       });
-      // The founder's „weg" left just before its sockets closed; it is gone from here on.
+      // The founder's „weg" leaves 8 s before its sockets close, so the knock
+      // usually still finds it online: the server hands the request to the node
+      // about 10 s after the founder left (6832). No tap answers it before — the
+      // founder's app takes nobody in by itself.
       const awayAt = Date.now();
       await ctx.step('join', async () => {
         const looked = await lookupHouseInvite(code);
