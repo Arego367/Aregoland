@@ -2,6 +2,12 @@
   "$schema": "https://schema.tauri.app/config/2",
   "identifier": "eu.aregoland.app",
   "productName": "Aregoland",
+  "build": {
+    "beforeBuildCommand": {
+      "script": "node ../android-config-changes.mjs gen/android",
+      "cwd": "."
+    }
+  },
   "bundle": {
     "android": {
       "minSdkVersion": 24,

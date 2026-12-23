@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
@@ -739,6 +740,10 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         // Benachrichtigung zu zeigen (dann greift das In-App-Banner — kein Doppel).
         registerVisibilityTracking()
 
+        // 6884: a rebuilt activity leaves no old page behind (the net under
+        // desktop/android-config-changes.mjs, which keeps it from being rebuilt).
+        RebuiltActivity.endOldPages(activity) { old -> if (callWebView === old) callWebView = null }
+
         // Kaltstart: wurde die App durch das Antippen der Anruf-Benachrichtigung
         // (Annehmen/Ablehnen/Full-Screen) gestartet, traegt der Launch-Intent die
         // Anruf-Action — jetzt verarbeiten (Events puffern bis drainPendingCallEvents).
@@ -760,6 +765,10 @@ class AregolandNativePlugin(private val activity: Activity) : Plugin(activity) {
         // Tap auf eine Weck-Meldung bei lebender App — das Ziel geht direkt in
         // die WebView. Beim Kaltstart greift stattdessen der load()-Pfad.
         consumeNotificationTargetIntent(intent)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        SystemTextSize.follow(callWebView, newConfig)
     }
 
     /**

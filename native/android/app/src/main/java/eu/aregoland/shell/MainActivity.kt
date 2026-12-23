@@ -37,6 +37,7 @@ import android.widget.Toast
 import eu.aregoland.plugin.nativebridge.BootCover
 import eu.aregoland.plugin.nativebridge.CallDiagStore
 import eu.aregoland.plugin.nativebridge.CaptureFiles
+import eu.aregoland.plugin.nativebridge.SystemTextSize
 import eu.aregoland.shell.core.AppStore
 import eu.aregoland.shell.core.CaptureKind
 import eu.aregoland.shell.core.MediaPickerChoice
@@ -176,6 +177,12 @@ class MainActivity : Activity() {
     override fun onPause() {
         native?.paused()
         super.onPause()
+    }
+
+    /** 6884: the manifest names every change, so the page stays and takes the new font size here. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        SystemTextSize.follow(shellWebView, newConfig)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
