@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="day_widget_label">Dag</string>
+    <string name="day_widget_description">Dagens aftaler, fødselsdage og opgaver — direkte på startskærmen.</string>
+    <string name="day_widget_empty">Intet planlagt</string>
+    <string name="month_widget_label">Dag — Måned</string>
+    <string name="month_widget_description">Månedskalender med prikker på dage med aftaler, opgaver eller fødselsdage.</string>
+    <string name="weather_widget_label">Aregoland-vejr</string>
+    <string name="weather_widget_description">Vejret hjemme hos dig — privatliv først, ingen reklamer.</string>
+    <string name="weather_widget_icon_desc">Vejrsymbol</string>
+    <string name="weather_widget_setup">Vælg placering</string>
+    <string name="weather_widget_loading">Indlæser …</string>
+    <string name="weather_widget_today">I dag</string>
+    <string name="weather_widget_updated">opdateret %1$s</string>
+    <string name="autofill_code_for">2FA-kode til %1$s</string>
+    <string name="autofill_confirm_title">Aregoland: Bekræft udfyldning</string>
+    <string name="autofill_use_screen_lock">Brug skærmlås</string>
+    <string name="passkey_account">Boks</string>
+    <string name="passkey_create_description">Denne passkey gemmes i din Aregoland-boks, på alle dine enheder.</string>
+    <string name="passkey_get_title">Aregoland: Bekræft login</string>
+    <string name="passkey_create_title">Aregoland: Opret passkey</string>
+    <string name="call_channel_silent_name">Opkald (ro-perioder)</string>
+    <string name="call_channel_silent_desc">Viser indgående opkald i dine ro-perioder — uden ringetone og vibration.</string>
+    <string name="webview_too_old">Aregoland har brug for en nyere version af “Android System WebView”. Opdater den i Play Butik.</string>
+</resources>

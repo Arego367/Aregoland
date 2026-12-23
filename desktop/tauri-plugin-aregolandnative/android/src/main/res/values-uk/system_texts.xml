@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="day_widget_label">День</string>
+    <string name="day_widget_description">Зустрічі, дні народження та завдання на сьогодні — просто на головному екрані.</string>
+    <string name="day_widget_empty">Нічого не заплановано</string>
+    <string name="month_widget_label">День — Місяць</string>
+    <string name="month_widget_description">Календар на місяць із крапками в дні, коли є зустрічі, завдання або дні народження.</string>
+    <string name="weather_widget_label">Погода Aregoland</string>
+    <string name="weather_widget_description">Погода там, де твій дім — приватність передусім, без реклами.</string>
+    <string name="weather_widget_icon_desc">Значок погоди</string>
+    <string name="weather_widget_setup">Вибрати місцезнаходження</string>
+    <string name="weather_widget_loading">Завантаження…</string>
+    <string name="weather_widget_today">Сьогодні</string>
+    <string name="weather_widget_updated">оновлено %1$s</string>
+    <string name="autofill_code_for">Код 2FA для %1$s</string>
+    <string name="autofill_confirm_title">Aregoland: підтверди заповнення</string>
+    <string name="autofill_use_screen_lock">Використати блокування екрана</string>
+    <string name="passkey_account">Сейф</string>
+    <string name="passkey_create_description">Passkey збережеться у твоєму сейфі Aregoland, на всіх твоїх пристроях.</string>
+    <string name="passkey_get_title">Aregoland: підтверди вхід</string>
+    <string name="passkey_create_title">Aregoland: створення passkey</string>
+    <string name="call_channel_silent_name">Дзвінки (тихі години)</string>
+    <string name="call_channel_silent_desc">Показує вхідні дзвінки у твої тихі години — без мелодії та вібрації.</string>
+    <string name="webview_too_old">Aregoland потребує новішої версії «Android System WebView». Онови її в Play Маркеті.</string>
+</resources>

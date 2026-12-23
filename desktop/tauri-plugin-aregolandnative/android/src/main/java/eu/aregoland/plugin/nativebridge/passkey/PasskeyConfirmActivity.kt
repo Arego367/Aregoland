@@ -23,6 +23,7 @@ import androidx.credentials.exceptions.domerrors.InvalidStateError
 import androidx.credentials.exceptions.domerrors.NotSupportedError
 import androidx.credentials.exceptions.publickeycredential.CreatePublicKeyCredentialDomException
 import androidx.credentials.provider.PendingIntentHandler
+import eu.aregoland.plugin.nativebridge.NotifTextsStore
 import eu.aregoland.plugin.nativebridge.R
 import org.json.JSONArray
 import org.json.JSONObject
@@ -111,7 +112,7 @@ class PasskeyConfirmActivity : Activity() {
         if (item == null || !PasskeyAuthenticator.rpIdAllowed(rpId, host)) return failGet(GetCredentialUnknownException())
         val challenge = json.getString("challenge")
         confirm(
-            getString(R.string.passkey_get_title),
+            NotifTextsStore.text(this, R.string.passkey_get_title),
             getString(R.string.passkey_subtitle, rpId, item.userName.ifEmpty { item.name }),
             onOk = {
                 try {
@@ -181,7 +182,7 @@ class PasskeyConfirmActivity : Activity() {
             return failCreate(CreatePublicKeyCredentialDomException(InvalidStateError()))
         }
         confirm(
-            getString(R.string.passkey_create_title),
+            NotifTextsStore.text(this, R.string.passkey_create_title),
             getString(R.string.passkey_subtitle, rpId, userName),
             onOk = {
                 try {

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="day_widget_label">Cotidian</string>
+    <string name="day_widget_description">Evenimentele, zilele de naștere și sarcinile de astăzi — direct pe ecranul de pornire.</string>
+    <string name="day_widget_empty">Nimic planificat</string>
+    <string name="month_widget_label">Cotidian — Lună</string>
+    <string name="month_widget_description">Calendar lunar cu puncte în zilele cu evenimente, sarcini sau zile de naștere.</string>
+    <string name="weather_widget_label">Vremea Aregoland</string>
+    <string name="weather_widget_description">Vremea de acasă — confidențialitatea pe primul loc, fără reclame.</string>
+    <string name="weather_widget_icon_desc">Pictogramă meteo</string>
+    <string name="weather_widget_setup">Alege locația</string>
+    <string name="weather_widget_loading">Se încarcă …</string>
+    <string name="weather_widget_today">Azi</string>
+    <string name="weather_widget_updated">actualizat: %1$s</string>
+    <string name="autofill_code_for">Cod 2FA pentru %1$s</string>
+    <string name="autofill_confirm_title">Aregoland: confirmă completarea</string>
+    <string name="autofill_use_screen_lock">Folosește blocarea ecranului</string>
+    <string name="passkey_account">Seif</string>
+    <string name="passkey_create_description">Passkey-ul ajunge în seiful tău Aregoland, pe toate dispozitivele tale.</string>
+    <string name="passkey_get_title">Aregoland: confirmă autentificarea</string>
+    <string name="passkey_create_title">Aregoland: creează un passkey</string>
+    <string name="call_channel_silent_name">Apeluri (ore de liniște)</string>
+    <string name="call_channel_silent_desc">Arată apelurile primite în orele tale de liniște — fără sonerie și vibrații.</string>
+    <string name="webview_too_old">Aregoland are nevoie de o versiune mai nouă de „Android System WebView”. Actualizeaz-o în Magazin Play.</string>
+</resources>

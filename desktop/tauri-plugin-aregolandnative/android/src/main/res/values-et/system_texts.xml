@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="day_widget_label">Päev</string>
+    <string name="day_widget_description">Tänased sündmused, sünnipäevad ja ülesanded — otse avakuval.</string>
+    <string name="day_widget_empty">Midagi pole plaanis</string>
+    <string name="month_widget_label">Päev — Kuu</string>
+    <string name="month_widget_description">Kuukalender, kus täpid märgivad sündmuste, ülesannete või sünnipäevadega päevi.</string>
+    <string name="weather_widget_label">Aregolandi ilm</string>
+    <string name="weather_widget_description">Ilm sinu kodukohas — privaatsus ennekõike, reklaamideta.</string>
+    <string name="weather_widget_icon_desc">Ilma sümbol</string>
+    <string name="weather_widget_setup">Vali asukoht</string>
+    <string name="weather_widget_loading">Laadimine …</string>
+    <string name="weather_widget_today">Täna</string>
+    <string name="weather_widget_updated">uuendatud %1$s</string>
+    <string name="autofill_code_for">2FA-kood: %1$s</string>
+    <string name="autofill_confirm_title">Aregoland: kinnita täitmine</string>
+    <string name="autofill_use_screen_lock">Kasuta ekraanilukku</string>
+    <string name="passkey_account">Seif</string>
+    <string name="passkey_create_description">Passkey salvestatakse sinu Aregolandi seifi, kõigis sinu seadmetes.</string>
+    <string name="passkey_get_title">Aregoland: kinnita sisselogimine</string>
+    <string name="passkey_create_title">Aregoland: loo passkey</string>
+    <string name="call_channel_silent_name">Kõned (vaikne aeg)</string>
+    <string name="call_channel_silent_desc">Näitab sissetulevaid kõnesid sinu vaiksel ajal — ilma helina ja vibratsioonita.</string>
+    <string name="webview_too_old">Aregoland vajab „Android System WebView“ uuemat versiooni. Palun uuenda seda Play poes.</string>
+</resources>

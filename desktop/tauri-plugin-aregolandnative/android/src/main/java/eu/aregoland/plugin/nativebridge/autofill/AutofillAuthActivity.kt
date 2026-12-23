@@ -14,6 +14,7 @@ import android.view.autofill.AutofillId
 import android.view.autofill.AutofillManager
 import android.view.autofill.AutofillValue
 import android.widget.RemoteViews
+import eu.aregoland.plugin.nativebridge.NotifTextsStore
 import eu.aregoland.plugin.nativebridge.R
 
 /**
@@ -60,7 +61,7 @@ class AutofillAuthActivity : Activity() {
     @TargetApi(Build.VERSION_CODES.P)
     private fun askBiometric() {
         val builder = BiometricPrompt.Builder(this)
-            .setTitle(getString(R.string.autofill_confirm_title))
+            .setTitle(NotifTextsStore.text(this, R.string.autofill_confirm_title))
             .setSubtitle(intent.getStringExtra(EXTRA_TITLE) ?: "")
         when {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
@@ -74,7 +75,7 @@ class AutofillAuthActivity : Activity() {
             }
             else -> {
                 // Android 9: fingerprint only in this prompt — the second button leads to the screen lock instead.
-                builder.setNegativeButton(getString(R.string.autofill_use_screen_lock), mainExecutor) { _, _ -> askScreenLock() }
+                builder.setNegativeButton(NotifTextsStore.text(this, R.string.autofill_use_screen_lock), mainExecutor) { _, _ -> askScreenLock() }
             }
         }
         val signal = CancellationSignal().also { cancel = it }
@@ -93,7 +94,7 @@ class AutofillAuthActivity : Activity() {
         val km = getSystemService(KEYGUARD_SERVICE) as KeyguardManager
         @Suppress("DEPRECATION")
         val confirm = km.createConfirmDeviceCredentialIntent(
-            getString(R.string.autofill_confirm_title),
+            NotifTextsStore.text(this, R.string.autofill_confirm_title),
             intent.getStringExtra(EXTRA_TITLE) ?: "",
         )
         if (confirm == null) finishEmpty() else startActivityForResult(confirm, REQUEST_CONFIRM)

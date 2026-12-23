@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="day_widget_label">Jum</string>
+    <string name="day_widget_description">Appuntamenti, għeluq snin u kompiti tal-lum — direttament fuq l-iskrin prinċipali.</string>
+    <string name="day_widget_empty">Xejn ippjanat</string>
+    <string name="month_widget_label">Jum — Xahar</string>
+    <string name="month_widget_description">Kalendarju tax-xahar b’tikek fil-jiem b’appuntamenti, kompiti jew għeluq snin.</string>
+    <string name="weather_widget_label">It-temp ta’ Aregoland</string>
+    <string name="weather_widget_description">It-temp fil-post ta’ darek — il-privatezza l-ewwel, l-ebda reklamar.</string>
+    <string name="weather_widget_icon_desc">Ikona tat-temp</string>
+    <string name="weather_widget_setup">Agħżel post</string>
+    <string name="weather_widget_loading">Qed jillowdja …</string>
+    <string name="weather_widget_today">Illum</string>
+    <string name="weather_widget_updated">aġġornat: %1$s</string>
+    <string name="autofill_code_for">Kodiċi 2FA għal %1$s</string>
+    <string name="autofill_confirm_title">Aregoland: ikkonferma l-mili</string>
+    <string name="autofill_use_screen_lock">Uża s-sakra tal-iskrin</string>
+    <string name="passkey_account">Kaxxaforti</string>
+    <string name="passkey_create_description">Il-passkey tmur fil-kaxxaforti tiegħek ta’ Aregoland, fuq l-apparati kollha tiegħek.</string>
+    <string name="passkey_get_title">Aregoland: ikkonferma d-dħul</string>
+    <string name="passkey_create_title">Aregoland: oħloq passkey</string>
+    <string name="call_channel_silent_name">Sejħiet (ħinijiet ta’ kwiet)</string>
+    <string name="call_channel_silent_desc">Juri s-sejħiet deħlin fil-ħinijiet ta’ kwiet tiegħek — mingħajr ton tas-sejħa u vibrazzjoni.</string>
+    <string name="webview_too_old">Aregoland jeħtieġ verżjoni aktar ġdida ta’ “Android System WebView”. Jekk jogħġbok aġġornaha fil-Play Store.</string>
+</resources>

@@ -304,10 +304,10 @@ object IncomingCallNotifier {
         if (nm.getNotificationChannel(CALL_CHANNEL_SILENT_ID) != null) return
         val channel = NotificationChannel(
             CALL_CHANNEL_SILENT_ID,
-            ctx.getString(R.string.call_channel_silent_name),
+            NotifTextsStore.text(ctx, R.string.call_channel_silent_name),
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
-            description = ctx.getString(R.string.call_channel_silent_desc)
+            description = NotifTextsStore.text(ctx, R.string.call_channel_silent_desc)
             setSound(null, null)
             enableVibration(false)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC

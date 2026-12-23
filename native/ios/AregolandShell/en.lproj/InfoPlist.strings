@@ -1,0 +1,3 @@
+/* 6785: what the system asks when the app wants the camera or the microphone, one file per language. */
+"NSCameraUsageDescription" = "Aregoland needs the camera for video calls and photos.";
+"NSMicrophoneUsageDescription" = "Aregoland needs the microphone for calls and voice messages.";

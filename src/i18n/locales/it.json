@@ -1712,7 +1712,17 @@
     "fskSection": "Livello FSK",
     "nestRecoveryTitle": "Salvataggio dell'account",
     "deviceFallbackUnknown": "Dispositivo",
-    "childDeviceCount": "Dispositivi: {{n}}"
+    "childDeviceCount": "Dispositivi: {{n}}",
+    "notifTestKindMessage": "Nuovo messaggio",
+    "notifTestKindFile": "Nuovo file",
+    "notifTestKindContact": "Nuova richiesta di contatto",
+    "notifTestKindCalendar": "Nuovo appuntamento",
+    "notifTestKindTask": "Nuova attività",
+    "notifTestKindList": "Nuova voce in elenco",
+    "notifTestKindCircle": "Novità nel Cerchio",
+    "notifTestKindSpace": "Novità dallo spazio",
+    "notifTestKindChild": "Nuovo avviso su tuo figlio o tua figlia",
+    "notifTestKindReminder": "Promemoria"
   },
   "startScreen": {
     "tilesReset": "Ripristina i valori predefiniti",
@@ -2162,7 +2172,8 @@
     "logNoAnswer": "Nessuna risposta",
     "security": {
       "childBlockedToast": "La linea sicura non è ancora pronta — chiamata non possibile al momento. Riprova tra poco."
-    }
+    },
+    "screenShareEnded": "Condivisione in Aregoland terminata."
   },
   "qrScreen": {
     "title": "Codice QR",
@@ -2708,7 +2719,8 @@
       "netAddressHint": "Serve solo se il tuo Nest si trova presso un fornitore su internet. Senza indirizzo, l'app lo raggiunge tramite la connessione diretta.",
       "removeFinalTitle": "Rimuovere davvero il Nest?",
       "removeFinalBody": "«{{device}}» scompare dal tuo account e da tutti i tuoi dispositivi. Non si può annullare.",
-      "removeFinalConfirm": "Rimuovi definitivamente"
+      "removeFinalConfirm": "Rimuovi definitivamente",
+      "noticeTitle": "Il tuo Nest richiede la tua attenzione"
     },
     "desktopPickFolder": "Scegli cartella"
   },
@@ -4394,7 +4406,20 @@
     "miniChatGroupPending": "Questa cosa ha più membri. L'invio in chat di gruppo seguirà.",
     "miniChatFallbackTitle": "Attività",
     "taskDiscussionVerb": "ha commentato in {{title}}",
-    "reopen": "Riapri"
+    "reopen": "Riapri",
+    "widget": {
+      "title": "Oggi",
+      "empty": "Niente in programma oggi",
+      "updated": "aggiornato: {{time}}",
+      "more": "+{{n}}",
+      "neutralEvent": "Appuntamento",
+      "neutralBirthday": "Compleanno",
+      "neutralTask": "Attività",
+      "neutralList": "Elenco",
+      "entriesOne": "1 voce",
+      "entriesMany": "{{n}} voci",
+      "nothingPlanned": "niente in programma"
+    }
   },
   "version": {
     "updateApplying": "Aggiornamento in corso …",
@@ -4487,6 +4512,50 @@
     "back": "Torna al blocco"
   },
   "notifBackground": {
-    "rootedBrowserOnly": "Sui dispositivi con root, Aregoland funziona solo nel browser."
+    "rootedBrowserOnly": "Sui dispositivi con root, Aregoland funziona solo nel browser.",
+    "quietBody": "C'è qualcosa per te.",
+    "testTitle": "Notifica di prova",
+    "testBody": "Solo una prova · {{type}}",
+    "channelMessages": "Messaggi",
+    "channelMessagesDesc": "Mostra i nuovi messaggi e file — anche ad app chiusa.",
+    "channelUpdates": "Aggiornamenti",
+    "channelUpdatesDesc": "Nuovi appuntamenti, attività, elenchi e richieste di contatto.",
+    "channelReminders": "Promemoria",
+    "channelRemindersDesc": "Ti ricorda appuntamenti e attività all'ora scelta.",
+    "channelMessagesSilent": "Messaggi (silenziosi)",
+    "channelUpdatesSilent": "Aggiornamenti (silenziosi)",
+    "channelRemindersSilent": "Promemoria (silenziosi)",
+    "channelCalls": "Chiamate",
+    "channelCallsDesc": "Squilla per le chiamate in arrivo — anche nella schermata di blocco.",
+    "callVideoLabel": "Videochiamata",
+    "callAudioLabel": "Chiamata vocale",
+    "callLockedHint": "Accetta o rifiuta — senza sbloccare il dispositivo.",
+    "callConnecting": "Connessione in corso …",
+    "channelMissedCalls": "Chiamate perse",
+    "channelMissedCallsDesc": "Mostra una chiamata persa — senza squillo, anche nella schermata di blocco.",
+    "missedCallFrom": "Chiamata persa da {{name}}",
+    "missedCallFromVideo": "Videochiamata persa da {{name}}",
+    "channelOngoingCall": "Chiamata in corso",
+    "channelOngoingCallDesc": "Mantiene attiva la chiamata finché dura — anche con il dispositivo bloccato.",
+    "callOngoing": "Chiamata in corso",
+    "channelWakeFetch": "Recupero in background",
+    "channelWakeFetchDesc": "Visibile per un attimo mentre Aregoland recupera le novità. Puoi disattivarla, le novità arrivano comunque.",
+    "wakeFetch": "Caricamento delle novità",
+    "wakeFetchBody": "Scompare da sola tra un attimo.",
+    "callBody": "Qualcuno vuole parlare con te.",
+    "deliverBody": "Un tuo messaggio è ancora in attesa di consegna.",
+    "lockedTitle": "Aregoland è bloccato",
+    "lockedBody": "Questo dispositivo è stato rimosso dall'account.",
+    "testFallback": "Segnale di risveglio",
+    "channelCallsSilent": "Chiamate (ore di silenzio)",
+    "channelCallsSilentDesc": "Mostra le chiamate in arrivo nelle tue ore di silenzio — senza suoneria né vibrazione."
+  },
+  "phoneSystem": {
+    "codeFor": "Codice 2FA per {{name}}",
+    "confirmFill": "Aregoland: conferma la compilazione",
+    "useScreenLock": "Usa il blocco schermo",
+    "passkeySaved": "La passkey viene salvata nella tua cassaforte Aregoland, su tutti i tuoi dispositivi.",
+    "confirmSignIn": "Aregoland: conferma l'accesso",
+    "createPasskey": "Aregoland: crea passkey"
   }
 }

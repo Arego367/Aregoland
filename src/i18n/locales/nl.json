@@ -1710,7 +1710,17 @@
     "fskSection": "FSK-niveau",
     "nestRecoveryTitle": "Accountredding",
     "deviceFallbackUnknown": "Apparaat",
-    "childDeviceCount": "Apparaten: {{n}}"
+    "childDeviceCount": "Apparaten: {{n}}",
+    "notifTestKindMessage": "Nieuw bericht",
+    "notifTestKindFile": "Nieuw bestand",
+    "notifTestKindContact": "Nieuw contactverzoek",
+    "notifTestKindCalendar": "Nieuwe afspraak",
+    "notifTestKindTask": "Nieuwe taak",
+    "notifTestKindList": "Nieuw lijst-item",
+    "notifTestKindCircle": "Nieuws in de kring",
+    "notifTestKindSpace": "Nieuws uit het huis",
+    "notifTestKindChild": "Nieuwe melding over je kind",
+    "notifTestKindReminder": "Herinnering"
   },
   "startScreen": {
     "tilesReset": "Terugzetten naar standaard",
@@ -2160,7 +2170,8 @@
     "logNoAnswer": "Geen antwoord",
     "security": {
       "childBlockedToast": "Veilige lijn staat nog niet — bellen is nu niet mogelijk. Probeer het zo meteen nog eens."
-    }
+    },
+    "screenShareEnded": "Delen in Aregoland is gestopt."
   },
   "qrScreen": {
     "title": "QR-code",
@@ -2705,7 +2716,8 @@
       "netAddressHint": "Alleen nodig als je Nest bij een aanbieder op internet staat. Zonder adres bereikt de app hem via de directe verbinding.",
       "removeFinalTitle": "Nest echt verwijderen?",
       "removeFinalBody": "‘{{device}}’ verdwijnt uit je account en van al je apparaten. Dit kan niet ongedaan worden gemaakt.",
-      "removeFinalConfirm": "Definitief verwijderen"
+      "removeFinalConfirm": "Definitief verwijderen",
+      "noticeTitle": "Je Nest heeft je aandacht nodig"
     },
     "desktopPickFolder": "Map kiezen"
   },
@@ -4390,7 +4402,20 @@
     "miniChatGroupPending": "Dit onderdeel heeft meerdere leden. Groepschat-verzending volgt.",
     "miniChatFallbackTitle": "Taak",
     "taskDiscussionVerb": "reageert in {{title}}",
-    "reopen": "Heropenen"
+    "reopen": "Heropenen",
+    "widget": {
+      "title": "Vandaag",
+      "empty": "Vandaag niets gepland",
+      "updated": "bijgewerkt {{time}}",
+      "more": "+{{n}} meer",
+      "neutralEvent": "Afspraak",
+      "neutralBirthday": "Verjaardag",
+      "neutralTask": "Taak",
+      "neutralList": "Lijst",
+      "entriesOne": "1 item",
+      "entriesMany": "{{n}} items",
+      "nothingPlanned": "niets gepland"
+    }
   },
   "version": {
     "updateApplying": "Wordt bijgewerkt …",
@@ -4483,6 +4508,50 @@
     "back": "Terug naar de vergrendeling"
   },
   "notifBackground": {
-    "rootedBrowserOnly": "Op geroote apparaten werkt Aregoland alleen in de browser."
+    "rootedBrowserOnly": "Op geroote apparaten werkt Aregoland alleen in de browser.",
+    "quietBody": "Er is iets voor je.",
+    "testTitle": "Testmelding",
+    "testBody": "Alleen een test · {{type}}",
+    "channelMessages": "Berichten",
+    "channelMessagesDesc": "Toont nieuwe berichten en bestanden — ook als de app gesloten is.",
+    "channelUpdates": "Updates",
+    "channelUpdatesDesc": "Nieuwe afspraken, taken, lijsten en contactverzoeken.",
+    "channelReminders": "Herinneringen",
+    "channelRemindersDesc": "Herinnert je aan afspraken en taken op het gekozen tijdstip.",
+    "channelMessagesSilent": "Berichten (stil)",
+    "channelUpdatesSilent": "Updates (stil)",
+    "channelRemindersSilent": "Herinneringen (stil)",
+    "channelCalls": "Oproepen",
+    "channelCallsDesc": "Gaat over bij inkomende oproepen — ook op het vergrendelscherm.",
+    "callVideoLabel": "Video-oproep",
+    "callAudioLabel": "Spraakoproep",
+    "callLockedHint": "Opnemen of weigeren — zonder het apparaat te ontgrendelen.",
+    "callConnecting": "Verbinding maken …",
+    "channelMissedCalls": "Gemiste oproepen",
+    "channelMissedCallsDesc": "Toont een gemiste oproep — zonder te rinkelen, ook op het vergrendelscherm.",
+    "missedCallFrom": "Gemiste oproep van {{name}}",
+    "missedCallFromVideo": "Gemiste video-oproep van {{name}}",
+    "channelOngoingCall": "Lopende oproep",
+    "channelOngoingCallDesc": "Houdt de oproep in stand zolang die loopt — ook als het apparaat vergrendeld is.",
+    "callOngoing": "Oproep bezig",
+    "channelWakeFetch": "Ophalen op de achtergrond",
+    "channelWakeFetchDesc": "Kort zichtbaar terwijl Aregoland nieuwe dingen ophaalt. Je kunt dit uitzetten, nieuwe dingen komen toch aan.",
+    "wakeFetch": "Nieuwe dingen worden geladen",
+    "wakeFetchBody": "Verdwijnt zo vanzelf.",
+    "callBody": "Iemand wil met je praten.",
+    "deliverBody": "Een bericht van jou wacht nog om te worden afgeleverd.",
+    "lockedTitle": "Aregoland is vergrendeld",
+    "lockedBody": "Dit apparaat is uit het account verwijderd.",
+    "testFallback": "Weksignaal",
+    "channelCallsSilent": "Oproepen (rustmomenten)",
+    "channelCallsSilentDesc": "Toont inkomende oproepen tijdens je rustmomenten — zonder beltoon en trillen."
+  },
+  "phoneSystem": {
+    "codeFor": "2FA-code voor {{name}}",
+    "confirmFill": "Aregoland: invullen bevestigen",
+    "useScreenLock": "Schermvergrendeling gebruiken",
+    "passkeySaved": "De passkey komt in je Aregoland-kluis, op al je apparaten.",
+    "confirmSignIn": "Aregoland: aanmelden bevestigen",
+    "createPasskey": "Aregoland: passkey aanmaken"
   }
 }

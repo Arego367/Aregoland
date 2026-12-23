@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="day_widget_label">Dag</string>
+    <string name="day_widget_description">Dagens möten, födelsedagar och uppgifter — direkt på hemskärmen.</string>
+    <string name="day_widget_empty">Inget planerat</string>
+    <string name="month_widget_label">Dag — Månad</string>
+    <string name="month_widget_description">Månadskalender med prickar på dagar med möten, uppgifter eller födelsedagar.</string>
+    <string name="weather_widget_label">Aregoland-väder</string>
+    <string name="weather_widget_description">Vädret hemma hos dig — integritet först, ingen reklam.</string>
+    <string name="weather_widget_icon_desc">Vädersymbol</string>
+    <string name="weather_widget_setup">Välj plats</string>
+    <string name="weather_widget_loading">Laddar …</string>
+    <string name="weather_widget_today">Idag</string>
+    <string name="weather_widget_updated">uppdaterat %1$s</string>
+    <string name="autofill_code_for">2FA-kod för %1$s</string>
+    <string name="autofill_confirm_title">Aregoland: Bekräfta ifyllning</string>
+    <string name="autofill_use_screen_lock">Använd skärmlås</string>
+    <string name="passkey_account">Valv</string>
+    <string name="passkey_create_description">Denna passkey sparas i ditt Aregoland-valv, på alla dina enheter.</string>
+    <string name="passkey_get_title">Aregoland: Bekräfta inloggning</string>
+    <string name="passkey_create_title">Aregoland: Skapa passkey</string>
+    <string name="call_channel_silent_name">Samtal (tysta timmar)</string>
+    <string name="call_channel_silent_desc">Visar inkommande samtal under dina tysta timmar — utan ringsignal och vibration.</string>
+    <string name="webview_too_old">Aregoland behöver en nyare version av ”Android System WebView”. Uppdatera den i Play Butik.</string>
+</resources>

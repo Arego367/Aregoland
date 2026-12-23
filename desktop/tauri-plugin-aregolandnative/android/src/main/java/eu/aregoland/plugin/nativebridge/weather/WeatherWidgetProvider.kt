@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.util.Log
 import android.view.View
 import android.widget.RemoteViews
+import eu.aregoland.plugin.nativebridge.NotifTextsStore
 import eu.aregoland.plugin.nativebridge.R
 import org.json.JSONArray
 import org.json.JSONObject
@@ -306,14 +307,14 @@ class WeatherWidgetProvider : AppWidgetProvider() {
                 loc == null -> {
                     views.setTextViewText(R.id.weather_widget_icon, "📍")
                     views.setTextViewText(R.id.weather_widget_temp, "—")
-                    views.setTextViewText(R.id.weather_widget_place, context.getString(R.string.weather_widget_setup))
+                    views.setTextViewText(R.id.weather_widget_place, NotifTextsStore.text(context, R.string.weather_widget_setup))
                     views.setTextViewText(R.id.weather_widget_updated, "")
                 }
                 snap == null -> {
                     views.setTextViewText(R.id.weather_widget_icon, "🌡️")
                     views.setTextViewText(R.id.weather_widget_temp, "—")
                     views.setTextViewText(R.id.weather_widget_place, loc.optString("name", ""))
-                    views.setTextViewText(R.id.weather_widget_updated, context.getString(R.string.weather_widget_loading))
+                    views.setTextViewText(R.id.weather_widget_updated, NotifTextsStore.text(context, R.string.weather_widget_loading))
                 }
                 else -> {
                     views.setTextViewText(R.id.weather_widget_icon, currentEmoji(snap))
@@ -338,7 +339,7 @@ class WeatherWidgetProvider : AppWidgetProvider() {
             if (loc == null) {
                 views.setTextViewText(R.id.wide_emoji, "📍")
                 views.setTextViewText(R.id.wide_temp, "—")
-                views.setTextViewText(R.id.wide_place, context.getString(R.string.weather_widget_setup))
+                views.setTextViewText(R.id.wide_place, NotifTextsStore.text(context, R.string.weather_widget_setup))
                 views.setViewVisibility(R.id.wide_hourly, View.GONE)
                 return views
             }
@@ -365,7 +366,7 @@ class WeatherWidgetProvider : AppWidgetProvider() {
             if (loc == null) {
                 views.setTextViewText(R.id.large_emoji, "📍")
                 views.setTextViewText(R.id.large_temp, "—")
-                views.setTextViewText(R.id.large_place, context.getString(R.string.weather_widget_setup))
+                views.setTextViewText(R.id.large_place, NotifTextsStore.text(context, R.string.weather_widget_setup))
                 views.setTextViewText(R.id.large_cond, "")
                 views.setViewVisibility(R.id.large_hourly, View.GONE)
                 views.setViewVisibility(R.id.large_weekly, View.GONE)
@@ -375,7 +376,7 @@ class WeatherWidgetProvider : AppWidgetProvider() {
             if (snap == null) {
                 views.setTextViewText(R.id.large_emoji, "🌡️")
                 views.setTextViewText(R.id.large_temp, "—")
-                views.setTextViewText(R.id.large_cond, context.getString(R.string.weather_widget_loading))
+                views.setTextViewText(R.id.large_cond, NotifTextsStore.text(context, R.string.weather_widget_loading))
                 views.setViewVisibility(R.id.large_hourly, View.GONE)
                 views.setViewVisibility(R.id.large_weekly, View.GONE)
                 return views
@@ -434,7 +435,7 @@ class WeatherWidgetProvider : AppWidgetProvider() {
                     continue
                 }
                 views.setViewVisibility(s[0], View.VISIBLE)
-                val label = if (i == 0) context.getString(R.string.weather_widget_today)
+                val label = if (i == 0) NotifTextsStore.text(context, R.string.weather_widget_today)
                     else weekdayLabel(item.optString("date"))
                 views.setTextViewText(s[1], label)
                 views.setTextViewText(s[2], weatherEmoji(item.optInt("code", 0), true))
@@ -667,7 +668,7 @@ class WeatherWidgetProvider : AppWidgetProvider() {
             val sameDay = day.format(Date(timestampMs)) == day.format(Date())
             val pattern = if (sameDay) "HH:mm" else "d.M. HH:mm"
             val stamp = SimpleDateFormat(pattern, Locale.getDefault()).format(Date(timestampMs))
-            return context.getString(R.string.weather_widget_updated, stamp)
+            return NotifTextsStore.text(context, R.string.weather_widget_updated, stamp)
         }
 
         /** ISO-Datum „yyyy-MM-dd" → kurzer Wochentag in Geräte-Sprache. */

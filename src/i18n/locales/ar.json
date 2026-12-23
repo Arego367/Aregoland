@@ -1712,7 +1712,17 @@
     "fskSection": "مستوى FSK",
     "nestRecoveryTitle": "إنقاذ الحساب",
     "deviceFallbackUnknown": "جهاز",
-    "childDeviceCount": "الأجهزة: {{n}}"
+    "childDeviceCount": "الأجهزة: {{n}}",
+    "notifTestKindMessage": "رسالة جديدة",
+    "notifTestKindFile": "ملف جديد",
+    "notifTestKindContact": "طلب جهة اتصال جديد",
+    "notifTestKindCalendar": "موعد جديد",
+    "notifTestKindTask": "مهمة جديدة",
+    "notifTestKindList": "عنصر قائمة جديد",
+    "notifTestKindCircle": "جديد في الدائرة",
+    "notifTestKindSpace": "جديد من المساحة",
+    "notifTestKindChild": "إشعار جديد بشأن طفلك",
+    "notifTestKindReminder": "تذكير"
   },
   "startScreen": {
     "tilesReset": "إعادة التعيين إلى الافتراضي",
@@ -2162,7 +2172,8 @@
     "logNoAnswer": "لا يوجد رد",
     "security": {
       "childBlockedToast": "الخط الآمن غير جاهز بعد — المكالمة غير ممكنة الآن. حاول مرة أخرى بعد قليل."
-    }
+    },
+    "screenShareEnded": "انتهت المشاركة في Aregoland."
   },
   "qrScreen": {
     "title": "رمز QR",
@@ -2708,7 +2719,8 @@
       "netAddressHint": "مطلوب فقط إذا كان Nest الخاص بك لدى مزوّد على الإنترنت. بدون عنوان يصل إليه التطبيق عبر الاتصال المباشر.",
       "removeFinalTitle": "هل تريد حقًا إزالة Nest؟",
       "removeFinalBody": "سيختفي „{{device}}“ من حسابك ومن جميع أجهزتك. لا يمكن التراجع عن ذلك.",
-      "removeFinalConfirm": "إزالة نهائيًا"
+      "removeFinalConfirm": "إزالة نهائيًا",
+      "noticeTitle": "يحتاج Nest الخاص بك إلى انتباهك"
     },
     "desktopPickFolder": "اختيار مجلد"
   },
@@ -4394,7 +4406,20 @@
     "miniChatGroupPending": "لهذا العنصر عدة أعضاء. وإرسال محادثة المجموعة سيأتي لاحقاً.",
     "miniChatFallbackTitle": "مهمة",
     "taskDiscussionVerb": "علّق في «{{title}}»",
-    "reopen": "إعادة الفتح"
+    "reopen": "إعادة الفتح",
+    "widget": {
+      "title": "اليوم",
+      "empty": "لا شيء مخطط اليوم",
+      "updated": "آخر تحديث: {{time}}",
+      "more": "+{{n}} أخرى",
+      "neutralEvent": "موعد",
+      "neutralBirthday": "عيد ميلاد",
+      "neutralTask": "مهمة",
+      "neutralList": "قائمة",
+      "entriesOne": "عنصر واحد",
+      "entriesMany": "العناصر: {{n}}",
+      "nothingPlanned": "لا شيء مخطط"
+    }
   },
   "version": {
     "updateApplying": "جارٍ التحديث …",
@@ -4487,6 +4512,50 @@
     "back": "العودة إلى القفل"
   },
   "notifBackground": {
-    "rootedBrowserOnly": "على الأجهزة ذات صلاحيات الجذر (root) يعمل Aregoland في المتصفح فقط."
+    "rootedBrowserOnly": "على الأجهزة ذات صلاحيات الجذر (root) يعمل Aregoland في المتصفح فقط.",
+    "quietBody": "هناك شيء لك.",
+    "testTitle": "إشعار تجريبي",
+    "testBody": "مجرد تجربة · {{type}}",
+    "channelMessages": "الرسائل",
+    "channelMessagesDesc": "يعرض الرسائل والملفات الجديدة — حتى عندما يكون التطبيق مغلقًا.",
+    "channelUpdates": "التحديثات",
+    "channelUpdatesDesc": "مواعيد ومهام وقوائم وطلبات جهات اتصال جديدة.",
+    "channelReminders": "التذكيرات",
+    "channelRemindersDesc": "يذكّرك بالمواعيد والمهام في الوقت الذي اخترته.",
+    "channelMessagesSilent": "الرسائل (صامتة)",
+    "channelUpdatesSilent": "التحديثات (صامتة)",
+    "channelRemindersSilent": "التذكيرات (صامتة)",
+    "channelCalls": "المكالمات",
+    "channelCallsDesc": "يرن عند المكالمات الواردة — حتى على شاشة القفل.",
+    "callVideoLabel": "مكالمة فيديو",
+    "callAudioLabel": "مكالمة صوتية",
+    "callLockedHint": "اقبل أو ارفض — دون فتح قفل الجهاز.",
+    "callConnecting": "جارٍ الاتصال …",
+    "channelMissedCalls": "المكالمات الفائتة",
+    "channelMissedCallsDesc": "يعرض المكالمة الفائتة — دون رنين، حتى على شاشة القفل.",
+    "missedCallFrom": "مكالمة فائتة من {{name}}",
+    "missedCallFromVideo": "مكالمة فيديو فائتة من {{name}}",
+    "channelOngoingCall": "مكالمة جارية",
+    "channelOngoingCallDesc": "يُبقي المكالمة مستمرة ما دامت جارية — حتى عندما يكون الجهاز مقفلًا.",
+    "callOngoing": "المكالمة جارية",
+    "channelWakeFetch": "الجلب في الخلفية",
+    "channelWakeFetchDesc": "يظهر لوقت قصير بينما يجلب Aregoland الجديد. يمكنك إيقافه، وسيصلك الجديد رغم ذلك.",
+    "wakeFetch": "جارٍ تحميل الجديد",
+    "wakeFetchBody": "سيختفي من تلقاء نفسه بعد لحظات.",
+    "callBody": "هناك من يريد التحدث معك.",
+    "deliverBody": "رسالة منك ما زالت تنتظر التسليم.",
+    "lockedTitle": "Aregoland مقفل",
+    "lockedBody": "تمت إزالة هذا الجهاز من الحساب.",
+    "testFallback": "إشارة تنبيه",
+    "channelCallsSilent": "المكالمات (أوقات الهدوء)",
+    "channelCallsSilentDesc": "يعرض المكالمات الواردة في أوقات الهدوء — دون نغمة رنين أو اهتزاز."
+  },
+  "phoneSystem": {
+    "codeFor": "رمز التحقق بخطوتين لـ {{name}}",
+    "confirmFill": "Aregoland: تأكيد التعبئة",
+    "useScreenLock": "استخدام قفل الشاشة",
+    "passkeySaved": "يُحفظ Passkey في خزنة Aregoland الخاصة بك، على جميع أجهزتك.",
+    "confirmSignIn": "Aregoland: تأكيد تسجيل الدخول",
+    "createPasskey": "Aregoland: إنشاء Passkey"
   }
 }

@@ -1711,7 +1711,17 @@
     "fskSection": "FSK līmenis",
     "nestRecoveryTitle": "Konta glābšana",
     "deviceFallbackUnknown": "Ierīce",
-    "childDeviceCount": "Ierīces: {{n}}"
+    "childDeviceCount": "Ierīces: {{n}}",
+    "notifTestKindMessage": "Jauna ziņa",
+    "notifTestKindFile": "Jauns fails",
+    "notifTestKindContact": "Jauns kontakta pieprasījums",
+    "notifTestKindCalendar": "Jauna tikšanās",
+    "notifTestKindTask": "Jauns uzdevums",
+    "notifTestKindList": "Jauns saraksta ieraksts",
+    "notifTestKindCircle": "Jaunumi Lokā",
+    "notifTestKindSpace": "Jaunumi no Mājas",
+    "notifTestKindChild": "Jauns paziņojums par tavu bērnu",
+    "notifTestKindReminder": "Atgādinājums"
   },
   "startScreen": {
     "tilesReset": "Atiestatīt uz noklusējumu",
@@ -2161,7 +2171,8 @@
     "logNoAnswer": "Nav atbildes",
     "security": {
       "childBlockedToast": "Droša līnija vēl nav gatava — zvans pašlaik nav iespējams. Mēģini vēlreiz pēc brīža."
-    }
+    },
+    "screenShareEnded": "Kopīgošana Aregoland ir beigusies."
   },
   "qrScreen": {
     "title": "QR kods",
@@ -2707,7 +2718,8 @@
       "netAddressHint": "Vajadzīga tikai tad, ja tavs Nest atrodas pie pakalpojumu sniedzēja internetā. Bez adreses lietotne to sasniedz pa tiešo savienojumu.",
       "removeFinalTitle": "Vai tiešām noņemt Nest?",
       "removeFinalBody": "“{{device}}” pazūd no tava konta un no visām tavām ierīcēm. To nevar atsaukt.",
-      "removeFinalConfirm": "Noņemt neatgriezeniski"
+      "removeFinalConfirm": "Noņemt neatgriezeniski",
+      "noticeTitle": "Tavam Nest vajadzīga tava uzmanība"
     },
     "desktopPickFolder": "Izvēlies mapi"
   },
@@ -4391,7 +4403,20 @@
     "miniChatGroupPending": "Šai lietai ir vairāki dalībnieki. Grupas tērzēšanas sūtīšana būs vēlāk.",
     "miniChatFallbackTitle": "Uzdevums",
     "taskDiscussionVerb": "komentē sadaļā {{title}}",
-    "reopen": "Atvērt no jauna"
+    "reopen": "Atvērt no jauna",
+    "widget": {
+      "title": "Šodien",
+      "empty": "Šodien nekas nav ieplānots",
+      "updated": "atjaunināts {{time}}",
+      "more": "vēl +{{n}}",
+      "neutralEvent": "Tikšanās",
+      "neutralBirthday": "Dzimšanas diena",
+      "neutralTask": "Uzdevums",
+      "neutralList": "Saraksts",
+      "entriesOne": "1 ieraksts",
+      "entriesMany": "Ieraksti: {{n}}",
+      "nothingPlanned": "nekas nav ieplānots"
+    }
   },
   "version": {
     "updateApplying": "Tiek atjaunināts …",
@@ -4484,6 +4509,50 @@
     "back": "Atpakaļ uz bloķēšanu"
   },
   "notifBackground": {
-    "rootedBrowserOnly": "Ierīcēs ar root piekļuvi Aregoland darbojas tikai pārlūkā."
+    "rootedBrowserOnly": "Ierīcēs ar root piekļuvi Aregoland darbojas tikai pārlūkā.",
+    "quietBody": "Tevi kaut kas gaida.",
+    "testTitle": "Testa paziņojums",
+    "testBody": "Tikai tests · {{type}}",
+    "channelMessages": "Ziņas",
+    "channelMessagesDesc": "Rāda jaunas ziņas un failus — arī tad, kad lietotne ir aizvērta.",
+    "channelUpdates": "Atjauninājumi",
+    "channelUpdatesDesc": "Jaunas tikšanās, uzdevumi, saraksti un kontaktu pieprasījumi.",
+    "channelReminders": "Atgādinājumi",
+    "channelRemindersDesc": "Atgādina par tikšanām un uzdevumiem izvēlētajā laikā.",
+    "channelMessagesSilent": "Ziņas (klusi)",
+    "channelUpdatesSilent": "Atjauninājumi (klusi)",
+    "channelRemindersSilent": "Atgādinājumi (klusi)",
+    "channelCalls": "Zvani",
+    "channelCallsDesc": "Zvana, kad ienāk zvans — arī bloķēšanas ekrānā.",
+    "callVideoLabel": "Videozvans",
+    "callAudioLabel": "Audio zvans",
+    "callLockedHint": "Pieņemt vai noraidīt — neatbloķējot ierīci.",
+    "callConnecting": "Tiek veidots savienojums …",
+    "channelMissedCalls": "Neatbildēti zvani",
+    "channelMissedCallsDesc": "Rāda neatbildētu zvanu — bez zvanīšanas, arī bloķēšanas ekrānā.",
+    "missedCallFrom": "Neatbildēts zvans: {{name}}",
+    "missedCallFromVideo": "Neatbildēts videozvans: {{name}}",
+    "channelOngoingCall": "Notiekošs zvans",
+    "channelOngoingCallDesc": "Uztur zvanu, kamēr tas notiek — arī tad, kad ierīce ir bloķēta.",
+    "callOngoing": "Notiek zvans",
+    "channelWakeFetch": "Saņemšana fonā",
+    "channelWakeFetchDesc": "Īsi redzams, kamēr Aregoland saņem jaunumus. Vari to izslēgt, jaunumi tik un tā pienāks.",
+    "wakeFetch": "Tiek ielādēti jaunumi",
+    "wakeFetchBody": "Tūlīt pazudīs pats no sevis.",
+    "callBody": "Kāds vēlas ar tevi parunāt.",
+    "deliverBody": "Viena tava ziņa vēl gaida piegādi.",
+    "lockedTitle": "Aregoland ir bloķēts",
+    "lockedBody": "Šī ierīce tika noņemta no konta.",
+    "testFallback": "Modināšanas signāls",
+    "channelCallsSilent": "Zvani (klusuma stundas)",
+    "channelCallsSilentDesc": "Rāda ienākošos zvanus tavās klusuma stundās — bez zvana signāla un vibrācijas."
+  },
+  "phoneSystem": {
+    "codeFor": "2FA kods: {{name}}",
+    "confirmFill": "Aregoland: apstiprināt aizpildīšanu",
+    "useScreenLock": "Izmantot ekrāna bloķēšanu",
+    "passkeySaved": "Passkey tiks saglabāts tavā Aregoland seifā, visās tavās ierīcēs.",
+    "confirmSignIn": "Aregoland: apstiprināt pieteikšanos",
+    "createPasskey": "Aregoland: izveidot Passkey"
   }
 }

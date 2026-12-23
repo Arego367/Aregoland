@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="day_widget_label">Dia</string>
+    <string name="day_widget_description">Compromissos, aniversários e tarefas de hoje — diretamente no ecrã principal.</string>
+    <string name="day_widget_empty">Nada planeado</string>
+    <string name="month_widget_label">Dia — Mês</string>
+    <string name="month_widget_description">Calendário mensal com pontos nos dias com compromissos, tarefas ou aniversários.</string>
+    <string name="weather_widget_label">Meteorologia Aregoland</string>
+    <string name="weather_widget_description">A meteorologia na tua terra — privacidade em primeiro lugar, sem publicidade.</string>
+    <string name="weather_widget_icon_desc">Ícone da meteorologia</string>
+    <string name="weather_widget_setup">Escolher a localização</string>
+    <string name="weather_widget_loading">A carregar …</string>
+    <string name="weather_widget_today">Hoje</string>
+    <string name="weather_widget_updated">atualizado: %1$s</string>
+    <string name="autofill_code_for">Código 2FA para %1$s</string>
+    <string name="autofill_confirm_title">Aregoland: confirmar o preenchimento</string>
+    <string name="autofill_use_screen_lock">Usar o bloqueio de ecrã</string>
+    <string name="passkey_account">Cofre</string>
+    <string name="passkey_create_description">A passkey fica no teu cofre do Aregoland, em todos os teus dispositivos.</string>
+    <string name="passkey_get_title">Aregoland: confirmar o início de sessão</string>
+    <string name="passkey_create_title">Aregoland: criar passkey</string>
+    <string name="call_channel_silent_name">Chamadas (horas de silêncio)</string>
+    <string name="call_channel_silent_desc">Mostra as chamadas recebidas nas tuas horas de silêncio — sem toque nem vibração.</string>
+    <string name="webview_too_old">O Aregoland precisa de uma versão mais recente do “Android System WebView”. Atualiza-a na Play Store.</string>
+</resources>

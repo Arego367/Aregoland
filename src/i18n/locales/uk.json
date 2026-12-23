@@ -1711,7 +1711,17 @@
     "fskSection": "Рівень FSK",
     "nestRecoveryTitle": "Порятунок облікового запису",
     "deviceFallbackUnknown": "Пристрій",
-    "childDeviceCount": "Пристрої: {{n}}"
+    "childDeviceCount": "Пристрої: {{n}}",
+    "notifTestKindMessage": "Нове повідомлення",
+    "notifTestKindFile": "Новий файл",
+    "notifTestKindContact": "Новий запит на контакт",
+    "notifTestKindCalendar": "Нова зустріч",
+    "notifTestKindTask": "Нове завдання",
+    "notifTestKindList": "Новий пункт списку",
+    "notifTestKindCircle": "Нове в колі",
+    "notifTestKindSpace": "Нове з дому",
+    "notifTestKindChild": "Нове сповіщення про твою дитину",
+    "notifTestKindReminder": "Нагадування"
   },
   "startScreen": {
     "tilesReset": "Скинути до стандартних",
@@ -2161,7 +2171,8 @@
     "logNoAnswer": "Немає відповіді",
     "security": {
       "childBlockedToast": "Захищена лінія ще не готова — дзвінок зараз неможливий. Спробуйте, будь ласка, ще раз за хвилину."
-    }
+    },
+    "screenShareEnded": "Демонстрацію в Aregoland завершено."
   },
   "qrScreen": {
     "title": "QR-код",
@@ -2707,7 +2718,8 @@
       "netAddressHint": "Потрібна, лише якщо твій Nest розміщений у провайдера в інтернеті. Без адреси застосунок досягає його через пряме з’єднання.",
       "removeFinalTitle": "Справді видалити Nest?",
       "removeFinalBody": "«{{device}}» зникне з твого облікового запису та з усіх твоїх пристроїв. Це не можна скасувати.",
-      "removeFinalConfirm": "Видалити назавжди"
+      "removeFinalConfirm": "Видалити назавжди",
+      "noticeTitle": "Твій Nest потребує уваги"
     },
     "desktopPickFolder": "Вибери папку"
   },
@@ -4394,7 +4406,20 @@
     "miniChatGroupPending": "У цього елемента кілька учасників. Надсилання в груповий чат з'явиться пізніше.",
     "miniChatFallbackTitle": "Завдання",
     "taskDiscussionVerb": "коментує в {{title}}",
-    "reopen": "Відкрити знову"
+    "reopen": "Відкрити знову",
+    "widget": {
+      "title": "Сьогодні",
+      "empty": "На сьогодні нічого не заплановано",
+      "updated": "оновлено {{time}}",
+      "more": "ще {{n}}",
+      "neutralEvent": "Зустріч",
+      "neutralBirthday": "День народження",
+      "neutralTask": "Завдання",
+      "neutralList": "Список",
+      "entriesOne": "1 запис",
+      "entriesMany": "Записів: {{n}}",
+      "nothingPlanned": "нічого не заплановано"
+    }
   },
   "version": {
     "updateApplying": "Оновлення …",
@@ -4487,6 +4512,50 @@
     "back": "Назад до блокування"
   },
   "notifBackground": {
-    "rootedBrowserOnly": "На пристроях із root-доступом Aregoland працює лише в браузері."
+    "rootedBrowserOnly": "На пристроях із root-доступом Aregoland працює лише в браузері.",
+    "quietBody": "Для тебе є дещо нове.",
+    "testTitle": "Тестове сповіщення",
+    "testBody": "Просто тест · {{type}}",
+    "channelMessages": "Повідомлення",
+    "channelMessagesDesc": "Показує нові повідомлення та файли — навіть коли застосунок закрито.",
+    "channelUpdates": "Оновлення",
+    "channelUpdatesDesc": "Нові зустрічі, завдання, списки та запити на контакт.",
+    "channelReminders": "Нагадування",
+    "channelRemindersDesc": "Нагадує про зустрічі та завдання у вибраний час.",
+    "channelMessagesSilent": "Повідомлення (без звуку)",
+    "channelUpdatesSilent": "Оновлення (без звуку)",
+    "channelRemindersSilent": "Нагадування (без звуку)",
+    "channelCalls": "Дзвінки",
+    "channelCallsDesc": "Дзвонить при вхідних дзвінках — навіть на екрані блокування.",
+    "callVideoLabel": "Відеодзвінок",
+    "callAudioLabel": "Голосовий дзвінок",
+    "callLockedHint": "Прийняти чи відхилити — не розблоковуючи пристрій.",
+    "callConnecting": "Встановлюється з’єднання …",
+    "channelMissedCalls": "Пропущені дзвінки",
+    "channelMissedCallsDesc": "Показує пропущений дзвінок — без сигналу, навіть на екрані блокування.",
+    "missedCallFrom": "Пропущений дзвінок: {{name}}",
+    "missedCallFromVideo": "Пропущений відеодзвінок: {{name}}",
+    "channelOngoingCall": "Поточний дзвінок",
+    "channelOngoingCallDesc": "Підтримує дзвінок, поки він триває — навіть коли пристрій заблоковано.",
+    "callOngoing": "Триває дзвінок",
+    "channelWakeFetch": "Отримання у фоні",
+    "channelWakeFetchDesc": "Ненадовго з’являється, поки Aregoland отримує нове. Цю категорію можна вимкнути, нове все одно надійде.",
+    "wakeFetch": "Завантажується нове",
+    "wakeFetchBody": "Невдовзі зникне саме.",
+    "callBody": "Хтось хоче поговорити з тобою.",
+    "deliverBody": "Твоє повідомлення ще чекає на доставку.",
+    "lockedTitle": "Aregoland заблоковано",
+    "lockedBody": "Цей пристрій видалено з акаунта.",
+    "testFallback": "Сигнал пробудження",
+    "channelCallsSilent": "Дзвінки (тихі години)",
+    "channelCallsSilentDesc": "Показує вхідні дзвінки у твої тихі години — без мелодії та вібрації."
+  },
+  "phoneSystem": {
+    "codeFor": "Код 2FA для {{name}}",
+    "confirmFill": "Aregoland: підтверди заповнення",
+    "useScreenLock": "Використати блокування екрана",
+    "passkeySaved": "Passkey збережеться у твоєму сейфі Aregoland, на всіх твоїх пристроях.",
+    "confirmSignIn": "Aregoland: підтверди вхід",
+    "createPasskey": "Aregoland: створення passkey"
   }
 }

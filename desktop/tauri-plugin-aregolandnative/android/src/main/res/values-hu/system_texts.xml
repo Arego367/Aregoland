@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="day_widget_label">Nap</string>
+    <string name="day_widget_description">A mai találkozók, születésnapok és feladatok — közvetlenül a kezdőképernyőn.</string>
+    <string name="day_widget_empty">Nincs semmi tervezve</string>
+    <string name="month_widget_label">Nap — Hónap</string>
+    <string name="month_widget_description">Havi naptár pontokkal azokon a napokon, amelyeken találkozó, feladat vagy születésnap van.</string>
+    <string name="weather_widget_label">Aregoland időjárás</string>
+    <string name="weather_widget_description">Időjárás az otthonod helyén — első az adatvédelem, nincs reklám.</string>
+    <string name="weather_widget_icon_desc">Időjárás ikon</string>
+    <string name="weather_widget_setup">Helyszín kiválasztása</string>
+    <string name="weather_widget_loading">Betöltés …</string>
+    <string name="weather_widget_today">Ma</string>
+    <string name="weather_widget_updated">frissítve: %1$s</string>
+    <string name="autofill_code_for">2FA-kód ehhez: %1$s</string>
+    <string name="autofill_confirm_title">Aregoland: kitöltés megerősítése</string>
+    <string name="autofill_use_screen_lock">Képernyőzár használata</string>
+    <string name="passkey_account">Széf</string>
+    <string name="passkey_create_description">A passkey az Aregoland-széfedbe kerül, minden eszközödön.</string>
+    <string name="passkey_get_title">Aregoland: bejelentkezés megerősítése</string>
+    <string name="passkey_create_title">Aregoland: passkey létrehozása</string>
+    <string name="call_channel_silent_name">Hívások (csendes időszakok)</string>
+    <string name="call_channel_silent_desc">Megmutatja a bejövő hívásokat a csendes időszakaidban — csengőhang és rezgés nélkül.</string>
+    <string name="webview_too_old">Az Aregolandnak az „Android System WebView” újabb verziójára van szüksége. Frissítsd a Play Áruházban.</string>
+</resources>

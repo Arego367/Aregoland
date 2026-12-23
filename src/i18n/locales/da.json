@@ -1710,7 +1710,17 @@
     "fskSection": "FSK-niveau",
     "nestRecoveryTitle": "Kontoredning",
     "deviceFallbackUnknown": "Enhed",
-    "childDeviceCount": "Enheder: {{n}}"
+    "childDeviceCount": "Enheder: {{n}}",
+    "notifTestKindMessage": "Ny besked",
+    "notifTestKindFile": "Ny fil",
+    "notifTestKindContact": "Ny kontaktanmodning",
+    "notifTestKindCalendar": "Ny aftale",
+    "notifTestKindTask": "Ny opgave",
+    "notifTestKindList": "Nyt listepunkt",
+    "notifTestKindCircle": "Nyt i kredsen",
+    "notifTestKindSpace": "Nyt fra huset",
+    "notifTestKindChild": "Ny meddelelse om dit barn",
+    "notifTestKindReminder": "Påmindelse"
   },
   "startScreen": {
     "tilesReset": "Nulstil til standard",
@@ -2160,7 +2170,8 @@
     "logNoAnswer": "Intet svar",
     "security": {
       "childBlockedToast": "Sikker linje er endnu ikke klar — opkald er ikke muligt lige nu. Prøv igen om lidt."
-    }
+    },
+    "screenShareEnded": "Deling i Aregoland er afsluttet."
   },
   "qrScreen": {
     "title": "QR-kode",
@@ -2705,7 +2716,8 @@
       "netAddressHint": "Kun nødvendig, hvis din Nest står hos en udbyder på internettet. Uden adresse når appen den via den direkte forbindelse.",
       "removeFinalTitle": "Vil du virkelig fjerne Nest?",
       "removeFinalBody": "„{{device}}“ forsvinder fra din konto og fra alle dine enheder. Det kan ikke fortrydes.",
-      "removeFinalConfirm": "Fjern endeligt"
+      "removeFinalConfirm": "Fjern endeligt",
+      "noticeTitle": "Dit Nest har brug for din opmærksomhed"
     },
     "desktopPickFolder": "Vælg mappe"
   },
@@ -4390,7 +4402,20 @@
     "miniChatGroupPending": "Denne sag har flere medlemmer. Afsendelse til gruppechat følger.",
     "miniChatFallbackTitle": "Opgave",
     "taskDiscussionVerb": "kommenterer i {{title}}",
-    "reopen": "Genåbn"
+    "reopen": "Genåbn",
+    "widget": {
+      "title": "I dag",
+      "empty": "Intet planlagt i dag",
+      "updated": "opdateret {{time}}",
+      "more": "+{{n}} mere",
+      "neutralEvent": "Aftale",
+      "neutralBirthday": "Fødselsdag",
+      "neutralTask": "Opgave",
+      "neutralList": "Liste",
+      "entriesOne": "1 punkt",
+      "entriesMany": "{{n}} punkter",
+      "nothingPlanned": "intet planlagt"
+    }
   },
   "version": {
     "updateApplying": "Opdateres …",
@@ -4483,6 +4508,50 @@
     "back": "Tilbage til låsen"
   },
   "notifBackground": {
-    "rootedBrowserOnly": "På rootede enheder kører Aregoland kun i browseren."
+    "rootedBrowserOnly": "På rootede enheder kører Aregoland kun i browseren.",
+    "quietBody": "Der er noget til dig.",
+    "testTitle": "Testnotifikation",
+    "testBody": "Kun en test · {{type}}",
+    "channelMessages": "Beskeder",
+    "channelMessagesDesc": "Viser nye beskeder og filer — også når appen er lukket.",
+    "channelUpdates": "Opdateringer",
+    "channelUpdatesDesc": "Nye aftaler, opgaver, lister og kontaktanmodninger.",
+    "channelReminders": "Påmindelser",
+    "channelRemindersDesc": "Minder dig om aftaler og opgaver på det valgte tidspunkt.",
+    "channelMessagesSilent": "Beskeder (lydløs)",
+    "channelUpdatesSilent": "Opdateringer (lydløs)",
+    "channelRemindersSilent": "Påmindelser (lydløs)",
+    "channelCalls": "Opkald",
+    "channelCallsDesc": "Ringer ved indgående opkald — også på låseskærmen.",
+    "callVideoLabel": "Videoopkald",
+    "callAudioLabel": "Stemmeopkald",
+    "callLockedHint": "Besvar eller afvis — uden at låse enheden op.",
+    "callConnecting": "Opretter forbindelse …",
+    "channelMissedCalls": "Mistede opkald",
+    "channelMissedCallsDesc": "Viser et mistet opkald — uden at ringe, også på låseskærmen.",
+    "missedCallFrom": "Mistet opkald fra {{name}}",
+    "missedCallFromVideo": "Mistet videoopkald fra {{name}}",
+    "channelOngoingCall": "Igangværende opkald",
+    "channelOngoingCallDesc": "Holder opkaldet i gang, så længe det varer — også når enheden er låst.",
+    "callOngoing": "Opkald i gang",
+    "channelWakeFetch": "Hentning i baggrunden",
+    "channelWakeFetchDesc": "Vises kort, mens Aregoland henter nyt. Du kan slå den fra, nyt kommer frem alligevel.",
+    "wakeFetch": "Henter nyt",
+    "wakeFetchBody": "Forsvinder af sig selv om et øjeblik.",
+    "callBody": "Nogen vil gerne tale med dig.",
+    "deliverBody": "En besked fra dig venter stadig på at blive leveret.",
+    "lockedTitle": "Aregoland er låst",
+    "lockedBody": "Denne enhed er blevet fjernet fra kontoen.",
+    "testFallback": "Vækkesignal",
+    "channelCallsSilent": "Opkald (ro-perioder)",
+    "channelCallsSilentDesc": "Viser indgående opkald i dine ro-perioder — uden ringetone og vibration."
+  },
+  "phoneSystem": {
+    "codeFor": "2FA-kode til {{name}}",
+    "confirmFill": "Aregoland: Bekræft udfyldning",
+    "useScreenLock": "Brug skærmlås",
+    "passkeySaved": "Denne passkey gemmes i din Aregoland-boks, på alle dine enheder.",
+    "confirmSignIn": "Aregoland: Bekræft login",
+    "createPasskey": "Aregoland: Opret passkey"
   }
 }

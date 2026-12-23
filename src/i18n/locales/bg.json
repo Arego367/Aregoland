@@ -1710,7 +1710,17 @@
     "fskSection": "Ниво FSK",
     "nestRecoveryTitle": "Спасяване на акаунта",
     "deviceFallbackUnknown": "Устройство",
-    "childDeviceCount": "Устройства: {{n}}"
+    "childDeviceCount": "Устройства: {{n}}",
+    "notifTestKindMessage": "Ново съобщение",
+    "notifTestKindFile": "Нов файл",
+    "notifTestKindContact": "Нова заявка за контакт",
+    "notifTestKindCalendar": "Нова среща",
+    "notifTestKindTask": "Нова задача",
+    "notifTestKindList": "Нов запис в списъка",
+    "notifTestKindCircle": "Ново в кръга",
+    "notifTestKindSpace": "Ново от дома",
+    "notifTestKindChild": "Ново известие за детето ти",
+    "notifTestKindReminder": "Напомняне"
   },
   "startScreen": {
     "tilesReset": "Връщане към стандартните настройки",
@@ -2160,7 +2170,8 @@
     "logNoAnswer": "Няма отговор",
     "security": {
       "childBlockedToast": "Сигурната линия още не е готова — обаждането в момента не е възможно. Опитай отново веднага."
-    }
+    },
+    "screenShareEnded": "Споделянето в Aregoland приключи."
   },
   "qrScreen": {
     "title": "QR код",
@@ -2705,7 +2716,8 @@
       "netAddressHint": "Нужен е само ако твоят Nest е при доставчик в интернет. Без адрес приложението го достига през директната връзка.",
       "removeFinalTitle": "Наистина ли да премахнете Nest?",
       "removeFinalBody": "„{{device}}“ изчезва от профила ви и от всичките ви устройства. Това не може да бъде отменено.",
-      "removeFinalConfirm": "Премахни окончателно"
+      "removeFinalConfirm": "Премахни окончателно",
+      "noticeTitle": "Твоят Nest се нуждае от вниманието ти"
     },
     "desktopPickFolder": "Избор на папка"
   },
@@ -4390,7 +4402,20 @@
     "miniChatGroupPending": "Това нещо има няколко члена. Изпращането в групов чат следва.",
     "miniChatFallbackTitle": "Задача",
     "taskDiscussionVerb": "коментира в {{title}}",
-    "reopen": "Отвори отново"
+    "reopen": "Отвори отново",
+    "widget": {
+      "title": "Днес",
+      "empty": "Няма нищо планирано за днес",
+      "updated": "актуализирано {{time}}",
+      "more": "+{{n}} още",
+      "neutralEvent": "Среща",
+      "neutralBirthday": "Рожден ден",
+      "neutralTask": "Задача",
+      "neutralList": "Списък",
+      "entriesOne": "1 запис",
+      "entriesMany": "Записи: {{n}}",
+      "nothingPlanned": "няма нищо планирано"
+    }
   },
   "version": {
     "updateApplying": "Актуализира се …",
@@ -4483,6 +4508,50 @@
     "back": "Назад към заключването"
   },
   "notifBackground": {
-    "rootedBrowserOnly": "На устройства с root достъп Aregoland работи само в браузъра."
+    "rootedBrowserOnly": "На устройства с root достъп Aregoland работи само в браузъра.",
+    "quietBody": "Има нещо за теб.",
+    "testTitle": "Тестово известие",
+    "testBody": "Само тест · {{type}}",
+    "channelMessages": "Съобщения",
+    "channelMessagesDesc": "Показва нови съобщения и файлове — дори когато приложението е затворено.",
+    "channelUpdates": "Актуализации",
+    "channelUpdatesDesc": "Нови срещи, задачи, списъци и заявки за контакт.",
+    "channelReminders": "Напомняния",
+    "channelRemindersDesc": "Напомня за срещи и задачи в избрания час.",
+    "channelMessagesSilent": "Съобщения (тихо)",
+    "channelUpdatesSilent": "Актуализации (тихо)",
+    "channelRemindersSilent": "Напомняния (тихо)",
+    "channelCalls": "Обаждания",
+    "channelCallsDesc": "Звъни при входящи обаждания — дори на заключен екран.",
+    "callVideoLabel": "Видеообаждане",
+    "callAudioLabel": "Гласово обаждане",
+    "callLockedHint": "Приеми или откажи — без да отключваш устройството.",
+    "callConnecting": "Установява се връзка …",
+    "channelMissedCalls": "Пропуснати обаждания",
+    "channelMissedCallsDesc": "Показва пропуснато обаждане — без звънене, дори на заключен екран.",
+    "missedCallFrom": "Пропуснато обаждане от {{name}}",
+    "missedCallFromVideo": "Пропуснато видеообаждане от {{name}}",
+    "channelOngoingCall": "Текущо обаждане",
+    "channelOngoingCallDesc": "Поддържа обаждането активно, докато трае — дори при заключено устройство.",
+    "callOngoing": "Тече обаждане",
+    "channelWakeFetch": "Изтегляне във фонов режим",
+    "channelWakeFetchDesc": "Вижда се за кратко, докато Aregoland изтегля новото. Можеш да изключиш тази категория, новото пак ще пристига.",
+    "wakeFetch": "Новото се зарежда",
+    "wakeFetchBody": "Ще изчезне само след малко.",
+    "callBody": "Някой иска да говори с теб.",
+    "deliverBody": "Твое съобщение все още чака да бъде доставено.",
+    "lockedTitle": "Aregoland е заключен",
+    "lockedBody": "Това устройство беше премахнато от акаунта.",
+    "testFallback": "Сигнал за събуждане",
+    "channelCallsSilent": "Обаждания (тихи часове)",
+    "channelCallsSilentDesc": "Показва входящи обаждания в тихите ти часове — без мелодия и вибрация."
+  },
+  "phoneSystem": {
+    "codeFor": "2FA код за {{name}}",
+    "confirmFill": "Aregoland: потвърди попълването",
+    "useScreenLock": "Използвай заключването на екрана",
+    "passkeySaved": "Passkey се запазва в твоя сейф в Aregoland, на всичките ти устройства.",
+    "confirmSignIn": "Aregoland: потвърди влизането",
+    "createPasskey": "Aregoland: създаване на passkey"
   }
 }

@@ -21,6 +21,7 @@ import androidx.credentials.provider.CredentialEntry
 import androidx.credentials.provider.CredentialProviderService
 import androidx.credentials.provider.ProviderClearCredentialStateRequest
 import androidx.credentials.provider.PublicKeyCredentialEntry
+import eu.aregoland.plugin.nativebridge.NotifTextsStore
 import eu.aregoland.plugin.nativebridge.R
 import org.json.JSONObject
 
@@ -110,8 +111,8 @@ class PasskeyProviderService : CredentialProviderService() {
         val intent = Intent(this, PasskeyConfirmActivity::class.java)
             .putExtra(PasskeyConfirmActivity.EXTRA_MODE, PasskeyConfirmActivity.MODE_CREATE)
         val pending = PendingIntent.getActivity(this, "create".hashCode(), intent, PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val entry = CreateEntry.Builder(getString(R.string.passkey_account), pending)
-            .setDescription(getString(R.string.passkey_create_description))
+        val entry = CreateEntry.Builder(NotifTextsStore.text(this, R.string.passkey_account), pending)
+            .setDescription(NotifTextsStore.text(this, R.string.passkey_create_description))
             .build()
         callback.onResult(BeginCreateCredentialResponse.Builder().addCreateEntry(entry).build())
     }

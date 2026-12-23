@@ -1712,7 +1712,17 @@
     "fskSection": "Niveau FSK",
     "nestRecoveryTitle": "Sauvetage du compte",
     "deviceFallbackUnknown": "Appareil",
-    "childDeviceCount": "Appareils : {{n}}"
+    "childDeviceCount": "Appareils : {{n}}",
+    "notifTestKindMessage": "Nouveau message",
+    "notifTestKindFile": "Nouveau fichier",
+    "notifTestKindContact": "Nouvelle demande de contact",
+    "notifTestKindCalendar": "Nouveau rendez-vous",
+    "notifTestKindTask": "Nouvelle tâche",
+    "notifTestKindList": "Nouvelle entrée de liste",
+    "notifTestKindCircle": "Du nouveau dans le Cercle",
+    "notifTestKindSpace": "Du nouveau dans l'espace",
+    "notifTestKindChild": "Nouvel avis concernant ton enfant",
+    "notifTestKindReminder": "Rappel"
   },
   "startScreen": {
     "tilesReset": "Rétablir les valeurs par défaut",
@@ -2162,7 +2172,8 @@
     "logNoAnswer": "Pas de réponse",
     "security": {
       "childBlockedToast": "La ligne sécurisée n'est pas encore établie — appel impossible pour le moment. Réessaie dans un instant."
-    }
+    },
+    "screenShareEnded": "Partage dans Aregoland terminé."
   },
   "qrScreen": {
     "title": "Code QR",
@@ -2708,7 +2719,8 @@
       "netAddressHint": "Nécessaire seulement si ton Nest est chez un hébergeur sur internet. Sans adresse, l'app le joint par la connexion directe.",
       "removeFinalTitle": "Vraiment retirer le Nest ?",
       "removeFinalBody": "« {{device}} » disparaît de ton compte et de tous tes appareils. Cette action est irréversible.",
-      "removeFinalConfirm": "Retirer définitivement"
+      "removeFinalConfirm": "Retirer définitivement",
+      "noticeTitle": "Ton Nest a besoin de ton attention"
     },
     "desktopPickFolder": "Choisir un dossier"
   },
@@ -4394,7 +4406,20 @@
     "miniChatGroupPending": "Cette chose a plusieurs membres. L'envoi au chat de groupe arrive bientôt.",
     "miniChatFallbackTitle": "Tâche",
     "taskDiscussionVerb": "a commenté dans {{title}}",
-    "reopen": "Rouvrir"
+    "reopen": "Rouvrir",
+    "widget": {
+      "title": "Aujourd'hui",
+      "empty": "Rien de prévu aujourd'hui",
+      "updated": "mis à jour : {{time}}",
+      "more": "+{{n}}",
+      "neutralEvent": "Rendez-vous",
+      "neutralBirthday": "Anniversaire",
+      "neutralTask": "Tâche",
+      "neutralList": "Liste",
+      "entriesOne": "1 entrée",
+      "entriesMany": "{{n}} entrées",
+      "nothingPlanned": "rien de prévu"
+    }
   },
   "version": {
     "updateApplying": "Mise à jour …",
@@ -4487,6 +4512,50 @@
     "back": "Retour au verrouillage"
   },
   "notifBackground": {
-    "rootedBrowserOnly": "Sur les appareils rootés, Aregoland ne fonctionne que dans le navigateur."
+    "rootedBrowserOnly": "Sur les appareils rootés, Aregoland ne fonctionne que dans le navigateur.",
+    "quietBody": "Il y a quelque chose pour toi.",
+    "testTitle": "Notification de test",
+    "testBody": "Juste un test · {{type}}",
+    "channelMessages": "Messages",
+    "channelMessagesDesc": "Montre les nouveaux messages et fichiers — même quand l'app est fermée.",
+    "channelUpdates": "Mises à jour",
+    "channelUpdatesDesc": "Nouveaux rendez-vous, tâches, listes et demandes de contact.",
+    "channelReminders": "Rappels",
+    "channelRemindersDesc": "Te rappelle tes rendez-vous et tes tâches à l'heure choisie.",
+    "channelMessagesSilent": "Messages (silencieux)",
+    "channelUpdatesSilent": "Mises à jour (silencieuses)",
+    "channelRemindersSilent": "Rappels (silencieux)",
+    "channelCalls": "Appels",
+    "channelCallsDesc": "Sonne pour les appels entrants — même sur l'écran de verrouillage.",
+    "callVideoLabel": "Appel vidéo",
+    "callAudioLabel": "Appel vocal",
+    "callLockedHint": "Accepter ou refuser — sans déverrouiller l'appareil.",
+    "callConnecting": "Connexion en cours …",
+    "channelMissedCalls": "Appels manqués",
+    "channelMissedCallsDesc": "Montre un appel manqué — sans sonnerie, même sur l'écran de verrouillage.",
+    "missedCallFrom": "Appel manqué de {{name}}",
+    "missedCallFromVideo": "Appel vidéo manqué de {{name}}",
+    "channelOngoingCall": "Appel en cours",
+    "channelOngoingCallDesc": "Maintient l'appel actif tant qu'il dure — même quand l'appareil est verrouillé.",
+    "callOngoing": "Appel en cours",
+    "channelWakeFetch": "Récupération en arrière-plan",
+    "channelWakeFetchDesc": "Visible un court instant pendant qu'Aregoland récupère les nouveautés. Tu peux la désactiver, les nouveautés arrivent quand même.",
+    "wakeFetch": "Chargement des nouveautés",
+    "wakeFetchBody": "Disparaît tout seul dans un instant.",
+    "callBody": "Quelqu'un veut te parler.",
+    "deliverBody": "Un de tes messages attend encore d'être remis.",
+    "lockedTitle": "Aregoland est verrouillé",
+    "lockedBody": "Cet appareil a été retiré du compte.",
+    "testFallback": "Signal de réveil",
+    "channelCallsSilent": "Appels (heures calmes)",
+    "channelCallsSilentDesc": "Montre les appels entrants pendant tes heures calmes — sans sonnerie ni vibration."
+  },
+  "phoneSystem": {
+    "codeFor": "Code 2FA pour {{name}}",
+    "confirmFill": "Aregoland : confirmer le remplissage",
+    "useScreenLock": "Utiliser le verrouillage de l'écran",
+    "passkeySaved": "Le passkey est enregistré dans ton coffre Aregoland, sur tous tes appareils.",
+    "confirmSignIn": "Aregoland : confirmer la connexion",
+    "createPasskey": "Aregoland : créer un passkey"
   }
 }

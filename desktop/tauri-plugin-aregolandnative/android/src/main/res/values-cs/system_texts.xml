@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="day_widget_label">Den</string>
+    <string name="day_widget_description">Dnešní termíny, narozeniny a úkoly — přímo na ploše.</string>
+    <string name="day_widget_empty">Nic v plánu</string>
+    <string name="month_widget_label">Den — Měsíc</string>
+    <string name="month_widget_description">Měsíční kalendář s tečkami u dnů s termíny, úkoly nebo narozeninami.</string>
+    <string name="weather_widget_label">Počasí Aregoland</string>
+    <string name="weather_widget_description">Počasí u tebe doma — soukromí na prvním místě, bez reklam.</string>
+    <string name="weather_widget_icon_desc">Ikona počasí</string>
+    <string name="weather_widget_setup">Vybrat polohu</string>
+    <string name="weather_widget_loading">Načítá se …</string>
+    <string name="weather_widget_today">Dnes</string>
+    <string name="weather_widget_updated">aktualizováno %1$s</string>
+    <string name="autofill_code_for">Kód 2FA pro %1$s</string>
+    <string name="autofill_confirm_title">Aregoland: potvrď vyplnění</string>
+    <string name="autofill_use_screen_lock">Použít zámek obrazovky</string>
+    <string name="passkey_account">Trezor</string>
+    <string name="passkey_create_description">Passkey se uloží do tvého trezoru Aregoland, na všechna tvá zařízení.</string>
+    <string name="passkey_get_title">Aregoland: potvrď přihlášení</string>
+    <string name="passkey_create_title">Aregoland: vytvoření passkey</string>
+    <string name="call_channel_silent_name">Hovory (klidové hodiny)</string>
+    <string name="call_channel_silent_desc">Ukazuje příchozí hovory v tvých klidových hodinách — bez vyzvánění a vibrací.</string>
+    <string name="webview_too_old">Aregoland potřebuje novější verzi „Android System WebView“. Aktualizuj ji prosím v Obchodě Play.</string>
+</resources>

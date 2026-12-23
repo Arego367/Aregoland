@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="day_widget_label">Ден</string>
+    <string name="day_widget_description">Днешните срещи, рождени дни и задачи — направо на началния екран.</string>
+    <string name="day_widget_empty">Няма нищо планирано</string>
+    <string name="month_widget_label">Ден — Месец</string>
+    <string name="month_widget_description">Месечен календар с точки на дните със срещи, задачи или рождени дни.</string>
+    <string name="weather_widget_label">Времето в Aregoland</string>
+    <string name="weather_widget_description">Времето у дома — поверителността е на първо място, без реклами.</string>
+    <string name="weather_widget_icon_desc">Икона за времето</string>
+    <string name="weather_widget_setup">Избор на местоположение</string>
+    <string name="weather_widget_loading">Зареждане …</string>
+    <string name="weather_widget_today">Днес</string>
+    <string name="weather_widget_updated">актуализирано %1$s</string>
+    <string name="autofill_code_for">2FA код за %1$s</string>
+    <string name="autofill_confirm_title">Aregoland: потвърди попълването</string>
+    <string name="autofill_use_screen_lock">Използвай заключването на екрана</string>
+    <string name="passkey_account">Сейф</string>
+    <string name="passkey_create_description">Passkey се запазва в твоя сейф в Aregoland, на всичките ти устройства.</string>
+    <string name="passkey_get_title">Aregoland: потвърди влизането</string>
+    <string name="passkey_create_title">Aregoland: създаване на passkey</string>
+    <string name="call_channel_silent_name">Обаждания (тихи часове)</string>
+    <string name="call_channel_silent_desc">Показва входящи обаждания в тихите ти часове — без мелодия и вибрация.</string>
+    <string name="webview_too_old">Aregoland се нуждае от по-нова версия на „Android System WebView“. Моля, актуализирай я в Play Store.</string>
+</resources>

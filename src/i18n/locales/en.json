@@ -9949,7 +9949,9 @@
     "deliverBody": "A message from you is still waiting to be delivered.",
     "lockedTitle": "Aregoland is locked",
     "lockedBody": "This device was removed from the account.",
-    "rootedBrowserOnly": "On rooted devices Aregoland only runs in the browser."
+    "rootedBrowserOnly": "On rooted devices Aregoland only runs in the browser.",
+    "channelCallsSilent": "Calls (quiet hours)",
+    "channelCallsSilentDesc": "Shows incoming calls during your quiet hours — without ringtone or vibration."
   },
   "pageReport": {
     "title": "Report content",
@@ -10020,5 +10022,13 @@
     "callbackTheirs": "{{name}} asks for a callback",
     "callbackCallBack": "Call back",
     "callbackAsks": "Asks for a callback"
+  },
+  "phoneSystem": {
+    "codeFor": "2FA code for {{name}}",
+    "confirmFill": "Aregoland: confirm filling in",
+    "useScreenLock": "Use screen lock",
+    "passkeySaved": "The passkey goes into your Aregoland vault, on all your devices.",
+    "confirmSignIn": "Aregoland: confirm sign-in",
+    "createPasskey": "Aregoland: create passkey"
   }
 }

@@ -1710,7 +1710,17 @@
     "fskSection": "FSK-nivå",
     "nestRecoveryTitle": "Kontoräddning",
     "deviceFallbackUnknown": "Enhet",
-    "childDeviceCount": "Enheter: {{n}}"
+    "childDeviceCount": "Enheter: {{n}}",
+    "notifTestKindMessage": "Nytt meddelande",
+    "notifTestKindFile": "Ny fil",
+    "notifTestKindContact": "Ny kontaktförfrågan",
+    "notifTestKindCalendar": "Nytt möte",
+    "notifTestKindTask": "Ny uppgift",
+    "notifTestKindList": "Nytt listobjekt",
+    "notifTestKindCircle": "Nytt i kretsen",
+    "notifTestKindSpace": "Nytt från huset",
+    "notifTestKindChild": "Ny avisering om ditt barn",
+    "notifTestKindReminder": "Påminnelse"
   },
   "startScreen": {
     "tilesReset": "Återställ till standard",
@@ -2160,7 +2170,8 @@
     "logNoAnswer": "Inget svar",
     "security": {
       "childBlockedToast": "Säker linje är inte klar än — samtal är inte möjligt just nu. Försök igen om en stund."
-    }
+    },
+    "screenShareEnded": "Delningen i Aregoland har avslutats."
   },
   "qrScreen": {
     "title": "QR-kod",
@@ -2705,7 +2716,8 @@
       "netAddressHint": "Behövs bara om ditt Nest står hos en leverantör på internet. Utan adress når appen det via den direkta anslutningen.",
       "removeFinalTitle": "Vill du verkligen ta bort ditt Nest?",
       "removeFinalBody": "”{{device}}” försvinner från ditt konto och från alla dina enheter. Det går inte att ångra.",
-      "removeFinalConfirm": "Ta bort för gott"
+      "removeFinalConfirm": "Ta bort för gott",
+      "noticeTitle": "Ditt Nest behöver din uppmärksamhet"
     },
     "desktopPickFolder": "Välj mapp"
   },
@@ -4390,7 +4402,20 @@
     "miniChatGroupPending": "Den här saken har flera medlemmar. Sändning till gruppchatt kommer snart.",
     "miniChatFallbackTitle": "Uppgift",
     "taskDiscussionVerb": "kommenterade i {{title}}",
-    "reopen": "Öppna igen"
+    "reopen": "Öppna igen",
+    "widget": {
+      "title": "Idag",
+      "empty": "Inget planerat idag",
+      "updated": "uppdaterat {{time}}",
+      "more": "+{{n}} till",
+      "neutralEvent": "Möte",
+      "neutralBirthday": "Födelsedag",
+      "neutralTask": "Uppgift",
+      "neutralList": "Lista",
+      "entriesOne": "1 objekt",
+      "entriesMany": "{{n}} objekt",
+      "nothingPlanned": "inget planerat"
+    }
   },
   "version": {
     "updateApplying": "Uppdateras …",
@@ -4483,6 +4508,50 @@
     "back": "Tillbaka till låset"
   },
   "notifBackground": {
-    "rootedBrowserOnly": "På rootade enheter körs Aregoland bara i webbläsaren."
+    "rootedBrowserOnly": "På rootade enheter körs Aregoland bara i webbläsaren.",
+    "quietBody": "Det finns något till dig.",
+    "testTitle": "Testavisering",
+    "testBody": "Bara ett test · {{type}}",
+    "channelMessages": "Meddelanden",
+    "channelMessagesDesc": "Visar nya meddelanden och filer — även när appen är stängd.",
+    "channelUpdates": "Uppdateringar",
+    "channelUpdatesDesc": "Nya möten, uppgifter, listor och kontaktförfrågningar.",
+    "channelReminders": "Påminnelser",
+    "channelRemindersDesc": "Påminner om möten och uppgifter vid den valda tiden.",
+    "channelMessagesSilent": "Meddelanden (tyst)",
+    "channelUpdatesSilent": "Uppdateringar (tyst)",
+    "channelRemindersSilent": "Påminnelser (tyst)",
+    "channelCalls": "Samtal",
+    "channelCallsDesc": "Ringer vid inkommande samtal — även på låsskärmen.",
+    "callVideoLabel": "Videosamtal",
+    "callAudioLabel": "Röstsamtal",
+    "callLockedHint": "Svara eller avvisa — utan att låsa upp enheten.",
+    "callConnecting": "Ansluter …",
+    "channelMissedCalls": "Missade samtal",
+    "channelMissedCallsDesc": "Visar ett missat samtal — utan ringsignal, även på låsskärmen.",
+    "missedCallFrom": "Missat samtal från {{name}}",
+    "missedCallFromVideo": "Missat videosamtal från {{name}}",
+    "channelOngoingCall": "Pågående samtal",
+    "channelOngoingCallDesc": "Håller samtalet vid liv så länge det pågår — även när enheten är låst.",
+    "callOngoing": "Samtal pågår",
+    "channelWakeFetch": "Hämtning i bakgrunden",
+    "channelWakeFetchDesc": "Syns kort medan Aregoland hämtar nytt. Du kan stänga av den, nytt kommer fram ändå.",
+    "wakeFetch": "Hämtar nytt",
+    "wakeFetchBody": "Försvinner av sig själv om en stund.",
+    "callBody": "Någon vill prata med dig.",
+    "deliverBody": "Ett meddelande från dig väntar fortfarande på att levereras.",
+    "lockedTitle": "Aregoland är låst",
+    "lockedBody": "Den här enheten har tagits bort från kontot.",
+    "testFallback": "Väckningssignal",
+    "channelCallsSilent": "Samtal (tysta timmar)",
+    "channelCallsSilentDesc": "Visar inkommande samtal under dina tysta timmar — utan ringsignal och vibration."
+  },
+  "phoneSystem": {
+    "codeFor": "2FA-kod för {{name}}",
+    "confirmFill": "Aregoland: Bekräfta ifyllning",
+    "useScreenLock": "Använd skärmlås",
+    "passkeySaved": "Denna passkey sparas i ditt Aregoland-valv, på alla dina enheter.",
+    "confirmSignIn": "Aregoland: Bekräfta inloggning",
+    "createPasskey": "Aregoland: Skapa passkey"
   }
 }

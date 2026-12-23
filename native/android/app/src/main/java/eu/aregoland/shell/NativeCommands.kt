@@ -1119,7 +1119,7 @@ class NativeCommands(private val activity: MainActivity, private val events: She
 
     private fun coverTitle(): TextView =
         TextView(activity).apply {
-            text = pendingCallerName ?: activity.getString(R.string.call_incoming_title)
+            text = pendingCallerName ?: NotifTextsStore.text(activity, R.string.call_incoming_title)
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
             gravity = Gravity.CENTER
@@ -1131,7 +1131,7 @@ class NativeCommands(private val activity: MainActivity, private val events: She
         val title = coverTitle()
         lockCallTitle = title
         val hint = TextView(activity).apply {
-            text = activity.getString(R.string.call_locked_hint)
+            text = NotifTextsStore.text(activity, R.string.call_locked_hint)
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             gravity = Gravity.CENTER
@@ -1139,9 +1139,9 @@ class NativeCommands(private val activity: MainActivity, private val events: She
         }
         layout.addView(title)
         layout.addView(hint)
-        layout.addView(lockCallButton(activity.getString(R.string.call_accept), 0xFF15803D.toInt()) { acceptFromLock(room, callType) })
-        layout.addView(lockCallButton(activity.getString(R.string.call_decline), 0xFFB91C1C.toInt()) { declineFromLock(room, callType) })
-        layout.addView(lockCallButton(activity.getString(R.string.call_decline_message), 0xFF374151.toInt()) { declineWithMessageFromLock(room, callType) })
+        layout.addView(lockCallButton(NotifTextsStore.text(activity, R.string.call_accept), 0xFF15803D.toInt()) { acceptFromLock(room, callType) })
+        layout.addView(lockCallButton(NotifTextsStore.text(activity, R.string.call_decline), 0xFFB91C1C.toInt()) { declineFromLock(room, callType) })
+        layout.addView(lockCallButton(NotifTextsStore.text(activity, R.string.call_decline_message), 0xFF374151.toInt()) { declineWithMessageFromLock(room, callType) })
         return layout
     }
 
@@ -1199,7 +1199,7 @@ class NativeCommands(private val activity: MainActivity, private val events: She
         val cover = coverLayout()
         cover.addView(coverTitle())
         cover.addView(TextView(activity).apply {
-            text = activity.getString(R.string.call_connecting)
+            text = NotifTextsStore.text(activity, R.string.call_connecting)
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             gravity = Gravity.CENTER

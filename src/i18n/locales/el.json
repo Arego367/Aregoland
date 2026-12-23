@@ -1712,7 +1712,17 @@
     "fskSection": "Επίπεδο FSK",
     "nestRecoveryTitle": "Διάσωση λογαριασμού",
     "deviceFallbackUnknown": "Συσκευή",
-    "childDeviceCount": "Συσκευές: {{n}}"
+    "childDeviceCount": "Συσκευές: {{n}}",
+    "notifTestKindMessage": "Νέο μήνυμα",
+    "notifTestKindFile": "Νέο αρχείο",
+    "notifTestKindContact": "Νέο αίτημα επαφής",
+    "notifTestKindCalendar": "Νέο ραντεβού",
+    "notifTestKindTask": "Νέα εργασία",
+    "notifTestKindList": "Νέα καταχώριση λίστας",
+    "notifTestKindCircle": "Νέα στον Κύκλο",
+    "notifTestKindSpace": "Νέα από τον χώρο",
+    "notifTestKindChild": "Νέα ειδοποίηση για το παιδί σου",
+    "notifTestKindReminder": "Υπενθύμιση"
   },
   "startScreen": {
     "tilesReset": "Επαναφορά στις προεπιλογές",
@@ -2162,7 +2172,8 @@
     "logNoAnswer": "Καμία απάντηση",
     "security": {
       "childBlockedToast": "Η ασφαλής γραμμή δεν είναι ακόμη έτοιμη — η κλήση δεν γίνεται αυτή τη στιγμή. Δοκίμασε ξανά σε λίγο."
-    }
+    },
+    "screenShareEnded": "Η κοινοποίηση στο Aregoland τερματίστηκε."
   },
   "qrScreen": {
     "title": "Κωδικός QR",
@@ -2708,7 +2719,8 @@
       "netAddressHint": "Χρειάζεται μόνο αν το Nest σου βρίσκεται σε πάροχο στο διαδίκτυο. Χωρίς διεύθυνση η εφαρμογή το φτάνει μέσω της άμεσης σύνδεσης.",
       "removeFinalTitle": "Να αφαιρεθεί πραγματικά το Nest;",
       "removeFinalBody": "Το „{{device}}“ εξαφανίζεται από τον λογαριασμό σου και από όλες τις συσκευές σου. Αυτό δεν αναιρείται.",
-      "removeFinalConfirm": "Οριστική αφαίρεση"
+      "removeFinalConfirm": "Οριστική αφαίρεση",
+      "noticeTitle": "Το Nest σου χρειάζεται την προσοχή σου"
     },
     "desktopPickFolder": "Επιλογή φακέλου"
   },
@@ -4394,7 +4406,20 @@
     "miniChatGroupPending": "Αυτό εδώ έχει πολλά μέλη. Η αποστολή σε ομαδική συνομιλία έρχεται σύντομα.",
     "miniChatFallbackTitle": "Εργασία",
     "taskDiscussionVerb": "σχόλιο σε: {{title}}",
-    "reopen": "Άνοιγμα ξανά"
+    "reopen": "Άνοιγμα ξανά",
+    "widget": {
+      "title": "Σήμερα",
+      "empty": "Τίποτα προγραμματισμένο για σήμερα",
+      "updated": "ενημερώθηκε: {{time}}",
+      "more": "+{{n}} ακόμη",
+      "neutralEvent": "Ραντεβού",
+      "neutralBirthday": "Γενέθλια",
+      "neutralTask": "Εργασία",
+      "neutralList": "Λίστα",
+      "entriesOne": "1 καταχώριση",
+      "entriesMany": "{{n}} καταχωρίσεις",
+      "nothingPlanned": "τίποτα προγραμματισμένο"
+    }
   },
   "version": {
     "updateApplying": "Γίνεται ενημέρωση…",
@@ -4487,6 +4512,50 @@
     "back": "Πίσω στο κλείδωμα"
   },
   "notifBackground": {
-    "rootedBrowserOnly": "Σε συσκευές με πρόσβαση διαχειριστή συστήματος το Aregoland λειτουργεί μόνο στο πρόγραμμα περιήγησης."
+    "rootedBrowserOnly": "Σε συσκευές με πρόσβαση διαχειριστή συστήματος το Aregoland λειτουργεί μόνο στο πρόγραμμα περιήγησης.",
+    "quietBody": "Υπάρχει κάτι για σένα.",
+    "testTitle": "Δοκιμαστική ειδοποίηση",
+    "testBody": "Απλώς μια δοκιμή · {{type}}",
+    "channelMessages": "Μηνύματα",
+    "channelMessagesDesc": "Δείχνει νέα μηνύματα και αρχεία — ακόμη και με κλειστή την εφαρμογή.",
+    "channelUpdates": "Ενημερώσεις",
+    "channelUpdatesDesc": "Νέα ραντεβού, εργασίες, λίστες και αιτήματα επαφής.",
+    "channelReminders": "Υπενθυμίσεις",
+    "channelRemindersDesc": "Σου θυμίζει ραντεβού και εργασίες την ώρα που επέλεξες.",
+    "channelMessagesSilent": "Μηνύματα (αθόρυβα)",
+    "channelUpdatesSilent": "Ενημερώσεις (αθόρυβες)",
+    "channelRemindersSilent": "Υπενθυμίσεις (αθόρυβες)",
+    "channelCalls": "Κλήσεις",
+    "channelCallsDesc": "Κουδουνίζει στις εισερχόμενες κλήσεις — ακόμη και στην οθόνη κλειδώματος.",
+    "callVideoLabel": "Βιντεοκλήση",
+    "callAudioLabel": "Φωνητική κλήση",
+    "callLockedHint": "Αποδοχή ή απόρριψη — χωρίς να ξεκλειδώσεις τη συσκευή.",
+    "callConnecting": "Γίνεται σύνδεση …",
+    "channelMissedCalls": "Αναπάντητες κλήσεις",
+    "channelMissedCallsDesc": "Δείχνει μια αναπάντητη κλήση — χωρίς κουδούνισμα, ακόμη και στην οθόνη κλειδώματος.",
+    "missedCallFrom": "Αναπάντητη κλήση από {{name}}",
+    "missedCallFromVideo": "Αναπάντητη βιντεοκλήση από {{name}}",
+    "channelOngoingCall": "Κλήση σε εξέλιξη",
+    "channelOngoingCallDesc": "Κρατά την κλήση ενεργή όσο διαρκεί — ακόμη και με κλειδωμένη συσκευή.",
+    "callOngoing": "Κλήση σε εξέλιξη",
+    "channelWakeFetch": "Λήψη στο παρασκήνιο",
+    "channelWakeFetchDesc": "Εμφανίζεται για λίγο, όσο το Aregoland φέρνει τα νέα. Μπορείς να την απενεργοποιήσεις, τα νέα φτάνουν ούτως ή άλλως.",
+    "wakeFetch": "Φορτώνονται τα νέα",
+    "wakeFetchBody": "Θα εξαφανιστεί μόνο του σε λίγο.",
+    "callBody": "Κάποιος θέλει να μιλήσει μαζί σου.",
+    "deliverBody": "Ένα μήνυμά σου περιμένει ακόμη να παραδοθεί.",
+    "lockedTitle": "Το Aregoland είναι κλειδωμένο",
+    "lockedBody": "Αυτή η συσκευή αφαιρέθηκε από τον λογαριασμό.",
+    "testFallback": "Σήμα αφύπνισης",
+    "channelCallsSilent": "Κλήσεις (ώρες ησυχίας)",
+    "channelCallsSilentDesc": "Δείχνει τις εισερχόμενες κλήσεις στις ώρες ησυχίας σου — χωρίς ήχο κλήσης και δόνηση."
+  },
+  "phoneSystem": {
+    "codeFor": "Κωδικός 2FA για {{name}}",
+    "confirmFill": "Aregoland: επιβεβαίωση συμπλήρωσης",
+    "useScreenLock": "Χρήση κλειδώματος οθόνης",
+    "passkeySaved": "Το passkey αποθηκεύεται στο χρηματοκιβώτιό σου στο Aregoland, σε όλες τις συσκευές σου.",
+    "confirmSignIn": "Aregoland: επιβεβαίωση σύνδεσης",
+    "createPasskey": "Aregoland: δημιουργία passkey"
   }
 }

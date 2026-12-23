@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  6785: what Android draws for the app outside its page: widget names and
+  descriptions, the vault's fill-in and passkey windows, the quiet call
+  channel, and what stands before the page can. One file per language (values-<lang>), here English for every
+  language without one. While the app runs in another language than the phone,
+  the text the page handed over wins (NotifTextsStore, keyed by these names:
+  src/app/lib/notif-text-table.ts); a renamed string must be renamed there too.
+-->
+<resources>
+    <string name="day_widget_label">Day</string>
+    <string name="day_widget_description">Today\'s events, birthdays and tasks — right on the home screen.</string>
+    <string name="day_widget_empty">Nothing planned</string>
+    <string name="month_widget_label">Everyday — Month</string>
+    <string name="month_widget_description">Month calendar with dots on days with events, tasks or birthdays.</string>
+    <string name="weather_widget_label">Aregoland Weather</string>
+    <string name="weather_widget_description">Weather at your home location — privacy first, no ads.</string>
+    <string name="weather_widget_icon_desc">Weather icon</string>
+    <string name="weather_widget_setup">Choose a location</string>
+    <string name="weather_widget_loading">Loading …</string>
+    <string name="weather_widget_today">Today</string>
+    <string name="weather_widget_updated">updated %1$s</string>
+    <string name="autofill_code_for">2FA code for %1$s</string>
+    <string name="autofill_confirm_title">Aregoland: confirm filling in</string>
+    <string name="autofill_use_screen_lock">Use screen lock</string>
+    <string name="passkey_account">Vault</string>
+    <string name="passkey_create_description">The passkey goes into your Aregoland vault, on all your devices.</string>
+    <string name="passkey_get_title">Aregoland: confirm sign-in</string>
+    <string name="passkey_create_title">Aregoland: create passkey</string>
+    <string name="call_channel_silent_name">Calls (quiet hours)</string>
+    <string name="call_channel_silent_desc">Shows incoming calls during your quiet hours — without ringtone or vibration.</string>
+    <string name="webview_too_old">Aregoland needs a newer version of “Android System WebView”. Please update it in the Play Store.</string>
+</resources>

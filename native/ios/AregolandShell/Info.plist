@@ -13,7 +13,8 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
-	<string>de</string>
+	<!-- 6785: the language for phones whose own we do not have; every other stands in <lang>.lproj -->
+	<string>en</string>
 	<key>CFBundleDisplayName</key>
 	<string>$(AREGOLAND_DISPLAY_NAME)</string>
 	<key>CFBundleExecutable</key>
@@ -33,9 +34,9 @@
 	<key>AregolandBuildCommit</key>
 	<string>$(AREGOLAND_BUILD_COMMIT)</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Aregoland braucht die Kamera für Videoanrufe und Fotos.</string>
+	<string>Aregoland needs the camera for video calls and photos.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Aregoland braucht das Mikrofon für Anrufe und Sprachnachrichten.</string>
+	<string>Aregoland needs the microphone for calls and voice messages.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSPinnedDomains</key>

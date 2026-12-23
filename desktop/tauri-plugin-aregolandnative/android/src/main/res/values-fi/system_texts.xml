@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="day_widget_label">Päivä</string>
+    <string name="day_widget_description">Päivän tapaamiset, syntymäpäivät ja tehtävät — suoraan aloitusnäytöllä.</string>
+    <string name="day_widget_empty">Ei suunnitelmia</string>
+    <string name="month_widget_label">Päivä — Kuukausi</string>
+    <string name="month_widget_description">Kuukausikalenteri, jossa on pisteet päivillä, joilla on tapaamisia, tehtäviä tai syntymäpäiviä.</string>
+    <string name="weather_widget_label">Aregoland-sää</string>
+    <string name="weather_widget_description">Sää kotipaikkakunnallasi — yksityisyys edellä, ei mainoksia.</string>
+    <string name="weather_widget_icon_desc">Sääkuvake</string>
+    <string name="weather_widget_setup">Valitse sijainti</string>
+    <string name="weather_widget_loading">Ladataan …</string>
+    <string name="weather_widget_today">Tänään</string>
+    <string name="weather_widget_updated">päivitetty %1$s</string>
+    <string name="autofill_code_for">2FA-koodi: %1$s</string>
+    <string name="autofill_confirm_title">Aregoland: vahvista täyttö</string>
+    <string name="autofill_use_screen_lock">Käytä näytön lukitusta</string>
+    <string name="passkey_account">Holvi</string>
+    <string name="passkey_create_description">Passkey tallentuu Aregoland-holviisi, kaikille laitteillesi.</string>
+    <string name="passkey_get_title">Aregoland: vahvista kirjautuminen</string>
+    <string name="passkey_create_title">Aregoland: luo passkey</string>
+    <string name="call_channel_silent_name">Puhelut (rauhoitusajat)</string>
+    <string name="call_channel_silent_desc">Näyttää saapuvat puhelut rauhoitusaikoinasi — ilman soittoääntä ja värinää.</string>
+    <string name="webview_too_old">Aregoland tarvitsee uudemman version sovelluksesta ”Android System WebView”. Päivitä se Play Kaupassa.</string>
+</resources>

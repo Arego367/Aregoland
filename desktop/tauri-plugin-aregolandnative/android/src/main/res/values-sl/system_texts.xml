@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="day_widget_label">Dan</string>
+    <string name="day_widget_description">Današnji termini, rojstni dnevi in naloge — neposredno na začetnem zaslonu.</string>
+    <string name="day_widget_empty">Nič načrtovano</string>
+    <string name="month_widget_label">Dan — mesec</string>
+    <string name="month_widget_description">Mesečni koledar s pikami ob dnevih s termini, nalogami ali rojstnimi dnevi.</string>
+    <string name="weather_widget_label">Vreme Aregoland</string>
+    <string name="weather_widget_description">Vreme v domačem kraju — zasebnost na prvem mestu, brez oglasov.</string>
+    <string name="weather_widget_icon_desc">Ikona vremena</string>
+    <string name="weather_widget_setup">Izberi lokacijo</string>
+    <string name="weather_widget_loading">Nalaganje …</string>
+    <string name="weather_widget_today">Danes</string>
+    <string name="weather_widget_updated">posodobljeno %1$s</string>
+    <string name="autofill_code_for">Koda 2FA za %1$s</string>
+    <string name="autofill_confirm_title">Aregoland: potrdi izpolnjevanje</string>
+    <string name="autofill_use_screen_lock">Uporabi zaklep zaslona</string>
+    <string name="passkey_account">Sef</string>
+    <string name="passkey_create_description">Passkey se shrani v tvoj sef Aregoland, na vseh tvojih napravah.</string>
+    <string name="passkey_get_title">Aregoland: potrdi prijavo</string>
+    <string name="passkey_create_title">Aregoland: ustvari Passkey</string>
+    <string name="call_channel_silent_name">Klici (čas miru)</string>
+    <string name="call_channel_silent_desc">Prikazuje dohodne klice v tvojem času miru — brez zvonjenja in vibriranja.</string>
+    <string name="webview_too_old">Aregoland potrebuje novejšo različico »Android System WebView«. Posodobi jo v Trgovini Play.</string>
+</resources>

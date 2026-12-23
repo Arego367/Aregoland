@@ -15,6 +15,7 @@ import android.service.autofill.SaveCallback
 import android.service.autofill.SaveRequest
 import android.view.autofill.AutofillId
 import android.widget.RemoteViews
+import eu.aregoland.plugin.nativebridge.NotifTextsStore
 import eu.aregoland.plugin.nativebridge.R
 
 /**
@@ -63,7 +64,7 @@ class AregolandAutofillService : AutofillService() {
             for (item in matches) {
                 for (row in AutofillFieldRules.rowsFor(parsed.hasLogin, parsed.otp != null, item.hasPassword, item.user, item.hasOtp)) {
                     val title = when {
-                        row == AutofillFieldRules.ROW_OTP -> ctx.getString(R.string.autofill_code_for, item.name)
+                        row == AutofillFieldRules.ROW_OTP -> NotifTextsStore.text(ctx, R.string.autofill_code_for, item.name)
                         item.user.isNotEmpty() -> "${item.name} · ${item.user}"
                         else -> item.name
                     }

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="day_widget_label">Alltag</string>
+    <string name="day_widget_description">Heutige Termine, Geburtstage und Aufgaben — direkt auf dem Startbildschirm.</string>
+    <string name="day_widget_empty">Nichts geplant</string>
+    <string name="month_widget_label">Alltag — Monat</string>
+    <string name="month_widget_description">Monats-Kalender mit Punkten an Tagen mit Terminen, Aufgaben oder Geburtstagen.</string>
+    <string name="weather_widget_label">Aregoland-Wetter</string>
+    <string name="weather_widget_description">Wetter am Heimat-Standort — Privacy-First, keine Werbung.</string>
+    <string name="weather_widget_icon_desc">Wetter-Symbol</string>
+    <string name="weather_widget_setup">Standort wählen</string>
+    <string name="weather_widget_loading">Wird geladen …</string>
+    <string name="weather_widget_today">Heute</string>
+    <string name="weather_widget_updated">aktualisiert %1$s</string>
+    <string name="autofill_code_for">2FA-Code für %1$s</string>
+    <string name="autofill_confirm_title">Aregoland: Ausfüllen bestätigen</string>
+    <string name="autofill_use_screen_lock">Displaysperre verwenden</string>
+    <string name="passkey_account">Tresor</string>
+    <string name="passkey_create_description">Der Passkey landet in deinem Aregoland-Tresor, auf allen deinen Geräten.</string>
+    <string name="passkey_get_title">Aregoland: Anmelden bestätigen</string>
+    <string name="passkey_create_title">Aregoland: Passkey anlegen</string>
+    <string name="call_channel_silent_name">Anrufe (Ruhezeit)</string>
+    <string name="call_channel_silent_desc">Zeigt eingehende Anrufe in deinen Ruhezeiten — ohne Klingelton und Vibration.</string>
+    <string name="webview_too_old">Aregoland braucht eine neuere Version von „Android System WebView“. Bitte aktualisiere sie im Play Store.</string>
+</resources>

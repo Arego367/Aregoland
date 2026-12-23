@@ -1712,7 +1712,17 @@
     "fskSection": "FSK-taso",
     "nestRecoveryTitle": "Tilin pelastus",
     "deviceFallbackUnknown": "Laite",
-    "childDeviceCount": "Laitteita: {{n}}"
+    "childDeviceCount": "Laitteita: {{n}}",
+    "notifTestKindMessage": "Uusi viesti",
+    "notifTestKindFile": "Uusi tiedosto",
+    "notifTestKindContact": "Uusi yhteystietopyyntö",
+    "notifTestKindCalendar": "Uusi tapaaminen",
+    "notifTestKindTask": "Uusi tehtävä",
+    "notifTestKindList": "Uusi listan merkintä",
+    "notifTestKindCircle": "Uutta Piirissä",
+    "notifTestKindSpace": "Uutta tilasta",
+    "notifTestKindChild": "Uusi ilmoitus lapsestasi",
+    "notifTestKindReminder": "Muistutus"
   },
   "startScreen": {
     "tilesReset": "Palauta oletukset",
@@ -2162,7 +2172,8 @@
     "logNoAnswer": "Ei vastausta",
     "security": {
       "childBlockedToast": "Suojattu yhteys ei ole vielä valmis — puhelu ei onnistu juuri nyt. Yritä kohta uudelleen."
-    }
+    },
+    "screenShareEnded": "Jakaminen Aregolandissa päättyi."
   },
   "qrScreen": {
     "title": "QR-koodi",
@@ -2708,7 +2719,8 @@
       "netAddressHint": "Tarvitaan vain, jos Nestisi on palveluntarjoajalla internetissä. Ilman osoitetta sovellus tavoittaa sen suoran yhteyden kautta.",
       "removeFinalTitle": "Poistetaanko Nest varmasti?",
       "removeFinalBody": "”{{device}}” katoaa tililtäsi ja kaikilta laitteiltasi. Tätä ei voi perua.",
-      "removeFinalConfirm": "Poista lopullisesti"
+      "removeFinalConfirm": "Poista lopullisesti",
+      "noticeTitle": "Nestisi kaipaa huomiotasi"
     },
     "desktopPickFolder": "Valitse kansio"
   },
@@ -4394,7 +4406,20 @@
     "miniChatGroupPending": "Tällä asialla on useita jäseniä. Ryhmächat-lähetys tulee pian.",
     "miniChatFallbackTitle": "Tehtävä",
     "taskDiscussionVerb": "kommentoi kohteessa {{title}}",
-    "reopen": "Avaa uudelleen"
+    "reopen": "Avaa uudelleen",
+    "widget": {
+      "title": "Tänään",
+      "empty": "Ei suunnitelmia tänään",
+      "updated": "päivitetty {{time}}",
+      "more": "+{{n}} lisää",
+      "neutralEvent": "Tapaaminen",
+      "neutralBirthday": "Syntymäpäivä",
+      "neutralTask": "Tehtävä",
+      "neutralList": "Lista",
+      "entriesOne": "1 merkintä",
+      "entriesMany": "{{n}} merkintää",
+      "nothingPlanned": "ei suunnitelmia"
+    }
   },
   "version": {
     "updateApplying": "Päivitetään …",
@@ -4487,6 +4512,50 @@
     "back": "Takaisin lukitukseen"
   },
   "notifBackground": {
-    "rootedBrowserOnly": "Rootatuilla laitteilla Aregoland toimii vain selaimessa."
+    "rootedBrowserOnly": "Rootatuilla laitteilla Aregoland toimii vain selaimessa.",
+    "quietBody": "Sinulle on jotakin.",
+    "testTitle": "Testi-ilmoitus",
+    "testBody": "Pelkkä testi · {{type}}",
+    "channelMessages": "Viestit",
+    "channelMessagesDesc": "Näyttää uudet viestit ja tiedostot — myös sovelluksen ollessa suljettuna.",
+    "channelUpdates": "Päivitykset",
+    "channelUpdatesDesc": "Uudet tapaamiset, tehtävät, listat ja yhteystietopyynnöt.",
+    "channelReminders": "Muistutukset",
+    "channelRemindersDesc": "Muistuttaa tapaamisista ja tehtävistä valitsemaasi aikaan.",
+    "channelMessagesSilent": "Viestit (äänetön)",
+    "channelUpdatesSilent": "Päivitykset (äänetön)",
+    "channelRemindersSilent": "Muistutukset (äänetön)",
+    "channelCalls": "Puhelut",
+    "channelCallsDesc": "Soi saapuvista puheluista — myös lukitusnäytöllä.",
+    "callVideoLabel": "Videopuhelu",
+    "callAudioLabel": "Äänipuhelu",
+    "callLockedHint": "Vastaa tai hylkää — avaamatta laitteen lukitusta.",
+    "callConnecting": "Yhdistetään …",
+    "channelMissedCalls": "Vastaamattomat puhelut",
+    "channelMissedCallsDesc": "Näyttää vastaamattoman puhelun — ilman soittoääntä, myös lukitusnäytöllä.",
+    "missedCallFrom": "Vastaamaton puhelu: {{name}}",
+    "missedCallFromVideo": "Vastaamaton videopuhelu: {{name}}",
+    "channelOngoingCall": "Käynnissä oleva puhelu",
+    "channelOngoingCallDesc": "Pitää puhelun yllä niin kauan kuin se kestää — myös laitteen ollessa lukittuna.",
+    "callOngoing": "Puhelu käynnissä",
+    "channelWakeFetch": "Nouto taustalla",
+    "channelWakeFetchDesc": "Näkyy hetken, kun Aregoland noutaa uutta sisältöä. Voit kytkeä sen pois, uusi sisältö saapuu silti.",
+    "wakeFetch": "Ladataan uutta sisältöä",
+    "wakeFetchBody": "Katoaa hetken kuluttua itsestään.",
+    "callBody": "Joku haluaa puhua kanssasi.",
+    "deliverBody": "Lähettämäsi viesti odottaa vielä toimitusta.",
+    "lockedTitle": "Aregoland on lukittu",
+    "lockedBody": "Tämä laite poistettiin tililtä.",
+    "testFallback": "Herätyssignaali",
+    "channelCallsSilent": "Puhelut (rauhoitusajat)",
+    "channelCallsSilentDesc": "Näyttää saapuvat puhelut rauhoitusaikoinasi — ilman soittoääntä ja värinää."
+  },
+  "phoneSystem": {
+    "codeFor": "2FA-koodi: {{name}}",
+    "confirmFill": "Aregoland: vahvista täyttö",
+    "useScreenLock": "Käytä näytön lukitusta",
+    "passkeySaved": "Passkey tallentuu Aregoland-holviisi, kaikille laitteillesi.",
+    "confirmSignIn": "Aregoland: vahvista kirjautuminen",
+    "createPasskey": "Aregoland: luo passkey"
   }
 }

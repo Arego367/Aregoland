@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="day_widget_label">Dag</string>
+    <string name="day_widget_description">De afspraken, verjaardagen en taken van vandaag — direct op het startscherm.</string>
+    <string name="day_widget_empty">Niets gepland</string>
+    <string name="month_widget_label">Dag — Maand</string>
+    <string name="month_widget_description">Maandkalender met stippen op dagen met afspraken, taken of verjaardagen.</string>
+    <string name="weather_widget_label">Aregoland-weer</string>
+    <string name="weather_widget_description">Het weer op je thuislocatie — privacy eerst, geen advertenties.</string>
+    <string name="weather_widget_icon_desc">Weersymbool</string>
+    <string name="weather_widget_setup">Locatie kiezen</string>
+    <string name="weather_widget_loading">Wordt geladen …</string>
+    <string name="weather_widget_today">Vandaag</string>
+    <string name="weather_widget_updated">bijgewerkt %1$s</string>
+    <string name="autofill_code_for">2FA-code voor %1$s</string>
+    <string name="autofill_confirm_title">Aregoland: invullen bevestigen</string>
+    <string name="autofill_use_screen_lock">Schermvergrendeling gebruiken</string>
+    <string name="passkey_account">Kluis</string>
+    <string name="passkey_create_description">De passkey komt in je Aregoland-kluis, op al je apparaten.</string>
+    <string name="passkey_get_title">Aregoland: aanmelden bevestigen</string>
+    <string name="passkey_create_title">Aregoland: passkey aanmaken</string>
+    <string name="call_channel_silent_name">Oproepen (rustmomenten)</string>
+    <string name="call_channel_silent_desc">Toont inkomende oproepen tijdens je rustmomenten — zonder beltoon en trillen.</string>
+    <string name="webview_too_old">Aregoland heeft een nieuwere versie van ‘Android System WebView’ nodig. Werk die bij in de Play Store.</string>
+</resources>

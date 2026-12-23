@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="day_widget_label">Diena</string>
+    <string name="day_widget_description">Šodienas tikšanās, dzimšanas dienas un uzdevumi — tieši sākuma ekrānā.</string>
+    <string name="day_widget_empty">Nekas nav ieplānots</string>
+    <string name="month_widget_label">Diena — mēnesis</string>
+    <string name="month_widget_description">Mēneša kalendārs ar punktiem pie dienām, kurās ir tikšanās, uzdevumi vai dzimšanas dienas.</string>
+    <string name="weather_widget_label">Aregoland laikapstākļi</string>
+    <string name="weather_widget_description">Laikapstākļi tavā mājas atrašanās vietā — privātums pirmajā vietā, bez reklāmām.</string>
+    <string name="weather_widget_icon_desc">Laikapstākļu ikona</string>
+    <string name="weather_widget_setup">Izvēlēties atrašanās vietu</string>
+    <string name="weather_widget_loading">Ielādē …</string>
+    <string name="weather_widget_today">Šodien</string>
+    <string name="weather_widget_updated">atjaunināts %1$s</string>
+    <string name="autofill_code_for">2FA kods: %1$s</string>
+    <string name="autofill_confirm_title">Aregoland: apstiprināt aizpildīšanu</string>
+    <string name="autofill_use_screen_lock">Izmantot ekrāna bloķēšanu</string>
+    <string name="passkey_account">Seifs</string>
+    <string name="passkey_create_description">Passkey tiks saglabāts tavā Aregoland seifā, visās tavās ierīcēs.</string>
+    <string name="passkey_get_title">Aregoland: apstiprināt pieteikšanos</string>
+    <string name="passkey_create_title">Aregoland: izveidot Passkey</string>
+    <string name="call_channel_silent_name">Zvani (klusuma stundas)</string>
+    <string name="call_channel_silent_desc">Rāda ienākošos zvanus tavās klusuma stundās — bez zvana signāla un vibrācijas.</string>
+    <string name="webview_too_old">Aregoland nepieciešama jaunāka „Android System WebView” versija. Lūdzu, atjaunini to Play veikalā.</string>
+</resources>

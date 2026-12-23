@@ -1712,7 +1712,17 @@
     "fskSection": "FSK-szint",
     "nestRecoveryTitle": "Fiókmentés",
     "deviceFallbackUnknown": "Eszköz",
-    "childDeviceCount": "Eszközök: {{n}}"
+    "childDeviceCount": "Eszközök: {{n}}",
+    "notifTestKindMessage": "Új üzenet",
+    "notifTestKindFile": "Új fájl",
+    "notifTestKindContact": "Új névjegykérés",
+    "notifTestKindCalendar": "Új találkozó",
+    "notifTestKindTask": "Új feladat",
+    "notifTestKindList": "Új listabejegyzés",
+    "notifTestKindCircle": "Újdonság a Körben",
+    "notifTestKindSpace": "Újdonság a térből",
+    "notifTestKindChild": "Új értesítés a gyermekedről",
+    "notifTestKindReminder": "Emlékeztető"
   },
   "startScreen": {
     "tilesReset": "Visszaállítás alapértelmezettre",
@@ -2162,7 +2172,8 @@
     "logNoAnswer": "Nincs válasz",
     "security": {
       "childBlockedToast": "A biztonságos vonal még nem áll készen — a hívás most nem lehetséges. Próbáld meg mindjárt újra."
-    }
+    },
+    "screenShareEnded": "A megosztás az Aregolandban befejeződött."
   },
   "qrScreen": {
     "title": "QR-kód",
@@ -2708,7 +2719,8 @@
       "netAddressHint": "Csak akkor kell, ha a Nested egy internetes szolgáltatónál van. Cím nélkül az app a közvetlen kapcsolaton át éri el.",
       "removeFinalTitle": "Biztosan eltávolítod a Nestet?",
       "removeFinalBody": "„{{device}}” eltűnik a fiókodból és az összes eszközödről. Ez nem vonható vissza.",
-      "removeFinalConfirm": "Végleges eltávolítás"
+      "removeFinalConfirm": "Végleges eltávolítás",
+      "noticeTitle": "A Nestednek szüksége van a figyelmedre"
     },
     "desktopPickFolder": "Mappa kiválasztása"
   },
@@ -4394,7 +4406,20 @@
     "miniChatGroupPending": "Ennek a dolognak több tagja van. A csoportos csevegésbe küldés hamarosan érkezik.",
     "miniChatFallbackTitle": "Feladat",
     "taskDiscussionVerb": "hozzászólt itt: {{title}}",
-    "reopen": "Újranyitás"
+    "reopen": "Újranyitás",
+    "widget": {
+      "title": "Ma",
+      "empty": "Mára nincs semmi tervezve",
+      "updated": "frissítve: {{time}}",
+      "more": "+{{n}} további",
+      "neutralEvent": "Találkozó",
+      "neutralBirthday": "Születésnap",
+      "neutralTask": "Feladat",
+      "neutralList": "Lista",
+      "entriesOne": "1 bejegyzés",
+      "entriesMany": "{{n}} bejegyzés",
+      "nothingPlanned": "nincs semmi tervezve"
+    }
   },
   "version": {
     "updateApplying": "Frissítés folyamatban …",
@@ -4487,6 +4512,50 @@
     "back": "Vissza a zároláshoz"
   },
   "notifBackground": {
-    "rootedBrowserOnly": "Rootolt eszközökön az Aregoland csak böngészőben fut."
+    "rootedBrowserOnly": "Rootolt eszközökön az Aregoland csak böngészőben fut.",
+    "quietBody": "Valami vár rád.",
+    "testTitle": "Tesztértesítés",
+    "testBody": "Csak egy teszt · {{type}}",
+    "channelMessages": "Üzenetek",
+    "channelMessagesDesc": "Megmutatja az új üzeneteket és fájlokat — bezárt alkalmazásnál is.",
+    "channelUpdates": "Frissítések",
+    "channelUpdatesDesc": "Új találkozók, feladatok, listák és névjegykérések.",
+    "channelReminders": "Emlékeztetők",
+    "channelRemindersDesc": "A választott időben emlékeztet a találkozókra és feladatokra.",
+    "channelMessagesSilent": "Üzenetek (néma)",
+    "channelUpdatesSilent": "Frissítések (néma)",
+    "channelRemindersSilent": "Emlékeztetők (néma)",
+    "channelCalls": "Hívások",
+    "channelCallsDesc": "Csörög bejövő hívásnál — a zárolóképernyőn is.",
+    "callVideoLabel": "Videóhívás",
+    "callAudioLabel": "Hanghívás",
+    "callLockedHint": "Fogadd vagy utasítsd el — az eszköz feloldása nélkül.",
+    "callConnecting": "Kapcsolódás …",
+    "channelMissedCalls": "Nem fogadott hívások",
+    "channelMissedCallsDesc": "Megmutatja a nem fogadott hívást — csörgés nélkül, a zárolóképernyőn is.",
+    "missedCallFrom": "Nem fogadott hívás: {{name}}",
+    "missedCallFromVideo": "Nem fogadott videóhívás: {{name}}",
+    "channelOngoingCall": "Folyamatban lévő hívás",
+    "channelOngoingCallDesc": "Életben tartja a hívást, amíg tart — zárolt eszköznél is.",
+    "callOngoing": "Hívás folyamatban",
+    "channelWakeFetch": "Lekérés a háttérben",
+    "channelWakeFetchDesc": "Rövid ideig látható, amíg az Aregoland lekéri az újdonságokat. Kikapcsolhatod, az újdonságok akkor is megérkeznek.",
+    "wakeFetch": "Újdonságok betöltése",
+    "wakeFetchBody": "Mindjárt magától eltűnik.",
+    "callBody": "Valaki beszélni szeretne veled.",
+    "deliverBody": "Egy üzeneted még kézbesítésre vár.",
+    "lockedTitle": "Az Aregoland zárolva van",
+    "lockedBody": "Ezt az eszközt eltávolították a fiókból.",
+    "testFallback": "Ébresztőjel",
+    "channelCallsSilent": "Hívások (csendes időszakok)",
+    "channelCallsSilentDesc": "Megmutatja a bejövő hívásokat a csendes időszakaidban — csengőhang és rezgés nélkül."
+  },
+  "phoneSystem": {
+    "codeFor": "2FA-kód ehhez: {{name}}",
+    "confirmFill": "Aregoland: kitöltés megerősítése",
+    "useScreenLock": "Képernyőzár használata",
+    "passkeySaved": "A passkey az Aregoland-széfedbe kerül, minden eszközödön.",
+    "confirmSignIn": "Aregoland: bejelentkezés megerősítése",
+    "createPasskey": "Aregoland: passkey létrehozása"
   }
 }

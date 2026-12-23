@@ -1712,7 +1712,17 @@
     "fskSection": "Livell FSK",
     "nestRecoveryTitle": "Salvataġġ tal-kont",
     "deviceFallbackUnknown": "Apparat",
-    "childDeviceCount": "Apparati: {{n}}"
+    "childDeviceCount": "Apparati: {{n}}",
+    "notifTestKindMessage": "Messaġġ ġdid",
+    "notifTestKindFile": "Fajl ġdid",
+    "notifTestKindContact": "Talba ġdida ta’ kuntatt",
+    "notifTestKindCalendar": "Appuntament ġdid",
+    "notifTestKindTask": "Kompitu ġdid",
+    "notifTestKindList": "Entrata ġdida fil-lista",
+    "notifTestKindCircle": "Aħbarijiet fiċ-Ċirku",
+    "notifTestKindSpace": "Aħbarijiet mill-ispazju",
+    "notifTestKindChild": "Avviż ġdid dwar it-tifel/tifla tiegħek",
+    "notifTestKindReminder": "Tfakkira"
   },
   "startScreen": {
     "tilesReset": "Irrisettja għall-istandard",
@@ -2162,7 +2172,8 @@
     "logNoAnswer": "L-ebda tweġiba",
     "security": {
       "childBlockedToast": "Il-linja sigura għadha mhix lesta — is-sejħa mhix possibbli bħalissa. Erġa’ pprova ftit ieħor."
-    }
+    },
+    "screenShareEnded": "Il-qsim f’Aregoland intemm."
   },
   "qrScreen": {
     "title": "Kodiċi QR",
@@ -2708,7 +2719,8 @@
       "netAddressHint": "Meħtieġ biss jekk in-Nest tiegħek ikun għand fornitur fuq l-internet. Mingħajr indirizz, l-app tilħqu permezz tal-konnessjoni diretta.",
       "removeFinalTitle": "Verament tneħħi n-Nest?",
       "removeFinalBody": "“{{device}}” jisparixxi mill-kont tiegħek u mill-apparati kollha tiegħek. Dan ma jistax jitreġġa’ lura.",
-      "removeFinalConfirm": "Neħħi għal kollox"
+      "removeFinalConfirm": "Neħħi għal kollox",
+      "noticeTitle": "In-Nest tiegħek jeħtieġ l-attenzjoni tiegħek"
     },
     "desktopPickFolder": "Agħżel folder"
   },
@@ -4394,7 +4406,20 @@
     "miniChatGroupPending": "Din il-ħaġa għandha diversi membri. Dalwaqt tkun tista’ tibgħat fiċ-chat tal-grupp.",
     "miniChatFallbackTitle": "Kompitu",
     "taskDiscussionVerb": "ikkummenta fuq “{{title}}”",
-    "reopen": "Erġa' iftaħ"
+    "reopen": "Erġa' iftaħ",
+    "widget": {
+      "title": "Illum",
+      "empty": "Xejn ippjanat għal-lum",
+      "updated": "aġġornat: {{time}}",
+      "more": "+{{n}} oħra",
+      "neutralEvent": "Appuntament",
+      "neutralBirthday": "Għeluq snin",
+      "neutralTask": "Kompitu",
+      "neutralList": "Lista",
+      "entriesOne": "Entrata waħda",
+      "entriesMany": "Entrati: {{n}}",
+      "nothingPlanned": "xejn ippjanat"
+    }
   },
   "version": {
     "updateApplying": "Qed jiġi aġġornat …",
@@ -4487,6 +4512,50 @@
     "back": "Lura għas-sakkar"
   },
   "notifBackground": {
-    "rootedBrowserOnly": "Fuq apparati b’aċċess root, Aregoland jaħdem biss fil-browser."
+    "rootedBrowserOnly": "Fuq apparati b’aċċess root, Aregoland jaħdem biss fil-browser.",
+    "quietBody": "Hemm xi ħaġa għalik.",
+    "testTitle": "Notifika tat-test",
+    "testBody": "Test biss · {{type}}",
+    "channelMessages": "Messaġġi",
+    "channelMessagesDesc": "Juri messaġġi u fajls ġodda — anke meta l-app tkun magħluqa.",
+    "channelUpdates": "Aġġornamenti",
+    "channelUpdatesDesc": "Appuntamenti, kompiti, listi u talbiet ta’ kuntatt ġodda.",
+    "channelReminders": "Tfakkiriet",
+    "channelRemindersDesc": "Ifakkrek f’appuntamenti u kompiti fil-ħin li tkun għażilt.",
+    "channelMessagesSilent": "Messaġġi (siekta)",
+    "channelUpdatesSilent": "Aġġornamenti (siekta)",
+    "channelRemindersSilent": "Tfakkiriet (siekta)",
+    "channelCalls": "Sejħiet",
+    "channelCallsDesc": "Idoqq meta jkun hemm sejħa dieħla — anke fuq l-iskrin imsakkar.",
+    "callVideoLabel": "Sejħa video",
+    "callAudioLabel": "Sejħa awdjo",
+    "callLockedHint": "Aċċetta jew irrifjuta — mingħajr ma tiftaħ l-apparat.",
+    "callConnecting": "Qed issir il-konnessjoni …",
+    "channelMissedCalls": "Sejħiet mitlufa",
+    "channelMissedCallsDesc": "Juri sejħa mitlufa — mingħajr ma jdoqq, anke fuq l-iskrin imsakkar.",
+    "missedCallFrom": "Sejħa mitlufa mingħand {{name}}",
+    "missedCallFromVideo": "Sejħa video mitlufa mingħand {{name}}",
+    "channelOngoingCall": "Sejħa għaddejja",
+    "channelOngoingCallDesc": "Iżomm is-sejħa ħajja sakemm tkun għaddejja — anke meta l-apparat ikun imsakkar.",
+    "callOngoing": "Is-sejħa għaddejja",
+    "channelWakeFetch": "Ġbir fl-isfond",
+    "channelWakeFetchDesc": "Tidher għal ftit waqt li Aregoland iġib l-aħbarijiet. Tista’ titfiha, l-aħbarijiet xorta jaslu.",
+    "wakeFetch": "Qed jillowdja l-aħbarijiet",
+    "wakeFetchBody": "Tisparixxi waħedha dalwaqt.",
+    "callBody": "Xi ħadd jixtieq ikellmek.",
+    "deliverBody": "Messaġġ tiegħek għadu qed jistenna li jitwassal.",
+    "lockedTitle": "Aregoland huwa msakkar",
+    "lockedBody": "Dan l-apparat tneħħa mill-kont.",
+    "testFallback": "Sinjal ta’ tqajjim",
+    "channelCallsSilent": "Sejħiet (ħinijiet ta’ kwiet)",
+    "channelCallsSilentDesc": "Juri s-sejħiet deħlin fil-ħinijiet ta’ kwiet tiegħek — mingħajr ton tas-sejħa u vibrazzjoni."
+  },
+  "phoneSystem": {
+    "codeFor": "Kodiċi 2FA għal {{name}}",
+    "confirmFill": "Aregoland: ikkonferma l-mili",
+    "useScreenLock": "Uża s-sakra tal-iskrin",
+    "passkeySaved": "Il-passkey tmur fil-kaxxaforti tiegħek ta’ Aregoland, fuq l-apparati kollha tiegħek.",
+    "confirmSignIn": "Aregoland: ikkonferma d-dħul",
+    "createPasskey": "Aregoland: oħloq passkey"
   }
 }

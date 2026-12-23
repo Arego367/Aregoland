@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="day_widget_label">يوم</string>
+    <string name="day_widget_description">مواعيد اليوم وأعياد الميلاد والمهام — مباشرة على الشاشة الرئيسية.</string>
+    <string name="day_widget_empty">لا شيء مخطط</string>
+    <string name="month_widget_label">يوم — شهر</string>
+    <string name="month_widget_description">تقويم شهري بنقاط على الأيام التي فيها مواعيد أو مهام أو أعياد ميلاد.</string>
+    <string name="weather_widget_label">طقس Aregoland</string>
+    <string name="weather_widget_description">الطقس في موقع منزلك — الخصوصية أولًا، بلا إعلانات.</string>
+    <string name="weather_widget_icon_desc">رمز الطقس</string>
+    <string name="weather_widget_setup">اختر موقعًا</string>
+    <string name="weather_widget_loading">جارٍ التحميل …</string>
+    <string name="weather_widget_today">اليوم</string>
+    <string name="weather_widget_updated">آخر تحديث: %1$s</string>
+    <string name="autofill_code_for">رمز التحقق بخطوتين لـ %1$s</string>
+    <string name="autofill_confirm_title">Aregoland: تأكيد التعبئة</string>
+    <string name="autofill_use_screen_lock">استخدام قفل الشاشة</string>
+    <string name="passkey_account">الخزنة</string>
+    <string name="passkey_create_description">يُحفظ Passkey في خزنة Aregoland الخاصة بك، على جميع أجهزتك.</string>
+    <string name="passkey_get_title">Aregoland: تأكيد تسجيل الدخول</string>
+    <string name="passkey_create_title">Aregoland: إنشاء Passkey</string>
+    <string name="call_channel_silent_name">المكالمات (أوقات الهدوء)</string>
+    <string name="call_channel_silent_desc">يعرض المكالمات الواردة في أوقات الهدوء — دون نغمة رنين أو اهتزاز.</string>
+    <string name="webview_too_old">يحتاج Aregoland إلى إصدار أحدث من «Android System WebView». يرجى تحديثه من متجر Play.</string>
+</resources>

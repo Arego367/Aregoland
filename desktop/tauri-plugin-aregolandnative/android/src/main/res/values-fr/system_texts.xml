@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="day_widget_label">Jour</string>
+    <string name="day_widget_description">Rendez-vous, anniversaires et tâches du jour — directement sur l\'écran d\'accueil.</string>
+    <string name="day_widget_empty">Rien de prévu</string>
+    <string name="month_widget_label">Jour — Mois</string>
+    <string name="month_widget_description">Calendrier du mois avec des points aux jours avec rendez-vous, tâches ou anniversaires.</string>
+    <string name="weather_widget_label">Météo Aregoland</string>
+    <string name="weather_widget_description">Météo de ton lieu de résidence — vie privée d\'abord, pas de publicité.</string>
+    <string name="weather_widget_icon_desc">Icône météo</string>
+    <string name="weather_widget_setup">Choisir un lieu</string>
+    <string name="weather_widget_loading">Chargement …</string>
+    <string name="weather_widget_today">Aujourd\'hui</string>
+    <string name="weather_widget_updated">mis à jour : %1$s</string>
+    <string name="autofill_code_for">Code 2FA pour %1$s</string>
+    <string name="autofill_confirm_title">Aregoland : confirmer le remplissage</string>
+    <string name="autofill_use_screen_lock">Utiliser le verrouillage de l\'écran</string>
+    <string name="passkey_account">Coffre</string>
+    <string name="passkey_create_description">Le passkey est enregistré dans ton coffre Aregoland, sur tous tes appareils.</string>
+    <string name="passkey_get_title">Aregoland : confirmer la connexion</string>
+    <string name="passkey_create_title">Aregoland : créer un passkey</string>
+    <string name="call_channel_silent_name">Appels (heures calmes)</string>
+    <string name="call_channel_silent_desc">Montre les appels entrants pendant tes heures calmes — sans sonnerie ni vibration.</string>
+    <string name="webview_too_old">Aregoland a besoin d\'une version plus récente de « Android System WebView ». Mets-la à jour dans le Play Store.</string>
+</resources>

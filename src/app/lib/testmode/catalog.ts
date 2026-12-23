@@ -23956,7 +23956,8 @@ const loadTimes = scenarioOf({
  * worker, Android shell) — every row has its German, what the page would push
  * now passes the receivers' own guard word for word, and that guard keeps its
  * German for what it must not take. A text the guard refused would leave that
- * notification German without a word anywhere.
+ * notification German without a word anywhere. 6785: `greek` — every text the
+ * phone shows for the app (and the day widget's labels) is there in Greek.
  */
 const notifTexts = scenarioOf({
   id: 'connection.notif-texts',
@@ -23994,6 +23995,10 @@ const notifTexts = scenarioOf({
       if ('unknown_key' in merged) throw new Error('unbekannter Schlüssel angenommen');
       const taken = mergeNotifTexts({ [plain]: 'Probe', [withArg]: 'Probe %1$s' });
       if (taken[plain] !== 'Probe' || taken[withArg] !== 'Probe %1$s') throw new Error('gültiger Text nicht angenommen');
+    });
+    await ctx.step('greek', async () => {
+      const { checkPhoneWords } = await import('@/app/lib/testmode/phone-words-check');
+      await checkPhoneWords(ctx.signal);
     });
   },
 });

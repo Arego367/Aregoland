@@ -1712,7 +1712,17 @@
     "fskSection": "FSK tase",
     "nestRecoveryTitle": "Konto päästmine",
     "deviceFallbackUnknown": "Seade",
-    "childDeviceCount": "Seadmeid: {{n}}"
+    "childDeviceCount": "Seadmeid: {{n}}",
+    "notifTestKindMessage": "Uus sõnum",
+    "notifTestKindFile": "Uus fail",
+    "notifTestKindContact": "Uus kontaktisoov",
+    "notifTestKindCalendar": "Uus sündmus",
+    "notifTestKindTask": "Uus ülesanne",
+    "notifTestKindList": "Uus loendikirje",
+    "notifTestKindCircle": "Uudist ringis",
+    "notifTestKindSpace": "Uudist majast",
+    "notifTestKindChild": "Uus teade sinu lapse kohta",
+    "notifTestKindReminder": "Meeldetuletus"
   },
   "startScreen": {
     "tilesReset": "Lähtesta vaikeseadetele",
@@ -2162,7 +2172,8 @@
     "logNoAnswer": "Ei vastatud",
     "security": {
       "childBlockedToast": "Turvaline liin pole veel valmis — kõne pole praegu võimalik. Proovi kohe uuesti."
-    }
+    },
+    "screenShareEnded": "Jagamine Aregolandis on lõppenud."
   },
   "qrScreen": {
     "title": "QR-kood",
@@ -2708,7 +2719,8 @@
       "netAddressHint": "Vajalik ainult siis, kui sinu Nest asub teenusepakkuja juures internetis. Ilma aadressita jõuab rakendus selleni otseühenduse kaudu.",
       "removeFinalTitle": "Kas tõesti eemaldada Nest?",
       "removeFinalBody": "„{{device}}“ kaob sinu kontolt ja kõigist sinu seadmetest. Seda ei saa tagasi võtta.",
-      "removeFinalConfirm": "Eemalda lõplikult"
+      "removeFinalConfirm": "Eemalda lõplikult",
+      "noticeTitle": "Sinu Nest vajab su tähelepanu"
     },
     "desktopPickFolder": "Vali kaust"
   },
@@ -4394,7 +4406,20 @@
     "miniChatGroupPending": "Sel asjal on mitu liiget. Grupivestluse saatmine tuleb varsti.",
     "miniChatFallbackTitle": "Ülesanne",
     "taskDiscussionVerb": "kommenteeris siin: {{title}}",
-    "reopen": "Ava uuesti"
+    "reopen": "Ava uuesti",
+    "widget": {
+      "title": "Täna",
+      "empty": "Täna pole midagi plaanis",
+      "updated": "uuendatud {{time}}",
+      "more": "+{{n}} veel",
+      "neutralEvent": "Sündmus",
+      "neutralBirthday": "Sünnipäev",
+      "neutralTask": "Ülesanne",
+      "neutralList": "Loend",
+      "entriesOne": "1 kirje",
+      "entriesMany": "{{n}} kirjet",
+      "nothingPlanned": "midagi pole plaanis"
+    }
   },
   "version": {
     "updateApplying": "Uuendatakse …",
@@ -4487,6 +4512,50 @@
     "back": "Tagasi lukustuse juurde"
   },
   "notifBackground": {
-    "rootedBrowserOnly": "Ruuditud seadmetes töötab Aregoland ainult brauseris."
+    "rootedBrowserOnly": "Ruuditud seadmetes töötab Aregoland ainult brauseris.",
+    "quietBody": "Sinu jaoks on midagi.",
+    "testTitle": "Testteavitus",
+    "testBody": "Ainult test · {{type}}",
+    "channelMessages": "Sõnumid",
+    "channelMessagesDesc": "Näitab uusi sõnumeid ja faile — ka siis, kui rakendus on suletud.",
+    "channelUpdates": "Uuendused",
+    "channelUpdatesDesc": "Uued sündmused, ülesanded, loendid ja kontaktisoovid.",
+    "channelReminders": "Meeldetuletused",
+    "channelRemindersDesc": "Tuletab sündmusi ja ülesandeid meelde valitud ajal.",
+    "channelMessagesSilent": "Sõnumid (hääletu)",
+    "channelUpdatesSilent": "Uuendused (hääletu)",
+    "channelRemindersSilent": "Meeldetuletused (hääletu)",
+    "channelCalls": "Kõned",
+    "channelCallsDesc": "Heliseb sissetulevate kõnede korral — ka lukustuskuval.",
+    "callVideoLabel": "Videokõne",
+    "callAudioLabel": "Häälkõne",
+    "callLockedHint": "Vasta või keeldu — seadet lukust avamata.",
+    "callConnecting": "Ühendamine …",
+    "channelMissedCalls": "Vastamata kõned",
+    "channelMissedCallsDesc": "Näitab vastamata kõnet — ilma helinata, ka lukustuskuval.",
+    "missedCallFrom": "Vastamata kõne: {{name}}",
+    "missedCallFromVideo": "Vastamata videokõne: {{name}}",
+    "channelOngoingCall": "Käimasolev kõne",
+    "channelOngoingCallDesc": "Hoiab kõnet töös, kuni see kestab — ka siis, kui seade on lukus.",
+    "callOngoing": "Kõne käib",
+    "channelWakeFetch": "Taustal toomine",
+    "channelWakeFetchDesc": "Korraks nähtav, kui Aregoland uut sisu toob. Võid selle välja lülitada, uus sisu jõuab ikka kohale.",
+    "wakeFetch": "Uue sisu laadimine",
+    "wakeFetchBody": "Kaob kohe ise.",
+    "callBody": "Keegi soovib sinuga rääkida.",
+    "deliverBody": "Üks sinu sõnum ootab veel kohaletoimetamist.",
+    "lockedTitle": "Aregoland on lukus",
+    "lockedBody": "See seade on kontolt eemaldatud.",
+    "testFallback": "Äratussignaal",
+    "channelCallsSilent": "Kõned (vaikne aeg)",
+    "channelCallsSilentDesc": "Näitab sissetulevaid kõnesid sinu vaiksel ajal — ilma helina ja vibratsioonita."
+  },
+  "phoneSystem": {
+    "codeFor": "2FA-kood: {{name}}",
+    "confirmFill": "Aregoland: kinnita täitmine",
+    "useScreenLock": "Kasuta ekraanilukku",
+    "passkeySaved": "Passkey salvestatakse sinu Aregolandi seifi, kõigis sinu seadmetes.",
+    "confirmSignIn": "Aregoland: kinnita sisselogimine",
+    "createPasskey": "Aregoland: loo passkey"
   }
 }

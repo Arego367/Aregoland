@@ -2070,7 +2070,9 @@
     "fskMethodNone": "Încă neales",
     "fskMethodParent": "Stabilit de tutorii tăi",
     "fskSection": "Nivel FSK",
-    "childDeviceCount": "Dispozitive: {{n}}"
+    "childDeviceCount": "Dispozitive: {{n}}",
+    "notifTestKindCircle": "Noutăți în Cerc",
+    "notifTestKindChild": "Notificare nouă despre copilul tău"
   },
   "startScreen": {
     "tilesReset": "Resetează la valorile implicite",
@@ -2558,7 +2560,8 @@
     "logNoAnswer": "Niciun răspuns",
     "security": {
       "childBlockedToast": "Linia sigură nu este încă gata — apelul nu este posibil acum. Încearcă din nou imediat."
-    }
+    },
+    "screenShareEnded": "Partajarea în Aregoland s-a încheiat."
   },
   "qrScreen": {
     "title": "Cod QR",
@@ -3139,7 +3142,8 @@
       "netAddressHint": "Necesară doar dacă Nest-ul tău se află la un furnizor pe internet. Fără adresă, aplicația îl accesează prin conexiunea directă.",
       "removeFinalTitle": "Sigur elimini Nest-ul?",
       "removeFinalBody": "„{{device}}” dispare din contul tău și de pe toate dispozitivele tale. Acțiunea nu poate fi anulată.",
-      "removeFinalConfirm": "Elimină definitiv"
+      "removeFinalConfirm": "Elimină definitiv",
+      "noticeTitle": "Nest-ul tău are nevoie de atenția ta"
     },
     "desktopPickFolder": "Alege dosarul"
   },
@@ -4888,7 +4892,20 @@
     "miniChatGroupPending": "Acest lucru are mai mulți membri. Trimiterea în chatul de grup urmează.",
     "miniChatFallbackTitle": "Sarcină",
     "taskDiscussionVerb": "a comentat în {{title}}",
-    "reopen": "Redeschide"
+    "reopen": "Redeschide",
+    "widget": {
+      "title": "Astăzi",
+      "empty": "Nimic planificat astăzi",
+      "updated": "actualizat: {{time}}",
+      "more": "+{{n}}",
+      "neutralEvent": "Eveniment",
+      "neutralBirthday": "Zi de naștere",
+      "neutralTask": "Sarcină",
+      "neutralList": "Listă",
+      "entriesOne": "1 intrare",
+      "entriesMany": "Intrări: {{n}}",
+      "nothingPlanned": "nimic planificat"
+    }
   },
   "version": {
     "updateApplying": "Se actualizează …",
@@ -5008,6 +5025,50 @@
     "back": "Înapoi la blocare"
   },
   "notifBackground": {
-    "rootedBrowserOnly": "Pe dispozitivele cu root, Aregoland funcționează doar în browser."
+    "rootedBrowserOnly": "Pe dispozitivele cu root, Aregoland funcționează doar în browser.",
+    "quietBody": "Ai ceva nou.",
+    "testTitle": "Notificare de test",
+    "testBody": "Doar un test · {{type}}",
+    "channelMessages": "Mesaje",
+    "channelMessagesDesc": "Arată mesajele și fișierele noi — chiar și când aplicația este închisă.",
+    "channelUpdates": "Actualizări",
+    "channelUpdatesDesc": "Evenimente, sarcini, liste și cereri de contact noi.",
+    "channelReminders": "Mementouri",
+    "channelRemindersDesc": "Îți amintește de evenimente și sarcini la ora aleasă.",
+    "channelMessagesSilent": "Mesaje (silențios)",
+    "channelUpdatesSilent": "Actualizări (silențios)",
+    "channelRemindersSilent": "Mementouri (silențios)",
+    "channelCalls": "Apeluri",
+    "channelCallsDesc": "Sună la apelurile primite — chiar și pe ecranul de blocare.",
+    "callVideoLabel": "Apel video",
+    "callAudioLabel": "Apel vocal",
+    "callLockedHint": "Acceptă sau respinge — fără a debloca dispozitivul.",
+    "callConnecting": "Se conectează…",
+    "channelMissedCalls": "Apeluri pierdute",
+    "channelMissedCallsDesc": "Arată un apel pierdut — fără sonerie, chiar și pe ecranul de blocare.",
+    "missedCallFrom": "Apel pierdut de la {{name}}",
+    "missedCallFromVideo": "Apel video pierdut de la {{name}}",
+    "channelOngoingCall": "Apel în curs",
+    "channelOngoingCallDesc": "Menține apelul activ cât timp durează — chiar și cu dispozitivul blocat.",
+    "callOngoing": "Apel în curs",
+    "channelWakeFetch": "Preluare în fundal",
+    "channelWakeFetchDesc": "Vizibilă pentru scurt timp, cât Aregoland preia noutățile. O poți dezactiva, noutățile ajung oricum.",
+    "wakeFetch": "Se încarcă noutățile",
+    "wakeFetchBody": "Dispare singură imediat.",
+    "callBody": "Cineva vrea să vorbească cu tine.",
+    "deliverBody": "Un mesaj de la tine încă așteaptă să fie livrat.",
+    "lockedTitle": "Aregoland este blocat",
+    "lockedBody": "Acest dispozitiv a fost eliminat din cont.",
+    "testFallback": "Semnal de trezire",
+    "channelCallsSilent": "Apeluri (ore de liniște)",
+    "channelCallsSilentDesc": "Arată apelurile primite în orele tale de liniște — fără sonerie și vibrații."
+  },
+  "phoneSystem": {
+    "codeFor": "Cod 2FA pentru {{name}}",
+    "confirmFill": "Aregoland: confirmă completarea",
+    "useScreenLock": "Folosește blocarea ecranului",
+    "passkeySaved": "Passkey-ul ajunge în seiful tău Aregoland, pe toate dispozitivele tale.",
+    "confirmSignIn": "Aregoland: confirmă autentificarea",
+    "createPasskey": "Aregoland: creează un passkey"
   }
 }

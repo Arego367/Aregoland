@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="day_widget_label">Diena</string>
+    <string name="day_widget_description">Šiandienos susitikimai, gimtadieniai ir užduotys — tiesiai pagrindiniame ekrane.</string>
+    <string name="day_widget_empty">Nieko nesuplanuota</string>
+    <string name="month_widget_label">Diena — mėnuo</string>
+    <string name="month_widget_description">Mėnesio kalendorius su taškais ties dienomis, kai yra susitikimų, užduočių ar gimtadienių.</string>
+    <string name="weather_widget_label">Aregoland orai</string>
+    <string name="weather_widget_description">Orai jūsų namų vietovėje — privatumas pirmiausia, jokios reklamos.</string>
+    <string name="weather_widget_icon_desc">Orų piktograma</string>
+    <string name="weather_widget_setup">Pasirinkti vietą</string>
+    <string name="weather_widget_loading">Įkeliama …</string>
+    <string name="weather_widget_today">Šiandien</string>
+    <string name="weather_widget_updated">atnaujinta %1$s</string>
+    <string name="autofill_code_for">2FA kodas: %1$s</string>
+    <string name="autofill_confirm_title">Aregoland: patvirtinti užpildymą</string>
+    <string name="autofill_use_screen_lock">Naudoti ekrano užraktą</string>
+    <string name="passkey_account">Seifas</string>
+    <string name="passkey_create_description">Passkey bus išsaugotas jūsų Aregoland seife, visuose jūsų įrenginiuose.</string>
+    <string name="passkey_get_title">Aregoland: patvirtinti prisijungimą</string>
+    <string name="passkey_create_title">Aregoland: sukurti Passkey</string>
+    <string name="call_channel_silent_name">Skambučiai (tylos laikas)</string>
+    <string name="call_channel_silent_desc">Rodo gaunamus skambučius jūsų tylos laiku — be skambučio melodijos ir vibracijos.</string>
+    <string name="webview_too_old">„Aregoland“ reikia naujesnės „Android System WebView“ versijos. Atnaujinkite ją „Play“ parduotuvėje.</string>
+</resources>

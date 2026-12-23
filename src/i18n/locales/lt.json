@@ -1711,7 +1711,17 @@
     "fskSection": "FSK lygis",
     "nestRecoveryTitle": "Paskyros gelbėjimas",
     "deviceFallbackUnknown": "Įrenginys",
-    "childDeviceCount": "Įrenginiai: {{n}}"
+    "childDeviceCount": "Įrenginiai: {{n}}",
+    "notifTestKindMessage": "Nauja žinutė",
+    "notifTestKindFile": "Naujas failas",
+    "notifTestKindContact": "Nauja kontakto užklausa",
+    "notifTestKindCalendar": "Naujas susitikimas",
+    "notifTestKindTask": "Nauja užduotis",
+    "notifTestKindList": "Naujas sąrašo įrašas",
+    "notifTestKindCircle": "Naujienos Rate",
+    "notifTestKindSpace": "Naujienos iš Erdvės",
+    "notifTestKindChild": "Naujas pranešimas apie jūsų vaiką",
+    "notifTestKindReminder": "Priminimas"
   },
   "startScreen": {
     "tilesReset": "Atstatyti į numatytuosius",
@@ -2161,7 +2171,8 @@
     "logNoAnswer": "Neatsiliepta",
     "security": {
       "childBlockedToast": "Saugus ryšys dar nepasiruošęs — skambutis šiuo metu negalimas. Pabandykite dar kartą netrukus."
-    }
+    },
+    "screenShareEnded": "Bendrinimas Aregoland baigtas."
   },
   "qrScreen": {
     "title": "QR kodas",
@@ -2707,7 +2718,8 @@
       "netAddressHint": "Reikia tik tada, jei tavo Nest yra pas paslaugų teikėją internete. Be adreso programėlė jį pasiekia tiesioginiu ryšiu.",
       "removeFinalTitle": "Tikrai pašalinti Nest?",
       "removeFinalBody": "„{{device}}“ dings iš tavo paskyros ir iš visų tavo įrenginių. To negalima atšaukti.",
-      "removeFinalConfirm": "Pašalinti visam laikui"
+      "removeFinalConfirm": "Pašalinti visam laikui",
+      "noticeTitle": "Jūsų Nest reikia jūsų dėmesio"
     },
     "desktopPickFolder": "Pasirink aplanką"
   },
@@ -4393,7 +4405,20 @@
     "miniChatGroupPending": "Šis elementas turi kelis narius. Grupinio pokalbio siuntimas netrukus.",
     "miniChatFallbackTitle": "Užduotis",
     "taskDiscussionVerb": "komentuoja: {{title}}",
-    "reopen": "Atidaryti iš naujo"
+    "reopen": "Atidaryti iš naujo",
+    "widget": {
+      "title": "Šiandien",
+      "empty": "Šiandien nieko nesuplanuota",
+      "updated": "atnaujinta {{time}}",
+      "more": "dar +{{n}}",
+      "neutralEvent": "Susitikimas",
+      "neutralBirthday": "Gimtadienis",
+      "neutralTask": "Užduotis",
+      "neutralList": "Sąrašas",
+      "entriesOne": "1 įrašas",
+      "entriesMany": "Įrašai: {{n}}",
+      "nothingPlanned": "nieko nesuplanuota"
+    }
   },
   "version": {
     "updateApplying": "Atnaujinama…",
@@ -4486,6 +4511,50 @@
     "back": "Atgal į užraktą"
   },
   "notifBackground": {
-    "rootedBrowserOnly": "Įrenginiuose su root prieiga Aregoland veikia tik naršyklėje."
+    "rootedBrowserOnly": "Įrenginiuose su root prieiga Aregoland veikia tik naršyklėje.",
+    "quietBody": "Jūsų kai kas laukia.",
+    "testTitle": "Bandomasis pranešimas",
+    "testBody": "Tik bandymas · {{type}}",
+    "channelMessages": "Žinutės",
+    "channelMessagesDesc": "Rodo naujas žinutes ir failus — net kai programėlė uždaryta.",
+    "channelUpdates": "Atnaujinimai",
+    "channelUpdatesDesc": "Nauji susitikimai, užduotys, sąrašai ir kontaktų užklausos.",
+    "channelReminders": "Priminimai",
+    "channelRemindersDesc": "Primena apie susitikimus ir užduotis pasirinktu laiku.",
+    "channelMessagesSilent": "Žinutės (tyliai)",
+    "channelUpdatesSilent": "Atnaujinimai (tyliai)",
+    "channelRemindersSilent": "Priminimai (tyliai)",
+    "channelCalls": "Skambučiai",
+    "channelCallsDesc": "Skamba gaunant skambučius — ir užrakinimo ekrane.",
+    "callVideoLabel": "Vaizdo skambutis",
+    "callAudioLabel": "Balso skambutis",
+    "callLockedHint": "Atsiliepti arba atmesti — neatrakinant įrenginio.",
+    "callConnecting": "Jungiamasi …",
+    "channelMissedCalls": "Praleisti skambučiai",
+    "channelMissedCallsDesc": "Rodo praleistą skambutį — be skambėjimo, ir užrakinimo ekrane.",
+    "missedCallFrom": "Praleistas skambutis: {{name}}",
+    "missedCallFromVideo": "Praleistas vaizdo skambutis: {{name}}",
+    "channelOngoingCall": "Vykstantis skambutis",
+    "channelOngoingCallDesc": "Palaiko skambutį, kol jis vyksta — net kai įrenginys užrakintas.",
+    "callOngoing": "Vyksta skambutis",
+    "channelWakeFetch": "Gavimas fone",
+    "channelWakeFetchDesc": "Trumpai matoma, kol Aregoland gauna naujienas. Galite tai išjungti, naujienos vis tiek ateis.",
+    "wakeFetch": "Įkeliamos naujienos",
+    "wakeFetchBody": "Netrukus išnyks savaime.",
+    "callBody": "Kažkas nori su jumis pasikalbėti.",
+    "deliverBody": "Viena jūsų žinutė dar laukia pristatymo.",
+    "lockedTitle": "Aregoland užrakinta",
+    "lockedBody": "Šis įrenginys buvo pašalintas iš paskyros.",
+    "testFallback": "Pažadinimo signalas",
+    "channelCallsSilent": "Skambučiai (tylos laikas)",
+    "channelCallsSilentDesc": "Rodo gaunamus skambučius jūsų tylos laiku — be skambučio melodijos ir vibracijos."
+  },
+  "phoneSystem": {
+    "codeFor": "2FA kodas: {{name}}",
+    "confirmFill": "Aregoland: patvirtinti užpildymą",
+    "useScreenLock": "Naudoti ekrano užraktą",
+    "passkeySaved": "Passkey bus išsaugotas jūsų Aregoland seife, visuose jūsų įrenginiuose.",
+    "confirmSignIn": "Aregoland: patvirtinti prisijungimą",
+    "createPasskey": "Aregoland: sukurti Passkey"
   }
 }

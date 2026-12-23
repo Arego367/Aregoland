@@ -1710,7 +1710,17 @@
     "fskSection": "FSK razina",
     "nestRecoveryTitle": "Spašavanje računa",
     "deviceFallbackUnknown": "Uređaj",
-    "childDeviceCount": "Uređaji: {{n}}"
+    "childDeviceCount": "Uređaji: {{n}}",
+    "notifTestKindMessage": "Nova poruka",
+    "notifTestKindFile": "Nova datoteka",
+    "notifTestKindContact": "Novi zahtjev za kontakt",
+    "notifTestKindCalendar": "Novi termin",
+    "notifTestKindTask": "Novi zadatak",
+    "notifTestKindList": "Nova stavka na popisu",
+    "notifTestKindCircle": "Novo u Krugu",
+    "notifTestKindSpace": "Novo iz Kuće",
+    "notifTestKindChild": "Nova obavijest o tvom djetetu",
+    "notifTestKindReminder": "Podsjetnik"
   },
   "startScreen": {
     "tilesReset": "Vrati na zadano",
@@ -2160,7 +2170,8 @@
     "logNoAnswer": "Nema odgovora",
     "security": {
       "childBlockedToast": "Sigurna linija još nije uspostavljena — poziv trenutačno nije moguć. Pokušaj ponovno za trenutak."
-    }
+    },
+    "screenShareEnded": "Dijeljenje u Aregolandu je završeno."
   },
   "qrScreen": {
     "title": "QR-kod",
@@ -2705,7 +2716,8 @@
       "netAddressHint": "Potrebno samo ako je tvoj Nest kod pružatelja na internetu. Bez adrese aplikacija ga dohvaća izravnom vezom.",
       "removeFinalTitle": "Stvarno ukloniti Nest?",
       "removeFinalBody": "„{{device}}” nestaje s tvog računa i sa svih tvojih uređaja. To se ne može poništiti.",
-      "removeFinalConfirm": "Ukloni zauvijek"
+      "removeFinalConfirm": "Ukloni zauvijek",
+      "noticeTitle": "Tvoj Nest treba tvoju pažnju"
     },
     "desktopPickFolder": "Odaberi mapu"
   },
@@ -4391,7 +4403,20 @@
     "miniChatGroupPending": "Ova stavka ima više članova. Slanje u grupni razgovor slijedi.",
     "miniChatFallbackTitle": "Zadatak",
     "taskDiscussionVerb": "komentira u {{title}}",
-    "reopen": "Ponovno otvori"
+    "reopen": "Ponovno otvori",
+    "widget": {
+      "title": "Danas",
+      "empty": "Danas ništa planirano",
+      "updated": "ažurirano {{time}}",
+      "more": "+{{n}} više",
+      "neutralEvent": "Termin",
+      "neutralBirthday": "Rođendan",
+      "neutralTask": "Zadatak",
+      "neutralList": "Popis",
+      "entriesOne": "1 stavka",
+      "entriesMany": "Stavke: {{n}}",
+      "nothingPlanned": "ništa planirano"
+    }
   },
   "version": {
     "updateApplying": "Ažurira se …",
@@ -4484,6 +4509,50 @@
     "back": "Natrag na zaključani zaslon"
   },
   "notifBackground": {
-    "rootedBrowserOnly": "Na rootanim uređajima Aregoland radi samo u pregledniku."
+    "rootedBrowserOnly": "Na rootanim uređajima Aregoland radi samo u pregledniku.",
+    "quietBody": "Nešto te čeka.",
+    "testTitle": "Probna obavijest",
+    "testBody": "Samo proba · {{type}}",
+    "channelMessages": "Poruke",
+    "channelMessagesDesc": "Prikazuje nove poruke i datoteke — i kad je aplikacija zatvorena.",
+    "channelUpdates": "Ažuriranja",
+    "channelUpdatesDesc": "Novi termini, zadaci, popisi i zahtjevi za kontakt.",
+    "channelReminders": "Podsjetnici",
+    "channelRemindersDesc": "Podsjeća na termine i zadatke u odabrano vrijeme.",
+    "channelMessagesSilent": "Poruke (tiho)",
+    "channelUpdatesSilent": "Ažuriranja (tiho)",
+    "channelRemindersSilent": "Podsjetnici (tiho)",
+    "channelCalls": "Pozivi",
+    "channelCallsDesc": "Zvoni pri dolaznim pozivima — i na zaključanom zaslonu.",
+    "callVideoLabel": "Video poziv",
+    "callAudioLabel": "Glasovni poziv",
+    "callLockedHint": "Prihvati ili odbij — bez otključavanja uređaja.",
+    "callConnecting": "Uspostavlja se veza …",
+    "channelMissedCalls": "Propušteni pozivi",
+    "channelMissedCallsDesc": "Prikazuje propušteni poziv — bez zvonjenja, i na zaključanom zaslonu.",
+    "missedCallFrom": "Propušteni poziv: {{name}}",
+    "missedCallFromVideo": "Propušteni video poziv: {{name}}",
+    "channelOngoingCall": "Poziv u tijeku",
+    "channelOngoingCallDesc": "Održava poziv dok traje — i kad je uređaj zaključan.",
+    "callOngoing": "Poziv traje",
+    "channelWakeFetch": "Dohvaćanje u pozadini",
+    "channelWakeFetchDesc": "Kratko vidljivo dok Aregoland dohvaća novosti. Možeš to isključiti, novosti svejedno stižu.",
+    "wakeFetch": "Učitavaju se novosti",
+    "wakeFetchBody": "Uskoro nestaje samo od sebe.",
+    "callBody": "Netko želi razgovarati s tobom.",
+    "deliverBody": "Jedna tvoja poruka još čeka na dostavu.",
+    "lockedTitle": "Aregoland je zaključan",
+    "lockedBody": "Ovaj uređaj uklonjen je iz računa.",
+    "testFallback": "Signal za buđenje",
+    "channelCallsSilent": "Pozivi (vrijeme mira)",
+    "channelCallsSilentDesc": "Prikazuje dolazne pozive u tvoje vrijeme mira — bez zvona i vibracije."
+  },
+  "phoneSystem": {
+    "codeFor": "2FA kod za {{name}}",
+    "confirmFill": "Aregoland: potvrdi ispunjavanje",
+    "useScreenLock": "Koristi zaključavanje zaslona",
+    "passkeySaved": "Passkey se sprema u tvoj Aregoland sef, na svim tvojim uređajima.",
+    "confirmSignIn": "Aregoland: potvrdi prijavu",
+    "createPasskey": "Aregoland: stvori Passkey"
   }
 }

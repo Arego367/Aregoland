@@ -10795,7 +10795,8 @@
           "steps": {
             "table": "Jeder Text hat sein Deutsch",
             "current": "Texte der Sprache nimmt der Empfänger an",
-            "merge": "Falsche Texte bleiben Deutsch"
+            "merge": "Falsche Texte bleiben Deutsch",
+            "greek": "Auf Griechisch steht kein deutsches Wort"
           }
         },
         "seal-cert": {
@@ -11049,6 +11050,20 @@
             "save": "„Meldung speichern“ legt sie nur auf diesem Gerät ab, nichts geht an Aregoland",
             "list": "„Meine Meldungen“ zeigt sie ohne „Gesendet“, mit „Ergänzen“ und „Als Datei teilen“; „Löschen“ fragt zweimal",
             "door": "Server lehnt Chat-Meldungen ab und nimmt Haus-Meldungen weiter an"
+          }
+        },
+        "boot-notices": {
+          "title": "Hinweise vor dem Start in der App-Sprache",
+          "steps": {
+            "words": "Auf Griechisch steht kein deutsches Wort",
+            "copy": "Die gemerkte Sprache ist die der App"
+          }
+        },
+        "emergency-words": {
+          "title": "Notfall-Nummern in der App-Sprache",
+          "steps": {
+            "tab": "Liste in der Hilfe auf Griechisch",
+            "lock": "Liste auf der Sperre auf Griechisch"
           }
         }
       },
@@ -11875,6 +11890,14 @@
             "rekey": "Rolle, Punkte und Beitritt bleiben, die alte Kennung geht",
             "founder": "Nur der Gründer setzt unter einer neuen Kennung fort"
           }
+        },
+        "website-words": {
+          "title": "Webseite des Hauses in der App-Sprache",
+          "steps": {
+            "states": "Bereich „Webseite“ auf Griechisch",
+            "ask": "Nachfragen auf Griechisch",
+            "sheets": "Bausteine auf Griechisch"
+          }
         }
       },
       "calls": {
@@ -12294,7 +12317,9 @@
     "deliverBody": "Eine Nachricht von dir wartet noch darauf, zugestellt zu werden.",
     "lockedTitle": "Aregoland ist gesperrt",
     "lockedBody": "Dieses Gerät wurde aus dem Konto entfernt.",
-    "rootedBrowserOnly": "Aregoland läuft auf gerooteten Geräten nur im Browser."
+    "rootedBrowserOnly": "Aregoland läuft auf gerooteten Geräten nur im Browser.",
+    "channelCallsSilent": "Anrufe (Ruhezeit)",
+    "channelCallsSilentDesc": "Zeigt eingehende Anrufe in deinen Ruhezeiten — ohne Klingelton und Vibration."
   },
   "daySettings": {
     "layoutTitle": "Tagesansicht",
@@ -12507,5 +12532,13 @@
     "callbackTheirs": "{{name}} bittet um Rückruf",
     "callbackCallBack": "Zurückrufen",
     "callbackAsks": "Bittet um Rückruf"
+  },
+  "phoneSystem": {
+    "codeFor": "2FA-Code für {{name}}",
+    "confirmFill": "Aregoland: Ausfüllen bestätigen",
+    "useScreenLock": "Displaysperre verwenden",
+    "passkeySaved": "Der Passkey landet in deinem Aregoland-Tresor, auf allen deinen Geräten.",
+    "confirmSignIn": "Aregoland: Anmelden bestätigen",
+    "createPasskey": "Aregoland: Passkey anlegen"
   }
 }

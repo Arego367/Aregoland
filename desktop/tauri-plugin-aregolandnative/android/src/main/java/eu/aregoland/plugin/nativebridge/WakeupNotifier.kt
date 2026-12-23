@@ -74,7 +74,7 @@ object WakeupNotifier {
     const val ACTION_NOTIFICATION_TAP = "eu.aregoland.plugin.nativebridge.NOTIFICATION_TAP"
 
     /** Kanal-Kategorie: lauter Kanal (Ton/Vibration) + leise Variante. */
-    private enum class Category(
+    internal enum class Category(
         val loudId: String,
         val silentId: String,
         val loudNameRes: Int,

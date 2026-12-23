@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="day_widget_label">День</string>
+    <string name="day_widget_description">Встречи, дни рождения и задачи на сегодня — прямо на главном экране.</string>
+    <string name="day_widget_empty">Ничего не запланировано</string>
+    <string name="month_widget_label">День — Месяц</string>
+    <string name="month_widget_description">Календарь на месяц с точками в дни, когда есть встречи, задачи или дни рождения.</string>
+    <string name="weather_widget_label">Погода Aregoland</string>
+    <string name="weather_widget_description">Погода там, где твой дом — приватность прежде всего, без рекламы.</string>
+    <string name="weather_widget_icon_desc">Значок погоды</string>
+    <string name="weather_widget_setup">Выбрать местоположение</string>
+    <string name="weather_widget_loading">Загрузка…</string>
+    <string name="weather_widget_today">Сегодня</string>
+    <string name="weather_widget_updated">обновлено %1$s</string>
+    <string name="autofill_code_for">Код 2FA для %1$s</string>
+    <string name="autofill_confirm_title">Aregoland: подтверди заполнение</string>
+    <string name="autofill_use_screen_lock">Использовать блокировку экрана</string>
+    <string name="passkey_account">Сейф</string>
+    <string name="passkey_create_description">Passkey сохранится в твоём сейфе Aregoland, на всех твоих устройствах.</string>
+    <string name="passkey_get_title">Aregoland: подтверди вход</string>
+    <string name="passkey_create_title">Aregoland: создание passkey</string>
+    <string name="call_channel_silent_name">Звонки (часы тишины)</string>
+    <string name="call_channel_silent_desc">Показывает входящие звонки в твои часы тишины — без мелодии и вибрации.</string>
+    <string name="webview_too_old">Aregoland нужна более новая версия «Android System WebView». Обнови её в Play Маркете.</string>
+</resources>

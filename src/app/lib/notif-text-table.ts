@@ -96,6 +96,20 @@ export const NOTIF_TEXT_TABLE = {
   wake_fetch_title: { i18n: "notifBackground.wakeFetch", de: "Neues wird geladen" },
   // 6145ap (Aras Q1537): the second line under the title.
   wake_fetch_body: { i18n: "notifBackground.wakeFetchBody", de: "Verschwindet gleich von selbst." },
+  // 6785: windows and widgets Android draws for the app — vault, passkeys, weather.
+  call_channel_silent_name: { i18n: "notifBackground.channelCallsSilent", de: "Anrufe (Ruhezeit)" },
+  call_channel_silent_desc: { i18n: "notifBackground.channelCallsSilentDesc", de: "Zeigt eingehende Anrufe in deinen Ruhezeiten — ohne Klingelton und Vibration." },
+  autofill_code_for: { i18n: "phoneSystem.codeFor", arg: "name", de: "2FA-Code für %1$s" },
+  autofill_confirm_title: { i18n: "phoneSystem.confirmFill", de: "Aregoland: Ausfüllen bestätigen" },
+  autofill_use_screen_lock: { i18n: "phoneSystem.useScreenLock", de: "Displaysperre verwenden" },
+  passkey_account: { i18n: "dashboard.passwords", de: "Tresor" },
+  passkey_create_description: { i18n: "phoneSystem.passkeySaved", de: "Der Passkey landet in deinem Aregoland-Tresor, auf allen deinen Geräten." },
+  passkey_get_title: { i18n: "phoneSystem.confirmSignIn", de: "Aregoland: Anmelden bestätigen" },
+  passkey_create_title: { i18n: "phoneSystem.createPasskey", de: "Aregoland: Passkey anlegen" },
+  weather_widget_setup: { i18n: "dashboard.weatherTeaserHint", de: "Standort wählen" },
+  weather_widget_loading: { i18n: "weather.loading", de: "Wird geladen …" },
+  weather_widget_today: { i18n: "weather.today", de: "Heute" },
+  weather_widget_updated: { i18n: "day.widget.updated", arg: "time", de: "aktualisiert %1$s" },
   // Service worker only.
   sw_call_body: { i18n: "notifBackground.callBody", de: "Jemand möchte mit dir sprechen." },
   sw_quiet_body: { i18n: "notifBackground.quietBody", de: "Es liegt etwas für dich an." },

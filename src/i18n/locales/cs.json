@@ -1710,7 +1710,17 @@
     "fskSection": "Stupeň FSK",
     "nestRecoveryTitle": "Záchrana účtu",
     "deviceFallbackUnknown": "Zařízení",
-    "childDeviceCount": "Zařízení: {{n}}"
+    "childDeviceCount": "Zařízení: {{n}}",
+    "notifTestKindMessage": "Nová zpráva",
+    "notifTestKindFile": "Nový soubor",
+    "notifTestKindContact": "Nová žádost o kontakt",
+    "notifTestKindCalendar": "Nový termín",
+    "notifTestKindTask": "Nový úkol",
+    "notifTestKindList": "Nová položka seznamu",
+    "notifTestKindCircle": "Novinky v kruhu",
+    "notifTestKindSpace": "Novinky z domu",
+    "notifTestKindChild": "Nové oznámení o tvém dítěti",
+    "notifTestKindReminder": "Připomínka"
   },
   "startScreen": {
     "tilesReset": "Obnovit výchozí nastavení",
@@ -2160,7 +2170,8 @@
     "logNoAnswer": "Bez odpovědi",
     "security": {
       "childBlockedToast": "Zabezpečená linka ještě není připravena — hovor teď není možný. Zkus to za chvíli znovu."
-    }
+    },
+    "screenShareEnded": "Sdílení v Aregoland skončilo."
   },
   "qrScreen": {
     "title": "QR kód",
@@ -2705,7 +2716,8 @@
       "netAddressHint": "Potřebné jen tehdy, když je tvůj Nest u poskytovatele na internetu. Bez adresy ho aplikace zastihne přes přímé spojení.",
       "removeFinalTitle": "Opravdu odebrat Nest?",
       "removeFinalBody": "„{{device}}“ zmizí z tvého účtu a ze všech tvých zařízení. Nelze to vrátit zpět.",
-      "removeFinalConfirm": "Odebrat natrvalo"
+      "removeFinalConfirm": "Odebrat natrvalo",
+      "noticeTitle": "Tvůj Nest potřebuje tvou pozornost"
     },
     "desktopPickFolder": "Vybrat složku"
   },
@@ -4391,7 +4403,20 @@
     "miniChatGroupPending": "Tato věc má více členů. Odesílání do skupinového chatu bude brzy k dispozici.",
     "miniChatFallbackTitle": "Úkol",
     "taskDiscussionVerb": "komentuje v {{title}}",
-    "reopen": "Znovu otevřít"
+    "reopen": "Znovu otevřít",
+    "widget": {
+      "title": "Dnes",
+      "empty": "Na dnešek nic v plánu",
+      "updated": "aktualizováno {{time}}",
+      "more": "ještě {{n}}",
+      "neutralEvent": "Termín",
+      "neutralBirthday": "Narozeniny",
+      "neutralTask": "Úkol",
+      "neutralList": "Seznam",
+      "entriesOne": "1 položka",
+      "entriesMany": "Položky: {{n}}",
+      "nothingPlanned": "nic v plánu"
+    }
   },
   "version": {
     "updateApplying": "Aktualizuje se …",
@@ -4484,6 +4509,50 @@
     "back": "Zpět na zámek"
   },
   "notifBackground": {
-    "rootedBrowserOnly": "Na rootnutých zařízeních běží Aregoland jen v prohlížeči."
+    "rootedBrowserOnly": "Na rootnutých zařízeních běží Aregoland jen v prohlížeči.",
+    "quietBody": "Něco tu na tebe čeká.",
+    "testTitle": "Zkušební oznámení",
+    "testBody": "Jen zkouška · {{type}}",
+    "channelMessages": "Zprávy",
+    "channelMessagesDesc": "Ukazuje nové zprávy a soubory — i když je aplikace zavřená.",
+    "channelUpdates": "Aktualizace",
+    "channelUpdatesDesc": "Nové termíny, úkoly, seznamy a žádosti o kontakt.",
+    "channelReminders": "Připomínky",
+    "channelRemindersDesc": "Připomíná termíny a úkoly ve zvolený čas.",
+    "channelMessagesSilent": "Zprávy (tiché)",
+    "channelUpdatesSilent": "Aktualizace (tiché)",
+    "channelRemindersSilent": "Připomínky (tiché)",
+    "channelCalls": "Hovory",
+    "channelCallsDesc": "Vyzvání při příchozích hovorech — i na zamykací obrazovce.",
+    "callVideoLabel": "Videohovor",
+    "callAudioLabel": "Hlasový hovor",
+    "callLockedHint": "Přijmout nebo odmítnout — bez odemknutí zařízení.",
+    "callConnecting": "Navazuje se spojení …",
+    "channelMissedCalls": "Zmeškané hovory",
+    "channelMissedCallsDesc": "Ukazuje zmeškaný hovor — bez vyzvánění, i na zamykací obrazovce.",
+    "missedCallFrom": "Zmeškaný hovor: {{name}}",
+    "missedCallFromVideo": "Zmeškaný videohovor: {{name}}",
+    "channelOngoingCall": "Probíhající hovor",
+    "channelOngoingCallDesc": "Udržuje hovor, dokud probíhá — i když je zařízení zamčené.",
+    "callOngoing": "Hovor probíhá",
+    "channelWakeFetch": "Stahování na pozadí",
+    "channelWakeFetchDesc": "Krátce viditelné, když Aregoland stahuje novinky. Tuto kategorii můžeš vypnout, novinky přesto dorazí.",
+    "wakeFetch": "Načítají se novinky",
+    "wakeFetchBody": "Za chvíli samo zmizí.",
+    "callBody": "Někdo s tebou chce mluvit.",
+    "deliverBody": "Tvoje zpráva stále čeká na doručení.",
+    "lockedTitle": "Aregoland je zamčený",
+    "lockedBody": "Toto zařízení bylo odebráno z účtu.",
+    "testFallback": "Signál k probuzení",
+    "channelCallsSilent": "Hovory (klidové hodiny)",
+    "channelCallsSilentDesc": "Ukazuje příchozí hovory v tvých klidových hodinách — bez vyzvánění a vibrací."
+  },
+  "phoneSystem": {
+    "codeFor": "Kód 2FA pro {{name}}",
+    "confirmFill": "Aregoland: potvrď vyplnění",
+    "useScreenLock": "Použít zámek obrazovky",
+    "passkeySaved": "Passkey se uloží do tvého trezoru Aregoland, na všechna tvá zařízení.",
+    "confirmSignIn": "Aregoland: potvrď přihlášení",
+    "createPasskey": "Aregoland: vytvoření passkey"
   }
 }

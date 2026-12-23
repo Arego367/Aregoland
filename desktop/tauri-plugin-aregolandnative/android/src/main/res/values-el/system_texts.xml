@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="day_widget_label">Ημέρα</string>
+    <string name="day_widget_description">Τα σημερινά ραντεβού, γενέθλια και εργασίες — απευθείας στην αρχική οθόνη.</string>
+    <string name="day_widget_empty">Τίποτα προγραμματισμένο</string>
+    <string name="month_widget_label">Ημέρα — Μήνας</string>
+    <string name="month_widget_description">Μηνιαίο ημερολόγιο με κουκκίδες στις ημέρες με ραντεβού, εργασίες ή γενέθλια.</string>
+    <string name="weather_widget_label">Καιρός Aregoland</string>
+    <string name="weather_widget_description">Ο καιρός στην τοποθεσία του σπιτιού σου — πρώτα το απόρρητο, χωρίς διαφημίσεις.</string>
+    <string name="weather_widget_icon_desc">Εικονίδιο καιρού</string>
+    <string name="weather_widget_setup">Επιλογή τοποθεσίας</string>
+    <string name="weather_widget_loading">Φόρτωση …</string>
+    <string name="weather_widget_today">Σήμερα</string>
+    <string name="weather_widget_updated">ενημερώθηκε: %1$s</string>
+    <string name="autofill_code_for">Κωδικός 2FA για %1$s</string>
+    <string name="autofill_confirm_title">Aregoland: επιβεβαίωση συμπλήρωσης</string>
+    <string name="autofill_use_screen_lock">Χρήση κλειδώματος οθόνης</string>
+    <string name="passkey_account">Χρηματοκιβώτιο</string>
+    <string name="passkey_create_description">Το passkey αποθηκεύεται στο χρηματοκιβώτιό σου στο Aregoland, σε όλες τις συσκευές σου.</string>
+    <string name="passkey_get_title">Aregoland: επιβεβαίωση σύνδεσης</string>
+    <string name="passkey_create_title">Aregoland: δημιουργία passkey</string>
+    <string name="call_channel_silent_name">Κλήσεις (ώρες ησυχίας)</string>
+    <string name="call_channel_silent_desc">Δείχνει τις εισερχόμενες κλήσεις στις ώρες ησυχίας σου — χωρίς ήχο κλήσης και δόνηση.</string>
+    <string name="webview_too_old">Το Aregoland χρειάζεται νεότερη έκδοση του «Android System WebView». Ενημέρωσέ το στο Play Store.</string>
+</resources>
