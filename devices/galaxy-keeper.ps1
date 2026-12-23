@@ -27,7 +27,7 @@
 # lastAt) and the app in front is not the test app, the screen is woken
 # (keycode WAKEUP, never POWER) and the test app launched - at most once in
 # $BoundMin minutes. A test app already in front is never launched again
-# (that reloads its page, 3637j); a silent test app in front is not its case.
+# (that reloads its page, 3637j) unless it hangs (6892, below).
 # 5747: an ANR dialog of the test app (the window "Application Not
 # Responding: eu.aregoland.app.test") has no package in front, and a launch
 # does not get past it - 2.12.2026 kind stood silent 15:04-16:29 UTC behind
@@ -92,6 +92,16 @@
 # and the silence rule needs dev's answer. The test app came back only at 08:02.
 # So a test app without a process counts as ended, too - known from the phone
 # alone, without the server.
+# 6892: a test app in front can be cut off while it runs. 23.12.2026 the Galaxy's
+# page went on with its scenarios, but every request it made timed out: all six
+# worker threads of the WebView's pool in the app stood in a read of a
+# PipedInputStream that never came (thread stacks), so fetch, caches and storage
+# waited for ever, and android-erwachsen was silent from 18:41 UTC with its test
+# app in front, where no rule looked. Only a new process gets out of that. So a
+# test app that is in front while its role is silent for $HungMin minutes is
+# ended and started anew, at most once in $HungBoundMin minutes. A page that
+# reaches dev sends its own figures every minute, its test run paused or not -
+# so this silence is never a pause.
 #
 #   kz-device laptop start <folder> galaxy-keeper install   lays this file as
 #       C:\kz\galaxy-keeper.ps1 with the task KZ-Galaxy-Keeper and runs one round
@@ -126,6 +136,8 @@ $StarveBoundMin = 360
 $LookupNames = @('relay.aregoland.eu', 'dev.aregoland.eu')
 $LookupGapSec = 30    # 6720: a line that just came back gets a moment
 $DnsBoundMin = 60
+$HungMin = 30         # 6892: silent with the test app in front
+$HungBoundMin = 60
 $RolesUrl = 'https://dev.aregoland.eu/testgeraete/rollen'
 $Task = 'KZ-Galaxy-Keeper'
 $Log = Join-Path $Base 'galaxy-keeper.log'
@@ -278,6 +290,7 @@ switch ($Mode) {
 			if ($Serial -match '^emulator-') { "  last cold restart by the keeper: $(Age-Min (Join-Path $Base "galaxy-keeper-$Serial.rebooted")) min ago (bound $RebootBoundMin); script laid: $(Test-Path (Join-Path $Base 'emulator-reboot.ps1'))" }
 			if ($Serial -match '^emulator-' -and $adb) { $st = Starve-State; "  starving: up $($st.UpMin) min (bound $StarveUpMin), load5 $($st.Load5) (bound $StarveLoad), last starve restart $(Age-Min (Join-Path $Base "galaxy-keeper-$Serial.starved")) min ago (bound $StarveBoundMin)" }
 			if ($Serial -match '^emulator-' -and $adb) { "  name lookup dead: $(Lookup-Dead) (restarted only when $Role is silent, too), last lookup restart $(Age-Min (Join-Path $Base "galaxy-keeper-$Serial.dns")) min ago (bound $DnsBoundMin)" }
+			"  in front and silent: ended and launched from $HungMin min on, last time $(Age-Min (Join-Path $Base "galaxy-keeper-$Serial.hung")) min ago (bound $HungBoundMin)"
 			$off = Join-Path $Base "keeper-off-$Serial.txt"
 			"  left alone by a job (keeper-off): $(if (Test-Path $off) { 'until ' + (Get-Content $off -TotalCount 1) } else { 'no' })"
 		}
@@ -328,14 +341,36 @@ if ($Serial -match '^emulator-\d+$') {
 	}
 }
 $front = Front-Pkg
-if ($front -eq $Package) { return }
 $silent = Silent-Min
+if ($front -eq $Package) {
+	# 6892: in front and silent - it is cut off or hangs
+	$hungFile = Join-Path $Base "galaxy-keeper-$Serial.hung"
+	if ($null -eq $silent -or $silent -lt $HungMin -or (Age-Min $hungFile) -lt $HungBoundMin) { return }
+	Set-Content -Path $hungFile -Value (Get-Date -Format s) -Encoding ASCII
+	$how = End-App
+	Bring-Back $front "silent $silent min with the test app in front ($how)"
+	return
+}
 $endedWhy = if (-not (Has-Activity)) { 'no activity' } elseif (-not (Has-Process)) { 'no process' } else { '' }
 $ended = $endedWhy -ne ''
 if (-not $ended -and ($null -eq $silent -or $silent -lt $SilentMin)) { return }
 $startedFile = Started-File $Serial
 if ((Age-Min $startedFile) -lt $BoundMin) { return }
 Bring-Back $front "silent $(if ($null -eq $silent) { 'unknown' } else { $silent }) min$(if ($ended) { ", test app ended ($endedWhy)" })"
+}
+
+# 6892: ends a hanging test app. HOME + am kill like the hand's `close`; an app
+# that outlives it (a foreground service) is force-stopped - the launch right
+# after it takes the stopped state away again, so push still arrives.
+function End-App {
+	Adb shell input keyevent 3 | Out-Null
+	Start-Sleep -Seconds 2
+	Adb shell am kill $Package | Out-Null
+	Start-Sleep -Seconds 2
+	if (-not (Has-Process)) { return 'ended' }
+	Adb shell am force-stop $Package | Out-Null
+	Start-Sleep -Seconds 2
+	return $(if (Has-Process) { 'NOT ended' } else { 'force-stopped' })
 }
 
 # wake, unlock, close the test app's ANR dialog, launch it; one log line

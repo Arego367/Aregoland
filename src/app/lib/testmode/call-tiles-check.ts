@@ -25,6 +25,15 @@ const SLACK = 0.6;
  */
 const FRAMES_AT_ONCE = 6;
 
+/**
+ * 6892: Android's WebView fetches a default picture for a <video> without a
+ * poster, once per document, through a pipe that two threads of its small pool
+ * have to serve. Six frames with a video at the same moment took every thread
+ * for the reading end: no request, cache or storage of the app answered again
+ * until its process ended. The app itself draws its videos in one document.
+ */
+const NO_POSTER = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+
 type OverlayProps = ComponentProps<typeof import('@/app/components/SpaceCallOverlay').default>;
 type Size = readonly [width: number, height: number];
 type Draw = (count: number, over?: Partial<OverlayProps>, fresh?: boolean) => void;
@@ -70,6 +79,12 @@ async function inFrame(signal: AbortSignal, [width, height]: Size, motion: 'alwa
     page.open();
     page.write('<!doctype html><html><head></head><body></body></html>');
     page.close();
+    const make = page.createElement.bind(page);
+    page.createElement = (tag: string, options?: ElementCreationOptions) => {
+      const el = make(tag, options);
+      if (tag === 'video') (el as HTMLVideoElement).poster = NO_POSTER;
+      return el;
+    };
     page.documentElement.className = document.documentElement.className;
     await Promise.all([...document.querySelectorAll<HTMLElement>('style,link[rel="stylesheet"]')].map((sheet) => new Promise<void>((ok, no) => {
       const copy = page.importNode(sheet, true);
