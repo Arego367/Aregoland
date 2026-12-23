@@ -3818,7 +3818,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                               line is left out — „AL-ID unbekannt" gave the
                               guardian nothing to act on. */}
                           {fromAlId && <div className="text-[11px] text-fg-muted truncate font-mono">{fromAlId}</div>}
-                          <div className="flex items-center gap-1.5 text-xs text-accent mt-1">
+                          {/* 6660i: a child's ask out of a group chat scanned
+                              nothing, so it carries no reason line until its own
+                              sentence is decided (6660z). */}
+                          {!req.fromGroup && <div className="flex items-center gap-1.5 text-xs text-accent mt-1">
                             <Icon size={12} className="shrink-0" />
                             {/* 1349e: Dieselbe Zeile trägt zwei verschiedene
                                 Sachen. Von draußen klopft jemand an; von innen
@@ -3831,7 +3834,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                               : req.kind === 'connect'
                               ? t('settings.parentInboxConnect', { name: childName })
                               : t('settings.parentInboxAttempt', { name: childName, kind: t(req.kind === 'call' ? 'settings.parentInboxCall' : 'settings.parentInboxMessage') })}</span>
-                          </div>
+                          </div>}
                           {req.preview && <div className="text-xs text-fg-muted mt-1 truncate italic">„{req.preview}"</div>}
                           <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.receivedAt) })}</div>
                         </div>

@@ -66,6 +66,7 @@ import { isChildLocked, isChildStrangersOff, markVerwalterApproved, isChildAccou
 import { addContactRequest, removeContactRequest, getContactRequest, isContactRequestDeclined, contactRequestEntryId } from "@/app/lib/contact-requests";
 import { findIdentityContact, saveIdentityContact } from "@/app/lib/identities/identity-contacts";
 import { shouldDropContactRequestFrom } from "@/app/lib/menschen-unknown";
+import { sharesGroupWith } from "@/app/lib/group-contact";
 import { isTestPartnerDevice } from "@/app/lib/test-app";
 import { addContactShare, removeContactShare } from "@/app/lib/contact-shares";
 import { forwardStrangerRequestToGuardians } from "@/app/lib/parent-inbox";
@@ -816,8 +817,12 @@ export function useInboxListener(args: InboxListenerArgs) {
       // (Empfehlung, Haus-Mitgliederliste, …) fällt still weg, wie bei einem
       // Block. Gilt für beide Wege hierher (`contact_request` und die Kopplung
       // ohne Nachweis); der Absender erfährt nichts davon.
+      // 6660 (rule 277): somebody who stands in a group with me is no stranger —
+      // by my own member lists, not by anything the frame says.
       // 3481: on a test device, another role's request is no stranger's.
-      if (shouldDropContactRequestFrom(p.deviceId) && !(await isTestPartnerDevice(p.deviceId))) return;
+      if (shouldDropContactRequestFrom(p.deviceId)
+        && !(identity && sharesGroupWith(p.deviceId, identity.deviceId))
+        && !(await isTestPartnerDevice(p.deviceId))) return;
 
       addContactRequest({
         deviceId: p.deviceId,
@@ -4575,7 +4580,12 @@ export function useInboxListener(args: InboxListenerArgs) {
               // request row, so „Kontakt-Anfragen von Unbekannten" still
               // holds), unless it proves one of my codes. 6853: my own earlier
               // ask is no such proof — it made a contact on this side only.
-              const outcome = healAskOutcome(holdsContact(p.deviceId, p.publicKeyJwk, furtherId), evidence);
+              // 6660 (rule 277): from a co-member of a group it is the contact
+              // request my switch kept back at the server — shown like any other.
+              const outcome = healAskOutcome(
+                holdsContact(p.deviceId, p.publicKeyJwk, furtherId), evidence,
+                !!identity && sharesGroupWith(p.deviceId, identity.deviceId),
+              );
               if (outcome === 'answer') {
                 removeContactRequest(p.deviceId, furtherId ?? undefined);
                 const answered = await answerKnownContactRequest(identity, p.deviceId, p.publicKeyJwk, furtherId ?? undefined);
@@ -4583,6 +4593,10 @@ export function useInboxListener(args: InboxListenerArgs) {
                 return;
               }
               pairDiag('heal', `not-held status=${getContactStatus(p.deviceId) ?? '-'} entry=${loadContacts().some((c) => c.deviceId === p.deviceId) ? 1 : 0}`);
+              if (outcome === 'request') {
+                await showContactRequest(p, displayName, alId);
+                return;
+              }
               if (outcome === 'drop') return;
             }
             if (evidence === 'none') {

@@ -87,6 +87,11 @@ async function freshStored(): Promise<StoredAccount> {
   return { pub: { kty: full.kty, crv: full.crv, x: full.x, y: full.y }, priv: await crypto.subtle.exportKey('jwk', kp.privateKey) };
 }
 
+/** 6660: an account made for one run, kept nowhere. */
+export async function freshAccount(): Promise<VirtualAccount> {
+  return fromStored(await freshStored());
+}
+
 export async function signAs(acc: VirtualAccount, text: string): Promise<string> {
   return base64(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, acc.priv, new TextEncoder().encode(text)));
 }

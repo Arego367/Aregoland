@@ -41,7 +41,7 @@ import { isChildSelfDetermined } from "@/app/lib/child-lock";
  * eigenen Gerät, und jedes schiebt sie an SEINE Server-Zeile
  * ({@link pushContactRequestPolicyToServer}).
  */
-const KEY = localKey("aregoland_contact_request_policy", { travels: "pot", pot: "setting_contact_request_policy" });
+export const CONTACT_REQUEST_POLICY_KEY = localKey("aregoland_contact_request_policy", { travels: "pot", pot: "setting_contact_request_policy" });
 
 export const CONTACT_REQUEST_POLICY_CHANGED_EVENT = "aregoland-contact-request-policy-changed";
 
@@ -65,7 +65,7 @@ const PUSH_PENDING_KEY = localKey("aregoland_contact_request_policy_push_pending
 export type ContactRequestPolicy = "allow" | "block";
 
 // Declared here for the door list (card 0.78); the core names the keys itself.
-void KEY;
+void CONTACT_REQUEST_POLICY_KEY;
 void PUSH_PENDING_KEY;
 
 /** Der Schalter, wie er hier liegt — `null`: auf diesem Gerät nie gesetzt. */

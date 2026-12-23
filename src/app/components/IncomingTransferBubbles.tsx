@@ -51,7 +51,7 @@ export default function IncomingTransferBubbles({
           : t(`chat.transit.${tr.kind}`);
         const label = transferLabel(t, tr, now);
         return (
-          <div key={tr.lineKey} className="flex justify-start" data-transit-id={tr.msgId}>
+          <div key={tr.lineKey} className={`flex justify-start ${isGroup ? "ps-10" : ""}`} data-transit-id={tr.msgId}>
             <div className="max-w-[75%] min-w-0 rounded-2xl px-4 py-2 shadow-sm overflow-hidden bg-surface text-fg rounded-ss-none border border-line">
               {isGroup && tr.senderName && (
                 <p className="text-[11px] font-semibold text-accent mb-1 truncate">{tr.senderName}</p>

@@ -163,7 +163,7 @@ import i18n from "@/i18n/i18n";
 import { groupMembershipEnded } from "@/app/lib/group-membership-ended";
 
 import {
-  loadGroupMembers, loadGroupMeta, isGroupId, groupWireMeta, refreshOwnFounderProof, type GroupMeta,
+  loadGroupMembers, loadGroupMeta, isGroupId, groupWireMeta, refreshOwnFounderProof, type GroupMember, type GroupMeta,
 } from "@/app/lib/menschen-group-members";
 import { type MenschenEntry } from "@/app/lib/menschen";
 import { applyTheme, loadTheme } from "@/app/lib/theme";
@@ -5094,6 +5094,50 @@ export default function App() {
   const chatInMenschen = currentScreen === "chatConversation" && !!activeChatData && chatOrigin === "menschen";
   const menschenFramed = currentScreen === "menschen" || chatInMenschen;
   const contactInMenschen = !!contactDetail && menschenFramed;
+  // 1:1-Chat eines Gruppen-Mitglieds öffnen — aus dem Gruppen-Profil und aus
+  // dem Mitglieds-Fenster über dem Gruppen-Chat (6660).
+  const openGroupMemberChat = (groupId: string, member: GroupMember): void => {
+    if (!identity) return;
+    // 3301 (H5c): in a profile's group the member knows the profile —
+    // its conversation with them, never the page's.
+    const gIdentity = kreisIdentityId(groupId);
+    const gMe = kreisIdentity(groupId);
+    if (gIdentity && gMe) {
+      const room = deriveRoomId(gMe.deviceId, member.deviceId);
+      const row = loadPersistedChats().find((c) => c.roomId === room && c.identityId === gIdentity)
+        ?? identityChatRowFor(room, member.displayName);
+      if (!row) return;
+      if (!loadPersistedChats().some((c) => c.id === row.id)) {
+        savePersistedChat({ ...row, avatarUrl: member.avatar ?? '', time: clockStamp(), sortKey: Date.now() });
+      }
+      openChat(row.id, {
+        id: row.id, name: row.name || member.displayName, avatarUrl: row.avatarUrl || member.avatar || '',
+        isGroup: false, roomId: room, identityId: gIdentity, peerId: member.deviceId,
+      });
+      return;
+    }
+    if (!kreisIdentity(groupId)) return; // a profile's group without its keys here
+    const rid = deriveRoomId(identity.deviceId, member.deviceId);
+    const persisted = loadPersistedChats().find((c) => c.id === member.deviceId);
+    if (persisted) {
+      openChat(member.deviceId, {
+        id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl,
+        isGroup: false, roomId: persisted.roomId,
+      });
+    } else {
+      savePersistedChat({
+        id: member.deviceId, name: member.displayName, avatarUrl: member.avatar ?? '',
+        isGroup: false, lastMessage: '', roomId: rid,
+        time: clockStamp(),
+        sortKey: Date.now(), unreadCount: 0,
+      });
+      openChat(member.deviceId, {
+        id: member.deviceId, name: member.displayName, avatarUrl: member.avatar ?? '',
+        isGroup: false, roomId: rid,
+      });
+    }
+  };
+
   const chatScreenNode = activeChatData ? (
           <ChatScreen
             // 3301 (H4c): the peer — for a profile's conversation its `peerId`.
@@ -5180,6 +5224,7 @@ export default function App() {
               setCurrentScreen("calendar");
             }}
             onOpenGroupProfile={handleOpenGroupProfile}
+            onOpenGroupMember={openGroupMemberChat}
             onOpenProfile={() => navigateTo("profile")}
             onOpenQRCode={() => navigateTo("qrcode")}
             onOpenSettings={() => navigateTo("settings")}
@@ -5750,48 +5795,7 @@ export default function App() {
                 groupId: gid,
               }, onLateReason);
             }}
-            onOpenMember={(member) => {
-              // 1:1-Chat dieses Mitglieds öffnen.
-              if (!identity) return;
-              // 3301 (H5c): in a profile's group the member knows the profile —
-              // its conversation with them, never the page's.
-              const gIdentity = kreisIdentityId(groupProfileData.groupId);
-              const gMe = kreisIdentity(groupProfileData.groupId);
-              if (gIdentity && gMe) {
-                const room = deriveRoomId(gMe.deviceId, member.deviceId);
-                const row = loadPersistedChats().find((c) => c.roomId === room && c.identityId === gIdentity)
-                  ?? identityChatRowFor(room, member.displayName);
-                if (!row) return;
-                if (!loadPersistedChats().some((c) => c.id === row.id)) {
-                  savePersistedChat({ ...row, avatarUrl: member.avatar ?? '', time: clockStamp(), sortKey: Date.now() });
-                }
-                openChat(row.id, {
-                  id: row.id, name: row.name || member.displayName, avatarUrl: row.avatarUrl || member.avatar || '',
-                  isGroup: false, roomId: room, identityId: gIdentity, peerId: member.deviceId,
-                });
-                return;
-              }
-              if (!kreisIdentity(groupProfileData.groupId)) return; // a profile's group without its keys here
-              const rid = deriveRoomId(identity.deviceId, member.deviceId);
-              const persisted = loadPersistedChats().find((c) => c.id === member.deviceId);
-              if (persisted) {
-                openChat(member.deviceId, {
-                  id: persisted.id, name: persisted.name, avatarUrl: persisted.avatarUrl,
-                  isGroup: false, roomId: persisted.roomId,
-                });
-              } else {
-                savePersistedChat({
-                  id: member.deviceId, name: member.displayName, avatarUrl: member.avatar ?? '',
-                  isGroup: false, lastMessage: '', roomId: rid,
-                  time: clockStamp(),
-                  sortKey: Date.now(), unreadCount: 0,
-                });
-                openChat(member.deviceId, {
-                  id: member.deviceId, name: member.displayName, avatarUrl: member.avatar ?? '',
-                  isGroup: false, roomId: rid,
-                });
-              }
-            }}
+            onOpenMember={(member) => openGroupMemberChat(groupProfileData.groupId, member)}
             onGroupLeft={() => {
               // Geräumt hat schon `removeGroupForMe` (11.26) — inklusive des
               // Chat-Eintrags. Hier bleibt nur, die Liste neu zu lesen und den

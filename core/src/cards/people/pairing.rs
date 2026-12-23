@@ -26,6 +26,8 @@
 //!   answered; the proof of one of my codes connects like any pairing; my own
 //!   earlier ask alone does NOT: a heal ask rides beside the sender's own
 //!   request and says „I have no contact with you", never „yes" to mine.
+//!   6660: from somebody who stands in a group with me it is shown as the
+//!   contact request it rides beside — the switch does not hold for a co-member.
 //! * **What the server sees** — the payload without name and AL-ID, valid 24
 //!   hours; the sealed own name (`displayName`, `al_id`, `pairing_proof`).
 //! * **The asked-for-key window** (3711, 60 s) and which send path a queued
@@ -67,8 +69,9 @@ pub enum Query {
     /// `name`, `recName`, `recKey`: JSON text (a key's members keep their order; `null` for none).
     /// `recSealCert` (6473n): the recommended person's seal cert as the recommender keeps it (JSON text), or absent.
     ShareSealed { personal: bool, name: String, rec_id: String, rec_name: String, rec_key: String, rec_al_id: Option<String>, rec_seal_cert: Option<String> },
-    /// `held`: the sender stands in my contacts with that key; `evidence`: `offers` `judge`'s word.
-    HealAsk { held: bool, evidence: String },
+    /// `held`: the sender stands in my contacts with that key; `evidence`: `offers` `judge`'s word;
+    /// `group`: the sender stands in a group with me, by my own vouched member list (6660).
+    HealAsk { held: bool, evidence: String, group: bool },
     Sym { active: bool },
     SymAfter { active: bool, ok: bool, delivered: Value, touch: bool },
     Deliver { kind: String, has_key: bool },
@@ -94,7 +97,8 @@ pub enum Query {
     /// Whether the timed resend runs for this account.
     Resends { touch: bool },
     /// A peer in the pair room: which of its jobs (their kinds) end, which go again.
-    Present { touch: bool, kinds: Vec<String> },
+    /// `group`: the target stands in a group with me (6660) — the pair room is then the group's too.
+    Present { touch: bool, kinds: Vec<String>, group: bool },
     /// Whether a target that came online gets its jobs now.
     Online { touch: bool, taken: bool },
     /// The 1:1 room of two devices (`deriveRoomId`; the delivery's pair room) —
@@ -135,7 +139,7 @@ pub fn query_of(q: &str, m: &mut Members) -> Result<Query, String> {
             space: opt_text(m, "space"), queued_space: opt_text(m, "queuedSpace"),
         },
         "requestAfter" => Query::RequestAfter { ok: flag(m, "ok")?, status: m.number("status")?, error: opt_text(m, "error"), delivered: m.value("delivered").unwrap_or(Value::Null) },
-        "healAsk" => Query::HealAsk { held: flag(m, "held")?, evidence: m.string("evidence")? },
+        "healAsk" => Query::HealAsk { held: flag(m, "held")?, evidence: m.string("evidence")?, group: flag(m, "group")? },
         "share" => Query::Share { from_outbox: flag(m, "fromOutbox")?, locked: flag(m, "locked")? },
         "recKey" => Query::RecKey { passed: flag(m, "passed")?, contact: flag(m, "contact")?, learned: flag(m, "learned")? },
         "shareSealed" => Query::ShareSealed {
@@ -157,7 +161,7 @@ pub fn query_of(q: &str, m: &mut Members) -> Result<Query, String> {
         "drainHeld" => Query::DrainHeld { touch: flag(m, "touch")?, held: m.strings("held")?, frees: numbers(m, "frees")?, now: m.number("now")? },
         "count" => Query::Count { posts: numbers(m, "posts")?, now: m.number("now")? },
         "resends" => Query::Resends { touch: flag(m, "touch")? },
-        "present" => Query::Present { touch: flag(m, "touch")?, kinds: m.strings("kinds")? },
+        "present" => Query::Present { touch: flag(m, "touch")?, kinds: m.strings("kinds")?, group: flag(m, "group")? },
         "online" => Query::Online { touch: flag(m, "touch")?, taken: flag(m, "taken")? },
         "room" => Query::Room { a: m.string("a")?, b: m.string("b")? },
         "payload" => Query::Payload {
@@ -200,7 +204,13 @@ pub fn request_after(ok: bool, status: f64, error: Option<&str>, delivered: &Val
 }
 
 /// What a heal ask does here (4936ax): `answer` it with a pairing back,
-/// `connect` as any proven pairing, or `drop` it unseen.
+/// `connect` as any proven pairing, show it as a contact `request`, or `drop`
+/// it unseen.
+///
+/// 6660 (rule 277): `request` — the sender stands in a group with me. The
+/// server drops the request itself at my switch and cannot know the group
+/// (it must not); the heal ask beside it always arrives, and this device
+/// answers from its OWN member list. Nothing in the frame claims a group.
 ///
 /// 6853: `asked` drops. Every contact request brings a heal ask along, so two
 /// people who asked each other while both requests were refused each hold an
@@ -208,11 +218,13 @@ pub fn request_after(ok: bool, status: f64, error: Option<&str>, delivered: &Val
 /// sender here as a contact while nothing went back — one side had the
 /// contact, the other had none. A real yes to my ask is a pairing WITHOUT the
 /// heal mark, sent by a side that has stored me first.
-pub fn heal_ask(held: bool, evidence: &str) -> &'static str {
+pub fn heal_ask(held: bool, evidence: &str, group: bool) -> &'static str {
     if held {
         "answer"
     } else if evidence == "code" {
         "connect"
+    } else if group {
+        "request"
     } else {
         "drop"
     }
@@ -341,16 +353,20 @@ pub fn query(q: Query) -> Result<Value, CoreError> {
             json!(kept)
         }
         Query::Resends { touch } => json!(!touch),
-        Query::Present { touch, kinds } => {
-            let resend: Vec<usize> = if touch { Vec::new() } else { kinds.iter().enumerate().filter(|(_, k)| k.as_str() == "contact-share").map(|(i, _)| i).collect() };
-            json!({ "end": if kinds.is_empty() { json!([]) } else { json!(ANSWER_ENDS) }, "resend": resend })
+        Query::Present { touch, kinds, group } => {
+            // 6660: a co-member's app keeps the pair room for the group's messages —
+            // sitting in it does not say that it holds me as a contact. Nothing ends;
+            // the target is there, so everything goes again (with the pair room the
+            // server says honestly whether it handed it over).
+            let resend: Vec<usize> = if touch { Vec::new() } else { kinds.iter().enumerate().filter(|(_, k)| group || k.as_str() == "contact-share").map(|(i, _)| i).collect() };
+            json!({ "end": if kinds.is_empty() || group { json!([]) } else { json!(ANSWER_ENDS) }, "resend": resend })
         }
         Query::Online { touch, taken } => json!(!touch || taken),
         Query::Request { from_outbox, profile, unverified, approved, touch, learned, handed, saved, space, queued_space } => {
             request(from_outbox, profile, unverified, approved, touch, learned, handed, saved, space.as_deref(), queued_space.as_deref())
         }
         Query::RequestAfter { ok, status, error, delivered } => request_after(ok, status, error.as_deref(), &delivered),
-        Query::HealAsk { held, evidence } => json!(heal_ask(held, &evidence)),
+        Query::HealAsk { held, evidence, group } => json!(heal_ask(held, &evidence, group)),
         Query::Share { from_outbox, locked } => json!({ "restart": !from_outbox, "refuse": locked }),
         Query::RecKey { passed, contact, learned } => rec_key(passed, contact, learned),
         Query::ShareSealed { personal, name, rec_id, rec_name, rec_key, rec_al_id, rec_seal_cert } => {

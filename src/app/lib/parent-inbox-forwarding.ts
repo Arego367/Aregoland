@@ -91,12 +91,14 @@ export function forwardStrangerRequestToGuardians(req: {
 /**
  * 1349e — a child under 12 scanned someone's contact code on the spot and
  * asks its guardians to keep the contact. 2158: the answer goes to the scan
- * screen, where `shelved` is enough.
+ * screen, where `shelved` is enough. 6660: `fromGroup` — the child asks from a
+ * group chat, nothing was scanned; the guardian's card then does not say so.
  */
 export function requestContactApproval(req: {
   fromDeviceId: string;
   fromDisplayName: ShareableName;
   fromPublicKeyJwk?: JsonWebKey;
+  fromGroup?: boolean;
 }): GuardianRelaySent {
   return sendGuardianRelay(JSON.parse(askInbox<string>(false, { q: "scan", req: JSON.stringify(req) })) as Record<string, unknown>);
 }

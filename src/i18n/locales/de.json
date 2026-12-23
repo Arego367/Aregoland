@@ -10599,6 +10599,19 @@
             "counter": "Die Gegenanfrage macht keinen einseitigen Kontakt"
           }
         },
+        "group-contact": {
+          "title": "Kontakt aus einer gemeinsamen Gruppe",
+          "steps": {
+            "rule": "Ab 12 geht die Anfrage direkt, darunter an die Verwalter",
+            "arrives": "Die Anfrage eines Mitglieds kommt an, auch wenn Anfragen ausgeschaltet sind",
+            "stranger": "Die Anfrage eines Fremden ohne gemeinsame Gruppe kommt nicht an",
+            "blocked": "Die Anfrage eines blockierten Mitglieds kommt nicht an",
+            "accept": "Annehmen verbindet beide Seiten",
+            "contact": "Bei einem Kontakt fehlt „Einfügen“",
+            "ask": "Ein Tippen auf „Einfügen“ schickt die Anfrage an das Mitglied",
+            "sent": "Neu geöffnet steht weiter „Kontaktanfrage gesendet“"
+          }
+        },
         "roster-trust": {
           "title": "Geräteliste eines Kontakts wird geprüft",
           "steps": {

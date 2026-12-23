@@ -1,0 +1,197 @@
+/**
+ * 6660 — a contact out of a shared group (cards 4.9, 4.15, 4.28, 4.29, 4.30),
+ * run by `connection.group-contact`: a made-up group of this device whose
+ * other members are accounts made for this run. They post what the app posts
+ * (a contact request and the heal ask beside it), signed, over the real
+ * server; the switch „Anfragen erlauben" stands off on this device meanwhile.
+ * Everything made here is taken away again at the end.
+ */
+
+import { createElement } from 'react';
+import { flushSync } from 'react-dom';
+import i18n from '@/i18n/i18n';
+import type { UserIdentity } from '@/app/auth/identity';
+import { blockContact, loadContacts, removeContact, unblockContact } from '@/app/auth/contacts';
+import { deriveRoomId, encodePayload } from '@/app/auth/share';
+import { removePersistedChat } from '@/app/lib/chats';
+import { getContactRequest, removeContactRequest } from '@/app/lib/contact-requests';
+import { answerContactRequest } from '@/app/lib/contact-request-notice';
+import { CONTACT_REQUEST_POLICY_KEY, internalApplyContactRequestPolicy } from '@/app/lib/contact-request-policy';
+import { isContactRequestPending } from '@/app/lib/contact-pairing';
+import { removeContactOutbox } from '@/app/lib/contact-outbox';
+import { encryptStringForRecipient } from '@/app/lib/cross-owner-crypto';
+import { clearTombstone } from '@/app/lib/device-sync-tombstones';
+import { learnIdentityKeyFromPresence } from '@/app/lib/learned-identity-keys';
+import { dropLocal, readLocal, writeLocal } from '@/app/lib/local-store';
+import { deleteGroupMembers, saveGroupMembers, type GroupMember } from '@/app/lib/menschen-group-members';
+import { PAIRING_OFFERS_KEY } from '@/app/lib/pairing-offers';
+import type { P2PManager } from '@/app/lib/p2p-manager';
+import { wireName, type ShareableName } from '@/app/lib/shareable-name';
+import { probeRoot } from '@/app/lib/testmode/probe-root';
+import { freshAccount, goOnline, postJson, signAs, type VirtualAccount, type VirtualLine, type VirtualServer } from '@/app/lib/testmode/virtual-accounts';
+
+const NAME = wireName('Testlauf Gruppe');
+const WAIT_MS = 25_000;
+/** What was sent before the co-member's request and is still not here this long after it was dropped. */
+const DROP_WAIT_MS = 4_000;
+
+export interface GroupContactRun {
+  /** The co-member's request stands under Menschen although the switch is off. */
+  arrives(): Promise<void>;
+  /** A stranger without a shared group, sent before it, was dropped. */
+  strangerDropped(): Promise<void>;
+  /** So was a blocked member of the group. */
+  blockedDropped(): Promise<void>;
+  /** „Annehmen" makes the contact here and answers the other side with a pairing. */
+  accept(): Promise<void>;
+  /** A contact's member window offers the chat and no „Einfügen". */
+  contactWindow(): Promise<void>;
+  /** „Einfügen" in the member window sends the request to the member. */
+  ask(): Promise<void>;
+  /** The window opened anew still says „gesendet", its button off. */
+  sent(): Promise<void>;
+  end(): void;
+}
+
+export async function groupContactRun(me: UserIdentity, manager: P2PManager, server: VirtualServer, signal: AbortSignal): Promise<GroupContactRun> {
+  const { default: GroupMemberSheet } = await import('@/app/components/GroupMemberSheet');
+  const [member, blocked, stranger] = await Promise.all([freshAccount(), freshAccount(), freshAccount()]);
+  const made = [member, blocked, stranger];
+  const groupId = `testlauf-gruppe-${crypto.randomUUID()}`;
+  const policyBefore = readLocal(CONTACT_REQUEST_POLICY_KEY);
+  const row = (id: string, role: GroupMember['role'], displayName: ShareableName): GroupMember => ({ deviceId: id, displayName, role });
+  const frames: Record<string, unknown>[] = [];
+  let line: VirtualLine | null = null;
+  let closeWindow: (() => void) | null = null;
+
+  const end = () => {
+    closeWindow?.();
+    line?.ws.close();
+    deleteGroupMembers(groupId);
+    if (policyBefore === null) dropLocal(CONTACT_REQUEST_POLICY_KEY); else writeLocal(CONTACT_REQUEST_POLICY_KEY, policyBefore);
+    unblockContact(blocked.id);
+    clearTombstone('blocked', blocked.id);
+    for (const { id } of made) {
+      removeContactRequest(id);
+      if (loadContacts().some((c) => c.deviceId === id)) removeContact(id);
+      clearTombstone('contact', id);
+      removeContactOutbox('contact-request', id);
+      removeContactOutbox('sym-pairing', id);
+      removePersistedChat(id);
+      manager.disconnect(deriveRoomId(me.deviceId, id));
+    }
+    forgetAsked(made.map((a) => a.id));
+  };
+
+  const until = async (ok: () => boolean, ms = WAIT_MS) => {
+    for (const stop = Date.now() + ms; Date.now() < stop && !signal.aborted;) {
+      if (ok()) return true;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    return ok();
+  };
+
+  /** Both posts of a contact request as the app sends them, from `acc` to this device. */
+  const request = async (acc: VirtualAccount) => {
+    for (const kind of ['contact-request', 'sym-pairing'] as const) {
+      const r = await postJson(server, `/${kind}/${encodeURIComponent(me.deviceId)}`, async () => {
+        const timestamp = Date.now();
+        return {
+          payload: encodePayload({ v: 1, deviceId: acc.id, displayName: '', publicKeyJwk: acc.jwk, exp: timestamp + 600_000, n: crypto.randomUUID() }),
+          sealed: await encryptStringForRecipient(me.deviceId, me.publicKeyJwk, JSON.stringify({ displayName: NAME, ...(kind === 'sym-pairing' ? { heal_ask: true } : {}) })),
+          signature: await signAs(acc, `${kind}|${acc.id}|${me.deviceId}|${timestamp}`),
+          timestamp,
+        };
+      });
+      if (r.status !== 202) throw new Error(`/${kind} antwortete ${r.status} (${String(r.json?.error ?? '')})`);
+    }
+  };
+
+  /** The member window as the group chat opens it; `buttons` reads the labels it shows. */
+  const openWindow = async () => {
+    closeWindow?.();
+    const { root, done } = probeRoot(signal);
+    closeWindow = () => { closeWindow = null; done(); };
+    flushSync(() => root.render(createElement(GroupMemberSheet, {
+      groupId, member: row(member.id, 'member', NAME), onClose: () => {}, onOpenChat: () => {},
+    })));
+    const buttons = () => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')];
+    const find = (key: string) => buttons().find((b) => b.textContent?.trim() === i18n.t(key));
+    if (!await until(() => !!find('groupProfile.openChatBtn'), 5_000)) throw new Error('das Mitglieder-Fenster ging nicht auf');
+    return find;
+  };
+  const got = (type: string) => frames.some((f) => f.type === type);
+  const isContact = () => loadContacts().some((c) => c.deviceId === member.id);
+
+  try {
+    saveGroupMembers(groupId, [row(me.deviceId, 'owner', wireName(me.displayName)), row(member.id, 'member', NAME), row(blocked.id, 'member', NAME)]);
+    blockContact(blocked.id);
+    internalApplyContactRequestPolicy('block');
+    line = await goOnline(server, member);
+    line.ws.addEventListener('message', (ev) => {
+      try { frames.push(JSON.parse(String(ev.data)) as Record<string, unknown>); } catch { /* no frame of ours */ }
+    });
+  } catch (err) {
+    end();
+    throw err;
+  }
+
+  return {
+    end,
+    async arrives() {
+      await request(stranger);
+      await request(blocked);
+      await request(member);
+      if (!await until(() => !!getContactRequest(member.id))) throw new Error('die Anfrage eines Mitglieds kam bei ausgeschaltetem Schalter nicht an');
+      await new Promise((r) => setTimeout(r, DROP_WAIT_MS));
+    },
+    async strangerDropped() {
+      if (getContactRequest(stranger.id)) throw new Error('die Anfrage eines Fremden ohne gemeinsame Gruppe steht unter Menschen, obwohl der Schalter aus ist');
+    },
+    async blockedDropped() {
+      if (getContactRequest(blocked.id)) throw new Error('die Anfrage eines blockierten Mitglieds steht unter Menschen');
+    },
+    async accept() {
+      frames.length = 0;
+      answerContactRequest(member.id, 'accept');
+      if (!await until(isContact)) throw new Error('nach „Annehmen" steht das Mitglied nicht in den Kontakten');
+      if (!await until(() => got('sym_pairing'))) throw new Error('das Mitglied bekam nach „Annehmen" keine Kopplung zurück');
+    },
+    async contactWindow() {
+      const find = await openWindow();
+      if (find('spaces.insertContact') || find('contactRequest.sentToast')) throw new Error('das Fenster eines Kontakts bietet „Einfügen" an');
+      closeWindow?.();
+    },
+    async ask() {
+      removeContact(member.id);
+      removeContactOutbox('sym-pairing', member.id);
+      forgetAsked([member.id]);
+      if (!await learnIdentityKeyFromPresence(member.id, member.jwk)) throw new Error('der Schlüssel des Mitglieds wurde nicht gelernt');
+      frames.length = 0;
+      const find = await openWindow();
+      const button = find('spaces.insertContact');
+      if (!button) throw new Error('das Fenster eines Nicht-Kontakts zeigt kein „Einfügen"');
+      if (button.getBoundingClientRect().height < 44) throw new Error(`„Einfügen" ist nur ${Math.round(button.getBoundingClientRect().height)} px hoch`);
+      button.click();
+      if (!await until(() => got('contact_request') && got('sym_pairing'))) throw new Error(`beim Mitglied kam an: ${frames.map((f) => String(f.type)).join(', ') || 'nichts'}`);
+      if (!await until(() => !!find('contactRequest.sentToast'), 10_000)) throw new Error('nach dem Tippen steht nicht „Kontaktanfrage gesendet"');
+    },
+    async sent() {
+      if (!isContactRequestPending(me, member.id)) throw new Error('die gesendete Anfrage steht nicht im Speicher');
+      const find = await openWindow();
+      const button = find('contactRequest.sentToast');
+      if (!button) throw new Error('neu geöffnet zeigt das Fenster nicht mehr „Kontaktanfrage gesendet"');
+      if (!button.disabled) throw new Error('„Kontaktanfrage gesendet" lässt sich noch einmal antippen');
+      closeWindow?.();
+    },
+  };
+}
+
+/** Takes the asked notes for `ids` out of the store, every other note stays. */
+function forgetAsked(ids: string[]): void {
+  const raw = readLocal(PAIRING_OFFERS_KEY);
+  if (raw === null) return;
+  const store = JSON.parse(raw) as { asked?: { target?: string }[] };
+  if (!Array.isArray(store.asked)) return;
+  writeLocal(PAIRING_OFFERS_KEY, JSON.stringify({ ...store, asked: store.asked.filter((a) => !ids.includes(a.target ?? '')) }));
+}

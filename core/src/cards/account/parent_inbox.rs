@@ -463,6 +463,7 @@ fn add(cx: &Context, ask: &mut Ask, req: &Jv) -> Run<Value> {
         ("kind", req.get("kind").cloned()),
         ("preview", cap_text(req.get("preview"))),
         ("initiatedByChild", req.get("initiatedByChild").is_some_and(Jv::truthy).then_some(Jv::Bool(true))),
+        ("fromGroup", req.get("fromGroup").is_some_and(Jv::truthy).then_some(Jv::Bool(true))),
         ("relayId", relay),
     ] {
         if let Some(v) = v {
@@ -642,6 +643,10 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
             o.set("from_device_id", relay_cap(r.get("fromDeviceId"), MAX_ID));
             o.set("from_display_name", relay_cap(r.get("fromDisplayName"), MAX_NAME));
             o.set("from_public_key_jwk", r.get("fromPublicKeyJwk").cloned().unwrap_or(Jv::Null));
+            // 6660: asked from a group chat, nothing was scanned — the guardian's card must not say so.
+            if r.get("fromGroup").is_some_and(Jv::truthy) {
+                o.set("from_group", Jv::Bool(true));
+            }
             json!(Jv::Obj(o).text())
         }
         Query::CalendarInvites => json!(Jv::Arr(inbox_list(cx, &keys::AREGOLAND_PARENT_CALENDAR_INVITE_INBOX)).text()),

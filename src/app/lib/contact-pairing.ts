@@ -76,6 +76,7 @@ import { furtherIdentityOfDevice, readIdentityKeys } from "@/app/lib/identities/
 import { ownIdentityForDevice } from "@/app/lib/identities/haus-identity";
 import { findIdentityContact } from "@/app/lib/identities/identity-contacts";
 import { loadSpaces, type SpaceMember } from "@/app/lib/spaces-domain";
+import { isMemberOfAnyGroup } from "@/app/lib/menschen-group-members";
 
 /** 3301 (H4d): the further own identity a sender is (its identity id), or undefined for the page. */
 function fromOf(identity: UserIdentity): string | undefined {
@@ -521,6 +522,11 @@ export async function sendSymPairing(
  * still keeps strangers out. Plain pairings carry no mark, so two sides that
  * hold each other never answer each other back and forth. Best-effort, no
  * outbox of its own: the request's outbox resends the request, and this with it.
+ *
+ * 6660 (rule 277): a target that stands in a group with me shows it as the
+ * contact request it rides beside — its device answers that from its own
+ * member lists (`sharesGroupWith`). The ask claims no group, so the server
+ * learns none. `true` = handed over live.
  */
 export async function sendHealAsk(
   identity: UserIdentity | null,
@@ -530,7 +536,7 @@ export async function sendHealAsk(
   try {
     const r = await deliverShare("sym-pairing", identity, targetDeviceId, recipientPublicKeyJwk, true, undefined, true);
     logDiag("delivery", "pairing heal ask sent", `to=${shortId(targetDeviceId)} ok=${r.ok ? 1 : 0} status=${r.status}`);
-    return r.ok;
+    return r.ok && r.delivered === true;
   } catch {
     logDiag("delivery", "pairing heal ask sent", `to=${shortId(targetDeviceId)} ok=0 threw`);
     return false;
@@ -539,13 +545,14 @@ export async function sendHealAsk(
 
 /**
  * What a heal ask that arrived does here (the core's `healAsk`): `answer` — I
- * still hold the sender; `connect` — it proves one of my codes; `drop` — else.
+ * still hold the sender; `connect` — it proves one of my codes; `request` —
+ * the sender stands in a group with me (`group`, 6660); `drop` — else.
  * 6853: that I asked the sender myself is no reason to connect. The ask only
  * says „I have no contact with you"; taken as a yes, this side stored a
  * contact the other side never got.
  */
-export function healAskOutcome(held: boolean, evidence: PairingEvidence): "answer" | "connect" | "drop" {
-  return pairingAsk({ q: "healAsk", held, evidence });
+export function healAskOutcome(held: boolean, evidence: PairingEvidence, group = false): "answer" | "connect" | "request" | "drop" {
+  return pairingAsk({ q: "healAsk", held, evidence, group });
 }
 
 /** Ergebnis einer Kontakt-Anfrage (343a/343c). `reason: "requests_disabled"`
@@ -668,10 +675,13 @@ export async function sendContactRequest(
   // 4351k: the job stands before the request goes out (see `parkBeforeSend`).
   const parkedNow = parkBeforeSend(job);
   const r = await deliverShare("contact-request", identity, targetDeviceId, recipientPublicKeyJwk, true, spaceId);
-  settleAfterSend(r, job, parkedNow);
   // 4936ax: the request may be dropped at the target's switch although the
   // target still holds me (a one-sided pair) — the heal ask reaches it anyway.
-  void sendHealAsk(identity, targetDeviceId, recipientPublicKeyJwk);
+  // 6660: so does the request of a co-member; there the ask is the one that
+  // surely arrives, and the job ends only once it was handed over too.
+  const asked = sendHealAsk(identity, targetDeviceId, recipientPublicKeyJwk);
+  const handed = r.delivered !== true || !isMemberOfAnyGroup(targetDeviceId) || await asked;
+  settleAfterSend(handed ? r : { ...r, delivered: false }, job, parkedNow);
   // 746 (B2) / 1377f: taken but not handed live → a content-free wake, at most
   // once a day per job (the outbox's claim); the answer — sent, „takes no
   // requests" (343c) or failed — is the core's (`requestAfter`).
@@ -1171,14 +1181,16 @@ export function onPairPeerPresent(identity: UserIdentity | null, peerDeviceId: s
   const items = getContactOutboxForTarget(peerDeviceId);
   // 4458z (core `present`): the pairing and the request end; the
   // recommendations go again — not for a touch account (456).
+  // 6660: a co-member sits there for the group's messages, contact or not — then
+  // nothing ends, everything goes again.
   const plan = pairingAsk<{ end: ContactOutboxItem["kind"][]; resend: number[] }>({
-    q: "present", touch: requiresTouchToSign(identity), kinds: items.map((i) => i.kind),
+    q: "present", touch: requiresTouchToSign(identity), kinds: items.map((i) => i.kind), group: isMemberOfAnyGroup(peerDeviceId),
   });
   for (const kind of plan.end) removeContactOutbox(kind, peerDeviceId);
-  const shares = plan.resend.map((i) => items[i]);
-  if (shares.length === 0) return;
+  const again = plan.resend.map((i) => items[i]);
+  if (again.length === 0) return;
   void (async () => {
-    for (const item of shares) await redeliverOutboxItem(identity, item);
+    for (const item of again) await redeliverOutboxItem(identity, item);
   })();
 }
 

@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import AppHeader, { FLUSH_EDGE, SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import InlineError from "./InlineError";
 import GroupIdentityEditor from "./GroupIdentityEditor";
+import GroupMemberSheet from "./GroupMemberSheet";
 import { useTranslation } from "@/i18n/react";
 import {
   MessageCircle, Phone, Video, Check, X, UserPlus,
-  Users as UsersIcon, Crown, LogOut, Copy,
+  Users as UsersIcon, Crown, LogOut,
 } from "lucide-react";
 import {
   AdaptiveSheet,
@@ -33,6 +34,7 @@ import { contactPersonRows } from "@/app/lib/person-picker";
 import { buildPersonIndex, countPersons } from "@/app/lib/person-identity";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { groupAdmission } from "@/app/lib/group-guardian-admission";
+import { getInitials } from "@/app/lib/initials";
 import { localImageSrc } from "@/app/lib/safe-image-src";
 import { appLocale } from "@/app/lib/clock-format";
 import Button from "@/app/components/Button";
@@ -65,15 +67,6 @@ interface GroupProfileScreenProps {
   onMemberRemoved?: (deviceId: string, ownerHandover?: GroupOwnerHandover[]) => void;
   onMetaUpdated?: (meta: GroupMeta) => void;
 }
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  const first = (parts[0]?.[0] ?? "").toUpperCase();
-  const second = (parts[1]?.[0] ?? parts[0]?.[1] ?? "").toUpperCase();
-  return first + second;
-}
-
-
 
 export default function GroupProfileScreen({
   groupId,
@@ -453,7 +446,8 @@ export default function GroupProfileScreen({
       />
 
       {/* 1271c: Member-Detail-Sheet — zeigt Aregoland-ID + Aktionen. */}
-      <MemberDetailSheet
+      <GroupMemberSheet
+        groupId={groupId}
         member={detailMember}
         onClose={() => setDetailMember(null)}
         onOpenChat={(m) => { setDetailMember(null); onOpenMember(m); }}
@@ -495,114 +489,6 @@ export default function GroupProfileScreen({
         onConfirm={() => handleLeave()}
       />
     </div>
-  );
-}
-
-// ── Member-Detail-Sheet ───────────────────────────────────────────────────
-
-interface MemberDetailSheetProps {
-  member: GroupMember | null;
-  onClose: () => void;
-  onOpenChat: (member: GroupMember) => void;
-}
-
-function MemberDetailSheet({ member, onClose, onOpenChat }: MemberDetailSheetProps) {
-  const { t } = useTranslation();
-  // 2950f: „copied" only once the clipboard took it; a refusal says so.
-  const [copied, setCopied] = useState<"done" | "failed" | null>(null);
-
-  useEffect(() => {
-    if (!member) setCopied(null);
-  }, [member]);
-
-  const open = member !== null;
-  // 2950h: two roles only (owner/member) — any other wire value reads as member.
-  const roleLabel = t(member?.role === "owner" ? "groupProfile.role.owner" : "groupProfile.role.member");
-
-  // 377: sichtbare Personen-Kennung ist die AL-ID, nicht die Geräte-ID. Sie kommt
-  // aus dem lokalen Kontaktspeicher (Kontakt-/QR-Austausch, Aufgabe 359), per
-  // Geräte-ID nachgeschlagen. Ist das Mitglied kein gespeicherter Kontakt oder
-  // liegt keine AL-ID vor, zeigen wir keine ID statt der Geräte-ID.
-  const memberAlId = useMemo(
-    () => (member ? loadContacts().find((c) => c.deviceId === member.deviceId)?.alId : undefined),
-    [member],
-  );
-
-  const handleCopy = async () => {
-    if (!memberAlId) return;
-    try {
-      if (!navigator.clipboard) throw new Error("no clipboard");
-      await navigator.clipboard.writeText(memberAlId);
-      setCopied("done");
-      setTimeout(() => setCopied((c) => (c === "done" ? null : c)), 2000);
-    } catch {
-      setCopied("failed");
-    }
-  };
-
-  return (
-    <AdaptiveSheet open={open} onClose={onClose} size="md" padding="none">
-      {member && (
-        <>
-          <header className="px-4 py-3 flex items-center justify-between border-b border-line">
-            <DialogTitle className="text-base font-bold">{t("groupProfile.memberTitle")}</DialogTitle>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={onClose}
-              className="text-fg-muted"
-              aria-label={t("common.cancel")}
-            >
-              <X size={20} aria-hidden="true" />
-            </Button>
-          </header>
-
-          <div className="px-6 py-6 flex flex-col items-center text-center">
-            <div className="w-20 h-20 rounded-full overflow-hidden bg-icon-blue-solid text-white flex items-center justify-center shadow-lg mb-3">
-              {localImageSrc(member.avatar) ? (
-                <ImageWithFallback src={localImageSrc(member.avatar)} alt={memberLabel(member)} className="w-full h-full object-cover" />
-              ) : (
-                <span className="text-2xl font-bold select-none">{getInitials(memberLabel(member))}</span>
-              )}
-            </div>
-            <h4 className="text-lg font-bold text-fg flex items-center gap-2">
-              {memberLabel(member)}
-              {member.role === "owner" && <Crown size={16} className="text-warning" aria-hidden="true" />}
-            </h4>
-            <p className="text-xs text-fg-muted mt-0.5">{roleLabel}</p>
-
-            {/* 377: Aregoland-ID — die AL-ID des Mitglieds, nicht seine Geräte-ID.
-                Nur sichtbar, wenn die AL-ID lokal vorliegt. */}
-            {memberAlId && (
-              <div className="w-full mt-5 bg-accent-soft border border-accent/30 rounded-xl p-3 flex flex-col items-center">
-                <span className="text-accent text-[10px] font-bold uppercase tracking-wider mb-1">
-                  {t("groupProfile.aregolandId")}
-                </span>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-mono font-semibold tracking-wider text-fg break-all">{memberAlId}</span>
-                  <Button
-                    variant="ghost"
-                    onClick={() => void handleCopy()}
-                    className="w-11 h-11 rounded-lg px-0 text-accent hover:bg-accent-soft"
-                    title={t("profile.copyId")}
-                    aria-label={t("profile.copyId")}
-                  >
-                    {copied === "done" ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
-                  </Button>
-                </div>
-                {/* Absage-Bereich steht immer (1745): bedingt eingehängt bliebe sie stumm. */}
-                <InlineError className="justify-center">{copied === "failed" ? t("groupProfile.copyIdFailed") : null}</InlineError>
-              </div>
-            )}
-
-            <Button onClick={() => onOpenChat(member)} block className="mt-5">
-              <MessageCircle size={18} aria-hidden="true" />
-              {t("groupProfile.openChatBtn")}
-            </Button>
-          </div>
-        </>
-      )}
-    </AdaptiveSheet>
   );
 }
 

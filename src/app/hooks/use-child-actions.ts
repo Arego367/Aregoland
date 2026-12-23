@@ -1780,6 +1780,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         ? msg.from_public_key_jwk as JsonWebKey : undefined,
       kind: 'connect',
       initiatedByChild: true,
+      ...(msg.from_group === true ? { fromGroup: true } : {}), // 6660
       relayId: typeof msg.relay_id === 'string' ? msg.relay_id : undefined, // 2943 D13
     })) return true; // 2943 D13: already answered here — ack, no second card
     showFlashToast(

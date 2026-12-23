@@ -77,12 +77,13 @@ export function bitteFits(id: string): boolean {
   return notesAsk<boolean>({ q: "bitteFits", id: String(id ?? "") });
 }
 
-/** A contact scanned on the spot, asked of the guardians. */
+/** A contact scanned on the spot — or a member met in a group chat (`fromGroup`, 6660) — asked of the guardians. */
 export function askGuardiansForContact(req: {
   fromDeviceId: string;
   fromDisplayName: ShareableName;
   fromPublicKeyJwk?: JsonWebKey;
   alId?: string;
+  fromGroup?: boolean;
 }): GuardianRelaySent {
   if (!bitteFits(req.fromDeviceId)) return "refused";
   // 2786e: the AL-ID comes from the scanned QR — kept only in the shape an

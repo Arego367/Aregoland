@@ -37,6 +37,7 @@ import { topOverlayForBack } from '@/app/components/ui/overlay';
 import { columnCount, columnLayout, COLUMN_MEMORY_KEY, EMPTY_MEMORY, loadColumnMemory, resizePair, saveColumnMemory, withEqualWidths, withHidden } from '@/app/lib/column-frame';
 import { audienceOf, audienceRecipients } from '@/app/lib/item-audience';
 import { pickCatchUp } from '@/app/lib/group-catch-up';
+import { groupContactWayOf } from '@/app/lib/group-contact';
 import { groupEventKey } from '@/app/lib/group-event-pending';
 import { groupAudience } from '@/app/lib/own-name-gate';
 import { COMPACT_WIRE_VERSION, OLM_FRAME_TYPE_NORMAL, OLM_FRAME_TYPE_PRE_KEY, binaryStringToBytes, bytesToBase64, decodeFrame, encodeFrame, olmFrameType, olmTypeOfFrame, packPlaintext, packPlaintextChecked, unpackPlaintext } from '@/app/lib/wire-frame';
@@ -15513,6 +15514,66 @@ const sentRequestStays = scenarioOf({
 });
 
 /**
+ * 6660 (cards 4.9, 4.15, 4.28, 4.29, 4.30): a contact out of a shared group
+ * (group-contact-check.ts). `rule` — who gets „Einfügen", who asks the
+ * guardians, who meets the wall. The rest with made-up accounts over the real server, the switch
+ * off: a co-member's request `arrives`, a `stranger`'s and a `blocked`
+ * member's do not; `accept` connects both sides; a `contact` gets no button;
+ * `ask` — one tap sends, `sent` — it stays so when opened anew. On a device
+ * whose own account is locked the rest is left out: its strangers' requests go
+ * to a real guardian device.
+ */
+const groupContact = scenarioOf({
+  id: 'connection.group-contact',
+  timeoutMs: 180_000,
+  async run(ctx) {
+    await whenCards();
+    await ctx.step('rule', async () => {
+      const base = { speaks: true, contact: false, locked: false, guardians: 1, unverified: false, approved: false };
+      const cases: [string, Partial<typeof base>, string][] = [
+        ['ab 12 mit Verwalter', {}, 'request'],
+        ['ohne Verwalter', { guardians: 0 }, 'request'],
+        ['schon Kontakt', { contact: true }, 'none'],
+        ['spricht in der Gruppe nicht', { speaks: false }, 'none'],
+        ['unter 12', { locked: true }, 'ask'],
+        ['unter 12, schon Kontakt', { locked: true, contact: true }, 'none'],
+        ['unter 12 ohne Verwalter', { locked: true, guardians: 0 }, 'wall'],
+        ['Stufe 0 ohne Nachweis', { unverified: true }, 'wall'],
+        ['Stufe 0, vom Verwalter erlaubt', { unverified: true, approved: true }, 'request'],
+      ];
+      for (const [who, over, want] of cases) {
+        const is = groupContactWayOf({ ...base, ...over });
+        if (is !== want) throw new Error(`${who}: ${is} statt ${want}`);
+      }
+      if (healAskOutcome(false, 'none', true) !== 'request') throw new Error('die Nachfrage eines Mitglieds wird nicht als Anfrage gezeigt');
+      if (healAskOutcome(false, 'none', false) !== 'drop') throw new Error('die Nachfrage eines Fremden wird nicht verworfen');
+    });
+    const { identity, manager } = getTestBridge();
+    const online = ['arrives', 'stranger', 'blocked', 'accept', 'contact', 'ask', 'sent'];
+    const why = isChildLocked() ? 'the account is locked: requests go to a real guardian device'
+      : isAccountUnverified() ? 'level 0 without proof meets the wall' : null;
+    if (why) { for (const s of online) ctx.skip(s, why); return; }
+    const { groupContactRun } = await import('@/app/lib/testmode/group-contact-check');
+    let run: Awaited<ReturnType<typeof groupContactRun>> | null = null;
+    try {
+      await ctx.step('arrives', async () => {
+        run = await groupContactRun(identity, manager, VIRTUAL_SERVER, ctx.signal);
+        await run.arrives();
+      });
+      const r = run!;
+      await ctx.step('stranger', () => r.strangerDropped());
+      await ctx.step('blocked', () => r.blockedDropped());
+      await ctx.step('accept', () => r.accept());
+      await ctx.step('contact', () => r.contactWindow());
+      await ctx.step('ask', () => r.ask());
+      await ctx.step('sent', () => r.sent());
+    } finally {
+      (run as Awaited<ReturnType<typeof groupContactRun>> | null)?.end();
+    }
+  },
+});
+
+/**
  * 3642cd: the app model runs in the shared core (0.134) — on this device's
  * engine, not only in the gate's browser. The start module stands, the cards
  * module comes after the first paint (0.134.5); the age gate answers from the
@@ -25298,6 +25359,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   readoutWrap,
   chatDayBar,
   sentRequestStays,
+  groupContact,
   rosterTrust,
   nestCardTravel,
   updateReady,

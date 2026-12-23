@@ -94,6 +94,8 @@ export interface PendingChildRequest {
    * dem Verwalter in der Hälfte der Fälle etwas Falsches.
    */
   initiatedByChild?: boolean;
+  /** 6660: with `initiatedByChild` — the child asked from a group chat, it scanned nothing. */
+  fromGroup?: boolean;
   /** Empfangs-Zeitpunkt (Unix-ms). */
   receivedAt: number;
   /** 2943 D13: the child's relay_id — remembered once the request is answered. */

@@ -76,7 +76,11 @@ import GroupCallLiveCard from "./GroupCallLiveCard";
 import TextField from "./TextField";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "./AppHeader";
 import MenschenSettingsTab from "./settings/MenschenSettingsTab";
-import { loadGroupMembers } from "@/app/lib/menschen-group-members";
+import { loadGroupMembers, type GroupMember } from "@/app/lib/menschen-group-members";
+import { isProvenKinship } from "@/app/lib/group-actor-proof";
+import { getInitials } from "@/app/lib/initials";
+import { localImageSrc } from "@/app/lib/safe-image-src";
+import GroupMemberSheet from "./GroupMemberSheet";
 import { withPickedFileMime } from "@/app/lib/picked-file-type";
 import type { P2PStatus, CallSignal, CallTransport } from "@/app/lib/p2p-manager";
 import CallOverlay from './CallOverlay';
@@ -233,6 +237,8 @@ interface ChatScreenProps {
   onOpenTaskDiscussion?: (containerId: string, messageId: string) => void;
   /** 1188: Bei Gruppen-Chat — Tap auf Header öffnet das Gruppen-Profil. */
   onOpenGroupProfile?: (groupId: string) => void;
+  /** 6660: „Chat öffnen" in the member window over a group chat — the 1:1 chat with this member. */
+  onOpenGroupMember?: (groupId: string, member: GroupMember) => void;
   /**
    * Konto-Menü des Standard-Kopfs (AppHeader, 0.1.1). Seit der Chat den
    * Standard-Kopf nutzt, hängt auch hier rechts der eigene Profil-Avatar —
@@ -537,14 +543,6 @@ const isPairRoom = (roomId: string) => roomId.includes(':');
 const EMPTY_SENDING_STATES: ChatSendingStates = { states: new Map(), signs: new Map(), bytesGone: new Set(), nextChangeAt: null };
 
 
-// Gleiche Initialen wie in der Menschen-Liste (MenschenScreen.getInitials).
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  const first = (parts[0]?.[0] ?? "").toUpperCase();
-  const second = (parts[1]?.[0] ?? parts[0]?.[1] ?? "").toUpperCase();
-  return first + second;
-}
-
 export default function ChatScreen({
   chatId, chatName, chatAvatar, isGroup, roomId, onBack, onDeleteContact, onLastMessage, onStartGroupCall, runningGroupCall,
   chatLockReason, p2pStatus, p2pError, sendP2PMessage, sendP2PFile,
@@ -566,6 +564,7 @@ export default function ChatScreen({
   onDeepLinkConsumed,
   onOpenTaskDiscussion,
   onOpenGroupProfile,
+  onOpenGroupMember,
   onOpenProfile,
   onOpenQRCode,
   onOpenSettings,
@@ -893,6 +892,24 @@ export default function ChatScreen({
     if (!raw) return null;
     return isDeviceId(raw) ? t('menschen.unknownLabel') : raw;
   }, [isGroup, groupSenderNames, t]);
+
+  // 6660 (4.87): who of the group wrote it — the entry of the member list, or
+  // null when the sender is no longer in the group. A list names one device per
+  // person; a proven second device of a member is that member.
+  const groupSenderMembers = useMemo(() => {
+    const out = new Map<string, GroupMember>();
+    if (!isGroup) return out;
+    void groupMemberCount; // re-read when the list changed, as for the names above
+    const members = loadGroupMembers(chatId);
+    for (const id of groupSenderNames.keys()) {
+      const m = members.find((x) => x.deviceId === id) ?? members.find((x) => isProvenKinship(x.deviceId, id));
+      if (m) out.set(id, m);
+    }
+    return out;
+  }, [isGroup, chatId, groupSenderNames, groupMemberCount]);
+  // The member window over the chat; closing it leaves the chat where it was.
+  const [memberOpen, setMemberOpen] = useState<GroupMember | null>(null);
+  useEffect(() => { setMemberOpen(null); }, [chatId]);
 
   // 3375bi — „Melden" (0.1.104): the chat menu reports the person or the
   // group, the message menu one message of somebody else.
@@ -3328,8 +3345,13 @@ export default function ChatScreen({
               </div>
             );
           }
+          const senderLabel = groupSenderLabelFor(msg);
+          const senderMember = msg.senderDeviceId ? groupSenderMembers.get(msg.senderDeviceId) ?? null : null;
           return (
           <div key={msg.id} data-msg-id={msg.id} className={`flex ${msg.sender === "me" ? "justify-end" : "justify-start"} transition-all ${highlightedMsgId === msg.id ? "ring-2 ring-warning rounded-2xl" : ""}`}>
+            {isGroup && msg.sender === 'them' && (
+              <GroupSenderPicture label={senderLabel} member={senderMember} onOpen={setMemberOpen} />
+            )}
             <AppContextMenu
               // 1834 (0.1.68): bei einer nicht zugestellten Nachricht öffnet schon
               // kurzes Tippen dieses Menü — ein X ist genau die Stelle, auf die
@@ -3432,11 +3454,9 @@ export default function ChatScreen({
                 <div className={`max-w-[75%] min-w-0 rounded-2xl px-4 py-2 shadow-sm relative group cursor-pointer overflow-hidden pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none] ${msg.sender === "me" ? "bg-accent text-accent-fg rounded-se-none" : "bg-surface text-fg rounded-ss-none border border-line"}`}>
                   {/* 1188: Sender-Label über them-Bubbles im Gruppen-Chat.
                       Forgejo #98: beim Rendern aufgelöst (groupSenderLabelFor). */}
-                  {groupSenderLabelFor(msg) && (
-                    <p className="text-[11px] font-semibold text-accent mb-1 truncate">
-                      {groupSenderLabelFor(msg)}
-                    </p>
-                  )}
+                  {senderLabel && (senderMember
+                    ? <GroupSenderName label={senderLabel} onOpen={() => setMemberOpen(senderMember)} />
+                    : <p className="text-[11px] font-semibold text-accent mb-1 truncate">{senderLabel}</p>)}
                   {/* Zitat/Anhang tönen sich über currentColor aus der Blasen-
                       Schrift — eine Regel für beide Blasen-Sorten, statt je ein
                       fester Blau- und Grau-Wert. */}
@@ -3844,6 +3864,16 @@ export default function ChatScreen({
       )}
 
 
+      {/* 6660 (4.15): the member window over the group chat. */}
+      {isGroup && (
+        <GroupMemberSheet
+          groupId={chatId}
+          member={memberOpen}
+          onClose={() => setMemberOpen(null)}
+          onOpenChat={(m) => { setMemberOpen(null); onOpenGroupMember?.(chatId, m); }}
+        />
+      )}
+
       {/* 3375bi — „Melden" (0.1.104). */}
       {reportOpen && (() => {
         const reported = reportOpen.reported;
@@ -3918,6 +3948,60 @@ export default function ChatScreen({
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+/**
+ * 6660 (4.87): the round picture beside a message of another group member, in
+ * the look of the member list. It opens the member window and is the message's
+ * one keyboard stop for it; a sender who left the group is shown, not tappable.
+ */
+function GroupSenderPicture({ label, member, onOpen }: { label: string | null; member: GroupMember | null; onOpen: (member: GroupMember) => void }) {
+  const { t } = useTranslation();
+  const name = label ?? t('menschen.unknownLabel');
+  const src = localImageSrc(member?.avatar);
+  const picture = (
+    <span className="w-8 h-8 rounded-full overflow-hidden bg-icon-blue-solid text-white flex items-center justify-center" aria-hidden="true">
+      {src
+        ? <ImageWithFallback src={src} alt="" className="w-full h-full object-cover" />
+        : <span className="text-xs font-bold select-none">{getInitials(name)}</span>}
+    </span>
+  );
+  // 44 px to tap, 32 px to see: the negative margins keep the circle at the bubble's top.
+  const box = 'shrink-0 w-11 h-11 -mt-1.5 -ms-1.5 me-0.5 flex items-center justify-center rounded-full';
+  if (!member) return <span className={box}>{picture}</span>;
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(member)}
+      aria-label={t('menschen.openProfile', { name })}
+      className={`${box} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent`}
+    >
+      {picture}
+    </button>
+  );
+}
+
+/** A press this long opens the message menu (AppContextMenu, 700 ms) — its release is no tap on the name. */
+const NAME_TAP_MAX_MS = 600;
+
+/** 6660: the name above the bubble opens the same window; no second keyboard stop, the picture is it. */
+function GroupSenderName({ label, onOpen }: { label: string; onOpen: () => void }) {
+  const downAt = useRef<number | null>(null);
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      onPointerDown={() => { downAt.current = Date.now(); }}
+      onClick={() => {
+        const held = downAt.current === null ? 0 : Date.now() - downAt.current;
+        downAt.current = null;
+        if (held < NAME_TAP_MAX_MS) onOpen();
+      }}
+      className="block max-w-full text-[11px] font-semibold text-accent mb-1 truncate text-start"
+    >
+      {label}
+    </button>
   );
 }
 
