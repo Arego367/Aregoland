@@ -11580,7 +11580,8 @@
             "leave": "Nach dem Auflegen ist das Mikrofon frei",
             "sfu": "Beide Geräte gehen im Anruf auf den Video-Server des Knotens",
             "sfu-sound": "Der Ton des Mitglieds kommt über den Video-Server des Knotens an",
-            "sfu-picture": "Beide sehen die Kamera des anderen über den Video-Server des Knotens"
+            "sfu-picture": "Beide sehen die Kamera des anderen über den Video-Server des Knotens",
+            "sfu-mute": "Stummgeschaltet und selbst wieder eingeschaltet: der Video-Server gibt den Ton wieder weiter"
           }
         },
         "call-widen": {
@@ -12080,6 +12081,16 @@
           "steps": {
             "split": "Eigenes Feld bei 3, 4, ab 5 und unter einem geteilten Bildschirm, zu zweit keines; beim Teilen rückt es nach vorn",
             "remembered": "„Mich ausblenden“ bleibt auf dem Gerät"
+          }
+        },
+        "moderator-mute": {
+          "title": "Haus- und Gruppenanruf – vom Moderator stummgeschaltet",
+          "steps": {
+            "free": "Kein anderer Anruf läuft",
+            "muted": "Der eigene Mikrofonknopf zeigt stumm",
+            "on": "Ein Tipp schaltet das Mikrofon wieder ein",
+            "own": "Selbst stummschalten und wieder einschalten",
+            "camera": "Dasselbe mit der Kamera"
           }
         },
         "tile-buttons": {

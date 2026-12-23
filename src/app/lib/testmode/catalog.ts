@@ -150,7 +150,7 @@ import { houseNodeReadersOf } from '@/app/lib/node-sender-keys';
 import { houseLineNode, houseLineOpen, houseLineStates, onHouseLineFrame, reconcileHouseLines, sendOnHouseLine, type HouseLineFrame } from '@/app/lib/house-line';
 import { houseRelayFor, onHouseCallFrame } from '@/app/lib/house-call-line';
 import { drawnPicture, type DrawnPicture } from '@/app/lib/testmode/drawn-picture';
-import { drawnCameraOn, NODE_CALL_FREE_WAIT_MS, NODE_CALL_JOIN_SCENARIO, NODE_CALL_LEAVE_SCENARIO, NODE_CALL_PICTURE_SCENARIO, NODE_CALL_SFU_SCENARIO, NODE_CALL_SIGNAL_WAIT_MS } from '@/app/lib/testmode/node-call-partner';
+import { drawnCameraOn, NODE_CALL_FREE_WAIT_MS, NODE_CALL_JOIN_SCENARIO, NODE_CALL_LEAVE_SCENARIO, NODE_CALL_MIC_SCENARIO, NODE_CALL_PICTURE_SCENARIO, NODE_CALL_SFU_SCENARIO, NODE_CALL_SIGNAL_WAIT_MS } from '@/app/lib/testmode/node-call-partner';
 import { chosenEnds, countPictures, countSound, notOnNode, PICTURES_ENOUGH, relayHosts, soundOverRelay } from '@/app/lib/testmode/node-call-media';
 import { houseRoomsHeld, sendToHouseRoom } from '@/app/lib/house-rooms';
 import { buildWhoamiUrl, createChildLinkPayload, electMainDeviceId, ensureEudiHashRegistered, EUDI_ANCHOR_CONFIRMED_KEY, getEudiHash, getOwnDeviceOrder, getSigningKey, getVerwalter, hasConfirmedVerwalter, isVerwalterConfirmedByServer, loadAlId, loadIdentity, ownDeviceOrder, readOwnClusterDevices, requiresTouchToSign, signStorageVoucher, type LinkedDevice, type UserIdentity } from '@/app/auth/identity';
@@ -8812,6 +8812,49 @@ const tileButtons = scenarioOf({
         ctx.figures?.({ tilesSlideMeasured: slid === null ? null : 1 });
       });
     } finally {
+      setOwnCall(null);
+    }
+  },
+});
+
+/**
+ * 6873 (card 6 6.25, card 11 11.12): the own microphone and camera button of
+ * the house and group call says what the track does, also after a moderator's
+ * mute (moderator-mute-check.ts). `free` — no call runs here; `muted` — A
+ * mutes B, B's button says so; `on` — one tap and B's microphone runs again;
+ * `own` — B mutes itself and back; `camera` — the same with a drawn camera.
+ * Over the SFU: step `sfu-mute` of `house.node-call`.
+ */
+const moderatorMute = scenarioOf({
+  id: 'calls.moderator-mute',
+  timeoutMs: 420_000,
+  async run(ctx) {
+    const { calls, houseCall } = getTestBridge();
+    const check = await import('@/app/lib/testmode/moderator-mute-check');
+    let call: Awaited<ReturnType<typeof check.mutedCall>> | null = null;
+    try {
+      await ctx.step('free', async () => {
+        const quiet = await pollFor(async () => !servingPartnerCall() && !calls.inCall() && !pageHidden() && (houseCall?.now()?.state ?? 'idle') === 'idle', 240_000, ctx.signal);
+        if (!quiet) throw new Error(`das Mikrofon wurde nicht frei (240 s gewartet: ${pageHidden() ? 'App im Hintergrund' : 'ein anderer Anruf läuft'})`);
+        setOwnCall('calling', null);
+      });
+      await ctx.step('muted', async () => {
+        call = await check.mutedCall(ctx.signal);
+        await call.muted('audio');
+      });
+      const c = call!;
+      await ctx.step('on', () => c.tap('audio', true));
+      await ctx.step('own', async () => {
+        await c.tap('audio', false);
+        await c.tap('audio', true);
+      });
+      await ctx.step('camera', async () => {
+        await c.camera();
+        await c.muted('video');
+        await c.tap('video', true);
+      });
+    } finally {
+      await (call as Awaited<ReturnType<typeof check.mutedCall>> | null)?.end();
       setOwnCall(null);
     }
   },
@@ -18316,7 +18359,10 @@ const houseTransport = scenarioOf({
  *    and decodes — the call's keys fit, the SFU only passed sealed frames on;
  *  - `sfu-picture` (6802): both turn a drawn camera on in that call; the
  *    member's receipt says it decoded this device's pictures, and the
- *    member's are decoded here.
+ *    member's are decoded here;
+ *  - `sfu-mute` (6873): the member's microphone on, muted by this device as
+ *    the moderator — the SFU holds it muted — and on again by the member's own
+ *    switch: the SFU passes it on again.
  * Figures: `nodeFrames` (the node's call and question frames on the line),
  * `signals` (the member's sdp + ice from the node), `relay` (1 = node, 0 =
  * none), `turnPackets` and `sfuPackets` (sound that arrived over each),
@@ -18343,7 +18389,7 @@ const houseNodeCall = scenarioOf({
   id: 'house.node-call',
   timeoutMs: 1_500_000,
   async run(ctx) {
-    const steps = ['line', 'free', 'join', 'relay', 'turn', 'question', 'member', 'signals', 'member-left', 'leave', 'sfu', 'sfu-sound', 'sfu-picture'];
+    const steps = ['line', 'free', 'join', 'relay', 'turn', 'question', 'member', 'signals', 'member-left', 'leave', 'sfu', 'sfu-sound', 'sfu-picture', 'sfu-mute'];
     if (ctx.role !== TESTHAUS_FOUNDER_ROLE) {
       for (const step of steps) ctx.skip(step, `the Testhaus' founder ${TESTHAUS_FOUNDER_ROLE} holds this call`);
       return;
@@ -18512,7 +18558,7 @@ const houseNodeCall = scenarioOf({
         if (m.getLocalStream()) throw new Error('nach dem Auflegen hält der Anruf das Mikrofon noch');
       });
       if (!member) {
-        for (const step of ['sfu', 'sfu-sound', 'sfu-picture']) ctx.skip(step, 'no adult member of the Testhaus among the partners');
+        for (const step of ['sfu', 'sfu-sound', 'sfu-picture', 'sfu-mute']) ctx.skip(step, 'no adult member of the Testhaus among the partners');
       } else {
         const sfuErrors: string[] = [];
         sfuCall = new SpaceCallManager({
@@ -18586,6 +18632,28 @@ const houseNodeCall = scenarioOf({
             if (said !== null) throw new Error(`${member.role}: ${said}`);
             if (sfuPictures < PICTURES_ENOUGH) throw new Error(`von der Kamera von ${member.role} kamen über den Video-Server ${packets} Pakete an, ${sfuPictures} Bilder lesbar (${NODE_CALL_SIGNAL_WAIT_MS / 1000} s gewartet)`);
             testhausDiag(`node-call-sfu-picture:${sfuPictures}`, sp.id);
+          });
+          await ctx.step('sfu-mute', async () => {
+            const micOn = async (when: string) => {
+              const nonce = newNonce();
+              await sendText(member.deviceId, testText(NODE_CALL_MIC_SCENARIO, nonce));
+              await waitFor(() => hasReceipt(member.deviceId, nonce) || partnerSaid(member.deviceId, nonce) !== null,
+                CHAT_EVENTS, NODE_CALL_SIGNAL_WAIT_MS + 30_000, ctx.signal, `${when}: ${member.role} meldete sein Mikrofon nicht`);
+              const said = partnerSaid(member.deviceId, nonce);
+              if (said !== null) throw new Error(`${when}: ${member.role}: ${said}`);
+              if (!await pollFor(async () => c.sfuMicMuted(member.deviceId) === false, NODE_CALL_WAIT_MS, ctx.signal)) {
+                throw new Error(`${when}: der Video-Server hält das Mikrofon von ${member.role} stumm, dort ist es an`);
+              }
+            };
+            await micOn('vor dem Stummschalten');
+            const named = c.getParticipants().find((p) => idHexOf(p.deviceId) === idHexOf(member.deviceId))?.deviceId ?? member.deviceId;
+            c.muteRemote(named);
+            if (!await pollFor(async () => c.sfuMicMuted(member.deviceId) === true, NODE_CALL_WAIT_MS, ctx.signal)) {
+              throw new Error(`nach dem Stummschalten ist das Mikrofon von ${member.role} auf dem Video-Server nicht stumm (${c.isModerator() ? 'dieses Gerät ist' : 'dieses Gerät ist NICHT'} Moderator)`);
+            }
+            await new Promise((r) => setTimeout(r, 2_000)); // the call's signal and the SFU's order both through
+            await micOn('nach dem Stummschalten');
+            testhausDiag('node-call-sfu-mute', sp.id);
           });
         } finally {
           player.pause();
@@ -24725,6 +24793,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   guestKey,
   callWords,
   tileButtons,
+  moderatorMute,
   websiteWords,
   emergencyWords,
   exportWords,
