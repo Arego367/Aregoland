@@ -39,8 +39,53 @@ data class SubTask(val id: String, val title: String, val acts: Boolean, val ope
 /** One row of „Erinnerung" on the task page (4894): [choice] due/day1/week1/custom/date, [minutes] of the day, [n] and [unit] (days/weeks) of „Eigene", [date] of its own day. */
 data class TaskReminderRow(val choice: String, val minutes: Int, val n: Int, val unit: String, val date: String)
 
-/** What the task page opens with: the stored [task] (null = a new one) and its reminder rows. */
-class TaskEditing(val task: JSONObject?, val reminders: List<TaskReminderRow>)
+/** The switches of „Weitere Angaben" (5267), each with what lies under it; one turned off keeps it here, saving drops it. */
+data class TaskSwitches(
+    val dueTimeOn: Boolean,
+    val dueTime: String,
+    val priorityOn: Boolean,
+    val priority: Int,
+    val rises: Boolean,
+    val multiOn: Boolean,
+    val timesPerDay: Int,
+    val timeBlockOn: Boolean,
+    val timeBlockId: String,
+    val listOn: Boolean,
+    val listId: String,
+) {
+    fun json(): JSONObject = JSONObject()
+        .put("dueTimeOn", dueTimeOn).put("dueTime", dueTime)
+        .put("priorityOn", priorityOn).put("priority", priority).put("rises", rises)
+        .put("multiOn", multiOn).put("timesPerDay", timesPerDay)
+        .put("timeBlockOn", timeBlockOn).put("timeBlockId", timeBlockId)
+        .put("listOn", listOn).put("listId", listId)
+
+    companion object {
+        fun of(o: JSONObject) = TaskSwitches(
+            o.optBoolean("dueTimeOn"), o.optString("dueTime"),
+            o.optBoolean("priorityOn"), o.optInt("priority"), o.optBoolean("rises"),
+            o.optBoolean("multiOn"), o.optInt("timesPerDay"),
+            o.optBoolean("timeBlockOn"), o.optString("timeBlockId"),
+            o.optBoolean("listOn"), o.optString("listId"),
+        )
+    }
+}
+
+/**
+ * What the task page opens with: the stored [task] (null = a new one), its
+ * reminder rows and switches; [raised] = the priority missed days lifted it
+ * to, [waits] = it waits for a task or an appointment; [blocks] (`name ·
+ * from–to`) and [lists] = what it can be put into, by id.
+ */
+class TaskEditing(
+    val task: JSONObject?,
+    val reminders: List<TaskReminderRow>,
+    val switches: TaskSwitches,
+    val raised: Int?,
+    val waits: Boolean,
+    val blocks: List<Pair<String, String>>,
+    val lists: List<Pair<String, String>>,
+)
 
 /** The days „Verschieben" offers; [key] as the core names them. */
 enum class PutOff(internal val key: String) { TOMORROW("tomorrow"), WEEKEND("weekend"), NEXT_WEEK("nextWeek") }
@@ -255,7 +300,19 @@ class DayTasks internal constructor(
         val said = ask("editing", JSONObject().put("id", id ?: undefMark()).put("myDeviceId", me ?: undefMark()).put("own", JSONArray(ownIds(me)))) as? JSONObject
             ?: return null
         if (said.optBoolean("locked") || said.optBoolean("shared")) return null
-        return TaskEditing(said.member("task") as? JSONObject, records(said.optJSONArray("rows")).map(::reminderRow))
+        val task = said.member("task") as? JSONObject
+        val sw = ask("switches", JSONObject().put("task", task ?: undefMark()).put("today", DayView.today())) as? JSONObject ?: return null
+        val switches = TaskSwitches.of(sw)
+        return TaskEditing(
+            task = task,
+            reminders = records(said.optJSONArray("rows")).map(::reminderRow),
+            switches = switches,
+            raised = (sw.member("raised") as? Number)?.toInt(),
+            waits = sw.optBoolean("waits"),
+            blocks = day.timeBlocks().map { it.optString("id") to "${it.optString("name")} · ${it.optString("startTime")}–${it.optString("endTime")}" },
+            // An entry of a shared list goes to its members, which has to travel (4477rb); the one it already lies in stays named.
+            lists = records(ask("lists", JSONObject()) as? JSONArray).filter { opens(it) || it.optString("id") == switches.listId }.map { it.optString("id") to title(it) },
+        )
     }
 
     /** The row „Erinnerung hinzufügen" adds. */
@@ -268,13 +325,17 @@ class DayTasks internal constructor(
     /**
      * What the page hands back: [fields] onto the task [id], or a new one
      * (null). A field not named stays as stored, one marked `undefined` goes
-     * (core `task_editor.rs`).
+     * (core `task_editor.rs`). What the [switches] save is the core's too;
+     * [repeats] = the task has a repetition.
      */
-    fun save(id: String?, fields: JSONObject, reminders: List<TaskReminderRow>) {
+    fun save(id: String?, fields: JSONObject, reminders: List<TaskReminderRow>, switches: TaskSwitches, repeats: Boolean) {
         val rows = reminders.map {
             JSONObject().put("choice", it.choice).put("minutes", it.minutes).put("customN", it.n).put("customUnit", it.unit).put("date", it.date)
         }
         val patch = JSONObject(fields.toString()).put("reminderRows", JSONArray(rows))
+        val hasDue = !(fields.member("dueDate") as? String).isNullOrEmpty()
+        val switched = ask("switchFields", JSONObject().put("switches", switches.json()).put("hasDue", hasDue).put("repeats", repeats)) as? JSONObject ?: return
+        for (k in switched.keys()) patch.put(k, switched.get(k))
         if (id == null) {
             val first = act("make", JSONObject().put("patch", patch)) as? JSONObject
             if (first?.optBoolean("needId") == true) act("make", JSONObject().put("patch", patch).put("newId", java.util.UUID.randomUUID().toString()))

@@ -16,6 +16,11 @@
 //! „Mehrmals am Tag" with the repetition or its count; the approval with the
 //! members.
 //!
+//! **The switches** (5267, 4477sp): „Weitere Angaben" holds only switches.
+//! [`switches`] says which stand on for a stored task and what lies under
+//! each, [`switch_fields`] what they save: a switch turned off drops what
+//! stands under it (the priority goes back to normal).
+//!
 //! What stays with the caller: who the members are and how they are named,
 //! sending the task, its pictures, and the words.
 
@@ -26,7 +31,7 @@ use crate::viewmodel::CoreError;
 use super::js::{self, def, get, iterate_or_empty, or_undef, to_num, truthy, undef};
 use super::members::locked;
 use super::reminders::minute_of_day;
-use super::tasks::{is_invited, obj, parse_occ, position, Answer, Session};
+use super::tasks::{clamp_priority, dependencies, is_invited, key_text, obj, parse_occ, position, priority, Answer, Session, PRIORITY_DEFAULT};
 
 type R<T> = Result<T, CoreError>;
 
@@ -138,6 +143,98 @@ pub fn saved_rules(rows: Option<&Jv>, has_due: bool) -> R<Jv> {
         }
     }
     Ok(obj(vec![("reminders", if rules.is_empty() { undef() } else { Jv::Arr(rules) }), ("reminder", plain)]))
+}
+
+/// 18:00 — what „Muss bis" starts with.
+const DUE_TIME: &str = "18:00";
+
+/// „Mehrmals am Tag" counts from two.
+fn times(n: Option<&Jv>) -> f64 {
+    match def(n) {
+        Some(Jv::Num(n)) if n.is_finite() => js::max(2.0, js::round(*n)),
+        _ => 2.0,
+    }
+}
+
+fn text(v: Option<&Jv>) -> Jv {
+    if truthy(v) { or_undef(v.cloned()) } else { Jv::s("") }
+}
+
+/// The switches of „Weitere Angaben" for `task` (none = a new one, in the list
+/// `list_id`): each with what lies under it; `raised` is the priority missed
+/// days lifted it to on `today`, nothing when it is not above the chosen one;
+/// `waits` = it waits for a task or an appointment.
+pub fn switches(task: Option<&Jv>, list_id: Option<&Jv>, today: Option<&Jv>) -> R<Jv> {
+    let task = def(task).filter(|t| !matches!(t, Jv::Null));
+    let of = |k: &str| -> R<Option<Jv>> {
+        Ok(match task {
+            Some(_) => def(get(task, k)?).filter(|v| !matches!(v, Jv::Null)).cloned(),
+            None => None,
+        })
+    };
+    let on = |v: &Option<Jv>| truthy(v.as_ref());
+    let (due_time, block, rises) = (of("dueTime")?, of("timeBlockId")?, of("priorityEscalation")?);
+    let list = of("listId")?.or_else(|| def(list_id).cloned());
+    let base = clamp_priority(of("priority")?.as_ref());
+    let raised = match task {
+        Some(_) => priority(task, today)?,
+        None => base,
+    };
+    let waits = match task {
+        Some(_) => !dependencies(task)?.is_empty(),
+        None => false,
+    };
+    Ok(obj(vec![
+        ("dueTimeOn", Jv::Bool(on(&due_time))),
+        ("dueTime", if on(&due_time) { or_undef(due_time) } else { Jv::s(DUE_TIME) }),
+        ("priorityOn", Jv::Bool(base != PRIORITY_DEFAULT || on(&rises))),
+        ("priority", Jv::Num(base)),
+        ("rises", Jv::Bool(on(&rises))),
+        ("raised", if raised > base { Jv::Num(raised) } else { undef() }),
+        ("multiOn", Jv::Bool(on(&of("allowMultiTap")?))),
+        ("timesPerDay", Jv::Num(times(of("timesPerDay")?.as_ref()))),
+        ("timeBlockOn", Jv::Bool(on(&block))),
+        ("timeBlockId", text(block.as_ref())),
+        ("waits", Jv::Bool(waits)),
+        ("listOn", Jv::Bool(on(&list))),
+        ("listId", text(list.as_ref())),
+    ]))
+}
+
+/// `HH:MM`, as the time field hands it in.
+fn clock(v: Option<&Jv>) -> Option<Jv> {
+    let v = def(v)?;
+    let ok = match v {
+        Jv::Str(_) => {
+            let t = key_text(Some(v));
+            let b = t.as_bytes();
+            b.len() == 5 && b[2] == b':' && [0, 1, 3, 4].iter().all(|i| b[*i].is_ascii_digit())
+        }
+        _ => false,
+    };
+    ok.then(|| v.clone())
+}
+
+/// What the switches save, as members of the page's patch: every one is
+/// named, `undefined` for what its switch turned off. `has_due` and `repeats`
+/// = the task has a due date and a repetition.
+pub fn switch_fields(sw: Option<&Jv>, has_due: bool, repeats: bool) -> R<Jv> {
+    let on = |k: &str| -> R<bool> { Ok(truthy(get(sw, k)?)) };
+    let under = |switch: &str, k: &str| -> R<Jv> {
+        let v = get(sw, k)?;
+        Ok(if on(switch)? && truthy(v) { or_undef(v.cloned()) } else { undef() })
+    };
+    let (multi, prio) = (on("multiOn")?, on("priorityOn")?);
+    Ok(obj(vec![
+        ("dueTime", if has_due && on("dueTimeOn")? { or_undef(clock(get(sw, "dueTime")?)) } else { undef() }),
+        ("priority", Jv::Num(if prio { clamp_priority(get(sw, "priority")?) } else { PRIORITY_DEFAULT })),
+        ("priorityEscalation", if repeats && prio && on("rises")? { Jv::Bool(true) } else { undef() }),
+        // 5267: with and without repeat; without one only with its count.
+        ("allowMultiTap", if repeats || multi { Jv::Bool(multi) } else { undef() }),
+        ("timesPerDay", if multi { Jv::Num(times(get(sw, "timesPerDay")?)) } else { undef() }),
+        ("timeBlockId", under("timeBlockOn", "timeBlockId")?),
+        ("listId", under("listOn", "listId")?),
+    ]))
 }
 
 /// The page's `patch` as the members a task takes, over the `stored` one

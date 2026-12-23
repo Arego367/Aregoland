@@ -379,6 +379,40 @@ export const taskReminderRules = (
   hasDue: boolean,
 ): { reminders?: TaskReminder[]; reminder?: TaskReminder } => tasksAsk("reminderRules", { rows, hasDue });
 
+/** The switches of „Weitere Angaben" on the task page (5267), each with what lies under it. */
+export interface TaskSwitches {
+  dueTimeOn: boolean;
+  dueTime: string;
+  priorityOn: boolean;
+  priority: number;
+  rises: boolean;
+  multiOn: boolean;
+  timesPerDay: number;
+  timeBlockOn: boolean;
+  timeBlockId: string;
+  listOn: boolean;
+  listId: string;
+}
+
+/**
+ * Which switches a task opens with (4477sp, core `switches`): `raised` = the
+ * priority missed days lifted it to, `waits` = it waits for a task or an
+ * appointment. Without a task the ones of a new one, in the list `listId`.
+ */
+export const taskSwitches = (
+  task?: Task | null,
+  listId?: string,
+): TaskSwitches & { raised?: number; waits: boolean } =>
+  tasksAsk("switches", { task: task ?? undefined, listId, today: todayIso() });
+
+/** What the switches save (core `switchFields`): a switch turned off drops what stands under it. */
+export const taskSwitchFields = (
+  switches: TaskSwitches,
+  hasDue: boolean,
+  repeats: boolean,
+): Pick<Task, "dueTime" | "priority" | "priorityEscalation" | "allowMultiTap" | "timesPerDay" | "timeBlockId" | "listId"> =>
+  tasksAsk("switchFields", { switches, hasDue, repeats });
+
 /** Removes the task with its sub-tasks (5.34); an occurrence id ticks that occurrence instead. */
 export function removeTask(id: string): void {
   removeTaskInternal(id, true);

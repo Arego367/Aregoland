@@ -65,7 +65,7 @@ import { stampUpdatedAt } from '@/app/lib/calendar-sync';
 import { mergeTaskReplicas } from '@/app/lib/tasks-sync';
 import { buildCalendarResync, chunkCalendarResync } from '@/app/lib/calendar-resync';
 import { callSync } from '@/app/lib/day-core';
-import { TASKS_KEY, addTask, addTaskList, askInTaskSession, cancelTask, changeTask, dayTaskRows, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, loadTaskLists, loadTasks, makeTask, markTaskDone, putOffDays, putOffTask, removeTask, reopenTask, removeTaskList, taskDeadlinePassed, taskReminderRow, taskReminderRules, taskTicksNeeded, taskTurn, taskWaitingOn, tickTask, unmarkTaskDone, updateTask, updateTaskList } from '@/app/lib/tasks';
+import { TASKS_KEY, addTask, addTaskList, askInTaskSession, cancelTask, changeTask, dayTaskRows, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, loadTaskLists, loadTasks, makeTask, markTaskDone, putOffDays, putOffTask, removeTask, reopenTask, removeTaskList, taskDeadlinePassed, taskReminderRow, taskReminderRules, taskSwitches, taskSwitchFields, taskTicksNeeded, taskTurn, taskWaitingOn, tickTask, unmarkTaskDone, updateTask, updateTaskList } from '@/app/lib/tasks';
 import { renderReminderText, genericReminderTitle } from '@/app/lib/reminder-text';
 import { buildSnapshot } from '@/app/lib/day-widget';
 import { loadDayWidgetFilter } from '@/app/lib/day-preferences';
@@ -5001,6 +5001,29 @@ const taskPage = scenarioOf({
         if (stored(id)?.priorityEscalation || stored(id)?.dueTime !== '17:00') throw new Error('„Wird wichtiger“ stayed without the repetition');
         changeTask(id, { recurrence: 'FREQ=DAILY', dueDate: undefined }, ME, [ME]);
         if (stored(id)?.recurrence || stored(id)?.dueTime) throw new Error('the repetition or „Muss bis“ stayed without the due date');
+      });
+      // 4477sp: „Weitere Angaben" — which switches a task opens with, and what they save.
+      await ctx.step('switches', async () => {
+        const fresh = taskSwitches();
+        if (fresh.dueTimeOn || fresh.priorityOn || fresh.multiOn || fresh.timeBlockOn || fresh.listOn || fresh.waits) throw new Error(`a new task opens with ${JSON.stringify(fresh)}`);
+        if (fresh.dueTime !== '18:00' || fresh.priority !== 5 || fresh.timesPerDay !== 2) throw new Error(`the first values read ${JSON.stringify(fresh)}`);
+        if (!taskSwitches(undefined, 'tm-list').listOn) throw new Error('a new entry of a list does not name its list');
+        const on = { ...fresh, dueTimeOn: true, dueTime: '17:30', priorityOn: true, priority: 8, rises: true, multiOn: true, timesPerDay: 3, timeBlockOn: true, timeBlockId: 'tm-block' };
+        changeTask(id, { dueDate: '2026-11-04', recurrence: 'FREQ=DAILY', ...taskSwitchFields(on, true, true) }, ME, [ME]);
+        const again = taskSwitches(stored(id));
+        for (const k of ['dueTimeOn', 'dueTime', 'priorityOn', 'priority', 'rises', 'multiOn', 'timesPerDay', 'timeBlockOn', 'timeBlockId'] as const) {
+          if (again[k] !== on[k]) throw new Error(`${k} opened again as ${String(again[k])}`);
+        }
+        if (again.raised !== 10) throw new Error(`missed days lifted the priority to ${String(again.raised)}`);
+      });
+      await ctx.step('off', async () => {
+        const kept = taskSwitches(stored(id));
+        const off = { ...kept, dueTimeOn: false, priorityOn: false, multiOn: false, timeBlockOn: false };
+        changeTask(id, taskSwitchFields(off, true, true), ME, [ME]);
+        const t = stored(id);
+        if (t?.dueTime || t?.priorityEscalation || t?.timesPerDay || t?.timeBlockId || t?.allowMultiTap) throw new Error(`a switch turned off left ${JSON.stringify(t)}`);
+        if (t?.priority !== 5 || t.recurrence !== 'FREQ=DAILY') throw new Error('the priority is not normal again, or the repetition went');
+        if (taskSwitchFields({ ...kept, rises: true }, true, false).priorityEscalation) throw new Error('„Wird wichtiger“ was saved without a repetition');
       });
       await ctx.step('locked', async () => {
         const theirs = makeTask({ title: 'Testlauf: fremd', invitedBy: 'tm-page-other', invitedMembers: [{ deviceId: ME, name: 'Ich', status: 'open', updatedAt: '2026-11-01T08:00:00.000Z' }] as unknown as Task['invitedMembers'] }).id;

@@ -67,13 +67,12 @@ import org.json.JSONObject
  * „Neue Aufgabe" / „Aufgabe bearbeiten" (card 5 5.39, 5.45, `TaskEditorModal`),
  * native 4477qz — its base: under „Wann" the title, the due date and the
  * reminder rows, under „Was" the description and the colour, in „Weitere
- * Angaben" the repetition; the main action at the bottom outside the list,
+ * Angaben" the repetition and the switches (`AlltagTaskMore.kt`, 4477sp); the main action at the bottom outside the list,
  * never greyed — without a title the task is called „Aufgabe". An existing
  * task has „Löschen", asked twice. What a field means for the task is the
  * core's (`task_editor.rs`); a value of a part not shown here stays as stored.
  *
- * Not yet here: the further switches of „Weitere Angaben" (4477sp), sub-tasks
- * and „Wartet auf …" (4477sq), „Duplizieren" and photos (4477sr), „Für wen" —
+ * Not yet here: sub-tasks and „Wartet auf …" (4477sq), „Duplizieren" and photos (4477sr), „Für wen" —
  * so only a task that is the person's alone opens (4477rb).
  */
 
@@ -141,6 +140,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
     var description by rememberSaveable { mutableStateOf(task?.member("description") as? String ?: "") }
     var reminders by rememberSaveable(stateSaver = TaskReminderSaver) { mutableStateOf(r.of.reminders) }
     var rep by rememberSaveable(stateSaver = RepeatSaver) { mutableStateOf(r.repeat) }
+    var sw by rememberSaveable(stateSaver = TaskSwitchesSaver) { mutableStateOf(r.of.switches) }
     var color by rememberSaveable { mutableStateOf(r.color) }
     var colourRow by rememberSaveable { mutableStateOf(r.row) }
     var colourPageOpen by rememberSaveable { mutableStateOf(false) }
@@ -231,6 +231,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
         val said = title.trim().ifEmpty { untitled }
         val rows = reminders
         val repeat = rep
+        val switches = sw
         val fields = JSONObject()
             .put("title", said)
             .put("dueDate", if (hasDue) due else undefMark())
@@ -239,8 +240,9 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
             .put("color", if (color.isEmpty()) undefMark() else if (color == r.color) task?.member("color") ?: color else color)
         write {
             // A rule the fields cannot express is not named, so it stays.
-            if (!ruleLocked) fields.put("recurrence", (if (hasDue) repeatRule(day, repeat) else null) ?: undefMark())
-            day.tasks.save(task?.optString("id"), fields, rows)
+            val rule = if (hasDue && !ruleLocked) repeatRule(day, repeat) else null
+            if (!ruleLocked) fields.put("recurrence", rule ?: undefMark())
+            day.tasks.save(task?.optString("id"), fields, rows, switches, hasDue && (ruleLocked || rule != null))
         }
     }
 
@@ -337,7 +339,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                 }
                 // „Weitere Angaben": its line names the switches that are on.
                 val repeats = hasDue && (ruleLocked || rep.on)
-                MoreCard(if (repeats) label(R.string.day__editorSumRepeat) else "", moreOpen, { moreOpen = !moreOpen }) {
+                MoreCard(taskMoreSummary(sw, hasDue, repeats, r.of.waits), moreOpen, { moreOpen = !moreOpen }) {
                     val locked = r.lockedRule
                     val needsDue = if (hasDue) null else label(R.string.day__editorRecurNeedsDueDate)
                     if (locked != null) {
@@ -349,6 +351,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                     } else {
                         RepeatPart(rep, due, untilError, onPickUntil = { picking = "until" }, blockedBy = needsDue) { rep = it }
                     }
+                    TaskSwitchParts(sw, r.of, hasDue, repeats) { sw = it }
                 }
             }
         }

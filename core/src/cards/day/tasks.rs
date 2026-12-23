@@ -1898,6 +1898,12 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         }),
         "reminderRule" => Some(super::task_editor::row_rule(g("row").unwrap_or(&Jv::Null))?),
         "reminderRules" => Some(super::task_editor::saved_rules(g("rows"), matches!(g("hasDue"), Some(Jv::Bool(true))))?),
+        // 4477sp: the switches of „Weitere Angaben".
+        "switches" => Some(super::task_editor::switches(g("task"), g("listId"), g("today"))?),
+        "switchFields" => {
+            let yes = |n: &str| matches!(g(n), Some(Jv::Bool(true)));
+            Some(super::task_editor::switch_fields(g("switches"), yes("hasDue"), yes("repeats"))?)
+        }
         // 4477qy: the days „Verschieben" offers.
         "putOffDays" => Some(put_off_days(g("day"))?),
         "waitingOn" => {

@@ -10994,6 +10994,8 @@
             "make": "Eine neue Aufgabe trägt alles, was auf der Seite steht",
             "change": "Beim Bearbeiten ändert sich nur, was die Seite nennt",
             "depends": "Was nur mit Datum oder Wiederholung gilt, geht mit ihnen",
+            "switches": "Die Schalter stehen so, wie die Aufgabe gespeichert ist",
+            "off": "Ein ausgeschalteter Schalter nimmt mit, was unter ihm stand",
             "locked": "Eine fremde Aufgabe wird nicht umgeschrieben"
           }
         },

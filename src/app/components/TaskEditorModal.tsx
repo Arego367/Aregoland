@@ -48,8 +48,9 @@ import {
   TASK_PRIORITY_DEFAULT,
 } from "@/app/types";
 import {
-  effectiveTaskPriority,
   taskDependencies,
+  taskSwitches,
+  taskSwitchFields,
   isCalendarEventPast,
   ownDeviceIds,
 } from "@/app/lib/tasks";
@@ -406,11 +407,13 @@ export default function TaskEditorModal({
   const draftKey = initial ? null : "task-new";
   const [title, setTitle, clearTitleDraft] = useDraft(draftKey ? `${draftKey}-title` : null, initial?.title ?? "");
   const [dueDate, setDueDate] = useState(initial?.dueDate ?? defaultDueDate ?? "");
-  const [listId, setListId] = useState(initial?.listId ?? defaultListId ?? "");
+  // 5267/4477sp: which switches of „Weitere Angaben" stand on, and what lies under each — the core's (`switches`).
+  const [sw] = useState(() => taskSwitches(initial, defaultListId));
+  const [listId, setListId] = useState(sw.listId);
   // Zeitblock-Zuordnung (5.58). Zeigt der gespeicherte Wert auf einen
   // gelöschten Block, bleibt er als Platzhalter-Option erhalten, bis der Nutzer
   // manuell neu wählt (gleiches Muster wie der Block-Typ-Selector, 5.10.7).
-  const [timeBlockId, setTimeBlockId] = useState(initial?.timeBlockId ?? "");
+  const [timeBlockId, setTimeBlockId] = useState(sw.timeBlockId);
   // Anlege-Maske für eine neue Liste (Support #103) — liegt als gestapeltes
   // Blatt über diesem Dialog, damit die halb ausgefüllte Aufgabe stehen bleibt.
   const [creatingList, setCreatingList] = useState(false);
@@ -446,32 +449,23 @@ export default function TaskEditorModal({
     repeatFromRRule(rruleLocked ? undefined : initial?.recurrence, initial?.dueDate ?? defaultDueDate ?? ""));
   // Multi-Tap-Schalter (1155b). Default seit 1161d = aus — Opt-in, jeder muss es
   // bei einer wiederkehrenden Aufgabe ausdrücklich einschalten.
-  const [allowMultiTap, setAllowMultiTap] = useState<boolean>(
-    initial?.allowMultiTap ?? false,
-  );
+  const [allowMultiTap, setAllowMultiTap] = useState<boolean>(sw.multiOn);
   // 5267 (card 0.1.119, Fassung 3): „Weitere Angaben" holds only switches;
   // what belongs to a switch shows while it is on. A saved task opens with
   // the switches on that match what it carries. A switch turned off keeps its
   // field here (on again, it is back) — saving drops what stands under it.
-  const [timesPerDay, setTimesPerDay] = useState<number>(Math.max(2, initial?.timesPerDay ?? 2));
-  const [dueTimeOn, setDueTimeOn] = useState<boolean>(!!initial?.dueTime);
-  const [dueTime, setDueTime] = useState<string>(initial?.dueTime ?? "18:00");
-  const [priorityOn, setPriorityOn] = useState<boolean>(
-    clampTaskPriority(initial?.priority) !== TASK_PRIORITY_DEFAULT || !!initial?.priorityEscalation,
-  );
-  const [listOn, setListOn] = useState<boolean>(!!(initial?.listId ?? defaultListId));
+  const [timesPerDay, setTimesPerDay] = useState<number>(sw.timesPerDay);
+  const [dueTimeOn, setDueTimeOn] = useState<boolean>(sw.dueTimeOn);
+  const [dueTime, setDueTime] = useState<string>(sw.dueTime);
+  const [priorityOn, setPriorityOn] = useState<boolean>(sw.priorityOn);
+  const [listOn, setListOn] = useState<boolean>(sw.listOn);
   // 5267x „Abwechselnd erledigen": the switch and who starts (the order follows the picked people).
   const [turnsOn, setTurnsOn] = useState<boolean>(!!initial?.turns?.order?.length);
   const [turnsFirst, setTurnsFirst] = useState<string>(initial?.turns?.order?.[0] ?? "");
   // Priorität 1–10 (803). Fehlendes Feld = neutraler Mittelwert 5.
-  const [priority, setPriority] = useState<number>(clampTaskPriority(initial?.priority));
+  const [priority, setPriority] = useState<number>(sw.priority);
   // „mit Prio" (803): Opt-in — verpasste Fälligkeitstermine heben die Priorität.
-  const [priorityEscalation, setPriorityEscalation] = useState<boolean>(
-    initial?.priorityEscalation ?? false,
-  );
-  // Aktuell wirksame (eskalierte) Priorität der Bestandsaufgabe — nur als
-  // Transparenz-Hinweis, wenn sie über der Basis liegt.
-  const escalatedPriority = initial ? effectiveTaskPriority(initial) : clampTaskPriority(undefined);
+  const [priorityEscalation, setPriorityEscalation] = useState<boolean>(sw.rises);
   // Blocker-Picker-State (1155b → 805): Liste statt Einzel-Trigger. Bestand
   // (Einzelobjekt aus Alt-Replikaten) normalisiert `taskDependencies`.
   const [blockers, setBlockers] = useState<BlockerEntry[]>(() =>
@@ -481,7 +475,7 @@ export default function TaskEditorModal({
   const [blockerDraftTitle, setBlockerDraftTitle] = useState("");
   const [blockerDraftListId, setBlockerDraftListId] = useState("");
   // 5267: „Hängt von etwas ab" and its three switches.
-  const [timeBlockOn, setTimeBlockOn] = useState<boolean>(!!initial?.timeBlockId);
+  const [timeBlockOn, setTimeBlockOn] = useState<boolean>(sw.timeBlockOn);
   const [waitsOn, setWaitsOn] = useState<boolean>(() => blockers.some((b) => b.kind !== 'draft'));
   const [beforeOn, setBeforeOn] = useState<boolean>(false);
   const [dependsOnAny, setDependsOnAny] = useState<boolean>(() => timeBlockOn || waitsOn);
@@ -705,7 +699,6 @@ export default function TaskEditorModal({
       ...(house ? { rewardPoints } : {}),
       title: trimmed,
       dueDate: dueDate || undefined,
-      listId: (listOn && listId) || undefined,
       description: description.trim() || undefined,
       color: color || undefined,
       // The first plain due-date row also as the one `reminder` older devices read.
@@ -714,14 +707,15 @@ export default function TaskEditorModal({
       recurrence,
       invitedMemberIds: memberIds.length > 0 ? memberIds : undefined,
       dependsOn: resolvedDeps.length > 0 ? resolvedDeps : null,
-      // 5267: with and without repeat; without one only with its count.
-      allowMultiTap: house ? undefined : recurrence ? allowMultiTap : allowMultiTap || undefined,
-      timesPerDay: allowMultiTap && !house ? Math.max(2, Math.round(timesPerDay)) : undefined,
-      dueTime: dueTimeOn && dueDate && !house && /^\d{2}:\d{2}$/.test(dueTime) ? dueTime : undefined,
+      // 5267/4477sp: a switch turned off drops what stands under it (core `switchFields`).
+      ...taskSwitchFields({
+        dueTimeOn: dueTimeOn && !house, dueTime,
+        priorityOn, priority, rises: priorityEscalation,
+        multiOn: allowMultiTap && !house, timesPerDay,
+        timeBlockOn: dependsOnAny && timeBlockOn, timeBlockId,
+        listOn, listId,
+      }, !!dueDate, !!recurrence),
       turns: recurrence && turnsOn && turnOrder.length >= 2 ? { order: turnOrder } : undefined,
-      timeBlockId: (dependsOnAny && timeBlockOn && timeBlockId) || undefined,
-      priority: priorityOn ? clampTaskPriority(priority) : TASK_PRIORITY_DEFAULT,
-      priorityEscalation: recurrence && priorityOn && priorityEscalation ? true : undefined,
       // Freigabe nur bei geteilten Aufgaben (5.60) — sonst verworfen (Muster
       // allowMultiTap): ohne Mitglieder gibt es niemanden, der melden könnte.
       // Wiederkehrend ist erlaubt: dann schwebt/gilt jedes Vorkommen für sich (11.24).
@@ -1197,9 +1191,10 @@ export default function TaskEditorModal({
                       (_, i) => TASK_PRIORITY_MIN + i,
                     ).map((p) => ({ value: p, label: priorityLabel(p) }))}
                   />
-                  {escalatedPriority > clampTaskPriority(initial?.priority) && (
+                  {/* What missed days lifted it to, while that is above the stored one. */}
+                  {sw.raised !== undefined && (
                     <p className="text-xs text-warning">
-                      {t("day.editorPriorityEscalatedHint", { value: escalatedPriority })}
+                      {t("day.editorPriorityEscalatedHint", { value: sw.raised })}
                     </p>
                   )}
                   {isRecurring && !house && (
