@@ -51,9 +51,9 @@ import { fetchOutsideChallenge, sendOutsideMessage } from '@/app/lib/support-out
 import { getTestBridge, type TestCalls } from '@/app/lib/testmode/app-bridge';
 import { isScreenShareSupported } from '@/app/lib/screen-capture';
 import { callAudioControl, legacyCallAudioRoutes, videoCallWantsSpeaker } from '@/app/lib/call-audio-route';
-import { isContactRequestPending, memberIdentityKey, sendContactRequest, lockedChildTakesPairingFrom } from '@/app/lib/contact-pairing';
+import { healAskOutcome, isContactRequestPending, memberIdentityKey, sendContactRequest, lockedChildTakesPairingFrom } from '@/app/lib/contact-pairing';
 import { isKeySelfCertifying } from '@/app/lib/learned-identity-keys';
-import { noteAskedContact, PAIRING_OFFERS_KEY } from '@/app/lib/pairing-offers';
+import { judgePairing, noteAskedContact, PAIRING_OFFERS_KEY } from '@/app/lib/pairing-offers';
 import { isGuardianAnchored } from '@/app/lib/guardian-anchors';
 import { isAccountUnverified } from '@/app/lib/child-lock';
 import { loadContacts } from '@/app/auth/contacts';
@@ -15269,6 +15269,8 @@ const chatDayBar = scenarioOf({
  * evidence time (8 days) is gone and „Einfügen" comes back.
  * 6795: and what the row calls sent can leave — a member without a device
  * proof still gives the key the request is sealed to, from its bundle.
+ * 6853: my own ask is no yes of the person asked — a heal ask that meets it
+ * stores nobody, or one side alone would have the contact (4.28).
  */
 const sentRequestStays = scenarioOf({
   id: 'connection.sent-request-stays',
@@ -15309,6 +15311,18 @@ const sentRequestStays = scenarioOf({
       const key = memberIdentityKey({ signalBundle: { publicKeyJwk: me.publicKeyJwk, bundle: {} as never } });
       if (!key || !(await isKeySelfCertifying(me.deviceId, key))) throw new Error('a member without a device proof gives no key — the request would wait in the outbox while the row says „sent"');
       if (memberIdentityKey({}) !== null) throw new Error('a member without any key gives one');
+    });
+    await ctx.step('counter', async () => {
+      const target = hex();
+      // `judgePairing` asks the core before its first await, so the note may go again at once.
+      const evidence = await over(() => { noteAskedContact(target); return judgePairing(target, me.deviceId, null); });
+      if (evidence !== 'asked') throw new Error(`my own ask reads as „${evidence}" — the case is not set up`);
+      const met = healAskOutcome(false, evidence);
+      if (met !== 'drop') throw new Error(`a heal ask that meets my own ask does „${met}" — a contact on this side only`);
+      const held = healAskOutcome(true, evidence);
+      if (held !== 'answer') throw new Error(`a heal ask from a contact I hold does „${held}" — a one-sided pair stays`);
+      const code = healAskOutcome(false, 'code');
+      if (code !== 'connect') throw new Error(`a heal ask with the proof of my code does „${code}"`);
     });
   },
 });

@@ -10595,7 +10595,8 @@
             "asked": "Eine gesendete Anfrage zeigt „Kontaktanfrage gesendet“, auch aus dem Speicher gelesen",
             "profile": "Die Anfrage eines anderen Profils zählt nicht für die Seite",
             "aged": "Nach 8 Tagen steht wieder „Einfügen“",
-            "key": "Die Anfrage an ein Mitglied ohne Geräteliste findet dessen Schlüssel"
+            "key": "Die Anfrage an ein Mitglied ohne Geräteliste findet dessen Schlüssel",
+            "counter": "Die Gegenanfrage macht keinen einseitigen Kontakt"
           }
         },
         "roster-trust": {
