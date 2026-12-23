@@ -255,6 +255,8 @@ pub struct ContactMemory {
     last_issued_sweep: Millis,
     open: BTreeMap<String, OpenAsk>,
     asked_at: BTreeMap<String, Millis>,
+    /// 6863: what a peer just answered „not here“ to — room and id, and when.
+    not_there: BTreeMap<(String, String), Millis>,
 }
 
 /// One item of a have-ask (`HaveItem`): `k` is `msg` or `pkt`.
@@ -428,6 +430,13 @@ impl ContactMemory {
         true
     }
 
+    /// 6863: did the device `target` say within [`ASK_REPEAT_MS`] that this id is not there?
+    pub fn said_missing(&self, target: &str, id: &str, now: Millis) -> bool {
+        self.not_there
+            .iter()
+            .any(|((room, i), t)| i == id && (0..ASK_REPEAT_MS).contains(&(now - *t)) && room.split(':').any(|side| side == target))
+    }
+
     /// `beginHaveAsk` with the pid the platform drew: one ask per room — an
     /// open one is answered instead (`false`: it was not new).
     pub fn begin_ask(&mut self, room: &str, items: &[HaveItem], pid: &str, now: Millis) -> (String, bool, usize) {
@@ -469,7 +478,8 @@ impl ContactMemory {
     }
 
     /// `applyHaveAnswer`'s split: the answered ids that were asked, each once, per receipt kind.
-    pub fn apply_answer(&self, room: &str, pid: &str, have: &Json) -> Option<Applied> {
+    /// 6863: what was asked and is not named is noted as missing there ([`Self::said_missing`]).
+    pub fn apply_answer(&mut self, room: &str, pid: &str, have: &Json, now: Millis) -> Option<Applied> {
         let open = self.open.get(room).filter(|a| a.pid == pid)?;
         let (mut message_ids, mut packet_ids) = (vec![], vec![]);
         if let Json::Arr(list) = have {
@@ -485,6 +495,15 @@ impl ContactMemory {
                     packet_ids.push(id.to_string());
                 } else {
                     message_ids.push(id.to_string());
+                }
+            }
+            self.not_there.retain(|_, t| now - *t < ASK_REPEAT_MS);
+            for (id, _) in &open.items {
+                let key = (room.to_string(), id.clone());
+                if seen.contains(id) {
+                    self.not_there.remove(&key);
+                } else {
+                    self.not_there.insert(key, now);
                 }
             }
         }

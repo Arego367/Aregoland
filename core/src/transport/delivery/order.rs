@@ -1214,34 +1214,76 @@ impl OrderQueue {
     /// `takeBrakeTurn`: may THIS device start on this order now? WRITES: the
     /// first sight of a foreign count notes it and sits this round out; after
     /// that the brake opens [`BRAKE_MS`] later by MY clock.
+    ///
+    /// 6863: the brake holds an order at most [`BRAKE_MS`], then the turn is
+    /// owed (`owed` in the note) — a count that rose meanwhile does not start
+    /// it anew. My own Nest counts a blind try every 15 s to 5 min; with each
+    /// rise starting the brake afresh, every new line to the recipient found a
+    /// changed count, and two texts waited 30 min on standing lines. Only a
+    /// rise after a turn was given brakes again.
     pub fn take_brake_turn(&mut self, store: &dyn Store, order: &Obj, now: Millis) -> bool {
-        let foreign: f64 = map_of(get(order, "attemptsBy"))
-            .iter()
-            .filter(|(dev, _)| *dev != self.me)
-            .map(|(_, v)| v.num().filter(|x| *x != 0.0 && !x.is_nan()).unwrap_or(0.0))
-            .sum();
+        let foreign = self.foreign_attempts(order);
         if foreign == 0.0 {
             return true;
         }
         let id = get_str(order, "id").unwrap_or("").to_string();
         let notes = Self::brake_notes(store);
-        let seen = map_get(&notes, &id);
-        let same = seen.and_then(|v| v.field("seen")).and_then(Json::num) == Some(foreign);
-        if !same {
-            self.write_brake_note(store, &id, foreign, now);
+        let Some(note) = map_get(&notes, &id) else {
+            self.write_brake_note(store, &id, foreign, now as f64, true);
+            return false;
+        };
+        let at = note.field("at").and_then(Json::num).unwrap_or(now as f64);
+        // A note from before 6863 has no `owed`: its brake may still owe a turn.
+        let owed = note.field("owed") != Some(&Json::Bool(false));
+        let same = note.field("seen").and_then(Json::num) == Some(foreign);
+        if !owed {
+            if same {
+                return true;
+            }
+            self.write_brake_note(store, &id, foreign, now as f64, true);
             return false;
         }
-        match seen.and_then(|v| v.field("at")).and_then(Json::num) {
-            Some(at) => now as f64 - at >= BRAKE_MS as f64,
-            None => false,
+        // A clock set back must not hold it longer than one brake.
+        if at > now as f64 {
+            self.write_brake_note(store, &id, foreign, now as f64, true);
+            return false;
         }
+        if now as f64 - at < BRAKE_MS as f64 {
+            return false;
+        }
+        self.write_brake_note(store, &id, foreign, at, false);
+        true
     }
 
-    fn write_brake_note(&mut self, store: &dyn Store, id: &str, seen: f64, now: Millis) {
+    /// 6863: how long the brake still holds this order (0 = it does not) —
+    /// when the platform looks at a held order again. Reads only.
+    pub fn brake_due_in(&self, store: &dyn Store, order: &Obj, now: Millis) -> Millis {
+        if self.foreign_attempts(order) == 0.0 {
+            return 0;
+        }
+        let notes = Self::brake_notes(store);
+        let Some(note) = map_get(&notes, get_str(order, "id").unwrap_or("")) else { return 0 };
+        if note.field("owed") == Some(&Json::Bool(false)) {
+            return 0;
+        }
+        let at = note.field("at").and_then(Json::num).unwrap_or(now as f64);
+        (at + BRAKE_MS as f64 - now as f64).clamp(0.0, BRAKE_MS as f64) as Millis
+    }
+
+    /// The attempts my other devices (my Nest among them) counted on this order.
+    fn foreign_attempts(&self, order: &Obj) -> f64 {
+        map_of(get(order, "attemptsBy"))
+            .iter()
+            .filter(|(dev, _)| *dev != self.me)
+            .map(|(_, v)| v.num().filter(|x| *x != 0.0 && !x.is_nan()).unwrap_or(0.0))
+            .sum()
+    }
+
+    fn write_brake_note(&mut self, store: &dyn Store, id: &str, seen: f64, at: f64, owed: bool) {
         let mut alive: BTreeSet<String> = self.read_view(store).iter().filter_map(|o| get_str(o, "id").map(str::to_string)).collect();
         alive.insert(id.to_string());
         let mut next: Map = Self::brake_notes(store).into_iter().filter(|(k, _)| alive.contains(k)).collect();
-        map_set(&mut next, id, Json::Obj(vec![("seen".into(), n(seen)), ("at".into(), n(now as f64))]));
+        map_set(&mut next, id, Json::Obj(vec![("seen".into(), n(seen)), ("at".into(), n(at)), ("owed".into(), Json::Bool(owed))]));
         write_text(store, &keys::AREGOLAND_DELIVERY_BRAKE, &json::js::stringify(&Json::Obj(next)));
     }
 

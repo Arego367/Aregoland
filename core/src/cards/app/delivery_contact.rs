@@ -291,12 +291,12 @@ pub fn act(m: &mut ContactMemory, spacing: &mut ResendSpacing, store: &dyn Store
             m.settle_ask(&text(o, "room")?, &text(o, "pid")?, not_sent).to_string()
         }
         "cApply" => {
-            only(o, &["op", "room", "pid", "have"], what)?;
+            only(o, &["op", "room", "pid", "have", "now"], what)?;
             let pid = match o.get("pid") {
                 Some(Value::String(p)) => p.clone(),
                 _ => return Ok(Some("null".into())),
             };
-            match m.apply_answer(&text(o, "room")?, &pid, &json_of(o.get("have"))) {
+            match m.apply_answer(&text(o, "room")?, &pid, &json_of(o.get("have")), now(o)?) {
                 None => "null".into(),
                 Some(a) => format!(
                     "{{\"messageIds\":{},\"packetIds\":{},\"asked\":{},\"t0\":{}}}",

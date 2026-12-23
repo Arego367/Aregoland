@@ -276,7 +276,7 @@ class CalendarOutbox(
                 else -> break
             }
             if (outbox.queueAct(JSONObject().put("op", "qMayDeliver").put("order", order.toString()).put("acknowledges", acks).put("senderIsMine", false)) != true) continue
-            if (outbox.queueAct(JSONObject().put("op", "qBrakeTurn").put("now", now()).put("order", order.toString())) != true) continue
+            if (!outbox.brakeTurn(room, order)) continue
             val way = when (step.optString("way")) {
                 "invite" -> WAY_INVITE
                 "cancel" -> WAY_CANCEL

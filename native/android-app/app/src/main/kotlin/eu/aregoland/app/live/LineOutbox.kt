@@ -510,7 +510,7 @@ class LineOutbox(
         runCatching {
             val open = asking[room] ?: return@runCatching
             if (pid == null || open.pid != pid) return@runCatching
-            val split = delivery(JSONObject().put("op", "cApply").put("room", room).put("pid", pid).put("have", have ?: JSONObject.NULL)) as? JSONObject ?: return@runCatching
+            val split = delivery(JSONObject().put("op", "cApply").put("room", room).put("pid", pid).put("have", have ?: JSONObject.NULL).put("now", now())) as? JSONObject ?: return@runCatching
             val ids = JSONArray(split.optJSONArray("messageIds")?.toString() ?: "[]")
             val list = (0 until ids.length()).map { ids.getString(it) }
             if (list.isNotEmpty()) {
@@ -637,7 +637,7 @@ class LineOutbox(
                 continue
             }
             if (queue(JSONObject().put("op", "qMayDeliver").put("order", o.toString()).put("acknowledges", false).put("senderIsMine", false)) != true) continue
-            if (queue(JSONObject().put("op", "qBrakeTurn").put("now", now()).put("order", o.toString())) != true) continue
+            if (!brakeTurn(room, o)) continue
             val key = packetKey(room, msgId)
             if (delivery(JSONObject().put("op", "cRecent").put("key", key).put("unacked", attempts).put("now", now())) == true) {
                 later(room, (delivery(JSONObject().put("op", "cDueIn").put("key", key).put("unacked", attempts).put("now", now())) as? Number)?.toLong())
@@ -676,9 +676,22 @@ class LineOutbox(
         for (f in families) runCatching { f.flush(room) }.onFailure { log(room, "queue flush failed: ${it::class.simpleName}") }
     }
 
-    /** 4126: a skipped text comes back when its spacing lets it go. */
+    /**
+     * The brake (`qBrakeTurn`): may this device take its turn on [order]? 6863: a
+     * held order is looked at again when the brake ends — on a line that stays
+     * up nothing else runs the flush.
+     */
+    internal fun brakeTurn(room: String, order: JSONObject): Boolean {
+        val text = order.toString()
+        if (queue(JSONObject().put("op", "qBrakeTurn").put("now", now()).put("order", text)) == true) return true
+        later(room, (queue(JSONObject().put("op", "qBrakeDue").put("now", now()).put("order", text)) as? Number)?.toLong())
+        return false
+    }
+
+    /** 4126: a skipped entry comes back when its spacing lets it go; the earliest of several wins (6863). */
     private fun later(room: String, inMs: Long?) {
         val wait = (inMs ?: RECHECK_MS).coerceIn(1_000L, MAX_RECHECK_MS)
+        recheck[room]?.let { if (!it.isDone && it.getDelay(TimeUnit.MILLISECONDS) <= wait) return }
         recheck.remove(room)?.cancel(false)
         recheck[room] = timer.schedule({
             recheck.remove(room)

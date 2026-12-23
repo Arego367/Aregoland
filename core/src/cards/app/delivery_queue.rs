@@ -26,7 +26,8 @@
 use serde_json::Value;
 
 use crate::doors::DeliveryKind;
-use crate::js::js_str;
+use crate::js::{js_num, js_str};
+use crate::transport::delivery::contact::ContactMemory;
 use crate::transport::delivery::json::{self as dj, js, Json, Obj};
 use crate::transport::delivery::order::{self, OrderQueue, OwnIdentities, QueuePlace, QueueSlot, RosterIntros};
 use crate::transport::delivery::SyncOut;
@@ -200,8 +201,19 @@ fn places(o: &O) -> Result<Vec<QueuePlace>, CoreError> {
         .collect()
 }
 
+/// 6863: the target answered my ask with „not here“ for this order's receipt
+/// id (a text's own, a task's and an appointment's `ackId`) just now.
+fn lifts_brake(order: &Obj, contact: &ContactMemory, now: Millis) -> bool {
+    if !matches!(dj::get_str(order, "family"), Some("text" | "task" | "calendar")) {
+        return false;
+    }
+    let device = order::target_device(dj::get_str(order, "target").unwrap_or(""));
+    let ack = dj::get(order, "order").and_then(|p| p.field("ackId")).and_then(Json::str);
+    [dj::get_str(order, "receipt"), ack].into_iter().flatten().any(|id| contact.said_missing(device, id, now))
+}
+
 /// An action on the queue; `None` when `op` is none of the queue's.
-pub fn act(q: &mut OrderQueue, rosters: &mut RosterIntros, cx: &Context, op: &str, o: &O) -> Result<Option<String>, CoreError> {
+pub fn act(q: &mut OrderQueue, rosters: &mut RosterIntros, contact: &ContactMemory, cx: &Context, op: &str, o: &O) -> Result<Option<String>, CoreError> {
     let store = &*cx.store;
     // The device this page is now (`myDeviceId()`), with every action of the queue.
     let me = |o: &O| -> Result<String, CoreError> { text(o, "me") };
@@ -340,7 +352,17 @@ pub fn act(q: &mut OrderQueue, rosters: &mut RosterIntros, cx: &Context, op: &st
         "qBrakeTurn" => {
             only(o, &["me", "now", "order"])?;
             q.set_me(&me(o)?);
-            q.take_brake_turn(store, &obj(o, "order")?, now(o)?).to_string()
+            let order = obj(o, "order")?;
+            // 6863: the recipient just said it is not there — another device's
+            // try did not arrive, so there is nothing to wait for. Not for the
+            // families that move bytes: a transfer may be under way.
+            (lifts_brake(&order, contact, now(o)?) || q.take_brake_turn(store, &order, now(o)?)).to_string()
+        }
+        // 6863: how long the brake still holds it — when to look again.
+        "qBrakeDue" => {
+            only(o, &["me", "now", "order"])?;
+            q.set_me(&me(o)?);
+            js_num(q.brake_due_in(store, &obj(o, "order")?, now(o)?) as f64)
         }
         "qIntroduced" => {
             only(o, &["me", "now", "target", "attested"])?;

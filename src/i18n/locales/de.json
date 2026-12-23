@@ -10409,6 +10409,15 @@
             "remove": "Seine wartenden Aufträge gehen aus der Warteschlange"
           }
         },
+        "brake-held": {
+          "title": "Eine wartende Nachricht geht hinaus, auch wenn mein Nest es ständig selbst versucht",
+          "steps": {
+            "rising": "Steigt der Zähler eines anderen eigenen Geräts immer weiter, wartet die Nachricht höchstens 90 Sekunden",
+            "again": "Eine gebremste Nachricht nennt, wann wieder nach ihr gesehen wird",
+            "missing": "Sagt der Kontakt, dass die Nachricht fehlt, geht sie sofort, eine Datei nicht",
+            "line": "Eine echte Nachricht geht von diesem Gerät über die Leitung, und der Partner antwortet"
+          }
+        },
         "held-wake-hidden": {
           "title": "Eine neue Nachricht wartet keine Weckpause ab",
           "steps": {

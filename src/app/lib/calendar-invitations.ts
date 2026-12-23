@@ -849,17 +849,21 @@ export async function flushCalendarPendingQueue(manager: P2PManager, roomId: str
   // Kette am Riegel des Wiederverbindens (`flushingRooms`) vorbei; liefen beide
   // zugleich, ging jedes Paket doppelt hinaus und der Deckel-Zähler
   // (`bumpCalendarPendingAttempts`) zählte doppelt.
-  if (flushingCalendarRooms.has(roomId)) return;
-  flushingCalendarRooms.add(roomId);
+  // 6863: a trigger during a run asks for ONE more run after it (the rule of
+  // `room-chain-guard.ts`) — dropped, its entry waited for the next new line.
+  if (flushingCalendarRooms.has(roomId)) { flushingCalendarRooms.set(roomId, true); return; }
   try {
-    await flushCalendarPendingQueueOnce(manager, roomId);
+    do {
+      flushingCalendarRooms.set(roomId, false);
+      await flushCalendarPendingQueueOnce(manager, roomId);
+    } while (flushingCalendarRooms.get(roomId) === true && manager.isConnected(roomId));
   } finally {
     flushingCalendarRooms.delete(roomId);
   }
 }
 
-/** Räume, deren Termin-Warteschlange gerade abgearbeitet wird (2944c #12). */
-const flushingCalendarRooms = new Set<string>();
+/** Räume, deren Termin-Warteschlange gerade abgearbeitet wird (2944c #12); `true` = a trigger came meanwhile (6863). */
+const flushingCalendarRooms = new Map<string, boolean>();
 
 /** What the flush does with one entry (the core's `step`). */
 type FlushStep =

@@ -137,6 +137,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.app-core", "connection", &[], &["0.134", "2.8", "2.4.2"], &["core", "age", "look", "lock"], None),
     // 5522c: the delivery queue on this device's core (0.56): one test order that never travels, read back, removed.
     row("connection.delivery-queue", "connection", &[], &["0.56"], &["park", "reads", "remove"], None),
+    // 6863: another own device's rising count holds a text one brake, never longer; the contact's „not here" lifts it (0.79, 0.69).
+    row("connection.brake-held", "connection", &["partner"], &["0.79", "0.69", "4.41", "4.77"], &["rising", "again", "missing", "line"], None),
     // 5743d: the ended-order sweep on this device's core (0.80) — the keep time, the swept families (the file queue among them), which ended orders leave, a left file parked anew only from my own bytes; made-up orders, nothing stored or sent.
     row("connection.ended-orders", "connection", &[], &["0.80"], &["keep", "families", "due", "resend"], None),
     // 6359: a device not reached for 30 days is given up — its orders leave, marked „nicht zugestellt".

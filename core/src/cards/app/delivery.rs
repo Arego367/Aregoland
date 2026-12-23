@@ -626,7 +626,7 @@ impl Delivery {
                 Some(t) => t,
                 None => return Err(bad("unknown action")),
             },
-            other => match super::delivery_queue::act(&mut self.queue, &mut self.rosters, _cx, other, o)? {
+            other => match super::delivery_queue::act(&mut self.queue, &mut self.rosters, &self.contact, _cx, other, o)? {
                 Some(t) => t,
                 None => return Err(bad("unknown action")),
             },

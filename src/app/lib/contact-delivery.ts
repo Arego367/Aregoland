@@ -560,7 +560,7 @@ export async function applyHaveAnswer(
   const open = openAsks.get(roomId);
   if (!open || !askPidMatch(open.pid, pid)) return false;
   const split = deliveryAct<{ messageIds: string[]; packetIds: string[]; asked: number; t0: number } | null>({
-    op: "cApply", room: roomId, pid, have: have === undefined ? null : have,
+    op: "cApply", room: roomId, pid, have: have === undefined ? null : have, now: Date.now(),
   });
   if (!split) return false;
   // 5987g: the order the answer clears in is the core's (`askClear`).

@@ -264,7 +264,7 @@ import {
 } from "@/app/lib/circle-receipt-queues";
 import type { SendRoom } from "@/app/lib/send-room";
 
-import { loadOrders, mayIDeliver, takeBrakeTurn, mintRosterIntro, noteIntroduced, readRosterAckId, targetOfRoom, roomOfTarget } from "@/app/lib/delivery-queue";
+import { loadOrders, mayIDeliver, onBrakeHeld, takeBrakeTurn, mintRosterIntro, noteIntroduced, readRosterAckId, targetOfRoom, roomOfTarget } from "@/app/lib/delivery-queue";
 import { FILE_ORDER_BYTES_ARRIVED_EVENT } from "@/app/lib/file-order-fetch";
 import { getAttestedContactDevices, getContactDevices } from "@/app/lib/contact-device-rosters";
 import { openResendWave, type WaveReason } from "@/app/lib/delivery-diag";
@@ -1873,6 +1873,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     // gleichzeitige Auslöser (z.B. 'connected'-Status UND das 'online'-Ereignis)
     // dieselbe Warteschlange parallel laden und jede Nachricht doppelt schicken.
     const flushingRooms = new Set<string>();
+    /** Rooms a trigger came for while their flush ran (6863). */
+    const flushOnceMore = new Set<string>();
 
     /**
      * 1758: DER KREIS-HAKEN SAGT DEN ZUSTAND DES EIGENEN GERÄTS.
@@ -1931,8 +1933,26 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       }
     });
 
+    // 6863: an order the brake holds goes when the brake ends. Every queue of
+    // the pot skips a held order, so the whole room is flushed then.
+    const brakeRecheck = createResendRecheck({
+      run: (roomId) => {
+        if (manager.isConnected(roomId)) flushAllPendingTypes(roomId); // else the next 'connected' flushes it
+      },
+    });
+    const offBrakeHeld = onBrakeHeld((target, dueInMs) => {
+      const roomId = roomOfTarget(target);
+      if (!roomId) return;
+      if (!brakeRecheck.pending().includes(roomId)) {
+        logDiag('delivery', 'brake holds', `room=${shortId(roomId)} again in ${Math.round(dueInMs / 1000)}s (another own device tried)`);
+      }
+      brakeRecheck.later(roomId, dueInMs);
+    });
+
     async function flushPending(roomId: string) {
-      if (flushingRooms.has(roomId)) return;
+      // 6863: a trigger during a run asks for one more look after it — what the
+      // run had passed already would wait for the next line otherwise.
+      if (flushingRooms.has(roomId)) { flushOnceMore.add(roomId); return; }
       flushingRooms.add(roomId);
       const skipped = (inMs: number) => resendRecheck.later(roomId, inMs);
       try {
@@ -2339,6 +2359,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         }
       } finally {
         flushingRooms.delete(roomId);
+        if (flushOnceMore.delete(roomId)) resendRecheck.later(roomId, 0);
       }
     }
 
@@ -6515,6 +6536,8 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       resendWaker.stop();
       offDoorSend();
       resendRecheck.stop();
+      offBrakeHeld();
+      brakeRecheck.stop();
       manager.disconnectAll();
     };
   }, [manager]);

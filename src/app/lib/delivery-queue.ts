@@ -658,9 +658,32 @@ export const BRAKE_KEY = localKey("aregoland_delivery_brake", {
   why: "Was DIESES Gerät von den Versuchen der anderen gesehen hat, und wann — nach seiner eigenen Uhr.",
 });
 
-/** Rule 2, the brake: may THIS device take its turn on an order other devices tried? */
+/** 6863: an order the brake held — its target, and when the brake lets it go. */
+export type BrakeHeldListener = (target: string, dueInMs: number) => void;
+const brakeHeldListeners = new Set<BrakeHeldListener>();
+
+/** 6863: hear every order the brake holds; returns the unsubscribe. */
+export function onBrakeHeld(listener: BrakeHeldListener): () => void {
+  brakeHeldListeners.add(listener);
+  return () => { brakeHeldListeners.delete(listener); };
+}
+
+/**
+ * Rule 2, the brake: may THIS device take its turn on an order other devices
+ * tried? 6863: a „no“ names when to look again ({@link onBrakeHeld}) — every
+ * queue skips a held order, and on a line that stays up nothing else runs
+ * its flush.
+ */
 export function takeBrakeTurn(order: DeliveryOrder, now: number = Date.now()): boolean {
-  return queueAct<boolean>({ op: "qBrakeTurn", now, order: JSON.stringify(order) });
+  const text = JSON.stringify(order);
+  if (queueAct<boolean>({ op: "qBrakeTurn", now, order: text })) return true;
+  if (brakeHeldListeners.size > 0) {
+    const dueInMs = queueAct<number>({ op: "qBrakeDue", now, order: text });
+    for (const hear of [...brakeHeldListeners]) {
+      try { hear(order.target, dueInMs); } catch (err) { console.warn("[delivery] brake listener failed", err); }
+    }
+  }
+  return false;
 }
 
 /** Rule 3: this target holds our device list (attested: with its proof). Only upwards. */
