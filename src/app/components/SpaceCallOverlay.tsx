@@ -841,11 +841,12 @@ export default function SpaceCallOverlay({
           layout changes: the outer one keeps clear of the header, the frame
           holds the pinned big tile, and the grid in it scrolls. It has no
           position of its own, else the pinned tile would scroll along. Its
-          2 px inside keep the ring of whoever speaks uncut. */}
+          2 px inside keep the ring of whoever speaks uncut; with two people the
+          tile fills the frame, so there nothing may clip. */}
       <div className={activeScreenShare
         ? 'h-32 shrink-0 [@media(max-height:500px)]:h-0 [@media(max-height:500px)]:invisible'
         : `flex-1 min-h-0 ${tilesMayScroll ? `${ownScreenShare ? 'pt-1.5' : 'pt-[5.875rem]'} px-1.5` : `${ownScreenShare ? 'pt-2' : 'pt-24'} px-2`}`}>
-      <div className="relative h-full overflow-clip">
+      <div className={`relative h-full ${tilesMayScroll ? 'overflow-clip' : ''}`}>
       <div
         ref={tilesRef}
         data-call-tiles=""

@@ -100,12 +100,28 @@ function gridOf(page: Document): { grid: HTMLElement; tiles: HTMLElement[] } {
   return { grid, tiles: [...grid.querySelectorAll<HTMLElement>('[data-call-tile],[data-own-tile]')] };
 }
 
+/** The ring of whoever speaks lies 2 px around the tile: nothing around it may cut there. */
+function ringUncut(at: string, page: Document, tile: HTMLElement): void {
+  const t = boxOf(tile);
+  const view = page.defaultView!;
+  for (let up = tile.parentElement; up && up !== page.body; up = up.parentElement) {
+    if (view.getComputedStyle(up).overflowX === 'visible') continue;
+    const u = boxOf(up);
+    const room = Math.min(t.left - u.left, u.right - t.right, t.top - u.top, u.bottom - t.bottom);
+    if (room < 2 - SLACK) throw new Error(`${at}: der Ring um das Feld ist abgeschnitten (${room.toFixed(1)} statt 2 Platz)`);
+  }
+}
+
 /** Every count and kind of call in one window size. */
 export function checkTileButtons(signal: AbortSignal, size: Size): Promise<void> {
   return inFrame(signal, size, 'always', (page, draw) => {
     const view = page.defaultView!;
     if (view.innerWidth !== size[0] || view.innerHeight !== size[1]) throw new Error(`der Rahmen ist ${view.innerWidth}×${view.innerHeight} statt ${size.join('×')}`);
     const wholeWindow = new DOMRect(0, 0, size[0], size[1]);
+    for (const [call, props] of CALLS) {
+      draw(2, props);
+      ringUncut(`${size.join('×')}, ${call}, 2 Personen`, page, gridOf(page).tiles[0]!);
+    }
     for (const [call, props] of CALLS) for (const count of COUNTS) {
       const at = `${size.join('×')}, ${call}, ${count} Personen`;
       draw(count, props);
@@ -115,6 +131,7 @@ export function checkTileButtons(signal: AbortSignal, size: Size): Promise<void>
       if (tiles.length !== count - 1 + wantOwn || own !== wantOwn) throw new Error(`${at}: ${tiles.length} Felder, davon ${own} eigenes`);
 
       const area = boxOf(grid.parentElement!);
+      ringUncut(at, page, tiles[0]!);
       for (const [i, tile] of tiles.entries()) {
         const buttons = [...tile.querySelectorAll('button')];
         const wantButtons = tile.hasAttribute('data-own-tile') ? 1 : 2;
