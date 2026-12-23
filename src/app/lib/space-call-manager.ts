@@ -29,6 +29,7 @@
 
 import { audioEnergyOf, loudnessBetween, type AudioEnergy } from '@/app/lib/call-speaker';
 import { MediaStreamManager, MediaAcquireCancelledError } from '@/app/lib/media-stream-manager';
+import { cameraProblemOf, cameraSwitchProblemOf, type CameraProblem } from '@/app/lib/camera-problem';
 import { spaceAdmissionTicket } from '@/app/lib/space-admission';
 import { logDiag } from '@/app/lib/diagnostics';
 import { candidateTypesText, ICE_PAIRS_EVENT, LEFT_COPY_DROPPED, LEFT_TAKEN, logCallDiag, pairTallyText } from '@/app/lib/call-diagnostics';
@@ -248,6 +249,8 @@ export interface SpaceCallCallbacks {
   onParticipantsChange: (participants: SpaceCallParticipant[]) => void;
   onLocalStream: (stream: MediaStream | null) => void;
   onError: (error: SpaceCallError) => void;
+  /** 6809: why the own camera could not be turned on (or changed); `null` — a new try, or the call is over. */
+  onCameraProblem?: (problem: CameraProblem | null) => void;
   onModeratorsChange: (moderatorIds: string[]) => void;
   onKicked: () => void;
   onMutedByModerator: (track: 'audio' | 'video') => void;
@@ -1270,7 +1273,8 @@ export class SpaceCallManager {
 
     try {
       // 1. Media anfordern
-      await this.media.acquire(mediaType);
+      const { cameraProblem } = await this.media.acquire(mediaType);
+      this.callbacks.onCameraProblem?.(cameraProblem);
       logCallDiag('Haus-Anruf Mikrofon da');
       this.callbacks.onLocalStream(this.media.getStream());
       this.micAgainTries = 0;
@@ -2838,6 +2842,7 @@ export class SpaceCallManager {
     if (!stream) return false;
     const old = stream.getVideoTracks()[0] ?? null;
     let track: MediaStreamTrack | null = null;
+    this.callbacks.onCameraProblem?.(null);
     try {
       if (on) track = await this.media.cameraOn();
       else this.media.cameraOff();
@@ -2845,6 +2850,7 @@ export class SpaceCallManager {
       if ((err as Error)?.name !== 'MediaAcquireCancelledError') {
         console.warn('[SpaceCallManager] Kamera umschalten fehlgeschlagen:', err);
         logCallDiag('Haus-Anruf: Kamera nicht verfügbar', String(err));
+        if (on) this.callbacks.onCameraProblem?.(cameraProblemOf(err));
       }
       return false;
     }
@@ -2979,7 +2985,17 @@ export class SpaceCallManager {
   isCameraEnabled(): boolean { return this.media.isCameraEnabled(); }
 
   async switchCamera(): Promise<void> {
-    const newTrack = await this.media.switchCamera();
+    this.callbacks.onCameraProblem?.(null);
+    let newTrack: MediaStreamTrack | null;
+    try {
+      newTrack = await this.media.switchCamera();
+    } catch (err) {
+      if (!(err instanceof MediaAcquireCancelledError)) {
+        logCallDiag('Haus-Anruf: Kamera-Wechsel nicht möglich', String(err));
+        this.callbacks.onCameraProblem?.(cameraSwitchProblemOf(err));
+      }
+      return;
+    }
     if (!newTrack) return;
 
     if (this.mode === 'sfu' && this.livekit) {
@@ -3374,6 +3390,7 @@ export class SpaceCallManager {
     // Media stoppen
     this.media.cleanup();
     this.callbacks.onLocalStream(null);
+    this.callbacks.onCameraProblem?.(null);
 
     // WebSocket schliessen
     if (this.ws) {

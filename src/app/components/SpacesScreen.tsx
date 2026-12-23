@@ -136,6 +136,7 @@ import SpaceAnchorFailureNotice from "./SpaceAnchorFailureNotice";
 import SpaceFounderGoneNotice from "./SpaceFounderGoneNotice";
 import { markFounderGone, clearFounderGone, allFounderGone, SPACE_FOUNDER_GONE_EVENT, type SpaceFounderGone } from "@/app/lib/space-founder-gone-status";
 import InlineError from "./InlineError";
+import type { CameraProblem } from "@/app/lib/camera-problem";
 import SettingRow from "./SettingRow";
 import LiveRegion from "./LiveRegion";
 import { loadChatStorageState, CHAT_STORAGE_STATE_EVENT, type ChatStorageTrouble } from "@/app/lib/chat-storage-state";
@@ -1769,6 +1770,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // besonders schlecht: wer im Gehen anruft, schaut nicht sechs Sekunden lang
   // auf den Bildschirm.
   const [spaceCallError, setSpaceCallError] = useState<string | null>(null);
+  const [spaceCallCameraProblem, setSpaceCallCameraProblem] = useState<CameraProblem | null>(null);
   // Voller Speicher im offenen Kanal — Zustand, kein Knopf-Ergebnis (0.1.56).
   const [channelStorageTrouble, setChannelStorageTrouble] = useState<ChatStorageTrouble | null>(null);
   useEffect(() => {
@@ -3139,6 +3141,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         if (callSpaceId) setActiveHouseCall({ spaceId: callSpaceId, guestIds: ids, asGuest: false });
       },
       onLocalStream: setSpaceCallLocalStream,
+      onCameraProblem: setSpaceCallCameraProblem,
       onError: (err) => {
         console.error("[SpaceCall] Fehler:", err.code);
         // 1197: Kennung → Text, hier und nicht im Server. Zwei Kennungen bleiben
@@ -9720,6 +9723,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           localScreenStream={spaceCallLocalScreenStream}
           isScreenSharing={spaceCallIsScreenSharing}
           reconnecting={spaceCallReconnecting}
+          cameraProblem={spaceCallCameraProblem}
           sfuStranded={spaceCallSfuStranded}
           onRejoin={handleRejoinSpaceCall}
           moderatorIds={spaceCallModeratorIds}

@@ -29,6 +29,9 @@ import { setCallAnnouncement } from '@/app/lib/call-announcement';
 import { testCallsSilent } from '@/app/lib/test-app';
 import { trackIsOff, useCallElapsed } from '@/app/hooks/use-call-elapsed';
 import CallSound from './CallSound';
+import { useCameraProblemShown } from '@/app/hooks/use-camera-problem-shown';
+import InlineError from '@/app/components/InlineError';
+import { CAMERA_PROBLEM_TEXT, type CameraProblem } from '@/app/lib/camera-problem';
 import type { CallRecordingState, CallRecordingActions } from '@/app/hooks/useCallRecording';
 import { loadFsk } from '@/app/auth/fsk';
 import { isScreenShareSupported, ownShareHintOnly, setScreenSharePipTile } from '@/app/lib/screen-capture';
@@ -55,7 +58,8 @@ interface CallOverlayProps {
   onHangup: () => void;
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
-  cameraUnavailable?: boolean;
+  /** 6809: why this device has no camera in the call — the window says it, the camera button goes. */
+  cameraProblem?: CameraProblem | null;
   /**
    * 4893: die eigene Kamera im laufenden Anruf an/aus — aus dem Sprachanruf
    * wird ein Videoanruf und zurück, ohne Auflegen. Antwortet, ob es geklappt hat.
@@ -275,7 +279,7 @@ function RecordingIndicator({ elapsed }: { elapsed: number }) {
 export default function CallOverlay({
   callState, activeSince, callType, contactName, contactAvatar,
   onAccept, onReject, onHangup, localStream, remoteStream,
-  cameraUnavailable, onSetCamera, onAddParticipant,
+  cameraProblem = null, onSetCamera, onAddParticipant,
   recording, recordingActions, soundEnabled = true,
   remoteAcceptPending = false,
   instant = false,
@@ -353,6 +357,7 @@ export default function CallOverlay({
   // entscheidet das System; ein BT-Kopfhörer ist dort dessen Ein- und Ausgabe.
   // 4893 (Aras 4893a): ein Videoanruf — angenommen oder mitten im Gespräch die
   // eigene Kamera an — läuft auf dem Lautsprecher, wo sonst der Hörer spielte.
+  const cameraUnavailable = cameraProblem !== null;
   const ownCameraLive = !cameraUnavailable && !isCameraOff
     && (localStream?.getVideoTracks().some((t) => t.readyState === 'live' && t.enabled) ?? false);
   const audioRoute = useCallAudioRoute(callState === 'active', callType === 'video' || ownCameraLive);
@@ -367,7 +372,7 @@ export default function CallOverlay({
   // Both off: the voice call's view, in a call that started as video too. A
   // video call without a camera here keeps its view (and its hint).
   const videoView = callState === 'active'
-    && (ownCameraLive || remoteVideoLive || (callType === 'video' && !!cameraUnavailable));
+    && (ownCameraLive || remoteVideoLive || (callType === 'video' && cameraUnavailable));
   // ── Auto-Hide Controls (nur bei aktivem Video-Anruf) ─────────────────────
   // 6735: a key, or focus inside the call, shows them too — and they stay
   // while focus sits in them.
@@ -377,6 +382,7 @@ export default function CallOverlay({
     if (!videoView) return;
     resetHideTimer();
   }, [videoView, resetHideTimer]);
+  const cameraProblemShown = useCameraProblemShown(cameraProblem, callState, controlsVisible || !videoView);
 
   // 504o/4470 — Setzen beim Übergang auf 'active' und Freigeben beim Verlassen
   // (nur wenn DIESES Overlay die Route gesetzt hat, 955) stehen in
@@ -685,22 +691,24 @@ export default function CallOverlay({
             )}
           </motion.div>
 
-          {/* Kamera-Hinweis */}
-          <AnimatePresence>
-            {cameraUnavailable && showControls && (
-              <motion.div
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className={`absolute top-14 start-4 end-4 z-20 ${MEDIA_SURFACE} rounded-xl px-3 py-2 flex items-center gap-2`}
-              >
-                <CameraOff size={14} className="shrink-0" aria-hidden="true" />
-                <span className="text-xs">{t('call.cameraUnavailable')}</span>
-              </motion.div>
-            )}
-          </AnimatePresence>
         </>
       )}
+
+      {/* 6809: why the own camera did not come on, in the voice view as in the
+          video view — on a surface of its own like the group call's refusal.
+          The refusal itself stands from the start (0.1.64), only its sentence
+          comes. In the video view it stays clear of the own picture's start
+          place and fades with the controls; on a low window it stands in the
+          corner beside picture, name and time. */}
+      <div className={cn(
+        'absolute top-[calc(7rem_+_env(safe-area-inset-top))] [@media(max-height:500px)]:top-[calc(1rem_+_env(safe-area-inset-top))] inset-x-0 z-20 flex justify-center [@media(max-height:500px)]:justify-start px-4 pointer-events-none transition-opacity',
+        isVideoCallActive && 'pe-36',
+        !cameraProblemShown && 'opacity-0',
+      )}>
+        <div data-camera-problem={cameraProblem ?? undefined} className={cameraProblem ? 'max-w-md [@media(max-height:500px)]:max-w-[calc(50vw_-_6rem)] rounded-xl bg-surface px-3 py-2 shadow-lg' : undefined}>
+          <InlineError className="mt-0">{cameraProblem ? t(CAMERA_PROBLEM_TEXT[cameraProblem]) : null}</InlineError>
+        </div>
+      </div>
 
       {/* 6753: the shared screen and the control bar share one column, so the
           screen ends above the bar however many rows its buttons wrap into —

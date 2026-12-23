@@ -81,6 +81,7 @@ import type { P2PStatus, CallSignal, CallTransport } from "@/app/lib/p2p-manager
 import CallOverlay from './CallOverlay';
 import { type CallState, type CallType, ringAcceptMaxMs } from '@/app/lib/call-manager';
 import { CallOrchestrator } from '@/app/lib/call-orchestrator';
+import type { CameraProblem } from '@/app/lib/camera-problem';
 import { isDeclineOfRinging } from '@/app/lib/call-decline';
 import { dialOverlayState } from '@/app/lib/call-ring-confirm';
 import { deliveryTargetsFor, deliveryWakeFor, type DeliveryTarget } from '@/app/lib/delivery-pipeline';
@@ -1103,7 +1104,7 @@ export default function ChatScreen({
   const [peerRinging, setPeerRinging] = useState(false);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
-  const [cameraUnavailable, setCameraUnavailable] = useState(false);
+  const [cameraProblem, setCameraProblem] = useState<CameraProblem | null>(null);
   // 5043: screen share in the 1:1 call — ours running, and the other side's screen.
   const [ownScreenStream, setOwnScreenStream] = useState<MediaStream | null>(null);
   const [remoteScreenStream, setRemoteScreenStream] = useState<MediaStream | null>(null);
@@ -1180,10 +1181,10 @@ export default function ChatScreen({
     cm.onRemoteAccepted((room) => {
       window.dispatchEvent(new CustomEvent('aregoland-call-accept-pending', { detail: { room } }));
     });
-    cm.onStreamsChange((local, remote, camUnavail) => {
+    cm.onStreamsChange((local, remote, problem) => {
       setLocalStream(local);
       setRemoteStream(remote);
-      setCameraUnavailable(camUnavail);
+      setCameraProblem(problem);
     });
     cm.onScreenShareChange((ownScreen, remoteScreen) => {
       setOwnScreenStream(ownScreen);
@@ -3711,7 +3712,7 @@ export default function ChatScreen({
             onHangup={callState !== 'idle' ? () => hangup() : () => endOutgoingDialing(true)}
             localStream={localStream}
             remoteStream={remoteStream}
-            cameraUnavailable={cameraUnavailable}
+            cameraProblem={cameraProblem}
             onSetCamera={(on) => cm.setCamera(on)}
             isScreenSharing={!!ownScreenStream}
             ownScreenStream={ownScreenStream}

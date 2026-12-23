@@ -105,6 +105,8 @@ import { ERROR_MAX } from '@/app/lib/testmode/runner';
 import { armedForIncomingCall, busyNonce, GROUP_ALONE_MS, GROUP_CALL_RELEASED, groupJoinedNonce, groupMediaCheck, groupMediaNonce, pageHidden, pausedNonce, servingPartnerCall, setOwnCall, NEST_ACCEPT_MARK } from '@/app/lib/testmode/partner-half';
 import { holdLeaveProbe, houseLeaveLines } from '@/app/lib/testmode/house-partner';
 import { SpaceCallManager } from '@/app/lib/space-call-manager';
+import type { CameraProblem } from '@/app/lib/camera-problem';
+import { checkCameraProblem, checkCameraProblemAtStart } from '@/app/lib/testmode/camera-problem-check';
 import { houseCallE2EE } from '@/app/lib/testmode/house-call-e2ee';
 import { HouseCallWire } from '@/app/lib/testmode/house-call-wire';
 import CallSound from '@/app/components/CallSound';
@@ -7731,7 +7733,13 @@ const cameraSwitch = scenarioOf({
         }
         if (a.getLocalStream()?.getVideoTracks().length) throw new Error('der Sprachanruf nahm die Kamera');
       });
-      const camera = await ctx.step('camera', hasCamera);
+      const camera = await ctx.step('camera', async () => {
+        // 6809: a camera that does not come on says why — here without needing one.
+        await checkCameraProblemAtStart();
+        await checkCameraProblem('Kamera an', () => a.setCamera(true), () => a.getCameraProblem());
+        if (!bothActive()) throw new Error(`der Anruf endete an der fehlenden Kamera (A ${a.getState()}, B ${b.getState()})`);
+        return hasCamera();
+      });
       if (!camera) {
         ctx.skip('on', 'no camera on this device');
         ctx.skip('off', 'no camera on this device');
@@ -7748,6 +7756,7 @@ const cameraSwitch = scenarioOf({
           await new Promise((r) => setTimeout(r, 3000));
           on = await a.setCamera(true);
         }
+        if (on && a.getCameraProblem()) throw new Error(`die Kamera ist an, gemeldet bleibt ${a.getCameraProblem()}`);
         if (!on) {
           throw new Error(`die Kamera ging im Sprachanruf nicht an${a.isCameraUnavailable() ? ` (Kamera nicht verfügbar: ${await cameraRefusal()}, ${Math.round(CAMERA_BUSY_WAIT_MS / 1000)} s gewartet)` : ''}`);
         }
@@ -8058,9 +8067,11 @@ const midCallMedia = scenarioOf({
     });
     const wire = new HouseCallWire(`testlauf-${newNonce()}`);
     const errors: string[] = [];
-    const engine = (): SpaceCallManager => new SpaceCallManager({
+    let cameraProblem: CameraProblem | null = null;
+    const engine = (onCameraProblem?: (p: CameraProblem | null) => void): SpaceCallManager => new SpaceCallManager({
       onStateChange: () => {}, onParticipantsChange: () => {}, onLocalStream: () => {},
       onError: (e) => { errors.push(e.code); },
+      onCameraProblem,
       onModeratorsChange: () => {}, onKicked: () => {}, onMutedByModerator: () => {}, onScreenShareChange: () => {},
     }, wire.open);
     const quickly = async (ok: () => Promise<boolean>, ms: number, signal: AbortSignal) => {
@@ -8071,7 +8082,7 @@ const midCallMedia = scenarioOf({
       return false;
     };
     const [idA, idB, idC] = ['testlauf-a', 'testlauf-b', 'testlauf-c'];
-    const a = engine();
+    const a = engine((p) => { cameraProblem = p; });
     const b = engine();
     const c = engine();
     const cameras: ReturnType<typeof drawnScreen>[] = [];
@@ -8131,7 +8142,12 @@ const midCallMedia = scenarioOf({
         await sealed(b, idB, 'im Sprachanruf');
       });
       await ctx.step('camera-on', async () => {
+        // 6809: a camera that does not come on (or change front ↔ back) says why.
+        await checkCameraProblem('Kamera an', () => a.setCamera(true), () => cameraProblem);
         await cameraOn();
+        if (cameraProblem) throw new Error(`die Kamera ist an, gemeldet bleibt ${cameraProblem}`);
+        await checkCameraProblem('Kamera wechseln', () => a.switchCamera(), () => cameraProblem, true);
+        if (!a.isCameraEnabled()) throw new Error('nach dem gescheiterten Wechsel ist die Kamera aus');
         await decodes(b, 'B', 'camera');
         await hears('nach „Kamera an“');
         await sealed(b, idB, 'nach „Kamera an“');

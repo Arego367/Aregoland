@@ -29,7 +29,8 @@
  */
 
 import { CallManager, type CallState, type CallType } from "@/app/lib/call-manager";
-import { MediaStreamManager } from "@/app/lib/media-stream-manager";
+import { MediaStreamManager, type AcquireResult } from "@/app/lib/media-stream-manager";
+import type { CameraProblem } from "@/app/lib/camera-problem";
 import { ensureCallTargetsConnected } from "@/app/lib/call-targets";
 import { deliveryTargetsFor } from "@/app/lib/delivery-pipeline";
 import { getPeerIdFromRoomId } from "@/app/lib/app-helpers";
@@ -56,7 +57,7 @@ type StateChangeCb = (state: CallState, callType: CallType) => void;
 type StreamsChangeCb = (
   localStream: MediaStream | null,
   remoteStream: MediaStream | null,
-  cameraUnavailable: boolean,
+  cameraProblem: CameraProblem | null,
 ) => void;
 type ErrorCb = (err: unknown, phase: "start" | "accept") => void;
 type PeerRingingCb = (ringing: boolean) => void;
@@ -205,7 +206,7 @@ export class CallOrchestrator {
     // Original-Stream, die übrigen Klone; jeder Manager stoppt seine Tracks selbst
     // (first-answer-wins räumt die Verlierer ab). Schlägt die eine Anforderung fehl,
     // fordern die Manager wie bisher einzeln an (gleicher Fehlerpfad wie heute).
-    let shared: { stream: MediaStream; cameraUnavailable: boolean } | null = null;
+    let shared: AcquireResult | null = null;
     if (plan.share) {
       try {
         // 568 — Echo-Pre-Arm auch hier: die native Ton-Route MUSS vor dem (nun
@@ -235,13 +236,13 @@ export class CallOrchestrator {
       }
       return;
     }
-    const mediaFor = (index: number): { stream: MediaStream; cameraUnavailable: boolean } | undefined => {
+    const mediaFor = (index: number): AcquireResult | undefined => {
       const way = fanAsk<string>("media", { index, present: true, shared: !!shared });
       if (!shared || way === "none") return undefined;
       if (way === "original") return shared;
       return {
         stream: new MediaStream(shared.stream.getTracks().map((t) => t.clone())),
-        cameraUnavailable: shared.cameraUnavailable,
+        cameraProblem: shared.cameraProblem,
       };
     };
 
@@ -368,8 +369,8 @@ export class CallOrchestrator {
     // 5285: a chat line that already runs direct lets the call start direct.
     m.setChatLineProbe(() => deliveryLineIsDirect(roomId));
     m.onStateChange(() => this.recompute());
-    m.onStreamsChange((local, remote, camUnavail) => {
-      if (roomId === this.effectiveRoom()) this.streamsChangeCb?.(local, remote, camUnavail);
+    m.onStreamsChange((local, remote, cameraProblem) => {
+      if (roomId === this.effectiveRoom()) this.streamsChangeCb?.(local, remote, cameraProblem);
     });
     m.onScreenShareChange((ownScreen, remoteScreen) => {
       if (roomId === this.effectiveRoom()) this.screenShareCb?.(ownScreen, remoteScreen);
@@ -409,7 +410,7 @@ export class CallOrchestrator {
     const winner = this.managers.get(winnerRoom);
     if (winner) {
       this.streamsChangeCb?.(
-        winner.getLocalStream(), winner.getRemoteStream(), winner.isCameraUnavailable(),
+        winner.getLocalStream(), winner.getRemoteStream(), winner.getCameraProblem(),
       );
     }
   }
@@ -477,7 +478,7 @@ export class CallOrchestrator {
     this.lastState = state;
     this.stateChangeCb?.(state, type);
     if (how.clear) {
-      this.streamsChangeCb?.(null, null, false);
+      this.streamsChangeCb?.(null, null, null);
       this.screenShareCb?.(null, null);
     }
   }

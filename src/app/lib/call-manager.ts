@@ -26,7 +26,7 @@
  * Nutzung:
  *   const cm = new CallManager();
  *   cm.onStateChange((state, type) => { ... });
- *   cm.onStreamsChange((local, remote, cameraUnavailable) => { ... });
+ *   cm.onStreamsChange((local, remote, cameraProblem) => { ... });
  *   await cm.startCall('video', sendFn);
  *   cm.handleSignal(signal);      // eingehende Signale vom P2PManager
  *   await cm.acceptCall();
@@ -34,7 +34,8 @@
  *   cm.destroy();
  */
 
-import { MediaStreamManager } from '@/app/lib/media-stream-manager';
+import { MediaStreamManager, type AcquireResult } from '@/app/lib/media-stream-manager';
+import { cameraProblemOf, type CameraProblem } from '@/app/lib/camera-problem';
 import { type CallSignal } from '@/app/lib/p2p-manager';
 import { callIceServers, NEST_CONNECT_MS, nestFallbackServers } from '@/app/lib/nest/nest-call-relay';
 import { ICE_PAIRS_EVENT, iceTallyText, ICE_TALLY_EVENT, logCallDiag, notePendingOffer, pairTallyText, newIceTally, tallyCandidate, tallyIceError, tallyRemoteSdp } from '@/app/lib/call-diagnostics';
@@ -123,7 +124,7 @@ type StateChangeCb = (state: CallState, callType: CallType) => void;
 type StreamsChangeCb = (
   localStream: MediaStream | null,
   remoteStream: MediaStream | null,
-  cameraUnavailable: boolean,
+  cameraProblem: CameraProblem | null,
 ) => void;
 type ErrorCb = (err: unknown, phase: 'start' | 'accept') => void;
 /** 5043: the own shared screen (null: not sharing) and the other side's, if any. */
@@ -159,7 +160,8 @@ export class CallManager {
   /** The stream id the other side's microphone (and camera) arrive on. */
   private remoteMainStreamId: string | null = null;
   private screenShareCb: ScreenShareCb | null = null;
-  private cameraUnavailable = false;
+  /** 6809: why this call has no camera here (`null`: nothing is wrong with it). */
+  private cameraProblem: CameraProblem | null = null;
   private sendSignal: SendSignalFn | null = null;
   private pendingIceCandidates: RTCIceCandidateInit[] = [];
   // Ausgehende Warteschlange fuer kritische Signale (offer/answer/ice).
@@ -273,7 +275,8 @@ export class CallManager {
   getLastMediaLostAt(): number | null { return this.machine.read().lastMediaLostAt; }
   getLocalStream(): MediaStream | null { return this.media.getStream(); }
   getRemoteStream(): MediaStream | null { return this.remoteStream; }
-  isCameraUnavailable(): boolean { return this.cameraUnavailable; }
+  isCameraUnavailable(): boolean { return this.cameraProblem !== null; }
+  getCameraProblem(): CameraProblem | null { return this.cameraProblem; }
   /**
    * 4910 — the network path of the running call in one line: the candidate
    * tally (TURN, local/remote types, gathering) and the candidate pairs by
@@ -357,7 +360,8 @@ export class CallManager {
    * The renegotiation is the running call's own (454d): an offer marked as a
    * restart — never a new call — that the other side answers in its
    * renegotiation branch. Answers whether the camera is now as asked; a
-   * refused or missing camera marks `cameraUnavailable` (the button goes).
+   * refused or missing camera is kept as `cameraProblem` (the window says why,
+   * the button goes).
    */
   async setCamera(on: boolean): Promise<boolean> {
     const pc = this.pc;
@@ -369,6 +373,7 @@ export class CallManager {
       if (on) {
         const track = await this.media.cameraOn();
         if (this.pc !== line) return false;
+        this.cameraProblem = null;
         const stream = this.media.getStream()!;
         if (tx && plan.way === 'replace') {
           await tx.sender.replaceTrack(track);
@@ -391,7 +396,7 @@ export class CallManager {
       if ((err as Error)?.name !== 'MediaAcquireCancelledError') {
         console.warn('[CallManager] Kamera umschalten fehlgeschlagen:', err);
         logCallDiag('Kamera im Anruf nicht verfügbar', String(err));
-        if (on) this.cameraUnavailable = true;
+        if (on) this.cameraProblem = cameraProblemOf(err);
       }
       this.emitStreams();
       return false;
@@ -642,7 +647,7 @@ export class CallManager {
           this.pc = null;
           this.remoteStream = null;
           this.dropScreens();
-          this.cameraUnavailable = false;
+          this.cameraProblem = null;
           this.pendingIceCandidates = [];
           from = 'idle'; // the machine went to 'idle' quietly (no 'ended' flicker)
           break;
@@ -732,7 +737,7 @@ export class CallManager {
     this.streamsChangeCb?.(
       this.media.getStream(),
       this.remoteStream,
-      this.cameraUnavailable,
+      this.cameraProblem,
     );
   }
 
@@ -763,7 +768,7 @@ export class CallManager {
    *                     getUserMedia rufen). Der Manager übernimmt den Stream als
    *                     seinen eigenen (Cleanup stoppt ihn wie gewohnt).
    */
-  async startCall(type: CallType, send: SendSignalFn, preAcquired?: { stream: MediaStream; cameraUnavailable: boolean }): Promise<void> {
+  async startCall(type: CallType, send: SendSignalFn, preAcquired?: AcquireResult): Promise<void> {
     if (!startGo(this.getState())) {
       console.warn('[CallManager] startCall ignoriert — State:', this.getState());
       // 739ae: Einen mitgegebenen geteilten Stream nicht verwaisen lassen — sonst
@@ -773,7 +778,7 @@ export class CallManager {
     }
 
     this.sendSignal = send;
-    this.cameraUnavailable = false;
+    this.cameraProblem = null;
     logCallDiag('startCall (Anrufer)', `type=${type}${this.peerTag}`);
     this.act({ e: 'start', callType: type });
     // 2943 — setup token: hangup/reject/timeout (cleanup) or a glare takeover
@@ -790,21 +795,21 @@ export class CallManager {
 
       // 1. Media anfordern (bzw. den vom Orchestrator geteilten Stream übernehmen)
       let stream: MediaStream;
-      let cameraUnavailable: boolean;
+      let cameraProblem: CameraProblem | null;
       if (preAcquired) {
         this.media.adopt(preAcquired.stream);
         stream = preAcquired.stream;
-        cameraUnavailable = preAcquired.cameraUnavailable;
+        cameraProblem = preAcquired.cameraProblem;
       } else {
         logCallDiag('getUserMedia anfordern (Anrufer)');
-        ({ stream, cameraUnavailable } = await this.media.acquire(type));
-        logCallDiag('getUserMedia erhalten (Anrufer)', `tracks=${stream.getTracks().map((t) => t.kind).join('+') || 'keine'} camUnavail=${cameraUnavailable}`);
+        ({ stream, cameraProblem } = await this.media.acquire(type));
+        logCallDiag('getUserMedia erhalten (Anrufer)', `tracks=${stream.getTracks().map((t) => t.kind).join('+') || 'keine'} camUnavail=${cameraProblem ?? 'nein'}`);
       }
       if (cancelled()) {
         logCallDiag('startCall abgebrochen', 'aufgelegt während getUserMedia');
         return;
       }
-      this.cameraUnavailable = cameraUnavailable;
+      this.cameraProblem = cameraProblem;
       this.micAgainTries = 0;
       this.watchMic(stream.getAudioTracks()[0], myGen);
 
@@ -973,7 +978,7 @@ export class CallManager {
 
     logCallDiag('acceptCall (Annehmen → verbinden)', `type=${this.getCallType()}`);
     this.act({ e: 'accept' });
-    this.cameraUnavailable = false;
+    this.cameraProblem = null;
     // 2943 — the caller can hang up while getUserMedia is pending; cleanup() then
     // nulls the PC. Hold this call's PC and token; stop quietly if overtaken.
     const myGen = this.machine.read().gen;
@@ -987,15 +992,15 @@ export class CallManager {
 
       // 1. Media anfordern
       logCallDiag('getUserMedia anfordern (Angerufener)');
-      const { stream, cameraUnavailable } = await this.media.acquire(type);
+      const { stream, cameraProblem } = await this.media.acquire(type);
       if (cancelled()) {
         logCallDiag('acceptCall abgebrochen', 'aufgelegt während getUserMedia');
         return;
       }
-      this.cameraUnavailable = cameraUnavailable;
+      this.cameraProblem = cameraProblem;
       this.micAgainTries = 0;
       this.watchMic(stream.getAudioTracks()[0], myGen);
-      logCallDiag('getUserMedia erhalten (Angerufener)', `tracks=${stream.getTracks().map((t) => t.kind).join('+') || 'keine'} camUnavail=${cameraUnavailable}`);
+      logCallDiag('getUserMedia erhalten (Angerufener)', `tracks=${stream.getTracks().map((t) => t.kind).join('+') || 'keine'} camUnavail=${cameraProblem ?? 'nein'}`);
 
       // 2. Lokale Tracks dem PC hinzufuegen
       stream.getTracks().forEach((t) => {
@@ -1215,7 +1220,13 @@ export class CallManager {
 
   /** Kamera wechseln (Front ↔ Back) und Track auf PC ersetzen. */
   async switchCamera(): Promise<void> {
-    const newTrack = await this.media.switchCamera();
+    let newTrack: MediaStreamTrack | null = null;
+    try {
+      newTrack = await this.media.switchCamera();
+    } catch (err) {
+      // The running camera stays; the 1:1 window has no button for this way.
+      logCallDiag('Kamera-Wechsel im Anruf nicht möglich', String(err));
+    }
     if (!newTrack || !this.pc) return;
 
     // Track auf dem RTCPeerConnection ersetzen (kein Renegotiation noetig).
@@ -1727,7 +1738,7 @@ export class CallManager {
     this.pc = null;
     this.remoteStream = null;
     this.dropScreens();
-    this.cameraUnavailable = false;
+    this.cameraProblem = null;
     this.pendingIceCandidates = [];
   }
 

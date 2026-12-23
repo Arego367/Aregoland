@@ -6,7 +6,7 @@
  *
  * Nutzung:
  *   const msm = new MediaStreamManager();
- *   const { stream, cameraUnavailable } = await msm.acquire('video');
+ *   const { stream, cameraProblem } = await msm.acquire('video');
  *   msm.toggleMic();
  *   msm.toggleCamera();
  *   await msm.switchCamera();   // Front ↔ Back (Mobile)
@@ -16,12 +16,14 @@
 import { logCallDiag } from '@/app/lib/call-diagnostics';
 import { logDiag } from '@/app/lib/diagnostics';
 import { testCallsSilent } from '@/app/lib/test-app';
+import { cameraProblemOf, type CameraProblem } from '@/app/lib/camera-problem';
 
 export type MediaKind = 'audio' | 'video';
 
 export interface AcquireResult {
   stream: MediaStream;
-  cameraUnavailable: boolean;
+  /** 6809: asked for with a camera, but got without one — and why. */
+  cameraProblem: CameraProblem | null;
 }
 
 /**
@@ -156,14 +158,14 @@ export class MediaStreamManager {
     // win: the late stream is stopped instead of being kept (mic/camera on).
     const myGen = this.gen;
 
-    let cameraUnavailable = false;
+    let cameraProblem: CameraProblem | null = null;
     let stream: MediaStream;
 
     if (kind === 'video' && await cameraRefused()) {
       if (this.gen !== myGen) throw new MediaAcquireCancelledError();
       logCallDiag('Kamera nicht freigegeben — nur Ton', 'Kamera-Freigabe=denied');
       stream = await getUserMediaNoted({ audio: AUDIO_CONSTRAINTS });
-      cameraUnavailable = true;
+      cameraProblem = 'refused';
       logDiag('sensors', 'mic on (call, no camera)');
     } else if (kind === 'video') {
       try {
@@ -179,7 +181,7 @@ export class MediaStreamManager {
         console.warn('[MediaStreamManager] Kamera nicht verfügbar, Fallback auf Audio:', videoErr);
         logCallDiag('Kamera nicht verfügbar — Fallback auf nur Ton', String(videoErr));
         stream = await getUserMediaNoted({ audio: AUDIO_CONSTRAINTS });
-        cameraUnavailable = true;
+        cameraProblem = cameraProblemOf(videoErr);
         logDiag('sensors', 'mic on (call, no camera)');
       }
     } else {
@@ -206,7 +208,7 @@ export class MediaStreamManager {
       stream.getTracks().map((t) => `${t.kind}:${t.label}`).join(', '),
     );
 
-    return { stream, cameraUnavailable };
+    return { stream, cameraProblem };
   }
 
   /**
@@ -332,10 +334,14 @@ export class MediaStreamManager {
    * Stoppt nur den alten Video-Track, fordert neuen an, fügt ihn dem Stream hinzu.
    * Gibt den neuen Video-Track zurück (für replaceTrack auf RTCPeerConnection).
    * Gibt null zurück wenn kein Video-Track vorhanden.
+   * 6809: throws when the other camera cannot be had (the running one stays);
+   * a hang-up or „Kamera aus" meanwhile stops the late track and throws
+   * `MediaAcquireCancelledError`.
    */
   async switchCamera(): Promise<MediaStreamTrack | null> {
-    if (!this.stream) return null;
-    const oldVideoTrack = this.stream.getVideoTracks()[0];
+    const stream = this.stream;
+    if (!stream) return null;
+    const oldVideoTrack = stream.getVideoTracks()[0];
     if (!oldVideoTrack) return null;
 
     // Facing Mode umschalten
@@ -347,13 +353,17 @@ export class MediaStreamManager {
         video: { facingMode: this.currentFacingMode },
       });
       const newVideoTrack = newVideoStream.getVideoTracks()[0];
+      if (this.stream !== stream || !stream.getVideoTracks().includes(oldVideoTrack)) {
+        newVideoStream.getTracks().forEach((t) => t.stop());
+        throw new MediaAcquireCancelledError();
+      }
 
       // Alten Track stoppen und aus Stream entfernen
       oldVideoTrack.stop();
-      this.stream.removeTrack(oldVideoTrack);
+      stream.removeTrack(oldVideoTrack);
 
       // Neuen Track hinzufügen
-      this.stream.addTrack(newVideoTrack);
+      stream.addTrack(newVideoTrack);
 
       console.log('[MediaStreamManager] Kamera gewechselt:', newVideoTrack.label);
       return newVideoTrack;
@@ -361,7 +371,7 @@ export class MediaStreamManager {
       console.error('[MediaStreamManager] Kamera-Wechsel fehlgeschlagen:', err);
       // Facing Mode zurücksetzen
       this.currentFacingMode = this.currentFacingMode === 'user' ? 'environment' : 'user';
-      return null;
+      throw err;
     }
   }
 

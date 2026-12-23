@@ -39,6 +39,7 @@ import { useActiveSpeaker } from '@/app/hooks/use-active-speaker';
 import { useCallControlsAutoHide } from '@/app/hooks/use-call-controls-auto-hide';
 import { MediaScrim, MediaLabel, MEDIA_SURFACE } from './MediaOverlay';
 import InlineError from "@/app/components/InlineError";
+import { CAMERA_PROBLEM_TEXT, type CameraProblem } from "@/app/lib/camera-problem";
 import LiveRegion from "@/app/components/LiveRegion";
 import StatusCard from "@/app/components/StatusCard";
 import CallQuestionsSheet from "@/app/components/CallQuestionsSheet";
@@ -46,6 +47,7 @@ import { groupCallSplit, loadGroupCallSelfHidden, saveGroupCallSelfHidden } from
 import { callQuestionsBadgeCount, type CallQuestionAction, type CallQuestionsView } from '@/app/lib/call-questions';
 import { testCallsSilent } from '@/app/lib/test-app';
 import { trackIsOff, useCallElapsed } from '@/app/hooks/use-call-elapsed';
+import { useCameraProblemShown } from '@/app/hooks/use-camera-problem-shown';
 import type {
   SpaceCallState, SpaceCallParticipant, CallMediaType,
 } from '@/app/lib/space-call-manager';
@@ -73,6 +75,8 @@ interface SpaceCallOverlayProps {
    * wer im Anruf ist, schaut auf das Bild, nicht auf den Bildschirmrand.
    */
   callError?: string | null;
+  /** 6809: why the own camera did not come on or change — said in the same place. */
+  cameraProblem?: CameraProblem | null;
   /**
    * 3278: Die SFU des Hauses ist weg und es sind mehr da, als das Mesh traegt
    * (`onSfuStrandedChange`) — der Anruf steht ohne Bild und Ton. Die Karte sagt
@@ -363,6 +367,7 @@ function LocalPip({
   cameraUnavailable: boolean;
   containerRef: React.RefObject<HTMLDivElement | null>;
 }) {
+  const { t } = useTranslation();
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hasVideo = !cameraUnavailable && !isCameraOff &&
     (stream?.getVideoTracks().some(t => t.readyState === 'live' && t.enabled) ?? false);
@@ -401,7 +406,7 @@ function LocalPip({
         <div className="w-full h-full bg-surface flex flex-col items-center justify-center gap-1">
           <CameraOff size={16} className="text-fg-muted" aria-hidden="true" />
           <span className="text-[9px] text-fg-muted text-center px-1">
-            {cameraUnavailable ? 'Keine Kamera' : 'Kamera aus'}
+            {cameraUnavailable ? t('call.noCamera') : t('call.cameraOff')}
           </span>
         </div>
       )}
@@ -454,6 +459,7 @@ export default function SpaceCallOverlay({
   callState, activeSince, mediaType, spaceName,
   participants, localStream, localScreenStream, moderatorIds, myDeviceId, isScreenSharing,
   callError = null,
+  cameraProblem = null,
   reconnecting = false,
   sfuStranded = false, onRejoin,
   getDisplayName, readAudioLevels, onLeave, onToggleMic, onToggleCamera, onSetCamera,
@@ -568,6 +574,8 @@ export default function SpaceCallOverlay({
     containerRef, callState === 'active' && isVideoCall, 4000,
   );
 
+  const cameraProblemShown = useCameraProblemShown(cameraProblem, callState, controlsVisible || !isVideoCall);
+
   const formatTime = (s: number) =>
     `${Math.floor(s / 60).toString().padStart(2, '0')}:${(s % 60).toString().padStart(2, '0')}`;
 
@@ -604,6 +612,7 @@ export default function SpaceCallOverlay({
   if (callState === 'idle') return null;
 
   // 5060am: while the own share runs in the phone app the controls stay (one tap stops it).
+  const refusal = callError ?? (cameraProblem ? t(CAMERA_PROBLEM_TEXT[cameraProblem]) : null);
   const showControls = controlsVisible || !isVideoCall || callState !== 'active' || (isScreenSharing && hintOnly);
   // 4893: with the switch, a camera that is off is no missing camera.
   const cameraSwitch = !!onSetCamera && callState === 'active';
@@ -735,9 +744,9 @@ export default function SpaceCallOverlay({
           Gefahr-Rolle lesbar bleibt (0.1.2: Fläche wählt die Aufschrift).
           Hülle und Absage stehen immer (0.1.64), nur der Satz und die Fläche kommen
           mit dem Fehler — ohne ihn ist die Hülle null hoch und fängt keinen Tipp. */}
-      <div className="absolute top-36 inset-x-0 z-30 flex justify-center px-4">
-        <div className={callError ? "max-w-md w-full rounded-xl bg-surface px-3 py-2 shadow-lg" : undefined}>
-          <InlineError className="mt-0">{callError}</InlineError>
+      <div className={`absolute top-36 inset-x-0 z-30 flex justify-center px-4 transition-opacity ${!callError && !cameraProblemShown ? 'opacity-0 pointer-events-none' : ''}`}>
+        <div data-camera-problem={cameraProblem ?? undefined} className={refusal ? "max-w-md w-full rounded-xl bg-surface px-3 py-2 shadow-lg" : undefined}>
+          <InlineError className="mt-0">{refusal}</InlineError>
         </div>
       </div>
 
