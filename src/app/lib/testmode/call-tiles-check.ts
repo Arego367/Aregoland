@@ -18,6 +18,13 @@ const COUNTS = [3, 4, 5, 8, 12] as const;
 const TOUCH = 44;
 const SLACK = 0.6;
 
+/**
+ * 6890: how many frames stand at once. Each holds a whole call screen with all
+ * of the app's styles: with 42 of them together iOS ended the iPhone's page,
+ * each time it came back to this check.
+ */
+const FRAMES_AT_ONCE = 6;
+
 type OverlayProps = ComponentProps<typeof import('@/app/components/SpaceCallOverlay').default>;
 type Size = readonly [width: number, height: number];
 type Draw = (count: number, over?: Partial<OverlayProps>, fresh?: boolean) => void;
@@ -131,8 +138,8 @@ export async function checkMissingCircle(signal: AbortSignal): Promise<void> {
   const cases = ([[390, 844], [844, 390], [320, 568], [568, 320], [1280, 800]] as Size[]).flatMap((size) => [2, 3, 6].flatMap((count) => [true, false].map((mod) => ({ size, count, mod, picture: false, roles: false }))))
     .concat(([[360, 640], [500, 320], [568, 320], [400, 560], [400, 510]] as Size[]).flatMap((size) => [true, false].map((picture) => ({ size, count: 6, mod: true, picture, roles: true }))));
   try {
-    await Promise.all([
-      ...cases.map(({ size, count, mod, picture, roles }) => inFrame(signal, size, 'always', async (page, draw) => {
+    const looks = [
+      ...cases.map(({ size, count, mod, picture, roles }) => () => inFrame(signal, size, 'always', async (page, draw) => {
         const at = `${size.join('×')}, ${count} Personen${mod ? ', mit Knöpfen' : ''}${picture ? ', mit Bild' : ''}`;
         draw(count, { participants: people(count, (i) => (i % 2 ? 'unreachable' : 'connecting'), undefined, picture ? screen : null), ...(mod ? {} : { moderatorIds: [] }),
           ...(roles ? { guestIds: [1, 3].map((i) => `testlauf-call-tiles-${i}`), moderatorIds: [ME, ...[2, 3].map((i) => `testlauf-call-tiles-${i}`)] } : {}) });
@@ -155,7 +162,7 @@ export async function checkMissingCircle(signal: AbortSignal): Promise<void> {
         await wait(50);
         if (shown(page)) throw new Error(`${at}: der Kreis bleibt, obwohl alle verbunden sind`);
       })),
-      ...([[390, 844], [844, 390]] as Size[]).map((size) => inFrame(signal, size, 'always', async (page, draw) => {
+      ...([[390, 844], [844, 390]] as Size[]).map((size) => () => inFrame(signal, size, 'always', async (page, draw) => {
         const at = `${size.join('×')}, geteilter Bildschirm`;
         draw(6, { participants: people(6, (i) => (i === 4 ? 'unreachable' : 'connected'), screen) });
         await wait(6_000);
@@ -166,7 +173,10 @@ export async function checkMissingCircle(signal: AbortSignal): Promise<void> {
         if (seen !== size[1] <= 500) throw new Error(`${at}: der Kreis auf dem Bildschirm ${seen ? 'steht da, obwohl die Felder zu sehen sind' : 'fehlt'}`);
         if (seen && !low.textContent?.includes('Beispiel 4')) throw new Error(`${at}: der Name neben dem Kreis fehlt`);
       })),
-    ]);
+    ];
+    for (let i = 0; i < looks.length && !signal.aborted; i += FRAMES_AT_ONCE) {
+      await Promise.all(looks.slice(i, i + FRAMES_AT_ONCE).map((look) => look()));
+    }
   } finally {
     screen.getTracks().forEach((track) => track.stop());
   }

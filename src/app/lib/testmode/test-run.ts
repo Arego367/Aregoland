@@ -30,6 +30,7 @@ import { fetchOrder, fetchVorrang } from '@/app/lib/testmode/roles-api';
 import { markOrderTaken, orderedScenario } from '@/app/lib/testmode/order';
 import { dropLocal, localKey, localKeyFamily, readLocal, writeLocal } from '@/app/lib/local-store';
 import { getSessionToken } from '@/app/auth/session-token';
+import { noteScenarioEnd, noteScenarioStart, noteStep, pageEndedIn } from '@/app/lib/testmode/page-end';
 import { giveCameraLease, takeCameraLeaseFor, usesCamera } from '@/app/lib/testmode/camera-lease';
 
 /**
@@ -340,14 +341,21 @@ function go(role: string, caps: ReadonlySet<Capability>, startWith: Scenario | n
   if (startStage !== 'started') {
     startStage = 'started';
     void reportResult(startResult(true, PAGE_LOADED_AT));
+    // 6890: a scenario that ended the page again and again is red, and its turn is over.
+    const ended = pageEndedIn((id) => SCENARIO_CATALOG.find((s) => s.id === id));
+    if (ended) {
+      record(ended);
+      void reportResult(ended);
+    }
   }
   loop = startTestLoop({
     role,
     pauseMs: PAUSE_MS,
     scenarios: round(caps, startWith, role),
-    onScenarioStart: (s) => { setRoundBusy(true); set({ current: { scenario: s, step: null } }); },
-    onStep: (s, step) => set({ current: { scenario: s, step } }),
+    onScenarioStart: (s) => { noteScenarioStart(s.id); setRoundBusy(true); set({ current: { scenario: s, step: null } }); },
+    onStep: (s, step) => { noteStep(step); set({ current: { scenario: s, step } }); },
     report: async (result) => {
+      noteScenarioEnd();
       setRoundBusy(false);
       endRoundLease();
       // 3755: the build is gone from dev — the next round reloads and runs it there.
@@ -420,6 +428,7 @@ export async function startTestRun(role: string): Promise<void> {
 
 export function pauseTestRun(now = Date.now()): void {
   if (!state.running) return;
+  noteScenarioEnd();
   const next = state.current?.scenario ?? null;
   loop?.stop();
   loop = null;
@@ -440,6 +449,7 @@ export function resumeTestRun(): void {
 }
 
 export function stopTestRun(): void {
+  noteScenarioEnd();
   clearPauseLimit();
   loop?.stop();
   loop = null;
