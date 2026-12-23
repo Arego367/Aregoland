@@ -190,6 +190,11 @@ class WeatherWidgetProvider : AppWidgetProvider() {
             scheduleFetch(ctx)
         }
 
+        /** Draws the placed widgets again from what is stored — new words, no fetch. */
+        fun redraw(context: Context) {
+            renderAll(context.applicationContext)
+        }
+
         private fun installedIds(context: Context): IntArray {
             val ctx = context.applicationContext
             return AppWidgetManager.getInstance(ctx)
@@ -436,7 +441,7 @@ class WeatherWidgetProvider : AppWidgetProvider() {
                 }
                 views.setViewVisibility(s[0], View.VISIBLE)
                 val label = if (i == 0) NotifTextsStore.text(context, R.string.weather_widget_today)
-                    else weekdayLabel(item.optString("date"))
+                    else weekdayLabel(context, item.optString("date"))
                 views.setTextViewText(s[1], label)
                 views.setTextViewText(s[2], weatherEmoji(item.optInt("code", 0), true))
                 val max = item.optDouble("max", Double.NaN)
@@ -667,16 +672,16 @@ class WeatherWidgetProvider : AppWidgetProvider() {
             val day = SimpleDateFormat("yyyyMMdd", Locale.US)
             val sameDay = day.format(Date(timestampMs)) == day.format(Date())
             val pattern = if (sameDay) "HH:mm" else "d.M. HH:mm"
-            val stamp = SimpleDateFormat(pattern, Locale.getDefault()).format(Date(timestampMs))
+            val stamp = SimpleDateFormat(pattern, NotifTextsStore.locale(context)).format(Date(timestampMs))
             return NotifTextsStore.text(context, R.string.weather_widget_updated, stamp)
         }
 
-        /** ISO-Datum „yyyy-MM-dd" → kurzer Wochentag in Geräte-Sprache. */
-        private fun weekdayLabel(isoDate: String): String {
+        /** ISO date „yyyy-MM-dd" → short weekday in the app's language. */
+        private fun weekdayLabel(context: Context, isoDate: String): String {
             return try {
                 val parser = SimpleDateFormat("yyyy-MM-dd", Locale.US)
                 val date = parser.parse(isoDate) ?: return isoDate
-                SimpleDateFormat("EE", Locale.getDefault()).format(date)
+                SimpleDateFormat("EE", NotifTextsStore.locale(context)).format(date)
             } catch (_: Throwable) {
                 isoDate
             }

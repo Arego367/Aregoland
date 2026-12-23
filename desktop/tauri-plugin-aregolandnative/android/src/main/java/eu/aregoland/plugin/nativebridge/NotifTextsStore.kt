@@ -4,7 +4,9 @@ import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
 import android.util.Log
+import eu.aregoland.plugin.nativebridge.weather.WeatherWidgetProvider
 import org.json.JSONObject
+import java.util.Locale
 
 /**
  * Notification texts in the language of the page (2958).
@@ -25,6 +27,8 @@ import org.json.JSONObject
  */
 object NotifTextsStore {
     private const val PREFS = "aregoland_notif_texts"
+    /** Pushed beside the texts by `notif-texts.ts`, a language tag. */
+    private const val KEY_LOCALE = "app_locale"
     private const val TAG = "AregoNotifTexts"
     /** Same bound as NOTIF_TEXT_MAX in the table — a notification line. */
     private const val MAX_LEN = 300
@@ -43,6 +47,8 @@ object NotifTextsStore {
             }
             edit.apply()
             followChannels(ctx)
+            // 6785: a placed weather widget keeps its drawn words until it is drawn again.
+            WeatherWidgetProvider.redraw(ctx)
         } catch (t: Throwable) {
             Log.w(TAG, "save failed", t)
         }
@@ -70,6 +76,14 @@ object NotifTextsStore {
         } catch (t: Throwable) {
             Log.w(TAG, "channel texts failed", t)
         }
+    }
+
+    /** The language chosen in the app, for weekdays and times; the phone's until the page has run. */
+    fun locale(ctx: Context): Locale {
+        val tag = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_LOCALE, null)
+        if (tag.isNullOrBlank()) return Locale.getDefault()
+        val locale = Locale.forLanguageTag(tag)
+        return if (locale.language.isEmpty()) Locale.getDefault() else locale
     }
 
     /** Channel id → its name and description resource. */

@@ -148,7 +148,7 @@ class DayWidgetProvider : AppWidgetProvider() {
             )
             views.setTextViewText(
                 R.id.day_widget_updated,
-                DayWidgetShared.formatUpdatedAt(snap?.optLong("updatedAt", 0L) ?: 0L, snap),
+                DayWidgetShared.formatUpdatedAt(context, snap?.optLong("updatedAt", 0L) ?: 0L, snap),
             )
 
             // Tage → flache Zeilenfolge. Bei mehreren Tagen bekommt jeder weitere

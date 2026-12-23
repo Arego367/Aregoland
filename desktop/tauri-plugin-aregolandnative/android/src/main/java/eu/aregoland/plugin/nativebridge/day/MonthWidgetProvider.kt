@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
+import eu.aregoland.plugin.nativebridge.NotifTextsStore
 import eu.aregoland.plugin.nativebridge.R
 import org.json.JSONArray
 import org.json.JSONObject
@@ -121,7 +122,7 @@ class MonthWidgetProvider : AppWidgetProvider() {
             views.setInt(R.id.month_widget_root, "setBackgroundColor", bg)
 
             val today = DayWidgetShared.todayIso()
-            val month = monthOfToday(snap, today)
+            val month = monthOfToday(context, snap, today)
 
             views.setTextViewText(R.id.month_widget_label, month?.optString("label", "") ?: "")
             views.setTextColor(R.id.month_widget_label, text)
@@ -214,7 +215,7 @@ class MonthWidgetProvider : AppWidgetProvider() {
          * numbers and the today mark only, the entries come with the next
          * snapshot. Without any snapshot: null (mini summary as before).
          */
-        private fun monthOfToday(snap: JSONObject?, today: String): JSONObject? {
+        private fun monthOfToday(context: Context, snap: JSONObject?, today: String): JSONObject? {
             if (snap == null) return null
             val ym = today.substring(0, 7)
             for (key in arrayOf("month", "nextMonth")) {
@@ -244,7 +245,7 @@ class MonthWidgetProvider : AppWidgetProvider() {
                 cells.put(cell)
             }
             val out = JSONObject()
-            out.put("label", SimpleDateFormat("LLLL yyyy", Locale.getDefault()).format(cal.time))
+            out.put("label", SimpleDateFormat("LLLL yyyy", NotifTextsStore.locale(context)).format(cal.time))
             snap.optJSONObject("month")?.optJSONArray("weekdays")?.let { out.put("weekdays", it) }
             out.put("cells", cells)
             return out

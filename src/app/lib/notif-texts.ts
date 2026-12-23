@@ -15,6 +15,7 @@ import i18n, { i18nReady } from "@/i18n/i18n";
 import { nativeSetNotifTexts } from "@/app/lib/native/bridge";
 import { NOTIF_TEXT_DEFAULTS, NOTIF_TEXT_TABLE, type NotifTextKey, type NotifTexts } from "@/app/lib/notif-text-table";
 import { deliveryAsk } from "@/app/lib/core/delivery-core";
+import { appLocale } from "@/app/lib/clock-format";
 
 /** The texts of the loaded language, placeholders as `%1$s`. */
 export function computeNotifTexts(): Partial<Record<NotifTextKey, string>> {
@@ -45,9 +46,11 @@ export function notifTextMax(): number {
 }
 
 export function syncNotifTextsToBackground(): void {
-  const payload = JSON.stringify(mergeNotifTexts(computeNotifTexts()));
+  const texts = mergeNotifTexts(computeNotifTexts());
+  const payload = JSON.stringify(texts);
   try {
-    nativeSetNotifTexts(payload);
+    // 6785: the shell writes weekdays and times itself — in the app's language, not the phone's.
+    nativeSetNotifTexts(JSON.stringify({ ...texts, app_locale: appLocale() }));
   } catch {
     /* no native shell */
   }

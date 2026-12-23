@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.util.Log
+import eu.aregoland.plugin.nativebridge.NotifTextsStore
 import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -110,9 +111,9 @@ object DayWidgetShared {
         )
     }
 
-    fun formatUpdatedAt(timestampMs: Long, snap: JSONObject? = null): String {
+    fun formatUpdatedAt(context: Context, timestampMs: Long, snap: JSONObject? = null): String {
         if (timestampMs <= 0L) return ""
-        val fmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+        val fmt = SimpleDateFormat("HH:mm", NotifTextsStore.locale(context))
         return text(snap, "updated", "aktualisiert {time}").replace("{time}", fmt.format(Date(timestampMs)))
     }
 

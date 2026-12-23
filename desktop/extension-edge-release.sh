@@ -36,8 +36,13 @@ AREGOLAND_EXTENSION_TEST_HOSTS= pnpm build:extension
 zip="dist-extension/aregoland-tresor-chromium-$version.zip"
 [ -f "$zip" ] || fail "$zip fehlt nach dem Bau"
 
-set -a
-# shellcheck disable=SC1091
-. "$SECRETS/edge-addons.env"
-set +a
+# Read as text, never sourced: Microsoft's key may carry `$` and other signs of
+# the shell — sourcing broke on it and printed a piece of the key (6785p).
+while IFS= read -r line || [ -n "$line" ]; do
+	line=${line%$'\r'}
+	name=${line%%=*}
+	value=${line#*=}
+	case "$value" in \"*\" | \'*\') value=${value:1:-1} ;; esac
+	case "$name" in EDGE_CLIENT_ID | EDGE_API_KEY | EDGE_PRODUCT_ID) export "$name=$value" ;; esac
+done <"$SECRETS/edge-addons.env"
 pnpm exec tsx scripts/edge-upload.ts "$zip"
