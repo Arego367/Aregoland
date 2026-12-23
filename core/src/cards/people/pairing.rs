@@ -22,6 +22,10 @@
 //!   the proof of a redeemed code (1859); the background resend after
 //!   `delivered:false`, or `null` for an account that signs without a touch
 //!   (448bw, 456).
+//! * **A heal ask that arrives** (4936ax, 6853) — a contact I still hold is
+//!   answered; the proof of one of my codes connects like any pairing; my own
+//!   earlier ask alone does NOT: a heal ask rides beside the sender's own
+//!   request and says „I have no contact with you", never „yes" to mine.
 //! * **What the server sees** — the payload without name and AL-ID, valid 24
 //!   hours; the sealed own name (`displayName`, `al_id`, `pairing_proof`).
 //! * **The asked-for-key window** (3711, 60 s) and which send path a queued
@@ -63,6 +67,8 @@ pub enum Query {
     /// `name`, `recName`, `recKey`: JSON text (a key's members keep their order; `null` for none).
     /// `recSealCert` (6473n): the recommended person's seal cert as the recommender keeps it (JSON text), or absent.
     ShareSealed { personal: bool, name: String, rec_id: String, rec_name: String, rec_key: String, rec_al_id: Option<String>, rec_seal_cert: Option<String> },
+    /// `held`: the sender stands in my contacts with that key; `evidence`: `offers` `judge`'s word.
+    HealAsk { held: bool, evidence: String },
     Sym { active: bool },
     SymAfter { active: bool, ok: bool, delivered: Value, touch: bool },
     Deliver { kind: String, has_key: bool },
@@ -129,6 +135,7 @@ pub fn query_of(q: &str, m: &mut Members) -> Result<Query, String> {
             space: opt_text(m, "space"), queued_space: opt_text(m, "queuedSpace"),
         },
         "requestAfter" => Query::RequestAfter { ok: flag(m, "ok")?, status: m.number("status")?, error: opt_text(m, "error"), delivered: m.value("delivered").unwrap_or(Value::Null) },
+        "healAsk" => Query::HealAsk { held: flag(m, "held")?, evidence: m.string("evidence")? },
         "share" => Query::Share { from_outbox: flag(m, "fromOutbox")?, locked: flag(m, "locked")? },
         "recKey" => Query::RecKey { passed: flag(m, "passed")?, contact: flag(m, "contact")?, learned: flag(m, "learned")? },
         "shareSealed" => Query::ShareSealed {
@@ -190,6 +197,25 @@ pub fn request_after(ok: bool, status: f64, error: Option<&str>, delivered: &Val
         json!({ "ok": false, "reason": "failed" })
     };
     json!({ "wake": ok && *delivered != Value::Bool(true), "ret": ret })
+}
+
+/// What a heal ask does here (4936ax): `answer` it with a pairing back,
+/// `connect` as any proven pairing, or `drop` it unseen.
+///
+/// 6853: `asked` drops. Every contact request brings a heal ask along, so two
+/// people who asked each other while both requests were refused each hold an
+/// „asked" note for the other. Read as evidence, the later ask stored its
+/// sender here as a contact while nothing went back — one side had the
+/// contact, the other had none. A real yes to my ask is a pairing WITHOUT the
+/// heal mark, sent by a side that has stored me first.
+pub fn heal_ask(held: bool, evidence: &str) -> &'static str {
+    if held {
+        "answer"
+    } else if evidence == "code" {
+        "connect"
+    } else {
+        "drop"
+    }
 }
 
 /// Which key the recommended person's card carries.
@@ -324,6 +350,7 @@ pub fn query(q: Query) -> Result<Value, CoreError> {
             request(from_outbox, profile, unverified, approved, touch, learned, handed, saved, space.as_deref(), queued_space.as_deref())
         }
         Query::RequestAfter { ok, status, error, delivered } => request_after(ok, status, error.as_deref(), &delivered),
+        Query::HealAsk { held, evidence } => json!(heal_ask(held, &evidence)),
         Query::Share { from_outbox, locked } => json!({ "restart": !from_outbox, "refuse": locked }),
         Query::RecKey { passed, contact, learned } => rec_key(passed, contact, learned),
         Query::ShareSealed { personal, name, rec_id, rec_name, rec_key, rec_al_id, rec_seal_cert } => {

@@ -202,7 +202,7 @@ import { endTryingForRoom } from "@/app/lib/delivery-refusal";
 import type { AppToastInfo } from "@/app/components/AppToast";
 import { createChildActionHandlers, type ChildActionsContext } from "@/app/hooks/use-child-actions";
 import { ownAlIdAs, readNotifSettings, resolveContactRequestName } from "@/app/lib/app-helpers";
-import { onContactTargetOnline, flushContactOutbox, startContactRequestResends, stopContactRequestResends, learnPairedSignalBundle, onPairingAnswered, onPairPeerPresent, answerKnownContactRequest, sameDeviceKey, lockedChildTakesPairingFrom } from "@/app/lib/contact-pairing";
+import { onContactTargetOnline, flushContactOutbox, startContactRequestResends, stopContactRequestResends, learnPairedSignalBundle, onPairingAnswered, onPairPeerPresent, answerKnownContactRequest, sameDeviceKey, healAskOutcome, lockedChildTakesPairingFrom } from "@/app/lib/contact-pairing";
 import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED, CONTACT_OUTBOX_EXPIRED, CONTACT_OUTBOX_DROPPED, type ContactOutboxItem } from "@/app/lib/contact-outbox";
 import { presenceWatchList } from "@/app/lib/presence-watch-list";
 import { HOUSE_MEMBER_WATCH_CHANGED } from "@/app/lib/house-member-watch";
@@ -4571,18 +4571,19 @@ export function useInboxListener(args: InboxListenerArgs) {
               // once an hour — whatever the evidence says: 4936bc, a pair made
               // by MY redeeming his code leaves an „asked" note here for 8 days
               // (`EVIDENCE_MS`), and the normal path below then only re-saved
-              // him and answered nothing. Not held: with no evidence dropped
-              // unseen (never a request row, so „Kontakt-Anfragen von
-              // Unbekannten" still holds); with evidence the normal path below
-              // connects as for any pairing I asked for.
-              if (holdsContact(p.deviceId, p.publicKeyJwk, furtherId)) {
+              // him and answered nothing. Not held: dropped unseen (never a
+              // request row, so „Kontakt-Anfragen von Unbekannten" still
+              // holds), unless it proves one of my codes. 6853: my own earlier
+              // ask is no such proof — it made a contact on this side only.
+              const outcome = healAskOutcome(holdsContact(p.deviceId, p.publicKeyJwk, furtherId), evidence);
+              if (outcome === 'answer') {
                 removeContactRequest(p.deviceId, furtherId ?? undefined);
                 const answered = await answerKnownContactRequest(identity, p.deviceId, p.publicKeyJwk, furtherId ?? undefined);
                 pairDiag('heal', answered ? 'answered' : 'not-answered (hour gap or send failed)');
                 return;
               }
               pairDiag('heal', `not-held status=${getContactStatus(p.deviceId) ?? '-'} entry=${loadContacts().some((c) => c.deviceId === p.deviceId) ? 1 : 0}`);
-              if (evidence === 'none') return;
+              if (outcome === 'drop') return;
             }
             if (evidence === 'none') {
               const known = furtherId

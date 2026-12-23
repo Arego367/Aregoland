@@ -71,7 +71,7 @@ import {
 import { isAccountUnverified, isChildLocked, isContactVerwalterApproved } from "@/app/lib/child-lock";
 import { isMyGuardianDevice } from "@/app/lib/share-consent";
 import type { LocalSignalBundle } from "@/app/lib/signal/key-manager";
-import { hasAskedContact, noteAskedContact, pairingProof, redeemedPairingKeyFor } from "@/app/lib/pairing-offers";
+import { type PairingEvidence, hasAskedContact, noteAskedContact, pairingProof, redeemedPairingKeyFor } from "@/app/lib/pairing-offers";
 import { furtherIdentityOfDevice, readIdentityKeys } from "@/app/lib/identities/keys";
 import { ownIdentityForDevice } from "@/app/lib/identities/haus-identity";
 import { findIdentityContact } from "@/app/lib/identities/identity-contacts";
@@ -535,6 +535,17 @@ export async function sendHealAsk(
     logDiag("delivery", "pairing heal ask sent", `to=${shortId(targetDeviceId)} ok=0 threw`);
     return false;
   }
+}
+
+/**
+ * What a heal ask that arrived does here (the core's `healAsk`): `answer` — I
+ * still hold the sender; `connect` — it proves one of my codes; `drop` — else.
+ * 6853: that I asked the sender myself is no reason to connect. The ask only
+ * says „I have no contact with you"; taken as a yes, this side stored a
+ * contact the other side never got.
+ */
+export function healAskOutcome(held: boolean, evidence: PairingEvidence): "answer" | "connect" | "drop" {
+  return pairingAsk({ q: "healAsk", held, evidence });
 }
 
 /** Ergebnis einer Kontakt-Anfrage (343a/343c). `reason: "requests_disabled"`

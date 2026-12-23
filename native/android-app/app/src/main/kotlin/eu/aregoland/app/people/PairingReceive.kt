@@ -35,6 +35,8 @@ import java.util.concurrent.Executors
  *    proof of one of my codes, or I asked exactly them;
  *  * a heal ask from a contact I hold with that key: answered with a pairing
  *    back ([PairingSend.sendSym]) at most once an hour (5734), nothing saved;
+ *    from anyone else it connects only with the proof of one of my codes —
+ *    that I asked them too is no yes of theirs (card 4 `pairing` `healAsk`, 6853);
  *  * no evidence: a contact I hold stays as it is; a stranger becomes at most
  *    a contact request ([RequestReceive.show], 6473), and only when the
  *    server says one would have got through (`request_allowed`);
@@ -101,11 +103,12 @@ class PairingReceive(
         val evidence = judge(from, mine, proof, now)
         note("in", from, "evidence=$evidence heal=${if (healAsk) 1 else 0} sealed=${if (sealed != null) 1 else 0} allowed=${if (msg.opt("request_allowed") == true) 1 else 0}")
         if (healAsk) {
-            if (requests.holds(from, key)) {
+            val outcome = core.ask(CARD_PEOPLE, "pairing", JSONObject().put("q", "healAsk").put("held", requests.holds(from, key)).put("evidence", evidence))
+            if (outcome == "answer") {
                 people("requests", JSONObject().put("op", "remove").put("id", from))
                 return note("heal", from, if (requests.answerKnown(from, key, now)) "answered" else "not-answered (hour gap or send failed)")
             }
-            if (evidence == NONE) return note("heal", from, "not-held")
+            if (outcome != "connect") return note("heal", from, "not-held")
         }
         if (evidence == NONE) {
             if (known(from)) return note("kept", from, "why=no-evidence-known")
