@@ -419,7 +419,8 @@ class DayTasks internal constructor(
         return core.ask(CARD_CIRCLE, "round", q) == true
     }
 
-    private fun places(): JSONObject? = core.local(TASK_PLACES)?.let { runCatching { JSONObject(it) }.getOrNull() }
+    /** The stages of groups and houses in Alltag, as stored on this device. */
+    internal fun places(): JSONObject? = core.local(TASK_PLACES)?.let { runCatching { JSONObject(it) }.getOrNull() }
 
     internal fun ownIds(me: String?): Set<String> = store.ownIds(me)
 

@@ -68,6 +68,8 @@ import {
   keepRevokedTask,
   deleteRevokedTask,
   dayTaskRows,
+  houseTaskRows,
+  type HouseTasksIn,
   taskWaitingOn,
   buildTaskOccurrenceId,
   parseTaskOccurrenceId,
@@ -898,28 +900,34 @@ export default function DayView({
     const spaces = loadSpaces();
     const houses: { space: AggregatedRoomTask["space"]; items: AggregatedRoomTask[] }[] = [];
     const houseInList: Record<string, AggregatedRoomTask[]> = {};
+    const lite = new Map<string, AggregatedRoomTask["space"]>();
+    const given = new Map<string, AggregatedRoomTask>();
+    const ask: HouseTasksIn[] = [];
     for (const space of spaces) {
       const stage = taskPlaces.houses[space.id]?.stage ?? "none";
       if (stage === "none") continue;
-      const lite = { id: space.id, name: space.name, color: space.color, template: space.template };
-      const list = stage === "mine"
-        ? fromSpacesTasks.filter((e) => e.space.id === space.id)
-        : loadRoomTasks(space.id).filter((task) => task.status !== "done").map((task) => ({ task, space: lite }));
+      const of = { id: space.id, name: space.name, color: space.color, template: space.template };
+      lite.set(space.id, of);
+      const mine = stage === "mine" ? fromSpacesTasks.filter((e) => e.space.id === space.id) : [];
+      const all = stage === "mine" ? [] : loadRoomTasks(space.id).map((task) => ({ task, space: of }));
+      for (const e of [...mine, ...all]) given.set(`${space.id}:${e.task.id}`, e);
+      const slim = (list: AggregatedRoomTask[]) => list.map(({ task }) => ({ id: task.id, status: task.status }));
       // 4894u: this device's own choices on a house task act as on a group
       // task — „Wartet auf …" holds it back until met, an own list takes it
       // into that list's card, its time block shows on the card.
-      const own = loadRoomTaskOwn(space.id);
-      const shown: AggregatedRoomTask[] = [];
-      for (const e of list) {
-        const mine = own[e.task.id];
-        if (mine?.dependsOn?.length && !isTaskVisible({ id: e.task.id, dependsOn: mine.dependsOn } as Task, tasks, day, events)) continue;
-        if (mine?.listId && taskLists.some((l) => l.id === mine.listId)) {
-          (houseInList[mine.listId] ??= []).push(e);
-          continue;
-        }
-        shown.push(e);
+      ask.push({ id: space.id, stage, mine: slim(mine), all: slim(all), own: loadRoomTaskOwn(space.id) });
+    }
+    for (const row of ask.length ? houseTaskRows({ houses: ask, allTasks: tasks, lists: taskLists, day, events }) : []) {
+      const e = given.get(`${row.house}:${row.id}`);
+      const space = lite.get(row.house);
+      if (!e || !space) continue;
+      if (row.listId) {
+        (houseInList[row.listId] ??= []).push(e);
+        continue;
       }
-      if (shown.length) houses.push({ space: lite, items: shown });
+      const last = houses[houses.length - 1];
+      if (last?.space.id === row.house) last.items.push(e);
+      else houses.push({ space, items: [e] });
     }
     return { items, sections, sectionOf: (item: Task) => sectionOfId.get(item.id) ?? "own", houses, houseInList };
   }, [dayTaskItems, tasks, taskPlaces, myDeviceId, ownIds, fromSpacesTasks, t, taskLists, day, events]);

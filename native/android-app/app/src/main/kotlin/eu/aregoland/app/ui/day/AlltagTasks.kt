@@ -49,11 +49,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.BlockedTask
+import eu.aregoland.app.day.DayHouseTasks
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayTaskCard
 import eu.aregoland.app.day.FinishedTask
+import eu.aregoland.app.day.HouseTaskRow
 import eu.aregoland.app.day.TaskBlock
 import eu.aregoland.app.day.TaskCardRow
+import eu.aregoland.app.day.TaskHouse
 import eu.aregoland.app.day.TaskWait
 import eu.aregoland.app.day.WithdrawnLine
 import eu.aregoland.app.ui.appFormatLocale
@@ -83,12 +86,14 @@ import java.util.Locale
  * The buttons stand on a shared card too (4477uq); one its creator confirms is
  * reported (4477rc, AlltagReportPage.kt), and while the report waits only the
  * way back stands. Its creator has a button per report to check (4477wx,
- * AlltagCheckPage.kt). Not yet here: the house's tasks (4477rd).
+ * AlltagCheckPage.kt). After the groups each house has its heading and tasks
+ * by its stage (4477rd, AlltagHouse.kt).
  */
 
 @Composable
 internal fun TasksCard(
     card: DayTaskCard,
+    houses: DayHouseTasks,
     /** My withdrawn tasks that stand here until it is over there. */
     withdrawn: List<WithdrawnLine>,
     open: Boolean,
@@ -101,7 +106,7 @@ internal fun TasksCard(
     val sections = slots(card, acts.finished)
     FoldCard(
         title = label(R.string.day__freestandingTasksTitle),
-        subtitle = label(R.string.day__bubbleCount, card.open.toString(), card.total.toString()),
+        subtitle = label(R.string.day__bubbleCount, (card.open + houses.count).toString(), (card.total + houses.count).toString()),
         glyph = R.drawable.ic_square_check_big,
         tone = colors.accent to colors.accentSoft,
         open = open,
@@ -109,10 +114,10 @@ internal fun TasksCard(
     ) {
         Column(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (sections.all { it.second.isEmpty() } && card.blocked.isEmpty() && withdrawn.isEmpty()) {
+                if (sections.all { it.second.isEmpty() } && card.blocked.isEmpty() && withdrawn.isEmpty() && houses.count == 0) {
                     Hint(label(if (card.finished.isEmpty()) R.string.day__bubbleEmpty else R.string.day__allDoneToday))
                 }
-                TaskList(sections, card.atOnce, paint, acts)
+                TaskList(sections, houses.houses, card.atOnce, paint, acts)
                 withdrawn.forEach { key(it.id) { WithdrawnTaskRow(it, paint, acts.onResendWithdrawal) } }
                 AddRow(label(R.string.day__taskNew), acts.onNew)
             }
@@ -158,9 +163,9 @@ private fun slots(card: DayTaskCard, marks: List<JustFinished>): List<Pair<Strin
 
 /** `FixedTaskList`: as high as the first N cards; a missing one, and one with photos, counts like the first without. */
 @Composable
-private fun TaskList(sections: List<Pair<String?, List<Slot>>>, atOnce: Int, paint: DayPaint, acts: TaskActs) {
+private fun TaskList(sections: List<Pair<String?, List<Slot>>>, houses: List<Pair<TaskHouse, List<HouseTaskRow>>>, atOnce: Int, paint: DayPaint, acts: TaskActs) {
     val heights = remember { mutableStateMapOf<String, Int>() }
-    val ids = sections.flatMap { s -> s.second.map { it.key } }
+    val ids = sections.flatMap { s -> s.second.map { it.key } } + houses.flatMap { h -> h.second.map { it.key } }
     val pictured = sections.flatMap { it.second }.filter { it is Slot.Card && it.row.photos.isNotEmpty() }.mapTo(HashSet()) { it.key }
     val plain = ids.firstOrNull { it !in pictured }
     val first = if (plain != null) heights[plain] else if (ids.isEmpty()) null else with(LocalDensity.current) { PLAIN_CARD.roundToPx() }
@@ -187,6 +192,10 @@ private fun TaskList(sections: List<Pair<String?, List<Slot>>>, atOnce: Int, pai
                     }
                 }
             }
+        }
+        houses.forEach { (house, rows) ->
+            CardHeading(house.name, R.drawable.ic_house)
+            rows.forEach { row -> key(row.key) { HouseTaskCard(row, null, paint, Modifier.onSizeChanged { heights[row.key] = it.height }) } }
         }
     }
 }

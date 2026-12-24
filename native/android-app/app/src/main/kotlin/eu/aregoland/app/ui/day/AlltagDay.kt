@@ -46,6 +46,7 @@ import eu.aregoland.app.R
 import eu.aregoland.app.day.DayBirthday
 import eu.aregoland.app.day.DayEventRow
 import eu.aregoland.app.day.DayEvents
+import eu.aregoland.app.day.DayHouseTasks
 import eu.aregoland.app.day.DayLayout
 import eu.aregoland.app.day.DayList
 import eu.aregoland.app.day.DayPaint
@@ -78,8 +79,9 @@ import eu.aregoland.app.ui.theme.solid
  * Above the cards stands today's reward ([RewardCard], 4477wy, 5.64), while
  * it is switched on.
  *
- * Not yet here (the further steps of 4477hf): the house and children's tasks
- * (4477rd), Essen, the shopping list and the week plan (4477re). The way from „alle Karten ausgeblendet" to the settings
+ * [ChildTasksCard] stands once per linked child with a house task (4477rd).
+ *
+ * Not yet here (the further steps of 4477hf): Essen, the shopping list and the week plan (4477re). The way from „alle Karten ausgeblendet" to the settings
  * comes with the gear (4477hg).
  */
 
@@ -88,6 +90,7 @@ internal data class DayRead(
     val date: String, val layout: DayLayout, val events: DayEvents, val tasks: DayTaskCard, val lists: List<DayList>, val withdrawn: DayWithdrawn,
     /** Today's reward card; null on other days and while it is switched off. */
     val reward: DayRewardCard?,
+    val houses: DayHouseTasks,
 ) {
     /** When the clock alone changes a sign of a sending on it. */
     val nextChangeAt: Long?
@@ -126,9 +129,20 @@ internal fun DayTab(
             key(card.key) {
                 val open = folds[card.key] ?: card.open
                 if (card.key == CARD_EVENTS) EventsCard(read.events, open, { onFold(card.key, !open) }, paint, onNewEvent)
+                if (card.key == CARD_CHILDREN && read.houses.children.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        read.houses.children.forEach { child ->
+                            key(child.id) {
+                                val fold = "$CARD_CHILDREN.${child.id}"
+                                val shown = folds[fold] ?: card.open
+                                ChildTasksCard(child, shown, { onFold(fold, !shown) }, paint)
+                            }
+                        }
+                    }
+                }
                 // Its list measures itself per day.
-                if (card.key == CARD_TASKS) key(read.date) { TasksCard(read.tasks, read.withdrawn.free, open, folds, onFold, paint, acts) }
-                if (card.key == CARD_LISTS) ListsCard(read.lists, read.withdrawn, open, folds, onFold, paint, acts)
+                if (card.key == CARD_TASKS) key(read.date) { TasksCard(read.tasks, read.houses, read.withdrawn.free, open, folds, onFold, paint, acts) }
+                if (card.key == CARD_LISTS) ListsCard(read.lists, read.houses.inLists, read.withdrawn, open, folds, onFold, paint, acts)
             }
         }
     }
@@ -268,3 +282,4 @@ internal fun AddRow(text: String, onClick: () -> Unit) {
 }
 
 private const val CARD_EVENTS = "events"
+private const val CARD_CHILDREN = "children"

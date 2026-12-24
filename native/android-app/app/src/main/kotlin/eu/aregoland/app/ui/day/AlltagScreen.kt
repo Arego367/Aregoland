@@ -70,6 +70,7 @@ import eu.aregoland.app.day.DayDates
 import eu.aregoland.app.day.DayEntry
 import eu.aregoland.app.day.DaysConfig
 import eu.aregoland.app.day.EventCard
+import eu.aregoland.app.day.DayHouseTasks
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DaySource
 import eu.aregoland.app.day.DayView
@@ -542,7 +543,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
 private fun readDay(day: DayView, date: String): DayRead? =
     runCatching {
         val lists = day.lists.lists(date)
-        DayRead(date, day.cards.layout(), day.cards.events(date), day.tasks.card(date), lists, day.tasks.signs.withdrawn(date, lists.map { it.id }), runCatching { day.reward.card(date) }.getOrNull())
+        DayRead(date, day.cards.layout(), day.cards.events(date), day.tasks.card(date), lists, day.tasks.signs.withdrawn(date, lists.map { it.id }), runCatching { day.reward.card(date) }.getOrNull(), runCatching { day.houses.read(date) }.getOrDefault(DayHouseTasks.NONE))
     }.getOrNull()
 
 /** A range's entries in cell order, its birthdays and the names of the children's tasks. */

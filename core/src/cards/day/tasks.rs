@@ -1885,6 +1885,19 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
             let (day, today) = (or_undef(g("day").cloned()), or_undef(g("today").cloned()));
             Some(list(s.day_rows(&all, &day, &today, g("listId"), g("events"), &me)?))
         }
+        // 4477rd: where the tasks of my houses stand in Alltag (day_rows.rs).
+        "houseRows" => {
+            let all = match def(g("allTasks")) {
+                None => s.load()?,
+                given => all_of(given)?,
+            };
+            let lists = match def(g("lists")) {
+                None => s.load_lists(),
+                given => all_of(given)?,
+            };
+            let day = or_undef(g("day").cloned());
+            Some(list(s.house_rows(&all_of(g("houses"))?, &all, &lists, &day, g("events"))?))
+        }
         // 4477vi: whether a task's or list's sendings are mine to follow (day_rows.rs).
         "sends" => {
             let own = super::members::own_of(g("own"));

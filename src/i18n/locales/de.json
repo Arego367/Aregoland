@@ -11706,6 +11706,14 @@
             "said": "Unter den Punkten steht das Richtige"
           }
         },
+        "house-tasks": {
+          "title": "Haus-Aufgaben im Alltag",
+          "steps": {
+            "stage": "Es stehen die Aufgaben der gewählten Stufe",
+            "held": "Was noch auf etwas wartet, steht nicht da",
+            "list": "In eine eigene Liste gelegt, steht sie dort"
+          }
+        },
         "alltag-settings": {
           "title": "Alltag-Einstellungen lesen",
           "steps": {

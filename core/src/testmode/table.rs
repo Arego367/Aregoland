@@ -646,6 +646,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calendar.week-days", "calendar", &[], &["5.71", "5.2"], &["count", "rolling", "paging"], None),
     // 4477wy: the reward card of today — whose done tasks count, bonus and weeks in a row, settled weeks keep their points, what stands under them; made-up tasks, nothing written.
     row("calendar.reward-card", "calendar", &[], &["5.64"], &["points", "week", "settled", "said"], None),
+    // 4477rd: which house tasks stand in Alltag — by the house's stage, held back by my own „Wartet auf …", in the own list they were put into; made-up tasks, nothing written.
+    row("calendar.house-tasks", "calendar", &[], &["6.34b", "5.37"], &["stage", "held", "list"], None),
     // 4947j: Einstellungen › Alltag as read on this device (5.71) — tasks at once, the reward as goal + bonus (5.60), layout with the week plan, the week view, the widget, the group words; nothing is set.
     row("calendar.alltag-settings", "calendar", &[], &["5.71", "5.60"], &["tasks", "reward", "layout", "week", "widget", "words"], None),
     // 5812: settings per page — Einstellungen › Alltag a list of five pages, each page only its groups, back to the list, the page gear; nothing is set.

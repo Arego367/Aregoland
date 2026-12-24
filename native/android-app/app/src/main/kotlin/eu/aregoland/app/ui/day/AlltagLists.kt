@@ -63,6 +63,7 @@ import eu.aregoland.app.R
 import eu.aregoland.app.day.DayList
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayWithdrawn
+import eu.aregoland.app.day.HouseTaskRow
 import eu.aregoland.app.day.ListEntry
 import eu.aregoland.app.day.ListMember
 import eu.aregoland.app.day.MemberState
@@ -89,12 +90,13 @@ import eu.aregoland.app.ui.theme.Aregoland
  *
  * A shared entry is ticked and put off as an own one (4477uq), one its creator
  * confirms is reported (4477rc). Not yet here: the small chat of a shared list
- * (4477vq), a report to check (4477wx), house tasks put into a list (4477rd), the shopping list (4477re).
+ * (4477vq), the shopping list (4477re). House tasks this device put into a list
+ * stand below its entries (4477rd, AlltagHouse.kt).
  */
 
 @Composable
 internal fun ListsCard(
-    lists: List<DayList>, withdrawn: DayWithdrawn, open: Boolean, folds: Map<String, Boolean>, onFold: (String, Boolean) -> Unit, paint: DayPaint, acts: TaskActs,
+    lists: List<DayList>, houseTasks: Map<String, List<HouseTaskRow>>, withdrawn: DayWithdrawn, open: Boolean, folds: Map<String, Boolean>, onFold: (String, Boolean) -> Unit, paint: DayPaint, acts: TaskActs,
 ) {
     val colors = Aregoland.colors
     FoldCard(
@@ -110,7 +112,7 @@ internal fun ListsCard(
             lists.forEachIndexed { i, list ->
                 key(list.id) {
                     if (i > 0) HorizontalDivider(color = colors.line)
-                    ListBlock(list, withdrawn.inLists[list.id].orEmpty(), folds, onFold, paint, acts)
+                    ListBlock(list, houseTasks[list.id].orEmpty(), withdrawn.inLists[list.id].orEmpty(), folds, onFold, paint, acts)
                 }
             }
             withdrawn.lists.forEachIndexed { i, w ->
@@ -126,7 +128,7 @@ internal fun ListsCard(
 
 @Composable
 private fun ListBlock(
-    list: DayList, withdrawn: List<WithdrawnLine>, folds: Map<String, Boolean>, onFold: (String, Boolean) -> Unit, paint: DayPaint, acts: TaskActs,
+    list: DayList, houseTasks: List<HouseTaskRow>, withdrawn: List<WithdrawnLine>, folds: Map<String, Boolean>, onFold: (String, Boolean) -> Unit, paint: DayPaint, acts: TaskActs,
 ) {
     val colors = Aregoland.colors
     Column(Modifier.fillMaxWidth()) {
@@ -145,7 +147,7 @@ private fun ListBlock(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Small(label(R.string.day__bubbleCount, list.open.toString(), list.total.toString()))
+                    Small(label(R.string.day__bubbleCount, (list.open + houseTasks.size).toString(), (list.total + houseTasks.size).toString()))
                 }
             }
             if (list.opens) {
@@ -171,7 +173,7 @@ private fun ListBlock(
             Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) { WithdrawnList(it, list.title, acts.onKeepList, acts.onDeleteList) }
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (list.entries.isEmpty() && list.blocked.isEmpty() && withdrawn.isEmpty()) Hint(label(R.string.day__bubbleEmpty))
+            if (list.entries.isEmpty() && list.blocked.isEmpty() && withdrawn.isEmpty() && houseTasks.isEmpty()) Hint(label(R.string.day__bubbleEmpty))
             list.entries.forEach { e ->
                 key(e.id) {
                     EntryRow(e, paint, acts, nested = false)
@@ -188,6 +190,7 @@ private fun ListBlock(
                     }
                 }
             }
+            houseTasks.forEach { key(it.key) { HouseTaskCard(it, null, paint) } }
             withdrawn.forEach { key("withdrawn:${it.id}") { WithdrawnTaskRow(it, paint, acts.onResendWithdrawal) } }
             if (list.adds) NewEntry { title -> acts.onAddEntry(list.id, title) }
         }

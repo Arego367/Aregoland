@@ -933,6 +933,24 @@ export function dayTaskRows(args: { allTasks: Task[]; day: string; today: string
   return tasksAsk<DayTaskRow[]>("dayRows", { ...args, own: [...args.own], localToday: localTodayIso() });
 }
 
+/** One house as {@link houseTaskRows} reads it: its stage in Alltag, its tasks (mine, all) and this device's own choices per task id. */
+export interface HouseTasksIn {
+  id: string;
+  stage: string;
+  mine: Array<{ id: string; status: string }>;
+  all: Array<{ id: string; status: string }>;
+  own: Record<string, { listId?: string; timeBlockId?: string; dependsOn?: TaskDependency[] }>;
+}
+
+/**
+ * Which tasks of my houses stand in Alltag and where: in „Aufgaben" under the
+ * house, or with `listId` in that list's card — the core's `house_rows`
+ * (4477rd), read by the native app too.
+ */
+export function houseTaskRows(args: { houses: HouseTasksIn[]; allTasks: Task[]; lists: Array<{ id: string }>; day: string; events: CalendarEvent[] }): Array<{ house: string; id: string; listId?: string; timeBlockId?: string }> {
+  return tasksAsk("houseRows", { ...args, localToday: localTodayIso() });
+}
+
 /** What a held-back task still waits for, one part per open trigger (`day_rows.rs` `waiting_on`). */
 export type WaitingPart =
   | { k: "event"; title: string; date: string }

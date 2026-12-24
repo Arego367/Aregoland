@@ -5,7 +5,8 @@
 //! and whether a trigger still holds it back, and what a held-back one waits
 //! for ([`waiting_on`]), and what a task's card says about it
 //! ([`card_facts`], 4477qx). A list with its entries and what each row says
-//! is one answer ([`list_rows`], 4477rl).
+//! is one answer ([`list_rows`], 4477rl). Where a house's tasks stand is
+//! [`house_rows`] (4477rd).
 //!
 //! **On a day** stands a one-off task without a list and without a parent:
 //! done ones on the day they were done (the local day of the stamp; an old
@@ -346,6 +347,61 @@ impl Session<'_> {
                 ("visible", Jv::Bool(visible)),
                 ("takesPart", Jv::Bool(takes_part)),
             ]));
+        }
+        Ok(rows)
+    }
+
+    /// Where the tasks of the person's houses stand (4698, 4894u): each of
+    /// `houses` is `{id, stage, mine, all, own}` — the stage set for it in
+    /// Alltag, its tasks assigned to me and all of them, and this device's own
+    /// choices per task id (`{listId, timeBlockId, dependsOn}`). „Nur meine"
+    /// (`mine`) shows those assigned to me, „Alle" (`all`) every one, without
+    /// a stage none; done ones stand in the house only. One whose own „Wartet
+    /// auf …" is not met on `day` is left out, whatever day it is due. The
+    /// answer in the given order: `[{house, id, listId, timeBlockId}]`, with a
+    /// `listId` only while that list exists — then it stands in its card.
+    pub fn house_rows(&mut self, houses: &[Jv], all: &[Jv], lists: &[Jv], day: &Jv, events: Option<&Jv>) -> R<Vec<Jv>> {
+        let mut rows = Vec::new();
+        for h in houses {
+            let h = Some(h);
+            let stage = get(h, "stage")?;
+            let from = if stage.is_some_and(|s| s.is_str("mine")) {
+                "mine"
+            } else if stage.is_some_and(|s| s.is_str("all")) {
+                "all"
+            } else {
+                continue;
+            };
+            let (house, own) = (or_undef(get(h, "id")?.cloned()), get(h, "own")?);
+            for t in js::iterate(get(h, from)?)? {
+                if get(Some(&t), "status")?.is_some_and(|s| s.is_str("done")) {
+                    continue;
+                }
+                let id = get(Some(&t), "id")?.cloned();
+                let choice = opt_index(own, &key_text(id.as_ref()))?;
+                let choice = choice.as_ref().filter(|c| truthy(Some(c)));
+                let waits = match choice {
+                    Some(_) => get(choice, "dependsOn")?.filter(|d| truthy(Some(d))),
+                    None => None,
+                };
+                if let Some(deps) = waits {
+                    let task = obj(vec![("id", or_undef(id.clone())), ("dependsOn", deps.clone())]);
+                    if !self.visible(Some(&task), all, day, events)? {
+                        continue;
+                    }
+                }
+                let (list, block) = match choice {
+                    Some(_) => (get(choice, "listId")?, get(choice, "timeBlockId")?),
+                    None => (None, None),
+                };
+                let list = if truthy(list) && position(lists, list)?.is_some() { list } else { None };
+                rows.push(obj(vec![
+                    ("house", house.clone()),
+                    ("id", or_undef(id)),
+                    ("listId", or_undef(list.cloned())),
+                    ("timeBlockId", or_undef(block.cloned())),
+                ]));
+            }
         }
         Ok(rows)
     }

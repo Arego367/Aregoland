@@ -150,6 +150,9 @@ class DayView(
     val tasks = DayTasks(core, this, names, unknownName, taskSend)
     val lists = DayLists(core, this, tasks)
 
+    /** The houses' tasks on it, mine and my children's (4477rd). */
+    val houses = HouseTasks(core, this, tasks)
+
     /** The reward at the top of „Tag" (4477wy). */
     val reward = DayReward(core, tasks.answers.store)
 
@@ -190,7 +193,11 @@ class DayView(
      */
     fun childName(entry: DayEntry): String {
         val parsed = core.askDay("rooms", "parseChild", JSONObject().put("id", foreign(entry.event.optString("id"), 1))) as? JSONObject
-        val child = parsed?.optString("childId")?.takeIf { it.isNotEmpty() } ?: return unknownName
+        return childNameOf(parsed?.optString("childId")?.takeIf { it.isNotEmpty() } ?: return unknownName)
+    }
+
+    /** The name of my linked child [child], else the unknown label. */
+    internal fun childNameOf(child: String): String {
         val name = core.ask(CARD_PEOPLE, "family", JSONObject().put("q", "displayName").put("id", child))
         return (name as? String)?.takeIf { it.isNotEmpty() } ?: unknownName
     }
@@ -256,18 +263,21 @@ class DayView(
      */
     internal fun childRoomTasks(): List<JSONObject> {
         val me = core.myDeviceId() ?: return emptyList()
+        return childTaskBundles(me).flatMap { (child, items) -> items.mapNotNull { roomEvent(it, child) } }
+    }
+
+    /** Each linked child with a task in a house we share, with its `{task, space}` by due day; [me] = this device. */
+    internal fun childTaskBundles(me: String): List<Pair<JSONObject, List<JSONObject>>> {
         val text = core.ask(CARD_PEOPLE, "family", JSONObject().put("q", "children")) as? String ?: return emptyList()
         val children = runCatching { JSONArray(text) }.getOrNull() ?: return emptyList()
         val bundles = houseRoles("loadChildrenAssignedRoomTasks", JSONObject().put("myId", JSONObject.quote(me)).put("children", text)) as? JSONArray
             ?: return emptyList()
-        val out = ArrayList<JSONObject>()
-        for (i in 0 until bundles.length()) {
-            val b = bundles.optJSONObject(i) ?: continue
-            val child = children.opt(b.optInt("child", -1)) ?: continue
-            val items = b.optJSONArray("items") ?: continue
-            for (n in 0 until items.length()) items.optJSONObject(n)?.let { roomEvent(it, child) }?.let(out::add)
+        return (0 until bundles.length()).mapNotNull { i ->
+            val b = bundles.optJSONObject(i) ?: return@mapNotNull null
+            val child = children.optJSONObject(b.optInt("child", -1)) ?: return@mapNotNull null
+            val items = b.optJSONArray("items") ?: return@mapNotNull null
+            child to (0 until items.length()).mapNotNull { items.optJSONObject(it) }
         }
-        return out
     }
 
     /** `entryOf`: the core's entry for a room task, with the record's own title and due date. */
@@ -295,8 +305,8 @@ class DayView(
      * `houseRoles`: card 6 part `roles`, asked again with the answers to what
      * it needs — `myIdIn` (my id in a house: native binds no profile to a
      * house and has no active profile, so it is card 6 `houseOwnId` over the
-     * page id), `collate` (the platform's collation, as `localeCompare`) and
-     * `movedTo` (a moved group's new id, card 6 `groupMovedTo`).
+     * page id), `collate` (the platform's collation, as `localeCompare`),
+     * `dayMs` (a day's local start) and `movedTo` (a moved group's new id, card 6 `groupMovedTo`).
      * [args] hold JSON texts, as the web's `houseText`.
      */
     internal fun houseRoles(op: String, args: JSONObject): Any? {
@@ -319,6 +329,7 @@ class DayView(
                                 .put("pageId", a.opt(1)?.takeUnless { it == JSONObject.NULL } ?: "null"),
                         ) ?: JSONObject.NULL
                         "collate" -> collate(arg(0) as? JSONArray ?: JSONArray())
+                        "dayMs" -> runCatching { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).parse(arg(0) as String)?.time }.getOrNull() ?: JSONObject.NULL
                         // `groupMovedTo(from)` as JSON text, as `rulesOf` hands it (group-move.ts).
                         "movedTo" -> (houseRoles("groupMovedTo", JSONObject().put("from", a.opt(0)?.takeUnless { it == JSONObject.NULL } ?: "null")) as? String)
                             ?.let { JSONObject.quote(it) } ?: JSONObject.NULL
