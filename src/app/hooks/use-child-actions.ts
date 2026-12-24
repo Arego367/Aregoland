@@ -604,7 +604,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // 3357: as a PAIRING, not a request. If the other side asked the child
       // and the guardian said yes, this is the answer to it: it connects,
       // because it asked exactly this id (`pairing-offers.ts`). As a request
-      // it met its switch „Anfragen erlauben" (off from 12) and bounced with
+      // it met its switch for contact requests and bounced with
       // 403 — the approved contact never got the child. If it did not ask
       // („Beim Kind einfügen"), the pairing becomes a request there only when
       // the server says a request would get through (`request_allowed`: block

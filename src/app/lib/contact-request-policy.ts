@@ -49,11 +49,6 @@ export const CONTACT_REQUEST_HOUSES_KEY = localKey("aregoland_contact_request_ho
 export const CONTACT_LINK_POLICY_CHANGED_EVENT = "aregoland-contact-link-policy-changed";
 export const CONTACT_REQUEST_HOUSES_CHANGED_EVENT = "aregoland-contact-request-houses-changed";
 
-export const CONTACT_LINK_POLICY_SYNC_AT_KEY = localKey("aregoland_app_setting_at_contact_link_policy", {
-  stays: "transport",
-  why: "Change stamp of this value pot; the value travels, the stamp is the distributor's bookkeeping on this device.",
-});
-
 export const CONTACT_REQUEST_POLICY_CHANGED_EVENT = "aregoland-contact-request-policy-changed";
 
 /** Änderungs-Stempel des Schalters; zeigt zugleich, ob dieses Gerät schon abgeglichen hat. */

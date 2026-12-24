@@ -22,7 +22,6 @@ import {
 } from "@/app/lib/weather";
 import {
   CONTACT_LINK_POLICY_CHANGED_EVENT,
-  CONTACT_LINK_POLICY_SYNC_AT_KEY,
   CONTACT_REQUEST_HOUSES_CHANGED_EVENT,
   CONTACT_REQUEST_HOUSES_KEY,
   CONTACT_REQUEST_POLICY_CHANGED_EVENT,
@@ -113,7 +112,6 @@ export function initSettingsSync(): void {
   registerSyncedValue({
     // 6660w: „Kontakt-Anfragen über Empfehlung und Link" — likewise.
     pot: defineValuePot("setting_contact_link_policy"),
-    atKey: CONTACT_LINK_POLICY_SYNC_AT_KEY,
     read: () => readContactRequestPolicySetting("link"),
     apply: (value) => internalApplyContactRequestPolicy(value, "link"),
     changeEvents: [CONTACT_LINK_POLICY_CHANGED_EVENT],

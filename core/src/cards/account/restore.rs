@@ -104,6 +104,9 @@ pub const GROUPS: &[Group] = &[
             // for all) and the owner's note of an offer made (any own device tells a real
             // answer from a made-up one) — like the Nest's placement above.
             "nest_invite", "nest_invite_sent",
+            // 6660w: the own choice of contact requests for single houses — a protection,
+            // like the switches it stands beside (`setting_…` below).
+            "contact_request_house",
             // 5287 (Aras 5287ab): the person's contacts always come — every device of a
             // person shows the same people (Vision 1B.2A.3H.4A); only the history is chosen.
             // A stored choice or a sibling's filter that still names „people" holds nothing:

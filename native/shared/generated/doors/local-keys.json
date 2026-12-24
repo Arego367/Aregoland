@@ -451,14 +451,6 @@
       "declaredIn": "src/app/lib/event-colors.ts"
     },
     {
-      "name": "aregoland_app_setting_at_contact_link_policy",
-      "family": false,
-      "reach": {
-        "stays": "transport"
-      },
-      "declaredIn": "src/app/lib/contact-request-policy.ts"
-    },
-    {
       "name": "aregoland_app_setting_at_contact_request_policy",
       "family": false,
       "reach": {

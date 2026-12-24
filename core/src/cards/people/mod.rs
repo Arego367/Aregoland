@@ -12,7 +12,7 @@
 //! * [`sweep`] — the tombstone sweep's marks and decisions;
 //! * [`requests`] — incoming contact requests and the declined marks (4.28,
 //!   part 2: 3882b);
-//! * [`policy`] — the switch „Kontakt-Anfragen von Unbekannten" (4.30);
+//! * [`policy`] — the switches for contact requests (4.30);
 //! * [`resend`] — the timed resend's schedule (4.36);
 //! * [`outbox`] — the contact sender outbox and the pairing's record rules
 //!   (4.36);

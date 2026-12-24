@@ -816,7 +816,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         return;
       }
 
-      // 2952jn: „Anfragen erlauben" aus → eine Anfrage von einem Nicht-Kontakt
+      // 2952jn: der Schalter für Kontakt-Anfragen aus → eine Anfrage von einem Nicht-Kontakt
       // (Empfehlung, Haus-Mitgliederliste, …) fällt still weg, wie bei einem
       // Block. Gilt für beide Wege hierher (`contact_request` und die Kopplung
       // ohne Nachweis). Der Server hat vorher schon offen abgesagt (6660w).
