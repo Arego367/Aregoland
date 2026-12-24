@@ -224,9 +224,13 @@ class LineOutbox(
      * `fanOutText`: one text to [contact] (its device id) — parked in the
      * queue, sent on the line where it stands. Returns the door's outcome
      * (`delivered`, `pendingDeviceIds`, `parkedDeviceIds`, …) or null.
+     * [task] = the task (id, title) the text speaks of (5.51, 4477wx).
      */
-    fun sendText(contact: String, text: String, msgId: String, sentAt: Long = System.currentTimeMillis(), reply: JSONObject? = null, callback: Boolean = false): JSONObject? =
-        runCatching { timer.submit<JSONObject?> { deliver(contact, Text(msgId, text, sentAt, reply, callback)) }.get(DOOR_WAIT_S, TimeUnit.SECONDS) }
+    fun sendText(
+        contact: String, text: String, msgId: String, sentAt: Long = System.currentTimeMillis(), reply: JSONObject? = null, callback: Boolean = false,
+        task: Pair<String, String>? = null,
+    ): JSONObject? =
+        runCatching { timer.submit<JSONObject?> { deliver(contact, Text(msgId, text, sentAt, reply, callback, task)) }.get(DOOR_WAIT_S, TimeUnit.SECONDS) }
             .onFailure { Log.w(TAG, "text not delivered: ${it::class.simpleName}") }
             .getOrNull()
 
@@ -394,7 +398,7 @@ class LineOutbox(
 
     // ── the door ───────────────────────────────────────────────────────────
 
-    private data class Text(val msgId: String, val text: String, val sentAt: Long, val reply: JSONObject?, val callback: Boolean)
+    private data class Text(val msgId: String, val text: String, val sentAt: Long, val reply: JSONObject?, val callback: Boolean, val task: Pair<String, String>?)
 
     private fun deliver(contact: String, t: Text): JSONObject? {
         val me = self.me() ?: return null
@@ -471,6 +475,7 @@ class LineOutbox(
         val entry = JSONObject().put("msgId", t.msgId).put("text", t.text).put("sentAt", t.sentAt)
         t.reply?.let { entry.put("reply", it) }
         if (t.callback) entry.put("callback", true)
+        t.task?.let { (id, title) -> entry.put("relatedTaskId", id).put("relatedTaskTitle", title) }
         ledger(JSONObject().put("op", "parked").put("id", "chat:${t.msgId}").put("target", target).put("receipt", t.msgId).put("now", now()))
         return queue(JSONObject().put("op", "qEnqueue").put("now", now()).put("family", "text").put("kind", KIND)
             .put("target", target).put("receipt", t.msgId).put("order", entry.toString()).put("tried", 0)) == true
@@ -486,12 +491,16 @@ class LineOutbox(
         else delivery(JSONObject().put("op", "cMark").put("key", packetKey(room, msgId)).put("unacked", 0).put("now", now()))
     }
 
-    /** The text on the line (`P2PManager.send`): `{_t:"msg", id, text, at, re?, cb?}` through the send box's `send` row. */
+    /**
+     * The text on the line (`P2PManager.send`): `{_t:"msg", id, text, at, re?, cb?}` through the send box's `send` row;
+     * one about a task names it and goes under `sendTaskDiscussion`.
+     */
     private fun send(room: String, t: Text, attempts: Int?): Boolean {
         val payload = JSONObject().put("_t", "msg").put("id", t.msgId).put("text", t.text).put("at", t.sentAt)
         t.reply?.let { payload.put("re", it) }
         if (t.callback) payload.put("cb", 1)
-        val sent = links.sendPacket(room, PeerPacket("send", t.msgId, payload.toString(), null))
+        t.task?.let { (id, title) -> payload.put("relatedTaskId", id).put("relatedTaskTitle", title) }
+        val sent = links.sendPacket(room, PeerPacket(if (t.task == null) "send" else "sendTaskDiscussion", t.msgId, payload.toString(), null))
         // No ready line and the row says `nest` (4220az): the same packet to the recipient's Nest as well; the door still parks.
         if (sent is PeerSent.Held && sent.why == "nest") offerNest(room, payload.toString())
         if (sent !is PeerSent.Went) log(room, "text ${t.msgId.takeLast(6)} waits${attempts?.let { " (attempt $it)" }.orEmpty()}")
@@ -642,8 +651,6 @@ class LineOutbox(
     private fun rebuildText(room: String, msgId: String): String {
         val history = JSONArray(core.ask(CARD_PEOPLE, "history", JSONObject().put("q", "load").put("room", room)).orNull() as? String ?: "[]")
         val m = (0 until history.length()).map { history.optJSONObject(it) }.firstOrNull { it?.optString("id") == msgId && it.optString("sender") == "me" } ?: return "gone"
-        // A task discussion goes as such; native has no task line yet — left as covered.
-        if (m.has("relatedTaskId")) return "gone"
         val target = targetOf(room)
         val order = target?.let { queue(JSONObject().put("op", "qLoadOf").put("target", it).put("family", "text")) as? JSONArray }
             ?.let { o -> (0 until o.length()).map { o.getJSONObject(it) }.firstOrNull { it.optString("receipt") == msgId } }
@@ -653,7 +660,7 @@ class LineOutbox(
         delivery(JSONObject().put("op", "cMark").put("key", key).put("unacked", unacked).put("now", now()))
         val p = order?.optJSONObject("order")
         val sentAt = (m.opt("at") as? Number)?.toLong() ?: p?.optLong("sentAt") ?: now()
-        val ok = send(room, Text(msgId, m.optString("text"), sentAt, p?.optJSONObject("reply"), p?.optBoolean("callback") ?: m.optBoolean("callbackRequest")), unacked)
+        val ok = send(room, Text(msgId, m.optString("text"), sentAt, p?.optJSONObject("reply"), p?.optBoolean("callback") ?: m.optBoolean("callbackRequest"), taskOf(m)), unacked)
         if (!ok) delivery(JSONObject().put("op", "cUnmark").put("key", key))
         return if (ok) "sent" else "failed"
     }
@@ -698,7 +705,7 @@ class LineOutbox(
             val startedAt = now()
             val order = o.optJSONObject("order") ?: JSONObject()
             val sentAt = (order.opt("sentAt") as? Number)?.toLong() ?: startedAt
-            val text = Text(msgId, order.optString("text"), sentAt, order.optJSONObject("reply"), order.optBoolean("callback"))
+            val text = Text(msgId, order.optString("text"), sentAt, order.optJSONObject("reply"), order.optBoolean("callback"), taskOf(order))
             if (!send(room, text, attempts)) {
                 delivery(JSONObject().put("op", "cUnmark").put("key", key))
                 break
@@ -778,6 +785,10 @@ class LineOutbox(
         val by = o.optJSONObject("attemptsBy") ?: return 0
         return by.keys().asSequence().sumOf { (by.opt(it) as? Number)?.toInt() ?: 0 }
     }
+
+    /** The task a stored or waiting text speaks of (id, title); null for a plain one. */
+    private fun taskOf(o: JSONObject): Pair<String, String>? =
+        (o.opt("relatedTaskId").orNull() as? String)?.ifEmpty { null }?.let { it to (o.opt("relatedTaskTitle").orNull() as? String).orEmpty() }
 
     private fun packetKey(room: String, msgId: String) = "$room|msg|$msgId"
 

@@ -202,6 +202,8 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     var puttingOff by rememberSaveable { mutableStateOf<String?>(null) }
     // 4477rc: the task whose done its creator confirms, on „Erledigung melden".
     var reporting by rememberSaveable { mutableStateOf<String?>(null) }
+    // 4477wx: the report its creator checks — the task and the member who gave it.
+    var checking by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     val write: (String, Boolean, () -> Unit) -> Unit = { id, once, change ->
         if (!once || inHand.add(id)) {
             cardWork.launch {
@@ -302,6 +304,20 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                 write(told, false) { day.tasks.report(told, photo) }
             },
             onBack = { reporting = null },
+            onMenu = onMenu,
+        )
+        return
+    }
+    val checked = checking
+    if (checked != null) {
+        val (id, member) = checked
+        AlltagCheckPage(
+            day, id, member,
+            onDecide = { approved, why ->
+                checking = null
+                write(id, false) { day.tasks.decide(id, member, approved, why) }
+            },
+            onBack = { checking = null },
             onMenu = onMenu,
         )
         return
@@ -491,6 +507,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                         write(mark.id, true) { day.tasks.callOff(mark.id) }
                     },
                     onPutOff = { id -> puttingOff = id },
+                    onCheck = { id, member -> checking = id to member },
                     onMore = { id -> write(id, false) { day.tasks.more(id) } },
                     onLess = { id -> write(id, false) { day.tasks.less(id) } },
                     onReopen = { id -> write(id, true) { day.tasks.reopen(id) } },

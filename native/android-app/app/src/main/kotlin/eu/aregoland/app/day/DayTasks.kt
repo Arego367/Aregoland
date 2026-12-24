@@ -25,8 +25,9 @@ import org.json.JSONObject
  * task's pictures: [photos] (4477sr). A group's task has its members, the
  * turns and who else sees it (4477vv); somebody else's opens to look at
  * (4477vw), „Löschen" there leaves it. Where the creator confirms, the tick asks
- * for the report ([reporting], [report], 4477rc). Not yet here: checking one
- * as the creator (4477wx), the reminders and the notices of a task let go or finished by its last sub-task
+ * for the report ([reporting], [report], 4477rc); as its creator the person
+ * checks it ([checking], [decide], 4477wx). Not yet here: the family point of
+ * a confirmed one (4477xd), the reminders and the notices of a task let go or finished by its last sub-task
  * (cover 4480).
  */
 
@@ -215,6 +216,8 @@ data class TaskCardRow(
     val withdrawn: Withdrawn?,
     /** Of my own shared task: how far what was sent for it is; null = nothing was. */
     val sending: TaskSending?,
+    /** The reports the person has to check as its creator. */
+    val reports: List<ReportedDone>,
 )
 
 /** A heading with its cards; [group] = the group's name, null = „Eigene Aufgaben", empty = a group nothing names. */
@@ -223,6 +226,11 @@ data class TaskSection(val group: String?, val rows: List<TaskCardRow>)
 /** A done to report (5.60): the task's [title] and who confirms it, null = its creator is not on it. */
 data class TaskReport(val title: String, val creator: String?)
 
+/** A done [name] reported on my task, waiting for my word (5.60); [member] = whose. */
+data class ReportedDone(val member: String, val name: String)
+
+/** The report to check: the task's [title], who reported and when (ms), the id of the [photo] given as proof. */
+data class ReportCheck(val title: String, val name: String, val at: Long?, val photo: String?)
 /** What a held-back task still waits for (`waitingOn`). */
 sealed interface TaskWait {
     data class Event(val title: String, val date: String) : TaskWait
@@ -346,8 +354,13 @@ class DayTasks internal constructor(
             photos = photosOn(item).map { it.id },
             withdrawn = withdrawn(f),
             sending = signs.ofFacts(f)?.let { sent[it] },
+            reports = reports(f, own),
         )
     }
+
+    /** Who reported a done that waits for the person, by the core's facts [f]. */
+    internal fun reports(f: JSONObject, own: Collection<String>): List<ReportedDone> =
+        records(f.optJSONArray("reports")).map { r -> ReportedDone(r.optString("id"), memberName(r.optString("id"), r.member("name") as? String, own)) }
 
     private fun photosOn(task: JSONObject?): List<TaskPhoto> = records(task?.member("photos") as? JSONArray).mapNotNull { p ->
         (p.member("attachmentId") as? String)?.takeIf { it.isNotEmpty() }?.let { TaskPhoto(it, p.member("mime") as? String ?: "") }
@@ -580,6 +593,29 @@ class DayTasks internal constructor(
         val had = photos.of(id)
         answers.answer("report", id, photo = photo)
         photos.sweep(had + listOfNotNull(photo?.id))
+    }
+
+    /** The report of [member] on [id] as the page „Erledigung prüfen" shows it; null when none waits any more. */
+    fun checking(id: String, member: String): ReportCheck? {
+        val me = core.myDeviceId()
+        val own = ownIds(me)
+        val task = store.task(id.substringBefore('@')) ?: return null
+        val day = id.substringAfter('@', "").ifEmpty { null }
+        val q = JSONObject().put("task", task).put("day", day ?: undefMark()).put("myDeviceId", me ?: undefMark()).put("own", JSONArray(own))
+        val r = records(ask("reports", q) as? JSONArray).firstOrNull { it.optString("id") == member } ?: return null
+        return ReportCheck(
+            title(task), memberName(member, r.member("name") as? String, own), (r.member("at") as? String)?.let { stampMs(it) },
+            (r.member("attachmentId") as? String)?.takeIf { it.isNotEmpty() },
+        )
+    }
+
+    /** „Bestätigen" or „Ablehnen" of that report; a declined one is open again, with [why] as a message in the chat. Its proof goes with it. */
+    fun decide(id: String, member: String, approved: Boolean, why: String) {
+        val had = photos.of(id)
+        val said = checking(id, member) ?: return
+        val state = answers.answer(if (approved) "approve" else "reject", id, member = member)
+        photos.sweep(had)
+        if (state == "rejected" && why.isNotBlank()) store.task(id.substringBefore('@'))?.let { answers.tell(member, said.name, why.trim(), it) }
     }
 
     /** One more on a counted habit. */

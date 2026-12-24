@@ -11542,6 +11542,7 @@
             "entry": "Der Haken in einer geteilten Liste geht auch an ihre Mitglieder",
             "refused": "Wer nur zusieht oder bestätigen lässt, hakt nichts direkt ab",
             "report": "Was der Ersteller bestätigt, wird gemeldet und lässt sich zurückziehen",
+            "decide": "Der Ersteller bestätigt oder lehnt ab, einmal und nur er",
             "turn": "Bei „Abwechselnd“ zählt der Haken des Erstellers für den, der dran ist"
           }
         },

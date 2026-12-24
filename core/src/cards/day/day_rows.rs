@@ -409,7 +409,7 @@ impl Session<'_> {
     }
 
     /// What the card of `item` says beside its title on `day` (4477qx):
-    /// `{series, count, locked, onlySet, viewOnly, shared, acts, byApproval, withdrawn, pending, isNew, turn, late,
+    /// `{series, count, locked, onlySet, viewOnly, shared, acts, byApproval, withdrawn, pending, reports, isNew, turn, late,
     /// stamp, calledOffBy, subs, subsDone}` — a series' occurrence, the taps of a counted habit (0 = not counted),
     /// content that is somebody else's, a task I only set, one I only look
     /// at, my report waiting for its creator, a trigger that let it go today,
@@ -423,7 +423,8 @@ impl Session<'_> {
     /// creator tick for the one who is up (4477uq). `withdrawn`: its creator
     /// deleted it or took me out and I have not decided yet — `{id, origin}`,
     /// `id` the stored task's, a series' occurrence names its series (4477ur).
-    /// `sends`: [`shared_by_me`] of the stored task.
+    /// `sends`: [`shared_by_me`] of the stored task. `reports`: what I have to
+    /// check on `day` as its creator (`own_answer.rs` `waiting_reports`).
     #[allow(clippy::too_many_arguments)]
     pub fn card_facts(&mut self, item: &Jv, all: &[Jv], day: &Jv, today: &Jv, now: &Jv, events: Option<&Jv>, me: &Me) -> R<Jv> {
         let master = master_of(item, all)?.clone();
@@ -495,6 +496,7 @@ impl Session<'_> {
             ("withdrawn", withdrawn),
             ("sends", sends),
             ("pending", Jv::Bool(waits_for_approval(&master, &members, day, me)?)),
+            ("reports", Jv::Arr(super::own_answer::waiting_reports(m, Some(day), me)?)),
             ("isNew", Jv::Bool(is_new)),
             ("turn", turn.unwrap_or(Jv::Null)),
             ("late", Jv::Bool(!locked && deadline_passed(&master, &members, now)?)),

@@ -312,7 +312,8 @@ import { loadInvitations } from "@/app/lib/calendar-invitations";
 import { durationMinutesOf, eventDatesInRange, fromMinutes, toMinutes } from "@/app/lib/event-span";
 import { loadTasks, loadTaskLists, expandTaskOccurrences, keepRevokedTask, deleteRevokedTask, isContentLockedFor, removeTask, isTaskVisible, ownMemberIndex } from "@/app/lib/tasks";
 import { parseRRule } from "@/app/lib/rrule";
-import type { CalendarEvent, Task, TaskInvitedMember, TaskList, TimeBlock } from "@/app/types";
+import type { CalendarEvent, Task, TaskList, TimeBlock } from "@/app/types";
+import type { WaitingReport } from "@/app/lib/tasks";
 import {
   MOMENTS_EVENT,
   readArchivedMomentsOfActiveProfile,
@@ -1655,7 +1656,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // 5261: the report sheet (member) and „Meldung prüfen" (owner) of a
   // confirmation task, as in Alltag.
   const [reportingGroupTask, setReportingGroupTask] = useState<{ task: Task; occDate?: string } | null>(null);
-  const [decidingGroupTask, setDecidingGroupTask] = useState<{ task: Task; member: TaskInvitedMember; occDate?: string } | null>(null);
+  const [decidingGroupTask, setDecidingGroupTask] = useState<{ task: Task; report: WaitingReport; occDate?: string } | null>(null);
   const taskMe = identity?.deviceId ?? "";
   const taskOwnIds = useOwnIds(taskMe);
   const taskActions = useTaskCardActions({
@@ -1869,7 +1870,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       onSnooze={taskActions.handleSnoozeItem}
       onCancel={(id) => taskActions.handleCancelItem(id)}
       onWithdrawReport={taskActions.handleToggleItem}
-      onOpenApproval={(task, member, occDate) => setDecidingGroupTask({ task, member, occDate })}
+      onOpenApproval={(task, report, occDate) => setDecidingGroupTask({ task, report, occDate })}
       onOpenItem={(task) => onOpenCalendar({ kind: "task", taskId: task.id.split("@")[0], date: task.dueDate || undefined }, groupId)}
       onKeepRevoked={(id) => { keepRevokedTask(id); setSnapshot(loadSnapshot()); }}
       onDeleteRevoked={(id) => { deleteRevokedTask(id); setSnapshot(loadSnapshot()); }}
@@ -3485,16 +3486,16 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       {decidingGroupTask && (
         <TaskApprovalDecideDialog
           task={decidingGroupTask.task}
-          member={decidingGroupTask.member}
+          report={decidingGroupTask.report}
           onApprove={() => {
             const d = decidingGroupTask;
             setDecidingGroupTask(null);
-            taskApproval.decide(d.task, d.member, "approved", undefined, d.occDate);
+            taskApproval.decide(d.task, d.report.id, "approved", undefined, d.occDate);
           }}
           onReject={(text) => {
             const d = decidingGroupTask;
             setDecidingGroupTask(null);
-            taskApproval.decide(d.task, d.member, "rejected", text, d.occDate);
+            taskApproval.decide(d.task, d.report.id, "rejected", text, d.occDate);
           }}
           onClose={() => setDecidingGroupTask(null)}
         />

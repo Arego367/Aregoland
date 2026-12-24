@@ -49,6 +49,8 @@ data class ListEntry(
     val withdrawn: Withdrawn?,
     /** Of my own shared entry: how far what was sent for it is; null = nothing was. */
     val sending: TaskSending?,
+    /** The reports the person has to check as its creator. */
+    val reports: List<ReportedDone>,
     val subs: List<ListEntry>,
 )
 
@@ -179,6 +181,7 @@ class DayLists internal constructor(private val core: AppCore, private val day: 
             opens = tasks.opens(item),
             withdrawn = tasks.withdrawn(e),
             sending = tasks.signs.ofFacts(e)?.let { sent[it] },
+            reports = tasks.reports(e, own),
             subs = subs,
         )
     }

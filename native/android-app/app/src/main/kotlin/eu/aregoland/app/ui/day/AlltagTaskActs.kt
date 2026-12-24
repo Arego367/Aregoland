@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.FinishedTask
 import eu.aregoland.app.day.PutOff
+import eu.aregoland.app.day.ReportedDone
 import eu.aregoland.app.day.TaskSending
 import eu.aregoland.app.day.WithdrawnLine
 import eu.aregoland.app.ui.dashboard.AvatarMenu
@@ -77,6 +78,8 @@ internal class TaskActs(
     val onDone: (JustFinished) -> Unit,
     val onCancel: (JustFinished) -> Unit,
     val onPutOff: (id: String) -> Unit,
+    /** The report of [member] on a task of mine: its page (4477wx). */
+    val onCheck: (id: String, member: String) -> Unit,
     val onMore: (id: String) -> Unit,
     val onLess: (id: String) -> Unit,
     /** „Wieder öffnen" and „Rückgängig". */
@@ -123,6 +126,22 @@ internal fun CardButtons(title: String, onDone: () -> Unit, onPutOff: () -> Unit
 internal fun WithdrawReport(title: String, onWithdraw: () -> Unit) {
     val name = label(R.string.day__approvalWithdraw)
     CardButton(R.string.day__approvalWithdraw, "$title: $name", Aregoland.colors.accent, onWithdraw)
+}
+
+/** Under a task of mine: who reported it done, each its own button to check it (5.60). */
+@Composable
+internal fun ReportRows(reports: List<ReportedDone>, onCheck: (member: String) -> Unit) {
+    val colors = Aregoland.colors
+    reports.forEach { r ->
+        Button(
+            onClick = { onCheck(r.member) },
+            colors = ButtonDefaults.buttonColors(containerColor = colors.warningSoft, contentColor = colors.warning),
+            contentPadding = BUTTON,
+        ) {
+            Glyph(R.drawable.ic_clock_3, null, tint = colors.warning, size = 12.dp)
+            Text(label(R.string.day__approvalReviewButton, r.name), modifier = Modifier.padding(start = 6.dp), style = MaterialTheme.typography.labelMedium)
+        }
+    }
 }
 
 /** A quieter button of a card; [spoken] names the task too. */

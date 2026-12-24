@@ -75,10 +75,10 @@ private fun storedPicture(id: String, edge: Int, bytes: (String) -> ByteArray?):
 }
 
 @Composable
-internal fun Picture(id: String, edge: Int, bytes: (String) -> ByteArray?, modifier: Modifier) {
+internal fun Picture(id: String, edge: Int, bytes: (String) -> ByteArray?, modifier: Modifier, scale: ContentScale = ContentScale.Crop) {
     val shown = storedPicture(id, edge, bytes)
     if (shown != null) {
-        Image(bitmap = shown, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
+        Image(bitmap = shown, contentDescription = null, contentScale = scale, modifier = modifier)
     } else {
         Box(modifier.background(Aregoland.colors.surface2))
     }
@@ -125,4 +125,4 @@ internal fun TaskPhotoStrip(photos: List<String>, bytes: (String) -> ByteArray?)
 }
 
 internal const val THUMB_EDGE = 320
-private const val STRIP_EDGE = 640
+internal const val STRIP_EDGE = 640

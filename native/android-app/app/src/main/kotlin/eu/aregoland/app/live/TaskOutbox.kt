@@ -9,6 +9,7 @@ import eu.aregoland.app.day.TaskSending
 import eu.aregoland.app.day.askDay
 import eu.aregoland.app.day.onWire
 import eu.aregoland.app.day.sameAccountAnswer
+import eu.aregoland.app.people.ChatView
 import eu.aregoland.app.people.NameFacts
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
@@ -31,7 +32,7 @@ import org.json.JSONObject
  * queue, a leave my waiting state — either would arrive after it.
  *
  * A report and a decision (5.60, 4477rc) are parked per day of a series
- * (card 5 `key`); the reward has no sender here yet (4477wx). What stays
+ * (card 5 `key`); the reward has no sender here yet (4477xd). What stays
  * parked goes again on the same line for all ten sorts.
  */
 class TaskOutbox(
@@ -106,6 +107,12 @@ class TaskOutbox(
         if (id.isEmpty() || member.isEmpty()) return
         val packet = msg.onWire()
         deliver(ROW_DECISION, "sendTaskApprovalDecision", to, JSONObject().put("kind", "task_approval_decision").put("taskId", id).put("memberDeviceId", member)) { packet }
+    }
+
+    /** A text of the chat like any other: stored there, then through the text's own queue. */
+    override fun discussion(peer: String, name: String, text: String, task: Pair<String, String>) {
+        ChatView(core, { self.me() }, { contact, t, msgId, at -> outbox.sendText(contact, t, msgId, at, task = task) })
+            .send(peer, name, text, System.currentTimeMillis(), task)
     }
 
     override fun revoke(msg: JSONObject, to: List<String>) {

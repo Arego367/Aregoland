@@ -79,7 +79,8 @@ import {
   ownDeviceIds,
   ownMemberIndex,
   memberStatusOn,
-  decideLocalApproval,
+  waitingReports,
+  type WaitingReport,
 } from "@/app/lib/tasks";
 import { taskViewOnly } from "@/app/lib/task-invitations";
 import {
@@ -583,7 +584,7 @@ export default function DayView({
   const [reportingTask, setReportingTask] = useState<{ task: Task; occDate?: string } | null>(null);
   const [decidingApproval, setDecidingApproval] = useState<{
     task: Task;
-    member: TaskInvitedMember;
+    report: WaitingReport;
     occDate?: string;
   } | null>(null);
 
@@ -1082,13 +1083,13 @@ export default function DayView({
   };
   const handleApprovalDecision = (
     task: Task,
-    member: TaskInvitedMember,
+    memberDeviceId: string,
     decision: 'approved' | 'rejected',
     rejectText?: string,
     occDate?: string,
   ) => {
     setDecidingApproval(null);
-    approvalActions.decide(task, member, decision, rejectText, occDate);
+    approvalActions.decide(task, memberDeviceId, decision, rejectText, occDate);
   };
 
   // 4698: the task card's buttons — one source for Alltag and the group (card 0.1.119).
@@ -1323,7 +1324,7 @@ export default function DayView({
                   onDecrementCounter={handleDecrementCounter}
                   onSnoozeItem={handleSnoozeItem}
                   onOpenItem={handleOpenItemEditor}
-                  onOpenApproval={(task, member, occDate) => setDecidingApproval({ task, member, occDate })}
+                  onOpenApproval={(task, report, occDate) => setDecidingApproval({ task, report, occDate })}
                   onKeepRevokedTask={handleKeepRevokedTask}
                   onDeleteRevokedTask={handleDeleteRevokedTask}
                   onCreateEntry={onCreateTask}
@@ -1363,7 +1364,7 @@ export default function DayView({
                     onDecrementCounter={handleDecrementCounter}
                     onSnoozeItem={handleSnoozeItem}
                     onOpenItem={handleOpenItemEditor}
-                    onOpenApproval={(task, member, occDate) => setDecidingApproval({ task, member, occDate })}
+                    onOpenApproval={(task, report, occDate) => setDecidingApproval({ task, report, occDate })}
                     // Withdrawn (removed me / deleted): its members are still on it until
                     // „Behalten"/„Löschen", so a new entry would reach them as a fresh
                     // share question — no add row, no editor there (P8-6).
@@ -1501,11 +1502,11 @@ export default function DayView({
         {decidingApproval && (
           <TaskApprovalDecideDialog
             task={decidingApproval.task}
-            member={decidingApproval.member}
+            report={decidingApproval.report}
             onApprove={() =>
-              handleApprovalDecision(decidingApproval.task, decidingApproval.member, 'approved', undefined, decidingApproval.occDate)}
+              handleApprovalDecision(decidingApproval.task, decidingApproval.report.id, 'approved', undefined, decidingApproval.occDate)}
             onReject={(text) =>
-              handleApprovalDecision(decidingApproval.task, decidingApproval.member, 'rejected', text, decidingApproval.occDate)}
+              handleApprovalDecision(decidingApproval.task, decidingApproval.report.id, 'rejected', text, decidingApproval.occDate)}
             onClose={() => setDecidingApproval(null)}
           />
         )}
@@ -2488,7 +2489,7 @@ function ContainerBubble({
   onSnoozeItem: (id: string, untilDay: string) => void;
   onOpenItem: (task: Task) => void;
   /** Prüf-Dialog des Urhebers für gemeldete Erledigungen (5.60). */
-  onOpenApproval?: (task: Task, member: TaskInvitedMember, occDate?: string) => void;
+  onOpenApproval?: (task: Task, report: WaitingReport, occDate?: string) => void;
   onAddItem?: (title: string) => void;
   onOpenEditContainer?: () => void;
   /** 4873ag: this list's page stands open beside the day view (0.1.120) — its pencil is marked. */
@@ -3079,20 +3080,6 @@ export function useTaskApprovalActions({
   todayIsoStr: string;
   refresh: () => void;
 }) {
-  /** Empfänger einer Freigabe-Nachricht (5.60): alle Mitglieder + Urheber, ohne
-   *  mein Konto (2944 e5 — meine anderen Geräte gleicht der Geräte-Abgleich ab). */
-  const approvalRecipients = useCallback(
-    (task: Task): string[] => {
-      const recipients = new Set<string>();
-      for (const m of task.invitedMembers ?? []) {
-        if (!isMineId(m.deviceId, myDeviceId, ownIds)) recipients.add(m.deviceId);
-      }
-      if (task.invitedBy && !isMineId(task.invitedBy, myDeviceId, ownIds)) recipients.add(task.invitedBy);
-      return Array.from(recipients);
-    },
-    [myDeviceId, ownIds],
-  );
-
   /** Meldet die eigene Erledigung einer Freigabe-Aufgabe (5.60) — mit optionalem
    *  Foto-Beweis: Blob in die Anhang-Ablage, Chunk-Fanout an die Empfänger, am
    *  Task reist nur der Verweis. Das Foto geht an JEDES belegte Gerät der
@@ -3151,41 +3138,48 @@ export function useTaskApprovalActions({
    *  Chat des Mitglieds (5.51-Mechanik). */
   const handleApprovalDecision = (
     task: Task,
-    member: TaskInvitedMember,
+    memberDeviceId: string,
     decision: 'approved' | 'rejected',
     rejectText?: string,
     occDate?: string,
   ) => {
     if (!myDeviceId) return;
-    const updated = decideLocalApproval(task.id, member.deviceId, decision, occDate);
-    if (!updated) { refreshTasksAndLists(); return; }
+    // 4477wx: whether it still waits, what is stored and who hears of it is the core's.
+    const said = answerTask(
+      decision === 'approved' ? 'approve' : 'reject',
+      occDate ? buildTaskOccurrenceId(task.id, occDate) : task.id,
+      { deviceId: myDeviceId, name: myName, own: ownIds },
+      undefined,
+      undefined,
+      memberDeviceId,
+    );
+    const updated = said.task;
+    if (said.state !== decision || !updated) { refreshTasksAndLists(); return; }
     // Familien-Belohnung (11.24): bestätigt der Verwalter die Freigabe eines
     // VERKNÜPFTEN Kindes, fällt EIN Punkt — pro VORKOMMEN bei wiederkehrenden
     // Aufgaben (occDate im Schlüssel + als Serien-Tag). Kein Punkt für ein Nicht-Kind.
     if (decision === 'approved') {
-      const award = mintFamilyRewardOnConfirm(member.deviceId, task, occDate ?? todayIsoStr, occDate);
+      const award = mintFamilyRewardOnConfirm(memberDeviceId, task, occDate ?? todayIsoStr, occDate);
       if (award) announceFamilyReward(award);
     }
-    const msg: TaskApprovalDecisionMessage = {
-      _t: 'task_approval_decision',
-      taskId: task.id,
-      senderDeviceId: updated.invitedBy ?? itemSpeakerOf(updated, myDeviceId),
-      memberDeviceId: member.deviceId,
-      decision,
-      updatedAt: updated.invitedMembers?.find((m) => m.deviceId === member.deviceId)?.updatedAt
-        ?? new Date().toISOString(),
-      date: occDate,
-    };
-    window.dispatchEvent(new CustomEvent('aregoland-send-task-approval-decision', {
-      detail: { msg, recipientDeviceIds: approvalRecipients(updated) },
-    }));
+    const packet = said.send.find((p) => p.way === 'decision');
+    if (packet) {
+      const msg: TaskApprovalDecisionMessage = {
+        _t: 'task_approval_decision',
+        senderDeviceId: updated.invitedBy ?? itemSpeakerOf(updated, myDeviceId),
+        ...packet.msg,
+      };
+      window.dispatchEvent(new CustomEvent('aregoland-send-task-approval-decision', {
+        detail: { msg, recipientDeviceIds: packet.to },
+      }));
+    }
     if (decision === 'rejected' && rejectText) {
       // Ablehnungs-Text als normale 1:1-Nachricht mit Aufgaben-Pille (5.51):
       // lokal in den Verlauf, dann über den bestehenden task_discussion-Sendepfad.
       // 3301 (H5c): in the conversation of the identity the task belongs to.
       const me = itemSpeakerOf(updated, myDeviceId);
       if (!me) { refreshTasksAndLists(); return; }
-      const roomId = deriveRoomId(me, member.deviceId);
+      const roomId = deriveRoomId(me, memberDeviceId);
       const msgId = `tdm-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
       const stored: StoredMessage = {
         id: msgId,
@@ -3204,7 +3198,7 @@ export function useTaskApprovalActions({
       }));
       window.dispatchEvent(new CustomEvent("aregoland-send-task-discussion", {
         detail: {
-          peerDeviceId: member.deviceId,
+          peerDeviceId: memberDeviceId,
           fromDeviceId: me,
           msgId,
           text: rejectText,
@@ -3446,7 +3440,7 @@ function ItemRow({
   onSnooze: (id: string, until: string) => void;
   onOpenItem: (task: Task) => void;
   /** Öffnet den Prüf-Dialog des Urhebers für eine gemeldete Erledigung (5.60). */
-  onOpenApproval?: (task: Task, member: TaskInvitedMember, occDate?: string) => void;
+  onOpenApproval?: (task: Task, report: WaitingReport, occDate?: string) => void;
   /** „Behalten"/„Löschen" auf einer zurückgezogenen geteilten Aufgabe (817g). */
   onKeepRevoked?: (id: string) => void;
   onDeleteRevoked?: (id: string) => void;
@@ -3711,21 +3705,14 @@ function TaskRowExtras({
   myDeviceId: string;
   day: string;
   indentClass?: string;
-  onOpenApproval?: (task: Task, member: TaskInvitedMember, occDate?: string) => void;
+  onOpenApproval?: (task: Task, report: WaitingReport, occDate?: string) => void;
   onKeepRevoked?: (id: string) => void;
   onDeleteRevoked?: (id: string) => void;
 }) {
   const { t } = useTranslation();
   const ownIds = useOwnIds(myDeviceId);
   const isInvited = (master.invitedMembers?.length ?? 0) > 0;
-  const isApprovalTask = !!master.requiresApproval && isInvited;
-  // Konto-weit (2944 e5): auch am Zweitgerät des Urhebers wird geprüft.
-  const reportedMembers = isApprovalTask && isMineId(master.invitedBy, myDeviceId, ownIds)
-    ? (master.invitedMembers ?? []).filter(
-        (m) => !isMineId(m.deviceId, myDeviceId, ownIds) &&
-          (master.recurrence ? !!m.pendingApprovals?.[day] : !!m.pendingApproval),
-      )
-    : [];
+  const reports = waitingReports(master, day, { deviceId: myDeviceId, own: ownIds });
   return (
     <>
       {/* 2754 (0.1.68): the task row carries the X of its own invitation —
@@ -3784,17 +3771,17 @@ function TaskRowExtras({
       {/* Prüf-Streifen (5.60) — nur beim Urheber: pro gemeldetem Mitglied ein
           eigener Knopf, öffnet den Bestätigen/Ablehnen-Dialog. Außerhalb des
           Titel-Buttons (kein Button im Button). */}
-      {onOpenApproval && reportedMembers.map((m) => (
+      {onOpenApproval && reports.map((r) => (
         <Button
-          key={m.deviceId}
+          key={r.id}
           variant="soft"
           tone="warning"
           size="sm"
-          onClick={() => onOpenApproval(master, m, master.recurrence ? day : undefined)}
+          onClick={() => onOpenApproval(master, r, master.recurrence ? day : undefined)}
           className={`${indentClass} mb-1 text-xs`}
         >
           <Clock3 size={12} aria-hidden="true" />
-          {t("day.approvalReviewButton", { name: m.name })}
+          {t("day.approvalReviewButton", { name: resolvePeerLabel(r.id, r.name) })}
         </Button>
       ))}
     </>
@@ -4009,7 +3996,7 @@ export function TaskCard({
   /** Own report of a confirmation task still waiting — take it back. */
   onWithdrawReport: (id: string) => void;
   onOpenItem: (task: Task) => void;
-  onOpenApproval?: (task: Task, member: TaskInvitedMember, occDate?: string) => void;
+  onOpenApproval?: (task: Task, report: WaitingReport, occDate?: string) => void;
   onKeepRevoked?: (id: string) => void;
   onDeleteRevoked?: (id: string) => void;
   onSubDone: (id: string) => void;

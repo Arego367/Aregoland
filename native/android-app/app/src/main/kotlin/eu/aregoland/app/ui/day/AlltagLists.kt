@@ -176,6 +176,7 @@ private fun ListBlock(
                 key(e.id) {
                     EntryRow(e, paint, acts, nested = false)
                     EntrySign(e, acts)
+                    if (e.reports.isNotEmpty()) Column(Modifier.padding(start = 56.dp, end = 8.dp)) { ReportRows(e.reports) { acts.onCheck(e.id, it) } }
                     e.withdrawn?.let {
                         Box(Modifier.padding(start = 56.dp, end = 8.dp)) { WithdrawnTask(it, e.title, acts.onKeepTask, acts.onDeleteTask) }
                     }

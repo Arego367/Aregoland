@@ -66,7 +66,7 @@ import { stampUpdatedAt } from '@/app/lib/calendar-sync';
 import { mergeTaskReplicas } from '@/app/lib/tasks-sync';
 import { buildCalendarResync, chunkCalendarResync } from '@/app/lib/calendar-resync';
 import { callSync } from '@/app/lib/day-core';
-import { TASKS_KEY, addListEntry, addTask, addTaskList, answerTask, askInTaskSession, changeTask, dayTaskRows, deleteRevokedList, deleteRevokedTask, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, keepRevokedList, loadTaskLists, loadTasks, makeTask, markTaskDone, putOffDays, removeTask, removeTaskList, saveTask, saveTaskList, taskDeadlinePassed, taskPhotoSenders, taskReminderRow, taskReminderRules, taskSwitches, taskSubtasks, taskSwitchFields, taskTicksNeeded, taskTurn, taskTurnsFor, taskVisibleStart, taskWaitChoices, taskWaitDeps, taskWaitRows, taskWaitingOn, unmarkTaskDone, updateTask, updateTaskList } from '@/app/lib/tasks';
+import { TASKS_KEY, addListEntry, addTask, addTaskList, answerTask, askInTaskSession, changeTask, dayTaskRows, deleteRevokedList, deleteRevokedTask, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, keepRevokedList, loadTaskLists, loadTasks, makeTask, markTaskDone, putOffDays, removeTask, removeTaskList, saveTask, saveTaskList, taskDeadlinePassed, taskPhotoSenders, taskReminderRow, taskReminderRules, taskSwitches, taskSubtasks, taskSwitchFields, taskTicksNeeded, taskTurn, taskTurnsFor, taskVisibleStart, taskWaitChoices, taskWaitDeps, taskWaitRows, taskWaitingOn, unmarkTaskDone, updateTask, updateTaskList, waitingReports } from '@/app/lib/tasks';
 import { renderReminderText, genericReminderTitle } from '@/app/lib/reminder-text';
 import { buildSnapshot } from '@/app/lib/day-widget';
 import { loadDayWidgetFilter } from '@/app/lib/day-preferences';
@@ -5189,6 +5189,33 @@ const taskAnswers = scenarioOf({
         const plain = make('ohne Bestätigung', { invitedBy: P, invitedMembers: people(P, ME) });
         const no = [report(watched), report(plain)];
         if (no.map((r) => r.state).join() !== 'viewer,nothing' || no.some((r) => r.send.length)) throw new Error(`nothing to report, yet ${no.map((r) => r.state).join()}`);
+      });
+      // 4477wx (5.60): its creator checks what was reported — once, of a series the one day, and nobody else does.
+      await ctx.step('decide', async () => {
+        const me = { deviceId: ME, own: [ME] };
+        const decide = (what: 'approve' | 'reject', id: string, who: string) => answerTask(what, id, { deviceId: ME, name: NO_NAME, own: [ME] }, undefined, undefined, who);
+        const waits = (id: string, day = DAY) => waitingReports(stored(id) as Task, day, me).map((r) => `${r.id}/${r.at}/${r.attachmentId ?? ''}`).join();
+        const pendingApproval = { reportedAt: T0, attachmentId: 'att-tm-proof' };
+        const reported = (...ids: string[]) => people(...ids).map((m) => (m.deviceId === ME ? m : { ...m, pendingApproval }));
+        const id = make('prüfen', { requiresApproval: true, invitedBy: ME, invitedMembers: reported(ME, P, Q) });
+        if (waits(id) !== `${P}/${T0}/att-tm-proof,${Q}/${T0}/att-tm-proof`) throw new Error(`to check: ${waits(id)}`);
+        const yes = decide('approve', id, P);
+        const packet = yes.send[0];
+        if (yes.state !== 'approved' || goes(yes) !== `decision:${[P, Q].sort().join('+')}`) throw new Error(`confirmed it is ${yes.state} and goes to ${goes(yes)}`);
+        if (packet.way !== 'decision' || packet.msg.memberDeviceId !== P || packet.msg.decision !== 'approved' || packet.msg.date || packet.msg.updatedAt !== member(id, P)?.updatedAt) throw new Error(`the decision says ${JSON.stringify(packet)}`);
+        if (member(id, P)?.status !== 'done' || member(id, P)?.pendingApproval || member(id, ME)?.status !== 'open') throw new Error(`confirmed leaves ${JSON.stringify(stored(id)?.invitedMembers)}`);
+        const no = decide('reject', id, Q);
+        if (no.state !== 'rejected' || member(id, Q)?.status !== 'open' || member(id, Q)?.pendingApproval || waits(id) !== '') throw new Error(`declined it is ${no.state}, ${JSON.stringify(member(id, Q))}`);
+        const series = make('prüfen, Serie', {
+          dueDate: '2026-11-01', recurrence: 'FREQ=DAILY', requiresApproval: true, invitedBy: ME,
+          invitedMembers: people(ME, P).map((m) => (m.deviceId === ME ? m : { ...m, pendingApprovals: { [DAY]: pendingApproval } })),
+        });
+        if (waits(series) !== `${P}/${T0}/att-tm-proof` || waits(series, '2026-11-05') !== '') throw new Error(`of a series to check: ${waits(series)}`);
+        const day = decide('approve', `${series}@${DAY}`, P).send[0];
+        if (day?.way !== 'decision' || day.msg.date !== DAY || !member(series, P)?.approvedDates?.[DAY] || member(series, P)?.pendingApprovals) throw new Error(`a day confirmed says ${JSON.stringify(day)}`);
+        const foreign = make('fremd, prüfen', { requiresApproval: true, invitedBy: P, invitedMembers: reported(P, ME, Q) });
+        const refused = [decide('approve', id, P), decide('reject', `${series}@${DAY}`, P), decide('approve', foreign, Q)];
+        if (refused.map((r) => r.state).join() !== 'nothing,nothing,nothing' || refused.some((r) => r.send.length) || waits(foreign) !== '') throw new Error(`nothing to decide, yet ${refused.map((r) => r.state).join()}`);
       });
       await ctx.step('turn', async () => {
         const id = make('abwechselnd', { dueDate: '2026-11-01', recurrence: 'FREQ=DAILY', turns: { order: [P, ME] }, invitedBy: ME, invitedMembers: people(P, ME) });

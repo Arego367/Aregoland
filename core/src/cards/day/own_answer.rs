@@ -3,8 +3,8 @@
 //! (`DayView.tsx`), so the web and the native app act by one rule.
 //!
 //! [`Session::answer`] is one act on one task, sub-task, list entry or
-//! occurrence: `tick`, `putOff`, `callOff`, `reopen` or `report`. It answers
-//! `{state, task?, day?, send}`:
+//! occurrence: `tick`, `putOff`, `callOff`, `reopen`, `report`, `approve` or
+//! `reject`. It answers `{state, task?, day?, send}`:
 //!
 //! * an **own** task moves as it always did (`tick`, `put_off`, `cancel`,
 //!   `reopen`) and nobody hears of it — but a one-off „Muss bis …" its creator
@@ -18,6 +18,10 @@
 //!   report (`report`); a tap on a waiting report takes it back. The act
 //!   `report` gives it, with a photo or without (4477rc): it waits on my
 //!   entry (`reported`) and goes as `report` to the others and the creator;
+//! * its creator **checks** a waiting report (4477wx): `approve` makes the
+//!   member's done count, `reject` opens it again (`approved`, `rejected`),
+//!   sent as `decision`; where none waits any more, `nothing`.
+//!   [`waiting_reports`] names the ones to check;
 //! * on a task **taken in turns** the creator's tick counts for the one who is
 //!   up (Q1142, `approved`), sent as `decision`.
 //!
@@ -42,7 +46,8 @@ type R<T> = Result<T, CoreError>;
 
 /// One act: `what` on `id`; `until` for „Verschieben", `at` = the stamp a
 /// call-off or a report carries, `name` = mine as it may stand on my entry,
-/// `photo` = a report's proof, `{attachmentId, mime}`.
+/// `photo` = a report's proof, `{attachmentId, mime}`, `member` = whose report
+/// `approve` and `reject` decide.
 pub struct Act<'a> {
     pub what: &'a str,
     pub id: Option<&'a Jv>,
@@ -51,6 +56,7 @@ pub struct Act<'a> {
     pub name: Option<&'a Jv>,
     pub at: Option<&'a Jv>,
     pub photo: Option<&'a Jv>,
+    pub member: Option<&'a Jv>,
     pub own: &'a [Jv],
 }
 
@@ -103,6 +109,33 @@ pub(super) fn reports(task: Option<&Jv>, me: &Me) -> R<bool> {
     Ok(is_invited(task)? && truthy(get(task, "requiresApproval")?) && truthy(by) && !me.is(by))
 }
 
+/// The reports on `task` that wait for this person, its creator (5.60) —
+/// `{id, name, at, attachmentId}` per member, of a series those of `day`.
+pub fn waiting_reports(task: Option<&Jv>, day: Option<&Jv>, me: &Me) -> R<Vec<Jv>> {
+    let mut out = Vec::new();
+    if !truthy(get(task, "requiresApproval")?) || !me.is(get(task, "invitedBy")?) {
+        return Ok(out);
+    }
+    let series = truthy(get(task, "recurrence")?);
+    for m in member_list(get(task, "invitedMembers")?)? {
+        let id = get(Some(&m), "deviceId")?;
+        if me.is(id) {
+            continue;
+        }
+        let report = if series { opt_index(get(Some(&m), "pendingApprovals")?, &key_text(day))? } else { get(Some(&m), "pendingApproval")?.cloned() };
+        if !truthy(report.as_ref()) {
+            continue;
+        }
+        out.push(obj(vec![
+            ("id", or_undef(id.cloned())),
+            ("name", or_undef(get(Some(&m), "name")?.cloned())),
+            ("at", or_undef(get(report.as_ref(), "reportedAt")?.cloned())),
+            ("attachmentId", or_undef(get(report.as_ref(), "attachmentId")?.cloned())),
+        ]));
+    }
+    Ok(out)
+}
+
 impl Session<'_> {
     pub fn answer(&mut self, a: &Act) -> R<Jv> {
         let me = Me { id: a.me, own: a.own };
@@ -122,6 +155,18 @@ impl Session<'_> {
             "tick" => self.answer_tick(a, &me, master, day.as_ref()),
             "putOff" => self.answer_put_off(a, &me, master, day.as_ref()),
             "report" => self.answer_report(a, &me, master, day.as_ref()),
+            "approve" | "reject" => {
+                // Only what waits is decided: not twice, and not one taken back meanwhile.
+                let mut waits = false;
+                for w in waiting_reports(m, day.as_ref(), &me)? {
+                    waits = waits || same(get(Some(&w), "id")?, a.member);
+                }
+                if !waits {
+                    return Ok(said("nothing"));
+                }
+                let word = if a.what == "approve" { "approved" } else { "rejected" };
+                self.answer_decide(a, &me, a.member, word, get(m, "id")?, day.as_ref())
+            }
             "callOff" | "reopen" => {
                 if view_only(m) {
                     return Ok(said("viewer"));
@@ -162,7 +207,7 @@ impl Session<'_> {
                     if truthy(get(Some(&t), "done")?) {
                         return Ok(said("nothing"));
                     }
-                    return self.answer_for_up(a, me, up.as_ref(), get(m, "id")?, d);
+                    return self.answer_decide(a, me, up.as_ref(), "approved", get(m, "id")?, Some(d));
                 }
             }
         }
@@ -242,27 +287,29 @@ impl Session<'_> {
         Ok(result("reported", Some(task), send))
     }
 
-    /// The creator's tick for the one who is up.
-    fn answer_for_up(&mut self, a: &Act, me: &Me, up: Option<&Jv>, id: Option<&Jv>, day: &Jv) -> R<Jv> {
-        let approved = Jv::s("approved");
-        let Some(task) = self.decide(id, up, Some(&approved), Some(day), a.own)? else { return Ok(said("nothing")) };
+    /// The creator's word on `who`'s done — a checked report, or the tick for the one who is up.
+    fn answer_decide(&mut self, a: &Act, me: &Me, who: Option<&Jv>, word: &str, id: Option<&Jv>, day: Option<&Jv>) -> R<Jv> {
+        let decision = Jv::s(word);
+        let Some(task) = self.decide(id, who, Some(&decision), day, a.own)? else { return Ok(said("nothing")) };
         let mut stamp = None;
         for x in member_list(get(Some(&task), "invitedMembers")?)? {
-            if same(get(Some(&x), "deviceId")?, up) {
+            if same(get(Some(&x), "deviceId")?, who) {
                 stamp = get(Some(&x), "updatedAt")?.cloned();
                 break;
             }
         }
-        let msg = obj(vec![
+        let mut msg = vec![
             ("taskId", or_undef(id.cloned())),
-            ("memberDeviceId", or_undef(up.cloned())),
-            ("decision", approved),
+            ("memberDeviceId", or_undef(who.cloned())),
+            ("decision", decision),
             ("updatedAt", stamp.unwrap_or_else(|| self.now_iso())),
-            ("date", day.clone()),
-        ]);
+        ];
+        if let Some(d) = day {
+            msg.push(("date", d.clone()));
+        }
         let to = others(&task, me)?;
-        let send = if to.is_empty() { Vec::new() } else { vec![packet("decision", to, msg)] };
-        Ok(result("approved", Some(task), send))
+        let send = if to.is_empty() { Vec::new() } else { vec![packet("decision", to, obj(msg))] };
+        Ok(result(word, Some(task), send))
     }
 
     fn answer_put_off(&mut self, a: &Act, me: &Me, master: &Jv, day: Option<&Jv>) -> R<Jv> {

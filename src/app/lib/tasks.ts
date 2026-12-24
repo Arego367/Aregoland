@@ -771,7 +771,7 @@ export function snoozeTask(id: string, until: string): Task | undefined {
 /** What `answerTask` did: nothing at all for `nothing`, `viewer`, `gone`; `report` = the caller asks for the report first (5.60). */
 export type TaskAnswerState =
   | "done" | "open" | "snoozed" | "moved" | "calledOff" | "lifted" | "approved"
-  | "report" | "reported" | "shared" | "nothing" | "viewer" | "gone";
+  | "report" | "reported" | "rejected" | "shared" | "nothing" | "viewer" | "gone";
 
 /** One packet an own tap has to send, still without who speaks (`deviceId`, `name`). */
 export type TaskAnswerPacket =
@@ -785,21 +785,40 @@ export type TaskAnswerPacket =
  * A person's own tap on a task, a sub-task, an entry or an occurrence
  * (4477uq, core `own_answer.rs`): „Erledigt", „Verschieben" (`until`),
  * „Absagen", „Wieder öffnen", and the report a confirmation task asks for
- * (5.60; `photo` = its proof). The core decides what it does on an own and on
+ * (5.60; `photo` = its proof), and its creator's word on `member`'s waiting
+ * report (`approve`, `reject`; `nothing` when none waits any more). The core decides what it does on an own and on
  * a shared task, stores it, and names in `send` who has to hear of it. `task`
  * = the changed master, `day` = the occurrence a report is for.
  */
 export function answerTask(
-  what: "tick" | "putOff" | "callOff" | "reopen" | "report",
+  what: "tick" | "putOff" | "callOff" | "reopen" | "report" | "approve" | "reject",
   id: string,
   me: { deviceId: string | null | undefined; name: ShareableName; own: Iterable<string> },
   until?: string,
   photo?: { attachmentId: string; mime: string },
+  member?: string,
 ): { state: TaskAnswerState; task?: Task; day?: string; send: TaskAnswerPacket[] } {
   return tasksAct("answer", {
-    what, id, until, myDeviceId: me.deviceId || undefined, name: me.name, own: [...me.own], at: nowIso(), photo,
+    what, id, until, myDeviceId: me.deviceId || undefined, name: me.name, own: [...me.own], at: nowIso(), photo, member,
     today: todayIso(), localToday: localTodayIso(),
   });
+}
+
+/** A member's reported done that waits for me, the task's creator (5.60). */
+export interface WaitingReport {
+  id: string;
+  name?: ShareableName;
+  /** When it was reported. */
+  at: string;
+  /** Its photo as proof, when it has one. */
+  attachmentId?: string;
+}
+
+/** The reports on `task` I have to check, of a series those of `day` (4477wx, core `waiting_reports`). */
+export function waitingReports(task: Task, day: string, me: { deviceId: string; own: Iterable<string> }): WaitingReport[] {
+  // Most tasks need no confirmation: nothing to ask then.
+  if (!task.requiresApproval) return [];
+  return tasksAsk<WaitingReport[]>("reports", { task, day, myDeviceId: me.deviceId || undefined, own: [...me.own] });
 }
 
 let putOffDaysOf: { day: string; days: { tomorrow: string; weekend: string; nextWeek: string } } | null = null;
@@ -1128,29 +1147,6 @@ export function applyRemoteApprovalReport(
   occDate?: string,
 ): boolean {
   return tasksAct<boolean>("remoteReport", { taskId, member, report, peer: transportPeerId, occDate, own: [...ownDeviceIds()] });
-}
-
-/**
- * Entscheidung des Urhebers über eine gemeldete Erledigung (5.60) — lokale
- * Schreibseite. `approved` setzt den Mitglieds-Status auf `done`, `rejected`
- * lässt ihn offen; beides räumt die Schwebe. Master-Stempel + Broadcast wie
- * {@link answerTask}, damit die eigenen Zweitgeräte des Urhebers
- * den Stand mitbekommen. Kein `task.status`-Spiegel — der Eintrag gehört
- * einem FREMDEN Mitglied, der eigene Status des Urhebers bleibt unberührt.
- *
- * Liefert den aktualisierten Master nur, wenn tatsächlich eine Meldung
- * schwebte (sonst `undefined` — z.B. Doppel-Tap nach bereits gefallener
- * Entscheidung).
- */
-export function decideLocalApproval(
-  taskId: string,
-  memberDeviceId: string,
-  decision: 'approved' | 'rejected',
-  occDate?: string,
-): Task | undefined {
-  // Only the creator's account decides (5.60); the stamp lies after the
-  // member's clock (2944 e4) — both in the core (`members.rs` `decide`).
-  return tasksAct<Task | undefined>("decide", { taskId, memberDeviceId, decision, occDate, own: [...ownDeviceIds()] });
 }
 
 /**

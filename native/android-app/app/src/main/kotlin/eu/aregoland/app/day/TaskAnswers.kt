@@ -14,7 +14,8 @@ import org.json.JSONObject
  *
  * Where the creator confirms (5.60) a tick only asks for the report; the page
  * „Erledigung melden" gives it as the act `report` (4477rc), its photo goes
- * after it.
+ * after it. The creator's word on it goes the same way (`approve`, `reject`,
+ * 4477wx), the reason as a message in the chat ([tell]).
  */
 internal class TaskAnswers(private val core: AppCore, private val send: TaskSend?) {
     private val names = NameFacts(core)
@@ -25,16 +26,17 @@ internal class TaskAnswers(private val core: AppCore, private val send: TaskSend
     /**
      * `tick`, `putOff` (until the day [until]), `callOff`, `reopen` or
      * `report` (with the proof [photo]) on a task, a sub-task, an entry or an
-     * occurrence. What the core did, by its word (`report` = nothing yet, the
+     * occurrence; `approve` or `reject` the waiting report of [member]. What the core did, by its word (`report` = nothing yet, the
      * report is asked first); null when it did not answer.
      */
-    fun answer(what: String, id: String, until: String? = null, photo: TaskPhoto? = null): String? {
+    fun answer(what: String, id: String, until: String? = null, photo: TaskPhoto? = null, member: String? = null): String? {
         val me = core.myDeviceId()
         val said = store.act(
             "answer",
             JSONObject().put("what", what).put("id", id).put("until", until ?: undefMark()).put("myDeviceId", me ?: undefMark())
                 .put("name", ownName()).put("own", JSONArray(store.ownIds(me))).put("at", isoNow())
-                .put("photo", photo?.let { JSONObject().put("attachmentId", it.id).put("mime", it.mime) } ?: undefMark()),
+                .put("photo", photo?.let { JSONObject().put("attachmentId", it.id).put("mime", it.mime) } ?: undefMark())
+                .put("member", member ?: undefMark()),
         ) as? JSONObject ?: return null
         val state = said.member("state") as? String
         val task = said.member("task") as? JSONObject ?: return state
@@ -53,13 +55,18 @@ internal class TaskAnswers(private val core: AppCore, private val send: TaskSend
                     send.report(mine("task_approval_report", msg, me), to)
                     if (photo != null) send.photos(msg.optString("taskId"), listOf(photo.id), to)
                 }
-                // The creator's tick for the one who is up (Q1142).
+                // The creator's word on a report, or the tick for the one who is up (Q1142).
                 "decision" -> send.decision(
                     JSONObject(msg.toString()).put("_t", "task_approval_decision").put("senderDeviceId", task.member("invitedBy") as? String ?: me), to,
                 )
             }
         }
         return state
+    }
+
+    /** The reason of a declined report, to [member] ([name] = the shared label) with the pill of [task]. */
+    fun tell(member: String, name: String, text: String, task: JSONObject) {
+        send?.discussion(member, name, text, task.optString("id") to (task.member("title") as? String).orEmpty())
     }
 
     private fun invite(task: JSONObject, me: String, to: List<String>) {

@@ -145,14 +145,17 @@ class ChatView(
     /**
      * Sends [text] to the contact [id] (named [name] for a new row) at [now]:
      * stored first, then handed to the line. Blocks for the door — call it
-     * off the main thread. False when it could not even be stored.
+     * off the main thread. False when it could not even be stored. [task] =
+     * the task (id, title) it speaks of: it stands with that task's pill
+     * (5.51); [sendText] then has to name the same one.
      */
-    fun send(id: String, name: String, text: String, now: Long): Boolean {
+    fun send(id: String, name: String, text: String, now: Long, task: Pair<String, String>? = null): Boolean {
         if (text.isBlank()) return false
         val room = room(id) ?: return false
         val msgId = now.toString()
         val msg = JSONObject().put("id", msgId).put("text", text).put("sender", "me").put("timestamp", clock(now))
-            .put("at", now).put("status", "sent").put("type", "text")
+            .put("at", now).put("status", "sent").put("type", if (task == null) "text" else "task_discussion_marker")
+        task?.let { (taskId, title) -> msg.put("relatedTaskId", taskId).put("relatedTaskTitle", title) }
         val history = JSONArray(core.ask(CARD_PEOPLE, "history", JSONObject().put("q", "load").put("room", room)) as? String ?: "[]")
         val list = (0 until history.length()).map { history.get(it) }.toMutableList()
         if (list.none { (it as? JSONObject)?.optString("id") == msgId }) list.add(msg)
@@ -160,7 +163,8 @@ class ChatView(
         val held = saved?.optString("held")?.let { runCatching { JSONArray(it) }.getOrNull() }
         if (held == null || (0 until held.length()).none { held.optString(it) == msgId }) return false
         if (!hasRow(id)) newRow(id, name, room, now)
-        chatsUpdate(id, text, now)
+        // The row's preview of a marker (`message-preview.ts`).
+        chatsUpdate(id, if (task == null) text else "📋 ${task.second}: $text", now)
         val outcome = runCatching { sendText?.invoke(id, text, msgId, now) }.getOrNull()
         if (outcome != null && !outcome.optBoolean("delivered")) {
             act(CARD_PEOPLE, "history", JSONObject().put("op", "status").put("room", room).put("ids", JSONArray().put(msgId).toString()).put("status", "pending"))

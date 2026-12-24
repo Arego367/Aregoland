@@ -20,7 +20,9 @@ import { Camera, Check, Clock, X } from "lucide-react";
 import { BottomSheet, DialogTitle } from "@/app/components/ui/AppDialog";
 import Button from "./Button";
 import TextField from "./TextField";
-import type { Task, TaskInvitedMember } from "@/app/types";
+import type { Task } from "@/app/types";
+import type { WaitingReport } from "@/app/lib/tasks";
+import { resolvePeerLabel } from "@/app/lib/app-helpers";
 import { compressPhotoToDataUrl } from "@/app/lib/moments";
 import { MissingAttachmentNotice } from "@/app/components/MissingMediaNotice";
 import { useAttachmentDataUrl } from "@/app/hooks/use-chat-media";
@@ -158,13 +160,13 @@ function ApprovalProofPhoto({ attachmentId, taskId }: { attachmentId: string; ta
 /** Prüfung des Urhebers: Meldung ansehen → bestätigen oder ablehnen (+ Text). */
 export function TaskApprovalDecideDialog({
   task,
-  member,
+  report,
   onApprove,
   onReject,
   onClose,
 }: {
   task: Task;
-  member: TaskInvitedMember;
+  report: WaitingReport;
   onApprove: () => void;
   /** `text` ist der optionale Ablehnungs-Text ("" = ohne Nachricht). */
   onReject: (text: string) => void;
@@ -174,12 +176,9 @@ export function TaskApprovalDecideDialog({
   const [rejecting, setRejecting] = useState(false);
   const [rejectText, setRejectText] = useState("");
 
-  const report = member.pendingApproval;
-  const reportedLabel = report
-    ? formatDateTime(report.reportedAt, {
-        day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
-      })
-    : "";
+  const reportedLabel = formatDateTime(report.at, {
+    day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
+  });
 
   return (
     <BottomSheet open onClose={onClose} className="max-w-lg mx-auto">
@@ -201,10 +200,10 @@ export function TaskApprovalDecideDialog({
         <p className="text-sm text-fg mb-1 font-medium truncate">{task.title}</p>
         <p className="text-xs text-fg-muted mb-4 flex items-center gap-1.5">
           <Clock size={12} aria-hidden="true" />
-          {t("day.approvalDecideReported", { name: member.name, time: reportedLabel })}
+          {t("day.approvalDecideReported", { name: resolvePeerLabel(report.id, report.name), time: reportedLabel })}
         </p>
 
-        {report?.attachmentId && (
+        {report.attachmentId && (
           <ApprovalProofPhoto attachmentId={report.attachmentId} taskId={task.id} />
         )}
 

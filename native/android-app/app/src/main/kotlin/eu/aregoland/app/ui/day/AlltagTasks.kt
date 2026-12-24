@@ -82,8 +82,8 @@ import java.util.Locale
  *
  * The buttons stand on a shared card too (4477uq); one its creator confirms is
  * reported (4477rc, AlltagReportPage.kt), and while the report waits only the
- * way back stands. Not yet here: a report to check (4477wx), the house's tasks
- * (4477rd).
+ * way back stands. Its creator has a button per report to check (4477wx,
+ * AlltagCheckPage.kt). Not yet here: the house's tasks (4477rd).
  */
 
 @Composable
@@ -223,6 +223,7 @@ private fun TaskCardView(task: TaskCardRow, paint: DayPaint, acts: TaskActs, mar
                 if (task.subsDone > 0) Small(label(R.string.day__subsDone, task.subsDone.toString(), (task.subs.size + task.subsDone).toString()))
                 NotDeliveredLine(task.sending, task.title, acts.onResend)
                 task.withdrawn?.let { WithdrawnTask(it, task.title, acts.onKeepTask, acts.onDeleteTask) }
+                ReportRows(task.reports) { acts.onCheck(task.id, it) }
                 if (task.acts && task.pending) WithdrawReport(task.title) { acts.onTick(task.id) }
                 else if (task.acts) CardButtons(task.title, { acts.onDone(mark()) }, { acts.onPutOff(task.id) }, { acts.onCancel(mark()) })
             }
