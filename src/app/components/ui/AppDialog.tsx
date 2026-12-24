@@ -270,6 +270,7 @@ function DialogShell(props: DialogShellProps): JSX.Element | null {
   // 6882: with the keyboard open a swipe in the window or beside it must not push
   // the whole page (and the window with it) off the top of the screen.
   const veilRef = React.useRef<HTMLDivElement | null>(null);
+  const veilPressed = React.useRef(false);
   React.useEffect(() => {
     if (!content || asColumn) return;
     const undo = [content, veilRef.current].map((el) => (el ? keepSwipesInWindow(el) : null));
@@ -339,8 +340,15 @@ function DialogShell(props: DialogShellProps): JSX.Element | null {
         ref={veilRef}
         data-state={state}
         className={cn('inset-visible', OVERLAY_BG, overlayZ(layer), OVERLAY_ANIM)}
+        // 6882p: a TAP beside the window closes it, not the mere touch — a swipe that
+        // starts there used to close it too. The tap must have begun here: the click
+        // that opened the window may still land on the veil.
         onPointerDown={() => {
-          if (outsideClosable) onClose();
+          veilPressed.current = true;
+        }}
+        onClick={() => {
+          if (veilPressed.current && outsideClosable) onClose();
+          veilPressed.current = false;
         }}
       />
       {/* Kein Ansage-Bereich nötig (0.1.64): `dialog`/`alertdialog` ist keine Live-Region —
