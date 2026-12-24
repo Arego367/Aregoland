@@ -543,9 +543,11 @@ export default function DayView({
     if (!groupId) return null;
     const own = new Set(getAccountRoster().map((d) => d.deviceId));
     if (myDeviceId) own.add(myDeviceId);
-    const members = loadGroupMembers(groupId).filter((m) => !!m.deviceId && !own.has(m.deviceId));
+    // A moved group's members and name stand under its new id.
+    const place = currentGroupId(groupId);
+    const members = loadGroupMembers(place).filter((m) => !!m.deviceId && !own.has(m.deviceId));
     const ids = onePerPerson(members.map((m) => m.deviceId), contactPeople.samePerson);
-    const name = loadPersistedChats().find((c) => c.id === groupId)?.name;
+    const name = loadPersistedChats().find((c) => c.id === place)?.name;
     return {
       contacts: ids.map((id) => {
         const m = members.find((x) => x.deviceId === id)!;

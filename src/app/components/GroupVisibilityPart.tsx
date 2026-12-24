@@ -12,6 +12,7 @@ import { resolvePeerLabel } from "@/app/lib/app-helpers";
 import { loadIdentity } from "@/app/auth/identity";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
+import { currentGroupId } from "@/app/lib/group-move";
 import { onePerPerson } from "@/app/lib/person-picker";
 import MultiSelect from "./MultiSelect";
 
@@ -24,7 +25,7 @@ export function useViewerCandidates(
   invitedIds: readonly string[],
   samePerson: (a: string, b: string) => boolean,
 ): { ids: string[]; nameOf: (id: string) => string } {
-  const members = useMemo(() => (groupId ? loadGroupMembers(groupId) : []), [groupId]);
+  const members = useMemo(() => (groupId ? loadGroupMembers(currentGroupId(groupId)) : []), [groupId]);
   const ids = useMemo(() => {
     if (!groupId) return [];
     const me = loadIdentity()?.deviceId;

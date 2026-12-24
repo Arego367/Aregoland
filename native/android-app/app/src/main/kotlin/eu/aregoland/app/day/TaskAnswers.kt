@@ -56,15 +56,16 @@ internal class TaskAnswers(private val core: AppCore, private val send: TaskSend
     /**
      * What the list page saves (4477vg, core `own_list.rs` `saveList`): a new
      * list ([id] null) or a stored one with its [people] (id and the name they
-     * are sent with, without me); [withMe] = I take part (5.66). Its people
+     * are sent with, without me); [withMe] = I take part (5.66), [viewers] =
+     * who else of its group sees it (4115t), null = as stored. Its people
      * get the list, who was taken out the withdrawal ([listLeft]). The list's
      * id, null when nothing was written.
      */
-    fun saveList(id: String?, title: String, people: List<Pair<String, String>>, withMe: Boolean): String? {
+    fun saveList(id: String?, title: String, people: List<Pair<String, String>>, withMe: Boolean, viewers: List<String>?): String? {
         val me = core.myDeviceId()
         val said = asked(
             "saveList",
-            mine().put("id", id ?: undefMark()).put("title", title).put("includeSelf", withMe)
+            mine().put("id", id ?: undefMark()).put("title", title).put("includeSelf", withMe).put("viewers", viewers?.let { JSONArray(it) } ?: undefMark())
                 .put("members", JSONArray(people.map { (p, name) -> JSONObject().put("deviceId", p).put("name", name) })),
         )
         val list = said?.member("list") as? JSONObject ?: return null
@@ -86,13 +87,15 @@ internal class TaskAnswers(private val core: AppCore, private val send: TaskSend
      * task ([id] null) or a stored one with the page's fields [patch], its
      * [people] (id and the name they are sent with, without me; null = as
      * stored) and those of its list; [withMe] = I do it too (5.66), null = as
-     * it was, else as in the list. They get the task, who was taken out the
-     * withdrawal. The task's id, null when nothing was written.
+     * it was, else as in the list; [viewers] = who else of its group sees it,
+     * null = as stored, else as its list's. They get the task, who was taken
+     * out the withdrawal. The task's id, null when nothing was written.
      */
-    fun saveTask(id: String?, patch: JSONObject, people: List<Pair<String, String>>?, withMe: Boolean?): String? {
+    fun saveTask(id: String?, patch: JSONObject, people: List<Pair<String, String>>?, withMe: Boolean?, viewers: List<String>?): String? {
         val args = mine().put("id", id ?: undefMark()).put("patch", patch)
         if (people != null) args.put("members", JSONArray(people.map { (p, name) -> JSONObject().put("deviceId", p).put("name", name) }))
         if (withMe != null) args.put("includeSelf", withMe)
+        if (viewers != null) args.put("viewers", JSONArray(viewers))
         return told(asked("saveTask", args))
     }
 

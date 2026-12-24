@@ -57,6 +57,7 @@ import eu.aregoland.app.day.TaskDepends
 import eu.aregoland.app.day.TaskEditing
 import eu.aregoland.app.day.TaskFor
 import eu.aregoland.app.day.TaskReminderRow
+import eu.aregoland.app.day.TaskTurns
 import eu.aregoland.app.day.member
 import eu.aregoland.app.day.undefMark
 import eu.aregoland.app.ui.dashboard.AvatarMenu
@@ -94,7 +95,11 @@ import org.json.JSONObject
  * it „Erledigung muss ich bestätigen". Saving sends the task to them and to
  * the people of its list, and tells who was taken out (`TaskAnswers`).
  *
- * Not yet here: a task of a group (4477vv) and somebody else's (4477vw).
+ * A task made in a Kreis group (4477vv) offers the group's members instead,
+ * from two people on „Abwechselnd erledigen" (5267x), and „Für alle in der
+ * Gruppe sichtbar" (4894): whoever of the group does not get it sees it.
+ *
+ * Not yet here: somebody else's task (4477vw).
  */
 
 /** Where the page starts: the stored task or occurrence [id], or a new one with the due date [due]. */
@@ -107,7 +112,7 @@ internal val TaskStartSaver = listSaver<TaskStart?, String?>(
 )
 
 /** What the page reads before it opens: the task and its rows, the repeat fields, a rule the fields cannot express in words, the stored colour and the colour row. */
-private class TaskRead(
+private data class TaskRead(
     val of: TaskEditing,
     val repeat: RepeatValue,
     val lockedRule: List<Pair<String, String?>>?,
@@ -115,7 +120,13 @@ private class TaskRead(
     val row: List<String>,
     val people: InvitePeople,
     val ownName: String,
-)
+    /** The group's name when the task was made in one (empty = nothing names it), and whether all of it sees the task. */
+    val group: String?,
+    val visible: Boolean,
+) {
+    /** The group's people who do not get it when it is for [people]. */
+    fun left(people: List<String>): List<String> = this.people.rows.map { it.id }.filter { row -> people.none { this.people.same(it, row) } }
+}
 
 private val CHOICES = listOf(
     "due" to R.string.day__reminderOnDue,
@@ -145,7 +156,10 @@ fun AlltagTaskForm(day: DayView, paint: DayPaint, start: TaskStart, onDone: () -
                 day.tasks.editing(start.id)?.let { of ->
                     val (repeat, locked) = ruleRepeat(day, of.task?.member("recurrence") as? String ?: "", of.task?.member("dueDate") as? String ?: start.due)
                     val color = (of.task?.member("color") as? String).orEmpty()
-                    TaskRead(of, repeat, locked, if (color.isEmpty()) "" else paint.valueOf(color), paint.row(), day.invitePeople(), day.ownName())
+                    val known = day.invitePeople()
+                    val place = of.group?.let { day.groupPlace(it, known) }
+                    TaskRead(of, repeat, locked, if (color.isEmpty()) "" else paint.valueOf(color), paint.row(), place?.people ?: known, day.ownName(), place?.name, false)
+                        .let { it.copy(visible = day.tasks.visibleStart(of.task, it.left(of.people.keys.toList()))) }
                 }
             }.getOrNull()
         }
@@ -179,6 +193,11 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
     var people by rememberSaveable(stateSaver = PickedSaver) { mutableStateOf(r.of.people.keys.toList()) }
     var withMe by rememberSaveable { mutableStateOf(r.of.withMe) }
     var approval by rememberSaveable { mutableStateOf(r.of.approval) }
+    var turnsOn by rememberSaveable { mutableStateOf(r.of.turns.isNotEmpty()) }
+    var turnsFirst by rememberSaveable { mutableStateOf(r.of.turns.firstOrNull().orEmpty()) }
+    var visible by rememberSaveable { mutableStateOf(r.visible) }
+    // Only a group's task is taken in turns.
+    val turns = remember(people, withMe, turnsFirst) { if (r.group == null) null else day.tasks.turns(people, withMe || people.isEmpty(), turnsFirst) }?.takeIf { it.offered }
     var colourRow by rememberSaveable { mutableStateOf(r.row) }
     var colourPageOpen by rememberSaveable { mutableStateOf(false) }
     var moreOpen by rememberSaveable { mutableStateOf(false) }
@@ -350,7 +369,8 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
         val repeat = rep
         val switches = sw
         val waitsFor = depends
-        val whom = if (r.of.asksPeople) TaskFor(people, r.people.rows.associate { it.id to it.snapshot }, withMe, approval) else null
+        val whom = TaskFor(people, r.people.rows.associate { it.id to it.snapshot }, withMe, approval, if (r.group == null) null else if (visible) r.left(people) else emptyList())
+        val order = turns?.order?.takeIf { turnsOn }
         val fields = JSONObject()
             .put("title", said)
             .put("dueDate", if (hasDue) due else undefMark())
@@ -366,6 +386,8 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
             // A rule the fields cannot express is not named, so it stays.
             val rule = if (hasDue && !ruleLocked) repeatRule(day, repeat) else null
             if (!ruleLocked) fields.put("recurrence", rule ?: undefMark())
+            // Without a repetition the core lets the turns go.
+            if (r.group != null) fields.put("turns", order?.let { JSONObject().put("order", JSONArray(it)) } ?: undefMark())
             day.tasks.save(if (editing) task?.optString("id") else null, fields, rows, switches, hasDue && (ruleLocked || rule != null), waitsFor, photos, picked, whom)
         }
     }
@@ -452,10 +474,15 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                     HorizontalDivider(color = colors.line)
                     TaskReminders(reminders, hasDue, onPickDate = { picking = it.toString() }, onAdd = { reminders = reminders + day.tasks.newReminder() }) { reminders = it }
                 }
-                if (r.of.asksPeople && (r.people.rows.isNotEmpty() || people.isNotEmpty())) {
+                if (r.people.rows.isNotEmpty() || people.isNotEmpty()) {
                     Group(label(R.string.day__taskGroupFor)) {
-                        Small(label(R.string.day__peopleFromContacts))
+                        val place = r.group?.ifEmpty { label(R.string.kreis__areaGroupTasks) }
+                        Small(if (place == null) label(R.string.day__peopleFromContacts) else label(R.string.day__peopleFromGroup, place))
                         WhomPart(day, r, people, { people = it }, withMe) { withMe = it }
+                        if (turns != null) TurnsPart(turnsOn, { turnsOn = it }, turns, hasDue && (ruleLocked || rep.on), { turnName(r, it, people) }) { turnsFirst = it }
+                        if (place != null) {
+                            SwitchLine(label(R.string.day__taskVisibleGroup), if (visible) label(R.string.day__taskVisibleOn, place) else label(R.string.day__taskVisibleOff), visible) { visible = it }
+                        }
                         if (people.isNotEmpty()) SwitchLine(label(R.string.day__editorRequiresApproval), null, approval) { approval = it }
                     }
                 }
@@ -520,13 +547,31 @@ private fun WhomPart(day: DayView, r: TaskRead, people: List<String>, onPeople: 
     val rows = listOf(PersonRow(SELF_ROW, label(R.string.day__peopleSelfRow, r.ownName.ifEmpty { label(R.string.menschen__unknownLabel) }), label(R.string.day__peopleYou))) +
         known.map { PersonRow(it.id, it.label, it.label) } + left.map { (id, name) -> PersonRow(id, name, name) }
     val pickedRows = rows.drop(1).map { it.value }.filter { row -> people.any { r.people.same(it, row) } }
-    PeoplePart(rows, (if (withMe || people.isEmpty()) listOf(SELF_ROW) else emptyList()) + pickedRows) { next ->
+    PeoplePart(rows, (if (withMe || people.isEmpty()) listOf(SELF_ROW) else emptyList()) + pickedRows, r.group) { next ->
         // No task for nobody: one tick stays; me alone is an own task.
         onWithMe(SELF_ROW in next)
         var out = people.filter { x -> pickedRows.none { it !in next && r.people.same(it, x) } }
         for (id in next) if (id != SELF_ROW && id !in pickedRows) out = day.togglePerson(out, id, r.people)
         onPeople(out)
     }
+}
+
+/** One of the [people] by the name its row shows; me by my own. */
+private fun turnName(r: TaskRead, id: String, people: List<String>): String =
+    if (id !in people) r.ownName else r.people.rows.firstOrNull { r.people.same(it.id, id) }?.label ?: r.of.people[id].orEmpty()
+
+/** „Abwechselnd erledigen" (5267x): on a repeating task who starts and how it goes on; without a repetition that it needs one. */
+@Composable
+private fun TurnsPart(on: Boolean, onSwitch: (Boolean) -> Unit, turns: TaskTurns, repeats: Boolean, nameOf: (String) -> String, onFirst: (String) -> Unit) {
+    SwitchLine(label(R.string.day__turnsSwitch), label(R.string.day__turnsSwitchHint), on, onSwitch)
+    if (!on) return
+    if (!repeats) return Small(label(R.string.day__turnsNeedRepeat))
+    val name = label(R.string.day__turnsFirst)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(name, style = MaterialTheme.typography.labelMedium, color = Aregoland.colors.textMuted)
+        PickSelect(turns.people.map { it to nameOf(it) }, turns.first, name, Modifier.fillMaxWidth(), onFirst)
+    }
+    Small(label(R.string.day__turnsAfter, turns.order.drop(1).joinToString(label(R.string.day__turnsThen)) { nameOf(it) }, nameOf(turns.first)))
 }
 
 /** The Erinnerung rows of a task (4894): what each counts from with its time; „Eigene" asks days or weeks before, „An einem bestimmten Tag" its date. */

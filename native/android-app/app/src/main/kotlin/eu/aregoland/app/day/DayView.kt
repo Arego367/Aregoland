@@ -94,6 +94,9 @@ data class InvitePeople(val rows: List<Row>, val personOf: Map<String, String>) 
     fun same(a: String, b: String): Boolean = a.isNotEmpty() && b.isNotEmpty() && (a == b || (personOf[a] ?: a) == (personOf[b] ?: b))
 }
 
+/** The Kreis group a task or list was made in: its [name] (empty = nothing names it) and its members as rows, one per person, without me. */
+data class GroupPlace(val name: String, val people: InvitePeople)
+
 /** The Woche view's settings (`DaysConfig`): days side by side, weekdays (0 = Monday), hour window. */
 data class DaysConfig(val count: Int, val selectedDays: List<Int>, val startHour: Int, val endHour: Int)
 
@@ -1128,6 +1131,28 @@ class DayView(
             for (j in 0 until members.length()) personOf[members.optString(j)] = pair.optString(0)
         }
         return InvitePeople(rows, personOf)
+    }
+
+    /**
+     * The members of the group [id] for a page that asks for people (web
+     * `groupPicker`, 4477vv): without my own devices, one row per person,
+     * named through the shared label. A moved group's stand under its new id.
+     * [known] = the persons of [invitePeople].
+     */
+    fun groupPlace(id: String, known: InvitePeople): GroupPlace {
+        val place = currentGroupId(id)
+        val own = tasks.ownIds(core.myDeviceId())
+        val list = core.ask(CARD_CIRCLE, "groups", JSONObject().put("q", "members").put("id", place)) as? String
+        val members = runCatching { JSONArray(list.orEmpty()) }.getOrDefault(JSONArray())
+        val rows = (0 until members.length()).mapNotNull { members.optJSONObject(it) }
+            .mapNotNull { m -> (m.member("deviceId") as? String)?.takeIf { it.isNotEmpty() && it !in own }?.let { it to m.member("displayName") as? String } }
+        val same = JSONArray(rows.map { (a, _) -> JSONArray(rows.map { (b, _) -> known.same(b, a) }) })
+        val kept = core.ask(CARD_PEOPLE, "persons", JSONObject().put("q", "onePer").put("same", same)) as? JSONArray ?: JSONArray()
+        return GroupPlace(
+            cards.groupName(place),
+            known.copy(rows = (0 until kept.length()).mapNotNull { rows.getOrNull(kept.optInt(it, -1)) }
+                .map { (device, name) -> InvitePeople.Row(device, names.peerLabel(device, unknownName, name), name) }),
+        )
     }
 
     /** `togglePerson`: picking adds the row's id, unpicking removes every id of that person (card 4 `persons` `toggle`). */

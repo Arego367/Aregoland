@@ -51,6 +51,8 @@ import {
   taskSubtasks,
   taskSwitches,
   taskSwitchFields,
+  taskTurnsFor,
+  taskVisibleStart,
   taskWaitChoices,
   taskWaitDeps,
   taskWaitRows,
@@ -77,6 +79,7 @@ import TaskListEditorModal, { type TaskListEditorPatch } from "./TaskListEditorM
 import { onePerPerson, togglePerson } from "@/app/lib/person-picker";
 import { TaskSendingLine } from "./SendingLine";
 import { useViewerCandidates } from "./GroupVisibilityPart";
+import { currentGroupId } from "@/app/lib/group-move";
 import PeoplePart, { SELF_ROW, type PersonRow } from "./PeoplePart";
 import { taskViewOnly } from "@/app/lib/task-invitations";
 
@@ -458,14 +461,12 @@ export default function TaskEditorModal({
   const groupId = initial?.groupId ?? defaultGroupId;
   const viewerCandidates = useViewerCandidates(groupId, memberIds, samePerson);
   const [visibleToAll, setVisibleToAll] = useState<boolean>(() =>
-    // a saved task: on when it had viewers, or nobody was left to view it
-    house ? house.visibleToAll !== false
-      : initial ? (initial.viewers?.length ?? 0) > 0 || viewerCandidates.ids.length === 0 : true,
+    house ? house.visibleToAll !== false : taskVisibleStart(initial, viewerCandidates.ids),
   );
   const pickedViewers = groupId && visibleToAll ? viewerCandidates.ids : [];
   // Where the people come from — „Alle aus <Gruppe/Haus>", the visibility line.
   const placeName = useMemo(
-    () => house?.name ?? (groupId ? loadPersistedChats().find((c) => c.id === groupId)?.name : undefined),
+    () => house?.name ?? (groupId ? loadPersistedChats().find((c) => c.id === currentGroupId(groupId))?.name : undefined),
     [house?.name, groupId],
   );
   // 4894: „Duplizieren" turns this page into „Neue Aufgabe" with everything kept.
@@ -479,10 +480,13 @@ export default function TaskEditorModal({
 
   // 5267x: the people who take turns — me when I take part, then the picked ones;
   // the order starts with „Wer fängt an".
-  const turnPeople = [...new Set([...(includeSelf && myDeviceId ? [myDeviceId] : []), ...memberIds])];
-  const turnStart = turnPeople.includes(turnsFirst) ? turnsFirst : turnPeople[0] ?? "";
-  const turnOrder = turnStart ? [...turnPeople.slice(turnPeople.indexOf(turnStart)), ...turnPeople.slice(0, turnPeople.indexOf(turnStart))] : [];
-  const turnsAvailable = !!groupId && !house && turnPeople.length >= 2;
+  const turns = useMemo(
+    () => taskTurnsFor(myDeviceId, includeSelf, memberIds, turnsFirst),
+    [myDeviceId, includeSelf, memberIds, turnsFirst],
+  );
+  const turnStart = turns.first ?? "";
+  const turnOrder = turns.order;
+  const turnsAvailable = !!groupId && !house && turns.offered;
   const canRecur = !!dueDate;
   const isRecurring = canRecur && (rruleLocked || repeat.on);
   const untilError = canRecur && !rruleLocked
@@ -852,7 +856,7 @@ export default function TaskEditorModal({
                       label={t("day.turnsFirst")}
                       value={turnStart}
                       onChange={setTurnsFirst}
-                      options={turnPeople.map((id) => ({ value: id, label: turnName(id) }))}
+                      options={turns.people.map((id) => ({ value: id, label: turnName(id) }))}
                     />
                     <p className="text-xs text-fg-muted">
                       {t("day.turnsAfter", {

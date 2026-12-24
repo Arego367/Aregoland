@@ -22,8 +22,9 @@ import org.json.JSONObject
  * „Neue Aufgabe" and „Aufgabe bearbeiten" ([editing], [save], [remove],
  * 4477qz), a task for others included (4477sw); what the core names beside
  * it is done by [TaskStore]: the change is noted for the own devices. The
- * task's pictures: [photos] (4477sr). Not yet here: the page of a shared
- * group task (4477vv) and of somebody else's (4477vw), the approval (4477rc), the
+ * task's pictures: [photos] (4477sr). A group's task has its members, the
+ * turns and who else sees it (4477vv). Not yet here: the page of somebody
+ * else's task (4477vw), the approval (4477rc), the
  * reminders and the notices of a task let go or finished by its last sub-task
  * (cover 4480).
  */
@@ -144,8 +145,8 @@ data class TaskSubLine(val id: String, val title: String, val done: Boolean, val
  * what it can be put into, by id, [ownLists] = where a new task goes,
  * [listNames] = every list's name. [holdsSubs] = it can have sub-tasks.
  * [people] = who else gets it, by id with the name shown, [withMe] = I do it
- * too (5.66), [approval] = I confirm its done (5.60); [asksPeople] = the page
- * has „Für wen": not yet at a group's task (4477vv).
+ * too (5.66), [approval] = I confirm its done (5.60). [group] = the Kreis
+ * group it was made in, [turns] = the order it goes round in (5267x).
  */
 data class TaskEditing(
     val task: JSONObject?,
@@ -163,11 +164,19 @@ data class TaskEditing(
     val people: Map<String, String>,
     val withMe: Boolean,
     val approval: Boolean,
-    val asksPeople: Boolean,
+    val group: String?,
+    val turns: List<String>,
 )
 
-/** Who a task is for, as its page says: [ids] without me, [names] = the name each contact goes by on the wire, [withMe] and [approval] as at [TaskEditing]. */
-data class TaskFor(val ids: List<String>, val names: Map<String, String?>, val withMe: Boolean, val approval: Boolean)
+/** „Abwechselnd erledigen": [offered] from two [people] on; it goes round in [order], [first] starts. */
+data class TaskTurns(val offered: Boolean, val first: String, val people: List<String>, val order: List<String>)
+
+/**
+ * Who a task is for, as its page says: [ids] without me, [names] = the name
+ * each row goes by on the wire, [withMe] and [approval] as at [TaskEditing].
+ * [viewers] = who else of its group sees it, null = it has no group.
+ */
+data class TaskFor(val ids: List<String>, val names: Map<String, String?>, val withMe: Boolean, val approval: Boolean, val viewers: List<String>?)
 
 /** The days „Verschieben" offers; [key] as the core names them. */
 enum class PutOff(internal val key: String) { TOMORROW("tomorrow"), WEEKEND("weekend"), NEXT_WEEK("nextWeek") }
@@ -389,15 +398,24 @@ class DayTasks internal constructor(
     internal fun withdrawn(facts: JSONObject): Withdrawn? =
         (facts.member("withdrawn") as? JSONObject)?.let { Withdrawn(it.optString("id"), it.member("origin") == "removed") }
 
-    /** A tap opens its page: the task is the person's, for others too — but not yet a shared one of a group (4477vv) nor somebody else's (4477vw). */
+    /** A tap opens its page: the task is the person's, for others too — but not yet somebody else's (4477vw). */
     internal fun opens(item: JSONObject, own: Collection<String>): Boolean {
         val by = (item.member("invitedBy") as? String).orEmpty()
-        return item.member("viewer") != true && (by.isEmpty() || by in own) && !(ofGroup(item) && shared(item))
+        return item.member("viewer") != true && (by.isEmpty() || by in own)
     }
 
-    private fun ofGroup(item: JSONObject?): Boolean = !(item?.member("groupId") as? String).isNullOrEmpty()
+    /** Whether „Für alle in der Gruppe sichtbar" opens on; [left] = the group's people who do not get the [task]. */
+    fun visibleStart(task: JSONObject?, left: List<String>): Boolean =
+        ask("visibleStart", JSONObject().put("task", task ?: undefMark()).put("left", JSONArray(left))) == true
 
-    private fun shared(item: JSONObject?): Boolean = SHARED_WITH.any { ((item?.member(it) as? JSONArray)?.length() ?: 0) > 0 }
+    /** Who takes turns among [people] (without me) and me, when I do it too; [first] = who was chosen to start. */
+    fun turns(people: List<String>, withMe: Boolean, first: String): TaskTurns {
+        val q = JSONObject().put("myDeviceId", core.myDeviceId() ?: undefMark()).put("includeSelf", withMe).put("people", JSONArray(people)).put("first", first)
+        val said = ask("turnsFor", q) as? JSONObject ?: JSONObject()
+        return TaskTurns(said.optBoolean("offered"), said.member("first") as? String ?: "", ids(said.optJSONArray("people")), ids(said.optJSONArray("order")))
+    }
+
+    private fun ids(a: JSONArray?): List<String> = (0 until (a?.length() ?: 0)).mapNotNull { a?.opt(it) as? String }
 
     /** What the page opens with: [id] = a stored task (an occurrence opens its series), null = a new one; null when it is gone or has no page here ([opens]). */
     fun editing(id: String?): TaskEditing? {
@@ -436,7 +454,8 @@ class DayTasks internal constructor(
             people = others.associate { m -> m.optString("deviceId").let { it to memberName(it, m.member("name") as? String, mineIds) } },
             withMe = others.isEmpty() || mine.isNotEmpty(),
             approval = task?.member("requiresApproval") == true,
-            asksPeople = !ofGroup(task),
+            group = (task?.member("groupId") as? String)?.takeIf { it.isNotEmpty() },
+            turns = ids((task?.member("turns") as? JSONObject)?.optJSONArray("order")),
         )
     }
 
@@ -466,12 +485,12 @@ class DayTasks internal constructor(
      * ([depends]) come first, then it waits for them. Its [pictures] go onto
      * it as references; of these, the ones it had and the ones [picked] on the
      * page, those no task carries afterwards are deleted. [whom] = who it is
-     * for, null = the page did not ask; they and the people of its list get it
+     * for; they, the people of its list and who may look at it get it
      * ([TaskAnswers.saveTask]).
      */
     fun save(
         id: String?, fields: JSONObject, reminders: List<TaskReminderRow>, switches: TaskSwitches, repeats: Boolean, depends: TaskDepends,
-        pictures: List<TaskPhoto>, picked: List<String>, whom: TaskFor?,
+        pictures: List<TaskPhoto>, picked: List<String>, whom: TaskFor,
     ) {
         val had = id?.let(photos::of).orEmpty()
         val rows = reminders.map {
@@ -485,14 +504,14 @@ class DayTasks internal constructor(
         val made = (if (depends.on && depends.beforeOn) depends.drafts else emptyList()).mapNotNull { d ->
             // An entry of a shared list goes to its people; a list gone meanwhile leaves a task of its own.
             val made = d.listId.takeIf { it.isNotEmpty() }?.let { answers.addEntry(it, d.title) }
-            (made ?: answers.saveTask(null, JSONObject().put("title", d.title), null, null))?.let(TaskWaitRow::once)
+            (made ?: answers.saveTask(null, JSONObject().put("title", d.title), null, null, null))?.let(TaskWaitRow::once)
         }
         val waits = ask("waitDeps", JSONObject().put("rows", JSONArray((rowsOn + made).map { it.json() }))) as? JSONArray
         patch.put("photos", if (pictures.isEmpty()) undefMark() else JSONArray(pictures.map { JSONObject().put("attachmentId", it.id).put("mime", it.mime) }))
         patch.put("dependsOn", waits?.takeIf { it.length() > 0 } ?: undefMark())
-        if (whom != null) patch.put("requiresApproval", if (whom.approval && whom.ids.isNotEmpty()) true else undefMark())
+        patch.put("requiresApproval", if (whom.approval && whom.ids.isNotEmpty()) true else undefMark())
         // With nobody picked its list alone says whether I do it too.
-        answers.saveTask(id, patch, whom?.ids?.map { it to day.inviteeName(it, whom.names[it]) }, whom?.takeIf { it.ids.isNotEmpty() }?.withMe)
+        answers.saveTask(id, patch, whom.ids.map { it to day.inviteeName(it, whom.names[it]) }, whom.withMe.takeIf { whom.ids.isNotEmpty() }, whom.viewers)
         photos.sweep(had + picked)
     }
 
@@ -554,8 +573,6 @@ class DayTasks internal constructor(
 
     companion object {
         private const val OWN = ""
-        /** Who else a task goes to: its members and, in a group, who may see it. */
-        private val SHARED_WITH = listOf("invitedMembers", "viewers")
         private const val TASK_PLACES = "aregoland_task_places"
         /** „Aufgaben auf einmal": the choices and the default (`TASKS_AT_ONCE`). */
         private val AT_ONCE = 2..5

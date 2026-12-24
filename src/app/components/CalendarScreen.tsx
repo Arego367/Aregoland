@@ -4599,16 +4599,18 @@ export function EventFormModal({
   // In a group its members (one row per person, without me), otherwise the
   // contacts; me first as „<Name> (du)".
   const groupId = initial?.groupId ?? defaultGroupId;
+  // A moved group's members and name stand under its new id; the entry keeps the one it has.
+  const groupPlace = groupId ? currentGroupId(groupId) : undefined;
   const groupMembers = useMemo(() => {
-    if (!groupId) return null;
+    if (!groupPlace) return null;
     const me = loadIdentity()?.deviceId;
     const own = new Set(getAccountRoster().map((d) => d.deviceId));
     if (me) own.add(me);
-    const members = loadGroupMembers(groupId).filter((m) => !!m.deviceId && !own.has(m.deviceId));
+    const members = loadGroupMembers(groupPlace).filter((m) => !!m.deviceId && !own.has(m.deviceId));
     return onePerPerson(members.map((m) => m.deviceId), people.samePerson)
       .map((id) => members.find((m) => m.deviceId === id)!)
       .map((m) => ({ deviceId: m.deviceId, displayName: m.displayName }));
-  }, [groupId, people]);
+  }, [groupPlace, people]);
   // 4699y: a house's members, one row per person, without my own devices.
   const houseMembers = useMemo(() => {
     if (!house) return null;
@@ -4621,8 +4623,8 @@ export function EventFormModal({
   }, [house, people]);
   const candidateRows: { deviceId: string; displayName?: string }[] = houseMembers ?? groupMembers ?? people.rows;
   const groupName = useMemo(
-    () => (groupId ? loadPersistedChats().find((c) => c.id === groupId)?.name : undefined),
-    [groupId],
+    () => (groupPlace ? loadPersistedChats().find((c) => c.id === groupPlace)?.name : undefined),
+    [groupPlace],
   );
 
   // ── „Für alle in der Gruppe sichtbar" (4699, replaces the viewer list of 4115r) ──

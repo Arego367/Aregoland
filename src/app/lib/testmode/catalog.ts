@@ -66,7 +66,7 @@ import { stampUpdatedAt } from '@/app/lib/calendar-sync';
 import { mergeTaskReplicas } from '@/app/lib/tasks-sync';
 import { buildCalendarResync, chunkCalendarResync } from '@/app/lib/calendar-resync';
 import { callSync } from '@/app/lib/day-core';
-import { TASKS_KEY, addListEntry, addTask, addTaskList, answerTask, askInTaskSession, changeTask, dayTaskRows, deleteRevokedList, deleteRevokedTask, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, keepRevokedList, loadTaskLists, loadTasks, makeTask, markTaskDone, putOffDays, removeTask, removeTaskList, saveTask, saveTaskList, taskDeadlinePassed, taskReminderRow, taskReminderRules, taskSwitches, taskSubtasks, taskSwitchFields, taskTicksNeeded, taskTurn, taskWaitChoices, taskWaitDeps, taskWaitRows, taskWaitingOn, unmarkTaskDone, updateTask, updateTaskList } from '@/app/lib/tasks';
+import { TASKS_KEY, addListEntry, addTask, addTaskList, answerTask, askInTaskSession, changeTask, dayTaskRows, deleteRevokedList, deleteRevokedTask, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, keepRevokedList, loadTaskLists, loadTasks, makeTask, markTaskDone, putOffDays, removeTask, removeTaskList, saveTask, saveTaskList, taskDeadlinePassed, taskReminderRow, taskReminderRules, taskSwitches, taskSubtasks, taskSwitchFields, taskTicksNeeded, taskTurn, taskTurnsFor, taskVisibleStart, taskWaitChoices, taskWaitDeps, taskWaitRows, taskWaitingOn, unmarkTaskDone, updateTask, updateTaskList } from '@/app/lib/tasks';
 import { renderReminderText, genericReminderTitle } from '@/app/lib/reminder-text';
 import { buildSnapshot } from '@/app/lib/day-widget';
 import { loadDayWidgetFilter } from '@/app/lib/day-preferences';
@@ -5571,6 +5571,23 @@ const taskShare = scenarioOf({
         if (saveTask(id, { patch: {}, members: as(Q) }, me).to.join() !== [Q, V].join()) throw new Error('a page that says nothing of the viewers dropped them');
         const r = saveTask(id, { patch: {}, members: as(Q), viewers: [] }, me);
         if (r.to.join() !== Q || r.removed?.join() !== V) throw new Error(`unticked viewer: ${r.removed?.join()}`);
+      });
+      await ctx.step('turns', async () => {
+        const say = (x: { offered: boolean; order: string[] }) => `${x.offered} ${x.order.join()}`;
+        if (say(taskTurnsFor(ME, true, [P, Q, P], Q)) !== `true ${[Q, ME, P].join()}`) throw new Error('the round does not start with the one chosen');
+        if (say(taskTurnsFor(ME, true, [P, Q], V)) !== `true ${[ME, P, Q].join()}`) throw new Error('somebody not in the task starts');
+        if (taskTurnsFor(ME, false, [P], '').offered) throw new Error('one person alone takes turns');
+        // Saved on my second device: my turn stands under my row's id.
+        saveTask(id, { patch: { recurrence: 'FREQ=WEEKLY;BYDAY=TU', turns: { order: [Q, MY2] } } }, { ...me, deviceId: MY2 });
+        if (stored(id)?.turns?.order.join() !== [Q, ME].join() || ids(stored(id)) !== both(ME, Q)) throw new Error(`the round is ${stored(id)?.turns?.order.join()}`);
+        saveTask(id, { patch: { recurrence: undefined } }, me);
+        if (stored(id)?.turns) throw new Error('the turns stayed without a repetition');
+      });
+      await ctx.step('visible', async () => {
+        const t = stored(id);
+        if (!t || !taskVisibleStart(null, [V])) throw new Error('a new task is not for the whole group to see');
+        if (taskVisibleStart({ ...t, viewers: undefined }, [V])) throw new Error('a task kept from somebody opens as seen by all');
+        if (!taskVisibleStart({ ...t, viewers: [V] }, [V]) || !taskVisibleStart({ ...t, viewers: undefined }, [])) throw new Error('a task everybody sees opens as kept from somebody');
       });
       await ctx.step('refused', async () => {
         const n = loadTasks().length;

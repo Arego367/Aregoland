@@ -55,8 +55,9 @@ private const val PEOPLE_SEARCH_FROM = 9
 /** One row of „Für wen": [label] in the list, [short] in the closed row („Du" for me). */
 internal data class PersonRow(val value: String, val label: String, val short: String)
 
+/** [placeName] = the group the people come from: with everybody ticked the row says „Alle aus …". */
 @Composable
-internal fun PeoplePart(rows: List<PersonRow>, picked: List<String>, onChange: (List<String>) -> Unit) {
+internal fun PeoplePart(rows: List<PersonRow>, picked: List<String>, placeName: String? = null, onChange: (List<String>) -> Unit) {
     val colors = Aregoland.colors
     var open by rememberSaveable { mutableStateOf(false) }
     val chosen = rows.filter { it.value in picked }
@@ -65,7 +66,8 @@ internal fun PeoplePart(rows: List<PersonRow>, picked: List<String>, onChange: (
     @Composable
     fun more(n: Int): List<String> = if (moreThan > n) listOf(label(R.string.day__peopleMore, (moreThan - n).toString())) else emptyList()
     val onlyMe = chosen.size == 1 && chosen[0].value == SELF_ROW
-    val title = if (onlyMe) label(R.string.day__peopleOnlyYou) else (names.take(3) + more(3)).joinToString(", ")
+    val everybody = rows.size > 1 && chosen.size == rows.size
+    val title = if (everybody && !placeName.isNullOrEmpty()) label(R.string.day__peopleAll, placeName) else if (onlyMe) label(R.string.day__peopleOnlyYou) else (names.take(3) + more(3)).joinToString(", ")
     val countOf = label(R.string.calendar__form__countOf, chosen.size.toString(), rows.size.toString())
     val line = (names.take(4) + more(4)).joinToString(", ") + " · " + countOf
     val shape = RoundedCornerShape(12.dp)

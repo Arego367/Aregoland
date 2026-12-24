@@ -70,9 +70,10 @@ data class DayList(
 /**
  * What the list page opens with: [people] = who else is in it, by id, with the
  * name shown; [withMe] = I take part (5.66); [locked] = somebody else's
- * content (163b), [viewOnly] = only to look at.
+ * content (163b), [viewOnly] = only to look at. [group] = the Kreis group it
+ * was made in, [viewers] = who else of it sees the list.
  */
-data class ListEditing(val title: String, val people: Map<String, String>, val withMe: Boolean, val locked: Boolean, val viewOnly: Boolean)
+data class ListEditing(val title: String, val people: Map<String, String>, val withMe: Boolean, val locked: Boolean, val viewOnly: Boolean, val group: String?, val viewers: List<String>)
 
 class DayLists internal constructor(private val core: AppCore, private val day: DayView, private val tasks: DayTasks) {
     /** Every list with its entries on [date], in the order of the store. */
@@ -119,12 +120,14 @@ class DayLists internal constructor(private val core: AppCore, private val day: 
             withMe = others.isEmpty() || mine.isNotEmpty(),
             locked = by.isNotEmpty() && by !in own,
             viewOnly = list.member("viewer") == true,
+            group = (list.member("groupId") as? String)?.takeIf { it.isNotEmpty() },
+            viewers = (list.member("viewers") as? JSONArray).let { v -> (0 until (v?.length() ?: 0)).mapNotNull { v?.opt(it) as? String } },
         )
     }
 
-    /** A new list (null) or what the page of [id] changed, with its [people] (picker or member ids); the list's id, null when nothing was written. */
-    fun save(id: String?, title: String, people: List<String>, withMe: Boolean, snapshots: Map<String, String?>): String? =
-        tasks.answers.saveList(id, title, people.map { it to day.inviteeName(it, snapshots[it]) }, withMe)
+    /** A new list (null) or what the page of [id] changed, with its [people] (picker or member ids) and the [viewers] of its group (null = as stored); the list's id, null when nothing was written. */
+    fun save(id: String?, title: String, people: List<String>, withMe: Boolean, snapshots: Map<String, String?>, viewers: List<String>?): String? =
+        tasks.answers.saveList(id, title, people.map { it to day.inviteeName(it, snapshots[it]) }, withMe, viewers)
 
     /** „Löschen": the list goes, its entries stay as tasks of their own. */
     fun remove(id: String) { tasks.act("removeList", JSONObject().put("id", id)) }

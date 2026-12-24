@@ -1921,6 +1921,12 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
             let yes = |n: &str| matches!(g(n), Some(Jv::Bool(true)));
             Some(super::task_editor::switch_fields(g("switches"), yes("hasDue"), yes("repeats"))?)
         }
+        // 4477vv: what the page of a group's task has more of.
+        "visibleStart" => Some(Jv::Bool(super::task_group::visible_start(g("task"), g("left"))?)),
+        "turnsFor" => {
+            let takes_part = matches!(g("includeSelf"), Some(Jv::Bool(true)));
+            Some(super::task_group::turns_for(g("myDeviceId"), takes_part, g("people"), g("first"))?)
+        }
         // 4477sq: „Wartet auf …" — the stored rows, what can be added, and what they save.
         "waitRows" => Some(list(s.wait_rows(g("task"), g("allTasks"), g("events"))?)),
         "waitChoices" => Some(list(s.wait_choices(g("id"), g("allTasks"), &super::members::own_of(g("own")), g("events"))?)),

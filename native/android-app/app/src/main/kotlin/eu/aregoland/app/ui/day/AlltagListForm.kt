@@ -72,8 +72,10 @@ import kotlinx.coroutines.withContext
  * it has one row per person from the contacts and „Ich mache selbst mit".
  * Somebody else's list opens to look at, with „Löschen" only.
  *
- * Not yet here: who else of a group sees it (4477vv; what stands stays) and
- * the kind „Einkaufsliste" (4477re).
+ * On a list made in a Kreis group who of it is not invited can be ticked to
+ * see it (4115t, 4477vv).
+ *
+ * Not yet here: the kind „Einkaufsliste" (4477re).
  */
 
 /** Where the page starts: the stored list [id], or a new one (null). */
@@ -86,7 +88,10 @@ internal val ListStartSaver = listSaver<ListStart?, String?>(
 )
 
 /** What the page reads before it opens; [of] null = a new list. */
-private class ListRead(val of: ListEditing?, val people: InvitePeople)
+private class ListRead(val of: ListEditing?, val people: InvitePeople, val group: InvitePeople? = null) {
+    /** The group's people who are not among [people]. */
+    fun left(people: List<String>): List<InvitePeople.Row> = group?.rows.orEmpty().filter { row -> people.none { this.people.same(it, row.id) } }
+}
 
 /** [onSaved] gets the list's id; [onDone] closes without one. */
 @Composable
@@ -97,7 +102,7 @@ fun AlltagListForm(day: DayView, start: ListStart, onSaved: (String) -> Unit, on
         val r = withContext(Dispatchers.Default) {
             runCatching {
                 val people = day.invitePeople()
-                if (start.id == null) ListRead(null, people) else day.lists.editing(start.id)?.let { ListRead(it, people) }
+                if (start.id == null) ListRead(null, people) else day.lists.editing(start.id)?.let { ListRead(it, people, it.group?.let { g -> day.groupPlace(g, people).people }) }
             }.getOrNull()
         }
         read = r
@@ -119,6 +124,7 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
     // Without me; one id per person as stored, a picked one by its row's id.
     var people by rememberSaveable(stateSaver = PickedSaver) { mutableStateOf(r.of?.people?.keys.orEmpty().toList()) }
     var withMe by rememberSaveable { mutableStateOf(r.of?.withMe ?: true) }
+    var viewers by rememberSaveable(stateSaver = PickedSaver) { mutableStateOf(r.of?.viewers.orEmpty()) }
     var inviting by rememberSaveable { mutableStateOf(false) }
     var asking by rememberSaveable { mutableStateOf(false) }
     var writing by remember { mutableStateOf(false) }
@@ -138,8 +144,9 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
         val chosen = people
         val takesPart = withMe
         val names = r.people.rows.associate { it.id to it.snapshot }
+        val seen = if (r.group == null) null else r.left(people).map { it.id }.filter { row -> viewers.any { r.people.same(it, row) } }
         scope.launch {
-            val saved = withContext(Dispatchers.Default) { runCatching { day.lists.save(id, said, chosen, takesPart, names) }.getOrNull() }
+            val saved = withContext(Dispatchers.Default) { runCatching { day.lists.save(id, said, chosen, takesPart, names, seen) }.getOrNull() }
             if (saved != null) onSaved(saved) else onDone()
         }
     }
@@ -223,6 +230,8 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
                 if (r.people.rows.isNotEmpty()) {
                     InvitePart(day, r, people, { people = it }, withMe, { withMe = it }, locked, inviting) { inviting = !inviting }
                 }
+                val left = if (locked) emptyList() else r.left(people)
+                if (left.isNotEmpty()) ViewersPart(left, left.map { it.id }.filter { row -> viewers.any { r.people.same(it, row) } }) { viewers = it }
             }
         }
     }
@@ -263,6 +272,21 @@ private fun InvitePart(
                 if (!locked && people.isNotEmpty()) SwitchLine(label(R.string.day__editorIncludeSelf), null, withMe, onWithMe)
             }
         }
+    }
+}
+
+/** „Wer darf die Liste außerdem sehen?" (4115t): the group's people who are not invited; the ticked ones see it, view only. */
+@Composable
+private fun ViewersPart(rows: List<InvitePeople.Row>, picked: List<String>, onChange: (List<String>) -> Unit) {
+    val colors = Aregoland.colors
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label(R.string.calendar__form__cardVisibility), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = colors.textMuted)
+        Text(label(R.string.day__listViewersTitle), style = MaterialTheme.typography.bodyMedium, color = colors.text)
+        PersonPicks(
+            rows.map { PersonRow(it.id, it.label, it.label) }, picked,
+            if (picked.isEmpty()) label(R.string.day__viewersNone) else label(R.string.calendar__form__countOf, picked.size.toString(), rows.size.toString()),
+            requireOne = false, enabled = true, onChange,
+        )
     }
 }
 

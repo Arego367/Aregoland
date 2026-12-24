@@ -124,6 +124,16 @@ impl Session<'_> {
             }
         }
 
+        // My turn stands under the id of my row, whichever of my devices saves
+        // (4477vv): under another one nobody's done mark would ever answer it.
+        if let (Some(turns), Some(i)) = (def(patch.get("turns")).cloned(), own_member_index(&rows, own.me, own.ids)?) {
+            if let Some(Jv::Arr(order)) = def(get(Some(&turns), "order")?) {
+                let mine = get(Some(&rows[i]), "deviceId")?.cloned();
+                let order = order.iter().map(|id| if own.is(Some(id)) { or_undef(mine.clone()) } else { id.clone() }).collect();
+                patch.set("turns", obj(vec![("order", Jv::Arr(order))]));
+            }
+        }
+
         // 4115t: who of the group sees it besides the members.
         let viewers = match def(p.viewers) {
             Some(v) => some_ids(Some(v)).cloned(),

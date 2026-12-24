@@ -409,6 +409,22 @@ export const taskSwitches = (
 ): TaskSwitches & { raised?: number; waits: boolean } =>
   tasksAsk("switches", { task: task ?? undefined, listId, today: todayIso() });
 
+/**
+ * Whether „Für alle in der Gruppe sichtbar" opens on (4477vv, core
+ * `visibleStart`); `left` = the group's people who do not get the task.
+ */
+export const taskVisibleStart = (task: Task | null | undefined, left: readonly string[]): boolean =>
+  tasksAsk("visibleStart", { task: task ?? undefined, left });
+
+/** „Abwechselnd erledigen" (5267x, core `turnsFor`): who starts and in which order it goes round. */
+export const taskTurnsFor = (
+  myDeviceId: string | undefined,
+  includeSelf: boolean,
+  people: readonly string[],
+  first: string,
+): { offered: boolean; first?: string; people: string[]; order: string[] } =>
+  tasksAsk("turnsFor", { myDeviceId, includeSelf, people, first });
+
 /** What the switches save (core `switchFields`): a switch turned off drops what stands under it. */
 export const taskSwitchFields = (
   switches: TaskSwitches,

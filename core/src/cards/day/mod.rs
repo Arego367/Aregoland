@@ -143,6 +143,7 @@ pub mod own_list;
 pub mod own_task;
 pub mod tasks;
 pub mod task_editor;
+pub mod task_group;
 pub mod task_photos;
 pub mod task_invitations;
 pub mod task_messages;
