@@ -3,8 +3,8 @@
 //! * `labels` — the saved appointment labels `aregoland_calendar_labels`
 //!   (5.4, 3693; `calendar-labels.ts`): load, save, remove one.
 //! * `alt` — the counter-proposal inbox `aregoland_calendar_alt_proposals_inbox`
-//!   (1080b; `event-alternative-proposals.ts`), read past the shelf as the web
-//!   read it: add (merged into an entry of the same id), resolve; and whether
+//!   (1080b; `event-alternative-proposals.ts`), read with a
+//!   refused write (6912): add (merged into an entry of the same id), resolve; and whether
 //!   a received counter-proposal can be applied (`altApplyState`,
 //!   `calendar-conflict-actions.ts`, 2944c #19, audit P6-3) — `ok`, `series`
 //!   (the sender did not say which occurrence), `gone`. Whether an invitee
@@ -14,7 +14,7 @@
 //! * `days` — the „Tage" view `aregoland_calendar_days_config` (5.2, 3300e,
 //!   2944b #24: a whole number of days 1–7 (5006), real weekdays 0–6 once each, the
 //!   hour window clamped with its end after its start) and the home screen
-//!   widget's filter `aregoland_day_widget_filter` (1155c, read past the shelf).
+//!   widget's filter `aregoland_day_widget_filter` (1155c).
 //! * `grid` — the rolling days of „Tage" (`calendar-grid.ts`, 309b): the next
 //!   or previous N selected weekdays; in single-day mode the weekday filter is
 //!   off. The adapter lays the anchor's clock time on each day.
@@ -88,9 +88,9 @@ pub fn labels_remove(cx: &Context, id: Option<&Jv>) -> R<Jv> {
 
 // ── the counter-proposal inbox ──────────────────────────────────────────────
 
-/// `JSON.parse(localStorage.getItem(key) ?? "[]")`, a list or `[]`.
+/// `JSON.parse(readLocal(key) ?? "[]")`, a list or `[]`.
 pub fn alt_load(cx: &Context) -> Vec<Jv> {
-    match events::parse_stored(&store::committed(cx, &keys::AREGOLAND_CALENDAR_ALT_PROPOSALS_INBOX).unwrap_or_else(|| "[]".into())) {
+    match events::parse_stored(&store::read(cx, &keys::AREGOLAND_CALENDAR_ALT_PROPOSALS_INBOX).unwrap_or_else(|| "[]".into())) {
         Some(Jv::Arr(a)) => a,
         _ => Vec::new(),
     }
@@ -264,10 +264,10 @@ pub fn days_save(cx: &Context, cfg: Option<&Jv>) -> R<bool> {
     write(cx, &keys::AREGOLAND_CALENDAR_DAYS_CONFIG, cfg)
 }
 
-/// `loadDayWidgetFilter()` (past the shelf).
+/// `loadDayWidgetFilter()`.
 pub fn widget_filter(cx: &Context) -> Jv {
     let all = |on: [bool; 3]| obj(vec![("events", Jv::Bool(on[0])), ("tasks", Jv::Bool(on[1])), ("lists", Jv::Bool(on[2]))]);
-    let raw = store::committed(cx, &keys::AREGOLAND_DAY_WIDGET_FILTER);
+    let raw = store::read(cx, &keys::AREGOLAND_DAY_WIDGET_FILTER);
     let Some(raw) = raw.filter(|t| !t.is_empty()) else { return all([true; 3]) };
     match events::parse_stored(&raw) {
         None | Some(Jv::Null) => all([true; 3]),

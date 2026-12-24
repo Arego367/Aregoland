@@ -116,6 +116,7 @@ import { moveGroupSettings } from "@/app/lib/menschen-groups";
 import { moveAttachmentsForGroup } from "@/app/lib/group-attachments";
 import { purgeGroupContentLocal } from "@/app/lib/group-teardown";
 import { removeGroupEventPendingForGroup } from "@/app/lib/group-event-pending";
+import { readLocal } from "@/app/lib/local-store";
 import { isChatMuted, setChatMuted } from "@/app/lib/chat-mute";
 import { readDraft, writeDraft, clearDraft } from "@/app/lib/drafts";
 import type { GroupMember, GroupMeta } from "@/app/lib/menschen-group-members";
@@ -182,7 +183,7 @@ export interface GroupMoveDeps {
 function memberGroupIdsReal(): string[] {
   let raw: Record<string, unknown>;
   try {
-    raw = JSON.parse(localStorage.getItem("aregoland_group_members") ?? "{}") as Record<string, unknown>;
+    raw = JSON.parse(readLocal("aregoland_group_members") ?? "{}") as Record<string, unknown>;
   } catch {
     return [];
   }

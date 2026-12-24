@@ -5,7 +5,7 @@
 //! A mark is per chat a list of message ids, newest mark last; only this
 //! device knows it until someone reports. A muted chat raises no banner,
 //! sound or vibration — its unread count runs on silently. Muted chats are
-//! read past the web's shelf (`localStorage.getItem`, as the web did).
+//! read with a write the full store refused (6912).
 //!
 //! What stays on the web: the two change events, the shells' muted list.
 
@@ -59,7 +59,7 @@ fn marked(cx: &Context, room: &str) -> Vec<String> {
 }
 
 fn muted(cx: &Context) -> Vec<String> {
-    strings(js::committed(cx, &keys::AREGOLAND_MUTED_CHATS))
+    strings(js::read(cx, &keys::AREGOLAND_MUTED_CHATS))
 }
 
 pub fn act(cx: &Context, a: MarksAction) -> Result<Value, CoreError> {

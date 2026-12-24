@@ -3,8 +3,8 @@
 //! 3005, 3195f, 3300g, 3301, 3382cg, 3785), moved from
 //! `src/app/lib/calendar-invitations.ts` (cover 4098).
 //!
-//! * The store `aregoland_calendar_invitations`, read as the web read it —
-//!   past the shelf (`localStorage.getItem`): `load` shows only an entry the
+//! * The store `aregoland_calendar_invitations`, read with a write
+//!   the full store refused (6912): `load` shows only an entry the
 //!   calendar can draw (a wire id as event and organizer, a real day, a time,
 //!   a text or nothing as title and organizer name, a span within its limit
 //!   — the field checks of part `wire`); a broken entry stays stored until
@@ -94,9 +94,9 @@ pub fn renderable(i: &Jv) -> bool {
         && wire::is_span_within_limit(raw(o, "date"), raw(o, "endDate"), raw(o, "rrule"))
 }
 
-/// `loadInvitations()`: read past the shelf; no JSON or no list is none.
+/// `loadInvitations()`: through the shelf; no JSON or no list is none.
 pub fn load(cx: &Context) -> Vec<Jv> {
-    let text = store::committed(cx, &keys::AREGOLAND_CALENDAR_INVITATIONS).unwrap_or_else(|| "[]".into());
+    let text = store::read(cx, &keys::AREGOLAND_CALENDAR_INVITATIONS).unwrap_or_else(|| "[]".into());
     match Jv::parse(&text) {
         Some(Jv::Arr(a)) => a.into_iter().filter(renderable).collect(),
         _ => Vec::new(),

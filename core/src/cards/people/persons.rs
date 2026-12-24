@@ -183,7 +183,7 @@ fn id_of(v: Option<&Jv>) -> Option<String> {
 
 /// The contacts with a certified account key: `(deviceId, key)` (`readContactAccountKeys`).
 fn contact_keys(cx: &Context) -> Vec<(String, Jv)> {
-    let raw = js::committed(cx, &keys::AREGOLAND_CONTACTS).unwrap_or_else(|| "[]".into());
+    let raw = js::read(cx, &keys::AREGOLAND_CONTACTS).unwrap_or_else(|| "[]".into());
     let Some(Jv::Arr(list)) = js::parse_stored(&raw) else { return Vec::new() };
     list.into_iter()
         .filter_map(|c| {

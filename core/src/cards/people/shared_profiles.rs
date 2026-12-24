@@ -21,8 +21,7 @@
 //! * **Remove** (69a): the contact deleted its profile.
 //! * **Account deleted** (74): marked once, never taken back.
 //!
-//! Both stores are read past the web's shelf (`localStorage.getItem`, as the
-//! web did). What stays on the web: the change event.
+//! Both stores are read with a write the full store refused (6912). What stays on the web: the change event.
 
 use serde_json::{json, Value};
 
@@ -83,15 +82,15 @@ pub fn query_of(q: &str, m: &mut Members) -> Result<Query, String> {
     })
 }
 
-/// `JSON.parse(localStorage.getItem(key) ?? '{}')`, `{}` where it throws.
+/// `JSON.parse(readLocal(key) ?? '{}')`, `{}` where it throws.
 fn load(cx: &Context) -> Jv {
-    let raw = js::committed(cx, &keys::AREGOLAND_SHARED_CONTACT_PROFILES).unwrap_or_else(|| "{}".into());
+    let raw = js::read(cx, &keys::AREGOLAND_SHARED_CONTACT_PROFILES).unwrap_or_else(|| "{}".into());
     js::parse_stored(&raw).unwrap_or_else(|| Jv::Obj(Jv::obj()))
 }
 
-/// `JSON.parse(localStorage.getItem(key) ?? '[]')`, `[]` where it throws.
+/// `JSON.parse(readLocal(key) ?? '[]')`, `[]` where it throws.
 fn load_deleted(cx: &Context) -> Jv {
-    let raw = js::committed(cx, &keys::AREGOLAND_DELETED_ACCOUNT_CONTACTS).unwrap_or_else(|| "[]".into());
+    let raw = js::read(cx, &keys::AREGOLAND_DELETED_ACCOUNT_CONTACTS).unwrap_or_else(|| "[]".into());
     js::parse_stored(&raw).unwrap_or(Jv::Arr(Vec::new()))
 }
 

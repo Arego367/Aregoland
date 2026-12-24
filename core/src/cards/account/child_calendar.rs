@@ -291,9 +291,10 @@ fn hold(cx: &Context, ask: &mut Ask, facts: &Jv, name: &Jv, group: Option<&str>,
 
 // ── The proposals (1083) ────────────────────────────────────────────────────
 
-/// `JSON.parse(localStorage.getItem(KEY) ?? "[]")`, `[]` when it does not read.
+/// The stored list with a write the store refused (6912: past it, the next
+/// save lost a shelved proposal), `[]` when it does not read.
 fn raw_list(cx: &Context, key: &crate::doors::LocalKey) -> Jv {
-    let raw = cx.store.get_committed(key).ok().flatten().and_then(|b| String::from_utf8(b).ok());
+    let raw = cx.store.get(key).ok().flatten().and_then(|b| String::from_utf8(b).ok());
     match raw {
         None => Jv::Arr(Vec::new()),
         Some(t) => Jv::parse(&t).unwrap_or(Jv::Arr(Vec::new())),

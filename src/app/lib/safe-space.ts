@@ -12,10 +12,11 @@ import {
   deleteGroupMembers, deleteGroupMeta, type GroupMeta,
 } from "@/app/lib/menschen-group-members";
 import { removePersistedChat } from "@/app/lib/chats";
+import { readLocal } from "@/app/lib/local-store";
 
 export function purgeSafeSpaceGroups(): void {
   try {
-    const all = JSON.parse(localStorage.getItem("aregoland_group_meta") ?? "{}") as Record<string, GroupMeta>;
+    const all = JSON.parse(readLocal("aregoland_group_meta") ?? "{}") as Record<string, GroupMeta>;
     for (const meta of Object.values(all)) {
       if (meta?.system?.kind !== "safe-space") continue;
       deleteGroupMembers(meta.id);

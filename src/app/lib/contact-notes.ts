@@ -39,7 +39,7 @@ type ContactNoteMap = Record<string, ContactNote>;
 void NOTES_KEY;
 
 export function loadContactNotes(): ContactNoteMap {
-  // Read past the shelf (`localStorage.getItem`), as before: a refused write is not read back.
+  // 6912: with a write the full store refused, so the next save builds on it.
   return JSON.parse(peopleAsk<string>("notes", { q: "map" })) as ContactNoteMap;
 }
 

@@ -8,7 +8,7 @@
 //!   answer shows in every tab (2943 K4), a saved house that is gone no longer
 //!   filters (2943);
 //! * the per-group list settings `aregoland_group_settings` (4.8, 1021t;
-//!   moved with a group, 1414) — read past the shelf, as the web did;
+//!   moved with a group, 1414) — read with a refused write (6912);
 //! * the per-house list settings `aregoland_room_floating` (4.6/4.7,
 //!   1021h/1021i) with their notification mode: an old „all" without the mark
 //!   of a choice reads as the default (873i);
@@ -228,9 +228,9 @@ fn matches_filter(entry: &Jv, filter: &Jv, live: Option<&[Jv]>) -> Result<bool, 
 
 // ── group settings ──────────────────────────────────────────────────────────
 
-/// `loadAll()`: read past the shelf; broken text is `{}`, a stored `null` stays.
+/// `loadAll()`: through the shelf; broken text is `{}`, a stored `null` stays.
 fn groups(cx: &Context) -> Jv {
-    match js::committed(cx, &keys::AREGOLAND_GROUP_SETTINGS).filter(|r| !r.is_empty()) {
+    match js::read(cx, &keys::AREGOLAND_GROUP_SETTINGS).filter(|r| !r.is_empty()) {
         None => obj(&[]),
         Some(raw) => js::parse_stored(&raw).unwrap_or_else(|| obj(&[])),
     }

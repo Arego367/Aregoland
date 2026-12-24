@@ -147,8 +147,9 @@ pub fn read(cx: &Context, key: &LocalKey) -> Option<String> {
     cx.store.get(key).ok().flatten().and_then(|b| String::from_utf8(b).ok())
 }
 
-/// `localStorage.getItem(key)`: what the store really holds (the notes and
-/// the recommendations read this way, past the shelf).
+/// `localStorage.getItem(key)`: what the store really holds, past the shelf.
+/// For a permission only (6912): a list read this way and written back loses
+/// the entry whose write the full store refused.
 pub fn committed(cx: &Context, key: &LocalKey) -> Option<String> {
     cx.store.get_committed(key).ok().flatten().and_then(|b| String::from_utf8(b).ok())
 }

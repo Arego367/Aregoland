@@ -3,7 +3,7 @@
 //! (3901b):
 //!
 //! * `aregoland_space_appearance` — house id → `{icon, banner, textColor,
-//!   look}`, read past the shelf; the save puts one house's value in.
+//!   look}`, read with a refused write (6912); the save puts one house's value in.
 //! * The reader of an incoming appearance (`sanitizeAppearance`, 194b): every
 //!   member of the house may send one, so an icon is an emoji or an image of
 //!   at most 512 KiB of text, a banner only a color, the text color only
@@ -124,9 +124,9 @@ pub fn sanitize(raw: Option<&Jv>) -> Option<Jv> {
     (!out.is_empty()).then_some(Jv::Obj(out))
 }
 
-/// `JSON.parse(localStorage.getItem(key) ?? "{}")`; `None` where it throws.
+/// `JSON.parse(readLocal(key) ?? "{}")`; `None` where it throws.
 fn stored(cx: &Context) -> Option<Jv> {
-    let raw = pjs::committed(cx, &keys::AREGOLAND_SPACE_APPEARANCE).unwrap_or_else(|| "{}".into());
+    let raw = pjs::read(cx, &keys::AREGOLAND_SPACE_APPEARANCE).unwrap_or_else(|| "{}".into());
     pjs::parse_stored(&raw)
 }
 
@@ -156,7 +156,7 @@ fn save(cx: &Context, id: &str, app: Jv) -> R<bool> {
 
 /// The look-off map: an object, else `{}`.
 fn off_map(cx: &Context) -> JsObject<Jv> {
-    let raw = pjs::committed(cx, &keys::AREGOLAND_SPACE_LOOK_OFF).unwrap_or_else(|| "{}".into());
+    let raw = pjs::read(cx, &keys::AREGOLAND_SPACE_LOOK_OFF).unwrap_or_else(|| "{}".into());
     match pjs::parse_stored(&raw) {
         Some(Jv::Obj(o)) => o,
         _ => JsObject::new(),

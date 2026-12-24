@@ -10,8 +10,8 @@
 //!
 //! A save merges the given fields into the stored ones: absent means „not
 //! touched", an empty or blank text means „cleared" and removes the field; a
-//! contact without fields drops out. The notes are read past the web's shelf
-//! (`localStorage.getItem`, as the web did): a refused write is not read back.
+//! contact without fields drops out. The notes are read with a write
+//! the full store refused (6912), so the next save builds on it.
 //!
 //! The stored value is read as JavaScript read it — `JSON.parse` of whatever
 //! lies there; on a stored value that is no object the code throws where it
@@ -47,9 +47,9 @@ pub enum NotesQuery {
     Get { id: String },
 }
 
-/// `JSON.parse(localStorage.getItem(key) ?? '{}')`, `{}` where it throws.
+/// `JSON.parse(readLocal(key) ?? '{}')`, `{}` where it throws.
 fn load(cx: &Context) -> Jv {
-    let raw = js::committed(cx, &keys::AREGOLAND_CONTACT_NOTES).unwrap_or_else(|| "{}".into());
+    let raw = js::read(cx, &keys::AREGOLAND_CONTACT_NOTES).unwrap_or_else(|| "{}".into());
     js::parse_stored(&raw).unwrap_or_else(|| Jv::Obj(crate::js::JsObject::new()))
 }
 

@@ -17,8 +17,7 @@
 //! and the circle shows one of five sentences ([`line`]): a name claim only
 //! where both names are present and equal, never on an unknown equality.
 //!
-//! Both books read the store as it really is (`localStorage.getItem`, past
-//! the shelf) and treat an id the way the web's plain objects did — an id
+//! Both books are read with a write the full store refused (6912) and treat an id the way the web's plain objects did — an id
 //! that names a member of `Object.prototype` reads as present. The refused
 //! book's event stays on the web; a writer's answer says whether to fire.
 
@@ -57,7 +56,7 @@ fn finite(v: Option<&Jv>) -> Option<f64> {
 
 /// The raw book: `null` when absent, empty or `"{}"` (the cheap exit).
 fn raw(r: &Run, key: &LocalKey) -> Option<Jv> {
-    let text = pjs::committed(r.cx, key)?;
+    let text = pjs::read(r.cx, key)?;
     if text.is_empty() || text == "{}" {
         return None;
     }

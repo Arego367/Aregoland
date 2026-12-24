@@ -6,7 +6,7 @@
  * eines konfliktbehafteten Termins sieht sie im Konflikt-Modal und entscheidet,
  * ob er den Vorschlag übernimmt (verschiebt) oder ignoriert.
  *
- * 3897a: the inbox — read past the shelf, add with merge, resolve — runs in
+ * 3897a: the inbox — read with a refused write, add with merge, resolve — runs in
  * the core (card 5, `core/src/cards/day/frame.rs`); this file is the adapter.
  * The change event stays here.
  */
@@ -48,7 +48,7 @@ function notifyChange() {
 void INBOX_KEY;
 
 export function loadAlternativeProposals(): ReceivedEventAlternativeProposal[] {
-  // Read past the shelf (`localStorage.getItem`), as before: a refused write is not read back.
+  // 6912: with a write the full store refused, so the next save builds on it.
   return askDay<ReceivedEventAlternativeProposal[]>("alt", "load", {});
 }
 

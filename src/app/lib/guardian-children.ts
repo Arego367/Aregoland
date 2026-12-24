@@ -262,7 +262,7 @@ export function rawChildRows(rawList: unknown): Array<{ childId: string; groupId
   return JSON.parse(queryCard<string>(CoreCard.Account, { childAliases: { q: "rawRows", raw: rawList ?? null } })) as Array<{ childId: string; groupId?: string | null; alId?: string | null }>;
 }
 
-/** Cached `linked_children`-Liste (roh gelesen). Leer wenn nichts gecacht oder Kind-Konto. */
+/** Cached `linked_children`-Liste. Leer wenn nichts gecacht oder Kind-Konto. */
 export function loadLinkedChildren(): CachedLinkedChild[] {
   return JSON.parse(peopleAsk<string>("family", { q: "children" })) as CachedLinkedChild[];
 }

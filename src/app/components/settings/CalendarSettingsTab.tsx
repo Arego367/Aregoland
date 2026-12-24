@@ -90,13 +90,14 @@ import { scheduleReminder as scheduleSWReminder } from "@/app/lib/reminder-sched
 import { loadCalendarSpaceFilter, filterBySpaceFilter, loadHiddenGuardianSpaces } from "@/app/lib/calendar-proposals";
 import { subscribeSpacesChanged } from "@/app/lib/spaces-events";
 import type { CalendarEvent, CalendarLayer } from "@/app/types";
+import { readLocal } from "@/app/lib/local-store";
 import { loadCalendarEventsStrict, saveCalendarEvents } from "@/app/lib/calendar-events-store";
 import { mergeReimportedEvent } from "@/app/lib/ics-import";
 
 const LAYERS_KEY = "aregoland_calendar_layers";
 
 function loadLayersLocal(): CalendarLayer[] {
-  try { return JSON.parse(localStorage.getItem(LAYERS_KEY) ?? "[]"); } catch { return []; }
+  try { return JSON.parse(readLocal(LAYERS_KEY) ?? "[]"); } catch { return []; }
 }
 
 

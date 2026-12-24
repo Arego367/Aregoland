@@ -9,7 +9,7 @@
 //! another member's booking anonymous, only their own requests.
 //!
 //! This part holds the stores `aregoland_booking_templates` and
-//! `aregoland_booking_requests` (read past the shelf as the web read them,
+//! `aregoland_booking_requests` (read with a refused write, 6912,
 //! anything unparsable is `[]`, written as `JSON.stringify` writes them), the
 //! slot windows, the writers, the member's view, the distribution and the
 //! answer to a member's `request_sync`, the moderator's half of a member's
@@ -50,9 +50,9 @@ fn now(cx: &Context) -> Jv {
 
 // ── the stores ─────────────────────────────────────────────────────────────
 
-/// `JSON.parse(localStorage.getItem(key) ?? "[]")`, `[]` where it throws.
+/// `JSON.parse(readLocal(key) ?? "[]")`, `[]` where it throws.
 pub(super) fn load(cx: &Context, key: &LocalKey) -> Jv {
-    let raw = store::committed(cx, key);
+    let raw = store::read(cx, key);
     raw.as_deref().map_or(Some(Jv::Arr(Vec::new())), Jv::parse).unwrap_or_else(|| Jv::Arr(Vec::new()))
 }
 

@@ -137,8 +137,20 @@ fn aliases_of(map: &Jv, id: &str) -> Vec<Jv> {
 
 // ── anchors ─────────────────────────────────────────────────────────────────
 
+/// The anchors that count: a permission, so only what the store really holds.
 fn anchors(cx: &Context) -> Vec<Jv> {
-    let Some(raw) = js::committed(cx, &keys::AREGOLAND_GUARDIAN_ANCHORS).filter(|r| !r.is_empty()) else { return Vec::new() };
+    anchor_list(js::committed(cx, &keys::AREGOLAND_GUARDIAN_ANCHORS))
+}
+
+/// The anchors a save builds on, with a refused write waiting on the shelf
+/// (6912): built on the stored ones alone, an add would drop the shelved
+/// anchor, and a revoke would miss it — it came into force once there was room.
+fn anchors_to_save(cx: &Context) -> Vec<Jv> {
+    anchor_list(js::read(cx, &keys::AREGOLAND_GUARDIAN_ANCHORS))
+}
+
+fn anchor_list(raw: Option<String>) -> Vec<Jv> {
+    let Some(raw) = raw.filter(|r| !r.is_empty()) else { return Vec::new() };
     match js::parse_stored(&raw) {
         Some(Jv::Arr(a)) => a.into_iter().filter(|x| x.truthy() && matches!(x.get("id"), Some(Jv::Str(_)))).collect(),
         _ => Vec::new(),
@@ -193,9 +205,9 @@ pub(crate) fn admit(cx: &Context, subject: &str, ts: &str) -> Result<bool, CoreE
 
 // ── children and profiles ───────────────────────────────────────────────────
 
-/// `loadLinkedChildren()`: read past the shelf, rows with a text id and name.
+/// `loadLinkedChildren()`: with a refused write, rows with a text id and name.
 pub(crate) fn children(cx: &Context) -> Vec<Jv> {
-    let Some(raw) = js::committed(cx, &keys::AREGOLAND_LINKED_CHILDREN).filter(|r| !r.is_empty()) else { return Vec::new() };
+    let Some(raw) = js::read(cx, &keys::AREGOLAND_LINKED_CHILDREN).filter(|r| !r.is_empty()) else { return Vec::new() };
     match js::parse_stored(&raw) {
         Some(Jv::Arr(a)) => a.into_iter().filter(|c| c.truthy() && matches!(c.get("childId"), Some(Jv::Str(_))) && matches!(c.get("displayName"), Some(Jv::Str(_)))).collect(),
         _ => Vec::new(),
@@ -530,10 +542,11 @@ pub fn act(cx: &Context, a: FamilyAction) -> Result<Value, CoreError> {
             if id.is_empty() {
                 return Ok(json!({ "ok": false }));
             }
-            let mut list = anchors(cx);
-            if list.iter().any(|a| js::is_text(a.get("id"), &id)) {
+            if anchored(cx, &id) {
                 return Ok(json!({ "ok": true }));
             }
+            let mut list = anchors_to_save(cx);
+            list.retain(|a| !js::is_text(a.get("id"), &id));
             let entry = obj(&[("id", Some(Jv::s(&id))), ("updatedAt", Some(Jv::s(&crate::js::iso(now as i64))))]);
             list.push(entry.clone());
             if !js::write(cx, &keys::AREGOLAND_GUARDIAN_ANCHORS, &Jv::Arr(list).text()) {
@@ -545,7 +558,7 @@ pub fn act(cx: &Context, a: FamilyAction) -> Result<Value, CoreError> {
             if id.is_empty() || guardian {
                 return Ok(json!(false));
             }
-            let list = anchors(cx);
+            let list = anchors_to_save(cx);
             let rest: Vec<Jv> = list.iter().filter(|a| !js::is_text(a.get("id"), &id)).cloned().collect();
             if rest.len() == list.len() {
                 return Ok(json!(false));

@@ -383,7 +383,7 @@ fn legacy() -> Jv {
 
 /// `loadBlockTypeCatalog`: the stored own types and overrides (a list, or `[]`).
 pub fn catalog(cx: &Context) -> Jv {
-    let raw = store::committed(cx, &keys::AREGOLAND_CALENDAR_BLOCK_TYPES);
+    let raw = store::read(cx, &keys::AREGOLAND_CALENDAR_BLOCK_TYPES);
     match raw.as_deref().map_or(Some(Jv::Arr(Vec::new())), Jv::parse) {
         Some(v @ Jv::Arr(_)) => v,
         _ => Jv::Arr(Vec::new()),
@@ -574,7 +574,7 @@ pub fn active(cx: &Context, date: Option<&Jv>, weekday: Option<&Jv>, minutes: Op
 
 /// The contacts of a list (tab) over `aregoland_contact_categories`.
 fn in_list(cx: &Context, tab: &Jv, device: &Jv) -> bool {
-    let raw = store::committed(cx, &keys::AREGOLAND_CONTACT_CATEGORIES);
+    let raw = store::read(cx, &keys::AREGOLAND_CONTACT_CATEGORIES);
     let Some(v) = raw.as_deref().map_or(Some(Jv::Obj(JsObject::new())), Jv::parse) else { return false };
     let entries: Vec<(Jv, &Jv)> = match &v {
         Jv::Obj(o) => o.iter().map(|(k, c)| (Jv::s(k), c)).collect(),

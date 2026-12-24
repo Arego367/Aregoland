@@ -238,9 +238,9 @@ fn is_message(p: Option<&Jv>) -> bool {
 
 // ── the proof book ──────────────────────────────────────────────────────────
 
-/// `loadProofs()`: past the shelf (`localStorage.getItem`), `{}` for anything but an object.
+/// `loadProofs()`: with a refused write (6912 — a removal counts at once), `{}` for anything but an object.
 fn book(r: &Run) -> Jv {
-    let raw = pjs::committed(r.cx, &keys::AREGOLAND_SPACE_REMOVAL_PROOFS).unwrap_or_else(|| "{}".into());
+    let raw = pjs::read(r.cx, &keys::AREGOLAND_SPACE_REMOVAL_PROOFS).unwrap_or_else(|| "{}".into());
     match pjs::parse_stored(&raw) {
         Some(v @ Jv::Obj(_)) => v,
         _ => Jv::Obj(JsObject::new()),

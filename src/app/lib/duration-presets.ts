@@ -18,7 +18,7 @@
  * unit words the caller hands in.
  */
 
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { askDay } from "@/app/lib/day-core";
 const KEY = localKey("aregoland_calendar_duration_presets", {
   stays: "unserved",
@@ -28,7 +28,7 @@ const KEY = localKey("aregoland_calendar_duration_presets", {
 /** The stored own list as JSON reads it — `undefined` for a text that is none. */
 function stored(): unknown {
   try {
-    return JSON.parse(localStorage.getItem(KEY) ?? "[]");
+    return JSON.parse(readLocal(KEY) ?? "[]");
   } catch {
     return undefined;
   }

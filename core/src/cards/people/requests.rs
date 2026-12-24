@@ -7,7 +7,7 @@
 //! sender learns nothing), block. Several requests of the same sender are
 //! merged (the newest wins); a request to a further own identity (a profile
 //! in a Haus, 3301 H4d) is its own entry `<peer>@<identity>`. Per device, no
-//! sync, read past the web's shelf (`localStorage.getItem`, as the web did).
+//! sync, read with a write the full store refused (6912).
 //!
 //! **Declined (1377f).** Without a reason for the pair the server never tells
 //! a sender whether his request arrived, so his app keeps it up to 30 days
@@ -53,7 +53,7 @@ pub enum RequestsQuery {
 }
 
 fn load(cx: &Context) -> Vec<Jv> {
-    let Some(raw) = js::committed(cx, &keys::AREGOLAND_CONTACT_REQUESTS).filter(|r| !r.is_empty()) else { return Vec::new() };
+    let Some(raw) = js::read(cx, &keys::AREGOLAND_CONTACT_REQUESTS).filter(|r| !r.is_empty()) else { return Vec::new() };
     match js::parse_stored(&raw) {
         Some(Jv::Arr(items)) => items,
         _ => Vec::new(),
@@ -76,7 +76,7 @@ fn same(r: &Jv, device: Option<&Jv>, identity: Option<&Jv>) -> Result<bool, Core
 }
 
 fn declined(cx: &Context) -> JsObject<Jv> {
-    let raw = js::committed(cx, &keys::AREGOLAND_CONTACT_REQUESTS_DECLINED);
+    let raw = js::read(cx, &keys::AREGOLAND_CONTACT_REQUESTS_DECLINED);
     match raw.as_deref().map(js::parse_stored) {
         None => JsObject::new(),
         Some(Some(Jv::Obj(o))) => o,

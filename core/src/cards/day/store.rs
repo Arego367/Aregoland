@@ -1,6 +1,5 @@
 //! The store door as card 5's stores meet it (3897a): `readLocal` (a write
-//! the browser refused is read back from the web's shelf), `localStorage.getItem`
-//! (past the shelf — the counter-proposal inbox and the widget filter read so),
+//! the browser refused is read back from the web's shelf),
 //! `writeLocal`, and `JSON.stringify` of a value that crossed the border with
 //! its `undefined` members marked ([`super::js`]): a member holding
 //! `undefined` is left out, an element holding it is `null`, a number JSON has
@@ -15,11 +14,6 @@ use super::js::is_undef;
 /// `readLocal(key)`.
 pub fn read(cx: &Context, key: &LocalKey) -> Option<String> {
     cx.store.get(key).ok().flatten().and_then(|b| String::from_utf8(b).ok())
-}
-
-/// `localStorage.getItem(key)`: what the store really holds.
-pub fn committed(cx: &Context, key: &LocalKey) -> Option<String> {
-    cx.store.get_committed(key).ok().flatten().and_then(|b| String::from_utf8(b).ok())
 }
 
 /// `writeLocal(key, text)`: `true` when the store took it.

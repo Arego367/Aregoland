@@ -5,7 +5,7 @@
  * sodass Anrufen nur noch über den Detail-Bildschirm der Gruppe geht.
  *
  * 3882x: the store runs in the core (card 4, `core/src/cards/people/menschen.rs`;
- * read past the shelf, as this file did).
+ * read with a refused write, 6912).
  */
 
 import { localKey } from "@/app/lib/local-store";

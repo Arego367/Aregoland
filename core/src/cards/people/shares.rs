@@ -6,8 +6,8 @@
 //! shows in the Menschen list as „Empfehlung" until I ask A myself or drop
 //! it — nobody is connected without their own consent. Several
 //! recommendations of the same person are merged (the newest wins, no
-//! duplicate). Per device, no sync; read past the web's shelf
-//! (`localStorage.getItem`, as the web did).
+//! duplicate). Per device, no sync; read with a write the
+//! full store refused (6912).
 //!
 //! What stays on the web: the locked child accounts' refusal (4.9, before a
 //! recommendation is stored), the change event.
@@ -37,7 +37,7 @@ pub enum SharesQuery {
 
 /// The stored array; `[]` for none, no JSON, no array.
 fn load(cx: &Context) -> Vec<Jv> {
-    let Some(raw) = js::committed(cx, &keys::AREGOLAND_CONTACT_SHARES).filter(|r| !r.is_empty()) else { return Vec::new() };
+    let Some(raw) = js::read(cx, &keys::AREGOLAND_CONTACT_SHARES).filter(|r| !r.is_empty()) else { return Vec::new() };
     match js::parse_stored(&raw) {
         Some(Jv::Arr(items)) => items,
         _ => Vec::new(),

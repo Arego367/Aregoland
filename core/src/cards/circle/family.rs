@@ -628,9 +628,9 @@ fn plan(
 }
 
 /// The stored cards with the family mark, the mark taken off (`{system, ...rest}`),
-/// each with its `Object.keys`. Read past the shelf, as the web did.
+/// each with its `Object.keys`. Read with a refused write (6912).
 fn marks(cx: &Context) -> Vec<Value> {
-    let list = match js::committed(cx, &keys::AREGOLAND_GROUP_META).as_deref().map(Jv::parse) {
+    let list = match js::read(cx, &keys::AREGOLAND_GROUP_META).as_deref().map(Jv::parse) {
         None => Some(Jv::Obj(Jv::obj())),
         Some(v) => v,
     };

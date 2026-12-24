@@ -14,14 +14,13 @@
 //! (`START_MODULE_CIRCLE_PARTS` in `app-core.ts`).
 //!
 //! The record is read the way the web read it: `JSON.parse` of what the
-//! store really holds (`localStorage.getItem`, past the shelf of refused
-//! writes — [`js::committed`]), `[]` only where the parse throws and when no
+//! store really holds and a write it refused (6912, [`js::read`]), `[]` only where the parse throws and when no
 //! text stands. Any other value comes back as it is (an object, a number,
 //! `null`); every writer and reader then calls `.filter` / `.push` /
 //! `.findIndex` on it, which throws a `TypeError` on anything but an array —
 //! the core refuses with [`js::TYPE_ERROR`] there, as it does where a lesson
 //! of the list is `null` and its member is read. Written with `writeLocal`
-//! (a refused write lies on the shelf, which the next read does not see).
+//! (a refused write lies on the shelf, and the next read sees it).
 //!
 //! What stays on the web (`timetable.ts`): the ids (`crypto.randomUUID`,
 //! drawn for every add), the weekday of a date (`new Date(date +
@@ -154,10 +153,10 @@ fn arg(text: &Option<String>) -> Result<Option<Jv>, CoreError> {
     text.as_deref().map(js::parse).transpose()
 }
 
-/// `loadTimetableEntries()`: `JSON.parse(localStorage.getItem(KEY) ?? "[]")`,
+/// `loadTimetableEntries()`: `JSON.parse(readLocal(KEY) ?? "[]")`,
 /// `[]` where it throws.
 pub fn load(cx: &Context) -> Jv {
-    let raw = js::committed(cx, &keys::AREGOLAND_TIMETABLE_ENTRIES).unwrap_or_else(|| "[]".into());
+    let raw = js::read(cx, &keys::AREGOLAND_TIMETABLE_ENTRIES).unwrap_or_else(|| "[]".into());
     js::parse_stored(&raw).unwrap_or(Jv::Arr(Vec::new()))
 }
 

@@ -155,7 +155,7 @@ export function invitationReceiverOf(eventId: string): string | null {
  * date or a time it crashed the calendar, a span over its limit froze it. It
  * stays stored; the next write takes only the whole ones, and the sync reads
  * from here, so it travels no further. The check is the core's (`wire`'s
- * field checks); read past the shelf, as the web read it.
+ * field checks); read with a write the full store refused (6912).
  */
 export function loadInvitations(): ReceivedInvitation[] {
   return askDay<ReceivedInvitation[]>("invitations", "load", {});

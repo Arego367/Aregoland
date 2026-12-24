@@ -13,7 +13,7 @@
 //! through `circle-core.ts` (part `school`).
 //!
 //! Both records are read the way the web read them: `JSON.parse` of what
-//! the store holds, `[]` where the parse throws or no text stands; any
+//! the store holds or refused (6912), `[]` where the parse throws or no text stands; any
 //! other value comes back as it is, and the list methods on it throw a
 //! `TypeError` (refused with `js::TYPE_ERROR`), as a `null` entry whose
 //! member is read does.
@@ -180,9 +180,9 @@ impl Rec {
     }
 }
 
-/// `JSON.parse(localStorage.getItem(KEY) ?? "[]")`, `[]` where it throws.
+/// `JSON.parse(readLocal(KEY) ?? "[]")`, `[]` where it throws.
 fn load(cx: &Context, r: Rec) -> Jv {
-    let raw = js::committed(cx, &r.key()).unwrap_or_else(|| "[]".into());
+    let raw = js::read(cx, &r.key()).unwrap_or_else(|| "[]".into());
     js::parse_stored(&raw).unwrap_or(Jv::Arr(Vec::new()))
 }
 

@@ -461,11 +461,11 @@ fn hhmm_minutes(start: &Jv) -> R<f64> {
     })
 }
 
-/// `loadDaysConfig()` of the widget: `{...DEFAULT, ...JSON.parse(raw)}` past
-/// the shelf — the count and the weekdays as stored.
+/// `loadDaysConfig()` of the widget: `{...DEFAULT, ...JSON.parse(raw)}` —
+/// the count and the weekdays as stored.
 fn days_config(cx: &Context) -> (Jv, Jv) {
     let default = || (Jv::Num(3.0), Jv::Arr((0..7).map(|d| Jv::Num(d as f64)).collect()));
-    let Some(raw) = store::committed(cx, &keys::AREGOLAND_CALENDAR_DAYS_CONFIG).filter(|t| !t.is_empty()) else { return default() };
+    let Some(raw) = store::read(cx, &keys::AREGOLAND_CALENDAR_DAYS_CONFIG).filter(|t| !t.is_empty()) else { return default() };
     let (mut count, mut days) = default();
     if let Some(Jv::Obj(o)) = Jv::parse(&raw) {
         if let Some(c) = o.get("count") {
