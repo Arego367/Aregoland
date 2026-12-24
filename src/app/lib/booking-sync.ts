@@ -31,6 +31,7 @@ import { canSeeContent, findSpaceMember, isSpaceMemberDevice, memberRoleList, ty
 import { FILED, NO_IDENTITY_WHY, neverFiled, notYetFiled, type ReceiptVerdict } from "@/app/lib/receipt-verdict";
 import { MEMBER_NOT_YET_WHY, waitForHouseMember } from "@/app/lib/house-member-wait";
 import { BOOKING_REQUESTS_KEY, BOOKING_TEMPLATES_KEY, getTemplatesBySpace, updateRequestStatus } from "@/app/lib/booking";
+import { readLocal } from "@/app/lib/local-store";
 
 // ── P2P-Versand (379c) ──
 // Seit dem Server-Teardown läuft der Buchungs-Sync rein P2P über den DataChannel
@@ -94,7 +95,7 @@ export function filterTemplateForMember(tmpl: BookingTemplate, memberId: string)
 
 function loadSpaceMembers(spaceId: string): MemberDeviceRef[] {
   try {
-    const spaces = JSON.parse(localStorage.getItem("aregoland_spaces") ?? "[]");
+    const spaces = JSON.parse(readLocal("aregoland_spaces") ?? "[]");
     const sp = spaces.find((s: any) => s.id === spaceId);
     // 4460av: which members count (a device id) is the core's.
     return askDay<MemberDeviceRef[]>("bookings", "deviceMembers", { members: sp?.members });
@@ -344,7 +345,7 @@ export function distributeOnMemberChange(): void {
   if (typeof window === "undefined" || !cardsReady()) return;
   let spaces: SpaceShape[];
   try {
-    spaces = JSON.parse(localStorage.getItem("aregoland_spaces") ?? "[]");
+    spaces = JSON.parse(readLocal("aregoland_spaces") ?? "[]");
   } catch {
     return;
   }

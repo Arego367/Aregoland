@@ -30,6 +30,7 @@ import {
 import type { CalendarEvent, CalendarBirthday, CalendarLayer, TimeBlock } from "@/app/types";
 import { loadCalendarSpaceFilter, filterBySpaceFilter } from "@/app/lib/calendar-proposals";
 import InlineError from "./InlineError";
+import { readLocal } from "@/app/lib/local-store";
 
 interface Props {
   onClose: () => void;
@@ -51,7 +52,7 @@ function loadJson<T>(key: string, fallback: T): T {
 
 function loadSpaceEventsSnapshot(): SpaceEventSnapshot[] {
   try {
-    const spaces = JSON.parse(localStorage.getItem("aregoland_spaces") ?? "[]");
+    const spaces = JSON.parse(readLocal("aregoland_spaces") ?? "[]");
     const events: SpaceEventSnapshot[] = [];
     for (const space of spaces) {
       if (!space.posts) continue;

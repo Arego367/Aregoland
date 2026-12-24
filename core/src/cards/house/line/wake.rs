@@ -374,7 +374,7 @@ fn wake_members(cx: &Context, space: Option<&Jv>, me: Option<&Jv>, targets: Opti
 
 /// `readRawSpaces()`: the stored houses as parsed, `[]` for anything else.
 fn raw_spaces(cx: &Context) -> Vec<Jv> {
-    match pjs::committed(cx, &keys::AREGOLAND_SPACES).as_deref().map(pjs::parse_stored) {
+    match pjs::read(cx, &keys::AREGOLAND_SPACES).as_deref().map(pjs::parse_stored) {
         Some(Some(Jv::Arr(a))) => a,
         _ => Vec::new(),
     }

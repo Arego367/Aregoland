@@ -46,7 +46,7 @@ import { sendSpaceSync } from '@/app/lib/spaces-api';
 import { loadIdentity } from '@/app/auth/identity';
 import { encryptForRecipient, encryptStringForRecipient, decryptFromSender, decryptStringFromSender, isPwcv1Blob } from '@/app/lib/cross-owner-crypto';
 import { storeIncomingCrossOwnerFile, hasOwnCloudInbox } from '@/app/lib/cloud-api';
-import { localKey } from "@/app/lib/local-store";
+import { localKey, readLocal } from "@/app/lib/local-store";
 import { isSpaceMemberDevice, isRemovedFromSpace } from '@/app/lib/space-member-gate';
 import { subscribeSpacesChanged } from '@/app/lib/spaces-events';
 import { setHouseMemberWatch, houseMemberWatchChanged } from '@/app/lib/house-member-watch';
@@ -870,7 +870,7 @@ const SPACES_KEY = 'aregoland_spaces';
 
 function localSpaceName(spaceId: string): string {
   try {
-    const arr = JSON.parse(localStorage.getItem(SPACES_KEY) ?? '[]');
+    const arr = JSON.parse(readLocal(SPACES_KEY) ?? '[]');
     if (!Array.isArray(arr)) return '';
     const sp = arr.find((x: { id?: unknown }) => x && x.id === spaceId) as { name?: unknown } | undefined;
     return typeof sp?.name === 'string' ? sp.name.slice(0, 200) : '';

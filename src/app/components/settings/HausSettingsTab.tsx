@@ -63,6 +63,7 @@ import { TransferPriorityBody } from "./TransferSettingsTab";
 import { Group, SwitchRow } from "./SettingsGroup";
 import { spaceSurfacePaint } from "@/app/lib/space-text-color";
 import SpaceAttachmentStorageSection from "./SpaceAttachmentStorageSection";
+import { readLocal } from "@/app/lib/local-store";
 
 const SPACES_KEY = "aregoland_spaces";
 
@@ -81,7 +82,7 @@ interface MinimalSpace {
 
 function loadSpacesLocal(): MinimalSpace[] {
   try {
-    const raw = JSON.parse(localStorage.getItem(SPACES_KEY) ?? "[]");
+    const raw = JSON.parse(readLocal(SPACES_KEY) ?? "[]");
     if (!Array.isArray(raw)) return [];
     return raw as MinimalSpace[];
   } catch {

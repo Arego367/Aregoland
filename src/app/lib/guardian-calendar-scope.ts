@@ -25,6 +25,7 @@
 
 import { guardianDevicesFor } from "@/app/lib/guardian-relay-crypto";
 import { queryCard, CoreCard } from "@/app/lib/core/app-core";
+import { readLocal } from "@/app/lib/local-store";
 
 // 3900s: the rules below run in the core (card 2, part `guardianMirror`, start
 // module): who is in a house, the filter, the hidden and the shared houses.
@@ -83,9 +84,9 @@ export function hiddenGuardianSpaces(
   return scopeAsk<{ id: string; name: string }[]>({ q: "hidden", list: list === null ? null : [...list], spaces, guardians: [...guardianIds] });
 }
 
-/** Die Häuser dieses Geräts, roh gelesen. Unlesbar → keine. */
+/** Die Häuser dieses Geräts, mit dem Nachhol-Brett gelesen. Unlesbar → keine. */
 export function loadScopeSpaces(): ScopeSpace[] {
-  return scopeSpacesOf(localStorage.getItem("aregoland_spaces"));
+  return scopeSpacesOf(readLocal("aregoland_spaces"));
 }
 
 /** The houses of the stored list that have an id (none for anything else). */

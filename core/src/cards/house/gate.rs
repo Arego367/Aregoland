@@ -90,7 +90,8 @@ fn build(raw: Option<&str>) -> Index {
 }
 
 fn current(cx: &Context) -> std::sync::Arc<Index> {
-    let raw = pjs::committed(cx, &keys::AREGOLAND_SPACES);
+    // 6904: with the shelf, like the house list itself — also a removal the store refused counts.
+    let raw = pjs::read(cx, &keys::AREGOLAND_SPACES);
     let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
     if let Some((held, index)) = cache.as_ref() {
         if *held == raw {

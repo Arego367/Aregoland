@@ -415,7 +415,7 @@ import { noteListDeleted } from "@/app/lib/space-list-deleted";
 import { loadDelegationPolicy } from "@/app/lib/space-cloud-delegation-policy";
 import { AdaptiveSheet, DialogTitle, DialogClose, ConfirmDialog } from "./ui/AppDialog";
 import { signalingWsUrl, apiUrl } from "@/app/lib/server-base";
-import { writeLocal } from "@/app/lib/local-store";
+import { readLocal, writeLocal } from "@/app/lib/local-store";
 import { spaceTilesKey } from "@/app/lib/space-tiles";
 import { withPickedFileMime } from "@/app/lib/picked-file-type";
 import { stripMediaMetadata } from "@/app/lib/media-metadata";
@@ -2946,7 +2946,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   useEffect(() => {
     const seed = () => {
       try {
-        const list: Space[] = JSON.parse(localStorage.getItem("aregoland_spaces") ?? "[]");
+        const list: Space[] = JSON.parse(readLocal("aregoland_spaces") ?? "[]");
         for (const s of list) {
           // Aufgabe 155b: nur der Gründer gibt die Seite an den Knoten.
           // 3301 (H1): the founder as THIS Haus knows me.
@@ -4301,7 +4301,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   useEffect(() => {
     if (!pageIdentity) return;
     const tick = () => {
-      const current = (() => { try { return JSON.parse(localStorage.getItem(SPACES_KEY) ?? "[]") as Space[]; } catch { return []; } })();
+      const current = (() => { try { return JSON.parse(readLocal(SPACES_KEY) ?? "[]") as Space[]; } catch { return []; } })();
       for (const sp of current) {
         const identity = meIn(sp.id);
         if (!identity || !actsForFounder(sp, identity)) continue; // 3510ab
@@ -4781,7 +4781,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // ausschließlich der FSK-Filter.
     if (searchQuery.trim()) {
       try {
-        const allStored: Space[] = JSON.parse(localStorage.getItem(SPACES_KEY) ?? "[]");
+        const allStored: Space[] = JSON.parse(readLocal(SPACES_KEY) ?? "[]");
         const myIds = new Set(spaces.map(s => s.id));
         // 2945t: what fails the level is not read into the list at all (and
         // the purge effect above removes it from the device).

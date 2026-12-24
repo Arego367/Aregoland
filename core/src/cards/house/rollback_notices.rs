@@ -83,7 +83,7 @@ fn rollback(r: &Run) -> S<Option<Jv>> {
     if pjs::committed(r.cx, &keys::AREGOLAND_GROUP_TO_SPACE_ROLLBACK_V1_DONE).is_some_and(|t| !t.is_empty()) {
         return Ok(Some(answer(false, 0, 0)));
     }
-    let raw = pjs::committed(r.cx, &keys::AREGOLAND_SPACES).unwrap_or_default();
+    let raw = pjs::read(r.cx, &keys::AREGOLAND_SPACES).unwrap_or_default();
     if raw.is_empty() {
         mark(r);
         return Ok(Some(answer(false, 0, 0)));

@@ -63,6 +63,7 @@ import { actsForFounder, founderDeviceIds, isFounderDevice, isFounderSender } fr
 import { isSpaceMemberDevice } from "@/app/lib/spaces-domain";
 import { FILED, NO_IDENTITY_WHY, neverFiled, notYetFiled, type ReceiptVerdict } from "@/app/lib/receipt-verdict";
 import { MEMBER_NOT_YET_WHY, dropHouseMemberWait, waitForHouseMember } from "@/app/lib/house-member-wait";
+import { readLocal } from "@/app/lib/local-store";
 
 export { subscribeAbsenceChanged, notifyAbsenceChanged } from "@/app/lib/member-absence";
 
@@ -91,7 +92,7 @@ function relayAbsence(
 // ── Lokale Space-Helfer ──
 function loadSpace(spaceId: string): Space | null {
   try {
-    const spaces = JSON.parse(localStorage.getItem("aregoland_spaces") ?? "[]");
+    const spaces = JSON.parse(readLocal("aregoland_spaces") ?? "[]");
     return spaces.find((s: any) => s.id === spaceId) ?? null;
   } catch {
     return null;

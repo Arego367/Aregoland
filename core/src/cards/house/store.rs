@@ -81,8 +81,12 @@ pub const SUCCESSION_FIELDS: [&str; 4] = ["heirOrder", "heirEligibility", "inact
 /// The founder's last-seen stamp, dropped on every load since 6189.
 const FOUNDER_STAMP: &str = "founderLastSeen";
 
+/// The house list as the app meant to store it (6904): a refused write waits on
+/// the shelf and counts. Read past it, a member the founder had just taken in
+/// was missing, and the next save, built on the older list, replaced the
+/// shelved one — the member was lost for good.
 fn spaces_text(cx: &Context) -> Option<String> {
-    pjs::committed(cx, &keys::AREGOLAND_SPACES)
+    pjs::read(cx, &keys::AREGOLAND_SPACES)
 }
 
 // ── the loader ──────────────────────────────────────────────────────────────
