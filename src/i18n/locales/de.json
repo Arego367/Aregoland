@@ -9862,6 +9862,13 @@
     },
     "scenario": {
       "connection": {
+        "store-room": {
+          "title": "Speicher – es ist noch Platz",
+          "steps": {
+            "measure": "Der Speicher lässt sich messen",
+            "room": "Es ist noch genug Platz"
+          }
+        },
         "money-girocode": {
           "title": "Geld: Überweisungs-Code",
           "steps": {

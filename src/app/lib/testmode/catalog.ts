@@ -111,6 +111,8 @@ import type { CameraProblem } from '@/app/lib/camera-problem';
 import { isLinuxWebKit } from '@/app/lib/frame-e2ee';
 import { checkCameraButton, checkCameraProblem, checkCameraProblemAtStart } from '@/app/lib/testmode/camera-problem-check';
 import { houseCallE2EE } from '@/app/lib/testmode/house-call-e2ee';
+import { loadOwnSenderKey } from '@/app/lib/sender-keys';
+import { houseCallChannelId } from '@/app/lib/house-call-guest';
 import { HouseCallWire } from '@/app/lib/testmode/house-call-wire';
 import CallSound from '@/app/components/CallSound';
 import { getSessionToken, SESSION_TOKEN_CHANGED_EVENT } from '@/app/auth/session-token';
@@ -9608,6 +9610,24 @@ const guestKey = scenarioOf({
       ].join();
       if (got !== 'pass,ackRing,ack,ack') throw new Error(`Schlüssel, Klingeln, Nachricht, Schlüssel eines Fremden: ${got}`);
     });
+  },
+});
+
+/**
+ * 6897 (card 0 0.48): the key store has room left (store-room-check.ts).
+ * `measure` — it can be read, its figures travel with the result; `room` — on
+ * WebKit, whose store ends at 5 MiB, red before it is full, naming by weight
+ * what fills it. Reads only.
+ */
+const storeRoomLeft = scenarioOf({
+  id: 'connection.store-room',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    await whenCards();
+    const { storeRoom } = await import('@/app/lib/testmode/store-room-check');
+    const room = await ctx.step('measure', async () => storeRoom(navigator.userAgent));
+    ctx.figures?.(room.figures);
+    await ctx.step('room', async () => { if (room.red) throw new Error(room.red); });
   },
 });
 
@@ -23522,6 +23542,9 @@ const houseCall = scenarioOf({
       await ctx.step('close', async () => {
         const r = await closeTestHouseTidy(identity, founded);
         if (r !== 'closed') throw new Error(`das Haus ließ sich nicht schließen (${r})`);
+        // 6897: the call's key goes with the house (the clearing runs beside the close).
+        const keyGone = await pollFor(async () => loadOwnSenderKey(houseCallChannelId(founded.id)) === null, 10_000, ctx.signal);
+        if (!keyGone) throw new Error('der Schlüssel des Haus-Anrufs liegt nach dem Schließen noch da');
         space = null;
       });
     } finally {
@@ -26263,6 +26286,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   groupSplit,
   guestKey,
   fullStoreKeys,
+  storeRoomLeft,
   callWords,
   tileButtons,
   moderatorMute,

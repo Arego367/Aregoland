@@ -311,6 +311,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calls.guest-key", "calls", &[], &["6.25", "4.12"], &["peers", "sender", "key"], None),
     // 6900: a group call's keys, made and received while the key store is full.
     row("calls.full-store-keys", "calls", &[], &["11.12", "0.48"], &["own", "peers", "gone"], None),
+    // 6897: the key store has room left; red on WebKit before it is full.
+    row("connection.store-room", "connection", &[], &["0.48"], &["measure", "room"], None),
     // 6785: the call screen drawn in Greek — no word of it is fixed in the code.
     row("calls.call-words", "calls", &[], &["6.25", "11.12"], &["free", "tiles", "own"], None),
     // 6755: every button on a call tile whole and reachable, in low, narrow and upright windows.
