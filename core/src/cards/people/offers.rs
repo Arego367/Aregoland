@@ -67,9 +67,9 @@ pub enum OffersQuery {
     /// `pairingProof(k, sender, target)`.
     Proof { k: String, sender: String, target: String },
     /// `hasAskedContact(target, by, now)` (6513): does this device still hold
-    /// the note that it asked `target` (as `by`, absent = the page)? The same
-    /// note and lifetime an answer is judged by — the house member row reads
-    /// it so its „sent" survives a reload.
+    /// the note that it asked `target` (as `by`, absent = the page), and may it
+    /// read as „sent" (`reads_sent`)? The lifetime is the one an answer is
+    /// judged by — the house member row reads it so „sent" survives a reload.
     Asked { target: String, by: Option<String>, now: f64 },
 }
 
@@ -109,6 +109,14 @@ fn load(cx: &Context, now: f64) -> Store {
 
 fn refused(o: &Jv) -> bool {
     js::truthy(o.get("refused"))
+}
+
+/// Whether the note may read as „sent" (6853). Until 6660w the server called a
+/// request it dropped at the switch delivered, so an older note, without the
+/// mark `open`, may stand for one that never arrived: its row lets the person
+/// ask again. As evidence for an answer it counts as before.
+fn reads_sent(o: &Jv) -> bool {
+    js::truthy(o.get("open")) && !refused(o)
 }
 
 fn tail(v: &[Jv], n: usize) -> Vec<Jv> {
@@ -185,7 +193,7 @@ pub fn act(cx: &Context, a: OffersAction) -> Result<Value, CoreError> {
             let by = by.unwrap_or_default();
             let mut s = load(cx, now);
             s.asked.retain(|o| !(js::is_text(o.get("target"), &target) && by_of(o).strict_eq(&Jv::s(&by))));
-            let mut e = vec![("target", Jv::s(&target)), ("at", Jv::Num(now))];
+            let mut e = vec![("target", Jv::s(&target)), ("at", Jv::Num(now)), ("open", Jv::Bool(true))];
             if !by.is_empty() {
                 e.push(("by", Jv::s(&by)));
             }
@@ -218,7 +226,11 @@ pub fn act(cx: &Context, a: OffersAction) -> Result<Value, CoreError> {
                 if o.truthy() && !refused(&o) && js::as_str(target).is_some() && fresh(o.get("at"), now)
                     && !mine.asked.iter().any(|a| js::same(a.get("target"), target) && js::is_text(a.get("by"), &by))
                 {
-                    mine.asked.push(entry(vec![("target", target.cloned().unwrap_or(Jv::Null)), ("at", o.get("at").cloned().unwrap_or(Jv::Null)), ("by", Jv::s(&by))]));
+                    let mut e = vec![("target", target.cloned().unwrap_or(Jv::Null)), ("at", o.get("at").cloned().unwrap_or(Jv::Null)), ("by", Jv::s(&by))];
+                    if reads_sent(&o) {
+                        e.push(("open", Jv::Bool(true)));
+                    }
+                    mine.asked.push(entry(e));
                 }
             }
             for o in list(r, "issued") {
@@ -301,7 +313,7 @@ pub fn query(cx: &Context, q: OffersQuery) -> Result<Value, CoreError> {
                 return Ok(json!(false));
             }
             let by = Jv::s(&by.unwrap_or_default());
-            json!(load(cx, now).asked.iter().any(|o| !refused(o) && js::is_text(o.get("target"), &target) && by_of(o).strict_eq(&by)))
+            json!(load(cx, now).asked.iter().any(|o| reads_sent(o) && js::is_text(o.get("target"), &target) && by_of(o).strict_eq(&by)))
         }
     })
 }

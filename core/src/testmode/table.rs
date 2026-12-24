@@ -116,7 +116,7 @@ pub const SCENARIOS: &[Row] = &[
     // 6261: the chat's day bars — Heute/Gestern/date, none without a moment, words follow midnight (4.124).
     row("connection.chat-day-bar", "connection", &[], &["4.124"], &["label", "midnight", "cuts"], None),
     // 6513: the house member row's „sent" stays after a reload — read from the stored asked note, put back; profile and 8-day age (4.29, 4.30); 6795: a member without a device proof gives its key; 6853: my own ask is no yes, a heal ask stores nobody (4.17, 4.28).
-    row("connection.sent-request-stays", "connection", &[], &["4.17", "4.28", "4.29", "4.30"], &["none", "asked", "profile", "aged", "key", "counter"], None),
+    row("connection.sent-request-stays", "connection", &[], &["4.17", "4.28", "4.29", "4.30"], &["none", "asked", "profile", "aged", "key", "counter", "older"], None),
     // 6660: a contact out of a shared group — who gets „Einfügen", who asks the guardians (4.9, 4.15, 4.29); a co-member's request arrives with the switch off, a stranger's and a blocked member's do not (4.28, 4.30); real posts of made-up accounts, six hours apart.
     row("connection.group-contact", "connection", &[], &["4.9", "4.15", "4.28", "4.29", "4.30"], &["rule", "arrives", "stranger", "blocked", "accept", "contact", "ask", "sent"], Some(6.0 * HOUR)),
     // 6660w: the two switches for contact requests, asked of an account made for the run — the same refusal and the same plain answer at every age, one house against all, a blocked sender, the older one-switch route (4.30); the app's own request and the contact link's dialog say the refusal (4.28, 4.29).

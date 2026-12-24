@@ -10604,7 +10604,8 @@
             "profile": "Die Anfrage eines anderen Profils zählt nicht für die Seite",
             "aged": "Nach 8 Tagen steht wieder „Einfügen“",
             "key": "Die Anfrage an ein Mitglied ohne Geräteliste findet dessen Schlüssel",
-            "counter": "Die Gegenanfrage macht keinen einseitigen Kontakt"
+            "counter": "Die Gegenanfrage macht keinen einseitigen Kontakt",
+            "older": "Nach einer Anfrage aus der Zeit vor der ehrlichen Absage kann man erneut anfragen"
           }
         },
         "group-contact": {

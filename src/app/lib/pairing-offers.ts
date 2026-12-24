@@ -96,8 +96,9 @@ export function noteAskRefused(target: string, now = Date.now(), by?: string): v
 /**
  * 6513: does this device still hold the note that it asked `target` (as the
  * further identity `by`, absent = the page)? Kept exactly as long as the
- * target's yes would still connect here (the core's `EVIDENCE_MS`). Only my
- * own act — it says nothing about whether the request arrived (4.30 stealth).
+ * target's yes would still connect here (the core's `EVIDENCE_MS`). A refused
+ * ask does not count (6660w), nor one noted before refusals were told: it may
+ * never have arrived, so the row lets the person ask again (6853).
  */
 export function hasAskedContact(target: string, now = Date.now(), by?: string): boolean {
   return peopleAsk<boolean>("offers", { q: "asked", target: target ?? "", by, now });

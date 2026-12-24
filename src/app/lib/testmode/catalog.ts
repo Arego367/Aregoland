@@ -15517,6 +15517,8 @@ const chatDayBar = scenarioOf({
  * proof still gives the key the request is sealed to, from its bundle.
  * 6853: my own ask is no yes of the person asked — a heal ask that meets it
  * stores nobody, or one side alone would have the contact (4.28).
+ * And a note from before refusals were told (6660w) does not lock the button,
+ * the request may never have arrived; an answer to it still connects.
  */
 const sentRequestStays = scenarioOf({
   id: 'connection.sent-request-stays',
@@ -15569,6 +15571,15 @@ const sentRequestStays = scenarioOf({
       if (held !== 'answer') throw new Error(`a heal ask from a contact I hold does „${held}" — a one-sided pair stays`);
       const code = healAskOutcome(false, 'code');
       if (code !== 'connect') throw new Error(`a heal ask with the proof of my code does „${code}"`);
+    });
+    await ctx.step('older', async () => {
+      const target = hex();
+      const { read, evidence } = over(() => {
+        writeLocal(PAIRING_OFFERS_KEY, JSON.stringify({ issued: [], redeemed: [], asked: [{ target, at: Date.now() }] }));
+        return { read: isContactRequestPending(me, target), evidence: judgePairing(target, me.deviceId, null) };
+      });
+      if (read) throw new Error('an ask noted before refusals were told reads „sent" — the person cannot ask again');
+      if (await evidence !== 'asked') throw new Error(`the answer to such an ask counts as „${await evidence}" — it would connect nobody`);
     });
   },
 });
