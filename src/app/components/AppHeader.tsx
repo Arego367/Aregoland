@@ -3,6 +3,7 @@ import { useTranslation } from "@/i18n/react";
 import { User, QrCode, Settings, HelpCircle, Phone, Video, Search, PanelLeftClose } from "lucide-react";
 import AppMenu, { type AppMenuAction } from "./AppMenu";
 import Button from "./Button";
+import HeaderTitle from "./HeaderTitle";
 import ProfileAvatar from "./ProfileAvatar";
 import { useHeaderAppearance } from "@/app/hooks/use-header-appearance";
 import { BACK_ICONS, PROFILE_SIZE_PX } from "@/app/lib/header-appearance";
@@ -351,9 +352,8 @@ export default function AppHeader({
           <>
             {titleIcon && <div className="shrink-0">{titleIcon}</div>}
             {title ? (
-              /* 6865: a title that does not fit runs onto a second line, then
-                 dots; two lines fit the unchanged header height. */
-              <h1 className={`text-lg font-bold line-clamp-2 leading-tight wrap-anywhere ${inkClass ?? "text-fg"}`}>{title}</h1>
+              /* 6865, 6910: two lines at most, and smaller only until it is whole. */
+              <HeaderTitle title={title} inkClass={inkClass} />
             ) : (
               srTitle && <h1 className="sr-only">{srTitle}</h1>
             )}
