@@ -351,7 +351,9 @@ export default function AppHeader({
           <>
             {titleIcon && <div className="shrink-0">{titleIcon}</div>}
             {title ? (
-              <h1 className={`text-lg font-bold truncate ${inkClass ?? "text-fg"}`}>{title}</h1>
+              /* 6865: a title that does not fit runs onto a second line, then
+                 dots; two lines fit the unchanged header height. */
+              <h1 className={`text-lg font-bold line-clamp-2 leading-tight wrap-anywhere ${inkClass ?? "text-fg"}`}>{title}</h1>
             ) : (
               srTitle && <h1 className="sr-only">{srTitle}</h1>
             )}

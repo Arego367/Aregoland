@@ -4962,15 +4962,15 @@ export function EventFormModal({
   };
 
   // Vor-Seite: Bei Klick auf Instanz einer wiederkehrenden Serie zuerst Scope wählen.
-  // 5812 (0.1.124): a page of its own under the one header „Wiederkehrenden
-  // Termin bearbeiten" — the heading „Was möchtest du ändern?" over one card
+  // 5812 (0.1.124): a page of its own under the one header „Termin
+  // bearbeiten" (6865) — the heading „Was möchtest du ändern?" over one card
   // with the three rows, no bar. The form stays mounted under it, hidden.
   const scopePending = isSeriesInstance && recurrenceScope === null;
   const scopeRow = "w-full min-h-[44px] p-3 text-start text-sm text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent";
   const scopePage = scopePending ? (
     <div className="flex-1 min-h-0 flex flex-col" data-event-scope-page="">
       <AppHeader
-        title={t('calendar.recurEditPrompt')}
+        title={t('calendar.editEvent')}
         onBack={onClose}
         onOpenProfile={onOpenProfile}
         onOpenQRCode={onOpenQRCode}
