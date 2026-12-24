@@ -13,7 +13,7 @@
 // frischer KeyPackages an und füllt ihn nach jedem Beitritt nach. Details unten
 // am Pool-Abschnitt.
 
-import { writeLocal, localKey, localKeyFamily } from "@/app/lib/local-store";
+import { writeLocal, readLocal, listLocalKeys, dropLocal, localKey, localKeyFamily } from "@/app/lib/local-store";
 import { IDENTITY_MLS_POOL_PREFIX, furtherIdentityOfDevice } from "@/app/lib/identities/keys";
 import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 
@@ -79,13 +79,9 @@ const PRIV_PACKAGES_KEY = localKey("aregoland_mls_private_packages", {
   why: "Private Hälften der MLS-Pakete dieses Geräts; sie verlassen es nie.",
 });
 
-function bagText(): string | null {
-  try {
-    return localStorage.getItem(PRIV_PACKAGES_KEY);
-  } catch {
-    return null;
-  }
-}
+// 6900: every text here is read through `readLocal` — a private half a full
+// store refused lies on the shelf and must not be lost to the next write.
+const bagText = (): string | null => readLocal(PRIV_PACKAGES_KEY);
 
 export function storePrivatePackages(packages: GeneratedKeyPackage[]): void {
   writeLocal(PRIV_PACKAGES_KEY, kpAsk<string>('store', { bag: bagText(), packages }));
@@ -160,11 +156,7 @@ function poolKeyFor(deviceId?: string): typeof HANDSHAKE_POOL_KEY {
 /** The pool's stored texts as the core reads them. */
 function poolTexts(deviceId?: string): { raw: string | null; legacy: string | null; main: boolean } {
   const key = poolKeyFor(deviceId);
-  try {
-    return { raw: localStorage.getItem(key), legacy: localStorage.getItem(LEGACY_HANDSHAKE_KP_KEY), main: key === HANDSHAKE_POOL_KEY };
-  } catch {
-    return { raw: null, legacy: null, main: false };
-  }
+  return { raw: readLocal(key), legacy: readLocal(LEGACY_HANDSHAKE_KP_KEY), main: key === HANDSHAKE_POOL_KEY };
 }
 
 function writeHandshakePool(pool: string[], deviceId?: string): void {
@@ -173,13 +165,7 @@ function writeHandshakePool(pool: string[], deviceId?: string): void {
 
 /** Out of every own pool — a private half is spent once, whoever offered it. */
 function pruneFromHandshakePool(encodedPublic: string): void {
-  const others: { key: string; text: string | null }[] = [];
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (k && k.startsWith(IDENTITY_MLS_POOL_PREFIX)) others.push({ key: k, text: localStorage.getItem(k) });
-    }
-  } catch { /* storage not readable — the pool filter drops it on the next read */ }
+  const others = listLocalKeys(IDENTITY_MLS_POOL_PREFIX).map((key) => ({ key, text: readLocal(key) }));
   const own = poolTexts();
   const out = kpAsk<{ main: string | null; others: { key: string; text: string }[] }>('prune', { raw: own.raw, legacy: own.legacy, public: encodedPublic, others });
   if (out.main !== null) writeLocal(HANDSHAKE_POOL_KEY, out.main);
@@ -217,7 +203,7 @@ export async function replenishHandshakeKeyPackages(identity: string): Promise<s
   }
   writeHandshakePool(pool, identity);
   // Legacy-Einzel-Key aufräumen, falls noch vorhanden (einmalige Migration).
-  try { localStorage.removeItem(LEGACY_HANDSHAKE_KP_KEY); } catch { /* egal */ }
+  dropLocal(LEGACY_HANDSHAKE_KP_KEY);
   return pool;
 }
 
@@ -226,13 +212,7 @@ export async function replenishHandshakeKeyPackages(identity: string): Promise<s
 // (another tab writes the same key: a different text parses afresh) and says
 // when a pool did not change, so nothing is written then.
 
-function learnedText(): string | null {
-  try {
-    return localStorage.getItem(LEARNED_KP_KEY);
-  } catch {
-    return null;
-  }
-}
+const learnedText = (): string | null => readLocal(LEARNED_KP_KEY);
 
 /** Legt im id-Handshake empfangene KeyPackages einer Geräte-ID als Pool ab
  *  (Vereinigung mit schon Gelerntem, dedupliziert, auf LEARNED_POOL_CAP

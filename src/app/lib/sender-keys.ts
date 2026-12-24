@@ -1,4 +1,4 @@
-import { writeLocal, localKey } from "@/app/lib/local-store";
+import { writeLocal, readLocal, localKey } from "@/app/lib/local-store";
 import { CoreCard, queryCard } from "@/app/lib/core/app-core";
 
 /*
@@ -19,13 +19,13 @@ function skStore<T>(q: string, a: Record<string, unknown>): T {
     throw err;
   }
 }
-function textOf(key: string): string | null {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
+/**
+ * 6900: through `readLocal`, never the key store directly. A key a full store
+ * refused lies on the shelf; read past it, a group call's key that had arrived
+ * was missing (the peer's offer stayed sealed, the call silent), and the next
+ * save, built on the old text, replaced the shelved one.
+ */
+const textOf = (key: string): string | null => readLocal(key);
 
 // 1175c: Sender-Keys für Raum-Channel-E2E.
 //

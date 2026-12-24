@@ -27,7 +27,7 @@ const KEY = localKey("aregoland_local_signal_bundle", {
 export function saveLocalSignalBundle(bundle: LocalSignalBundle | null): void {
   try {
     if (bundle) writeLocal(KEY, JSON.stringify(bundle));
-    else localStorage.removeItem(KEY);
+    else dropLocal(KEY);
   } catch {
     /* kein localStorage — Spiegel optional, P2P-id-Handshake bleibt der Fallback */
   }
@@ -57,7 +57,7 @@ export function saveIdentitySignalBundle(identityId: string, bundle: LocalSignal
 export function loadLocalSignalBundle(deviceId?: string | null): LocalSignalBundle | null {
   const further = deviceId ? furtherIdentityOfDevice(deviceId) : null;
   try {
-    const raw = further ? readLocal(IDENTITY_SIGNAL_BUNDLE_PREFIX + further) : localStorage.getItem(KEY);
+    const raw = readLocal(further ? IDENTITY_SIGNAL_BUNDLE_PREFIX + further : KEY);
     if (!raw) return null;
     const b = JSON.parse(raw) as LocalSignalBundle;
     // 3534g: a mirrored v1 bundle (the Signal port's) is no bundle any more;

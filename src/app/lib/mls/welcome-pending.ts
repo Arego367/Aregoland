@@ -14,7 +14,7 @@
  */
 
 import type { MlsWelcomeInner } from './welcome';
-import { writeLocal, localKeyFamily, listLocalKeys } from "@/app/lib/local-store";
+import { writeLocal, readLocal, dropLocal, localKeyFamily, listLocalKeys } from "@/app/lib/local-store";
 import { loadIdentity } from "@/app/auth/identity";
 import { deriveRoomId } from "@/app/auth/share";
 import { definePot, registerSyncPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
@@ -49,7 +49,8 @@ export interface PendingWelcomeItem {
   inner: MlsWelcomeInner;
 }
 
-const stored = (roomId: string) => T(localStorage.getItem(PENDING_PREFIX + roomId) ?? undefined);
+// 6900: with the shelf of refused writes — `ownWelcomes` lists those rooms already.
+const stored = (roomId: string) => T(readLocal(PENDING_PREFIX + roomId) ?? undefined);
 
 export function loadWelcomePending(roomId: string): PendingWelcomeItem[] {
   return houseRoles<PendingWelcomeItem[]>('welcomePendingLoad', { text: stored(roomId) });
@@ -63,7 +64,7 @@ export function addWelcomePending(roomId: string, inner: MlsWelcomeInner): void 
 
 export function removeWelcomePending(roomId: string, key: string): void {
   const remaining = houseRoles<string | null>('welcomePendingRemove', { text: stored(roomId), key: T(key) });
-  if (remaining === null) localStorage.removeItem(PENDING_PREFIX + roomId);
+  if (remaining === null) dropLocal(PENDING_PREFIX + roomId);
   else writeLocal(pendingKey(roomId), remaining);
   mirrorWelcomes();
 }
