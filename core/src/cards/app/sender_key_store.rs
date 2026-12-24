@@ -16,7 +16,8 @@
 //!   answered); a key of no house (a group call's) is left alone;
 //! * **call keys** (`call:<house>`, `call:group:<id>`) serve one call: what a
 //!   call left behind (house gone, page ended in the call) goes a day later
-//!   (6897) — a key of a house still listed stays;
+//!   (6897) — a key of a house still listed stays; the global channel's key
+//!   (`ch-global-<house>`) of a house on the cleared list goes with it;
 //! * **ready** for encrypted sending: an own key, and a received key of every
 //!   other member.
 //!
@@ -177,25 +178,42 @@ fn recv_get(cx: &Context, text: Option<&Jv>, sender: Option<&Jv>, channel: Optio
 /// A call's key is swept this long after it was made (6897).
 pub const CALL_KEY_KEEP_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
 
-/// 6897: is this the key of a call that is over? A `call:` channel of no
-/// listed house, older than a day. No readable time: kept.
-fn call_leftover(channel: &str, entry: Option<&Jv>, stamp: &str, houses: &[Jv], now: f64) -> bool {
-    let Some(id) = channel.strip_prefix("call:") else { return false };
-    if houses.iter().any(|h| h.is_str(id)) {
+/// The houses and the time a sweep is given.
+struct Sweep {
+    /// The houses this device lists.
+    houses: Vec<Jv>,
+    /// The houses it cleared (the re-creation guard).
+    cleared: Vec<Jv>,
+    now: f64,
+}
+
+/// 6897: is this the key of a call that is over, or of a cleared house? A
+/// `call:` channel of no listed house, or the global channel of a house on the
+/// cleared list; older than a day. No readable time: kept.
+fn leftover(channel: &str, entry: Option<&Jv>, stamp: &str, w: &Sweep) -> bool {
+    let has = |list: &[Jv], id: &str| list.iter().any(|h| h.is_str(id));
+    let gone = if let Some(id) = channel.strip_prefix("call:") {
+        !has(&w.houses, id)
+    } else if let Some(id) = channel.strip_prefix("ch-global-") {
+        has(&w.cleared, id) && !has(&w.houses, id)
+    } else {
+        false
+    };
+    if !gone {
         return false;
     }
     let at = match entry.and_then(|e| e.get(stamp)) {
         Some(Jv::Str(t)) => crate::transport::sync::json::parse_iso(&lossy(t)),
         _ => None,
     };
-    at.is_some_and(|at| now - at as f64 > CALL_KEY_KEEP_MS)
+    at.is_some_and(|at| w.now - at as f64 > CALL_KEY_KEEP_MS)
 }
 
-/// The houses and the time a sweep is given; both must be there.
-fn sweep_args(a: &Jv) -> Result<(Vec<Jv>, f64), CoreError> {
-    match (a.get("houses"), a.get("now")) {
-        (Some(Jv::Arr(h)), Some(Jv::Num(n))) => Ok((h.clone(), *n)),
-        _ => Err(bad("skstore: a sweep needs `houses` and `now`".into())),
+/// All three must be there.
+fn sweep_args(a: &Jv) -> Result<Sweep, CoreError> {
+    match (a.get("houses"), a.get("cleared"), a.get("now")) {
+        (Some(Jv::Arr(h)), Some(Jv::Arr(c)), Some(Jv::Num(n))) => Ok(Sweep { houses: h.clone(), cleared: c.clone(), now: *n }),
+        _ => Err(bad("skstore: a sweep needs `houses`, `cleared` and `now`".into())),
     }
 }
 
@@ -266,10 +284,10 @@ pub fn query(cx: &Context, v: &Value) -> Result<Value, CoreError> {
             Value::String(map.text())
         }
         "ownCallSweep" => {
-            let (houses, now) = sweep_args(&a)?;
+            let w = sweep_args(&a)?;
             let mut map = read(t);
             let gone: Vec<String> = match &map {
-                Jv::Obj(o) => o.keys().filter(|c| call_leftover(c, o.get(c), "generatedAt", &houses, now)).map(str::to_string).collect(),
+                Jv::Obj(o) => o.keys().filter(|c| leftover(c, o.get(c), "generatedAt", &w)).map(str::to_string).collect(),
                 _ => Vec::new(),
             };
             if gone.is_empty() {
@@ -281,13 +299,13 @@ pub fn query(cx: &Context, v: &Value) -> Result<Value, CoreError> {
             Value::String(map.text())
         }
         "recvCallSweep" => {
-            let (houses, now) = sweep_args(&a)?;
+            let w = sweep_args(&a)?;
             let mut map = read(t);
             let senders = if matches!(map, Jv::Obj(_)) { keys_of(&map) } else { Vec::new() };
             let mut changed = false;
             for s in senders {
                 let Some(mut by @ Jv::Obj(_)) = member(&map, &s)? else { continue };
-                let gone: Vec<String> = keys_of(&by).into_iter().filter(|c| call_leftover(c, by.get(c), "receivedAt", &houses, now)).collect();
+                let gone: Vec<String> = keys_of(&by).into_iter().filter(|c| leftover(c, by.get(c), "receivedAt", &w)).collect();
                 if gone.is_empty() {
                     continue;
                 }

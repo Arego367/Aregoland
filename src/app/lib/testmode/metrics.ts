@@ -94,6 +94,9 @@ export interface StoreShape {
     /** Own sender keys, and the device entries noted on them. */
     ownKeys: number;
     ownShared: number;
+    /** Of them: a call's (`call:…`) and a house's global channel's (`ch-global-…`). */
+    ownCall: number;
+    ownGlobal: number;
   };
   /** Characters per kind of key, the sixteen heaviest. */
   fam: Record<string, number>;
@@ -188,13 +191,15 @@ export function storeShape(
   }
   const heaviest = top(fam, 16);
   const note = new Map(Object.entries(parsed(notesText)).map(([pot, set]): [string, number] => [figureKey(pot), Object.keys(set ?? {}).length]));
-  const own = Object.values(parsed(ownKeysText));
+  const ownMap = parsed(ownKeysText);
+  const own = Object.values(ownMap);
+  const ownOf = (head: string) => Object.keys(ownMap).filter((c) => c.startsWith(head)).length;
   const shared = own.reduce<number>((n, k) => {
     const list = (k as { sharedWith?: unknown } | null)?.sharedWith;
     return n + (Array.isArray(list) ? list.length : 0);
   }, 0);
   return {
-    sum: { n: store.entries.length, chars: store.chars, ownKeys: own.length, ownShared: shared },
+    sum: { n: store.entries.length, chars: store.chars, ownKeys: own.length, ownShared: shared, ownCall: ownOf('call:'), ownGlobal: ownOf('ch-global-') },
     fam: heaviest,
     cnt: Object.fromEntries(Object.keys(heaviest).map((k): [string, number] => [k, cnt.get(k) ?? 0]).filter(([, n]) => n > 1)),
     note: top(note, 10),

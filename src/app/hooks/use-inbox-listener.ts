@@ -215,7 +215,7 @@ import { getOwnSealCert, getOpeningKey } from "@/app/lib/device-seal-key";
 import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { provenAccountAnchor, carriedAccountAnchor } from "@/app/lib/account-key-cert";
 import { signalingWsUrl } from "@/app/lib/server-base";
-import { readLocal, writeLocal, placeLocal, localKey } from "@/app/lib/local-store";
+import { readLocal, readLocalList, writeLocal, placeLocal, localKey } from "@/app/lib/local-store";
 import { markFounderGone, clearFounderGone } from "@/app/lib/space-founder-gone-status";
 import { isFounderDevice } from "@/app/lib/founder-acting";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
@@ -406,7 +406,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           if (gefegt.removed + gefegt.folded > 0) console.info(`[1834] Sendungs-Buch: ${gefegt.removed} weg, ${gefegt.folded} zusammengelegt`);
         } catch { /* das Aufräumen darf nichts aufhalten */ }
         // 6897: and the keys of calls long over.
-        try { sweepCallSenderKeys(loadSpaces().map((s) => s.id)); } catch { /* tidying holds nothing up */ }
+        try { sweepCallSenderKeys(loadSpaces().map((s) => s.id), readLocalList<string>(DELETED_KEY)); } catch { /* tidying holds nothing up */ }
       }, () => undefined);
     }, 15_000);
     // 1817p: Die Frist dieser Angabe ist die Verbindung selbst, kein Datum —
