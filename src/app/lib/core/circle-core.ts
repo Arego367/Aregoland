@@ -22,7 +22,7 @@ import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { handedOverOwnerIds, loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { founderAnchorOf } from "@/app/lib/group-founder-binding";
 import { isProvenFounderActor } from "@/app/lib/group-actor-proof";
-import { loadTasks } from "@/app/lib/tasks";
+import { taskPhotoSenders } from "@/app/lib/tasks";
 import { getRoomTask, parseRoomTaskPhotoContainer, roomTaskPhotoSenders } from "@/app/lib/room-tasks";
 
 /**
@@ -102,7 +102,7 @@ const RULES: Record<string, (...args: unknown[]) => unknown> = {
     return texts.map((t) => rank.get(t));
   },
   // A shared task's attachment senders (4006, 5.60): its invited members and
-  // its author; `null` when the task is not here. Throws as `loadTasks` does.
+  // its author, the tasks part's answer (4477vh); `null` when the task is not here.
   taskAllowed: (id) => {
     // 4894: a house task's photos (`room~<house>~<task>`): its creator and the house's editors.
     const room = typeof id === "string" ? parseRoomTaskPhotoContainer(id) : null;
@@ -110,8 +110,7 @@ const RULES: Record<string, (...args: unknown[]) => unknown> = {
       const rt = getRoomTask(room.spaceId, room.taskId);
       return rt ? roomTaskPhotoSenders(room.spaceId, rt) : null;
     }
-    const task = loadTasks().find((t) => t.id === id);
-    return task ? [...(task.invitedMembers ?? []).map((m) => m.deviceId), ...(task.invitedBy ? [task.invitedBy] : [])] : null;
+    return taskPhotoSenders(id as string);
   },
   // NaN does not cross as JSON: `null`.
   dateParse: (s) => {

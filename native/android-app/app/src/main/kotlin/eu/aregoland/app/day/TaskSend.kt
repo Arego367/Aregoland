@@ -13,6 +13,9 @@ interface TaskSend {
     /** `task_invite`: the task as it stands now, to its members and viewers — new ones and those who have it. */
     fun invite(msg: JSONObject, to: List<String>)
 
+    /** The pictures [ids] the task [taskId] carries, after its invitation (4477vh, `storeAndSendTaskPhotos`). */
+    fun photos(taskId: String, ids: List<String>, to: List<String>)
+
     /** `task_list_invite`: the list with its entries, the same way. */
     fun inviteList(msg: JSONObject, to: List<String>)
 

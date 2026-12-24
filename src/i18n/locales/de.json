@@ -11472,6 +11472,7 @@
             "viewers": "Wer nur zusehen darf, bekommt die Aufgabe auch",
             "turns": "Abwechselnd geht es bei dem los, der anfangen soll, auch von meinem zweiten Gerät",
             "visible": "Ob alle in der Gruppe die Aufgabe sehen, steht richtig auf der Seite",
+            "photos": "Bilder nimmt eine Aufgabe nur von denen an, die zu ihr gehören",
             "refused": "Eine fremde oder gelöschte Aufgabe wird nicht geschrieben",
             "private": "Ohne andere gehört die Aufgabe nur noch mir"
           }

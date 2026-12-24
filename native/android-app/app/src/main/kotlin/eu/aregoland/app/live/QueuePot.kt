@@ -98,26 +98,9 @@ internal class QueuePot(
         return end
     }
 
-    /**
-     * `resendFromQueue`: the resend door's spacing (`resendOpen`) — null when
-     * not due yet — then the send, noted when spaced (`noteSend`).
-     */
-    fun resend(room: String, row: String, receipt: String?, unacked: Int?, via: String, send: () -> Boolean): Boolean? {
-        val plan = outbox.deliveryAct(
-            JSONObject().put("op", "resendOpen").put("kind", row).put("room", room).put("receipt", receipt ?: JSONObject.NULL)
-                .put("unacked", unacked ?: JSONObject.NULL).put("via", via).put("now", now()),
-        ) as? JSONObject ?: return false
-        if (plan.optBoolean("notDue")) return null
-        val startedAt = now()
-        val ok = send()
-        if (ok && plan.optBoolean("spaced")) {
-            outbox.deliveryAct(
-                JSONObject().put("op", "noteSend").put("kind", row).put("room", room).put("receipt", receipt ?: JSONObject.NULL)
-                    .put("startedAt", startedAt).put("unacked", plan.opt("noteUnacked") ?: 0).put("now", now()),
-            )
-        }
-        return ok
-    }
+    /** The resend door's spacing around [send] ([LineOutbox.resend]); null when not due yet. */
+    fun resend(room: String, row: String, receipt: String?, unacked: Int?, via: String, send: () -> Boolean): Boolean? =
+        outbox.resend(room, row, receipt, unacked, via, send)
 
     // ── the sending history (the delta answer finds an entry there) ────────
 

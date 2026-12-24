@@ -64,6 +64,8 @@ interface DoorPacket {
     val notes: Boolean
     /** A withdrawal (the door's `revoke`). */
     val revoke: Boolean
+    /** The wake-up's kind when it is not the row's own (873h: a task's photo wakes as its task). */
+    val wakeKind: String? get() = null
     /** Parks it for [room]'s target, with the door's receipt id [ack]. */
     fun park(room: String, ack: String?): Boolean
     /** Puts it on [room]'s line; true when it went. */
@@ -95,6 +97,41 @@ class LineOutbox(
 
     /** `peerSupportsPlanAck`: whether [room]'s peer acknowledges plan packets (`planAckCapable`). */
     internal fun planAck(room: String): Boolean = links.planAck(room)
+
+    /** `peerSupportsAttachmentAck`: the same for a photo (2950q). */
+    internal fun photoAck(room: String): Boolean = links.photoAck(room)
+
+    /** Whether [room]'s line takes content that waits for the proven line. */
+    internal fun lineProven(room: String): Boolean = links.isProven(room)
+
+    /** Runs [work] on the outbox's thread, where the queues are written. */
+    internal fun onThread(room: String, work: () -> Unit) = timer.execute {
+        runCatching(work).onFailure { log(room, "queue work failed: ${it::class.simpleName}") }
+    }
+
+    /** [room]'s queues are looked at again once a resend may be due. */
+    internal fun lookAgain(room: String) = later(room, null)
+
+    /**
+     * `resendFromQueue`: the resend door's spacing (`resendOpen`) — null when
+     * not due yet — then the send, noted when spaced (`noteSend`).
+     */
+    internal fun resend(room: String, row: String, receipt: String?, unacked: Int?, via: String, send: () -> Boolean): Boolean? {
+        val plan = delivery(
+            JSONObject().put("op", "resendOpen").put("kind", row).put("room", room).put("receipt", receipt ?: JSONObject.NULL)
+                .put("unacked", unacked ?: JSONObject.NULL).put("via", via).put("now", now()),
+        ) as? JSONObject ?: return false
+        if (plan.optBoolean("notDue")) return null
+        val startedAt = now()
+        val ok = send()
+        if (ok && plan.optBoolean("spaced")) {
+            delivery(
+                JSONObject().put("op", "noteSend").put("kind", row).put("room", room).put("receipt", receipt ?: JSONObject.NULL)
+                    .put("startedAt", startedAt).put("unacked", plan.opt("noteUnacked") ?: 0).put("now", now()),
+            )
+        }
+        return ok
+    }
 
     private val sendingListeners = java.util.concurrent.CopyOnWriteArrayList<() -> Unit>()
 
@@ -235,7 +272,7 @@ class LineOutbox(
                     "park" -> answer = p.park(room, ack)
                     "note" -> p.note(room, s.getString("phase"))
                     "send" -> answer = p.send(room, ack)
-                    "wake" -> answer = wake(target, s.optJSONObject("how"))
+                    "wake" -> answer = wake(target, s.optJSONObject("how"), p.wakeKind)
                     "sent" -> log(room, "${p.kind} ${if (s.optBoolean("ok")) "sent" else "parked"}")
                     "finished" -> {
                         finished = true
@@ -398,12 +435,12 @@ class LineOutbox(
     }
 
     /** `sendDeliveryWake`: a wake-up to the target, tagged with its chat; no call push for texts. */
-    private fun wake(target: JSONObject?, how: JSONObject?): Boolean {
+    private fun wake(target: JSONObject?, how: JSONObject?, kind: String? = null): Boolean {
         val w = waker ?: return false
         val device = target?.optString("deviceId").orEmpty()
         if (device.isEmpty() || how == null || !how.optString("via").endsWith("wakeup")) return false
         val room = target?.optString("roomId").orEmpty()
-        return w.wake(device, how.optString("kind", KIND), room.takeIf { it.isNotEmpty() }?.let { listOf(it) })
+        return w.wake(device, kind ?: how.optString("kind", KIND), room.takeIf { it.isNotEmpty() }?.let { listOf(it) })
     }
 
     /** `deliveryTargetsFor(kind)`: each anchor's devices as card 0 `calltargets` names them. */

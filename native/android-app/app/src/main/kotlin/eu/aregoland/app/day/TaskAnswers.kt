@@ -105,7 +105,12 @@ internal class TaskAnswers(private val core: AppCore, private val send: TaskSend
         val id = task.optString("id")
         val me = core.myDeviceId() ?: return id
         val to = ids(said.optJSONArray("to"))
-        if (to.isNotEmpty()) invite(task, me, to)
+        if (to.isNotEmpty()) {
+            invite(task, me, to)
+            val photos = task.member("photos") as? JSONArray
+            val held = (0 until (photos?.length() ?: 0)).mapNotNull { photos?.optJSONObject(it)?.member("attachmentId") as? String }
+            if (held.isNotEmpty()) send?.photos(id, held, to)
+        }
         val out = ids(said.optJSONArray("removed"))
         if (out.isNotEmpty()) {
             send?.revoke(

@@ -1934,6 +1934,8 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         // 4477sr: the stored pictures of a task, and those no task carries (task_photos.rs).
         "photosOf" => Some(list(s.photos_of(g("id"))?)),
         "loosePhotos" => Some(list(s.loose_photos(g("ids"))?)),
+        // 4477vh: whose pictures a shared task takes in.
+        "photoSenders" => Some(s.photo_senders(g("id"))?.map_or(Jv::Null, list)),
         // 4477qy: the days „Verschieben" offers.
         "putOffDays" => Some(put_off_days(g("day"))?),
         "waitingOn" => {

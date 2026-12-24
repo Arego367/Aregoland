@@ -42,7 +42,8 @@ import org.json.JSONTokener
  * the device roster ([LineRoster], 6147ci), the shared profile
  * ([LineProfile], 6147cb); an inline file goes into the media store
  * ([LineMedia], 6147dn), and so does a buffered chunked one (6147es)
- * and a streamed one ([LineStreamRx], 6147et); house welcomes (4478) and groups
+ * and a streamed one ([LineStreamRx], 6147et); a shared task's photos go
+ * where the tasks look for them ([PhotoInbox], 4477vh); house welcomes (4478) and groups
  * (6147bm) wait for their parts and are only named in the trail.
  */
 class LineInbox(
@@ -72,6 +73,10 @@ class LineInbox(
         file = { room, m, id -> self.me()?.let { me -> file(room, me, m, id, JSONObject(), media = m) } },
         has = { room, id -> has(room, id) },
         log = { room, text -> log(room, text) })
+    /** 4477vh: the photos of shared tasks. */
+    private val photos = PhotoInbox(core,
+        log = { room, text -> log(room, text) },
+        receipt = { room, ob, filed -> receipt(room, listOf(ob), filed, null, "door-ack") })
     private var stopHearing: (() -> Unit)? = null
 
     /** Starts hearing the links' frames (on the links' thread). */
@@ -224,6 +229,8 @@ class LineInbox(
                 "delivery_have_request" -> haveRequest(room, text)
                 "delivery_have" -> haveAnswer(room, text)
                 "file" -> fileFrame(room, text)
+                "attachment_start" -> photos.start(room, self.me()?.let { peerOf(room, it) }, text)
+                "attachment_chunk" -> photos.piece(room, self.me()?.let { peerOf(room, it) }, text)
                 else -> log(room, "frame `$t` waits for its part (6147bm)")
             }
         }

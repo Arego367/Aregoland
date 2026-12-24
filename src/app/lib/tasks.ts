@@ -304,6 +304,14 @@ export function loadTasks(): Task[] {
 }
 
 /**
+ * 4477vh: whose pictures a shared task takes in (5.60) — its members and its
+ * creator; `null` when the task is not here.
+ */
+export function taskPhotoSenders(id: string): string[] | null {
+  return tasksAsk<string[] | null>("photoSenders", { id });
+}
+
+/**
  * Stores the task list. `false` = the storage refused it (2944): the state then
  * lies on the shelf of `local-store.ts` (kept across a restart since 1445t),
  * `loadTasks` reads it back from there, the next successful write retries it,

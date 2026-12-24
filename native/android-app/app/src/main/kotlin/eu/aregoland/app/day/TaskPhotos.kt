@@ -9,6 +9,9 @@ import android.net.Uri
 import eu.aregoland.app.core.CARD_CIRCLE
 import eu.aregoland.app.live.LineMedia
 import eu.aregoland.core.AppCore
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -22,8 +25,9 @@ data class TaskPhoto(val id: String, val mime: String)
  * The pictures of the tasks on this device (card 5 5.39, 4477sr) — the web's
  * attachment store for them: the bytes lie sealed in the core's media store
  * (card 0.133 „The media store") under the photo's id with `scope: task`; the
- * task itself holds only [TaskPhoto]. Nothing leaves the device here: a task
- * that others get does not open yet (4477sw).
+ * task itself holds only [TaskPhoto]. What others get travels beside the task
+ * ([TaskSend.photos]); what comes from them is stored here too and told by
+ * [arrived] (4477vh).
  *
  * A picture is stored when it is picked, so it survives the page being
  * redrawn; [sweep] deletes what no task carries: at once what the page let go,
@@ -45,8 +49,7 @@ class TaskPhotos internal constructor(private val core: AppCore, private val tas
     private fun keep(bytes: ByteArray, mime: String): TaskPhoto? {
         // The shape of `newAttachmentId`: „att-" and 20 hex digits.
         val id = PREFIX + ByteArray(10).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it.toInt() and 0xff) }
-        val meta = JSONObject().put("kind", "photo").put("mime", mime).put("scope", SCOPE)
-        val stored = runCatching { media.put(id, bytes, meta) }.getOrDefault(false)
+        val stored = runCatching { media.put(id, bytes, meta(mime)) }.getOrDefault(false)
         if (!stored) runCatching { core.mediaDrop(id) }
         return if (stored) TaskPhoto(id, mime) else null
     }
@@ -75,9 +78,19 @@ class TaskPhotos internal constructor(private val core: AppCore, private val tas
 
     companion object {
         private const val PREFIX = "att-"
-        private const val SCOPE = "task"
-        private const val JPEG = "image/jpeg"
-        private const val MAX_BYTES = 8L * 1024 * 1024
+        internal const val SCOPE = "task"
+        internal const val JPEG = "image/jpeg"
+        internal const val MAX_BYTES = 8L * 1024 * 1024
+
+        private val came = MutableStateFlow(0)
+
+        /** Goes up with every picture that came from somebody else, so a place waiting for one looks again. */
+        val arrived: StateFlow<Int> = came
+
+        internal fun came() = came.update { it + 1 }
+
+        /** What the media store keeps beside a task's picture. */
+        internal fun meta(mime: String): JSONObject = JSONObject().put("kind", "photo").put("mime", mime).put("scope", SCOPE)
 
         /** `compressPhotoToDataUrl`: the longest edge and the quality, a smaller step while the picture is too large to travel. */
         private val STEPS = listOf(1280 to 80, 960 to 70, 720 to 60)

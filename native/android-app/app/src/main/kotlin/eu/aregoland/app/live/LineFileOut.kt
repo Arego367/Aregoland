@@ -7,6 +7,7 @@ import eu.aregoland.app.core.ask
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.PeerPacket
 import eu.aregoland.core.PeerSent
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -34,6 +35,8 @@ class LineFileOut(
     private class Job(val room: String, val msgId: String, val mediaId: String, val name: String, val mime: String, val sentAt: Long?)
 
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "aregoland-files-out").apply { isDaemon = true } }
+    /** 4477vh: a task's photos on a thread of their own, so a large file never holds them up. */
+    private val pieceWorker = Executors.newSingleThreadExecutor { Thread(it, "aregoland-photos-out").apply { isDaemon = true } }
     private val jobs = ConcurrentHashMap<String, Job>()
     private val resume = ConcurrentHashMap<String, Pair<CountDownLatch, IntArray>>()
     private var stopHearing: (() -> Unit)? = null
@@ -96,6 +99,53 @@ class LineFileOut(
         resumed(key(room, msgId), -1)
     }
 
+    // ── a medium in pieces whose sender keeps its own queue (4477vh) ───────
+
+    /** One medium as the line carries it: its [head], [count] further pieces, and its [size] in bytes. */
+    class Pieces(val head: String, val count: Int, val size: Long, val at: (Int) -> String)
+
+    /**
+     * Sends what [load] gives on [room]'s line: the head, then its pieces with
+     * the channel's backpressure; [done] hears whether all of it went. False
+     * when no proven line stands — nothing is held then.
+     */
+    fun pieces(room: String, way: String, load: () -> Pieces?, done: (Boolean) -> Unit): Boolean {
+        if (!links.isProven(room)) return false
+        pieceWorker.execute { done(runCatching { load()?.let { sendPieces(room, way, it) } == true }.getOrDefault(false)) }
+        return true
+    }
+
+    private fun sendPieces(room: String, way: String, p: Pieces): Boolean {
+        if (!links.sendHead(room, PeerPacket(way, null, p.head, p.count.toUInt()))) return false
+        for (i in 0 until p.count) if (!links.sendMore(room, way, p.at(i)) || !drain(room)) return false
+        return true
+    }
+
+    /**
+     * `offerNestFrames` for such a medium: head and pieces as one
+     * `nest:frames` packet to the peer's Nest, when the core's steps name
+     * „their frames"; a larger one waits for the line.
+     */
+    fun offerPieces(room: String, way: String, pieceTag: String, receipt: JSONObject, load: () -> Pieces?) = pieceWorker.execute {
+        runCatching {
+            val hand = toNest ?: return@runCatching
+            val p = load() ?: return@runCatching
+            if ("theirFrames" !in nestSteps(p.size)) return@runCatching
+            val row = core.ask(CARD_APP, "sendtable", JSONObject().put("q", "row").put("way", way)) as? JSONObject ?: return@runCatching
+            val frames = JSONArray().put(JSONObject().put("tag", row.getString("tag")).put("payload", p.head))
+            for (i in 0 until p.count) frames.put(JSONObject().put("tag", pieceTag).put("payload", p.at(i)))
+            hand(room, NEST_FRAMES_TAG, frames.toString(), receipt, null)
+        }.onFailure { log(room, "Nest frames failed: ${it::class.simpleName}") }
+    }
+
+    /** What the core lets the peer's Nest take of a medium of [size] bytes (`nestFits`, `nestSteps`). */
+    private fun nestSteps(size: Long): List<String> {
+        val fits = core.ask(CARD_APP, "sendtable", JSONObject().put("q", "nestFits").put("bytes", size)) == true
+        val steps = core.ask(CARD_APP, "sendtable", JSONObject().put("q", "nestSteps").put("theirNest", true).put("myNest", false)
+            .put("framesFit", fits).put("bodyForm", true).put("theirLine", true)) as? JSONArray ?: return emptyList()
+        return (0 until steps.length()).map { steps.optString(it) }
+    }
+
     // ── the stream ─────────────────────────────────────────────────────────
 
     private fun stream(job: Job) {
@@ -144,18 +194,10 @@ class LineFileOut(
     private fun offerFrames(job: Job) {
         val hand = toNest ?: return
         val size = size(job) ?: return
-        val fits = core.ask(CARD_APP, "sendtable", JSONObject().put("q", "nestFits").put("bytes", size)) == true
-        val steps = core.ask(CARD_APP, "sendtable", JSONObject().put("q", "nestSteps").put("theirNest", true).put("myNest", false)
-            .put("framesFit", fits).put("bodyForm", true).put("theirLine", true))
-        val list = when (steps) {
-            is org.json.JSONArray -> steps
-            is String -> runCatching { org.json.JSONArray(steps) }.getOrNull()
-            else -> null
-        } ?: return
-        val has = { step: String -> (0 until list.length()).any { list.optString(it) == step } }
+        val steps = nestSteps(size)
         val head = head(job) ?: return
-        val receipt = JSONObject().put("msgIds", org.json.JSONArray().put(job.msgId)).put("packetIds", org.json.JSONArray())
-        if (has("theirBody")) {
+        val receipt = JSONObject().put("msgIds", JSONArray().put(job.msgId)).put("packetIds", JSONArray())
+        if ("theirBody" in steps) {
             val body = LineTransfers.mediaBody(core, job.mediaId) ?: return
             val payload = JSONObject().put("first", JSONObject().put("tag", TAG_FILE).put("payload", head))
                 .put("chunks", JSONObject().put("tag", TAG_FILE).put("base", JSONObject().put("_t", "file_chunk").put("chunkId", job.msgId))
@@ -164,8 +206,8 @@ class LineFileOut(
             hand(job.room, NEST_BODY_TAG, payload.toString(), receipt, body)
             return
         }
-        if (!has("theirFrames")) return
-        val frames = org.json.JSONArray().put(JSONObject().put("tag", TAG_FILE).put("payload", head))
+        if ("theirFrames" !in steps) return
+        val frames = JSONArray().put(JSONObject().put("tag", TAG_FILE).put("payload", head))
         val window = core.mediaWindow().toInt()
         val per = window / WIRE_CHUNK_RAW
         val total = count(size)

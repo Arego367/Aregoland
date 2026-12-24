@@ -3,6 +3,8 @@
 //! beside the profile. A device that deletes them by the task asks here:
 //! [`Session::photos_of`] names what a task and its sub-tasks carry,
 //! [`Session::loose_photos`] which ids no task carries any more.
+//! [`Session::photo_senders`] says whose pictures a shared task takes in
+//! (5.60, 4477vh): the line asks before it lays a buffer for one.
 
 use crate::jsv::jv::Jv;
 use crate::viewmodel::CoreError;
@@ -41,6 +43,23 @@ impl Session<'_> {
             }
         }
         Ok(out)
+    }
+
+    /// The device ids a picture for the stored task `id` may come from: its
+    /// members and its creator. `None` when the task is not here.
+    pub fn photo_senders(&mut self, id: Option<&Jv>) -> R<Option<Vec<Jv>>> {
+        for t in &self.load()? {
+            if !same(get(Some(t), "id")?, id) {
+                continue;
+            }
+            let mut out = Vec::new();
+            for m in iterate_or_empty(get(Some(t), "invitedMembers")?)? {
+                out.extend(get(Some(&m), "deviceId")?.filter(|d| truthy(Some(d))).cloned());
+            }
+            out.extend(get(Some(t), "invitedBy")?.filter(|d| truthy(Some(d))).cloned());
+            return Ok(Some(out));
+        }
+        Ok(None)
     }
 
     /// Those of `ids` that no stored task carries.

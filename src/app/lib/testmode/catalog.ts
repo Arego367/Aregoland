@@ -66,7 +66,7 @@ import { stampUpdatedAt } from '@/app/lib/calendar-sync';
 import { mergeTaskReplicas } from '@/app/lib/tasks-sync';
 import { buildCalendarResync, chunkCalendarResync } from '@/app/lib/calendar-resync';
 import { callSync } from '@/app/lib/day-core';
-import { TASKS_KEY, addListEntry, addTask, addTaskList, answerTask, askInTaskSession, changeTask, dayTaskRows, deleteRevokedList, deleteRevokedTask, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, keepRevokedList, loadTaskLists, loadTasks, makeTask, markTaskDone, putOffDays, removeTask, removeTaskList, saveTask, saveTaskList, taskDeadlinePassed, taskReminderRow, taskReminderRules, taskSwitches, taskSubtasks, taskSwitchFields, taskTicksNeeded, taskTurn, taskTurnsFor, taskVisibleStart, taskWaitChoices, taskWaitDeps, taskWaitRows, taskWaitingOn, unmarkTaskDone, updateTask, updateTaskList } from '@/app/lib/tasks';
+import { TASKS_KEY, addListEntry, addTask, addTaskList, answerTask, askInTaskSession, changeTask, dayTaskRows, deleteRevokedList, deleteRevokedTask, expandTaskOccurrences, isContentLockedFor, isMultiTapTask, keepRevokedList, loadTaskLists, loadTasks, makeTask, markTaskDone, putOffDays, removeTask, removeTaskList, saveTask, saveTaskList, taskDeadlinePassed, taskPhotoSenders, taskReminderRow, taskReminderRules, taskSwitches, taskSubtasks, taskSwitchFields, taskTicksNeeded, taskTurn, taskTurnsFor, taskVisibleStart, taskWaitChoices, taskWaitDeps, taskWaitRows, taskWaitingOn, unmarkTaskDone, updateTask, updateTaskList } from '@/app/lib/tasks';
 import { renderReminderText, genericReminderTitle } from '@/app/lib/reminder-text';
 import { buildSnapshot } from '@/app/lib/day-widget';
 import { loadDayWidgetFilter } from '@/app/lib/day-preferences';
@@ -5588,6 +5588,14 @@ const taskShare = scenarioOf({
         if (!t || !taskVisibleStart(null, [V])) throw new Error('a new task is not for the whole group to see');
         if (taskVisibleStart({ ...t, viewers: undefined }, [V])) throw new Error('a task kept from somebody opens as seen by all');
         if (!taskVisibleStart({ ...t, viewers: [V] }, [V]) || !taskVisibleStart({ ...t, viewers: undefined }, [])) throw new Error('a task everybody sees opens as kept from somebody');
+      });
+      await ctx.step('photos', async () => {
+        const from = (t: string) => taskPhotoSenders(t)?.slice().sort().join();
+        // My row and my place as its creator are the same id here.
+        if ([...new Set(taskPhotoSenders(id))].sort().join() !== both(ME, Q)) throw new Error(`its pictures may come from ${from(id)}`);
+        const own = keep(saveTask(null, { patch: { title: 'Testlauf: Bilder nur von mir' }, members: [] }, me));
+        if (from(own) !== '') throw new Error(`a picture for a task of mine alone may come from ${from(own)}`);
+        if (taskPhotoSenders('tm-no-task') !== null) throw new Error('a task that is not here takes pictures');
       });
       await ctx.step('refused', async () => {
         const n = loadTasks().length;

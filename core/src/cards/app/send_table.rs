@@ -254,6 +254,9 @@ const ROWS: &[(&str, &[&str], &str)] = &[
     ("sendAvatarChunks", SHARE, "profile_share"),
 ];
 
+/// 4477vh: the seal tag of a streamed way's further pieces where it differs from its head's.
+const PIECES: &[(&str, &str)] = &[("sendMoment", "moment_chunk"), ("sendAttachment", "attachment_chunk")];
+
 /// `{"sendtable": {"q": "kinds" | "row" | "ways" | "arm" | "ackMs" | "fileAckMs" | "chunk" | "momentPlan" | "caps" | "nestNumbers" | "nestFits" | "nestMayHand" | "nestRead" | "nestSteps" | "sigQueues" | "sigKeep" | "sigClearMay" | "sigWrite" | "sigAckGate" | "sigMove", "way": "…"}}` (`arm` also `id`, `room`,
 /// for a group way `groupAck`, for a file `delivery` and `rest`; `momentPlan` takes `small`, `capable`, `from`, `total`).
 /// An optional yes/no; any other value is an error.
@@ -313,7 +316,8 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
             match ROWS.iter().find(|(w, _, _)| *w == way) {
                 Some((_, steps, tag)) => {
                     let after = AFTER.iter().find(|(w, _)| *w == way).map(|(_, a)| *a);
-                    json!({ "steps": steps, "tag": tag, "after": after })
+                    let pieces = PIECES.iter().find(|(w, _)| *w == way).map_or(*tag, |(_, t)| *t);
+                    json!({ "steps": steps, "tag": tag, "after": after, "pieces": pieces })
                 }
                 None => return Err(bad(format!("no plain way `{way}`"))),
             }

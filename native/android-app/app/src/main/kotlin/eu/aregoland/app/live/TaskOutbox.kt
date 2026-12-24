@@ -43,6 +43,11 @@ class TaskOutbox(
         outbox.add(this)
     }
 
+    /** After this queue: a photo goes once its task is over there. */
+    private val pictures = PhotoOutbox(core, self, outbox)
+
+    override fun photos(taskId: String, ids: List<String>, to: List<String>) = pictures.send(taskId, ids, to)
+
     override fun invite(msg: JSONObject, to: List<String>) = invitation(ROW_TASK, TASK, "taskId", "sendTaskInvite", msg, to, self::gatedTask)
 
     override fun inviteList(msg: JSONObject, to: List<String>) = invitation(ROW_LIST, LIST, "listId", "sendTaskListInvite", msg, to, self::gatedList)

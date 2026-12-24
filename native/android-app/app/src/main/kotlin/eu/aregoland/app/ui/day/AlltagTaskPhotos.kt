@@ -19,6 +19,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.TaskPhoto
+import eu.aregoland.app.day.TaskPhotos
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.people.decodePicture
@@ -64,7 +66,9 @@ internal val PickedSaver = Saver<List<String>, String>(
 /** The picture [id], decoded for a place of about [edge] px; null while reading or when it is not here. */
 @Composable
 private fun storedPicture(id: String, edge: Int, bytes: (String) -> ByteArray?): ImageBitmap? {
-    val shown by produceState<ImageBitmap?>(null, id) {
+    // One that comes later (4477vh) is drawn when it is here.
+    val arrived by TaskPhotos.arrived.collectAsState()
+    val shown by produceState<ImageBitmap?>(null, id, arrived) {
         value = withContext(Dispatchers.IO) { runCatching { bytes(id)?.let { decodePicture(it, edge) } }.getOrNull() }
     }
     return shown

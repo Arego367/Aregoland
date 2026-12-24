@@ -119,10 +119,11 @@ pub struct SendBox {
     refused: VecDeque<String>,
 }
 
-/// A further piece of a streamed send (a file's chunk) sealed under its row's tag, as the head was.
+/// A further piece of a streamed send (a file's chunk) sealed under its row's
+/// tag for pieces: the head's, or a tag of its own (an attachment's chunk, 4477vh).
 pub fn seal_more(line: &mut dyn Sealer, way: &str, body: &str, now: f64) -> Option<Wire> {
     let row = send_table::query(&json!({ "q": "row", "way": way })).ok()?;
-    let tag = row.get("tag").and_then(Value::as_str)?;
+    let tag = row.get("pieces").and_then(Value::as_str)?;
     line.seal(wire_app_type(tag), body, now)
 }
 

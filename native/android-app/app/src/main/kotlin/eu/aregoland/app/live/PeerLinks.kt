@@ -242,17 +242,32 @@ class PeerLinks(
         armLate(l)
     }
 
-    /** Whether [room]'s data channel is open. */
     /**
      * `peerSupportsPlanAck`: whether the peer on [room] said in its
      * introduction that it sends receipts for plan packets
      * (`planAckCapable`) — then a parked calendar or task packet waits for its
      * receipt. False without a line or an introduction.
      */
-    fun planAck(room: String): Boolean = onLinks(false) {
-        links[room]?.caps?.let { runCatching { JSONObject(it).optBoolean("planAckCapable") }.getOrNull() } == true
+    fun planAck(room: String): Boolean = claims(room, "planAckCapable")
+
+    /** `peerSupportsAttachmentAck`: the same for a photo of a task (`attachmentAckCapable`, 2950q). */
+    fun photoAck(room: String): Boolean = claims(room, "attachmentAckCapable")
+
+    private fun claims(room: String, capability: String): Boolean = onLinks(false) {
+        links[room]?.caps?.let { runCatching { JSONObject(it).optBoolean(capability) }.getOrNull() } == true
     }
 
+    /** Whether [room]'s line stands and is proven (on Olm) — what a `closed` way waits for. */
+    fun isProven(room: String): Boolean = onLinks(false) { links[room]?.let { isOpen(it) && introOf(it).onOlm() } == true }
+
+    /**
+     * 4477vh: the head of a streamed send whose sender keeps its own queue —
+     * only when the proven line stands now, so none is ever held here without
+     * its pieces; the pieces follow by [sendMore].
+     */
+    fun sendHead(room: String, packet: PeerPacket): Boolean = onLinks(false) { isProven(room) && sendPacket(room, packet) is PeerSent.Went }
+
+    /** Whether [room]'s data channel is open. */
     fun isOpen(room: String): Boolean = runCatching {
         thread.submit<Boolean> { links[room]?.channel?.state() == DataChannel.State.OPEN }.get(SEND_WAIT_MS, TimeUnit.MILLISECONDS)
     }.getOrDefault(false)
