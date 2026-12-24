@@ -64,6 +64,11 @@
 # 80 s, and after the cold restart at 05:15Z the CPU was back to normal. The
 # bound was 8 h, so the keeper could not act: it is 3 h now, and Starve-Look
 # keeps the busiest threads of each case in C:\kz\starve-looks first.
+# 6491ac: the first three looks (23./24.12.2026) showed no starved emulator: load5
+# 4.1-4.8 with 44-95 % of the CPU idle, twice in the middle of the app's own call
+# work (WebRTC, audio). A load average counts waiting threads, too. So a restart
+# also needs the CPU itself taken: at most $StarveIdleMax % idle over 5 s, asked
+# twice 20 s apart (6552 had 288 of 400 % in the kernel alone).
 # 6564: the third Galaxy silence after a hand walk (6508, 6511, 17.12 6470aj:
 # the native app left at Menschen, android-erwachsen silent 05:08-05:57 UTC,
 # a hand relaunch the cure each time). Two causes: every hand line reset the
@@ -133,6 +138,7 @@ $RebootBoundMin = 60
 $StarveUpMin = 180    # 6552: a fresh emulator may be busy; 6491ag: it slowed down after 7 h already (was 480)
 $StarveLoad = 4.0     # 5-minute load average, the emulator's 4 cores
 $StarveBoundMin = 360
+$StarveIdleMax = 30    # 6491ac: idle share of all cores, in percent
 $LookupNames = @('relay.aregoland.eu', 'dev.aregoland.eu')
 $LookupGapSec = 30    # 6720: a line that just came back gets a moment
 $DnsBoundMin = 60
@@ -207,6 +213,22 @@ function Starve-State {
 	if ($up -match '^(\d+)') { $upMin = [int][Math]::Floor([double]$Matches[1] / 60) }
 	if ($ld -match '^\S+\s+(\d+(\.\d+)?)') { $load5 = [double]::Parse($Matches[1], [Globalization.CultureInfo]::InvariantCulture) }
 	return @{ UpMin = $upMin; Load5 = $load5 }
+}
+# 6491ac: the idle share of all cores over 5 s, in percent; -1 when not readable
+function Idle-Share {
+	$t = Adb shell "top -b -d 5 -n 2 -m 1"
+	$m = [regex]::Matches($t, '(\d+)%cpu.*?(\d+)%idle')
+	if ($m.Count -lt 2) { return -1 }
+	$last = $m[$m.Count - 1]
+	return [int][Math]::Round(100.0 * [int]$last.Groups[2].Value / [int]$last.Groups[1].Value)
+}
+# is the CPU itself taken, twice in a row
+function Cpu-Taken {
+	$a = Idle-Share
+	if ($a -lt 0 -or $a -gt $StarveIdleMax) { return $false }
+	Start-Sleep -Seconds 20
+	$b = Idle-Share
+	return ($b -ge 0 -and $b -le $StarveIdleMax)
 }
 # 6720: $true when the emulated Android resolves none of $LookupNames. Only the
 # words "unknown host" count - no adb answer is not a dead lookup.
@@ -288,7 +310,7 @@ switch ($Mode) {
 			"  ANR dialog of the test app: $(if ($adb -and ((Adb shell dumpsys window) -match ('mCurrentFocus=Window\{[^}]*Not Responding: ' + [regex]::Escape($Package)))) { 'yes' } else { 'no' })"
 			"  last launch by the keeper: $(Age-Min (Started-File $Serial)) min ago (bound $BoundMin)"
 			if ($Serial -match '^emulator-') { "  last cold restart by the keeper: $(Age-Min (Join-Path $Base "galaxy-keeper-$Serial.rebooted")) min ago (bound $RebootBoundMin); script laid: $(Test-Path (Join-Path $Base 'emulator-reboot.ps1'))" }
-			if ($Serial -match '^emulator-' -and $adb) { $st = Starve-State; "  starving: up $($st.UpMin) min (bound $StarveUpMin), load5 $($st.Load5) (bound $StarveLoad), last starve restart $(Age-Min (Join-Path $Base "galaxy-keeper-$Serial.starved")) min ago (bound $StarveBoundMin)" }
+			if ($Serial -match '^emulator-' -and $adb) { $st = Starve-State; "  starving: up $($st.UpMin) min (bound $StarveUpMin), load5 $($st.Load5) (bound $StarveLoad), idle $(Idle-Share) % (bound $StarveIdleMax), last starve restart $(Age-Min (Join-Path $Base "galaxy-keeper-$Serial.starved")) min ago (bound $StarveBoundMin)" }
 			if ($Serial -match '^emulator-' -and $adb) { "  name lookup dead: $(Lookup-Dead) (restarted only when $Role is silent, too), last lookup restart $(Age-Min (Join-Path $Base "galaxy-keeper-$Serial.dns")) min ago (bound $DnsBoundMin)" }
 			"  in front and silent: ended and launched from $HungMin min on, last time $(Age-Min (Join-Path $Base "galaxy-keeper-$Serial.hung")) min ago (bound $HungBoundMin)"
 			$off = Join-Path $Base "keeper-off-$Serial.txt"
@@ -324,7 +346,7 @@ if (Test-Path $offFile) {
 if ($Serial -match '^emulator-\d+$') {
 	$starveFile = Join-Path $Base "galaxy-keeper-$Serial.starved"
 	$st = Starve-State
-	if ($st.UpMin -ge $StarveUpMin -and $st.Load5 -ge $StarveLoad -and (Age-Min $starveFile) -ge $StarveBoundMin) {
+	if ($st.UpMin -ge $StarveUpMin -and $st.Load5 -ge $StarveLoad -and (Age-Min $starveFile) -ge $StarveBoundMin -and (Cpu-Taken)) {
 		Starve-Look
 		Cold-Restart "starving (up $($st.UpMin) min, load5 $($st.Load5))" $starveFile
 		return
