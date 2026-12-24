@@ -8461,6 +8461,9 @@ const relayStartSwitch = scenarioOf({
   },
 });
 
+/** relay.aregoland.eu by address, only for the comparison after a silent probe (6914); the red text names it, so a moved relay shows. */
+const OUR_RELAY_ADDRESS = '82.165.20.25';
+
 /**
  * 5586 (card 4 4.136/4.137, card 10 10.74): the own Nest as the call relay on
  * this device. `probe`: the relay-only probe stays red against a TURN nobody
@@ -8486,7 +8489,10 @@ const nestCallRelay = scenarioOf({
       }
       if (!ourTurn) throw new Error('no TURN credentials of ours to probe against');
       const p = await relay.probeRelayDetail(ourTurn);
-      if (!p.ok) throw new Error(`the probe stays red against our own TURN (${relay.relayProbeText(p)})`);
+      if (!p.ok) {
+        const why = p.how === 'timeout' ? `; then: ${await relay.relaySilenceText(ourTurn, OUR_RELAY_ADDRESS)}` : '';
+        throw new Error(`the probe stays red against our own TURN (${relay.relayProbeText(p)}${why})`);
+      }
     });
     await relay.refreshNestRelay();
     const state = relay.nestRelayState();

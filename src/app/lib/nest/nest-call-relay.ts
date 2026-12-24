@@ -107,10 +107,11 @@ export function relayProbeText(p: RelayProbe): string {
 }
 
 /**
- * One relay-only gathering against the given TURN: ok when a relay candidate
- * comes within `ms`. Every path closes the probe connection.
+ * One gathering against the given TURN (relay-only unless said otherwise): ok
+ * when a relay candidate comes within `ms`. Every path closes the probe
+ * connection.
  */
-async function probeRelayOnce(server: RTCIceServer, ms = NEST_PROBE_MS): Promise<RelayProbe> {
+async function probeRelayOnce(server: RTCIceServer, ms = NEST_PROBE_MS, policy: RTCIceTransportPolicy = 'relay'): Promise<RelayProbe> {
   const t0 = Date.now();
   const seen: string[] = [];
   // 6493: the gatherer's own errors name a red probe's cause (701 = TURN name
@@ -123,7 +124,7 @@ async function probeRelayOnce(server: RTCIceServer, ms = NEST_PROBE_MS): Promise
   if (typeof RTCPeerConnection === 'undefined') return out('no-webrtc');
   let pc: RTCPeerConnection;
   try {
-    pc = new RTCPeerConnection({ iceServers: [server], iceTransportPolicy: 'relay' });
+    pc = new RTCPeerConnection({ iceServers: [server], iceTransportPolicy: policy });
   } catch (e) { return out('error', e instanceof Error ? e.message : String(e)); }
   try {
     const found = new Promise<RelayProbe>((resolve) => {
@@ -162,6 +163,30 @@ export async function probeRelayDetail(server: RTCIceServer, ms = NEST_PROBE_MS)
   if (first.how !== 'timeout') return first;
   const second = await probeRelayOnce(server, ms);
   return { ...second, first: relayProbeText(first) };
+}
+
+/** How long `relaySilenceText` listens. */
+const SILENCE_LISTEN_MS = 12_000;
+
+/**
+ * 6914: why both tries of `probeRelayDetail` heard nothing — for the test
+ * devices only, no call and no Nest check waits on it. A TURN that stays silent
+ * gives no error in that time (measured in Chromium), so it would read like a
+ * hanging name lookup; the same TURN is asked twice side by side: by its name
+ * and by its address. Only the address answers = the name lookup hangs; neither =
+ * the line or the relay; both, late = it was a short gap. Every way is open,
+ * so a host candidate says the browser has its network list at all.
+ */
+export async function relaySilenceText(server: RTCIceServer, address: string): Promise<string> {
+  const urls = (Array.isArray(server.urls) ? server.urls : [server.urls])
+    // By address only UDP and TCP: a TLS certificate names the host.
+    .filter((u) => u.startsWith('turn:'))
+    .map((u) => u.replace(/^turn:[^:?]+/, `turn:${address}`));
+  const [byName, byAddress] = await Promise.all([
+    probeRelayOnce(server, SILENCE_LISTEN_MS, 'all'),
+    probeRelayOnce({ ...server, urls }, SILENCE_LISTEN_MS, 'all'),
+  ]);
+  return `by name ${relayProbeText(byName)}; by address ${address} ${relayProbeText(byAddress)}`;
 }
 
 /** One try as a yes/no (a TURN nobody answers stays red after `ms`). */
