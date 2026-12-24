@@ -167,8 +167,14 @@ const FLEX_FILL_CONTENT = '[&>.flex-1]:basis-auto';
  * `cn` keeps only the last `max-h-*`: a caller's `max-h-[80vh]` used to replace
  * the cap and with it the keyboard, so with the keyboard open the card grew past
  * the top of the screen (weather city search: field and cross out of reach). A
- * window that wants to be lower sets `[--sheet-max:80vh]`; keyboard and hint row
- * are still taken off it.
+ * window that wants to be lower sets `[--sheet-max:80vh]`.
+ *
+ * 6882e: The wish and the free area are two limits, the lower one holds. The free
+ * area is what keyboard and hint row leave, less 0.5rem of air. Taking keyboard and
+ * row off the WISH counted its margin (20 % of the whole screen at 80vh) a second
+ * time: on an iPhone SE only the 6rem floor was left and no hit was visible.
+ * `100%` is the area `top`/`bottom` count in (`100vh` is taller in Safari). Where no
+ * hint row stands, the status bar is kept free; twice, because the card is centred.
  */
 /** Immer zentrierte Karte. */
 const FIXED_CENTER =
@@ -176,11 +182,11 @@ const FIXED_CENTER =
 /** Unten klebendes Blatt, bis 92 % hoch. */
 const FIXED_SHEET_92 =
   'fixed inset-x-0 bottom-[var(--kb-inset,0px)]';
-const SCREEN_CAP_92 = 'max-h-[max(6rem,calc(var(--sheet-max,92vh)_-_var(--kb-inset,0px)_-_var(--banner-row-bottom,0px)))]';
+const SCREEN_CAP_92 = 'max-h-[max(6rem,min(var(--sheet-max,92vh),calc(100%_-_var(--kb-inset,0px)_-_var(--banner-row-bottom,0px)_-_0.5rem_-_2*max(0px,env(safe-area-inset-top,0px)_-_var(--banner-row-bottom,0px)))))]';
 /** Unten klebendes Blatt, bis 90 % hoch (ab `sm:` zentriert). */
 const FIXED_SHEET_90 =
   'fixed inset-x-0 bottom-[var(--kb-inset,0px)]';
-const SCREEN_CAP_90 = 'max-h-[max(6rem,calc(var(--sheet-max,90vh)_-_var(--kb-inset,0px)_-_var(--banner-row-bottom,0px)))]';
+const SCREEN_CAP_90 = 'max-h-[max(6rem,min(var(--sheet-max,90vh),calc(100%_-_var(--kb-inset,0px)_-_var(--banner-row-bottom,0px)_-_0.5rem_-_2*max(0px,env(safe-area-inset-top,0px)_-_var(--banner-row-bottom,0px)))))]';
 
 const SIZE_MAX_WIDTH: Record<Size, string> = {
   sm: 'max-w-sm',
