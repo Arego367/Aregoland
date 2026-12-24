@@ -11753,6 +11753,14 @@
         }
       },
       "house": {
+        "full-store-member": {
+          "title": "Haus – neues Mitglied bei vollem Speicher",
+          "steps": {
+            "listed": "Das neue Mitglied steht in der Hausliste",
+            "kept": "Das nächste Speichern verliert es nicht",
+            "stored": "Mit wieder Platz liegt es im Speicher"
+          }
+        },
         "call": {
           "title": "Haus-Anruf",
           "steps": {

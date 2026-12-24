@@ -454,6 +454,7 @@ pub const SCENARIOS: &[Row] = &[
     // 4882f: Buchungs-Slots on this device's core (6.12), a made-up Vorlage removed at the end — nothing distributed.
     row("house.booking", "house", &[], &["6.12"], &["date", "book", "cancel", "counter", "join"], None),
     // 4895: the Haus leave on this device's core (6.99) — signed without a touch, checked, the founder's key from the roster; a made-up house, nothing stored or sent.
+    row("house.full-store-member", "house", &[], &["6.7", "0.48"], &["listed", "kept", "stored"], None),
     row("house.leave", "house", &[], &["6.99"], &["sign", "check", "key"], None),
     // 5282: an admin's role assignment as the founder takes it (6.76, 6:P31) — this device the founder of a made-up house, a throwaway delegate; nothing stored or sent.
     row("house.role-grant", "house", &[], &["6.76"], &["delegation", "grant", "refused"], None),

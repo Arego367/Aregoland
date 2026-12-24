@@ -9630,6 +9630,32 @@ const fullStoreKeys = scenarioOf({
 });
 
 /**
+ * 6904 (card 6 6.7, card 0 0.48): the founder takes a member in while the key
+ * store is full (full-store-house-check.ts). `listed` — he stands in the house
+ * list at once; `kept` — a further save does not lose him; `stored` — he is
+ * really stored once there is room. Made-up house and people, nothing is sent.
+ */
+const fullStoreMember = scenarioOf({
+  id: 'house.full-store-member',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    await whenCards();
+    const { fullStoreHouse } = await import('@/app/lib/testmode/full-store-house-check');
+    let seen: ReturnType<typeof fullStoreHouse> | null = null;
+    await ctx.step('listed', async () => {
+      seen = fullStoreHouse(getTestBridge().identity.deviceId);
+      if (!seen.listed) throw new Error('voller Speicher: das neue Mitglied fehlt in der Hausliste');
+    });
+    await ctx.step('kept', async () => {
+      if (!seen?.kept) throw new Error('voller Speicher: das nächste Speichern verlor das neue Mitglied');
+    });
+    await ctx.step('stored', async () => {
+      if (!seen?.stored) throw new Error('wieder Platz, aber das neue Mitglied liegt nicht im Speicher');
+    });
+  },
+});
+
+/**
  * 6785 (card 6 6.25, card 11 11.12): the house and group call speaks the
  * app's language in every word (call-words-check.ts). `free` — no call runs
  * here, the drawn screen would take its sound route; `tiles` — the others'
@@ -26256,6 +26282,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseMirror,
   founderDevices,
   houseFamily,
+  fullStoreMember,
   houseGuardianJoin,
   houseCall,
   houseTesthaus,
