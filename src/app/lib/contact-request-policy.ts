@@ -254,11 +254,16 @@ export async function pushContactRequestPolicyToServer(identity?: UserIdentity |
   return ok;
 }
 
+/** A choice of this device that has not reached its server row yet. */
+export function isContactRequestPolicyPending(): boolean {
+  return peopleAsk<boolean>("policy", { q: "pending" });
+}
+
 /** Only what differs from the server's rows, or what still hangs. */
 async function sendDifferences(): Promise<void> {
   const id = loadIdentity();
   if (!id) return;
-  if (peopleAsk<boolean>("policy", { q: "pending" })) { await pushContactRequestPolicyToServer(id); return; }
+  if (isContactRequestPolicyPending()) { await pushContactRequestPolicyToServer(id); return; }
   if (!await sendStates(id, false)) peopleAct("policy", { op: "pushed", ok: false, mark: true });
 }
 

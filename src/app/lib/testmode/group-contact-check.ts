@@ -29,7 +29,7 @@ import { PAIRING_OFFERS_KEY } from '@/app/lib/pairing-offers';
 import type { P2PManager } from '@/app/lib/p2p-manager';
 import { wireName, type ShareableName } from '@/app/lib/shareable-name';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
-import { freshAccount, goOnline, postJson, signAs, type VirtualAccount, type VirtualLine, type VirtualServer } from '@/app/lib/testmode/virtual-accounts';
+import { brakeWaiter, freshAccount, goOnline, postJson, signAs, type VirtualAccount, type VirtualLine, type VirtualServer } from '@/app/lib/testmode/virtual-accounts';
 
 const NAME = wireName('Testlauf Gruppe');
 const WAIT_MS = 25_000;
@@ -62,6 +62,7 @@ export async function groupContactRun(me: UserIdentity, manager: P2PManager, ser
   const switchesBefore = [CONTACT_REQUEST_POLICY_KEY, CONTACT_LINK_POLICY_KEY].map((key) => [key, readLocal(key)] as const);
   const row = (id: string, role: GroupMember['role'], displayName: ShareableName): GroupMember => ({ deviceId: id, displayName, role });
   const frames: Record<string, unknown>[] = [];
+  const pastBrake = brakeWaiter(signal, 60_000);
   let line: VirtualLine | null = null;
   let closeWindow: (() => void) | null = null;
 
@@ -95,7 +96,7 @@ export async function groupContactRun(me: UserIdentity, manager: P2PManager, ser
   /** Both posts of a contact request as the app sends them, from `acc` to this device. */
   const request = async (acc: VirtualAccount) => {
     for (const kind of ['contact-request', 'sym-pairing'] as const) {
-      const r = await postJson(server, `/${kind}/${encodeURIComponent(me.deviceId)}`, async () => {
+      const r = await pastBrake(() => postJson(server, `/${kind}/${encodeURIComponent(me.deviceId)}`, async () => {
         const timestamp = Date.now();
         return {
           payload: encodePayload({ v: 1, deviceId: acc.id, displayName: '', publicKeyJwk: acc.jwk, exp: timestamp + 600_000, n: crypto.randomUUID() }),
@@ -103,7 +104,7 @@ export async function groupContactRun(me: UserIdentity, manager: P2PManager, ser
           signature: await signAs(acc, `${kind}|${acc.id}|${me.deviceId}|${timestamp}`),
           timestamp,
         };
-      });
+      }), (a) => a.status === 429);
       // 6660w: with the person's own switch off the request is refused; a
       // co-member's heal ask, the second post, arrives all the same.
       const refused = kind === 'contact-request' && r.status === 403 && r.json?.error === 'requests_disabled';

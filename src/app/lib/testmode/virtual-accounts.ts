@@ -292,6 +292,29 @@ export async function postJson(
  */
 export const WHOAMI_BRAKE_WAIT_MS = 61_000;
 
+/**
+ * 6660be: waits the server's brake on `/contact-request` and `/sym-pairing` out
+ * (60 a minute per caller address). All test devices stand behind one home
+ * connection and run a new build's scenarios at the same moment, so the pot is
+ * full for some minutes; a braked try takes nothing out of it. `ask` runs again
+ * after a pause of its own length per device until it is no longer `braked`;
+ * past `budgetMs` (over all calls of one run) the red names the brake.
+ */
+export function brakeWaiter(signal: AbortSignal, budgetMs = 190_000): <T>(ask: () => Promise<T>, braked: (answer: T) => boolean) => Promise<T> {
+  const until = Date.now() + budgetMs;
+  return async (ask, braked) => {
+    for (;;) {
+      const answer = await ask();
+      if (!braked(answer)) return answer;
+      const pause = 8_000 + Math.random() * 8_000;
+      if (signal.aborted || Date.now() + pause > until) {
+        throw new Error('der Server bremst Kontakt-Anfragen von dieser Adresse (429, alle Geräte dahinter zusammen, 60 pro Minute) — nicht geprüft');
+      }
+      await new Promise((resolve) => setTimeout(resolve, pause));
+    }
+  };
+}
+
 /** `/whoami` with the owner's proof (as `buildWhoamiUrl`); it also gives the account its AL-ID. */
 export async function whoamiOf(server: VirtualServer, acc: VirtualAccount): Promise<Record<string, unknown>> {
   const ask = () => postJson(server, `/whoami/${encodeURIComponent(acc.id)}`, async () => {

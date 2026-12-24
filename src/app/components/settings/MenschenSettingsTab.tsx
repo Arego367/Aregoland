@@ -19,6 +19,7 @@ import {
   loadContactRequestPolicy,
   setContactRequestPolicy,
   fetchContactRequestPolicy,
+  isContactRequestPolicyPending,
   CONTACT_LINK_POLICY_CHANGED_EVENT,
   CONTACT_REQUEST_POLICY_CHANGED_EVENT,
   type ContactRequestPolicy,
@@ -293,21 +294,26 @@ export default function MenschenSettingsTab({ page = null, onBack, t, onOpenProf
     setBlockedList(loadBlocked());
   };
 
-  // 343c: Beim Öffnen den server-seitigen Stand holen (Quelle der Wahrheit),
-  // damit der Schalter auch auf einem frischen Gerät den echten Wert zeigt.
-  useEffect(() => {
-    if (!strangerSwitchesShown) return;
-    let cancelled = false;
-    fetchContactRequestPolicy(identity).then((p) => {
-      if (p && !cancelled) setRequestPolicies(p);
-    });
-    return () => { cancelled = true; };
-  }, [strangerSwitchesShown, identity]);
-
   // Absagen dieser Seite. Jede steht an ihrer Stelle und bleibt dort, bis der
   // nächste Versuch läuft (`0 App Module.md` 0.1.56).
   const [policyError, setPolicyError] = useState<ContactRequestSwitch | null>(null);
   const [kindResetError, setKindResetError] = useState<string | null>(null);
+
+  // 343c: read the server's row whenever the page „Kontakte" opens — a fresh
+  // device shows the real value. 6660be: the read also sends what did not reach
+  // the server before, so a refusal line from an earlier visit ends with its
+  // cause; still offline, it stays.
+  const contactsOpen = (page ?? listPage) === "kontakte";
+  useEffect(() => {
+    if (!strangerSwitchesShown || !contactsOpen) return;
+    let cancelled = false;
+    fetchContactRequestPolicy(identity).then((p) => {
+      if (!p || cancelled) return;
+      setRequestPolicies(p);
+      if (!isContactRequestPolicyPending()) setPolicyError(null);
+    });
+    return () => { cancelled = true; };
+  }, [strangerSwitchesShown, identity, contactsOpen]);
 
   // 343c: lokal sofort umschalten + signiert an den Server schieben. Schlägt der
   // Server-Push fehl, offen melden (der Schalter haftet sonst nur lokal).

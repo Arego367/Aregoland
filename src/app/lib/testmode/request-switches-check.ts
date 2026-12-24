@@ -23,7 +23,7 @@ import type { P2PManager } from '@/app/lib/p2p-manager';
 import { wireName } from '@/app/lib/shareable-name';
 import { forgetAsked } from '@/app/lib/testmode/group-contact-check';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
-import { ensureLevel, freshAccount, goOnline, postJson, signAs, type VirtualAccount, type VirtualLine, type VirtualServer } from '@/app/lib/testmode/virtual-accounts';
+import { brakeWaiter, ensureLevel, freshAccount, goOnline, postJson, signAs, type VirtualAccount, type VirtualLine, type VirtualServer } from '@/app/lib/testmode/virtual-accounts';
 
 const NAME = wireName('Testlauf Anfragen');
 const WAIT_MS = 15_000;
@@ -67,19 +67,23 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
   const [target, stranger, banned] = await Promise.all([freshAccount(), freshAccount(), freshAccount()]);
   const key = await houseKey(spaceId, target.id);
   const frames: Record<string, unknown>[] = [];
+  const pastBrake = brakeWaiter(signal);
   let line: VirtualLine | null = null;
   let closeDialog: (() => void) | null = null;
   let refusal: Answer | null = null;
 
-  const end = () => {
-    closeDialog?.();
-    line?.ws.close();
+  const forgetTarget = () => {
     if (loadContacts().some((c) => c.deviceId === target.id)) removeContact(target.id);
     clearTombstone('contact', target.id);
     removeContactOutbox('contact-request', target.id);
     removeContactOutbox('sym-pairing', target.id);
     manager.disconnect(deriveRoomId(me.deviceId, target.id));
     forgetAsked([target.id]);
+  };
+  const end = () => {
+    closeDialog?.();
+    line?.ws.close();
+    forgetTarget();
   };
 
   const until = async (ok: () => boolean, ms = WAIT_MS) => {
@@ -93,7 +97,7 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
   const requests = () => frames.filter((f) => f.type === 'contact_request');
 
   /** One post of `acc` to the receiver, as the app sends it; the answer as it reads it. */
-  const post = async (acc: VirtualAccount, kind: 'contact-request' | 'sym-pairing' = 'contact-request', house?: string): Promise<Answer> => {
+  const postOnce = async (acc: VirtualAccount, kind: 'contact-request' | 'sym-pairing' = 'contact-request', house?: string): Promise<Answer> => {
     const r = await postJson(server, `/${kind}/${encodeURIComponent(target.id)}`, async () => {
       const timestamp = Date.now();
       return {
@@ -106,6 +110,7 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
     });
     return { status: r.status, text: `${r.status} ${JSON.stringify(r.json)}` };
   };
+  const post = (...ask: Parameters<typeof postOnce>) => pastBrake(() => postOnce(...ask), (a) => a.status === 429);
 
   /** What the receiver's app tells the server about its switches. */
   const say = async (house: Word, link: Word, houses: string) => {
@@ -134,7 +139,7 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
   /** This device asks out of the Testhaus, with the app's own function. */
   const askFromHouse = async () => {
     frames.length = 0;
-    return sendContactRequest(me, target.id, { spaceId, recipientPublicKeyJwk: target.jwk });
+    return pastBrake(() => sendContactRequest(me, target.id, { spaceId, recipientPublicKeyJwk: target.jwk }), (a) => a.braked === true);
   };
   const mustRefuseHouse = async (when: string) => {
     const r = await askFromHouse();
@@ -236,21 +241,33 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
     },
     async linkDialog() {
       await say('-', '0', '-');
-      const payload: ContactSharePayload = {
-        v: 1, deviceId: target.id, displayName: NAME, publicKeyJwk: target.jwk, exp: Date.now() + 600_000, n: crypto.randomUUID(),
-      };
-      const { root, done } = probeRoot(signal);
-      closeDialog = () => { closeDialog = null; done(); };
-      let added = false;
-      flushSync(() => root.render(createElement(ContactLinkDialog, { payload, onClose: () => {}, onAdded: () => { added = true; } })));
+      const said = i18n.t('contactRequest.refusedLink', { name: NAME });
       const dialog = () => document.querySelector('[role="alertdialog"]');
       const find = (k: string) => [...(dialog()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((b) => b.textContent?.trim() === i18n.t(k));
-      if (!await until(() => !!find('people.addContact'), 5_000)) throw new Error('der Dialog zum Kontakt-Link zeigt kein „Kontakt hinzufügen"');
-      find('people.addContact')!.click();
-      const said = i18n.t('contactRequest.refusedLink', { name: NAME });
-      if (!await until(() => dialog()?.textContent?.includes(said) === true)) throw new Error(`der Dialog sagt nicht „${said}"`);
-      if (added || loadContacts().some((c) => c.deviceId === target.id)) throw new Error('trotz Absage steht die Person in den Kontakten');
-      closeDialog?.();
+      const saved = () => loadContacts().some((c) => c.deviceId === target.id);
+      const tap = async (): Promise<'refused' | 'braked' | 'saved' | 'silent'> => {
+        forgetTarget();
+        const payload: ContactSharePayload = {
+          v: 1, deviceId: target.id, displayName: NAME, publicKeyJwk: target.jwk, exp: Date.now() + 600_000, n: crypto.randomUUID(),
+        };
+        const { root, done } = probeRoot(signal);
+        closeDialog = () => { closeDialog = null; done(); };
+        try {
+          let added = false;
+          flushSync(() => root.render(createElement(ContactLinkDialog, { payload, onClose: () => {}, onAdded: () => { added = true; } })));
+          if (!await until(() => !!find('people.addContact'), 5_000)) throw new Error('der Dialog zum Kontakt-Link zeigt kein „Kontakt hinzufügen"');
+          find('people.addContact')!.click();
+          await until(() => added || dialog()?.textContent?.includes(said) === true);
+          // A request the brake held back is saved like one sent — only the brake, seen right now, excuses that.
+          if (added || saved()) return (await postOnce(stranger)).status === 429 ? 'braked' : 'saved';
+          return dialog()?.textContent?.includes(said) ? 'refused' : 'silent';
+        } finally {
+          closeDialog?.();
+        }
+      };
+      const seen = await pastBrake(tap, (x) => x === 'braked');
+      if (seen === 'silent') throw new Error(`der Dialog sagt nicht „${said}"`);
+      if (seen === 'saved') throw new Error('trotz Absage steht die Person in den Kontakten');
     },
     async ownHouse() {
       const before = loadHouseRequestPolicy(spaceId);

@@ -561,6 +561,8 @@ export function healAskOutcome(held: boolean, evidence: PairingEvidence, group =
 export interface ContactRequestResult {
   ok: boolean;
   reason?: "requests_disabled" | "failed";
+  /** The server's brake (429) held this one back; the outbox sends it again. */
+  braked?: boolean;
 }
 
 /**
@@ -700,7 +702,7 @@ export async function sendContactRequest(
   if (after.wake && claimContactOutboxWake("contact-request", targetDeviceId, Date.now(), from)) {
     void sendWakeup(identity.deviceId, getSigningKey(identity), targetDeviceId, identity.publicKeyJwk, 'contact');
   }
-  return after.ret;
+  return r.status === 429 ? { ...after.ret, braked: true } : after.ret;
 }
 
 /**
