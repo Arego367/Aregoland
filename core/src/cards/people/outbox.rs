@@ -12,9 +12,11 @@
 //! **Seven days, and the entry stays (1874).** A job is tried until
 //! `triesUntil`, stamped when it is first queued and never pushed out by a
 //! later queueing (a deadline counted from now would never run out); a „no"
-//! (the target blocked me) pulls it in at once. When the trying ends the
-//! person is told once (`toldAt`) and the entry stays — what ends is the
-//! trying, not the job. The queue holds 50; what the cap pushes out is
+//! (the target blocked me) pulls it in at once. The person is told once
+//! (`toldAt`) that it did not arrive, always at the end of the seven days
+//! (6682q): after a „no" the first deadline is kept as `noticeAt`, because a
+//! notice right then would say „after 7 days" minutes after the sending and
+//! give the block away. The entry stays — what ends is the trying, not the job. The queue holds 50; what the cap pushes out is
 //! reported, ended jobs first, then the oldest running ones.
 //!
 //! **What a post's answer does to its job (`contact-pairing.ts`):** 429 and
@@ -114,7 +116,7 @@ pub fn travelling_copy(i: &Jv) -> Jv {
             o.set(k, v.clone());
         }
     }
-    for k in ["targetDisplayName", "recommended", "spaceId", "triesUntil"] {
+    for k in ["targetDisplayName", "recommended", "spaceId", "triesUntil", "noticeAt"] {
         if let Some(v) = i.get(k) {
             o.set(k, v.clone());
         }
@@ -144,6 +146,12 @@ fn pot_id(i: &Jv) -> String {
 /// `tryingEnded(triesUntil, now)`.
 pub fn ended(t: Option<&Jv>, now: f64) -> bool {
     matches!(t, Some(Jv::Num(u)) if u.is_finite() && now >= *u)
+}
+
+/// Is the notice of an ended job due? A job a „no" ended waits for the
+/// deadline it had before (`noticeAt`).
+fn notice_due(i: &Jv, now: f64) -> bool {
+    ended(i.get("triesUntil"), now) && finite(i.get("noticeAt")).is_none_or(|at| now >= at)
 }
 
 pub fn final_rejection(status: f64) -> bool {
@@ -322,7 +330,7 @@ pub fn act(cx: &Context, a: OutboxAction) -> Result<Value, CoreError> {
         }
         OutboxAction::Ended { now } => {
             let mut items = load(cx);
-            let idx: Vec<usize> = (0..items.len()).filter(|&i| ended(items[i].get("triesUntil"), now) && items[i].get("toldAt").is_none()).collect();
+            let idx: Vec<usize> = (0..items.len()).filter(|&i| notice_due(&items[i], now) && items[i].get("toldAt").is_none()).collect();
             if idx.is_empty() {
                 return Ok(json!({ "ended": "[]", "changed": false, "dropped": null }));
             }
@@ -362,11 +370,14 @@ pub fn act(cx: &Context, a: OutboxAction) -> Result<Value, CoreError> {
                     None => false,
                 };
                 // `Number.isFinite`: only a number counts.
-                let finite = matches!(wanted, Jv::Num(n) if n.is_finite());
-                if same || !finite {
+                let is_finite = matches!(wanted, Jv::Num(n) if n.is_finite());
+                if same || !is_finite {
                     continue;
                 }
                 if let Jv::Obj(o) = i {
+                    if until.is_some() && finite(o.get("noticeAt")).is_none() {
+                        o.set("noticeAt", Jv::Num(finite(cur.as_ref()).unwrap_or(now + MAX_AGE_MS)));
+                    }
                     o.set("triesUntil", wanted);
                 }
                 changed = true;
@@ -385,6 +396,7 @@ pub fn act(cx: &Context, a: OutboxAction) -> Result<Value, CoreError> {
             if let Jv::Obj(o) = &mut items[i] {
                 o.set("triesUntil", Jv::Num(now + MAX_AGE_MS));
                 o.remove("toldAt");
+                o.remove("noticeAt");
                 o.remove("ohneAuskunftAt");
                 o.remove("wokeAt");
             }

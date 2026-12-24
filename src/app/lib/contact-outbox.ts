@@ -131,6 +131,12 @@ export interface ContactOutboxItem {
    * den Zeitpunkt des Sagens (**P9**).
    */
   toldAt?: number;
+  /**
+   * 6682q: set when a No ended the trying early — the deadline the job had
+   * before. The notice („after 7 days") comes then and not at the No: right
+   * away it would be false, and it would give the block away.
+   */
+  noticeAt?: number;
 }
 
 /**
@@ -222,6 +228,7 @@ export function claimContactOutboxWake(kind: ContactOutboxKind, targetDeviceId: 
 /**
  * 1874: Die Aufträge, deren Versuchen GERADE geendet hat — für den einen
  * Hinweis. Sie bleiben liegen; vermerkt wird nur, dass es gesagt wurde.
+ * 6682q: a job a No ended is among them only once its seven days are over.
  */
 export function noteEndedContactOutbox(now = Date.now()): ContactOutboxItem[] {
   const r = peopleAct<{ ended: string } & OutboxWritten>("outbox", { op: "ended", now });
@@ -297,7 +304,7 @@ export function contactOutboxTargets(): string[] {
 // device's own bookkeeping.
 
 /** One job as it travels. */
-export type TravellingContactJob = Pick<ContactOutboxItem, "kind" | "targetDeviceId" | "targetDisplayName" | "recommended" | "spaceId" | "queuedAt" | "triesUntil">;
+export type TravellingContactJob = Pick<ContactOutboxItem, "kind" | "targetDeviceId" | "targetDisplayName" | "recommended" | "spaceId" | "queuedAt" | "triesUntil" | "noticeAt">;
 
 const POT_OUTBOX = definePot<TravellingContactJob>("contact_outbox");
 const mirroredJobs = new Map<string, string>();

@@ -7,15 +7,20 @@
  * removes contact and chat at the child.
  */
 
+import { isDeviceId } from '@/app/auth/device-id';
 import { getSigningKey, type UserIdentity } from '@/app/auth/identity';
 import { encodePayload } from '@/app/auth/share';
+import { addContactOutbox, contactOutboxTables, getContactOutboxForTarget, removeContactOutbox, setContactOutboxDeadlines } from '@/app/lib/contact-outbox';
+import { expireContactOutbox } from '@/app/lib/contact-pairing';
 import { approveContactForChild, loadHeldContactRevokes, notifyContactRevoked, releaseAnswerOf, removeCallGrant, ApprovalRateLimited } from '@/app/lib/contact-grants';
 import { decryptStringFromSender, encryptStringForRecipient } from '@/app/lib/cross-owner-crypto';
 import { sealCertPayload } from '@/app/lib/device-seal-key';
 import { contactDeliveryKey, waitingDeliveryKeys } from '@/app/lib/guardian-delivery-outbox';
+import { loadLinkedChildren } from '@/app/lib/guardian-children';
 import { LEARNED_IDENTITY_KEYS_KEY, learnSealCert } from '@/app/lib/learned-identity-keys';
 import type { ReleaseAnswer } from '@/app/lib/release-answer';
 import { readLocal, writeLocal } from '@/app/lib/local-store';
+import { loadSharedContactProfiles } from '@/app/lib/shared-contact-profiles';
 import { wireName } from '@/app/lib/shareable-name';
 import { brakeWaiter, ensureLevel, freshAccount, goOnline, postJson, signAs, type VirtualAccount, type VirtualLine, type VirtualServer } from '@/app/lib/testmode/virtual-accounts';
 
@@ -33,7 +38,7 @@ export interface ReleaseAnswerRun {
   off(): Promise<void>;
   /** Switched on, released again: the request arrives, accepting clears the refusal. */
   again(): Promise<void>;
-  /** A person who blocked the child: the guardian reads „waiting", nothing of the block. */
+  /** A person who blocked the child: the guardian reads „waiting", nothing of the block — and no „expired after 7 days" at once (6682q). */
   blocked(): Promise<void>;
   /** Every release taken back, and the child said so. */
   gone(): Promise<void>;
@@ -100,10 +105,37 @@ export async function releaseAnswerRun(
 
   const mustArrive = async (p: Person, when: string) => {
     if (!await until(() => requests(p).length > 0)) throw new Error(`${when}: die Anfrage des Kindes kam nicht an`);
-    const name = await decryptStringFromSender(p.sealPrivate, p.id, String(requests(p)[0].sealed ?? ''))
-      .then((text) => (JSON.parse(text) as { displayName?: string }).displayName, () => null);
-    if (name === null) throw new Error(`${when}: der Name in der Anfrage lässt sich nicht öffnen, dort steht „Unbekannt"`);
-    if (!name) throw new Error(`${when}: die Anfrage trägt keinen Namen`);
+    const said = await decryptStringFromSender(p.sealPrivate, p.id, String(requests(p)[0].sealed ?? ''))
+      .then((text) => JSON.parse(text) as { displayName?: string; al_id?: string }, () => null);
+    if (!said) throw new Error(`${when}: der Name in der Anfrage lässt sich nicht öffnen, dort steht „Unbekannt"`);
+    if (said.displayName) return;
+    // 6682r: a child that gave itself no name sends none, only its AL-ID (the same as 6660ca).
+    const alId = loadLinkedChildren().find((c) => c.childId === child.id)?.alId;
+    // The profile the child sent; its contact entry may hold the AL-ID or a name from the linking.
+    const own = loadSharedContactProfiles()[child.id]?.displayName?.trim();
+    if (own && own !== alId && !isDeviceId(own)) throw new Error(`${when}: die Anfrage trägt keinen Namen, das Kind heißt hier „${own}"`);
+    if (!said.al_id || (alId && said.al_id !== alId)) throw new Error(`${when}: das Kind hat keinen Namen, und die Anfrage nennt die AL-ID „${said.al_id ?? ''}" statt „${alId ?? ''}"`);
+  };
+
+  /**
+   * 6682q: a block ends a waiting job at once. Its notice („after 7 days") comes
+   * at the job's own deadline, not then — on this device's own outbox, with a
+   * job to nobody that is gone again before anything is sent.
+   */
+  const endedByNoStaysQuiet = async () => {
+    const { id } = await freshAccount();
+    const queuedAt = Date.now();
+    addContactOutbox({ kind: 'sym-pairing', targetDeviceId: id, queuedAt });
+    try {
+      setContactOutboxDeadlines(id, queuedAt);
+      const said = expireContactOutbox().some((i) => i.targetDeviceId === id);
+      const job = getContactOutboxForTarget(id)[0];
+      if (said) throw new Error('nach einem Nein heißt es sofort „nach 7 Tagen abgelaufen"');
+      if (job?.triesUntil !== queuedAt) throw new Error('ein Nein beendet das Versuchen nicht');
+      if (job.noticeAt !== queuedAt + contactOutboxTables().maxAgeMs) throw new Error('nach einem Nein kommt der Hinweis nicht am Ende der sieben Tage');
+    } finally {
+      removeContactOutbox('sym-pairing', id);
+    }
   };
 
   /** „Annehmen" in the person's app: the pairing goes back. */
@@ -167,6 +199,7 @@ export async function releaseAnswerRun(
       await reads(refusing!, 'accepted', 'nach der Absage angenommen');
     },
     async blocked() {
+      await endedByNoStaysQuiet();
       const p = await person();
       const r = await postJson(server, '/contact-ban', async () => {
         const timestamp = Date.now();
