@@ -48,7 +48,7 @@ export interface RequestSwitchesRun {
   linkOff(): Promise<void>;
   /** A blocked sender reads what everybody reads, with the switch on and off. */
   blocked(): Promise<void>;
-  /** The one switch of an older app speaks for both. */
+  /** The one switch of an older app, switched on and off, speaks for both. */
   oldApp(): Promise<void>;
   /** The contact link's dialog says the refusal and connects nobody. */
   linkDialog(): Promise<void>;
@@ -119,6 +119,18 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
     if (r.status !== 200) throw new Error(`die Schalter des Empfängers wurden nicht angenommen (${r.status} ${String(r.json?.error ?? '')})`);
   };
 
+  /** The one switch of an app from before 6660w. */
+  const sayOld = async (accept: boolean) => {
+    const r = await postJson(server, '/contact-request-policy', async () => {
+      const timestamp = Date.now();
+      return {
+        deviceId: target.id, accept, timestamp, publicKeyJwk: target.jwk,
+        signature: await signAs(target, `contact-request-policy|${target.id}|${accept ? 1 : 0}|${timestamp}`),
+      };
+    });
+    if (r.status !== 200) throw new Error(`/contact-request-policy antwortete ${r.status} (${String(r.json?.error ?? '')})`);
+  };
+
   /** This device asks out of the Testhaus, with the app's own function. */
   const askFromHouse = async () => {
     frames.length = 0;
@@ -170,6 +182,9 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
       frames.length = 0;
       plain(await post(stranger), 'ab 12, über Empfehlung oder Link: der Absender');
       if (!await until(() => requests().length > 0)) throw new Error('über Empfehlung oder Link kam ohne eigene Wahl nichts an');
+      // 6660az: an older app posts the default „off" without a tap — that is no choice.
+      await sayOld(false);
+      plain(await post(stranger), 'ab 12, ältere App meldet die Vorgabe „aus": der Absender');
     },
     async houseOn() {
       await say('0', '1', `${key}:1`);
@@ -214,14 +229,8 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
       if (requests().length) throw new Error('die Anfrage eines Blockierten kam an');
     },
     async oldApp() {
-      const r = await postJson(server, '/contact-request-policy', async () => {
-        const timestamp = Date.now();
-        return {
-          deviceId: target.id, accept: false, timestamp, publicKeyJwk: target.jwk,
-          signature: await signAs(target, `contact-request-policy|${target.id}|0|${timestamp}`),
-        };
-      });
-      if (r.status !== 200) throw new Error(`/contact-request-policy antwortete ${r.status} (${String(r.json?.error ?? '')})`);
+      await sayOld(true);
+      await sayOld(false);
       sameRefusal(await post(stranger), 'älterer Schalter aus, über Empfehlung oder Link');
       sameRefusal(await post(stranger, 'contact-request', spaceId), 'älterer Schalter aus, aus einem Haus');
     },

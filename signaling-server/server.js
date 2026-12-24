@@ -2356,6 +2356,8 @@ async function initDb() {
   try { db.run(`ALTER TABLE user_auth ADD COLUMN accept_link_chosen INTEGER NOT NULL DEFAULT 0`); } catch {}
   try { db.run(`ALTER TABLE user_auth ADD COLUMN request_houses TEXT NOT NULL DEFAULT ''`); } catch {}
   if (linkColumnNew) carryOldRequestChoice();
+  // 6660az: when an app that knows both switches last told this row its state.
+  try { db.run(`ALTER TABLE user_auth ADD COLUMN request_state_at INTEGER NOT NULL DEFAULT 0`); } catch {}
 
   // 1375c: Der eigene Anker des Replay-Riegels (`isChildLinkRequestSpent`).
   // Millisekunden seit Epoche des letzten Lösens an dieser Konto-Zeile; eine
@@ -14116,6 +14118,40 @@ function carryOldRequestChoice() {
 }
 
 /**
+ * 6660az — The one switch of an app from before 6660w, posted for this row.
+ * It speaks for both switches only where the person chose: such an app also
+ * posts without a tap, when a value arrives from a sibling device — often the
+ * mirrored default „off", or a value a newer app set for houses alone.
+ *  • A sibling whose app knows both switches decides „recommendation and link"
+ *    (the one that spoke last); the old post counts for houses.
+ *  • „On" is never a default from 12: chosen, for both.
+ *  • „Off" is a choice where the row stood on by choice, or where a sibling has
+ *    „recommendation and link" off. Else it says what already holds, and the
+ *    row stays as it is.
+ */
+function applyOldRequestSwitch(id, accept) {
+  const read = (sql, params) => db.exec(sql, params)[0]?.values ?? [];
+  const [row] = read(`SELECT accept_unknown_requests, accept_unknown_chosen FROM user_auth WHERE device_id = ?`, [id]);
+  const others = [...getLinkedDeviceIds(id)].filter((d) => d !== id);
+  const marks = others.map(() => '?').join(',');
+  const [newer] = others.length ? read(
+    `SELECT accept_link_requests, accept_link_chosen FROM user_auth
+       WHERE device_id IN (${marks}) AND request_state_at > 0 ORDER BY request_state_at DESC LIMIT 1`, others) : [];
+  const set = (link, linkChosen) => db.run(`
+    INSERT INTO user_auth (device_id, accept_unknown_requests, accept_unknown_chosen, accept_link_requests, accept_link_chosen, letzter_heartbeat)
+    VALUES (?, ?, 1, ?, ?, ?)
+    ON CONFLICT(device_id) DO UPDATE SET accept_unknown_requests = excluded.accept_unknown_requests, accept_unknown_chosen = 1,
+      accept_link_requests = excluded.accept_link_requests, accept_link_chosen = excluded.accept_link_chosen
+  `, [id, accept, link, linkChosen, new Date().toISOString()]);
+  if (newer) return set(newer[0], newer[1]);
+  if (accept === 1) return set(1, 1);
+  const wasOn = !!row && row[0] === 1 && row[1] === 1;
+  const siblingOff = others.length > 0 && read(
+    `SELECT 1 FROM user_auth WHERE device_id IN (${marks}) AND accept_link_chosen = 1 AND accept_link_requests = 0 LIMIT 1`, others).length > 0;
+  if (wasOn || siblingOff) set(0, 1);
+}
+
+/**
  * 6660w — May a request by recommendation or contact link reach this device?
  * On unless its owner switched it off. Below 12 it goes to the guardian
  * (`isContactFrameGuarded`). A pairing names no house, so it asks here too.
@@ -18504,8 +18540,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   }
 
   // 343c: Schutzschalter „Kontakt-Anfragen von Unbekannten" lesen/setzen.
-  // 6660w: the POST here is the one switch of an app from before the split — it
-  // speaks for both. Newer apps post `/contact-request-policy/state` below.
+  // 6660w: the POST here is the one switch of an app from before the split — a
+  // choice speaks for both (`applyOldRequestSwitch`). Newer apps post `/contact-request-policy/state` below.
   //   GET  /contact-request-policy/:id?sig=&ts=&pubkey=  → { accept: bool }
   //   POST /contact-request-policy  { deviceId, accept, signature, timestamp, publicKeyJwk? }
   // Eigentümer-Nachweis wie /join-requests / /whoami: Signatur über
@@ -18607,15 +18643,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
 
-      const now = new Date().toISOString();
-      // Upsert: ein Erwachsener ohne user_auth-Eintrag (noch nie per WS
-      // authentifiziert) bekommt hier seinen Eintrag, damit das Flag haftet.
-      db.run(`
-        INSERT INTO user_auth (device_id, accept_unknown_requests, accept_unknown_chosen, accept_link_requests, accept_link_chosen, letzter_heartbeat)
-        VALUES (?, ?, 1, ?, 1, ?)
-        ON CONFLICT(device_id) DO UPDATE SET accept_unknown_requests = excluded.accept_unknown_requests,
-          accept_unknown_chosen = 1, accept_link_requests = excluded.accept_link_requests, accept_link_chosen = 1
-      `, [id, accept, accept, now]);
+      applyOldRequestSwitch(id, accept);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, accept: accept === 1 }));
     } catch {
@@ -18655,6 +18683,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       if ((house === '1' || link === '1') && denyIfFskTooLow(res, id, 'contact:accept-unknown')) return;
       if (isDeviceIdTombstoned(id)) return refuse(410, 'account_deleted');
       db.run(`INSERT INTO user_auth (device_id, letzter_heartbeat) VALUES (?, ?) ON CONFLICT(device_id) DO NOTHING`, [id, new Date().toISOString()]);
+      db.run(`UPDATE user_auth SET request_state_at = ? WHERE device_id = ?`, [Date.now(), id]);
       if (house !== '-') db.run(`UPDATE user_auth SET accept_unknown_requests = ?, accept_unknown_chosen = 1 WHERE device_id = ?`, [Number(house), id]);
       if (link !== '-') db.run(`UPDATE user_auth SET accept_link_requests = ?, accept_link_chosen = 1 WHERE device_id = ?`, [Number(link), id]);
       if (houses !== '-') db.run(`UPDATE user_auth SET request_houses = ? WHERE device_id = ?`, [houses, id]);

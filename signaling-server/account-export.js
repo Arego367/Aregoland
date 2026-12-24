@@ -128,6 +128,8 @@ export const EXPORT_TABELLEN = {
       // 6660w: the switch for requests by recommendation or link, whether it was
       // set by the person, and the own choices for single houses.
       'accept_link_requests', 'accept_link_chosen', 'request_houses',
+      // 6660az: when an app that knows both switches last told the server.
+      'request_state_at',
       // 2912v: whether the age stage was set by the person himself (1 = yes).
       'fsk_self_chosen',
       // 3304i: the age the EU wallet confirmed (0 = none; 12/14/16/18/21).
