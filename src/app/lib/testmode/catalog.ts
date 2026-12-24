@@ -14861,7 +14861,7 @@ const selectTouch = scenarioOf({
  */
 const dialogCentre = scenarioOf({
   id: 'connection.dialog-centre',
-  timeoutMs: 25_000,
+  timeoutMs: 45_000,
   async run(ctx) {
     const MARK = 'testlauf-dialog-centre';
     // 5903: a hang here (kind2 hidden, no frames) left this sheet open on the
@@ -14972,10 +14972,16 @@ const dialogCentre = scenarioOf({
         const html = document.documentElement;
         const before = html.style.getPropertyValue('--kb-inset');
         const inset = Math.round(window.innerHeight * 0.45);
+        const rowBefore = html.style.getPropertyValue('--banner-row-bottom');
+        // 6882e: beside the real hint row also a tall one (an iPhone SE with the test
+        // app's row): the card must USE what is left, not shrink to its floor.
+        const tall = Math.round(window.innerHeight * 0.22);
         try {
+         for (const row of [null, tall]) {
           for (const wish of ['', '[--sheet-max:80vh]', 'max-h-[80vh]']) {
             for (const [name, Surface] of [['Dialog', CenteredDialog], ['Blatt', AdaptiveSheet]] as const) {
               html.style.setProperty('--kb-inset', `${inset}px`);
+              if (row !== null) html.style.setProperty('--banner-row-bottom', `${row}px`);
               flushSync(() => root.render(createElement(Surface, {
                 open: true, onClose: () => {}, layer: 'stacked', padding: 'none', ariaLabel: 'Testlauf',
                 className: `${MARK} flex flex-col overflow-hidden ${wish}`,
@@ -14999,9 +15005,17 @@ const dialogCentre = scenarioOf({
               if (r.top < top - 1 || r.bottom > bottom + 1) {
                 throw new Error(`${name}${wish ? ` mit ${wish}` : ''} steht bei ${Math.round(r.top)}–${Math.round(r.bottom)}, frei ist ${Math.round(top)}–${Math.round(bottom)}`);
               }
+              // 40 rows always fill the card; 24 px slack for the air around it.
+              const least = Math.min(bottom - top, window.innerHeight * 0.8) - 24;
+              if (row !== null && r.height < least) {
+                throw new Error(`${name}${wish ? ` mit ${wish}` : ''} ist nur ${Math.round(r.height)} px hoch, frei sind ${Math.round(bottom - top)}`);
+              }
             }
           }
+         }
         } finally {
+          if (rowBefore) html.style.setProperty('--banner-row-bottom', rowBefore);
+          else html.style.removeProperty('--banner-row-bottom');
           if (before) html.style.setProperty('--kb-inset', before);
           else html.style.removeProperty('--kb-inset');
         }
