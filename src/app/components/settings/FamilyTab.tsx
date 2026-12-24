@@ -2,7 +2,7 @@ import { appLocale } from "@/app/lib/clock-format";
 import { NO_NAME } from "@/app/lib/shareable-name";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import SelectField from "@/app/components/SelectField";
-import { Award, Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, MessageSquare, Inbox, Layers, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2, Users, UserCog, Calendar } from "lucide-react";
+import { Award, Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, Inbox, Layers, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2, Users, UserCog, Calendar } from "lucide-react";
 import { motion } from "@/app/components/ui/motion";
 import { loadIdentity, createChildLinkPayload, decodeChildLinkPayload, getSigningKey, buildWhoamiUrl, removeVerwalter, getVerwalter, type LinkedChild, type ChildLinkCode } from "@/app/auth/identity";
 import { revokeUnusedGuardianAnchor } from "@/app/lib/guardian-anchors";
@@ -61,6 +61,7 @@ import {
   dropAnsweredChildRequests,
   type PendingChildGroupCreateRequest,
 } from "@/app/lib/parent-inbox";
+import ParentInboxReason from "./ParentInboxReason";
 import { approveSpaceJoinForChild } from "@/app/lib/space-join-approval";
 import { approveCalendarInviteForChild, approveGroupCreateForChild, approveGroupJoinForChild } from "@/app/lib/group-join-approval";
 import { calendarInviteWhen } from "@/app/lib/calendar-invite-when";
@@ -3769,7 +3770,6 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               <SettingsCard padding="none" className="divide-y divide-line">
                 {pendingRequests.map((req) => {
                   const childName = childIdToName.get(req.childId) ?? t("menschen.unknownLabel");
-                  const Icon = req.kind === 'call' ? Phone : req.kind === 'connect' ? UserPlus : MessageSquare;
                   // 1714bt (Fall C): Der Name laeuft durch dieselbe Kette wie
                   // ueberall sonst (Aras 363z: eigener Spitzname -> Name des
                   // Kontakts -> lokal Bekanntes -> AL-ID). Vorher stand hier der
@@ -3818,23 +3818,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                               line is left out — „AL-ID unbekannt" gave the
                               guardian nothing to act on. */}
                           {fromAlId && <div className="text-[11px] text-fg-muted truncate font-mono">{fromAlId}</div>}
-                          {/* 6660i: a child's ask out of a group chat scanned
-                              nothing, so it carries no reason line until its own
-                              sentence is decided (6660z). */}
-                          {!req.fromGroup && <div className="flex items-center gap-1.5 text-xs text-accent mt-1">
-                            <Icon size={12} className="shrink-0" />
-                            {/* 1349e: Dieselbe Zeile trägt zwei verschiedene
-                                Sachen. Von draußen klopft jemand an; von innen
-                                hat das Kind jemanden vor Ort getroffen und
-                                seinen Code gescannt. Wer beides „Möchte sich
-                                verbinden" nennt, sagt dem Verwalter in der
-                                Hälfte der Fälle das Falsche. */}
-                            <span className="truncate">{req.initiatedByChild
-                              ? t('settings.parentInboxScanned', { name: childName })
-                              : req.kind === 'connect'
-                              ? t('settings.parentInboxConnect', { name: childName })
-                              : t('settings.parentInboxAttempt', { name: childName, kind: t(req.kind === 'call' ? 'settings.parentInboxCall' : 'settings.parentInboxMessage') })}</span>
-                          </div>}
+                          <ParentInboxReason req={req} childName={childName} />
                           {req.preview && <div className="text-xs text-fg-muted mt-1 truncate italic">„{req.preview}"</div>}
                           <div className="text-[11px] text-fg-muted mt-1">{t('settings.activityOnDate', { date: formatActivityDate(req.receivedAt) })}</div>
                         </div>

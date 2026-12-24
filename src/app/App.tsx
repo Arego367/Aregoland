@@ -6215,10 +6215,8 @@ export default function App() {
         payload={linkContactPayload}
         onClose={() => setLinkContactPayload(null)}
         onAdded={() => {
-          // Kein Erfolgs-Toast: der Dialog zeigt seine eigene Bestätigung
-          // („Kontakt hinzugefügt" samt Haken und Fertig-Knopf) und bleibt
-          // dafür stehen — der Toast sagte dasselbe ein zweites Mal, quer über
-          // den Schirm (`0 App Module.md` 0.1.56).
+          // No toast: the dialog stays and shows its own confirmation
+          // (`0 App Module.md` 0.1.56).
           setContactsVersion((v) => v + 1);
           setChatListVersion((v) => v + 1);
         }}

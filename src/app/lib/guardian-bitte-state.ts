@@ -84,6 +84,7 @@ export function askGuardiansForContact(req: {
   fromPublicKeyJwk?: JsonWebKey;
   alId?: string;
   fromGroup?: boolean;
+  groupName?: string;
 }): GuardianRelaySent {
   if (!bitteFits(req.fromDeviceId)) return "refused";
   // 2786e: the AL-ID comes from the scanned QR — kept only in the shape an

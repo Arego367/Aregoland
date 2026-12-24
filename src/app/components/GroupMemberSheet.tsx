@@ -19,7 +19,7 @@ import { askGuardiansForContact } from "@/app/lib/guardian-bitte-state";
 import { IDENTITY_CONTACTS_CHANGED_EVENT } from "@/app/lib/identities/identity-contacts";
 import { kreisIdentity } from "@/app/lib/identities/kreis-identity";
 import { getLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
-import type { GroupMember } from "@/app/lib/menschen-group-members";
+import { loadGroupMeta, type GroupMember } from "@/app/lib/menschen-group-members";
 import { getInitials } from "@/app/lib/initials";
 import { guardianAskReasonKey } from "@/app/lib/parent-inbox";
 import { localImageSrc } from "@/app/lib/safe-image-src";
@@ -60,6 +60,7 @@ function MemberContact({ groupId, member }: { groupId: string; member: GroupMemb
         fromDisplayName: member.displayName,
         fromPublicKeyJwk: getLearnedIdentityKey(member.deviceId) ?? undefined,
         fromGroup: true,
+        groupName: loadGroupMeta(groupId)?.name,
       }));
       setError(reason ? t(reason) : null);
     };

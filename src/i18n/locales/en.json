@@ -3542,6 +3542,7 @@
     "fskParentInvalidQR": "That's not a complete guardian code. It consists of two parts with a dot in between — type in everything shown below the QR image on your guardian's device, or have them send it to you from there with the copy button.",
     "fskParentManualHint": "Your parent finds the code below the QR image (Circle → Add Child).",
     "parentInboxScanned": "{{name}} scanned this person's code in person",
+    "parentInboxFromGroup": "{{name}} is in a group with this person and wants to add them",
     "parentInboxDismiss": "Dismiss",
     "parentInboxSelfDetermined": "From age rating 12, {{name}} decides for themselves: your child decides about contacts alone. You can only dismiss this request — passing it on is no longer possible. If your child wants to get to know the person, they add them themselves.",
     "spaceJoinRequestTitle": "Your child's Space requests",

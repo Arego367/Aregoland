@@ -60,11 +60,11 @@ export const MAX_ID_LEN = 64;
 // is the core's (card 2's part `parentInbox`), asked in `parent-inbox-forwarding.ts`.
 import {
   guardianRelayWaits, guardianAskReasonKey, forwardStrangerRequestToGuardians,
-  requestContactApproval, notifyGuardiansIfChildCloudService, type GuardianRelaySent,
+  requestContactApproval, notifyGuardiansIfChildCloudService, askedFromGroup, type GuardianRelaySent,
 } from "@/app/lib/parent-inbox-forwarding";
 export {
   guardianRelayWaits, guardianAskReasonKey, forwardStrangerRequestToGuardians,
-  requestContactApproval, notifyGuardiansIfChildCloudService,
+  requestContactApproval, notifyGuardiansIfChildCloudService, askedFromGroup,
 };
 export type { GuardianRelaySent };
 
@@ -96,6 +96,8 @@ export interface PendingChildRequest {
   initiatedByChild?: boolean;
   /** 6660: with `initiatedByChild` — the child asked from a group chat, it scanned nothing. */
   fromGroup?: boolean;
+  /** With `fromGroup`: that group's name; missing from an older app or an unnamed group. */
+  groupName?: string;
   /** Empfangs-Zeitpunkt (Unix-ms). */
   receivedAt: number;
   /** 2943 D13: the child's relay_id — remembered once the request is answered. */

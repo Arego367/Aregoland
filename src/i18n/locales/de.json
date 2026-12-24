@@ -3229,6 +3229,7 @@
     "parentInboxAttempt": "Will {{name}} per {{kind}} erreichen",
     "parentInboxConnect": "Möchte sich mit {{name}} verbinden",
     "parentInboxScanned": "{{name}} hat den Code dieser Person vor Ort gescannt",
+    "parentInboxFromGroup": "{{name}} ist mit dieser Person in einer Gruppe und möchte sie hinzufügen",
     "parentInboxMessage": "Nachricht",
     "parentInboxCall": "Anruf",
     "parentInboxAccept": "Annehmen",
@@ -10612,6 +10613,7 @@
           "title": "Kontakt aus einer gemeinsamen Gruppe",
           "steps": {
             "rule": "Ab 12 geht die Anfrage direkt, darunter an die Verwalter",
+            "card": "Die Karte beim Verwalter nennt den Grund und die Gruppe",
             "arrives": "Die Anfrage eines Mitglieds kommt an, auch wenn beide Schalter aus sind",
             "stranger": "Die Anfrage eines Fremden ohne gemeinsame Gruppe kommt nicht an",
             "blocked": "Die Anfrage eines blockierten Mitglieds kommt nicht an",
@@ -10619,6 +10621,15 @@
             "contact": "Bei einem Kontakt fehlt „Einfügen“",
             "ask": "Ein Tippen auf „Einfügen“ schickt die Anfrage an das Mitglied",
             "sent": "Neu geöffnet steht weiter „Kontaktanfrage gesendet“"
+          }
+        },
+        "contact-link": {
+          "title": "Kontakt-Link fragt erst an",
+          "steps": {
+            "sent": "Nach dem Tippen steht „Kontaktanfrage gesendet“, die Person noch nicht in der Liste",
+            "accept": "Nach dem Ja steht die Person in der Liste",
+            "known": "Wer schon Kontakt ist, bleibt in der Liste",
+            "offline": "War die Person offline, kommt die Anfrage später an, und ihr Ja verbindet"
           }
         },
         "request-switches": {

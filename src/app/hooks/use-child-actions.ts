@@ -21,7 +21,7 @@ import { keepUnreadableGuardianSetting, dropUnreadableGuardianSetting, markSafeS
 import { clearGuardianLocks, isGuardianCategorySelfDetermined } from "@/app/lib/guardian-locks";
 import { clearUnreadableGuardianSettings } from "@/app/lib/guardian-setting-unreadable";
 import { decryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
-import { addPendingChildRequest, addPendingChildSpaceJoinRequest, addPendingChildGroupJoinRequest, addPendingChildGroupCreateRequest, withdrawPendingChildGroupCreateRequest, addPendingChildCalendarInviteRequest, withdrawPendingChildCalendarInviteRequest } from "@/app/lib/parent-inbox";
+import { addPendingChildRequest, askedFromGroup, addPendingChildSpaceJoinRequest, addPendingChildGroupJoinRequest, addPendingChildGroupCreateRequest, withdrawPendingChildGroupCreateRequest, addPendingChildCalendarInviteRequest, withdrawPendingChildCalendarInviteRequest } from "@/app/lib/parent-inbox";
 import { openGuardianRelay } from "@/app/lib/guardian-relay-crypto";
 import { logGuardianAnswerIn, logGuardianIn, relayKind } from "@/app/lib/guardian-bridge-diag";
 import { shortId } from "@/app/lib/diagnostics";
@@ -1780,7 +1780,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         ? msg.from_public_key_jwk as JsonWebKey : undefined,
       kind: 'connect',
       initiatedByChild: true,
-      ...(msg.from_group === true ? { fromGroup: true } : {}), // 6660
+      ...askedFromGroup(msg as Record<string, unknown>), // 6660
       relayId: typeof msg.relay_id === 'string' ? msg.relay_id : undefined, // 2943 D13
     })) return true; // 2943 D13: already answered here — ack, no second card
     showFlashToast(

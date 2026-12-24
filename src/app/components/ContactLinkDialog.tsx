@@ -7,9 +7,10 @@ import type { ContactSharePayload } from '@/app/auth/share';
 import { loadContacts, saveContact, isNonceUsed, markNonceUsed, type StoredContact } from '@/app/auth/contacts';
 import { isChildLocked, isAccountUnverified, isInPersonContactOnly } from '@/app/lib/child-lock';
 import VerifyWallNotice from './VerifyWallNotice';
-import { isKeySelfCertifying, learnSealCert } from '@/app/lib/learned-identity-keys';
+import { isKeySelfCertifying, learnIdentityKeyFromPresence, learnSealCert } from '@/app/lib/learned-identity-keys';
 import { provenAccountAnchor } from '@/app/lib/account-key-cert';
 import { resolveContactRequestName } from "@/app/lib/app-helpers";
+import { getContactOutboxForTarget } from "@/app/lib/contact-outbox";
 import { sendContactRequest } from "@/app/lib/contact-pairing";
 import { loadIdentity } from "@/app/auth/identity";
 import { requestRefusalText } from "@/app/lib/contact-refusal";
@@ -21,7 +22,7 @@ interface ContactLinkDialogProps {
   /** Über `?qr=` geöffnete Kontaktkarte, oder null wenn der Dialog geschlossen ist. */
   payload: ContactSharePayload | null;
   onClose: () => void;
-  /** Wird nach erfolgreichem Hinzufügen gerufen (Kontaktliste auffrischen). */
+  /** Called when somebody who is a contact already was saved anew (refresh the lists). */
   onAdded: (displayName: string) => void;
 }
 
@@ -79,7 +80,7 @@ function initial(name: string): string {
  */
 export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDialogProps) {
   const { t } = useTranslation();
-  const [added, setAdded] = useState(false);
+  const [done, setDone] = useState<'sent' | 'added' | null>(null);
   const [error, setError] = useState('');
   const [refused, setRefused] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -114,27 +115,37 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
       setError(t('addContact.keyMismatch'));
       return;
     }
-    // 2955ca: the link's owner learns of it as a contact request. Before,
-    // nothing went back — the owner never had the adder in the list (3 of 3
-    // runs). A link carries no pairing secret that could prove the adder (as
-    // the short code does), and it may have been forwarded to anyone, so the
-    // owner decides like for any request; accepting pairs back
-    // (`noteAskedContact`). Best effort: a lost request is caught by the
-    // contact outbox like every other one.
-    // 6660w: the request goes first. Refused at the owner's switch, nobody is
-    // connected — nothing is saved, the link stays good for another time, and
-    // the dialog says so. Somebody I have already is only saved anew.
+    // 2955ca: the link's owner learns of it as a contact request. A link
+    // carries no pairing secret that could prove the adder (as the short code
+    // does), and it may have been forwarded to anyone, so the owner decides
+    // like for any request.
+    // 6660: nobody stands in the list who has not said yes. As after a
+    // recommendation the contact is made by the owner's pairing back
+    // (`noteAskedContact`; the inbox listener checks key and account anchor
+    // again, from the owner's own card). The link's key is learned here, so the
+    // outbox can seal the request again later. Refused at the owner's switch
+    // the link stays good for another time (6660w). Somebody I have already is
+    // saved anew.
     // 6660bn: a sharer whose identity key opens no seal names the key that does;
     // without it my name would reach them unreadable.
     if (payload.sealCert) await learnSealCert(payload.deviceId, payload.publicKeyJwk, payload.sealCert).catch(() => false);
     const me = loadIdentity();
     const known = loadContacts().some((c) => c.deviceId === payload.deviceId);
     if (!known) {
+      await learnIdentityKeyFromPresence(payload.deviceId, payload.publicKeyJwk);
       const sent = await sendContactRequest(me, payload.deviceId, { recipientPublicKeyJwk: payload.publicKeyJwk });
       if (sent.reason === 'requests_disabled') {
         setRefused(requestRefusalText(payload.deviceId, payload.displayName, false));
         return;
       }
+      // Not through yet, but queued: it goes out by itself.
+      if (!sent.ok && !getContactOutboxForTarget(payload.deviceId).some((i) => i.kind === 'contact-request')) {
+        setError(t('spaces.insertContactFailed', { name: resolveContactRequestName(payload) }));
+        return;
+      }
+      markNonceUsed(payload.n);
+      setDone('sent');
+      return;
     }
     markNonceUsed(payload.n);
     const contact: StoredContact = {
@@ -148,12 +159,12 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
       ...(await provenAccountAnchor(payload)),
     };
     saveContact(contact);
-    if (known) void sendContactRequest(me, payload.deviceId).catch(() => {});
-    setAdded(true);
+    void sendContactRequest(me, payload.deviceId).catch(() => {});
+    setDone('added');
     onAdded(payload.displayName);
   };
 
-  const close = () => { setAdded(false); setError(''); setRefused(null); onClose(); };
+  const close = () => { setDone(null); setError(''); setRefused(null); onClose(); };
 
   return (
     <CenteredAlertDialog
@@ -164,13 +175,13 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
     >
       {payload && (
         <div className="space-y-5">
-          {added ? (
+          {done ? (
             <div className="flex flex-col items-center text-center space-y-3">
               <div className="w-16 h-16 rounded-full bg-accent-soft flex items-center justify-center">
                 <CheckCircle2 size={30} className="text-accent" aria-hidden="true" />
               </div>
               <AlertDialogTitle className="text-xl font-bold text-accent">
-                {t('addContact.contactAdded')}
+                {t(done === 'sent' ? 'contactRequest.sentToast' : 'addContact.contactAdded')}
               </AlertDialogTitle>
               <p className="text-sm text-fg-muted">{resolveContactRequestName({ deviceId: payload.deviceId, displayName: payload.displayName })}</p>
               <Button variant="secondary" block onClick={close}>{t('common.done')}</Button>

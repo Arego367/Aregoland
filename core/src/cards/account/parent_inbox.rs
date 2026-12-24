@@ -464,6 +464,7 @@ fn add(cx: &Context, ask: &mut Ask, req: &Jv) -> Run<Value> {
         ("preview", cap_text(req.get("preview"))),
         ("initiatedByChild", req.get("initiatedByChild").is_some_and(Jv::truthy).then_some(Jv::Bool(true))),
         ("fromGroup", req.get("fromGroup").is_some_and(Jv::truthy).then_some(Jv::Bool(true))),
+        ("groupName", req.get("groupName").filter(|v| matches!(v, Jv::Str(_)) && v.truthy()).map(|v| relay_cap(Some(v), GROUP_NAME))),
         ("relayId", relay),
     ] {
         if let Some(v) = v {
@@ -646,6 +647,10 @@ pub fn query(cx: &Context, q: Query) -> Result<Value, CoreError> {
             // 6660: asked from a group chat, nothing was scanned — the guardian's card must not say so.
             if r.get("fromGroup").is_some_and(Jv::truthy) {
                 o.set("from_group", Jv::Bool(true));
+                // Its name for the guardian's card; an unnamed group sends none.
+                if let Some(v) = r.get("groupName").filter(|v| matches!(v, Jv::Str(_)) && v.truthy()) {
+                    o.set("group_name", relay_cap(Some(v), GROUP_NAME));
+                }
             }
             json!(Jv::Obj(o).text())
         }

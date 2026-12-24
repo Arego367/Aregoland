@@ -201,3 +201,35 @@ export function forgetAsked(ids: string[]): void {
   if (!Array.isArray(store.asked)) return;
   writeLocal(PAIRING_OFFERS_KEY, JSON.stringify({ ...store, asked: store.asked.filter((a) => !ids.includes(a.target ?? '')) }));
 }
+
+/**
+ * The guardian's card for a child's ask out of a group: from what the child's
+ * device sends to what the card draws, on a narrow column. Not in it: the
+ * sealed way between the two devices (by hand, P428).
+ */
+export async function guardianCard(signal: AbortSignal): Promise<void> {
+  const [{ default: ParentInboxReason }, { askedFromGroup, contactApprovalPayload }] = await Promise.all([
+    import('@/app/components/settings/ParentInboxReason'), import('@/app/lib/parent-inbox-forwarding'),
+  ]);
+  const ask = { fromDeviceId: 'testlauf', fromDisplayName: NAME, fromGroup: true };
+  const said = i18n.t('settings.parentInboxFromGroup', { name: 'Mia' });
+  const { host, root, done } = probeRoot(signal, 'position:fixed;left:0;top:0;width:240px;visibility:hidden');
+  try {
+    const draw = (req: Record<string, unknown>) => {
+      flushSync(() => root.render(createElement(ParentInboxReason, { req: { kind: 'connect', initiatedByChild: true, ...req }, childName: 'Mia' })));
+      return host.textContent ?? '';
+    };
+    const named = draw(askedFromGroup(contactApprovalPayload({ ...ask, groupName: 'Klettern am Dienstag' })));
+    const group = i18n.t('settings.calendarInviteRequestGroup', { group: 'Klettern am Dienstag' });
+    if (named !== said + group) throw new Error(`die Karte sagt „${named}" statt „${said}" und „${group}"`);
+    const line = host.querySelector('span');
+    if (host.scrollWidth > 241) throw new Error(`der Satz läuft über den Rand (${host.scrollWidth} px in 240)`);
+    if (!line || line.getBoundingClientRect().height < 24) throw new Error('der Satz bricht auf schmaler Breite nicht um');
+    const nameless = draw(askedFromGroup(contactApprovalPayload({ ...ask, groupName: '' })));
+    if (nameless !== said) throw new Error(`ohne Gruppennamen sagt die Karte „${nameless}"`);
+    const scanned = draw(askedFromGroup(contactApprovalPayload({ ...ask, fromGroup: false })));
+    if (scanned !== i18n.t('settings.parentInboxScanned', { name: 'Mia' })) throw new Error(`nach einem Scan sagt die Karte „${scanned}"`);
+  } finally {
+    done();
+  }
+}

@@ -99,8 +99,22 @@ export function requestContactApproval(req: {
   fromDisplayName: ShareableName;
   fromPublicKeyJwk?: JsonWebKey;
   fromGroup?: boolean;
+  /** The group the child asked from, by name — sealed to the guardians like the rest. */
+  groupName?: string;
 }): GuardianRelaySent {
-  return sendGuardianRelay(JSON.parse(askInbox<string>(false, { q: "scan", req: JSON.stringify(req) })) as Record<string, unknown>);
+  return sendGuardianRelay(contactApprovalPayload(req));
+}
+
+/** The report {@link requestContactApproval} sends, before it is sealed. */
+export function contactApprovalPayload(req: Parameters<typeof requestContactApproval>[0]): Record<string, unknown> {
+  return JSON.parse(askInbox<string>(false, { q: "scan", req: JSON.stringify(req) })) as Record<string, unknown>;
+}
+
+/** What the guardian's card keeps of the group the child asked from (`contact_scan_request`). */
+export function askedFromGroup(msg: Record<string, unknown>): { fromGroup?: true; groupName?: string } {
+  if (msg.from_group !== true) return {};
+  const name = typeof msg.group_name === "string" ? msg.group_name.trim() : "";
+  return { fromGroup: true, ...(name ? { groupName: name } : {}) };
 }
 
 /**

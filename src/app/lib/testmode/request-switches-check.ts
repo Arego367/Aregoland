@@ -276,9 +276,10 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
           flushSync(() => root.render(createElement(ContactLinkDialog, { payload, onClose: () => {}, onAdded: () => { added = true; } })));
           if (!await until(() => !!find('people.addContact'), 5_000)) throw new Error('der Dialog zum Kontakt-Link zeigt kein „Kontakt hinzufügen"');
           find('people.addContact')!.click();
-          await until(() => added || dialog()?.textContent?.includes(said) === true);
-          // A request the brake held back is saved like one sent — only the brake, seen right now, excuses that.
-          if (added || saved()) return (await postOnce(stranger)).status === 429 ? 'braked' : 'saved';
+          const went = () => added || saved() || dialog()?.textContent?.includes(i18n.t('contactRequest.sentToast')) === true;
+          await until(() => went() || dialog()?.textContent?.includes(said) === true);
+          // A request the brake held back reads like one sent — only the brake, seen right now, excuses that.
+          if (went()) return (await postOnce(stranger)).status === 429 ? 'braked' : 'saved';
           return dialog()?.textContent?.includes(said) ? 'refused' : 'silent';
         } finally {
           closeDialog?.();
@@ -286,7 +287,7 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
       };
       const seen = await pastBrake(tap, (x) => x === 'braked');
       if (seen === 'silent') throw new Error(`der Dialog sagt nicht „${said}"`);
-      if (seen === 'saved') throw new Error('trotz Absage steht die Person in den Kontakten');
+      if (seen === 'saved') throw new Error('trotz Absage steht „Kontaktanfrage gesendet“ oder die Person in den Kontakten');
     },
     async ownHouse() {
       const before = loadHouseRequestPolicy(spaceId);

@@ -15687,7 +15687,8 @@ const sentRequestStays = scenarioOf({
 /**
  * 6660 (cards 4.9, 4.15, 4.28, 4.29, 4.30): a contact out of a shared group
  * (group-contact-check.ts). `rule` — who gets „Einfügen", who asks the
- * guardians, who meets the wall. The rest with made-up accounts over the real server, the switch
+ * guardians, who meets the wall. `card` — what the guardian's card says of a
+ * child's ask out of a group, with and without the group's name. The rest with made-up accounts over the real server, the switch
  * off: a co-member's request `arrives`, a `stranger`'s and a `blocked`
  * member's do not; `accept` connects both sides; a `contact` gets no button;
  * `ask` — one tap sends, `sent` — it stays so when opened anew. On a device
@@ -15719,6 +15720,10 @@ const groupContact = scenarioOf({
       if (healAskOutcome(false, 'none', true) !== 'request') throw new Error('die Nachfrage eines Mitglieds wird nicht als Anfrage gezeigt');
       if (healAskOutcome(false, 'none', false) !== 'drop') throw new Error('die Nachfrage eines Fremden wird nicht verworfen');
     });
+    await ctx.step('card', async () => {
+      const { guardianCard } = await import('@/app/lib/testmode/group-contact-check');
+      await guardianCard(ctx.signal);
+    });
     const { identity, manager } = getTestBridge();
     const online = ['arrives', 'stranger', 'blocked', 'accept', 'contact', 'ask', 'sent'];
     const why = isChildLocked() ? 'the account is locked: requests go to a real guardian device'
@@ -15740,6 +15745,37 @@ const groupContact = scenarioOf({
       await ctx.step('sent', () => r.sent());
     } finally {
       (run as Awaited<ReturnType<typeof groupContactRun>> | null)?.end();
+    }
+  },
+});
+
+/**
+ * 6660 (cards 4.33, 4.17): a contact link opened on this device, its owners
+ * accounts made for the run (contact-link-check.ts). `sent` — the dialog says
+ * the request went, nobody stands in the list; `accept` — the owner's yes makes
+ * the contact; `known` — the same person's next link keeps it; `offline` — an
+ * owner offline at the tap gets the request later. A „no" is told to nobody,
+ * so it is the state `sent` leaves.
+ */
+const contactLink = scenarioOf({
+  id: 'connection.contact-link',
+  timeoutMs: 300_000,
+  async run(ctx) {
+    await whenCards();
+    if (isAccountUnverified() || isChildLocked() || isInPersonContactOnly()) {
+      for (const s of ['sent', 'accept', 'known', 'offline']) ctx.skip(s, 'this account adds nobody by link');
+      return;
+    }
+    const { identity, manager } = getTestBridge();
+    const { contactLinkRun } = await import('@/app/lib/testmode/contact-link-check');
+    const run = await contactLinkRun(identity, manager, VIRTUAL_SERVER, ctx.signal);
+    try {
+      await ctx.step('sent', () => run.sent());
+      await ctx.step('accept', () => run.accept());
+      await ctx.step('known', () => run.known());
+      await ctx.step('offline', () => run.offline());
+    } finally {
+      run.end();
     }
   },
 });
@@ -25567,6 +25603,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   chatDayBar,
   sentRequestStays,
   groupContact,
+  contactLink,
   requestSwitches,
   rosterTrust,
   nestCardTravel,
