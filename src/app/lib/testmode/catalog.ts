@@ -26035,6 +26035,24 @@ const headerTitle = scenarioOf({
 });
 
 /**
+ * 6939 (card 3.3): with the text 1.7 times as large at 339 px a start tile's
+ * name gets smaller until it is whole (start-tile-name-check.ts). `two` and
+ * `three` columns: no word split, off the tile's edges. `own`: a 24-letter own
+ * name is split, all of it inside the tile. Drawn off-screen, nothing stored
+ * or sent.
+ */
+const startTileName = scenarioOf({
+  id: 'connection.start-tile-name',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    const { checkStartTileName } = await import('@/app/lib/testmode/start-tile-name-check');
+    for (const step of ['two', 'three', 'own'] as const) {
+      await ctx.step(step, () => checkStartTileName(step, ctx.signal));
+    }
+  },
+});
+
+/**
  * 4953 (card 0.1.1 exception 8, 0.1.106 → 14.2): the module gears. Renders the
  * header off-screen in this device's bundle once per module and reads it: one
  * gear named „Kreis einstellen", „Haus einstellen", „Welt einstellen",
@@ -26449,7 +26467,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   linkSafety,
   identityStart,
   columnFrameScenario,
-  headerTitle,
+  headerTitle, startTileName,
   unlockWait,
   moduleGear,
 ];

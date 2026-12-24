@@ -11100,6 +11100,14 @@
             "series": "Serie ändern heißt „Termin bearbeiten“"
           }
         },
+        "start-tile-name": {
+          "title": "Namen der Startkacheln bei größter Schrift ganz lesen",
+          "steps": {
+            "two": "Zwei Spalten: jeder Name ist ganz",
+            "three": "Drei Spalten: jeder Name ist ganz",
+            "own": "Ein sehr langer eigener Name steht ganz in der Kachel"
+          }
+        },
         "nest-diag": {
           "title": "Nest-Karte „Diagnose“ lesen",
           "steps": {
