@@ -34,6 +34,7 @@ import { diagErrorText } from "./app/lib/diag-error";
   import { initIdbMirror } from "./app/lib/native/idb-mirror";
   import { initHandover } from "./app/lib/native/handover";
   import { initKeyboardInset } from "./app/lib/keyboard-inset";
+  import { watchTextSize } from "./app/lib/text-size-watch";
   import { preloadLandingScreen, reloadForTestPieces } from "./app/screen-chunks";
   import { isTileReachable } from "./app/lib/tile-gate";
   import { isOnboardingDone } from "./app/auth/fsk";
@@ -109,6 +110,8 @@ import { diagErrorText } from "./app/lib/diag-error";
   // Formular) mit einer schon aufgeklappten Tastatur ins Bild kommen und den
   // ersten Mess-Durchlauf verpassen. Reines addEventListener, kein Shell nötig.
   initKeyboardInset();
+  // 6884: a changed system text size reaches whatever measured its text.
+  watchTextSize();
 
   // Aufgabe 497n (Fortsetzung): jetzt erst die Brücke — ihre Melde-Zeilen
   // landen ab hier in der Sonde.
