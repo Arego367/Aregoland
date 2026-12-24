@@ -4434,6 +4434,14 @@
       "declaredIn": "src/app/lib/testmode/page-end.ts"
     },
     {
+      "name": "aregoland_testlauf_platz",
+      "family": false,
+      "reach": {
+        "stays": "marker"
+      },
+      "declaredIn": "src/app/lib/testmode/full-store-lists-check.ts"
+    },
+    {
       "name": "aregoland_testlauf_zuletzt_",
       "family": true,
       "reach": {
