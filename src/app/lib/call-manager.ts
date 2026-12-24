@@ -34,6 +34,7 @@
  *   cm.destroy();
  */
 
+import { nameSentStreams } from '@/app/lib/line-streams';
 import { MediaStreamManager, type AcquireResult } from '@/app/lib/media-stream-manager';
 import { cameraProblemOf, type CameraProblem } from '@/app/lib/camera-problem';
 import { CallMic, micAsk, type MicLoss } from '@/app/lib/call-mic';
@@ -142,6 +143,14 @@ function lineSecured(pc: RTCPeerConnection): boolean {
 
 // ── Manager ─────────────────────────────────────────────────────────────────
 
+/** 6946: what one line of a call has under way (`CallManager.lineOffers`). */
+interface LineOffers {
+  held: { sdp: string; options?: RTCOfferOptions } | null;
+  /** What waits for the line to settle, and how to look again. */
+  due: { look: () => void; options?: RTCOfferOptions } | null;
+  run: Promise<void>;
+}
+
 export class CallManager {
   /** N2 (3851j): every decision — state, guards, deadlines, what to send — is the machine's. */
   private machine = new CallMachine();
@@ -231,6 +240,15 @@ export class CallManager {
   private remoteAcceptedCb: RemoteAcceptedCb | null = null;
   /** 5285: this call's connection started relay-only (its policy is opened once the line stands). */
   private relayStart = false;
+  /**
+   * 6946: the change offers of one line. An offer is HELD: sent, but applied to
+   * the line only with its answer. Applied at once it had to be rolled back when
+   * both ends changed something within one round trip (a camera here, one there),
+   * and Chromium does not come back from that: both cameras on, `sendrecv` at
+   * both ends, and no picture for either. An offer never applied is just
+   * forgotten. `run` keeps the steps of a line in their order.
+   */
+  private readonly lineOffers = new WeakMap<RTCPeerConnection, LineOffers>();
   /** 5479: this end is WebKitGTK (the Linux app) — setConfiguration rebuilds its running line. */
   private readonly gtkEnd = isLinuxWebKit(typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '');
   /** 5285: the direct way was looked for on this call's line (once per call). */
@@ -571,51 +589,96 @@ export class CallManager {
     this.emitScreen();
   }
 
-  /** 4893 — a renegotiation offer for a change of our own media (camera on/off). */
-  private async offerMediaChange(pc: RTCPeerConnection): Promise<void> {
+  private offersOf(pc: RTCPeerConnection): LineOffers {
+    let line = this.lineOffers.get(pc);
+    if (!line) this.lineOffers.set(pc, line = { held: null, due: null, run: Promise.resolve() });
+    return line;
+  }
+
+  /** 6946: where the line stands for the two ends: a held offer counts as an open one of ours. */
+  private lineState(pc: RTCPeerConnection): RTCSignalingState {
+    return pc.signalingState === 'stable' && this.offersOf(pc).held ? 'have-local-offer' : pc.signalingState;
+  }
+
+  /** 6946: one step of a line after the other; a step of a line that is gone is left out. */
+  private inLineOrder(pc: RTCPeerConnection, step: () => Promise<void>): Promise<void> {
+    const line = this.offersOf(pc);
+    line.run = line.run.then(() => (this.pc === pc ? step() : undefined))
+      .catch((err) => { console.warn('[CallManager] Renegotiation fehlgeschlagen:', err); });
+    return line.run;
+  }
+
+  /** 4893 — a renegotiation offer for a change of our own media (camera on/off), or an ICE restart. */
+  private offerMediaChange(pc: RTCPeerConnection, options?: RTCOfferOptions): Promise<void> {
+    return this.inLineOrder(pc, () => this.makeChangeOffer(pc, options));
+  }
+
+  private async makeChangeOffer(pc: RTCPeerConnection, options?: RTCOfferOptions): Promise<void> {
     // 5060bm: a change offered while the line was mid-negotiation was dropped in
     // silence — the other side then kept a stopped screen share frozen for minutes.
     // Now it waits for the line to settle and is offered then.
-    const now = () => mediaAsk<string>('offerNow', { samePc: this.pc === pc, signaling: pc.signalingState });
+    const now = () => mediaAsk<string>('offerNow', { samePc: this.pc === pc, signaling: this.lineState(pc) });
     const first = now();
     if (first === 'skip') return;
-    if (first === 'wait') { this.offerWhenStable(pc); return; }
+    if (first === 'wait') { this.offerWhenStable(pc, options); return; }
     try {
-      const offer = await pc.createOffer();
+      nameSentStreams(pc, [this.media.getStream(), this.screenStream]);
+      const offer = await pc.createOffer(options);
       const again = now();
       if (again === 'skip') return;
-      if (again === 'wait') { this.offerWhenStable(pc); return; }
-      await pc.setLocalDescription(offer);
-      console.log('[CallManager] Kamera-Wechsel — neuer Offer');
-      logCallDiag('Medien-Wechsel angeboten');
-      // Marked like an ICE restart: a device without this call never takes it for a new one.
+      if (again === 'wait') { this.offerWhenStable(pc, options); return; }
+      this.offersOf(pc).held = { sdp: offer.sdp ?? '', options };
+      console.log(options?.iceRestart ? '[CallManager] ICE-Neustart — neuer Offer' : '[CallManager] Kamera-Wechsel — neuer Offer');
+      logCallDiag(options?.iceRestart ? 'ICE-Neustart angeboten' : 'Medien-Wechsel angeboten');
+      // 2958 — marked as a restart, so a device without this call never takes it for a new one.
       this.act({ e: 'restartOfferMade', sdp: offer.sdp ?? '' });
     } catch (err) {
-      console.warn('[CallManager] Kamera-Wechsel — Offer fehlgeschlagen:', err);
+      console.warn('[CallManager] Wechsel — Offer fehlgeschlagen:', err);
       logCallDiag('Medien-Wechsel nicht angeboten', String(err).slice(0, 80));
     }
   }
 
-  /** 5060bm: offer a media change once the line is stable again (one waiter per line). */
-  private offerWaiting: RTCPeerConnection | null = null;
-  private offerWhenStable(pc: RTCPeerConnection): void {
-    logCallDiag('Medien-Wechsel wartet', pc.signalingState);
-    if (this.offerWaiting === pc) return;
-    this.offerWaiting = pc;
-    const onChange = () => {
-      const way = mediaAsk<string>('waitStable', { samePc: this.pc === pc, signaling: pc.signalingState });
-      if (way === 'drop') { pc.removeEventListener('signalingstatechange', onChange); this.offerWaiting = null; return; }
+  /**
+   * 5060bm: offer a change once the line is stable again (one waiter per line,
+   * one offer for all changes). 6946: an offer that gets no answer does not hold
+   * it for the rest of the call, it is dropped after the answer time.
+   */
+  private offerWhenStable(pc: RTCPeerConnection, options?: RTCOfferOptions): void {
+    logCallDiag('Medien-Wechsel wartet', this.lineState(pc));
+    const line = this.offersOf(pc);
+    if (line.due) {
+      if (options) line.due.options = options;
+      return;
+    }
+    const { held } = line;
+    const timer = setTimeout(() => {
+      if (!held || this.pc !== pc || line.held !== held) return;
+      logCallDiag('Medien-Wechsel ohne Antwort', 'wird neu angeboten');
+      this.dropHeldOffer(pc);
+    }, directAsk<number>('reportMs', {}));
+    const look = () => {
+      const way = mediaAsk<string>('waitStable', { samePc: this.pc === pc, signaling: this.lineState(pc) });
       if (way === 'wait') return;
-      pc.removeEventListener('signalingstatechange', onChange);
-      this.offerWaiting = null;
-      void this.offerMediaChange(pc);
+      pc.removeEventListener('signalingstatechange', look);
+      clearTimeout(timer);
+      const due = line.due;
+      line.due = null;
+      if (way !== 'drop') void this.offerMediaChange(pc, due?.options);
     };
-    pc.addEventListener('signalingstatechange', onChange);
+    line.due = { look, options };
+    pc.addEventListener('signalingstatechange', look);
+  }
+
+  /** 6946: our offer got no answer: it is forgotten, and what waited behind it goes on. */
+  private dropHeldOffer(pc: RTCPeerConnection): void {
+    const line = this.offersOf(pc);
+    line.held = null;
+    line.due?.look();
   }
 
   /**
    * 4893 — after a renegotiation settled: does a camera switch of ours still
-   * miss in it (both sides offered at once, one offer was rolled back)? Then it
+   * miss in it (both sides offered at once, one offer was dropped)? Then it
    * is offered again, after a short random pause so two crossing offers do not
    * cross again; at most `CAMERA_REOFFER_MAX` times per switch.
    */
@@ -625,7 +688,7 @@ export class CallManager {
     // Open: our sender holds a camera the line does not send, or the line still
     // sends what we took off. Never a far side that only receives — that is no switch of ours.
     const txs = pc.getTransceivers().map((t) => ({ kind: t.receiver.track?.kind, cur: t.currentDirection, mid: t.mid, hasTrack: !!t.sender.track }));
-    if (!mediaAsk<boolean>('reoffer', { signaling: pc.signalingState, txs, reoffers: this.cameraReoffers })) return;
+    if (!mediaAsk<boolean>('reoffer', { signaling: this.lineState(pc), txs, reoffers: this.cameraReoffers })) return;
     this.cameraReoffers++;
     setTimeout(() => { void this.offerMediaChange(pc); }, mediaAsk<number>('reofferDelay', { r: Math.random() }));
   }
@@ -977,29 +1040,45 @@ export class CallManager {
     }
   }
 
-  /** 454d — a renegotiation offer (the peer's ICE restart) on the running call. */
+  /** 454d — a renegotiation offer (the peer's ICE restart, a camera or screen of theirs) on the running call. */
   private async renegotiate(sdp: string): Promise<void> {
-    if (!this.pc) return;
+    const { pc } = this;
+    if (pc) await this.inLineOrder(pc, () => this.answerChange(pc, sdp));
+  }
+
+  private async answerChange(pc: RTCPeerConnection, sdp: string): Promise<void> {
+    const line = this.offersOf(pc);
+    // 4893, 6946: both sides offered at once (a camera switch here, one there). The
+    // caller's offer stands and gets its answer; the called side's is dropped and
+    // made again after it. Dropped at both ends, the two lines no longer fitted.
+    const crossed = mediaAsk<boolean>('glare', { signaling: this.lineState(pc) });
+    if (crossed && this.machine.read().isCaller) {
+      logCallDiag('Medien-Wechsel zugleich', 'unser Angebot gilt');
+      this.act({ e: 'renegotiated', sdp });
+      return;
+    }
+    const dropped = crossed ? line.held : null;
+    if (dropped) {
+      line.held = null;
+      logCallDiag('Medien-Wechsel zugleich', 'unser Angebot kommt danach');
+    }
     // 5285: the caller looks for the direct way — our own candidates go with the answer.
-    this.openAllPaths(this.pc);
+    this.openAllPaths(pc);
     try {
-      // 4893: both sides offered at once (a camera switch here, one there) —
-      // ours steps back, theirs is answered, ours is offered again after.
-      if (mediaAsk<boolean>('glare', { signaling: this.pc.signalingState })) {
-        await this.pc.setLocalDescription({ type: 'rollback' });
-      }
-      await this.pc.setRemoteDescription({ type: 'offer', sdp });
+      await pc.setRemoteDescription({ type: 'offer', sdp });
       tallyRemoteSdp(this.iceTally, sdp);
       this.act({ e: 'renegotiated', sdp: sdp ?? null }); // 750 — Doppel dieses Offers künftig verwerfen
-      const answer = await this.pc.createAnswer();
-      await this.pc.setLocalDescription(answer);
+      nameSentStreams(pc, [this.media.getStream(), this.screenStream]);
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
       console.log('[CallManager] Renegotiation — Answer auf ICE-Neustart-Offer');
       this.act({ e: 'renegotiationAnswer', sdp: answer.sdp ?? '' });
-      this.checkMediaNegotiated();
+      if (!dropped) this.checkMediaNegotiated();
       this.checkRemoteScreen();
     } catch (err) {
       console.warn('[CallManager] Renegotiation (Offer) fehlgeschlagen:', err);
     }
+    if (dropped) await this.makeChangeOffer(pc, dropped.options);
   }
 
   /**
@@ -1104,7 +1183,17 @@ export class CallManager {
       return;
     }
     // 454d — Renegotiation-Answer (Antwort der Gegenseite auf unseren ICE-Neustart).
+    await this.inLineOrder(pc, () => this.applyChangeAnswer(pc, sdp));
+  }
+
+  private async applyChangeAnswer(pc: RTCPeerConnection, sdp: string): Promise<void> {
+    const line = this.offersOf(pc);
+    const { held } = line;
+    // 6946: an answer without an offer of ours (a double, or one to an offer we dropped) changes nothing.
+    if (!held) return;
+    line.held = null;
     try {
+      await pc.setLocalDescription({ type: 'offer', sdp: held.sdp });
       await pc.setRemoteDescription({ type: 'answer', sdp });
       tallyRemoteSdp(this.iceTally, sdp);
       console.log('[CallManager] Renegotiation-Answer angewandt');
@@ -1567,8 +1656,8 @@ export class CallManager {
       logCallDiag('Nest-Rückfall nicht gesetzt', String(err).slice(0, 80));
       return;
     }
-    if (pc.signalingState !== 'stable') {
-      logCallDiag('Nest-Rückfall wartet', `signalingState=${pc.signalingState} — der nächste Neustart nimmt unsere Server mit${this.peerTag}`);
+    if (this.lineState(pc) !== 'stable') {
+      logCallDiag('Nest-Rückfall wartet', `signalingState=${this.lineState(pc)} — der nächste Neustart nimmt unsere Server mit${this.peerTag}`);
       return;
     }
     await this.attemptIceRestart();
@@ -1638,18 +1727,18 @@ export class CallManager {
     const restart = () => {
       if (!directAsk<boolean>('restartGo', { samePc: this.pc === pc, sameGen: this.machine.read().gen === myGen })) return;
       void this.attemptIceRestart().then(() => {
-        const ours = directAsk<boolean>('ours', { signaling: pc.signalingState }) ? pc.localDescription?.sdp : undefined;
+        const ours = directAsk<boolean>('ours', { signaling: this.lineState(pc) }) ? this.offersOf(pc).held : null;
         setTimeout(() => {
           // The restart's answer never came: step back, so a later camera switch
           // is not held behind it; the media runs on over the relay.
           const next = directAsk<string>('after', {
             samePc: this.pc === pc, sameGen: this.machine.read().gen === myGen, ours: !!ours,
-            signaling: pc.signalingState, sameSdp: pc.localDescription?.sdp === ours,
+            signaling: this.lineState(pc), sameSdp: this.offersOf(pc).held === ours,
           });
           if (next === 'stop') return;
           if (next === 'rollback') {
             logCallDiag('Direktweg-Antwort kam nicht', 'bleibt auf dem Relay');
-            void pc.setLocalDescription({ type: 'rollback' }).catch(() => {});
+            this.dropHeldOffer(pc);
             return;
           }
           void readStats(pc).then((after) => {
@@ -1659,10 +1748,10 @@ export class CallManager {
         }, directAsk<number>('reportMs', {}));
       });
     };
-    if (directAsk<string>('restartWhen', { signaling: pc.signalingState }) === 'now') { restart(); return; }
+    if (directAsk<string>('restartWhen', { signaling: this.lineState(pc) }) === 'now') { restart(); return; }
     // A camera switch or share is mid-negotiation: once it settled.
     const onChange = () => {
-      if (!directAsk<boolean>('waitDone', { signaling: pc.signalingState, samePc: this.pc === pc })) return;
+      if (!directAsk<boolean>('waitDone', { signaling: this.lineState(pc), samePc: this.pc === pc })) return;
       pc.removeEventListener('signalingstatechange', onChange);
       restart();
     };
@@ -1675,16 +1764,7 @@ export class CallManager {
    * Renegotiation-Zweig. Best-effort — die Reconnect-Frist ist der Auffangschirm.
    */
   private async attemptIceRestart(): Promise<void> {
-    if (!this.pc) return;
-    try {
-      const offer = await this.pc.createOffer({ iceRestart: true });
-      await this.pc.setLocalDescription(offer);
-      console.log('[CallManager] ICE-Neustart — neuer Offer');
-      // 2958 — marked, so a callee without this call never mistakes it for a new one.
-      this.act({ e: 'restartOfferMade', sdp: offer.sdp ?? '' });
-    } catch (err) {
-      console.warn('[CallManager] ICE-Neustart fehlgeschlagen:', err);
-    }
+    if (this.pc) await this.offerMediaChange(this.pc, { iceRestart: true });
   }
 
   /**

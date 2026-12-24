@@ -19,6 +19,7 @@ import type { CallManager } from '@/app/lib/call-manager';
 import type { CallSignal } from '@/app/lib/p2p-manager';
 import { SpaceCallManager } from '@/app/lib/space-call-manager';
 import { loadFskLevel } from '@/app/lib/child-lock';
+import { isLinuxWebKit } from '@/app/lib/frame-e2ee';
 import { drawnPicture, type DrawnPicture } from '@/app/lib/testmode/drawn-picture';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
 import { HouseCallWire } from '@/app/lib/testmode/house-call-wire';
@@ -206,15 +207,46 @@ async function changeOnThatLine(p: Pair, pictures: DrawnPicture[], signal: Abort
   if (!p.running()) throw new Error(`${p.kind}: der Anruf endete unterwegs`);
 }
 
+/**
+ * 6946: both switch their camera within one round trip, so two offers cross;
+ * after it both see each other. Neither end did for the rest of the call.
+ * `slow` holds the offers and answers back. The one without a camera at the
+ * start has none now, either never yet (its line then learns to send in the
+ * crossing itself, which is what the house call broke on) or turned off here.
+ */
+async function bothAtOnce(p: Pair, slow: (ms: number) => void, pictures: DrawnPicture[], signal: AbortSignal): Promise<void> {
+  const drawn = () => { const d = drawnPicture(); pictures.push(d); return d; };
+  const must = (ok: boolean, what: string) => { if (!ok) throw new Error(`${p.kind}: „${what}“ ging nicht, als beide zugleich umschalteten`); };
+  const roundMs = 400;
+  const settle = () => new Promise((r) => setTimeout(r, 6 * roundMs)); // all rounds are through: a last old picture counts for nothing
+  if (p.less.getLocalStream()?.getVideoTracks().length) must(await p.less.setCamera(false), 'Kamera aus');
+  await gone(p, 'vor dem gleichzeitigen Umschalten', 'das letzte Bild bleibt drüben stehen', p.atMore, signal);
+  slow(roundMs);
+  try {
+    const [off, on] = await Promise.all([p.more.setCamera(false), cameraIs(drawn(), () => p.less.setCamera(true))]);
+    must(off, 'Kamera aus');
+    must(on, 'Kamera an');
+    must(await cameraIs(drawn(), () => p.more.setCamera(true)), 'Kamera an'); // before the crossing is over
+    await settle();
+    await settle();
+  } finally {
+    slow(0);
+  }
+  const when = 'nachdem beide zugleich die Kamera umschalteten';
+  await see(p, when, 'wer ohne begann, sieht die Gegenseite nicht', p.atLess, signal);
+  await see(p, when, 'die Gegenseite sieht den nicht, der ohne begann', p.atMore, signal);
+}
+
 /** 1:1: the caller's camera answers with `refusal`, the called side's is on. `change` goes on with `changeOnThatLine`. */
 export async function checkCamerelessCaller(Call: typeof CallManager, refusal: string, change: boolean, signal: AbortSignal): Promise<void> {
   const a = new Call();
   const b = new Call();
   a.setDeviceIds('testlauf-a', 'testlauf-b');
   b.setDeviceIds('testlauf-b', 'testlauf-a');
+  let sdpAfterMs = 0;
   const across = (to: CallManager, back: () => (s: CallSignal) => Promise<boolean>) => async (s: CallSignal) => {
     const copy = JSON.parse(JSON.stringify(s)) as CallSignal;
-    setTimeout(() => { void to.handleSignal(copy, back()); }, 0);
+    setTimeout(() => { void to.handleSignal(copy, back()); }, s.sdp ? sdpAfterMs : 0);
     return true;
   };
   const sendA: (s: CallSignal) => Promise<boolean> = across(b, () => sendB);
@@ -243,6 +275,7 @@ export async function checkCamerelessCaller(Call: typeof CallManager, refusal: s
       p.says = line.says;
       try {
         await changeOnThatLine(p, pictures, signal);
+        await bothAtOnce(p, (ms) => { sdpAfterMs = ms; }, pictures, signal);
       } finally {
         line.close();
       }
@@ -292,6 +325,14 @@ export async function checkCamerelessInHouse(starts: boolean, signal: AbortSigna
     const asked = Date.now();
     await see(p, 'von Anfang an', 'wer ohne Kamera dabei ist, sieht die Gegenseite nicht', p.atLess, signal);
     p.firstPictureMs = Date.now() - asked;
+    // Not in the Linux app: no change offers there, each change builds the line anew (6800), and the many
+    // lines of this step ran its page out of open files (measured on WebKitGTK 2.52.6: the page ended).
+    const crosses = !isLinuxWebKit(navigator.userAgent);
+    const cross = () => bothAtOnce(p, (ms) => { wire.sdpAfterMs = ms; }, pictures, signal);
+    if (crosses && !starts) {
+      await cross();
+      if (!await less.setCamera(false)) throw new Error(`${p.kind}: „Kamera aus“ ging nach dem gleichzeitigen Umschalten nicht`);
+    }
     await changeOnThatLine(p, pictures, signal);
     // 6889: off and on again before the other end's answer is here — the picture stayed away for good.
     wire.sdpAfterMs = 400;
@@ -301,6 +342,10 @@ export async function checkCamerelessInHouse(starts: boolean, signal: AbortSigna
     if (!await cameraIs(again, () => more.setCamera(true))) throw new Error(`${p.kind}: „Kamera an“ ging bei der Gegenseite nicht`);
     await new Promise((r) => setTimeout(r, 6 * wire.sdpAfterMs)); // both rounds are through: a last old picture counts for nothing
     await see(p, 'nach schnellem „Kamera aus“ und „an“ der Gegenseite', 'ihr Bild kommt nicht wieder', p.atLess, signal);
+    if (crosses && starts) {
+      wire.sdpAfterMs = 0;
+      await cross();
+    }
   } finally {
     for (const m of [more, less]) {
       if (m.getState() !== 'idle') await m.leave().catch(() => {});

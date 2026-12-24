@@ -27,6 +27,7 @@
  *   the join there as `space_call_join`; the first copy either way is taken.
  */
 
+import { nameSentStreams } from '@/app/lib/line-streams';
 import { audioEnergyOf, loudnessBetween, type AudioEnergy } from '@/app/lib/call-speaker';
 import { MediaStreamManager, MediaAcquireCancelledError } from '@/app/lib/media-stream-manager';
 import { cameraProblemOf, cameraSwitchProblemOf, type CameraProblem } from '@/app/lib/camera-problem';
@@ -177,9 +178,15 @@ export function picturesSent(remoteSdp: string | null | undefined): number {
     .filter((part) => part.startsWith('m=video') && !/^a=(recvonly|inactive)\s*$/m.test(part)).length;
 }
 
-/** Glare on a live connection: the side with the smaller device id is polite — it rolls back. */
+/** Glare on a live connection: the side with the smaller device id is polite — its offer goes ('rollback'), it was never applied (6946). */
 export function renegotiationPlan(myDeviceId: string | null, peerId: string, signalingState: string): 'answer' | 'rollback' | 'ignore' {
   return cask('renegotiationPlan', { myDeviceId, peerId, signalingState });
+}
+
+/** 6946: where the line stands for the two ends: a held offer counts as an open one of ours. */
+function lineState(peer: { pc: RTCPeerConnection; heldOffer?: unknown }): RTCSignalingState {
+  const state = peer.pc.signalingState;
+  return state === 'stable' && peer.heldOffer ? 'have-local-offer' : state;
 }
 
 /** An answer is taken only by a peer that waits for one. */
@@ -371,6 +378,10 @@ interface MeshPeer {
   negotiated: boolean;
   /** 6889: a change waits for the answer to the offer before it (`offerWhenSettled`). */
   offerDue?: boolean;
+  /** 6946: our change offer is out and unanswered; the line itself knows it only with its answer (`sendMeshOffer`). */
+  heldOffer?: { sdp: string; options?: RTCOfferOptions };
+  /** 6946: the waiter of `offerWhenSettled`, for a held offer that goes without an answer. */
+  settled?: () => void;
   /** 4893: the id of the peer's own stream (its microphone's) — its camera comes on it, a screen share on another. */
   mainStreamId?: string;
   /**
@@ -1949,7 +1960,7 @@ export class SpaceCallManager {
       // without closing it, and a removed track never reached the other side.
       const existing = this.meshPeers.get(fromId);
       if (this.linuxWebKit && !peerPlain) { await this.offerInstead(fromId, sdp); return; } // 6800
-      const plan = sdpOfferPlan(existing ? { signalingState: existing.pc.signalingState, hasRemote: !!existing.pc.remoteDescription } : null);
+      const plan = sdpOfferPlan(existing ? { signalingState: lineState(existing), hasRemote: !!existing.pc.remoteDescription } : null);
       // 6800: a line with the Linux app is never renegotiated, its other end built it anew (`rebuildLine`).
       // 6813: any other line is built anew when it was lost: another session and another certificate than
       // the one it had, or an offer that meets our own rebuilt one.
@@ -2065,9 +2076,13 @@ export class SpaceCallManager {
     } else if (sdpType === 'answer') {
       const peer = this.meshPeers.get(fromId);
       // An answer only fits an offer of ours that is still open.
-      if (!peer || sdpAnswerPlan({ signalingState: peer.pc.signalingState }) !== 'apply') return;
+      if (!peer || sdpAnswerPlan({ signalingState: lineState(peer) }) !== 'apply') return;
       if (peerPlain) this.dropFrameLayer(peer);
 
+      // 6946: our change is applied only now, together with its answer.
+      const held = peer.heldOffer;
+      peer.heldOffer = undefined;
+      if (held) await peer.pc.setLocalDescription({ type: 'offer', sdp: held.sdp });
       await peer.pc.setRemoteDescription({ type: 'answer', sdp });
       this.adoptUnannouncedTracks(peer);
       this.lineNegotiated(peer);
@@ -2084,19 +2099,17 @@ export class SpaceCallManager {
    * Answer a renegotiation offer on an established peer connection.
    *
    * Glare (both sides offered at once): the side with the smaller device id is
-   * "polite" — it rolls its own offer back, answers, and offers again; the
-   * other side keeps its offer and ignores the incoming one.
+   * "polite" — it drops its own offer, answers, and offers again; the other
+   * side keeps its offer and ignores the incoming one. 6946: the dropped offer
+   * was never applied, so nothing is rolled back (`sendMeshOffer`).
    */
   private async answerRenegotiation(peer: MeshPeer, sdp: string): Promise<void> {
     const { pc } = peer;
     await this.loadLineWorkers(peer, this.newLines(peer, sdp));
-    let rolledBack = false;
-    const plan = renegotiationPlan(this.myDeviceId ?? null, peer.deviceId, pc.signalingState);
+    const plan = renegotiationPlan(this.myDeviceId ?? null, peer.deviceId, lineState(peer));
     if (plan === 'ignore') return;
-    if (plan === 'rollback') {
-      await pc.setLocalDescription({ type: 'rollback' });
-      rolledBack = true;
-    }
+    const dropped = peer.heldOffer;
+    peer.heldOffer = undefined;
     // 5286: the other end's direct-way restart may come before this end saw
     // its own secured line — the answer must carry all candidate types.
     this.openMeshPaths(peer);
@@ -2106,6 +2119,7 @@ export class SpaceCallManager {
       try { await pc.addIceCandidate(candidate); } catch { /* ok */ }
     }
     peer.pendingIce = [];
+    nameSentStreams(pc, [this.media.getStream(), this.screenStream]);
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
     const sealedSdp = await this.sealSdp(answer.sdp ?? '');
@@ -2116,7 +2130,7 @@ export class SpaceCallManager {
     this.wsSend(houseSdpFrame(this.spaceId, peer.deviceId, 'answer', sealedSdp));
     this.pruneEndedRemoteScreen(peer);
     this.adoptUnannouncedTracks(peer);
-    if (rolledBack) await this.sendMeshOffer(peer);
+    if (dropped) await this.sendMeshOffer(peer, dropped.options);
   }
 
   /**
@@ -2212,7 +2226,7 @@ export class SpaceCallManager {
       logCallDiag('Haus-Anruf Nest-Relay trägt nicht', `an=${deviceId.slice(0, 12)}… steht nach ${waited} ms nicht — neue Leitung mit unseren Servern`);
       this.nestCarriesNot.add(deviceId);
       this.queueSdpTask(deviceId, async () => {
-        if (this.meshPeers.get(deviceId) !== meshPeer || pc.signalingState !== 'stable' || pc.connectionState === 'connected') return;
+        if (this.meshPeers.get(deviceId) !== meshPeer || lineState(meshPeer) !== 'stable' || pc.connectionState === 'connected') return;
         if (this.mode !== 'mesh' || this.state !== 'active') return;
         await this.rebuildLine(meshPeer, 'Nest-Relay trägt nicht');
       });
@@ -2228,7 +2242,7 @@ export class SpaceCallManager {
       return;
     }
     this.queueSdpTask(deviceId, async () => {
-      if (this.meshPeers.get(deviceId) !== meshPeer || pc.signalingState !== 'stable') return;
+      if (this.meshPeers.get(deviceId) !== meshPeer || lineState(meshPeer) !== 'stable') return;
       await this.sendMeshOffer(meshPeer, { iceRestart: true });
     });
   }
@@ -2300,7 +2314,7 @@ export class SpaceCallManager {
     const restart = async (tries: number): Promise<void> => {
       const { pc } = peer;
       // Read fresh each time: the state changes across the awaits below.
-      const state = (): RTCSignalingState => pc.signalingState;
+      const state = (): RTCSignalingState => lineState(peer);
       if (this.meshPeers.get(peer.deviceId) !== peer) return;
       if (state() !== 'stable') {
         // 6764: a screen or camera is being added to this line — after its answer.
@@ -2308,15 +2322,15 @@ export class SpaceCallManager {
         return;
       }
       await this.sendMeshOffer(peer, { iceRestart: true });
-      const ours = state() === 'have-local-offer' ? pc.localDescription?.sdp : undefined;
+      const ours = peer.heldOffer;
       if (!ours) return;
       setTimeout(() => {
         if (this.meshPeers.get(peer.deviceId) !== peer) return;
         // The answer never came: step back, so a later share is not held behind
         // it; the line runs on over the relay.
-        if (state() === 'have-local-offer' && pc.localDescription?.sdp === ours) {
+        if (peer.heldOffer === ours) {
           logCallDiag('Haus-Anruf Direktweg-Antwort kam nicht', `an=${peer.deviceId.slice(0, 12)}… bleibt auf dem Relay`);
-          void pc.setLocalDescription({ type: 'rollback' }).catch(() => {});
+          this.dropHeldOffer(peer);
           return;
         }
         void readStats(pc).then((after) => {
@@ -2335,25 +2349,39 @@ export class SpaceCallManager {
    * the first was then taken for the second's and the second's dropped: camera
    * off and on again within one round trip left the line `inactive`, the
    * camera on here and no picture over there for the rest of the call.
+   *
+   * 6946: THE OFFER IS HELD, not applied, until its answer is here. Applied at
+   * once it had to be rolled back when both ends changed something within one
+   * round trip, and Chromium does not come back from that: both cameras on,
+   * `sendrecv` at both ends, and the end that rolled back decoded nothing or
+   * sent nothing for the rest of the call. An offer never applied is just
+   * forgotten. The other end sees no difference.
    */
   private async sendMeshOffer(peer: MeshPeer, options?: RTCOfferOptions): Promise<void> {
     if (peer.pc.signalingState === 'closed') return;
-    if (peer.pc.signalingState !== 'stable') { this.offerWhenSettled(peer); return; }
+    if (lineState(peer) !== 'stable') { this.offerWhenSettled(peer); return; }
     peer.offerDue = false;
+    nameSentStreams(peer.pc, [this.media.getStream(), this.screenStream]);
     const offer = await peer.pc.createOffer(options);
-    await peer.pc.setLocalDescription(offer);
     const sealedSdp = await this.sealSdp(offer.sdp ?? '');
     if (!sealedSdp) {
       console.warn('[SpaceCallManager] Renegotiation-Offer nicht gesendet — Call-Sender-Key fehlt (fail-closed)');
       return;
     }
+    peer.heldOffer = { sdp: offer.sdp ?? '', options };
     this.wsSend(houseSdpFrame(this.spaceId, peer.deviceId, 'offer', sealedSdp));
+  }
+
+  /** 6946: our offer got no answer: it is forgotten, and what waited behind it goes on. */
+  private dropHeldOffer(peer: MeshPeer): void {
+    peer.heldOffer = undefined;
+    peer.settled?.();
   }
 
   /**
    * 6889: what changed on the line meanwhile is offered once it is settled —
    * one waiter per line, one offer for all changes (1:1: `offerWhenStable`).
-   * An answer that never comes does not hold it: the old offer is rolled back
+   * An answer that never comes does not hold it: the old offer is dropped
    * (never a line's first one, `lookLineStands` watches that).
    */
   private offerWhenSettled(peer: MeshPeer): void {
@@ -2361,16 +2389,16 @@ export class SpaceCallManager {
     peer.offerDue = true;
     const { pc } = peer;
     const current = () => this.meshPeers.get(peer.deviceId) === peer;
-    const open = pc.localDescription?.sdp;
+    const open = peer.heldOffer;
     const timer = setTimeout(() => {
-      if (!current() || !peer.offerDue || !pc.currentRemoteDescription) return;
-      if (pc.signalingState !== 'have-local-offer' || pc.localDescription?.sdp !== open) return;
+      if (!current() || !peer.offerDue || !open || peer.heldOffer !== open) return;
       logCallDiag('Haus-Anruf Medien-Wechsel ohne Antwort', `an=${peer.deviceId.slice(0, 12)}… wird neu angeboten`);
-      void pc.setLocalDescription({ type: 'rollback' }).catch(() => {});
+      this.dropHeldOffer(peer);
     }, MESH_DIRECT_ANSWER_MS);
     const onChange = () => {
-      if (pc.signalingState !== 'stable' && pc.signalingState !== 'closed') return;
+      if (lineState(peer) !== 'stable' && pc.signalingState !== 'closed') return;
       pc.removeEventListener('signalingstatechange', onChange);
+      peer.settled = undefined;
       clearTimeout(timer);
       this.queueSdpTask(peer.deviceId, async () => {
         if (!current() || !peer.offerDue) return;
@@ -2379,6 +2407,7 @@ export class SpaceCallManager {
       });
     };
     pc.addEventListener('signalingstatechange', onChange);
+    peer.settled = onChange;
   }
 
   private async handleIce(msg: any) {
