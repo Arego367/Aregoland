@@ -78,12 +78,17 @@ export const DIAG_RULES = [
   { name: 'task_change_refused', re: /^\[aufgaben\] Änderung .* nicht übernommen/ },
   // P174/P186 — the house's MLS group (node-mls.js, node-mls-committer.js)
   { name: 'mls_joined', re: /^\[mls\] der Haus-Gruppe beigetreten \(Epoche (\d+)\)/, state: (m, s) => { s.mls = 'joined'; s.mls_epoch = num(m[1]); } },
+  // 6832: where the group stands, also after a start; and a missed commit made good.
+  { name: 'mls_level', re: /^\[mls\] Haus-Gruppe (?:auf dem Stand|weiter) \(Epoche (\d+)\)/, state: (m, s) => { s.mls = 'joined'; s.mls_epoch = num(m[1]); } },
+  { name: 'mls_asked', re: /^\[mls\] Haus-Gruppe: Epoche \d+ hinter/, state: (m, s) => { s.mls = 'behind'; } },
+  { name: 'mls_caught_up', re: /^\[mls\] Haus-Gruppe aufgeholt \(Epoche (\d+)\)/, state: (m, s) => { s.mls = 'joined'; s.mls_epoch = num(m[1]); } },
+  { name: 'mls_catch_up_failed', re: /^\[mls\] (?:Haus-Gruppe nicht aufgeholt|Antwort zum Aufholen verworfen|Aufholen fehlgeschlagen)/ },
   { name: 'mls_left', re: /^\[mls\] aus der Haus-Gruppe entfernt/, state: (m, s) => { s.mls = 'left'; } },
   { name: 'welcome_rejected', re: /^\[mls\] Welcome von .* verworfen/ },
   { name: 'mls_apply_failed', re: /^\[mls\] Nachricht der Haus-Gruppe nicht angewandt/ },
   {
     name: 'mls_reconciled', re: /^\[mls\] Haus-Gruppe abgeglichen: (\d+) aufgenommen, (\d+) entfernt \(Epoche (\d+)/,
-    state: (m, s, bump) => { bump('mls_reconciled_added', num(m[1])); bump('mls_reconciled_removed', num(m[2])); s.mls_epoch = num(m[3]); },
+    state: (m, s, bump) => { bump('mls_reconciled_added', num(m[1])); bump('mls_reconciled_removed', num(m[2])); s.mls = 'joined'; s.mls_epoch = num(m[3]); },
   },
   { name: 'mls_behind', re: /^\[mls\] Haus-Gruppe nicht abgeglichen/ },
   { name: 'mls_reconcile_failed', re: /^\[mls\] Abgleich fehlgeschlagen/ },

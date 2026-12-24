@@ -250,7 +250,9 @@ export async function createNodeMls({ db, identity, nodeId, spaceId, log = () =>
         // commit it could not apply (it missed one before): then it is behind.
         if (Number.isSafeInteger(frame.epoch) && frame.epoch > ((await get('seen'))?.epoch ?? -1)) await put('seen', { epoch: frame.epoch });
         try {
-          return await processMessage(frame.msg);
+          const done = await processMessage(frame.msg);
+          if (done?.kind === 'commit') log(`[mls] Haus-Gruppe weiter (Epoche ${done.epoch})`);
+          return done;
         } catch (err) {
           log(`[mls] Nachricht der Haus-Gruppe nicht angewandt: ${err.message}`);
           return null;

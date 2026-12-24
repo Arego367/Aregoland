@@ -184,11 +184,12 @@ export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId
       if (!r.welcome) continue;
       await memberLine.sendTo(a.deviceId, { kind: 'mls_welcome_from_node', inner: { v: 1, spaceId, welcome: r.welcome, ownKeyPackage: a.keyPackage, epoch: r.epoch } });
     }
-    log(`[mls] Haus-Gruppe abgeglichen: ${r.added} aufgenommen, ${r.removed} entfernt (Epoche ${r.epoch}, kein Gründer-Gerät da)`);
+    log(`[mls] Haus-Gruppe abgeglichen: ${r.added.length} aufgenommen, ${r.removed} entfernt (Epoche ${r.epoch}, kein Gründer-Gerät da)`);
     return { committed: true, added: r.added, removed: r.removed, epoch: r.epoch };
   }
 
   let resyncAskedAt = 0;
+  let levelNamed = false; // 6832: the epoch once per start, so the log and the diagnosis know it
   const roomFrame = (message) => send({ type: 'node_mls_broadcast', space_id: spaceId, message });
 
   const committer = {
@@ -201,6 +202,11 @@ export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId
         if (!(await nodeMls.hasGroup())) return false;
         const server = ask ? await askServer() : null;
         const newest = Math.max(server?.epoch ?? -1, (await nodeMls.seenEpoch()) ?? -1);
+        const mine = await nodeMls.epoch();
+        if (server && !levelNamed && mine !== null && mine >= newest) {
+          levelNamed = true;
+          log(`[mls] Haus-Gruppe auf dem Stand (Epoche ${mine})`);
+        }
         if (now() - resyncAskedAt < RESYNC_ASK_EVERY_MS) return false;
         const question = await nodeMls.resyncRequest(newest);
         if (!question) return false;
