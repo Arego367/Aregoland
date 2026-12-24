@@ -19,6 +19,8 @@ import {
   type MlsBroadcastMessage,
   type MlsBroadcastPersistentSubscription,
 } from "@/app/lib/mls";
+import { setMlsStandProbe, type MlsGroupStand } from "@/app/lib/mls/group-stand";
+import { logDiag, shortId } from "@/app/lib/diagnostics";
 
 // 596: MLS-Commit-Empfang. Der Sende-Pfad (publishMlsBroadcast in
 // auto-switch.commitAddsAndFanout / commitRemovesAndBroadcast) war schon
@@ -42,6 +44,16 @@ import {
 // RFC 9420 §12.4.3.2) wieder auf und broadcastet diesen Commit, sodass die
 // gesamte Gruppe auf die neue Epoch nachzieht. Reiner P2P-Live-Austausch über
 // denselben WS-Raum — kein Server-Speicher.
+//
+// 6832 — ASKING ON EVERY (RE)JOIN: until here the gap was noticed only by a LATER
+// commit. A device that was away while the last commit went out (the house's node
+// admits a member while the founder is away) stayed one epoch behind for as long
+// as nobody committed again, and a founder device then committed on the old
+// group. Now the server's `joined` names the newest epoch it relayed (houses with
+// a node); a device behind it asks at once, and again until it is level. Where the
+// server knows none, the device asks once. The node answers as well
+// (daemon/node-mls.js `resyncAnswer`). The founder's reconcile waits for this
+// stand (`mls/group-stand.ts`).
 //
 // 596c — Self-Removal-Teardown: Wird DIESES Gerät per Remove-Commit aus einer
 // Gruppe geworfen, meldet applyIncomingCommit `{ selfRemoved: true }`. Der Hook
@@ -89,6 +101,15 @@ const RESYNC_REQUEST_DEBOUNCE_MS = 10_000;
  *  (z.B. eine Welle wieder-verbindender Geräte) lösen nur eine Tree-Antwort aus. */
 const RESYNC_RESPOND_DEBOUNCE_MS = 5_000;
 
+/** 6832: known to be behind and nobody answered — asked again after this, doubled each time up to the second. */
+const RESYNC_RETRY_MS = 30_000;
+const RESYNC_RETRY_MAX_MS = 5 * 60_000;
+/** 6832: the server knew no epoch — how long an answer to the one question is waited for. */
+const RESYNC_ASK_WAIT_MS = 6_000;
+/** 6832: tries for the commit that closes the gap; unsent, this device alone would stand ahead. */
+const RESYNC_COMMIT_TRIES = 3;
+const RESYNC_COMMIT_PAUSE_MS = 2_000;
+
 interface SpaceMlsEntry {
   spaceId: string;
   registrationId: number;
@@ -117,6 +138,18 @@ interface SpaceMlsEntry {
    *  jeder Anfrager seine Antwort, statt dass eine Entry-weite Drossel alle bis
    *  auf einen aussperrt. Alte Einträge werden beim Zugriff gepruned. */
   respondedAt: Map<string, number>;
+  /** 6832: the line the server confirmed the join on, once this device's epoch was compared. */
+  comparedOn: WebSocket | null;
+  /** 6832: since when a commit is known to be missing (null = none known). */
+  behindSince: number | null;
+  /** 6832: the newest epoch heard of while behind. */
+  behindOf: number;
+  /** 6832: until when an answer to a question on the off chance is waited for. */
+  askingUntil: number;
+  /** 6832: the pause before the next question while behind. */
+  retryMs: number;
+  /** 6832: takes the stand probe away. */
+  dropProbe: () => void;
 }
 
 export function useMlsCommitReceiver(identity: UserIdentity | null) {
@@ -135,6 +168,7 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
 
     const teardown = (entry: SpaceMlsEntry) => {
       entry.closed = true;
+      entry.dropProbe();
       // Der Zeitgeber des Wiederaufbaus liegt seit 1535k/l im Abonnement
       // selbst — sein `close` löscht ihn mit. Ein zweiter Merker hier wäre die
       // Sorte Doppelbuchführung, die beim nächsten Umbau auseinanderläuft.
@@ -191,6 +225,49 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
       }
     };
 
+    // 6832 — a commit is known to be missing: ask, and keep asking (reevaluate).
+    const askBehind = async (entry: SpaceMlsEntry, localEpoch: number, newest: number) => {
+      if (entry.behindSince === null) {
+        entry.behindSince = Date.now();
+        entry.retryMs = RESYNC_RETRY_MS;
+        logDiag("connection", "mls:behind", `house=${shortId(entry.spaceId)} own=${localEpoch} newest=${newest}`);
+      }
+      entry.behindOf = Math.max(entry.behindOf, newest);
+      await requestResync(entry, localEpoch);
+    };
+
+    const markLevel = (entry: SpaceMlsEntry, epoch: number | null) => {
+      entry.resyncPending = false;
+      entry.askingUntil = 0;
+      if (entry.behindSince === null) return;
+      entry.behindSince = null;
+      entry.behindOf = 0;
+      logDiag("connection", "mls:caught-up", `house=${shortId(entry.spaceId)} epoch=${epoch ?? "?"}`);
+    };
+
+    // 6832 — the room took this line: did a commit go out while it was away?
+    const compareOnJoin = async (entry: SpaceMlsEntry, line: WebSocket | null, newest: number | null) => {
+      const localEpoch = await getLocalEpoch(entry.spaceId, entry.registrationId);
+      if (localEpoch === null) return;
+      if (newest === null) {
+        entry.askingUntil = Date.now() + RESYNC_ASK_WAIT_MS;
+        entry.comparedOn = line;
+        await requestResync(entry, localEpoch);
+        return;
+      }
+      if (localEpoch < newest) await askBehind(entry, localEpoch, newest);
+      else markLevel(entry, localEpoch);
+      entry.comparedOn = line;
+    };
+
+    const standOf = (entry: SpaceMlsEntry): MlsGroupStand => {
+      const line = entry.sub?.aktuelle()?.ws ?? null;
+      if (!line || line.readyState !== WebSocket.OPEN || entry.comparedOn !== line) return { at: "line" };
+      if (entry.behindSince !== null) return { at: "behind", since: entry.behindSince };
+      if (entry.resyncInFlight || Date.now() < entry.askingUntil) return { at: "asking" };
+      return { at: "level" };
+    };
+
     // 596b — Commit anwenden ODER bei erkannter Epoch-Lücke einen Resync anstoßen.
     const applyOrResync = async (entry: SpaceMlsEntry, msg: MlsBroadcastMessage) => {
       const localEpoch = await getLocalEpoch(entry.spaceId, entry.registrationId);
@@ -209,17 +286,20 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
           // Subscriber abbauen statt die (tote) Epoch fortzuschreiben.
           if (res && "selfRemoved" in res) {
             await handleSelfRemoval(entry);
+          } else if (entry.behindSince !== null && msg.epoch >= entry.behindOf) {
+            // 6832: the missing commit came after all — nobody ahead would answer now.
+            markLevel(entry, msg.epoch);
           }
         } catch (err) {
           // In-Reihe und doch nicht anwendbar = tieferer Desync — Tree-Resync
           // ist auch hier die Rettung.
           console.warn("[mls/596b] applyIncomingCommit fehlgeschlagen — fordere Resync", entry.spaceId, err);
-          await requestResync(entry, localEpoch);
+          await askBehind(entry, localEpoch, msg.epoch);
         }
         return;
       }
       // msg.epoch > localEpoch + 1 → mindestens ein Commit verpasst.
-      await requestResync(entry, localEpoch);
+      await askBehind(entry, localEpoch, msg.epoch);
     };
 
     // 596b — Antwort-Seite: ein hinterherhängendes Mitglied fragt nach dem Tree.
@@ -286,17 +366,23 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
         if (res) {
           // External-Commit an die Mitglieder broadcasten, damit alle die neue
           // Epoch übernehmen.
-          await publishMlsBroadcast({
-            spaceId: entry.spaceId,
-            message: encodeBroadcastMessage({
-              kind: "commit",
-              mlsMessageBytes: res.commitBytes,
-              epoch: res.newEpoch,
-              senderRegistrationId: entry.registrationId,
-              senderDeviceId: entry.myDeviceId,
-            }),
+          const message = encodeBroadcastMessage({
+            kind: "commit",
+            mlsMessageBytes: res.commitBytes,
+            epoch: res.newEpoch,
+            senderRegistrationId: entry.registrationId,
+            senderDeviceId: entry.myDeviceId,
           });
-          entry.resyncPending = false; // aufgeschlossen
+          for (let tries = 1; ; tries++) {
+            try {
+              await publishMlsBroadcast({ spaceId: entry.spaceId, message });
+              break;
+            } catch (err) {
+              if (tries >= RESYNC_COMMIT_TRIES || entry.closed) throw err;
+              await new Promise((r) => setTimeout(r, RESYNC_COMMIT_PAUSE_MS));
+            }
+          }
+          markLevel(entry, res.newEpoch); // aufgeschlossen
           return;
         }
         // resyncFromGroupInfo lieferte null. Häufigster Grund: das GroupInfo ist
@@ -306,7 +392,7 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
         // zurück → Pending löschen. Andernfalls (kaputte Wire-Form, echte Lücke
         // besteht weiter) bleibt Pending; eine andere Antwort darf es neu versuchen.
         const epochNow = await getLocalEpoch(entry.spaceId, entry.registrationId);
-        if (epochNow === null || epochNow >= msg.epoch) entry.resyncPending = false;
+        if (epochNow === null || epochNow >= msg.epoch) markLevel(entry, epochNow);
       } catch (err) {
         // Transienter/echter Fehler — Pending bleibt, der nächste Antwortende
         // (oder der nächste Lücken-Commit nach Debounce) versucht es erneut.
@@ -351,6 +437,13 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
       entry.sub = subscribeMlsBroadcastPersistent({
         spaceId: entry.spaceId,
         onMessage: (msg) => handleMessage(entry, msg),
+        onJoined: (newestEpoch) => {
+          const line = entry.sub?.aktuelle()?.ws ?? null;
+          entry.queue = entry.queue.then(async () => {
+            if (entry.closed) return;
+            await compareOnJoin(entry, line, newestEpoch);
+          }).catch((err) => console.warn("[mls/6832] epoch not compared", entry.spaceId, err));
+        },
         onError: () => {
           // Der Wiederaufbau hängt am `close`, nicht am Fehler — sonst zählte
           // ein Fehler, der die Leitung mitnimmt, doppelt.
@@ -394,6 +487,17 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
           }
         }
 
+        // 6832: whoever is behind and got no answer asks again, ever more seldom.
+        for (const entry of subs.values()) {
+          if (entry.behindSince === null || Date.now() - entry.resyncRequestedAt < entry.retryMs) continue;
+          entry.retryMs = Math.min(entry.retryMs * 2, RESYNC_RETRY_MAX_MS);
+          entry.queue = entry.queue.then(async () => {
+            if (entry.closed || entry.behindSince === null) return;
+            const localEpoch = await getLocalEpoch(entry.spaceId, entry.registrationId);
+            if (localEpoch !== null) await requestResync(entry, localEpoch);
+          }).catch((err) => console.warn("[mls/6832] question not repeated", entry.spaceId, err));
+        }
+
         // Neue Räume aufschalten.
         for (const [spaceId, registrationId] of desired) {
           if (subs.has(spaceId)) continue;
@@ -408,7 +512,14 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
             resyncPending: false,
             resyncInFlight: false,
             respondedAt: new Map(),
+            comparedOn: null,
+            behindSince: null,
+            behindOf: 0,
+            askingUntil: 0,
+            retryMs: RESYNC_RETRY_MS,
+            dropProbe: () => {},
           };
+          entry.dropProbe = setMlsStandProbe(spaceId, () => standOf(entry));
           subs.set(spaceId, entry);
           connect(entry);
         }

@@ -55,6 +55,15 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
     const guests = idList(msg.guestIds);
     if (guests) roster.guestIds = guests;
   };
+  // 6832: one tree per asking device and 5 s (the app's RESYNC_RESPOND_DEBOUNCE_MS).
+  const resyncAnswered = new Map(); // device id → when
+  const mayAnswerResync = (deviceId) => {
+    const at = Date.now();
+    for (const [id, t] of resyncAnswered) if (at - t >= 5000) resyncAnswered.delete(id);
+    if (typeof deviceId !== 'string' || !deviceId || resyncAnswered.has(deviceId)) return false;
+    resyncAnswered.set(deviceId, at);
+    return true;
+  };
   return {
     /** 6643: a house state came — a chat it names deleted leaves the post store (chat-catchup.js). */
     dropDeletedChats: (state) => catchup.dropDeleted(state),
@@ -71,7 +80,17 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
       // commit or application message of the house's MLS group (no `type`,
       // the app sends it bare; the server names the room). Only this house's.
       if (msg?.algo === 'mls-rfc9420-v1' && typeof msg.room === 'string' && msg.room.startsWith('space-mls:')) {
-        if (nodeMls && msg.room === `space-mls:${ownSpaceId}`) await nodeMls.handleBroadcast(msg);
+        if (nodeMls && msg.room === `space-mls:${ownSpaceId}`) {
+          await nodeMls.handleBroadcast(msg);
+          // 6832: a device that missed a commit asks to catch up. The node
+          // answers as a member's device does — it commits exactly while no
+          // founder device is on, and when that one returns the node may be
+          // the only one of the house there.
+          if (msg.kind === 'resync-request' && mayAnswerResync(msg.senderDeviceId)) {
+            const answer = await nodeMls.resyncAnswer(msg);
+            if (answer) send?.({ type: 'node_mls_broadcast', space_id: ownSpaceId, message: answer });
+          }
+        }
         return true;
       }
       const type = String(msg.type ?? '');

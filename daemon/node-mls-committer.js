@@ -13,7 +13,8 @@
 //    device commits as before; the two never act at once except in the moment
 //    a founder device comes online while the node commits, which the members'
 //    resync (596b) carries — as it carries a founder device that comes back
-//    behind the node's commits. The node itself has no resync: it commits only
+//    behind the node's commits (6832: it asks as soon as its line stands, and
+//    the node answers too, `resyncAnswer`). The node itself has no resync: it commits only
 //    when its epoch is not behind the newest commit the server relayed in the
 //    house's room (`mls_epoch` in the same answer, kept on the house's node rows
 //    so a server restart does not lose it — 3510eu) nor behind the highest

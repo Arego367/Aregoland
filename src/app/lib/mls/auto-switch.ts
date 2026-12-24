@@ -47,6 +47,7 @@ import {
   publishMlsBroadcast,
   encodeBroadcastMessage,
 } from './commit-broadcast';
+import { waitForMlsStand } from './group-stand';
 import { bytesToBase64, loadMlsGroupRecord, saveMlsGroupRecord, deleteMlsGroupRecord } from './group-store';
 import type { SigningKey } from '@/app/auth/crypto';
 import type { UserIdentity } from '@/app/auth/identity';
@@ -455,11 +456,26 @@ export async function runMlsBootstrapForSpace(args: {
  * vorhandenen lokalen Group-State, er publiziert keine eigenen KeyPackages.
  */
 const reconcileInFlight = new Set<string>();
+/** 6832: the newest call per house — of several waiting for the group's stand only it goes on (its member list is the newest). */
+const reconcileCalls = new Map<string, number>();
 
 export async function reconcileMlsMembershipForSpace(args: {
   space: SpaceLike & { id: string; founderId?: string; members: ResolvableMember[] };
   identity: UserIdentity;
 }): Promise<MlsReconcileResult> {
+  // 6832: not on a group this device may be behind on (`group-stand.ts`).
+  if (args.space.encryptionProtocol === 'mls' && actsForFounder(args.space, args.identity)) {
+    const signal = await import('@/app/lib/signal');
+    const { hausSignalScope } = await import('@/app/lib/identities/haus-identity');
+    const { registrationId } = await signal.initializeSignal(hausSignalScope(args.space.id));
+    if (await hasGroupForSpace(args.space.id, registrationId)) {
+      const call = (reconcileCalls.get(args.space.id) ?? 0) + 1;
+      reconcileCalls.set(args.space.id, call);
+      const stand = await waitForMlsStand(args.space.id);
+      if (stand !== 'go') return { triggered: false, reason: `group stand: ${stand}` };
+      if (reconcileCalls.get(args.space.id) !== call) return { triggered: false, reason: 'newer call' };
+    }
+  }
   // 3510ac: the acting founder device (single writer — exactly one acts).
   // 586be: Coalescing. Der 3-Min-Tick, der Spaces-Änderungs-Effekt UND der
   // unmittelbare Trigger aus handleRemoveMember können denselben Raum quasi

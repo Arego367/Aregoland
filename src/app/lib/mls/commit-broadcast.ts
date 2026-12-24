@@ -131,8 +131,9 @@ export interface MlsBroadcastSubscribeOptions {
   /** 2107b: the server refused the join because the house room is full. It
    *  says so only to a proven member of the house; the close follows. */
   onRoomFull?(): void;
-  /** 2107b: the server confirmed the join (`joined`) — the room took us. */
-  onJoined?(): void;
+  /** 2107b: the server confirmed the join (`joined`) — the room took us.
+   *  6832: with the newest commit epoch it relayed there, `null` when it knows none. */
+  onJoined?(newestEpoch: number | null): void;
 }
 
 export function subscribeMlsBroadcast(opts: MlsBroadcastSubscribeOptions): MlsBroadcastSubscription {
@@ -164,7 +165,7 @@ export function subscribeMlsBroadcast(opts: MlsBroadcastSubscribeOptions): MlsBr
       }
       if (data?.type === 'joined'
           && (data.room === undefined || data.room === roomId(opts.spaceId))) {
-        opts.onJoined?.();
+        opts.onJoined?.(Number.isSafeInteger(data.mls_epoch) ? data.mls_epoch : null);
         return;
       }
       if (isMlsBroadcastMessage(data)) {
@@ -262,9 +263,9 @@ export function subscribeMlsBroadcastPersistent(
       },
       // The refusal ends where the server takes the line: `joined` for this
       // room. Not the socket opening — a refused line opens too.
-      onJoined: () => {
+      onJoined: (newestEpoch) => {
         clearMlsLineFull(opts.spaceId);
-        opts.onJoined?.();
+        opts.onJoined?.(newestEpoch);
       },
     }),
     socketOf: (s) => s.ws,

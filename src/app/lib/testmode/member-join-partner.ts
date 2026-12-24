@@ -109,12 +109,16 @@ function testhausHere(founderId: string | null): Space | null {
 }
 
 /** This device's MLS view of the house: its registration id and the leaves of its group. */
-async function groupLeaves(spaceId: string): Promise<{ registrationId: number; leaves: string[] } | null> {
+async function groupLeaves(spaceId: string): Promise<{ registrationId: number; leaves: string[]; epoch: number | null } | null> {
   const signal = await import('@/app/lib/signal');
   const { registrationId } = await signal.initializeSignal(hausSignalScope(spaceId));
   const gm = await import('@/app/lib/mls/group-manager');
   if (!(await gm.hasGroupForSpace(spaceId, registrationId))) return null;
-  return { registrationId, leaves: await gm.listGroupMemberIdentities(spaceId, registrationId) };
+  return {
+    registrationId,
+    leaves: await gm.listGroupMemberIdentities(spaceId, registrationId),
+    epoch: await gm.getLocalEpoch(spaceId, registrationId),
+  };
 }
 
 /** The founder's own reconcile of the house group against its roster (leaves out, members in). */
@@ -171,6 +175,9 @@ export async function memberJoinFounder(peer: string, nonce: string): Promise<vo
     away = true;
     stepAway(MEMBER_JOIN_FOUNDER_MS);
     await pause(MEMBER_JOIN_FOUNDER_MS);
+    // 6832: the node's commit went out while this device was away — it has to
+    // ask for it on return (`use-mls-commit-receiver.ts`), nobody commits again.
+    const epochBefore = (await groupLeaves(sp.id))?.epoch ?? null;
     comeBack();
     away = false;
 
@@ -179,7 +186,10 @@ export async function memberJoinFounder(peer: string, nonce: string): Promise<vo
     if (!profileId) throw new Error('J nannte kein neues Profil (es trat nicht bei)');
     const pid = profileId;
     const inGroup = await waitUntil(async () => (await groupLeaves(sp.id))?.leaves.includes(pid) ?? false, MEMBER_JOIN_BACK_WAIT_MS);
-    if (!inGroup) errors.push(`J's neues Profil steht nach der Rückkehr nicht in der Hausgruppe des Gründers (${MEMBER_JOIN_BACK_WAIT_MS / 1000} s gewartet)`);
+    if (!inGroup) {
+      const epochNow = (await groupLeaves(sp.id))?.epoch ?? null;
+      errors.push(`J's neues Profil steht nach der Rückkehr nicht in der Hausgruppe des Gründers (${MEMBER_JOIN_BACK_WAIT_MS / 1000} s gewartet; Epoche des Gründers bei der Rückkehr ${epochBefore ?? '–'}, jetzt ${epochNow ?? '–'})`);
+    }
     await sendText(peer, trailText(joinNonce.back(nonce), 'zurück'));
   } catch (err) {
     errors.push(err instanceof Error ? err.message : String(err));

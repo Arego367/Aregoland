@@ -66,6 +66,14 @@ const first = (decoded) => (Array.isArray(decoded) ? decoded[0] : decoded);
 
 export async function createNodeMls({ db, identity, nodeId, spaceId, log = () => {} }) {
   const impl = await mls.getCiphersuiteImpl(mls.getCiphersuiteFromName(SUITE));
+  // 6832: ts-mls 1.6 writes a GroupInfo's `external_pub` as the bare key; RFC
+  // 9420 §12.4.3.2 has an HPKEPublicKey there, with its length before it, and
+  // the app's core refuses it otherwise („EndOfStream"). In a GroupInfo that
+  // export is used for this extension alone.
+  const groupInfoImpl = { ...impl, hpke: { ...impl.hpke, exportPublicKey: async (key) => {
+    const raw = await impl.hpke.exportPublicKey(key);
+    return new Uint8Array([raw.length, ...raw]);
+  } } };
   const sealKey = await sealKeyFor(identity.privateKeyJwk, nodeId);
   db.exec(`CREATE TABLE IF NOT EXISTS node_mls (
     key        TEXT PRIMARY KEY,
@@ -240,6 +248,30 @@ export async function createNodeMls({ db, identity, nodeId, spaceId, log = () =>
           log(`[mls] Nachricht der Haus-Gruppe nicht angewandt: ${err.message}`);
           return null;
         }
+      });
+    },
+
+    /**
+     * 6832: a device behind the group asks to catch up (`resync-request`, its
+     * epoch in the clear) → the group's info with the public ratchet tree, as a
+     * member's device answers it (use-mls-commit-receiver.ts, 596b), or null:
+     * no group, not ahead of the asker, behind the newest commit this node saw,
+     * or the asker has no leaf (a removed or foreign device gets no tree).
+     */
+    resyncAnswer(frame) {
+      return serial(async () => {
+        const target = frame?.senderDeviceId;
+        if (typeof target !== 'string' || !target || target === nodeId || !Number.isSafeInteger(frame.epoch)) return null;
+        const state = await loadGroup();
+        if (!state) return null;
+        const epoch = Number(state.groupContext.epoch);
+        if (epoch <= frame.epoch || epoch < ((await get('seen'))?.epoch ?? -1) || !leafIdsOf(state).includes(target)) return null;
+        const groupInfo = await mls.createGroupInfoWithExternalPubAndRatchetTree(state, [], groupInfoImpl);
+        return {
+          algo: 'mls-rfc9420-v1', kind: 'resync-tree',
+          msg: b64(mls.encodeMlsMessage({ groupInfo, wireformat: 'mls_group_info', version: 'mls10' })),
+          epoch, senderRegistrationId: 0, senderDeviceId: nodeId, targetDeviceId: target,
+        };
       });
     },
 

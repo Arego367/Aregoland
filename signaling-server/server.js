@@ -34476,14 +34476,21 @@ wss.on('connection', (ws, req) => {
         && meineKennung !== null
         && (pairRoomMembers(joinRoomId) ?? []).includes(meineKennung)
         && paarRaumGesperrt(joinRoomId);
+      // 6832: the newest commit epoch relayed in a house's MLS room, where one
+      // is known (only houses with a node keep it, `noteMlsEpoch`). A commit is
+      // relayed live only: a device that was away learns here that it missed
+      // one and asks the members to catch up (use-mls-commit-receiver.ts).
+      const mlsEpoch = joinRoomId.startsWith('space-mls:') ? mlsRoomEpochOf(joinRoomId.slice('space-mls:'.length).split(':')[0]) : null;
+      const mlsStand = mlsEpoch !== null ? { mls_epoch: mlsEpoch } : {};
       if (!sicht) {
-        ws.send(JSON.stringify({ type: 'joined', room: joinRoomId }));
+        ws.send(JSON.stringify({ type: 'joined', room: joinRoomId, ...mlsStand }));
       } else {
         const eigene = sicht.sichtFuer(ws);
         ws.send(JSON.stringify({
           type: 'joined', peers: (eigene ?? sicht.basis).length, room: joinRoomId,
           ...(paarRaum ? { gegenseite: gegenseiteIn(eigene ?? [], ws) } : {}),
           ...(abgewiesen ? { abgewiesen: true } : {}),
+          ...mlsStand,
         }));
         for (const peer of sicht.basis) {
           if (schonImRaum) break; // 1847: Beitritt schon gemeldet
@@ -35471,6 +35478,8 @@ wss.on('connection', (ws, req) => {
     // its own house, naming itself; delivered like the room's relay to the
     // room's lines that may hear it, and to the house's other granted nodes.
     // MLS itself decides whether a commit is taken (the committer's leaf).
+    // 6832: also `kind:'resync-tree'` with `targetDeviceId` — the node's answer
+    // to one device that missed commits; to that device's lines only (2107).
     if (msg.type === 'node_mls_broadcast') {
       const nodeSession = wsNodeSessions.get(ws);
       if (!nodeSession || nodeSession.revoked) return;
@@ -35478,9 +35487,21 @@ wss.on('connection', (ws, req) => {
       const m = msg.message;
       const nodeId = String(nodeSession.node_id);
       if (!spaceId || spaceId !== nodeSession.space_id || !vollmachtKnoten(spaceId, nodeId)) return;
-      if (!m || m.algo !== 'mls-rfc9420-v1' || m.kind !== 'commit' || typeof m.msg !== 'string' || !m.msg || m.msg.length > 1024 * 1024
+      if (!m || m.algo !== 'mls-rfc9420-v1' || (m.kind !== 'commit' && m.kind !== 'resync-tree') || typeof m.msg !== 'string' || !m.msg || m.msg.length > 1024 * 1024
         || !Number.isFinite(m.epoch) || m.senderDeviceId !== nodeId) return;
       const roomName = `space-mls:${spaceId}`;
+      if (m.kind === 'resync-tree') {
+        const target = typeof m.targetDeviceId === 'string' ? deviceIdHex(m.targetDeviceId) : null;
+        if (!target) return;
+        const tree = JSON.stringify({ algo: m.algo, kind: 'resync-tree', msg: m.msg, epoch: m.epoch, senderRegistrationId: 0, senderDeviceId: nodeId, targetDeviceId: m.targetDeviceId, room: roomName });
+        let sent = 0;
+        for (const peer of rooms.get(roomName) ?? []) {
+          if (peer.readyState !== 1 || leitungsKennung(peer) !== target || !socketDarfInHausRaum(peer, roomName)) continue;
+          try { peer.send(tree); sent++; } catch {}
+        }
+        hausRelay.count('room_mls', tree.length, sent);
+        return;
+      }
       const text = JSON.stringify({ algo: m.algo, kind: 'commit', msg: m.msg, epoch: m.epoch, senderRegistrationId: 0, senderDeviceId: nodeId, room: roomName });
       let copies = 0;
       for (const peer of rooms.get(roomName) ?? []) {
