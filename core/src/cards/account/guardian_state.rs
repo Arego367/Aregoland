@@ -108,7 +108,9 @@ pub enum Action {
     RecordContact { contact: String, granted: bool, at: String, name: Option<String>, jwk: Option<String>, fresh: bool },
     /// 6682: what the released person answered to this child's contact request
     /// (`waiting`, `off`, `accepted`): `{send}` — true when the state changed.
-    ContactAnswer { contact: String, answer: String },
+    /// 6682x: `now` is kept as `askedAt` with a `waiting`; `anew` = asked
+    /// again, the guardian's seven days start over.
+    ContactAnswer { contact: String, answer: String, now: f64, anew: bool },
     /// TS `clearChildGuardianState`.
     Clear,
     /// The legacy move with what the web read: `settings` per category the
@@ -155,7 +157,7 @@ impl Action {
             "recordProfile" => Action::RecordProfile { profile: m.string("profile")?, at: m.string("at")? },
             "recordSetting" => Action::RecordSetting { kategorie: m.string("kategorie")?, payload: m.string("payload")?, at: m.string("at")? },
             "recordContact" => Action::RecordContact { contact: m.string("contact")?, granted: m.bool("granted")?, at: m.string("at")?, name: m.opt_string("name")?, jwk: m.opt_string("jwk")?, fresh: m.opt_value("fresh")? == Some(Value::Bool(true)) },
-            "contactAnswer" => Action::ContactAnswer { contact: m.string("contact")?, answer: m.string("answer")? },
+            "contactAnswer" => Action::ContactAnswer { contact: m.string("contact")?, answer: m.string("answer")?, now: m.number("now")?, anew: m.opt_value("anew")? == Some(Value::Bool(true)) },
             "clear" => Action::Clear,
             "migrate" => Action::Migrate {
                 child: m.bool("child")?,
@@ -374,6 +376,9 @@ fn adopt_plan(child: &str, st: &Jv) -> Value {
             if let Some(a) = super::contact_grants::answer_word(e.get("answer")) {
                 c["answer"] = json!(a);
             }
+            if let Some(t) = super::contact_grants::asked_at(Some(e)) {
+                c["askedAt"] = crate::jsv::jv::num_value(t);
+            }
             contacts.push(c);
         }
     }
@@ -502,14 +507,18 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
             }
             json!({ "send": send })
         }
-        Action::ContactAnswer { contact, answer } => {
+        Action::ContactAnswer { contact, answer, now, anew } => {
             let mut send = false;
             let mut s = load(cx);
             if let (Some(Jv::Obj(mut e)), Some(word)) = (entry(&s.contacts, &contact), super::contact_grants::answer_word(Some(&Jv::s(&answer)))) {
                 let held = super::contact_grants::answer_word(e.get("answer"));
                 // Accepted stands: a later request refused at the switch does not undo the contact.
-                if matches!(e.get("granted"), Some(Jv::Bool(true))) && held != Some("accepted") && held != Some(word) {
+                let asked = word == "waiting" && (anew || held != Some(word) || super::contact_grants::asked_at(Some(&Jv::Obj(e.clone()))).is_none());
+                if matches!(e.get("granted"), Some(Jv::Bool(true))) && held != Some("accepted") && (held != Some(word) || asked) {
                     e.set("answer", Jv::s(word));
+                    if asked {
+                        e.set("askedAt", Jv::Num(now));
+                    }
                     set_entry(&mut s.contacts, &contact, Jv::Obj(e));
                     send = save(cx, &s);
                 }
@@ -536,6 +545,10 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
                         }
                         if let Some(a) = answer {
                             e.set("answer", Jv::s(a));
+                            // 6682x: the person is asked again now — the old time would read as „no answer for 7 days".
+                            if a == "waiting" {
+                                e.set("askedAt", Jv::Num(ts_text(cx, &at)));
+                            }
                         }
                     }
                     set_entry(&mut s.contacts, &contact, Jv::Obj(e));

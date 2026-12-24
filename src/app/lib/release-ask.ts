@@ -26,7 +26,7 @@ const isGuardianDevice = (id: string) => isClaimedGuardianDevice(id) || getVerwa
  */
 export async function askReleasedContact(identity: UserIdentity, contactId: string, key: JsonWebKey | null, isNew: boolean): Promise<void> {
   const guardian = isGuardianDevice(contactId);
-  noteReleaseAnswer(contactId, guardian ? "accepted" : "waiting");
+  noteReleaseAnswer(contactId, guardian ? "accepted" : "waiting", true);
   if (isNew) await sendSymPairing(identity, contactId, key).catch(() => false);
   if (guardian) return;
   await sendContactRequest(identity, contactId, { recipientPublicKeyJwk: key }).catch(() => undefined);
@@ -80,6 +80,8 @@ export async function askOpenReleases(identity: UserIdentity): Promise<void> {
     if (!released.answer) {
       asked++;
       await askReleasedContact(identity, id, key, false);
+    } else if (released.answer === "waiting") {
+      if (!released.askedAt) noteReleaseAnswer(id, "waiting"); // asked before 6682x: the seven days count from here
     } else if (released.answer === "off" && Date.now() - (healAskedAt.get(id) ?? 0) > HEAL_GAP_MS) {
       asked++;
       healAskedAt.set(id, Date.now());

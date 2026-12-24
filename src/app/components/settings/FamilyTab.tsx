@@ -2864,6 +2864,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         const answer = already && !freigabeAbgelehnt && !freigabeWartet(deviceId) ? releaseAnswerOf(kindGeraete, deviceId) : null;
                         const grant = childGrants.find(g => g.contactId === deviceId);
                         const askKey = c?.publicKeyJwk ?? grant?.contactPublicKeyJwk;
+                        const resend = askKey ? () => void handleReleaseContact({ deviceId, publicKeyJwk: askKey }, { name: grant?.contactDisplayName ?? '' }) : undefined;
+                        const resendLocked = releaseBusyId !== null || !trusted;
                         return (
                           // 478: Schon freigegebene Kontakte sind jetzt antippbar zum
                           // Zurückziehen (vorher nur deaktiviert). Nicht-freigegebene
@@ -2879,7 +2881,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                                   {already && <p className="text-xs text-fg-muted">{t('settings.childReleasedHint')}</p>}
                                   {/* 0.1.88: unter allem, was die Zeile über den Wert sagt. */}
                                   {!freigabeAbgelehnt && freigabeWartet(deviceId) && <DeliveryMark className="mt-0.5" />}
-                                  {answer === 'waiting' && <ReleaseWaiting name={nm} className="mt-0.5" />}
+                                  {(answer === 'waiting' || answer === 'silent') && <ReleaseWaiting name={nm} silent={answer === 'silent'} className="mt-0.5" />}
                                 </div>
                               </div>
                               {already ? <UserMinus size={18} className="text-danger shrink-0" aria-hidden="true" /> : busy ? <span className="text-xs text-fg-muted" aria-hidden="true">…</span> : <Plus size={18} className="text-accent shrink-0" aria-hidden="true" />}
@@ -2890,14 +2892,20 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                             {freigabeAbgelehnt && zustellMarke(contactDeliveryKey(deviceId), false, 'px-4 pb-3 -mt-2')}
                             {/* The row button's label replaces its content — the waiting line is said here. */}
                             <LiveRegion tone="polite" className="sr-only">
-                              {answer === 'waiting' && t('settings.childReleaseWaiting', { name: nm })}
+                              {(answer === 'waiting' || answer === 'silent') && t(answer === 'silent' ? 'settings.childReleaseSilent' : 'settings.childReleaseWaiting', { name: nm })}
                             </LiveRegion>
                             <LiveRegion tone="polite" className="px-4 pb-4 -mt-1">
                               {answer === 'off' && (
-                                <ReleaseRefused name={nm} busy={releaseBusyId !== null || !trusted}
-                                  onResend={askKey ? () => void handleReleaseContact({ deviceId, publicKeyJwk: askKey }, { name: grant?.contactDisplayName ?? '' }) : undefined} />
+                                <ReleaseRefused name={nm} busy={resendLocked} onResend={resend} />
                               )}
                             </LiveRegion>
+                            {answer === 'silent' && resend && (
+                              <div className="px-4 pb-4 -mt-1">
+                                <Button variant="secondary" size="sm" onClick={resend} disabled={resendLocked}>
+                                  {t('settings.childDeliveryResend')}
+                                </Button>
+                              </div>
+                            )}
                           </div>
                         );
                       })}

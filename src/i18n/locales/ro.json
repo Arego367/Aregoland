@@ -1975,7 +1975,7 @@
     "childAllowLinksDescOn": "Copilul tău poate atinge și deschide linkuri",
     "childAllowLinksDescOff": "Dezactivat — linkurile apar pentru copilul tău doar ca text",
     "childReleaseTitle": "Partajează contacte",
-    "childReleaseDesc": "Dă-i lui {{name}} unul dintre contactele tale. Copilul tău îl primește imediat — fără să fie nevoie să confirme ceva el însuși.",
+    "childReleaseDesc": "Dă-i lui {{name}} unul dintre contactele tale. Acesta apare imediat în lista copilului tău. Își pot scrie și se pot suna de îndată ce contactul tău acceptă cererea.",
     "childReleaseDone": "{{contact}} este acum partajat la {{name}}.",
     "childReleaseFailed": "Partajarea nu a funcționat. Te rugăm să încerci din nou imediat.",
     "childReleaseEmpty": "Încă nu ai contacte proprii pe care să le poți partaja. Adaugă mai întâi tu însuți pe cineva.",

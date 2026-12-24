@@ -65,7 +65,7 @@ import { syncAuditRebindFromState, dropUnreachableAuditOrphans } from "@/app/lib
 import { isChildLocked, isChildStrangersOff, markVerwalterApproved, isChildAccount } from "@/app/lib/child-lock";
 import { addContactRequest, removeContactRequest, getContactRequest, isContactRequestDeclined, contactRequestEntryId } from "@/app/lib/contact-requests";
 import { findIdentityContact, saveIdentityContact } from "@/app/lib/identities/identity-contacts";
-import { noteReleaseAnswer } from "@/app/lib/release-answer";
+import { noteReleaseAnswer, releaseAnswerHere } from "@/app/lib/release-answer";
 import { askOpenReleases, takeReleaseSealCerts } from "@/app/lib/release-ask";
 import { shouldDropContactRequestFrom } from "@/app/lib/menschen-unknown";
 import { sharesGroupWith } from "@/app/lib/group-contact";
@@ -5400,8 +5400,11 @@ export function useInboxListener(args: InboxListenerArgs) {
     // nichts über die andere Person (angekommen? abgelehnt? — das bleibt ihre
     // Sache, P9), nur über den eigenen Auftrag.
     const onOutboxExpired = (e: Event) => {
-      const items = (e as CustomEvent<ContactOutboxItem[]>).detail;
-      if (!Array.isArray(items) || items.length === 0) return;
+      const ended = (e as CustomEvent<ContactOutboxItem[]>).detail;
+      if (!Array.isArray(ended)) return;
+      // 6682x: a person a guardian released to this child — the child asked nothing itself; the guardian reads it at the release.
+      const items = ended.filter((i) => i.kind === 'contact-share' || !!i.fromIdentityId || releaseAnswerHere(i.targetDeviceId) === null);
+      if (items.length === 0) return;
       if (items.length > 1) {
         setToast({ text: i18n.t('contactOutbox.expiredMany', { count: items.length }), type: 'info' });
         return;

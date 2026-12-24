@@ -30,7 +30,8 @@
 
 import { logGuardianAnswerOut } from "@/app/lib/guardian-bridge-diag";
 import { getLearnedSealCert } from "@/app/lib/learned-identity-keys";
-import type { ReleaseAnswer } from "@/app/lib/release-answer";
+import { contactOutboxTables } from "@/app/lib/contact-outbox";
+import type { ReleaseAnswer, ReleaseState } from "@/app/lib/release-answer";
 import type { ShareableName } from "@/app/lib/shareable-name";
 import {
   signData,
@@ -110,16 +111,23 @@ export interface CallGrant {
   issuedAt: number;
   /** 6682: what the person answered to the child's contact request; absent = the child never said. */
   answer?: ReleaseAnswer;
+  /** 6682x: when the child asked them (unix ms), beside „waiting". */
+  askedAt?: number;
 }
 
 /**
  * 6682: one answer per person over the devices of one child — accepted before
  * switched off before waiting. `null` = no device of the child knows any.
+ * 6682x: asked seven days ago without an answer reads „silent" — the request is
+ * tried no longer than that. A block reads the same: the server tells none.
  */
-export function releaseAnswerOf(childIds: Iterable<string>, contactId: string): ReleaseAnswer | null {
+export function releaseAnswerOf(childIds: Iterable<string>, contactId: string, now = Date.now()): ReleaseState | null {
   const devices = new Set(childIds);
-  const said = new Set(loadCallGrants().filter((g) => g.contactId === contactId && devices.has(g.childId)).map((g) => g.answer));
-  return (["accepted", "off", "waiting"] as const).find((a) => said.has(a)) ?? null;
+  const grants = loadCallGrants().filter((g) => g.contactId === contactId && devices.has(g.childId));
+  const answer = (["accepted", "off", "waiting"] as const).find((a) => grants.some((g) => g.answer === a)) ?? null;
+  if (answer !== "waiting") return answer;
+  const { maxAgeMs } = contactOutboxTables();
+  return grants.every((g) => g.answer !== "waiting" || (!!g.askedAt && now >= g.askedAt + maxAgeMs)) ? "silent" : answer;
 }
 
 /**
@@ -177,6 +185,7 @@ export function adoptReportedGrant(report: {
   contactDisplayName?: string;
   contactPublicKeyJwk?: JsonWebKey;
   answer?: ReleaseAnswer;
+  askedAt?: number;
 }): boolean {
   const { childId, contactId, granted, atMs } = report;
   const id = grantId(childId, contactId);
@@ -767,7 +776,7 @@ export async function approveContactForChild(args: {
     contactPublicKeyJwk: contactPublicKeyJwk ?? undefined,
     // 1707: der unterschriebene Zeitpunkt — derselbe, den das Kind zurückmeldet.
     issuedAt: Date.parse(ts),
-    ...(asksContact ? { answer: "waiting" as const } : {}),
+    ...(asksContact ? { answer: "waiting" as const, askedAt: Date.parse(ts) } : {}),
   });
   // 483h: Kein Server-Offline-Puffer mehr (guardian_settings_sync). Die Freigabe
   // wird lokal gehalten und über den Inbox-Relay (Hold-und-Pull, Weck-Ruf +

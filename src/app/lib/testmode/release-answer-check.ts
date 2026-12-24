@@ -12,7 +12,7 @@ import { getSigningKey, type UserIdentity } from '@/app/auth/identity';
 import { encodePayload } from '@/app/auth/share';
 import { addContactOutbox, contactOutboxTables, getContactOutboxForTarget, removeContactOutbox, setContactOutboxDeadlines } from '@/app/lib/contact-outbox';
 import { expireContactOutbox } from '@/app/lib/contact-pairing';
-import { approveContactForChild, loadHeldContactRevokes, notifyContactRevoked, releaseAnswerOf, removeCallGrant, ApprovalRateLimited } from '@/app/lib/contact-grants';
+import { approveContactForChild, loadCallGrants, loadHeldContactRevokes, notifyContactRevoked, releaseAnswerOf, removeCallGrant, ApprovalRateLimited } from '@/app/lib/contact-grants';
 import { decryptStringFromSender, encryptStringForRecipient } from '@/app/lib/cross-owner-crypto';
 import { sealCertPayload } from '@/app/lib/device-seal-key';
 import { contactDeliveryKey, waitingDeliveryKeys } from '@/app/lib/guardian-delivery-outbox';
@@ -215,6 +215,12 @@ export async function releaseAnswerRun(
       await new Promise((r2) => setTimeout(r2, QUIET_MS));
       if (requests(p).length) throw new Error('die Anfrage eines blockierten Kindes kam an');
       await reads(p, 'waiting', 'das Kind ist blockiert');
+      // 6682x: seven days without an answer — the same for a block; read with a clock that far ahead.
+      const askedAt = loadCallGrants().find((g) => g.childId === child.id && g.contactId === p.id)?.askedAt;
+      if (!askedAt) throw new Error('das Kind meldet nicht, wann es gefragt hat');
+      const late = askedAt + contactOutboxTables().maxAgeMs;
+      const [before, after] = [releaseAnswerOf([child.id], p.id, late - 1), releaseAnswerOf([child.id], p.id, late)];
+      if (before !== 'waiting' || after !== 'silent') throw new Error(`nach sieben Tagen ohne Antwort steht „${after ?? 'nichts'}" (davor „${before ?? 'nichts'}")`);
     },
     async gone() {
       const ids = await takeBack();

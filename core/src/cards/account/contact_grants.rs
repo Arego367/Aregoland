@@ -227,8 +227,9 @@ fn grant_id(child: &str, contact: &str) -> String {
 }
 
 /// The stored grant, members in the web's order; `undefined` ones are left out.
-/// `answer` (6682): what the released person answered to the child's request.
-fn grant_record(child: &Jv, contact: &Jv, name: Option<Jv>, jwk: Option<Jv>, issued: Jv, answer: Option<&'static str>) -> Jv {
+/// `answer` (6682): what the released person answered to the child's request;
+/// `asked` (6682x): when the child asked, kept beside a `waiting`.
+fn grant_record(child: &Jv, contact: &Jv, name: Option<Jv>, jwk: Option<Jv>, issued: Jv, answer: Option<&'static str>, asked: Option<f64>) -> Jv {
     let mut o = Jv::obj();
     o.set("childId", child.clone());
     o.set("contactId", contact.clone());
@@ -242,6 +243,9 @@ fn grant_record(child: &Jv, contact: &Jv, name: Option<Jv>, jwk: Option<Jv>, iss
     if let Some(a) = answer {
         o.set("answer", Jv::s(a));
     }
+    if let Some(t) = asked.filter(|_| answer == Some("waiting")) {
+        o.set("askedAt", Jv::Num(t));
+    }
     Jv::Obj(o)
 }
 
@@ -251,6 +255,14 @@ fn grant_record(child: &Jv, contact: &Jv, name: Option<Jv>, jwk: Option<Jv>, iss
 /// refused it), `accepted` (they hold the child). Any other text is none.
 pub(crate) fn answer_word(v: Option<&Jv>) -> Option<&'static str> {
     ["waiting", "off", "accepted"].into_iter().find(|w| v.is_some_and(|v| v.is_str(w)))
+}
+
+/// 6682x: when the child asked the released person (`askedAt`, unix ms).
+pub(crate) fn asked_at(v: Option<&Jv>) -> Option<f64> {
+    match v.and_then(|v| v.get("askedAt")) {
+        Some(Jv::Num(n)) if n.is_finite() && *n > 0.0 => Some(*n),
+        _ => None,
+    }
 }
 
 /// TS `adoptReportedGrant`.
@@ -274,11 +286,15 @@ fn adopt(cx: &Context, r: &Jv, resurrected: bool) -> Result<Value, CoreError> {
     let existing = find(cx, Some(&child), Some(&contact))?;
     if r.get("granted").is_some_and(Jv::truthy) {
         let answer = answer_word(r.get("answer"));
-        // 6682: the same grant, answered meanwhile — only the answer moves.
+        let asked = asked_at(Some(r));
+        // 6682: the same grant, answered meanwhile — only the answer (and when it was asked) moves.
         if let (Some(Jv::Obj(e)), Some(a), false) = (&existing, answer, resurrected) {
-            if num(e.get("issuedAt")) == at && answer_word(e.get("answer")) != Some(a) {
+            if num(e.get("issuedAt")) == at && (answer_word(e.get("answer")) != Some(a) || (a == "waiting" && asked.is_some() && asked != asked_at(existing.as_ref()))) {
                 let mut next = e.clone();
                 next.set("answer", Jv::s(a));
+                if let Some(t) = asked {
+                    next.set("askedAt", Jv::Num(t));
+                }
                 return Ok(json!({ "did": put(cx, &Jv::Obj(next))? }));
             }
         }
@@ -295,7 +311,7 @@ fn adopt(cx: &Context, r: &Jv, resurrected: bool) -> Result<Value, CoreError> {
             Some(j) if !matches!(j, Jv::Null) => Some(j.clone()),
             _ => existing.as_ref().and_then(|e| e.get("contactPublicKeyJwk").cloned()),
         };
-        let stored = grant_record(&child, &contact, name, jwk, Jv::Num(at), answer);
+        let stored = grant_record(&child, &contact, name, jwk, Jv::Num(at), answer, asked);
         if !put(cx, &stored)? {
             return Ok(no);
         }
@@ -537,7 +553,7 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
             // 6682: released again while the child already has the person's yes — it stands.
             let was = find(cx, Some(&child), Some(&contact))?.and_then(|e| answer_word(e.get("answer")));
             let answer = if was == Some("accepted") { was } else { answer_word(g.get("answer")) };
-            let stored = grant_record(&child, &contact, g.get("contactDisplayName").cloned(), g.get("contactPublicKeyJwk").cloned(), issued, answer);
+            let stored = grant_record(&child, &contact, g.get("contactDisplayName").cloned(), g.get("contactPublicKeyJwk").cloned(), issued, answer, asked_at(Some(&g)));
             if !put(cx, &stored)? {
                 return Ok((json!({ "stored": false }), false));
             }

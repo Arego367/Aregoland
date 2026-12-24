@@ -961,7 +961,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
                       : <Check size={18} className="text-fg-muted shrink-0" aria-hidden="true" />}
                   </button>
                   <LiveRegion tone="polite">
-                    {answer === 'waiting' ? <ReleaseWaiting name={sharedName} /> : answer === 'off' ? <ReleaseRefused name={sharedName} /> : null}
+                    {answer === 'waiting' || answer === 'silent' ? <ReleaseWaiting name={sharedName} silent={answer === 'silent'} /> : answer === 'off' ? <ReleaseRefused name={sharedName} /> : null}
                   </LiveRegion>
                   </div>
                 );

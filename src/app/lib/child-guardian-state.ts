@@ -90,7 +90,7 @@ function stateAct<T>(action: Record<string, unknown>): T {
 export interface ChildGuardianState {
   profile?: { data: Record<string, unknown>; at: string };
   settings: Record<string, { payload: string; at: string }>;
-  contacts: Record<string, { granted: boolean; at: string; name?: string; publicKeyJwk?: JsonWebKey; answer?: ReleaseAnswer }>;
+  contacts: Record<string, { granted: boolean; at: string; name?: string; publicKeyJwk?: JsonWebKey; answer?: ReleaseAnswer; askedAt?: number }>;
   // Until 3791 a report also carried `calendarSubs` (the guardian-approved
   // calendar subscriptions). There are none any more; an older report that
   // still carries the field is read without it.
@@ -461,7 +461,7 @@ export function adoptChildGuardianState(childId: string, state: ChildGuardianSta
   const plan = stateAsk<{
     profile: { data: string; at: string; name: string } | null;
     settings: { kategorie: string; payload: string; at: string }[];
-    contacts: { contactId: string; granted: boolean; at: string; name?: string; jwk?: string; answer?: ReleaseAnswer }[];
+    contacts: { contactId: string; granted: boolean; at: string; name?: string; jwk?: string; answer?: ReleaseAnswer; askedAt?: number }[];
   }>({ q: "adoptPlan", child: String(childId), state: JSON.stringify(state) });
 
   if (plan.profile) {
@@ -496,6 +496,7 @@ export function adoptChildGuardianState(childId: string, state: ChildGuardianSta
       contactDisplayName: e.name,
       contactPublicKeyJwk: e.jwk === undefined ? undefined : (JSON.parse(e.jwk) as JsonWebKey),
       ...(e.answer ? { answer: e.answer } : {}),
+      ...(e.askedAt ? { askedAt: e.askedAt } : {}),
     });
     if (changed) grantsChanged = true;
     dropSupersededGuardianDelivery(childId, contactDeliveryKey(e.contactId), e.at);

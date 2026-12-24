@@ -3,13 +3,13 @@ import { useTranslation } from "@/i18n/react";
 import Button from "@/app/components/Button";
 import NoticeBox from "@/app/components/NoticeBox";
 
-/** 6682 (cards 2.5.8, 4.26): the released person has not answered the child's contact request yet. */
-export function ReleaseWaiting({ name, className }: { name: string; className?: string }) {
+/** 6682 (cards 2.5.8, 4.26): the released person has not answered the child's contact request yet; `silent`: for seven days (6682x). */
+export function ReleaseWaiting({ name, silent, className }: { name: string; silent?: boolean; className?: string }) {
   const { t } = useTranslation();
   return (
-    <p className={`flex items-center gap-1.5 text-xs text-fg-muted ${className ?? ""}`} data-release-answer="waiting">
+    <p className={`flex items-center gap-1.5 text-xs text-fg-muted ${className ?? ""}`} data-release-answer={silent ? "silent" : "waiting"}>
       <Clock size={16} aria-hidden="true" className="shrink-0" />
-      {t("settings.childReleaseWaiting", { name })}
+      {t(silent ? "settings.childReleaseSilent" : "settings.childReleaseWaiting", { name })}
     </p>
   );
 }
