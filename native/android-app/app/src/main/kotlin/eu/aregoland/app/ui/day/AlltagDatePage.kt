@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
+import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -91,7 +92,7 @@ fun AlltagDatePage(value: String, pickMonth: Boolean, onPick: (String) -> Unit, 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(label(R.string.calendar__pickDateTitle), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { BarTitle(label(R.string.calendar__pickDateTitle)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())

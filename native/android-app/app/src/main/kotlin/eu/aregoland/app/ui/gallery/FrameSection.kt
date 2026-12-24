@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
+import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.theme.Aregoland
 
 /** 3a — frame and navigation. */
@@ -40,7 +41,7 @@ import eu.aregoland.app.ui.theme.Aregoland
 internal fun FrameSection() {
     Block("0.1.1", "AppHeader · TopAppBar", padded = false) {
         TopAppBar(
-            title = { Text(label(R.string.common__settings)) },
+            title = { BarTitle(label(R.string.common__settings)) },
             navigationIcon = {
                 IconButton(onClick = {}) { Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl()) }
             },

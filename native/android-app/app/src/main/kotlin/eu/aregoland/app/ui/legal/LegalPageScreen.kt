@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
+import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
@@ -73,7 +74,7 @@ fun LegalPageScreen(which: LegalPages.Which, onBack: () -> Unit, scroll: ScrollS
         topBar = {
             Column {
                 TopAppBar(
-                    title = { Text(label(if (which == LegalPages.Which.PRIVACY) R.string.onboarding__policyTitle else R.string.help__terms)) },
+                    title = { BarTitle(label(if (which == LegalPages.Which.PRIVACY) R.string.onboarding__policyTitle else R.string.help__terms)) },
                     navigationIcon = {
                         IconButton(onClick = onBack) { Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl()) }
                     },

@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayPaint
+import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -177,7 +178,7 @@ fun ColourPage(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(label(R.string.common__colors__sheetTitle), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { BarTitle(label(R.string.common__colors__sheetTitle)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())

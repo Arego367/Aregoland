@@ -50,6 +50,7 @@ import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.InvitePeople
 import eu.aregoland.app.day.ListEditing
+import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -163,7 +164,7 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(label(if (id == null) R.string.day__listNew else R.string.day__listEdit)) },
+                title = { BarTitle(label(if (id == null) R.string.day__listNew else R.string.day__listEdit)) },
                 navigationIcon = {
                     IconButton(onClick = onDone) {
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())

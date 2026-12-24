@@ -76,6 +76,7 @@ import eu.aregoland.app.day.DaySource
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.OpenProposal
 import eu.aregoland.app.day.member
+import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuAction
@@ -583,7 +584,7 @@ private fun AlltagScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(label(R.string.calendar__title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { BarTitle(label(R.string.calendar__title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())

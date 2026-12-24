@@ -25,9 +25,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
+import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
@@ -83,7 +83,7 @@ fun ModulePlaceholderScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(page.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { BarTitle(page.title) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())

@@ -69,7 +69,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
@@ -78,6 +77,7 @@ import eu.aregoland.app.people.OwnContactCode
 import eu.aregoland.app.people.ScanClassify
 import eu.aregoland.app.people.ShortCodeRedeem
 import eu.aregoland.app.qr.QrEncode
+import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -254,7 +254,7 @@ private fun QrScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(label(R.string.qrScreen__title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { BarTitle(label(R.string.qrScreen__title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())

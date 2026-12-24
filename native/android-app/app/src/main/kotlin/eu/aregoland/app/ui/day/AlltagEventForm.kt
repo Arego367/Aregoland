@@ -60,6 +60,7 @@ import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.InvitePeople
 import eu.aregoland.app.day.member
+import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -394,7 +395,7 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(label(if (editing) R.string.calendar__editEvent else R.string.calendar__newEvent)) },
+                title = { BarTitle(label(if (editing) R.string.calendar__editEvent else R.string.calendar__newEvent)) },
                 navigationIcon = {
                     IconButton(onClick = onDone) {
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())
@@ -572,14 +573,14 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
     }
 }
 
-/** „Wiederkehrenden Termin bearbeiten": what to change, before the form (0.1.124). */
+/** „Termin bearbeiten" of a series: what to change, before the form (0.1.124). */
 @Composable
 private fun ScopePage(onPick: (String) -> Unit, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
     val colors = Aregoland.colors
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(label(R.string.calendar__recurEditPrompt)) },
+                title = { BarTitle(label(R.string.calendar__editEvent)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())

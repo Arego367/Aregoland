@@ -53,7 +53,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
@@ -62,6 +61,7 @@ import eu.aregoland.app.day.TaskDraft
 import eu.aregoland.app.day.TaskEditing
 import eu.aregoland.app.day.TaskSubLine
 import eu.aregoland.app.day.TaskWaitRow
+import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -226,7 +226,7 @@ internal fun TaskWaitPage(choices: List<TaskWaitRow>, listNames: Map<String, Str
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(label(R.string.day__editorTrigger), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { BarTitle(label(R.string.day__editorTrigger)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())

@@ -61,6 +61,7 @@ import eu.aregoland.app.day.TaskReminderRow
 import eu.aregoland.app.day.TaskTurns
 import eu.aregoland.app.day.member
 import eu.aregoland.app.day.undefMark
+import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -409,7 +410,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(label(if (editing) R.string.day__taskEdit else R.string.day__taskNew)) },
+                title = { BarTitle(label(if (editing) R.string.day__taskEdit else R.string.day__taskNew)) },
                 navigationIcon = {
                     IconButton(onClick = { leave(onDone) }) {
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())

@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.ProposalWish
+import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.EvenSegments
@@ -130,7 +131,7 @@ fun AlltagProposalForm(day: DayView, start: ProposalStart, tick: Int, onDone: ()
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(label(R.string.calendar__proposal__title)) },
+                title = { BarTitle(label(R.string.calendar__proposal__title)) },
                 navigationIcon = {
                     IconButton(onClick = onDone) {
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())

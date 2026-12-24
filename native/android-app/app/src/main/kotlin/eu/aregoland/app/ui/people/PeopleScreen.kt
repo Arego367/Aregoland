@@ -42,6 +42,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.activity.compose.BackHandler
+import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.start.EmergencyPanel
 import org.json.JSONObject
 import androidx.compose.ui.Alignment
@@ -223,7 +224,7 @@ fun PeopleScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(label(R.string.menschen__title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { BarTitle(label(R.string.menschen__title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())

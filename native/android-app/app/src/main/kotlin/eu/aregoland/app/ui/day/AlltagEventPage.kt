@@ -60,12 +60,12 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.EventCard
 import eu.aregoland.app.day.member
+import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -129,7 +129,7 @@ fun AlltagEventPage(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(ev.optString("title"), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                title = { BarTitle(ev.optString("title")) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())

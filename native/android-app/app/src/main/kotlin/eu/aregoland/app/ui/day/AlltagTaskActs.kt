@@ -52,6 +52,7 @@ import eu.aregoland.app.day.PutOff
 import eu.aregoland.app.day.ReportedDone
 import eu.aregoland.app.day.TaskSending
 import eu.aregoland.app.day.WithdrawnLine
+import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -221,7 +222,7 @@ internal fun AlltagPutOffPage(onPick: (PutOff) -> Unit, onBack: () -> Unit, onMe
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(label(R.string.day__cardSnooze)) },
+                title = { BarTitle(label(R.string.day__cardSnooze)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())

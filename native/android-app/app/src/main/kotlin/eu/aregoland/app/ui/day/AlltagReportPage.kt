@@ -51,6 +51,7 @@ import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.TaskPhoto
 import eu.aregoland.app.day.TaskReport
+import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -113,7 +114,7 @@ internal fun AlltagReportPage(day: DayView, id: String, onSend: (TaskPhoto?) -> 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(label(R.string.day__approvalReportTitle)) },
+                title = { BarTitle(label(R.string.day__approvalReportTitle)) },
                 navigationIcon = {
                     IconButton(onClick = { leave() }) {
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())

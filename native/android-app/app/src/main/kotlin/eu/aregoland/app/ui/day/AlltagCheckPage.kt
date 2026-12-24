@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.ReportCheck
+import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -84,7 +85,7 @@ internal fun AlltagCheckPage(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(label(R.string.day__approvalDecideTitle)) },
+                title = { BarTitle(label(R.string.day__approvalDecideTitle)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())

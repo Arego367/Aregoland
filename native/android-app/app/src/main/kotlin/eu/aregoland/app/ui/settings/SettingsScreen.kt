@@ -50,12 +50,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.people.RequestPolicy
 import eu.aregoland.app.settings.AppSettings
 import eu.aregoland.app.settings.SettingsFacts
+import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.dashboard.ModulePlaceholderScreen
@@ -208,7 +208,7 @@ private fun SettingsList(known: ListFacts?, onBack: () -> Unit, onMenu: (MenuEnt
         topBar = {
             Column {
                 TopAppBar(
-                    title = { Text(label(R.string.settings__title), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    title = { BarTitle(label(R.string.settings__title)) },
                     navigationIcon = {
                         IconButton(onClick = onBack) {
                             Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())
