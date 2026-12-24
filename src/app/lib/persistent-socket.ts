@@ -63,14 +63,14 @@
  * on purpose, and giving up on it would leave a freshly accepted member outside.
  */
 
+import { SERVER_BACK_EVENT } from './server-back-event';
 import {
   erzeugeWiederverbindePlan,
   reconnectNumbers,
   type WiederverbindePlan,
 } from './reconnect-plan';
 
-/** 6832: on `window` — the main line (signaling-mux.ts) reached the server again after an outage. */
-export const SERVER_BACK_EVENT = 'aregoland:server-back';
+export { SERVER_BACK_EVENT };
 
 /**
  * `connecting` — the first line is being built, nothing has failed yet. Not a

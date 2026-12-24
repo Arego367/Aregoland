@@ -38,7 +38,7 @@
  * `getSignalingMux()` — beide öffnen keine eigenen Sockets mehr.
  */
 
-import { SERVER_BACK_EVENT } from '@/app/lib/persistent-socket';
+import { SERVER_BACK_EVENT } from '@/app/lib/server-back-event';
 import { ownIdentityForRoom } from '@/app/lib/identities/haus-identity';
 import { logDiag } from '@/app/lib/diagnostics';
 import { signalingWsUrl } from '@/app/lib/server-base';
