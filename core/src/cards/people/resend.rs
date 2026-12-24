@@ -3,11 +3,18 @@
 //! `src/app/lib/contact-request-resend.ts` (3882b).
 //!
 //! A request the server gives no answer for (`delivered: null`) goes out
-//! again on a backoff — 30 s, 1 min, 2 min, 5 min, then every 15 min — each
-//! gap stretched or shortened by up to a fifth so many senders do not knock in
-//! step, at most 4 posts per rolling minute of this device (the server takes
-//! 10 and answers more with 429); a request held back by the rate wakes the
-//! timer when the oldest post leaves the minute.
+//! again on a backoff — every 30 s for the first 5 min, every minute up to 10,
+//! after 5 min more, then every 15 min — each gap stretched or shortened by up
+//! to a fifth so many senders do not knock in step, at most 4 posts per rolling
+//! minute of this device (the server takes 10 and answers more with 429); a
+//! request held back by the rate wakes the timer when the oldest post leaves
+//! the minute.
+//!
+//! Why so close at first (6682ai): the wake-up tells the person at once, and
+//! whoever taps the notice opens the app within minutes. A phone whose app had
+//! ended gets the request only from the next post, and the sender is never told
+//! that the other one is there (4.113). An hour holds about 20 posts for one
+//! target; the server lets one sender repeat 30 (`takeContactRouteSlots`).
 //!
 //! What stays on the web: the timer, the posts, the outbox reads, and the
 //! random draws (handed in, in the order the schedule takes them).
@@ -16,7 +23,11 @@ use serde_json::{json, Value};
 
 use crate::viewmodel::CoreError;
 
-pub const STEPS_MS: [f64; 5] = [30_000.0, 60_000.0, 120_000.0, 300_000.0, 900_000.0];
+pub const STEPS_MS: [f64; 17] = [
+    30_000.0, 30_000.0, 30_000.0, 30_000.0, 30_000.0, 30_000.0, 30_000.0, 30_000.0, 30_000.0, 30_000.0,
+    60_000.0, 60_000.0, 60_000.0, 60_000.0, 60_000.0,
+    300_000.0, 900_000.0,
+];
 pub const JITTER: f64 = 0.2;
 pub const MAX_PER_MIN: usize = 4;
 const MINUTE_MS: f64 = 60_000.0;

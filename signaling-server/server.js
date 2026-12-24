@@ -8105,10 +8105,26 @@ const contactRouteTargetLimit = new Map();
 const contactRouteIpLimit = new Map();
 const CONTACT_ROUTE_PER_TARGET_HOUR = { 'contact-request': 30, 'contact-share': 30, 'sym-pairing': 60 };
 const CONTACT_ROUTE_PER_IP_MINUTE = 60;
-function takeContactRouteSlots(req, route, targetId) {
+// 6682ai: the target's pot counts different senders, not posts. The app sends an
+// unanswered request again every 30 s at first (`resend.rs`): counted per post,
+// two people asking the same person at once used up the hour for a third. A
+// proven sender whose first post took a slot repeats without another one, at
+// most this often within the hour. `route|target|sender` → the posts' times.
+const CONTACT_ROUTE_REPEATS_PER_HOUR = 30;
+const contactRouteSenderLimit = new Map();
+/** Call only after the sender's signature held (`senderId` is proven). */
+function takeContactRouteSlots(req, route, targetId, senderId) {
   const ipSlot = takeRateSlot(contactRouteIpLimit, `${route}|${callerIp(req)}`, CONTACT_ROUTE_PER_IP_MINUTE, 60_000);
   if (!ipSlot) return false;
-  if (!takeRateSlot(contactRouteTargetLimit, `${route}|${targetId}`, CONTACT_ROUTE_PER_TARGET_HOUR[route] ?? 30, 3_600_000)) {
+  const pair = `${route}|${targetId}|${senderId}`;
+  const repeat = (contactRouteSenderLimit.get(pair) ?? []).some(t => t > Date.now() - 3_600_000);
+  const pairSlot = takeRateSlot(contactRouteSenderLimit, pair, CONTACT_ROUTE_REPEATS_PER_HOUR, 3_600_000);
+  if (!pairSlot) {
+    ipSlot.release();
+    return false;
+  }
+  if (!repeat && !takeRateSlot(contactRouteTargetLimit, `${route}|${targetId}`, CONTACT_ROUTE_PER_TARGET_HOUR[route] ?? 30, 3_600_000)) {
+    pairSlot.release();
     ipSlot.release();
     return false;
   }
@@ -10017,6 +10033,11 @@ setInterval(() => {
     const fresh = stamps.filter(t => t > now - 3_600_000);
     if (fresh.length === 0) contactRouteTargetLimit.delete(k);
     else                    contactRouteTargetLimit.set(k, fresh);
+  }
+  for (const [k, stamps] of contactRouteSenderLimit) {
+    const fresh = stamps.filter(t => t > now - 3_600_000);
+    if (fresh.length === 0) contactRouteSenderLimit.delete(k);
+    else                    contactRouteSenderLimit.set(k, fresh);
   }
   // 2943 (MED 13): a call or room cell nobody sits in any more. The paths that
   // empty them delete them as well; this catches whatever slips past (a
@@ -18354,7 +18375,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       symPairingRateLimit.set(senderId, recent);
       // 2943 (MED 9): per target and per address too — the sender pot alone
       // holds nobody who draws a fresh key pair for every request.
-      if (!takeContactRouteSlots(req, 'sym-pairing', targetId)) {
+      if (!takeContactRouteSlots(req, 'sym-pairing', targetId, senderId)) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));
         return;
@@ -18474,7 +18495,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const testPair = INSTANCE_ID === 'dev' && !!db && isTestRolePair(db, senderId, targetId);
       // 2943 (MED 9): per target and per address too — the sender pot alone
       // holds nobody who draws a fresh key pair for every request.
-      if (!testPair && !takeContactRouteSlots(req, 'contact-request', targetId)) {
+      if (!testPair && !takeContactRouteSlots(req, 'contact-request', targetId, senderId)) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));
         return;
@@ -18806,7 +18827,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       contactShareRateLimit.set(senderId, recent);
       // 2943 (MED 9): per target and per address too — the sender pot alone
       // holds nobody who draws a fresh key pair for every request.
-      if (!takeContactRouteSlots(req, 'contact-share', targetId)) {
+      if (!takeContactRouteSlots(req, 'contact-share', targetId, senderId)) {
         res.writeHead(429, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'rate_limit' }));
         return;

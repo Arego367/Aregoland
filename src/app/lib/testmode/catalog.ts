@@ -15893,7 +15893,8 @@ const groupContact = scenarioOf({
  * accounts made for the run (contact-link-check.ts). `sent` — the dialog says
  * the request went, nobody stands in the list; `accept` — the owner's yes makes
  * the contact; `known` — the same person's next link keeps it; `offline` — an
- * owner offline at the tap gets the request later. A „no" is told to nobody,
+ * owner offline at the tap gets the request within a minute of coming back
+ * 112 s later (6682ai). A „no" is told to nobody,
  * so it is the state `sent` leaves.
  */
 const contactLink = scenarioOf({

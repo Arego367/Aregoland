@@ -26,8 +26,17 @@ import { brakeWaiter, freshAccount, goOnline, postJson, signAs, type VirtualAcco
 
 const NAME = wireName('Testlauf Link');
 const WAIT_MS = 20_000;
-/** A request that found nobody goes again after 30 s, 1 min, 2 min (`contact-request-resend.ts`). */
+/** A request that found nobody goes again every 30 s in the first 5 min (`contact-request-resend.ts`). */
 const RESEND_WAIT_MS = 110_000;
+/**
+ * 6682ai: somebody whose app was ended opens it from the notice a while after
+ * the tap; the request must stand there within a minute, however long the
+ * others were tried before. The two numbers tell the schedules apart: one that
+ * thins out at once (30 s, 1 min, 2 min, each ± 20 %) sends by 108 s and then
+ * not before 168 s — nothing in between, where this step waits.
+ */
+const AWAY_MS = 112_000;
+const BACK_WAIT_MS = 50_000;
 
 export interface ContactLinkRun {
   sent(): Promise<void>;
@@ -122,9 +131,15 @@ export async function contactLinkRun(me: UserIdentity, manager: P2PManager, serv
       if (!contact(owner)) throw new Error('der Kontakt ist nach seinem zweiten Link aus der Liste verschwunden');
     },
     async offline() {
+      // The owner is a contact by now: the request `known` sent once more would share the
+      // minute's four posts with this one and move its times.
+      removeContactOutbox('contact-request', owner.id);
+      removeContactOutbox('sym-pairing', owner.id);
       await mustAsk(away);
+      await until(() => false, AWAY_MS);
+      if (signal.aborted) throw new Error('aborted');
       const asked = await listen(away);
-      if (!await until(asked, RESEND_WAIT_MS)) throw new Error('die Anfrage an eine Person, die offline war, kam nach ihrer Rückkehr nicht an');
+      if (!await until(asked, BACK_WAIT_MS)) throw new Error(`die Anfrage an eine Person, die ${AWAY_MS / 1000} s offline war, kam nicht binnen ${BACK_WAIT_MS / 1000} s nach ihrer Rückkehr an`);
       if (contact(away)) throw new Error('die Person steht ohne ihr Ja in den Kontakten');
       await sayYes(away);
     },

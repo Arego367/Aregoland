@@ -34,8 +34,10 @@ import { peopleAsk, num } from "@/app/lib/core/people-core";
 
 /**
  * The schedule's tables (4458z: read from the core, `resend.rs`, never held
- * here twice): the gaps between two resends of the same request (30 s, 1 min,
- * 2 min, 5 min, then every 15 min — the last step repeats), the jitter each gap
+ * here twice): the gaps between two resends of the same request (every 30 s for
+ * 5 min, every minute up to 10, 5 min, then every 15 min — the last step
+ * repeats; close at first because the person opens the app from the wake-up's
+ * notice within minutes, 6682ai), the jitter each gap
  * is stretched or shortened by (so many senders do not knock in step), and the
  * posts per rolling minute the timer allows itself (well below the server's 10).
  */
