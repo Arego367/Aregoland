@@ -28,9 +28,12 @@ const ROUTE_ICON: Record<CallAudioRouteId, typeof Volume2> = {
 export default function CallAudioRouteButton({
   state,
   onSelect,
+  compact,
 }: {
   state: CallAudioRoutes | null;
   onSelect: (route: CallAudioRouteId) => void;
+  /** 6864: the small button of a low window's bar. */
+  compact?: boolean;
 }) {
   const { t } = useTranslation();
   const control = callAudioControl(state);
@@ -44,6 +47,7 @@ export default function CallAudioRouteButton({
   if (control.kind === 'toggle') {
     return (
       <CallControlButton
+        compact={compact}
         icon={glyph}
         onClick={() => onSelect(control.to)}
         state={onState}
@@ -75,6 +79,7 @@ export default function CallAudioRouteButton({
       trigger={(
         <CallControlButton
           popup
+          compact={compact}
           icon={glyph}
           onClick={() => {}}
           state={onState}

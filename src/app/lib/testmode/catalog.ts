@@ -9423,12 +9423,12 @@ const callWords = scenarioOf({
  * group call can be reached whole in any window (call-tiles-check.ts), with 3,
  * 4, 5, 8 and 12 people, video and voice. `free` — no call runs here, the
  * drawn screen would take its sound route; `low` — a phone held sideways or in
- * split screen, the big picture stays while the others scroll; `narrow`, `upright` — the other
- * two shapes; `still` — a redraw does not slide the scrolled tiles back.
+ * split screen, the big picture stays while the others scroll, and in the lowest windows the
+ * bar has one row with a menu (6864); `narrow`, `upright` — the other two shapes; `still` — a redraw does not slide the scrolled tiles back.
  */
 const tileButtons = scenarioOf({
   id: 'calls.tile-buttons',
-  timeoutMs: 330_000,
+  timeoutMs: 540_000,
   async run(ctx) {
     const { calls, houseCall } = getTestBridge();
     const check = await import('@/app/lib/testmode/call-tiles-check');
@@ -9441,9 +9441,16 @@ const tileButtons = scenarioOf({
       await ctx.step('low', async () => {
         await check.checkTileButtons(ctx.signal, [844, 390]);
         await check.checkTileButtons(ctx.signal, [568, 320]);
+        // 6864: a phone browser sideways with its bar shown.
+        await check.checkTileButtons(ctx.signal, [796, 282]);
+        await check.checkTileButtons(ctx.signal, [667, 280]);
         // Split screen on a phone: low and narrow, the others in one column.
         await check.checkTileButtons(ctx.signal, [360, 400]);
         await check.checkTileButtons(ctx.signal, [440, 420]);
+        // 6864: its smaller part.
+        await check.checkTileButtons(ctx.signal, [360, 320]);
+        await check.checkTileButtons(ctx.signal, [360, 240]);
+        await check.checkTileButtons(ctx.signal, [320, 320]);
       });
       await ctx.step('narrow', () => check.checkTileButtons(ctx.signal, [320, 568]));
       await ctx.step('upright', () => check.checkTileButtons(ctx.signal, [390, 844]));

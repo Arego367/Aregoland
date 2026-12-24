@@ -4,11 +4,15 @@
  * frame of the asked size (its media rules read the frame), and each button is
  * scrolled into view the way a finger does it: by the grid alone. Part of
  * `calls.tile-buttons`; no call, no camera, nothing sent or stored.
+ *
+ * 6864: in a low window the bar has one row of whole buttons, and what it cannot
+ * hold is in its menu.
  */
 
 import { createElement, type ComponentProps } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { MotionConfig } from '@/app/components/ui/motion';
+import i18n from '@/i18n/i18n';
 import { loadGroupCallSelfHidden } from '@/app/lib/group-call-self-view';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
 
@@ -205,9 +209,116 @@ export async function checkMissingCircle(signal: AbortSignal): Promise<void> {
   }
 }
 
+/** 6864: the windows with the slim header and the one-row bar (`use-slim-call-window`). */
+const isSlim = ([width, height]: Size) => (width <= 580 && height <= 500) || height <= 360;
+
+/** All eight buttons of the bar, on any device: a drawn camera, a silent microphone track, the rest given in. */
+function wholeBar(signal: AbortSignal): { props: Partial<OverlayProps>; done: () => void } {
+  const canvas = document.createElement('canvas');
+  // Firefox gives no stream from a canvas that was never asked for a context.
+  canvas.getContext('2d');
+  const camera = canvas.captureStream();
+  const line = new RTCPeerConnection();
+  const stream = new MediaStream([...camera.getVideoTracks(), line.addTransceiver('audio').receiver.track]);
+  const nothing = () => {};
+  const done = () => { stream.getTracks().forEach((track) => track.stop()); line.close(); };
+  signal.addEventListener('abort', done, { once: true });
+  return {
+    done,
+    props: {
+      localStream: stream,
+      testBar: { sound: { active: true, current: 'speaker', routes: [{ id: 'earpiece' }, { id: 'speaker' }] } },
+      questions: {
+        view: { approval: false, refused: null, questions: [{ id: 'testlauf', text: 'Testlauf', by: 'testlauf-call-tiles-0', anon: false, mine: false, status: 'open', now: false, votes: 0, voted: false, at: Date.now() }] },
+        votesBlocked: false, onAsk: async () => false, onVote: nothing, onModerate: nothing, onSetApproval: nothing,
+      },
+    },
+  };
+}
+
+/** The bar's places in the order they leave the row, by the word of their button. */
+const BAR_ORDER = ['call.addParticipant', 'spaceCall.questions.buttonCount', 'call.screenShare', 'spaceCall.switchCamera'] as const;
+
+/**
+ * 6864: one row, each button whole; what is missing in the row is in the menu,
+ * in the decided order, and each entry can be reached. `video` = the call with
+ * the running camera, so all eight buttons.
+ */
+async function checkBar(at: string, page: Document, size: Size, video: boolean): Promise<void> {
+  const bar = page.querySelector<HTMLElement>('[data-call-bar]');
+  if (!bar) throw new Error(`${at}: die Knopfleiste steht nicht da`);
+  const nameOf = (button: Element) => (button.getAttribute('aria-label') ?? button.textContent ?? '').trim();
+  const buttons = [...bar.querySelectorAll('button')];
+  const wholeWindow = new DOMRect(0, 0, size[0], size[1]);
+  for (const button of buttons) {
+    const b = boxOf(button);
+    if (b.width < TOUCH - SLACK || b.height < TOUCH - SLACK) throw new Error(`${at}, „${nameOf(button)}“: nur ${sizeOf(b)}`);
+    if (!inside(b, wholeWindow)) throw new Error(`${at}, „${nameOf(button)}“: ragt aus dem Fenster`);
+    if (Math.abs(b.top - boxOf(buttons[0]!).top) > SLACK) throw new Error(`${at}: die Knopfleiste hat mehr als eine Reihe`);
+    if (buttons.some((other) => other !== button && over(b, boxOf(other)))) throw new Error(`${at}, „${nameOf(button)}“: liegt über einem anderen Knopf`);
+  }
+  const words = BAR_ORDER.filter((key) => video || key !== 'spaceCall.switchCamera').map((key) => i18n.t(key, { count: 1 }));
+  const away = words.filter((word) => !buttons.some((button) => nameOf(button) === word));
+  const menuButton = bar.querySelector<HTMLElement>('[aria-haspopup="menu"]');
+  const total = 4 + words.length;
+  if (buttons.length !== total - away.length + (menuButton ? 1 : 0)) throw new Error(`${at}: ${buttons.length} Knöpfe in der Leiste, ${away.length} fehlen darin`);
+  if (away.some((word, i) => word !== words[i])) throw new Error(`${at}: im Menü steht ${away.join(', ')} statt der ersten aus ${words.join(', ')}`);
+  if (!!menuButton !== away.length > 0) throw new Error(`${at}: ${menuButton ? 'ein Menü, obwohl alle Knöpfe dastehen' : `${away.join(', ')} fehlt, und es gibt kein Menü`}`);
+  // One button fewer in the menu, and the row would still have held them all.
+  const one = boxOf(buttons[0]!).width + parseFloat(page.defaultView!.getComputedStyle(bar).columnGap);
+  if (menuButton && (buttons.length + 1) * one - (one - boxOf(buttons[0]!).width) <= boxOf(bar).width) throw new Error(`${at}: ein Knopf steht im Menü, für den Platz in der Reihe ist`);
+  if (!menuButton) return;
+  // The menu opens in the page itself, over the frame's place: both start at the top left corner.
+  menuButton.dispatchEvent(new page.defaultView!.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  const menu = () => document.querySelector<HTMLElement>(`[role="menu"][aria-labelledby="${CSS.escape(menuButton.id)}"]`);
+  try {
+    for (const end = Date.now() + 3_000; !menu()?.querySelector('[role="menuitem"]') && Date.now() < end;) await wait(20);
+    const entries = [...menu()?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []];
+    const missing = away.filter((word) => !entries.some((entry) => entry.textContent?.trim() === word));
+    if (missing.length || entries.length !== away.length) throw new Error(`${at}: im Menü fehlt ${missing.join(', ') || 'nichts'}, es hat ${entries.length} Einträge`);
+    for (const entry of entries) {
+      entry.scrollIntoView({ block: 'nearest' });
+      const b = boxOf(entry);
+      if (b.height < TOUCH - SLACK) throw new Error(`${at}, Menü „${entry.textContent}“: nur ${sizeOf(b)}`);
+      if (!inside(b, wholeWindow) || !inside(b, boxOf(menu()!))) throw new Error(`${at}, Menü „${entry.textContent}“: lässt sich nicht ganz ins Bild schieben`);
+    }
+  } finally {
+    menu()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    for (const end = Date.now() + 3_000; menu() && Date.now() < end;) await wait(20);
+  }
+}
+
+/**
+ * 6864: the lost microphone's sentence stays, so it has room of its own under
+ * the slim header: over no button and not over the header, and every button on
+ * a tile can still be scrolled into view whole.
+ */
+function checkSentence(at: string, page: Document): void {
+  const box = page.querySelector<HTMLElement>('[data-mic-problem]');
+  const header = page.querySelector('[data-call-duration]')?.parentElement;
+  if (!box || !header || boxOf(box).height < 16) throw new Error(`${at}: der Satz zum Mikrofon steht nicht da`);
+  const said = boxOf(box);
+  if (said.top < boxOf(header).bottom - SLACK) throw new Error(`${at}: der Satz zum Mikrofon liegt über der Kopfzeile`);
+  const { grid, tiles } = gridOf(page);
+  const area = boxOf(grid.parentElement!);
+  for (const button of [...tiles.flatMap((tile) => [...tile.querySelectorAll('button')]), ...page.querySelectorAll('[data-call-bar] button')]) {
+    if (grid.contains(button)) {
+      const before = boxOf(button);
+      if (before.bottom > area.bottom) grid.scrollTop += before.bottom - area.bottom + 2;
+      else if (before.top < area.top) grid.scrollTop -= area.top - before.top + 2;
+      if (!inside(boxOf(button), area)) throw new Error(`${at}, „${button.getAttribute('aria-label')}“: lässt sich nicht ganz ins Bild schieben`);
+    }
+    if (over(boxOf(button), said)) throw new Error(`${at}, „${button.getAttribute('aria-label')}“: der Satz zum Mikrofon liegt darüber`);
+  }
+}
+
 /** Every count and kind of call in one window size. */
-export function checkTileButtons(signal: AbortSignal, size: Size): Promise<void> {
-  return inFrame(signal, size, 'always', (page, draw) => {
+export async function checkTileButtons(signal: AbortSignal, size: Size): Promise<void> {
+  const bar = isSlim(size) ? wholeBar(signal) : null;
+  // The drawn camera makes a voice call one with a picture: there the bar has seven buttons.
+  const withBar = (props: Partial<OverlayProps>): Partial<OverlayProps> => (bar
+    ? { ...props, ...bar.props, localStream: props.mediaType === 'video' ? bar.props.localStream : null } : props);
+  await inFrame(signal, size, 'always', async (page, draw) => {
     const view = page.defaultView!;
     if (view.innerWidth !== size[0] || view.innerHeight !== size[1]) throw new Error(`der Rahmen ist ${view.innerWidth}×${view.innerHeight} statt ${size.join('×')}`);
     const wholeWindow = new DOMRect(0, 0, size[0], size[1]);
@@ -217,7 +328,7 @@ export function checkTileButtons(signal: AbortSignal, size: Size): Promise<void>
     }
     for (const [call, props] of CALLS) for (const count of COUNTS) {
       const at = `${size.join('×')}, ${call}, ${count} Personen`;
-      draw(count, props);
+      draw(count, withBar(props));
       const { grid, tiles } = gridOf(page);
       const own = tiles.filter((tile) => tile.hasAttribute('data-own-tile')).length;
       const wantOwn = !loadGroupCallSelfHidden() && (props.mediaType === 'video' || (!!props.ownTile && count <= 4)) ? 1 : 0;
@@ -258,7 +369,17 @@ export function checkTileButtons(signal: AbortSignal, size: Size): Promise<void>
         if (tiles.some((tile) => tile !== big && over(boxOf(tile), end))) throw new Error(`${at}: ein Feld liegt unter dem großen Bild`);
       }
     }
-  });
+    if (!bar) return;
+    for (const [call, props] of CALLS) {
+      const at = `${size.join('×')}, ${call}`;
+      draw(5, withBar(props));
+      await checkBar(at, page, size, props.mediaType === 'video');
+      for (const count of COUNTS) {
+        draw(count, { ...withBar(props), localStream: bar.props.localStream, micLoss: 'failed' });
+        checkSentence(`${at}, ${count} Personen, Mikrofon verloren`, page);
+      }
+    }
+  }).finally(() => bar?.done());
 }
 
 const slides = (tile: HTMLElement) => tile.getAnimations().some((a) => (a.effect as KeyframeEffect | null)?.getKeyframes().some((k) => String(k.transform).includes('translate')));

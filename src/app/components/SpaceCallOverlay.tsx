@@ -16,7 +16,7 @@ import {
   Phone, PhoneOff, Video, VideoOff, Mic, MicOff,
   CameraOff, Users, Crown, X, Volume2,
   RotateCcw, Monitor, MonitorOff, UserPlus, WifiOff, MessageCircleQuestion,
-  Eye, EyeOff, User, Loader2,
+  Eye, EyeOff, User, Loader2, MoreVertical,
 } from 'lucide-react';
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation } from "@/i18n/react";
@@ -30,11 +30,16 @@ import { ownKnownDisplayName } from '@/app/lib/app-helpers';
 import { setCallAnnouncement } from '@/app/lib/call-announcement';
 import CallAudioRouteButton from './CallAudioRouteButton';
 import { useCallAudioRoute } from '@/app/hooks/use-call-audio-route';
+import { useSlimCallWindow } from '@/app/hooks/use-slim-call-window';
+import { callAudioControl } from '@/app/lib/call-audio-route';
+import { callBarMenuKeys, type CallBarKey } from '@/app/lib/call-bar-menu';
+import type { CallAudioRoutes } from '@/app/lib/native/bridge';
 import { SpaceCallManager, MESH_PARTICIPANT_CAP } from '@/app/lib/space-call-manager';
 import Button from './Button';
 import Badge from './Badge';
 import CallControlButton from './CallControlButton';
 import CallControlsLayer from './CallControlsLayer';
+import AppMenu, { type AppMenuAction } from './AppMenu';
 import { useActiveSpeaker } from '@/app/hooks/use-active-speaker';
 import { useCallControlsAutoHide } from '@/app/hooks/use-call-controls-auto-hide';
 import { MediaScrim, MediaLabel, MEDIA_SURFACE } from './MediaOverlay';
@@ -149,6 +154,8 @@ interface SpaceCallOverlayProps {
     onModerate: (id: string, action: CallQuestionAction) => void;
     onSetApproval: (on: boolean) => void;
   };
+  /** 6864, `calls.tile-buttons` only: screen share and sound output stand in the bar on every test device. */
+  testBar?: { sound: CallAudioRoutes };
 }
 
 // ── Tile Area (6755) ────────────────────────────────────────────────────────
@@ -469,11 +476,13 @@ function OwnTile({
  * carries the moderator's buttons.
  */
 function LocalPip({
-  stream, cameraLive, cameraUnavailable, containerRef,
+  stream, cameraLive, cameraUnavailable, slim, containerRef,
 }: {
   stream: MediaStream | null;
   cameraLive: boolean;
   cameraUnavailable: boolean;
+  /** 6864: a low window's slim header — it starts higher, else it reaches into the bar. */
+  slim: boolean;
   containerRef: React.RefObject<HTMLDivElement | null>;
 }) {
   const { t } = useTranslation();
@@ -498,7 +507,7 @@ function LocalPip({
       dragConstraints={containerRef}
       dragElastic={0.05}
       dragMomentum={false}
-      className="absolute top-[calc(6.5rem_+_env(safe-area-inset-top))] start-4 w-24 h-32 rounded-2xl border-2 border-line shadow-2xl z-10 cursor-grab active:cursor-grabbing overflow-hidden"
+      className={`absolute ${slim ? 'top-[calc(3.25rem_+_env(safe-area-inset-top))]' : 'top-[calc(6.5rem_+_env(safe-area-inset-top))]'} start-4 w-24 h-32 rounded-2xl border-2 border-line shadow-2xl z-10 cursor-grab active:cursor-grabbing overflow-hidden`}
       style={{ touchAction: 'none' }}
     >
       {hasVideo ? (
@@ -581,6 +590,7 @@ export default function SpaceCallOverlay({
   locked = false,
   ownTile = false,
   questions,
+  testBar,
 }: SpaceCallOverlayProps) {
   const { t, i18n } = useTranslation();
   // Hinter einer Sperre entscheidet der Schalter des Nutzers, nicht wir.
@@ -643,8 +653,8 @@ export default function SpaceCallOverlay({
 
   // FSK >= 16 Gate fuer Screen Sharing — the rule is the core's (5202au).
   const fsk = loadFsk();
-  const canScreenShare = SpaceCallManager.screenShareAllowedAt(fsk?.level ?? 0);
-  const screenShareSupported = SpaceCallManager.isScreenShareSupported();
+  const canScreenShare = !!testBar || SpaceCallManager.screenShareAllowedAt(fsk?.level ?? 0);
+  const screenShareSupported = !!testBar || SpaceCallManager.isScreenShareSupported();
 
   // Aktiver Screen-Share finden. 5043 (Aras Q923, designer 5043n): in der
   // Handy-App steht der eigene geteilte Bildschirm NICHT groß da — oben nur
@@ -733,6 +743,20 @@ export default function SpaceCallOverlay({
   }, [ownShareOnPhone, pipTileName, pipTileSpeaking]);
   useEffect(() => () => setScreenSharePipTile(null), []);
 
+  // 6864: in a low window header and bar are slim and the bar has one row. How
+  // many buttons it holds is measured at every draw, like the tiles above: the
+  // buttons grow with the text size.
+  const slim = useSlimCallWindow(containerRef, callState);
+  const barRef = useRef<HTMLDivElement>(null);
+  const [barSlots, setBarSlots] = useState(Infinity);
+  useLayoutEffect(() => {
+    const row = barRef.current;
+    const button = row?.querySelector('button');
+    if (!slim || !row || !button) return;
+    const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
+    setBarSlots(Math.floor((row.clientWidth + gap + 0.5) / (button.getBoundingClientRect().width + gap)));
+  });
+
   if (callState === 'idle') return null;
 
   // 5060am: while the own share runs in the phone app the controls stay (one tap stops it).
@@ -740,11 +764,37 @@ export default function SpaceCallOverlay({
   const ownPip = isVideoCall && callState === 'active' && !splitPlan.ownField;
   // 6831: a sentence that stays takes the room below the header, and what follows stands under it.
   const problemStays = !!callError || (!mutedHere && micGone !== null);
-  const belowHeader = problemStays ? 'pt-2 [@media(max-height:500px)]:pt-24' : 'pt-24';
+  // 6864: under a slim header the notices' column holds its room, so what follows starts at 0.
+  const belowHeader = slim ? (problemStays ? 'pt-2' : '') : problemStays ? 'pt-2 [@media(max-height:500px)]:pt-24' : 'pt-24';
   const showControls = controlsVisible || !isVideoCall || callState !== 'active' || (isScreenSharing && hintOnly);
   // 4893: with the switch, a camera that is off is no missing camera.
   const cameraSwitch = !!onSetCamera && callState === 'active';
   const cameraUnavailable = mediaType === 'video' && !cameraSwitch && !localStream?.getVideoTracks().some(t => t.readyState === 'live');
+
+  // 6864: the bar's buttons, and which of them a low window puts behind the menu.
+  const cameraButton = (mediaType === 'video' || cameraSwitch) && !cameraUnavailable;
+  const sound = callState === 'active' ? testBar?.sound ?? audioRoute.state : null;
+  const shareLabel = isScreenSharing ? t('call.screenShareStop') : t('call.screenShare');
+  const questionsLabel = questionCount > 0 ? t('spaceCall.questions.buttonCount', { count: questionCount }) : t('spaceCall.questions.button');
+  const barButtons = new Set<CallBarKey>();
+  if (ownCameraLive) barButtons.add('switch');
+  if (canScreenShare && screenShareSupported) barButtons.add('share');
+  if (questions && callState === 'active') barButtons.add('questions');
+  if (onAddParticipant) barButtons.add('add');
+  const barFixed = 2 + (cameraButton ? 1 : 0) + (callAudioControl(sound).kind === 'none' ? 0 : 1);
+  const inMenu = slim ? callBarMenuKeys(barButtons, barFixed, barSlots, isScreenSharing) : new Set<CallBarKey>();
+  const inRow = (key: CallBarKey) => barButtons.has(key) && !inMenu.has(key);
+  const menuEntries: Record<CallBarKey, AppMenuAction> = {
+    switch: { id: 'switch', label: t('spaceCall.switchCamera'), icon: RotateCcw, onClick: onSwitchCamera },
+    share: { id: 'share', label: shareLabel, icon: isScreenSharing ? MonitorOff : Monitor, onClick: onToggleScreenShare },
+    questions: { id: 'questions', label: questionsLabel, icon: MessageCircleQuestion, onClick: () => setQuestionsOpen(true) },
+    add: { id: 'add', label: t('call.addParticipant'), icon: UserPlus, onClick: onAddParticipant },
+  };
+  const questionsBadge = (
+    <span aria-hidden="true" className="absolute -top-1 -end-1 pointer-events-none">
+      <Badge form="count" tone="accent" count={questionCount} ariaLabel={t('spaceCall.questions.buttonCount', { count: questionCount })} />
+    </span>
+  );
 
   // ── Joining State ─────────────────────────────────────────────────────────
   if (callState === 'joining') {
@@ -816,7 +866,9 @@ export default function SpaceCallOverlay({
       <CallControlsLayer
             shown={showControls}
             offsetY={-20}
-            className="absolute top-0 inset-x-0 z-20 pt-[calc(3rem_+_env(safe-area-inset-top))] pb-4 px-4 flex items-center justify-between text-white"
+            className={`absolute top-0 inset-x-0 z-20 flex items-center justify-between text-white ${slim
+              ? 'h-[calc(2.75rem_+_env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] px-2 gap-2'
+              : 'pt-[calc(3rem_+_env(safe-area-inset-top))] pb-4 px-4'}`}
           >
             {/* Kopfzeile liegt auf dem Videobild → Aufschrift auf Medien (0.1.27):
                 Scrim trägt die Lesbarkeit, die Schrift bleibt weiss. */}
@@ -853,60 +905,71 @@ export default function SpaceCallOverlay({
             </div>
       </CallControlsLayer>
 
-      {/* Reconnect-Hinweis: Signaling-Verbindung wird neu aufgebaut (z.B. nach
-          Server-Neustart). Der Anruf läuft über das P2P-Mesh weiter. Immer
-          sichtbar (nicht auto-versteckt) und per aria-live angekündigt.
-          Ansage-Bereich steht vorher schon da (0.1.64): sonst bliebe der Hinweis
-          beim Erscheinen stumm. */}
-      <LiveRegion tone="polite" className="absolute top-24 inset-x-0 z-30 flex justify-center px-4 pointer-events-none">
-        {reconnecting && (
-          <div className="flex items-center gap-2 rounded-full bg-warning px-4 py-2 text-sm font-medium text-warning-fg shadow-lg motion-safe:animate-pulse">
-            <WifiOff size={16} aria-hidden="true" />
-            <span>{t('spaceCall.reconnecting')}</span>
-          </div>
-        )}
-      </LiveRegion>
+      {/* 6864: under a slim header the notices stand in one column, so none lies
+          on another. It holds the header's room, and only the sentence that stays
+          adds to that; the passing ones hang over the tiles. */}
+      <div className={slim ? `relative z-30 shrink-0 flex flex-col pointer-events-none pt-[calc(2.75rem_+_env(safe-area-inset-top))] ${problemStays ? '' : 'h-0'}` : 'contents'}>
+        {/* Die Absage im Anruf — an ihrem Ort, und sie bleibt stehen; mit ihr
+            (6809/6831), was am eigenen Mikrofon, an der Kamera und am Teilen nicht
+            geht. Auf dem dunklen Anruf-Bild in einer eigenen Fläche, damit die
+            Gefahr-Rolle lesbar bleibt (0.1.2: Fläche wählt die Aufschrift).
+            6809: beside the own small picture's start place, never over it.
+            6831: what stays (the refusal, the lost microphone) has room of its own
+            above the tiles, else it would cover the moderator's buttons for the
+            rest of the call; a low window with the usual header has none — there it
+            stands in the header, between name and time. */}
+        <CallProblems
+          refusal={callError}
+          mic={mutedHere ? null : micGone}
+          camera={cameraProblem}
+          screen={screenProblem}
+          callState={callState}
+          controlsShown={controlsVisible || !isVideoCall}
+          className={cn('z-30', ownPip && 'ps-32', slim ? `shrink-0 ${problemStays ? '' : 'order-last pt-1'}` : problemStays
+            ? 'relative shrink-0 pt-24 [@media(max-height:500px)]:absolute [@media(max-height:500px)]:top-3 [@media(max-height:500px)]:pt-0 [@media(max-height:500px)]:justify-end [@media(max-height:500px)]:pe-24'
+            : 'absolute top-36')}
+          boxClassName={cn('max-w-md w-full', problemStays && !slim && '[@media(max-height:500px)]:max-w-[max(16rem,calc(100vw_-_24rem))] [@media(max-height:500px)]:w-auto')}
+        />
 
-      {/* Die Absage im Anruf — an ihrem Ort, und sie bleibt stehen; mit ihr
-          (6809/6831), was am eigenen Mikrofon, an der Kamera und am Teilen nicht
-          geht. Auf dem dunklen Anruf-Bild in einer eigenen Fläche, damit die
-          Gefahr-Rolle lesbar bleibt (0.1.2: Fläche wählt die Aufschrift).
-          6809: beside the own small picture's start place, never over it.
-          6831: what stays (the refusal, the lost microphone) has room of its own
-          above the tiles, else it would cover the moderator's buttons for the
-          rest of the call; a low window has none — there it stands in the
-          header, between name and time. */}
-      <CallProblems
-        refusal={callError}
-        mic={mutedHere ? null : micGone}
-        camera={cameraProblem}
-        screen={screenProblem}
-        callState={callState}
-        controlsShown={controlsVisible || !isVideoCall}
-        className={cn('z-30', ownPip && 'ps-32', problemStays
-          ? 'relative shrink-0 pt-24 [@media(max-height:500px)]:absolute [@media(max-height:500px)]:top-3 [@media(max-height:500px)]:pt-0 [@media(max-height:500px)]:justify-end [@media(max-height:500px)]:pe-24'
-          : 'absolute top-36')}
-        boxClassName={cn('max-w-md w-full', problemStays && '[@media(max-height:500px)]:max-w-[max(16rem,calc(100vw_-_24rem))] [@media(max-height:500px)]:w-auto')}
-      />
+        <div className={slim ? `shrink-0 flex flex-col ${problemStays ? 'h-0' : ''}` : 'contents'}>
+          {/* Reconnect-Hinweis: Signaling-Verbindung wird neu aufgebaut (z.B. nach
+              Server-Neustart). Der Anruf läuft über das P2P-Mesh weiter. Immer
+              sichtbar (nicht auto-versteckt) und per aria-live angekündigt.
+              Ansage-Bereich steht vorher schon da (0.1.64): sonst bliebe der Hinweis
+              beim Erscheinen stumm. */}
+          <LiveRegion tone="polite" className={`${slim ? 'shrink-0 pt-1' : 'absolute top-24 inset-x-0 z-30'} flex justify-center px-4 pointer-events-none`}>
+            {reconnecting && (
+              <div className="flex items-center gap-2 rounded-full bg-warning px-4 py-2 text-sm font-medium text-warning-fg shadow-lg motion-safe:animate-pulse">
+                <WifiOff size={16} aria-hidden="true" />
+                <span>{t('spaceCall.reconnecting')}</span>
+              </div>
+            )}
+          </LiveRegion>
 
-      {/* 3278: Knoten weg, zu viele fuers Mesh — Zustand mit dem Knopf, der ihn
-          loest (0.1.13). Kommt waehrend des Anrufs dazu, darum im Ansage-Bereich
-          (0.1.64); auf dem Anruf-Bild in eigener Flaeche wie die Absage darueber. */}
-      <LiveRegion tone="polite" className="absolute top-48 inset-x-0 z-30 flex justify-center px-4">
-        {sfuStranded && (
-          <div className="max-w-md w-full rounded-2xl bg-surface shadow-lg">
-            <StatusCard
-              tone="warning"
-              icon={<WifiOff size={18} aria-hidden="true" />}
-              title={t('spaceCall.sfuLostTitle')}
-              description={t('spaceCall.sfuLostBody', { cap: MESH_PARTICIPANT_CAP, count: totalParticipants })}
-              action={onRejoin ? (
-                <Button size="sm" variant="secondary" onClick={onRejoin}>{t('spaceCall.sfuLostRejoin')}</Button>
-              ) : undefined}
-            />
-          </div>
-        )}
-      </LiveRegion>
+          {/* 3278: Knoten weg, zu viele fuers Mesh — Zustand mit dem Knopf, der ihn
+              loest (0.1.13). Kommt waehrend des Anrufs dazu, darum im Ansage-Bereich
+              (0.1.64); auf dem Anruf-Bild in eigener Flaeche wie die Absage darueber. */}
+          <LiveRegion tone="polite" className={`${slim ? 'shrink-0 pt-1' : 'absolute top-48 inset-x-0 z-30'} flex justify-center px-4`}>
+            {sfuStranded && (
+              // 6864: in a low window it ends above the button bar and scrolls in itself; its button stays in sight.
+              <div
+                className={`max-w-md w-full rounded-2xl bg-surface shadow-lg pointer-events-auto ${slim ? 'overflow-y-auto min-h-21 max-h-(--room)' : ''}`}
+                style={slim ? { '--room': `calc(100dvh - ${7 + (problemStays ? 3.5 : cameraProblem || screenProblem ? 4.75 : 0) + (reconnecting ? 2.75 : 0)}rem - env(safe-area-inset-top) - env(safe-area-inset-bottom))` } as React.CSSProperties : undefined}
+              >
+                <StatusCard
+                  tone="warning"
+                  icon={<WifiOff size={18} aria-hidden="true" />}
+                  title={t('spaceCall.sfuLostTitle')}
+                  description={t('spaceCall.sfuLostBody', { cap: MESH_PARTICIPANT_CAP, count: totalParticipants })}
+                  action={onRejoin ? (
+                    <Button size="sm" variant="secondary" onClick={onRejoin}>{t('spaceCall.sfuLostRejoin')}</Button>
+                  ) : undefined}
+                />
+              </div>
+            )}
+          </LiveRegion>
+        </div>
+      </div>
 
       {/* 6818: the circle on the tile, for whoever cannot see it. */}
       <LiveRegion tone="polite">
@@ -915,7 +978,7 @@ export default function SpaceCallOverlay({
 
       {/* Screen Share: prominente Position (grosses Fenster) */}
       {activeScreenShare && (
-        <div className={`${belowHeader} px-2 flex-1 min-h-0 max-h-[60vh]`}>
+        <div className={`${belowHeader} px-2 flex-1 min-h-0 ${slim ? '' : 'max-h-[60vh]'}`}>
           <ScreenShareView
             stream={activeScreenShare.stream}
             sharerName={activeScreenShare.sharerName}
@@ -960,7 +1023,7 @@ export default function SpaceCallOverlay({
           tile fills the frame, so there nothing may clip. */}
       <div className={activeScreenShare
         ? 'h-32 shrink-0 [@media(max-height:500px)]:h-0 [@media(max-height:500px)]:invisible'
-        : `flex-1 min-h-0 ${tilesMayScroll ? `${ownScreenShare ? 'pt-1.5' : problemStays ? 'pt-1.5 [@media(max-height:500px)]:pt-[5.875rem]' : 'pt-[5.875rem]'} px-1.5` : `${ownScreenShare ? 'pt-2' : belowHeader} px-2`}`}>
+        : `flex-1 min-h-0 ${tilesMayScroll ? `${ownScreenShare ? 'pt-1.5' : problemStays ? (slim ? 'pt-1.5' : 'pt-1.5 [@media(max-height:500px)]:pt-[5.875rem]') : slim ? '' : 'pt-[5.875rem]'} px-1.5` : `${ownScreenShare ? 'pt-2' : belowHeader} px-2`}`}>
       <div className={`relative h-full ${tilesMayScroll ? 'overflow-clip' : ''}`}>
       <div
         ref={tilesRef}
@@ -1014,6 +1077,7 @@ export default function SpaceCallOverlay({
           stream={localStream}
           cameraLive={ownCameraLive}
           cameraUnavailable={!!cameraUnavailable}
+          slim={slim}
           containerRef={containerRef}
         />
       )}
@@ -1023,18 +1087,22 @@ export default function SpaceCallOverlay({
             shown={showControls}
             offsetY={40}
             transition={{ duration: 0.2 }}
-            className="relative mt-auto shrink-0 z-20 pb-[calc(2.5rem_+_env(safe-area-inset-bottom))] pt-6 px-6"
+            className={`relative mt-auto shrink-0 z-20 ${slim
+              ? 'pb-[calc(0.5rem_+_env(safe-area-inset-bottom))] pt-2 px-3'
+              : 'pb-[calc(2.5rem_+_env(safe-area-inset-bottom))] pt-6 px-6'}`}
             onClick={e => e.stopPropagation()}
           >
             {/* Leiste liegt auf dem Videobild → 0.1.27: Scrim + weisse Aufschrift.
                 Dieselben Knöpfe wie im 1:1-Anruf — ein gemeinsamer Baustein
                 (`CallControlButton`), keine seiten-eigenen Kreise mehr.
                 `flex-wrap`: bis zu 7 Knöpfe laufen auf einem schmalen Schirm
-                sonst aus dem Bild, statt in die zweite Reihe zu rutschen. */}
+                sonst aus dem Bild, statt in die zweite Reihe zu rutschen.
+                6864: a low window has one row; what it cannot hold is in the menu. */}
             <MediaScrim side="bottom" />
-            <div className="relative flex flex-wrap justify-center gap-3 sm:gap-5">
+            <div ref={barRef} data-call-bar="" className={`relative flex justify-center ${slim ? 'gap-2' : 'flex-wrap gap-3 sm:gap-5'}`}>
               {/* Mic — stumm ist ein echter Warn-Zustand (0.1.27) → voll rot */}
               <CallControlButton
+                compact={slim}
                 onClick={onToggleMic}
                 state={isMuted ? 'warn' : 'off'}
                 label={isMuted ? t('call.micOn') : t('call.micOff')}
@@ -1044,8 +1112,9 @@ export default function SpaceCallOverlay({
               {/* Camera — im Video-Call, seit 4893 in jedem laufenden Anruf.
                   Im Sprachanruf ist „aus" der Normalzustand, „an" hell (0.1.27);
                   im Videoanruf bleibt „aus" die Warnung. */}
-              {(mediaType === 'video' || cameraSwitch) && !cameraUnavailable && (
+              {cameraButton && (
                 <CallControlButton
+                  compact={slim}
                   onClick={handleToggleCamera}
                   state={mediaType === 'video' ? (ownCameraLive ? 'off' : 'warn') : (ownCameraLive ? 'on' : 'off')}
                   label={ownCameraLive ? t('call.cameraOff') : t('call.cameraOn')}
@@ -1054,8 +1123,9 @@ export default function SpaceCallOverlay({
               )}
 
               {/* Kamera wechseln (nur mit laufender Kamera) */}
-              {ownCameraLive && (
+              {inRow('switch') && (
                 <CallControlButton
+                  compact={slim}
                   onClick={onSwitchCamera}
                   label={t('spaceCall.switchCamera')}
                   icon={<RotateCcw size={24} aria-hidden="true" />}
@@ -1071,49 +1141,64 @@ export default function SpaceCallOverlay({
                   Browser): kein abgeblendeter Knopf und kein Hinweis „nicht
                   unterstützt" — was das Gerät nicht kann, steht nicht da (Aras).
                   Erkannt wird die Fähigkeit selbst, kein User-Agent. */}
-              {canScreenShare && screenShareSupported && (
+              {inRow('share') && (
                 <CallControlButton
+                  compact={slim}
                   onClick={onToggleScreenShare}
                   state={isScreenSharing ? 'on' : 'off'}
-                  label={isScreenSharing ? t('call.screenShareStop') : t('call.screenShare')}
+                  label={shareLabel}
                   icon={isScreenSharing ? <MonitorOff size={24} aria-hidden="true" /> : <Monitor size={24} aria-hidden="true" />}
                 />
               )}
 
               {/* Ton-Ausgabe (504o, 4470) — nur auf nativer Android-Hülle.
                   Lautsprecher an warnt nicht → hell, nicht rot (0.1.27). */}
-              {callState === 'active' && (
-                <CallAudioRouteButton state={audioRoute.state} onSelect={audioRoute.select} />
-              )}
+              <CallAudioRouteButton compact={slim} state={sound} onSelect={audioRoute.select} />
 
               {/* 556: Fragen — the number of open questions on the button
                   (0.1.39 count); the button's name says it in words. */}
-              {questions && callState === 'active' && (
+              {inRow('questions') && (
                 <span className="relative inline-flex">
                   <CallControlButton
+                    compact={slim}
                     onClick={() => setQuestionsOpen(true)}
-                    label={questionCount > 0
-                      ? t('spaceCall.questions.buttonCount', { count: questionCount })
-                      : t('spaceCall.questions.button')}
+                    label={questionsLabel}
                     icon={<MessageCircleQuestion size={24} aria-hidden="true" />}
                   />
-                  <span aria-hidden="true" className="absolute -top-1 -end-1 pointer-events-none">
-                    <Badge form="count" tone="accent" count={questionCount} ariaLabel={t('spaceCall.questions.buttonCount', { count: questionCount })} />
-                  </span>
+                  {questionsBadge}
                 </span>
               )}
 
               {/* Teilnehmer hinzufügen */}
-              {onAddParticipant && (
+              {inRow('add') && onAddParticipant && (
                 <CallControlButton
+                  compact={slim}
                   onClick={onAddParticipant}
                   label={t('call.addParticipant')}
                   icon={<UserPlus size={24} aria-hidden="true" />}
                 />
               )}
 
+              {/* 6864: what the one row of a low window cannot hold */}
+              {inMenu.size > 0 && (
+                <span className="relative inline-flex">
+                  <AppMenu
+                    side="top"
+                    align="end"
+                    // Over the call window (z-[100]), like the sound output's menu.
+                    contentClassName="z-[111]"
+                    trigger={(
+                      <CallControlButton popup compact onClick={() => {}} label={t('common.menu')} icon={<MoreVertical size={24} aria-hidden="true" />} />
+                    )}
+                    actions={(['switch', 'share', 'questions', 'add'] as const).filter((key) => inMenu.has(key)).map((key) => menuEntries[key])}
+                  />
+                  {inMenu.has('questions') && questionsBadge}
+                </span>
+              )}
+
               {/* Auflegen */}
               <CallControlButton
+                compact={slim}
                 onClick={onLeave}
                 state="hangup"
                 label={t('call.hangup')}

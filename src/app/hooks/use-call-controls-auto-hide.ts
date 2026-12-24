@@ -27,7 +27,9 @@ export function useCallControlsAutoHide(
         // Focus inside the call (a button of the controls): keep them. 6755:
         // not for the scrolling tiles merely tapped, a tap focuses them too.
         const tapped = !!active?.matches('[data-call-tiles]:not(:focus-visible)');
-        if (el && active && active !== document.body && !tapped && el.contains(active)) {
+        // 6864: a menu of the bar takes the focus out of the call while it is open.
+        const menuOpen = !!el?.querySelector('[aria-haspopup="menu"][aria-expanded="true"]');
+        if (menuOpen || (el && active && active !== document.body && !tapped && el.contains(active))) {
           arm();
           return;
         }

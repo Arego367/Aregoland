@@ -47,6 +47,8 @@ interface CallControlButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEle
    * Attribut-Namen an einem Popup-Knopf (0.3, 3636).
    */
   popup?: boolean;
+  /** 6864: 44 px instead of 56, for the one-row bar of a low window. */
+  compact?: boolean;
 }
 
 // `ghost` bringt seine eigene Hover-Rückmeldung in Theme-Rollen mit
@@ -72,6 +74,7 @@ const CallControlButton = forwardRef<HTMLButtonElement, CallControlButtonProps>(
   disabled,
   title,
   popup,
+  compact,
   ...rest
 }, ref) {
   const isDanger = state === 'warn' || state === 'hangup';
@@ -83,7 +86,7 @@ const CallControlButton = forwardRef<HTMLButtonElement, CallControlButtonProps>(
       // Bausteins — nur der Auflegen-Knopf trägt zusätzlich den Schatten, der
       // ihn als die Haupt-Aktion der Leiste heraushebt.
       variant={isDanger ? 'danger' : 'ghost'}
-      size="icon-lg"
+      size={compact ? 'icon' : 'icon-lg'}
       onClick={onClick}
       disabled={disabled}
       aria-label={popup ? undefined : label}
