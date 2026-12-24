@@ -16046,6 +16046,32 @@ const groupSender = scenarioOf({
 });
 
 /**
+ * 6785 (card 4.80): who may write into a group (group-guard-check.ts) — made-up
+ * messages handed to the app's own receive handler. `member` — a member's
+ * message is confirmed; `removed` — somebody taken out writes nothing more;
+ * `posing` — a sender naming another device than its line's; `unknown` — no
+ * group comes into being through somebody its own list lacks.
+ */
+const groupGuard = scenarioOf({
+  id: 'connection.group-guard',
+  timeoutMs: 60_000,
+  async run(ctx) {
+    await whenCards();
+    const { identity, manager } = getTestBridge();
+    const { groupGuardRun } = await import('@/app/lib/testmode/group-guard-check');
+    const run = await groupGuardRun(identity, manager);
+    try {
+      await ctx.step('member', () => run.member());
+      await ctx.step('removed', () => run.removed());
+      await ctx.step('posing', () => run.posing());
+      await ctx.step('unknown', () => run.unknown());
+    } finally {
+      run.end();
+    }
+  },
+});
+
+/**
  * 6660 (card 2 2.4.52): a child's reset to safe settings with stand-in
  * switches (safe-reset-check.ts) — this device's own stay as they are; the
  * real ones on a real child account are a person's check (P220).
@@ -25947,6 +25973,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   groupContact,
   contactLink,
   groupSender,
+  groupGuard,
   safeReset,
   requestSwitches,
   releaseAnswer,

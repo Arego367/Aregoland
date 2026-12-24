@@ -10655,6 +10655,15 @@
             "later": "Ein später gelernter Name steht auch an der alten Nachricht"
           }
         },
+        "group-guard": {
+          "title": "Gruppen-Chat: nur wer dazugehört, schreibt hinein",
+          "steps": {
+            "member": "Die Nachricht eines Mitglieds wird angenommen",
+            "removed": "Wer aus der Gruppe entfernt wurde, schreibt nichts mehr hinein",
+            "posing": "Wer sich als jemand anderes ausgibt, wird abgewiesen",
+            "unknown": "Eine unbekannte Gruppe entsteht nicht durch einen Fremden"
+          }
+        },
         "safe-reset": {
           "title": "Kind: auf sichere Einstellungen zurücksetzen",
           "steps": {

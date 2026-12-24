@@ -123,6 +123,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.contact-link", "connection", &[], &["4.33", "4.17"], &["sent", "accept", "known", "offline"], Some(6.0 * HOUR)),
     // 6660: who wrote it in a group chat — the order of names, never a device id; picture and name open the member window; a name learned later stands at old messages too (4.87, 4.15).
     row("connection.group-sender", "connection", &[], &["4.87", "4.15"], &["names", "chat", "open", "later"], None),
+    // 6785: who may write into a group — a member's message is confirmed; one taken out, a sender posing as another device and an unknown group whose list lacks the sender are refused, each for its own reason (4.80).
+    row("connection.group-guard", "connection", &[], &["4.80"], &["member", "removed", "posing", "unknown"], None),
     // 6660: a child's reset to safe settings — who sees it, „Abbrechen", what it throws, the server not reached, below 12; with stand-in switches, the device's own stay (2.4.52).
     row("connection.safe-reset", "connection", &[], &["2.4.52"], &["place", "cancel", "reset", "offline", "young"], None),
     // 6660w: the two switches for contact requests, asked of an account made for the run — the same refusal and the same plain answer at every age, one house against all, a blocked sender, the older one-switch route (4.30); the app's own request and the contact link's dialog say the refusal (4.28, 4.29).
