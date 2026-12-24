@@ -13,6 +13,7 @@ import { initIdentityContactsSync } from "@/app/lib/identities/identity-contacts
 import { staggerConnects, type ConnectStagger } from "@/app/lib/connect-stagger";
 import { useP2PHandlers } from "@/app/hooks/use-p2p-handlers";
 import { useMlsCommitReceiver } from "@/app/hooks/use-mls-commit-receiver";
+import { useMlsKeyOffer } from "@/app/hooks/use-mls-key-offer";
 import { useInboxListener } from "@/app/hooks/use-inbox-listener";
 import { useCalendarSyncOutbox } from "@/app/hooks/use-calendar-sync-outbox";
 import { useShoppingMealPlanReconcile } from "@/app/hooks/use-shopping-meal-plan-reconcile";
@@ -180,6 +181,9 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
   // (Add/Remove) via applyIncomingCommit an, damit alle Mitglieder eines
   // MLS-Großraums auf die neue Epoch mitziehen — nicht nur der Gründer.
   useMlsCommitReceiver(identity);
+  // 6832: a device not yet in a house's group offers the node its KeyPackage,
+  // whatever screen is open. Opens no line.
+  useMlsKeyOffer(identity);
 
   // 2942ad: A level change takes along the houses stored under the old one —
   // also while the house screen is closed. `saveFsk` runs this on every change

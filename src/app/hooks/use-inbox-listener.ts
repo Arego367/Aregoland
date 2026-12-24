@@ -3691,7 +3691,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                   };
                   if (writeLocal(SPACES_KEY, JSON.stringify(existing))) {
                     noteMembersDropped(msg.space_id, localSpace.members, authedMembers863, localSpace.founderId, sender2945, 'gossip');
-                    if (mlsMarked6553) console.info('[mls/6553] house runs on MLS (mark taken from the founder\'s side)', msg.space_id);
+                    if (mlsMarked6553) logDiag('connection', 'mls:house-marked', `house=${shortId(msg.space_id)}`);
                   }
                   notifySpacesChanged();
                 }
@@ -3903,7 +3903,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             const ownMissing4009 = ownPostsMissingIn(local2945?.posts, (msg as any).posts, identity?.deviceId, local2945?.listDeletedIds);
             // 6553: the check aid for P186 — the moment this device learns its house is on MLS.
             if (msg.encryptionProtocol === 'mls' && may2945('founderGoneAction') && (idx < 0 || existing[idx]?.encryptionProtocol !== 'mls')) {
-              console.info('[mls/6553] house runs on MLS (mark taken from the founder\'s side)', msg.space_id);
+              logDiag('connection', 'mls:house-marked', `house=${shortId(msg.space_id)}`);
             }
             const mergedSpace = {
               ...(idx >= 0 ? existing[idx] : {}),
