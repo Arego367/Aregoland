@@ -25857,6 +25857,25 @@ const columnFrameScenario = scenarioOf({
 });
 
 /**
+ * 6865 (card 0.1.1, 5.5.1): a long page title stands on two lines in the one
+ * header on a phone (360 px), and the header stays as high as with a short one
+ * (header-title-check.ts). `short`: one line. `long`: two lines, nothing cut.
+ * `cut`: a very long title ends after two lines, inside the header. `word`: one
+ * long word breaks. `series`: the page before editing a series occurrence is
+ * called „Termin bearbeiten". Drawn off-screen, nothing stored or sent.
+ */
+const headerTitle = scenarioOf({
+  id: 'connection.header-title',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    const { checkHeaderTitle } = await import('@/app/lib/testmode/header-title-check');
+    for (const step of ['short', 'long', 'cut', 'word', 'series'] as const) {
+      await ctx.step(step, () => checkHeaderTitle(step, ctx.signal));
+    }
+  },
+});
+
+/**
  * 4953 (card 0.1.1 exception 8, 0.1.106 → 14.2): the module gears. Renders the
  * header off-screen in this device's bundle once per module and reads it: one
  * gear named „Kreis einstellen", „Haus einstellen", „Welt einstellen",
@@ -26268,5 +26287,6 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   linkSafety,
   identityStart,
   columnFrameScenario,
+  headerTitle,
   moduleGear,
 ];

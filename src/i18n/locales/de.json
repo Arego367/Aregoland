@@ -11081,6 +11081,16 @@
             "woken": "Weckruf kommt binnen 60 s, die Seite fragt ihr Nest"
           }
         },
+        "header-title": {
+          "title": "Lange Titel im Kopf auf zwei Zeilen",
+          "steps": {
+            "short": "Kurzer Titel steht auf einer Zeile",
+            "long": "Langer Titel steht ganz auf zwei Zeilen",
+            "cut": "Sehr langer Titel endet nach zwei Zeilen im Kopf",
+            "word": "Ein langes Wort bricht um",
+            "series": "Serie ändern heißt „Termin bearbeiten“"
+          }
+        },
         "nest-diag": {
           "title": "Nest-Karte „Diagnose“ lesen",
           "steps": {

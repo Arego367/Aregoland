@@ -735,5 +735,7 @@ pub const SCENARIOS: &[Row] = &[
     // 4873: the column frame on a wide window (0.1.120, page width 0.1.50), local only.
     row("connection.column-frame", "connection", &[], &["0.1.120", "0.1.50"], &["count", "widths", "hidden", "memory"], None),
     // 4953: the module gears (0.1.1 exception 8) and Kochen's gear moved from the bar into the header (0.1.106 → 14.2).
+    // 6865: a long page title on two lines in the unchanged header, and the series question's title; drawn off-screen.
+    row("connection.header-title", "connection", &[], &["0.1.1", "5.5.1"], &["short", "long", "cut", "word", "series"], None),
     row("connection.module-gear", "connection", &[], &["0.1.1", "0.1.106", "14.2"], &["gears", "none", "cooking"], None),
 ];
