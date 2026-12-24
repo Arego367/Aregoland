@@ -28,6 +28,11 @@ html {
      wie vorher. Gesetzt wird der Wert laufend von `app/lib/keyboard-inset.ts`
      (dort steht auch, warum das Viewport-Tag allein nicht reicht). */
   --kb-inset: 0px;
+
+  /* 6882k: The upper edge of the visible area, for everything fixed to the window:
+     below the banner row, and never above where a swipe with the keyboard open has
+     pushed the visible area to (`--vv-top`, also `keyboard-inset.ts`). */
+  --visible-top: max(var(--banner-row-bottom, 0px), var(--vv-top, 0px));
 }
 
 body {

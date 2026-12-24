@@ -59,6 +59,7 @@ import { ColumnWindowContext } from '../column-slot';
 import { useTranslation } from '@/i18n/react';
 import LiveRegion from '../LiveRegion';
 import InlineError from '../InlineError';
+import { keepSwipesInWindow } from '@/app/lib/window-swipe';
 import { cn } from './utils';
 import {
   composeHandlers,
@@ -153,7 +154,7 @@ const DIALOG_PAD_DEFAULT = 'p-4';
  * and the test hand hit the wrong spot. The open animations still use
  * transforms, but only while they run.
  */
-const KB_CENTER_SM = 'sm:top-[var(--banner-row-bottom,0px)] sm:my-auto sm:mx-auto sm:h-fit';
+const KB_CENTER_SM = 'sm:top-[var(--visible-top,0px)] sm:my-auto sm:mx-auto sm:h-fit';
 /*
  * 5434: a `flex-1` child (the scrolling list of a `flex flex-col` card) takes
  * `flex-basis: 0%`. WebKitGTK (Linux app) sizes an `h-fit` card from that basis,
@@ -178,15 +179,15 @@ const FLEX_FILL_CONTENT = '[&>.flex-1]:basis-auto';
  */
 /** Immer zentrierte Karte. */
 const FIXED_CENTER =
-  'fixed inset-x-0 mx-auto top-[var(--banner-row-bottom,0px)] bottom-[var(--kb-inset,0px)] my-auto h-fit';
+  'fixed inset-x-0 mx-auto top-[var(--visible-top,0px)] bottom-[var(--kb-inset,0px)] my-auto h-fit';
 /** Unten klebendes Blatt, bis 92 % hoch. */
 const FIXED_SHEET_92 =
   'fixed inset-x-0 bottom-[var(--kb-inset,0px)]';
-const SCREEN_CAP_92 = 'max-h-[max(6rem,min(var(--sheet-max,92vh),calc(100%_-_var(--kb-inset,0px)_-_var(--banner-row-bottom,0px)_-_0.5rem_-_2*max(0px,env(safe-area-inset-top,0px)_-_var(--banner-row-bottom,0px)))))]';
+const SCREEN_CAP_92 = 'max-h-[max(6rem,min(var(--sheet-max,92vh),calc(100%_-_var(--kb-inset,0px)_-_var(--visible-top,0px)_-_0.5rem_-_2*max(0px,env(safe-area-inset-top,0px)_-_var(--visible-top,0px)))))]';
 /** Unten klebendes Blatt, bis 90 % hoch (ab `sm:` zentriert). */
 const FIXED_SHEET_90 =
   'fixed inset-x-0 bottom-[var(--kb-inset,0px)]';
-const SCREEN_CAP_90 = 'max-h-[max(6rem,min(var(--sheet-max,90vh),calc(100%_-_var(--kb-inset,0px)_-_var(--banner-row-bottom,0px)_-_0.5rem_-_2*max(0px,env(safe-area-inset-top,0px)_-_var(--banner-row-bottom,0px)))))]';
+const SCREEN_CAP_90 = 'max-h-[max(6rem,min(var(--sheet-max,90vh),calc(100%_-_var(--kb-inset,0px)_-_var(--visible-top,0px)_-_0.5rem_-_2*max(0px,env(safe-area-inset-top,0px)_-_var(--visible-top,0px)))))]';
 
 const SIZE_MAX_WIDTH: Record<Size, string> = {
   sm: 'max-w-sm',
@@ -265,6 +266,15 @@ function DialogShell(props: DialogShellProps): JSX.Element | null {
   // Beim Schließen bleibt die Fläche stehen, bis ihre Ausblendung durch ist.
   const mounted = usePresence(open, contentRef);
   const host = useOverlayHost(mounted && !asColumn);
+
+  // 6882: with the keyboard open a swipe in the window or beside it must not push
+  // the whole page (and the window with it) off the top of the screen.
+  const veilRef = React.useRef<HTMLDivElement | null>(null);
+  React.useEffect(() => {
+    if (!content || asColumn) return;
+    const undo = [content, veilRef.current].map((el) => (el ? keepSwipesInWindow(el) : null));
+    return () => undo.forEach((fn) => fn?.());
+  }, [content, asColumn]);
   const state = open ? 'open' : 'closed';
 
   const titleId = React.useId();
@@ -326,6 +336,7 @@ function DialogShell(props: DialogShellProps): JSX.Element | null {
   return createPortal(
     <DialogContext.Provider value={context}>
       <div
+        ref={veilRef}
         data-state={state}
         className={cn('inset-visible', OVERLAY_BG, overlayZ(layer), OVERLAY_ANIM)}
         onPointerDown={() => {

@@ -37,6 +37,15 @@
 export const KEYBOARD_INSET_VAR = '--kb-inset';
 
 /**
+ * 6882k: how far the visible area has been pushed DOWN the page while the keyboard
+ * is open. A swipe can move it by up to the keyboard's height (iOS: any swipe the
+ * page cannot scroll itself; Android: past a list's end). What is fixed to the page
+ * then slides out at the top, so every surface starts at this edge (`--visible-top`
+ * in `tailwind.css`) as it ends at the keyboard. 0 without a keyboard.
+ */
+export const VISIBLE_AREA_TOP_VAR = '--vv-top';
+
+/**
  * Unter dieser Höhe ist die Lücke keine Tastatur. Eine Bildschirm-Tastatur misst
  * auf dem Handy mindestens ~200 px; kleiner sind nur Browser-Leisten.
  */
@@ -80,37 +89,50 @@ let typing = false;
 let scheduled = 0;
 /** Zuletzt geschriebener Wert — spart das Anfassen des DOM bei jedem Ereignis. */
 let applied = 0;
+let appliedTop = 0;
+
+/** Does the on-screen keyboard cover part of the page right now? */
+export function keyboardOpen(): boolean {
+  return applied + appliedTop > 0;
+}
 
 function commit(): void {
   scheduled = 0;
 
   const vv = window.visualViewport;
   let next = 0;
+  let top = 0;
   if (vv && vv.scale <= 1.01) {
-    // Was unterhalb der sichtbaren Fläche noch zur Layout-Fläche gehört. Der
-    // Versatz muss mit hinein: schiebt Android das Bild hoch, statt das Fenster
-    // zu verkleinern (`adjustPan`), sitzt die sichtbare Fläche um genau diesen
-    // Betrag TIEFER in der Layout-Fläche — verdeckt bleibt nur der Rest darunter.
-    // Ohne den Abzug schöbe das Blatt um den Pan-Weg zu weit nach oben.
-    const covered = Math.round(
-      document.documentElement.clientHeight - vv.height - vv.offsetTop,
-    );
-    if (covered >= MIN_KEYBOARD_PX) next = typing ? covered : 0;
-    else if (!isTyping(document.activeElement)) typing = false; // Tastatur weg.
+    // How much the keyboard takes, wherever the visible area stands on the page
+    // (6882k). Judged without the offset: pushed all the way down nothing lies
+    // BELOW it any more, and that used to read as „keyboard gone".
+    const hidden = Math.round(document.documentElement.clientHeight - vv.height);
+    if (hidden >= MIN_KEYBOARD_PX) {
+      if (typing) {
+        // The offset splits it: that much is cut off above, the rest is covered below.
+        top = Math.min(hidden, Math.max(0, Math.round(vv.offsetTop)));
+        next = hidden - top;
+      }
+    } else if (!isTyping(document.activeElement)) typing = false; // Tastatur weg.
   }
 
-  if (next === applied) return;
+  if (next === applied && top === appliedTop) return;
+  const grew = next + top > applied + appliedTop;
   applied = next;
+  appliedTop = top;
 
   const root = document.documentElement;
   if (next > 0) root.style.setProperty(KEYBOARD_INSET_VAR, `${next}px`);
   else root.style.removeProperty(KEYBOARD_INSET_VAR);
+  if (top > 0) root.style.setProperty(VISIBLE_AREA_TOP_VAR, `${top}px`);
+  else root.style.removeProperty(VISIBLE_AREA_TOP_VAR);
 
   // Nach dem Verkleinern das Feld in Sicht holen: der Browser hat beim Fokus in
   // eine Rollfläche gescrollt, die es in dieser Höhe noch gar nicht gab.
   // `nearest` rollt nur so weit wie nötig und nur, was wirklich rollt — die
   // Seite selbst kann es nicht sein (Body ist festgenagelt).
-  if (next > 0) {
+  // Only while the keyboard comes, never when a finger pushes the area (6882k).
+  if (grew) {
     requestAnimationFrame(() => {
       const el = document.activeElement;
       if (isTyping(el)) (el as HTMLElement).scrollIntoView({ block: 'nearest' });

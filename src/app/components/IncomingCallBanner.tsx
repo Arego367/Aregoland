@@ -180,7 +180,7 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject, o
           initial={{ y: -100, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: -100, opacity: 0 }}
-          className="fixed top-[var(--banner-row-bottom,0px)] inset-x-0 z-[200] px-4 pb-4 pt-[calc(1rem_+_max(0px,env(safe-area-inset-top)_-_var(--banner-row-bottom,0px)))] bg-background backdrop-blur-xl border-b border-line shadow-2xl"
+          className="fixed top-[var(--visible-top,0px)] inset-x-0 z-[200] px-4 pb-4 pt-[calc(1rem_+_max(0px,env(safe-area-inset-top)_-_var(--visible-top,0px)))] bg-background backdrop-blur-xl border-b border-line shadow-2xl"
         >
           <div className="max-w-lg mx-auto">
             <div className="flex items-center gap-4">
