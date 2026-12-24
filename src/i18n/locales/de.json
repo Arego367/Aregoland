@@ -9964,6 +9964,16 @@
             "index": "Wolke-Index liest sich als Liste"
           }
         },
+        "cloud-trash": {
+          "title": "Wolke: Papierkorb und endgültiges Löschen",
+          "steps": {
+            "trash": "Gelöschte Datei steht im Papierkorb",
+            "restore": "Wiederhergestellte Datei steht wieder im Ordner",
+            "purge": "Endgültig gelöscht ist weg, ein Ordner nimmt alles mit",
+            "no-storage": "Ohne den Speicher des Hauses bleibt alles stehen",
+            "dialog": "Offenes Fenster sagt, warum nichts gelöscht wurde"
+          }
+        },
         "cloud-privacy": {
           "title": "Wolke: Datenschutz der eigenen Cloud",
           "steps": {

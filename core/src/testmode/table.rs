@@ -226,6 +226,8 @@ pub const SCENARIOS: &[Row] = &[
     // that names the whole card (3461dk); this one runs the card's core parts.
     row("connection.cloud-core", "connection", &[], &["10.*", "10.41", "10.42", "10.43", "10.44", "10.45", "10.46", "10.47", "10.48"], &["restore", "listing", "parts", "offload", "answer", "cut", "holders"], None),
     row("connection.cloud-index", "connection", &[], &["10.*", "10.29", "10.6", "10.1"], &["guess", "resolve", "bookmark", "index"], None),
+    // 6803: trash and final delete — own cloud with bookmarks, a made-up house without its storage, the refusal inside the open dialog.
+    row("connection.cloud-trash", "connection", &[], &["10.16"], &["trash", "restore", "purge", "no-storage", "dialog"], Some(24.0 * HOUR)),
     // 5213: the own cloud's GDPR model (10.10) — the upload form sealed, §7 names the own cloud providers, the public page word for word; nothing uploaded.
     row("connection.cloud-privacy", "connection", &[], &["10.10"], &["seal", "statement", "page"], None),
     row("connection.device-back", "connection", &[], &["0.91"], &["router", "arrow", "leave"], None),
