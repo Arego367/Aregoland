@@ -102,7 +102,7 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.button-names", "connection", &[], &["0.3", "0.1.33"], &["menu", "toggle", "screen"], None),
     row("connection.select-touch", "connection", &[], &["0.1.32", "0.1.33"], &["scroll", "tap", "mouse"], None),
     // 5137: centred sheets carry no static transform; rows are hit where they stand (0.1, 0.1.8). 6882: a full dialog stays inside the area above the keyboard.
-    row("connection.dialog-centre", "connection", &[], &["0.1", "0.1.8"], &["sheet", "card", "rows", "keyboard"], None),
+    row("connection.dialog-centre", "connection", &[], &["0.1", "0.1.8"], &["sheet", "card", "rows", "keyboard", "swipe"], None),
     // 5900: a squeezed button label wraps inside its button, never past its edges (0.1.7).
     row("connection.button-wrap", "connection", &[], &["0.1.7"], &["row", "word", "tap"], None),
     // 5969: a region stands before its text; the text lands in the same node, same role (0.1.13, 0.1.64).
@@ -331,6 +331,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calls.speaking-mark", "calls", &[], &["6.25", "11.12"], &["energy", "silent", "talking", "drawn"], None),
     row("connection.native-handover", "connection", &[], &["0.12", "0.13", "0.91", "0.132"], &["boot", "mirror", "seal", "files", "open"], None),
     row("location.gps-place-name", "location", &[], &["3.6"], &["lookup", "name"], None),
+    // 6882: the weather's city search above the keyboard — real screen, made-up hits, no place stored (3.5).
+    row("location.weather-search", "location", &[], &["3.5"], &["open", "hits", "view", "close"], None),
     row("connection.hardware-key", "connection", &[], &["0.130"], &["offered", "make", "sign"], None),
     row("connection.silent-keystore", "connection", &[], &["4.36", "4.49", "2.5", "10.27", "6.100"], &["no-touch", "sign", "roster", "child-notice", "cert"], None),
     // Every run adds and removes a device in the account's list — six hours apart is enough.

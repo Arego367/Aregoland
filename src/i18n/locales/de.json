@@ -10559,7 +10559,8 @@
             "sheet": "Blatt ohne Verschiebung in der Mitte",
             "card": "Dialog ohne Verschiebung in der Mitte",
             "rows": "Mitte jeder Zeile trifft diese Zeile",
-            "keyboard": "Volle Liste bleibt über der Tastatur ganz im Bild"
+            "keyboard": "Volle Liste bleibt über der Tastatur ganz im Bild",
+            "swipe": "Wischen schiebt das Fenster nicht aus dem Bild"
           }
         },
         "button-wrap": {
@@ -12353,6 +12354,15 @@
           "steps": {
             "lookup": "Ortssuche nach einem festen Ort fragen",
             "name": "Ort hat einen Namen"
+          }
+        },
+        "weather-search": {
+          "title": "Stadtsuche im Wetter bei offener Tastatur",
+          "steps": {
+            "open": "Stadtsuche im Wetter öffnen",
+            "hits": "Zehn Treffer stehen in der Liste",
+            "view": "Suchfeld, Kreuz und erster Treffer sind ganz zu sehen",
+            "close": "Das Kreuz schließt die Suche"
           }
         }
       },

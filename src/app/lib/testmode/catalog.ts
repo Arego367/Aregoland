@@ -11,6 +11,7 @@
  * same order.
  */
 
+import { keepSwipesInWindow } from '@/app/lib/window-swipe';
 import { DECLINED_SHARES_KEY, groupMemberShareAnswer } from '@/app/lib/share-consent';
 import { NOTIF_TEXT_DEFAULTS, NOTIF_TEXT_TABLE, type NotifTextKey } from '@/app/lib/notif-text-table';
 import { computeNotifTexts, mergeNotifTexts, notifTextMax } from '@/app/lib/notif-texts';
@@ -11332,6 +11333,28 @@ const gpsPlaceName = scenarioOf({
   },
 });
 
+/**
+ * 6882 (card 3 3.5): the weather's city search with the keyboard open — the real
+ * screen with made-up hits (weather-search-check.ts): field, close cross and first
+ * hit stay in the area above the keyboard. Nothing of the person's is changed.
+ */
+const weatherSearch = scenarioOf({
+  id: 'location.weather-search',
+  timeoutMs: 45_000,
+  async run(ctx) {
+    const { weatherSearchRun } = await import('@/app/lib/testmode/weather-search-check');
+    const search = weatherSearchRun(ctx.signal);
+    try {
+      await ctx.step('open', () => search.open());
+      await ctx.step('hits', () => search.hits());
+      await ctx.step('view', () => search.view());
+      await ctx.step('close', () => search.close());
+    } finally {
+      search.done();
+    }
+  },
+});
+
 /** Polls `test` every 2 s until it holds or `timeoutMs` passed; the last answer. */
 /**
  * 6764: a call's picture is really decoded here — an element of its own shows
@@ -15423,6 +15446,59 @@ const dialogCentre = scenarioOf({
           else html.style.removeProperty('--banner-row-bottom');
           if (before) html.style.setProperty('--kb-inset', before);
           else html.style.removeProperty('--kb-inset');
+        }
+      });
+      // 6882k: a swipe with the keyboard open pushed the page, and the window with it,
+      // off the top. No real keyboard here: the pushed area is stood in for by its
+      // edges, the swipe by made-up touches (an engine without them skips that half).
+      await ctx.step('swipe', async () => {
+        await draw('sheet');
+        const html = document.documentElement;
+        const pushed = Math.round(window.innerHeight * 0.4);
+        const before = html.style.getPropertyValue('--vv-top');
+        try {
+          html.style.setProperty('--vv-top', `${pushed}px`);
+          // The surface glides to its new place (`duration-300`).
+          await new Promise((r) => setTimeout(r, 600));
+          const r = surface().getBoundingClientRect();
+          if (window.innerHeight - pushed >= 110 && r.top < pushed - 1) {
+            throw new Error(`das Blatt beginnt bei ${Math.round(r.top)}, zu sehen ist erst ab ${pushed}`);
+          }
+        } finally {
+          if (before) html.style.setProperty('--vv-top', before);
+          else html.style.removeProperty('--vv-top');
+        }
+        if (typeof Touch !== 'function' || typeof TouchEvent !== 'function') return;
+        const box = document.createElement('div');
+        box.style.cssText = 'position:fixed;left:-10000px;top:0;width:200px;height:200px';
+        box.innerHTML = '<p>Fuß</p><div style="height:100px;overflow-y:auto"><div style="height:600px">Liste</div></div>';
+        document.body.append(box);
+        const undo = keepSwipesInWindow(box, () => true);
+        try {
+          const foot = box.children[0] as HTMLElement;
+          const list = box.children[1] as HTMLElement;
+          const row = list.children[0] as HTMLElement;
+          /** Moves a finger up by 40 px; true = the page does not get the swipe. */
+          const swipe = (target: HTMLElement): boolean => {
+            const send = (type: string, y: number) => {
+              const touch = new Touch({ identifier: 1, target, clientX: 50, clientY: y });
+              const on = type === 'touchend' ? [] : [touch];
+              return !target.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: on, targetTouches: on, changedTouches: [touch] }));
+            };
+            send('touchstart', 90);
+            const kept = send('touchmove', 50);
+            send('touchend', 50);
+            return kept;
+          };
+          if (!swipe(foot)) throw new Error('ein Wischen neben der Liste bewegt die Seite');
+          const kept = swipe(row);
+          if (kept && list.scrollTop < 30) throw new Error(`die Liste rollt nicht mit (${Math.round(list.scrollTop)} px)`);
+          if (!kept && CSS.supports('-webkit-touch-callout', 'none')) throw new Error('das iPhone bekommt das Wischen auf der Liste für die Seite');
+          list.scrollTop = 500;
+          if (!swipe(row)) throw new Error('am Ende der Liste bewegt ein Wischen die Seite');
+        } finally {
+          undo();
+          box.remove();
         }
       });
     } finally {
@@ -26134,6 +26210,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   speakingMark,
   nativeHandover,
   gpsPlaceName,
+  weatherSearch,
   hardwareKey,
   silentKeystore,
   vaultExtension,
