@@ -227,7 +227,8 @@ fn grant_id(child: &str, contact: &str) -> String {
 }
 
 /// The stored grant, members in the web's order; `undefined` ones are left out.
-fn grant_record(child: &Jv, contact: &Jv, name: Option<Jv>, jwk: Option<Jv>, issued: Jv) -> Jv {
+/// `answer` (6682): what the released person answered to the child's request.
+fn grant_record(child: &Jv, contact: &Jv, name: Option<Jv>, jwk: Option<Jv>, issued: Jv, answer: Option<&'static str>) -> Jv {
     let mut o = Jv::obj();
     o.set("childId", child.clone());
     o.set("contactId", contact.clone());
@@ -238,7 +239,18 @@ fn grant_record(child: &Jv, contact: &Jv, name: Option<Jv>, jwk: Option<Jv>, iss
         o.set("contactPublicKeyJwk", j);
     }
     o.set("issuedAt", issued);
+    if let Some(a) = answer {
+        o.set("answer", Jv::s(a));
+    }
     Jv::Obj(o)
+}
+
+/// 6682: the answer of a released person to the child's contact request, as it
+/// stands with the child and in the guardian's grant: `waiting` (asked, no
+/// answer known), `off` (their switch for requests by recommendation or link
+/// refused it), `accepted` (they hold the child). Any other text is none.
+pub(crate) fn answer_word(v: Option<&Jv>) -> Option<&'static str> {
+    ["waiting", "off", "accepted"].into_iter().find(|w| v.is_some_and(|v| v.is_str(w)))
 }
 
 /// TS `adoptReportedGrant`.
@@ -261,6 +273,15 @@ fn adopt(cx: &Context, r: &Jv, resurrected: bool) -> Result<Value, CoreError> {
     }
     let existing = find(cx, Some(&child), Some(&contact))?;
     if r.get("granted").is_some_and(Jv::truthy) {
+        let answer = answer_word(r.get("answer"));
+        // 6682: the same grant, answered meanwhile — only the answer moves.
+        if let (Some(Jv::Obj(e)), Some(a), false) = (&existing, answer, resurrected) {
+            if num(e.get("issuedAt")) == at && answer_word(e.get("answer")) != Some(a) {
+                let mut next = e.clone();
+                next.set("answer", Jv::s(a));
+                return Ok(json!({ "did": put(cx, &Jv::Obj(next))? }));
+            }
+        }
         if existing.as_ref().is_some_and(|e| num(e.get("issuedAt")) >= at) || resurrected {
             return Ok(no);
         }
@@ -274,7 +295,7 @@ fn adopt(cx: &Context, r: &Jv, resurrected: bool) -> Result<Value, CoreError> {
             Some(j) if !matches!(j, Jv::Null) => Some(j.clone()),
             _ => existing.as_ref().and_then(|e| e.get("contactPublicKeyJwk").cloned()),
         };
-        let stored = grant_record(&child, &contact, name, jwk, Jv::Num(at));
+        let stored = grant_record(&child, &contact, name, jwk, Jv::Num(at), answer);
         if !put(cx, &stored)? {
             return Ok(no);
         }
@@ -513,7 +534,10 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
                 Some(v) => v.clone(),
             };
             // `contactDisplayName: grant.contactDisplayName` — an `undefined` member is left out when written.
-            let stored = grant_record(&child, &contact, g.get("contactDisplayName").cloned(), g.get("contactPublicKeyJwk").cloned(), issued);
+            // 6682: released again while the child already has the person's yes — it stands.
+            let was = find(cx, Some(&child), Some(&contact))?.and_then(|e| answer_word(e.get("answer")));
+            let answer = if was == Some("accepted") { was } else { answer_word(g.get("answer")) };
+            let stored = grant_record(&child, &contact, g.get("contactDisplayName").cloned(), g.get("contactPublicKeyJwk").cloned(), issued, answer);
             if !put(cx, &stored)? {
                 return Ok((json!({ "stored": false }), false));
             }

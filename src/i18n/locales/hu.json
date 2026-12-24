@@ -953,7 +953,6 @@
     "insertAtChildConfirm": "{{contact}} hozzáadása ehhez a gyermekhez: {{child}}",
     "insertAtChildAlready": "már jóváhagyva",
     "insertAtChildSuccess": "{{contact}} mostantól jóvá van hagyva ennél a gyermeknél: {{child}}",
-    "insertAtChildSuccessHint": "A gyermek mostantól látja és elérheti ezt a névjegyet: {{contact}}.",
     "insertAtChildError": "A hozzáadás nem sikerült. Kérjük, próbáld meg mindjárt újra.",
     "insertAtChildOlderHint": "A nagyobb gyermekek (12 évtől) maguk döntenek — náluk használd a „Névjegy megosztása” lehetőséget, így ők maguk fogadják el a névjegyet.",
     "revokeAtChildSection": "Hívásengedély a gyermekeidnél",

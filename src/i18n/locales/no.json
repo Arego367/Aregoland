@@ -952,7 +952,6 @@
     "insertAtChildConfirm": "Sett inn {{contact}} hos {{child}}",
     "insertAtChildAlready": "allerede delt",
     "insertAtChildSuccess": "{{contact}} er nå delt hos {{child}}",
-    "insertAtChildSuccessHint": "Barnet kan nå se og nå {{contact}}.",
     "insertAtChildError": "Innsettingen gikk ikke. Prøv gjerne igjen med en gang.",
     "insertAtChildOlderHint": "Eldre barn (fra 12 år) bestemmer selv — bruk «Del kontakt» for dem, så godtar de kontakten selv.",
     "revokeAtChildSection": "Anropstilgang for barna dine",

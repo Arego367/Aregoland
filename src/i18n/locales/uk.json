@@ -952,7 +952,6 @@
     "insertAtChildConfirm": "Додати {{contact}} у {{child}}",
     "insertAtChildAlready": "вже надано доступ",
     "insertAtChildSuccess": "Доступ до {{contact}} тепер надано для {{child}}",
-    "insertAtChildSuccessHint": "Дитина тепер бачить {{contact}} і може зв'язатися з цим контактом.",
     "insertAtChildError": "Додавання не вдалося. Спробуйте, будь ласка, ще раз.",
     "insertAtChildOlderHint": "Старші діти (від 12 років) вирішують самостійно — використовуйте для них «Поділитися контактом», тоді вони самі приймуть контакт.",
     "revokeAtChildSection": "Дозвіл на дзвінки для ваших дітей",

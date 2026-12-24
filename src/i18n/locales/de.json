@@ -2048,6 +2048,7 @@
     "title": "Post"
   },
   "chat": {
+    "releaseRefused": "{{name}} nimmt gerade keine Kontakt-Anfragen an. Ihr könnt euch noch nicht schreiben oder anrufen.",
     "jumpToLatest": "Zur neuesten Nachricht",
     "call": {
       "errLocked": "Anrufen geht hier gerade nicht — dieser Chat ist gesperrt.",
@@ -2391,7 +2392,7 @@
     "insertAtChildConfirm": "{{contact}} bei {{child}} einfügen",
     "insertAtChildAlready": "schon freigegeben",
     "insertAtChildSuccess": "{{contact}} ist jetzt bei {{child}} freigegeben",
-    "insertAtChildSuccessHint": "Das Kind kann {{contact}} jetzt sehen und erreichen.",
+    "insertAtChildPendingHint": "Sobald {{contact}} die Kontakt-Anfrage annimmt, können beide schreiben und anrufen.",
     "insertAtChildError": "Das Einfügen hat nicht geklappt. Bitte gleich nochmal versuchen.",
     "insertAtChildRateLimited_one": "Zu viele Freigaben in kurzer Zeit — in {{count}} Minute geht es wieder.",
     "insertAtChildRateLimited_other": "Zu viele Freigaben in kurzer Zeit — in {{count}} Minuten geht es wieder.",
@@ -3880,6 +3881,8 @@
     "childDeliveryMarkRefused": "Nicht zugestellt",
     "childDeliveryMarkAnswerRefused": "Antwort nicht zugestellt",
     "childDeliveryResend": "Erneut senden",
+    "childReleaseWaiting": "Wartet auf die Antwort von {{name}}",
+    "childReleaseSwitchHow": "Einschalten geht auf dem Gerät von {{name}} unter Einstellungen › Menschen › Kontakte.",
     "childValueUnknown": "Auf diesem Gerät nicht bekannt",
     "childChoiceOn": "An",
     "childChoiceOff": "Aus",
@@ -10645,6 +10648,18 @@
             "old-app": "Der eine Schalter einer älteren App gilt für beide",
             "link-dialog": "Der Kontakt-Link sagt die Absage und verbindet niemanden",
             "own-house": "Eigene Wahl für ein Haus umschalten und zurückstellen"
+          }
+        },
+        "release-answer": {
+          "title": "Kontakt fürs Kind: Anfrage, Annahme und Absage",
+          "steps": {
+            "linked": "Das Kind ist verknüpft und unter 12",
+            "waiting": "Die Anfrage des Kindes kommt mit Namen an, der Verwalter liest „Wartet“",
+            "accepted": "Nach dem Annehmen weiß es der Verwalter",
+            "off": "Schalter aus: keine Anfrage, der Verwalter liest die Absage",
+            "again": "Wieder an und erneut gesendet: Die Anfrage kommt an, die Absage ist weg",
+            "blocked": "Eine Blockierung verrät sich nicht",
+            "gone": "Alle Freigaben zurückgezogen, das Kind bestätigt es"
           }
         },
         "roster-trust": {

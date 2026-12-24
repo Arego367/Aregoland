@@ -952,7 +952,6 @@
     "insertAtChildConfirm": "{{contact}} bij {{child}} invoegen",
     "insertAtChildAlready": "al vrijgegeven",
     "insertAtChildSuccess": "{{contact}} is nu vrijgegeven bij {{child}}",
-    "insertAtChildSuccessHint": "Het kind kan {{contact}} nu zien en bereiken.",
     "insertAtChildError": "Het invoegen is niet gelukt. Probeer het zo meteen nog eens.",
     "insertAtChildOlderHint": "Oudere kinderen (vanaf 12) beslissen zelf — gebruik bij hen «Contact delen», dan nemen ze het contact zelf aan.",
     "revokeAtChildSection": "Oproepvrijgave voor je kinderen",

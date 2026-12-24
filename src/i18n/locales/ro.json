@@ -1008,7 +1008,6 @@
     "insertAtChildConfirm": "Adaugă {{contact}} la {{child}}",
     "insertAtChildAlready": "deja partajat",
     "insertAtChildSuccess": "{{contact}} este acum partajat la {{child}}",
-    "insertAtChildSuccessHint": "Copilul îl poate vedea acum pe {{contact}} și îl poate contacta.",
     "insertAtChildError": "Adăugarea nu a funcționat. Te rugăm să încerci din nou imediat.",
     "insertAtChildOlderHint": "Copiii mai mari (de la 12 ani) decid singuri — folosește la ei «Partajează contact», apoi ei acceptă singuri contactul.",
     "revokeAtChildSection": "Permisiune de apel pentru copiii tăi",

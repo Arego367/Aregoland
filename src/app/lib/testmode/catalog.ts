@@ -89,7 +89,7 @@ import { announceGaveUpText, callErrorText, houseInviteText, type AnnounceWaits,
 import { answerOrder, fetchOrder, type Partner, type TestRoleName } from '@/app/lib/testmode/roles-api';
 import { sweepTesthausStrangers, sweepText } from '@/app/lib/testmode/testhaus-sweep';
 import { orderStands } from '@/app/lib/testmode/order';
-import { isLinkedChildSelfDetermined, isMyChild, loadLinkedChildren, saveLinkedChildrenFromServer } from '@/app/lib/guardian-children';
+import { getChildPublicKey, isLinkedChildSelfDetermined, isMyChild, loadLinkedChildren, saveLinkedChildrenFromServer } from '@/app/lib/guardian-children';
 import { issueChildLinkTicket } from '@/app/lib/child-link-tickets';
 import { confirmChildLinkRequest, loadIncomingChildLinkRequests } from '@/app/lib/child-link-requests';
 import { sendGuardianSettingToChildDevices } from '@/app/lib/guardian-settings-send';
@@ -15833,6 +15833,55 @@ const requestSwitches = scenarioOf({
 });
 
 /**
+ * 6682 (cards 2.5.8, 4.17, 4.26, 4.30): elternteil releases made-up people to
+ * its real linked child `kind`, whose app does the rest by itself
+ * (release-answer-check.ts). `linked` — kind is this account's child below 12;
+ * `waiting` — the person gets the child's request with its name; `accepted` —
+ * their yes reaches the guardian; `off` — their switch refuses, the guardian
+ * reads it; `again` — switched on and released again; `blocked` — a block
+ * reads as waiting; `gone` — every release taken back at the child. By hand
+ * stay the rows on the pages, the child's chat and two real people writing.
+ */
+const releaseAnswer = scenarioOf({
+  id: 'connection.release-answer',
+  timeoutMs: STANDING_CHILD_WAIT_MS + 11 * 60_000,
+  async run(ctx) {
+    if (ctx.role !== VIRTUAL_HOST_ROLE) return;
+    await whenCards();
+    if (isAccountUnverified()) {
+      for (const s of ['linked', 'waiting', 'accepted', 'off', 'again', 'blocked', 'gone']) ctx.skip(s, 'the server takes a release only from a confirmed guardian device');
+      return;
+    }
+    const { identity } = getTestBridge();
+    const child = await ctx.step('linked', async () => {
+      const p = (await partners()).find((x) => x.role === 'kind');
+      if (!p) throw new Error('die Rolle kind ist nicht vergeben');
+      await ensureStandingChild('kind', p.deviceId, {
+        identity, signal: ctx.signal, said: partnerSaid, poll: pollFor,
+        listed: async (id) => (await linkedChildRows(identity)).some((r) => r.child_id === id),
+      });
+      const jwk = getChildPublicKey(p.deviceId);
+      if (!jwk) throw new Error('der Schlüssel von kind fehlt auf diesem Gerät');
+      // From 12 the child decides itself: nothing released could be taken back.
+      if (isLinkedChildSelfDetermined(p.deviceId)) throw new Error('kind steht auf Stufe 12 oder höher — Freigaben gibt es nur darunter');
+      return { id: p.deviceId, jwk };
+    });
+    const { releaseAnswerRun } = await import('@/app/lib/testmode/release-answer-check');
+    const run = await releaseAnswerRun(identity, VIRTUAL_SERVER, child, ctx.signal);
+    try {
+      await ctx.step('waiting', () => run.waiting());
+      await ctx.step('accepted', () => run.accepted());
+      await ctx.step('off', () => run.off());
+      await ctx.step('again', () => run.again());
+      await ctx.step('blocked', () => run.blocked());
+      await ctx.step('gone', () => run.gone());
+    } finally {
+      await run.end();
+    }
+  },
+});
+
+/**
  * 3642cd: the app model runs in the shared core (0.134) — on this device's
  * engine, not only in the gate's browser. The start module stands, the cards
  * module comes after the first paint (0.134.5); the age gate answers from the
@@ -25612,6 +25661,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   groupContact,
   contactLink,
   requestSwitches,
+  releaseAnswer,
   rosterTrust,
   nestCardTravel,
   updateReady,

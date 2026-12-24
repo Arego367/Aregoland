@@ -952,7 +952,6 @@
     "insertAtChildConfirm": "Вмъкване на {{contact}} при {{child}}",
     "insertAtChildAlready": "вече споделен",
     "insertAtChildSuccess": "{{contact}} вече е споделен при {{child}}",
-    "insertAtChildSuccessHint": "Детето вече може да вижда и да се свързва с {{contact}}.",
     "insertAtChildError": "Вмъкването не проработи. Моля, опитай отново веднага.",
     "insertAtChildOlderHint": "По-големите деца (от 12 години) решават сами — за тях използвай «Споделяне на контакт», тогава те сами приемат контакта.",
     "revokeAtChildSection": "Разрешение за обаждания за твоите деца",

@@ -36,6 +36,7 @@
 
 import { logDiag, shortId } from "@/app/lib/diagnostics";
 import type { ShareableName } from "@/app/lib/shareable-name";
+import { noteReleaseAnswer, releaseAnswerHere } from "@/app/lib/release-answer";
 import { UserIdentity, getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { createSharePayload, encodePayload, serverVisiblePayload, sentPayloadTtl, ContactSharePayload } from "@/app/auth/share";
@@ -704,6 +705,8 @@ export async function sendContactRequest(
     if (coMember) r = { ok: true, status: 202, error: null, delivered: await asked };
     else noteAskRefused(targetDeviceId, Date.now(), from ? identity.deviceId : undefined);
   }
+  // 6682: asked for a person a guardian released to this child — the guardian reads what came back.
+  if (!from && (r.ok || r.status === 403)) noteReleaseAnswer(targetDeviceId, r.ok ? "waiting" : "off");
   const handed = r.delivered !== true || !coMember || await asked;
   settleAfterSend(handed ? r : { ...r, delivered: false }, job, parkedNow);
   // 746 (B2) / 1377f: taken but not handed live → a content-free wake, at most
@@ -1206,9 +1209,10 @@ export function onPairPeerPresent(identity: UserIdentity | null, peerDeviceId: s
   // 4458z (core `present`): the pairing and the request end; the
   // recommendations go again — not for a touch account (456).
   // 6660: a co-member sits there for the group's messages, contact or not — then
-  // nothing ends, everything goes again.
+  // nothing ends, everything goes again. 6682: likewise a person released to this
+  // child who has not said yes — their app keeps the room for a stranger's row too.
   const plan = pairingAsk<{ end: ContactOutboxItem["kind"][]; resend: number[] }>({
-    q: "present", touch: requiresTouchToSign(identity), kinds: items.map((i) => i.kind), group: isMemberOfAnyGroup(peerDeviceId),
+    q: "present", touch: requiresTouchToSign(identity), kinds: items.map((i) => i.kind), group: isMemberOfAnyGroup(peerDeviceId) || (releaseAnswerHere(peerDeviceId) ?? "accepted") !== "accepted",
   });
   for (const kind of plan.end) removeContactOutbox(kind, peerDeviceId);
   const again = plan.resend.map((i) => items[i]);
@@ -1286,7 +1290,9 @@ export async function answerKnownContactRequest(
   now = Date.now(),
 ): Promise<boolean> {
   if (!identity || !claimKnownRequestAnswer(peerDeviceId, fromIdentityId, now)) return false;
-  return sendSymPairing(identity, peerDeviceId, peerKey);
+  const sent = await sendSymPairing(identity, peerDeviceId, peerKey);
+  if (sent && !fromIdentityId) noteReleaseAnswer(peerDeviceId, "accepted");
+  return sent;
 }
 
 /**

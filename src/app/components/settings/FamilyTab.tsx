@@ -1,5 +1,5 @@
 import { appLocale } from "@/app/lib/clock-format";
-import { NO_NAME } from "@/app/lib/shareable-name";
+import { NO_NAME, wireName } from "@/app/lib/shareable-name";
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import SelectField from "@/app/components/SelectField";
 import { Award, Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, Inbox, Layers, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2, Users, UserCog, Calendar } from "lucide-react";
@@ -37,7 +37,7 @@ import {
   type IncomingChildLinkRequest,
 } from "@/app/lib/child-link-requests";
 import { loadLinkedChildren, removeLinkedChildFromCache, saveLinkedChildrenFromServer, childOwnName } from "@/app/lib/guardian-children";
-import { loadCallGrants, approveContactForChild, removeCallGrant, notifyContactRevoked, CALL_GRANTS_UPDATED_EVENT, HELD_REVOKES_CHANGED_EVENT, loadHeldContactRevokes, ApprovalRateLimited } from "@/app/lib/contact-grants";
+import { loadCallGrants, approveContactForChild, removeCallGrant, notifyContactRevoked, CALL_GRANTS_UPDATED_EVENT, HELD_REVOKES_CHANGED_EVENT, loadHeldContactRevokes, ApprovalRateLimited, releaseAnswerOf } from "@/app/lib/contact-grants";
 import {
   loadPendingChildRequests,
   acceptPendingChildRequest,
@@ -91,6 +91,7 @@ import SectionTile from "../SectionTile";
 import SettingRow from "../SettingRow";
 import ActionRow from "../ActionRow";
 import DeliveryMark, { AnswerMark } from "./DeliveryMark";
+import { ReleaseRefused, ReleaseWaiting } from "@/app/components/ReleaseAnswerNotice";
 
 /**
  * 1979e (0.1.88): Wie viele Bitten noch eine ANTWORT wollen — eine
@@ -1518,7 +1519,9 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // derselbe signierte Verwalter-Pfad (approveContactForChild) wie „Beim Kind
     // einfügen" im Kontakt-Profil und wie das Annehmen einer Inbox-Anfrage. Das
     // Kind bekommt den Kontakt sofort (kein Annehmen) + einen Bescheid-Toast.
-    const handleReleaseContact = async (c: StoredContact) => {
+    // 6682: `again` = „Erneut senden" after a refusal: the child's device asks
+    // the person anew; nothing was newly released, so nothing says so.
+    const handleReleaseContact = async (c: Pick<StoredContact, 'deviceId' | 'publicKeyJwk'>, again?: { name: string }) => {
       if (!identity || !c.publicKeyJwk) { setReleaseFailed(true); return; }
       setReleaseFailed(false);
       setReleasePartial(null);
@@ -1541,7 +1544,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               contactDeviceId: c.deviceId,
               // Reist verschlüsselt zum Kind: ohne meinen Spitznamen (0.1.60) —
               // `contactName` ist die Anzeige hier.
-              contactDisplayName: resolveKnownShareableName(c.deviceId) ?? NO_NAME,
+              contactDisplayName: resolveKnownShareableName(c.deviceId) ?? (again ? wireName(again.name) : NO_NAME),
               contactPublicKeyJwk: c.publicKeyJwk,
               childPublicKeyJwk: getChildPublicKey(d.child_id),
             });
@@ -1553,10 +1556,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         setGrantsVersion(v => v + 1);
         // 2943 D14: some devices refused — say so instead of „released".
         if (okCount < groupDevices.length) {
-          setReleasePartial({ contact: contactName(c), ok: okCount, total: groupDevices.length });
+          setReleasePartial({ contact: contactName(c as StoredContact), ok: okCount, total: groupDevices.length });
           return;
         }
-        setReleaseDone(contactName(c));
+        if (!again) setReleaseDone(contactName(c as StoredContact));
       } catch {
         setReleaseFailed(true);
       } finally {
@@ -2857,6 +2860,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         const already = releasedContactIds.has(deviceId);
                         const busy = releaseBusyId === deviceId;
                         const freigabeAbgelehnt = abgelehnt.has(contactDeliveryKey(deviceId));
+                        // 6682: the person's answer to the child's request — once the release itself is there.
+                        const answer = already && !freigabeAbgelehnt && !freigabeWartet(deviceId) ? releaseAnswerOf(kindGeraete, deviceId) : null;
+                        const grant = childGrants.find(g => g.contactId === deviceId);
+                        const askKey = c?.publicKeyJwk ?? grant?.contactPublicKeyJwk;
                         return (
                           // 478: Schon freigegebene Kontakte sind jetzt antippbar zum
                           // Zurückziehen (vorher nur deaktiviert). Nicht-freigegebene
@@ -2872,6 +2879,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                                   {already && <p className="text-xs text-fg-muted">{t('settings.childReleasedHint')}</p>}
                                   {/* 0.1.88: unter allem, was die Zeile über den Wert sagt. */}
                                   {!freigabeAbgelehnt && freigabeWartet(deviceId) && <DeliveryMark className="mt-0.5" />}
+                                  {answer === 'waiting' && <ReleaseWaiting name={nm} className="mt-0.5" />}
                                 </div>
                               </div>
                               {already ? <UserMinus size={18} className="text-danger shrink-0" aria-hidden="true" /> : busy ? <span className="text-xs text-fg-muted" aria-hidden="true">…</span> : <Plus size={18} className="text-accent shrink-0" aria-hidden="true" />}
@@ -2880,6 +2888,16 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                                 OUTSIDE the row button — a button in a button is no
                                 control (0.1.68's X with „Erneut senden", 0.1.88). */}
                             {freigabeAbgelehnt && zustellMarke(contactDeliveryKey(deviceId), false, 'px-4 pb-3 -mt-2')}
+                            {/* The row button's label replaces its content — the waiting line is said here. */}
+                            <LiveRegion tone="polite" className="sr-only">
+                              {answer === 'waiting' && t('settings.childReleaseWaiting', { name: nm })}
+                            </LiveRegion>
+                            <LiveRegion tone="polite" className="px-4 pb-4 -mt-1">
+                              {answer === 'off' && (
+                                <ReleaseRefused name={nm} busy={releaseBusyId !== null || !trusted}
+                                  onResend={askKey ? () => void handleReleaseContact({ deviceId, publicKeyJwk: askKey }, { name: grant?.contactDisplayName ?? '' }) : undefined} />
+                              )}
+                            </LiveRegion>
                           </div>
                         );
                       })}

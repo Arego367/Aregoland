@@ -953,7 +953,6 @@
     "insertAtChildConfirm": "إضافة «{{contact}}» لدى «{{child}}»",
     "insertAtChildAlready": "مُتاح بالفعل",
     "insertAtChildSuccess": "تم الآن إتاحة «{{contact}}» لدى «{{child}}»",
-    "insertAtChildSuccessHint": "يمكن للطفل الآن رؤية جهة الاتصال «{{contact}}» والتواصل معها.",
     "insertAtChildError": "لم تنجح الإضافة. حاول مرة أخرى بعد قليل.",
     "insertAtChildOlderHint": "الأطفال الأكبر (من 12 عاماً) يقررون بأنفسهم — استخدم معهم «مشاركة جهة الاتصال»، فيقبلون الجهة بأنفسهم.",
     "revokeAtChildSection": "إذن الاتصال لأطفالك",

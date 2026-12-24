@@ -952,7 +952,6 @@
     "insertAtChildConfirm": "Umetni {{contact}} kod {{child}}",
     "insertAtChildAlready": "već odobreno",
     "insertAtChildSuccess": "{{contact}} je sada odobren kod {{child}}",
-    "insertAtChildSuccessHint": "Dijete sada može vidjeti {{contact}} i stupiti u kontakt.",
     "insertAtChildError": "Umetanje nije uspjelo. Pokušaj ponovno odmah.",
     "insertAtChildOlderHint": "Starija djeca (od 12 godina) odlučuju sama — kod njih koristi «Podijeli kontakt», tada oni sami prihvaćaju kontakt.",
     "revokeAtChildSection": "Odobrenje poziva za tvoju djecu",

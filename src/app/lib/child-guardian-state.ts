@@ -57,7 +57,7 @@ import { localKey } from "@/app/lib/local-store";
 import { getChildProfile, getChildPublicKey, isMyChild, loadChildProfiles } from "@/app/lib/guardian-children";
 import { adoptReportedChildProfile } from "@/app/lib/child-profile-sync";
 import { adoptReportedSetting, mirrorKeyFor, GUARDIAN_MIRROR_UPDATED_EVENT } from "@/app/lib/guardian-mirror";
-import { adoptReportedGrant, CALL_GRANTS_UPDATED_EVENT } from "@/app/lib/contact-grants";
+import { adoptReportedGrant, openReleaseSealCerts, CALL_GRANTS_UPDATED_EVENT } from "@/app/lib/contact-grants";
 import { childProfileDeliveryKey, childProfileReportDeliveryKey, contactDeliveryKey, dropSupersededGuardianDelivery, sendChildProfileDelivery, settingDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { isChildSelfDetermined, loadVerwalterApproved, isChildAccount } from "@/app/lib/child-lock";
@@ -65,6 +65,7 @@ import { contactGrantSubject } from "@/app/lib/guardian-grant-ledger";
 import { loadGuardianQuietHours } from "@/app/lib/quiet-hours";
 import { loadVisibleSpaceIds } from "@/app/lib/calendar-proposals";
 import { currentGuardianRewardSetting, guardianRewardPayload } from "@/app/lib/task-rewards";
+import type { ReleaseAnswer } from "@/app/lib/release-answer";
 import { actCard, cardsReady, queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
 
 /** Was dieses Kind-Gerät von seinen Verwaltern übernommen hat. */
@@ -89,7 +90,7 @@ function stateAct<T>(action: Record<string, unknown>): T {
 export interface ChildGuardianState {
   profile?: { data: Record<string, unknown>; at: string };
   settings: Record<string, { payload: string; at: string }>;
-  contacts: Record<string, { granted: boolean; at: string; name?: string; publicKeyJwk?: JsonWebKey }>;
+  contacts: Record<string, { granted: boolean; at: string; name?: string; publicKeyJwk?: JsonWebKey; answer?: ReleaseAnswer }>;
   // Until 3791 a report also carried `calendarSubs` (the guardian-approved
   // calendar subscriptions). There are none any more; an older report that
   // still carries the field is read without it.
@@ -142,13 +143,15 @@ export function recordGuardianContact(
   contactId: string,
   granted: boolean,
   at: string,
-  extra: { name?: string; publicKeyJwk?: JsonWebKey | null } = {},
+  /** `fresh` (6682): the contact is new on this device — an earlier answer of the person counts no more. */
+  extra: { name?: string; publicKeyJwk?: JsonWebKey | null; fresh?: boolean } = {},
 ): void {
   if (!contactId || typeof at !== "string") return;
   const out = stateAct<{ send: boolean }>({
     op: "recordContact", contact: String(contactId), granted: granted === true, at,
     ...(extra.name ? { name: String(extra.name) } : {}),
     ...(extra.publicKeyJwk ? { jwk: JSON.stringify(extra.publicKeyJwk) } : {}),
+    ...(extra.fresh ? { fresh: true } : {}),
   });
   if (out.send) scheduleChildGuardianStateSend("change");
 }
@@ -391,7 +394,9 @@ export function pullChildGuardianStates(connection: object): void {
   pulledConnections.add(connection);
   const pullId = neuePullKennung();
   for (const childId of ids) {
-    relayToInbox(childId, pullFrame(childId, pullId));
+    // 6682: beside the question, never believed as such — each certificate proves itself against its person's key.
+    const certs = openReleaseSealCerts(childId);
+    relayToInbox(childId, { ...pullFrame(childId, pullId), ...(Object.keys(certs).length ? { contact_seal_certs: certs } : {}) });
   }
 }
 
@@ -456,7 +461,7 @@ export function adoptChildGuardianState(childId: string, state: ChildGuardianSta
   const plan = stateAsk<{
     profile: { data: string; at: string; name: string } | null;
     settings: { kategorie: string; payload: string; at: string }[];
-    contacts: { contactId: string; granted: boolean; at: string; name?: string; jwk?: string }[];
+    contacts: { contactId: string; granted: boolean; at: string; name?: string; jwk?: string; answer?: ReleaseAnswer }[];
   }>({ q: "adoptPlan", child: String(childId), state: JSON.stringify(state) });
 
   if (plan.profile) {
@@ -490,6 +495,7 @@ export function adoptChildGuardianState(childId: string, state: ChildGuardianSta
       atMs: Date.parse(e.at),
       contactDisplayName: e.name,
       contactPublicKeyJwk: e.jwk === undefined ? undefined : (JSON.parse(e.jwk) as JsonWebKey),
+      ...(e.answer ? { answer: e.answer } : {}),
     });
     if (changed) grantsChanged = true;
     dropSupersededGuardianDelivery(childId, contactDeliveryKey(e.contactId), e.at);

@@ -104,7 +104,11 @@ pub enum Action {
     /// TS `recordGuardianSetting`: `{send}`.
     RecordSetting { kategorie: String, payload: String, at: String },
     /// TS `recordGuardianContact`: `{send}`.
-    RecordContact { contact: String, granted: bool, at: String, name: Option<String>, jwk: Option<String> },
+    /// `fresh`: the contact is new on this child device — an answer it gave before counts no more.
+    RecordContact { contact: String, granted: bool, at: String, name: Option<String>, jwk: Option<String>, fresh: bool },
+    /// 6682: what the released person answered to this child's contact request
+    /// (`waiting`, `off`, `accepted`): `{send}` — true when the state changed.
+    ContactAnswer { contact: String, answer: String },
     /// TS `clearChildGuardianState`.
     Clear,
     /// The legacy move with what the web read: `settings` per category the
@@ -150,7 +154,8 @@ impl Action {
         Ok(match op.as_str() {
             "recordProfile" => Action::RecordProfile { profile: m.string("profile")?, at: m.string("at")? },
             "recordSetting" => Action::RecordSetting { kategorie: m.string("kategorie")?, payload: m.string("payload")?, at: m.string("at")? },
-            "recordContact" => Action::RecordContact { contact: m.string("contact")?, granted: m.bool("granted")?, at: m.string("at")?, name: m.opt_string("name")?, jwk: m.opt_string("jwk")? },
+            "recordContact" => Action::RecordContact { contact: m.string("contact")?, granted: m.bool("granted")?, at: m.string("at")?, name: m.opt_string("name")?, jwk: m.opt_string("jwk")?, fresh: m.opt_value("fresh")? == Some(Value::Bool(true)) },
+            "contactAnswer" => Action::ContactAnswer { contact: m.string("contact")?, answer: m.string("answer")? },
             "clear" => Action::Clear,
             "migrate" => Action::Migrate {
                 child: m.bool("child")?,
@@ -366,6 +371,9 @@ fn adopt_plan(child: &str, st: &Jv) -> Value {
             if let Some(j) = e.get("publicKeyJwk").filter(|j| j.truthy() && is_obj(Some(j))) {
                 c["jwk"] = json!(j.text());
             }
+            if let Some(a) = super::contact_grants::answer_word(e.get("answer")) {
+                c["answer"] = json!(a);
+            }
             contacts.push(c);
         }
     }
@@ -494,11 +502,27 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
             }
             json!({ "send": send })
         }
-        Action::RecordContact { contact, granted, at, name, jwk } => {
+        Action::ContactAnswer { contact, answer } => {
+            let mut send = false;
+            let mut s = load(cx);
+            if let (Some(Jv::Obj(mut e)), Some(word)) = (entry(&s.contacts, &contact), super::contact_grants::answer_word(Some(&Jv::s(&answer)))) {
+                let held = super::contact_grants::answer_word(e.get("answer"));
+                // Accepted stands: a later request refused at the switch does not undo the contact.
+                if matches!(e.get("granted"), Some(Jv::Bool(true))) && held != Some("accepted") && held != Some(word) {
+                    e.set("answer", Jv::s(word));
+                    set_entry(&mut s.contacts, &contact, Jv::Obj(e));
+                    send = save(cx, &s);
+                }
+            }
+            json!({ "send": send })
+        }
+        Action::RecordContact { contact, granted, at, name, jwk, fresh } => {
             let mut send = false;
             if !contact.is_empty() && parse(&at).is_some() {
                 let mut s = load(cx);
                 let held = entry(&s.contacts, &contact).filter(|h| h.truthy());
+                // 6682: released again — what the person answered still stands.
+                let answer = held.as_ref().filter(|h| granted && !fresh && matches!(h.get("granted"), Some(Jv::Bool(true)))).and_then(|h| super::contact_grants::answer_word(h.get("answer")));
                 if !held.is_some_and(|h| ts(cx, h.get("at")) > ts_text(cx, &at)) {
                     let mut e = Jv::obj();
                     e.set("granted", Jv::Bool(granted));
@@ -509,6 +533,9 @@ pub fn act(cx: &Context, a: Action) -> Result<(Value, bool), CoreError> {
                         }
                         if let Some(j) = jwk.as_deref().and_then(Jv::parse).filter(Jv::truthy) {
                             e.set("publicKeyJwk", j);
+                        }
+                        if let Some(a) = answer {
+                            e.set("answer", Jv::s(a));
                         }
                     }
                     set_entry(&mut s.contacts, &contact, Jv::Obj(e));

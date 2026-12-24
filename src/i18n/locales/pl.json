@@ -952,7 +952,6 @@
     "insertAtChildConfirm": "Wstaw {{contact}} u {{child}}",
     "insertAtChildAlready": "już udostępniono",
     "insertAtChildSuccess": "Udostępniono {{contact}} u {{child}}",
-    "insertAtChildSuccessHint": "Dziecko widzi teraz {{contact}} i może się z tym kontaktem skontaktować.",
     "insertAtChildError": "Wstawienie się nie powiodło. Spróbuj ponownie za chwilę.",
     "insertAtChildOlderHint": "Starsze dzieci (od 12 lat) decydują same — użyj wtedy opcji «Udostępnij kontakt», a dziecko samo zaakceptuje kontakt.",
     "revokeAtChildSection": "Zezwolenia na połączenia dla Twoich dzieci",

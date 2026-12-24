@@ -1,0 +1,201 @@
+/**
+ * 6682 — a contact released for a child (cards 2.5.8, 4.17, 4.26, 4.30), run by
+ * `connection.release-answer` on elternteil: the guardian's app releases
+ * accounts made for this run to the real linked child `kind`. kind's app takes
+ * the release, asks the person and reports the answer back by itself; nothing
+ * on kind belongs to the test. At the end every release is taken back, which
+ * removes contact and chat at the child.
+ */
+
+import { getSigningKey, type UserIdentity } from '@/app/auth/identity';
+import { encodePayload } from '@/app/auth/share';
+import { approveContactForChild, loadHeldContactRevokes, notifyContactRevoked, releaseAnswerOf, removeCallGrant, ApprovalRateLimited } from '@/app/lib/contact-grants';
+import { decryptStringFromSender, encryptStringForRecipient } from '@/app/lib/cross-owner-crypto';
+import { sealCertPayload } from '@/app/lib/device-seal-key';
+import { contactDeliveryKey, waitingDeliveryKeys } from '@/app/lib/guardian-delivery-outbox';
+import { LEARNED_IDENTITY_KEYS_KEY, learnSealCert } from '@/app/lib/learned-identity-keys';
+import type { ReleaseAnswer } from '@/app/lib/release-answer';
+import { readLocal, writeLocal } from '@/app/lib/local-store';
+import { wireName } from '@/app/lib/shareable-name';
+import { brakeWaiter, ensureLevel, freshAccount, goOnline, postJson, signAs, type VirtualAccount, type VirtualLine, type VirtualServer } from '@/app/lib/testmode/virtual-accounts';
+
+const NAME = wireName('Testlauf Freigabe');
+/** The child's device answers between two scenarios of its own round, its report leaves after a short pause. */
+const WAIT_MS = 90_000;
+const QUIET_MS = 5_000;
+
+export interface ReleaseAnswerRun {
+  /** Switch on: the person gets the child's request with its name, the guardian reads „waiting". */
+  waiting(): Promise<void>;
+  /** The person accepts: the guardian reads „accepted". */
+  accepted(): Promise<void>;
+  /** Switch off: no request arrives, the guardian reads „off". */
+  off(): Promise<void>;
+  /** Switched on, released again: the request arrives, accepting clears the refusal. */
+  again(): Promise<void>;
+  /** A person who blocked the child: the guardian reads „waiting", nothing of the block. */
+  blocked(): Promise<void>;
+  /** Every release taken back, and the child said so. */
+  gone(): Promise<void>;
+  end(): Promise<void>;
+}
+
+interface Person extends VirtualAccount { line: VirtualLine; frames: Record<string, unknown>[]; sealPrivate: JsonWebKey }
+
+export async function releaseAnswerRun(
+  me: UserIdentity, server: VirtualServer, child: { id: string; jwk: JsonWebKey }, signal: AbortSignal,
+): Promise<ReleaseAnswerRun> {
+  const pastBrake = brakeWaiter(signal);
+  const people: Person[] = [];
+  const released = new Set<string>();
+  let first: Person | null = null;
+  let refusing: Person | null = null;
+
+  const until = async (ok: () => boolean, ms = WAIT_MS) => {
+    for (const stop = Date.now() + ms; Date.now() < stop && !signal.aborted;) {
+      if (ok()) return true;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    return ok();
+  };
+
+  const person = async (): Promise<Person> => {
+    const acc = await freshAccount();
+    const seal = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+    const [sealPublic, sealPrivate] = await Promise.all([crypto.subtle.exportKey('jwk', seal.publicKey), crypto.subtle.exportKey('jwk', seal.privateKey)]);
+    const at = Date.now();
+    const cert = { jwk: sealPublic, at, sig: await signAs(acc, sealCertPayload(acc.id, sealPublic, at)) };
+    const line = await goOnline(server, acc, cert);
+    const p: Person = { ...acc, line, frames: [], sealPrivate };
+    people.push(p);
+    line.ws.addEventListener('message', (ev) => {
+      try { p.frames.push(JSON.parse(String(ev.data)) as Record<string, unknown>); } catch { /* no frame of ours */ }
+    });
+    await ensureLevel(server, acc, 18);
+    // A contact of the guardian: its app knows what the person's phone opens with; the child learns it only from there.
+    if (!await learnSealCert(acc.id, acc.jwk, cert)) throw new Error('die Siegel-Beglaubigung der Person wurde nicht angenommen');
+    return p;
+  };
+
+  const requests = (p: Person) => p.frames.filter((f) => f.type === 'contact_request' && atob(String(f.payload)).includes(child.id));
+
+  const release = async (p: Person) => {
+    p.frames.length = 0;
+    released.add(p.id);
+    try {
+      await approveContactForChild({
+        signingKey: getSigningKey(me), guardianId: me.deviceId, childId: child.id,
+        contactDeviceId: p.id, contactDisplayName: NAME, contactPublicKeyJwk: p.jwk, childPublicKeyJwk: child.jwk,
+      });
+    } catch (err) {
+      if (err instanceof ApprovalRateLimited) throw new Error('der Server bremst Freigaben (429) — nicht geprüft');
+      throw err;
+    }
+  };
+
+  const reads = async (p: Person, want: ReleaseAnswer, when: string) => {
+    if (await until(() => releaseAnswerOf([child.id], p.id) === want)) return;
+    throw new Error(`${when}: beim Verwalter steht „${releaseAnswerOf([child.id], p.id) ?? 'nichts'}" statt „${want}"`);
+  };
+
+  const mustArrive = async (p: Person, when: string) => {
+    if (!await until(() => requests(p).length > 0)) throw new Error(`${when}: die Anfrage des Kindes kam nicht an`);
+    const name = await decryptStringFromSender(p.sealPrivate, p.id, String(requests(p)[0].sealed ?? ''))
+      .then((text) => (JSON.parse(text) as { displayName?: string }).displayName, () => null);
+    if (name === null) throw new Error(`${when}: der Name in der Anfrage lässt sich nicht öffnen, dort steht „Unbekannt"`);
+    if (!name) throw new Error(`${when}: die Anfrage trägt keinen Namen`);
+  };
+
+  /** „Annehmen" in the person's app: the pairing goes back. */
+  const accept = async (p: Person) => {
+    const r = await pastBrake(() => postJson(server, `/sym-pairing/${encodeURIComponent(child.id)}`, async () => {
+      const timestamp = Date.now();
+      return {
+        payload: encodePayload({ v: 1, deviceId: p.id, displayName: '', publicKeyJwk: p.jwk, exp: timestamp + 600_000, n: crypto.randomUUID() }),
+        sealed: await encryptStringForRecipient(child.id, child.jwk, JSON.stringify({ displayName: NAME })),
+        signature: await signAs(p, `sym-pairing|${p.id}|${child.id}|${timestamp}`),
+        timestamp,
+      };
+    }), (a) => a.status === 429);
+    if (r.status !== 202 && r.status !== 200) throw new Error(`das Annehmen kam beim Server nicht an (${r.status} ${String(r.json?.error ?? '')})`);
+  };
+
+  const linkSwitch = async (p: Person, on: boolean) => {
+    const r = await postJson(server, '/contact-request-policy/state', async () => {
+      const timestamp = Date.now();
+      const link = on ? '1' : '0';
+      return {
+        deviceId: p.id, house: '-', link, houses: '-', timestamp, publicKeyJwk: p.jwk,
+        signature: await signAs(p, `contact-request-state|${p.id}|-|${link}|-|${timestamp}`),
+      };
+    });
+    if (r.status !== 200) throw new Error(`der Schalter der Person wurde nicht angenommen (${r.status} ${String(r.json?.error ?? '')})`);
+  };
+
+  const takeBack = async () => {
+    const ids = [...released];
+    released.clear();
+    for (const id of ids) removeCallGrant(child.id, id);
+    if (ids.length) await notifyContactRevoked(ids.map((contactId) => ({ childId: child.id, contactId })));
+    return ids;
+  };
+
+  return {
+    async waiting() {
+      first = await person();
+      await release(first);
+      await mustArrive(first, 'freigegeben');
+      await reads(first, 'waiting', 'Anfrage angekommen, noch nicht beantwortet');
+    },
+    async accepted() {
+      await accept(first!);
+      await reads(first!, 'accepted', 'angenommen');
+    },
+    async off() {
+      refusing = await person();
+      await linkSwitch(refusing, false);
+      await release(refusing);
+      await reads(refusing, 'off', 'Schalter aus');
+      if (requests(refusing).length) throw new Error('die abgelehnte Anfrage kam trotzdem an');
+    },
+    async again() {
+      await linkSwitch(refusing!, true);
+      await release(refusing!);
+      await mustArrive(refusing!, 'erneut gesendet');
+      await reads(refusing!, 'waiting', 'erneut gesendet');
+      await accept(refusing!);
+      await reads(refusing!, 'accepted', 'nach der Absage angenommen');
+    },
+    async blocked() {
+      const p = await person();
+      const r = await postJson(server, '/contact-ban', async () => {
+        const timestamp = Date.now();
+        return {
+          target_id: child.id, timestamp, blocker_public_key_jwk: p.jwk,
+          signature: await signAs(p, `contact-ban-set|${p.id}|${child.id}|${timestamp}`),
+        };
+      }, { 'x-aregoland-id': p.id });
+      if (r.status !== 200) throw new Error(`/contact-ban antwortete ${r.status} (${String(r.json?.error ?? '')})`);
+      await release(p);
+      // The release itself has to be there first, or „waiting" says nothing.
+      if (!await until(() => !waitingDeliveryKeys([child.id], '').has(contactDeliveryKey(p.id)))) throw new Error('das Kind hat die Freigabe nicht bestätigt');
+      await new Promise((r2) => setTimeout(r2, QUIET_MS));
+      if (requests(p).length) throw new Error('die Anfrage eines blockierten Kindes kam an');
+      await reads(p, 'waiting', 'das Kind ist blockiert');
+    },
+    async gone() {
+      const ids = await takeBack();
+      const held = () => loadHeldContactRevokes([child.id]).filter((h) => ids.includes(h.contactId));
+      if (!await until(() => held().length === 0)) throw new Error(`das Kind hat ${held().length} von ${ids.length} Rücknahmen nicht bestätigt`);
+    },
+    async end() {
+      const learned = readLocal(LEARNED_IDENTITY_KEYS_KEY);
+      if (learned) {
+        const kept = Object.entries(JSON.parse(learned) as Record<string, unknown>).filter(([id]) => !people.some((p) => p.id === id));
+        writeLocal(LEARNED_IDENTITY_KEYS_KEY, JSON.stringify(Object.fromEntries(kept)));
+      }
+      for (const p of people) p.line.ws.close();
+      await takeBack();
+    },
+  };
+}

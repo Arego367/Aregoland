@@ -952,7 +952,6 @@
     "insertAtChildConfirm": "Ievietot {{contact}} pie {{child}}",
     "insertAtChildAlready": "jau kopīgots",
     "insertAtChildSuccess": "{{contact}} tagad ir kopīgots pie {{child}}",
-    "insertAtChildSuccessHint": "Bērns tagad var redzēt {{contact}} un sazināties ar viņu.",
     "insertAtChildError": "Ievietošana neizdevās. Lūdzu, mēģini vēlreiz.",
     "insertAtChildOlderHint": "Vecāki bērni (no 12 gadiem) lemj paši — ar viņiem izmanto „Kopīgot kontaktu“, tad viņi kontaktu pieņems paši.",
     "revokeAtChildSection": "Zvanu atļauja taviem bērniem",

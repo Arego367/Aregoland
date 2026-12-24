@@ -953,7 +953,6 @@
     "insertAtChildConfirm": "Żid lil {{contact}} għand {{child}}",
     "insertAtChildAlready": "diġà approvat",
     "insertAtChildSuccess": "{{contact}} issa huwa approvat għand {{child}}",
-    "insertAtChildSuccessHint": "It-tifel/tifla issa jista’ jara u jikkuntattja lil {{contact}}.",
     "insertAtChildError": "Iż-żieda ma rnexxietx. Jekk jogħġbok erġa’ pprova mill-ewwel.",
     "insertAtChildOlderHint": "Tfal akbar (minn 12-il sena ’l fuq) jiddeċiedu huma stess — magħhom uża “Aqsam il-kuntatt”, u mbagħad jaċċettaw il-kuntatt huma stess.",
     "revokeAtChildSection": "Permess ta’ sejħa għat-tfal tiegħek",

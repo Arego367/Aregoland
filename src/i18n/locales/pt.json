@@ -953,7 +953,6 @@
     "insertAtChildConfirm": "Inserir {{contact}} em {{child}}",
     "insertAtChildAlready": "já disponibilizado",
     "insertAtChildSuccess": "{{contact}} está agora disponibilizado em {{child}}",
-    "insertAtChildSuccessHint": "A criança pode agora ver e contactar {{contact}}.",
     "insertAtChildError": "A inserção não resultou. Tenta novamente daqui a pouco.",
     "insertAtChildOlderHint": "As crianças mais velhas (a partir dos 12) decidem sozinhas — com elas usa «Partilhar contacto», e aceitam o contacto elas próprias.",
     "revokeAtChildSection": "Autorização de chamada para os teus filhos",

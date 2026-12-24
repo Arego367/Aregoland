@@ -952,7 +952,6 @@
     "insertAtChildConfirm": "Добавить {{contact}} у {{child}}",
     "insertAtChildAlready": "доступ уже открыт",
     "insertAtChildSuccess": "{{contact}} теперь открыт(а) для {{child}}",
-    "insertAtChildSuccessHint": "Ребёнок теперь может видеть {{contact}} и связываться с этим контактом.",
     "insertAtChildError": "Добавление не удалось. Пожалуйста, попробуйте ещё раз через минуту.",
     "insertAtChildOlderHint": "Дети постарше (от 12 лет) решают сами — используйте для них «Поделиться контактом», тогда они сами примут контакт.",
     "revokeAtChildSection": "Разрешение на звонки для ваших детей",

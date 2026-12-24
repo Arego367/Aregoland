@@ -952,7 +952,6 @@
     "insertAtChildConfirm": "Indsæt {{contact}} hos {{child}}",
     "insertAtChildAlready": "allerede frigivet",
     "insertAtChildSuccess": "{{contact}} er nu frigivet hos {{child}}",
-    "insertAtChildSuccessHint": "Barnet kan nu se og kontakte {{contact}}.",
     "insertAtChildError": "Indsættelsen lykkedes ikke. Prøv igen om lidt.",
     "insertAtChildOlderHint": "Ældre børn (fra 12 år) beslutter selv — brug «Del kontakt» til dem, så accepterer de selv kontakten.",
     "revokeAtChildSection": "Opkalds-adgang for dine børn",

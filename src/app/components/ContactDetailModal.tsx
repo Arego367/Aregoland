@@ -34,11 +34,12 @@ import { getGroupSettings, setGroupSettings } from "@/app/lib/menschen-groups";
 import { getSharedContactProfile, type StoredSharedProfile } from "@/app/lib/shared-contact-profiles";
 import BirthdayAge from "@/app/components/BirthdayAge";
 import { loadLinkedChildren, getChildPublicKey, childOwnName, type CachedLinkedChild } from "@/app/lib/guardian-children";
-import { approveContactForChild, loadCallGrants, removeCallGrant, notifyContactRevoked, ApprovalRateLimited } from "@/app/lib/contact-grants";
+import { approveContactForChild, loadCallGrants, removeCallGrant, notifyContactRevoked, ApprovalRateLimited, CALL_GRANTS_UPDATED_EVENT, releaseAnswerOf } from "@/app/lib/contact-grants";
 import ActionRow from "@/app/components/ActionRow";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { isDeviceId } from "@/app/auth/crypto";
 import i18n from "@/i18n/i18n";
+import { ReleaseRefused, ReleaseWaiting } from "@/app/components/ReleaseAnswerNotice";
 import LiveRegion from "@/app/components/LiveRegion";
 import StatusCard from "@/app/components/StatusCard";
 import { ACCOUNT_KEY_LINEAGE_CHANGED_EVENT, isAccountKeyPinAmbiguous } from "@/app/lib/account-key-lineage";
@@ -143,6 +144,13 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
   // Freigabe-Liste nach einem Widerruf (loadCallGrants läuft im Render).
   const [revokeTarget, setRevokeTarget] = useState<{ childId: string; name: string } | null>(null);
   const [, bumpGrants] = useState(0);
+  // 6682: the child's report brings the person's answer while the page is open.
+  useEffect(() => {
+    const read = () => bumpGrants((n) => n + 1);
+    window.addEventListener(CALL_GRANTS_UPDATED_EVENT, read);
+    return () => window.removeEventListener(CALL_GRANTS_UPDATED_EVENT, read);
+  }, []);
+  const [insertDoneId, setInsertDoneId] = useState<string | null>(null);
   // 343b: „Teilen" — Kontaktkarte dieses Kontakts an einen anderen Kontakt empfehlen.
   const [shareOpen, setShareOpen] = useState(false);
   const [sharingToId, setSharingToId] = useState<string | null>(null);
@@ -409,6 +417,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
         childPublicKeyJwk: getChildPublicKey(child.childId),
       });
       // 1101a: nie die Geräte-ID des Kindes — Name, sonst AL-ID, sonst Platzhalter.
+      setInsertDoneId(child.childId);
       setInsertDoneChild(childLabel(child));
     } catch (err) {
       setInsertWaitMinutes(err instanceof ApprovalRateLimited ? err.minutes : null);
@@ -858,7 +867,7 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
 
   // A done state of „Kontakt teilen"/„Beim Kind einfügen": what happened and
   // „Fertig", which leaves the page back to the contact (as the window's did).
-  const doneBlock = (title: string, hint: string, onDone: () => void) => (
+  const doneBlock = (title: string, hint: string, onDone: () => void, note?: React.ReactNode) => (
     <div className="flex flex-col gap-4">
       <div className="flex items-center gap-3">
         <div className="p-3 bg-accent-soft rounded-full text-accent"><Check size={24} aria-hidden="true" /></div>
@@ -867,10 +876,16 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
           <p className="text-sm text-fg-muted mt-1">{hint}</p>
         </div>
       </div>
+      {note}
       <Button variant="primary" block onClick={onDone}>{t('common.done')}</Button>
     </div>
   );
 
+  /** 6682: what the released person answered, over all devices of that child. */
+  const answerAt = (childId: string | null) => {
+    const child = managedChildren.find((c) => c.childId === childId);
+    return child ? releaseAnswerOf(managedChildren.filter((c) => c === child || (!!child.groupId && c.groupId === child.groupId)).map((c) => c.childId), contact.id) : null;
+  };
   const closeShare = () => { setShareOpen(false); setShareDoneTo(null); setShareFailed(false); };
   const closeInsert = () => { setInsertOpen(false); setInsertDoneChild(null); setInsertFailed(false); };
 
@@ -916,7 +931,8 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
   // welchem Kind einfügen?" with its sentence and one row per child; no bar.
   const insertPage = frame({ "data-contact-insert-page": "" }, t('contactDetail.insertAtChild'), closeInsert,
     section(t('contactDetail.insertAtChildTitle'), insertDoneChild
-      ? doneBlock(t('contactDetail.insertAtChildSuccess', { contact: sharedName, child: insertDoneChild }), t('contactDetail.insertAtChildSuccessHint', { contact: sharedName }), closeInsert)
+      ? doneBlock(t('contactDetail.insertAtChildSuccess', { contact: sharedName, child: insertDoneChild }), t('contactDetail.insertAtChildPendingHint', { contact: sharedName }), closeInsert,
+        <LiveRegion tone="polite">{answerAt(insertDoneId) === 'off' && <ReleaseRefused name={sharedName} />}</LiveRegion>)
       : (
         <div className="flex flex-col gap-3">
           <p className="text-sm text-fg-muted">{t('contactDetail.insertAtChildBody', { name: sharedName })}</p>
@@ -924,9 +940,10 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
               {insertableChildren.map((child) => {
                 const already = loadCallGrants().some((g) => g.childId === child.childId && g.contactId === contact.id);
                 const busy = insertingChildId === child.childId;
+                const answer = already ? answerAt(child.childId) : null;
                 return (
+                  <div key={child.childId} className="flex flex-col gap-2">
                   <button
-                    key={child.childId}
                     onClick={() => handleInsertAtChild(child)}
                     disabled={!!insertingChildId || !trusted}
                     className="min-h-[44px] w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-surface hover:bg-surface-2 border border-line text-start text-fg transition-colors focus-visible:ring-2 focus-visible:ring-icon-teal disabled:opacity-60"
@@ -943,6 +960,10 @@ export function ContactDetailModal({ contact, onClose, onUpdateContact, onStartC
                       ? <Loader2 size={18} className="motion-safe:animate-spin text-icon-teal shrink-0" aria-hidden="true" />
                       : <Check size={18} className="text-fg-muted shrink-0" aria-hidden="true" />}
                   </button>
+                  <LiveRegion tone="polite">
+                    {answer === 'waiting' ? <ReleaseWaiting name={sharedName} /> : answer === 'off' ? <ReleaseRefused name={sharedName} /> : null}
+                  </LiveRegion>
+                  </div>
                 );
               })}
           </div>

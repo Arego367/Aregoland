@@ -42,6 +42,7 @@ import MediaPreviewTile from "@/app/components/MediaPreviewTile";
 import ContentLink from "@/app/components/ContentLink";
 import { logDiag } from "@/app/lib/diagnostics";
 import NoticeBox from "@/app/components/NoticeBox";
+import { useReleaseAnswer } from "@/app/lib/release-answer";
 import InlineError from "@/app/components/InlineError";
 import LiveRegion from "@/app/components/LiveRegion";
 import SendingSign from "@/app/components/SendingSign";
@@ -850,6 +851,7 @@ export default function ChatScreen({
   // 0.1.78: taken out of this group. What leaves the device is gone — the
   // composer, reply, edit, „für alle löschen" — and the one sentence stands in
   // the composer's place. Reading, copying and deleting locally stay.
+  const releaseAnswer = useReleaseAnswer(isGroup ? "" : chatId);
   const membershipEnded = useGroupMembershipEnded(isGroup ? chatId : null);
   const lockLine = membershipEnded ? membershipEndedSentence(t) : (chatLockReason ?? null);
 
@@ -3093,6 +3095,10 @@ export default function ChatScreen({
 
       {/* Messages Area */}
       <div ref={scrollAreaRef} className="flex-1 overflow-y-auto p-4 space-y-4 bg-background">
+        {/* 6682: a person the guardian released, whose switch refused this child's request. */}
+        <LiveRegion tone="polite">
+          {!isGroup && releaseAnswer === "off" && <NoticeBox tone="info">{t('chat.releaseRefused', { name: displayName })}</NoticeBox>}
+        </LiveRegion>
         {/* 1827: the contact's absence — one line on top, „Hinweis ausblenden"
             hides it for today; the header stays as it is. */}
         {!isGroup && contactAbsence && !absenceLineHidden && (

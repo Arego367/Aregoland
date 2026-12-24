@@ -953,7 +953,6 @@
     "insertAtChildConfirm": "Inserisci {{contact}} presso {{child}}",
     "insertAtChildAlready": "già abilitato",
     "insertAtChildSuccess": "{{contact}} è ora abilitato presso {{child}}",
-    "insertAtChildSuccessHint": "Il bambino può ora vedere e raggiungere {{contact}}.",
     "insertAtChildError": "L'inserimento non è riuscito. Riprova tra poco.",
     "insertAtChildOlderHint": "I bambini più grandi (dai 12 anni) decidono da soli — con loro usa «Condividi contatto», così accettano il contatto autonomamente.",
     "revokeAtChildSection": "Autorizzazione alle chiamate per i tuoi bambini",

@@ -27064,7 +27064,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   if (req.method === 'POST' && req.url === '/child-settings/approve-contact') {
     try {
       const body = await readBody(req);
-      const { parent_id, child_id, contact_device_id, display_name_encrypted, contact_public_key_jwk, parent_public_key_jwk, signature, timestamp } = JSON.parse(body);
+      const { parent_id, child_id, contact_device_id, display_name_encrypted, contact_public_key_jwk, contact_seal_cert, parent_public_key_jwk, signature, timestamp } = JSON.parse(body);
       if (!parent_id || !child_id || !contact_device_id || !signature || !timestamp) {
         res.writeHead(400, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: 'parent_id, child_id, contact_device_id, signature, timestamp erforderlich' }));
@@ -27167,6 +27167,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // diesen Schlüssel scheiterte die Signaturprüfung still und der Kontakt kam
       // nie an. Der Server reicht ihn nur durch (reine Metadaten, die Echtheit
       // rechnet das Kind selbst nach: Fingerabdruck des Keys == parent_id).
+      // 6682: the released person's seal cert (shape and size only here; the child
+      // checks it against their key) — else they cannot open the child's name.
+      const releasedSeal = wellFormedSealCert(contact_seal_cert);
       const notify = JSON.stringify({
         type: 'child_contact_approved',
         parent_id,
@@ -27174,6 +27177,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         contact_device_id,
         display_name_encrypted: display_name_encrypted ?? '',
         contact_public_key_jwk: contact_public_key_jwk ?? null,
+        ...(releasedSeal ? { contact_seal_cert: releasedSeal.cert } : {}),
         parent_public_key_jwk: parent_public_key_jwk ?? null,
         signature,
         timestamp,

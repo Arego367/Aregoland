@@ -953,7 +953,6 @@
     "insertAtChildConfirm": "Ajouter {{contact}} chez {{child}}",
     "insertAtChildAlready": "déjà approuvé",
     "insertAtChildSuccess": "{{contact}} est maintenant approuvé chez {{child}}",
-    "insertAtChildSuccessHint": "L'enfant peut maintenant voir et joindre {{contact}}.",
     "insertAtChildError": "L'ajout n'a pas marché. Réessaie dans un instant.",
     "insertAtChildOlderHint": "Les enfants plus âgés (à partir de 12 ans) décident eux-mêmes — avec eux, utilise « Partager le contact », et ils acceptent alors le contact eux-mêmes.",
     "revokeAtChildSection": "Autorisation d'appel pour tes enfants",

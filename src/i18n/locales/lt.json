@@ -952,7 +952,6 @@
     "insertAtChildConfirm": "Įterpti {{contact}} vaikui {{child}}",
     "insertAtChildAlready": "jau suteikta",
     "insertAtChildSuccess": "{{contact}} dabar suteiktas vaikui {{child}}",
-    "insertAtChildSuccessHint": "Vaikas dabar gali matyti {{contact}} ir su juo susisiekti.",
     "insertAtChildError": "Įterpti nepavyko. Prašome bandyti dar kartą.",
     "insertAtChildOlderHint": "Vyresni vaikai (nuo 12 metų) sprendžia patys — jiems naudokite „Bendrinti kontaktą“, tuomet jie patys priims kontaktą.",
     "revokeAtChildSection": "Skambučių leidimas jūsų vaikams",

@@ -65,6 +65,8 @@ import { syncAuditRebindFromState, dropUnreachableAuditOrphans } from "@/app/lib
 import { isChildLocked, isChildStrangersOff, markVerwalterApproved, isChildAccount } from "@/app/lib/child-lock";
 import { addContactRequest, removeContactRequest, getContactRequest, isContactRequestDeclined, contactRequestEntryId } from "@/app/lib/contact-requests";
 import { findIdentityContact, saveIdentityContact } from "@/app/lib/identities/identity-contacts";
+import { noteReleaseAnswer } from "@/app/lib/release-answer";
+import { askOpenReleases, takeReleaseSealCerts } from "@/app/lib/release-ask";
 import { shouldDropContactRequestFrom } from "@/app/lib/menschen-unknown";
 import { sharesGroupWith } from "@/app/lib/group-contact";
 import { isTestPartnerDevice } from "@/app/lib/test-app";
@@ -613,6 +615,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         // haben — ein Verwalter, der die letzte Meldung verpasst hat, weil er
         // nicht erreichbar war, bekommt sie so, sobald beide da sind.
         scheduleChildGuardianStateSend('connect');
+        // 6682: people released before their answer was kept are asked once.
+        void askOpenReleases(identity);
         // 1979f: Was ein Verwalter geschickt hat und diese Fassung nicht lesen
         // konnte, läuft noch einmal durch dieselbe Tür — nach einem Update wird
         // es so übernommen, auch wenn der Verwalter gerade nicht online ist.
@@ -2522,6 +2526,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         // 1707: Kind — ein Verwalter-Gerät fragt beim Verbinden nach diesem Stand.
         if (msg.type === 'guardian_pull_child_state' && typeof msg.child_id === 'string') {
           handleGuardianPullChildState(msg);
+          void takeReleaseSealCerts(identity, (msg as { contact_seal_certs?: unknown }).contact_seal_certs);
           // 1824: Ein Verwalter-Gerät ist zurück — der einzige Anlass, an dem das
           // versteckte Kind das erfährt. Wartende eigene Meldungen gehen jetzt raus.
           noteGuardianReturned(msg);
@@ -4614,6 +4619,8 @@ export function useInboxListener(args: InboxListenerArgs) {
               if (known) {
                 console.warn('[1859] sym_pairing ohne Nachweis von einem Kontakt — nichts geändert');
                 pairDiag('kept', 'why=no-evidence-known');
+                // 6682: a pairing without the heal mark comes from a side that has stored me.
+                if (!furtherId && holdsContact(p.deviceId, p.publicKeyJwk, furtherId)) noteReleaseAnswer(p.deviceId, 'accepted');
                 return;
               }
               if ((msg as { request_allowed?: unknown }).request_allowed !== true) {
@@ -4674,6 +4681,7 @@ export function useInboxListener(args: InboxListenerArgs) {
             // Meine Kopplung und meine Anfrage an es sind damit erledigt, auch
             // wenn der Server nie gesagt hat, ob sie ankamen.
             onPairingAnswered(p.deviceId);
+            if (pairSaved) noteReleaseAnswer(p.deviceId, 'accepted');
             // 454k: geprüfte Signal-Linie aus dem mitgereisten Bundle lernen,
             // sobald der Kontakt gegenseitig ist (rein lokal; sichtbare 454g-
             // Ausnahme, falls kein/ungültiges Bundle).

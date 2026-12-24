@@ -953,7 +953,6 @@
     "insertAtChildConfirm": "Lisää {{contact}} lapselle {{child}}",
     "insertAtChildAlready": "jo jaettu",
     "insertAtChildSuccess": "{{contact}} on nyt jaettu lapselle {{child}}",
-    "insertAtChildSuccessHint": "Lapsi näkee ja tavoittaa nyt yhteystiedon {{contact}}.",
     "insertAtChildError": "Lisääminen ei onnistunut. Yritä kohta uudelleen.",
     "insertAtChildOlderHint": "Vanhemmat lapset (12 vuodesta alkaen) päättävät itse — käytä heidän kohdallaan ”Jaa yhteystieto”, jolloin he hyväksyvät yhteystiedon itse.",
     "revokeAtChildSection": "Puhelulupa lapsillesi",

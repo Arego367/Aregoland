@@ -952,7 +952,6 @@
     "insertAtChildConfirm": "Vstavi {{contact}} pri {{child}}",
     "insertAtChildAlready": "že deljen",
     "insertAtChildSuccess": "{{contact}} je zdaj deljen pri {{child}}",
-    "insertAtChildSuccessHint": "Otrok zdaj lahko vidi in doseže {{contact}}.",
     "insertAtChildError": "Vstavljanje ni uspelo. Prosimo, poskusi takoj znova.",
     "insertAtChildOlderHint": "Starejši otroci (od 12 let) se odločajo sami — pri njih uporabi «Deli stik», nato stik sprejmejo sami.",
     "revokeAtChildSection": "Dovoljenje za klic za tvoje otroke",

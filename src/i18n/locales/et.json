@@ -953,7 +953,6 @@
     "insertAtChildConfirm": "Lisa {{contact}} {{child}} juurde",
     "insertAtChildAlready": "juba vabastatud",
     "insertAtChildSuccess": "{{contact}} on nüüd {{child}} juures vabastatud",
-    "insertAtChildSuccessHint": "Laps näeb {{contact}} nüüd ja saab temaga ühendust võtta.",
     "insertAtChildError": "Lisamine ei õnnestunud. Palun proovi kohe uuesti.",
     "insertAtChildOlderHint": "Vanemad lapsed (alates 12. eluaastast) otsustavad ise — kasuta nende puhul „Jaga kontakti\", siis võtavad nad kontakti ise vastu.",
     "revokeAtChildSection": "Kõneluba sinu lastele",

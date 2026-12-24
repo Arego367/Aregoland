@@ -26,7 +26,7 @@ import { openGuardianRelay } from "@/app/lib/guardian-relay-crypto";
 import { logGuardianAnswerIn, logGuardianIn, relayKind } from "@/app/lib/guardian-bridge-diag";
 import { shortId } from "@/app/lib/diagnostics";
 import { sendGuardianRelayAck, dropGuardianRelaysGuardianshipEnded } from "@/app/lib/guardian-relay-outbox";
-import { sendSymPairing } from "@/app/lib/contact-pairing";
+import { askReleasedContact } from "@/app/lib/release-ask";
 import { SIGNED_NOTICE_KINDS, checkChildNotice } from "@/app/lib/child-notice-signing";
 import { addChildCloudNotice } from "@/app/lib/child-cloud-log";
 import { decideNotif } from "@/app/lib/notif-gate";
@@ -47,8 +47,8 @@ import { relockAfterGuardianLoss, loadFsk, saveFsk } from "@/app/auth/fsk";
 import { clearPendingChildLink } from "@/app/lib/child-link-pending";
 import { ensureChildAccountAnchor } from "@/app/lib/fsk-actions";
 import { persistChildProfile, removeChildProfile } from "@/app/lib/child-profile-sync";
-import { clearChildGuardianState, holdsGuardianProfile, isGuardianProfileOutdated, recordGuardianContact, recordGuardianProfile, recordGuardianSetting } from "@/app/lib/child-guardian-state";
-import { getLearnedIdentityKey, isKeySelfCertifying, storeLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
+import { clearChildGuardianState, loadChildGuardianState, holdsGuardianProfile, isGuardianProfileOutdated, recordGuardianContact, recordGuardianProfile, recordGuardianSetting } from "@/app/lib/child-guardian-state";
+import { getLearnedIdentityKey, isKeySelfCertifying, learnSealCert, storeLearnedIdentityKey } from "@/app/lib/learned-identity-keys";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { handFamilyCardAtLink } from "@/app/lib/family-card";
 import {
@@ -196,6 +196,7 @@ export interface ChildActionHandlers {
      */
     display_name_encrypted?: unknown;
     contact_public_key_jwk?: unknown;
+    contact_seal_cert?: unknown;
     parent_id?: unknown;
     /** 467: Verwalter-Public-Key, self-zertifizierend gegen parent_id (Fallback,
      *  falls der Verwalter beim Kind kein Kontakt ist). */
@@ -542,6 +543,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     // Spiegelt learnIdentityKeyFromPresence (nur volle 96-Bit-IDs gelten als
     // selbst-zertifizierend) — rein lokale Rechnung, Gegenseite muss nicht online
     // sein. Fehlt der Schlüssel ganz, bleibt es beim bisherigen Lazy-Lernen (§4.18).
+    let newSeal = false;
     if (publicKeyJwk) {
       // 1949: the same arithmetic stood here by hand. It was correct — and
       // exactly the copy that drifts. Now through the one door.
@@ -557,6 +559,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       // erst zugestellt, wenn das Kind die Gegenseite zufällig online-werden sieht.
       // Mit dem gelernten Schlüssel sealt+liefert die Rück-Anfrage sofort.
       storeLearnedIdentityKey(contactId, publicKeyJwk, displayName || undefined);
+      // 6682: what the person's app opens with, from the guardian's device; checked against their key.
+      if (payload.contact_seal_cert) newSeal = await learnSealCert(contactId, publicKeyJwk, payload.contact_seal_cert).catch(() => false);
     }
 
     markVerwalterApproved(contactId);
@@ -593,24 +597,6 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       }
       said('contact_stored');
       updateContactStatus(contactId, 'mutual');
-      // 437: Beidseitig verbinden. Der Verwalter hat diesen Kontakt beim Kind
-      // eingefügt (oder eine Anfrage angenommen) — damit auch die Gegenseite das
-      // Kind in ihrer Liste bekommt, schickt das Kind-Gerät jetzt eine
-      // Kontakt-Anfrage zurück. Auf der Gegenseite greift dann ihre eigene
-      // FSK-Treppe: ist die Gegenseite ein gelocktes Kind, landet die Anfrage bei
-      // DEREN Verwalter zur Ja/Nein-Entscheidung (Bridge, 302/437); sonst sieht
-      // die Person die Anfrage selbst. Nur beim ERSTEN Verbinden (alreadyKnown
-      // bricht das Echo nach dem beidseitigen Verbinden ab). Best-effort.
-      // 3357: as a PAIRING, not a request. If the other side asked the child
-      // and the guardian said yes, this is the answer to it: it connects,
-      // because it asked exactly this id (`pairing-offers.ts`). As a request
-      // it met its switch for contact requests and bounced with
-      // 403 — the approved contact never got the child. If it did not ask
-      // („Beim Kind einfügen"), the pairing becomes a request there only when
-      // the server says a request would get through (`request_allowed`: block
-      // and switch) — the same switch as before (Aras 2943cs). Retries go
-      // through the contact outbox (448bw).
-      void sendSymPairing(identity, contactId, publicKeyJwk).catch(() => {});
     }
     const rid = deriveRoomId(identity.deviceId, contactId);
     const existingChat = loadPersistedChats().find(c => c.id === contactId);
@@ -664,7 +650,17 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     }
     // 1707: Die Freigabe steht jetzt — jeder Verwalter soll sie sehen und
     // zurücknehmen können, nicht nur der, der sie erteilt hat.
-    recordGuardianContact(contactId, true, timestamp, { name: displayName, publicKeyJwk });
+    const held = loadChildGuardianState().contacts[contactId];
+    recordGuardianContact(contactId, true, timestamp, { name: displayName, publicKeyJwk, fresh: !alreadyKnown });
+    // 437 / 3357 / 6682: the other side must hold the child too, or nothing
+    // passes. It gets a pairing (the answer, if it had asked the child) and a
+    // contact request under its switch for recommendation and link; on its
+    // side its own level applies (below 12 its guardian decides). Released
+    // again = asked again, also for a contact already here: until 6682 a
+    // person whose app had dropped the first pairing could never be reached.
+    // The same release comes more than once (server, guardian's outbox): one ask.
+    const repeated = alreadyKnown && held?.granted === true && held.at === timestamp && !!held.answer;
+    if (!repeated || newSeal) void askReleasedContact(identity, contactId, publicKeyJwk, !alreadyKnown);
     return true;
     } finally {
       takingApprovals.delete(takenKey);
@@ -1705,6 +1701,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
         contactDisplayName: ownShareableName(),
         contactPublicKeyJwk: ownDevice.publicKeyJwk,
         childPublicKeyJwk: getChildPublicKey(childId),
+        asksContact: false,
         // 6460: the mark is set the moment the server took the signed yes —
         // a later throw (bookkeeping, history note) must not leave the request
         // unanswered, or the next copy signs again.

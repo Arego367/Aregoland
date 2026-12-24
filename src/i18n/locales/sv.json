@@ -952,7 +952,6 @@
     "insertAtChildConfirm": "Infoga {{contact}} hos {{child}}",
     "insertAtChildAlready": "redan delad",
     "insertAtChildSuccess": "{{contact}} är nu delad hos {{child}}",
-    "insertAtChildSuccessHint": "Barnet kan nu se och nå {{contact}}.",
     "insertAtChildError": "Det gick inte att infoga. Försök igen om en stund.",
     "insertAtChildOlderHint": "Äldre barn (från 12 år) bestämmer själva — använd «Dela kontakt» för dem, så tar de emot kontakten själva.",
     "revokeAtChildSection": "Samtalsbehörighet för dina barn",

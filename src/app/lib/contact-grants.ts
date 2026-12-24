@@ -29,6 +29,8 @@
  */
 
 import { logGuardianAnswerOut } from "@/app/lib/guardian-bridge-diag";
+import { getLearnedSealCert } from "@/app/lib/learned-identity-keys";
+import type { ReleaseAnswer } from "@/app/lib/release-answer";
 import type { ShareableName } from "@/app/lib/shareable-name";
 import {
   signData,
@@ -106,6 +108,33 @@ export interface CallGrant {
   contactPublicKeyJwk?: JsonWebKey;
   /** Zeitpunkt der Freigabe (Unix-ms). */
   issuedAt: number;
+  /** 6682: what the person answered to the child's contact request; absent = the child never said. */
+  answer?: ReleaseAnswer;
+}
+
+/**
+ * 6682: one answer per person over the devices of one child — accepted before
+ * switched off before waiting. `null` = no device of the child knows any.
+ */
+export function releaseAnswerOf(childIds: Iterable<string>, contactId: string): ReleaseAnswer | null {
+  const devices = new Set(childIds);
+  const said = new Set(loadCallGrants().filter((g) => g.contactId === contactId && devices.has(g.childId)).map((g) => g.answer));
+  return (["accepted", "off", "waiting"] as const).find((a) => said.has(a)) ?? null;
+}
+
+/**
+ * 6682: the certificates I hold for people released to `childId` who have not
+ * accepted yet, by contact id — for releases made before the certificate
+ * travelled with them, or before I learned it.
+ */
+export function openReleaseSealCerts(childId: string): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const g of loadCallGrants()) {
+    if (g.childId !== childId || g.answer === "accepted" || !g.contactPublicKeyJwk || Object.keys(out).length >= 8) continue;
+    const cert = getLearnedSealCert(g.contactId, g.contactPublicKeyJwk);
+    if (cert) out[g.contactId] = cert;
+  }
+  return out;
 }
 
 export function loadCallGrants(): CallGrant[] {
@@ -147,6 +176,7 @@ export function adoptReportedGrant(report: {
   atMs: number;
   contactDisplayName?: string;
   contactPublicKeyJwk?: JsonWebKey;
+  answer?: ReleaseAnswer;
 }): boolean {
   const { childId, contactId, granted, atMs } = report;
   const id = grantId(childId, contactId);
@@ -640,8 +670,10 @@ export async function approveContactForChild(args: {
    * step throws.
    */
   onServerAccepted?: () => void;
+  /** 6682: false for a guardian's own device — nobody has to answer there. */
+  asksContact?: boolean;
 }): Promise<void> {
-  const { signingKey, guardianId, childId, contactDeviceId, contactDisplayName, contactPublicKeyJwk, childPublicKeyJwk, onServerAccepted } = args;
+  const { signingKey, guardianId, childId, contactDeviceId, contactDisplayName, contactPublicKeyJwk, childPublicKeyJwk, onServerAccepted, asksContact = true } = args;
   // 454cx: Eine (erneute) Freigabe macht einen gehaltenen Widerruf für genau diesen
   // child+contact gegenstandslos — sonst würde das Verwalter-Gerät dem Kind weiter
   // „entfernen" zustellen, obwohl es den Kontakt gerade wieder erlaubt.
@@ -683,6 +715,12 @@ export async function approveContactForChild(args: {
   // (resolveGuardianPublicKey → isKeySelfCertifying), bevor es ihn nutzt.
   const me = loadIdentity();
   const parentPublicKeyJwk = me && me.deviceId === guardianId ? me.publicKeyJwk : null;
+  // 6682: a person whose identity key lies in their phone's hardware opens only
+  // what is sealed to their seal key. The server gives the child no certificate
+  // for somebody who does not hold it, so mine travels along (6473n does the
+  // same for a recommendation) — else they read the child as „Unbekannt". The
+  // child checks it against the person's own key.
+  const sealCert = contactPublicKeyJwk ? getLearnedSealCert(contactDeviceId, contactPublicKeyJwk) : null;
   const resp = await fetch("/child-settings/approve-contact", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -692,6 +730,7 @@ export async function approveContactForChild(args: {
       contact_device_id: contactDeviceId,
       display_name_encrypted: displayNameEncrypted,
       contact_public_key_jwk: contactPublicKeyJwk ?? null,
+      ...(sealCert ? { contact_seal_cert: sealCert } : {}),
       parent_public_key_jwk: parentPublicKeyJwk,
       signature: sig,
       timestamp: ts,
@@ -728,6 +767,7 @@ export async function approveContactForChild(args: {
     contactPublicKeyJwk: contactPublicKeyJwk ?? undefined,
     // 1707: der unterschriebene Zeitpunkt — derselbe, den das Kind zurückmeldet.
     issuedAt: Date.parse(ts),
+    ...(asksContact ? { answer: "waiting" as const } : {}),
   });
   // 483h: Kein Server-Offline-Puffer mehr (guardian_settings_sync). Die Freigabe
   // wird lokal gehalten und über den Inbox-Relay (Hold-und-Pull, Weck-Ruf +
@@ -744,6 +784,7 @@ export async function approveContactForChild(args: {
     contact_device_id: contactDeviceId,
     display_name_encrypted: displayNameEncrypted,
     contact_public_key_jwk: contactPublicKeyJwk ?? null,
+    ...(sealCert ? { contact_seal_cert: sealCert } : {}),
     parent_public_key_jwk: parentPublicKeyJwk,
     signature: sig,
     timestamp: ts,

@@ -953,7 +953,6 @@
     "insertAtChildConfirm": "Εισαγωγή «{{contact}}» στο παιδί «{{child}}»",
     "insertAtChildAlready": "ήδη εγκεκριμένη",
     "insertAtChildSuccess": "Η επαφή «{{contact}}» είναι τώρα εγκεκριμένη στο παιδί «{{child}}»",
-    "insertAtChildSuccessHint": "Το παιδί μπορεί τώρα να βλέπει την επαφή «{{contact}}» και να επικοινωνεί μαζί της.",
     "insertAtChildError": "Η εισαγωγή δεν πέτυχε. Δοκίμασε ξανά αμέσως.",
     "insertAtChildOlderHint": "Τα μεγαλύτερα παιδιά (από 12 ετών) αποφασίζουν μόνα τους — για αυτά χρησιμοποίησε την «Κοινοποίηση επαφής», ώστε να δεχτούν τα ίδια την επαφή.",
     "revokeAtChildSection": "Άδεια κλήσεων για τα παιδιά σου",

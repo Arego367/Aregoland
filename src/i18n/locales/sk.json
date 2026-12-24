@@ -952,7 +952,6 @@
     "insertAtChildConfirm": "Vložiť {{contact}} u {{child}}",
     "insertAtChildAlready": "už uvoľnené",
     "insertAtChildSuccess": "{{contact}} je teraz uvoľnený u {{child}}",
-    "insertAtChildSuccessHint": "Dieťa teraz môže {{contact}} vidieť a kontaktovať.",
     "insertAtChildError": "Vloženie sa nepodarilo. Skús to prosím znova.",
     "insertAtChildOlderHint": "Staršie deti (od 12 rokov) sa rozhodujú samy — použi pri nich «Zdieľať kontakt», potom kontakt prijmú samy.",
     "revokeAtChildSection": "Uvoľnenie hovorov pre tvoje deti",
