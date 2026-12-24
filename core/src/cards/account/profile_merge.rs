@@ -155,6 +155,7 @@ const SETTING_KEYS: &[&str] = &[
     "aregoland_last_contact_locked",
     "aregoland_last_notification_tid",
     "aregoland_contact_request_policy",
+    "aregoland_contact_link_policy",
     "aregoland_unknown_policy",
     "aregoland_unknown_call_policy",
     "aregoland_privacy_visibility",

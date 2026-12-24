@@ -21,8 +21,11 @@ interface ContactShareDialogProps {
    * hinterlässt hier nichts Sichtbares — das Blatt bleibt darum stehen und sagt
    * es (`0 App Module.md` 0.1.56), statt einen Toast hinterherzuschicken.
    */
-  result?: string | null;
+  result?: ContactShareResult | null;
 }
+
+/** 6660w: `refused` — the recommended person switched requests on this way off. */
+export interface ContactShareResult { text: string; refused?: boolean }
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/);
@@ -108,8 +111,8 @@ export function ContactShareDialog({ share, onClose, onRequest, onDismiss, resul
               Ergebnis beim Erscheinen stumm. */}
           <LiveRegion tone="polite" className="mb-3">
             {result && (
-              <NoticeBox tone="safe">
-                <p>{result}</p>
+              <NoticeBox tone={result.refused ? "info" : "safe"}>
+                <p>{result.text}</p>
               </NoticeBox>
             )}
           </LiveRegion>

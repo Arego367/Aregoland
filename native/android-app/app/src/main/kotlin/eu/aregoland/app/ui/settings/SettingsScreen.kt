@@ -92,7 +92,7 @@ import kotlinx.coroutines.withContext
  * them only Kontakte is native — its group „Kontakte" holds the button
  * „Kontakt hinzufügen" (a locked child: the disabled line, wrapping), which
  * opens the page of [addContact] (4477eb) — and below it the switch
- * „Kontakt-Anfragen von Unbekannten" (6515, not for a child below 12). The
+ * the two switches for contact requests (6515, 6660w, not for a child below 12). The
  * rest of that group and the other groups come with 4476b.
  *
  * Back: a page → the list it came from → Einstellungen → where it came from.
@@ -322,7 +322,7 @@ private fun MenschenList(onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, open: 
 
 /**
  * Menschen › Kontakte: the group „Kontakte" with „Kontakt hinzufügen" at its
- * top and below it the switch „Kontakt-Anfragen von Unbekannten" (6515) —
+ * top and below it the two switches for contact requests (6515, 6660w) —
  * [requests] null: not shown (a child below 12, the guardian decides).
  */
 @Composable
@@ -350,31 +350,50 @@ private fun ContactsPage(
                     )
                 }
             }
-            if (requests != null) RequestsSwitchRow(requests, requestsEnabled)
+            if (requests != null) RequestsSwitchRows(requests, requestsEnabled)
         }
     }
 }
 
 /**
- * „Kontakt-Anfragen von Unbekannten" (card 4 4.30, the web's SwitchRow on
- * MenschenSettingsTab): the stored value at once, the server's when it
- * answers (the source of truth, also on a fresh device). A tap flips the
- * switch, then the signed push; when it fails, the inline error stands under
- * the row until the next try succeeds (0.1.56) and the switch goes back to the
- * server's value. No success toast.
+ * The two switches for contact requests (card 4 4.30, the web's SwitchRows on
+ * MenschenSettingsTab; 6660w): out of a house, and by recommendation or link.
+ * The stored values at once, the server's when it answers (the source of
+ * truth, also on a fresh device). A tap flips the switch, then the signed
+ * push; when it fails, the inline error stands under that row until the next
+ * try succeeds (0.1.56) and the switch goes back to the server's value. No
+ * success toast.
  */
 @Composable
-private fun RequestsSwitchRow(requests: RequestPolicy, enabled: Boolean) {
-    val c = Aregoland.colors
+private fun RequestsSwitchRows(requests: RequestPolicy, enabled: Boolean) {
     val scope = rememberCoroutineScope()
-    var allowed by remember(requests) { mutableStateOf<Boolean?>(null) }
-    var failed by remember(requests) { mutableStateOf(false) }
+    var values by remember(requests) { mutableStateOf<Map<RequestPolicy.Which, String>?>(null) }
+    var failed by remember(requests) { mutableStateOf<RequestPolicy.Which?>(null) }
     LaunchedEffect(requests) {
-        allowed = withContext(Dispatchers.IO) { requests.load() } == RequestPolicy.ALLOW
-        withContext(Dispatchers.IO) { requests.fetch() }?.let { allowed = it == RequestPolicy.ALLOW }
+        values = withContext(Dispatchers.IO) { RequestPolicy.Which.entries.associateWith { requests.load(it) } }
+        withContext(Dispatchers.IO) { requests.fetch() }?.let { values = it }
     }
-    val on = allowed ?: return
-    val text = label(R.string.settings__menschenPage__requestsSwitch)
+    val now = values ?: return
+    for (which in RequestPolicy.Which.entries) {
+        val text = when (which) {
+            RequestPolicy.Which.HOUSE -> label(R.string.settings__menschenPage__requestsSwitch)
+            RequestPolicy.Which.LINK -> label(R.string.settings__menschenPage__requestsLinkSwitch)
+        }
+        RequestsSwitchRow(text, now[which] == RequestPolicy.ALLOW, enabled, failed == which) { next ->
+            val p = if (next) RequestPolicy.ALLOW else RequestPolicy.BLOCK
+            values = now + (which to p)
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) { requests.set(which, p) }
+                failed = if (ok) null else which
+                if (!ok) withContext(Dispatchers.IO) { requests.fetch() }?.let { values = it }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RequestsSwitchRow(text: String, on: Boolean, enabled: Boolean, failed: Boolean, onChange: (Boolean) -> Unit) {
+    val c = Aregoland.colors
     ListItem(
         headlineContent = { Text(text) },
         supportingContent = if (failed) {
@@ -382,13 +401,6 @@ private fun RequestsSwitchRow(requests: RequestPolicy, enabled: Boolean) {
         } else null,
         trailingContent = { Switch(checked = on, onCheckedChange = null, enabled = enabled) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.heightIn(min = 48.dp).toggleable(value = on, enabled = enabled, role = Role.Switch) { next ->
-            allowed = next
-            scope.launch {
-                val ok = withContext(Dispatchers.IO) { requests.set(if (next) RequestPolicy.ALLOW else RequestPolicy.BLOCK) }
-                failed = !ok
-                if (!ok) withContext(Dispatchers.IO) { requests.fetch() }?.let { allowed = it == RequestPolicy.ALLOW }
-            }
-        },
+        modifier = Modifier.heightIn(min = 48.dp).toggleable(value = on, enabled = enabled, role = Role.Switch, onValueChange = onChange),
     )
 }

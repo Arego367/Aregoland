@@ -11329,9 +11329,11 @@ const noDirectory = scenarioOf({
 });
 
 /**
- * 2952mz (card 4.30): the switch „Anfragen erlauben" lives on the server. It
- * reads back; below 12 the server refuses to switch it on (`fsk_zu_niedrig`),
- * from 12 it takes the value it already holds — the switch is never changed.
+ * 2952mz (card 4.30): the switches for contact requests live on the server.
+ * They read back; below 12 the server refuses to switch one on
+ * (`fsk_zu_niedrig`), from 12 it takes what it already holds — nothing is ever
+ * changed: a value nobody chose is sent as „never chosen" (6660w; the route of
+ * the one old switch would set both).
  */
 const requestSwitch = scenarioOf({
   id: 'connection.request-switch',
@@ -11341,7 +11343,7 @@ const requestSwitch = scenarioOf({
   timeoutMs: 90_000,
   async run(ctx) {
     const { identity } = getTestBridge();
-    const accept = await ctx.step('read', async () => {
+    const held = await ctx.step('read', async () => {
       // 3941: a short network gap (iOS „Load failed", the evening the iPhone's
       // whole HTTP line stood still) is no finding about the switch — the read
       // is asked again after a pause, signed afresh (3632, 3873). 4060: a read
@@ -11353,27 +11355,30 @@ const requestSwitch = scenarioOf({
         return { headers: proofHeaders({ signature, timestamp, publicKeyJwk: identity.publicKeyJwk }), cache: 'no-store' };
       }, ctx.signal);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as { accept?: unknown };
-      if (typeof data.accept !== 'boolean') throw new Error(`keine Schalterstellung in der Antwort (${JSON.stringify(data.accept ?? null)})`);
-      return data.accept;
+      const data = (await res.json()) as { accept?: unknown; chosen?: unknown; link?: unknown; link_chosen?: unknown };
+      for (const k of ['accept', 'chosen', 'link', 'link_chosen'] as const) {
+        if (typeof data[k] !== 'boolean') throw new Error(`keine Schalterstellung in der Antwort (${k}: ${JSON.stringify(data[k] ?? null)})`);
+      }
+      const word = (chosen: unknown, on: unknown) => (chosen ? (on ? '1' : '0') : '-');
+      return { house: word(data.chosen, data.accept), link: word(data.link_chosen, data.link) };
     });
     await ctx.step('gate', async () => {
       const young = !isSelfDeterminedLevel(await serverFsk(identity));
       // below 12 the switch is off, and „on" is what the server must refuse
-      const send = young ? true : accept;
+      const { house, link } = young ? { house: '1', link: '-' } : held;
       // 4060: the same position again changes nothing, so a hung POST is asked again, signed afresh
-      const res = await fetchUntilAnswered(apiUrl('/contact-request-policy'), 'POST /contact-request-policy', async () => {
+      const res = await fetchUntilAnswered(apiUrl('/contact-request-policy/state'), 'POST /contact-request-policy/state', async () => {
         const timestamp = Date.now();
-        const signature = await signData(getSigningKey(identity), `contact-request-policy|${identity.deviceId}|${send ? 1 : 0}|${timestamp}`);
+        const signature = await signData(getSigningKey(identity), `contact-request-state|${identity.deviceId}|${house}|${link}|-|${timestamp}`);
         return {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ deviceId: identity.deviceId, accept: send, signature, timestamp, publicKeyJwk: identity.publicKeyJwk ?? null }),
+          body: JSON.stringify({ deviceId: identity.deviceId, house, link, houses: '-', signature, timestamp, publicKeyJwk: identity.publicKeyJwk ?? null }),
         };
       }, ctx.signal);
       const error = ((await res.json().catch(() => ({}))) as { error?: unknown }).error;
       if (young) {
-        if (res.ok) throw new Error('unter 12 nahm der Server „Anfragen erlauben: an" an');
+        if (res.ok) throw new Error('unter 12 nahm der Server „Anfragen aus Häusern: an" an');
         if (error !== 'fsk_zu_niedrig') throw new Error(`unter 12 abgelehnt, aber mit ${String(error ?? res.status)} statt fsk_zu_niedrig`);
       } else if (!res.ok) {
         throw new Error(`die eigene Stellung wurde nicht angenommen (${String(error ?? res.status)})`);
@@ -15569,6 +15574,51 @@ const groupContact = scenarioOf({
       await ctx.step('sent', () => r.sent());
     } finally {
       (run as Awaited<ReturnType<typeof groupContactRun>> | null)?.end();
+    }
+  },
+});
+
+/**
+ * 6660w (cards 4.28, 4.29, 4.30): the two switches for contact requests, at
+ * the server and at the sender (request-switches-check.ts). The receiver is an
+ * account made for this run: `child` below 12, `untouched` an adult who chose
+ * nothing — the sender reads the same; `house-on`, `house-off`, `follow` — one
+ * house against the switch for all, asked by this device out of the Testhaus;
+ * `link-off`, `blocked`, `old-app`; `link-dialog` — a refused contact link
+ * connects nobody; `own-house` — this device's own choice for the Testhaus,
+ * switched and put back. Not measured here: the choice at joining (by hand).
+ */
+const requestSwitches = scenarioOf({
+  id: 'connection.request-switches',
+  timeoutMs: 240_000,
+  async run(ctx) {
+    await whenCards();
+    const all = ['child', 'untouched', 'house-on', 'house-off', 'follow', 'link-off', 'blocked', 'old-app', 'link-dialog', 'own-house'];
+    if (isAccountUnverified()) { for (const s of all) ctx.skip(s, 'level 0 without proof meets the wall'); return; }
+    const th = await testhausInput(ctx, 'connection.request-switches', all);
+    if (!th) return;
+    const { identity, manager } = getTestBridge();
+    const { requestSwitchesRun } = await import('@/app/lib/testmode/request-switches-check');
+    let run: Awaited<ReturnType<typeof requestSwitchesRun>> | null = null;
+    try {
+      await th.ctx.step('child', async () => {
+        run = await requestSwitchesRun(identity, manager, VIRTUAL_SERVER, th.sp.id, ctx.signal);
+        await run.child();
+      });
+      const r = run!;
+      await th.ctx.step('untouched', () => r.untouched());
+      await th.ctx.step('house-on', () => r.houseOn());
+      await th.ctx.step('house-off', () => r.houseOff());
+      await th.ctx.step('follow', () => r.follow());
+      await th.ctx.step('link-off', () => r.linkOff());
+      await th.ctx.step('blocked', () => r.blocked());
+      await th.ctx.step('old-app', () => r.oldApp());
+      if (isChildLocked() || isInPersonContactOnly()) th.ctx.skip('link-dialog', 'this account adds nobody by link');
+      else await th.ctx.step('link-dialog', () => r.linkDialog());
+      if (isChildLocked()) th.ctx.skip('own-house', 'below 12 there is no switch for a house');
+      else await th.ctx.step('own-house', () => r.ownHouse());
+    } finally {
+      (run as Awaited<ReturnType<typeof requestSwitchesRun>> | null)?.end();
     }
   },
 });
@@ -25360,6 +25410,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   chatDayBar,
   sentRequestStays,
   groupContact,
+  requestSwitches,
   rosterTrust,
   nestCardTravel,
   updateReady,

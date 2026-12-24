@@ -755,7 +755,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       return !!c && (!c.publicKeyJwk || sameDeviceKey(c.publicKeyJwk, key));
     };
 
-    const showContactRequest = async (p: ContactSharePayload, displayName: string, alId: string | undefined): Promise<void> => {
+    const showContactRequest = async (p: ContactSharePayload, displayName: string, alId: string | undefined, houseId: string | null = null): Promise<void> => {
       // 437: Bereits gegenseitiger Kontakt → keine (Rück-)Anfrage nötig.
       // Muss VOR dem FSK-Bridge-Zweig stehen, sonst meldet ein gelocktes
       // Kind das Echo (die Gegenseite schickt nach dem beidseitigen
@@ -800,6 +800,9 @@ export function useInboxListener(args: InboxListenerArgs) {
         // 3404i: „Nachrichten von Unbekannten" vom Verwalter aus → die Anfrage
         // geht nirgends hin, weder an den Verwalter noch auf dieses Gerät.
         if (isChildStrangersOff()) return;
+        // 6660w: out of a house a child below 12 gets no requests, and neither
+        // do the guardians — the sender read the same refusal as from anyone.
+        if (houseId && shouldDropContactRequestFrom(p.deviceId, houseId)) return;
         // 437: 'connect' — eine Kontakt-Anfrage ist „möchte sich verbinden",
         // nicht „hat versucht zu erreichen". Die Verwalter-Inbox zeigt damit
         // die treffende Formulierung; angenommen wird über denselben
@@ -816,11 +819,13 @@ export function useInboxListener(args: InboxListenerArgs) {
       // 2952jn: „Anfragen erlauben" aus → eine Anfrage von einem Nicht-Kontakt
       // (Empfehlung, Haus-Mitgliederliste, …) fällt still weg, wie bei einem
       // Block. Gilt für beide Wege hierher (`contact_request` und die Kopplung
-      // ohne Nachweis); der Absender erfährt nichts davon.
+      // ohne Nachweis). Der Server hat vorher schon offen abgesagt (6660w).
       // 6660 (rule 277): somebody who stands in a group with me is no stranger —
       // by my own member lists, not by anything the frame says.
       // 3481: on a test device, another role's request is no stranger's.
-      if (shouldDropContactRequestFrom(p.deviceId)
+      // 6660w: `houseId` — the house the request came out of decides, else the
+      // switch for recommendation and link.
+      if (shouldDropContactRequestFrom(p.deviceId, houseId)
         && !(identity && sharesGroupWith(p.deviceId, identity.deviceId))
         && !(await isTestPartnerDevice(p.deviceId))) return;
 
@@ -4577,7 +4582,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               // by MY redeeming his code leaves an „asked" note here for 8 days
               // (`EVIDENCE_MS`), and the normal path below then only re-saved
               // him and answered nothing. Not held: dropped unseen (never a
-              // request row, so „Kontakt-Anfragen von Unbekannten" still
+              // request row, so the request switches still
               // holds), unless it proves one of my codes. 6853: my own earlier
               // ask is no such proof — it made a contact on this side only.
               // 6660 (rule 277): from a co-member of a group it is the contact
@@ -4729,7 +4734,8 @@ export function useInboxListener(args: InboxListenerArgs) {
               } catch { /* Klartext-Fallback */ }
             }
 
-            await showContactRequest(p, displayName, alId);
+            const house = (msg as { space_id?: unknown }).space_id;
+            await showContactRequest(p, displayName, alId, typeof house === 'string' && house ? house : null);
           })();
           return;
         }

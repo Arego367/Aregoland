@@ -2347,6 +2347,15 @@ async function initDb() {
   // default was „on", so an owner could only have chosen „off" — which is the
   // new default anyway (from 12; below 12 the guardian path needs „on").
   try { db.run(`ALTER TABLE user_auth ADD COLUMN accept_unknown_chosen INTEGER NOT NULL DEFAULT 0`); } catch {}
+  // 6660w (rules 277-280): two switches. `accept_unknown_*` counts for requests
+  // out of a house only; `accept_link_*` for those by recommendation or link,
+  // on unless its owner switched it off. `request_houses` holds the owner's own
+  // choices for single houses under a blinded key (`requestHouseKey`).
+  let linkColumnNew = false;
+  try { db.run(`ALTER TABLE user_auth ADD COLUMN accept_link_requests INTEGER NOT NULL DEFAULT 1`); linkColumnNew = true; } catch {}
+  try { db.run(`ALTER TABLE user_auth ADD COLUMN accept_link_chosen INTEGER NOT NULL DEFAULT 0`); } catch {}
+  try { db.run(`ALTER TABLE user_auth ADD COLUMN request_houses TEXT NOT NULL DEFAULT ''`); } catch {}
+  if (linkColumnNew) carryOldRequestChoice();
 
   // 1375c: Der eigene Anker des Replay-Riegels (`isChildLinkRequestSpent`).
   // Millisekunden seit Epoche des letzten Lösens an dieser Konto-Zeile; eine
@@ -14056,12 +14065,10 @@ function fskDenial(deviceId, feature) {
 }
 
 /**
- * 2943bv — Does this device take contact requests from non-contacts? What its
- * owner set (`accept_unknown_chosen`), else the default: off from the level
- * where an account decides its own contacts (`contact:accept-unknown`, 12),
- * on below it — there a stranger's request goes to the guardian, and refusing
- * it here would cut that way off (2943cg). The client has the same rule
- * (`defaultStrangerPolicy`).
+ * 2943bv / 6660w — The switch „contact requests from houses" as the owner sees
+ * it: what they set (`accept_unknown_chosen`), else off from 12. Below 12 the
+ * value „on" is what an app from before 6660w expects there; whether a house
+ * request passes is `acceptsHouseRequests`, never this alone.
  */
 function acceptsUnknownRequests(deviceId) {
   if (!db || !deviceId) return false;
@@ -14072,6 +14079,110 @@ function acceptsUnknownRequests(deviceId) {
   const row = rows.length && rows[0].values.length ? rows[0].values[0] : null;
   if (row && row[1] === 1) return row[0] === 1;
   return getAccountFsk(deviceId) < FSK_REQUIRED['contact:accept-unknown'];
+}
+
+/**
+ * 6660w — Once, when the second switch arrives: whoever set the old one switch
+ * by hand keeps that choice in both.
+ *
+ * A stored „off" is not always a choice: until 6660w the app mirrored the
+ * server's DEFAULT „off" into its travelling setting, and the person's other
+ * devices then sent it here as if chosen. The device it came from still says
+ * „never chosen" — a real choice reaches every device in use. So an „off"
+ * beside an unchosen sibling that was active lately stays the default.
+ */
+function carryOldRequestChoice() {
+  try {
+    const rows = db.exec(`SELECT device_id, accept_unknown_requests FROM user_auth WHERE accept_unknown_chosen = 1`);
+    const lately = new Date(Date.now() - 14 * 24 * 60 * 60 * 1000).toISOString();
+    let carried = 0;
+    for (const [id, accept] of rows[0]?.values ?? []) {
+      if (accept !== 1) {
+        const others = [...getLinkedDeviceIds(id)].filter((d) => d !== id);
+        const mirrored = others.length > 0 && db.exec(
+          `SELECT 1 FROM user_auth WHERE device_id IN (${others.map(() => '?').join(',')})
+             AND accept_unknown_chosen = 0 AND letzter_heartbeat > ? LIMIT 1`,
+          [...others, lately],
+        ).length > 0;
+        if (mirrored) continue;
+      }
+      db.run(`UPDATE user_auth SET accept_link_requests = ?, accept_link_chosen = 1 WHERE device_id = ?`, [accept, id]);
+      carried++;
+    }
+    console.log(`[contact-request-policy] link switch: ${carried} choices carried over`);
+  } catch (e) {
+    console.error('[contact-request-policy] carrying the old choice failed:', e?.message ?? e);
+  }
+}
+
+/**
+ * 6660w — May a request by recommendation or contact link reach this device?
+ * On unless its owner switched it off. Below 12 it goes to the guardian
+ * (`isContactFrameGuarded`). A pairing names no house, so it asks here too.
+ */
+function acceptsLinkRequests(deviceId) {
+  if (!db || !deviceId) return false;
+  const rows = db.exec(
+    `SELECT accept_link_requests, accept_link_chosen FROM user_auth WHERE device_id = ?`,
+    [deviceId],
+  );
+  const row = rows.length && rows[0].values.length ? rows[0].values[0] : null;
+  return !(row && row[1] === 1 && row[0] !== 1);
+}
+
+/**
+ * 6660w — The key a device's own choice for one house is stored under. The
+ * server holds no house name with the choice: it can only recognise the house
+ * once a request names it. Same rule in the core (`people/policy.rs`).
+ */
+function requestHouseKey(spaceId, deviceId) {
+  return nodeCreateHash('sha256').update(`contact-request-house:v1|${spaceId}|${deviceId}`).digest('hex').slice(0, 32);
+}
+
+/**
+ * 6660w — May `senderId` ask `targetId` for contact out of the house `spaceId`?
+ * The target's own choice for this house, else its switch for all houses.
+ *  • Below 12 never (the guardian adds contacts there): the same refusal as
+ *    from any adult on the default, so nobody can tell a child by it. Only the
+ *    child's own guardian gets through.
+ *  • The own choice counts only for a sender who is in the house: to anybody
+ *    else a different answer would tell that the target is in it.
+ */
+function acceptsHouseRequests(targetId, senderId, spaceId) {
+  if (!db || !targetId) return false;
+  if (getAccountFsk(targetId) < SELF_DETERMINATION_FSK) {
+    const { v1, v2 } = getAccountGuardians(targetId);
+    return isGuardianMatch(senderId, v1, v2);
+  }
+  const rows = db.exec(
+    `SELECT accept_unknown_requests, accept_unknown_chosen, request_houses FROM user_auth WHERE device_id = ?`,
+    [targetId],
+  );
+  const row = rows.length && rows[0].values.length ? rows[0].values[0] : null;
+  const general = !!row && row[1] === 1 && row[0] === 1;
+  const insider = idIsSpaceInsider(senderId, spaceId);
+  const own = insider && row && typeof row[2] === 'string'
+    ? row[2].split(',').find((e) => e.startsWith(`${requestHouseKey(spaceId, targetId)}:`))
+    : null;
+  return own ? own.endsWith(':1') : general;
+}
+
+// 6660w: a request this server just let through, `sender|target` → time. Its
+// wake names no house, so it could not be judged by itself: with „by
+// recommendation and link" off and one house on, the wake of an accepted house
+// request would find no tokens. In memory only, ten minutes.
+const letThroughRequests = new Map();
+const LET_THROUGH_MS = 10 * 60 * 1000;
+function noteLetThroughRequest(senderId, targetId) {
+  const now = Date.now();
+  for (const [k, at] of letThroughRequests) { if (now - at > LET_THROUGH_MS) letThroughRequests.delete(k); else break; }
+  const key = `${senderId}|${targetId}`;
+  letThroughRequests.delete(key);
+  letThroughRequests.set(key, now);
+}
+function wasRequestLetThrough(senderId, targetId) {
+  const at = letThroughRequests.get(`${senderId}|${targetId}`);
+  return at !== undefined && Date.now() - at <= LET_THROUGH_MS;
 }
 
 /** 1057c — Alters-Riegel für HTTP-Endpunkte. True = abgewiesen, Aufrufer bricht ab. */
@@ -17532,10 +17643,12 @@ async function pushWakeupAfterProof(c, reply) {
   // überhaupt. Ein eigener Zweig wäre schneller zurück und damit selbst die
   // Auskunft „du bist gesperrt".
   // 3404o: a contact-request wake to a target that refuses requests (its
-  // switch, or the age default from 12) finds no tokens either — the
-  // request itself was dropped and answered like a delivery
+  // switch) finds no tokens either — the request itself was dropped
   // (`/contact-request`), so its wake must not ring „Neue Kontakt-Anfrage".
-  const refusedRequestWake = !isTest && wakeKind === 'contact' && !acceptsUnknownRequests(target_device_id);
+  // 6660af: a wake names no house, so the switch for recommendation and link
+  // answers — or the request this server let through a moment ago.
+  const refusedRequestWake = !isTest && wakeKind === 'contact'
+    && !acceptsLinkRequests(target_device_id) && !wasRequestLetThrough(device_id, target_device_id);
   // 3495: a wake from another device of the SAME person finds no tokens
   // either. Aras wrote in a group on the Windows app, and his phone rang
   // „Neue Nachricht" for his own message — the group fan-out addresses
@@ -18221,7 +18334,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // to pass the same two gates as `/contact-request` (block, switch), or
       // this endpoint would be the way around them. The flag says only that;
       // the sender learns nothing of it (S10).
-      const requestAllowed = acceptsUnknownRequests(targetId) && !isContactBanned(targetId, senderId);
+      // 6660af: a pairing names no house — the switch for recommendation and link.
+      const requestAllowed = acceptsLinkRequests(targetId) && !isContactBanned(targetId, senderId);
       // 2943 (Aras 2943s/2943af): a target below 12 with a guardian gets such a
       // request only via its guardians (see `isContactFrameGuarded`).
       const symGuarded = requestAllowed && isContactFrameGuarded(targetId, senderId);
@@ -18329,23 +18443,34 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
 
-      // 3404o (Aras 3404f): a refused request answers like a delivered one.
-      // Before, a ban or the 343c switch (`accept_unknown_requests`) answered
-      // 403 `requests_disabled` and a delivery 202 — and since a target that
-      // never chose follows the age default (on below 12, off from 12), a
-      // stranger read „202 = under 12" off the status. Now every refusal is
-      // dropped and answered 202 with the presence word a live target would
-      // give (`zustellAuskunft`: null without a reason, null for a ban): no
-      // block, no switch, no age is told to the sender. 418b's rule (ban and
-      // switch look alike) still holds — both look like a delivery now.
-      if (isContactBanned(targetId, senderId) || (!testPair && !acceptsUnknownRequests(targetId))) {
+      // 6660w (rules 279/280): a switched-off request is refused openly — the
+      // sender's app says so at the tap, also while the target is offline. It
+      // replaces 3404o, where every refusal looked like a delivery. What may
+      // NOT be read off the answer still holds:
+      //  • a block: the switch is asked first and for everybody alike, so a
+      //    blocked sender reads the refusal with the switch off and the plain
+      //    202 with it on — word for word what he would read unblocked;
+      //  • the age: a house request below 12 is refused exactly like the
+      //    default from 12 (`acceptsHouseRequests`); by recommendation or link
+      //    the default is „on" at every age (below 12 the guardian decides).
+      // An app from before 6660w shows „sent" for this 403.
+      const requestSpace = genanntesHaus(parsed.space_id);
+      const banned = isContactBanned(targetId, senderId);
+      const accepted = requestSpace ? acceptsHouseRequests(targetId, senderId, requestSpace) : acceptsLinkRequests(targetId);
+      if (!testPair && !accepted) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'requests_disabled' }));
+        return;
+      }
+      if (banned) {
         res.writeHead(202, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({
-          delivered: zustellAuskunft(senderId, targetId, wouldDeliverLive(targetId), genanntesHaus(parsed.space_id)),
+          delivered: zustellAuskunft(senderId, targetId, wouldDeliverLive(targetId), requestSpace),
           buffered: false,
         }));
         return;
       }
+      noteLetThroughRequest(senderId, targetId);
 
       // 366x: optionaler verschlüsselter Namens-Blob — opak weitergereicht.
       const sealed = typeof parsed.sealed === 'string' && parsed.sealed.length <= 4096
@@ -18358,6 +18483,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const guarded = isContactFrameGuarded(targetId, senderId);
       const envelope = JSON.stringify({
         type: 'contact_request', payload, ...(sealed ? { sealed } : {}), ...(guarded ? { guarded: true } : {}),
+        // 6660w: which switch the target's own bolt asks — this house's or the other.
+        ...(requestSpace ? { space_id: requestSpace } : {}),
       });
       // 1859: attested — the four gates above (signature, rate, block, switch)
       // hold only if the target cannot be reached around them by the relay.
@@ -18366,7 +18493,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // 1377f: `delivered` nur mit Grund. Kommt die Anfrage aus einem Haus, nennt
       // der Absender es (`space_id`) — das ist der Grund aus Zeile 2 in 1377h.
       res.end(JSON.stringify({
-        delivered: zustellAuskunft(senderId, targetId, result.delivered, genanntesHaus(parsed.space_id)),
+        delivered: zustellAuskunft(senderId, targetId, result.delivered, requestSpace),
         buffered: result.buffered,
       }));
     } catch {
@@ -18377,6 +18504,8 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   }
 
   // 343c: Schutzschalter „Kontakt-Anfragen von Unbekannten" lesen/setzen.
+  // 6660w: the POST here is the one switch of an app from before the split — it
+  // speaks for both. Newer apps post `/contact-request-policy/state` below.
   //   GET  /contact-request-policy/:id?sig=&ts=&pubkey=  → { accept: bool }
   //   POST /contact-request-policy  { deviceId, accept, signature, timestamp, publicKeyJwk? }
   // Eigentümer-Nachweis wie /join-requests / /whoami: Signatur über
@@ -18419,8 +18548,13 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         return;
       }
       const accept = acceptsUnknownRequests(id);
+      const chosen = db.exec(`SELECT accept_unknown_chosen, accept_link_chosen FROM user_auth WHERE device_id = ?`, [id])[0]?.values?.[0] ?? [0, 0];
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ accept }));
+      // 6660w: `chosen`/`link_chosen` — a default is told as one, so the app
+      // does not carry it to the person's other devices as if it was chosen.
+      res.end(JSON.stringify({
+        accept, chosen: chosen[0] === 1, link: acceptsLinkRequests(id), link_chosen: chosen[1] === 1,
+      }));
     } catch {
       res.writeHead(500); res.end();
     }
@@ -18477,15 +18611,57 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // Upsert: ein Erwachsener ohne user_auth-Eintrag (noch nie per WS
       // authentifiziert) bekommt hier seinen Eintrag, damit das Flag haftet.
       db.run(`
-        INSERT INTO user_auth (device_id, accept_unknown_requests, accept_unknown_chosen, letzter_heartbeat)
-        VALUES (?, ?, 1, ?)
+        INSERT INTO user_auth (device_id, accept_unknown_requests, accept_unknown_chosen, accept_link_requests, accept_link_chosen, letzter_heartbeat)
+        VALUES (?, ?, 1, ?, 1, ?)
         ON CONFLICT(device_id) DO UPDATE SET accept_unknown_requests = excluded.accept_unknown_requests,
-          accept_unknown_chosen = 1
-      `, [id, accept, now]);
+          accept_unknown_chosen = 1, accept_link_requests = excluded.accept_link_requests, accept_link_chosen = 1
+      `, [id, accept, accept, now]);
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ ok: true, accept: accept === 1 }));
     } catch {
       res.writeHead(400); res.end();
+    }
+    return;
+  }
+
+  // 6660w: POST /contact-request-policy/state — everything this device says about
+  // contact requests, in one signed post:
+  //   { deviceId, house, link, houses, signature, timestamp, publicKeyJwk? }
+  //   `house` / `link`: "1", "0", or "-" = never chosen (the row stays as it is)
+  //   `houses`: the own choices for single houses, "<key>:1,<key>:0" (all of
+  //   them, "" = none), or "-" = this app knows none (stays as it is).
+  // Signed: `contact-request-state|<id>|<house>|<link>|<houses>|<ts>`.
+  if (req.method === 'POST' && req.url === '/contact-request-policy/state') {
+    const refuse = (status, error) => {
+      res.writeHead(status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error }));
+    };
+    try {
+      const parsed = JSON.parse((await readBody(req, 48 * 1024)) || '{}');
+      const id = typeof parsed.deviceId === 'string' ? sanitizeId(parsed.deviceId) : null;
+      const { house, link, houses, signature, timestamp } = parsed;
+      const word = (v) => v === '1' || v === '0' || v === '-';
+      if (!id || !word(house) || !word(link) || typeof houses !== 'string'
+        || !(houses === '-' || houses === '' || /^[0-9a-f]{32}:[01](,[0-9a-f]{32}:[01]){0,999}$/.test(houses))) {
+        return refuse(400, 'invalid_request');
+      }
+      if (typeof signature !== 'string' || !signature || !Number.isFinite(timestamp)) return refuse(401, 'signature_required');
+      if (Math.abs(Date.now() - timestamp) > 5 * 60 * 1000) return refuse(401, 'timestamp_skew');
+      const jwk = parsed.publicKeyJwk && typeof parsed.publicKeyJwk === 'object' ? parsed.publicKeyJwk : null;
+      const canonical = `contact-request-state|${id}|${house}|${link}|${houses}|${timestamp}`;
+      if (!(await verifyIdentityOwnership(id, signature, canonical, jwk))) return refuse(401, 'invalid_signature');
+      // Opening oneself is from 12 on, closing at every age (1057c). The own
+      // choices for houses open nothing below 12 (`acceptsHouseRequests`).
+      if ((house === '1' || link === '1') && denyIfFskTooLow(res, id, 'contact:accept-unknown')) return;
+      if (isDeviceIdTombstoned(id)) return refuse(410, 'account_deleted');
+      db.run(`INSERT INTO user_auth (device_id, letzter_heartbeat) VALUES (?, ?) ON CONFLICT(device_id) DO NOTHING`, [id, new Date().toISOString()]);
+      if (house !== '-') db.run(`UPDATE user_auth SET accept_unknown_requests = ?, accept_unknown_chosen = 1 WHERE device_id = ?`, [Number(house), id]);
+      if (link !== '-') db.run(`UPDATE user_auth SET accept_link_requests = ?, accept_link_chosen = 1 WHERE device_id = ?`, [Number(link), id]);
+      if (houses !== '-') db.run(`UPDATE user_auth SET request_houses = ? WHERE device_id = ?`, [houses, id]);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    } catch {
+      refuse(400, 'invalid_body');
     }
     return;
   }
@@ -18605,8 +18781,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // The sender's outbox repeats; a real contact gets through once the pair
       // room stands.
       const shareBlocked = isContactBanned(targetId, senderId);
-      // 2943bv: the switch's default included (`acceptsUnknownRequests`).
-      const strangersOff = !shareBlocked && !acceptsUnknownRequests(targetId);
+      // 6660w: a recommendation names no house — the switch for recommendation
+      // and link. The target's app takes one from a contact only (1301e).
+      const strangersOff = !shareBlocked && !acceptsLinkRequests(targetId);
       if (shareBlocked || (strangersOff && !anwesenheitsGrundPruefer(senderId, [targetId])(targetId))) {
         res.writeHead(202, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ delivered: null, buffered: false }));

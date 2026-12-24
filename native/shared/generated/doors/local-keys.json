@@ -451,6 +451,14 @@
       "declaredIn": "src/app/lib/event-colors.ts"
     },
     {
+      "name": "aregoland_app_setting_at_contact_link_policy",
+      "family": false,
+      "reach": {
+        "stays": "transport"
+      },
+      "declaredIn": "src/app/lib/contact-request-policy.ts"
+    },
+    {
       "name": "aregoland_app_setting_at_contact_request_policy",
       "family": false,
       "reach": {
@@ -1381,6 +1389,15 @@
       "declaredIn": "src/app/lib/contact-delivery.ts"
     },
     {
+      "name": "aregoland_contact_link_policy",
+      "family": false,
+      "reach": {
+        "travels": "pot",
+        "pot": "setting_contact_link_policy"
+      },
+      "declaredIn": "src/app/lib/contact-request-policy.ts"
+    },
+    {
       "name": "aregoland_contact_nests",
       "family": false,
       "reach": {
@@ -1422,6 +1439,15 @@
       "declaredIn": "src/app/lib/contact-request-policy.ts"
     },
     {
+      "name": "aregoland_contact_request_houses",
+      "family": false,
+      "reach": {
+        "travels": "pot",
+        "pot": "contact_request_house"
+      },
+      "declaredIn": "src/app/lib/contact-request-policy.ts"
+    },
+    {
       "name": "aregoland_contact_request_policy",
       "family": false,
       "reach": {
@@ -1432,6 +1458,14 @@
     },
     {
       "name": "aregoland_contact_request_policy_push_pending",
+      "family": false,
+      "reach": {
+        "stays": "transport"
+      },
+      "declaredIn": "src/app/lib/contact-request-policy.ts"
+    },
+    {
+      "name": "aregoland_contact_request_state_sent",
       "family": false,
       "reach": {
         "stays": "transport"

@@ -403,7 +403,7 @@ class MainActivity : ComponentActivity() {
                 remember(core) { SecurityStatus.of(context, keys) },
                 // 4477dm: my own contact code registers over the same session (route code-create).
                 remember(core) { MyCode(core, OwnContactCode(core, keys, seal) { route, body -> session.call(route, emptyList(), "[]", body, requestId = null) }) },
-                // 6515: with „Kontakt-Anfragen von Unbekannten" (signed push and fetch over the line).
+                // 6515: with the switches for contact requests (signed push and fetch over the line).
                 remember(core) { SettingsFacts(core, RequestPolicy(core, keys, line)) },
                 redeem,
                 // 4477ew: the one reader for what the camera reads.

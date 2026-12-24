@@ -200,10 +200,11 @@ export function isCallContact(peerId: string, asOwnDeviceId?: string | null): bo
  * contacts or the switches decide, and names what it still needs otherwise —
  * the proven person inputs, card 2's self-unlock — which this side gathers.
  */
-function askGate(kind: GateKind | "unknown", deviceId: string, i: GateInputs): boolean {
+function askGate(kind: GateKind | "unknown", deviceId: string, i: GateInputs, house: string | null = null): boolean {
   const q: Record<string, unknown> = {
     q: "gate", kind, id: deviceId, me: loadIdentity()?.deviceId ?? null,
     self: isChildSelfDetermined(), further: i.further ? i.further.known : null,
+    ...(house ? { house } : {}),
   };
   for (let round = 0; round < 3; round++) {
     const r = peopleAsk<boolean | { need: "persons" | "canSelf" }>("menschen", q);
@@ -250,22 +251,22 @@ function gateInputs(deviceId: string, asOwnDeviceId?: string | null): GateInputs
 }
 
 /** The four gates over their inputs. */
-export function gateFrom(kind: GateKind, deviceId: string, i: GateInputs): boolean {
-  return askGate(kind, deviceId, i);
+export function gateFrom(kind: GateKind, deviceId: string, i: GateInputs, house: string | null = null): boolean {
+  return askGate(kind, deviceId, i, house);
 }
 
 /**
- * 2952jn (Aras 2952je): „Anfragen erlauben" ist DER Schalter für Kontakt-Anfragen
- * von Nicht-Kontakten — über eine Empfehlung, aus einer Haus-Mitgliederliste
- * oder sonst woher. Steht er auf aus, kommt keine solche Anfrage in die Liste;
- * sie fällt still weg wie bei einem Block (der Absender sieht nichts anderes).
- * Der Server weist sie schon beim Senden ab (`requests_disabled`); dies ist der
- * zweite Riegel, falls sie doch ankommt (Schalter noch nicht am Server, ein
- * weiteres Gerät mit älterem Stand). Ein bestehender Kontakt (auch einer, den
- * ich selbst angefragt habe) ist kein Fremder und kommt immer durch.
+ * The receiver's own bolt for a contact request from a non-contact (2952jn,
+ * two switches since 6660w). `houseId` — the house the request came out of, as
+ * the server's attested frame names it: then the choice for that house counts,
+ * else the switch for all houses. Without one it came by recommendation or
+ * link and that switch answers. The server refuses already at sending
+ * (`requests_disabled`); this is the second bolt, for a value that has not
+ * reached the server yet. An existing contact (also one I asked myself) is no
+ * stranger and always comes through.
  */
-export function shouldDropContactRequestFrom(deviceId: string): boolean {
-  return gateFrom("dropRequest", deviceId, gateInputs(deviceId, null));
+export function shouldDropContactRequestFrom(deviceId: string, houseId: string | null = null): boolean {
+  return gateFrom("dropRequest", deviceId, gateInputs(deviceId, null), houseId);
 }
 
 /**

@@ -368,6 +368,15 @@ fn opt_strings(m: &mut Members, k: &str) -> Result<Option<Vec<String>>, String> 
     }
 }
 
+/// Which request switch a `policy` call means: `which: "link"`, else the houses'.
+fn which(m: &mut Members) -> Result<policy::Which, String> {
+    Ok(match m.opt_string("which")?.as_deref() {
+        None | Some("house") => policy::Which::House,
+        Some("link") => policy::Which::Link,
+        Some(x) => return Err(format!("no request switch `{x}`")),
+    })
+}
+
 fn bools(l: Vec<Value>, k: &str) -> Result<Vec<bool>, String> {
     l.into_iter().map(|x| x.as_bool().ok_or_else(|| format!("`{k}` holds a non-boolean"))).collect()
 }
@@ -461,10 +470,11 @@ fn read_action(v: Value) -> Result<PeopleAction, String> {
         ("requests", "add") => PeopleAction::Requests(requests::RequestsAction::Add { req: m.string("req")? }),
         ("requests", "remove") => PeopleAction::Requests(requests::RequestsAction::Remove { id: m.string("id")?, identity: m.opt_string("identityId")? }),
         ("requests", "decline") => PeopleAction::Requests(requests::RequestsAction::Decline { id: m.string("id")?, now: num(&mut m, "now")? }),
-        ("policy", "set") => PeopleAction::Policy(policy::PolicyAction::Set { p: m.string("p")? }),
+        ("policy", "set") => PeopleAction::Policy(policy::PolicyAction::Set { which: which(&mut m)?, p: m.string("p")? }),
         ("policy", "pushed") => PeopleAction::Policy(policy::PolicyAction::Pushed { ok: m.bool("ok")?, mark: m.bool("mark")? }),
-        ("policy", "apply") => PeopleAction::Policy(policy::PolicyAction::Apply { value: m.string("value")? }),
+        ("policy", "apply") => PeopleAction::Policy(policy::PolicyAction::Apply { which: which(&mut m)?, value: m.string("value")? }),
         ("policy", "dropMirrored") => PeopleAction::Policy(policy::PolicyAction::DropMirrored {}),
+        ("policy", "setHouse") => PeopleAction::Policy(policy::PolicyAction::SetHouse { space: m.string("space")?, p: m.string("p")?, self_: m.bool("self")?, at: m.string("at")? }),
         ("policy", "fetched") => PeopleAction::Policy(policy::PolicyAction::Fetched { data: m.string("data")? }),
         ("outbox", "add") => PeopleAction::Outbox(outbox::OutboxAction::Add { item: m.string("item")?, keys: opt_strings(&mut m, "keys")?, now: num(&mut m, "now")? }),
         ("outbox", "remove") => PeopleAction::Outbox(outbox::OutboxAction::Remove { kind: m.string("kind")?, target: m.string("target")?, from: m.opt_string("from")?, now: num(&mut m, "now")? }),
@@ -482,6 +492,7 @@ fn read_action(v: Value) -> Result<PeopleAction, String> {
         }),
         ("offers", "mint") => PeopleAction::Offers(offers::OffersAction::Mint { secret: m.string("secret")?, now: num(&mut m, "now")? }),
         ("offers", "remember") => PeopleAction::Offers(offers::OffersAction::Remember { issuer: m.string("issuer")?, k: m.string("k")?, now: num(&mut m, "now")? }),
+        ("offers", "refused") => PeopleAction::Offers(offers::OffersAction::Refused { target: m.string("target")?, by: m.opt_string("by")?, now: num(&mut m, "now")? }),
         ("offers", "asked") => PeopleAction::Offers(offers::OffersAction::Asked { target: m.string("target")?, by: m.opt_string("by")?, now: num(&mut m, "now")? }),
         ("offers", "adopt") => PeopleAction::Offers(offers::OffersAction::Adopt { raw: m.string("raw")?, by: m.string("by")?, now: num(&mut m, "now")? }),
         ("offers", "judge") => PeopleAction::Offers(offers::OffersAction::Judge { sender: m.string("sender")?, my: m.string("my")?, proof: m.string("proof")?, further: m.bool("further")?, now: num(&mut m, "now")? }),
@@ -574,9 +585,11 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("requests", "get") => PeopleQuery::Requests(requests::RequestsQuery::Get { id: m.string("id")? }),
         ("requests", "entryId") => PeopleQuery::Requests(requests::RequestsQuery::EntryId { req: m.string("req")? }),
         ("requests", "declined") => PeopleQuery::Requests(requests::RequestsQuery::Declined { id: m.string("id")?, now: num(&mut m, "now")? }),
-        ("policy", "setting") => PeopleQuery::Policy(policy::PolicyQuery::Setting {}),
-        ("policy", "load") => PeopleQuery::Policy(policy::PolicyQuery::Load { self_: m.bool("self")? }),
+        ("policy", "setting") => PeopleQuery::Policy(policy::PolicyQuery::Setting { which: which(&mut m)? }),
+        ("policy", "load") => PeopleQuery::Policy(policy::PolicyQuery::Load { which: which(&mut m)?, self_: m.bool("self")? }),
         ("policy", "default") => PeopleQuery::Policy(policy::PolicyQuery::Default { self_: m.bool("self")? }),
+        ("policy", "house") => PeopleQuery::Policy(policy::PolicyQuery::House { space: m.string("space")?, self_: m.bool("self")? }),
+        ("policy", "state") => PeopleQuery::Policy(policy::PolicyQuery::State { id: m.string("id")?, self_: m.bool("self")?, spaces: opt_strings(&mut m, "spaces")? }),
         ("policy", "pending") => PeopleQuery::Policy(policy::PolicyQuery::Pending {}),
         ("resend", "plan") => PeopleQuery::Resend(resend::ResendQuery::Plan {
             pending: m.strings("pending")?,
@@ -709,6 +722,7 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
                     None => None,
                     Some(rosters) => Some(persons::FoldIn { rosters, verbund: m.string("verbund")?, pairs: m.string("pairs")?, heads: None }),
                 },
+                house: m.opt_string("house")?,
             },
         }),
         ("list", "build") => {

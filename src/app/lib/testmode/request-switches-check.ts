@@ -1,0 +1,260 @@
+/**
+ * 6660w — the two switches for contact requests (cards 4.28, 4.29, 4.30), run
+ * by `connection.request-switches`: the receiver is an account made for this
+ * run, so no switch of a real person moves. It starts below 12 (a fresh
+ * account stands on level 0) and then becomes an adult. This device asks it
+ * out of the Testhaus with the app's own function; two more made-up accounts
+ * ask from outside. What each sender reads is the raw answer of the server —
+ * the refusal must be the same word for word, whoever asks and whyever.
+ */
+
+import { createElement } from 'react';
+import { flushSync } from 'react-dom';
+import i18n from '@/i18n/i18n';
+import type { UserIdentity } from '@/app/auth/identity';
+import { loadContacts, removeContact } from '@/app/auth/contacts';
+import { deriveRoomId, encodePayload, type ContactSharePayload } from '@/app/auth/share';
+import { sendContactRequest } from '@/app/lib/contact-pairing';
+import { loadHouseRequestPolicy, setHouseRequestPolicy } from '@/app/lib/contact-request-policy';
+import { removeContactOutbox } from '@/app/lib/contact-outbox';
+import { encryptStringForRecipient } from '@/app/lib/cross-owner-crypto';
+import { clearTombstone } from '@/app/lib/device-sync-tombstones';
+import type { P2PManager } from '@/app/lib/p2p-manager';
+import { wireName } from '@/app/lib/shareable-name';
+import { forgetAsked } from '@/app/lib/testmode/group-contact-check';
+import { probeRoot } from '@/app/lib/testmode/probe-root';
+import { ensureLevel, freshAccount, goOnline, postJson, signAs, type VirtualAccount, type VirtualLine, type VirtualServer } from '@/app/lib/testmode/virtual-accounts';
+
+const NAME = wireName('Testlauf Anfragen');
+const WAIT_MS = 15_000;
+/** A frame the server let through stands at the receiver long before this. */
+const QUIET_MS = 2_500;
+
+type Word = '1' | '0' | '-';
+interface Answer { status: number; text: string }
+
+export interface RequestSwitchesRun {
+  /** Below 12: out of a house refused, by recommendation or link the plain answer. */
+  child(): Promise<void>;
+  /** An adult who chose nothing: the same two answers, word for word. */
+  untouched(): Promise<void>;
+  /** All houses off, this one on: a member's request arrives, an outsider's does not. */
+  houseOn(): Promise<void>;
+  /** All houses on, this one off: refused. */
+  houseOff(): Promise<void>;
+  /** The own choice taken back: the house follows the switch for all houses. */
+  follow(): Promise<void>;
+  /** By recommendation or link off: refused, and a pairing is no request either. */
+  linkOff(): Promise<void>;
+  /** A blocked sender reads what everybody reads, with the switch on and off. */
+  blocked(): Promise<void>;
+  /** The one switch of an older app speaks for both. */
+  oldApp(): Promise<void>;
+  /** The contact link's dialog says the refusal and connects nobody. */
+  linkDialog(): Promise<void>;
+  /** The own choice for one house on this device, and back to the general one. */
+  ownHouse(): Promise<void>;
+  end(): void;
+}
+
+async function houseKey(spaceId: string, deviceId: string): Promise<string> {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`contact-request-house:v1|${spaceId}|${deviceId}`));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+}
+
+export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, server: VirtualServer, spaceId: string, signal: AbortSignal): Promise<RequestSwitchesRun> {
+  const { ContactLinkDialog } = await import('@/app/components/ContactLinkDialog');
+  const [target, stranger, banned] = await Promise.all([freshAccount(), freshAccount(), freshAccount()]);
+  const key = await houseKey(spaceId, target.id);
+  const frames: Record<string, unknown>[] = [];
+  let line: VirtualLine | null = null;
+  let closeDialog: (() => void) | null = null;
+  let refusal: Answer | null = null;
+
+  const end = () => {
+    closeDialog?.();
+    line?.ws.close();
+    if (loadContacts().some((c) => c.deviceId === target.id)) removeContact(target.id);
+    clearTombstone('contact', target.id);
+    removeContactOutbox('contact-request', target.id);
+    removeContactOutbox('sym-pairing', target.id);
+    manager.disconnect(deriveRoomId(me.deviceId, target.id));
+    forgetAsked([target.id]);
+  };
+
+  const until = async (ok: () => boolean, ms = WAIT_MS) => {
+    for (const stop = Date.now() + ms; Date.now() < stop && !signal.aborted;) {
+      if (ok()) return true;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return ok();
+  };
+  const quiet = () => new Promise((r) => setTimeout(r, QUIET_MS));
+  const requests = () => frames.filter((f) => f.type === 'contact_request');
+
+  /** One post of `acc` to the receiver, as the app sends it; the answer as it reads it. */
+  const post = async (acc: VirtualAccount, kind: 'contact-request' | 'sym-pairing' = 'contact-request', house?: string): Promise<Answer> => {
+    const r = await postJson(server, `/${kind}/${encodeURIComponent(target.id)}`, async () => {
+      const timestamp = Date.now();
+      return {
+        payload: encodePayload({ v: 1, deviceId: acc.id, displayName: '', publicKeyJwk: acc.jwk, exp: timestamp + 600_000, n: crypto.randomUUID() }),
+        sealed: await encryptStringForRecipient(target.id, target.jwk, JSON.stringify({ displayName: NAME })),
+        signature: await signAs(acc, `${kind}|${acc.id}|${target.id}|${timestamp}`),
+        timestamp,
+        ...(house ? { space_id: house } : {}),
+      };
+    });
+    return { status: r.status, text: `${r.status} ${JSON.stringify(r.json)}` };
+  };
+
+  /** What the receiver's app tells the server about its switches. */
+  const say = async (house: Word, link: Word, houses: string) => {
+    const r = await postJson(server, '/contact-request-policy/state', async () => {
+      const timestamp = Date.now();
+      return {
+        deviceId: target.id, house, link, houses, timestamp, publicKeyJwk: target.jwk,
+        signature: await signAs(target, `contact-request-state|${target.id}|${house}|${link}|${houses}|${timestamp}`),
+      };
+    });
+    if (r.status !== 200) throw new Error(`die Schalter des Empfängers wurden nicht angenommen (${r.status} ${String(r.json?.error ?? '')})`);
+  };
+
+  /** This device asks out of the Testhaus, with the app's own function. */
+  const askFromHouse = async () => {
+    frames.length = 0;
+    return sendContactRequest(me, target.id, { spaceId, recipientPublicKeyJwk: target.jwk });
+  };
+  const mustRefuseHouse = async (when: string) => {
+    const r = await askFromHouse();
+    if (r.ok || r.reason !== 'requests_disabled') throw new Error(`${when}: die Anfrage aus dem Haus wurde nicht abgelehnt (${r.ok ? 'gesendet' : r.reason})`);
+    await quiet();
+    if (requests().length) throw new Error(`${when}: die abgelehnte Anfrage kam trotzdem an`);
+  };
+  const mustArriveHouse = async (when: string) => {
+    const r = await askFromHouse();
+    if (!r.ok) throw new Error(`${when}: die Anfrage aus dem Haus ging nicht raus (${r.reason})`);
+    if (!await until(() => requests().length > 0)) throw new Error(`${when}: die Anfrage aus dem Haus kam nicht an`);
+    if (requests()[0].space_id !== spaceId) throw new Error(`${when}: die Anfrage nennt dem Empfänger das Haus nicht`);
+  };
+  /** The one refusal: every later one must read the same. */
+  const sameRefusal = (a: Answer, who: string) => {
+    if (a.status !== 403) throw new Error(`${who}: ${a.text} statt der Absage`);
+    refusal ??= a;
+    if (a.text !== refusal.text) throw new Error(`${who} liest „${a.text}", andere lesen „${refusal.text}"`);
+  };
+  const plain = (a: Answer, who: string) => {
+    if (a.text !== '202 {"delivered":null,"buffered":false}') throw new Error(`${who} liest „${a.text}" statt der Antwort ohne Auskunft`);
+  };
+
+  try {
+    line = await goOnline(server, target);
+    line.ws.addEventListener('message', (ev) => {
+      try { frames.push(JSON.parse(String(ev.data)) as Record<string, unknown>); } catch { /* no frame of ours */ }
+    });
+  } catch (err) {
+    end();
+    throw err;
+  }
+
+  return {
+    end,
+    async child() {
+      await mustRefuseHouse('unter 12');
+      sameRefusal(await post(stranger, 'contact-request', spaceId), 'unter 12, aus einem Haus');
+      plain(await post(stranger), 'unter 12, über Empfehlung oder Link: der Absender');
+    },
+    async untouched() {
+      await ensureLevel(server, target, 18);
+      await mustRefuseHouse('nichts gewählt');
+      sameRefusal(await post(stranger, 'contact-request', spaceId), 'ab 12 ohne Wahl, aus einem Haus');
+      frames.length = 0;
+      plain(await post(stranger), 'ab 12, über Empfehlung oder Link: der Absender');
+      if (!await until(() => requests().length > 0)) throw new Error('über Empfehlung oder Link kam ohne eigene Wahl nichts an');
+    },
+    async houseOn() {
+      await say('0', '1', `${key}:1`);
+      await mustArriveHouse('alle Häuser aus, dieses an');
+      // The own choice must not tell somebody outside that the person is in the house.
+      sameRefusal(await post(stranger, 'contact-request', spaceId), 'wer nicht im Haus ist');
+    },
+    async houseOff() {
+      await say('1', '1', `${key}:0`);
+      await mustRefuseHouse('alle Häuser an, dieses aus');
+    },
+    async follow() {
+      await say('1', '1', '');
+      await mustArriveHouse('eigene Wahl zurückgenommen, alle Häuser an');
+    },
+    async linkOff() {
+      await say('1', '0', '');
+      frames.length = 0;
+      sameRefusal(await post(stranger), 'über Empfehlung oder Link, ausgeschaltet');
+      const r = await post(stranger, 'sym-pairing');
+      if (r.status !== 202) throw new Error(`/sym-pairing antwortete ${r.text}`);
+      // Only the stranger's: this device's own heal ask of the step before may still come in.
+      const pairing = () => frames.find((f) => f.type === 'sym_pairing' && atob(String(f.payload)).includes(stranger.id));
+      if (!await until(() => !!pairing())) throw new Error('die Kopplung kam nicht an — ob sie als Anfrage gilt, ist nicht geprüft');
+      if (pairing()?.request_allowed === true) throw new Error('eine Kopplung gilt als erlaubte Anfrage, obwohl der Schalter aus ist');
+      if (requests().length) throw new Error('die abgelehnte Anfrage kam trotzdem an');
+    },
+    async blocked() {
+      const r = await postJson(server, '/contact-ban', async () => {
+        const timestamp = Date.now();
+        return {
+          target_id: banned.id, timestamp, blocker_public_key_jwk: target.jwk,
+          signature: await signAs(target, `contact-ban-set|${target.id}|${banned.id}|${timestamp}`),
+        };
+      }, { 'x-aregoland-id': target.id });
+      if (r.status !== 200) throw new Error(`/contact-ban antwortete ${r.status} (${String(r.json?.error ?? '')})`);
+      sameRefusal(await post(banned), 'ein Blockierter, Schalter aus');
+      await say('-', '1', '-');
+      frames.length = 0;
+      plain(await post(banned), 'ein Blockierter, Schalter an:');
+      await quiet();
+      if (requests().length) throw new Error('die Anfrage eines Blockierten kam an');
+    },
+    async oldApp() {
+      const r = await postJson(server, '/contact-request-policy', async () => {
+        const timestamp = Date.now();
+        return {
+          deviceId: target.id, accept: false, timestamp, publicKeyJwk: target.jwk,
+          signature: await signAs(target, `contact-request-policy|${target.id}|0|${timestamp}`),
+        };
+      });
+      if (r.status !== 200) throw new Error(`/contact-request-policy antwortete ${r.status} (${String(r.json?.error ?? '')})`);
+      sameRefusal(await post(stranger), 'älterer Schalter aus, über Empfehlung oder Link');
+      sameRefusal(await post(stranger, 'contact-request', spaceId), 'älterer Schalter aus, aus einem Haus');
+    },
+    async linkDialog() {
+      await say('-', '0', '-');
+      const payload: ContactSharePayload = {
+        v: 1, deviceId: target.id, displayName: NAME, publicKeyJwk: target.jwk, exp: Date.now() + 600_000, n: crypto.randomUUID(),
+      };
+      const { root, done } = probeRoot(signal);
+      closeDialog = () => { closeDialog = null; done(); };
+      let added = false;
+      flushSync(() => root.render(createElement(ContactLinkDialog, { payload, onClose: () => {}, onAdded: () => { added = true; } })));
+      const dialog = () => document.querySelector('[role="alertdialog"]');
+      const find = (k: string) => [...(dialog()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((b) => b.textContent?.trim() === i18n.t(k));
+      if (!await until(() => !!find('people.addContact'), 5_000)) throw new Error('der Dialog zum Kontakt-Link zeigt kein „Kontakt hinzufügen"');
+      find('people.addContact')!.click();
+      const said = i18n.t('contactRequest.refusedLink', { name: NAME });
+      if (!await until(() => dialog()?.textContent?.includes(said) === true)) throw new Error(`der Dialog sagt nicht „${said}"`);
+      if (added || loadContacts().some((c) => c.deviceId === target.id)) throw new Error('trotz Absage steht die Person in den Kontakten');
+      closeDialog?.();
+    },
+    async ownHouse() {
+      const before = loadHouseRequestPolicy(spaceId);
+      const other = before.value === 'allow' ? 'block' : 'allow';
+      try {
+        if (!await setHouseRequestPolicy(spaceId, other)) throw new Error('der Server nahm die Wahl für das Haus nicht an');
+        const now = loadHouseRequestPolicy(spaceId);
+        if (now.value !== other || now.own === before.own) throw new Error(`nach dem Umschalten steht ${now.value}, eigene Wahl ${now.own ? 'ja' : 'nein'}`);
+      } finally {
+        await setHouseRequestPolicy(spaceId, before.value);
+      }
+      const after = loadHouseRequestPolicy(spaceId);
+      if (after.value !== before.value || after.own !== before.own) throw new Error(`zurückgestellt steht ${after.value}, eigene Wahl ${after.own ? 'ja' : 'nein'}`);
+    },
+  };
+}

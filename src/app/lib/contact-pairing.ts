@@ -71,7 +71,7 @@ import {
 import { isAccountUnverified, isChildLocked, isContactVerwalterApproved } from "@/app/lib/child-lock";
 import { isMyGuardianDevice } from "@/app/lib/share-consent";
 import type { LocalSignalBundle } from "@/app/lib/signal/key-manager";
-import { type PairingEvidence, hasAskedContact, noteAskedContact, pairingProof, redeemedPairingKeyFor } from "@/app/lib/pairing-offers";
+import { type PairingEvidence, hasAskedContact, noteAskedContact, noteAskRefused, pairingProof, redeemedPairingKeyFor } from "@/app/lib/pairing-offers";
 import { furtherIdentityOfDevice, readIdentityKeys } from "@/app/lib/identities/keys";
 import { ownIdentityForDevice } from "@/app/lib/identities/haus-identity";
 import { findIdentityContact } from "@/app/lib/identities/identity-contacts";
@@ -555,8 +555,9 @@ export function healAskOutcome(held: boolean, evidence: PairingEvidence, group =
   return pairingAsk({ q: "healAsk", held, evidence, group });
 }
 
-/** Ergebnis einer Kontakt-Anfrage (343a/343c). `reason: "requests_disabled"`
- *  bedeutet: der Empfänger nimmt keine Anfragen von Unbekannten an (343c). */
+/** Ergebnis einer Kontakt-Anfrage (343a/343c). `reason: "requests_disabled"`:
+ *  the receiver switched requests on this way off (6660w) — nothing waits and
+ *  nothing says „sent"; the caller shows `requestRefusalText` (contact-refusal.ts). */
 export interface ContactRequestResult {
   ok: boolean;
   reason?: "requests_disabled" | "failed";
@@ -582,9 +583,9 @@ function houseMemberKey(spaceId: string | null | undefined, targetDeviceId: stri
 }
 
 /** Kontakt-Anfrage (343a) — Empfänger entscheidet Ja / Nein / Blockieren.
- *  Bei aktivem 343c-Schutzschalter des Ziels weist der Server mit 403
- *  `requests_disabled` ab; das wird als `reason` zurückgegeben, damit der
- *  Absender offen „nimmt keine Anfragen an" angezeigt bekommt. */
+ *  Has the receiver switched this way off (343c, 6660w), the server refuses
+ *  with 403 `requests_disabled`, given back as `reason`: the asked note stops
+ *  saying „sent" and no job stays. */
 export async function sendContactRequest(
   identity: UserIdentity | null,
   targetDeviceId: string,
@@ -674,13 +675,21 @@ export async function sendContactRequest(
   };
   // 4351k: the job stands before the request goes out (see `parkBeforeSend`).
   const parkedNow = parkBeforeSend(job);
-  const r = await deliverShare("contact-request", identity, targetDeviceId, recipientPublicKeyJwk, true, spaceId);
+  const answer = await deliverShare("contact-request", identity, targetDeviceId, recipientPublicKeyJwk, true, spaceId);
   // 4936ax: the request may be dropped at the target's switch although the
   // target still holds me (a one-sided pair) — the heal ask reaches it anyway.
   // 6660: so does the request of a co-member; there the ask is the one that
   // surely arrives, and the job ends only once it was handed over too.
   const asked = sendHealAsk(identity, targetDeviceId, recipientPublicKeyJwk);
-  const handed = r.delivered !== true || !isMemberOfAnyGroup(targetDeviceId) || await asked;
+  const coMember = isMemberOfAnyGroup(targetDeviceId);
+  let r = answer;
+  if (answer.status === 403 && answer.error === "requests_disabled") {
+    // 6660w: refused. A co-member's request arrives all the same, as the heal
+    // ask — then it was sent, and the job stays until that one was handed over.
+    if (coMember) r = { ok: true, status: 202, error: null, delivered: await asked };
+    else noteAskRefused(targetDeviceId, Date.now(), from ? identity.deviceId : undefined);
+  }
+  const handed = r.delivered !== true || !coMember || await asked;
   settleAfterSend(handed ? r : { ...r, delivered: false }, job, parkedNow);
   // 746 (B2) / 1377f: taken but not handed live → a content-free wake, at most
   // once a day per job (the outbox's claim); the answer — sent, „takes no
@@ -700,8 +709,8 @@ export async function sendContactRequest(
  * lifetime an answer from the target is judged by, `pairing-offers.ts`) or a
  * running contact-request job to the target stands in the outbox (also one
  * that travelled from a sibling device). The house member row reads it, so
- * „Kontaktanfrage gesendet" survives a reload. Only my own act: nothing here
- * tells whether the request arrived or was declined (4.30 stealth).
+ * „Kontaktanfrage gesendet" survives a reload. A request refused at the
+ * switch is none (6660w); whether the person declined it is told nowhere (4.30).
  */
 export function isContactRequestPending(identity: UserIdentity | null, targetDeviceId: string, now = Date.now()): boolean {
   if (!identity || !targetDeviceId) return false;

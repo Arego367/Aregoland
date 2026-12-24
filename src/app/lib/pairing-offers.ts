@@ -85,6 +85,15 @@ export function noteAskedContact(target: string, now = Date.now(), by?: string):
 }
 
 /**
+ * 6660w: the server refused that request — the note no longer says „sent". For
+ * a few minutes it still judges the answer to the heal ask that went beside it
+ * (4936ax: a target that still holds me pairs back).
+ */
+export function noteAskRefused(target: string, now = Date.now(), by?: string): void {
+  peopleAct("offers", { op: "refused", target: target ?? "", by, now });
+}
+
+/**
  * 6513: does this device still hold the note that it asked `target` (as the
  * further identity `by`, absent = the page)? Kept exactly as long as the
  * target's yes would still connect here (the core's `EVIDENCE_MS`). Only my

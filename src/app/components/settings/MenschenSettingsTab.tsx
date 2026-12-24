@@ -19,7 +19,10 @@ import {
   loadContactRequestPolicy,
   setContactRequestPolicy,
   fetchContactRequestPolicy,
+  CONTACT_LINK_POLICY_CHANGED_EVENT,
+  CONTACT_REQUEST_POLICY_CHANGED_EVENT,
   type ContactRequestPolicy,
+  type ContactRequestSwitch,
 } from "@/app/lib/contact-request-policy";
 import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import Badge from "../Badge";
@@ -57,6 +60,11 @@ import {
   VISIBILITY_FIELDS_SENT,
   type VisLevel,
 } from "@/app/lib/privacy-visibility";
+
+const loadRequestPolicies = (): Record<ContactRequestSwitch, ContactRequestPolicy> => ({
+  house: loadContactRequestPolicy("house"),
+  link: loadContactRequestPolicy("link"),
+});
 
 /**
  * The settings pages of Menschen (5812bw, rule 0.1.61): Einstellungen ›
@@ -122,7 +130,7 @@ function loadCategoryChoices(
 // five groups built from the shared settings group (`SettingsGroup.tsx`);
 // 4987h: a sixth, „Schutz", for child accounts from 12.
 
-// 367a: Hierher (Einstellungen → Menschen) kamen Kontakt-Anfragen von Unbekannten
+// 367a: Hierher (Einstellungen → Menschen) kamen die Kontakt-Anfragen
 // und Profil-Sichtbarkeit — beide aus dem PrivacyTab, weil sie thematisch zu
 // Menschen gehören.
 export default function MenschenSettingsTab({ page = null, onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, onScanQRCode, onContactAdded }: MenschenSettingsTabProps) {
@@ -147,8 +155,9 @@ export default function MenschenSettingsTab({ page = null, onBack, t, onOpenProf
   // lever, 550q). Otherwise the row is not rendered; the stored value stays
   // and keeps travelling (4.12).
   const callsSwitchShown = useMemo(() => canSelfUnlockReachability(), []);
-  // 367a: Schutzschalter „Kontakt-Anfragen von Unbekannten" (server-seitig, 343c).
-  const [contactRequestPolicy, setContactRequestPolicyState] = useState<ContactRequestPolicy>(() => loadContactRequestPolicy());
+  // 367a: Schutzschalter für Kontakt-Anfragen (server-seitig, 343c).
+  // 6660w: two — out of a house, and by recommendation or link.
+  const [requestPolicies, setRequestPolicies] = useState(loadRequestPolicies);
   const [privacyVis, setPrivacyVis] = useState<PrivacyVisibility>(loadPrivacyVisibility);
   // Read when the page opens, not on every tap: a list ticked off must not
   // vanish under the finger (2995: the lists there are, the chosen ones kept).
@@ -252,19 +261,21 @@ export default function MenschenSettingsTab({ page = null, onBack, t, onOpenProf
     // 1685: Die Schutz-Schalter reisen zwischen den eigenen Geräten — kommt
     // eine Änderung von dort herein, muss die Seite HIER mitgehen.
     const refresh = () => {
-      setContactRequestPolicyState(loadContactRequestPolicy());
+      setRequestPolicies(loadRequestPolicies());
       setUnknownPolicyState(loadUnknownPolicy());
       setUnknownCallPolicyState(loadUnknownCallPolicy());
       setBlockedList(loadBlocked());
       setPrivacyVis(loadPrivacyVisibility());
     };
-    window.addEventListener("aregoland-contact-request-policy-changed", refresh);
+    window.addEventListener(CONTACT_REQUEST_POLICY_CHANGED_EVENT, refresh);
+    window.addEventListener(CONTACT_LINK_POLICY_CHANGED_EVENT, refresh);
     window.addEventListener(UNKNOWN_POLICY_CHANGED_EVENT, refresh);
     window.addEventListener(PRIVACY_VISIBILITY_CHANGED_EVENT, refresh);
     window.addEventListener("aregoland-contacts-changed", refresh);
     window.addEventListener("storage", refresh);
     return () => {
-      window.removeEventListener("aregoland-contact-request-policy-changed", refresh);
+      window.removeEventListener(CONTACT_REQUEST_POLICY_CHANGED_EVENT, refresh);
+      window.removeEventListener(CONTACT_LINK_POLICY_CHANGED_EVENT, refresh);
       window.removeEventListener(UNKNOWN_POLICY_CHANGED_EVENT, refresh);
       window.removeEventListener(PRIVACY_VISIBILITY_CHANGED_EVENT, refresh);
       window.removeEventListener("aregoland-contacts-changed", refresh);
@@ -288,29 +299,27 @@ export default function MenschenSettingsTab({ page = null, onBack, t, onOpenProf
     if (!strangerSwitchesShown) return;
     let cancelled = false;
     fetchContactRequestPolicy(identity).then((p) => {
-      if (p && !cancelled) setContactRequestPolicyState(p);
+      if (p && !cancelled) setRequestPolicies(p);
     });
     return () => { cancelled = true; };
   }, [strangerSwitchesShown, identity]);
 
   // Absagen dieser Seite. Jede steht an ihrer Stelle und bleibt dort, bis der
   // nächste Versuch läuft (`0 App Module.md` 0.1.56).
-  const [policyError, setPolicyError] = useState<string | null>(null);
+  const [policyError, setPolicyError] = useState<ContactRequestSwitch | null>(null);
   const [kindResetError, setKindResetError] = useState<string | null>(null);
-
-  const requestsAllowed = contactRequestPolicy === "allow";
 
   // 343c: lokal sofort umschalten + signiert an den Server schieben. Schlägt der
   // Server-Push fehl, offen melden (der Schalter haftet sonst nur lokal).
-  const updateContactRequestPolicy = async (policy: ContactRequestPolicy) => {
-    setContactRequestPolicyState(policy);
-    const ok = await setContactRequestPolicy(policy, identity);
+  const updateRequestPolicy = async (which: ContactRequestSwitch, policy: ContactRequestPolicy) => {
+    setRequestPolicies((now) => ({ ...now, [which]: policy }));
+    const ok = await setContactRequestPolicy(policy, identity, which);
     if (ok) {
       setPolicyError(null);
     } else {
-      setPolicyError(t('settings.contactRequestPolicySyncFailed'));
+      setPolicyError(which);
       // Auf den echten Server-Stand zurückspiegeln.
-      fetchContactRequestPolicy(identity).then((p) => { if (p) setContactRequestPolicyState(p); });
+      fetchContactRequestPolicy(identity).then((p) => { if (p) setRequestPolicies(p); });
     }
   };
 
@@ -419,18 +428,22 @@ export default function MenschenSettingsTab({ page = null, onBack, t, onOpenProf
                 </span>
               </Button>
             </div>
-            {strangerSwitchesShown && (
+            {strangerSwitchesShown && ([
+              ['house', t('settings.menschenPage.requestsSwitch')],
+              ['link', t('settings.menschenPage.requestsLinkSwitch')],
+            ] as const).map(([which, label]) => (
               <SwitchRow
-                label={t('settings.menschenPage.requestsSwitch')}
-                checked={requestsAllowed}
-                onChange={() => updateContactRequestPolicy(requestsAllowed ? "block" : "allow")}
+                key={which}
+                label={label}
+                checked={requestPolicies[which] === "allow"}
+                onChange={(on) => void updateRequestPolicy(which, on ? "allow" : "block")}
                 disabled={!requestSwitchAvailable}
               >
                 {/* Kam der Schalter nicht bis zum Server, steht der Grund hier (0.1.56);
                     immer da, nur der Satz ist bedingt (0.1.64). */}
-                <InlineError>{policyError}</InlineError>
+                <InlineError>{policyError === which ? t('settings.contactRequestPolicySyncFailed') : null}</InlineError>
               </SwitchRow>
-            )}
+            ))}
             {strangerSwitchesShown && (
               <SwitchRow
                 label={t('settings.menschenPage.messagesSwitch')}

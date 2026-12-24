@@ -4,7 +4,7 @@ import { UserPlus, XCircle, ShieldCheck, CheckCircle2, Link2 } from 'lucide-reac
 import { CenteredAlertDialog, AlertDialogTitle, AlertDialogDescription } from '@/app/components/ui/AppDialog';
 import Button from './Button';
 import type { ContactSharePayload } from '@/app/auth/share';
-import { saveContact, isNonceUsed, markNonceUsed, type StoredContact } from '@/app/auth/contacts';
+import { loadContacts, saveContact, isNonceUsed, markNonceUsed, type StoredContact } from '@/app/auth/contacts';
 import { isChildLocked, isAccountUnverified, isInPersonContactOnly } from '@/app/lib/child-lock';
 import VerifyWallNotice from './VerifyWallNotice';
 import { isKeySelfCertifying } from '@/app/lib/learned-identity-keys';
@@ -12,7 +12,10 @@ import { provenAccountAnchor } from '@/app/lib/account-key-cert';
 import { resolveContactRequestName } from "@/app/lib/app-helpers";
 import { sendContactRequest } from "@/app/lib/contact-pairing";
 import { loadIdentity } from "@/app/auth/identity";
+import { requestRefusalText } from "@/app/lib/contact-refusal";
 import InlineError from "./InlineError";
+import LiveRegion from "./LiveRegion";
+import NoticeBox from "./NoticeBox";
 
 interface ContactLinkDialogProps {
   /** Über `?qr=` geöffnete Kontaktkarte, oder null wenn der Dialog geschlossen ist. */
@@ -78,6 +81,8 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
   const { t } = useTranslation();
   const [added, setAdded] = useState(false);
   const [error, setError] = useState('');
+  const [refused, setRefused] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
   const block = linkBlock();
 
   // 2943: ein Doppel-Tipp startet keinen zweiten Lauf — zwischen der Prüfung
@@ -86,10 +91,11 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
   const handleAdd = async () => {
     if (busy.current) return;
     busy.current = true;
+    setSending(true);
     try { await handleAddNow(); }
     // 6008: a throw (key store, storage) must not end in silence.
     catch { setError(t('common.error')); }
-    finally { busy.current = false; }
+    finally { busy.current = false; setSending(false); }
   };
 
   const handleAddNow = async () => {
@@ -108,6 +114,25 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
       setError(t('addContact.keyMismatch'));
       return;
     }
+    // 2955ca: the link's owner learns of it as a contact request. Before,
+    // nothing went back — the owner never had the adder in the list (3 of 3
+    // runs). A link carries no pairing secret that could prove the adder (as
+    // the short code does), and it may have been forwarded to anyone, so the
+    // owner decides like for any request; accepting pairs back
+    // (`noteAskedContact`). Best effort: a lost request is caught by the
+    // contact outbox like every other one.
+    // 6660w: the request goes first. Refused at the owner's switch, nobody is
+    // connected — nothing is saved, the link stays good for another time, and
+    // the dialog says so. Somebody I have already is only saved anew.
+    const me = loadIdentity();
+    const known = loadContacts().some((c) => c.deviceId === payload.deviceId);
+    if (!known) {
+      const sent = await sendContactRequest(me, payload.deviceId, { recipientPublicKeyJwk: payload.publicKeyJwk });
+      if (sent.reason === 'requests_disabled') {
+        setRefused(requestRefusalText(payload.deviceId, payload.displayName, false));
+        return;
+      }
+    }
     markNonceUsed(payload.n);
     const contact: StoredContact = {
       deviceId: payload.deviceId,
@@ -120,19 +145,12 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
       ...(await provenAccountAnchor(payload)),
     };
     saveContact(contact);
-    // 2955ca: the link's owner learns of it as a contact request. Before,
-    // nothing went back — the owner never had the adder in the list (3 of 3
-    // runs). A link carries no pairing secret that could prove the adder (as
-    // the short code does), and it may have been forwarded to anyone, so the
-    // owner decides like for any request; accepting pairs back
-    // (`noteAskedContact`). Best effort: a lost request is caught by the
-    // contact outbox like every other one.
-    void sendContactRequest(loadIdentity(), payload.deviceId).catch(() => {});
+    if (known) void sendContactRequest(me, payload.deviceId).catch(() => {});
     setAdded(true);
     onAdded(payload.displayName);
   };
 
-  const close = () => { setAdded(false); setError(''); onClose(); };
+  const close = () => { setAdded(false); setError(''); setRefused(null); onClose(); };
 
   return (
     <CenteredAlertDialog
@@ -199,14 +217,24 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
               )}
 
               <InlineError>{error || null}</InlineError>
+              <LiveRegion tone="polite">
+                {refused && (
+                  <NoticeBox tone="info">
+                    <p>{refused}</p>
+                  </NoticeBox>
+                )}
+              </LiveRegion>
 
+              {refused ? (
+                <Button block onClick={close}>{t('common.done')}</Button>
+              ) : (
               <div className="space-y-2">
                 {/* 1563: Bei einer reinen Altersgrenze („nur vor Ort") gibt es den
                     Knopf gar nicht — Katalog-Regel 1. Beim Kind-Hardlock und an
                     der Mauer bleibt er stehen und gesperrt: beides kann der
                     Mensch auflösen, und daneben steht wie. */}
                 {block !== 'inPerson' && (
-                  <Button variant="primary" block size="lg" onClick={handleAdd} disabled={block !== null}>
+                  <Button variant="primary" block size="lg" onClick={handleAdd} disabled={block !== null || sending}>
                     <UserPlus size={18} aria-hidden="true" />
                     {t('people.addContact')}
                   </Button>
@@ -216,6 +244,7 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
                   {t('common.cancel')}
                 </Button>
               </div>
+              )}
             </>
           )}
         </div>

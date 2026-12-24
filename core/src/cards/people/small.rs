@@ -8,9 +8,9 @@
 //!   other waiting wishes; a final answer settles the wish; the retry run stops
 //!   at the first network error (the rest would fail the same way). When the
 //!   run starts after boot is the web's start-up scheduling.
-//! * **The stranger switch at the server** (343c): `allow` posts `accept:
-//!   true`; the signed forms of the post (`contact-request-policy|id|1/0|ts`)
-//!   and of the fetch (`contact-request-policy|id|ts`).
+//! * **The request switches at the server** (343c, 6660w): the signed forms of
+//!   the post (`contact-request-state|id|house|link|houses|ts`) and of the
+//!   fetch (`contact-request-policy|id|ts`).
 //! * **The figures** the web held twice: the declined window (`requests.rs`),
 //!   the sweep's windows (`sweep.rs`).
 
@@ -28,7 +28,7 @@ pub enum Query {
     BanWire { op: String, me: String, target: String, ts: f64 },
     /// What a ban answer (status, `null` = no answer) means for the wish and the run.
     BanAfter { status: Option<f64> },
-    /// The signed form of the switch's post (`accept` from the policy) or fetch.
+    /// The signed form of the switches' post (`state`) or fetch.
     PolicyWire { kind: String, id: String, policy: Option<String>, ts: f64 },
     /// `isDeviceId(id)`: whether a contact id is a real device's (a person's
     /// actions — remove, block, report — stand only for such a contact; the
@@ -72,11 +72,10 @@ pub fn query(q: Query) -> Result<Value, CoreError> {
             let ok = status.is_some_and(|s| (200.0..300.0).contains(&s));
             json!({ "ok": ok, "settle": !super::bans::retryable(status), "retryOthers": ok, "stop": status.is_none() })
         }
+        // 6660w: `policy` is the state text of `policy` `state` (both switches and
+        // the own choices for houses); without it, the fetch.
         Query::PolicyWire { kind, id, policy, ts } => match kind.as_str() {
-            "post" => {
-                let accept = policy.as_deref() == Some("allow");
-                json!({ "accept": accept, "canonical": format!("contact-request-policy|{id}|{}|{}", u8::from(accept), js(ts)) })
-            }
+            "state" => json!({ "canonical": format!("contact-request-state|{id}|{}|{}", policy.unwrap_or_default(), js(ts)) }),
             _ => json!({ "canonical": format!("contact-request-policy|{id}|{}", js(ts)) }),
         },
     })

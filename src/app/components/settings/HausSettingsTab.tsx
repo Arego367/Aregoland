@@ -24,6 +24,14 @@ import {
   type RoomFloatingSettings,
   type RoomNotificationsMode,
 } from "@/app/lib/menschen-rooms";
+import {
+  CONTACT_REQUEST_HOUSES_CHANGED_EVENT,
+  CONTACT_REQUEST_POLICY_CHANGED_EVENT,
+  loadContactRequestPolicy,
+  loadHouseRequestPolicy,
+  setHouseRequestPolicy,
+} from "@/app/lib/contact-request-policy";
+import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { publishSpaceWakePref } from "@/app/lib/space-wake";
 import { loadSpaceLook, memberHasDevice } from "@/app/lib/spaces-domain";
 import { isSpaceLookOff, setSpaceLookOff } from "@/app/lib/space-look";
@@ -46,6 +54,8 @@ import AppHeader, { SCREEN_BODY_TOP, SCREEN_EDGE } from "../AppHeader";
 import SpaceDeviceCertBanner from "./SpaceDeviceCertBanner";
 import SettingsCard from "../SettingsCard";
 import NoticeBox from "../NoticeBox";
+import SettingRow from "../SettingRow";
+import InlineError from "../InlineError";
 import ChoicePills from "../ChoicePills";
 import GuardianLockNotice from "../GuardianLockNotice";
 import { useGuardianLock } from "@/app/hooks/use-guardian-lock";
@@ -229,6 +239,38 @@ export default function HausSettingsTab({ onBack, onOpenProfile, onOpenQRCode, o
   );
 }
 
+/**
+ * 6660w (rule 278): contact requests out of this one house. Shows what holds;
+ * set back to the value of the switch for all houses it is no own choice any
+ * more and follows that switch. Not shown below 12 (always off there).
+ */
+function HouseRequestsRow({ spaceId }: { spaceId: string }) {
+  const { t } = useTranslation();
+  const [on, setOn] = useState(() => loadHouseRequestPolicy(spaceId).value === "allow");
+  const [general, setGeneral] = useState(() => loadContactRequestPolicy("house") === "allow");
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const refresh = () => {
+      setOn(loadHouseRequestPolicy(spaceId).value === "allow");
+      setGeneral(loadContactRequestPolicy("house") === "allow");
+    };
+    const events = [CONTACT_REQUEST_HOUSES_CHANGED_EVENT, CONTACT_REQUEST_POLICY_CHANGED_EVENT];
+    for (const e of events) window.addEventListener(e, refresh);
+    return () => { for (const e of events) window.removeEventListener(e, refresh); };
+  }, [spaceId]);
+  return (
+    <div className="p-3 space-y-2">
+      <SettingRow
+        title={t('spaces.requestsFromHouse')}
+        description={t(on === general ? 'spaces.requestsFromHouseAll' : 'spaces.requestsFromHouseOwn')}
+        checked={on}
+        onChange={(next) => void setHouseRequestPolicy(spaceId, next ? "allow" : "block").then((ok) => setFailed(!ok))}
+      />
+      <InlineError>{failed ? t('settings.contactRequestPolicySyncFailed') : null}</InlineError>
+    </div>
+  );
+}
+
 // ── Seite eines Hauses ──────────────────────────────────────────────────────
 
 function HouseEditor({
@@ -327,6 +369,8 @@ function HouseEditor({
           ]}
         />
       </div>
+
+      {hasFskFor("contact:accept-unknown") && <HouseRequestsRow spaceId={space.id} />}
 
       <SwitchRow
         label={t('spaces.menschenHideCalls')}

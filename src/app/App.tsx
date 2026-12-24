@@ -73,6 +73,8 @@ const OPENED_WITH_PAGE_REPORT = typeof location !== "undefined" && location.hash
 const QRCodeScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.qrcode));
 const SettingsScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.settings));
 import type { GearSettingsSubmenu } from "./components/SettingsScreen";
+import type { ContactShareResult } from "./components/ContactShareDialog";
+import { requestRefusalText } from "@/app/lib/contact-refusal";
 const HelpScreen = lazy(withChunkRecovery(SCREEN_CHUNKS.help));
 import DashboardScreen from "@/app/components/DashboardScreen";
 import { CARDS_CORE_READY_EVENT, whenCards } from "@/app/lib/core/app-core";
@@ -521,7 +523,7 @@ export default function App() {
   // Was aus dem Annehmen einer Kontakt-Anfrage wurde — steht im Blatt (0.1.56).
   const [contactRequestResult, setContactRequestResult] = useState<string | null>(null);
   // Dasselbe für die angenommene Kontakt-Empfehlung.
-  const [contactShareResult, setContactShareResult] = useState<string | null>(null);
+  const [contactShareResult, setContactShareResult] = useState<ContactShareResult | null>(null);
   // Kreis → „Verwalten": Einstellungen direkt im Familie-Untermenü öffnen.
   // 11.16: Deep-Link-Vorbelegung fürs FamilyTab (jetzt vom Kreis gerendert).
   const [familyInitialChildId, setFamilyInitialChildId] = useState<string | null>(null);
@@ -2522,11 +2524,6 @@ export default function App() {
   // danach aus der Liste entfernt.
   const handleRequestContactShare = useCallback(async (share: IncomingContactShare) => {
     const me = identity ?? loadIdentity();
-    // 454cz: Anfrage geht technisch unverändert raus (Outbox/Retry/Hold-und-Pull);
-    // das Ergebnis wird aber NICHT mehr ausgewertet — nur eine neutrale Bestätigung
-    // der eigenen Aktion (Stealth-Linie 454az/454bd). Der Absender erfährt nicht,
-    // ob die Anfrage ankam oder abgelehnt wurde (requests_disabled sieht aus wie
-    // ein normaler Versand). Will er's wissen, anrufen.
     // 1377f: Den Schlüssel der empfohlenen Person aus der Empfehlung lernen —
     // ohne ihn lässt sich die Anfrage nicht versiegeln, und die Momentaufnahme
     // gibt ihn ohne Grund (gemeinsames Haus, …) nicht mehr her. Gegen die
@@ -2535,7 +2532,13 @@ export default function App() {
       await learnIdentityKeyFromPresence(share.recommendedDeviceId, share.recommendedPublicKeyJwk);
     }
     const hatSchluessel = !!getLearnedIdentityKey(share.recommendedDeviceId);
-    await sendContactRequest(me, share.recommendedDeviceId);
+    const sent = await sendContactRequest(me, share.recommendedDeviceId);
+    // 6660w: refused at the switch — said openly, and the recommendation stays
+    // in the list for another time.
+    if (sent.reason === "requests_disabled") {
+      setContactShareResult({ refused: true, text: requestRefusalText(share.recommendedDeviceId, share.recommendedDisplayName, false) });
+      return;
+    }
     removeContactShare(share.recommendedDeviceId);
     // Das Blatt bleibt stehen und trägt die Bestätigung (0.1.56) — die Anfrage
     // liegt beim anderen, hier ist davon nichts zu sehen.
@@ -2544,9 +2547,9 @@ export default function App() {
     // 1377f: Eine ältere Empfehlung trägt keinen Schlüssel. Dann wartet die
     // Anfrage, bis doch ein Grund auftaucht (etwa ein gemeinsames Haus) —
     // und das wird hier gesagt, statt „gesendet" zu melden (P14, P16).
-    setContactShareResult(hatSchluessel
+    setContactShareResult({ text: hatSchluessel
       ? i18n.t('contactRequest.sentToast')
-      : i18n.t('contactShare.noKeyToast', { from: share.fromDisplayName, name: share.recommendedDisplayName }));
+      : i18n.t('contactShare.noKeyToast', { from: share.fromDisplayName, name: share.recommendedDisplayName }) });
   }, [identity]);
 
   // 343b: „Verwerfen" → Empfehlung rein lokal verwerfen.

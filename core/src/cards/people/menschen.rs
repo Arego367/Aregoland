@@ -101,6 +101,9 @@ pub struct GateIn {
     pub can_self: Option<bool>,
     pub self_: bool,
     pub persons: Option<super::persons::FoldIn>,
+    /// `dropRequest` only (6660w): the house the request names; `None` = it came
+    /// by recommendation or link.
+    pub house: Option<String>,
 }
 
 /// `k in v` where `v[k]` reads nothing own: a prototype's function (truthy, no members).
@@ -355,9 +358,15 @@ fn apply_rule(value: &str, synced: bool, local: Option<&'static str>) -> Result<
     Ok(if Some(next) == local { None } else { Some(next) })
 }
 
-fn request_policy(cx: &Context, self_: bool) -> Result<String, CoreError> {
-    let p = super::policy::query(cx, super::policy::PolicyQuery::Load { self_ })?;
-    Ok(p.as_str().unwrap_or("allow").to_string())
+/// The switch that answers for a request: the house's (its own choice, else the
+/// one for all houses), or the one for recommendation and link.
+fn request_policy(cx: &Context, house: Option<&str>, self_: bool) -> Result<String, CoreError> {
+    use super::policy::{query, PolicyQuery, Which};
+    let p = match house {
+        Some(space) => query(cx, PolicyQuery::House { space: space.into(), self_ })?.get("value").cloned().unwrap_or(Value::Null),
+        None => query(cx, PolicyQuery::Load { which: Which::Link, self_ })?,
+    };
+    Ok(p.as_str().unwrap_or("block").to_string())
 }
 
 // ── who is unknown, the gates ───────────────────────────────────────────────
@@ -434,7 +443,7 @@ fn gate(cx: &Context, kind: &str, id: &str, me: Option<&str>, i: &GateIn) -> Res
             unknown_sender(cx, id, me, i)
         }
         "dropRequest" => {
-            if request_policy(cx, i.self_)? != "block" {
+            if request_policy(cx, i.house.as_deref(), i.self_)? != "block" {
                 return Ok(Gate::Is(false));
             }
             unknown_sender(cx, id, me, &GateIn { further: None, ..i.clone() })

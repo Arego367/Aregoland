@@ -14,20 +14,25 @@
  * Einstellung (welche Orte).
  */
 
-import { defineValuePot, registerSyncedValue } from "@/app/lib/sync-engine";
+import { defineValuePot, registerJsonArrayPot, registerSyncedValue } from "@/app/lib/sync-engine";
 import { localKey } from "@/app/lib/local-store";
 import {
   syncedLocationsValue,
   internalApplySyncableLocations,
 } from "@/app/lib/weather";
 import {
+  CONTACT_LINK_POLICY_CHANGED_EVENT,
+  CONTACT_LINK_POLICY_SYNC_AT_KEY,
+  CONTACT_REQUEST_HOUSES_CHANGED_EVENT,
+  CONTACT_REQUEST_HOUSES_KEY,
   CONTACT_REQUEST_POLICY_CHANGED_EVENT,
   CONTACT_REQUEST_POLICY_SYNC_AT_KEY,
   dropMirroredRequestDefaultOnce,
   internalApplyContactRequestPolicy,
   pushContactRequestPolicyToServer,
+  POT_REQUEST_HOUSES,
   readContactRequestPolicySetting,
-  retryPendingContactRequestPolicyPush,
+  startContactRequestPolicy,
 } from "@/app/lib/contact-request-policy";
 import {
   UNKNOWN_POLICY_CHANGED_EVENT,
@@ -96,12 +101,30 @@ export function initSettingsSync(): void {
   // 2943bv: the old server default, mirrored here as if chosen, goes first.
   dropMirroredRequestDefaultOnce();
   registerSyncedValue({
-    // „Kontakt-Anfragen von Unbekannten" — durchgesetzt am Server, je Geräte-Kennung.
+    // „Kontakt-Anfragen aus Häusern" — durchgesetzt am Server, je Geräte-Kennung.
     pot: defineValuePot("setting_contact_request_policy"),
     atKey: CONTACT_REQUEST_POLICY_SYNC_AT_KEY,
     read: () => readContactRequestPolicySetting(),
     apply: (value) => internalApplyContactRequestPolicy(value),
     changeEvents: [CONTACT_REQUEST_POLICY_CHANGED_EVENT],
+    afterApply: () => { void pushContactRequestPolicyToServer(); },
+  });
+
+  registerSyncedValue({
+    // 6660w: „Kontakt-Anfragen über Empfehlung und Link" — likewise.
+    pot: defineValuePot("setting_contact_link_policy"),
+    atKey: CONTACT_LINK_POLICY_SYNC_AT_KEY,
+    read: () => readContactRequestPolicySetting("link"),
+    apply: (value) => internalApplyContactRequestPolicy(value, "link"),
+    changeEvents: [CONTACT_LINK_POLICY_CHANGED_EVENT],
+    afterApply: () => { void pushContactRequestPolicyToServer(); },
+  });
+
+  // 6660w: the own choice for a single house, one entry per house.
+  registerJsonArrayPot({
+    pot: POT_REQUEST_HOUSES,
+    storageKey: CONTACT_REQUEST_HOUSES_KEY,
+    changeEvents: [CONTACT_REQUEST_HOUSES_CHANGED_EVENT],
     afterApply: () => { void pushContactRequestPolicyToServer(); },
   });
 
@@ -153,5 +176,5 @@ export function initSettingsSync(): void {
 
   // Hängt am Server-Stand dieses Geräts noch eine alte Anfragen-Wahl (ein
   // Versuch, sie zu schicken, scheiterte), jetzt noch einmal.
-  void retryPendingContactRequestPolicyPush();
+  void startContactRequestPolicy();
 }

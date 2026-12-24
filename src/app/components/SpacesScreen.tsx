@@ -423,6 +423,8 @@ import { getOpeningKey } from "@/app/lib/device-seal-key";
 import { shareLinkUrl } from "@/app/lib/share-link";
 import i18n, { knowsLanguage, deviceLanguage } from "@/i18n/i18n";
 import { formatIsoDateIn } from "@/app/lib/date-field-format";
+import { requestRefusalText } from "@/app/lib/contact-refusal";
+import { loadContactRequestPolicy, noteHouseRequestChoice } from "@/app/lib/contact-request-policy";
 
 /**
  * The language a public house registers with and the discover search starts
@@ -1708,6 +1710,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Absage an EINEM Mitglied (Kontakt-Anfrage) — sie steht unter dessen Knopf,
   // darum die Geräte-Kennung dazu (0.1.56).
   const [memberActionError, setMemberActionError] = useState<{ deviceId: string; text: string } | null>(null);
+  /** 6660w: the member whose switch refused my request a moment ago, with the sentence. */
+  const [memberRequestRefused, setMemberRequestRefused] = useState<{ deviceId: string; text: string } | null>(null);
   // Eine gesendete Kontakt-Anfrage hinterlässt hier nichts Sichtbares — sie
   // liegt beim Empfänger. Damit der Knopf nicht so aussieht, als sei nichts
   // passiert, merkt sich die Ansicht die Anfrage und beschriftet ihn um.
@@ -3889,6 +3893,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   // Anforderung des Hauses (none/displayName/fullName), bevor er beitritt. Erst
   // im Dialog wird die Anfrage tatsächlich gesendet (submitPendingJoin).
   useEffect(() => { setJoinChoice(INITIAL_JOIN_CHOICE); }, [pendingJoin?.spaceId]);
+  // 6660w: contact requests out of the house I am joining; starts at the switch for all houses.
+  const [joinAllowsRequests, setJoinAllowsRequests] = useState(false);
+  useEffect(() => { setJoinAllowsRequests(loadContactRequestPolicy("house") === "allow"); }, [pendingJoin?.spaceId]);
 
   /**
    * 3301 (U3): may this join offer a profile? From 12 (`account:identity-create`),
@@ -3965,6 +3972,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     const identity = meIn(pendingJoin.spaceId);
     if (!identity) { undoJoinBinding(); setJoinSubmitting(false); return; }
     const { spaceId, spaceName, founderId, requirement, inviteCode, needsGuardian } = pendingJoin;
+    // 6660w: kept once the request went out; it counts from when I am in the house.
+    const noteJoinRequests = () => {
+      if (hasFskFor("contact:accept-unknown")) noteHouseRequestChoice(spaceId, joinAllowsRequests ? "allow" : "block");
+    };
     let user_name = "";
     let name_kind: 'none' | 'displayName' | 'fullName' = 'displayName';
     if (requirement === 'none') {
@@ -4048,6 +4059,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
       // dieser geänderte Zustand IST die Rückmeldung, und er bleibt stehen.
       // 5386: that row exists only in „Häuser entdecken“ — from a code, link
       // or QR the sheet stays open and says it (card 0.1.12).
+      noteJoinRequests();
       if (!pendingJoin.fromDiscover) { setJoinSent('guardian'); return; }
       setPendingJoin(null);
       setJoinFullNameInput("");
@@ -4072,6 +4084,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     });
     setJoinSubmitting(false);
     if (versuch.ok) {
+      noteJoinRequests();
       setPendingRequests(loadPendingRequests());
       setJoinRequestSent(prev => new Set([...prev, spaceId]));
       // Kein Erfolgs-Toast: die Zeile des Hauses trägt jetzt die Anfrage-Marke
@@ -4100,7 +4113,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         t('spaces.joinFailedServer', { code: versuch.code ?? '' })
       );
     }
-  }, [pendingJoin, meIn, joinFullNameInput, t, joinGate, joinChoice]);
+  }, [pendingJoin, meIn, joinFullNameInput, t, joinGate, joinChoice, joinAllowsRequests]);
 
   /**
    * 1515: Das Kind nimmt seine eigene Bitte an die Verwalter zurück. Danach
@@ -9173,6 +9186,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           />
         )}
 
+        {/* 6660w (rule 278): the same choice as in the house's settings, for the
+            identity that joins. Not below 12: always off there. */}
+        {hasFskFor("contact:accept-unknown") && (
+          <SettingRow
+            title={t('spaces.requestsFromHouse')}
+            description={t(joinAllowsRequests ? 'spaces.requestsFromHouseOn' : 'spaces.requestsFromHouseOff')}
+            checked={joinAllowsRequests}
+            onChange={setJoinAllowsRequests}
+          />
+        )}
+
         {req === 'none' && (
           <p className="text-sm text-fg-muted leading-relaxed">{t('spaces.joinReqNone')}</p>
         )}
@@ -13371,6 +13395,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                           onClick={async () => {
                             if (!identity) return;
                             setMemberActionError(null);
+                            setMemberRequestRefused(null);
                             // 1377f: das Haus mitnennen — es ist der Grund, den der
                             // Server prüft (beide sind darin); ohne ihn gäbe er die
                             // Zustellung nicht mehr preis und keinen Schlüssel her.
@@ -13381,11 +13406,13 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             const result = await sendContactRequest(identity, member.deviceId, {
                               spaceId: selectedSpace.id,
                             });
-                            // 454cz: neutrale Bestätigung der eigenen Aktion — ein
-                            // requests_disabled (Gegenseite nimmt keine Anfragen) sieht
-                            // aus wie ein normaler Versand, kein Leak (Stealth 454az/454bd).
-                            const sent = result.ok || result.reason === 'requests_disabled';
-                            if (sent) {
+                            // 6660w: switched off for this house — said openly,
+                            // and the button stays for another try.
+                            if (result.reason === 'requests_disabled') {
+                              setMemberRequestRefused({ deviceId: member.deviceId, text: requestRefusalText(member.deviceId, name, true) });
+                              return;
+                            }
+                            if (result.ok) {
                               // Der Knopf selbst sagt es ab jetzt („Anfrage
                               // gesendet") und bleibt so — vorher trug ein Toast
                               // die Bestätigung sechs Sekunden lang, und danach
@@ -13407,6 +13434,11 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                             ? t('contactRequest.sentToast')
                             : t('spaces.insertContact')}
                         </Button>
+                        <LiveRegion tone="polite">
+                          {memberRequestRefused?.deviceId === member.deviceId && (
+                            <NoticeBox tone="info"><p>{memberRequestRefused.text}</p></NoticeBox>
+                          )}
+                        </LiveRegion>
                         {/* Absage steht immer, nur der Satz ist bedingt (0.1.64) — sonst bleibt sie stumm. */}
                         <InlineError id={`mitglied-absage-${member.deviceId}`}>{memberActionError?.deviceId === member.deviceId ? memberActionError.text : null}</InlineError>
                         </>

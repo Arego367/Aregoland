@@ -41,8 +41,10 @@ import java.util.concurrent.Executors
  *  * a locked child (343d/437i): with „messages from strangers" off from the
  *    guardian (3404i) dropped, else handed to the guardians as `connect`
  *    ([GuardianRelay.forwardStranger]) and never shown on the child's device;
- *  * „allow requests" off (card 4 `menschen` `gate` `dropRequest`, 2952jn) —
- *    dropped, the sender learns nothing;
+ *  * switched off (card 4 `menschen` `gate` `dropRequest`, 6660w: the switch
+ *    for the house the frame names, else the one for recommendation and link)
+ *    — dropped; the server has refused it openly before. A child below 12 gets
+ *    none out of a house, and neither do its guardians;
  *  * else stored (card 4 `requests` `add`, with the account anchor's proofs
  *    the core names, card 2 `cert` `carried`, 1559) — the People list shows
  *    it at once through the core's change signal — and announced once with
@@ -99,7 +101,7 @@ class RequestReceive(
         val opened = sealed?.let { s -> me()?.let { open(core, openingKey(), it, s) } }
         (opened?.opt("displayName") as? String)?.takeIf { it.isNotEmpty() }?.let { displayName = it }
         ShortCodeRedeem.normalizeAlId(opened?.opt("al_id"))?.let { alId = it }
-        show(p, displayName, alId, now)
+        show(p, displayName, alId, now, (msg.opt("space_id") as? String)?.takeIf { it.isNotEmpty() })
     }
 
     /**
@@ -107,7 +109,7 @@ class RequestReceive(
      * fits the id) shown as a request, handed to the guardians, answered as a
      * held contact's — or passed over. Called from [PairingReceive] too.
      */
-    fun show(p: JSONObject, displayName: String, alId: String?, now: Long = System.currentTimeMillis()) {
+    fun show(p: JSONObject, displayName: String, alId: String?, now: Long = System.currentTimeMillis(), house: String? = null) {
         val from = p.getString("deviceId")
         val key = p.getJSONObject("publicKeyJwk")
         if (holds(from, key)) {
@@ -122,13 +124,14 @@ class RequestReceive(
 
         if (own.childLocked()) {
             if (own.gate("strangers") == true) return note("dropped", from, "why=child-strangers-off")
+            if (house != null && dropRequest(from, house)) return note("dropped", from, "why=child-house")
             val queued = relay?.let { r ->
                 runCatching { r.forwardStranger(GuardianRelay.Stranger(from, displayName, key, "connect"), now) }.getOrDefault(false)
             } ?: false
             return note("guardians", from, if (queued) "queued" else "not-queued")
         }
 
-        if (dropRequest(from)) return note("dropped", from, "why=requests-off")
+        if (dropRequest(from, house)) return note("dropped", from, "why=requests-off")
 
         val req = JSONObject()
             .put("deviceId", from)
@@ -168,9 +171,10 @@ class RequestReceive(
     }
 
     /** `shouldDropContactRequestFrom`: card 4 `menschen` `gate` `dropRequest`, answering what it asks for. */
-    private fun dropRequest(from: String): Boolean {
+    private fun dropRequest(from: String, house: String?): Boolean {
         val q = JSONObject().put("q", "gate").put("kind", "dropRequest").put("id", from).put("me", me() ?: JSONObject.NULL)
             .put("self", own.selfDetermined()).put("further", JSONObject.NULL)
+        house?.let { q.put("house", it) }
         repeat(GATE_ROUNDS) {
             val r = core.ask(CARD_PEOPLE, "menschen", q)
             if (r is Boolean) return r

@@ -36,6 +36,8 @@ pub const EVIDENCE_MS: f64 = 8.0 * 24.0 * 60.0 * 60.0 * 1000.0;
 const MAX_ISSUED: usize = 500;
 const MAX_REDEEMED: usize = 200;
 const MAX_ASKED: usize = 200;
+/// How long a refused request's note still judges the answer to its heal ask.
+const REFUSED_MS: f64 = 10.0 * 60.0 * 1000.0;
 const PROOF_DOMAIN: &str = "aregoland-pairing-proof:v1|";
 
 #[derive(Debug, Clone)]
@@ -46,6 +48,11 @@ pub enum OffersAction {
     Remember { issuer: String, k: String, now: f64 },
     /// `noteAskedContact(target, now, by)`.
     Asked { target: String, by: Option<String>, now: f64 },
+    /// The server refused the request (6660w): the note no longer says „sent".
+    /// For a few minutes it still judges an answer — the heal ask beside the
+    /// request reaches a target that still holds me, and its pairing back
+    /// (4936ax) needs the evidence.
+    Refused { target: String, by: Option<String>, now: f64 },
     /// `adoptAskedNotes(raw, by)` — `raw` as JSON text.
     Adopt { raw: String, by: String, now: f64 },
     /// `judgePairing(sender, myId, proof, now)`: `further` = `myId` is a
@@ -98,6 +105,10 @@ fn load(cx: &Context, now: f64) -> Store {
             .collect(),
         asked: list(r.as_ref(), "asked").into_iter().filter(|o| o.truthy() && js::as_str(o.get("target")).is_some_and(|s| !s.is_empty()) && fresh(o.get("at"), now)).collect(),
     }
+}
+
+fn refused(o: &Jv) -> bool {
+    js::truthy(o.get("refused"))
 }
 
 fn tail(v: &[Jv], n: usize) -> Vec<Jv> {
@@ -182,6 +193,19 @@ pub fn act(cx: &Context, a: OffersAction) -> Result<Value, CoreError> {
             save(cx, &s);
             Value::Null
         }
+        OffersAction::Refused { target, by, now } => {
+            let by = Jv::s(&by.unwrap_or_default());
+            let mut s = load(cx, now);
+            for o in &mut s.asked {
+                if js::is_text(o.get("target"), &target) && by_of(o).strict_eq(&by) {
+                    if let Jv::Obj(m) = o {
+                        m.set("refused", Jv::Bool(true));
+                    }
+                }
+            }
+            save(cx, &s);
+            Value::Null
+        }
         OffersAction::Adopt { raw, by, now } => {
             if by.is_empty() {
                 return Ok(json!(false));
@@ -191,7 +215,7 @@ pub fn act(cx: &Context, a: OffersAction) -> Result<Value, CoreError> {
             let mut mine = load(cx, now);
             for o in list(r, "asked") {
                 let target = o.get("target");
-                if o.truthy() && js::as_str(target).is_some() && fresh(o.get("at"), now)
+                if o.truthy() && !refused(&o) && js::as_str(target).is_some() && fresh(o.get("at"), now)
                     && !mine.asked.iter().any(|a| js::same(a.get("target"), target) && js::is_text(a.get("by"), &by))
                 {
                     mine.asked.push(entry(vec![("target", target.cloned().unwrap_or(Jv::Null)), ("at", o.get("at").cloned().unwrap_or(Jv::Null)), ("by", Jv::s(&by))]));
@@ -240,6 +264,7 @@ pub fn act(cx: &Context, a: OffersAction) -> Result<Value, CoreError> {
             // Asked BY the id the answer is for (an entry without `by` is the page's).
             let asked = s.asked.iter().any(|o| {
                 js::is_text(o.get("target"), &sender)
+                    && (!refused(o) || matches!(o.get("at"), Some(Jv::Num(at)) if now - at < REFUSED_MS))
                     && match o.get("by") {
                         None => !further,
                         Some(b) => b.is_str(&my),
@@ -276,7 +301,7 @@ pub fn query(cx: &Context, q: OffersQuery) -> Result<Value, CoreError> {
                 return Ok(json!(false));
             }
             let by = Jv::s(&by.unwrap_or_default());
-            json!(load(cx, now).asked.iter().any(|o| js::is_text(o.get("target"), &target) && by_of(o).strict_eq(&by)))
+            json!(load(cx, now).asked.iter().any(|o| !refused(o) && js::is_text(o.get("target"), &target) && by_of(o).strict_eq(&by)))
         }
     })
 }

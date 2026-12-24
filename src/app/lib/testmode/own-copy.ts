@@ -19,6 +19,7 @@ export const OWN_COPY_POTS: ReadonlySet<string> = new Set([
   'own_profile',
   'setting_weather_locations',
   'setting_contact_request_policy',
+  'setting_contact_link_policy',
   'setting_unknown_policy',
   'setting_unknown_call_policy',
   'setting_privacy_visibility',

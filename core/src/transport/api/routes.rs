@@ -106,6 +106,7 @@ pub static ROUTES: &[Route] = &[
     r("sym-removal", Post, "/sym-removal/{}", Signed(body(Canon::Pipe("sym-removal", &[Id, P(0), Ts]), "deviceId", Some("publicKeyJwk"), Stamp::Ms, WINDOW_5M))),
     r("contact-request-policy-get", Get, "/contact-request-policy/{}", Signed(get("contact-request-policy", &[P(0), Ts], Signer::Path(0), WINDOW_5M))),
     r("contact-request-policy", Post, "/contact-request-policy", Signed(body(Canon::Pipe("contact-request-policy", &[Id, B("accept"), Ts]), "deviceId", Some("publicKeyJwk"), Stamp::Ms, WINDOW_5M))),
+    r("contact-request-state", Post, "/contact-request-policy/state", Signed(body(Canon::Pipe("contact-request-state", &[Id, F("house"), F("link"), F("houses"), Ts]), "deviceId", Some("publicKeyJwk"), Stamp::Ms, WINDOW_5M))),
     r("contact-ban-set", Post, "/contact-ban", Signed(hdr("contact-ban-set", &[Id, F("target_id"), Ts], "blocker_public_key_jwk"))),
     r("contact-ban-revoke", Post, "/contact-ban/revoke", Signed(hdr("contact-ban-revoke", &[Id, F("target_id"), Ts], "blocker_public_key_jwk"))),
     r("is-child-lookup", Post, "/is-child/lookup", Signed(live_hdr("is-child-lookup", &[Id, Ts]))),

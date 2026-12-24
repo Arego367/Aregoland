@@ -3,7 +3,8 @@
  * run by `connection.group-contact`: a made-up group of this device whose
  * other members are accounts made for this run. They post what the app posts
  * (a contact request and the heal ask beside it), signed, over the real
- * server; the switch „Anfragen erlauben" stands off on this device meanwhile.
+ * server; both switches for contact requests stand off on this device meanwhile
+ * (6660w; its row at the server keeps what the person set).
  * Everything made here is taken away again at the end.
  */
 
@@ -16,7 +17,7 @@ import { deriveRoomId, encodePayload } from '@/app/auth/share';
 import { removePersistedChat } from '@/app/lib/chats';
 import { getContactRequest, removeContactRequest } from '@/app/lib/contact-requests';
 import { answerContactRequest } from '@/app/lib/contact-request-notice';
-import { CONTACT_REQUEST_POLICY_KEY, internalApplyContactRequestPolicy } from '@/app/lib/contact-request-policy';
+import { CONTACT_LINK_POLICY_KEY, CONTACT_REQUEST_POLICY_KEY, internalApplyContactRequestPolicy } from '@/app/lib/contact-request-policy';
 import { isContactRequestPending } from '@/app/lib/contact-pairing';
 import { removeContactOutbox } from '@/app/lib/contact-outbox';
 import { encryptStringForRecipient } from '@/app/lib/cross-owner-crypto';
@@ -36,7 +37,7 @@ const WAIT_MS = 25_000;
 const DROP_WAIT_MS = 4_000;
 
 export interface GroupContactRun {
-  /** The co-member's request stands under Menschen although the switch is off. */
+  /** The co-member's request stands under Menschen although the switches are off. */
   arrives(): Promise<void>;
   /** A stranger without a shared group, sent before it, was dropped. */
   strangerDropped(): Promise<void>;
@@ -58,7 +59,7 @@ export async function groupContactRun(me: UserIdentity, manager: P2PManager, ser
   const [member, blocked, stranger] = await Promise.all([freshAccount(), freshAccount(), freshAccount()]);
   const made = [member, blocked, stranger];
   const groupId = `testlauf-gruppe-${crypto.randomUUID()}`;
-  const policyBefore = readLocal(CONTACT_REQUEST_POLICY_KEY);
+  const switchesBefore = [CONTACT_REQUEST_POLICY_KEY, CONTACT_LINK_POLICY_KEY].map((key) => [key, readLocal(key)] as const);
   const row = (id: string, role: GroupMember['role'], displayName: ShareableName): GroupMember => ({ deviceId: id, displayName, role });
   const frames: Record<string, unknown>[] = [];
   let line: VirtualLine | null = null;
@@ -68,7 +69,7 @@ export async function groupContactRun(me: UserIdentity, manager: P2PManager, ser
     closeWindow?.();
     line?.ws.close();
     deleteGroupMembers(groupId);
-    if (policyBefore === null) dropLocal(CONTACT_REQUEST_POLICY_KEY); else writeLocal(CONTACT_REQUEST_POLICY_KEY, policyBefore);
+    for (const [key, before] of switchesBefore) { if (before === null) dropLocal(key); else writeLocal(key, before); }
     unblockContact(blocked.id);
     clearTombstone('blocked', blocked.id);
     for (const { id } of made) {
@@ -103,7 +104,10 @@ export async function groupContactRun(me: UserIdentity, manager: P2PManager, ser
           timestamp,
         };
       });
-      if (r.status !== 202) throw new Error(`/${kind} antwortete ${r.status} (${String(r.json?.error ?? '')})`);
+      // 6660w: with the person's own switch off the request is refused; a
+      // co-member's heal ask, the second post, arrives all the same.
+      const refused = kind === 'contact-request' && r.status === 403 && r.json?.error === 'requests_disabled';
+      if (r.status !== 202 && !refused) throw new Error(`/${kind} antwortete ${r.status} (${String(r.json?.error ?? '')})`);
     }
   };
 
@@ -127,6 +131,7 @@ export async function groupContactRun(me: UserIdentity, manager: P2PManager, ser
     saveGroupMembers(groupId, [row(me.deviceId, 'owner', wireName(me.displayName)), row(member.id, 'member', NAME), row(blocked.id, 'member', NAME)]);
     blockContact(blocked.id);
     internalApplyContactRequestPolicy('block');
+    internalApplyContactRequestPolicy('block', 'link');
     line = await goOnline(server, member);
     line.ws.addEventListener('message', (ev) => {
       try { frames.push(JSON.parse(String(ev.data)) as Record<string, unknown>); } catch { /* no frame of ours */ }
@@ -188,7 +193,7 @@ export async function groupContactRun(me: UserIdentity, manager: P2PManager, ser
 }
 
 /** Takes the asked notes for `ids` out of the store, every other note stays. */
-function forgetAsked(ids: string[]): void {
+export function forgetAsked(ids: string[]): void {
   const raw = readLocal(PAIRING_OFFERS_KEY);
   if (raw === null) return;
   const store = JSON.parse(raw) as { asked?: { target?: string }[] };

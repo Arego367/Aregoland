@@ -74,8 +74,10 @@ export async function resetToSafeChildDefaults(): Promise<SafeDefaultsResult> {
     else if (step === "unknownCall") setUnknownCallPolicy("block");
     else if (step === "requests") {
       try {
-        const ok = await setContactRequestPolicy("block", loadIdentity());
-        if (!ok) serverSynced = false;
+        // Both switches (6660w): out of a house, and by recommendation or link.
+        for (const which of ["house", "link"] as const) {
+          if (!await setContactRequestPolicy("block", loadIdentity(), which)) serverSynced = false;
+        }
       } catch {
         serverSynced = false;
       }

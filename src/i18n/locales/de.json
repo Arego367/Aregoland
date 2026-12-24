@@ -4234,7 +4234,8 @@
       "groupTransfer": "Übertragen",
       "groupList": "Liste",
       "groupProtection": "Schutz",
-      "requestsSwitch": "Kontakt-Anfragen von Unbekannten",
+      "requestsSwitch": "Kontakt-Anfragen aus Häusern",
+      "requestsLinkSwitch": "Kontakt-Anfragen über Empfehlung und Link",
       "messagesSwitch": "Nachrichten von Unbekannten",
       "callsSwitch": "Anrufe von Unbekannten",
       "relayStartSwitch": "Anrufe über den Server starten",
@@ -7509,6 +7510,11 @@
     "menschenNotifAll": "Alle",
     "menschenNotifMentions": "Nur Erwähnungen",
     "menschenNotifMuted": "Stumm",
+    "requestsFromHouse": "Kontakt-Anfragen aus diesem Haus",
+    "requestsFromHouseAll": "Wie bei allen Häusern",
+    "requestsFromHouseOwn": "Nur in diesem Haus so",
+    "requestsFromHouseOff": "Aus: Mitglieder dieses Hauses können dich nicht als Kontakt anfragen.",
+    "requestsFromHouseOn": "An: Mitglieder dieses Hauses können dich als Kontakt anfragen.",
     "menschenHideCalls": "Anruf-Knöpfe in der Menschen-Liste verbergen",
     "selfExcludeChannel": "Mich aus diesem Kanal ausschließen",
     "reIncludeChannel": "Wieder in diesen Kanal einschließen",
@@ -8582,6 +8588,8 @@
     "acceptedToast": "Du bist jetzt mit {{name}} verbunden",
     "acceptedOfflineToast": "{{name}} hinzugefügt — die Verbindung wird hergestellt, sobald die Person online ist",
     "sentToast": "Kontaktanfrage gesendet",
+    "refusedHouse": "{{name}} hat Kontakt-Anfragen aus diesem Haus ausgeschaltet.",
+    "refusedLink": "{{name}} hat Kontakt-Anfragen über Empfehlung und Link ausgeschaltet.",
     "incomingToast": "{{name}} möchte sich mit dir verbinden",
     "notificationTitle": "Kontakt-Anfrage",
     "nowContactToast": "{{name}} ist jetzt dein Kontakt",
@@ -10252,7 +10260,7 @@
           }
         },
         "request-switch": {
-          "title": "Schalter „Anfragen erlauben“",
+          "title": "Schalter für Kontakt-Anfragen am Server",
           "steps": {
             "read": "Stellung vom Server lesen",
             "gate": "Server prüft die Stufe"
@@ -10603,13 +10611,28 @@
           "title": "Kontakt aus einer gemeinsamen Gruppe",
           "steps": {
             "rule": "Ab 12 geht die Anfrage direkt, darunter an die Verwalter",
-            "arrives": "Die Anfrage eines Mitglieds kommt an, auch wenn Anfragen ausgeschaltet sind",
+            "arrives": "Die Anfrage eines Mitglieds kommt an, auch wenn beide Schalter aus sind",
             "stranger": "Die Anfrage eines Fremden ohne gemeinsame Gruppe kommt nicht an",
             "blocked": "Die Anfrage eines blockierten Mitglieds kommt nicht an",
             "accept": "Annehmen verbindet beide Seiten",
             "contact": "Bei einem Kontakt fehlt „Einfügen“",
             "ask": "Ein Tippen auf „Einfügen“ schickt die Anfrage an das Mitglied",
             "sent": "Neu geöffnet steht weiter „Kontaktanfrage gesendet“"
+          }
+        },
+        "request-switches": {
+          "title": "Kontakt-Anfragen: aus Häusern, über Empfehlung und Link",
+          "steps": {
+            "child": "Unter 12: aus einem Haus abgelehnt, sonst dieselbe Antwort wie bei allen",
+            "untouched": "Ab 12 ohne eigene Wahl liest der Absender genau dasselbe",
+            "house-on": "Alle Häuser aus, dieses an: Die Anfrage kommt an",
+            "house-off": "Alle Häuser an, dieses aus: Die Anfrage wird abgelehnt",
+            "follow": "Eigene Wahl zurückgenommen: Das Haus folgt dem Schalter für alle",
+            "link-off": "Über Empfehlung und Link ausgeschaltet: abgelehnt",
+            "blocked": "Ein Blockierter merkt nichts von der Blockierung",
+            "old-app": "Der eine Schalter einer älteren App gilt für beide",
+            "link-dialog": "Der Kontakt-Link sagt die Absage und verbindet niemanden",
+            "own-house": "Eigene Wahl für ein Haus umschalten und zurückstellen"
           }
         },
         "roster-trust": {
