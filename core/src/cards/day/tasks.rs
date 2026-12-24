@@ -1885,6 +1885,11 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
             let (day, today) = (or_undef(g("day").cloned()), or_undef(g("today").cloned()));
             Some(list(s.day_rows(&all, &day, &today, g("listId"), g("events"), &me)?))
         }
+        // 4477vi: whether a task's or list's sendings are mine to follow (day_rows.rs).
+        "sends" => {
+            let own = super::members::own_of(g("own"));
+            Some(super::day_rows::shared_by_me(g("item"), &super::day_rows::Me { id: g("myDeviceId"), own: &own })?)
+        }
         // 4477qx: what a task's card says beside its title (day_rows.rs).
         "cardFacts" => {
             let all = match def(g("allTasks")) {

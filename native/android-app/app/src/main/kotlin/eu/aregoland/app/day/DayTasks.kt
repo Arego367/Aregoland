@@ -212,6 +212,8 @@ data class TaskCardRow(
     /** The ids of its photos, in order. */
     val photos: List<String>,
     val withdrawn: Withdrawn?,
+    /** Of my own shared task: how far what was sent for it is; null = nothing was. */
+    val sending: TaskSending?,
 )
 
 /** A heading with its cards; [group] = the group's name, null = „Eigene Aufgaben", empty = a group nothing names. */
@@ -250,6 +252,9 @@ class DayTasks internal constructor(
     internal val answers = TaskAnswers(core, send)
     private val store = answers.store
 
+    /** What is on its way of the person's own shared tasks and lists (4477vi). */
+    val signs = TaskSigns(core, answers, send)
+
     /** The tasks' pictures on this device. */
     val photos = TaskPhotos(core, this)
 
@@ -278,7 +283,9 @@ class DayTasks internal constructor(
         bySection[OWN] = ArrayList()
         for (row in rows) row.group?.let { bySection.getOrPut(it) { ArrayList() } }
         val blocks = lazy { day.timeBlocks() }
-        for (row in active) bySection.getValue(row.group ?: OWN).add(cardRow(row.item, facts, own, blocks))
+        val said = active.map { facts(it.item) }
+        val sent = signs.states(said.mapNotNull(signs::ofFacts).distinct())
+        active.forEachIndexed { i, row -> bySection.getValue(row.group ?: OWN).add(cardRow(row.item, said[i], sent, facts, own, blocks)) }
 
         val events = lazy { core.askDay("events", "load") as? JSONArray ?: JSONArray() }
         return DayTaskCard(
@@ -300,8 +307,10 @@ class DayTasks internal constructor(
 
     private class Row(val item: JSONObject, val group: String?, val of: JSONObject)
 
-    private fun cardRow(item: JSONObject, facts: (JSONObject) -> JSONObject, own: Collection<String>, blocks: Lazy<List<JSONObject>>): TaskCardRow {
-        val f = facts(item)
+    /** The card of [item] with its facts [f]; [facts] asks those of a sub-task. */
+    private fun cardRow(
+        item: JSONObject, f: JSONObject, sent: Map<Shared, TaskSending>, facts: (JSONObject) -> JSONObject, own: Collection<String>, blocks: Lazy<List<JSONObject>>,
+    ): TaskCardRow {
         val members = records(item.member("invitedMembers") as? JSONArray)
         val (mine, others) = members.partition { it.optString("deviceId") in own }
         val series = f.optBoolean("series")
@@ -332,6 +341,7 @@ class DayTasks internal constructor(
             opens = opens(item),
             photos = photosOn(item).map { it.id },
             withdrawn = withdrawn(f),
+            sending = signs.ofFacts(f)?.let { sent[it] },
         )
     }
 

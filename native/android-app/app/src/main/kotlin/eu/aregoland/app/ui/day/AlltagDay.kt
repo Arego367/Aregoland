@@ -50,6 +50,7 @@ import eu.aregoland.app.day.DayLayout
 import eu.aregoland.app.day.DayList
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayTaskCard
+import eu.aregoland.app.day.DayWithdrawn
 import eu.aregoland.app.day.member
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
@@ -79,7 +80,15 @@ import eu.aregoland.app.ui.theme.solid
  */
 
 /** What „Tag" shows of [date], read together. */
-internal data class DayRead(val date: String, val layout: DayLayout, val events: DayEvents, val tasks: DayTaskCard, val lists: List<DayList>)
+internal data class DayRead(
+    val date: String, val layout: DayLayout, val events: DayEvents, val tasks: DayTaskCard, val lists: List<DayList>, val withdrawn: DayWithdrawn,
+) {
+    /** When the clock alone changes a sign of a sending on it. */
+    val nextChangeAt: Long?
+        get() = (
+            tasks.sections.flatMap { it.rows }.map { it.sending } + lists.flatMap { l -> l.entries.flatMap { e -> e.subs + e }.map { it.sending } + l.sending }
+            ).mapNotNull { it?.nextChangeAt }.plus(listOfNotNull(withdrawn.nextChangeAt)).minOrNull()
+}
 
 @Composable
 internal fun DayTab(
@@ -111,8 +120,8 @@ internal fun DayTab(
                 val open = folds[card.key] ?: card.open
                 if (card.key == CARD_EVENTS) EventsCard(read.events, open, { onFold(card.key, !open) }, paint, onNewEvent)
                 // Its list measures itself per day.
-                if (card.key == CARD_TASKS) key(read.date) { TasksCard(read.tasks, open, folds, onFold, paint, acts) }
-                if (card.key == CARD_LISTS) ListsCard(read.lists, open, folds, onFold, paint, acts)
+                if (card.key == CARD_TASKS) key(read.date) { TasksCard(read.tasks, read.withdrawn.free, open, folds, onFold, paint, acts) }
+                if (card.key == CARD_LISTS) ListsCard(read.lists, read.withdrawn, open, folds, onFold, paint, acts)
             }
         }
     }

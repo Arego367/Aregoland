@@ -188,6 +188,12 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         delay((at - System.currentTimeMillis() + 1).coerceAtLeast(1_000L))
         tick++
     }
+    // 4477vi: the same for the signs on „Tag".
+    LaunchedEffect(dayRead) {
+        val at = dayRead?.nextChangeAt ?: return@LaunchedEffect
+        delay((at - System.currentTimeMillis() + 1).coerceAtLeast(1_000L))
+        tick++
+    }
     // 4477qy: what was tapped on the day's tasks. One after the other; a second tap on the same button waits for the first to be drawn,
     // so it cannot take the tick back, while every tap on a counter counts.
     val writing = remember { Mutex() }
@@ -477,6 +483,8 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                     onDeleteTask = { id -> write(id, false) { day.tasks.deleteWithdrawn(id) } },
                     onKeepList = { id -> write(id, false) { day.lists.keepWithdrawn(id) } },
                     onDeleteList = { id -> write(id, false) { day.lists.deleteWithdrawn(id) } },
+                    onResend = { s -> write(s.of.id, true) { day.tasks.signs.resend(s.of) } },
+                    onResendWithdrawal = { w -> write(w.id, true) { day.tasks.signs.resendWithdrawal(w) } },
                     picture = day.tasks.photos::bytes,
                 ),
             )
@@ -495,7 +503,10 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
 
 /** What „Tag" shows of [date]; null when it could not be read. */
 private fun readDay(day: DayView, date: String): DayRead? =
-    runCatching { DayRead(date, day.cards.layout(), day.cards.events(date), day.tasks.card(date), day.lists.lists(date)) }.getOrNull()
+    runCatching {
+        val lists = day.lists.lists(date)
+        DayRead(date, day.cards.layout(), day.cards.events(date), day.tasks.card(date), lists, day.tasks.signs.withdrawn(date, lists.map { it.id }))
+    }.getOrNull()
 
 /** A range's entries in cell order, its birthdays and the names of the children's tasks. */
 private fun readRange(day: DayView, first: String, last: String): Triple<Map<String, List<DayEntry>>, Map<String, List<JSONObject>>, Map<String, String>> {

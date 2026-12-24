@@ -112,6 +112,13 @@ class LineOutbox(
     /** [room]'s queues are looked at again once a resend may be due. */
     internal fun lookAgain(room: String) = later(room, null)
 
+    /** An order to [target] was opened again („Erneut senden", `SENDING_RESEND_EVENT`): it goes on the standing line, else a wake-up of [kind] brings one. */
+    internal fun sendAgain(target: String, kind: String) {
+        val me = self.me() ?: return
+        val room = ask(JSONObject().put("q", "roomOfTarget").put("me", me).put("target", target)) as? String ?: return
+        if (links.isOpen(room)) later(room, 0) else waker?.wake(target, kind, listOf(room))
+    }
+
     /**
      * `resendFromQueue`: the resend door's spacing (`resendOpen`) — null when
      * not due yet — then the send, noted when spaced (`noteSend`).

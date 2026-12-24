@@ -33,4 +33,16 @@ interface TaskSend {
 
     /** `task_invite_decline`: I left somebody else's task. */
     fun leave(msg: JSONObject, to: List<String>)
+
+    /** How far everything sent for each of [things] is (0.1.68, 4477vi); one nothing was sent for is missing. */
+    fun states(things: List<Shared>): List<TaskSending>
+
+    /** „Erneut senden" at [of]: what ended goes again; returned is who gets it anew, as it stands now. */
+    fun resend(of: Shared): List<String>
+
+    /** Keeps the snapshot of what was deleted here until its withdrawal is over there (2076); before [revoke] or [revokeList]. */
+    fun noteEcho(echo: JSONObject)
+
+    /** The snapshots still to show (`echoes`, each with `state` and `endedTargets`) and `nextChangeAt`; null = none. */
+    fun echoes(): JSONObject?
 }

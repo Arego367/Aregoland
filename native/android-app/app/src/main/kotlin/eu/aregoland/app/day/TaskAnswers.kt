@@ -70,13 +70,29 @@ internal class TaskAnswers(private val core: AppCore, private val send: TaskSend
         )
         val list = said?.member("list") as? JSONObject ?: return null
         val to = ids(said.optJSONArray("to"))
-        if (me != null && to.isNotEmpty()) {
-            send?.inviteList(
-                JSONObject().put("_t", "task_list_invite").put("listId", list.optString("id")).put("senderDeviceId", me).put("senderName", ownName()).put("list", list),
-                to,
-            )
-        }
+        if (me != null && to.isNotEmpty()) inviteList(list, me, to)
         return list.optString("id")
+    }
+
+    private fun inviteList(list: JSONObject, me: String, to: List<String>) {
+        send?.inviteList(
+            JSONObject().put("_t", "task_list_invite").put("listId", list.optString("id")).put("senderDeviceId", me).put("senderName", ownName()).put("list", list),
+            to,
+        )
+    }
+
+    /** „Erneut senden" at my shared task or list (0.1.68); whose order already left the queue gets it as it stands now. */
+    fun resend(of: Shared) {
+        val left = send?.resend(of).orEmpty()
+        val me = core.myDeviceId() ?: return
+        if (left.isEmpty()) return
+        if (!of.list) {
+            store.task(of.id)?.let { invite(it, me, left) }
+            return
+        }
+        // A list goes with its entries.
+        val all = store.ask("listsFull") as? JSONArray
+        (0 until (all?.length() ?: 0)).mapNotNull { all?.optJSONObject(it) }.firstOrNull { it.optString("id") == of.id }?.let { inviteList(it, me, left) }
     }
 
     /** „+ Eintrag" (core `addEntry`): the entry takes its list's people, and they get it; the entry's id. */
@@ -150,7 +166,14 @@ internal class TaskAnswers(private val core: AppCore, private val send: TaskSend
                     .put("name", plan.member("name") as? String ?: ownName()).put("updatedAt", isoNow()),
                 to,
             )
-            "revoke" -> send?.revoke(withdrawal("task_invite_revoke", plan, me, "deleted").put("taskId", task.optString("id")), to)
+            "revoke" -> {
+                val msg = withdrawal("task_invite_revoke", plan, me, "deleted").put("taskId", task.optString("id"))
+                val at = plan.member("echo") as? JSONObject ?: JSONObject()
+                val echo = snapshot("task", task, msg)
+                for (k in listOf("listId", "dueDate", "recurring", "color")) at.member(k)?.let { echo.put(k, it) }
+                send?.noteEcho(echo)
+                send?.revoke(msg, to)
+            }
         }
     }
 
@@ -164,8 +187,14 @@ internal class TaskAnswers(private val core: AppCore, private val send: TaskSend
             JSONObject().put("list", list).put("origin", origin).put("ids", e.optJSONArray("ids") ?: JSONArray()).put("me", me).put("own", JSONArray(store.ownIds(me))),
         ) as? JSONObject
         if (plan?.optString("way") != "revoke") return
-        send?.revokeList(withdrawal("task_list_invite_revoke", plan, me, origin).put("listId", list.optString("id")), ids(plan.optJSONArray("recipients")))
+        val msg = withdrawal("task_list_invite_revoke", plan, me, origin).put("listId", list.optString("id"))
+        if (plan.optBoolean("echo")) send?.noteEcho(snapshot("task-list", list, msg))
+        send?.revokeList(msg, ids(plan.optJSONArray("recipients")))
     }
+
+    /** The snapshot of the Nachklang (2076): the title and the message that goes out, nothing about the others. */
+    private fun snapshot(kind: String, of: JSONObject, msg: JSONObject): JSONObject =
+        JSONObject().put("object", kind).put("id", of.optString("id")).put("title", of.member("title") as? String ?: "").put("at", System.currentTimeMillis()).put("msg", msg)
 
     private fun withdrawal(type: String, plan: JSONObject, me: String, origin: String): JSONObject =
         JSONObject().put("_t", type).put("senderDeviceId", plan.member("senderDeviceId") as? String ?: me).put("origin", origin).put("deletedAt", isoNow())

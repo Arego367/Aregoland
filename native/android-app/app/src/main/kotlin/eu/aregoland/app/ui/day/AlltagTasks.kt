@@ -55,6 +55,7 @@ import eu.aregoland.app.day.FinishedTask
 import eu.aregoland.app.day.TaskBlock
 import eu.aregoland.app.day.TaskCardRow
 import eu.aregoland.app.day.TaskWait
+import eu.aregoland.app.day.WithdrawnLine
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
@@ -87,6 +88,8 @@ import java.util.Locale
 @Composable
 internal fun TasksCard(
     card: DayTaskCard,
+    /** My withdrawn tasks that stand here until it is over there. */
+    withdrawn: List<WithdrawnLine>,
     open: Boolean,
     folds: Map<String, Boolean>,
     onFold: (String, Boolean) -> Unit,
@@ -105,10 +108,11 @@ internal fun TasksCard(
     ) {
         Column(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (sections.all { it.second.isEmpty() } && card.blocked.isEmpty()) {
+                if (sections.all { it.second.isEmpty() } && card.blocked.isEmpty() && withdrawn.isEmpty()) {
                     Hint(label(if (card.finished.isEmpty()) R.string.day__bubbleEmpty else R.string.day__allDoneToday))
                 }
                 TaskList(sections, card.atOnce, paint, acts)
+                withdrawn.forEach { key(it.id) { WithdrawnTaskRow(it, paint, acts.onResendWithdrawal) } }
                 AddRow(label(R.string.day__taskNew), acts.onNew)
             }
             if (card.blocked.isNotEmpty()) {
@@ -216,6 +220,7 @@ private fun TaskCardView(task: TaskCardRow, paint: DayPaint, acts: TaskActs, mar
                     }
                 }
                 if (task.subsDone > 0) Small(label(R.string.day__subsDone, task.subsDone.toString(), (task.subs.size + task.subsDone).toString()))
+                NotDeliveredLine(task.sending, task.title, acts.onResend)
                 task.withdrawn?.let { WithdrawnTask(it, task.title, acts.onKeepTask, acts.onDeleteTask) }
                 if (task.acts) CardButtons(task.title, { acts.onDone(mark()) }, { acts.onPutOff(task.id) }, { acts.onCancel(mark()) })
             }

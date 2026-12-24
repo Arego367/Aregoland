@@ -231,6 +231,21 @@ fn row_status(item: &Jv, master: &Jv, members: &[Jv], me: &Me) -> R<Option<Jv>> 
     })
 }
 
+/// A task or list whose sendings are mine to follow (0.1.68, 4477vi): others
+/// are on it, its content is mine and nobody withdrew it — `{id, members}`
+/// with the members' device ids, else null.
+pub fn shared_by_me(item: Option<&Jv>, me: &Me) -> R<Jv> {
+    let members = member_list(get(item, "invitedMembers")?)?;
+    if members.is_empty() || truthy(get(item, "revoked")?) || locked(item, me.id, me.own)? {
+        return Ok(Jv::Null);
+    }
+    let mut ids = Vec::with_capacity(members.len());
+    for m in &members {
+        ids.extend(get(Some(m), "deviceId")?.filter(|d| truthy(Some(d))).cloned());
+    }
+    Ok(obj(vec![("id", or_undef(get(item, "id")?.cloned())), ("members", Jv::Arr(ids))]))
+}
+
 impl Session<'_> {
     /// Does a one-off task stand on `day`?
     fn on_day(&mut self, t: &Jv, day: &Jv, is_today: bool, me: &Me) -> R<bool> {
@@ -408,6 +423,7 @@ impl Session<'_> {
     /// creator tick for the one who is up (4477uq). `withdrawn`: its creator
     /// deleted it or took me out and I have not decided yet — `{id, origin}`,
     /// `id` the stored task's, a series' occurrence names its series (4477ur).
+    /// `sends`: [`shared_by_me`] of the stored task.
     #[allow(clippy::too_many_arguments)]
     pub fn card_facts(&mut self, item: &Jv, all: &[Jv], day: &Jv, today: &Jv, now: &Jv, events: Option<&Jv>, me: &Me) -> R<Jv> {
         let master = master_of(item, all)?.clone();
@@ -446,6 +462,7 @@ impl Session<'_> {
             Some(r) if truthy(Some(r)) => obj(vec![("id", id.clone()), ("origin", or_undef(get(Some(r), "origin")?.cloned()))]),
             _ => Jv::Null,
         };
+        let sends = shared_by_me(m, me)?;
         let (mut subs, mut subs_done) = (Vec::new(), 0.0);
         for t in all {
             if !same(get(Some(t), "parentTaskId")?, Some(&id)) {
@@ -476,6 +493,7 @@ impl Session<'_> {
             ("acts", Jv::Bool(acts)),
             ("byApproval", Jv::Bool(by_approval)),
             ("withdrawn", withdrawn),
+            ("sends", sends),
             ("pending", Jv::Bool(waits_for_approval(&master, &members, day, me)?)),
             ("isNew", Jv::Bool(is_new)),
             ("turn", turn.unwrap_or(Jv::Null)),

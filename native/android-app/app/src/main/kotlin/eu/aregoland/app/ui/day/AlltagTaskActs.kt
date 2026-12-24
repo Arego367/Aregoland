@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.FinishedTask
 import eu.aregoland.app.day.PutOff
+import eu.aregoland.app.day.TaskSending
+import eu.aregoland.app.day.WithdrawnLine
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
@@ -92,6 +94,9 @@ internal class TaskActs(
     val onDeleteTask: (id: String) -> Unit,
     val onKeepList: (id: String) -> Unit,
     val onDeleteList: (id: String) -> Unit,
+    /** „Erneut senden" at the X of my shared task or list, and at a withdrawn one (4477vi). */
+    val onResend: (TaskSending) -> Unit,
+    val onResendWithdrawal: (WithdrawnLine) -> Unit,
     /** The bytes of a task's photo; null when it is not on this device. Called off the main thread. */
     val picture: (id: String) -> ByteArray?,
 )

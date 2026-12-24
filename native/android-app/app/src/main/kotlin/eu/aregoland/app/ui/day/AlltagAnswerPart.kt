@@ -146,13 +146,14 @@ internal fun AnswerPart(inv: EventCard.Invitation, onAnswer: (String) -> Unit, o
 
 /** The organizer's one line above the invitees: the state of the invitation, or of the change once each had the first one (2076). */
 @Composable
-internal fun InvitationSendingLine(s: Sending, onResend: () -> Unit) {
-    val word = when (s.state) {
-        DELIVERED -> if (s.change) R.string.calendar__changeDelivered else R.string.calendar__invitationDelivered
-        NOT_DELIVERED -> if (s.change) R.string.calendar__changeNotDelivered else R.string.calendar__invitationNotDelivered
-        else -> if (s.change) R.string.calendar__changeInDelivery else R.string.calendar__invitationInDelivery
-    }
-    SendingLine(s.state, word, onResend.takeIf { s.endedInvitees.isNotEmpty() || s.endedRemoved.isNotEmpty() })
+internal fun InvitationSendingLine(s: Sending, onResend: () -> Unit) =
+    SendingLine(s.state, invitationWord(s.state, s.change), onResend.takeIf { s.endedInvitees.isNotEmpty() || s.endedRemoved.isNotEmpty() })
+
+/** `INVITATION_WORD`, `CHANGE_WORD`. */
+internal fun invitationWord(state: String, change: Boolean): Int = when (state) {
+    DELIVERED -> if (change) R.string.calendar__changeDelivered else R.string.calendar__invitationDelivered
+    NOT_DELIVERED -> if (change) R.string.calendar__changeNotDelivered else R.string.calendar__invitationNotDelivered
+    else -> if (change) R.string.calendar__changeInDelivery else R.string.calendar__invitationInDelivery
 }
 
 /** The stock case of 1389: this appointment never left the device. Nothing to send again — a new save does. */
@@ -161,7 +162,7 @@ internal fun NeverSentLine() = SendingLine(NOT_DELIVERED, R.string.calendar__inv
 
 /** Sign and word, muted; at „nicht zugestellt" the way out below it. */
 @Composable
-private fun SendingLine(state: String, word: Int, onResend: (() -> Unit)?) {
+internal fun SendingLine(state: String, word: Int, onResend: (() -> Unit)?) {
     val colors = Aregoland.colors
     val icon = when (state) {
         DELIVERED -> R.drawable.ic_check
@@ -179,5 +180,5 @@ private fun SendingLine(state: String, word: Int, onResend: (() -> Unit)?) {
     }
 }
 
-private const val DELIVERED = "delivered"
-private const val NOT_DELIVERED = "not-delivered"
+internal const val DELIVERED = "delivered"
+internal const val NOT_DELIVERED = "not-delivered"

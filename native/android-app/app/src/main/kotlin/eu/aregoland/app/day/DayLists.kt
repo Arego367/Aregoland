@@ -47,6 +47,8 @@ data class ListEntry(
     /** A tap opens its page. */
     val opens: Boolean,
     val withdrawn: Withdrawn?,
+    /** Of my own shared entry: how far what was sent for it is; null = nothing was. */
+    val sending: TaskSending?,
     val subs: List<ListEntry>,
 )
 
@@ -65,6 +67,8 @@ data class DayList(
     /** „+ Eintrag" stands: not on a list only looked at. */
     val adds: Boolean,
     val withdrawn: Withdrawn?,
+    /** The same of my own shared list. */
+    val sending: TaskSending?,
 )
 
 /**
@@ -82,10 +86,17 @@ class DayLists internal constructor(private val core: AppCore, private val day: 
         val own = tasks.ownIds(me)
         val blocks = lazy { day.timeBlocks() }
         val events = lazy { core.askDay("events", "load") as? JSONArray ?: JSONArray() }
-        return tasks.records(tasks.ask("lists", JSONObject()) as? JSONArray).map { list ->
+        val stored = tasks.records(tasks.ask("lists", JSONObject()) as? JSONArray)
+        val rows = stored.map { list ->
             val q = JSONObject().put("listId", list.optString("id")).put("day", date).put("today", today).put("localToday", today).put("now", now)
                 .put("myDeviceId", me ?: undefMark()).put("own", JSONArray(own))
-            val (visible, held) = tasks.records(tasks.ask("listRows", q) as? JSONArray).partition { it.optBoolean("visible") }
+            tasks.records(tasks.ask("listRows", q) as? JSONArray)
+        }
+        val entries = rows.flatten().filter { it.optBoolean("visible") }.flatMap { r -> listOfNotNull(r.optJSONObject("entry")) + tasks.records(r.optJSONArray("subs")) }
+        val mine = stored.map(tasks.signs::ofList)
+        val sent = tasks.signs.states((mine.filterNotNull() + entries.mapNotNull(tasks.signs::ofFacts)).distinct())
+        return stored.mapIndexed { i, list ->
+            val (visible, held) = rows[i].partition { it.optBoolean("visible") }
             val members = tasks.records(list.member("invitedMembers") as? JSONArray)
                 .map { Triple(it.optString("deviceId"), it.member("name") as? String, null as String?) }
             DayList(
@@ -96,13 +107,14 @@ class DayLists internal constructor(private val core: AppCore, private val day: 
                 members = people(members, own),
                 invitedBy = inviter(list, members, own),
                 entries = visible.mapNotNull { r ->
-                    r.optJSONObject("entry")?.let { e -> entry(e, tasks.records(r.optJSONArray("subs")).map { entry(it, emptyList(), own, blocks) }, own, blocks) }
+                    r.optJSONObject("entry")?.let { e -> entry(e, tasks.records(r.optJSONArray("subs")).map { entry(it, emptyList(), sent, own, blocks) }, sent, own, blocks) }
                 },
                 blocked = held.mapNotNull { r -> r.optJSONObject("item")?.let { tasks.blocked(it, events.value, date, today) } },
                 // Withdrawn: its members are still on it until „Behalten", a new entry would reach them (P8-6).
                 opens = list.member("revoked") !is JSONObject,
                 adds = list.member("revoked") !is JSONObject && list.member("viewer") != true,
                 withdrawn = (list.member("revoked") as? JSONObject)?.let { Withdrawn(list.optString("id"), it.member("origin") == "removed") },
+                sending = mine[i]?.let { sent[it] },
             )
         }
     }
@@ -145,7 +157,7 @@ class DayLists internal constructor(private val core: AppCore, private val day: 
     /** „+ Eintrag": a new entry of the list [id]; one of a shared list goes to its people, one made in a group belongs to that group. */
     fun addEntry(id: String, title: String) = tasks.answers.addEntry(id, title)
 
-    private fun entry(e: JSONObject, subs: List<ListEntry>, own: Collection<String>, blocks: Lazy<List<JSONObject>>): ListEntry {
+    private fun entry(e: JSONObject, subs: List<ListEntry>, sent: Map<Shared, TaskSending>, own: Collection<String>, blocks: Lazy<List<JSONObject>>): ListEntry {
         val item = e.optJSONObject("item") ?: JSONObject()
         val members = tasks.records(e.optJSONArray("members")).map { Triple(it.optString("id"), it.member("name") as? String, it.member("status") as? String) }
         return ListEntry(
@@ -166,6 +178,7 @@ class DayLists internal constructor(private val core: AppCore, private val day: 
             acts = tasks.acts(e),
             opens = tasks.opens(item),
             withdrawn = tasks.withdrawn(e),
+            sending = tasks.signs.ofFacts(e)?.let { sent[it] },
             subs = subs,
         )
     }

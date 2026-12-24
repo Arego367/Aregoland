@@ -582,6 +582,15 @@ impl ViewModel for App {
         if let AppAction::Gossip(a) = &action {
             return gossip::act(cx, &mut self.gossip_gates, a);
         }
+        // 4477vi: a Nachklang re-read is no change; only one noted or gone is (a listener that reads on every change would never stop).
+        #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
+        if let AppAction::Echo(a) = &action {
+            let done = echo::handle(cx, a, true)?;
+            if done.get("saved") == Some(&Value::Bool(true)) {
+                cx.changes.changed(Card::App);
+            }
+            return Ok(done);
+        }
         // 4930c: the Olm repair gate changes no screen either.
         #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
         if let AppAction::Olm(a) = &action {
@@ -614,7 +623,7 @@ impl ViewModel for App {
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
             AppAction::Diag(a) => self.diag.act(cx, a)?,
             #[cfg(any(not(target_arch = "wasm32"), not(feature = "cards-module")))]
-            AppAction::Echo(a) => echo::handle(cx, &a, true)?,
+            AppAction::Echo(_) => unreachable!("answered above"),
             #[cfg(any(not(target_arch = "wasm32"), feature = "cards-module"))]
             AppAction::Reports(a) => serde_json::to_value(self.reports.act(cx, a)?).map_err(|e| CoreError::Format(e.to_string()))?,
             #[cfg(not(target_arch = "wasm32"))]

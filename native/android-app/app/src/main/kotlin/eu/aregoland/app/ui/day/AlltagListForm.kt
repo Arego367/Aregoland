@@ -228,7 +228,7 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
                     modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 )
                 if (r.people.rows.isNotEmpty()) {
-                    InvitePart(day, r, people, { people = it }, withMe, { withMe = it }, locked, inviting) { inviting = !inviting }
+                    InvitePart(day, id, r, people, { people = it }, withMe, { withMe = it }, locked, inviting) { inviting = !inviting }
                 }
                 val left = if (locked) emptyList() else r.left(people)
                 if (left.isNotEmpty()) ViewersPart(left, left.map { it.id }.filter { row -> viewers.any { r.people.same(it, row) } }) { viewers = it }
@@ -243,7 +243,7 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
  */
 @Composable
 private fun InvitePart(
-    day: DayView, r: ListRead, people: List<String>, onPeople: (List<String>) -> Unit,
+    day: DayView, id: String?, r: ListRead, people: List<String>, onPeople: (List<String>) -> Unit,
     withMe: Boolean, onWithMe: (Boolean) -> Unit, locked: Boolean, open: Boolean, onToggle: () -> Unit,
 ) {
     val colors = Aregoland.colors
@@ -259,6 +259,7 @@ private fun InvitePart(
         onToggle = onToggle,
     ) {
         Column(Modifier.fillMaxWidth()) {
+            if (id != null && !locked) Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { TaskSendingLine(day, true, id) }
             PersonPicks(
                 rows.map { PersonRow(it.id, it.label, it.label) }, picked,
                 label(R.string.day__editorListMembersChosen, picked.size.toString(), rows.size.toString()), requireOne = false, enabled = !locked,

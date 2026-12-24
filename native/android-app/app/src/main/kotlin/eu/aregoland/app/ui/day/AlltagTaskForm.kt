@@ -486,6 +486,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                     Group(label(R.string.day__taskGroupFor)) {
                         val place = r.group?.ifEmpty { label(R.string.kreis__areaGroupTasks) }
                         if (!locked) Small(if (place == null) label(R.string.day__peopleFromContacts) else label(R.string.day__peopleFromGroup, place))
+                        if (!locked) r.of.task?.optString("id")?.let { TaskSendingLine(day, false, it) }
                         WhomPart(day, r, people, { people = it }, withMe) { withMe = it }
                         if (locked) LockedLine(label(R.string.day__editorMembersReadOnly))
                         if (turns != null) TurnsPart(turnsOn, { turnsOn = it }, turns, hasDue && (ruleLocked || rep.on), { turnName(r, it, people) }) { turnsFirst = it }

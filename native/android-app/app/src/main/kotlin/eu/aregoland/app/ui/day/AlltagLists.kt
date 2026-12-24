@@ -62,10 +62,12 @@ import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayList
 import eu.aregoland.app.day.DayPaint
+import eu.aregoland.app.day.DayWithdrawn
 import eu.aregoland.app.day.ListEntry
 import eu.aregoland.app.day.ListMember
 import eu.aregoland.app.day.MemberState
 import eu.aregoland.app.day.NoTick
+import eu.aregoland.app.day.WithdrawnLine
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
@@ -91,7 +93,9 @@ import eu.aregoland.app.ui.theme.Aregoland
  */
 
 @Composable
-internal fun ListsCard(lists: List<DayList>, open: Boolean, folds: Map<String, Boolean>, onFold: (String, Boolean) -> Unit, paint: DayPaint, acts: TaskActs) {
+internal fun ListsCard(
+    lists: List<DayList>, withdrawn: DayWithdrawn, open: Boolean, folds: Map<String, Boolean>, onFold: (String, Boolean) -> Unit, paint: DayPaint, acts: TaskActs,
+) {
     val colors = Aregoland.colors
     FoldCard(
         title = label(R.string.day__listsTitle),
@@ -102,11 +106,17 @@ internal fun ListsCard(lists: List<DayList>, open: Boolean, folds: Map<String, B
         onToggle = { onFold(CARD_LISTS, !open) },
     ) {
         Column(Modifier.fillMaxWidth()) {
-            if (lists.isEmpty()) Column(Modifier.padding(8.dp)) { Hint(label(R.string.day__listsEmpty)) }
+            if (lists.isEmpty() && withdrawn.lists.isEmpty()) Column(Modifier.padding(8.dp)) { Hint(label(R.string.day__listsEmpty)) }
             lists.forEachIndexed { i, list ->
                 key(list.id) {
                     if (i > 0) HorizontalDivider(color = colors.line)
-                    ListBlock(list, folds, onFold, paint, acts)
+                    ListBlock(list, withdrawn.inLists[list.id].orEmpty(), folds, onFold, paint, acts)
+                }
+            }
+            withdrawn.lists.forEachIndexed { i, w ->
+                key("withdrawn:${w.id}") {
+                    if (i > 0 || lists.isNotEmpty()) HorizontalDivider(color = colors.line)
+                    WithdrawnListHead(w, acts.onResendWithdrawal)
                 }
             }
             Column(Modifier.padding(8.dp)) { AddRow(label(R.string.day__listNew)) { acts.onList(null) } }
@@ -115,7 +125,9 @@ internal fun ListsCard(lists: List<DayList>, open: Boolean, folds: Map<String, B
 }
 
 @Composable
-private fun ListBlock(list: DayList, folds: Map<String, Boolean>, onFold: (String, Boolean) -> Unit, paint: DayPaint, acts: TaskActs) {
+private fun ListBlock(
+    list: DayList, withdrawn: List<WithdrawnLine>, folds: Map<String, Boolean>, onFold: (String, Boolean) -> Unit, paint: DayPaint, acts: TaskActs,
+) {
     val colors = Aregoland.colors
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -152,20 +164,30 @@ private fun ListBlock(list: DayList, folds: Map<String, Boolean>, onFold: (Strin
                 list.invitedBy?.let { InvitedBy(it) }
             }
         }
+        if (list.sending?.failed == true) {
+            Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) { NotDeliveredLine(list.sending, list.title, acts.onResend) }
+        }
         list.withdrawn?.let {
             Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) { WithdrawnList(it, list.title, acts.onKeepList, acts.onDeleteList) }
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (list.entries.isEmpty() && list.blocked.isEmpty()) Hint(label(R.string.day__bubbleEmpty))
+            if (list.entries.isEmpty() && list.blocked.isEmpty() && withdrawn.isEmpty()) Hint(label(R.string.day__bubbleEmpty))
             list.entries.forEach { e ->
                 key(e.id) {
                     EntryRow(e, paint, acts, nested = false)
+                    EntrySign(e, acts)
                     e.withdrawn?.let {
                         Box(Modifier.padding(start = 56.dp, end = 8.dp)) { WithdrawnTask(it, e.title, acts.onKeepTask, acts.onDeleteTask) }
                     }
-                    e.subs.forEach { sub -> key(sub.id) { EntryRow(sub, paint, acts, nested = true) } }
+                    e.subs.forEach { sub ->
+                        key(sub.id) {
+                            EntryRow(sub, paint, acts, nested = true)
+                            EntrySign(sub, acts)
+                        }
+                    }
                 }
             }
+            withdrawn.forEach { key("withdrawn:${it.id}") { WithdrawnTaskRow(it, paint, acts.onResendWithdrawal) } }
             if (list.adds) NewEntry { title -> acts.onAddEntry(list.id, title) }
         }
         if (list.blocked.isNotEmpty()) {
@@ -177,6 +199,12 @@ private fun ListBlock(list: DayList, folds: Map<String, Boolean>, onFold: (Strin
             ) { list.blocked.forEach { BlockedRow(it, acts.onOpen) } }
         }
     }
+}
+
+/** The X of my own shared entry, below its text. */
+@Composable
+private fun EntrySign(e: ListEntry, acts: TaskActs) {
+    if (e.sending?.failed == true) Box(Modifier.padding(start = 56.dp, end = 8.dp)) { NotDeliveredLine(e.sending, e.title, acts.onResend) }
 }
 
 /** „+ Eintrag": a tap turns it into a field; „Fertig" or leaving the field adds what was typed, an empty one adds nothing. */

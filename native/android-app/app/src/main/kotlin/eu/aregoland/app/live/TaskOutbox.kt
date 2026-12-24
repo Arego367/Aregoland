@@ -3,7 +3,9 @@ package eu.aregoland.app.live
 import android.util.Log
 import eu.aregoland.app.core.orNull
 import eu.aregoland.app.day.DayTasks
+import eu.aregoland.app.day.Shared
 import eu.aregoland.app.day.TaskSend
+import eu.aregoland.app.day.TaskSending
 import eu.aregoland.app.day.askDay
 import eu.aregoland.app.day.onWire
 import eu.aregoland.app.day.sameAccountAnswer
@@ -38,6 +40,7 @@ class TaskOutbox(
 ) : TaskSend, QueueFamily {
 
     private val pot = QueuePot(core, outbox, FAMILY, PART)
+    private val sendings = TaskSendingRead(core, outbox)
 
     init {
         outbox.add(this)
@@ -47,6 +50,14 @@ class TaskOutbox(
     private val pictures = PhotoOutbox(core, self, outbox)
 
     override fun photos(taskId: String, ids: List<String>, to: List<String>) = pictures.send(taskId, ids, to)
+
+    override fun states(things: List<Shared>): List<TaskSending> = self.me()?.let { sendings.states(things, it) } ?: emptyList()
+
+    override fun resend(of: Shared): List<String> = sendings.resend(of)
+
+    override fun noteEcho(echo: JSONObject) = sendings.note(echo)
+
+    override fun echoes(): JSONObject? = sendings.echoes()
 
     override fun invite(msg: JSONObject, to: List<String>) = invitation(ROW_TASK, TASK, "taskId", "sendTaskInvite", msg, to, self::gatedTask)
 

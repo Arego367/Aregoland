@@ -11477,6 +11477,16 @@
             "private": "Ohne andere gehört die Aufgabe nur noch mir"
           }
         },
+        "task-signs": {
+          "title": "Geteilte Aufgaben: was unterwegs ist",
+          "steps": {
+            "mine": "Nur an der eigenen geteilten Aufgabe steht, wie weit sie ist",
+            "line": "Ist die Zustellung zu Ende, steht dort „Nicht zugestellt“",
+            "again": "„Erneut senden“ erreicht nur, wer noch dabei ist",
+            "withdrawn": "Eine gelöschte Aufgabe bleibt durchgestrichen, bis der Rückzug angekommen ist",
+            "place": "Sie steht dort, wo die Aufgabe stand"
+          }
+        },
         "task-answers": {
           "title": "Geteilte Aufgaben: meine Antwort",
           "steps": {
