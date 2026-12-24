@@ -150,6 +150,9 @@ class DayView(
     val tasks = DayTasks(core, this, names, unknownName, taskSend)
     val lists = DayLists(core, this, tasks)
 
+    /** The reward at the top of „Tag" (4477wy). */
+    val reward = DayReward(core, tasks.answers.store)
+
     /**
      * The days of [rangeStart]..[rangeEnd] (YYYY-MM-DD) with their entries, in
      * the order the core names them. The sources in the web's order: the own

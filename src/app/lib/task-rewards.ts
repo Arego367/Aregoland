@@ -318,6 +318,17 @@ export function computeReward(
   return rewardsCall(false, "rwCompute", { activity: activityByDay, scheme, today, ledger });
 }
 
+/** One part of what the reward card says under the points: a text of `reward.*` with its numbers. */
+export type RewardSaid =
+  | { say: "emptyHint" }
+  | { say: "weekProgress"; active: number; goal: number }
+  | { say: "streak" | "todayCount"; count: number };
+
+/** 4477wy: which of them stand there is the core's, one rule for web and native. */
+export function rewardSaid(stats: RewardStats, scheme: RewardScheme): RewardSaid[] {
+  return rewardsCall(false, "rwSaid", { stats, scheme });
+}
+
 /**
  * Vergangene Wochen festschreiben (rein): jede Woche vor der laufenden, die
  * Aktivität hat, kommt mit dem AKTUELLEN Schema in den Stand, falls sie dort

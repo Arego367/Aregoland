@@ -617,6 +617,30 @@ pub fn compute(activity: Option<&Jv>, sch: Option<&Jv>, today: Option<&Jv>, ledg
     ]))
 }
 
+/// What the reward card says under the points (4477wy), in its order: each
+/// `say` is the text's key under `reward.` with what stands in it. Nothing
+/// done yet: how it starts. With a weekly bonus the week and, from one on,
+/// the weeks in a row; without one what was done today.
+pub fn said(stats: Option<&Jv>, sch: Option<&Jv>) -> R<Jv> {
+    let zero = Jv::Num(0.0);
+    let n = |k: &str| -> R<Jv> { Ok(or_undef(get(stats, k)?.cloned())) };
+    let (active, streak, today) = (n("thisWeekActiveDays")?, n("weekStreak")?, n("todayCount")?);
+    let mut out = Vec::new();
+    if same(Some(&n("totalPoints")?), Some(&zero)) && same(Some(&active), Some(&zero)) {
+        out.push(obj(vec![("say", Jv::s("emptyHint"))]));
+        return Ok(Jv::Arr(out));
+    }
+    if gt(get(sch, "weeklyBonus")?, Some(&zero)) {
+        out.push(obj(vec![("say", Jv::s("weekProgress")), ("active", active), ("goal", n("thisWeekGoalDays")?)]));
+        if gt(Some(&streak), Some(&zero)) {
+            out.push(obj(vec![("say", Jv::s("streak")), ("count", streak)]));
+        }
+    } else if gt(Some(&today), Some(&zero)) {
+        out.push(obj(vec![("say", Jv::s("todayCount")), ("count", today)]));
+    }
+    Ok(Jv::Arr(out))
+}
+
 /// `settleRewardLedger(activityByDay, scheme, today, ledger)`: `null` when nothing changes.
 pub fn settle_ledger(activity: Option<&Jv>, sch: Option<&Jv>, today: Option<&Jv>, ledger: Option<&Jv>) -> R<Jv> {
     let this_week = Jv::Str(monday_jv(today)?);
@@ -783,6 +807,7 @@ pub fn query(s: &mut Session, q: &str, g: &dyn Fn(&str) -> Option<Jv>) -> R<Opti
         }
         "rwMonday" => Some(Jv::Str(monday_jv(g("day").as_ref())?)),
         "rwCompute" => Some(compute(g("activity").as_ref(), g("scheme").as_ref(), g("today").as_ref(), g("ledger").as_ref())?),
+        "rwSaid" => Some(said(g("stats").as_ref(), g("scheme").as_ref())?),
         "rwSettleLedger" => Some(settle_ledger(g("activity").as_ref(), g("scheme").as_ref(), g("today").as_ref(), g("ledger").as_ref())?),
         _ => return Ok(None),
     }))

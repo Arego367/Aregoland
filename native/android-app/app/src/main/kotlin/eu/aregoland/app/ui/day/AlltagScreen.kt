@@ -542,7 +542,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
 private fun readDay(day: DayView, date: String): DayRead? =
     runCatching {
         val lists = day.lists.lists(date)
-        DayRead(date, day.cards.layout(), day.cards.events(date), day.tasks.card(date), lists, day.tasks.signs.withdrawn(date, lists.map { it.id }))
+        DayRead(date, day.cards.layout(), day.cards.events(date), day.tasks.card(date), lists, day.tasks.signs.withdrawn(date, lists.map { it.id }), runCatching { day.reward.card(date) }.getOrNull())
     }.getOrNull()
 
 /** A range's entries in cell order, its birthdays and the names of the children's tasks. */

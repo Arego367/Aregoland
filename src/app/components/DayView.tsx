@@ -139,6 +139,7 @@ import {
   loadRewardConfig,
   rewardActivityByDay,
   computeReward,
+  rewardSaid,
   settleRewardWeeks,
   REWARD_EVENT,
   type RewardConfig,
@@ -816,25 +817,14 @@ export default function DayView({
   useEffect(() => {
     settleRewardWeeks(rewardActivity, todayIsoStr);
   }, [rewardActivity, todayIsoStr]);
-  const rewardDescription = (() => {
-    if (rewardStats.totalPoints === 0 && rewardStats.thisWeekActiveDays === 0) {
-      return t("reward.emptyHint");
+  const rewardDescription = rewardSaid(rewardStats, rewardConfig.scheme).map((x) => {
+    switch (x.say) {
+      case "weekProgress": return t("reward.weekProgress", { active: x.active, goal: x.goal });
+      case "streak": return t("reward.streak", { count: x.count });
+      case "todayCount": return t("reward.todayCount", { count: x.count });
+      default: return t("reward.emptyHint");
     }
-    const parts: string[] = [];
-    if (rewardConfig.scheme.weeklyBonus > 0) {
-      parts.push(t("reward.weekProgress", {
-        active: rewardStats.thisWeekActiveDays,
-        goal: rewardStats.thisWeekGoalDays,
-      }));
-      if (rewardStats.weekStreak > 0) {
-        parts.push(t("reward.streak", { count: rewardStats.weekStreak }));
-      }
-    }
-    if (parts.length === 0 && rewardStats.todayCount > 0) {
-      parts.push(t("reward.todayCount", { count: rewardStats.todayCount }));
-    }
-    return parts.join(" · ");
-  })();
+  }).join(" · ");
 
   // Wochenplan-Hilfe (5.63): Impuls in der Kachel — einmal pro Woche, solange die
   // Woche nicht behandelt ist und nicht ganz vergangen ist. `weekPlanTick` fließt

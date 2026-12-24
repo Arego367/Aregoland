@@ -11678,6 +11678,15 @@
             "look": "Haus-Look reicht nur #RRGGBB weiter"
           }
         },
+        "reward-card": {
+          "title": "Belohnung: die Karte von heute",
+          "steps": {
+            "points": "Nur was ich selbst erledigt habe, gibt Punkte",
+            "week": "Wochen-Bonus und Wochen in Folge",
+            "settled": "Vergangene Wochen behalten ihre Punkte",
+            "said": "Unter den Punkten steht das Richtige"
+          }
+        },
         "alltag-settings": {
           "title": "Alltag-Einstellungen lesen",
           "steps": {

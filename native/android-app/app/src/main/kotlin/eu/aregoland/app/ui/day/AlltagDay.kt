@@ -49,6 +49,7 @@ import eu.aregoland.app.day.DayEvents
 import eu.aregoland.app.day.DayLayout
 import eu.aregoland.app.day.DayList
 import eu.aregoland.app.day.DayPaint
+import eu.aregoland.app.day.DayRewardCard
 import eu.aregoland.app.day.DayTaskCard
 import eu.aregoland.app.day.DayWithdrawn
 import eu.aregoland.app.day.member
@@ -74,6 +75,9 @@ import eu.aregoland.app.ui.theme.solid
  *
  * The card „Aufgaben" is [TasksCard] (4477qx), „Listen" [ListsCard] (4477rl).
  *
+ * Above the cards stands today's reward ([RewardCard], 4477wy, 5.64), while
+ * it is switched on.
+ *
  * Not yet here (the further steps of 4477hf): the house and children's tasks
  * (4477rd), Essen, the shopping list and the week plan (4477re). The way from „alle Karten ausgeblendet" to the settings
  * comes with the gear (4477hg).
@@ -82,6 +86,8 @@ import eu.aregoland.app.ui.theme.solid
 /** What „Tag" shows of [date], read together. */
 internal data class DayRead(
     val date: String, val layout: DayLayout, val events: DayEvents, val tasks: DayTaskCard, val lists: List<DayList>, val withdrawn: DayWithdrawn,
+    /** Today's reward card; null on other days and while it is switched off. */
+    val reward: DayRewardCard?,
 ) {
     /** When the clock alone changes a sign of a sending on it. */
     val nextChangeAt: Long?
@@ -107,6 +113,7 @@ internal fun DayTab(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (read == null) return@Column
+        read.reward?.let { RewardCard(it) }
         if (read.layout.shown.isEmpty()) {
             Text(
                 label(R.string.day__allCardsOff),

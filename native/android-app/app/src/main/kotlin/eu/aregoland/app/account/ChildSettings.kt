@@ -5,6 +5,7 @@ import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_APP
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
+import eu.aregoland.app.day.applyGuardianReward
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -59,9 +60,8 @@ import java.util.concurrent.Executors
  * What a category writes onto another card's store (4478s) is written here
  * with the value the core decided, before the ack: the guardian's four
  * notification switches merged into card 0's record, the guardian's quiet
- * hours, card 0's age level; the language code the core stores itself. The
- * weekly reward is card 5's, which this app does not carry yet — not acked,
- * the guardian keeps delivering it. A value that really changed gets the
+ * hours, card 0's age level, card 5's weekly reward (4477wy); the language code
+ * the core stores itself. A value that really changed gets the
  * child's notice with the guardian's name ([notice]).
  *
  * After a real take-over (4478t, the web's 1375h/1707): the child's history
@@ -215,15 +215,20 @@ class ChildSettings(
             "guardianApply",
             JSONObject().put("op", "apply").put("kategorie", kategorie).put("payload", plain).put("facts", facts),
         ) as? JSONObject ?: return null
+        var result = plan.get("result").toString()
         val effect = plan.opt("effect").orNull() as? JSONObject
-        if (effect != null && !write(effect)) {
+        if (effect?.has("rewards") == true) {
+            // Card 5 reads it strictly: an unknown field or a value out of bounds is not understood.
+            val changed = core.applyGuardianReward(plain)
+            result = JSONObject().put("applied", changed != null).put("changed", changed == true).apply { if (changed == null) put("unknown", true) }.toString()
+        } else if (effect != null && !write(effect)) {
             Log.i(TAG, "setting held: $kategorie writes ${effect.keys().asSequence().firstOrNull()}")
             return null
         }
         // The writes threw if a store refused them: nothing was refused here.
         val settled = core.ask(
             CARD_ACCOUNT, "guardianApply",
-            JSONObject().put("q", "settle").put("result", plan.get("result").toString()).put("rejected", false),
+            JSONObject().put("q", "settle").put("result", result).put("rejected", false),
         ) as? JSONObject ?: return null
         if (settled.optBoolean("record")) {
             actOf("guardianLock", JSONObject().put("op", "record").put("kategorie", kategorie).put("guardianId", guardianId))
@@ -290,8 +295,8 @@ class ChildSettings(
 
     /**
      * The effect written onto the store of the card it belongs to, with the
-     * value the core decided. False when this app does not take it over: the
-     * weekly reward is card 5's, which this app does not carry yet.
+     * value the core decided. False when this app does not take it over. The
+     * weekly reward is written where its answer is needed ([apply]).
      */
     private fun write(effect: JSONObject): Boolean = when {
         // Card 0.30: the core stored the code; it holds at the next language load.

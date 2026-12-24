@@ -7,6 +7,7 @@ import eu.aregoland.app.people.NameFacts
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 
 /**
  * The border to card 5's part `tasks` (the web's `tasksCall` in `tasks.ts`):
@@ -78,6 +79,7 @@ internal class TaskStore(
                 "listRevoke" -> listLeft(e)
                 "listUpsert" -> e.optJSONObject("list")?.let { noteChanged(POT_LIST, it) }
                 "listRemove" -> (e.member("id") as? String)?.let { noteRemoved(POT_LIST, it) }
+                "rewardChanged" -> rewardChanged()
                 // The deletion notes hold off a late invitation; its pots are named as the store names them.
                 "tombMark" -> sync(JSONObject().put("op", "mark").put("pot", e.optString("pot")).put("id", e.member("id") as? String ?: "").put("at", e.opt("at")))
                 "tombClear" -> (e.member("id") as? String)?.let { sync(JSONObject().put("op", "clear").put("pot", e.optString("pot")).put("id", it)) }
@@ -97,8 +99,16 @@ internal class TaskStore(
             .put("origin", deviceName()).put("at", System.currentTimeMillis()).put("hidden", JSONArray().put(false)),
     )
 
-    private fun sync(note: JSONObject) {
-        core.act(CARD_ACCOUNT, JSONObject().put("sync", note).toString())
+    private fun sync(note: JSONObject): String = core.act(CARD_ACCOUNT, JSONObject().put("sync", note).toString())
+
+    /** `syncValueChanged("reward_config")`: the reward's setting and its settled weeks are one value of the account — its stamp, then the note. */
+    private fun rewardChanged() {
+        val value = ask("rwLoad") as? JSONObject ?: return
+        val plan = JSONTokener(
+            sync(JSONObject().put("op", "valueSend").put("pot", POT_REWARD).put("key", "aregoland_sync_at_$POT_REWARD").put("ser", value.toString())),
+        ).nextValue().orNull() as? JSONObject
+        if (plan?.optBoolean("send") != true) return
+        noteChanged(POT_REWARD, JSONObject().put("id", VALUE_ID).put("updatedAt", plan.optString("updatedAt")))
     }
 
     private fun deviceName(): String = core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "deviceName")).orNull() as? String ?: ""
@@ -118,6 +128,9 @@ internal class TaskStore(
         const val POT_TASK = "task"
         /** `POT_TASK_LIST`. */
         const val POT_LIST = "task_list"
+        /** The reward's setting (`task-rewards.ts`); a value's one entry has the id `v` (`sync-engine.ts`). */
+        private const val POT_REWARD = "reward_config"
+        private const val VALUE_ID = "v"
         private const val MAX_ROUNDS = 10
         /** A list comes with all its entries, each with questions of its own. */
         private const val RECEIVED_ROUNDS = 40
