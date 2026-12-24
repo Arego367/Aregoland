@@ -10635,6 +10635,25 @@
             "offline": "War die Person offline, kommt die Anfrage später an, und ihr Ja verbindet"
           }
         },
+        "group-sender": {
+          "title": "Gruppen-Chat: Name und Bild an jeder Nachricht",
+          "steps": {
+            "names": "Der Name kommt aus der richtigen Quelle und ist nie die Geräte-Kennung",
+            "chat": "Neben jeder fremden Nachricht stehen Bild und Name, neben der eigenen nicht",
+            "open": "Ein Tippen auf Bild oder Name öffnet das Fenster des Mitglieds",
+            "later": "Ein später gelernter Name steht auch an der alten Nachricht"
+          }
+        },
+        "safe-reset": {
+          "title": "Kind: auf sichere Einstellungen zurücksetzen",
+          "steps": {
+            "place": "Nur ein Kind ab 12 findet das Zurücksetzen unter „Kontakte“",
+            "cancel": "Der Dialog sagt, was sich ändert, und „Abbrechen“ ändert nichts",
+            "reset": "„Ja, zurücksetzen“ schaltet Benachrichtigungen und alles von Unbekannten aus",
+            "offline": "Ist der Server nicht erreichbar, steht das dabei",
+            "young": "Unter 12 bleiben die Kontakt-Anfragen beim Verwalter"
+          }
+        },
         "request-switches": {
           "title": "Kontakt-Anfragen: aus Häusern, über Empfehlung und Link",
           "steps": {

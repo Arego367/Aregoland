@@ -15813,6 +15813,50 @@ const contactLink = scenarioOf({
 });
 
 /**
+ * 6660 (cards 4.87, 4.15): the sender in a group chat (group-sender-check.ts) —
+ * a made-up group of this device drawn by the real chat screen. `names` — the
+ * order of names; `chat` — picture and name at every message of somebody else;
+ * `open` — a tap opens the member window; `later` — a name learned later.
+ */
+const groupSender = scenarioOf({
+  id: 'connection.group-sender',
+  timeoutMs: 60_000,
+  async run(ctx) {
+    await whenCards();
+    const { identity } = getTestBridge();
+    const { groupSenderRun } = await import('@/app/lib/testmode/group-sender-check');
+    const run = await groupSenderRun(identity, ctx.signal);
+    try {
+      await ctx.step('names', () => run.names());
+      await ctx.step('chat', () => run.chat());
+      await ctx.step('open', () => run.open());
+      await ctx.step('later', () => run.later());
+    } finally {
+      run.end();
+    }
+  },
+});
+
+/**
+ * 6660 (card 2 2.4.52): a child's reset to safe settings with stand-in
+ * switches (safe-reset-check.ts) — this device's own stay as they are; the
+ * real ones on a real child account are a person's check (P220).
+ */
+const safeReset = scenarioOf({
+  id: 'connection.safe-reset',
+  timeoutMs: 60_000,
+  async run(ctx) {
+    await whenCards();
+    const check = await import('@/app/lib/testmode/safe-reset-check');
+    await ctx.step('place', () => check.safeResetPlace(ctx.signal));
+    await ctx.step('cancel', () => check.safeResetCancel(ctx.signal));
+    await ctx.step('reset', () => check.safeResetTap(ctx.signal, true));
+    await ctx.step('offline', () => check.safeResetTap(ctx.signal, false));
+    await ctx.step('young', () => check.safeResetYoung());
+  },
+});
+
+/**
  * 6660w (cards 4.28, 4.29, 4.30): the two switches for contact requests, at
  * the server and at the sender (request-switches-check.ts). The receiver is an
  * account made for this run: `child` below 12, `untouched` an adult who chose
@@ -25685,6 +25729,8 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   sentRequestStays,
   groupContact,
   contactLink,
+  groupSender,
+  safeReset,
   requestSwitches,
   releaseAnswer,
   rosterTrust,

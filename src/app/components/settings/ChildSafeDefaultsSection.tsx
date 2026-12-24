@@ -17,7 +17,7 @@
 
 import { useState } from "react";
 import { ShieldCheck, Loader2, RotateCcw } from "lucide-react";
-import { resetToSafeChildDefaults } from "@/app/lib/child-safe-defaults";
+import { resetToSafeChildDefaults, type SafeResetSwitches } from "@/app/lib/child-safe-defaults";
 import {
   CenteredAlertDialog,
   AlertDialogTitle,
@@ -30,15 +30,17 @@ import { Group } from "./SettingsGroup";
 interface Props {
   t: (key: string, opts?: Record<string, unknown>) => string;
   onResult: (msg: string, isError: boolean) => void;
+  /** 6660: the test mode's stand-in switches; without it the device's own. */
+  switches?: SafeResetSwitches;
 }
 
-export default function ChildSafeDefaultsSection({ t, onResult }: Props) {
+export default function ChildSafeDefaultsSection({ t, onResult, switches }: Props) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const handleConfirm = async () => {
     setBusy(true);
-    const { serverSynced } = await resetToSafeChildDefaults();
+    const { serverSynced } = await resetToSafeChildDefaults(switches);
     setBusy(false);
     setConfirmOpen(false);
     onResult(

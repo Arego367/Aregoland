@@ -47,12 +47,47 @@ export interface SafeDefaultsResult {
 }
 
 /**
+ * 6660: the switches the reset throws. The app throws its own
+ * ({@link resetToSafeChildDefaults} without an argument); the test mode hands
+ * in stand-ins, because the real ones travel to the own devices and end the
+ * device's push subscription.
+ */
+export interface SafeResetSwitches {
+  level(): number;
+  notif(v: NotifSettings): void;
+  notifChanged(): void;
+  content(v: NotifContentSettings): void;
+  triggers(v: PushTriggerSettings): void;
+  strangerMessages(p: "block"): void;
+  strangerCalls(p: "block"): void;
+  /** False: the server did not confirm. */
+  requests(p: "block", which: "house" | "link"): Promise<boolean>;
+}
+
+const OWN_SWITCHES: SafeResetSwitches = {
+  level: loadFskLevel,
+  notif: saveNotifSettings,
+  notifChanged: () => {
+    try {
+      if (typeof window !== "undefined") window.dispatchEvent(new Event("aregoland-notifications-changed"));
+    } catch {
+      /* kein window */
+    }
+  },
+  content: saveNotifContentSettings,
+  triggers: savePushTriggerSettings,
+  strangerMessages: setUnknownPolicy,
+  strangerCalls: setUnknownCallPolicy,
+  requests: (p, which) => setContactRequestPolicy(p, loadIdentity(), which),
+};
+
+/**
  * Setzt alle selbst veränderbaren Schutz-Einstellungen des aktuellen Konts auf den
  * sichersten Stand. Lokale Schalter greifen sofort; der server-durchgesetzte
  * (Anfrage-Sperre) wird mit-synchronisiert, soweit erreichbar. Ohne Identität
  * meldet `setContactRequestPolicy` false — dann steht ehrlich „lokal gesetzt".
  */
-export async function resetToSafeChildDefaults(): Promise<SafeDefaultsResult> {
+export async function resetToSafeChildDefaults(switches: SafeResetSwitches = OWN_SWITCHES): Promise<SafeDefaultsResult> {
   let serverSynced = true;
   const safe = safeChildDefaults();
   // 1) notifications off, 2) content anonymous, 3) every push trigger off,
@@ -60,23 +95,18 @@ export async function resetToSafeChildDefaults(): Promise<SafeDefaultsResult> {
   // contact requests from strangers — only from 12 (552k: below 12 a
   // stranger's request goes to the guardian; blocking it would make the server
   // refuse every request before the guardian sees one).
-  for (const step of safeResetOrder(loadFskLevel())) {
-    if (step === "notif") saveNotifSettings({ ...safe.notif });
-    else if (step === "notifEvent") {
-      try {
-        if (typeof window !== "undefined") window.dispatchEvent(new Event("aregoland-notifications-changed"));
-      } catch {
-        /* kein window */
-      }
-    } else if (step === "content") saveNotifContentSettings({ ...safe.content });
-    else if (step === "triggers") savePushTriggerSettings({ ...safe.triggers });
-    else if (step === "unknown") setUnknownPolicy("block");
-    else if (step === "unknownCall") setUnknownCallPolicy("block");
+  for (const step of safeResetOrder(switches.level())) {
+    if (step === "notif") switches.notif({ ...safe.notif });
+    else if (step === "notifEvent") switches.notifChanged();
+    else if (step === "content") switches.content({ ...safe.content });
+    else if (step === "triggers") switches.triggers({ ...safe.triggers });
+    else if (step === "unknown") switches.strangerMessages("block");
+    else if (step === "unknownCall") switches.strangerCalls("block");
     else if (step === "requests") {
       try {
         // Both switches (6660w): out of a house, and by recommendation or link.
         for (const which of ["house", "link"] as const) {
-          if (!await setContactRequestPolicy("block", loadIdentity(), which)) serverSynced = false;
+          if (!await switches.requests("block", which)) serverSynced = false;
         }
       } catch {
         serverSynced = false;
