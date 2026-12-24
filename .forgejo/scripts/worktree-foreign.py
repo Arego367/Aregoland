@@ -16,7 +16,8 @@ Fremd ist:
   * eine abweichende Datei, deren Inhalt NICHT dem auf main entspricht — eine
     Datei, die genau main traegt, ist nur ein Checkout, der hinterherhaengt;
   * ein HEAD, den Forgejo nicht kennt — ein Commit, der nur dort entstanden ist.
-  * Ist die Messung blind, wird das gemeldet: keine Antwort ist ein Nein (S10).
+  * Ist die Messung blind, wird das gemeldet: keine Antwort ist ein Nein (S10) —
+    unter eigenem Titel und mit dem Grund, nicht als fremde Aenderung (7005).
 
 Aufruf:
   worktree-foreign.py <messdatei> <issue.json> --ort waechter|deploy
@@ -47,6 +48,10 @@ _spec.loader.exec_module(melden)
 TITEL = "[Worktree-Failure] Foreign change in the app server checkout"
 # 2459a — die Pruef-Kennung, unter der die Zentrale zaehlt: sprachneutral, nie der Titel.
 ID = "worktree/foreign"
+# 7005: a measurement that never ran has seen nothing foreign — it gets its own
+# title and id, or the reader looks for an intruder where a call failed (#3946).
+TITEL_BLIND = "[Worktree-Failure] App server checkout not measured"
+ID_BLIND = "worktree/not-measured"
 SHA = re.compile(r"^[0-9a-f]{40}$")
 
 
@@ -120,10 +125,6 @@ def urteilen(messung, root, token, tip):
     """Liste der Befunde als (Art, Ort, Textzeile) — leer heisst: nichts Fremdes.
     Art und Ort nennen den Befund im Feld des Tickets (6357, befund())."""
     befunde = []
-    if messung["blind"]:
-        befunde.append(("not measurable", "work folder", "The work folder was **not measurable**: %s. What lies there, "
-                       "nobody knows right now." % messung["blind"]))
-        return befunde
     kopf = messung["kopf"]
     bekannt = commit_bekannt(root, token, kopf)
     if bekannt is False:
@@ -180,6 +181,31 @@ def text_bauen(befunde, messung, tip, ort):
     return "\n".join(zeilen)
 
 
+def meldung_blind(grund, tip, ort):
+    if ort == "deploy":
+        wann = ("The measurement **in the deploy, right before `git reset --hard`**, gave no "
+                "result. The deploy went on; whether a tracked file had been changed there can "
+                "no longer be seen after the reset.")
+    else:
+        wann = ("The measurement of the **deploy watchdog** gave no result. It measures again "
+                "every 30 minutes.")
+    text = "\n".join([
+        wann, "",
+        "**Nothing foreign was seen** — nothing was seen at all.", "",
+        "* Reason: `%s`" % grund.replace("`", "'"),
+        "* Checkout `/root/Aregoland` on the app server; tip of main `%s`." % tip, "",
+        "**What to do:** find out why the call failed; its full output is in the log of this "
+        "run. The way: `aregoland-align measure` on the app server, which runs "
+        "`.forgejo/scripts/worktree-measure.sh` of main."])
+    # One kennung for every reason: git's messages carry commits, each would
+    # open a ticket of its own.
+    return {"title": TITEL_BLIND, "id": ID_BLIND, "body": text,
+            "kennung": "arbeitsordner not measured",
+            "befund": {"lesbar": True, "phase": None, "weitere": 0, "grund": None,
+                       "pruefungen": [{"pruefung": "worktree: not measured",
+                                       "zusicherung": "work folder"}]}}
+
+
 def main():
     args = sys.argv[1:]
     ort = "waechter"
@@ -204,6 +230,12 @@ def main():
         return 0
 
     messung = messung_lesen(mess_pfad)
+    if messung["blind"]:
+        with open(ziel_pfad, "w", encoding="utf-8") as f:
+            json.dump(meldung_blind(messung["blind"], tip, ort), f, ensure_ascii=False)
+        print("[worktree] NOT MEASURED: %s" % messung["blind"])
+        print("[worktree] REPORT written to %s" % ziel_pfad)
+        return 0
     befunde = urteilen(messung, root, token, tip)
     if not befunde:
         print("[worktree] HEAD %s, %d differing file(s), all as on main — "

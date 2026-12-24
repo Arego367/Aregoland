@@ -412,15 +412,7 @@ jobs:
         env:
           REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
           FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
-        run: |
-          rm -f /tmp/arbeitsordner.txt /tmp/issue-arbeitsordner.json
-          "$RUNNER_TEMP/bin/dssh" measure worktree > /tmp/arbeitsordner.txt \
-            || echo "arbeitsordner-blind ssh-failed" >> /tmp/arbeitsordner.txt
-          python3 -B .forgejo/scripts/worktree-foreign.py /tmp/arbeitsordner.txt \
-            /tmp/issue-arbeitsordner.json --ort deploy
-          if [ -f /tmp/issue-arbeitsordner.json ]; then
-            python3 .forgejo/scripts/report-failure.py /tmp/issue-arbeitsordner.json
-          fi
+        run: bash .forgejo/scripts/worktree-record.sh "$RUNNER_TEMP/bin/dssh"
 
       # 2650bz — THIS WORKFLOW NO LONGER BUILDS OR DELIVERS A FRONTEND (core.yml,
       # signer, receiver; live only by the nightly live). What stays is the app
@@ -662,15 +654,7 @@ jobs:
         env:
           REPO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}/issues
           FORGEJO_TOKEN: ${{ secrets.SUPPORT_BOT_TOKEN }}
-        run: |
-          rm -f /tmp/arbeitsordner.txt /tmp/issue-arbeitsordner.json
-          "$RUNNER_TEMP/bin/dssh" measure worktree > /tmp/arbeitsordner.txt \
-            || echo "arbeitsordner-blind ssh-failed" >> /tmp/arbeitsordner.txt
-          python3 -B .forgejo/scripts/worktree-foreign.py /tmp/arbeitsordner.txt \
-            /tmp/issue-arbeitsordner.json --ort deploy
-          if [ -f /tmp/issue-arbeitsordner.json ]; then
-            python3 .forgejo/scripts/report-failure.py /tmp/issue-arbeitsordner.json
-          fi
+        run: bash .forgejo/scripts/worktree-record.sh "$RUNNER_TEMP/bin/dssh"
 
       # The tip of main, unchecked, and signaling restarted whether it differs
       # or not (`force`) — the emergency way when the regular one is stuck.
