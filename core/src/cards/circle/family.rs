@@ -9,7 +9,9 @@
 //!   only well-formed awards whose id is bound to the child they credit, always
 //!   worth one point (2943 D10); the union insert lets the first awarder and
 //!   child stand, a newer stamp replace, and clamps a stamp from the future;
-//!   a guardian mints only for a child of his; the balance and the day streak
+//!   a guardian mints only for a child of his; who sent a packet about a child —
+//!   the child, a guardian of it or neither — is [`sender_role`], pocket money's
+//!   rule too (4477xd); the balance and the day streak
 //!   run over all device ids of one child (1347a).
 //! * [`MoveQuery`]/[`MoveAction`] — the old family group's move into a normal
 //!   group (1039b, 1380, 2950h): which legacy records become groups (only mine,
@@ -45,6 +47,8 @@ pub const FAMILY_REWARD_POINTS: f64 = 1.0;
 const AWARD_FUTURE_SLACK_MS: f64 = 5.0 * 60.0 * 1000.0;
 /// The streak looks back at most this many days.
 const STREAK_CAP: usize = 3660;
+/// The scenarios' made-up children (as pocket money's, whose module is not in the start module).
+const TEST_CHILD: &str = "testlauf-";
 
 #[derive(Debug, Clone)]
 pub enum RewardsAction {
@@ -53,6 +57,8 @@ pub enum RewardsAction {
     /// `mintFamilyRewardOnConfirm(child, task, today, occ)` — `me` and whether
     /// the child is mine handed in.
     Mint { child: String, task: String, today: String, occ: Option<String>, me: String, mine: bool },
+    /// A scenario's awards of its made-up child leave the ledger (4477xd) — any other child's stay.
+    DropTest { child: String },
 }
 
 #[derive(Debug, Clone)]
@@ -73,6 +79,30 @@ pub enum RewardsQuery {
     /// Whom a reward goes to: the child and the family round's guardians — or,
     /// without a round, a child account's own guardians.
     Targets { child: String, round: Option<Vec<String>>, is_child: bool, guardians: Vec<String> },
+    /// Who sent a pocket money or reward packet about `child`.
+    Sender(Sender),
+}
+
+/// The facts of [`sender_role`], as the platform reads them.
+#[derive(Debug, Clone)]
+pub struct Sender {
+    /// The named sender is the account on the line it came over.
+    pub line: bool,
+    pub me: String,
+    pub child: String,
+    pub sender: String,
+    /// I am a child account.
+    pub is_child: bool,
+    /// The child's device ids, `child` among them.
+    pub aliases: Vec<String>,
+    /// Those of `aliases` linked to me as my child.
+    pub linked: Vec<String>,
+    /// My own guardians.
+    pub guardians: Vec<String>,
+    /// The guardians in the child's family round, `null` without one.
+    pub round: Option<Vec<String>>,
+    /// Those of the child, `guardians` and `round` that are proven to be the sender's account.
+    pub proven: Vec<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -144,6 +174,7 @@ impl RewardsAction {
                 me: m.string("me")?,
                 mine: m.bool("mine")?,
             },
+            "dropTest" => RewardsAction::DropTest { child: m.string("child")? },
             other => return Err(format!("rewards action: unknown op `{other}`")),
         };
         m.done()?;
@@ -162,6 +193,18 @@ impl RewardsQuery {
             "mine" => RewardsQuery::Mine { me: m.string("me")?, child: m.string("child")?, my_child: m.bool("myChild")? },
             "day" => RewardsQuery::Day { y: m.number("y")?, m: m.number("m")?, d: m.number("d")? },
             "targets" => RewardsQuery::Targets { child: m.string("child")?, round: opt_strings(&mut m, "round")?, is_child: m.bool("isChild")?, guardians: strings(&mut m, "guardians")? },
+            "sender" => RewardsQuery::Sender(Sender {
+                line: m.bool("line")?,
+                me: m.string("me")?,
+                child: m.string("child")?,
+                sender: m.string("sender")?,
+                is_child: m.bool("isChild")?,
+                aliases: strings(&mut m, "aliases")?,
+                linked: strings(&mut m, "linked")?,
+                guardians: strings(&mut m, "guardians")?,
+                round: opt_strings(&mut m, "round")?,
+                proven: strings(&mut m, "proven")?,
+            }),
             "streak" => RewardsQuery::Streak { days: strings(&mut m, "days")?, today: m.string("today")? },
             other => return Err(format!("rewards query: unknown q `{other}`")),
         };
@@ -449,6 +492,38 @@ fn balance(cx: &Context, today: &str, aliases: &[String]) -> Jv {
     js::lit_jv(&o)
 }
 
+/// `pocketMoneySenderRole` (11.14, 11.24): `Ok` = the sender is the `child`
+/// itself or a `guardian` of it, `Err` = the check that held it — every one
+/// can still change without the same packet changing, so it is no refusal:
+///
+/// * `line` — the named sender is not bound to the line's account;
+/// * `child` — the child is neither me nor linked to me (else any contact
+///   could write rows for itself „as the child");
+/// * `guardians` — nobody is known as the child's guardian here: on the child
+///   itself its own guardians count, elsewhere those in the round it sent;
+/// * `round` — the sender is none of them.
+pub fn sender_role(s: &Sender) -> Result<&'static str, &'static str> {
+    if !s.line {
+        return Err("line");
+    }
+    if s.child.is_empty() || !s.aliases.iter().any(|a| *a == s.me || s.linked.contains(a)) {
+        return Err("child");
+    }
+    let is_sender = |id: &String| *id == s.sender || s.proven.contains(id);
+    if is_sender(&s.child) {
+        return Ok("child");
+    }
+    let guardians: &[String] = if s.is_child && s.child == s.me { &s.guardians } else { s.round.as_deref().unwrap_or(&[]) };
+    if guardians.is_empty() {
+        return Err("guardians");
+    }
+    if guardians.iter().any(is_sender) {
+        Ok("guardian")
+    } else {
+        Err("round")
+    }
+}
+
 pub fn act_rewards(cx: &Context, a: RewardsAction) -> Result<Value, CoreError> {
     Ok(match a {
         RewardsAction::Upsert { raw } => {
@@ -458,6 +533,16 @@ pub fn act_rewards(cx: &Context, a: RewardsAction) -> Result<Value, CoreError> {
         RewardsAction::Mint { child, task, today, occ, me, mine } => {
             let (award, told) = mint(cx, &child, &js::parse(&task)?, &today, occ.as_deref(), &me, mine)?;
             json!({ "award": award.map(|a| a.text()), "told": told })
+        }
+        RewardsAction::DropTest { child } => {
+            if !child.starts_with(TEST_CHILD) {
+                return Ok(json!({ "dropped": 0 }));
+            }
+            let mut list = read_ledger(cx);
+            let before = list.len();
+            list.retain(|a| !js::is_text(a.get("childDeviceId"), &child));
+            let dropped = before - list.len();
+            json!({ "dropped": if dropped == 0 || write_ledger(cx, &list) { dropped } else { 0 } })
         }
     })
 }
@@ -481,6 +566,10 @@ pub fn query_rewards(cx: &Context, q: RewardsQuery) -> Result<Value, CoreError> 
             let ids = round.unwrap_or_else(|| if is_child { guardians } else { Vec::new() });
             json!(std::iter::once(child).chain(ids).collect::<Vec<_>>())
         }
+        RewardsQuery::Sender(s) => match sender_role(&s) {
+            Ok(role) => json!({ "role": role }),
+            Err(why) => json!({ "role": null, "why": why }),
+        },
     })
 }
 

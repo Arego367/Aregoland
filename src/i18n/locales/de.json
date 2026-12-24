@@ -12456,6 +12456,16 @@
             "receipt": "Das andere Gerät quittiert sie"
           }
         },
+        "point": {
+          "title": "Familien-Punkt: bestätigt gibt einen Punkt",
+          "steps": {
+            "who": "Nur ein Verwalter des Kindes darf einen Punkt schicken",
+            "targets": "Der Punkt geht an das Kind und seine Verwalter",
+            "mint": "Ein Punkt je Aufgabe, bei einer Serie je Tag",
+            "refused": "Ein fremder oder verfälschter Punkt ändert nichts",
+            "gone": "Die Test-Punkte sind wieder weg"
+          }
+        },
         "group-areas": {
           "title": "Gruppen-Bereiche: auch für Mitglieder ohne Kontakt",
           "steps": {

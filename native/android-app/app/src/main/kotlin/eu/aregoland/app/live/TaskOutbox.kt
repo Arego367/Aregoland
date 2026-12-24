@@ -32,8 +32,8 @@ import org.json.JSONObject
  * queue, a leave my waiting state — either would arrive after it.
  *
  * A report and a decision (5.60, 4477rc) are parked per day of a series
- * (card 5 `key`); the reward has no sender here yet (4477xd). What stays
- * parked goes again on the same line for all ten sorts.
+ * (card 5 `key`); a family point (11.24, 4477xd) waits in this queue too, as
+ * on the web. What stays parked goes again on the same line for all ten sorts.
  */
 class TaskOutbox(
     private val core: AppCore,
@@ -107,6 +107,13 @@ class TaskOutbox(
         if (id.isEmpty() || member.isEmpty()) return
         val packet = msg.onWire()
         deliver(ROW_DECISION, "sendTaskApprovalDecision", to, JSONObject().put("kind", "task_approval_decision").put("taskId", id).put("memberDeviceId", member)) { packet }
+    }
+
+    override fun reward(award: JSONObject, to: List<String>) {
+        val me = self.me() ?: return
+        if (award.optString("id").isEmpty()) return
+        val packet = JSONObject().put("_t", REWARD).put("senderDeviceId", me).put("award", award)
+        deliver(ROW_REWARD, "sendFamilyReward", to, JSONObject().put("kind", REWARD)) { packet }
     }
 
     /** A text of the chat like any other: stored there, then through the text's own queue. */
@@ -326,6 +333,7 @@ class TaskOutbox(
         const val ITEM_STATUS = "task_list_item_status"
         const val LEAVE = "task_invite_decline"
         const val REPORT = "task_approval_report"
+        const val REWARD = "family_reward"
         /** The sorts the delta answer rebuilds; withdrawal and leave are covered by the queue. */
         val REBUILT = setOf(TASK, LIST, STATUS, ITEM_STATUS)
         // The rows of the delivery table.
@@ -338,6 +346,7 @@ class TaskOutbox(
         const val ROW_LEAVE = "task-decline"
         const val ROW_REPORT = "task-approval-report"
         const val ROW_DECISION = "task-approval-decision"
+        const val ROW_REWARD = "family-reward"
         const val MAX_ROUNDS = 10
     }
 }

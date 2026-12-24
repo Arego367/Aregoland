@@ -192,6 +192,32 @@ export function rewardMine(me: string, child: string, myChild: boolean): boolean
   return rewardsAsk<boolean>({ q: "mine", me: String(me ?? ""), child: String(child ?? ""), myChild: !!myChild });
 }
 
+/** What {@link familySenderRole} is asked with. */
+export interface FamilySenderFacts {
+  /** The named sender is the account on the line. */
+  line: boolean;
+  me: string;
+  child: string;
+  sender: string;
+  isChild: boolean;
+  /** The child's device ids, and those of them linked to me. */
+  aliases: string[];
+  linked: string[];
+  /** My own guardians, and the guardians in the child's round. */
+  guardians: string[];
+  round?: string[];
+  /** Those of the ids above proven to be the sender's account. */
+  proven: string[];
+}
+
+/** The role of a pocket money or reward packet's sender, or the check that held it. */
+export type FamilySenderRole = { role: 'child' | 'guardian' } | { role: null; why: 'line' | 'child' | 'guardians' | 'round' };
+
+/** 4477xd: the rule is the core's, one for web and native. */
+export function familySenderRole(facts: FamilySenderFacts): FamilySenderRole {
+  return rewardsAsk<FamilySenderRole>({ q: "sender", ...facts });
+}
+
 // ── Transport (kein Server) ──────────────────────────────────────────────────
 
 let wired = false;

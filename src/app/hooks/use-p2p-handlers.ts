@@ -215,7 +215,7 @@ import { isNamedWakeKind, nameWakeNotice } from "@/app/lib/wake-sender-notice";
 import { applyIncomingGroupCallKey, isGroupCallSpaceId } from "@/app/lib/group-call";
 import { applyIncomingPocketMoneyConfig, applyPocketMoneyEntryFromPeer, applyPocketMoneyRequestFromPeer } from "@/app/lib/pocket-money";
 import { flushPocketMoneyPendingQueue, removePocketMoneyByAckIds } from "@/app/lib/pocket-money-requests";
-import { applyReceivedFamilyReward, loadFamilyAwards } from "@/app/lib/family-rewards";
+import { applyReceivedFamilyReward, familySenderRole, loadFamilyAwards } from "@/app/lib/family-rewards";
 import { applyIncomingGroupAreaConfig, enabledGroupAreas, loadGroupAreaConfig, loadGroupAreasPending, removeGroupAreasPending } from "@/app/lib/group-areas";
 import { mayChangeGroupAreas, applyGroupAreasFromWire } from "@/app/lib/group-area-gate";
 import { answerGroupCatchUp, askGroupCatchUp } from "@/app/lib/group-catch-up";
@@ -3543,16 +3543,6 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     //    liefert sie das Kind selbst über seine Runde (family_round.guardianIds,
     //    autoritativ vom Kind gesendet — deckt den Mit-Verwalter).
     // Rückgabe: KIND, Verwalter oder unberechtigt (null).
-    // Is `childId` a child this device answers for — myself (or one of my own
-    // devices) or a child linked to me as guardian? Aliases cover the child's
-    // other devices (same rule the pocket-money ledger reads with).
-    const pocketMoneyChildIsMine = (childId: string, myDeviceId: string): boolean => {
-      if (typeof childId !== 'string' || !childId) return false;
-      for (const id of childAliasSet(childId)) {
-        if (id === myDeviceId || isMyChild(id)) return true;
-      }
-      return false;
-    };
     // 5599: a refusal names the check that held it (`why`, a fixed text) —
     // it becomes the receiver's „Quittung zurückgehalten" line. Until 5599
     // one sentence stood for all four checks, and a receipt withheld run
@@ -3562,18 +3552,26 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const me = ownIdentityForRoom(roomId);
       if (!me) return { role: null, why: POCKET_MONEY_NO_IDENTITY_WHY };
       const peerId = getPeerIdFromRoomId(roomId, me.deviceId);
-      if (!peerId || !isSenderAccountProven(senderDeviceId, peerId)) return { role: null, why: POCKET_MONEY_LINE_UNBOUND_WHY };
-      // The child must be one this device answers for: myself (I am the
-      // child) or a child linked to me as guardian. Without this, any contact
-      // could write ledger/request rows for itself "as the child".
-      if (!pocketMoneyChildIsMine(childId, me.deviceId)) return { role: null, why: POCKET_MONEY_CHILD_NOT_MINE_WHY };
-      if (senderDeviceId === childId || isSenderAccountProven(childId, senderDeviceId)) return { role: 'child' };
-      const guardianIds = isChildAccount() && childId === me.deviceId
-        ? getVerwalter()
-        : (getFamilyRound(childId)?.guardianIds ?? []);
-      if (guardianIds.length === 0) return { role: null, why: POCKET_MONEY_NO_GUARDIANS_WHY };
-      if (guardianIds.some((g) => g === senderDeviceId || isSenderAccountProven(g, senderDeviceId))) return { role: 'guardian' };
-      return { role: null, why: POCKET_MONEY_NOT_IN_ROUND_WHY };
+      const line = !!peerId && isSenderAccountProven(senderDeviceId, peerId);
+      if (!line) return { role: null, why: POCKET_MONEY_LINE_UNBOUND_WHY };
+      if (typeof childId !== 'string' || !childId) return { role: null, why: POCKET_MONEY_CHILD_NOT_MINE_WHY };
+      // 4477xd: the rule is the core's (card 11, `rewards` q `sender`); here
+      // stand the facts. The aliases cover the child's other devices.
+      const aliases = [...childAliasSet(childId)];
+      const guardians = getVerwalter();
+      const round = getFamilyRound(childId)?.guardianIds;
+      const said = familySenderRole({
+        line, me: me.deviceId, child: childId, sender: senderDeviceId, isChild: isChildAccount(),
+        aliases, linked: aliases.filter((id) => isMyChild(id)), guardians, ...(round ? { round: [...round] } : {}),
+        proven: [...new Set([childId, ...guardians, ...(round ?? [])])].filter((id) => isSenderAccountProven(id, senderDeviceId)),
+      });
+      if (said.role !== null) return { role: said.role };
+      switch (said.why) {
+        case 'line': return { role: null, why: POCKET_MONEY_LINE_UNBOUND_WHY };
+        case 'child': return { role: null, why: POCKET_MONEY_CHILD_NOT_MINE_WHY };
+        case 'guardians': return { role: null, why: POCKET_MONEY_NO_GUARDIANS_WHY };
+        default: return { role: null, why: POCKET_MONEY_NOT_IN_ROUND_WHY };
+      }
     };
     // 4350d: the verdict is the sender's receipt (`_ob`).
     manager.onPocketMoneyConfig(async (roomId, msg) => {
