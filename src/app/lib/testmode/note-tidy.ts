@@ -21,6 +21,9 @@ export const SCENARIO_NOTE_POTS: readonly string[] = [
   // new house when full; the cooking, diary and world rounds' notes had piled
   // up there too (meal_plan 1179, diary_entry 680, world_filter 680, world_seen 679).
   'meal_plan', 'diary_entry', 'world_filter', 'world_seen',
+  // 6897: the task, list and „Meine Welt" scenarios make and delete these every
+  // round; on the full elternteil iPhone 1,381 / 588 / 787 notes lay there.
+  'task', 'task_list', 'world_list',
 ];
 
 /**

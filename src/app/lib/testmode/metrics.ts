@@ -17,7 +17,7 @@
  */
 
 import { getSessionToken } from '@/app/auth/session-token';
-import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
+import { localKey, measureLocalStore, readLocal, writeLocal } from '@/app/lib/local-store';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { socketCount, type SocketCount } from '@/app/lib/socket-census';
 import { editionFields, postRow } from '@/app/lib/testmode/report';
@@ -73,7 +73,40 @@ export interface Figures {
   dqFam?: Record<string, number>;
   dqKind?: Record<string, number>;
   dqQueue?: Record<string, number>;
+  /** 6897: what fills the key store ({@link StoreShape}) — only in the row of the minute it was measured. */
+  st?: StoreShape['sum'];
+  stFam?: Record<string, number>;
+  stCnt?: Record<string, number>;
+  stNote?: Record<string, number>;
 }
+
+/**
+ * 6897: what lies in the page's key store, as counts. WebKit ends at 5 MiB
+ * (~2.62 M characters); five times a test device stood full before anyone saw
+ * it, and the red's text (500 characters) was cut before it named the filler.
+ * Names of the code's own keys only, ids left out — never a value.
+ */
+export interface StoreShape {
+  sum: {
+    /** Keys and characters in the store. */
+    n: number;
+    chars: number;
+    /** Own sender keys, and the device entries noted on them. */
+    ownKeys: number;
+    ownShared: number;
+  };
+  /** Characters per kind of key, the sixteen heaviest. */
+  fam: Record<string, number>;
+  /** How many keys such a kind has (only kinds with more than one). */
+  cnt: Record<string, number>;
+  /** Deletion notes per pot, the ten largest. */
+  note: Record<string, number>;
+}
+
+/** 6897: the store is measured at most this often — it reads (and unseals) every key once. */
+export const STORE_SHAPE_EVERY_MS = 60 * 60_000;
+/** 6897: not in the busy minutes after a page start. */
+export const STORE_SHAPE_AFTER_MS = 5 * 60_000;
 
 /**
  * 5701: what the delivery queue (`aregoland_delivery_queue`) holds, as counts —
@@ -126,6 +159,60 @@ export function figureKey(name: string): string {
 
 function top(m: Map<string, number>, k: number): Record<string, number> {
   return Object.fromEntries([...m].sort((a, b) => b[1] - a[1]).slice(0, k));
+}
+
+/** 6897: a key's kind: its name without the common head and without every id part. */
+export function storeKind(key: string): string {
+  return figureKey(key.replace(/^aregoland_/, '').split(/[_:.]/).filter((part) => !(/\d/.test(part) && part.length >= 6)).join('_'));
+}
+
+function parsed(raw: string | null): Record<string, unknown> {
+  try {
+    const v: unknown = JSON.parse(raw ?? '{}');
+    return v && typeof v === 'object' ? v as Record<string, unknown> : {};
+  } catch { return {}; }
+}
+
+/** 6897: counts the key store (see {@link StoreShape}); pure over what is given. */
+export function storeShape(
+  store: { chars: number; entries: ReadonlyArray<{ key: string; chars: number }> },
+  notesText: string | null,
+  ownKeysText: string | null,
+): StoreShape {
+  const fam = new Map<string, number>();
+  const cnt = new Map<string, number>();
+  for (const e of store.entries) {
+    const k = storeKind(e.key);
+    fam.set(k, (fam.get(k) ?? 0) + e.chars);
+    cnt.set(k, (cnt.get(k) ?? 0) + 1);
+  }
+  const heaviest = top(fam, 16);
+  const note = new Map(Object.entries(parsed(notesText)).map(([pot, set]): [string, number] => [figureKey(pot), Object.keys(set ?? {}).length]));
+  const own = Object.values(parsed(ownKeysText));
+  const shared = own.reduce<number>((n, k) => {
+    const list = (k as { sharedWith?: unknown } | null)?.sharedWith;
+    return n + (Array.isArray(list) ? list.length : 0);
+  }, 0);
+  return {
+    sum: { n: store.entries.length, chars: store.chars, ownKeys: own.length, ownShared: shared },
+    fam: heaviest,
+    cnt: Object.fromEntries(Object.keys(heaviest).map((k): [string, number] => [k, cnt.get(k) ?? 0]).filter(([, n]) => n > 1)),
+    note: top(note, 10),
+  };
+}
+
+let storeShapeAt = 0;
+
+/** 6897: the store's figures for this minute's row — nothing unless they are due. */
+function storeFigures(now: number, up: number): Pick<Figures, 'st' | 'stFam' | 'stCnt' | 'stNote'> {
+  if (up < STORE_SHAPE_AFTER_MS || now - storeShapeAt < STORE_SHAPE_EVERY_MS) return {};
+  storeShapeAt = now;
+  try {
+    const s = storeShape(measureLocalStore(), readLocal('aregoland_sync_tombstones'), readLocal('aregoland_sender_keys'));
+    return { st: s.sum, stFam: s.fam, stCnt: s.cnt, stNote: s.note };
+  } catch {
+    return {}; // the row goes without them
+  }
 }
 
 /** 5701: counts the delivery queue (see {@link QueueShape}); pure over the given orders. */
@@ -414,6 +501,7 @@ export function startMetrics(): void {
         ws: socketCount(),
         ...(await watchFigures(Date.now()).catch(() => ({}))),
         ...queueFigures(await deliveryQueueShape(Date.now()).catch(() => null)),
+        ...storeFigures(Date.now(), Date.now() - pageStart),
       };
       await postRow(metricsBody(figures, Date.now(), await editionFields()), token);
     })().catch(() => {});
