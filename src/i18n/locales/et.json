@@ -1903,7 +1903,6 @@
     "recurEndUntilLabel": "Lõppkuupäev",
     "recurEndAfterValue": "Lõpeb pärast {{n}}×",
     "recurEndOnValue": "Lõpeb {{date}}",
-    "recurEditPrompt": "Muuda korduvat kohtumist",
     "recurEditPromptHint": "Mida soovid muuta?",
     "recurDeletePrompt": "Mida soovid kustutada?",
     "dragMovePrompt": "Nihuta kohtumist",

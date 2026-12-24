@@ -1903,7 +1903,6 @@
     "recurEndUntilLabel": "Fecha de fin",
     "recurEndAfterValue": "Termina tras {{n}}×",
     "recurEndOnValue": "Termina el {{date}}",
-    "recurEditPrompt": "Editar cita recurrente",
     "recurEditPromptHint": "¿Qué quieres cambiar?",
     "recurDeletePrompt": "¿Qué quieres borrar?",
     "dragMovePrompt": "Mover la cita",

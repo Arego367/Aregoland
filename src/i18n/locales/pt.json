@@ -1903,7 +1903,6 @@
     "recurEndUntilLabel": "Data de fim",
     "recurEndAfterValue": "Termina após {{n}}×",
     "recurEndOnValue": "Termina a {{date}}",
-    "recurEditPrompt": "Editar compromisso recorrente",
     "recurEditPromptHint": "O que queres alterar?",
     "recurDeletePrompt": "O que queres eliminar?",
     "dragMovePrompt": "Mover compromisso",

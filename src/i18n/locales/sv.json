@@ -1901,7 +1901,6 @@
     "recurEndUntilLabel": "Slutdatum",
     "recurEndAfterValue": "Slutar efter {{n}}×",
     "recurEndOnValue": "Slutar den {{date}}",
-    "recurEditPrompt": "Redigera återkommande möte",
     "recurEditPromptHint": "Vad vill du ändra?",
     "recurDeletePrompt": "Vad vill du ta bort?",
     "dragMovePrompt": "Flytta möte",

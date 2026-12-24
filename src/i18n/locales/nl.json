@@ -1901,7 +1901,6 @@
     "recurEndUntilLabel": "Einddatum",
     "recurEndAfterValue": "Eindigt na {{n}}×",
     "recurEndOnValue": "Eindigt op {{date}}",
-    "recurEditPrompt": "Terugkerende afspraak bewerken",
     "recurEditPromptHint": "Wat wil je wijzigen?",
     "recurDeletePrompt": "Wat wil je verwijderen?",
     "dragMovePrompt": "Afspraak verplaatsen",

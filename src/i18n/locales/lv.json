@@ -1902,7 +1902,6 @@
     "recurEndUntilLabel": "Beigu datums",
     "recurEndAfterValue": "Beidzas pēc {{n}}×",
     "recurEndOnValue": "Beidzas {{date}}",
-    "recurEditPrompt": "Rediģēt atkārtotu tikšanos",
     "recurEditPromptHint": "Ko vēlies mainīt?",
     "recurDeletePrompt": "Ko vēlies dzēst?",
     "dragMovePrompt": "Pārvietot tikšanos",

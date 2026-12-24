@@ -1903,7 +1903,6 @@
     "recurEndUntilLabel": "Ημερομηνία λήξης",
     "recurEndAfterValue": "Λήγει μετά από {{n}}×",
     "recurEndOnValue": "Λήγει στις {{date}}",
-    "recurEditPrompt": "Επεξεργασία επαναλαμβανόμενου ραντεβού",
     "recurEditPromptHint": "Τι θέλεις να αλλάξεις;",
     "recurDeletePrompt": "Τι θέλεις να διαγράψεις;",
     "dragMovePrompt": "Μετακίνηση ραντεβού",

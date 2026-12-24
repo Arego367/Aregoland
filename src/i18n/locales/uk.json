@@ -1902,7 +1902,6 @@
     "recurEndUntilLabel": "Дата закінчення",
     "recurEndAfterValue": "Закінчується через {{n}}×",
     "recurEndOnValue": "Закінчується {{date}}",
-    "recurEditPrompt": "Редагувати повторювану зустріч",
     "recurEditPromptHint": "Що ви хочете змінити?",
     "recurDeletePrompt": "Що ви хочете видалити?",
     "dragMovePrompt": "Перенести зустріч",

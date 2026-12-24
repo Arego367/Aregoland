@@ -1903,7 +1903,6 @@
     "recurEndUntilLabel": "Päättymispäivä",
     "recurEndAfterValue": "Päättyy {{n}}× jälkeen",
     "recurEndOnValue": "Päättyy {{date}}",
-    "recurEditPrompt": "Muokkaa toistuvaa tapaamista",
     "recurEditPromptHint": "Mitä haluat muuttaa?",
     "recurDeletePrompt": "Mitä haluat poistaa?",
     "dragMovePrompt": "Siirrä tapaaminen",

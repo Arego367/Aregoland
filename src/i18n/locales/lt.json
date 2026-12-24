@@ -1902,7 +1902,6 @@
     "recurEndUntilLabel": "Pabaigos data",
     "recurEndAfterValue": "Baigiasi po {{n}}×",
     "recurEndOnValue": "Baigiasi {{date}}",
-    "recurEditPrompt": "Redaguoti pasikartojantį susitikimą",
     "recurEditPromptHint": "Ką norite pakeisti?",
     "recurDeletePrompt": "Ką norite pašalinti?",
     "dragMovePrompt": "Perkelti susitikimą",

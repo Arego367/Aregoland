@@ -1901,7 +1901,6 @@
     "recurEndUntilLabel": "Datum završetka",
     "recurEndAfterValue": "Završava nakon {{n}}×",
     "recurEndOnValue": "Završava {{date}}",
-    "recurEditPrompt": "Uredi ponavljajući termin",
     "recurEditPromptHint": "Što želiš promijeniti?",
     "recurDeletePrompt": "Što želiš izbrisati?",
     "dragMovePrompt": "Pomakni termin",

@@ -1901,7 +1901,6 @@
     "recurEndUntilLabel": "Slutdato",
     "recurEndAfterValue": "Slutter efter {{n}}×",
     "recurEndOnValue": "Slutter den {{date}}",
-    "recurEditPrompt": "Rediger gentagende aftale",
     "recurEditPromptHint": "Hvad vil du ændre?",
     "recurDeletePrompt": "Hvad vil du slette?",
     "dragMovePrompt": "Flyt aftale",

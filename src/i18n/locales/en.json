@@ -4391,7 +4391,6 @@
     "recurEndUntilLabel": "End date",
     "recurEndAfterValue": "Ends after {{n}}×",
     "recurEndOnValue": "Ends on {{date}}",
-    "recurEditPrompt": "Edit recurring event",
     "recurEditPromptHint": "What would you like to change?",
     "recurDeletePrompt": "What would you like to delete?",
     "dragMovePrompt": "Move event",

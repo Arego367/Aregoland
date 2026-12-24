@@ -1903,7 +1903,6 @@
     "recurEndUntilLabel": "Date de fin",
     "recurEndAfterValue": "Se termine après {{n}}×",
     "recurEndOnValue": "Se termine le {{date}}",
-    "recurEditPrompt": "Modifier le rendez-vous récurrent",
     "recurEditPromptHint": "Que veux-tu modifier ?",
     "recurDeletePrompt": "Que veux-tu supprimer ?",
     "dragMovePrompt": "Déplacer le rendez-vous",

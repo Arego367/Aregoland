@@ -1903,7 +1903,6 @@
     "recurEndUntilLabel": "تاريخ الانتهاء",
     "recurEndAfterValue": "ينتهي بعد {{n}} مرة",
     "recurEndOnValue": "ينتهي بتاريخ {{date}}",
-    "recurEditPrompt": "تعديل موعد متكرر",
     "recurEditPromptHint": "ما الذي تريد تعديله؟",
     "recurDeletePrompt": "ما الذي تريد حذفه؟",
     "dragMovePrompt": "نقل الموعد",

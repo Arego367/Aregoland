@@ -1901,7 +1901,6 @@
     "recurEndUntilLabel": "Datum ukončení",
     "recurEndAfterValue": "Končí po {{n}}×",
     "recurEndOnValue": "Končí {{date}}",
-    "recurEditPrompt": "Upravit opakující se termín",
     "recurEditPromptHint": "Co chceš změnit?",
     "recurDeletePrompt": "Co chceš smazat?",
     "dragMovePrompt": "Přesunout termín",

@@ -1903,7 +1903,6 @@
     "recurEndUntilLabel": "Data tat-tmiem",
     "recurEndAfterValue": "Jintemm wara {{n}}×",
     "recurEndOnValue": "Jintemm fi {{date}}",
-    "recurEditPrompt": "Editja appuntament rikorrenti",
     "recurEditPromptHint": "X’tixtieq tbiddel?",
     "recurDeletePrompt": "X’tixtieq tħassar?",
     "dragMovePrompt": "Mexxi l-appuntament",

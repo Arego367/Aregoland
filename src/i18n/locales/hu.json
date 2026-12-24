@@ -1903,7 +1903,6 @@
     "recurEndUntilLabel": "Befejezés dátuma",
     "recurEndAfterValue": "Véget ér {{n}}× után",
     "recurEndOnValue": "Véget ér ekkor: {{date}}",
-    "recurEditPrompt": "Ismétlődő találkozó szerkesztése",
     "recurEditPromptHint": "Mit szeretnél módosítani?",
     "recurDeletePrompt": "Mit szeretnél törölni?",
     "dragMovePrompt": "Találkozó áthelyezése",

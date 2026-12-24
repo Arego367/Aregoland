@@ -4481,7 +4481,6 @@
     "recurEndUntilBeforeStart": "Das Enddatum liegt vor dem ersten Termin.",
     "recurEndAfterValue": "Endet nach {{n}}×",
     "recurEndOnValue": "Endet am {{date}}",
-    "recurEditPrompt": "Wiederkehrenden Termin bearbeiten",
     "recurEditPromptHint": "Was möchtest du ändern?",
     "recurDeletePrompt": "Was möchtest du löschen?",
     "dragMovePrompt": "Termin verschieben",

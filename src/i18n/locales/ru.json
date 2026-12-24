@@ -1902,7 +1902,6 @@
     "recurEndUntilLabel": "Дата окончания",
     "recurEndAfterValue": "Заканчивается после {{n}}×",
     "recurEndOnValue": "Заканчивается {{date}}",
-    "recurEditPrompt": "Редактировать повторяющуюся встречу",
     "recurEditPromptHint": "Что вы хотите изменить?",
     "recurDeletePrompt": "Что вы хотите удалить?",
     "dragMovePrompt": "Перенести встречу",

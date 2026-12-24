@@ -2257,7 +2257,6 @@
     "recurEndUntilLabel": "Dată de final",
     "recurEndAfterValue": "Se termină după {{n}}×",
     "recurEndOnValue": "Se termină la {{date}}",
-    "recurEditPrompt": "Editează evenimentul recurent",
     "recurEditPromptHint": "Ce vrei să schimbi?",
     "recurDeletePrompt": "Ce vrei să ștergi?",
     "dragMovePrompt": "Mută evenimentul",

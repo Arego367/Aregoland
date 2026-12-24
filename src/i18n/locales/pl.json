@@ -1901,7 +1901,6 @@
     "recurEndUntilLabel": "Data zakończenia",
     "recurEndAfterValue": "Kończy się po {{n}}×",
     "recurEndOnValue": "Kończy się {{date}}",
-    "recurEditPrompt": "Edytuj powtarzający się termin",
     "recurEditPromptHint": "Co chcesz zmienić?",
     "recurDeletePrompt": "Co chcesz usunąć?",
     "dragMovePrompt": "Przenieś termin",
