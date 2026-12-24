@@ -293,6 +293,14 @@ export async function checkCamerelessInHouse(starts: boolean, signal: AbortSigna
     await see(p, 'von Anfang an', 'wer ohne Kamera dabei ist, sieht die Gegenseite nicht', p.atLess, signal);
     p.firstPictureMs = Date.now() - asked;
     await changeOnThatLine(p, pictures, signal);
+    // 6889: off and on again before the other end's answer is here — the picture stayed away for good.
+    wire.sdpAfterMs = 400;
+    const again = drawnPicture();
+    pictures.push(again);
+    if (!await more.setCamera(false)) throw new Error(`${p.kind}: „Kamera aus“ ging bei der Gegenseite nicht`);
+    if (!await cameraIs(again, () => more.setCamera(true))) throw new Error(`${p.kind}: „Kamera an“ ging bei der Gegenseite nicht`);
+    await new Promise((r) => setTimeout(r, 6 * wire.sdpAfterMs)); // both rounds are through: a last old picture counts for nothing
+    await see(p, 'nach schnellem „Kamera aus“ und „an“ der Gegenseite', 'ihr Bild kommt nicht wieder', p.atLess, signal);
   } finally {
     for (const m of [more, less]) {
       if (m.getState() !== 'idle') await m.leave().catch(() => {});
