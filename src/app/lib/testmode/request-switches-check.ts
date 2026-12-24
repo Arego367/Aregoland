@@ -17,8 +17,11 @@ import { deriveRoomId, encodePayload, type ContactSharePayload } from '@/app/aut
 import { sendContactRequest } from '@/app/lib/contact-pairing';
 import { loadHouseRequestPolicy, setHouseRequestPolicy } from '@/app/lib/contact-request-policy';
 import { removeContactOutbox } from '@/app/lib/contact-outbox';
-import { encryptStringForRecipient } from '@/app/lib/cross-owner-crypto';
+import { decryptStringFromSender, encryptStringForRecipient } from '@/app/lib/cross-owner-crypto';
+import { sealCertPayload } from '@/app/lib/device-seal-key';
 import { clearTombstone } from '@/app/lib/device-sync-tombstones';
+import { LEARNED_IDENTITY_KEYS_KEY } from '@/app/lib/learned-identity-keys';
+import { readLocal, writeLocal } from '@/app/lib/local-store';
 import type { P2PManager } from '@/app/lib/p2p-manager';
 import { wireName } from '@/app/lib/shareable-name';
 import { forgetAsked } from '@/app/lib/testmode/group-contact-check';
@@ -66,6 +69,13 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
   const { ContactLinkDialog } = await import('@/app/components/ContactLinkDialog');
   const [target, stranger, banned] = await Promise.all([freshAccount(), freshAccount(), freshAccount()]);
   const key = await houseKey(spaceId, target.id);
+  // 6660bn: the receiver opens like a phone whose identity key lies in the
+  // hardware — with a seal key only, vouched for at its login. This device
+  // holds nothing but the identity key and must still be read by name.
+  const seal = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const [sealPublic, sealPrivate] = await Promise.all([crypto.subtle.exportKey('jwk', seal.publicKey), crypto.subtle.exportKey('jwk', seal.privateKey)]);
+  const sealedAt = Date.now();
+  const sealCert = { jwk: sealPublic, at: sealedAt, sig: await signAs(target, sealCertPayload(target.id, sealPublic, sealedAt)) };
   const frames: Record<string, unknown>[] = [];
   const pastBrake = brakeWaiter(signal);
   let line: VirtualLine | null = null;
@@ -84,6 +94,11 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
     closeDialog?.();
     line?.ws.close();
     forgetTarget();
+    const learned = readLocal(LEARNED_IDENTITY_KEYS_KEY);
+    if (learned?.includes(target.id)) {
+      const { [target.id]: _gone, ...rest } = JSON.parse(learned) as Record<string, unknown>;
+      writeLocal(LEARNED_IDENTITY_KEYS_KEY, JSON.stringify(rest));
+    }
   };
 
   const until = async (ok: () => boolean, ms = WAIT_MS) => {
@@ -152,6 +167,10 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
     if (!r.ok) throw new Error(`${when}: die Anfrage aus dem Haus ging nicht raus (${r.reason})`);
     if (!await until(() => requests().length > 0)) throw new Error(`${when}: die Anfrage aus dem Haus kam nicht an`);
     if (requests()[0].space_id !== spaceId) throw new Error(`${when}: die Anfrage nennt dem Empfänger das Haus nicht`);
+    const name = await decryptStringFromSender(sealPrivate, target.id, String(requests()[0].sealed ?? ''))
+      .then((text) => (JSON.parse(text) as { displayName?: string }).displayName, () => null);
+    if (name === null) throw new Error(`${when}: der Empfänger kann den Namen in der Anfrage nicht öffnen und liest „Unbekannt"`);
+    if (!name) throw new Error(`${when}: die Anfrage trägt keinen Namen`);
   };
   /** The one refusal: every later one must read the same. */
   const sameRefusal = (a: Answer, who: string) => {
@@ -164,7 +183,7 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
   };
 
   try {
-    line = await goOnline(server, target);
+    line = await goOnline(server, target, sealCert);
     line.ws.addEventListener('message', (ev) => {
       try { frames.push(JSON.parse(String(ev.data)) as Record<string, unknown>); } catch { /* no frame of ours */ }
     });

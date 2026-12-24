@@ -255,6 +255,8 @@ export interface P2PIdentityInfo {
   signalCapable?: boolean;
   /** 379e: signiertes Live-Pre-Key-Bundle der Gegenseite (id-Handshake). */
   signalBundle?: LocalSignalBundle;
+  /** 6660bn: the peer's seal certificate, where its identity key opens no seal. */
+  sealCert?: unknown;
   /** 379e: öffentliches MLS-KeyPackage der Gegenseite (Wire-Form, Base64).
    *  Vor 381: Einzelwert; ab 381 nur noch für Rückwärtskompat gesetzt. */
   mlsKeyPackage?: string;
@@ -6371,7 +6373,10 @@ export class P2PManager {
         // Migrationsfenster: noch nicht in den Pool überführter Einzel-Key.
         mlsLegacy = c.own ? null : readLocal('aregoland_mls_handshake_keypackage');
       } catch { /* kein localStorage */ }
-      const payloadStr = idPayload(c.identityPayload!, {
+      // 6660bn: the page's own seal certificate, where its identity key opens no
+      // seal — a co-member of a group seals a contact request to it.
+      const sealCert = c.own ? null : await import('@/app/lib/device-seal-key').then((m) => m.getOwnSealCert()).catch(() => null);
+      const payloadStr = idPayload(sealCert ? JSON.stringify({ ...(JSON.parse(c.identityPayload!) as object), sealCert }) : c.identityPayload!, {
         signalCapable: !!this.storeOf(c),
         overSignal,
         own: !!c.own,
@@ -6455,10 +6460,11 @@ export class P2PManager {
       // behauptete ID die erwartete Pair-Room-Gegenseite ist.
       if (take.learnKey) {
         try {
-          const { storeLearnedIdentityKey } = await import('@/app/lib/learned-identity-keys');
+          const { storeLearnedIdentityKey, learnSealCert } = await import('@/app/lib/learned-identity-keys');
           // 2943 (K MED 2): a withheld name also drops the cached one.
           storeLearnedIdentityKey(info.deviceId, info.publicKeyJwk, info.displayName,
             take.dropName ? { dropName: true } : undefined);
+          if (info.sealCert) await learnSealCert(info.deviceId, info.publicKeyJwk, info.sealCert);
         } catch { /* ignorieren */ }
       }
       // 802 (4.77): Empfangs-Bestätigungs-Fähigkeit der Gegenseite merken — erst

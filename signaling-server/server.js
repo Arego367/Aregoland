@@ -18498,6 +18498,22 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         res.end(JSON.stringify({ error: 'requests_disabled' }));
         return;
       }
+      // 6660bn: the request is sealed to a key the target cannot open with (a
+      // hardware identity key opens nothing; such a device logs in with a seal
+      // cert). Out of a house the sender has no other way to that cert while
+      // the target has the house closed, and the name arrived unreadable.
+      // Nothing is delivered; the app seals anew and posts again without
+      // `seal_key`. Asked only behind the target's own „yes" to requests out of
+      // this house, from somebody in it; read from the last proven cert, so
+      // online, offline and a block all answer alike.
+      if (requestSpace && accepted && typeof parsed.seal_key === 'string' && idIsSpaceInsider(senderId, requestSpace)) {
+        const cert = lastProvenSealCerts.get(targetId)?.cert;
+        if (cert && cert.jwk.x !== parsed.seal_key) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'seal_key', sealCert: cert }));
+          return;
+        }
+      }
       if (banned) {
         res.writeHead(202, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({

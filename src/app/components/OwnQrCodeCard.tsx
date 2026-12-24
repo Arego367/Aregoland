@@ -26,6 +26,7 @@ import { stampAregoCode } from "@/app/lib/arego-code";
 import { loadIdentity, loadAlId, saveAlId, buildWhoamiUrl } from "@/app/auth/identity";
 import { isDeviceId } from "@/app/auth/crypto";
 import { ownDisplayName } from "@/app/lib/app-helpers";
+import { getOwnSealCert } from "@/app/lib/device-seal-key";
 import { createSharePayload, encodePayload, registerShortCode, ShortCodeRegisterError, contactQrBody, type ContactSharePayload } from "@/app/auth/share";
 import { hasFskFor } from "@/app/lib/fsk-catalog";
 import { readLocal } from "@/app/lib/local-store";
@@ -79,7 +80,7 @@ export function useOwnContactCode(active: boolean) {
     if (!identity) return;
     const p = createSharePayload(identity, 5 * 60 * 1000); // 5 Min (Aras 582n)
     setPayload(p);
-    setEncoded(encodePayload(p));
+    setEncoded(encodeForLink(p));
     setTimeLeft(300);
   }, [identity]);
 
@@ -178,7 +179,7 @@ export function useOwnContactCode(active: boolean) {
     let shareEncoded = encoded;
     if (isExpired || !shareEncoded || !payload || payload.exp - Date.now() < 30_000) {
       const fresh = createSharePayload(identity, 5 * 60 * 1000);
-      shareEncoded = encodePayload(fresh);
+      shareEncoded = encodeForLink(fresh);
       setPayload(fresh);
       setEncoded(shareEncoded);
       setTimeLeft(300);
@@ -224,6 +225,16 @@ interface OwnQrCodeCardProps {
   onToggle: () => void;
   /** The pencil next to a missing name leads into the profile (1056u). */
   onOpenProfile: () => void;
+}
+
+/**
+ * 6660bn: the payload of the share link `?qr=`, with my seal certificate where
+ * my identity key opens no seal: whoever opens the link asks me by a request
+ * whose name I can read. The QR carries only the short code and stays as it is.
+ */
+function encodeForLink(p: ContactSharePayload): string {
+  const sealCert = getOwnSealCert();
+  return encodePayload(sealCert ? { ...p, sealCert } : p);
 }
 
 /**

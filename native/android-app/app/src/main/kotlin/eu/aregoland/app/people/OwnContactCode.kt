@@ -103,7 +103,10 @@ class OwnContactCode(
      */
     fun shareEncoded(now: Long = System.currentTimeMillis()): String? {
         val identity = keys.current() ?: return null
-        return Base64.encodeToString(fullText(identity, now).toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
+        // 6660bn: the key to seal a request to me with — the hardware identity key opens none.
+        val full = JSONObject(fullText(identity, now))
+        seal.ensureCert(identity)?.let { full.put("sealCert", JSONObject(it)) }
+        return Base64.encodeToString(full.toString().toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
     }
 
     /** My AL-ID as stored (card 2 `identity` `alId`), null while the server has not given one. */

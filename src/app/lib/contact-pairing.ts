@@ -42,7 +42,7 @@ import { createSharePayload, encodePayload, serverVisiblePayload, sentPayloadTtl
 import { loadContacts } from "@/app/auth/contacts";
 import { profileFieldsVisibleTo } from "@/app/lib/shared-contact-profiles";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
-import { getLearnedIdentityKey, getLearnedSealCert, isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
+import { getLearnedIdentityKey, getLearnedSealCert, getSealingKey, isKeySelfCertifying, learnSealCert } from "@/app/lib/learned-identity-keys";
 import { sendWakeup } from "@/app/lib/signal/push-wakeup";
 import {
   type ContactOutboxItem,
@@ -178,7 +178,7 @@ interface PostResult {
  *  `requests_disabled` (343c-Schutzschalter) von einem echten Fehler trennen
  *  kann. 371c: liest zusätzlich `delivered` aus dem 202-Body — der Sender weiß
  *  damit, ob live zugestellt wurde oder die Outbox greifen muss. */
-async function postWithRetry(url: string, body: string): Promise<PostResult> {
+async function postWithRetry(url: string, body: string, onSealCert?: (cert: unknown) => void): Promise<PostResult> {
   // 4458z: what an answer means and how long to wait before the next try is
   // the core's (`postAnswer`): a 2xx ends it, a 4xx ends it without retry, a
   // 5xx or no answer tries again, three times.
@@ -194,6 +194,7 @@ async function postWithRetry(url: string, body: string): Promise<PostResult> {
         try {
           const j = await res.json();
           if (j && typeof j === "object") { delivered = (j as { delivered?: unknown }).delivered ?? null; error = (j as { error?: unknown }).error ?? null; }
+          if (res.status === 409 && error === "seal_key") onSealCert?.((j as { sealCert?: unknown }).sealCert);
         } catch {
           /* kein/leerer JSON-Body — nichts zu lesen */
         }
@@ -297,15 +298,27 @@ async function deliverShare(
       // asked me; see `pairing-offers.ts`.
       const pairingKey = plan.proof ? redeemedPairingKeyFor(targetDeviceId) : null;
       const proof = pairingKey ? await pairingProof(pairingKey, identity.deviceId, targetDeviceId) : null;
-      const sealed = await sealOwnName(full, targetDeviceId, recipientPublicKeyJwk, proof, healAsk && kind === "sym-pairing");
-      const body = JSON.stringify({
+      const recipientKey = recipientPublicKeyJwk;
+      const bodyFor = async (sealKey?: string) => JSON.stringify({
         payload: encodePayload(strippedPayload(full)),
-        sealed,
+        sealed: await sealOwnName(full, targetDeviceId, recipientKey, proof, healAsk && kind === "sym-pairing"),
         signature,
         timestamp,
         ...(spaceId ? { space_id: spaceId } : {}),
+        ...(sealKey ? { seal_key: sealKey } : {}),
       });
-      return await postCounted(kind, url, body);
+      // 6660bn: a request out of a house names the key it is sealed to. If the
+      // target opens with another one (its seal key), the server delivers
+      // nothing and hands me the target's certificate: checked and learned
+      // here, sealed anew, posted once more. The second post names no key, so
+      // a certificate that does not hold cannot keep the request back.
+      let cert: unknown = null;
+      const named = kind === "contact-request" && spaceId ? getSealingKey(targetDeviceId, recipientKey).x : undefined;
+      const first = await postCounted(kind, url, await bodyFor(named), (c) => { cert = c; });
+      if (first.status !== 409 || first.error !== "seal_key") return first;
+      const learned = await learnSealCert(targetDeviceId, recipientKey, cert).catch(() => false);
+      logDiag("delivery", "request sealed anew", `to=${shortId(targetDeviceId)} cert=${learned ? 1 : 0}`);
+      return await postCounted(kind, url, await bodyFor());
     } catch {
       // Verschlüsselung fehlgeschlagen → NICHT im Klartext senden, Auftrag offen
       // lassen, später erneut versuchen.
@@ -1055,10 +1068,10 @@ const pairingPosts: Record<PairingKind, number[]> = {
 };
 
 /** Every post to a rate-limited pairing endpoint goes through here, so it is counted. */
-function postCounted(kind: PairingKind, url: string, body: string): Promise<PostResult> {
+function postCounted(kind: PairingKind, url: string, body: string, onSealCert?: (cert: unknown) => void): Promise<PostResult> {
   // 4458z (core `count`): the minute's posts after this one.
   pairingPosts[kind] = pairingAsk<number[]>({ q: "count", posts: pairingPosts[kind], now: Date.now() });
-  return postWithRetry(url, body);
+  return postWithRetry(url, body, onSealCert);
 }
 
 /** Tests only: forget the counted posts. */

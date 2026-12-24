@@ -215,7 +215,7 @@ export async function openLine(server: VirtualServer, signal?: AbortSignal, paus
  * A proven line for `acc` (the line-bound session proof `auth_v 3`, the same
  * two signatures as `getLineProof`). The caller closes it.
  */
-export async function goOnline(server: VirtualServer, acc: VirtualAccount): Promise<VirtualLine> {
+export async function goOnline(server: VirtualServer, acc: VirtualAccount, sealCert?: unknown): Promise<VirtualLine> {
   const ws = await openLine(server);
   try {
     const challenge = nextFrame(ws, 'auth_challenge', 10_000);
@@ -232,6 +232,7 @@ export async function goOnline(server: VirtualServer, acc: VirtualAccount): Prom
     ws.send(JSON.stringify({
       type: 'auth', deviceId: acc.id, publicKeyJwk: acc.jwk, signature, timestamp,
       auth_v: 3, session_jwk: sessionJwk, binding, hideOnlineStatus: true, watchIds: [],
+      ...(sealCert ? { sealCert } : {}),
     }));
     const msg = await ok;
     if (msg.proven !== true) throw new Error('der Server nahm den Nachweis nicht an');

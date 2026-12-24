@@ -23,7 +23,7 @@
 
 import { localKey } from "@/app/lib/local-store";
 import { actCard, queryCard, CoreCard } from "@/app/lib/core/app-core";
-localKey("aregoland_learned_identity_keys", {
+export const LEARNED_IDENTITY_KEYS_KEY = localKey("aregoland_learned_identity_keys", {
   stays: "cache",
   why: "Gelernte öffentliche Schlüssel anderer; bei jedem Treffen neu lernbar.",
 });

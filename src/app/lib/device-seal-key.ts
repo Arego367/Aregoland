@@ -142,6 +142,11 @@ export function canonicalSealJwk(jwk: JsonWebKey | null | undefined): string {
   return sealAsk<string>({ q: "canon", jwk: wire(jwk ?? null) });
 }
 
+/** What an identity key signs to vouch for a seal key (identity form). */
+export function sealCertPayload(deviceId: string, sealJwk: JsonWebKey, at: number): string {
+  return sealAsk<string>({ q: "payload", device: deviceId, jwk: wire(sealJwk), at, account: false });
+}
+
 function loadSealKey(): DeviceSealKeyRecord | null {
   return parsed<DeviceSealKeyRecord>(sealAsk<string | null>({ q: "record" }));
 }

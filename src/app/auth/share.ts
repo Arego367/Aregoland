@@ -147,6 +147,13 @@ export interface ContactSharePayload {
    */
   signalBundle?: LocalSignalBundle;
   /**
+   * 6660bn: the sharer's own seal certificate, only in the share link
+   * (`OwnQrCodeCard`) and only from a device whose identity key
+   * opens no seal. Whoever opens the link seals the request to it; checked by
+   * `learnSealCert`. Never in a QR code (density) nor in what the server reads.
+   */
+  sealCert?: SealCert;
+  /**
    * Aufgabe 635 (Schicht 2): öffentlicher KONTO-Schlüssel des Teilenden (ECDSA-P-256
    * JWK) — der stabile, gerätübergreifende Identitäts-Anker. Er reist beim
    * Erst-Koppeln (QR / Kurzcode / Sym-Pairing / Kontakt-Anfrage) authentisch mit;

@@ -7,7 +7,7 @@ import type { ContactSharePayload } from '@/app/auth/share';
 import { loadContacts, saveContact, isNonceUsed, markNonceUsed, type StoredContact } from '@/app/auth/contacts';
 import { isChildLocked, isAccountUnverified, isInPersonContactOnly } from '@/app/lib/child-lock';
 import VerifyWallNotice from './VerifyWallNotice';
-import { isKeySelfCertifying } from '@/app/lib/learned-identity-keys';
+import { isKeySelfCertifying, learnSealCert } from '@/app/lib/learned-identity-keys';
 import { provenAccountAnchor } from '@/app/lib/account-key-cert';
 import { resolveContactRequestName } from "@/app/lib/app-helpers";
 import { sendContactRequest } from "@/app/lib/contact-pairing";
@@ -124,6 +124,9 @@ export function ContactLinkDialog({ payload, onClose, onAdded }: ContactLinkDial
     // 6660w: the request goes first. Refused at the owner's switch, nobody is
     // connected — nothing is saved, the link stays good for another time, and
     // the dialog says so. Somebody I have already is only saved anew.
+    // 6660bn: a sharer whose identity key opens no seal names the key that does;
+    // without it my name would reach them unreadable.
+    if (payload.sealCert) await learnSealCert(payload.deviceId, payload.publicKeyJwk, payload.sealCert).catch(() => false);
     const me = loadIdentity();
     const known = loadContacts().some((c) => c.deviceId === payload.deviceId);
     if (!known) {
