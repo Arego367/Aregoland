@@ -12182,6 +12182,14 @@
             "focus": "Fokus auf einem Knopf hält sie sichtbar"
           }
         },
+        "full-store-keys": {
+          "title": "Gruppenanruf – Schlüssel bei vollem Speicher",
+          "steps": {
+            "own": "Der eigene Anruf-Schlüssel ist da",
+            "peers": "Die Schlüssel zweier anderer sind da",
+            "gone": "Nach dem Anruf sind alle weg"
+          }
+        },
         "guest-key": {
           "title": "Haus-Anruf – Gast und Mitglied ohne Kontakt",
           "steps": {

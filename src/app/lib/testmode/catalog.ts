@@ -9267,6 +9267,30 @@ const guestKey = scenarioOf({
 });
 
 /**
+ * 6900 (card 11 11.12, card 0 0.48): a group call keeps its keys while the
+ * key store is full (full-store-keys-check.ts). `own` — the own key made then
+ * is there; `peers` — so are two partners' keys that came then, the second
+ * does not push the first out; `gone` — the end of the call takes all of them
+ * away. Made-up call and people, nothing is sent.
+ */
+const fullStoreKeys = scenarioOf({
+  id: 'calls.full-store-keys',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    await whenCards();
+    const { fullStoreCall } = await import('@/app/lib/testmode/full-store-keys-check');
+    const call = fullStoreCall(getTestBridge().identity.deviceId);
+    try {
+      await ctx.step('own', () => call.own());
+      await ctx.step('peers', () => call.peers());
+      await ctx.step('gone', () => call.gone());
+    } finally {
+      call.tidy();
+    }
+  },
+});
+
+/**
  * 6785 (card 6 6.25, card 11 11.12): the house and group call speaks the
  * app's language in every word (call-words-check.ts). `free` — no call runs
  * here, the drawn screen would take its sound route; `tiles` — the others'
@@ -25524,6 +25548,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   groupLive,
   groupSplit,
   guestKey,
+  fullStoreKeys,
   callWords,
   tileButtons,
   moderatorMute,
