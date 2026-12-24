@@ -23,11 +23,13 @@ const TOUCH = 44;
 const SLACK = 0.6;
 
 /**
- * 6890: how many frames stand at once. Each holds a whole call screen with all
- * of the app's styles: with 42 of them together iOS ended the iPhone's page,
- * each time it came back to this check.
+ * 6890: how many frames `checkMissingCircle` has, each used again for the next
+ * window size. A frame holds a document with all of the app's styles, about
+ * 30 MB in WebKit, and one taken away is given back only seconds later: 42 at
+ * once came to 1.4 GB, 42 in groups of six still to 0.7 GB, and iOS ended the
+ * iPhone's page.
  */
-const FRAMES_AT_ONCE = 6;
+const FRAMES_AT_ONCE = 4;
 
 /**
  * 6892: Android's WebView fetches a default picture for a <video> without a
@@ -60,7 +62,7 @@ async function circleDrawn(signal: AbortSignal, page: Document): Promise<void> {
 }
 
 /** A frame of the given size with the app's styles, the call screen in it. */
-async function inFrame(signal: AbortSignal, [width, height]: Size, motion: 'always' | 'never', run: (page: Document, draw: Draw) => void | Promise<void>): Promise<void> {
+async function inFrame(signal: AbortSignal, [width, height]: Size, motion: 'always' | 'never', run: (page: Document, draw: Draw, resize: (size: Size) => Promise<void>) => void | Promise<void>): Promise<void> {
   const { default: SpaceCallOverlay } = await import('@/app/components/SpaceCallOverlay');
   const { host, root, done } = probeRoot(
     signal,
@@ -116,6 +118,13 @@ async function inFrame(signal: AbortSignal, [width, height]: Size, motion: 'alwa
         createElement(MotionConfig, { reducedMotion: motion, children: createElement(SpaceCallOverlay, { ...props, key: n }) }),
         page.body,
       )));
+    }, async ([w, h]) => {
+      flushSync(() => root.render(null));
+      for (const { style } of [host, shell, frame]) { style.width = `${w}px`; style.height = `${h}px`; }
+      for (const end = Date.now() + 5_000; page.defaultView!.innerWidth !== w || page.defaultView!.innerHeight !== h;) {
+        if (Date.now() > end) throw new Error(`der Rahmen wurde nicht ${w}×${h}`);
+        await wait(20);
+      }
     });
   } finally {
     done();
@@ -162,11 +171,13 @@ export async function checkMissingCircle(signal: AbortSignal): Promise<void> {
   const shown = (page: Document) => page.querySelectorAll('[data-line-circle]').length;
   const canvas = document.createElement('canvas');
   const screen = canvas.captureStream();
-  const cases = ([[390, 844], [844, 390], [320, 568], [568, 320], [1280, 800]] as Size[]).flatMap((size) => [2, 3, 6].flatMap((count) => [true, false].map((mod) => ({ size, count, mod, picture: false, roles: false }))))
+  const sizes: Size[] = [[390, 844], [844, 390], [320, 568], [568, 320], [1280, 800]];
+  // The sizes take turns, so the largest, which costs the most memory, never stands beside itself (6890).
+  const cases = [2, 3, 6].flatMap((count) => [true, false].flatMap((mod) => sizes.map((size) => ({ size, count, mod, picture: false, roles: false }))))
     .concat(([[360, 640], [500, 320], [568, 320], [400, 560], [400, 510]] as Size[]).flatMap((size) => [true, false].map((picture) => ({ size, count: 6, mod: true, picture, roles: true }))));
   try {
-    const looks = [
-      ...cases.map(({ size, count, mod, picture, roles }) => () => inFrame(signal, size, 'always', async (page, draw) => {
+    const looks: { size: Size; look: (page: Document, draw: Draw) => Promise<void> }[] = [
+      ...cases.map(({ size, count, mod, picture, roles }) => ({ size, look: async (page: Document, draw: Draw) => {
         const at = `${size.join('×')}, ${count} Personen${mod ? ', mit Knöpfen' : ''}${picture ? ', mit Bild' : ''}`;
         draw(count, { participants: people(count, (i) => (i % 2 ? 'unreachable' : 'connecting'), undefined, picture ? screen : null), ...(mod ? {} : { moderatorIds: [] }),
           ...(roles ? { guestIds: [1, 3].map((i) => `testlauf-call-tiles-${i}`), moderatorIds: [ME, ...[2, 3].map((i) => `testlauf-call-tiles-${i}`)] } : {}) });
@@ -188,8 +199,8 @@ export async function checkMissingCircle(signal: AbortSignal): Promise<void> {
         draw(count, { participants: people(count, () => 'connected', undefined, picture ? screen : null) }, false);
         await wait(50);
         if (shown(page)) throw new Error(`${at}: der Kreis bleibt, obwohl alle verbunden sind`);
-      })),
-      ...([[390, 844], [844, 390]] as Size[]).map((size) => () => inFrame(signal, size, 'always', async (page, draw) => {
+      } })),
+      ...([[390, 844], [844, 390]] as Size[]).map((size) => ({ size, look: async (page: Document, draw: Draw) => {
         const at = `${size.join('×')}, geteilter Bildschirm`;
         draw(6, { participants: people(6, (i) => (i === 4 ? 'unreachable' : 'connected'), screen) });
         await circleDrawn(signal, page);
@@ -199,11 +210,19 @@ export async function checkMissingCircle(signal: AbortSignal): Promise<void> {
         const seen = !!low && boxOf(low).height > 0;
         if (seen !== size[1] <= 500) throw new Error(`${at}: der Kreis auf dem Bildschirm ${seen ? 'steht da, obwohl die Felder zu sehen sind' : 'fehlt'}`);
         if (seen && !low.textContent?.includes('Beispiel 4')) throw new Error(`${at}: der Name neben dem Kreis fehlt`);
-      })),
+      } })),
     ];
-    for (let i = 0; i < looks.length && !signal.aborted; i += FRAMES_AT_ONCE) {
-      await Promise.all(looks.slice(i, i + FRAMES_AT_ONCE).map((look) => look()));
-    }
+    await Promise.all(Array.from({ length: FRAMES_AT_ONCE }, () => inFrame(signal, looks[0]!.size, 'always', async (page, draw, resize) => {
+      try {
+        for (let next = looks.shift(); next && !signal.aborted; next = looks.shift()) {
+          await resize(next.size);
+          await next.look(page, draw);
+        }
+      } catch (e) {
+        looks.length = 0; // red: the other frames stop too
+        throw e;
+      }
+    })));
   } finally {
     screen.getTracks().forEach((track) => track.stop());
   }

@@ -342,7 +342,7 @@ function go(role: string, caps: ReadonlySet<Capability>, startWith: Scenario | n
   if (startStage !== 'started') {
     startStage = 'started';
     void reportResult(startResult(true, PAGE_LOADED_AT));
-    // 6890: a scenario that ended the page again and again is red, and its turn is over.
+    // 6890: a scenario the page ended in twice within a day is red, and its turn is over.
     const ended = pageEndedIn((id) => SCENARIO_CATALOG.find((s) => s.id === id));
     if (ended) {
       record(ended);
