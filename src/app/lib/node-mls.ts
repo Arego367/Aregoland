@@ -107,7 +107,7 @@ export function lastKeyPackageOffer(spaceId: string): KeyPackageOffer | null {
 /** 3510dd: a fresh own KeyPackage to the house's nodes, when this device holds no group state of an MLS house. Returns the nodes reached. */
 export async function offerKeyPackageToHouseNodes(spaceId: string, myDeviceId: string, now = Date.now()): Promise<number> {
   const key = `${spaceId}|${myDeviceId}`;
-  // 6832: the house screen and the background both ask — one offer at a time.
+  // 6832: a house change and the minute may ask together — one offer at a time.
   if (offering.has(key)) return 0;
   const space = loadSpaces().find((s) => s.id === spaceId);
   const nodes = space ? houseNodeReaders(space) : [];

@@ -19704,10 +19704,9 @@ const houseMemberAway = scenarioOf({
  *    knocks under it (`sendHouseJoin`); the node carries the founder's code out
  *    (3510do) — green when the house stands here with the profile in its roster;
  *  - `mls`: the profile holds the house group (the node's Welcome, 3510dd)
- *    within one reconcile of the node and a margin (240 s), and the page wrote
- *    both 6553 lines — „[mls/6553] house runs on MLS (mark taken from the
- *    founder's side)" and „[mls/6553] KeyPackage offered to the house's node:
- *    n of m reached" with n ≥ 1;
+ *    within one reconcile of the node and a margin (240 s), its copy of the
+ *    house carries the MLS mark (6553) and its KeyPackage offer reached a node
+ *    (`lastKeyPackageOffer`, 6832);
  *  - `welcome`: the member's device, once its own group holds the profile (the
  *    node's commit), seals „Prüf-Willkommen <nonce>" with the house group as a
  *    house post is sealed and sends the sealed bytes here; J opens them with the
@@ -19727,20 +19726,6 @@ const houseMemberAway = scenarioOf({
  * here → group held).
  */
 const MEMBER_JOIN_ROLE: TestRoleName = 'edge-laptop';
-
-/** Lines the page writes while the scenario runs, for the 6553 marks. */
-function catchMlsLines(): { lines: string[]; stop: () => void } {
-  const lines: string[] = [];
-  const origWarn = console.warn;
-  const origInfo = console.info;
-  const keep = (args: unknown[]) => {
-    const first = typeof args[0] === 'string' ? args[0] : '';
-    if (first.startsWith('[mls/6553]')) lines.push(first);
-  };
-  console.warn = (...args: unknown[]) => { keep(args); origWarn.apply(console, args as []); };
-  console.info = (...args: unknown[]) => { keep(args); origInfo.apply(console, args as []); };
-  return { lines, stop: () => { console.warn = origWarn; console.info = origInfo; } };
-}
 
 const houseMemberJoinAway = scenarioOf({
   id: 'house.member-join-away',
@@ -19784,6 +19769,7 @@ const houseMemberJoinAway = scenarioOf({
     const { hausSignalScope } = await import('@/app/lib/identities/haus-identity');
     const { ownShareableNameAs } = await import('@/app/lib/app-helpers');
     const gm = await import('@/app/lib/mls/group-manager');
+    const { lastKeyPackageOffer } = await import('@/app/lib/node-mls');
     const signalLib = await import('@/app/lib/signal');
     const leaveHere = async (spaceId: string) => {
       const r = await startSpaceLeave(spaceId, { allowTouch: false });
@@ -19812,7 +19798,6 @@ const houseMemberJoinAway = scenarioOf({
       }
       await sendText(founder.deviceId, trailText(joinNonce.profileLeft(nonce), 'Prüf-Profil ausgetreten'));
     };
-    const caught = catchMlsLines();
     try {
       await ctx.step('line', () => testhausLine(sp.id, ctx.signal));
       await ctx.step('order', async () => {
@@ -19862,21 +19847,28 @@ const houseMemberJoinAway = scenarioOf({
         const start = Date.now();
         const { registrationId } = await signalLib.initializeSignal(hausSignalScope(sp.id));
         const held = async () => gm.hasGroupForSpace(sp.id, registrationId);
+        // The state itself, not a console line: a build carries none (6832).
+        const keyState = () => {
+          const offer = lastKeyPackageOffer(sp.id);
+          const own = offer && offer.deviceId === profile?.deviceId ? offer : null;
+          return {
+            mark: loadSpaces().find((s) => s.id === sp.id)?.encryptionProtocol === 'mls',
+            reached: !!own && own.reached >= 1,
+            text: own ? `${own.reached} von ${own.of} Knoten erreicht` : 'keins gemacht',
+          };
+        };
         while (!(await held())) {
           if (Date.now() - start > 240_000) {
+            const { mark, text } = keyState();
             testhausDiag('member-join:no-group', sp.id);
-            throw new Error(`das Prüf-Profil bekam die Hausgruppe nicht (240 s; Seite: ${caught.lines.join(' | ') || 'keine [mls/6553]-Zeile'}; Knoten-Log: testknoten log)`);
+            throw new Error(`das Prüf-Profil bekam die Hausgruppe nicht (240 s; MLS-Zeichen am Haus: ${mark ? 'ja' : 'nein'}; Schlüssel-Angebot: ${text}; Knoten-Log: testknoten log)`);
           }
           await new Promise((r) => setTimeout(r, 2_000));
         }
         groupMs = Date.now() - start;
         testhausDiag(`member-join:group ${Math.round(groupMs / 1000)}s`, sp.id);
-        const mark = caught.lines.some((l) => l.startsWith('[mls/6553] house runs on MLS'));
-        const offer = caught.lines.map((l) => /KeyPackage offered to the house's node: (\d+) of (\d+) reached/.exec(l)).find(Boolean);
-        const missing = [
-          mark ? null : '„[mls/6553] house runs on MLS …" fehlt',
-          !offer ? '„[mls/6553] KeyPackage offered …" fehlt' : Number(offer[1]) < 1 ? `das Angebot erreichte keinen Knoten (${offer[1]} of ${offer[2]})` : null,
-        ].filter(Boolean);
+        const { mark, reached, text } = keyState();
+        const missing = [mark ? null : 'MLS-Zeichen am Haus fehlt', reached ? null : `Schlüssel-Angebot: ${text}`].filter(Boolean);
         if (missing.length) throw new Error(`Gruppe da, aber ${missing.join('; ')}`);
       });
       await ctx.step('welcome', async () => {
@@ -19902,7 +19894,6 @@ const houseMemberJoinAway = scenarioOf({
       });
       reachedEnd = true;
     } finally {
-      caught.stop();
       ctx.figures?.({ joinMs, groupMs });
       // A red after the main identity left: the profile still goes and the
       // founder still takes J back in (its half waits for this word) — not

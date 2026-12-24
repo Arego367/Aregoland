@@ -71,6 +71,8 @@ export const EARLY_EVENTS: Readonly<Record<EarlyTarget, readonly string[]>> = {
     "aregoland-pair-peer-present",
     "aregoland-pair-refused",
     "aregoland-mls-groups-changed",
+    // 6832: a house let this device in — its KeyPackage goes to the node (use-mls-key-offer.ts).
+    "aregoland:spaces-changed",
     "aregoland-send-absence-relay",
     "aregoland-send-attachment",
     "aregoland-send-booking-relay",

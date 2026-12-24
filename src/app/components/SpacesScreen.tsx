@@ -83,7 +83,6 @@ import MyRoomsTab from "./spaces/MyRoomsTab";
 import StatusTab from "./spaces/StatusTab";
 import ReportsTab from "./spaces/ReportsTab";
 import { joinGoesStraightToGuardian } from "@/app/lib/space-join-own-guardian";
-import { offerKeyPackageToHouseNodes } from "@/app/lib/node-mls";
 import { decideJoinViaNode, nodeJoinRequestsFor, NODE_JOIN_REQUESTS_EVENT } from "@/app/lib/node-join";
 import { registerPublicSpace, unregisterPublicSpace, searchPublicSpaces, fetchPublicTags, maybeHeartbeat, buildJoinSealed, fetchJoinRequests, joinRequestRole, respondJoinRequest, loadPendingRequests, reconcilePendingRequests, maybeFskHeartbeat, fetchFskStatus, initSpaceSubscription, fetchSpaceSubscription, paySpaceSubscription, setSpaceAutoRenew, publishSpaceChannelAcl, isEmailShaped, fetchFounderTransfer, submitFounderTransferRequest, withdrawFounderTransfer, acceptFounderTransfer, requestSpaceSyncFromFounder, askHouseStateOnOpen, askHouseStateOnReturn, forgetHouseOpenAsks, houseStateMissing, RETURN_ASK_RETRY_MS, returnAskAnswered, INBOX_LINE_OPEN_EVENT, type FounderTransferRequest, maybeMirrorFounderGoneAction, type SpaceAnchorResult, type PublicSpace, type JoinRequest, type PendingJoinRequest, type SpaceFeatures, type SpaceReport, type FskFloor } from "@/app/lib/spaces-api";
 import { normalizeFounderGoneAction, FOUNDER_GONE_GRACE_DAYS,
@@ -7501,12 +7500,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
         const identity = meIn(space.id);
         if (!identity) continue;
         if (space.encryptionProtocol !== 'mls') continue;
-        // 3510dd: a device not yet in the group hands the house's node a
-        // KeyPackage — the node adds it while no founder device is on.
-        if (!actsForFounder(space, identity)) {
-          void offerKeyPackageToHouseNodes(space.id, identity.deviceId).catch(() => {});
-          continue;
-        }
+        // Every other device offers the house's node its KeyPackage on every
+        // screen (3510dd; 6832: `use-mls-key-offer.ts`).
+        if (!actsForFounder(space, identity)) continue;
         reconcileMlsMembershipForSpace({ space, identity }).then(result => {
           if (cancelled || !result.triggered) return;
           console.info('[mls/340c] Geräte nachgezogen', space.id, result.addedDevices);
