@@ -308,7 +308,7 @@ internal fun ActionsSection() {
  * segment takes the tallest one's height, so the row stays one pill (4075j).
  */
 @Composable
-internal fun EvenSegments(options: List<Int>, selected: Int, onSelect: (Int) -> Unit) {
+internal fun EvenSegments(options: List<Int>, selected: Int, enabled: Boolean = true, onSelect: (Int) -> Unit) {
     SingleChoiceSegmentedButtonRow(
         Modifier
             .fillMaxWidth()
@@ -319,6 +319,7 @@ internal fun EvenSegments(options: List<Int>, selected: Int, onSelect: (Int) -> 
                 selected = i == selected,
                 onClick = { onSelect(i) },
                 shape = SegmentedButtonDefaults.itemShape(index = i, count = options.size),
+                enabled = enabled,
                 modifier = Modifier.fillMaxHeight(),
             ) { Text(label(option), textAlign = TextAlign.Center) }
         }

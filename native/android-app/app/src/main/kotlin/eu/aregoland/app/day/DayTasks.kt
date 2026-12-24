@@ -23,8 +23,8 @@ import org.json.JSONObject
  * 4477qz), a task for others included (4477sw); what the core names beside
  * it is done by [TaskStore]: the change is noted for the own devices. The
  * task's pictures: [photos] (4477sr). A group's task has its members, the
- * turns and who else sees it (4477vv). Not yet here: the page of somebody
- * else's task (4477vw), the approval (4477rc), the
+ * turns and who else sees it (4477vv); somebody else's opens to look at
+ * (4477vw), „Löschen" there leaves it. Not yet here: the approval (4477rc), the
  * reminders and the notices of a task let go or finished by its last sub-task
  * (cover 4480).
  */
@@ -147,6 +147,7 @@ data class TaskSubLine(val id: String, val title: String, val done: Boolean, val
  * [people] = who else gets it, by id with the name shown, [withMe] = I do it
  * too (5.66), [approval] = I confirm its done (5.60). [group] = the Kreis
  * group it was made in, [turns] = the order it goes round in (5267x).
+ * [locked] = somebody else's content (163b), [viewOnly] = I only look at it.
  */
 data class TaskEditing(
     val task: JSONObject?,
@@ -166,6 +167,8 @@ data class TaskEditing(
     val approval: Boolean,
     val group: String?,
     val turns: List<String>,
+    val locked: Boolean,
+    val viewOnly: Boolean,
 )
 
 /** „Abwechselnd erledigen": [offered] from two [people] on; it goes round in [order], [first] starts. */
@@ -292,7 +295,7 @@ class DayTasks internal constructor(
     /** A held-back task with what it waits for on [date]. */
     internal fun blocked(item: JSONObject, events: JSONArray, date: String, today: String): BlockedTask {
         val q = JSONObject().put("task", item).put("events", events).put("today", date).put("localToday", today)
-        return BlockedTask(item.optString("id"), title(item), records(ask("waitingOn", q) as? JSONArray).mapNotNull { w -> waitOf(w) }, opens(item, ownIds(core.myDeviceId())))
+        return BlockedTask(item.optString("id"), title(item), records(ask("waitingOn", q) as? JSONArray).mapNotNull { w -> waitOf(w) }, opens(item))
     }
 
     private class Row(val item: JSONObject, val group: String?, val of: JSONObject)
@@ -322,11 +325,11 @@ class DayTasks internal constructor(
             missed = if (f.optBoolean("late")) item.member("dueTime") as? String else null,
             count = f.optInt("count"),
             subs = records(f.optJSONArray("subs")).map { sub ->
-                SubTask(sub.optString("id"), title(sub), acts && acts(facts(sub)), opens(sub, own))
+                SubTask(sub.optString("id"), title(sub), acts && acts(facts(sub)), opens(sub))
             },
             subsDone = f.optInt("subsDone"),
             acts = acts,
-            opens = opens(item, own),
+            opens = opens(item),
             photos = photosOn(item).map { it.id },
             withdrawn = withdrawn(f),
         )
@@ -398,11 +401,8 @@ class DayTasks internal constructor(
     internal fun withdrawn(facts: JSONObject): Withdrawn? =
         (facts.member("withdrawn") as? JSONObject)?.let { Withdrawn(it.optString("id"), it.member("origin") == "removed") }
 
-    /** A tap opens its page: the task is the person's, for others too — but not yet somebody else's (4477vw). */
-    internal fun opens(item: JSONObject, own: Collection<String>): Boolean {
-        val by = (item.member("invitedBy") as? String).orEmpty()
-        return item.member("viewer") != true && (by.isEmpty() || by in own)
-    }
+    /** A tap opens its page, somebody else's to look at; not one withdrawn and not decided yet (its card asks). */
+    internal fun opens(item: JSONObject): Boolean = item.member("revoked") !is JSONObject
 
     /** Whether „Für alle in der Gruppe sichtbar" opens on; [left] = the group's people who do not get the [task]. */
     fun visibleStart(task: JSONObject?, left: List<String>): Boolean =
@@ -417,7 +417,7 @@ class DayTasks internal constructor(
 
     private fun ids(a: JSONArray?): List<String> = (0 until (a?.length() ?: 0)).mapNotNull { a?.opt(it) as? String }
 
-    /** What the page opens with: [id] = a stored task (an occurrence opens its series), null = a new one; null when it is gone or has no page here ([opens]). */
+    /** What the page opens with: [id] = a stored task (an occurrence opens its series), null = a new one; null when it is gone or withdrawn ([opens]). */
     fun editing(id: String?): TaskEditing? {
         val me = core.myDeviceId()
         val mineIds = ownIds(me)
@@ -425,7 +425,7 @@ class DayTasks internal constructor(
         val said = ask("editing", JSONObject().put("id", id ?: undefMark()).put("myDeviceId", me ?: undefMark()).put("own", own)) as? JSONObject
             ?: return null
         val task = said.member("task") as? JSONObject
-        if (said.optBoolean("locked") || (task != null && !opens(task, mineIds))) return null
+        if (task != null && !opens(task)) return null
         val (mine, others) = records(task?.member("invitedMembers") as? JSONArray).partition { it.optString("deviceId") in mineIds }
         val sw = ask("switches", JSONObject().put("task", task ?: undefMark()).put("today", DayView.today())) as? JSONObject ?: return null
         val switches = TaskSwitches.of(sw)
@@ -456,6 +456,8 @@ class DayTasks internal constructor(
             approval = task?.member("requiresApproval") == true,
             group = (task?.member("groupId") as? String)?.takeIf { it.isNotEmpty() },
             turns = ids((task?.member("turns") as? JSONObject)?.optJSONArray("order")),
+            locked = said.optBoolean("locked"),
+            viewOnly = task?.member("viewer") == true,
         )
     }
 
@@ -464,7 +466,7 @@ class DayTasks internal constructor(
         val me = core.myDeviceId()
         val own = ownIds(me)
         val said = ask("editing", JSONObject().put("id", id).put("myDeviceId", me ?: undefMark()).put("own", JSONArray(own))) as? JSONObject
-        return records(said?.optJSONArray("subs")).map { TaskSubLine(it.optString("id"), title(it), it.member("status") == "done", opens(it, own)) }
+        return records(said?.optJSONArray("subs")).map { TaskSubLine(it.optString("id"), title(it), it.member("status") == "done", opens(it)) }
     }
 
     /** „+ Sub-Aufgabe": stands at once, before the page is saved. */
@@ -521,7 +523,7 @@ class DayTasks internal constructor(
         return if (first?.optBoolean("needId") == true) act(q, args.put("newId", java.util.UUID.randomUUID().toString())) as? JSONObject else first
     }
 
-    /** „Löschen": the task with its sub-tasks and their pictures, a series as a whole ([id] = the stored task's); [picked] = what its page took meanwhile. */
+    /** „Löschen": the task with its sub-tasks and their pictures, a series as a whole ([id] = the stored task's); its people hear of it, somebody else's is left; [picked] = what its page took meanwhile. */
     fun remove(id: String, picked: List<String>) {
         val had = photos.of(id)
         act("remove", JSONObject().put("id", id))

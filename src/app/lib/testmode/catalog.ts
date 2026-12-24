@@ -7165,6 +7165,17 @@ const taskReceived = scenarioOf({
         const item = { _t: 'task_list_item_status', listId, taskId: entry, ...done } as unknown as Parameters<typeof handleTaskListItemStatus>[0];
         if (!handleTaskListItemStatus(item, P) || member(entry, P)?.status !== 'done') throw new Error('the partner\'s tick on the entry is not stored');
       });
+      // 4477vw: somebody else's task opens to look at; deleting it leaves it, one only looked at goes quietly.
+      await ctx.step('look', async () => {
+        const me = { myDeviceId: ME, own: [ME] };
+        const page = askInTaskSession<{ locked: boolean; task: Task }>('tasks', 'editing', { id: `${one}@2026-11-10`, ...me });
+        if (!page.locked || page.task.id !== one) throw new Error(`its page is ${JSON.stringify({ locked: page.locked, id: page.task.id })}`);
+        const gone = (more: object, who = ME) => askDay<{ way: string; deviceId?: string; recipients?: string[] }>('taskinvites', 'removal', { task: { ...stored(one), ...more }, me: who, own: [who] });
+        const left = gone({});
+        if (left.way !== 'decline' || left.deviceId !== ME || left.recipients?.join() !== P) throw new Error(`deleting it says ${JSON.stringify(left)}`);
+        if (gone({ viewer: true }).way !== 'none') throw new Error('a task only looked at is left with a message');
+        if (gone({}, P).way !== 'revoke') throw new Error('its creator does not withdraw it');
+      });
       await ctx.step('withdraw', async () => {
         const at = later(0);
         const gone = { _t: 'task_invite_revoke', taskId: one, senderDeviceId: P, origin: 'deleted', deletedAt: at } as unknown as Parameters<typeof handleTaskInviteRevoke>[0];

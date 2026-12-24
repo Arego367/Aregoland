@@ -36,7 +36,7 @@ import org.json.JSONObject
  * a stored task and what one turned off drops is the core's (`switches`,
  * `switchFields`).
  *
- * Not yet here: „Neue Liste" beside the field (4477ra).
+ * On somebody else's task they only show what stands ([LocalLookOnly]).
  */
 
 private val PRIORITIES = 1..10
@@ -73,6 +73,7 @@ internal fun TaskSwitchParts(
     onChange: (TaskSwitches) -> Unit,
 ) {
     val colors = Aregoland.colors
+    val look = LocalLookOnly.current
     // On the due date, so only with one.
     if (hasDue) {
         Part {
@@ -109,7 +110,8 @@ internal fun TaskSwitchParts(
     Part {
         SwitchLine(label(R.string.day__editorDependsSwitch), label(R.string.day__editorDependsHint), depends.on) { onDepends(depends.copy(on = it)) }
         if (depends.on) {
-            if (of.blocks.isNotEmpty() || of.switches.timeBlockOn) {
+            // Somebody else's block is not on this device: nothing to name.
+            if (if (look) of.blocks.any { it.first == v.timeBlockId } else of.blocks.isNotEmpty() || of.switches.timeBlockOn) {
                 SwitchLine(label(R.string.day__editorInTimeBlock), null, v.timeBlockOn) { onChange(v.copy(timeBlockOn = it)) }
                 if (v.timeBlockOn) {
                     val none = "" to label(R.string.day__editorTimeBlockNone)
@@ -125,7 +127,7 @@ internal fun TaskSwitchParts(
     Part {
         SwitchLine(label(R.string.day__editorInList), null, v.listOn) { onChange(v.copy(listOn = it)) }
         if (v.listOn) {
-            TextButton(onClick = onNewList) {
+            if (!look) TextButton(onClick = onNewList) {
                 Glyph(R.drawable.ic_plus, contentDescription = null, size = 16.dp)
                 Text(" " + label(R.string.day__listNew))
             }
@@ -154,8 +156,9 @@ private fun Part(content: @Composable () -> Unit) {
 /** A switch with its name and a line on what it does; the whole row switches. */
 @Composable
 internal fun SwitchLine(title: String, hint: String?, on: Boolean, onChange: (Boolean) -> Unit) {
+    val enabled = !LocalLookOnly.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = on, role = Role.Switch, onValueChange = onChange),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(value = on, enabled = enabled, role = Role.Switch, onValueChange = onChange),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -163,6 +166,6 @@ internal fun SwitchLine(title: String, hint: String?, on: Boolean, onChange: (Bo
             Text(title, style = MaterialTheme.typography.bodyMedium, color = Aregoland.colors.text)
             if (hint != null) Small(hint)
         }
-        Switch(checked = on, onCheckedChange = null)
+        Switch(checked = on, onCheckedChange = null, enabled = enabled)
     }
 }

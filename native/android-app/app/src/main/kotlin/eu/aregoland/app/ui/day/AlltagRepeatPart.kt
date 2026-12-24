@@ -156,6 +156,7 @@ internal fun RepeatPart(v: RepeatValue, anchorDate: String, untilError: String?,
     val colors = Aregoland.colors
     val preset = weekdayCodeOf(anchorDate)
     val on = v.on && blockedBy == null
+    val enabled = blockedBy == null && !LocalLookOnly.current
     fun withPreset(next: RepeatValue) = if (next.weekdays.isEmpty() && preset != null) next.copy(weekdays = listOf(preset)) else next
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val repeatText = label(R.string.calendar__form__repeat)
@@ -163,11 +164,11 @@ internal fun RepeatPart(v: RepeatValue, anchorDate: String, untilError: String?,
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .toggleable(value = on, enabled = blockedBy == null, role = Role.Switch) { next -> onChange(if (next) withPreset(v.copy(on = true)) else v.copy(on = false)) },
+                .toggleable(value = on, enabled = enabled, role = Role.Switch) { next -> onChange(if (next) withPreset(v.copy(on = true)) else v.copy(on = false)) },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(repeatText, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = colors.text)
-            Switch(checked = on, onCheckedChange = null, enabled = blockedBy == null)
+            Switch(checked = on, onCheckedChange = null, enabled = enabled)
         }
         if (blockedBy != null) Text(blockedBy, style = MaterialTheme.typography.bodySmall, color = colors.textMuted)
         if (!on) return@Column
@@ -194,6 +195,7 @@ internal fun RepeatPart(v: RepeatValue, anchorDate: String, untilError: String?,
                             val next = if (chosen) v.weekdays - code else v.weekdays + code
                             if (next.isNotEmpty()) onChange(v.copy(weekdays = BYDAY_ORDER.filter { it in next }))
                         },
+                        enabled = enabled,
                         label = { Text(short.getOrElse(i) { code }) },
                         leadingIcon = if (chosen) {
                             { Glyph(R.drawable.ic_check, contentDescription = null, size = 18.dp) }
@@ -209,6 +211,7 @@ internal fun RepeatPart(v: RepeatValue, anchorDate: String, untilError: String?,
         EvenSegments(
             listOf(R.string.calendar__recurEndNever, R.string.calendar__recurEndAfter, R.string.calendar__recurEndOn),
             ENDS.indexOf(v.end).coerceAtLeast(0),
+            enabled,
         ) { onChange(v.copy(end = ENDS[it])) }
         when (v.end) {
             "count" -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -231,6 +234,7 @@ internal fun NumberBox(value: Int, name: String, modifier: Modifier, onChange: (
             text = t.filter(Char::isDigit).take(3)
             text.toIntOrNull()?.let { onChange(it.coerceIn(1, 999)) }
         },
+        enabled = !LocalLookOnly.current,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         modifier = modifier.semantics { contentDescription = name },
@@ -240,17 +244,19 @@ internal fun NumberBox(value: Int, name: String, modifier: Modifier, onChange: (
 /** The unit after „Alle n" — singular at 1, plural else (0.1.32 select). */
 @Composable
 private fun UnitSelect(unit: String, n: Int, name: String, modifier: Modifier, onPick: (String) -> Unit) {
+    val enabled = !LocalLookOnly.current
     var expanded by remember { mutableStateOf(false) }
     fun word(u: String) = if (n == 1) UNIT_ONE.getValue(u) else UNIT_MANY.getValue(u)
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }, modifier = modifier) {
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it && enabled }, modifier = modifier) {
         OutlinedTextField(
             value = label(word(unit)),
             onValueChange = {},
             readOnly = true,
+            enabled = enabled,
             singleLine = true,
             trailingIcon = { Glyph(if (expanded) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, contentDescription = null) },
             colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
-            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable, true).semantics { contentDescription = name },
+            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled).semantics { contentDescription = name },
         )
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             UNITS.forEach { u ->

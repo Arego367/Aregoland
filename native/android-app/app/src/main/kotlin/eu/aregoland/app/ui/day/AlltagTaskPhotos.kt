@@ -85,6 +85,8 @@ private fun Picture(id: String, edge: Int, bytes: (String) -> ByteArray?, modifi
 @Composable
 internal fun TaskPhotosField(photos: List<TaskPhoto>, busy: Boolean, bytes: (String) -> ByteArray?, onRemove: (TaskPhoto) -> Unit, onAdd: () -> Unit) {
     val colors = Aregoland.colors
+    val look = LocalLookOnly.current
+    if (look && photos.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label(R.string.day__taskPhotosLabel), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = colors.textMuted)
         if (photos.isNotEmpty()) {
@@ -94,7 +96,7 @@ internal fun TaskPhotosField(photos: List<TaskPhoto>, busy: Boolean, bytes: (Str
                         val name = "${label(R.string.day__taskPhotoRemove)} ${i + 1}"
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Picture(p.id, THUMB_EDGE, bytes, Modifier.size(80.dp).clip(RoundedCornerShape(8.dp)))
-                            TextButton(onClick = { onRemove(p) }, modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = name }) {
+                            if (!look) TextButton(onClick = { onRemove(p) }, modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = name }) {
                                 Text(label(R.string.day__taskPhotoRemove), modifier = Modifier.clearAndSetSemantics {})
                             }
                         }
@@ -102,7 +104,7 @@ internal fun TaskPhotosField(photos: List<TaskPhoto>, busy: Boolean, bytes: (Str
                 }
             }
         }
-        OutlinedButton(onClick = onAdd, enabled = !busy, modifier = Modifier.heightIn(min = 44.dp)) {
+        if (!look) OutlinedButton(onClick = onAdd, enabled = !busy, modifier = Modifier.heightIn(min = 44.dp)) {
             Glyph(R.drawable.ic_camera, null, size = 16.dp)
             val text = if (busy) R.string.day__approvalPhotoCompressing else if (photos.isEmpty()) R.string.day__taskPhotoAdd else R.string.day__taskPhotoAnother
             Text(" " + label(text))

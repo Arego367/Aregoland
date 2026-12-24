@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -99,7 +100,9 @@ import org.json.JSONObject
  * from two people on „Abwechselnd erledigen" (5267x), and „Für alle in der
  * Gruppe sichtbar" (4894): whoever of the group does not get it sees it.
  *
- * Not yet here: somebody else's task (4477vw).
+ * Somebody else's task (4477vw, 163b) opens to look at: every field shows its
+ * value and takes nothing ([LocalLookOnly]), „Für wen" names who got it, and
+ * only „Löschen" stands below — it leaves the task, its creator hears of it.
  */
 
 /** Where the page starts: the stored task or occurrence [id], or a new one with the due date [due]. */
@@ -157,7 +160,8 @@ fun AlltagTaskForm(day: DayView, paint: DayPaint, start: TaskStart, onDone: () -
                     val (repeat, locked) = ruleRepeat(day, of.task?.member("recurrence") as? String ?: "", of.task?.member("dueDate") as? String ?: start.due)
                     val color = (of.task?.member("color") as? String).orEmpty()
                     val known = day.invitePeople()
-                    val place = of.group?.let { day.groupPlace(it, known) }
+                    // Of somebody else's task the group's people are not mine to choose from.
+                    val place = of.group?.takeIf { !of.locked }?.let { day.groupPlace(it, known) }
                     TaskRead(of, repeat, locked, if (color.isEmpty()) "" else paint.valueOf(color), paint.row(), place?.people ?: known, day.ownName(), place?.name, false)
                         .let { it.copy(visible = day.tasks.visibleStart(of.task, it.left(of.people.keys.toList()))) }
                 }
@@ -215,6 +219,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
     // „Duplizieren" was tapped: the page makes a new task from here on.
     var copied by rememberSaveable { mutableStateOf(false) }
     val editing = task != null && !copied
+    val locked = r.of.locked
     // A photo or the copies being made; saving waits for it.
     var making by remember { mutableStateOf<Job?>(null) }
     var writing by remember { mutableStateOf(false) }
@@ -359,6 +364,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
     }
 
     fun save() {
+        if (locked) return
         // Never greyed; only a wrong end of the repetition holds it, red at its field.
         if (untilError != null) {
             moreOpen = true
@@ -425,7 +431,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                                     final = label(if (series) R.string.day__taskDeleteFinalSeries else R.string.day__taskDeleteFinal),
                                     onCancel = { asking = false },
                                     onConfirm = { write { day.tasks.remove(task.optString("id"), picked) } },
-                                ) { if (r.of.people.isNotEmpty()) Small(label(R.string.day__editorTaskDeleteSharedHint)) }
+                                ) { if (!locked && r.of.people.isNotEmpty()) Small(label(R.string.day__editorTaskDeleteSharedHint)) }
                             } else {
                                 if (editing) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -437,13 +443,13 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                                             Glyph(R.drawable.ic_trash_2, null, tint = colors.danger, size = 16.dp)
                                             Text(" " + label(R.string.day__editorDelete))
                                         }
-                                        OutlinedButton(onClick = ::duplicate, enabled = making == null, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
+                                        if (!locked) OutlinedButton(onClick = ::duplicate, enabled = making == null, modifier = Modifier.weight(1f).heightIn(min = 44.dp)) {
                                             Glyph(R.drawable.ic_copy, null, size = 16.dp)
                                             Text(" " + label(R.string.calendar__duplicate))
                                         }
                                     }
                                 }
-                                Button(onClick = ::save, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                                if (!locked) Button(onClick = ::save, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                                     if (editing) {
                                         Glyph(R.drawable.ic_check, null, size = 16.dp)
                                         Text(" " + label(R.string.day__editorSave))
@@ -460,7 +466,8 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
         containerColor = MaterialTheme.colorScheme.background,
     ) { inner ->
         Box(Modifier.fillMaxSize().padding(inner).verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            CompositionLocalProvider(LocalLookOnly provides locked) { Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+                if (locked) LockedLine(label(if (r.of.viewOnly) R.string.day__editorViewerHint else R.string.day__editorReadOnlyHint))
                 Group(label(R.string.calendar__form__groupWhen)) {
                     OutlinedTextField(
                         value = title,
@@ -468,6 +475,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                         label = { Text(label(R.string.day__editorTitle)) },
                         placeholder = { Text(label(R.string.day__taskPlaceholder)) },
                         singleLine = true,
+                        readOnly = locked,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     DateField(label(R.string.day__taskCard__dueDate), due, ::changeDue, { picking = "due" }, error = null, modifier = Modifier.fillMaxWidth())
@@ -477,13 +485,15 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                 if (r.people.rows.isNotEmpty() || people.isNotEmpty()) {
                     Group(label(R.string.day__taskGroupFor)) {
                         val place = r.group?.ifEmpty { label(R.string.kreis__areaGroupTasks) }
-                        Small(if (place == null) label(R.string.day__peopleFromContacts) else label(R.string.day__peopleFromGroup, place))
+                        if (!locked) Small(if (place == null) label(R.string.day__peopleFromContacts) else label(R.string.day__peopleFromGroup, place))
                         WhomPart(day, r, people, { people = it }, withMe) { withMe = it }
+                        if (locked) LockedLine(label(R.string.day__editorMembersReadOnly))
                         if (turns != null) TurnsPart(turnsOn, { turnsOn = it }, turns, hasDue && (ruleLocked || rep.on), { turnName(r, it, people) }) { turnsFirst = it }
                         if (place != null) {
                             SwitchLine(label(R.string.day__taskVisibleGroup), if (visible) label(R.string.day__taskVisibleOn, place) else label(R.string.day__taskVisibleOff), visible) { visible = it }
                         }
-                        if (people.isNotEmpty()) SwitchLine(label(R.string.day__editorRequiresApproval), null, approval) { approval = it }
+                        val asksHint = if (locked) label(R.string.day__editorRequiresApprovalReadOnlyHint) else null
+                        if (people.isNotEmpty() || (locked && approval)) SwitchLine(label(R.string.day__editorRequiresApproval), asksHint, approval) { approval = it }
                     }
                 }
                 Group(label(R.string.day__taskGroupWhat)) {
@@ -492,6 +502,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                         onValueChange = { description = it },
                         label = { Text(label(R.string.day__descriptionOptional)) },
                         minLines = 2,
+                        readOnly = locked,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     TaskPhotosField(photos, making != null, day.tasks.photos::bytes, onRemove = { p -> photos = photos.filter { it.id != p.id } }) {
@@ -504,6 +515,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                     val none = color.isEmpty()
                     FilterChip(
                         selected = none,
+                        enabled = !locked,
                         onClick = { color = "" },
                         label = { Text(label(R.string.day__editorColorNone)) },
                         leadingIcon = if (none) {
@@ -534,7 +546,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                 } else if (!editing && !(sw.listOn && sw.listId.isNotEmpty())) {
                     Small(label(R.string.day__editorSubtasksNeedSave))
                 }
-            }
+            } }
         }
     }
 }
@@ -542,8 +554,10 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
 /** The people of the task: me first, then one row per contact; a member who is no contact any more keeps a row under the stored name. */
 @Composable
 private fun WhomPart(day: DayView, r: TaskRead, people: List<String>, onPeople: (List<String>) -> Unit, withMe: Boolean, onWithMe: (Boolean) -> Unit) {
-    val known = r.people.rows
-    val left = r.of.people.filterKeys { id -> known.none { r.people.same(it.id, id) } }
+    // Somebody else's task names who got it; the contacts offer nothing there.
+    val known = if (r.of.locked) emptyList() else r.people.rows
+    val left = r.of.people.filterKeys { id -> known.none { r.people.same(it.id, id) } }.entries
+        .fold(emptyList<Pair<String, String>>()) { all, (id, name) -> if (all.any { r.people.same(it.first, id) }) all else all + (id to name) }
     val rows = listOf(PersonRow(SELF_ROW, label(R.string.day__peopleSelfRow, r.ownName.ifEmpty { label(R.string.menschen__unknownLabel) }), label(R.string.day__peopleYou))) +
         known.map { PersonRow(it.id, it.label, it.label) } + left.map { (id, name) -> PersonRow(id, name, name) }
     val pickedRows = rows.drop(1).map { it.value }.filter { row -> people.any { r.people.same(it, row) } }
@@ -580,6 +594,7 @@ private fun TaskReminders(rows: List<TaskReminderRow>, hasDue: Boolean, onPickDa
     val colors = Aregoland.colors
     val name = label(R.string.day__taskCard__reminder)
     val customName = label(R.string.calendar__reminderCustomValue)
+    val look = LocalLookOnly.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(name, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = colors.textMuted)
         rows.forEachIndexed { i, r ->
@@ -589,7 +604,7 @@ private fun TaskReminders(rows: List<TaskReminderRow>, hasDue: Boolean, onPickDa
                 TimeField(label(R.string.day__reminderTime), clockOf(r.minutes), enabled = true, error = null, modifier = Modifier.width(104.dp)) { t ->
                     if (TIME.matches(t)) put(r.copy(minutes = t.take(2).toInt() * 60 + t.takeLast(2).toInt()))
                 }
-                IconButton(onClick = { onChange(rows.filterIndexed { j, _ -> j != i }) }) {
+                if (!look) IconButton(onClick = { onChange(rows.filterIndexed { j, _ -> j != i }) }) {
                     Glyph(R.drawable.ic_x, label(R.string.day__taskPhotoRemove), size = 18.dp)
                 }
             }
@@ -605,7 +620,7 @@ private fun TaskReminders(rows: List<TaskReminderRow>, hasDue: Boolean, onPickDa
             }
         }
         if (!hasDue && rows.any { it.choice != "date" }) Small(label(R.string.day__editorReminderNeedsDueDate))
-        TextButton(onClick = onAdd) {
+        if (!look) TextButton(onClick = onAdd) {
             Glyph(R.drawable.ic_plus, contentDescription = null, size = 16.dp)
             Text(" " + label(R.string.calendar__bdAddReminder))
         }

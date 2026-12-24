@@ -55,7 +55,7 @@ private const val PEOPLE_SEARCH_FROM = 9
 /** One row of „Für wen": [label] in the list, [short] in the closed row („Du" for me). */
 internal data class PersonRow(val value: String, val label: String, val short: String)
 
-/** [placeName] = the group the people come from: with everybody ticked the row says „Alle aus …". */
+/** [placeName] = the group the people come from: with everybody ticked the row says „Alle aus …". On a page only to look at it stays closed. */
 @Composable
 internal fun PeoplePart(rows: List<PersonRow>, picked: List<String>, placeName: String? = null, onChange: (List<String>) -> Unit) {
     val colors = Aregoland.colors
@@ -78,7 +78,7 @@ internal fun PeoplePart(rows: List<PersonRow>, picked: List<String>, placeName: 
                 Text(line, style = MaterialTheme.typography.bodySmall, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val button = label(if (open) R.string.common__done else R.string.common__change)
-            TextButton(
+            if (!LocalLookOnly.current) TextButton(
                 onClick = { open = !open },
                 modifier = Modifier.heightIn(min = 44.dp).semantics { contentDescription = "$button, $title" },
             ) { Text(button, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.accent) }

@@ -162,16 +162,18 @@ internal fun ReminderPart(day: DayView, rows: List<ReminderRow>, onChange: (List
 /** A plain select (0.1.32) of [options] (id to shown text). */
 @Composable
 internal fun PickSelect(options: List<Pair<String, String>>, value: String, name: String, modifier: Modifier, onPick: (String) -> Unit) {
+    val enabled = !LocalLookOnly.current
     var expanded by remember { mutableStateOf(false) }
-    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }, modifier = modifier) {
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it && enabled }, modifier = modifier) {
         OutlinedTextField(
             value = options.firstOrNull { it.first == value }?.second.orEmpty(),
             onValueChange = {},
             readOnly = true,
+            enabled = enabled,
             singleLine = true,
             trailingIcon = { Glyph(if (expanded) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, contentDescription = null) },
             colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
-            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable, true).semantics { contentDescription = name },
+            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled).semantics { contentDescription = name },
         )
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { (id, text) ->

@@ -184,7 +184,7 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
                                     final = label(R.string.day__listDeleteFinal),
                                     onCancel = { asking = false },
                                     onConfirm = ::remove,
-                                ) { if (r.of?.people.orEmpty().isNotEmpty()) Small(label(R.string.day__editorListDeleteSharedHint)) }
+                                ) { if (!locked && r.of?.people.orEmpty().isNotEmpty()) Small(label(R.string.day__editorListDeleteSharedHint)) }
                             } else {
                                 if (id != null) {
                                     OutlinedButton(
@@ -290,8 +290,9 @@ private fun ViewersPart(rows: List<InvitePeople.Row>, picked: List<String>, onCh
     }
 }
 
+/** Why the page takes nothing, with a lock before it. */
 @Composable
-private fun LockedLine(text: String) {
+internal fun LockedLine(text: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Glyph(R.drawable.ic_lock, null, tint = Aregoland.colors.textMuted, size = 16.dp)
         Small(text)

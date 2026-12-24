@@ -634,6 +634,7 @@ internal fun Group(title: String, padded: Boolean = true, content: @Composable (
 /** A date typed as „TT.MM.JJJJ" (0.1.37), the calendar glyph opens the day grid; holds `YYYY-MM-DD`. */
 @Composable
 internal fun DateField(name: String, iso: String, onChange: (String) -> Unit, onPick: () -> Unit, error: String?, modifier: Modifier) {
+    val enabled = !LocalLookOnly.current
     val mask = listOf(R.string.common__dateMaskDay, R.string.common__dateMaskMonth, R.string.common__dateMaskYear).map { label(it) }.joinToString(".")
     var text by remember { mutableStateOf(shownDate(iso)) }
     // A date set from outside (the day grid, the moved start) shows; a half-typed one stays as typed.
@@ -647,10 +648,11 @@ internal fun DateField(name: String, iso: String, onChange: (String) -> Unit, on
         label = { Text(name) },
         placeholder = { Text(mask) },
         singleLine = true,
+        enabled = enabled,
         isError = error != null,
         supportingText = error?.let { { Text(it) } },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        trailingIcon = { IconButton(onClick = onPick) { Glyph(R.drawable.ic_calendar, label(R.string.common__pickDate)) } },
+        trailingIcon = { IconButton(onClick = onPick, enabled = enabled) { Glyph(R.drawable.ic_calendar, label(R.string.common__pickDate)) } },
         modifier = modifier,
     )
 }
@@ -668,7 +670,7 @@ internal fun TimeField(name: String, value: String, enabled: Boolean, error: Str
         },
         label = { Text(name) },
         singleLine = true,
-        enabled = enabled,
+        enabled = enabled && !LocalLookOnly.current,
         isError = error != null,
         supportingText = error?.let { { Text(it) } },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),

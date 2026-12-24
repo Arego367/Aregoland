@@ -112,6 +112,7 @@ private fun draftOf(a: JSONArray) = TaskDraft(a.getString(0), a.getString(1))
 @Composable
 internal fun TaskWaitParts(v: TaskDepends, of: TaskEditing, onPick: () -> Unit, onChange: (TaskDepends) -> Unit) {
     val locale = appFormatLocale()
+    val look = LocalLookOnly.current
     SwitchLine(label(R.string.day__editorWaitsOn), null, v.waitsOn) { onChange(v.copy(waitsOn = it)) }
     if (v.waitsOn) {
         v.rows.forEachIndexed { i, row ->
@@ -120,10 +121,11 @@ internal fun TaskWaitParts(v: TaskDepends, of: TaskEditing, onPick: () -> Unit, 
                 if (!row.event) WaitAmount(row, name) { next -> onChange(v.copy(rows = v.rows.mapIndexed { j, x -> if (j == i) next else x })) }
             }
         }
-        if (of.choices.any { c -> v.rows.none { it.key == c.key } }) {
+        if (!look && of.choices.any { c -> v.rows.none { it.key == c.key } }) {
             OutlinedButton(onClick = onPick, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) { Text(label(R.string.day__editorBlockerAdd)) }
         }
     }
+    if (look) return
     SwitchLine(label(R.string.day__editorBeforeTask), label(R.string.day__editorBeforeTaskHint), v.beforeOn) { onChange(v.copy(beforeOn = it)) }
     if (v.beforeOn) {
         v.drafts.forEachIndexed { i, d ->
@@ -171,7 +173,7 @@ private fun WaitCard(glyph: Int, name: String, onRemove: () -> Unit, badge: Stri
             Glyph(glyph, null, tint = if (badge == null) colors.textMuted else colors.accent, size = 16.dp)
             Text(name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.text)
             if (badge != null) Text(badge, style = MaterialTheme.typography.labelSmall, color = colors.accent)
-            IconButton(onClick = onRemove) { Glyph(R.drawable.ic_x, label(R.string.day__editorBlockerRemove) + ": " + name, size = 18.dp) }
+            if (!LocalLookOnly.current) IconButton(onClick = onRemove) { Glyph(R.drawable.ic_x, label(R.string.day__editorBlockerRemove) + ": " + name, size = 18.dp) }
         }
         content()
     }
@@ -182,7 +184,7 @@ private fun WaitCard(glyph: Int, name: String, onRemove: () -> Unit, badge: Stri
 private fun WaitAmount(row: TaskWaitRow, name: String, onChange: (TaskWaitRow) -> Unit) {
     val colors = Aregoland.colors
     Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        EvenSegments(listOf(R.string.day__editorTriggerModeCount, R.string.day__editorTriggerModeTime), if (row.byDays) 1 else 0) { onChange(row.copy(byDays = it == 1)) }
+        EvenSegments(listOf(R.string.day__editorTriggerModeCount, R.string.day__editorTriggerModeTime), if (row.byDays) 1 else 0, !LocalLookOnly.current) { onChange(row.copy(byDays = it == 1)) }
         val what = label(if (row.byDays) R.string.day__editorTriggerDaysLabel else R.string.day__editorTriggerCountLabel)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             NumberBox(if (row.byDays) row.days else row.times, what, Modifier.width(88.dp)) { onChange(if (row.byDays) row.copy(days = it) else row.copy(times = it)) }
@@ -326,6 +328,7 @@ internal fun TaskSubsGroup(day: DayView, id: String, title: String, onTitle: (St
                 if (sub.opens) Glyph(R.drawable.ic_chevron_right, null, Modifier.mirrorInRtl(), tint = colors.textMuted, size = 14.dp)
             }
         }
+        if (LocalLookOnly.current) return@Group
         val field = label(R.string.day__editorSubtaskPlaceholder)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             OutlinedTextField(

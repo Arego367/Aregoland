@@ -437,7 +437,7 @@ const TaskListEditorModal: FC<Props> = ({
           finalDescription={t("day.listDeleteFinal")}
           onConfirm={onDelete}
         >
-          {sharedMemberCount > 0 && (
+          {!readOnly && sharedMemberCount > 0 && (
             <NoticeBox tone="info">
               {t("day.editorListDeleteSharedHint")}
             </NoticeBox>

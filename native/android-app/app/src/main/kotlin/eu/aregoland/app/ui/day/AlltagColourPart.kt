@@ -122,7 +122,7 @@ internal fun ColourRow(paint: DayPaint, row: List<String>, color: String, onColo
         Box(
             Modifier
                 .size(48.dp)
-                .clickable(role = Role.Button, onClickLabel = more, onClick = onMore)
+                .clickable(enabled = !LocalLookOnly.current, role = Role.Button, onClickLabel = more, onClick = onMore)
                 .semantics { contentDescription = more },
             contentAlignment = Alignment.Center,
         ) {
@@ -152,7 +152,7 @@ internal fun ColourSwatch(paint: DayPaint, value: String, name: String, chosen: 
     Column(
         Modifier
             .widthIn(min = 48.dp)
-            .selectable(selected = chosen, role = Role.RadioButton, onClick = onClick)
+            .selectable(selected = chosen, enabled = !LocalLookOnly.current, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = name }
             .padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

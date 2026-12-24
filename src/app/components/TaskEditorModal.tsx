@@ -828,7 +828,8 @@ export default function TaskEditorModal({
               rows={peopleRows}
               picked={peoplePicked}
               onChange={changePeople}
-              placeName={groupId || house ? placeName : undefined}
+              // Read only the rows are who got it, not everyone of the place.
+              placeName={!readOnly && (groupId || house) ? placeName : undefined}
               readOnly={!!readOnly}
             />
             {readOnly && (
@@ -1693,7 +1694,7 @@ export default function TaskEditorModal({
             <NoticeBox tone="danger">
               {t("day.editorHouseTaskDeleteHint")}
             </NoticeBox>
-          ) : sharedMemberCount > 0 && (
+          ) : !readOnly && sharedMemberCount > 0 && (
             <NoticeBox tone="info">
               {t("day.editorTaskDeleteSharedHint")}
             </NoticeBox>
