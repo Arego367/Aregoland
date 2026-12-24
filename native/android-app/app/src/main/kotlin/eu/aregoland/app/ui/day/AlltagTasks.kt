@@ -117,7 +117,7 @@ internal fun TasksCard(
                 if (sections.all { it.second.isEmpty() } && card.blocked.isEmpty() && withdrawn.isEmpty() && houses.count == 0) {
                     Hint(label(if (card.finished.isEmpty()) R.string.day__bubbleEmpty else R.string.day__allDoneToday))
                 }
-                TaskList(sections, houses.houses, card.atOnce, paint, acts)
+                if (sections.isNotEmpty() || houses.houses.isNotEmpty()) TaskList(sections, houses.houses, card.atOnce, paint, acts)
                 withdrawn.forEach { key(it.id) { WithdrawnTaskRow(it, paint, acts.onResendWithdrawal) } }
                 AddRow(label(R.string.day__taskNew), acts.onNew)
             }
@@ -158,7 +158,7 @@ private fun slots(card: DayTaskCard, marks: List<JustFinished>): List<Pair<Strin
         val out: MutableList<Slot> = card.sections.firstOrNull { it.group == group }?.rows.orEmpty().mapTo(ArrayList<Slot>()) { Slot.Card(it) }
         done.filter { it.mark.group == group }.forEach { out.add(minOf(it.mark.at, out.size), it) }
         group to out
-    }
+    }.filter { it.second.isNotEmpty() } // no heading over nothing (the web's `cardsWithUndo`)
 }
 
 /** `FixedTaskList`: as high as the first N cards; a missing one, and one with photos, counts like the first without. */
@@ -169,13 +169,16 @@ private fun TaskList(sections: List<Pair<String?, List<Slot>>>, houses: List<Pai
     val pictured = sections.flatMap { it.second }.filter { it is Slot.Card && it.row.photos.isNotEmpty() }.mapTo(HashSet()) { it.key }
     val plain = ids.firstOrNull { it !in pictured }
     val first = if (plain != null) heights[plain] else if (ids.isEmpty()) null else with(LocalDensity.current) { PLAIN_CARD.roundToPx() }
-    val max: Dp = if (first == null) {
-        Dp.Unspecified
+    val max: Dp? = if (first == null) {
+        null
     } else {
         with(LocalDensity.current) { (0 until atOnce).sumOf { i -> ids.getOrNull(i)?.takeIf { it !in pictured }?.let { heights[it] } ?: first }.toDp() } + GAP * (atOnce - 1)
     }
+    // It stands inside the scrolling page: without a height of its own (nothing measured yet, no card at all) it must not
+    // scroll itself — Compose ends the app over a scroll area without a height (4477xx).
+    val scroll = rememberScrollState()
     Column(
-        Modifier.fillMaxWidth().heightIn(max = max).verticalScroll(rememberScrollState()),
+        Modifier.fillMaxWidth().then(if (max == null) Modifier else Modifier.heightIn(max = max).verticalScroll(scroll)),
         verticalArrangement = Arrangement.spacedBy(GAP),
     ) {
         sections.forEach { (group, slots) ->

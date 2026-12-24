@@ -17,14 +17,25 @@ import org.json.JSONTokener
 /** One question to a part of card 5; its answer `v` (null when absent or `undefined` — the mark never reads as a record). */
 fun AppCore.askDay(part: String, q: String, args: JSONObject = JSONObject()): Any? {
     val question = JSONObject().put(part, JSONObject().put("q", q).put("args", args.toString()))
-    val answer = JSONTokener(query(CARD_DAY, question.toString())).nextValue() as? JSONObject ?: return null
-    return answer.opt("v")?.takeUnless(::isUndef)
+    return dayAnswer(query(CARD_DAY, question.toString()), part, q)
 }
 
 /** One action of a part of card 5 (the web's `actDay`); its answer `v` (null when absent or `undefined`). */
 fun AppCore.actDay(part: String, q: String, args: JSONObject = JSONObject()): Any? {
     val action = JSONObject().put(part, JSONObject().put("q", q).put("args", args.toString()))
-    val answer = JSONTokener(act(CARD_DAY, action.toString())).nextValue() as? JSONObject ?: return null
+    return dayAnswer(act(CARD_DAY, action.toString()), part, q)
+}
+
+/**
+ * Card 5 answers with a JSON TEXT that holds the text `{"v": …}` (`answer` in
+ * `core/src/cards/day/mod.rs`; the web reads it twice too: `queryCard`, then
+ * `answered`), unlike the other cards' plain records. Any other shape breaks
+ * the contract and throws: read as „no answer", it once looked like a broken
+ * packet or an empty day (4477xx).
+ */
+private fun dayAnswer(raw: String, part: String, q: String): Any? {
+    val text = JSONTokener(raw).nextValue() as? String ?: throw IllegalStateException("day $part.$q: the answer is no text")
+    val answer = JSONTokener(text).nextValue() as? JSONObject ?: throw IllegalStateException("day $part.$q: the answer text holds no record")
     return answer.opt("v")?.takeUnless(::isUndef)
 }
 
