@@ -92,8 +92,11 @@ export const ShieldedContext = createContext(false);
  * Prüfwerkzeug liest). Das ist der Fall „ein Dialog stand offen, als die Sperre
  * zuging" — die App legt sich von selbst schlafen (`useAutoLock`), der Dialog
  * bliebe sonst am Rumpf hängen und läge vor der Sperre offen da.
+ *
+ * 6864: `doc` is the document the opener stands in. Only the test devices draw
+ * into another one, a frame of a given window size; there the layer belongs too.
  */
-export function useOverlayHost(active: boolean): HTMLElement | null {
+export function useOverlayHost(active: boolean, doc: Document = document): HTMLElement | null {
   const [host, setHost] = useState<HTMLElement | null>(null);
   const abgeschirmt = useContext(ShieldedContext);
 
@@ -123,15 +126,15 @@ export function useOverlayHost(active: boolean): HTMLElement | null {
       setHost(null);
       return;
     }
-    const node = document.createElement("div");
+    const node = doc.createElement("div");
     node.setAttribute(OVERLAY_HOST_ATTR, "");
-    document.body.appendChild(node);
+    doc.body.appendChild(node);
     setHost(node);
     return () => {
       node.remove();
       setHost(null);
     };
-  }, [active]);
+  }, [active, doc]);
 
   return host;
 }
@@ -198,7 +201,7 @@ export function useAriaHideOutside(host: HTMLElement | null, active: boolean): v
 
   useEffect(() => {
     if (!active || !host) return;
-    outside.current = Array.from(document.body.children).filter(
+    outside.current = Array.from(host.ownerDocument.body.children).filter(
       (el) =>
         el !== host &&
         !el.contains(host) &&
@@ -255,6 +258,8 @@ export function useBlockOutsidePointerEvents(host: HTMLElement | null, active: b
     // der Ebenen danach wieder zugreifen, spielt für den Zähler keine Rolle.
     if (!active || !host || abgeschirmt) return;
     host.style.pointerEvents = "auto";
+    // 6864: a layer in a frame leaves the page around it alone.
+    if (host.ownerDocument !== document) return;
     if (outsideBlocks === 0) {
       bodyPointerEventsBefore = document.body.style.pointerEvents;
       document.body.style.pointerEvents = "none";
@@ -561,8 +566,10 @@ function px(value: string): number {
  * geschrieben, also läge hier während des Herunterfahrens der alte, viel zu
  * große Wert an, und die Fläche bliebe danach unnötig klein.
  */
-function visibleViewport(): VisibleBox {
-  const root = document.documentElement;
+function visibleViewport(doc: Document): VisibleBox {
+  const root = doc.documentElement;
+  // 6864: a frame has no system bars and no banner row of its own.
+  if (doc !== document) return { top: 0, right: root.clientWidth, bottom: root.clientHeight, left: 0 };
   const style = getComputedStyle(insetProbe());
   return {
     // 1966af: Oben endet der Platz auch am Hinweis „Nachrichten kommen gerade
@@ -623,7 +630,7 @@ export function useAnchoredPosition(options: AnchorOptions): {
     // Gerechnet wird im SICHTBAREN Teil des Fensters, nicht in der ganzen
     // Layout-Fläche: was hinter der System-Navigationsleiste liegt, ist kein
     // Platz.
-    const view = visibleViewport();
+    const view = visibleViewport(anchor.ownerDocument);
     const pad = collisionPadding;
     // `scrollHeight` lässt den Rahmen weg — der Unterschied zu `offsetHeight`
     // ist genau er (plus eine etwaige Roll-Leiste).
@@ -707,12 +714,13 @@ export function useAnchoredPosition(options: AnchorOptions): {
     const observer = new ResizeObserver(measure);
     observer.observe(content);
     observer.observe(anchor);
-    window.addEventListener("scroll", measure, true);
-    window.addEventListener("resize", measure);
+    const view = anchor.ownerDocument.defaultView ?? window;
+    view.addEventListener("scroll", measure, true);
+    view.addEventListener("resize", measure);
     return () => {
       observer.disconnect();
-      window.removeEventListener("scroll", measure, true);
-      window.removeEventListener("resize", measure);
+      view.removeEventListener("scroll", measure, true);
+      view.removeEventListener("resize", measure);
     };
   }, [open, anchor, content, measure]);
 

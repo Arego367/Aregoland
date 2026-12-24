@@ -268,22 +268,24 @@ async function checkBar(at: string, page: Document, size: Size, video: boolean):
   const one = boxOf(buttons[0]!).width + parseFloat(page.defaultView!.getComputedStyle(bar).columnGap);
   if (menuButton && (buttons.length + 1) * one - (one - boxOf(buttons[0]!).width) <= boxOf(bar).width) throw new Error(`${at}: ein Knopf steht im Menü, für den Platz in der Reihe ist`);
   if (!menuButton) return;
-  // The menu opens in the page itself, over the frame's place: both start at the top left corner.
-  menuButton.dispatchEvent(new page.defaultView!.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
-  const menu = () => document.querySelector<HTMLElement>(`[role="menu"][aria-labelledby="${CSS.escape(menuButton.id)}"]`);
+  // The menu opens in the frame too, so the banner and the size of the page around it change nothing.
+  const { KeyboardEvent: Key } = page.defaultView!;
+  menuButton.dispatchEvent(new Key('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  const menu = () => page.querySelector<HTMLElement>(`[role="menu"][aria-labelledby="${CSS.escape(menuButton.id)}"]`);
   try {
     for (const end = Date.now() + 3_000; !menu()?.querySelector('[role="menuitem"]') && Date.now() < end;) await wait(20);
     const entries = [...menu()?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []];
     const missing = away.filter((word) => !entries.some((entry) => entry.textContent?.trim() === word));
     if (missing.length || entries.length !== away.length) throw new Error(`${at}: im Menü fehlt ${missing.join(', ') || 'nichts'}, es hat ${entries.length} Einträge`);
     for (const entry of entries) {
-      entry.scrollIntoView({ block: 'nearest' });
+      const list = menu()!;
+      list.scrollTop += Math.max(0, boxOf(entry).bottom - boxOf(list).bottom + 4) - Math.max(0, boxOf(list).top - boxOf(entry).top + 4);
       const b = boxOf(entry);
       if (b.height < TOUCH - SLACK) throw new Error(`${at}, Menü „${entry.textContent}“: nur ${sizeOf(b)}`);
       if (!inside(b, wholeWindow) || !inside(b, boxOf(menu()!))) throw new Error(`${at}, Menü „${entry.textContent}“: lässt sich nicht ganz ins Bild schieben`);
     }
   } finally {
-    menu()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    menu()?.dispatchEvent(new Key('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
     for (const end = Date.now() + 3_000; menu() && Date.now() < end;) await wait(20);
   }
 }

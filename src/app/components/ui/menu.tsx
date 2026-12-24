@@ -208,7 +208,7 @@ export function MenuSurface({
   labelledBy,
   children,
 }: MenuSurfaceProps) {
-  const host = useOverlayHost(open);
+  const host = useOverlayHost(open, anchor?.ownerDocument);
   const [content, setContent] = useState<HTMLDivElement | null>(null);
   const { style: position } = useAnchoredPosition({
     anchor,
