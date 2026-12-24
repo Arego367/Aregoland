@@ -165,6 +165,7 @@ import { learnPeerBundleOffer } from "@/app/lib/space-bundle-exchange";
 import { founderBehindPinnedSibling, dropFounderSiblingEntries } from '@/app/lib/space-founder-sibling';
 import { admitSpaceSync } from "@/app/lib/space-sync-admission";
 import { houseNodeReaders } from "@/app/lib/node-sender-keys";
+import { sweepCallSenderKeys } from "@/app/lib/sender-keys";
 import { admitInboxMessage, type InboxProofContext } from "@/app/lib/inbox-sender-proof";
 import { answerPairKnock } from "@/app/lib/pair-knock";
 import { registerOwnHouseApplier, type OwnHouseApplier } from "@/app/lib/own-house-mirror";
@@ -402,6 +403,8 @@ export function useInboxListener(args: InboxListenerArgs) {
           const gefegt = sweepSendingLedgerAtStart();
           if (gefegt.removed + gefegt.folded > 0) console.info(`[1834] Sendungs-Buch: ${gefegt.removed} weg, ${gefegt.folded} zusammengelegt`);
         } catch { /* das Aufräumen darf nichts aufhalten */ }
+        // 6897: and the keys of calls long over.
+        try { sweepCallSenderKeys(loadSpaces().map((s) => s.id)); } catch { /* tidying holds nothing up */ }
       }, () => undefined);
     }, 15_000);
     // 1817p: Die Frist dieser Angabe ist die Verbindung selbst, kein Datum —

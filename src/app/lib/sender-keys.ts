@@ -204,6 +204,19 @@ export function pruneReceivedSenderKeysOfNonMembers(): number {
   return got.dropped;
 }
 
+/**
+ * 6897: call keys (`call:<house>`, `call:group:<id>`) serve one call. A house
+ * cleared before its key was taken along, or a page that ended in the middle
+ * of a group call, left them for good — 1,486 on one test device. Runs once at
+ * start: a key older than a day, of no house still listed, goes.
+ */
+export function sweepCallSenderKeys(houseIds: readonly string[], now: number = Date.now()): void {
+  const own = skStore<string | null>("ownCallSweep", { text: textOf(OWN_KEYS_STORAGE), houses: houseIds, now });
+  if (own !== null) writeLocal(OWN_KEYS_STORAGE, own);
+  const received = skStore<string | null>("recvCallSweep", { text: textOf(RECEIVED_KEYS_STORAGE), houses: houseIds, now });
+  if (received !== null) writeLocal(RECEIVED_KEYS_STORAGE, received);
+}
+
 /** Räumt alle empfangenen Keys eines Absenders auf (z.B. nach Austritt). */
 export function dropReceivedSenderKeysOf(senderDeviceId: string): void {
   const next = skStore<string | null>("recvDropOf", { text: textOf(RECEIVED_KEYS_STORAGE), sender: senderDeviceId });

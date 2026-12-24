@@ -14,6 +14,9 @@
 //!   sender is refused when it arrives; a channel's keys and a sender's keys
 //!   are cleared; every proven-removed sender's keys are pruned (the count
 //!   answered); a key of no house (a group call's) is left alone;
+//! * **call keys** (`call:<house>`, `call:group:<id>`) serve one call: what a
+//!   call left behind (house gone, page ended in the call) goes a day later
+//!   (6897) — a key of a house still listed stays;
 //! * **ready** for encrypted sending: an own key, and a received key of every
 //!   other member.
 //!
@@ -171,6 +174,31 @@ fn recv_get(cx: &Context, text: Option<&Jv>, sender: Option<&Jv>, channel: Optio
     Ok(json!({ "entry": null, "text": null }))
 }
 
+/// A call's key is swept this long after it was made (6897).
+pub const CALL_KEY_KEEP_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
+
+/// 6897: is this the key of a call that is over? A `call:` channel of no
+/// listed house, older than a day. No readable time: kept.
+fn call_leftover(channel: &str, entry: Option<&Jv>, stamp: &str, houses: &[Jv], now: f64) -> bool {
+    let Some(id) = channel.strip_prefix("call:") else { return false };
+    if houses.iter().any(|h| h.is_str(id)) {
+        return false;
+    }
+    let at = match entry.and_then(|e| e.get(stamp)) {
+        Some(Jv::Str(t)) => crate::transport::sync::json::parse_iso(&lossy(t)),
+        _ => None,
+    };
+    at.is_some_and(|at| now - at as f64 > CALL_KEY_KEEP_MS)
+}
+
+/// The houses and the time a sweep is given; both must be there.
+fn sweep_args(a: &Jv) -> Result<(Vec<Jv>, f64), CoreError> {
+    match (a.get("houses"), a.get("now")) {
+        (Some(Jv::Arr(h)), Some(Jv::Num(n))) => Ok((h.clone(), *n)),
+        _ => Err(bad("skstore: a sweep needs `houses` and `now`".into())),
+    }
+}
+
 pub fn query(cx: &Context, v: &Value) -> Result<Value, CoreError> {
     let (q, mut m) = Members::tagged(v.clone(), "q", "sender-key store question").map_err(bad)?;
     let a = args(&mut m)?;
@@ -236,6 +264,44 @@ pub fn query(cx: &Context, v: &Value) -> Result<Value, CoreError> {
             }
             remove(&mut map, &ch);
             Value::String(map.text())
+        }
+        "ownCallSweep" => {
+            let (houses, now) = sweep_args(&a)?;
+            let mut map = read(t);
+            let gone: Vec<String> = match &map {
+                Jv::Obj(o) => o.keys().filter(|c| call_leftover(c, o.get(c), "generatedAt", &houses, now)).map(str::to_string).collect(),
+                _ => Vec::new(),
+            };
+            if gone.is_empty() {
+                return Ok(Value::Null);
+            }
+            for c in &gone {
+                remove(&mut map, c);
+            }
+            Value::String(map.text())
+        }
+        "recvCallSweep" => {
+            let (houses, now) = sweep_args(&a)?;
+            let mut map = read(t);
+            let senders = if matches!(map, Jv::Obj(_)) { keys_of(&map) } else { Vec::new() };
+            let mut changed = false;
+            for s in senders {
+                let Some(mut by @ Jv::Obj(_)) = member(&map, &s)? else { continue };
+                let gone: Vec<String> = keys_of(&by).into_iter().filter(|c| call_leftover(c, by.get(c), "receivedAt", &houses, now)).collect();
+                if gone.is_empty() {
+                    continue;
+                }
+                for c in &gone {
+                    remove(&mut by, c);
+                }
+                if key_count(&by) == 0 {
+                    remove(&mut map, &s);
+                } else {
+                    assign(&mut map, &s, by)?;
+                }
+                changed = true;
+            }
+            if changed { Value::String(map.text()) } else { Value::Null }
         }
         "recvGet" => recv_get(cx, t, a.get("sender"), a.get("channel"))?,
         "recvSave" => {

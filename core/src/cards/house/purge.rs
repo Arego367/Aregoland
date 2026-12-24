@@ -462,7 +462,11 @@ fn plan_into(p: &mut Pots, channels: &mut Vec<Jv>, media: &mut Vec<Jv>, transfer
             p.write("aregoland_spaces_order", &Jv::Arr(list.iter().filter(|x| !x.strict_eq(&sid)).cloned().collect()));
         }
     }
-    channel_pots(p, channels, media, transfers);
+    // 6897: the house call's keys lie under `call:<house>`, a channel no house
+    // lists — a cleared house left its call key behind for good.
+    let mut keyed = channels.clone();
+    keyed.push(js::s(&format!("call:{skey}")));
+    channel_pots(p, &keyed, media, transfers);
     // The rooms: pending MLS welcomes, the floating rooms by house.
     for r in &rooms {
         p.drop(&format!("aregoland_mls_welcome_pending_{}", text_key(r)));
