@@ -140,34 +140,53 @@ export interface ScenarioPlan {
 /**
  * The scenarios this device runs in one round: all it has the capabilities
  * for, minus those the plan switches off and those whose `everyMs` has not
- * passed since their last run here (`lastAt`, ms), in category order (catalog
- * order within a category).
+ * passed since their last run here, in category order (catalog order within a
+ * category). 6915: a daily pause does not hold a scenario that was red here
+ * once a change to one of its sections (`touched`) came with this page
+ * (`pageLoadedAt`) and not with the red run's.
  */
 export function runnableScenarios(
   catalog: readonly Scenario[],
   caps: ReadonlySet<Capability>,
   plan: ScenarioPlan = {},
-  lastAt: (id: string) => number | undefined = () => undefined,
+  lastRun: (id: string) => LastRun | undefined = () => undefined,
+  touched: Readonly<Record<string, number>> = {},
+  pageLoadedAt = 0,
   now = Date.now(),
 ): Scenario[] {
   const list = catalog.map((s) => {
-    const at = s.everyMs ? lastAt(s.id) : undefined;
+    const last = lastRun(s.id);
     return {
       id: s.id,
       category: s.category,
       needs: [...s.needs],
+      sections: [...s.sections],
       ...(s.everyMs !== undefined ? { everyMs: num(s.everyMs) } : {}),
-      ...(at !== undefined ? { lastAt: num(at) } : {}),
+      ...(last ? { last: lastFact(last) } : {}),
     };
   });
-  const picked = askTestCore<number[]>({ q: 'runnable', list, caps: [...caps], disabled: [...(plan.disabled ?? [])], now: num(now) });
+  const picked = askTestCore<number[]>({
+    q: 'runnable',
+    list,
+    caps: [...caps],
+    disabled: [...(plan.disabled ?? [])],
+    touched: Object.entries(touched).map(([t, at]) => [t, num(at)]),
+    pageLoadedAt: num(pageLoadedAt),
+    now: num(now),
+  });
   return picked.map((i) => catalog[i]);
 }
 
-/** When a scenario last ran here, and when the code that ran it was loaded (3550). */
+/** When a scenario last ran here, when the code that ran it was loaded (3550), and whether it was red (6915). */
 export interface LastRun {
   at: number;
   loadedAt: number;
+  red?: boolean;
+}
+
+/** A last run as the core reads it. */
+function lastFact(last: LastRun): { at: number | string; loadedAt: number | string; red: boolean } {
+  return { at: num(last.at), loadedAt: num(last.loadedAt), red: last.red === true };
 }
 
 /** Does a touched card section (`6.73`, a whole card `6.*`) cover a scenario's section? */
@@ -196,7 +215,7 @@ export function orderRound(
 ): Scenario[] {
   const rows = list.map((s) => {
     const last = lastRun(s.id);
-    return { sections: [...s.sections], ...(last ? { last: { at: num(last.at), loadedAt: num(last.loadedAt) } } : {}) };
+    return { sections: [...s.sections], ...(last ? { last: lastFact(last) } : {}) };
   });
   const entries = Object.entries(touched).map(([t, at]) => [t, num(at)]);
   const order = askTestCore<number[]>({ q: 'orderRound', list: rows, touched: entries, pageLoadedAt: num(pageLoadedAt) });
@@ -218,7 +237,7 @@ export function liftOf(
     q: 'liftOf',
     sections: [...s.sections],
     touched: entries.map(([t, at]) => [t, num(at)]),
-    ...(last ? { last: { at: num(last.at), loadedAt: num(last.loadedAt) } } : {}),
+    ...(last ? { last: lastFact(last) } : {}),
     pageLoadedAt: num(pageLoadedAt),
   });
 }
@@ -265,7 +284,7 @@ export function roundQueue(
       needs: [...s.needs],
       sections: [...s.sections],
       ...(s.everyMs !== undefined ? { everyMs: num(s.everyMs) } : {}),
-      ...(last ? { last: { at: num(last.at), loadedAt: num(last.loadedAt) } } : {}),
+      ...(last ? { last: lastFact(last) } : {}),
     };
   });
   const entries = Object.entries(touched).map(([t, at]) => [t, num(at)]);

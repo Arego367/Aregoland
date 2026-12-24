@@ -462,8 +462,10 @@ export function answerAuftrag(db, { role, at, text }) {
  * knows its capabilities, its pauses and which code it ran. One row per role,
  * the newest replaces the last; CC reads them with the results.
  */
-export const QUEUE_MAX = 300;
-export const QUEUE_BODY_MAX = 32_768;
+// 6915: well above the catalog. It passed the old 300 on 22.12. and every
+// device's queue was refused from then on — the KZ showed the last one kept.
+export const QUEUE_MAX = 1000;
+export const QUEUE_BODY_MAX = 131_072;
 const QUEUE_STATES = new Set(['vorn', 'reihe', 'pause', 'nicht']);
 
 export function ensureTestgeraeteQueueTable(db) {

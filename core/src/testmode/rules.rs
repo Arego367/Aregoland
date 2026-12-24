@@ -85,18 +85,24 @@ pub fn with_partner(caps: &[U16], partner_count: Option<f64>) -> Vec<U16> {
 
 // ── Which scenarios run (3461e, 3483, 3550) ───────────────────────────────
 
+/// 6915: from this `every_ms` on, a landed change to a red scenario's section
+/// ends its pause early (`runnable`). A shorter pause guards a pot the server
+/// keeps per address and is over soon anyway, so it always counts.
+pub const PAUSE_LIFT_FROM_MS: f64 = 24.0 * 3_600_000.0;
+
 /// What the selection reads of a scenario.
 #[derive(Debug, Clone, Default)]
 pub struct Candidate {
     pub id: U16,
     pub category: U16,
     pub needs: Vec<U16>,
+    pub sections: Vec<U16>,
     /// At most one run in this time on a device (3483) — for a scenario that
     /// spends a pot the server keeps per address, which all test devices
     /// behind one connection share. `None` (or 0): every round.
     pub every_ms: Option<f64>,
-    /// When it last ran here (ms); `None`: never.
-    pub last_at: Option<f64>,
+    /// Its last run here; `None`: never.
+    pub last: Option<LastRun>,
 }
 
 fn rank(category: &[u16]) -> i64 {
@@ -112,12 +118,21 @@ fn truthy(n: Option<f64>) -> Option<f64> {
 /// whose `every_ms` has not passed since their last run here, in category
 /// order (list order within a category; an unknown category goes first, as
 /// the web's `indexOf` ranks it −1).
-pub fn runnable(list: &[Candidate], caps: &[U16], disabled: &[U16], now: f64) -> Vec<usize> {
+///
+/// 6915: a daily pause (`PAUSE_LIFT_FROM_MS`) does not hold a scenario whose
+/// last run here was red once a change to one of its sections lifts it
+/// (`lift_of`: this page carries the change, the red run's code did not) — a
+/// fix is proven on the next round, not a day later. A green one, and a red
+/// one without a new change, keep the pause, so nothing loops.
+pub fn runnable(list: &[Candidate], caps: &[U16], disabled: &[U16], touched: &[(U16, f64)], page_loaded_at: f64, now: f64) -> Vec<usize> {
     let due = |s: &Candidate| match truthy(s.every_ms) {
         None => true,
-        Some(every) => match s.last_at {
+        Some(every) => match s.last {
             None => true,
-            Some(at) => now - at >= every,
+            Some(l) => {
+                now - l.at >= every
+                    || (l.red && every >= PAUSE_LIFT_FROM_MS && lift_of(&s.sections, touched, s.last, page_loaded_at).is_some())
+            }
         },
     };
     let mut rows: Vec<usize> = (0..list.len())
@@ -142,11 +157,13 @@ pub fn section_touched(touched: &[u16], section: &[u16]) -> bool {
     section == touched || under(touched)
 }
 
-/// When a scenario last ran here, and when the code that ran it was loaded (3550).
+/// When a scenario last ran here, when the code that ran it was loaded (3550),
+/// and whether it came out red (6915).
 #[derive(Debug, Clone, Copy)]
 pub struct LastRun {
     pub at: f64,
     pub loaded_at: f64,
+    pub red: bool,
 }
 
 /// 3550 (Aras): the round as a list that keeps turning. A scenario whose
@@ -247,12 +264,12 @@ pub fn round_queue(catalog: &[QueueRow], caps: &[U16], touched: &[(U16, f64)], p
             id: s.id.clone(),
             category: s.category.clone(),
             needs: s.needs.clone(),
+            sections: s.sections.clone(),
             every_ms: s.every_ms,
-            // The web hands `lastRun(id)?.at` in only for a scenario with `everyMs`.
-            last_at: if truthy(s.every_ms).is_some() { s.last.map(|l| l.at) } else { None },
+            last: s.last,
         })
         .collect();
-    let ran = runnable(&cands, caps, &[], now);
+    let ran = runnable(&cands, caps, &[], touched, page_loaded_at, now);
     let rows: Vec<(Vec<U16>, Option<LastRun>)> = ran.iter().map(|&i| (catalog[i].sections.clone(), catalog[i].last)).collect();
     let mut out: Vec<(usize, QueueState)> = order_round(&rows, touched, page_loaded_at)
         .into_iter()

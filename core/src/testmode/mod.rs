@@ -169,13 +169,13 @@ fn line_of(v: &Jv, k: &str) -> Result<Vec<(U16, Waiting)>, CoreError> {
         .collect()
 }
 
-/// `{at, loadedAt}`, absent or `null` none.
+/// `{at, loadedAt, red?}`, absent or `null` none.
 fn last_of(v: Option<&Jv>) -> Result<Option<LastRun>, CoreError> {
     match v {
         None | Some(Jv::Null) => Ok(None),
         Some(l) => {
             let mut l = Members::of(l, "last")?;
-            let run = LastRun { at: l.num("at")?, loaded_at: l.num("loadedAt")? };
+            let run = LastRun { at: l.num("at")?, loaded_at: l.num("loadedAt")?, red: l.flag("red") };
             l.done()?;
             Ok(Some(run))
         }
@@ -303,14 +303,16 @@ impl TestMode {
                         id: s.str("id")?.to_vec(),
                         category: s.str("category")?.to_vec(),
                         needs: strings(s.must("needs")?, "needs")?,
+                        sections: strings(s.must("sections")?, "sections")?,
                         every_ms: s.opt_num("everyMs")?,
-                        last_at: s.opt_num("lastAt")?,
+                        last: last_of(s.get("last"))?,
                     });
                     s.done()?;
                 }
                 let caps = strings(m.must("caps")?, "caps")?;
                 let disabled = strings(m.must("disabled")?, "disabled")?;
-                indices(rules::runnable(&cands, &caps, &disabled, m.num("now")?))
+                let touched = touched_of(m.must("touched")?)?;
+                indices(rules::runnable(&cands, &caps, &disabled, &touched, m.num("pageLoadedAt")?, m.num("now")?))
             }
             "sectionTouched" => Jv::Bool(rules::section_touched(m.str("touched")?, m.str("section")?)),
             "orderRound" => {

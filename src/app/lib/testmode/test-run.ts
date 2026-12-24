@@ -39,11 +39,12 @@ import { giveCameraLease, takeCameraLeaseFor, usesCamera } from '@/app/lib/testm
  * in memory made every device run an `everyMs` one again after each deploy —
  * five devices behind one address filled the support form's hourly pot.
  * 3550: for every scenario, with the load time of the code that ran it
- * (`<at>:<loadedAt>`) — the turning order reads both.
+ * (`<at>:<loadedAt>`) — the turning order reads both. 6915: a red run adds
+ * `:1` — a daily pause ends early for it when a change to its section is here.
  */
 const lastRunKey = localKeyFamily('aregoland_testlauf_zuletzt_', {
   stays: 'marker',
-  why: 'Wann ein Testszenario auf diesem Gerät zuletzt lief und wann der Code dazu geladen war (3483, 3550) — Zeitstempel des Testlaufs, kein Datum eines Menschen.',
+  why: 'Wann ein Testszenario auf diesem Gerät zuletzt lief, wann der Code dazu geladen war und ob es rot war (3483, 3550, 6915) — Zeitstempel des Testlaufs, kein Datum eines Menschen.',
 });
 
 /**
@@ -61,12 +62,12 @@ const pausedKey = localKey('aregoland_testlauf_angehalten', {
 const PAGE_LOADED_AT = Date.now();
 
 export function lastRun(id: string): LastRun | undefined {
-  const own = state.results[id]?.last.at;
-  if (own !== undefined) return { at: own, loadedAt: PAGE_LOADED_AT };
-  const [at, loadedAt] = (readLocal(lastRunKey(id)) ?? '').split(':').map(Number);
+  const own = state.results[id]?.last;
+  if (own) return { at: own.at, loadedAt: PAGE_LOADED_AT, red: !own.ok };
+  const [at, loadedAt, red] = (readLocal(lastRunKey(id)) ?? '').split(':').map(Number);
   if (!Number.isFinite(at) || at <= 0) return undefined;
   // A time from before 3550 has no load time: count it as run on code older than any change.
-  return { at, loadedAt: Number.isFinite(loadedAt) && loadedAt > 0 ? loadedAt : 0 };
+  return { at, loadedAt: Number.isFinite(loadedAt) && loadedAt > 0 ? loadedAt : 0, red: red === 1 };
 }
 
 export function lastRunAt(id: string): number | undefined {
@@ -205,7 +206,7 @@ export function useTestRun(): RunState {
 }
 
 function record(r: ScenarioResult): void {
-  writeLocal(lastRunKey(r.scenario), `${r.at}:${PAGE_LOADED_AT}`);
+  writeLocal(lastRunKey(r.scenario), `${r.at}:${PAGE_LOADED_AT}${r.ok ? '' : ':1'}`);
   const before = state.results[r.scenario];
   const redSince = r.ok ? null : before && !before.last.ok ? before.redSince : r.at;
   set({ results: { ...state.results, [r.scenario]: { last: r, redSince } } });
@@ -301,15 +302,15 @@ function round(probed: ReadonlySet<Capability>, startWith: Scenario | null, role
       markOrderTaken(order);
       return [ordered];
     }
-    const list = runnableScenarios(catalog, caps, {}, lastRunAt);
+    // Without the server's answer the rest still turns — nothing jumps ahead then.
+    const touched = (await fetchVorrang()) ?? {};
+    const list = runnableScenarios(catalog, caps, {}, lastRun, touched, PAGE_LOADED_AT);
     if (first && startWith) {
       first = false;
       const resumed = list.find((s) => s.id === startWith.id);
       if (resumed && await mayRun(resumed)) return [resumed];
     }
     first = false;
-    // Without the server's answer the rest still turns — nothing jumps ahead then.
-    const touched = (await fetchVorrang()) ?? {};
     // 3815: the whole queue from now to the KZ — its head is the one starting now.
     void reportQueue(roundQueue(catalog, caps, touched, lastRun, PAGE_LOADED_AT));
     return firstRunnable(orderRound(list, touched, lastRun, PAGE_LOADED_AT));
