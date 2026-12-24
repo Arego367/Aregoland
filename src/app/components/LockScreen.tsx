@@ -26,6 +26,7 @@ import LockEmergencyPanel, {
   LOCK_EMERGENCY_TITLE_ID,
 } from "./LockEmergencyPanel";
 import InlineError from "./InlineError";
+import UnlockWaitLine, { useUnlockWait } from "./UnlockWaitLine";
 
 /**
  * App-Sperre-Bildschirm (Aufgabe 1258 Sub c).
@@ -152,18 +153,17 @@ export default function LockScreen({ onUnlock, title, subtitle, onCancel }: Prop
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 2941j: nach zu vielen Fehlversuchen steht eine Wartezeit (app-lock.ts,
-  // `unlockWaitMs`) — gesagt wird sie in derselben Fehler-Zeile, in Sekunden.
-  const waitMessage = (): string | null => {
-    const ms = unlockWaitMs();
-    return ms > 0 ? t("appLock.tooManyAttempts", { count: Math.ceil(ms / 1000) }) : null;
-  };
+  // 2941j: after too many failures a wait stands (app-lock.ts). 6582: its line
+  // counts down for as long as it lasts, also when this screen opens within it.
+  const [tries, setTries] = useState(0);
+  const waitSeconds = useUnlockWait(tries);
+  const waitLine = waitSeconds > 0 ? <UnlockWaitLine seconds={waitSeconds} tries={tries} /> : null;
 
   const submitPin = async (candidate: string) => {
     if (busy) return;
-    const waiting = waitMessage();
-    if (waiting) {
-      setError(waiting);
+    if (unlockWaitMs() > 0) {
+      setError(null);
+      setTries((n) => n + 1);
       setPin("");
       return;
     }
@@ -184,7 +184,8 @@ export default function LockScreen({ onUnlock, title, subtitle, onCancel }: Prop
       }
       onUnlock();
     } else {
-      setError(waitMessage() ?? t("appLock.wrongPin"));
+      setError(unlockWaitMs() > 0 ? null : t("appLock.wrongPin"));
+      setTries((n) => n + 1);
       setPin("");
     }
   };
@@ -229,8 +230,11 @@ export default function LockScreen({ onUnlock, title, subtitle, onCancel }: Prop
     setRecoveryError(
       result === "no_value"
         ? t("settings.accountLockedNoHash")
-        : (waitMessage() ?? t("settings.unlockMismatch")),
+        : unlockWaitMs() > 0
+          ? null
+          : t("settings.unlockMismatch"),
     );
+    setTries((n) => n + 1);
   };
 
   const openRecovery = () => {
@@ -331,6 +335,8 @@ export default function LockScreen({ onUnlock, title, subtitle, onCancel }: Prop
             spellCheck={false}
             className="mb-3"
           />
+          {/* The brake counts for this value too; in the dead end no wait leads anywhere. */}
+          <InlineError className="mb-3">{!recoveryError && !noUnlockValue && waitLine}</InlineError>
 
           <Button
             onClick={submitRecovery}
@@ -459,7 +465,7 @@ export default function LockScreen({ onUnlock, title, subtitle, onCancel }: Prop
 
           {/* Ansage-Bereich steht vorher schon da (0.1.64): die Absage kommt nach dem
               Entsperr-Versuch — sonst bliebe sie beim Erscheinen stumm. */}
-          <InlineError className="mt-4">{error || null}</InlineError>
+          <InlineError className="mt-4">{error || (pinEnabled && waitLine)}</InlineError>
 
           <Button
             variant="ghost"

@@ -11082,6 +11082,14 @@
             "woken": "Weckruf kommt binnen 60 s, die Seite fragt ihr Nest"
           }
         },
+        "unlock-wait": {
+          "title": "Wartezeit am Sperr-Bildschirm zählt herunter",
+          "steps": {
+            "count": "Die Sekunden werden weniger",
+            "reopen": "Neu geöffnet steht die Wartezeit wieder da",
+            "gone": "Nach der Wartezeit ist der Satz weg"
+          }
+        },
         "header-title": {
           "title": "Lange Titel im Kopf auf zwei Zeilen",
           "steps": {

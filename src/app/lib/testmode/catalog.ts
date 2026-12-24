@@ -25975,6 +25975,21 @@ const columnFrameScenario = scenarioOf({
 });
 
 /**
+ * 6582 (card 2.8.2, 2.8.3): the app lock's brake counts down on the lock
+ * screen (unlock-wait-check.ts). `count`: the seconds get fewer. `reopen`: opened
+ * again within the wait the line stands and goes on. `gone`: it leaves with the
+ * wait. No lock is switched on; the failure counter is cleared at the end.
+ */
+const unlockWait = scenarioOf({
+  id: 'connection.unlock-wait',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    const { checkUnlockWait } = await import('@/app/lib/testmode/unlock-wait-check');
+    await checkUnlockWait(ctx.signal, (name, run) => ctx.step(name, run));
+  },
+});
+
+/**
  * 6865 (card 0.1.1, 5.5.1): a long page title stands on two lines in the one
  * header on a phone (360 px), and the header stays as high as with a short one
  * (header-title-check.ts). `short`: one line. `long`: two lines, nothing cut.
@@ -26408,5 +26423,6 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   identityStart,
   columnFrameScenario,
   headerTitle,
+  unlockWait,
   moduleGear,
 ];
