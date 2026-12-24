@@ -46,6 +46,16 @@
  * join gate refuses still dies fast and backs off). A standing line is never
  * touched — same as house-line.ts, signaling-mux.ts and device-sync.ts.
  *
+ * ── THE SERVER IS BACK (6832) ──────────────────────────────────────────────
+ *
+ * Neither event comes when only the way to the server was gone: the router's
+ * internet down with the Wi-Fi standing, or the server restarting. Seen on
+ * a test device: the house's node line stood again, the MLS room of the same
+ * founder, who had missed a commit, came 89 s later. So the main line says
+ * {@link SERVER_BACK_EVENT} at its first confirmed join after an outage, and a
+ * pending retry goes at once (beat kept, as on visible). The main line's own
+ * beat has its jitter, so devices still do not come back all in one moment.
+ *
  * ── WHAT THIS DOES NOT DO ──────────────────────────────────────────────────
  *
  * It never reads the close CODE. The reason stands in `reconnect-plan.ts` and
@@ -58,6 +68,9 @@ import {
   reconnectNumbers,
   type WiederverbindePlan,
 } from './reconnect-plan';
+
+/** 6832: on `window` — the main line (signaling-mux.ts) reached the server again after an outage. */
+export const SERVER_BACK_EVENT = 'aregoland:server-back';
 
 /**
  * `connecting` — the first line is being built, nothing has failed yet. Not a
@@ -103,7 +116,7 @@ export interface PersistentSocketOptions<T> {
   now?: () => number;
   /** 6580: hangs the "rebuild now" call onto the network/foreground events;
    *  returns the unhook. Default: window `online` (fresh beat) and document
-   *  `visibilitychange` to visible. Check runs pass their own or none. */
+   *  `visibilitychange` to visible, or {@link SERVER_BACK_EVENT}. Check runs pass their own or none. */
   wakeOn?: (onOnline: () => void, onVisible: () => void) => () => void;
 }
 
@@ -231,9 +244,11 @@ export function wakeOnEvents(
 ): () => void {
   const visible = () => { if (doc.visibilityState === 'visible') onVisible(); };
   win.addEventListener('online', onOnline);
+  win.addEventListener(SERVER_BACK_EVENT, onVisible);
   doc.addEventListener('visibilitychange', visible);
   return () => {
     win.removeEventListener('online', onOnline);
+    win.removeEventListener(SERVER_BACK_EVENT, onVisible);
     doc.removeEventListener('visibilitychange', visible);
   };
 }

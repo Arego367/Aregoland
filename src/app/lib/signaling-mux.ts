@@ -38,6 +38,7 @@
  * `getSignalingMux()` — beide öffnen keine eigenen Sockets mehr.
  */
 
+import { SERVER_BACK_EVENT } from '@/app/lib/persistent-socket';
 import { ownIdentityForRoom } from '@/app/lib/identities/haus-identity';
 import { logDiag } from '@/app/lib/diagnostics';
 import { signalingWsUrl } from '@/app/lib/server-base';
@@ -852,6 +853,8 @@ export class SignalingMux {
     // Der Server hat unseren Join bestätigt → Signaling-Leitung steht, Backoff
     // zurück (nicht schon beim TCP-`onopen`, das auch einer Ablehnung vorausgeht).
     if (msg.type === 'joined') {
+      // 6832: after an outage — the lines waiting out a long pause go now.
+      const wasGone = this.reconnectAttempts > 0;
       if (muxResets('joined')) this.reconnectAttempts = 0;
       // 1378: Der Raum steht — der Nachschlag-Merker für ihn darf wieder frei
       // werden, sonst hätte eine später abgelaufene Unterschrift auf derselben
@@ -864,6 +867,7 @@ export class SignalingMux {
         this.forgetRejection(msg.room);
         if (this.rooms.has(msg.room)) this.joinedRooms.add(msg.room);
       }
+      if (wasGone && this.reconnectAttempts === 0 && typeof window !== 'undefined') window.dispatchEvent(new Event(SERVER_BACK_EVENT));
       const h = this.roomHandler(msg.room);
       if (h) {
         try { h.onJoined?.(this.peersOf(msg), this.gegenseiteOf(msg)); } catch { /* isolieren */ }

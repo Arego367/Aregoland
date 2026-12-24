@@ -31,7 +31,7 @@ import { isPollSenderMember, loadPollPending, writePollPending } from '@/app/lib
 import { isFoodSenderMember } from '@/app/lib/food-offers';
 import { isBudgetItemMalformed, isBudgetSenderMember } from '@/app/lib/group-budget';
 import { scenarioOf, type Scenario, type ScenarioContext } from '@/app/lib/testmode/scenarios';
-import { keepSocketOpen, wakeOnEvents } from '@/app/lib/persistent-socket';
+import { keepSocketOpen, SERVER_BACK_EVENT, wakeOnEvents } from '@/app/lib/persistent-socket';
 import { erzeugeWiederverbindePlan } from '@/app/lib/reconnect-plan';
 import { topOverlayForBack } from '@/app/components/ui/overlay';
 import { columnCount, columnLayout, COLUMN_MEMORY_KEY, EMPTY_MEMORY, loadColumnMemory, resizePair, saveColumnMemory, withEqualWidths, withHidden } from '@/app/lib/column-frame';
@@ -20904,8 +20904,8 @@ const houseNodeWake = scenarioOf({
  *  - `standing`: a standing line is not touched by „online";
  *  - `window`: the default hook's wiring (`wakeOnEvents` on a private pair of
  *    targets, so the page's other lines are not woken): `online` and
- *    `visibilitychange` to visible pull a pending pause forward, hidden does
- *    not, and after `close()` nothing does.
+ *    `visibilitychange` to visible and the main line's „server back" (6832)
+ *    pull a pending pause forward, hidden does not, and after `close()` nothing does.
  * The real offline on a device (the house warning gone ~15 s after the network
  * is back) is the checklist's point on card 6.129.
  */
@@ -21004,9 +21004,15 @@ const houseLineOnline = scenarioOf({
       doc.dispatchEvent(new Event('visibilitychange'));
       if (w.lines.length !== before + 1) throw new Error('the page turning visible did not pull the pending pause forward');
       w.dieNow();
+      before = w.lines.length;
+      win.dispatchEvent(new Event(SERVER_BACK_EVENT));
+      if (w.lines.length !== before + 1) throw new Error('the server being back did not pull the pending pause forward');
+      w.dieNow();
+      if (!(w.pending()[0] > 3_000)) throw new Error('„server back" restarted the beat — only „online" may reset it');
       w.keep.close();
       before = w.lines.length;
       win.dispatchEvent(new Event('online'));
+      win.dispatchEvent(new Event(SERVER_BACK_EVENT));
       doc.dispatchEvent(new Event('visibilitychange'));
       if (w.lines.length !== before) throw new Error('after close() an event still builds a line');
     });
