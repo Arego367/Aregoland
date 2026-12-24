@@ -76,7 +76,7 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const idHex = (id: unknown): string => String(id ?? '').replace(/^AC-/i, '').replace(/-/g, '').toLowerCase();
 
 /** The call held for a founder: its end, called by the leave text or the hold's time. */
-let held: { peer: string; mgr: SpaceCallManager; camera: DrawnPicture | null; loss: MicLoss | null; micAsked: boolean; end: () => Promise<void> } | null = null;
+let held: { peer: string; mgr: SpaceCallManager; camera: DrawnPicture | null; loss: MicLoss | null; /** 6913: a loss was reported since this was cleared. */ lossSeen: boolean; micAsked: boolean; end: () => Promise<void> } | null = null;
 
 /** `house.node-call-join` from `peer`: join its Testhaus' call over the node and read its signals (`sfu`: its sound over the node's SFU). */
 export async function nodeCallJoin(peer: string, nonce: string, sfu = false): Promise<void> {
@@ -113,7 +113,11 @@ export async function nodeCallJoin(peer: string, nonce: string, sfu = false): Pr
     onError: (e) => { errors.push(e.code); },
     onModeratorsChange: () => {},
     onKicked: () => { errors.push('kicked'); }, onMutedByModerator: () => {}, onScreenShareChange: () => {},
-    onMicLoss: (loss) => { if (held?.mgr === mgr) held.loss = loss; },
+    onMicLoss: (loss) => {
+      if (held?.mgr !== mgr) return;
+      held.loss = loss;
+      if (loss) held.lossSeen = true;
+    },
   });
   // 6831: `nodeCallMic` ends the microphone by hand; set before the call listens to it.
   const unhear = sfu ? (await import('@/app/lib/testmode/own-trouble-check')).hearMadeEvents() : () => {};
@@ -135,7 +139,7 @@ export async function nodeCallJoin(peer: string, nonce: string, sfu = false): Pr
     mgr.destroy();
     holdForHouseCall(null);
   };
-  held = { peer, mgr, camera: null, loss: null, micAsked: false, end };
+  held = { peer, mgr, camera: null, loss: null, lossSeen: false, micAsked: false, end };
   try {
     void mgr.join(sp.id, identity.deviceId, 'audio', houseCallE2EE(sp.id, identity.deviceId),
       (ws: WebSocket) => getLineProof(ws, identity, 'auth').catch(() => null) as Promise<Record<string, unknown> | null>);
@@ -248,8 +252,11 @@ async function micLostOverSfu(call: NonNullable<typeof held>, on: () => boolean,
     answers.mic = null;
     mgr.toggleMic();
     if (!await till(back)) return `mit einem Tipp kam das verlorene Mikrofon nicht zurück (${now()})`;
+    // 6913: a fresh microphone may be there within milliseconds, between two
+    // looks — so what counts is that the loss was reported, not that it still stands.
+    call.lossSeen = false;
     lose();
-    if (!await till(() => call.loss !== null)) return `der zweite Verlust des Mikrofons wurde nicht bemerkt (${now()})`;
+    if (!await till(() => call.lossSeen)) return `der zweite Verlust des Mikrofons wurde nicht bemerkt (${now()})`;
     if (!await till(back)) return `das verlorene Mikrofon kam nicht von selbst wieder an (${now()})`;
     return null;
   } finally {
