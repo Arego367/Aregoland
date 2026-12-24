@@ -13,7 +13,7 @@ import { flushSync } from 'react-dom';
 import i18n from '@/i18n/i18n';
 import type { UserIdentity } from '@/app/auth/identity';
 import { loadContacts, removeContact } from '@/app/auth/contacts';
-import { deriveRoomId, encodePayload, type ContactSharePayload } from '@/app/auth/share';
+import { createSharePayload, deriveRoomId, encodePayload, type ContactSharePayload } from '@/app/auth/share';
 import { sendContactRequest } from '@/app/lib/contact-pairing';
 import { loadHouseRequestPolicy, setHouseRequestPolicy } from '@/app/lib/contact-request-policy';
 import { removeContactOutbox } from '@/app/lib/contact-outbox';
@@ -167,10 +167,13 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
     if (!r.ok) throw new Error(`${when}: die Anfrage aus dem Haus ging nicht raus (${r.reason})`);
     if (!await until(() => requests().length > 0)) throw new Error(`${when}: die Anfrage aus dem Haus kam nicht an`);
     if (requests()[0].space_id !== spaceId) throw new Error(`${when}: die Anfrage nennt dem Empfänger das Haus nicht`);
-    const name = await decryptStringFromSender(sealPrivate, target.id, String(requests()[0].sealed ?? ''))
-      .then((text) => (JSON.parse(text) as { displayName?: string }).displayName, () => null);
-    if (name === null) throw new Error(`${when}: der Empfänger kann den Namen in der Anfrage nicht öffnen und liest „Unbekannt"`);
-    if (!name) throw new Error(`${when}: die Anfrage trägt keinen Namen`);
+    const said = await decryptStringFromSender(sealPrivate, target.id, String(requests()[0].sealed ?? ''))
+      .then((text) => JSON.parse(text) as { displayName?: string; al_id?: string }, () => null);
+    if (!said) throw new Error(`${when}: der Empfänger kann den Namen in der Anfrage nicht öffnen und liest „Unbekannt"`);
+    // 6660ca: a device without a name of its own sends none, only its AL-ID.
+    const own = createSharePayload(me);
+    if ((said.displayName ?? '') !== own.displayName) throw new Error(`${when}: die Anfrage nennt „${said.displayName ?? ''}" statt „${own.displayName}"`);
+    if (said.al_id !== own.al_id) throw new Error(`${when}: die Anfrage nennt die AL-ID „${said.al_id ?? ''}" statt „${own.al_id ?? ''}"`);
   };
   /** The one refusal: every later one must read the same. */
   const sameRefusal = (a: Answer, who: string) => {
