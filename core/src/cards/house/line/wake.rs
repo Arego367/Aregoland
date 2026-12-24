@@ -327,10 +327,10 @@ pub fn select(space: Option<&Jv>, me_id: Option<&Jv>, targets: Option<&Jv>, curs
 
 // ── the roaming pointer ────────────────────────────────────────────────────
 
-/// `readCursors()`: the stored map when it parses to an object (an array
+/// `readCursors()`: the stored map (with a refused write, 6912) when it parses to an object (an array
 /// counts, as `typeof` says), else `{}`.
 fn cursors(cx: &Context) -> Jv {
-    match pjs::committed(cx, &keys::AREGOLAND_SPACE_WAKE_CURSOR).as_deref().map(pjs::parse_stored) {
+    match pjs::read(cx, &keys::AREGOLAND_SPACE_WAKE_CURSOR).as_deref().map(pjs::parse_stored) {
         None => Jv::Obj(Jv::obj()),
         Some(Some(v @ (Jv::Obj(_) | Jv::Arr(_)))) => v,
         Some(_) => Jv::Obj(Jv::obj()),

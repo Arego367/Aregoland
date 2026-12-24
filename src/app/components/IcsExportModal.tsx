@@ -43,7 +43,7 @@ const LAYERS_KEY = "aregoland_calendar_layers";
 
 function loadJson<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = readLocal(key);
     return raw ? (JSON.parse(raw) as T) : fallback;
   } catch {
     return fallback;

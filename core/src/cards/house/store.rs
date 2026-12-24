@@ -333,7 +333,7 @@ fn migrate_succession(cx: &Context) {
 
 /// `loadReportSeen()`: whatever JSON stands there, `{}` where it is none.
 fn seen(cx: &Context) -> Jv {
-    let raw = pjs::committed(cx, &keys::AREGOLAND_SPACE_REPORT_SEEN).unwrap_or_else(|| "{}".into());
+    let raw = pjs::read(cx, &keys::AREGOLAND_SPACE_REPORT_SEEN).unwrap_or_else(|| "{}".into());
     pjs::parse_stored(&raw).unwrap_or_else(|| Jv::Obj(JsObject::new()))
 }
 
@@ -342,7 +342,7 @@ fn seen(cx: &Context) -> Jv {
 /// whether house `i` itself is (`if (s)`).
 pub fn order(cx: &Context, ids: &[Option<Jv>], truthy: &[bool]) -> Vec<usize> {
     let all: Vec<usize> = (0..ids.len()).collect();
-    let raw = pjs::committed(cx, &keys::AREGOLAND_SPACES_ORDER).unwrap_or_else(|| "[]".into());
+    let raw = pjs::read(cx, &keys::AREGOLAND_SPACES_ORDER).unwrap_or_else(|| "[]".into());
     let wanted: Vec<Jv> = match pjs::parse_stored(&raw) {
         Some(Jv::Arr(a)) if !a.is_empty() => a,
         Some(t @ Jv::Str(_)) if !matches!(&t, Jv::Str(u) if u.is_empty()) => t.iterate().unwrap_or_default(),
