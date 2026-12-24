@@ -86,6 +86,8 @@ export function createHandlers({ store, storage, log, livekit = null, wishes = n
           // answers as a member's device does — it commits exactly while no
           // founder device is on, and when that one returns the node may be
           // the only one of the house there.
+          if (msg.kind === 'commit') void mlsCommitter?.catchUp({ ask: false }); // one it could not apply: it missed one before
+          if (msg.kind === 'resync-tree') await mlsCommitter?.takeResyncTree(msg);
           if (msg.kind === 'resync-request' && mayAnswerResync(msg.senderDeviceId)) {
             const answer = await nodeMls.resyncAnswer(msg);
             if (answer) send?.({ type: 'node_mls_broadcast', space_id: ownSpaceId, message: answer });

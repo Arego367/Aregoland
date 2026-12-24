@@ -3876,6 +3876,7 @@ export function purgeSpaceBoundRows(spaceId) {
   // 3510al: and a proposal for this house no node has confirmed yet.
   try { db.run(`DELETE FROM space_node_pending_claims WHERE proposed_space_id = ?`, [sid]); } catch {}
   try { db.run(`DELETE FROM space_nodes WHERE space_id = ?`, [sid]); } catch {}
+  mlsRoomEpochs.delete(sid); // 6832
   // Haus-Bann-Liste. Sie ist eine Entscheidung über einen Menschen und hat
   // deshalb ihre eigene Sechs-Monats-Frist (1018d) — aber ohne das Haus, für das
   // sie gilt, hat sie überhaupt keinen Zweck mehr und geht sofort.
@@ -33259,13 +33260,14 @@ const RELAY_SERVER_ONLY_TYPES = new Set([
 // with a `from_founder` of the sender's choosing). Never relayed, into no room.
 // 3510dd: the newest commit epoch the server relayed in a house's `space-mls:`
 // room. The node commits only when its own epoch is not behind it — a node
-// that missed commits while away would fork the group (it has no resync of its
-// own). 3510eu: kept on the house's node rows (`space_nodes.mls_epoch`, one
+// that missed commits while away would fork the group (6832: it catches up
+// first). 3510eu: kept on the house's node rows (`space_nodes.mls_epoch`, one
 // number, the newest), not in memory — after a server restart a node that was
 // away would otherwise commit on its old epoch. The epoch stands in every
 // commit frame in the clear; a member could raise it, which only keeps the
 // node from committing (the founder's device commits as before).
 function noteMlsEpoch(spaceId, epoch) {
+  learnMlsEpoch(String(spaceId ?? ''), epoch);
   if (!db || !spaceId || !Number.isSafeInteger(epoch) || epoch < 0) return;
   try {
     db.run(`UPDATE space_nodes SET mls_epoch = ? WHERE space_id = ? AND (mls_epoch IS NULL OR mls_epoch < ?)`, [epoch, String(spaceId), epoch]);
@@ -33278,6 +33280,51 @@ function mlsRoomEpochOf(spaceId) {
     const v = r.length && r[0].values.length ? r[0].values[0][0] : null;
     return Number.isSafeInteger(Number(v)) && v !== null ? Number(v) : null;
   } catch { return null; }
+}
+
+// 6832: the newest commit epoch of every house on MLS, in memory only — a table
+// would name private houses with us, and the number comes back by itself: every
+// commit frame carries it, and every device names its own epoch when it joins
+// `space-mls:`. So after a restart the first device that is level teaches it
+// again. A house whose number is unknown gets none named, and nobody asks.
+const mlsRoomEpochs = new Map(); // house → epoch
+const MLS_ROOM_EPOCHS_MAX = 20_000;
+function learnMlsEpoch(spaceId, epoch) {
+  if (!spaceId || !Number.isSafeInteger(epoch) || epoch < 0) return;
+  const known = mlsRoomEpochs.get(spaceId);
+  if (known !== undefined && known >= epoch) return;
+  if (known === undefined && mlsRoomEpochs.size >= MLS_ROOM_EPOCHS_MAX) mlsRoomEpochs.delete(mlsRoomEpochs.keys().next().value);
+  mlsRoomEpochs.set(spaceId, epoch);
+}
+/** The newest epoch known of the house: heard since the start, or kept on its node rows. */
+function newestMlsEpochOf(spaceId) {
+  const heard = mlsRoomEpochs.get(spaceId);
+  const kept = mlsRoomEpochOf(spaceId);
+  return heard === undefined ? kept : Math.max(heard, kept ?? 0);
+}
+
+/**
+ * 6832: whom a `resync-request` reaches — a few lines of the room, picked at
+ * random, not the whole house: one member that is ahead is enough, and each one
+ * asked answers with the whole public tree. A house room holds up to 5001
+ * devices. Whoever gets no answer asks again and reaches others. Never the
+ * asking device's own lines.
+ */
+const MLS_RESYNC_ASK_LINES = 5;
+function linesToAskForResync(room, ws, askingId) {
+  const asking = askingId ? deviceIdHex(askingId) : null;
+  const lines = [];
+  for (const peer of room ?? []) {
+    if (peer !== ws && peer.readyState === 1 && (asking === null || leitungsKennung(peer) !== asking)) lines.push(peer);
+  }
+  const picked = new Set();
+  while (lines.length && picked.size < MLS_RESYNC_ASK_LINES) {
+    const i = Math.floor(Math.random() * lines.length);
+    picked.add(lines[i]);
+    lines[i] = lines[lines.length - 1];
+    lines.pop();
+  }
+  return picked;
 }
 
 const NODE_LINE_SERVER_TYPES = new Set([
@@ -34476,11 +34523,15 @@ wss.on('connection', (ws, req) => {
         && meineKennung !== null
         && (pairRoomMembers(joinRoomId) ?? []).includes(meineKennung)
         && paarRaumGesperrt(joinRoomId);
-      // 6832: the newest commit epoch relayed in a house's MLS room, where one
-      // is known (only houses with a node keep it, `noteMlsEpoch`). A commit is
-      // relayed live only: a device that was away learns here that it missed
-      // one and asks the members to catch up (use-mls-commit-receiver.ts).
-      const mlsEpoch = joinRoomId.startsWith('space-mls:') ? mlsRoomEpochOf(joinRoomId.slice('space-mls:'.length).split(':')[0]) : null;
+      // 6832: the newest commit epoch of a house's MLS room, where one is known
+      // (`newestMlsEpochOf`). A commit is relayed live only: a device that was
+      // away learns here that it missed one and asks to catch up
+      // (use-mls-commit-receiver.ts). The join names the device's own epoch
+      // (`mls_epoch`): from it the number comes back after a restart. O(1) per
+      // join, nothing goes to the room.
+      const mlsHouse = joinRoomId.startsWith('space-mls:') ? joinRoomId.slice('space-mls:'.length).split(':')[0] : null;
+      if (mlsHouse) learnMlsEpoch(mlsHouse, msg.mls_epoch);
+      const mlsEpoch = mlsHouse ? newestMlsEpochOf(mlsHouse) : null;
       const mlsStand = mlsEpoch !== null ? { mls_epoch: mlsEpoch } : {};
       if (!sicht) {
         ws.send(JSON.stringify({ type: 'joined', room: joinRoomId, ...mlsStand }));
@@ -35479,7 +35530,9 @@ wss.on('connection', (ws, req) => {
     // room's lines that may hear it, and to the house's other granted nodes.
     // MLS itself decides whether a commit is taken (the committer's leaf).
     // 6832: also `kind:'resync-tree'` with `targetDeviceId` — the node's answer
-    // to one device that missed commits; to that device's lines only (2107).
+    // to one device that missed commits; to that device's lines only (2107) —
+    // and `kind:'resync-request'` without a payload: the node itself missed one
+    // and asks a few lines of the room (the tree reaches it as the node's copy).
     if (msg.type === 'node_mls_broadcast') {
       const nodeSession = wsNodeSessions.get(ws);
       if (!nodeSession || nodeSession.revoked) return;
@@ -35487,9 +35540,19 @@ wss.on('connection', (ws, req) => {
       const m = msg.message;
       const nodeId = String(nodeSession.node_id);
       if (!spaceId || spaceId !== nodeSession.space_id || !vollmachtKnoten(spaceId, nodeId)) return;
-      if (!m || m.algo !== 'mls-rfc9420-v1' || (m.kind !== 'commit' && m.kind !== 'resync-tree') || typeof m.msg !== 'string' || !m.msg || m.msg.length > 1024 * 1024
+      if (!m || m.algo !== 'mls-rfc9420-v1' || !['commit', 'resync-tree', 'resync-request'].includes(m.kind) || typeof m.msg !== 'string' || (!m.msg && m.kind !== 'resync-request') || m.msg.length > 1024 * 1024
         || !Number.isFinite(m.epoch) || m.senderDeviceId !== nodeId) return;
       const roomName = `space-mls:${spaceId}`;
+      if (m.kind === 'resync-request') {
+        const ask = JSON.stringify({ algo: m.algo, kind: 'resync-request', msg: '', epoch: m.epoch, senderRegistrationId: 0, senderDeviceId: nodeId, room: roomName });
+        let asked = 0;
+        for (const peer of linesToAskForResync(rooms.get(roomName), ws, null)) {
+          if (!socketDarfInHausRaum(peer, roomName)) continue;
+          try { peer.send(ask); asked++; } catch {}
+        }
+        hausRelay.count('room_mls', ask.length, asked);
+        return;
+      }
       if (m.kind === 'resync-tree') {
         const target = typeof m.targetDeviceId === 'string' ? deviceIdHex(m.targetDeviceId) : null;
         if (!target) return;
@@ -36991,7 +37054,9 @@ wss.on('connection', (ws, req) => {
     const mlsZiel = relayRoom.startsWith('space-mls:') && msg.kind === 'resync-tree'
       ? (typeof msg.targetDeviceId === 'string' ? deviceIdHex(msg.targetDeviceId) : null)
       : undefined;
-    for (const peer of room) {
+    const mlsAsked = relayRoom.startsWith('space-mls:') && msg.kind === 'resync-request'
+      ? linesToAskForResync(room, ws, msg.senderDeviceId) : null;
+    for (const peer of mlsAsked ?? room) {
       if (peer !== ws && peer.readyState === 1) {
         if (pruefeKnoten && !nodeSocketMayReceiveWsRoom(peer, relayRoom)) continue;
         if (empfaengerDarf && !empfaengerDarf(peer)) continue;

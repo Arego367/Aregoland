@@ -134,6 +134,9 @@ export interface MlsBroadcastSubscribeOptions {
   /** 2107b: the server confirmed the join (`joined`) — the room took us.
    *  6832: with the newest commit epoch it relayed there, `null` when it knows none. */
   onJoined?(newestEpoch: number | null): void;
+  /** 6832: this device's own epoch, named with the join — from it the server
+   *  knows the newest one again after its restart, without keeping any. */
+  ownEpoch?(): Promise<number | null>;
 }
 
 export function subscribeMlsBroadcast(opts: MlsBroadcastSubscribeOptions): MlsBroadcastSubscription {
@@ -145,12 +148,17 @@ export function subscribeMlsBroadcast(opts: MlsBroadcastSubscribeOptions): MlsBr
   // still stehen.
   // 3301 (H1): the MLS line of a Haus logs in as the identity that Haus knows me as.
   const authPruefer = attachSpaceSocketAuth(ws, hausIdentity(opts.spaceId), () => {
-    try {
-      ws.send(JSON.stringify({ type: 'join', roomId: roomId(opts.spaceId) }));
-    } catch (err) {
-      opts.onError?.(err);
-    }
-    opts.onOpen?.();
+    const join = (epoch: number | null) => {
+      if (ws.readyState !== WebSocket.OPEN) return;
+      try {
+        ws.send(JSON.stringify({ type: 'join', roomId: roomId(opts.spaceId), ...(epoch !== null ? { mls_epoch: epoch } : {}) }));
+      } catch (err) {
+        opts.onError?.(err);
+      }
+      opts.onOpen?.();
+    };
+    if (opts.ownEpoch) void opts.ownEpoch().then(join, () => join(null));
+    else join(null);
   });
   ws.onmessage = (event) => {
     try {
@@ -254,6 +262,7 @@ export function subscribeMlsBroadcastPersistent(
       onMessage: opts.onMessage,
       onError: opts.onError,
       onOpen: opts.onOpen,
+      ownEpoch: opts.ownEpoch,
       // 2107b: kept HERE, not in the caller — this is the one place that knows
       // both the house and the line, and a caller that forgot to pass it on
       // would be the silent refusal again (`line-refusal.ts`).

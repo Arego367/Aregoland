@@ -592,6 +592,7 @@ async function main() {
       ? async (auth) => {
           if (typeof auth?.founder_id === 'string' && auth.founder_id) houseAnchor = auth.founder_id;
           await publishOlmBundle();
+          void mlsCommitter?.catchUp(); // 6832: a commit relayed while the line was down
           houseLists?.republish(); // 3510db: what changed while the line was down
           if (wishes) await wishes.requestFromFounder();
           if (publicPage) await publicPage.requestFromFounder();
@@ -611,7 +612,7 @@ async function main() {
   }
   // 3510dd: the house group's membership, as often as the founder device's tick.
   if (mlsCommitter) {
-    mlsTimer = setInterval(() => { void mlsCommitter.reconcile(); }, RECONCILE_EVERY_MS);
+    mlsTimer = setInterval(() => { void mlsCommitter.catchUp().then(() => mlsCommitter.reconcile()); }, RECONCILE_EVERY_MS);
     mlsTimer.unref?.();
   }
 

@@ -27,12 +27,15 @@
 // (revocation.js). Keys only — the posts it holds stay.
 
 import * as mls from 'ts-mls';
+import { decodeRatchetTree } from 'ts-mls/ratchetTree.js';
 import { importPrivateKey, signWithKey } from './identity.js';
 
 const { subtle } = globalThis.crypto;
 const INFO = 'aregoland/node/mls/v1';
 const SUITE = 'MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519';
 export const KEY_PACKAGE_POOL = 3;
+/** 6832: how long after its question the node takes a tree. */
+const RESYNC_ANSWER_MS = 60_000;
 
 /** What the node key signs for its KeyPackages (mirror: src/app/lib/node-olm-bundle.ts, server.js). */
 export function canonicalNodeMlsKeyPackagesString(nodeId, keyPackages) {
@@ -74,6 +77,9 @@ export async function createNodeMls({ db, identity, nodeId, spaceId, log = () =>
     const raw = await impl.hpke.exportPublicKey(key);
     return new Uint8Array([raw.length, ...raw]);
   } } };
+  // … and reading one it takes the bare key; the core's has its length before it.
+  const externalJoinImpl = { ...impl, hpke: { ...impl.hpke, importPublicKey: (raw) =>
+    impl.hpke.importPublicKey(raw.length === 33 && raw[0] === 32 ? raw.slice(1) : raw) } };
   const sealKey = await sealKeyFor(identity.privateKeyJwk, nodeId);
   db.exec(`CREATE TABLE IF NOT EXISTS node_mls (
     key        TEXT PRIMARY KEY,
@@ -140,6 +146,7 @@ export async function createNodeMls({ db, identity, nodeId, spaceId, log = () =>
   }
 
   let signKey = null;
+  let askedAt = 0; // 6832: the open question to catch up
   let chain = Promise.resolve();
   const serial = (fn) => { const run = chain.then(fn, fn); chain = run.catch(() => {}); return run; };
 
@@ -246,6 +253,82 @@ export async function createNodeMls({ db, identity, nodeId, spaceId, log = () =>
           return await processMessage(frame.msg);
         } catch (err) {
           log(`[mls] Nachricht der Haus-Gruppe nicht angewandt: ${err.message}`);
+          return null;
+        }
+      });
+    },
+
+    /**
+     * 6832: this node missed a commit (`newest` is above its epoch) → its own
+     * question to the room, a `resync-request`; null when it is level.
+     */
+    async resyncRequest(newest) {
+      const epoch = (await get('group'))?.epoch ?? null;
+      if (epoch === null || !(newest > epoch)) return null;
+      askedAt = Date.now();
+      return { algo: 'mls-rfc9420-v1', kind: 'resync-request', msg: '', epoch, senderRegistrationId: 0, senderDeviceId: nodeId };
+    },
+
+    /**
+     * 6832: the answer to {@link resyncRequest}: joins the group's present epoch
+     * by external commit, its old leaf out and a fresh one in (the app's
+     * `resyncFromGroupInfo`). `publish(commit)` puts the commit into the room
+     * and says whether it went out; unsent, the node keeps its old state — it
+     * would stand ahead alone. Taken only while a question is open, and only
+     * from a member whose signature key stands in the tree this node holds: a
+     * GroupInfo proves itself by its own tree alone. Without a leaf for this
+     * node there the house took it out meanwhile, and its state goes.
+     * Returns the new epoch, or null.
+     */
+    applyResyncTree(frame, publish) {
+      return serial(async () => {
+        if (frame?.kind !== 'resync-tree' || frame.targetDeviceId !== nodeId || Date.now() - askedAt > RESYNC_ANSWER_MS) return null;
+        const state = await loadGroup();
+        if (!state) return null;
+        try {
+          const m = first(mls.decodeMlsMessage(unb64(frame.msg), 0));
+          if (m?.wireformat !== 'mls_group_info') return null;
+          const info = m.groupInfo;
+          if (new TextDecoder().decode(info.groupContext.groupId) !== groupId || info.groupContext.epoch <= state.groupContext.epoch) return null;
+          const treeExt = info.extensions.find((x) => x.extensionType === 'ratchet_tree');
+          const tree = treeExt && first(decodeRatchetTree(treeExt.extensionData, 0));
+          if (!tree) return null;
+          const signer = tree[2 * Number(info.signer)]?.leaf;
+          const same = (a, b) => !!a && !!b && Buffer.from(a).equals(Buffer.from(b));
+          const leaves = (t) => t.map((n) => (n && 'leaf' in n ? n.leaf : null)).filter(Boolean);
+          if (!signer || !leaves(state.ratchetTree).some((l) => same(l.signaturePublicKey, signer.signaturePublicKey) && same(l.credential.identity, signer.credential?.identity))) {
+            log('[mls] Antwort zum Aufholen verworfen: von einem Gerät, das dieses Nest nicht aus der Gruppe kennt');
+            return null;
+          }
+          const own = state.ratchetTree[2 * Number(state.privatePath.leafIndex)]?.leaf;
+          if (!own) return null;
+          const { publicPackage, privatePackage } = await mls.generateKeyPackageWithKey(
+            { credentialType: 'basic', identity: new TextEncoder().encode(nodeId) },
+            mls.defaultCapabilities(), mls.defaultLifetime, [],
+            { signKey: state.signaturePrivateKey, publicKey: own.signaturePublicKey }, impl,
+          );
+          const joined = await mls.joinGroupExternal(info, publicPackage, privatePackage,
+            leaves(tree).some((l) => same(l.signaturePublicKey, own.signaturePublicKey)), externalJoinImpl, undefined, clientConfig());
+          if (!leaves(tree).some((l) => same(l.signaturePublicKey, own.signaturePublicKey))) {
+            // The GroupInfo stood its check above; without our leaf nothing is joined.
+            delRow.run('group');
+            askedAt = 0;
+            log('[mls] aus der Haus-Gruppe entfernt — Gruppen-Schlüssel gelöscht');
+            return null;
+          }
+          const epoch = Number(joined.newState.groupContext.epoch);
+          const sent = publish({
+            algo: 'mls-rfc9420-v1', kind: 'commit',
+            msg: b64(mls.encodeMlsMessage({ publicMessage: joined.publicMessage, wireformat: 'mls_public_message', version: 'mls10' })),
+            epoch, senderRegistrationId: 0, senderDeviceId: nodeId,
+          });
+          if (!sent) return null;
+          await saveGroup(joined.newState);
+          askedAt = 0;
+          log(`[mls] Haus-Gruppe aufgeholt (Epoche ${epoch})`);
+          return epoch;
+        } catch (err) {
+          log(`[mls] Haus-Gruppe nicht aufgeholt: ${err.message}`);
           return null;
         }
       });

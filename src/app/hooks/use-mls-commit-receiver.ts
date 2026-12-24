@@ -49,9 +49,11 @@ import { logDiag, shortId } from "@/app/lib/diagnostics";
 // commit. A device that was away while the last commit went out (the house's node
 // admits a member while the founder is away) stayed one epoch behind for as long
 // as nobody committed again, and a founder device then committed on the old
-// group. Now the server's `joined` names the newest epoch it relayed (houses with
-// a node); a device behind it asks at once, and again until it is level. Where the
-// server knows none, the device asks once. The node answers as well
+// group. Now the join names the own epoch and the server's `joined` the newest one it
+// knows; a device behind it asks at once, and again until it is level. Where the
+// server knows none, or the device is level, nothing goes out: the room holds up
+// to 5001 devices, a join must not cost a frame to all of them. The question
+// itself reaches a few lines only (server.js). The node answers as well
 // (daemon/node-mls.js `resyncAnswer`). The founder's reconcile waits for this
 // stand (`mls/group-stand.ts`).
 //
@@ -104,8 +106,6 @@ const RESYNC_RESPOND_DEBOUNCE_MS = 5_000;
 /** 6832: known to be behind and nobody answered — asked again after this, doubled each time up to the second. */
 const RESYNC_RETRY_MS = 30_000;
 const RESYNC_RETRY_MAX_MS = 5 * 60_000;
-/** 6832: the server knew no epoch — how long an answer to the one question is waited for. */
-const RESYNC_ASK_WAIT_MS = 6_000;
 /** 6832: tries for the commit that closes the gap; unsent, this device alone would stand ahead. */
 const RESYNC_COMMIT_TRIES = 3;
 const RESYNC_COMMIT_PAUSE_MS = 2_000;
@@ -144,8 +144,6 @@ interface SpaceMlsEntry {
   behindSince: number | null;
   /** 6832: the newest epoch heard of while behind. */
   behindOf: number;
-  /** 6832: until when an answer to a question on the off chance is waited for. */
-  askingUntil: number;
   /** 6832: the pause before the next question while behind. */
   retryMs: number;
   /** 6832: takes the stand probe away. */
@@ -238,7 +236,6 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
 
     const markLevel = (entry: SpaceMlsEntry, epoch: number | null) => {
       entry.resyncPending = false;
-      entry.askingUntil = 0;
       if (entry.behindSince === null) return;
       entry.behindSince = null;
       entry.behindOf = 0;
@@ -249,14 +246,10 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
     const compareOnJoin = async (entry: SpaceMlsEntry, line: WebSocket | null, newest: number | null) => {
       const localEpoch = await getLocalEpoch(entry.spaceId, entry.registrationId);
       if (localEpoch === null) return;
-      if (newest === null) {
-        entry.askingUntil = Date.now() + RESYNC_ASK_WAIT_MS;
-        entry.comparedOn = line;
-        await requestResync(entry, localEpoch);
-        return;
+      if (newest !== null) {
+        if (localEpoch < newest) await askBehind(entry, localEpoch, newest);
+        else markLevel(entry, localEpoch);
       }
-      if (localEpoch < newest) await askBehind(entry, localEpoch, newest);
-      else markLevel(entry, localEpoch);
       entry.comparedOn = line;
     };
 
@@ -264,7 +257,7 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
       const line = entry.sub?.aktuelle()?.ws ?? null;
       if (!line || line.readyState !== WebSocket.OPEN || entry.comparedOn !== line) return { at: "line" };
       if (entry.behindSince !== null) return { at: "behind", since: entry.behindSince };
-      if (entry.resyncInFlight || Date.now() < entry.askingUntil) return { at: "asking" };
+      if (entry.resyncInFlight) return { at: "asking" };
       return { at: "level" };
     };
 
@@ -437,6 +430,7 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
       entry.sub = subscribeMlsBroadcastPersistent({
         spaceId: entry.spaceId,
         onMessage: (msg) => handleMessage(entry, msg),
+        ownEpoch: () => getLocalEpoch(entry.spaceId, entry.registrationId),
         onJoined: (newestEpoch) => {
           const line = entry.sub?.aktuelle()?.ws ?? null;
           entry.queue = entry.queue.then(async () => {
@@ -515,7 +509,6 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
             comparedOn: null,
             behindSince: null,
             behindOf: 0,
-            askingUntil: 0,
             retryMs: RESYNC_RETRY_MS,
             dropProbe: () => {},
           };

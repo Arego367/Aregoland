@@ -11,7 +11,7 @@
  * house, and the reconcile (`auto-switch.ts`) waits on it.
  */
 
-/** `line`: the room has not taken us yet · `asking`: asked, answer possible · `behind`: a commit is missing. */
+/** `line`: the room has not taken us yet · `asking`: an answer is being worked in · `behind`: a commit is missing. */
 export type MlsGroupStand = { at: 'level' | 'line' | 'asking' } | { at: 'behind'; since: number };
 
 /** How long one reconcile waits for the stand. */

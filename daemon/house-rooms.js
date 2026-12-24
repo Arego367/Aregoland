@@ -108,6 +108,9 @@ export function blockScopeOf(parsed, msg) {
   return null;
 }
 
+/** 6832: how many lines a `resync-request` reaches (server.js `linesToAskForResync`). */
+const MLS_RESYNC_ASK_LINES = 5;
+
 export function createHouseRooms({ spaceId, computeRestrictedChannelAcls, isMember = () => true, blockOf = () => null, log = () => {} }) {
   /** room → Set of lines */
   const rooms = new Map();
@@ -180,7 +183,11 @@ export function createHouseRooms({ spaceId, computeRestrictedChannelAcls, isMemb
     const set = rooms.get(room);
     if (!set) return 0;
     let n = 0;
-    for (const peer of set) {
+    // 6832: a question for the group's tree goes to a few lines, as at the server.
+    const asks = parsed.kind === 'mls' && msg.kind === 'resync-request';
+    const peers = asks ? [...set].filter((p) => idHex(p._houseDevice) !== idHex(deviceId)).sort(() => Math.random() - 0.5) : set;
+    for (const peer of peers) {
+      if (asks && n >= MLS_RESYNC_ASK_LINES) break;
       if (peer === line || peer.readyState !== OPEN) continue;
       const peerId = peer._houseDevice;
       if (target !== undefined && idHex(peerId) !== target) continue;

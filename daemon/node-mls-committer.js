@@ -14,7 +14,9 @@
 //    a founder device comes online while the node commits, which the members'
 //    resync (596b) carries — as it carries a founder device that comes back
 //    behind the node's commits (6832: it asks as soon as its line stands, and
-//    the node answers too, `resyncAnswer`). The node itself has no resync: it commits only
+//    the node answers too, `resyncAnswer`). The node catches up the same way
+//    (`catchUp`: once its line is up, every 3 min, and at a commit it could not
+//    apply), and commits only
 //    when its epoch is not behind the newest commit the server relayed in the
 //    house's room (`mls_epoch` in the same answer, kept on the house's node rows
 //    so a server restart does not lose it — 3510eu) nor behind the highest
@@ -42,6 +44,8 @@ import { houseDevicesOf } from './node-member-line.js';
 
 export const RECONCILE_EVERY_MS = 3 * 60 * 1000;
 const ASK_WAIT_MS = 5000;
+/** 6832: not one question to catch up per commit that does not fit. */
+const RESYNC_ASK_EVERY_MS = 10_000;
 const ENCODED_KP_MAX = 16 * 1024;
 
 const isNodeLeafId = (id) => /^node-[A-Za-z0-9_-]{8,64}$/.test(id);
@@ -184,7 +188,36 @@ export function createNodeMlsCommitter({ nodeMls, houseState, memberLine, nodeId
     return { committed: true, added: r.added, removed: r.removed, epoch: r.epoch };
   }
 
+  let resyncAskedAt = 0;
+  const roomFrame = (message) => send({ type: 'node_mls_broadcast', space_id: spaceId, message });
+
   const committer = {
+    /**
+     * 6832: did this node miss a commit? Then it asks the room for the group's
+     * tree. `ask: false` goes by what the node saw itself, without the server.
+     */
+    async catchUp({ ask = true } = {}) {
+      try {
+        if (!(await nodeMls.hasGroup())) return false;
+        const server = ask ? await askServer() : null;
+        const newest = Math.max(server?.epoch ?? -1, (await nodeMls.seenEpoch()) ?? -1);
+        if (now() - resyncAskedAt < RESYNC_ASK_EVERY_MS) return false;
+        const question = await nodeMls.resyncRequest(newest);
+        if (!question) return false;
+        resyncAskedAt = now();
+        log(`[mls] Haus-Gruppe: Epoche ${question.epoch} hinter ${newest} — frage die Mitglieder`);
+        return !!roomFrame(question);
+      } catch (err) {
+        log(`[mls] Aufholen fehlgeschlagen: ${err.message}`);
+        return false;
+      }
+    },
+
+    /** 6832: a member's answer to it (`resync-tree` naming this node). */
+    async takeResyncTree(frame) {
+      if ((await nodeMls.applyResyncTree(frame, roomFrame)) !== null) void committer.reconcile();
+    },
+
     /** One reconcile at a time; a second call while one runs waits for it. */
     reconcile() {
       running ??= reconcileOnce().catch((err) => { log(`[mls] Abgleich fehlgeschlagen: ${err.message}`); return { committed: false, reason: 'error' }; })
