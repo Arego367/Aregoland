@@ -1,9 +1,9 @@
 /**
  * 6682 — a contact released for a child (cards 2.5.8, 4.17, 4.26, 4.30), run by
  * `connection.release-answer` on elternteil: the guardian's app releases
- * accounts made for this run to the real linked child `kind`. kind's app takes
+ * accounts made for this run to the linked server child `skript-kind`. Its app takes
  * the release, asks the person and reports the answer back by itself; nothing
- * on kind belongs to the test. At the end every release is taken back, which
+ * on the child belongs to the test. At the end every release is taken back, which
  * removes contact and chat at the child.
  */
 

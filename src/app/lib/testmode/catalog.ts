@@ -15903,36 +15903,39 @@ const requestSwitches = scenarioOf({
 
 /**
  * 6682 (cards 2.5.8, 4.17, 4.26, 4.30): elternteil releases made-up people to
- * its real linked child `kind`, whose app does the rest by itself
- * (release-answer-check.ts). `linked` — kind is this account's child below 12;
- * `waiting` — the person gets the child's request with its name; `accepted` —
- * their yes reaches the guardian; `off` — their switch refuses, the guardian
- * reads it; `again` — switched on and released again; `blocked` — a block
- * reads as waiting; `gone` — every release taken back at the child. By hand
- * stay the rows on the pages, the child's chat and two real people writing.
+ * the server child `skript-kind`, whose app does the rest by itself
+ * (release-answer-check.ts). Not `kind`: that role stands at 12, and from 12 a
+ * child decides its contacts itself.
+ *
+ * Never in the round (`onOrder`) — the child's page must be online
+ * (`server-child.mjs hold`), then the tester starts it on elternteil:
+ *   kz-host action app dev-testauftrag elternteil connection.release-answer
+ * The child is linked first by `family.child-setup`. A guardian device has five
+ * releases an hour, one run takes four.
+ *
+ * Steps: `linked` — skript-kind is this account's child below 12; `waiting` —
+ * the person gets the child's request with its name; `accepted` — their yes
+ * reaches the guardian; `off` — their switch refuses, the guardian reads it;
+ * `again` — switched on and released again; `blocked` — a block reads as
+ * waiting; `gone` — every release taken back at the child. By hand stay the
+ * rows on the pages, the child's chat and two real people writing.
  */
 const releaseAnswer = scenarioOf({
   id: 'connection.release-answer',
-  timeoutMs: STANDING_CHILD_WAIT_MS + 11 * 60_000,
+  onOrder: true,
+  timeoutMs: 12 * 60_000,
   async run(ctx) {
     if (ctx.role !== VIRTUAL_HOST_ROLE) return;
     await whenCards();
-    if (isAccountUnverified()) {
-      for (const s of ['linked', 'waiting', 'accepted', 'off', 'again', 'blocked', 'gone']) ctx.skip(s, 'the server takes a release only from a confirmed guardian device');
-      return;
-    }
     const { identity } = getTestBridge();
     const child = await ctx.step('linked', async () => {
-      const p = (await partners()).find((x) => x.role === 'kind');
-      if (!p) throw new Error('die Rolle kind ist nicht vergeben');
-      await ensureStandingChild('kind', p.deviceId, {
-        identity, signal: ctx.signal, said: partnerSaid, poll: pollFor,
-        listed: async (id) => (await linkedChildRows(identity)).some((r) => r.child_id === id),
-      });
+      if (isAccountUnverified()) throw new Error('dieses Gerät ist nicht bestätigt — der Server nimmt keine Freigabe von ihm an');
+      const p = (await partners()).find((x) => x.role === SCRIPT_CHILD_ROLE);
+      if (!p) throw new Error(`die Rolle ${SCRIPT_CHILD_ROLE} ist nicht vergeben — erst \`node scripts/devices/server-child.mjs setup\``);
+      if (!isMyChild(p.deviceId)) throw new Error(`${SCRIPT_CHILD_ROLE} ist nicht als Kind dieses Kontos verknüpft — erst family.child-setup`);
+      if (isLinkedChildSelfDetermined(p.deviceId)) throw new Error(`${SCRIPT_CHILD_ROLE} steht hier auf Stufe 12 oder höher — Freigaben gibt es nur darunter; das Konto neu einrichten`);
       const jwk = getChildPublicKey(p.deviceId);
-      if (!jwk) throw new Error('der Schlüssel von kind fehlt auf diesem Gerät');
-      // From 12 the child decides itself: nothing released could be taken back.
-      if (isLinkedChildSelfDetermined(p.deviceId)) throw new Error('kind steht auf Stufe 12 oder höher — Freigaben gibt es nur darunter');
+      if (!jwk) throw new Error(`der Schlüssel von ${SCRIPT_CHILD_ROLE} fehlt auf diesem Gerät`);
       return { id: p.deviceId, jwk };
     });
     const { releaseAnswerRun } = await import('@/app/lib/testmode/release-answer-check');
