@@ -24,6 +24,7 @@ import { loadTestCore } from '@/app/lib/testmode/testmode-core';
 import { cardsReady, whenCards } from '@/app/lib/core/app-core';
 import { startPageLoad } from '@/app/lib/testmode/page-load';
 import { partnersNow } from '@/app/lib/testmode/peer';
+import { heldForAwayPartner } from '@/app/lib/testmode/partner-away';
 import { heldForNewCode, reloadAgedPage, reloadForNewCode } from '@/app/lib/testmode/new-code';
 import { houseCallHeld, servingPartnerCall, setPausedByPerson, setRoundBusy } from '@/app/lib/testmode/partner-half';
 import { fetchOrder, fetchVorrang } from '@/app/lib/testmode/roles-api';
@@ -236,6 +237,17 @@ function endRoundLease(): void {
   giveCameraLease();
 }
 
+/** 6932: scenarios put off until a partner is back on the server (partner-away.ts) — id → when they may run again. */
+const putOff = new Map<string, number>();
+
+/** The scenario running now on the tester's order: its red always counts. */
+let orderedNow: string | null = null;
+
+function putOffNow(now = Date.now()): string[] {
+  for (const [id, until] of putOff) if (until <= now) putOff.delete(id);
+  return [...putOff.keys()];
+}
+
 /** A scenario that opens the camera runs only with the lease; `false` = a sibling role on this computer has it. */
 async function mayRun(s: Scenario): Promise<boolean> {
   if (!usesCamera(s)) return true;
@@ -294,17 +306,19 @@ function round(probed: ReadonlySet<Capability>, startWith: Scenario | null, role
     set({ caps: [...caps] });
     // 3964: the tester's order goes before everything else, once — also
     // without a capability it needs: its red then names what is missing.
+    orderedNow = null;
     const order = await fetchOrder();
     const ordered = orderedScenario(order, all, lastRunAt);
     if (order && ordered) {
       // 5365l: the order waits for a sibling's camera scenario — asked again after the pause.
       if (!(await mayRun(ordered))) return [];
       markOrderTaken(order);
+      orderedNow = ordered.id;
       return [ordered];
     }
     // Without the server's answer the rest still turns — nothing jumps ahead then.
     const touched = (await fetchVorrang()) ?? {};
-    const list = runnableScenarios(catalog, caps, {}, lastRun, touched, PAGE_LOADED_AT);
+    const list = runnableScenarios(catalog, caps, { disabled: putOffNow() }, lastRun, touched, PAGE_LOADED_AT);
     if (first && startWith) {
       first = false;
       const resumed = list.find((s) => s.id === startWith.id);
@@ -365,6 +379,13 @@ function go(role: string, caps: ReadonlySet<Capability>, startWith: Scenario | n
         return;
       }
       const r = await withMadeUpOrders(result);
+      // 6932: the partner it asked was off the server for another device's check — it runs again after the return.
+      const until = r === result && orderedNow !== result.scenario ? await heldForAwayPartner(result) : null;
+      if (until !== null) {
+        putOff.set(result.scenario, until);
+        set({ current: null });
+        return;
+      }
       record(r);
       set({ current: null });
       // 5341b: the scenarios' deletion notes do not pile up for 180 days.

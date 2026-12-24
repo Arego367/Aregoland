@@ -15,6 +15,12 @@
  * test text's order; nothing of it runs in the store bundle or for a person.
  * WebRTC connections already standing are not cut — the check reads what the
  * node handed, never what came another way.
+ *
+ * 6932: while away, the device says so to the test server (over HTTP, which
+ * stays open) — every other device's scenario that asked it in that window
+ * waits for nothing: 24.12. the founder was off for `house.member-join-away`,
+ * and `house.transport` on kind2 and safari-mac and `house.absence-sick-consent`
+ * on freund went red over it (partner-away.ts puts such a red off).
  */
 
 /** Where a socket opened while away goes: refused at once, no mixed content. */
@@ -22,6 +28,13 @@ const DEAD_ADDRESS = 'wss://127.0.0.1:9/away';
 
 let installed = false;
 let awayUntil = 0;
+/** How often an absence is said again: a dev deploy restarts the test server, which holds it in memory. */
+const SAY_AGAIN_MS = 60_000;
+let saying: { since: number; peer: string | null; timer: ReturnType<typeof setInterval> } | null = null;
+
+function sayAway(ms: number, since: number, peer: string | null): void {
+  void import('@/app/lib/testmode/roles-api').then((m) => m.sayAwayOnServer(ms, Date.now() - since, peer)).catch(() => {});
+}
 const live = new Set<WebSocket>();
 
 /** Before the app opens its first socket: every socket the page opens is known here. */
@@ -39,9 +52,17 @@ export function installAwaySwitch(): void {
   window.WebSocket = AwayAware as typeof WebSocket;
 }
 
-/** Steps off for `ms`: every socket closes now, none opens until the time is up. Returns how many were closed. */
-export function stepAway(ms: number): number {
+/**
+ * Steps off for `ms`: every socket closes now, none opens until the time is up.
+ * Returns how many were closed. `peer` is the device whose scenario ordered it:
+ * for that one the absence is part of the check and excuses no red.
+ */
+export function stepAway(ms: number, peer: string | null = null): number {
   awayUntil = Date.now() + ms;
+  if (saying) clearInterval(saying.timer);
+  const since = Date.now();
+  saying = { since, peer, timer: setInterval(() => { if (isAway()) sayAway(awayUntil - Date.now(), since, peer); }, SAY_AGAIN_MS) };
+  sayAway(ms, since, peer);
   let closed = 0;
   for (const ws of [...live]) {
     if (ws.readyState === WebSocket.CLOSED || ws.readyState === WebSocket.CLOSING) continue;
@@ -53,6 +74,10 @@ export function stepAway(ms: number): number {
 /** Ends the window early (the app's reconnects may open sockets again). */
 export function comeBack(): void {
   awayUntil = 0;
+  if (!saying) return;
+  clearInterval(saying.timer);
+  sayAway(0, saying.since, saying.peer);
+  saying = null;
 }
 
 /** Is this device away right now? */

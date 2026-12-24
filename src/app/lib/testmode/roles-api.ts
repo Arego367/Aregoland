@@ -88,6 +88,18 @@ export type TestRoleName =
 export interface Partner {
   role: string;
   deviceId: string;
+  /** 6932: off the server for a scenario now or lately; missing otherwise. */
+  away?: PartnerAway;
+}
+
+/** 6932: a partner's absence, as ages (no clock of another device in it). */
+export interface PartnerAway {
+  /** How long ago it stepped off. */
+  sinceMs: number;
+  /** How long it stays off; negative = back since that long. */
+  leftMs: number;
+  /** It stepped off for a scenario of this very account. */
+  forMe: boolean;
 }
 
 /** The other roles' accounts on dev (only for a role account) — the partners of the scenarios. */
@@ -106,6 +118,15 @@ export async function fetchPartners(): Promise<Partner[] | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * 6932: this device is off the server for `ms` more (0 = back), since `sinceMs`
+ * ago, for the scenario of `peer` (null = its own) — the partners read it.
+ */
+export async function sayAwayOnServer(ms: number, sinceMs: number, peer: string | null): Promise<boolean> {
+  const res = await roleFetch('/testgeraete/weg', { method: 'POST', body: JSON.stringify({ ms, sinceMs, ...(peer ? { peer } : {}) }) });
+  return !!res?.ok;
 }
 
 /**

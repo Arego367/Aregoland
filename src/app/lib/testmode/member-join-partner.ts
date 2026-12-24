@@ -173,7 +173,7 @@ export async function memberJoinFounder(peer: string, nonce: string): Promise<vo
     // it before: the founder's app takes nobody in without a tap.
     await pause(8_000);
     away = true;
-    stepAway(MEMBER_JOIN_FOUNDER_MS);
+    stepAway(MEMBER_JOIN_FOUNDER_MS, peer);
     await pause(MEMBER_JOIN_FOUNDER_MS);
     // 6832: the node's commit went out while this device was away — it has to
     // ask for it on return (`use-mls-commit-receiver.ts`), nobody commits again.

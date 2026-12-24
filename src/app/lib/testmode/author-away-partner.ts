@@ -161,7 +161,7 @@ export async function authorAwayFounder(peer: string, nonce: string): Promise<vo
 
     await say(authorAwayNonce.written(nonce), `${channelId} ${msg.id}`);
     try {
-      stepAway(AUTHOR_AWAY_MS);
+      stepAway(AUTHOR_AWAY_MS, peer);
       await pause(AUTHOR_AWAY_MS);
     } finally {
       comeBack();

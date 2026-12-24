@@ -117,6 +117,29 @@ export function giveCameraLease(leases, { role }) {
   return true;
 }
 
+// 6932: a test device that steps off the server for a scenario (away.ts of the
+// app) says so here, so a partner's scenario that asked it meanwhile is put off
+// and not red. In memory only: the device says it again every minute.
+/** The longest absence one word covers. */
+export const AWAY_MAX_MS = 15 * 60_000;
+/** An absence that ended stays readable this long — a partner's run may have begun in it. */
+export const AWAY_KEEP_MS = 30 * 60_000;
+
+/** `role` is off for `ms` more (0 = back now), since `sinceMs` ago, for the scenario of device `peer`. */
+export function noteAway(aways, { role, ms, sinceMs, peer, now }) {
+  const left = Math.max(0, Math.min(AWAY_MAX_MS, Number(ms) || 0));
+  const since = Math.max(0, Math.min(AWAY_KEEP_MS, Number(sinceMs) || 0));
+  aways.set(role, { from: now - since, until: now + left, peer: typeof peer === 'string' && peer.length <= 64 ? peer : null });
+}
+
+/** What a partner reads of `role`'s absence, as ages; null when there was none lately. */
+export function awayOf(aways, role, now) {
+  const a = aways.get(role);
+  if (!a) return null;
+  if (now - a.until > AWAY_KEEP_MS) { aways.delete(role); return null; }
+  return { sinceMs: now - a.from, leftMs: a.until - now, peer: a.peer };
+}
+
 // 2955iz (CEO 2955iw/2955iz): the hidden roles of the scenario accounts — a
 // guardian, its linked child and a house founder that no device runs as an
 // app; one device keeps their keys (src/app/lib/testmode/virtual-accounts.ts)
@@ -1061,6 +1084,8 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
   ensureTestgeraeteAuftragTable(db);
   // 5365l: computer → { role, until } — in memory; a restart frees every camera.
   const cameraLeases = new Map();
+  // 6932: role → its absence, in memory (see noteAway).
+  const aways = new Map();
   function reply(res, status, body) {
     res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(body));
@@ -1120,7 +1145,22 @@ export function createTestgeraeteRoutes({ db, isDev, readBody, provenCaller, alI
           return true;
         }
         seen.set(holder.role, now());
-        reply(res, 200, { role: holder.role, partners: partnersOf(db, alId) });
+        const partners = partnersOf(db, alId).map((p) => {
+          const a = awayOf(aways, p.role, now());
+          return a ? { ...p, away: { sinceMs: a.sinceMs, leftMs: a.leftMs, forMe: a.peer !== null && (a.peer === deviceId || alIdOf(a.peer) === alId) } } : p;
+        });
+        reply(res, 200, { role: holder.role, partners });
+        return true;
+      }
+      if (path === '/testgeraete/weg' && req.method === 'POST') {
+        const deviceId = provenCaller(req);
+        if (!deviceId) { reply(res, 401, { error: 'unauthorized' }); return true; }
+        const holder = roleOf(db, alIdOf(deviceId));
+        if (!holder) { reply(res, 403, { error: 'no_role' }); return true; }
+        const body = await readJson(req);
+        if (!body) { reply(res, 400, { error: 'bad_body' }); return true; }
+        noteAway(aways, { role: holder.role, ms: body.ms, sinceMs: body.sinceMs, peer: body.peer, now: now() });
+        reply(res, 200, { ok: true });
         return true;
       }
       if (path === '/testgeraete/auftrag' && req.method === 'GET') {

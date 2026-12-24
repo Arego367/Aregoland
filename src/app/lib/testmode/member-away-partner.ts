@@ -117,7 +117,7 @@ export async function memberAwayFounder(peer: string, nonce: string): Promise<vo
     if (!(await handRoomTaskToNodes(sp.id, { op: 'comment', comment }))) errors.push('der Kommentar ging an keinen Knoten des Hauses');
     if (Date.now() > readyAt + MEMBER_AWAY_FOUNDER_AT_MS) errors.push(`Aufgabe und Kommentar brauchten länger als ${MEMBER_AWAY_FOUNDER_AT_MS / 1000} s`);
     await pause(readyAt + MEMBER_AWAY_FOUNDER_AT_MS - Date.now());
-    stepAway(MEMBER_AWAY_FOUNDER_MS);
+    stepAway(MEMBER_AWAY_FOUNDER_MS, peer);
     await pause(MEMBER_AWAY_FOUNDER_MS);
     comeBack();
   } catch (err) {

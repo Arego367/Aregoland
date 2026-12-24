@@ -18,7 +18,7 @@ import { clockStamp } from '@/app/lib/clock-format';
 import { deleteMessageForBoth, fanOutFile, fanOutText } from '@/app/lib/message-fanout';
 
 export { TEST_PREFIX, RECEIPT_PREFIX, newNonce, testText, readTestText, receiptText, testFileName, testDocumentName, readTestFileName } from '@/app/lib/testmode/test-text';
-import { newNonce, receiptText, TEST_PNG_B64 } from '@/app/lib/testmode/test-text';
+import { newNonce, receiptText, TEST_PNG_B64, TEST_PREFIX } from '@/app/lib/testmode/test-text';
 
 let partnerCache: { at: number; list: Partner[] } | null = null;
 
@@ -135,6 +135,17 @@ export function historyWith(peerId: string): ReturnType<typeof loadHistory> {
   return loadHistory(deriveRoomId(identity.deviceId, peerId));
 }
 
+/**
+ * 6932: when this device last asked a partner for something (a test text or a
+ * test picture; receipts and trails answer, they do not ask) — partner-away.ts
+ * reads which partners a red run depended on.
+ */
+const askedAt = new Map<string, number>();
+
+export function askedPartnersSince(at: number): Set<string> {
+  return new Set([...askedAt].filter(([, t]) => t >= at).map(([id]) => id));
+}
+
 export async function sendText(peerId: string, text: string): Promise<void> {
   await sendTextWithId(peerId, text);
 }
@@ -143,6 +154,7 @@ export async function sendText(peerId: string, text: string): Promise<void> {
 export async function sendTextWithId(peerId: string, text: string): Promise<string> {
   const { manager, identity } = getTestBridge();
   const sentAt = Date.now();
+  if (text.startsWith(`${TEST_PREFIX} `)) askedAt.set(peerId, sentAt);
   const msgId = `testlauf-${sentAt}-${newNonce()}`;
   // 3796h: into the own conversation first, as the chat does (896). The
   // partner half knows what it answered by its own texts there — without them
@@ -168,6 +180,7 @@ export async function sendTextWithId(peerId: string, text: string): Promise<stri
  */
 export async function sendTestPicture(peerId: string, fileName: string, data: string = TEST_PNG_B64, mime: string = 'image/png'): Promise<string> {
   const { manager, identity } = getTestBridge();
+  askedAt.set(peerId, Date.now());
   const msgId = `testlauf-${Date.now()}-${newNonce()}`;
   // 5365l: `data`/`mime` — a camera frame (media.chat-camera) instead of the 1×1 PNG.
   // 6251aq: a PDF (`TEST_PDF_B64`, 'application/pdf') the same way, as „Dokument" sends one.

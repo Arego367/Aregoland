@@ -141,7 +141,7 @@ export async function chatAwayFounder(peer: string, nonce: string): Promise<void
 
     if (await waitHeard(peer, chatAwayNonce.away(nonce), CHAT_AWAY_STEP_WAIT_MS) === null) throw new Error('das Mitglied sagte nicht, wann der Gründer gehen soll');
     try {
-      stepAway(CHAT_AWAY_FOUNDER_MS);
+      stepAway(CHAT_AWAY_FOUNDER_MS, peer);
       // Offline, as „Erscheinungsbild" → „Beschreibung" stores it: a version of its own.
       described = await writeHouse(sp.id, me, (h) => ({ ...h, description: `${h.description ?? ''}${tail}` }));
       await pause(CHAT_AWAY_FOUNDER_MS);
