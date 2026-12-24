@@ -3,8 +3,8 @@
 //! (`DayView.tsx`), so the web and the native app act by one rule.
 //!
 //! [`Session::answer`] is one act on one task, sub-task, list entry or
-//! occurrence: `tick`, `putOff`, `callOff` or `reopen`. It answers `{state,
-//! task?, day?, send}`:
+//! occurrence: `tick`, `putOff`, `callOff`, `reopen` or `report`. It answers
+//! `{state, task?, day?, send}`:
 //!
 //! * an **own** task moves as it always did (`tick`, `put_off`, `cancel`,
 //!   `reopen`) and nobody hears of it — but a one-off „Muss bis …" its creator
@@ -15,7 +15,9 @@
 //! * a **call-off** of a shared one, and lifting it, counts for everybody
 //!   (3300n): the mark travels with my unchanged state;
 //! * where the creator **confirms** (5.60) a member's tick only asks for the
-//!   report (`report`); a tap on a waiting report takes it back;
+//!   report (`report`); a tap on a waiting report takes it back. The act
+//!   `report` gives it, with a photo or without (4477rc): it waits on my
+//!   entry (`reported`) and goes as `report` to the others and the creator;
 //! * on a task **taken in turns** the creator's tick counts for the one who is
 //!   up (Q1142, `approved`), sent as `decision`.
 //!
@@ -39,7 +41,8 @@ use super::tasks::{day_done, is_invited, key_text, obj, opt_index, parse_occ, po
 type R<T> = Result<T, CoreError>;
 
 /// One act: `what` on `id`; `until` for „Verschieben", `at` = the stamp a
-/// call-off carries, `name` = mine as it may stand on my entry.
+/// call-off or a report carries, `name` = mine as it may stand on my entry,
+/// `photo` = a report's proof, `{attachmentId, mime}`.
 pub struct Act<'a> {
     pub what: &'a str,
     pub id: Option<&'a Jv>,
@@ -47,6 +50,7 @@ pub struct Act<'a> {
     pub me: Option<&'a Jv>,
     pub name: Option<&'a Jv>,
     pub at: Option<&'a Jv>,
+    pub photo: Option<&'a Jv>,
     pub own: &'a [Jv],
 }
 
@@ -117,6 +121,7 @@ impl Session<'_> {
         match a.what {
             "tick" => self.answer_tick(a, &me, master, day.as_ref()),
             "putOff" => self.answer_put_off(a, &me, master, day.as_ref()),
+            "report" => self.answer_report(a, &me, master, day.as_ref()),
             "callOff" | "reopen" => {
                 if view_only(m) {
                     return Ok(said("viewer"));
@@ -201,6 +206,40 @@ impl Session<'_> {
             return self.answer_status(a, me, "open", day);
         }
         self.answer_status(a, me, if done { "open" } else { "done" }, day)
+    }
+
+    /// „Erledigung melden": my done waits on my entry until the creator decided.
+    fn answer_report(&mut self, a: &Act, me: &Me, master: &Jv, day: Option<&Jv>) -> R<Jv> {
+        let m = Some(master);
+        if view_only(m) {
+            return Ok(said("viewer"));
+        }
+        // Not mine to report — or the creator let the approval go while the page was open.
+        if !truthy(a.me) || !reports(m, me)? {
+            return Ok(said("nothing"));
+        }
+        let at = match a.at {
+            Some(t) if truthy(a.at) => t.clone(),
+            _ => self.now_iso(),
+        };
+        let mut report = JsObject::new();
+        report.set("reportedAt", at.clone());
+        let proof = get(a.photo.filter(|p| matches!(p, Jv::Obj(_))), "attachmentId").ok().flatten().filter(|i| truthy(Some(i))).cloned();
+        if let Some(id) = proof {
+            report.set("attachmentId", id);
+            report.set("attachmentMime", or_undef(get(a.photo, "mime")?.cloned()));
+        }
+        let id = get(m, "id")?.cloned();
+        let Some(task) = self.report(id.as_ref(), a.me, a.name, Some(&Jv::Obj(report.clone())), day, a.own)? else { return Ok(said("nothing")) };
+        let to = others(&task, me)?;
+        let mut msg = report;
+        msg.set("taskId", or_undef(id));
+        msg.set("updatedAt", at);
+        if let Some(d) = day {
+            msg.set("date", d.clone());
+        }
+        let send = if to.is_empty() { Vec::new() } else { vec![packet("report", to, Jv::Obj(msg))] };
+        Ok(result("reported", Some(task), send))
     }
 
     /// The creator's tick for the one who is up.

@@ -72,7 +72,7 @@ internal data class JustFinished(val id: String, val group: String?, val at: Int
 internal class TaskActs(
     /** The cards finished in this visit of the day. */
     val finished: List<JustFinished>,
-    /** The box of an entry, a sub-task's „Erledigt". */
+    /** The box of an entry, a sub-task's „Erledigt", a waiting report taken back; what its creator confirms opens „Erledigung melden" (4477rc). */
     val onTick: (id: String) -> Unit,
     val onDone: (JustFinished) -> Unit,
     val onCancel: (JustFinished) -> Unit,
@@ -116,6 +116,13 @@ internal fun CardButtons(title: String, onDone: () -> Unit, onPutOff: () -> Unit
         CardButton(R.string.day__cardSnooze, label(R.string.day__cardSnoozeAria, title), Aregoland.colors.accent, onPutOff)
         CardButton(R.string.day__cardCancel, label(R.string.day__cardCancelAria, title), Aregoland.colors.danger, onCancel)
     }
+}
+
+/** On a card whose report waits for its creator (5.60): only the way back. */
+@Composable
+internal fun WithdrawReport(title: String, onWithdraw: () -> Unit) {
+    val name = label(R.string.day__approvalWithdraw)
+    CardButton(R.string.day__approvalWithdraw, "$title: $name", Aregoland.colors.accent, onWithdraw)
 }
 
 /** A quieter button of a card; [spoken] names the task too. */

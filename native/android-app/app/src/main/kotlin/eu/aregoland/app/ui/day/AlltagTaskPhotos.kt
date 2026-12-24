@@ -75,7 +75,7 @@ private fun storedPicture(id: String, edge: Int, bytes: (String) -> ByteArray?):
 }
 
 @Composable
-private fun Picture(id: String, edge: Int, bytes: (String) -> ByteArray?, modifier: Modifier) {
+internal fun Picture(id: String, edge: Int, bytes: (String) -> ByteArray?, modifier: Modifier) {
     val shown = storedPicture(id, edge, bytes)
     if (shown != null) {
         Image(bitmap = shown, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier)
@@ -124,5 +124,5 @@ internal fun TaskPhotoStrip(photos: List<String>, bytes: (String) -> ByteArray?)
     }
 }
 
-private const val THUMB_EDGE = 320
+internal const val THUMB_EDGE = 320
 private const val STRIP_EDGE = 640

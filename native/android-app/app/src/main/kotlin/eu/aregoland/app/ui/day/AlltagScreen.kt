@@ -200,6 +200,8 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     val inHand = remember { HashSet<String>() }
     var justFinished by remember(view, shownDay) { mutableStateOf(emptyList<JustFinished>()) }
     var puttingOff by rememberSaveable { mutableStateOf<String?>(null) }
+    // 4477rc: the task whose done its creator confirms, on „Erledigung melden".
+    var reporting by rememberSaveable { mutableStateOf<String?>(null) }
     val write: (String, Boolean, () -> Unit) -> Unit = { id, once, change ->
         if (!once || inHand.add(id)) {
             cardWork.launch {
@@ -287,6 +289,19 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                 write(late, true) { day.tasks.putOff(late, from, to) }
             },
             onBack = { puttingOff = null },
+            onMenu = onMenu,
+        )
+        return
+    }
+    val told = reporting
+    if (told != null) {
+        AlltagReportPage(
+            day, told,
+            onSend = { photo ->
+                reporting = null
+                write(told, false) { day.tasks.report(told, photo) }
+            },
+            onBack = { reporting = null },
             onMenu = onMenu,
         )
         return
@@ -461,10 +476,15 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                 onNewEvent = { newAt(shownDay, null) },
                 acts = TaskActs(
                     finished = justFinished,
-                    onTick = { id -> write(id, true) { day.tasks.tick(id) } },
+                    onTick = { id -> write(id, true) { if (day.tasks.tick(id)) reporting = id } },
                     onDone = { mark ->
                         justFinished = justFinished.filter { it.id != mark.id } + mark
-                        write(mark.id, true) { day.tasks.tick(mark.id) }
+                        write(mark.id, true) {
+                            if (day.tasks.tick(mark.id)) {
+                                justFinished = justFinished.filter { it.id != mark.id }
+                                reporting = mark.id
+                            }
+                        }
                     },
                     onCancel = { mark ->
                         justFinished = justFinished.filter { it.id != mark.id } + mark

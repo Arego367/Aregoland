@@ -80,9 +80,10 @@ import java.util.Locale
  * sub-task or a held-back task opens its page, „Neue Aufgabe" stands below
  * the cards (4477qz, AlltagTaskForm.kt).
  *
- * The buttons stand on a shared card too (4477uq). Not yet here: the page of a
- * shared task (4477sw), a report to give or to check
- * (4477rc), the house's tasks (4477rd).
+ * The buttons stand on a shared card too (4477uq); one its creator confirms is
+ * reported (4477rc, AlltagReportPage.kt), and while the report waits only the
+ * way back stands. Not yet here: a report to check (4477wx), the house's tasks
+ * (4477rd).
  */
 
 @Composable
@@ -146,7 +147,7 @@ private sealed interface Slot {
 
 /** The sections with „Rückgängig" where its card stood (`cardsWithUndo`); a group whose last card was finished keeps its heading. */
 private fun slots(card: DayTaskCard, marks: List<JustFinished>): List<Pair<String?, List<Slot>>> {
-    val done = marks.mapNotNull { m -> card.finished.firstOrNull { it.id == m.id }?.let { Slot.Undo(m, it) } }.sortedBy { it.mark.at }
+    val done = marks.mapNotNull { m -> card.finished.firstOrNull { it.id == m.id && it.reopens }?.let { Slot.Undo(m, it) } }.sortedBy { it.mark.at }
     val groups = card.sections.map { it.group }
     return (groups + done.map { it.mark.group }.filter { it !in groups }.distinct()).map { group ->
         val out: MutableList<Slot> = card.sections.firstOrNull { it.group == group }?.rows.orEmpty().mapTo(ArrayList<Slot>()) { Slot.Card(it) }
@@ -222,7 +223,8 @@ private fun TaskCardView(task: TaskCardRow, paint: DayPaint, acts: TaskActs, mar
                 if (task.subsDone > 0) Small(label(R.string.day__subsDone, task.subsDone.toString(), (task.subs.size + task.subsDone).toString()))
                 NotDeliveredLine(task.sending, task.title, acts.onResend)
                 task.withdrawn?.let { WithdrawnTask(it, task.title, acts.onKeepTask, acts.onDeleteTask) }
-                if (task.acts) CardButtons(task.title, { acts.onDone(mark()) }, { acts.onPutOff(task.id) }, { acts.onCancel(mark()) })
+                if (task.acts && task.pending) WithdrawReport(task.title) { acts.onTick(task.id) }
+                else if (task.acts) CardButtons(task.title, { acts.onDone(mark()) }, { acts.onPutOff(task.id) }, { acts.onCancel(mark()) })
             }
         }
     }

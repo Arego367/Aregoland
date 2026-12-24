@@ -30,8 +30,9 @@ import org.json.JSONObject
  * A withdrawal takes the invitation still waiting for that person out of the
  * queue, a leave my waiting state — either would arrive after it.
  *
- * What stays parked goes again on the same line for all ten sorts; the
- * approval's two and the reward have no sender here yet (4477rc).
+ * A report and a decision (5.60, 4477rc) are parked per day of a series
+ * (card 5 `key`); the reward has no sender here yet (4477wx). What stays
+ * parked goes again on the same line for all ten sorts.
  */
 class TaskOutbox(
     private val core: AppCore,
@@ -91,6 +92,20 @@ class TaskOutbox(
         val list = msg.optString("listId")
         if (id.isEmpty() || list.isEmpty() || silent(ITEM_STATUS, id, list)) return
         deliver(ROW_ITEM_STATUS, "sendTaskListItemStatus", to, JSONObject().put("kind", ITEM_STATUS).put("listId", list).put("taskId", id), hist = "$list:$id") { peer -> named(msg, peer) }
+    }
+
+    override fun report(msg: JSONObject, to: List<String>) {
+        val id = msg.optString("taskId")
+        if (id.isEmpty() || silent(REPORT, id, null)) return
+        deliver(ROW_REPORT, "sendTaskApprovalReport", to, JSONObject().put("kind", REPORT).put("taskId", id)) { peer -> named(msg, peer) }
+    }
+
+    override fun decision(msg: JSONObject, to: List<String>) {
+        val id = msg.optString("taskId")
+        val member = msg.optString("memberDeviceId")
+        if (id.isEmpty() || member.isEmpty()) return
+        val packet = msg.onWire()
+        deliver(ROW_DECISION, "sendTaskApprovalDecision", to, JSONObject().put("kind", "task_approval_decision").put("taskId", id).put("memberDeviceId", member)) { packet }
     }
 
     override fun revoke(msg: JSONObject, to: List<String>) {
@@ -303,6 +318,7 @@ class TaskOutbox(
         const val STATUS = "task_status_update"
         const val ITEM_STATUS = "task_list_item_status"
         const val LEAVE = "task_invite_decline"
+        const val REPORT = "task_approval_report"
         /** The sorts the delta answer rebuilds; withdrawal and leave are covered by the queue. */
         val REBUILT = setOf(TASK, LIST, STATUS, ITEM_STATUS)
         // The rows of the delivery table.
@@ -313,6 +329,8 @@ class TaskOutbox(
         const val ROW_REVOKE = "task-revoke"
         const val ROW_LIST_REVOKE = "task-list-revoke"
         const val ROW_LEAVE = "task-decline"
+        const val ROW_REPORT = "task-approval-report"
+        const val ROW_DECISION = "task-approval-decision"
         const val MAX_ROUNDS = 10
     }
 }

@@ -24,8 +24,9 @@ import org.json.JSONObject
  * it is done by [TaskStore]: the change is noted for the own devices. The
  * task's pictures: [photos] (4477sr). A group's task has its members, the
  * turns and who else sees it (4477vv); somebody else's opens to look at
- * (4477vw), „Löschen" there leaves it. Not yet here: the approval (4477rc), the
- * reminders and the notices of a task let go or finished by its last sub-task
+ * (4477vw), „Löschen" there leaves it. Where the creator confirms, the tick asks
+ * for the report ([reporting], [report], 4477rc). Not yet here: checking one
+ * as the creator (4477wx), the reminders and the notices of a task let go or finished by its last sub-task
  * (cover 4480).
  */
 
@@ -219,6 +220,9 @@ data class TaskCardRow(
 /** A heading with its cards; [group] = the group's name, null = „Eigene Aufgaben", empty = a group nothing names. */
 data class TaskSection(val group: String?, val rows: List<TaskCardRow>)
 
+/** A done to report (5.60): the task's [title] and who confirms it, null = its creator is not on it. */
+data class TaskReport(val title: String, val creator: String?)
+
 /** What a held-back task still waits for (`waitingOn`). */
 sealed interface TaskWait {
     data class Event(val title: String, val date: String) : TaskWait
@@ -359,7 +363,7 @@ class DayTasks internal constructor(
             calledOff = calledOff,
             by = by?.let { names.peerLabel(it.optString("id"), unknownName, it.member("name") as? String) },
             // Of a shared one a call-off is everybody's to lift, a done only my own.
-            reopens = !f.optBoolean("viewOnly") && (calledOff || !f.optBoolean("shared") || acts(f)),
+            reopens = !f.optBoolean("viewOnly") && (calledOff || !f.optBoolean("shared") || (acts(f) && !f.optBoolean("byApproval"))),
         )
     }
 
@@ -404,8 +408,8 @@ class DayTasks internal constructor(
 
     internal fun ownIds(me: String?): Set<String> = store.ownIds(me)
 
-    /** The buttons stand: the task is the person's to act on, and its done needs no approval (its report is 4477rc). */
-    internal fun acts(facts: JSONObject): Boolean = facts.optBoolean("acts") && !facts.optBoolean("byApproval")
+    /** The buttons stand: the task is the person's to act on. */
+    internal fun acts(facts: JSONObject): Boolean = facts.optBoolean("acts")
 
     /** What the core's facts say of a withdrawn task. */
     internal fun withdrawn(facts: JSONObject): Withdrawn? =
@@ -550,8 +554,33 @@ class DayTasks internal constructor(
         photos.sweep(had)
     }
 
-    /** The tick of a card, a sub-task or an entry: done, or open again. */
-    fun tick(id: String) = answers.answer("tick", id)
+    /**
+     * The tick of a card, a sub-task or an entry: done, or open again, or a
+     * waiting report taken back, its photo with it. True = nothing was done,
+     * the done has to be reported first ([reporting]).
+     */
+    fun tick(id: String): Boolean {
+        val had = photos.of(id)
+        val state = answers.answer("tick", id)
+        if (state == "open" && had.isNotEmpty()) photos.sweep(had)
+        return state == "report"
+    }
+
+    /** What „Erledigung melden" says of [id]; null when the task is gone. */
+    fun reporting(id: String): TaskReport? {
+        val own = ownIds(core.myDeviceId())
+        val task = store.task(id.substringBefore('@')) ?: return null
+        val by = task.member("invitedBy") as? String
+        val creator = records(task.member("invitedMembers") as? JSONArray).firstOrNull { it.optString("deviceId") == by }
+        return TaskReport(title(task), creator?.let { memberName(it.optString("deviceId"), it.member("name") as? String, own) })
+    }
+
+    /** Reports the done of [id] to its creator, with the proof [photo]; one that cannot be reported any more leaves nothing behind. */
+    fun report(id: String, photo: TaskPhoto?) {
+        val had = photos.of(id)
+        answers.answer("report", id, photo = photo)
+        photos.sweep(had + listOfNotNull(photo?.id))
+    }
 
     /** One more on a counted habit. */
     fun more(id: String) { act("done", JSONObject().put("id", id)) }
@@ -560,10 +589,10 @@ class DayTasks internal constructor(
     fun less(id: String) { act("unmark", JSONObject().put("id", id)) }
 
     /** „Absagen": out of the day, not counted as done; a shared one for everybody. */
-    fun callOff(id: String) = answers.answer("callOff", id)
+    fun callOff(id: String) { answers.answer("callOff", id) }
 
     /** „Wieder öffnen" and „Rückgängig". */
-    fun reopen(id: String) = answers.answer("reopen", id)
+    fun reopen(id: String) { answers.answer("reopen", id) }
 
     /** „Verschieben" from the shown day [from]. */
     fun putOff(id: String, from: String, to: PutOff) {

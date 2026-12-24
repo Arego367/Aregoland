@@ -69,6 +69,7 @@ import {
   deleteRevokedTask,
   dayTaskRows,
   taskWaitingOn,
+  buildTaskOccurrenceId,
   parseTaskOccurrenceId,
   isTaskVisible,
   getTaskBecameVisibleDate,
@@ -78,7 +79,6 @@ import {
   ownDeviceIds,
   ownMemberIndex,
   memberStatusOn,
-  reportLocalApproval,
   decideLocalApproval,
 } from "@/app/lib/tasks";
 import { taskViewOnly } from "@/app/lib/task-invitations";
@@ -3099,20 +3099,23 @@ export function useTaskApprovalActions({
    *  Empfänger, nicht nur an die hinterlegte Kennung — die Auffächerung macht
    *  `announceAttachment` selbst (der Urheber entscheidet auch am Zweitgerät). */
   const handleSubmitApprovalReport = (task: Task, photo: ApprovalPhoto | null, occDate?: string) => {
-    // 4115t: a viewer reports nothing — the task is only to look at.
-    if (!myDeviceId || taskViewOnly(task)) return;
-    const report = {
-      reportedAt: new Date().toISOString(),
-      ...(photo
-        ? { attachmentId: newAttachmentId(), attachmentMime: photo.mime }
-        : {}),
-    };
-    const updated = reportLocalApproval(task.id, myDeviceId, myName, report, occDate);
-    if (!updated) return;
-    const recipients = approvalRecipients(updated);
+    if (!myDeviceId) return;
+    const proof = photo ? { attachmentId: newAttachmentId(), mime: photo.mime } : undefined;
+    // 4477rc: what is stored, whether it may be reported at all (a viewer
+    // reports nothing, 4115t) and who hears of it is the core's.
+    const said = answerTask(
+      'report',
+      occDate ? buildTaskOccurrenceId(task.id, occDate) : task.id,
+      { deviceId: myDeviceId, name: myName, own: ownIds },
+      undefined,
+      proof,
+    );
+    if (said.state !== 'reported') { refreshTasksAndLists(); return; }
+    const packet = said.send.find((p) => p.way === 'report');
+    const recipients = packet?.to ?? [];
     const me = itemSpeakerOf(task, myDeviceId); // 3301 (H5c)
-    if (photo && report.attachmentId) {
-      void putAttachment(report.attachmentId, {
+    if (photo && proof) {
+      void putAttachment(proof.attachmentId, {
         dataUrl: photo.dataUrl,
         mime: photo.mime,
         groupId: task.id,
@@ -3121,7 +3124,7 @@ export function useTaskApprovalActions({
       // 3347g: the proof goes as the same identity as the report — and not at
       // all where the report does not go.
       if (me) {
-        announceAttachment(report.attachmentId, {
+        announceAttachment(proof.attachmentId, {
           dataUrl: photo.dataUrl,
           mime: photo.mime,
           groupId: task.id,
@@ -3129,21 +3132,17 @@ export function useTaskApprovalActions({
         }, recipients, me);
       }
     }
-    if (!me) return;
-    const msg: TaskApprovalReportMessage = {
-      _t: 'task_approval_report',
-      taskId: task.id,
-      deviceId: me,
-      name: me === myDeviceId ? myName : ownShareableNameAs(me),
-      reportedAt: report.reportedAt,
-      attachmentId: report.attachmentId,
-      attachmentMime: report.attachmentMime,
-      updatedAt: report.reportedAt,
-      date: occDate,
-    };
-    window.dispatchEvent(new CustomEvent('aregoland-send-task-approval-report', {
-      detail: { msg, recipientDeviceIds: recipients },
-    }));
+    if (me && packet) {
+      const msg: TaskApprovalReportMessage = {
+        _t: 'task_approval_report',
+        deviceId: me,
+        name: me === myDeviceId ? myName : ownShareableNameAs(me),
+        ...packet.msg,
+      };
+      window.dispatchEvent(new CustomEvent('aregoland-send-task-approval-report', {
+        detail: { msg, recipientDeviceIds: recipients },
+      }));
+    }
     refreshTasksAndLists();
   };
 
@@ -3286,6 +3285,8 @@ export function useTaskCardActions({
       } else if (p.way === 'decision') {
         const msg: TaskApprovalDecisionMessage = { _t: 'task_approval_decision', senderDeviceId: task.invitedBy ?? itemSpeakerOf(task, myDeviceId), ...p.msg };
         window.dispatchEvent(new CustomEvent('aregoland-send-task-approval-decision', { detail: { msg, recipientDeviceIds: p.to } }));
+      } else if (p.way === 'report') {
+        // Goes out from its sheet, with the proof (`submitReport`).
       } else if (p.way === 'status') {
         const me = itemSpeakerOf(task, myDeviceId);
         if (!me) continue;

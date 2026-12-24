@@ -670,7 +670,7 @@ pub const SCENARIOS: &[Row] = &[
     // 4477vi: what the creator of a shared task or list sees of it on its way — the X, „Erneut senden" and the withdrawn line; made-up ids, one test snapshot, nothing is sent.
     row("calendar.task-signs", "calendar", &[], &["5.41"], &["mine", "line", "again", "withdrawn", "place"], None),
     // 4477uq: a person's own tap on a shared task — what it stores and who hears of it (core `own_answer.rs`), its own test records only, nothing is sent.
-    row("calendar.task-answers", "calendar", &[], &["5.37", "5.41", "5.49", "5.60"], &["tick", "day", "putOff", "callOff", "entry", "refused", "turn"], None),
+    row("calendar.task-answers", "calendar", &[], &["5.37", "5.41", "5.49", "5.60"], &["tick", "day", "putOff", "callOff", "entry", "refused", "report", "turn"], None),
     // 4025: card 5's time blocks on the core (5.10, 5.58, part `blocks` 5.80), local only.
     row("calendar.time-blocks", "calendar", &[], &["5.10", "5.58", "5.80"], &["substitute", "pause", "types", "rank"], None),
     // 4098: the calendar on the own devices (5.32; the invitations through the core, 5.81), this device's half.

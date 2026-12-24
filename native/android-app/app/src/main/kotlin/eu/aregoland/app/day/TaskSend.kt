@@ -25,6 +25,12 @@ interface TaskSend {
     /** `task_list_item_status`: my own state on an entry of a shared list. */
     fun itemStatus(msg: JSONObject, to: List<String>)
 
+    /** `task_approval_report`: my done on a task its creator confirms (5.60, 4477rc), to the other members and the creator. */
+    fun report(msg: JSONObject, to: List<String>)
+
+    /** `task_approval_decision`: as its creator I confirmed or declined a done, to its members. */
+    fun decision(msg: JSONObject, to: List<String>)
+
     /** `task_invite_revoke`: my task is deleted, or [to] are no longer in it. */
     fun revoke(msg: JSONObject, to: List<String>)
 

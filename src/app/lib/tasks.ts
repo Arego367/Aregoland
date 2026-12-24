@@ -98,6 +98,7 @@ import type {
   TaskStatusUpdateMessage,
   TaskListItemStatusMessage,
   TaskApprovalDecisionMessage,
+  TaskApprovalReportMessage,
 } from "@/app/lib/p2p-manager";
 import {
   scheduleTaskNudge,
@@ -770,30 +771,33 @@ export function snoozeTask(id: string, until: string): Task | undefined {
 /** What `answerTask` did: nothing at all for `nothing`, `viewer`, `gone`; `report` = the caller asks for the report first (5.60). */
 export type TaskAnswerState =
   | "done" | "open" | "snoozed" | "moved" | "calledOff" | "lifted" | "approved"
-  | "report" | "shared" | "nothing" | "viewer" | "gone";
+  | "report" | "reported" | "shared" | "nothing" | "viewer" | "gone";
 
 /** One packet an own tap has to send, still without who speaks (`deviceId`, `name`). */
 export type TaskAnswerPacket =
   | { way: "status"; to: string[]; msg: Omit<TaskStatusUpdateMessage, "_t" | "deviceId" | "name"> }
   | { way: "itemStatus"; to: string[]; msg: Omit<TaskListItemStatusMessage, "_t" | "deviceId" | "name"> }
   | { way: "decision"; to: string[]; msg: Omit<TaskApprovalDecisionMessage, "_t" | "senderDeviceId"> }
+  | { way: "report"; to: string[]; msg: Omit<TaskApprovalReportMessage, "_t" | "deviceId" | "name"> }
   | { way: "invite"; to: string[]; msg: { taskId: string } };
 
 /**
  * A person's own tap on a task, a sub-task, an entry or an occurrence
  * (4477uq, core `own_answer.rs`): „Erledigt", „Verschieben" (`until`),
- * „Absagen", „Wieder öffnen". The core decides what it does on an own and on
+ * „Absagen", „Wieder öffnen", and the report a confirmation task asks for
+ * (5.60; `photo` = its proof). The core decides what it does on an own and on
  * a shared task, stores it, and names in `send` who has to hear of it. `task`
  * = the changed master, `day` = the occurrence a report is for.
  */
 export function answerTask(
-  what: "tick" | "putOff" | "callOff" | "reopen",
+  what: "tick" | "putOff" | "callOff" | "reopen" | "report",
   id: string,
   me: { deviceId: string | null | undefined; name: ShareableName; own: Iterable<string> },
   until?: string,
+  photo?: { attachmentId: string; mime: string },
 ): { state: TaskAnswerState; task?: Task; day?: string; send: TaskAnswerPacket[] } {
   return tasksAct("answer", {
-    what, id, until, myDeviceId: me.deviceId || undefined, name: me.name, own: [...me.own], at: nowIso(),
+    what, id, until, myDeviceId: me.deviceId || undefined, name: me.name, own: [...me.own], at: nowIso(), photo,
     today: todayIso(), localToday: localTodayIso(),
   });
 }
@@ -1092,26 +1096,6 @@ export function applyRemoteMemberStatus(
 }
 
 // ── Freigabe-Aufgaben (5.60): melden → bestätigen/ablehnen ───────────────────
-
-/**
- * Meldet die eigene Erledigung einer Freigabe-Aufgabe (5.60) — setzt den
- * Schwebe-Zustand `pendingApproval` am eigenen Mitglieder-Eintrag. Der Status
- * bleibt `open` (die Aufgabe gilt erst mit der Bestätigung des Urhebers als
- * erledigt); ein bestehender Snooze wird geräumt. Rückzug der Meldung läuft
- * über den regulären Status-Weg ({@link answerTask}, `tick` — der baut
- * den Eintrag ohne `pendingApproval` neu).
- *
- * Nur für Aufgaben ohne `recurrence` — Freigabe pro Vorkommen gibt es nicht.
- */
-export function reportLocalApproval(
-  taskId: string,
-  deviceId: string,
-  name: ShareableName,
-  report: TaskApprovalReport,
-  occDate?: string,
-): Task | undefined {
-  return tasksAct<Task | undefined>("report", { taskId, deviceId, name, report, occDate, own: [...ownDeviceIds()] });
-}
 
 /**
  * Merged eine via P2P empfangene Erledigungs-Meldung (`task_approval_report`)

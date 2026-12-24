@@ -1,6 +1,6 @@
 //! Which stored pictures belong to a task (card 5 5.39, 4477sr). A task
-//! carries `photos: [{attachmentId, mime}]`; the bytes lie on the device
-//! beside the profile. A device that deletes them by the task asks here:
+//! carries `photos: [{attachmentId, mime}]`, and a member's waiting report
+//! its proof (5.60, 4477rc); the bytes lie on the device beside the profile. A device that deletes them by the task asks here:
 //! [`Session::photos_of`] names what a task and its sub-tasks carry,
 //! [`Session::loose_photos`] which ids no task carries any more.
 //! [`Session::photo_senders`] says whose pictures a shared task takes in
@@ -10,7 +10,7 @@ use crate::jsv::jv::Jv;
 use crate::viewmodel::CoreError;
 
 use super::js::{def, get, iterate_or_empty, or_undef, same, truthy};
-use super::tasks::{parse_occ, Session};
+use super::tasks::{entries, parse_occ, Session};
 
 type R<T> = Result<T, CoreError>;
 
@@ -20,6 +20,13 @@ fn ids_on(task: &Jv) -> R<Vec<Jv>> {
         let id = get(Some(&p), "attachmentId")?;
         if truthy(id) {
             out.push(or_undef(id.cloned()));
+        }
+    }
+    for m in iterate_or_empty(get(Some(task), "invitedMembers")?)? {
+        let mut reports: Vec<Jv> = get(Some(&m), "pendingApproval")?.cloned().into_iter().collect();
+        reports.extend(entries(get(Some(&m), "pendingApprovals")?).into_iter().map(|(_, r)| r));
+        for r in reports.iter().filter(|r| matches!(r, Jv::Obj(_))) {
+            out.extend(get(Some(r), "attachmentId")?.filter(|i| truthy(Some(i))).cloned());
         }
     }
     Ok(out)

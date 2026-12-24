@@ -12,8 +12,9 @@ import org.json.JSONObject
  * has to hear of it, is one action of card 5 (`answer`, core `own_answer.rs`);
  * here stands only who speaks, under which name, and the way out ([send]).
  *
- * A done that goes through the approval has no way out here yet (4477rc); its
- * buttons do not stand ([DayTasks.acts]).
+ * Where the creator confirms (5.60) a tick only asks for the report; the page
+ * „Erledigung melden" gives it as the act `report` (4477rc), its photo goes
+ * after it.
  */
 internal class TaskAnswers(private val core: AppCore, private val send: TaskSend?) {
     private val names = NameFacts(core)
@@ -21,17 +22,24 @@ internal class TaskAnswers(private val core: AppCore, private val send: TaskSend
     /** The tasks part, with what the people of a deleted task or list have to hear. */
     val store = TaskStore(core, ::left, ::listLeft)
 
-    /** `tick`, `putOff` (until the day [until]), `callOff` or `reopen` on a task, a sub-task, an entry or an occurrence. */
-    fun answer(what: String, id: String, until: String? = null) {
+    /**
+     * `tick`, `putOff` (until the day [until]), `callOff`, `reopen` or
+     * `report` (with the proof [photo]) on a task, a sub-task, an entry or an
+     * occurrence. What the core did, by its word (`report` = nothing yet, the
+     * report is asked first); null when it did not answer.
+     */
+    fun answer(what: String, id: String, until: String? = null, photo: TaskPhoto? = null): String? {
         val me = core.myDeviceId()
         val said = store.act(
             "answer",
             JSONObject().put("what", what).put("id", id).put("until", until ?: undefMark()).put("myDeviceId", me ?: undefMark())
-                .put("name", ownName()).put("own", JSONArray(store.ownIds(me))).put("at", isoNow()),
-        ) as? JSONObject ?: return
-        val task = said.member("task") as? JSONObject ?: return
-        val packets = said.optJSONArray("send") ?: return
-        if (me == null || send == null) return
+                .put("name", ownName()).put("own", JSONArray(store.ownIds(me))).put("at", isoNow())
+                .put("photo", photo?.let { JSONObject().put("attachmentId", it.id).put("mime", it.mime) } ?: undefMark()),
+        ) as? JSONObject ?: return null
+        val state = said.member("state") as? String
+        val task = said.member("task") as? JSONObject ?: return state
+        val packets = said.optJSONArray("send") ?: return state
+        if (me == null || send == null) return state
         for (i in 0 until packets.length()) {
             val p = packets.optJSONObject(i) ?: continue
             val msg = p.optJSONObject("msg") ?: continue
@@ -41,8 +49,17 @@ internal class TaskAnswers(private val core: AppCore, private val send: TaskSend
                 "itemStatus" -> send.itemStatus(mine("task_list_item_status", msg, me), to)
                 // „Verschieben" of a „Muss bis …" by its creator is an edit for everybody.
                 "invite" -> invite(task, me, to)
+                "report" -> {
+                    send.report(mine("task_approval_report", msg, me), to)
+                    if (photo != null) send.photos(msg.optString("taskId"), listOf(photo.id), to)
+                }
+                // The creator's tick for the one who is up (Q1142).
+                "decision" -> send.decision(
+                    JSONObject(msg.toString()).put("_t", "task_approval_decision").put("senderDeviceId", task.member("invitedBy") as? String ?: me), to,
+                )
             }
         }
+        return state
     }
 
     private fun invite(task: JSONObject, me: String, to: List<String>) {

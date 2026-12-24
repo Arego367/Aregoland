@@ -5165,6 +5165,31 @@ const taskAnswers = scenarioOf({
         if (states !== 'viewer,viewer,nothing,report,gone' || said.some((s) => s.send.length)) throw new Error(`they answer ${states}`);
         if (member(set, ME) || member(report, ME)?.status !== 'open' || stored(watched)?.cancelledAt) throw new Error('a refused tap wrote something');
       });
+      // 4477rc (5.60): what the creator confirms is reported, with a photo or without, and can be taken back.
+      await ctx.step('report', async () => {
+        const PROOF = { attachmentId: `att-${newNonce()}`, mime: 'image/jpeg' };
+        const loose = () => askInTaskSession<string[]>('tasks', 'loosePhotos', { ids: [PROOF.attachmentId] }).length;
+        const report = (id: string, photo?: typeof PROOF) => answerTask('report', id, { deviceId: ME, name: NO_NAME, own: [ME] }, undefined, photo);
+        const id = make('melden', { requiresApproval: true, invitedBy: P, invitedMembers: people(P, ME, Q) });
+        const said = report(id, PROOF);
+        const packet = said.send[0];
+        if (said.state !== 'reported' || goes(said) !== `report:${[P, Q].sort().join('+')}`) throw new Error(`the report is ${said.state} and goes to ${goes(said)}`);
+        if (packet.way !== 'report' || packet.msg.taskId !== id || packet.msg.attachmentId !== PROOF.attachmentId || packet.msg.updatedAt !== packet.msg.reportedAt || packet.msg.date) throw new Error(`the report says ${JSON.stringify(packet)}`);
+        if (member(id, ME)?.status !== 'open' || member(id, ME)?.pendingApproval?.attachmentId !== PROOF.attachmentId) throw new Error(`it waits as ${JSON.stringify(member(id, ME))}`);
+        if (loose() !== 0) throw new Error('the photo of a waiting report would be deleted');
+        // The way back has to be the later one.
+        await new Promise((r) => setTimeout(r, 5));
+        const back = answer('tick', id);
+        if (back.state !== 'open' || member(id, ME)?.pendingApproval || !goes(back).startsWith('status:')) throw new Error(`taken back it is ${back.state}, ${JSON.stringify(member(id, ME))}`);
+        if (loose() !== 1) throw new Error('the photo of a report taken back stays');
+        const series = make('melden, Serie', { dueDate: '2026-11-01', recurrence: 'FREQ=DAILY', requiresApproval: true, invitedBy: P, invitedMembers: people(P, ME) });
+        const day = report(`${series}@${DAY}`).send[0];
+        if (day?.way !== 'report' || day.msg.date !== DAY || day.msg.attachmentId || Object.keys(member(series, ME)?.pendingApprovals ?? {}).join() !== DAY) throw new Error(`the report of a day says ${JSON.stringify(day)}`);
+        const watched = make('nur ansehen, melden', { requiresApproval: true, viewer: true, invitedBy: P, invitedMembers: people(P) });
+        const plain = make('ohne Bestätigung', { invitedBy: P, invitedMembers: people(P, ME) });
+        const no = [report(watched), report(plain)];
+        if (no.map((r) => r.state).join() !== 'viewer,nothing' || no.some((r) => r.send.length)) throw new Error(`nothing to report, yet ${no.map((r) => r.state).join()}`);
+      });
       await ctx.step('turn', async () => {
         const id = make('abwechselnd', { dueDate: '2026-11-01', recurrence: 'FREQ=DAILY', turns: { order: [P, ME] }, invitedBy: ME, invitedMembers: people(P, ME) });
         const said = answer('tick', `${id}@${DAY}`);

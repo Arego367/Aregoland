@@ -87,9 +87,9 @@ import eu.aregoland.app.ui.theme.Aregoland
  * Eintrag" below its entries, which writes in place, a shared one too
  * (4477vg); „Neue Liste" stands at the foot of the card (4477ra).
  *
- * A shared entry is ticked and put off as an own one (4477uq). Not yet here:
- * the small chat of a shared list (4477vq), a report to give or to check
- * (4477rc), house tasks put into a list (4477rd), the shopping list (4477re).
+ * A shared entry is ticked and put off as an own one (4477uq), one its creator
+ * confirms is reported (4477rc). Not yet here: the small chat of a shared list
+ * (4477vq), a report to check (4477wx), house tasks put into a list (4477rd), the shopping list (4477re).
  */
 
 @Composable
@@ -348,7 +348,7 @@ private fun putOffPress(id: String, onPutOff: (String) -> Unit): Modifier {
 /** The place of the box: 48 dp to tap when the entry is the person's to tick, else only to look at. */
 @Composable
 private fun TickBox(entry: ListEntry, onTick: () -> Unit) {
-    val spoken = label(if (entry.done) R.string.day__taskUncheck else R.string.day__taskCheck)
+    val spoken = label(if (entry.pending && !entry.done) R.string.day__approvalWithdraw else if (entry.done) R.string.day__taskUncheck else R.string.day__taskCheck)
     val tap = if (entry.acts) {
         Modifier.toggleable(value = entry.done, role = Role.Checkbox) { onTick() }.semantics { contentDescription = "${entry.title}: $spoken" }
     } else {
