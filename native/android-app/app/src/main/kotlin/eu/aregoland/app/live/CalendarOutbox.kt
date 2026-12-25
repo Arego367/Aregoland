@@ -84,7 +84,8 @@ class CalendarOutbox(
             val shared = if (name.isNotEmpty() && self.nameMayReach(listOf(to))) name else ""
             (core.invAsk("message", JSONObject().put("ev", ev).put("to", to).put("me", me).put("name", shared)) as? JSONObject)?.onWire()
         }
-        fun withAck(m: JSONObject, ack: String?): JSONObject = if (ack == null) m else JSONObject(m.toString()).put("_ob", ack)
+        val receipts = pot.Receipts(ROW_INVITE)
+        fun withAck(m: JSONObject, room: String, ack: String?): JSONObject = JSONObject(m.toString()).put("_ob", receipts.of(room, ack))
         outbox.deliver(object : DoorPacket {
             override val kind = ROW_INVITE
             override val anchors = ids
@@ -92,13 +93,13 @@ class CalendarOutbox(
             override val revoke = false
             override fun park(room: String, ack: String?): Boolean {
                 val m = message(room) ?: return false
-                val item = JSONObject().put("kind", "invite").put("eventId", eventId).put("invite", withAck(m, ack))
-                if (ack != null) item.put("ackId", ack)
+                val item = JSONObject().put("kind", "invite").put("eventId", eventId).put("invite", withAck(m, room, ack))
+                item.put("ackId", receipts.of(room, ack))
                 return park(room, item)
             }
             override fun send(room: String, ack: String?): Boolean {
                 val m = message(room) ?: return false
-                return outbox.sendOn(room, WAY_INVITE, withAck(m, ack).toString())
+                return receipts.send(room, WAY_INVITE, withAck(m, room, ack))
             }
             override fun note(room: String, phase: String) {
                 // The sending history (`recordContactSend` / `markPacketSent`): the delta answer finds it there.
@@ -113,18 +114,19 @@ class CalendarOutbox(
         // 817h: origin and the organizer, so the receiver shows „Behalten/Löschen" bound to the account.
         val cancel = JSONObject().put("_t", "calendar_invite_cancel").put("eventId", eventId).put("senderDeviceId", sender)
             .put("origin", origin).put("deletedAt", deletedAt)
-        fun withAck(ack: String?): JSONObject = if (ack == null) cancel else JSONObject(cancel.toString()).put("_ob", ack)
+        val receipts = pot.Receipts(ROW_REVOKE)
+        fun withAck(room: String, ack: String?): JSONObject = JSONObject(cancel.toString()).put("_ob", receipts.of(room, ack))
         outbox.deliver(object : DoorPacket {
             override val kind = ROW_REVOKE
             override val anchors = ids
             override val notes = false
             override val revoke = false
             override fun park(room: String, ack: String?): Boolean {
-                val item = JSONObject().put("kind", "invite_cancel").put("eventId", eventId).put("cancel", withAck(ack))
-                if (ack != null) item.put("ackId", ack)
+                val item = JSONObject().put("kind", "invite_cancel").put("eventId", eventId).put("cancel", withAck(room, ack))
+                item.put("ackId", receipts.of(room, ack))
                 return park(room, item)
             }
-            override fun send(room: String, ack: String?): Boolean = outbox.sendOn(room, WAY_CANCEL, withAck(ack).toString())
+            override fun send(room: String, ack: String?): Boolean = receipts.send(room, WAY_CANCEL, withAck(room, ack))
         })
     }
 
@@ -135,18 +137,19 @@ class CalendarOutbox(
         val name = ownName().takeIf { it.isNotEmpty() && self.nameMayReach(listOf(organizer)) } ?: ""
         val rsvp = JSONObject().put("_t", "calendar_rsvp").put("eventId", eventId).put("responderDeviceId", me)
             .put("responderName", name).put("status", status)
-        fun withAck(ack: String?): JSONObject = if (ack == null) rsvp else JSONObject(rsvp.toString()).put("_ob", ack)
+        val receipts = pot.Receipts(ROW_RSVP)
+        fun withAck(room: String, ack: String?): JSONObject = JSONObject(rsvp.toString()).put("_ob", receipts.of(room, ack))
         outbox.deliver(object : DoorPacket {
             override val kind = ROW_RSVP
             override val anchors = listOf(organizer)
             override val notes = false
             override val revoke = false
             override fun park(room: String, ack: String?): Boolean {
-                val item = JSONObject().put("kind", "rsvp").put("eventId", eventId).put("rsvp", withAck(ack))
-                if (ack != null) item.put("ackId", ack)
+                val item = JSONObject().put("kind", "rsvp").put("eventId", eventId).put("rsvp", withAck(room, ack))
+                item.put("ackId", receipts.of(room, ack))
                 return park(room, item)
             }
-            override fun send(room: String, ack: String?): Boolean = outbox.sendOn(room, WAY_RSVP, withAck(ack).toString())
+            override fun send(room: String, ack: String?): Boolean = receipts.send(room, WAY_RSVP, withAck(room, ack))
         })
     }
 
@@ -162,18 +165,19 @@ class CalendarOutbox(
         if (id.isEmpty() || guardian.isEmpty() || guardian == me) return
         val wish = JSONObject().put("_t", "calendar_proposal")
         for (k in ChildProposals.PROPOSAL_FIELDS) proposal.member(k)?.let { wish.put(k, it) }
-        fun withAck(ack: String?): JSONObject = if (ack == null) wish else JSONObject(wish.toString()).put("_ob", ack)
+        val receipts = pot.Receipts(ROW_PROPOSAL)
+        fun withAck(room: String, ack: String?): JSONObject = JSONObject(wish.toString()).put("_ob", receipts.of(room, ack))
         outbox.deliver(object : DoorPacket {
             override val kind = ROW_PROPOSAL
             override val anchors = listOf(guardian)
             override val notes = false
             override val revoke = false
             override fun park(room: String, ack: String?): Boolean {
-                val item = JSONObject().put("kind", "proposal").put("proposalId", id).put("proposal", withAck(ack))
-                if (ack != null) item.put("ackId", ack)
+                val item = JSONObject().put("kind", "proposal").put("proposalId", id).put("proposal", withAck(room, ack))
+                item.put("ackId", receipts.of(room, ack))
                 return park(room, item)
             }
-            override fun send(room: String, ack: String?): Boolean = outbox.sendOn(room, WAY_PROPOSAL, withAck(ack).toString())
+            override fun send(room: String, ack: String?): Boolean = receipts.send(room, WAY_PROPOSAL, withAck(room, ack))
         })
     }
 
@@ -189,18 +193,19 @@ class CalendarOutbox(
             .put("parentName", ownName()).put("approved", approved)
         if (note != null) answer.put("declineNote", note)
         if (approved && eventId != null) answer.put("eventId", eventId)
-        fun withAck(ack: String?): JSONObject = if (ack == null) answer else JSONObject(answer.toString()).put("_ob", ack)
+        val receipts = pot.Receipts(ROW_PROPOSAL_ANSWER)
+        fun withAck(room: String, ack: String?): JSONObject = JSONObject(answer.toString()).put("_ob", receipts.of(room, ack))
         outbox.deliver(object : DoorPacket {
             override val kind = ROW_PROPOSAL_ANSWER
             override val anchors = listOf(child)
             override val notes = false
             override val revoke = false
             override fun park(room: String, ack: String?): Boolean {
-                val item = JSONObject().put("kind", "proposal_response").put("proposalId", proposalId).put("response", withAck(ack))
-                if (ack != null) item.put("ackId", ack)
+                val item = JSONObject().put("kind", "proposal_response").put("proposalId", proposalId).put("response", withAck(room, ack))
+                item.put("ackId", receipts.of(room, ack))
                 return park(room, item)
             }
-            override fun send(room: String, ack: String?): Boolean = outbox.sendOn(room, WAY_PROPOSAL_ANSWER, withAck(ack).toString())
+            override fun send(room: String, ack: String?): Boolean = receipts.send(room, WAY_PROPOSAL_ANSWER, withAck(room, ack))
         })
     }
 
@@ -251,7 +256,7 @@ class CalendarOutbox(
             val key = step.optString("key")
             val receipt = step.opt("receipt").orNull() as? String
             val ok = pot.resend(room, row, receipt, (item.opt("attempts") as? Number)?.toInt() ?: 0, "queue") {
-                outbox.sendOn(room, way, step.opt("msg").toString())
+                step.opt("msg").toString().let { outbox.sendOrHand(room, way, it, it) }
             } ?: continue
             if (!ok) break
             sent++

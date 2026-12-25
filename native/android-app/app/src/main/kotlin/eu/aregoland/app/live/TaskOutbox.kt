@@ -161,10 +161,11 @@ class TaskOutbox(
         val people = to.filter { it.isNotEmpty() && it != me }.distinct()
         if (people.isEmpty()) return
         val built = HashMap<String, JSONObject>()
+        val receipts = pot.Receipts(row)
         fun message(room: String, ack: String?): JSONObject? {
             val peer = outbox.targetOfRoom(room) ?: return null
             val m = built.getOrPut(peer) { packet(peer) }
-            return if (ack == null) m else JSONObject(m.toString()).put("_ob", ack)
+            return JSONObject(m.toString()).put("_ob", receipts.of(room, ack))
         }
         outbox.deliver(object : DoorPacket {
             override val kind = row
@@ -175,13 +176,11 @@ class TaskOutbox(
                 val peer = outbox.targetOfRoom(room) ?: return false
                 overtaken?.let { (kind, key) -> pot.remove(peer, pot.match(peer, kind, key)) }
                 val m = message(room, ack) ?: return false
-                val item = JSONObject(entry.toString()).put("msg", m)
-                if (ack != null) item.put("ackId", ack)
-                return pot.park(peer, item)
+                return pot.park(peer, JSONObject(entry.toString()).put("msg", m).put("ackId", receipts.of(room, ack)))
             }
             override fun send(room: String, ack: String?): Boolean {
                 val m = message(room, ack) ?: return false
-                return outbox.sendOn(room, way, m.toString())
+                return receipts.send(room, way, m)
             }
             override fun note(room: String, phase: String) {
                 if (hist != null) pot.note(room, entry.optString("kind"), hist, phase)
@@ -238,7 +237,7 @@ class TaskOutbox(
             }
             if (!pot.turn(room, order, acks)) continue
             val ok = pot.resend(room, step.optString("row"), step.opt("receipt").orNull() as? String, (item.opt("attempts") as? Number)?.toInt() ?: 0, "queue") {
-                outbox.sendOn(room, step.optString("way"), step.opt("msg").toString())
+                step.opt("msg").toString().let { outbox.sendOrHand(room, step.optString("way"), it, it) }
             } ?: continue
             if (!ok) break
             sent++

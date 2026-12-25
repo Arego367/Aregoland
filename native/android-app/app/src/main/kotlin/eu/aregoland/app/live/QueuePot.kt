@@ -56,6 +56,37 @@ internal class QueuePot(
         return true
     }
 
+    /**
+     * The receipt ids of one delivery under [row], one per room (6147im). The
+     * door gives none where the row clears by the receipt only of a peer that
+     * acknowledges it (`ack-if-acknowledged`): the wish and its answer, the two
+     * approvals, a family point. The web sends those outside the door, always
+     * with an id of its own (`makeAckId`) — so the entry waits for its receipt,
+     * and the recipient's Nest takes the packet (`offerIds` wants an id).
+     */
+    inner class Receipts(private val row: String) {
+        private val own = HashMap<String, String>()
+
+        fun of(room: String, ack: String?): String =
+            ack ?: own.getOrPut(room) { "ob-${now().toString(36)}-${(Math.random() * 2_176_782_336.0).toLong().toString(36)}" }
+
+        /** The first send of [packet] on [room]'s line, or to the recipient's Nest when none stands; true when the line took it. */
+        fun send(room: String, way: String, packet: JSONObject): Boolean {
+            val startedAt = now()
+            val body = packet.toString()
+            if (!outbox.sendOrHand(room, way, body, body)) return false
+            // `sendFirst`: under an id of mine the door notes and clears nothing.
+            val id = own[room] ?: return true
+            if (outbox.planAck(room)) {
+                outbox.deliveryAct(
+                    JSONObject().put("op", "noteSend").put("kind", row).put("room", room).put("receipt", id)
+                        .put("startedAt", startedAt).put("unacked", 0).put("now", now()),
+                )
+            } else outbox.targetOfRoom(room)?.let { remove(it, JSONArray().put(id)) }
+            return true
+        }
+    }
+
     /** The receipts of the stored orders of one entry (`match`). */
     fun match(target: String, kind: String, key: String): JSONArray =
         rule("match", JSONObject().put("orders", orders(target)).put("kind", kind).put("key", key)) as? JSONArray ?: JSONArray()
