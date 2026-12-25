@@ -1835,7 +1835,8 @@ const memberOutbox = scenarioOf({
 
 /**
  * 6575x (card 0 0.57): the delivery door with a made-up wire
- * (delivery-door-check.ts). One text to three made-up members: `park` — all
+ * (delivery-door-check.ts). `table` (6745m, 0.131) — every kind has its row in
+ * the core. Then one text to three made-up members: `park` — all
  * parked before the first is sent to; `receipt` — parked and sent under one
  * id; `clear` — only what was sent and gets no receipt leaves the queue;
  * `wake` — only who was not reached; `outside` — a house sending is refused.
@@ -1845,6 +1846,7 @@ const deliveryDoor = scenarioOf({
   timeoutMs: 15_000,
   async run(ctx) {
     const check = await import('@/app/lib/testmode/delivery-door-check');
+    await ctx.step('table', async () => check.everyKindHasItsRow());
     const run = await ctx.step('park', async () => { const r = await check.runDoor(); check.parkedFirst(r); return r; });
     await ctx.step('receipt', async () => check.receiptMatches(run));
     await ctx.step('clear', async () => check.clearsOnlySent(run));
@@ -12279,8 +12281,8 @@ const strangerRules = scenarioOf({
  * before it rings — the service worker reads the set the page mirrors
  * (`syncCallContactsToNative` → `SET_CALL_CONTACTS` → IndexedDB
  * `aregoland_notif_prefs`/`prefs`/`callContacts`) and answers with its
- * adapter `callRoomAllowed` (`src/sw-call-gate.ts`, proven against the core's
- * ring-gate vectors). `payload` — the page's mirror reads as the core says
+ * adapter `callRoomAllowed` (`src/sw-call-gate.ts`).
+ * `payload` — the page's mirror reads as the core says
  * (stranger flag = `strangerCallsAllowed()`); `stored` — the page mirrors once
  * more and the worker's copy holds the same rooms within 5 s (skipped where
  * the shell has no service worker); `contact` — a contact's room rings;

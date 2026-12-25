@@ -5,7 +5,7 @@
  *
  * `one` acknowledges, `two` does not, `three` is away.
  */
-import { deliver, type AckId, type DeliveryOutcome, type DeliveryTarget } from '@/app/lib/delivery-pipeline';
+import { DELIVERY_RULES, deliver, knownKind, type AckId, type DeliveryKind, type DeliveryOutcome, type DeliveryTarget } from '@/app/lib/delivery-pipeline';
 import { noteDeliveryReceipts } from '@/app/lib/delivery-diag';
 
 interface Act { do: 'park' | 'send' | 'unpark' | 'wake'; who: string; ack: AckId }
@@ -27,6 +27,29 @@ export async function runDoor(): Promise<DoorRun> {
   // The delivery probe would report a receipt missing a minute later.
   for (const a of acts) if (a.do === 'send' && a.ack) noteDeliveryReceipts(rooms.get(a.who) ?? '', [a.ack]);
   return { acts, outcome, one, two, three };
+}
+
+/** The columns `core/build.rs` makes of a row in delivery-rules.json (card 0.131). */
+const COLUMNS = ['targets', 'spread', 'durability', 'ask', 'expiry', 'offline', 'wake', 'mirror'] as const;
+
+/**
+ * 6745m (card 0 0.131): the core's rule table is built from
+ * `native/shared/generated/vectors/delivery-rules.json`, the web only adds the
+ * reasons. Every kind the web names has a whole row there; a kind nobody
+ * wrote down is none, whatever its name.
+ */
+export function everyKindHasItsRow(): void {
+  const kinds = Object.keys(DELIVERY_RULES) as DeliveryKind[];
+  if (kinds.length === 0) throw new Error('die Tabelle der Sendungen ist leer');
+  for (const kind of kinds) {
+    if (knownKind(kind) !== kind) throw new Error(`die Sorte ${kind} hat keine Regel`);
+    const row = DELIVERY_RULES[kind];
+    const gone = COLUMNS.filter((c) => !row[c]);
+    if (gone.length > 0) throw new Error(`der Regel für ${kind} fehlt: ${gone.join(', ')}`);
+  }
+  for (const made of ['testlauf-sorte', '', '__proto__', 'constructor']) {
+    if (knownKind(made) !== null) throw new Error(`die erfundene Sorte „${made}" gilt als bekannt`);
+  }
 }
 
 const whoDid = (r: DoorRun, what: Act['do']): string[] => r.acts.filter((a) => a.do === what).map((a) => a.who);

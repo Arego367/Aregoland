@@ -6,8 +6,8 @@
 //! `testmode.scenario.<id>.steps.<step>`), and the round's order lifts a
 //! scenario whose section a change touched (3550). What a scenario DOES stays
 //! with each platform (the web's bodies are `testmode/catalog.ts`, keyed by
-//! the id); `tests/testmode-core.smoke.mjs` holds that both name the same ids
-//! in the same order. A new function brings its row here and its body there
+//! the id). Both name the same ids in the same order.
+//! A new function brings its row here and its body there
 //! (plan 3461a point 6).
 //!
 //! * `needs`: the capabilities a device must have (`rules::CAPABILITIES`).
@@ -318,7 +318,7 @@ pub const SCENARIOS: &[Row] = &[
     // 6912: contact and calendar lists and the guardian anchor while the key store is full.
     row("connection.full-store-lists", "connection", &[], &["0.48", "4.8", "4.22", "4.28", "4.78", "4.105", "5.6", "6.40"], &["contacts", "groups", "calendar", "timetable", "anchor", "guardian"], None),
     // 6575x: the delivery door with a made-up wire — order, receipt id, clearing, wake.
-    row("connection.delivery-door", "connection", &[], &["0.57"], &["park", "receipt", "clear", "wake", "outside"], None),
+    row("connection.delivery-door", "connection", &[], &["0.57", "0.131"], &["table", "park", "receipt", "clear", "wake", "outside"], None),
     // 6785: the call screen drawn in Greek — no word of it is fixed in the code.
     row("calls.call-words", "calls", &[], &["6.25", "11.12"], &["free", "tiles", "own"], None),
     // 6755: every button on a call tile whole and reachable, in low, narrow and upright windows.

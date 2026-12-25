@@ -137,8 +137,7 @@ pub struct Tombstones {
     /// parses only when the stored text changed (a compare). While a write
     /// waits (4182), the notes here are ahead of that text.
     view: Mutex<Option<View>>,
-    /// How often the stored text was parsed — what 3644 is about, so a smoke
-    /// can see it (the web counted its own `JSON.parse` calls before).
+    /// How often the stored text was parsed — what 3644 is about.
     parses: AtomicU64,
     /// 4182: changes are written later, once for all that came meanwhile
     /// ([`Tombstones::write_later`]; the web's two-second timer calls

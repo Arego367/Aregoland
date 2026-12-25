@@ -9871,6 +9871,7 @@
         "delivery-door": {
           "title": "Senden – vormerken, quittieren, wecken",
           "steps": {
+            "table": "Jede Sorte von Sendungen hat ihre Regel",
             "park": "Alle Empfänger sind vorgemerkt, bevor gesendet wird",
             "receipt": "Vormerkung und Sendung gehören zusammen",
             "clear": "Nur Erledigtes verlässt die Warteschlange",
