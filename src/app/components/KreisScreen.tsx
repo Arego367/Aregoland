@@ -310,7 +310,7 @@ import { isDeviceId } from "@/app/auth/crypto";
 import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { loadInvitations } from "@/app/lib/calendar-invitations";
 import { durationMinutesOf, eventDatesInRange, fromMinutes, toMinutes } from "@/app/lib/event-span";
-import { loadTasks, loadTaskLists, expandTaskOccurrences, keepRevokedTask, deleteRevokedTask, isContentLockedFor, removeTask, isTaskVisible, ownMemberIndex } from "@/app/lib/tasks";
+import { loadTasks, loadTaskLists, expandTaskOccurrences, keepRevokedTask, deleteRevokedTask, isContentLockedFor, removeTask, doneTaskDeletable, isTaskVisible, ownMemberIndex } from "@/app/lib/tasks";
 import { parseRRule } from "@/app/lib/rrule";
 import type { CalendarEvent, Task, TaskList, TimeBlock } from "@/app/types";
 import type { WaitingReport } from "@/app/lib/tasks";
@@ -1021,7 +1021,8 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         key: `task-${task.id}`,
         taskId: task.id,
         title: task.title,
-        done: circleTaskDone(task),
+        // A series is never done as a whole (6659): its state stands per day.
+        done: !task.recurrence && circleTaskDone(task),
         dueDate: task.dueDate ?? "",
         people: othersOf([...idsOfItem(task), ...(task.viewers ?? [])]),
       }))
@@ -1931,7 +1932,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         mine={mine}
         onReopen={taskViewOnly(master) ? undefined : () => taskActions.handleReopenItem(item.id)}
         onEdit={mine ? () => onOpenCalendar({ kind: "task", taskId: master.id, date: item.dueDate || undefined }, groupId) : undefined}
-        onDelete={() => deleteGroupTasks([item])}
+        onDelete={doneTaskDeletable(item, master, taskMe, taskOwnIds).one ? () => deleteGroupTasks([item]) : undefined}
       />
     );
   };
@@ -2673,6 +2674,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         open={parts.open}
         coming={parts.coming}
         done={parts.done}
+        deletable={parts.done.filter((item) => doneTaskDeletable(item, groupTaskMaster(item), taskMe, taskOwnIds).all)}
         today={familyRewardToday()}
         atOnce={place.atOnce ?? TASKS_AT_ONCE_DEFAULT}
         stage={place.stage ?? "none"}

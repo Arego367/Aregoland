@@ -11622,6 +11622,15 @@
             "turn": "Bei „Abwechselnd“ zählt der Haken des Erstellers für den, der dran ist"
           }
         },
+        "task-group-done": {
+          "title": "Gruppen-Aufgabe erledigt",
+          "steps": {
+            "others": "Hakt einer ab, bleibt sie für mich offen, eine Serie an jedem Tag",
+            "later": "Haben alle einen Tag erledigt, bleiben die nächsten Tage offen",
+            "turned": "Wird eine erledigte Aufgabe zur Serie, sind die nächsten Tage offen",
+            "trash": "Unter „Erledigt“ lässt sich keine laufende Serie löschen, und „Alle“ nimmt nichts, was andere noch offen haben"
+          }
+        },
         "meals": {
           "title": "Alltag: Essen-Karte",
           "steps": {

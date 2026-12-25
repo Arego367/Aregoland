@@ -698,6 +698,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calendar.task-answers", "calendar", &[], &["5.37", "5.41", "5.49", "5.60"], &["tick", "day", "putOff", "callOff", "entry", "refused", "report", "decide", "turn"], None),
     // 4025: card 5's time blocks on the core (5.10, 5.58, part `blocks` 5.80), local only.
     row("calendar.time-blocks", "calendar", &[], &["5.10", "5.58", "5.80"], &["substitute", "pause", "types", "rank"], None),
+    // 6659: a group task somebody has done stays for the others, a series keeps its later days, and „Erledigt" deletes neither; its own test records only.
+    row("calendar.task-group-done", "calendar", &[], &["5.41", "0.1.119"], &["others", "later", "turned", "trash"], None),
     // 4098: the calendar on the own devices (5.32; the invitations through the core, 5.81), this device's half.
     row("calendar.own-devices", "calendar", &[], &["5.32", "5.81"], &["pots", "state", "stamp"], None),
     // 4100c: card 5 between the own devices and the resync on the core (5.32, 5.38, part `sync` 5.85), example records only.

@@ -572,7 +572,8 @@ export interface TaskInvitedMember {
    * `occurrences[YYYY-MM-DD]` with its own change stamp. Merges per key (newer
    * `updatedAt` wins), never wholesale. Written only by the member's own status
    * reports (`task_status_update` / `task_list_item_status` with `date`). An
-   * entry without this map (older version) keeps the task-wide `status`.
+   * entry without this map (older version, or done before the task became a
+   * series) answers with its task-wide `status` for the day of its stamp only.
    */
   occurrences?: Record<string, TaskOccurrenceMark>;
 }

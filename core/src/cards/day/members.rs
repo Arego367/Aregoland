@@ -138,6 +138,15 @@ pub fn member_on(member: Option<&Jv>, date: Option<&Jv>) -> R<Option<Jv>> {
         };
         return Ok(Some(status.filter(|s| !matches!(s, Jv::Null)).unwrap_or(Jv::s("open"))));
     }
+    // 6659: without a map the state was said about the task as a whole — before
+    // it became a series, or by an old version. It holds for the day it was
+    // said on, never for the later occurrences: those vanished with it.
+    if truthy(date) {
+        let said = to_str(get(member, "updatedAt")?);
+        if said.get(..10) != Some(to_str(date).as_slice()) {
+            return Ok(Some(Jv::s("open")));
+        }
+    }
     Ok(get(member, "status")?.cloned())
 }
 

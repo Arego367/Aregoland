@@ -340,10 +340,12 @@ function ComingFilterMenu({ filter, onChange }: { filter: ComingFilter; onChange
  * the waiting ones at the end; its filter cuts by span and person and sets
  * how high the list is.
  */
-export function GroupTasksPage({ open, coming, done, today, atOnce, stage, comingFilter, groupName, renderCard, renderComing, renderDone, onAdd, onAtOnce, onStage, onComingFilter, onHide, onDeleteDone }: {
+export function GroupTasksPage({ open, coming, done, deletable, today, atOnce, stage, comingFilter, groupName, renderCard, renderComing, renderDone, onAdd, onAtOnce, onStage, onComingFilter, onHide, onDeleteDone }: {
   open: Task[];
   coming: ComingTaskEntry[];
   done: Task[];
+  /** 6659: those of `done` that „Alle erledigten löschen" takes. */
+  deletable: Task[];
   today: string;
   atOnce: number;
   stage: AlltagStage;
@@ -358,7 +360,7 @@ export function GroupTasksPage({ open, coming, done, today, atOnce, stage, comin
   onStage: (s: AlltagStage) => void;
   onComingFilter: (patch: Partial<ComingFilter>) => void;
   onHide: () => void;
-  /** Deletes every done one: mine for everybody, the others only here. */
+  /** Deletes the `deletable` ones: mine for everybody, the others only here. */
   onDeleteDone: (items: Task[]) => void;
 }) {
   const { t } = useTranslation();
@@ -403,19 +405,21 @@ export function GroupTasksPage({ open, coming, done, today, atOnce, stage, comin
           {done.length > 0 ? (
             <>
               <div className="space-y-2">{done.map((item) => renderDone(item))}</div>
+              {deletable.length > 0 && (<>
               <Button variant="secondary" block className="mt-2" onClick={() => setAskingAll(true)}>
                 <Trash2 size={16} aria-hidden="true" /> {t("kreis.tasksDeleteDone")}
               </Button>
               <ConfirmDialog
                 open={askingAll}
                 onOpenChange={setAskingAll}
-                title={t("kreis.tasksDeleteDoneTitle", { count: done.length })}
+                title={t("kreis.tasksDeleteDoneTitle", { count: deletable.length })}
                 description={t("kreis.tasksDeleteDoneHint")}
                 confirmLabel={t("day.editorDelete")}
                 cancelLabel={t("common.cancel")}
                 variant="delete"
-                onConfirm={() => onDeleteDone(done)}
+                onConfirm={() => onDeleteDone(deletable)}
               />
+              </>)}
             </>
           ) : (
             <p className="text-xs text-fg-muted">{t("kreis.tasksNoneDone")}</p>
