@@ -1669,6 +1669,8 @@ export default defineConfig(({ command }) => ({
     __BUILD_COMMIT__: JSON.stringify(gitHashFull),
     __BUILD_DATE__: JSON.stringify(buildDate),
     __BUILD_COMMIT_MS__: JSON.stringify(buildCommitMs),
+    // 6578: scripts/seat-build.sh sets it; the same switch as the shell's CHECK_BUILD (ota_assets.rs).
+    __CHECK_BUILD__: JSON.stringify(Boolean(process.env.AREGOLAND_CHECK_BUILD)),
   },
   esbuild: {
     // Nur der Produktions-Build wirft console.*- und debugger-Aufrufe weg, darum

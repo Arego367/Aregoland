@@ -140,7 +140,11 @@ fn short(c: &str) -> String {
 /// live read „VERALTET" although it ran newer. With both commits' own times
 /// known (`localAt`/`serverAt`, ms), a running commit as old as live or newer
 /// keeps the shell line; either time unknown — as before, any other commit warns.
-pub fn web_part(shell_line: &str, local: &str, server: Option<&str>, ready: bool, local_at: Option<f64>, server_at: Option<f64>) -> String {
+///
+/// 6578: a seat's check build serves its embedded web part for good, so
+/// „noch nicht bereitgelegt" sent the reader looking for a failed download.
+/// `check` names the build instead.
+pub fn web_part(shell_line: &str, local: &str, server: Option<&str>, ready: bool, local_at: Option<f64>, server_at: Option<f64>, check: bool) -> String {
     let Some(server) = server.filter(|s| !s.is_empty()) else { return shell_line.into() };
     if local == "unknown" || server == local {
         return shell_line.into();
@@ -150,7 +154,13 @@ pub fn web_part(shell_line: &str, local: &str, server: Option<&str>, ready: bool
             return shell_line.into();
         }
     }
-    let state = if ready { "neue Version liegt bereit, wirkt erst nach Neustart der App" } else { "neue Version noch nicht bereitgelegt" };
+    let state = if check {
+        "Prüf-Build, nimmt nie eine neue Version von live"
+    } else if ready {
+        "neue Version liegt bereit, wirkt erst nach Neustart der App"
+    } else {
+        "neue Version noch nicht bereitgelegt"
+    };
     let web = format!("⚠ Web-Teil VERALTET: läuft {}, live ist {} — {state}", short(local), short(server));
     // `/^App-Stand: aktuell \((.*)\)$/` → "$1 aktuell", then `/^App-Stand: /` away (`.` takes no line end).
     let line_end = |s: &str| s.contains(['\n', '\r', '\u{2028}', '\u{2029}']);
@@ -194,7 +204,8 @@ pub fn query(cx: &Context, v: &Value) -> Result<Value, CoreError> {
             let ready = m.bool("ready").map_err(bad)?;
             let local_at = opt_num(m.opt_value("localAt").map_err(bad)?.as_ref());
             let server_at = opt_num(m.opt_value("serverAt").map_err(bad)?.as_ref());
-            json!(web_part(&shell_line(shell.as_ref(), pc.as_deref(), apple, latest), &local, server.as_deref(), ready, local_at, server_at))
+            let check = m.opt_value("checkBuild").map_err(bad)?.and_then(|v| v.as_bool()).unwrap_or(false);
+            json!(web_part(&shell_line(shell.as_ref(), pc.as_deref(), apple, latest), &local, server.as_deref(), ready, local_at, server_at, check))
         }
         "webPart" => {
             let line = m.string("shellLine").map_err(bad)?;
@@ -203,7 +214,7 @@ pub fn query(cx: &Context, v: &Value) -> Result<Value, CoreError> {
             let ready = m.bool("ready").map_err(bad)?;
             let local_at = opt_num(m.opt_value("localAt").map_err(bad)?.as_ref());
             let server_at = opt_num(m.opt_value("serverAt").map_err(bad)?.as_ref());
-            json!(web_part(&line, &local, server.as_deref(), ready, local_at, server_at))
+            json!(web_part(&line, &local, server.as_deref(), ready, local_at, server_at, false))
         }
         other => return Err(bad(format!("unknown question `{other}`"))),
     };

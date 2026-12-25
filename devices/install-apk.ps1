@@ -195,6 +195,18 @@ foreach ($g in $geraete) {
 		Start-Sleep -Seconds 3
 		if (((& $adb -s $g shell pidof $p) | Out-String).Trim()) { "${g}: $p ran before the install - started again" } else { "${g}: $p ran before the install and did not start again"; $rc = 1 }
 	}
+	# 6578: a seat build over the REAL app is a check build - it serves its own
+	# embedded page and never takes live's web part (ota_assets CHECK_BUILD). The
+	# Galaxy's real app stood on a 16.12 page for nine days, and its diagnostics
+	# were read as a failed download.
+	if ($lauf -notmatch '^android-v') {
+		foreach ($apk in $passend) {
+			if ((ApkPackage $apk.FullName) -ne 'eu.aregoland.app') { continue }
+			"NOTE: ${g}: the REAL app (eu.aregoland.app) is now a seat check build: it takes NO web part update from live."
+			"      The release has another signature, so going back WIPES the app's data on this device:"
+			"      kz-device laptop start <jobs> install-apk android-v0.0.<newest> $g replace"
+		}
+	}
 	& $adb -s $g shell pm list packages -f aregoland
 	$f = Join-Path $env:KZ_RESULT "android-$g.png"
 	& $adb -s $g shell screencap -p /sdcard/kz-screen.png

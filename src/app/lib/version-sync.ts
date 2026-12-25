@@ -44,6 +44,8 @@ import { CoreCard, actCard, queryCard } from "@/app/lib/core/app-core";
 declare const __BUILD_COMMIT__: string;
 /** 5317: the own commit's time (ms), null when the build only had the clock. */
 declare const __BUILD_COMMIT_MS__: number | null;
+/** 6578: built by a seat's build check (`AREGOLAND_CHECK_BUILD`) — its shell never takes a web part from live. */
+declare const __CHECK_BUILD__: boolean;
 
 const POLL_INTERVAL_MS = 5 * 60 * 1000;
 const DEFAULT_HARD_AFTER_MS = 24 * 60 * 60 * 1000;
@@ -728,6 +730,7 @@ export function nativeFreshnessLine(): string {
     ready: isUpdateReady(),
     localAt: ownCommitMs(),
     serverAt: typeof storeInfo.serverCommitMs === "number" ? storeInfo.serverCommitMs : null,
+    checkBuild: typeof __CHECK_BUILD__ === "boolean" && __CHECK_BUILD__ && isEmbeddedShell(),
   });
   // 6141: a restart onto the ready version that this process could not do —
   // why the app still runs the old web part although the new one lies ready.
