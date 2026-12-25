@@ -34,7 +34,7 @@
  *   cm.destroy();
  */
 
-import { nameSentStreams } from '@/app/lib/line-streams';
+import { applyHeldOffer, holdUntilAnswered, nameSentStreams } from '@/app/lib/line-streams';
 import { MediaStreamManager, type AcquireResult } from '@/app/lib/media-stream-manager';
 import { cameraProblemOf, type CameraProblem } from '@/app/lib/camera-problem';
 import { CallMic, micAsk, type MicLoss } from '@/app/lib/call-mic';
@@ -627,7 +627,7 @@ export class CallManager {
       const again = now();
       if (again === 'skip') return;
       if (again === 'wait') { this.offerWhenStable(pc, options); return; }
-      this.offersOf(pc).held = { sdp: offer.sdp ?? '', options };
+      this.holdOffer(pc, { sdp: offer.sdp ?? '', options });
       console.log(options?.iceRestart ? '[CallManager] ICE-Neustart — neuer Offer' : '[CallManager] Kamera-Wechsel — neuer Offer');
       logCallDiag(options?.iceRestart ? 'ICE-Neustart angeboten' : 'Medien-Wechsel angeboten');
       // 2958 — marked as a restart, so a device without this call never takes it for a new one.
@@ -640,8 +640,8 @@ export class CallManager {
 
   /**
    * 5060bm: offer a change once the line is stable again (one waiter per line,
-   * one offer for all changes). 6946: an offer that gets no answer does not hold
-   * it for the rest of the call, it is dropped after the answer time.
+   * one offer for all changes). An offer without an answer does not hold it for
+   * the rest of the call (`holdOffer`).
    */
   private offerWhenStable(pc: RTCPeerConnection, options?: RTCOfferOptions): void {
     logCallDiag('Medien-Wechsel wartet', this.lineState(pc));
@@ -650,23 +650,33 @@ export class CallManager {
       if (options) line.due.options = options;
       return;
     }
-    const { held } = line;
-    const timer = setTimeout(() => {
-      if (!held || this.pc !== pc || line.held !== held) return;
-      logCallDiag('Medien-Wechsel ohne Antwort', 'wird neu angeboten');
-      this.dropHeldOffer(pc);
-    }, directAsk<number>('reportMs', {}));
     const look = () => {
       const way = mediaAsk<string>('waitStable', { samePc: this.pc === pc, signaling: this.lineState(pc) });
       if (way === 'wait') return;
       pc.removeEventListener('signalingstatechange', look);
-      clearTimeout(timer);
       const due = line.due;
       line.due = null;
       if (way !== 'drop') void this.offerMediaChange(pc, due?.options);
     };
     line.due = { look, options };
     pc.addEventListener('signalingstatechange', look);
+  }
+
+  /** 6946: our change offer is out: repeated while its answer is missing, then dropped (`holdUntilAnswered`). */
+  private holdOffer(pc: RTCPeerConnection, held: NonNullable<LineOffers['held']>): void {
+    const line = this.offersOf(pc);
+    line.held = held;
+    holdUntilAnswered(held, directAsk<number>('reportMs', {}), {
+      open: () => this.pc === pc && line.held === held,
+      again: (sdp) => {
+        logCallDiag('Medien-Wechsel ohne Antwort', 'dasselbe Angebot geht noch einmal');
+        this.act({ e: 'restartOfferMade', sdp });
+      },
+      drop: () => {
+        logCallDiag('Medien-Wechsel ohne Antwort', 'Angebot verworfen');
+        this.dropHeldOffer(pc);
+      },
+    });
   }
 
   /** 6946: our offer got no answer: it is forgotten, and what waited behind it goes on. */
@@ -1193,8 +1203,7 @@ export class CallManager {
     if (!held) return;
     line.held = null;
     try {
-      await pc.setLocalDescription({ type: 'offer', sdp: held.sdp });
-      await pc.setRemoteDescription({ type: 'answer', sdp });
+      await applyHeldOffer(pc, held.sdp, sdp);
       tallyRemoteSdp(this.iceTally, sdp);
       console.log('[CallManager] Renegotiation-Answer angewandt');
       this.checkMediaNegotiated();

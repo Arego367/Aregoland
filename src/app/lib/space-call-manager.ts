@@ -27,7 +27,7 @@
  *   the join there as `space_call_join`; the first copy either way is taken.
  */
 
-import { nameSentStreams } from '@/app/lib/line-streams';
+import { applyHeldOffer, holdUntilAnswered, nameSentStreams } from '@/app/lib/line-streams';
 import { audioEnergyOf, loudnessBetween, type AudioEnergy } from '@/app/lib/call-speaker';
 import { MediaStreamManager, MediaAcquireCancelledError } from '@/app/lib/media-stream-manager';
 import { cameraProblemOf, cameraSwitchProblemOf, type CameraProblem } from '@/app/lib/camera-problem';
@@ -2082,8 +2082,8 @@ export class SpaceCallManager {
       // 6946: our change is applied only now, together with its answer.
       const held = peer.heldOffer;
       peer.heldOffer = undefined;
-      if (held) await peer.pc.setLocalDescription({ type: 'offer', sdp: held.sdp });
-      await peer.pc.setRemoteDescription({ type: 'answer', sdp });
+      if (held) await applyHeldOffer(peer.pc, held.sdp, sdp);
+      else await peer.pc.setRemoteDescription({ type: 'answer', sdp });
       this.adoptUnannouncedTracks(peer);
       this.lineNegotiated(peer);
 
@@ -2368,8 +2368,28 @@ export class SpaceCallManager {
       console.warn('[SpaceCallManager] Renegotiation-Offer nicht gesendet — Call-Sender-Key fehlt (fail-closed)');
       return;
     }
-    peer.heldOffer = { sdp: offer.sdp ?? '', options };
+    this.holdOffer(peer, { sdp: offer.sdp ?? '', options });
     this.wsSend(houseSdpFrame(this.spaceId, peer.deviceId, 'offer', sealedSdp));
+  }
+
+  /** 6946: our change offer is out: repeated while its answer is missing, then dropped (`holdUntilAnswered`). */
+  private holdOffer(peer: MeshPeer, held: NonNullable<MeshPeer['heldOffer']>): void {
+    const to = `an=${peer.deviceId.slice(0, 12)}…`;
+    const open = () => this.meshPeers.get(peer.deviceId) === peer && peer.heldOffer === held;
+    peer.heldOffer = held;
+    holdUntilAnswered(held, MESH_DIRECT_ANSWER_MS, {
+      open,
+      again: (sdp) => this.queueSdpTask(peer.deviceId, async () => {
+        const sealed = open() ? await this.sealSdp(sdp) : null;
+        if (!sealed || !open()) return;
+        logCallDiag('Haus-Anruf Medien-Wechsel ohne Antwort', `${to} dasselbe Angebot geht noch einmal`);
+        this.wsSend(houseSdpFrame(this.spaceId, peer.deviceId, 'offer', sealed));
+      }),
+      drop: () => {
+        logCallDiag('Haus-Anruf Medien-Wechsel ohne Antwort', `${to} Angebot verworfen`);
+        this.dropHeldOffer(peer);
+      },
+    });
   }
 
   /** 6946: our offer got no answer: it is forgotten, and what waited behind it goes on. */
@@ -2389,17 +2409,10 @@ export class SpaceCallManager {
     peer.offerDue = true;
     const { pc } = peer;
     const current = () => this.meshPeers.get(peer.deviceId) === peer;
-    const open = peer.heldOffer;
-    const timer = setTimeout(() => {
-      if (!current() || !peer.offerDue || !open || peer.heldOffer !== open) return;
-      logCallDiag('Haus-Anruf Medien-Wechsel ohne Antwort', `an=${peer.deviceId.slice(0, 12)}… wird neu angeboten`);
-      this.dropHeldOffer(peer);
-    }, MESH_DIRECT_ANSWER_MS);
     const onChange = () => {
       if (lineState(peer) !== 'stable' && pc.signalingState !== 'closed') return;
       pc.removeEventListener('signalingstatechange', onChange);
       peer.settled = undefined;
-      clearTimeout(timer);
       this.queueSdpTask(peer.deviceId, async () => {
         if (!current() || !peer.offerDue) return;
         peer.offerDue = false;

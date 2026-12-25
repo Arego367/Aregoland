@@ -237,6 +237,29 @@ async function bothAtOnce(p: Pair, slow: (ms: number) => void, pictures: DrawnPi
   await see(p, when, 'die Gegenseite sieht den nicht, der ohne begann', p.atMore, signal);
 }
 
+/**
+ * 6946: the answer to `first`'s „Kamera aus“ gets lost, then `second` switches
+ * too. `first` is the end whose offer wins a crossing: with its offer open for
+ * good it ignored every later change of the other. Both cameras are on before.
+ */
+async function answerLost(p: Pair, first: Pair['less'], atFirst: Picture, lose: () => void, pictures: DrawnPicture[], signal: AbortSignal): Promise<void> {
+  const second = first === p.less ? p.more : p.less;
+  const when = 'nachdem eine Antwort verloren ging';
+  const must = (ok: boolean, what: string) => { if (!ok) throw new Error(`${p.kind}: „${what}“ ging nicht, ${when}`); };
+  lose();
+  must(await first.setCamera(false), 'Kamera aus');
+  await new Promise((r) => setTimeout(r, 1000));
+  must(await second.setCamera(false), 'Kamera aus');
+  await gone(p, when, 'das letzte Bild des anderen bleibt stehen', atFirst, signal);
+  for (const m of [first, second]) {
+    const camera = drawnPicture();
+    pictures.push(camera);
+    must(await cameraIs(camera, () => m.setCamera(true)), 'Kamera an');
+  }
+  await see(p, when, 'wer ohne begann, sieht die Gegenseite nicht', p.atLess, signal);
+  await see(p, when, 'die Gegenseite sieht den nicht, der ohne begann', p.atMore, signal);
+}
+
 /** 1:1: the caller's camera answers with `refusal`, the called side's is on. `change` goes on with `changeOnThatLine`. */
 export async function checkCamerelessCaller(Call: typeof CallManager, refusal: string, change: boolean, signal: AbortSignal): Promise<void> {
   const a = new Call();
@@ -244,7 +267,9 @@ export async function checkCamerelessCaller(Call: typeof CallManager, refusal: s
   a.setDeviceIds('testlauf-a', 'testlauf-b');
   b.setDeviceIds('testlauf-b', 'testlauf-a');
   let sdpAfterMs = 0;
+  let loseAnswerToA = false;
   const across = (to: CallManager, back: () => (s: CallSignal) => Promise<boolean>) => async (s: CallSignal) => {
+    if (loseAnswerToA && to === a && s.action === 'answer') { loseAnswerToA = false; return true; }
     const copy = JSON.parse(JSON.stringify(s)) as CallSignal;
     setTimeout(() => { void to.handleSignal(copy, back()); }, s.sdp ? sdpAfterMs : 0);
     return true;
@@ -276,6 +301,7 @@ export async function checkCamerelessCaller(Call: typeof CallManager, refusal: s
       try {
         await changeOnThatLine(p, pictures, signal);
         await bothAtOnce(p, (ms) => { sdpAfterMs = ms; }, pictures, signal);
+        await answerLost(p, a, p.atLess, () => { loseAnswerToA = true; }, pictures, signal);
       } finally {
         line.close();
       }
@@ -345,6 +371,7 @@ export async function checkCamerelessInHouse(starts: boolean, signal: AbortSigna
     if (crosses && starts) {
       wire.sdpAfterMs = 0;
       await cross();
+      await answerLost(p, more, p.atMore, () => { wire.loseAnswerTo = idMore; }, pictures, signal);
     }
   } finally {
     for (const m of [more, less]) {

@@ -16,6 +16,8 @@ export class HouseCallWire {
   noWay = false;
   /** 6889: every offer and answer takes this long, in order, so a second change comes while the first is still unanswered. */
   sdpAfterMs = 0;
+  /** 6946: the next answer to this device id gets lost. */
+  loseAnswerTo: string | null = null;
   constructor(readonly spaceId: string) {}
 
   /** The line of one call, as `SpaceCallManager` opens it. */
@@ -48,6 +50,10 @@ export class HouseCallWire {
     }
     if (f.type === 'space_call_sdp' || f.type === 'space_call_ice') {
       if (this.noWay && f.type === 'space_call_ice') return;
+      if (this.loseAnswerTo === f.targetId && f.type === 'space_call_sdp' && f.sdpType === 'answer') {
+        this.loseAnswerTo = null;
+        return;
+      }
       const hand = () => this.seats.get(String(f.targetId))?.give({ ...f, fromId: from.deviceId });
       if (this.sdpAfterMs && f.type === 'space_call_sdp') setTimeout(hand, this.sdpAfterMs);
       else hand();
