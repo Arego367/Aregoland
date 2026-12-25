@@ -193,6 +193,21 @@ export function coturnConf({ choice, secret, publicIp = null, localIp = null }) 
 }
 
 /**
+ * What the unit runs before coturn (6776). coturn reads the machine's addresses
+ * once, at its start. `network-online.target` can be reached before DHCP has
+ * answered (seen in a Proxmox container): with no address coturn ends at once
+ * (exit 255, prints its help); with only an IPv6 address it would run on
+ * without IPv4. So the unit waits for the IPv4 default route, up to
+ * NETWORK_WAIT_S — below the 60 s the updater gives `systemctl restart`.
+ * After that: a config with `external-ip` belongs to a machine with IPv4, so
+ * the start fails and systemd tries again; without one (IPv6 only) coturn starts.
+ * `$$` is systemd's escape for a `$` the shell shall see.
+ */
+export const NETWORK_WAIT_S = 45;
+const WAIT_FOR_NETWORK = `/bin/sh -c 'n=0; until grep -q "^[^*[:space:]]*[[:space:]]00000000[[:space:]]" /proc/net/route; do `
+  + `n=$$((n+1)); if [ $$n -gt ${NETWORK_WAIT_S} ]; then ! grep -q "^external-ip=" "$$CREDENTIALS_DIRECTORY/turnserver.conf"; exit; fi; sleep 1; done'`;
+
+/**
  * Our own systemd unit for coturn — never the distro's coturn.service, which
  * the updater keeps off (its default config would listen without anybody's
  * choice). DynamicUser + LoadCredential: the config with the secret and the
@@ -214,6 +229,7 @@ export function turnUnit({ turnserver = '/usr/bin/turnserver' } = {}) {
     `LoadCredential=turnserver.conf:${TURN_CONF_DIR}/turnserver.conf`,
     `LoadCredential=cert.pem:${TURN_CONF_DIR}/cert.pem`,
     `LoadCredential=key.pem:${TURN_CONF_DIR}/key.pem`,
+    `ExecStartPre=${WAIT_FOR_NETWORK}`,
     `ExecStart=${turnserver} -c \${CREDENTIALS_DIRECTORY}/turnserver.conf --cert \${CREDENTIALS_DIRECTORY}/cert.pem --pkey \${CREDENTIALS_DIRECTORY}/key.pem --pidfile /run/aregoland-nest-turn/turnserver.pid --userdb /run/aregoland-nest-turn/turndb`,
     'Restart=on-failure',
     'RestartSec=10',
