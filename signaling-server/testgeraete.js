@@ -68,6 +68,15 @@ export const TEST_ROLES = Object.freeze([
   { role: 'edge-laptop', label: 'Edge (Laptop)' },
   { role: 'chrome-laptop', label: 'Chrome (Laptop)' },
 ]);
+/**
+ * 6816b (Aras Q1903): roles asleep. Their device is off on purpose, the account
+ * and the role stay. Nobody gets one as a partner (`partnersOf`), so no scenario
+ * waits for it. CC keeps the same list, name for name (`SCHLAFENDE_ROLLEN`,
+ * server/testgeraete.ts): no silence, figure or red of such a role counts there.
+ *   kind2  the Linux app: asleep until Linux starts, then one complete check.
+ */
+export const ASLEEP_ROLES = Object.freeze(['kind2']);
+
 // The partner list keeps this order (3544e): the browser roles sort before the
 // app roles by name, and `partnerContact` talks to the FIRST partner — the app
 // roles stay first, so the browsers do not take every scenario's traffic.
@@ -557,6 +566,7 @@ export function listRoles(db) {
     label,
     taken: taken.has(role),
     device: taken.get(role) ?? null,
+    asleep: ASLEEP_ROLES.includes(role),
     lastAt: last.get(role)?.at ?? null,
     lastVersion: last.get(role)?.version ?? null,
   }));
@@ -803,13 +813,14 @@ export function partnerRank(own, role) {
  * The other roles' accounts, for the scenarios between devices (3461g), in `partnerRank`'s ring.
  * 3489kb: only roles that still exist — a row a dropped role left (an emulator's
  * elternteil2) is no partner; a device that no longer runs would turn every
- * scenario aimed at it red.
+ * scenario aimed at it red. 6816b: a role asleep is none either.
  */
 export function partnersOf(db, alId) {
   const own = roleOf(db, alId)?.role ?? null;
   const ownScript = scriptRole(own);
   return rows(db, `SELECT role, device_id FROM testgeraete_rollen WHERE al_id != ? AND role NOT IN (${SCENARIO_ROLES_SQL}) ORDER BY ${ROLE_ORDER_SQL}, role`, [alId])
     // 3522bs: a script role sees only the role it serves, and only that role sees it.
+    .filter(([role]) => !ASLEEP_ROLES.includes(role))
     .filter(([role]) => ownScript ? role === ownScript.partnerOf
       : TEST_ROLES.some((r) => r.role === role) || scriptRole(role)?.partnerOf === own)
     .map(([role, deviceId]) => ({ role, deviceId }))

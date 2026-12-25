@@ -243,6 +243,23 @@ const putOff = new Map<string, number>();
 /** The scenario running now on the tester's order: its red always counts. */
 let orderedNow: string | null = null;
 
+/**
+ * 6816d: the red scenario that runs again next, once. A fault counts for the KZ
+ * only when it is red twice in a row; a red with a green right after is stored
+ * there as unsteady. Without this the second run came a whole round later.
+ */
+let repeatNext: string | null = null;
+/** The scenario running now is that repeat — its red is not repeated again. */
+let repeating: string | null = null;
+
+function noteForRepeat(r: ScenarioResult): void {
+  // A run on the tester's order is the order's answer; the waiting repeat stays.
+  if (orderedNow === r.scenario) return;
+  const wasRepeat = repeating === r.scenario;
+  repeating = null;
+  repeatNext = !r.ok && !wasRepeat ? r.scenario : null;
+}
+
 function putOffNow(now = Date.now()): string[] {
   for (const [id, until] of putOff) if (until <= now) putOff.delete(id);
   return [...putOff.keys()];
@@ -317,6 +334,17 @@ function round(probed: ReadonlySet<Capability>, startWith: Scenario | null, role
       orderedNow = ordered.id;
       return [ordered];
     }
+    // 6816d: a red just now runs once more before anything else.
+    repeating = null;
+    const again = repeatNext;
+    repeatNext = null;
+    if (again) {
+      const s = catalog.find((x) => x.id === again);
+      if (s && s.needs.every((n) => caps.has(n)) && await mayRun(s)) {
+        repeating = s.id;
+        return [s];
+      }
+    }
     // Without the server's answer the rest still turns — nothing jumps ahead then.
     const touched = (await fetchVorrang()) ?? {};
     const list = runnableScenarios(catalog, caps, { disabled: putOffNow() }, lastRun, touched, PAGE_LOADED_AT);
@@ -389,6 +417,7 @@ function go(role: string, caps: ReadonlySet<Capability>, startWith: Scenario | n
         return;
       }
       record(r);
+      noteForRepeat(r);
       set({ current: null });
       // 5341b: the scenarios' deletion notes do not pile up for 180 days.
       tidyTestNotes();

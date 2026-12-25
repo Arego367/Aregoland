@@ -27,6 +27,11 @@
  * session too) that walks the first start into a new account and the role.
  * Only on an explicit wish and only in the test world — a role's account on dev
  * holds no person's data.
+ *
+ * 6816b: `--einrichten nest-<12 characters>` adds an own Nest to the account that
+ * stands here — the code a Nest's terminal prints, small letters. The Windows
+ * test app has no hand that could type it (devices/start-test-app.ps1 `nest`).
+ * It is the way „Verbinden" takes with a typed code; it sets up no role.
  */
 
 import { isAccountEnded } from '@/app/auth/account-ended';
@@ -34,6 +39,8 @@ import { wipeLocalAccount } from '@/app/auth/account-deletion';
 import { takeRoleOnServer } from '@/app/lib/testmode/roles-api';
 import { ARRIVAL_MARK, isTestWorld } from '@/app/lib/testmode/test-world';
 import { isScriptRole } from '@/app/lib/testmode/script-roles';
+import { reportResult } from '@/app/lib/testmode/report';
+import { getSessionToken } from '@/app/auth/session-token';
 import { rememberRole } from '@/app/lib/testmode/test-mode-state';
 
 const WISH_KEY = 'aregoland_testeinrichten';
@@ -168,6 +175,48 @@ async function clearEndedAccount(role: string): Promise<boolean> {
   return false;
 }
 
+/** 6816b: the Nest code in a wish `nest-<12 characters>`, as the pairing takes it, or null. */
+export function nestWish(wish: string): string | null {
+  const m = /^nest-([a-z2-9]{12})$/.exec(wish);
+  return m ? m[1].toUpperCase() : null;
+}
+
+/**
+ * 6816b: links the Nest behind `code` to the account that stands here — the
+ * calls of AddNestCard („Verbinden", then the Nest's confirmation), without its
+ * page. The end goes to the KZ as one result, so whoever started the drive reads
+ * there which step failed.
+ */
+async function pairOwnNest(code: string): Promise<void> {
+  const at = Date.now();
+  let step = 'account';
+  let error: string | null = null;
+  try {
+    const { loadIdentity } = await import('@/app/auth/identity');
+    if (!(await waitFor(() => (loadIdentity() && getSessionToken() ? true : null), 3 * 60_000))) throw new Error('kein angemeldetes Konto auf diesem Gerät');
+    const [pairing, names, bytes] = await Promise.all([
+      import('@/app/lib/nest-pairing'), import('@/app/lib/nest/nest-name'), import('@/app/lib/nest/nest-byte-transport'),
+    ]);
+    step = 'code';
+    const r = await pairing.redeemNestPairCodeChecked(code);
+    if (r.kind !== 'ok') throw new Error(r.kind === 'mismatch' ? 'der Code passt nicht zum Schlüssel des Nests' : 'der Code gilt nicht (mehr)');
+    step = 'confirm';
+    const ack = pairing.waitForNestPairAck(r.info.deviceId, 2 * 60_000);
+    await pairing.sendNestPairAnchor(r.info);
+    if (!(await ack)) throw new Error('das Nest hat nicht bestätigt (2 min gewartet)');
+    names.rememberNestName(r.info.deviceId, names.nestNameFrom(r.info));
+    const transport = bytes.getNestByteTransport();
+    transport.bindPairedNest(r.info.deviceId);
+    transport.storePairedNest(r.info.deviceId, await pairing.takePairedNestAddr(r.info.deviceId));
+  } catch (e) {
+    error = e instanceof Error ? e.message : String(e);
+  }
+  await reportResult({
+    scenario: 'connection.nest-drive', category: 'connection', sections: ['0.130'],
+    ok: error === null, failedStep: error === null ? null : step, error, durationMs: Date.now() - at, at,
+  });
+}
+
 let running = false;
 
 /** At start (test-start.ts): a wish in the fragment or the session starts the drive. */
@@ -184,6 +233,13 @@ export function startSetupDrive(): void {
   const end = Date.now() + TOTAL_MS;
   void (async () => {
     try {
+      const nest = nestWish(wanted);
+      if (nest) {
+        // The code is good for one try: a reload must not send it again.
+        try { sessionStorage.removeItem(WISH_KEY); } catch { /* this start only */ }
+        await pairOwnNest(nest);
+        return;
+      }
       if (isAccountEnded() && isTestWorld()) {
         await clearEndedAccount(wanted);
         return;

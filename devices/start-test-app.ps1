@@ -24,6 +24,11 @@
 #       as `--einrichten <role>` on an empty device. For a test app whose dev
 #       account is gone when its page cannot clear it itself (a dev build
 #       older than 5508). Free the role on the KZ first if another device holds it.
+#   ... start-test-app nest <CODE>   (6816b) links an own Nest to the account that
+#       stands in the test app: the 12 characters `nest-lab third code` prints,
+#       dashes and spaces allowed. The app starts anew, its role and account stay;
+#       the page redeems the code itself (testmode/setup-drive.ts) and sends the
+#       result `connection.nest-drive` to /api/testgeraete.
 #   ... start-test-app look   (5508) touches nothing: renew-state, the installed
 #       version, the page origins in its WebView2 storage with their newest
 #       write, the test mode's own keys there (aregoland_testrolle,
@@ -48,8 +53,8 @@ $RenewLog = Join-Path $Base 'test-app-renew.log'
 $RenewLast = Join-Path $Base 'test-app-renew-last.txt'
 # The WebView2 of the test app: its processes carry this user data folder on their command line.
 $WebData = 'eu.aregoland.desktop.test\EBWebView'
-$modes = @('renew', 'renew-install', 'renew-state', 'look', 'fresh')
-if ($modes -notcontains $Role -and $Role -notmatch '^[a-z][a-z0-9-]{0,29}$') { 'usage: start-test-app <role> (kind, elternteil, freund, grosseltern, kind2) | renew | renew-install | renew-state | look | fresh <role>'; exit 2 }
+$modes = @('renew', 'renew-install', 'renew-state', 'look', 'fresh', 'nest')
+if ($modes -notcontains $Role -and $Role -notmatch '^[a-z][a-z0-9-]{0,29}$') { 'usage: start-test-app <role> (kind, elternteil, freund, grosseltern, kind2) | renew | renew-install | renew-state | look | fresh <role> | nest <CODE>'; exit 2 }
 $keys = @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*')
 $entry = Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'Aregoland Test*' } | Select-Object -First 1
 if (-not $entry -or -not $entry.InstallLocation) { 'no "Aregoland Test" installed - install-windows <run> test first'; exit 2 }
@@ -183,6 +188,16 @@ switch ($Role) {
 		if ($r.ReturnValue -ne 0) { exit 1 }
 		exit 0
 	}
+}
+
+if ($Role -eq 'nest') {
+	$code = ($FreshRole -replace '[^A-Za-z0-9]', '').ToLower()
+	if ($code -notmatch '^[a-z2-9]{12}$') { 'usage: start-test-app nest <the 12 characters of the Nest>'; exit 2 }
+	StopApp
+	$r = StartApp "--einrichten nest-$code"
+	"started $($exe.FullName) with a Nest code (pid $($r.ProcessId), return $($r.ReturnValue)); its answer is the result connection.nest-drive in /api/testgeraete"
+	if ($r.ReturnValue -ne 0) { exit 1 }
+	exit 0
 }
 
 StopApp
