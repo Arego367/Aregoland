@@ -17,7 +17,10 @@
  * KEPT ON THE DEVICE so a join works with our server out of reach: it lasts
  * 6 h; it is renewed at half its life (a timer), when the app comes to the
  * front and when a house line opens. A server that answers without a ticket
- * (no key, not signed in) leaves the held one as it is — it runs out by itself.
+ * (no key, not signed in) leaves the held one as it is — it runs out by itself —
+ * and is asked again after {@link ASK_AGAIN_MS} (6784: at the app's start the
+ * house line may open before the session stands, and nothing asked again until
+ * the next join, which then went without a ticket).
  *
  * What leaves the device: the request itself (the session token). What stays:
  * the ticket per identity (`aregoland.callCapTicket.v1.<device id>`, a cache
@@ -39,6 +42,9 @@ export interface CallCapTicket {
 
 /** The ticket's life on the server (call-cap-ticket.js CAP_TICKET_TTL_MS). */
 export const CALL_CAP_TICKET_TTL_MS = 6 * 60 * 60 * 1000;
+
+/** 6784: an ask that brought no fresh ticket is repeated after this. */
+const ASK_AGAIN_MS = 2 * 60_000;
 
 const ticketKey = localKeyFamily('aregoland.callCapTicket.v1.', {
   stays: 'cache',
@@ -75,10 +81,10 @@ const pending = new Map<string, Promise<CallCapTicket | null>>();
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 const houses = new Set<string>();
 
-function planRenewal(spaceId: string, ticket: CallCapTicket): void {
+function planRenewal(spaceId: string, ticket: CallCapTicket | null): void {
   const before = timers.get(spaceId);
   if (before) clearTimeout(before);
-  const wait = Math.max(60_000, ticket.exp - CALL_CAP_TICKET_TTL_MS / 2 - Date.now());
+  const wait = ticket ? Math.max(60_000, ticket.exp - CALL_CAP_TICKET_TTL_MS / 2 - Date.now()) : ASK_AGAIN_MS;
   timers.set(spaceId, setTimeout(() => { timers.delete(spaceId); void renewCallCapTicket(spaceId); }, wait));
 }
 
@@ -89,7 +95,7 @@ function planRenewal(spaceId: string, ticket: CallCapTicket): void {
  */
 export async function renewCallCapTicket(spaceId: string): Promise<CallCapTicket | null> {
   const deviceId = hausIdentity(spaceId)?.deviceId ?? null;
-  if (!spaceId || !deviceId) return null;
+  if (!spaceId || !deviceId || withheld.has(deviceId)) return null;
   houses.add(spaceId);
   const held = heldCallCapTicket(deviceId);
   if (held && !callCapTicketDue(held)) { if (!timers.has(spaceId)) planRenewal(spaceId, held); return held; }
@@ -107,7 +113,23 @@ export async function renewCallCapTicket(spaceId: string): Promise<CallCapTicket
     return ticket;
   })().catch(() => held);
   pending.set(deviceId, ask);
-  try { return await ask; } finally { pending.delete(deviceId); }
+  try {
+    const got = await ask;
+    if (callCapTicketDue(got)) planRenewal(spaceId, null);
+    return got;
+  } finally { pending.delete(deviceId); }
+}
+
+const withheld = new Set<string>();
+
+/**
+ * Test devices only (6784, `house.node-call` step `third`): this identity
+ * holds no ticket and gets none until the returned function is called.
+ */
+export function withholdCallCapTicket(deviceId: string): () => void {
+  withheld.add(deviceId);
+  dropLocal(ticketKey(deviceId));
+  return () => { withheld.delete(deviceId); };
 }
 
 let started = false;

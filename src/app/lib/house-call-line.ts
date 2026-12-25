@@ -27,8 +27,10 @@
  * there (`daemon/house-call-line.js`): its `space_call_joined`,
  * `space_call_participant_joined` and `space_call_error` come in here too.
  * The first `space_call_joined` either way is taken; a node's
- * `space_call_error` counts only while the server's line is down (the caller
- * decides: until the cut the server's word on a join stands).
+ * `space_call_error` waits while the join runs and counts only when the
+ * server's line fails (the caller decides, `takeNodeNo`: until the cut the
+ * server's word on a join stands, and the node answers before the server's
+ * line is open; 6784).
  *
  * 5659a — THE CALL'S QUESTIONS: every `space_call_qa_*` frame the questions
  * write for our server goes on the line too ({@link QA_FRAMES_OUT}); the node
@@ -112,15 +114,20 @@ export function copyCallFrameToHouseLine(spaceId: string | null, myDeviceId: str
  * line logged in as. 5714a: with the identity's server-signed call cap ticket
  * (`capTicket`, call-cap-ticket.ts) instead of a self-said cap — the node
  * lowers the call's cap with the ticket's, as the server does with the stored
- * switch, and takes a missing ticket as the strictest cap. A missing or
- * half-spent ticket is asked for anew on the side (the next join carries it).
- * True when it went.
+ * switch, and takes a missing ticket as the strictest cap. A half-spent ticket
+ * is asked for anew on the side. 6784: with none held the join goes at once
+ * (it holds in a call of up to two) and once more with the ticket when that
+ * comes, while `stillIn` says the call goes on. True when it went.
  */
-export function joinCallOverHouseLine(spaceId: string | null, myDeviceId: string | null): boolean {
+export function joinCallOverHouseLine(spaceId: string | null, myDeviceId: string | null, stillIn: () => boolean): boolean {
   if (!spaceId || !myDeviceId) return false;
   if (idHex(hausIdentity(spaceId)?.deviceId) !== idHex(myDeviceId)) return false;
   const capTicket = heldCallCapTicket(hausIdentity(spaceId)?.deviceId);
-  if (callCapTicketDue(capTicket)) void renewCallCapTicket(spaceId);
+  if (callCapTicketDue(capTicket)) {
+    void renewCallCapTicket(spaceId).then((fresh) => {
+      if (!capTicket && fresh && stillIn()) sendOnHouseLine(spaceId, { type: 'space_call_join', spaceId, capTicket: fresh });
+    });
+  }
   const frame: HouseLineFrame = { type: 'space_call_join', spaceId };
   if (capTicket) frame.capTicket = capTicket;
   return sendOnHouseLine(spaceId, frame);

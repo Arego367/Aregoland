@@ -782,6 +782,30 @@ export class SpaceCallManager {
   private houseOpenOff: (() => void) | null = null;
   /** 5658a: the call this device joined over the house line (the machine forgets it before the teardown runs). */
   private houseSeat: { spaceId: string; deviceId: string } | null = null;
+  /** 6784: the node's no to the running join, kept until our server's line has answered or failed. */
+  private nodeNo: Record<string, unknown> | null = null;
+  /** 6784: counts the joins, so a late failure of an ended one touches no later one. */
+  private joinRun = 0;
+
+  /**
+   * 5658a/6784: does the node's no count now? Our server's word on a join
+   * stands, and the node answers before our line is even open: it refused the
+   * third person of a call our server would seat (a device without a call cap
+   * ticket is taken as cap 2 there). So while the join runs its no only waits;
+   * it becomes the reason when our server's line fails (`join`). A running
+   * call is not ended by the node having no seat left, only by a block while
+   * our server is away. `already_joined` only says the node seats us already.
+   */
+  private takeNodeNo(frame: Record<string, unknown>): boolean {
+    if (frame.error === 'already_joined') return false;
+    logCallDiag('Haus-Anruf Nein des Knotens', `${String(frame.error ?? '?')}${typeof frame.cap === 'number' ? ` cap=${frame.cap}` : ''} (${this.state})`);
+    if (this.state === 'joining') {
+      this.nodeNo = frame;
+      return false;
+    }
+    return frame.error !== 'call_full' && this.ws?.readyState !== WebSocket.OPEN;
+  }
+
   /** 5658a: the pending join's resolve — the node's `space_call_joined` settles it too. */
   private settleJoin: (() => void) | null = null;
   /** 556: the questions of this call, while it runs (only with `onQuestionsChange`). */
@@ -1386,6 +1410,8 @@ export class SpaceCallManager {
     this.authProvider = authProvider ?? null;
     this.allowedDeviceIds = opts?.allowedDeviceIds ?? null;
     this.receiveVideo = opts?.receiveVideo === true;
+    const run = ++this.joinRun;
+    this.nodeNo = null;
     this.act({ e: 'join', spaceId, deviceId, mediaType, e2ee: !!this.e2ee });
 
     // 5657a: the node's copies of the call frames over the house line (house-call-line.ts);
@@ -1394,9 +1420,8 @@ export class SpaceCallManager {
     this.houseCallOff?.();
     this.houseCallOff = onHouseCallFrame(spaceId, deviceId, (frame) => {
       if (this.state === 'idle') return;
-      // 5658a: a node's no to the join counts only while our server's line is down.
-      // `already_joined` there only says the node seats us already.
-      if (frame.type === 'space_call_error' && (this.ws?.readyState === WebSocket.OPEN || frame.error === 'already_joined')) return;
+      if (frame.type === 'space_call_error' && !this.takeNodeNo(frame)) return;
+      if (frame.type === 'space_call_joined') this.nodeNo = null;
       if (!this.houseDedupe?.pass('house', frame)) { this.noteLeft(frame, 'house', false); return; }
       this.noteLeft(frame, 'house');
       this.takeFrame(frame);
@@ -1465,12 +1490,13 @@ export class SpaceCallManager {
       this.mic.start(this.media.getStream()?.getAudioTracks()[0]);
 
       // 5658a: the call on the house's node too — now and whenever its line comes back.
+      const stillIn = () => run === this.joinRun && (this.state === 'joining' || this.state === 'active');
       this.houseOpenOff?.();
       this.houseOpenOff = onHouseLineOpen((lineSpace) => {
-        if (lineSpace === spaceId && this.state !== 'idle') joinCallOverHouseLine(spaceId, deviceId);
+        if (lineSpace === spaceId && this.state !== 'idle') joinCallOverHouseLine(spaceId, deviceId, stillIn);
       });
       this.houseSeat = { spaceId, deviceId };
-      joinCallOverHouseLine(spaceId, deviceId);
+      joinCallOverHouseLine(spaceId, deviceId, stillIn);
 
       // 2. WebSocket zum Signaling-Server oeffnen
       await this.connectSignaling(spaceId);
@@ -1478,9 +1504,15 @@ export class SpaceCallManager {
       // 2943 — left while the permission prompt was open: acquire() already
       // stopped the late tracks and cleanup() ran; no error toast.
       if (err instanceof MediaAcquireCancelledError) return;
+      // 6784: this join is over already (left, or its own error said): closing a
+      // line that was still opening fails it once more, which is no news.
+      if (run !== this.joinRun || this.state === 'idle') return;
       console.error('[SpaceCallManager] join FEHLER:', err);
       logCallDiag('Haus-Anruf beitreten gescheitert', err instanceof Error ? err.message : String(err));
-      this.act({ e: 'joinFailed' });
+      // 6784: our server is out of reach, so the node's no stands and names the reason.
+      const no = this.state === 'joining' ? this.nodeNo : null;
+      this.nodeNo = null;
+      this.act(no ? { e: 'frame', frame: no } : { e: 'joinFailed' });
     }
   }
 
@@ -3764,6 +3796,7 @@ export class SpaceCallManager {
       this.houseOpenOff = null;
     }
     this.settleJoin = null;
+    this.nodeNo = null;
 
     // E2EE Subscription aufloesen
     if (this.e2eeUnsubscribe) {

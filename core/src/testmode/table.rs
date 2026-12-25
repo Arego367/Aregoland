@@ -408,7 +408,7 @@ pub const SCENARIOS: &[Row] = &[
     // 5646: the house's frames over the Testhaus' node line both ways — room join, node backfill, sync from the founder.
     row("house.transport", "house", &[], &["6.73"], &["line", "room", "node", "sync"], Some(HOUR)),
     // 5661: a house call in the Testhaus over its node — joined, relay, a question under its id (P242), a member's signals and leave over the node (5661c), hung up; the sound over the node's own TURN and SFU (5661d), both cameras over the SFU (6802), a moderator's mute and the way back over it (6873).
-    row("house.node-call", "house", &["calls"], &["6.25", "6.73"], &["line", "free", "join", "relay", "turn", "question", "member", "signals", "member-left", "leave", "sfu", "sfu-sound", "sfu-picture", "sfu-mute"], Some(HOUR)),
+    row("house.node-call", "house", &["calls"], &["6.25", "6.73"], &["line", "free", "join", "relay", "turn", "question", "member", "signals", "third", "third-ticket", "member-left", "leave", "sfu", "sfu-sound", "sfu-picture", "sfu-mute"], Some(HOUR)),
     // 6765: a house call on the house screen whose window becomes wide — same view, the duration and the microphone button go on.
     row("house.call-widen", "house", &["calls"], &["6.25"], &["free", "call", "narrow", "wide", "back", "leave"], Some(HOUR)),
     // 6525f: P185 — a task the founder made while a member was away reaches it from the Testhaus' node while the founder is away too (both step off the server, away.ts).

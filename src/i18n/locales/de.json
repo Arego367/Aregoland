@@ -11887,6 +11887,8 @@
             "question": "Eine Frage steht beim Knoten unter der Nummer des Fragenden",
             "member": "Ein zweites Mitglied kommt über den Knoten in den Anruf",
             "signals": "Der Knoten reicht die Verbindungsdaten des Mitglieds weiter",
+            "third": "Eine dritte Person ohne Deckel-Schein kommt über unseren Server in den Anruf",
+            "third-ticket": "Mit Deckel-Schein setzt der Knoten sie als dritte Person in den Anruf",
             "member-left": "Der Knoten meldet, dass das Mitglied aufgelegt hat",
             "leave": "Nach dem Auflegen ist das Mikrofon frei",
             "sfu": "Beide Geräte gehen im Anruf auf den Video-Server des Knotens",

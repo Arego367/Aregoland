@@ -156,7 +156,7 @@ import { houseNodeReadersOf } from '@/app/lib/node-sender-keys';
 import { houseLineNode, houseLineOpen, houseLineStates, onHouseLineFrame, reconcileHouseLines, sendOnHouseLine, type HouseLineFrame } from '@/app/lib/house-line';
 import { houseRelayFor, onHouseCallFrame } from '@/app/lib/house-call-line';
 import { drawnPicture, type DrawnPicture } from '@/app/lib/testmode/drawn-picture';
-import { drawnCameraOn, NODE_CALL_FREE_WAIT_MS, NODE_CALL_JOIN_SCENARIO, NODE_CALL_LEAVE_SCENARIO, NODE_CALL_MIC_SCENARIO, NODE_CALL_PICTURE_SCENARIO, NODE_CALL_SFU_SCENARIO, NODE_CALL_SIGNAL_WAIT_MS } from '@/app/lib/testmode/node-call-partner';
+import { drawnCameraOn, NODE_CALL_FREE_WAIT_MS, NODE_CALL_JOIN_SCENARIO, NODE_CALL_LEAVE_SCENARIO, NODE_CALL_MIC_SCENARIO, NODE_CALL_PICTURE_SCENARIO, NODE_CALL_SFU_SCENARIO, NODE_CALL_SIGNAL_WAIT_MS, NODE_CALL_THIRD_SCENARIO } from '@/app/lib/testmode/node-call-partner';
 import { chosenEnds, countPictures, countSound, notOnNode, PICTURES_ENOUGH, relayHosts, soundOverRelay } from '@/app/lib/testmode/node-call-media';
 import { houseRoomsHeld, sendToHouseRoom } from '@/app/lib/house-rooms';
 import { buildWhoamiUrl, createChildLinkPayload, electMainDeviceId, ensureEudiHashRegistered, EUDI_ANCHOR_CONFIRMED_KEY, getEudiHash, getOwnDeviceOrder, getSigningKey, getVerwalter, hasConfirmedVerwalter, isVerwalterConfirmedByServer, loadAlId, loadIdentity, ownDeviceOrder, readOwnClusterDevices, requiresTouchToSign, signStorageVoucher, type LinkedDevice, type UserIdentity } from '@/app/auth/identity';
@@ -20217,11 +20217,16 @@ const houseTransport = scenarioOf({
  *    gave it — the nonce of its sealed text, the same id under which this
  *    device's own question view (the asker's) holds it;
  *  - `member` (5661c): an adult member of the Testhaus (another each hour,
- *    `nodeCallMember`) is asked in by text and joins on its own call engine
+ *    `nodeCallMembers`) is asked in by text and joins on its own call engine
  *    (node-call-partner.ts); its receipt says the node seated it and handed
  *    it this device's sdp and ice;
  *  - `signals` (5657a): the node hands this device the member's
  *    `space_call_sdp` and `space_call_ice` on the house line;
+ *  - `third` (6784): a second adult member joins as the third person without
+ *    a call cap ticket — the node refuses it (cap 2, fail-closed) and our
+ *    server seats it, so it stands in the call here;
+ *  - `third-ticket` (6784): the same member joins anew, now with its ticket,
+ *    and the node seats it as the third;
  *  - `member-left`: the member hangs up on the founder's text and the node
  *    says so here (`space_call_participant_left` for that member);
  *  - `leave`: hung up, the call is idle and holds no microphone.
@@ -20252,19 +20257,20 @@ const idHexOf = (id: unknown): string => String(id ?? '').replace(/^AC-/i, '').r
  * roster (the children's call caps are their own points), a different one
  * each hour so every member's way to the node gets its turn.
  */
-async function nodeCallMember(sp: Space): Promise<{ role: string; deviceId: string } | null> {
+async function nodeCallMembers(sp: Space): Promise<{ role: string; deviceId: string }[]> {
   const adults = (await partners())
     .filter((p) => p.role !== 'kind' && p.role !== 'kind2' && testhausHas(sp.id, p.deviceId))
     .sort((a, b) => a.role.localeCompare(b.role));
-  if (!adults.length) return null;
-  return adults[Math.floor(Date.now() / 3_600_000) % adults.length];
+  // 6784: the first is the member, the second the third person.
+  const from = Math.floor(Date.now() / 3_600_000) % Math.max(1, adults.length);
+  return [...adults.slice(from), ...adults.slice(0, from)].slice(0, 2);
 }
 
 const houseNodeCall = scenarioOf({
   id: 'house.node-call',
-  timeoutMs: 1_500_000,
+  timeoutMs: 2_400_000,
   async run(ctx) {
-    const steps = ['line', 'free', 'join', 'relay', 'turn', 'question', 'member', 'signals', 'member-left', 'leave', 'sfu', 'sfu-sound', 'sfu-picture', 'sfu-mute'];
+    const steps = ['line', 'free', 'join', 'relay', 'turn', 'question', 'member', 'signals', 'third', 'third-ticket', 'member-left', 'leave', 'sfu', 'sfu-sound', 'sfu-picture', 'sfu-mute'];
     if (ctx.role !== TESTHAUS_FOUNDER_ROLE) {
       for (const step of steps) ctx.skip(step, `the Testhaus' founder ${TESTHAUS_FOUNDER_ROLE} holds this call`);
       return;
@@ -20386,11 +20392,11 @@ const houseNodeCall = scenarioOf({
       });
       // 5661c: a second member in the call — the node carries the call's signals
       // both ways and the member's leave (node-call-partner.ts).
-      const member = await nodeCallMember(sp);
+      const [member = null, thirdMember = null] = await nodeCallMembers(sp);
       // Letters and digits only: the door drops any other figure name.
       if (member) memberFigure = { [`member${member.role.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join('')}`]: 1 };
       if (!member) {
-        for (const step of ['member', 'signals', 'member-left']) ctx.skip(step, 'no adult member of the Testhaus among the partners');
+        for (const step of ['member', 'signals', 'third', 'third-ticket', 'member-left']) ctx.skip(step, 'no adult member of the Testhaus among the partners');
       } else {
         let sdp = 0;
         let ice = 0;
@@ -20415,6 +20421,28 @@ const houseNodeCall = scenarioOf({
             if (!ok) throw new Error(`über den Knoten kamen von ${member.role} ${sdp} SDP und ${ice} ICE (${NODE_CALL_WAIT_MS / 1000} s gewartet)`);
             testhausDiag(`node-call-signals:${sdp}/${ice}`, sp.id);
           });
+          if (!thirdMember) {
+            for (const step of ['third', 'third-ticket']) ctx.skip(step, 'no second adult member of the Testhaus among the partners');
+          } else {
+            const comes = async (scenario: string) => {
+              const nonce = newNonce();
+              await sendText(thirdMember.deviceId, testText(scenario, nonce));
+              await waitFor(() => hasReceipt(thirdMember.deviceId, nonce) || partnerSaid(thirdMember.deviceId, nonce) !== null,
+                CHAT_EVENTS, NODE_CALL_FREE_WAIT_MS + 2 * NODE_CALL_SIGNAL_WAIT_MS + 30_000, ctx.signal, `${thirdMember.role} kam nicht als dritte Person in den Anruf`);
+              const said = partnerSaid(thirdMember.deviceId, nonce);
+              if (said !== null) throw new Error(`${thirdMember.role}: ${said}`);
+              const inCall = () => [member, thirdMember].filter((p) => m.getParticipants().some((x) => idHexOf(x.deviceId) === idHexOf(p.deviceId)));
+              if (!await pollFor(async () => inCall().length === 2, NODE_CALL_WAIT_MS, ctx.signal)) {
+                throw new Error(`hier stehen neben diesem Gerät nur ${inCall().map((p) => p.role).join(', ') || 'keine anderen'} im Anruf`);
+              }
+            };
+            try {
+              await ctx.step('third', () => comes(NODE_CALL_THIRD_SCENARIO));
+              await ctx.step('third-ticket', () => comes(NODE_CALL_JOIN_SCENARIO));
+            } finally {
+              void sendText(thirdMember.deviceId, testText(NODE_CALL_LEAVE_SCENARIO, newNonce())).catch(() => {});
+            }
+          }
           await ctx.step('member-left', async () => {
             await houseLineAnswer(sp.id,
               (f) => f.type === 'space_call_participant_left' && f.spaceId === sp.id && idHexOf(f.deviceId) === idHexOf(member.deviceId),
