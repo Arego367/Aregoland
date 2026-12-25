@@ -10,6 +10,7 @@
  * again on `devicechange`, so a plugged-in webcam shows up in the menu.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { canvasBlob } from "@/app/lib/canvas-blob";
 import { logDiag } from "@/app/lib/diagnostics";
 import { cameraConstraints, cameraRecorderMime, cameraRefusalKey, grabPhotoFrame, hasVideoInput, type CameraMode } from "@/app/lib/camera-capture";
 
@@ -114,9 +115,8 @@ export function useCameraCapture(onTaken: (file: File) => void): CameraCapture {
       const canvas = grabPhotoFrame(video);
       if (!canvas) return;
       close();
-      canvas.toBlob((blob) => {
-        if (blob) onTakenRef.current(new File([blob], `foto_${Date.now()}.jpg`, { type: "image/jpeg" }));
-      }, "image/jpeg", 0.85);
+      const blob = canvasBlob(canvas, "image/jpeg", 0.85);
+      if (blob) onTakenRef.current(new File([blob], `foto_${Date.now()}.jpg`, { type: "image/jpeg" }));
       return;
     }
     const running = recorderRef.current;

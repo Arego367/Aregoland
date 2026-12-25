@@ -6,6 +6,7 @@
  * `sourceEnded` says whether stopping the track reached the source (in the
  * app: the shell's capture). Shared by catalog.ts and node-call-partner.ts (6802).
  */
+import { canvasBlob } from '@/app/lib/canvas-blob';
 import { streamFromFrames } from '@/app/lib/screen-capture';
 
 export interface DrawnPicture {
@@ -29,7 +30,7 @@ export function drawnPicture(): DrawnPicture {
       if (!g) return null;
       g.fillStyle = `hsl(${(after * 7) % 360}, 60%, 50%)`;
       g.fillRect(0, 0, canvas.width, canvas.height);
-      const picture = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.7));
+      const picture = canvasBlob(canvas, 'image/jpeg', 0.7);
       return picture ? { n: after + 1, picture } : null;
     },
     end() { ended = true; },

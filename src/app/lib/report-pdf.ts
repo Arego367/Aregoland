@@ -10,6 +10,8 @@
  * needs to search it.
  */
 
+import { canvasBlob } from "@/app/lib/canvas-blob";
+
 const PAGE_W = 1240; // A4 at 150 dpi
 const PAGE_H = 1754;
 const MARGIN = 90;
@@ -103,7 +105,7 @@ export function drawPdfPages(pieces: ReadonlyArray<PdfPiece>, rtl = false): HTML
 }
 
 async function jpegOf(canvas: HTMLCanvasElement): Promise<Uint8Array> {
-  const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.88));
+  const blob = canvasBlob(canvas, "image/jpeg", 0.88);
   if (!blob) throw new Error("canvas_to_jpeg");
   return new Uint8Array(await blob.arrayBuffer());
 }

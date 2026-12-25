@@ -18,6 +18,7 @@
  * the text means is the caller's business.
  */
 
+import { canvasBlob } from "@/app/lib/canvas-blob";
 import { readPhotoText } from "@/app/lib/photo-text";
 
 export interface PdfTextOptions {
@@ -136,7 +137,7 @@ export async function readPdfText(file: Blob, opts: PdfTextOptions = {}): Promis
           canvas.width = Math.ceil(viewport.width);
           canvas.height = Math.ceil(viewport.height);
           await page.render({ canvas, viewport }).promise;
-          const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, "image/png"));
+          const blob = canvasBlob(canvas, "image/png");
           canvas.width = 0;
           canvas.height = 0;
           if (blob) out.push(...(await readPhotoText(blob)).lines.map((l) => l.text));

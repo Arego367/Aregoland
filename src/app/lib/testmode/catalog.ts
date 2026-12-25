@@ -208,6 +208,7 @@ import { othersOnly } from '@/app/lib/delivery-targets';
 import { getAccountRoster } from '@/app/lib/account-devices';
 import { openVoiceRecorder, VOICE_AUDIO_CONSTRAINTS, voiceRecorderMime } from '@/app/lib/voice-recorder';
 import { momentPickKind, pickedFileMime } from '@/app/lib/picked-file-type';
+import { canvasBlob } from '@/app/lib/canvas-blob';
 import { cameraConstraints, cameraRecorderMime, cameraRefusalKey, grabPhotoFrame, hasVideoInput } from '@/app/lib/camera-capture';
 import { PHOTO_MAX_EDGE } from '@/app/lib/moments';
 import { stripMediaMetadata } from '@/app/lib/media-metadata';
@@ -1477,8 +1478,12 @@ const momentCamera = scenarioOf({
         const canvas = grabPhotoFrame(video);
         if (!canvas) throw new Error('the viewfinder showed no frame in 8 s');
         if (Math.max(canvas.width, canvas.height) > PHOTO_MAX_EDGE) throw new Error(`the photo is ${canvas.width}×${canvas.height}, above ${PHOTO_MAX_EDGE}`);
-        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+        const asked = performance.now();
+        const blob = canvasBlob(canvas, 'image/jpeg', 0.85);
         if (!blob || blob.size === 0) throw new Error('the frame gave no JPEG');
+        // 7015: the photo is there right after the shutter — it waited 4 s for an idle moment of the page.
+        const tookMs = Math.round(performance.now() - asked);
+        if (tookMs > 2000) throw new Error(`the photo was there only ${tookMs} ms after the shutter`);
         if (momentPickKind(blob.type) !== 'photo') throw new Error(`the photo is ${blob.type}, a moment does not take it as a photo`);
       } finally {
         stream.getTracks().forEach((track) => track.stop());
