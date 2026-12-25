@@ -42,3 +42,23 @@ export function probeRoot(signal: AbortSignal, css?: string, attrs?: Readonly<Re
   else signal.addEventListener('abort', done, { once: true });
   return { host, root, done };
 }
+
+/** So long may a check that draws hold the page in one go, and so long is the page free then. */
+const HOLD_MS = 500;
+const FREE_MS = 300;
+let freeAt = -Infinity;
+
+/**
+ * 6957: a check that draws many surfaces calls this between two of them. In one
+ * go it holds the page for their whole sum: up to 44 call screens held the
+ * Linux app for 7 to 14 s, and `connection.page-load` was red for it. The page
+ * counts as free only when a pulse of that measuring (every 200 ms) is taken on
+ * time, so a bare `setTimeout(0)` does not end the block. Never call it inside
+ * the look at one surface: what is measured there belongs to one moment.
+ */
+export async function breathe(signal: AbortSignal): Promise<void> {
+  if (performance.now() - freeAt < HOLD_MS) return;
+  await new Promise<void>((r) => setTimeout(r, FREE_MS));
+  freeAt = performance.now();
+  signal.throwIfAborted();
+}

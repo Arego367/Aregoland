@@ -10,7 +10,7 @@ import { createElement } from 'react';
 import { flushSync } from 'react-dom';
 import { Users } from 'lucide-react';
 import DashboardTile, { tileGridClass, type DashboardTileView } from '@/app/components/DashboardTile';
-import { probeRoot } from '@/app/lib/testmode/probe-root';
+import { breathe, probeRoot } from '@/app/lib/testmode/probe-root';
 
 const LARGEST = 'position:fixed;left:-10000px;top:0;width:339px;height:740px;visibility:hidden;'
   + '--text-lg:calc(1.125rem * 1.7);--text-sm:calc(0.875rem * 1.7)';
@@ -29,8 +29,10 @@ const OWN = 'WWWWWWWWWWWWWWWWWWWWWWWW';
 export type StartTileNameStep = 'two' | 'three' | 'own';
 
 export async function checkStartTileName(step: StartTileNameStep, signal: AbortSignal): Promise<void> {
+  await breathe(signal);
   if (step === 'own') {
     look(signal, 2, [OWN], false);
+    await breathe(signal);
     look(signal, 3, [OWN], false);
   } else look(signal, step === 'two' ? 2 : 3, NAMES, true);
 }

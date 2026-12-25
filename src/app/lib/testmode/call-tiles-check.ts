@@ -14,7 +14,7 @@ import { createPortal, flushSync } from 'react-dom';
 import { MotionConfig } from '@/app/components/ui/motion';
 import i18n from '@/i18n/i18n';
 import { loadGroupCallSelfHidden } from '@/app/lib/group-call-self-view';
-import { probeRoot } from '@/app/lib/testmode/probe-root';
+import { breathe, probeRoot } from '@/app/lib/testmode/probe-root';
 
 const ME = 'testlauf-call-tiles-me';
 const COUNTS = [3, 4, 5, 8, 12] as const;
@@ -344,11 +344,13 @@ export async function checkTileButtons(signal: AbortSignal, size: Size): Promise
     if (view.innerWidth !== size[0] || view.innerHeight !== size[1]) throw new Error(`der Rahmen ist ${view.innerWidth}×${view.innerHeight} statt ${size.join('×')}`);
     const wholeWindow = new DOMRect(0, 0, size[0], size[1]);
     for (const [call, props] of CALLS) {
+      await breathe(signal);
       draw(2, props);
       ringUncut(`${size.join('×')}, ${call}, 2 Personen`, page, gridOf(page).tiles[0]!);
     }
     for (const [call, props] of CALLS) for (const count of COUNTS) {
       const at = `${size.join('×')}, ${call}, ${count} Personen`;
+      await breathe(signal);
       draw(count, withBar(props));
       const { grid, tiles } = gridOf(page);
       const own = tiles.filter((tile) => tile.hasAttribute('data-own-tile')).length;
@@ -393,9 +395,11 @@ export async function checkTileButtons(signal: AbortSignal, size: Size): Promise
     if (!bar) return;
     for (const [call, props] of CALLS) {
       const at = `${size.join('×')}, ${call}`;
+      await breathe(signal);
       draw(5, withBar(props));
       await checkBar(at, page, size, props.mediaType === 'video');
       for (const count of COUNTS) {
+        await breathe(signal);
         draw(count, { ...withBar(props), localStream: bar.props.localStream, micLoss: 'failed' });
         checkSentence(`${at}, ${count} Personen, Mikrofon verloren`, page);
       }
