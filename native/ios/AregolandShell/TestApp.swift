@@ -93,6 +93,9 @@ enum TestApp {
         // 5496: the page's aged process renewed at its reload — the page's
         // start counter (testmode/metrics.ts) reads it as the Linux shell's.
         out["webRenewals"] = page.3
+        // 6694: from which process age (minutes) a reload is made in a fresh
+        // process — the test page reloads itself past it (testmode/new-code.ts).
+        out["webRenewAfterMin"] = Int(PageReturn.renewAfterSeconds / 60)
         // 5496d: which shell runs — the build's UTC minute (apple-common.sh
         // APPLE_BUILD); the version beside the page's build hash stays 0.0.4
         // for every shell, so a tester could not tell an old shell from a new.

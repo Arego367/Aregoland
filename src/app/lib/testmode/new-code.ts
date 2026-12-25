@@ -76,25 +76,24 @@ export async function reloadForNewCode(busy: () => boolean = () => false, waitMs
 }
 
 /**
- * 6694: the age at which the Apple test page reloads itself. The Apple shell
- * puts a fresh web process under the page at the page's own reload once that
- * process is 12 h old (5496, `PageReturn.renewAfterSeconds`); a little more
- * here, so the process has always passed that age.
+ * 6694: how far past the shell's own bound the Apple test page reloads itself,
+ * so its web process has always passed that age.
  */
-export const AGED_PAGE_MS = 12 * 60 * 60_000 + 5 * 60_000;
+export const AGED_PAGE_MARGIN_MS = 5 * 60_000;
 
 /**
  * 6694: a reload used to come only with a new build on dev. From 19 to
  * 21.12.2026 none landed: the elternteil iPhone's page ran 31 h and 36 h, its
- * web process grew by about 50 MB an hour and iOS killed it at 1.7 GB. So the
- * aged page reloads between two rounds without a new build too; `true` = the
- * reload is on its way. Only in the Apple shell (it alone reports
- * `webReloads`) — elsewhere a reload brings no fresh process.
+ * web process grew and iOS killed it at 1.7 GB. So the aged page reloads
+ * between two rounds without a new build too; `true` = the reload is on its
+ * way. The Apple shell makes that reload in a fresh process once the old one
+ * has passed its bound (`PageReturn.renewAfterSeconds`), and it alone names the
+ * bound (`webRenewAfterMin`) — elsewhere a reload brings no fresh process.
  */
 export async function reloadAgedPage(busy: () => boolean = () => false, ageMs = Date.now() - performance.timeOrigin): Promise<boolean> {
-  if (ageMs < AGED_PAGE_MS || busy()) return false;
-  const shell = await askShell();
-  if (typeof shell?.webReloads !== 'number' || busy()) return false;
+  if (ageMs < 60 * 60_000 || busy()) return false; // young: the shell is not asked every round
+  const after = (await askShell())?.webRenewAfterMin;
+  if (typeof after !== 'number' || ageMs < after * 60_000 + AGED_PAGE_MARGIN_MS || busy()) return false;
   window.location.reload();
   return true;
 }

@@ -80,8 +80,12 @@ struct PageReturn: Equatable {
     /// process kept growing across the page's reloads (~40 MB/h; 1.07 GB at
     /// 18 h, 1.8–2.5 GB and killed for memory at 42–63 h, the page itself only
     /// 12 min old) — WebKit keeps the process across a same-origin reload and
-    /// what the old page let go does not come back. 12 h stays near 0.5 GB.
-    static let renewAfterSeconds: Double = 12 * 60 * 60
+    /// what the old page let go does not come back.
+    /// 6694: 12 h was too late. From 23 to 25.12.2026 the phone's page process
+    /// ended after 7 to 11 h each time (1450 MiB seen at 7.6 h), so no renewal
+    /// ever came first. 4 h lies well before the earliest end. The test page
+    /// reads this bound (`webRenewAfterMin`) and reloads itself past it.
+    static let renewAfterSeconds: Double = 4 * 60 * 60
 
     /// 5496: whether the page's own reload is made in a fresh process instead
     /// (a new web view on the same data store). Only at a reload — the old page
