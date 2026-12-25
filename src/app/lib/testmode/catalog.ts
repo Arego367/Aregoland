@@ -109,7 +109,6 @@ import { armedForIncomingCall, busyNonce, GROUP_ALONE_MS, GROUP_CALL_RELEASED, g
 import { holdLeaveProbe, houseLeaveLines } from '@/app/lib/testmode/house-partner';
 import { SpaceCallManager } from '@/app/lib/space-call-manager';
 import type { CameraProblem } from '@/app/lib/camera-problem';
-import { isLinuxWebKit } from '@/app/lib/frame-e2ee';
 import { checkCameraButton, checkCameraProblem, checkCameraProblemAtStart, checkCameraSwitch, checkOwnCamerasSwitch } from '@/app/lib/testmode/camera-problem-check';
 import { houseCallE2EE } from '@/app/lib/testmode/house-call-e2ee';
 import { loadOwnSenderKey } from '@/app/lib/sender-keys';
@@ -9112,9 +9111,10 @@ const cameraSwitch = scenarioOf({
       if (!camera) {
         ctx.skip('on', 'no camera on this device');
         ctx.skip('off', 'no camera on this device');
+        ctx.skip('again', 'no camera on this device');
         return;
       }
-      await ctx.step('on', async () => {
+      const turnOn = async (when: string) => {
         // 4911: a computer carrying several roles (the Windows PC: chrome, edge,
         // firefox, freund) runs this at once on each after a build — its camera
         // serves one of them at a time. A camera that is not there yet is asked
@@ -9127,7 +9127,7 @@ const cameraSwitch = scenarioOf({
         }
         if (on && a.getCameraProblem()) throw new Error(`die Kamera ist an, gemeldet bleibt ${a.getCameraProblem()}`);
         if (!on) {
-          throw new Error(`die Kamera ging im Sprachanruf nicht an${a.isCameraUnavailable() ? ` (Kamera nicht verfügbar: ${await cameraRefusal()}, ${Math.round(CAMERA_BUSY_WAIT_MS / 1000)} s gewartet)` : ''}`);
+          throw new Error(`die Kamera ging ${when} nicht an${a.isCameraUnavailable() ? ` (Kamera nicht verfügbar: ${await cameraRefusal()}, ${Math.round(CAMERA_BUSY_WAIT_MS / 1000)} s gewartet)` : ''}`);
         }
         const pictureAtB = () => pollFor(async () => remoteVideo().some((t) => t.readyState === 'live' && !t.muted), CAMERA_SWITCH_WAIT_MS, ctx.signal);
         let live = await pictureAtB();
@@ -9142,11 +9142,14 @@ const cameraSwitch = scenarioOf({
           if (!await a.setCamera(true)) break;
           live = await pictureAtB();
         }
-        if (!bothActive()) throw new Error(`der Anruf endete beim Einschalten (A ${a.getState()}, B ${b.getState()})`);
+        if (!bothActive()) throw new Error(`der Anruf endete, als die Kamera ${when} anging (A ${a.getState()}, B ${b.getState()})`);
         // 5188: a lone firefox-laptop red gave only the track count — the text
         // now says whether the camera gave frames, they went out, and came in.
-        if (!live) throw new Error(`das Bild kam bei der Gegenseite nicht an (${remoteVideo().length} Bildspur(en); A: ${await a.videoReport()}; B: ${await b.videoReport()})`);
-        if (!await pictureDrawn(() => remoteVideo().find((t) => !t.muted), CAMERA_SWITCH_WAIT_MS, ctx.signal)) throw new Error(`das Kamerabild kam an, wurde bei der Gegenseite aber nicht zum Bild (B: ${await b.videoReport()})`);
+        if (!live) throw new Error(`das Bild kam ${when} bei der Gegenseite nicht an (${remoteVideo().length} Bildspur(en); A: ${await a.videoReport()}; B: ${await b.videoReport()})`);
+        if (!await pictureDrawn(() => remoteVideo().find((t) => !t.muted), CAMERA_SWITCH_WAIT_MS, ctx.signal)) throw new Error(`das Kamerabild kam ${when} an, wurde bei der Gegenseite aber nicht zum Bild (B: ${await b.videoReport()})`);
+      };
+      await ctx.step('on', async () => {
+        await turnOn('im Sprachanruf');
         // 6964: a phone's own front and back camera, for real.
         const switched = await checkOwnCamerasSwitch(a);
         ctx.figures?.({ cameraSwitched: switched ? 1 : 0 });
@@ -9160,6 +9163,9 @@ const cameraSwitch = scenarioOf({
         if (!gone) throw new Error('bei der Gegenseite blieb das Bild stehen');
         if (!a.getLocalStream()?.getAudioTracks().some((t) => t.readyState === 'live')) throw new Error('mit der Kamera ging das Mikrofon');
       });
+      // 6797: a line that sent a picture once and was emptied must send again —
+      // in the Linux app it never did.
+      await ctx.step('again', () => turnOn('zum zweiten Mal'));
     } finally {
       try { a.hangup(); } catch { /* nothing runs */ }
       try { b.hangup(); } catch { /* nothing runs */ }
@@ -9178,8 +9184,7 @@ const cameraSwitch = scenarioOf({
  * side's is on · `house-start`, `house-join` — the house and group engine.
  * After it camera and screen change on that line, and no picture stays standing;
  * the called side's real window counts the shared screen as a picture (6896).
- * Two Linux apps do not see each other in a 1:1 video call (6797), and here
- * both ends are this device: those two steps are skipped there.
+ * Both ends are this device: in the Linux app two Linux apps call each other (6797).
  */
 const camerelessCaller = scenarioOf({
   id: 'calls.cameraless-caller',
@@ -9195,13 +9200,8 @@ const camerelessCaller = scenarioOf({
         setOwnCall('calling', null);
         return piece;
       });
-      if (isLinuxWebKit(navigator.userAgent)) {
-        ctx.skip('refused', 'two Linux apps in a 1:1 video call: 6797');
-        ctx.skip('missing', 'two Linux apps in a 1:1 video call: 6797');
-      } else {
-        await ctx.step('refused', () => check.checkCamerelessCaller(CallManager, 'NotAllowedError', false, ctx.signal));
-        await ctx.step('missing', () => check.checkCamerelessCaller(CallManager, 'NotFoundError', true, ctx.signal));
-      }
+      await ctx.step('refused', () => check.checkCamerelessCaller(CallManager, 'NotAllowedError', false, ctx.signal));
+      await ctx.step('missing', () => check.checkCamerelessCaller(CallManager, 'NotFoundError', true, ctx.signal));
       await ctx.step('house-start', () => check.checkCamerelessInHouse(true, ctx.signal));
       await ctx.step('house-join', () => check.checkCamerelessInHouse(false, ctx.signal));
     } finally {

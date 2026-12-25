@@ -27,6 +27,7 @@
  *   the join there as `space_call_join`; the first copy either way is taken.
  */
 
+import { LinuxPictures, linuxVoice, offerOnlyVp8, picturesSent, sameRemoteSession } from '@/app/lib/linux-line';
 import { applyHeldOffer, forgetHeldOffer, holdUntilAnswered, nameSentStreams, newHeldOffer, RepeatedAnswers, type ChangeOptions, type HeldOffer } from '@/app/lib/line-streams';
 import { audioEnergyOf, loudnessBetween, type AudioEnergy } from '@/app/lib/call-speaker';
 import { MediaStreamManager, MediaAcquireCancelledError } from '@/app/lib/media-stream-manager';
@@ -156,26 +157,6 @@ export function sameRemoteCertificate(offerSdp: string, remoteSdp: string | null
   if (!now.size || now.size !== offered.size) return false;
   for (const p of offered) if (!now.has(p)) return false;
   return true;
-}
-
-/**
- * 6800: an offer comes from the same connection over there, by the session id
- * of its `o=` line: one per connection. The certificate does not tell it for
- * the Linux app, WebKitGTK takes the same one for every connection.
- */
-export function sameRemoteSession(offerSdp: string, remoteSdp: string | null | undefined): boolean {
-  const id = (sdp: string) => /^o=\S+ (\S+) /m.exec(sdp)?.[1];
-  const now = id(remoteSdp ?? '');
-  return !!now && now === id(offerSdp);
-}
-
-/**
- * 6800: how many pictures the other end sends by its description. Its tracks do
- * not tell it: the Linux app keeps an arriving picture's track muted for good.
- */
-export function picturesSent(remoteSdp: string | null | undefined): number {
-  return (remoteSdp ?? '').split(/^(?=m=)/m)
-    .filter((part) => part.startsWith('m=video') && !/^a=(recvonly|inactive)\s*$/m.test(part)).length;
 }
 
 /** Glare on a live connection: the side with the smaller device id is polite — its offer goes ('rollback'), it was never applied (6946). */
@@ -362,8 +343,8 @@ interface MeshPeer {
   encryptWorkerOf: Map<RTCRtpSender, Worker>;
   decryptWorkerOf: Map<RTCRtpReceiver, Worker>;
   heardBefore: Map<RTCRtpReceiver, AudioEnergy>;
-  /** 6764: Linux app only: per video line of the peer the track taken, whether its pictures come, and the tracks still looked at (`adoptLinuxPictures`). */
-  linuxPictures: Map<string, { taken: MediaStreamTrack | null; sends: boolean; probes: Map<MediaStreamTrack, HTMLVideoElement> }>;
+  /** 6764: Linux app only: the peer's pictures on this line (`linux-line.ts`). */
+  linuxPictures: LinuxPictures;
   /**
    * 6800: candidates that came when this line's first offer and answer were
    * through. The other end may already be building the next line: they go out
@@ -508,24 +489,6 @@ interface LostLine {
 /** 5286: how long after a line's direct-way restart its answer may take before the offer is rolled back; 6889: also an unanswered offer another change waits for. */
 const MESH_DIRECT_ANSWER_MS = 8_000;
 
-/** 6764: VP8 and the repair formats that carry it — what a video line with the frame layer may use. */
-const SEALABLE_VIDEO = /^video\/(vp8|rtx|red|ulpfec|flexfec-03)$/i;
-
-/**
- * 6764: leave VP8 as the only codec of this video line, for the next offer or
- * answer. Its packets carry a sealed picture as it is; H264 (WebKit's first
- * choice) sends nothing of it. An engine that has no VP8 or cannot choose
- * keeps its own order.
- */
-function offerOnlySealableVideo(transceiver: RTCRtpTransceiver): void {
-  try {
-    const codecs = (RTCRtpReceiver.getCapabilities?.('video')?.codecs ?? []).filter((c) => SEALABLE_VIDEO.test(c.mimeType));
-    if (codecs.some((c) => /vp8$/i.test(c.mimeType))) transceiver.setCodecPreferences?.(codecs);
-  } catch (err) {
-    logCallDiag('Haus-Anruf Videoformat nicht gesetzt', String(err).slice(0, 80));
-  }
-}
-
 /** 5133: how long, after a description of a mesh line was applied, its receivers are looked at for a track no `ontrack` announced. */
 const UNANNOUNCED_TRACK_WATCH_MS = 15_000;
 /** 5133: how often within that time. */
@@ -542,39 +505,6 @@ export function mediaMids(sdp: string): string[] {
   return String(sdp || '').split(/\r?\nm=/).slice(1)
     .filter((part) => /^(audio|video) /.test(part))
     .map((part) => /\r?\na=mid:([^\r\n]*)/.exec(part)?.[1].trim() ?? '');
-}
-
-/** 6764: the video lines of a peer's SDP: the stream each belongs to (its microphone's is the camera's), and whether the peer sends on it. */
-export function remotePictureLines(sdp: string): { mainStreamId: string | null; lines: { mid: string; streamId: string | null; sends: boolean }[] } {
-  const parts = String(sdp || '').split(/\r?\nm=/).slice(1);
-  const streamOf = (part: string) => /\r?\na=msid:(\S+)/.exec(part)?.[1] ?? null;
-  const audio = parts.find((part) => part.startsWith('audio '));
-  return {
-    mainStreamId: audio ? streamOf(audio) : null,
-    lines: parts.filter((part) => part.startsWith('video ')).map((part) => ({
-      mid: /\r?\na=mid:([^\r\n]*)/.exec(part)?.[1].trim() ?? '',
-      streamId: streamOf(part),
-      sends: !part.startsWith('video 0 ') && !/\r?\na=(recvonly|inactive)/.test(part),
-    })),
-  };
-}
-
-/** 6764: an element of one pixel on a track, to see whether pictures come on it (`adoptLinuxPictures`). */
-function pictureProbe(track: MediaStreamTrack): HTMLVideoElement {
-  const el = document.createElement('video');
-  el.muted = true;
-  el.playsInline = true;
-  el.setAttribute('aria-hidden', 'true');
-  el.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none';
-  el.srcObject = new MediaStream([track]);
-  document.body.appendChild(el);
-  void el.play().catch(() => {});
-  return el;
-}
-
-function endPictureProbes(probes: Map<MediaStreamTrack, HTMLVideoElement>): void {
-  probes.forEach((el) => { el.srcObject = null; el.remove(); });
-  probes.clear();
 }
 
 // ── Manager ─────────────────────────────────────────────────────────────────
@@ -2020,7 +1950,7 @@ export class SpaceCallManager {
       encryptWorkerOf: new Map(),
       decryptWorkerOf: new Map(),
       heardBefore: new Map(),
-      linuxPictures: new Map(),
+      linuxPictures: new LinuxPictures(),
       laterIce: [],
       rebuilding: !!again,
       receive: again?.receive,
@@ -2168,7 +2098,7 @@ export class SpaceCallManager {
         encryptWorkerOf: new Map(),
         decryptWorkerOf: new Map(),
         heardBefore: new Map(),
-        linuxPictures: new Map(),
+        linuxPictures: new LinuxPictures(),
         laterIce: [],
         rebuilding: false,
         negotiated: false,
@@ -2668,9 +2598,15 @@ export class SpaceCallManager {
    */
   private adoptUnannouncedTracks(meshPeer: MeshPeer): void {
     const until = Date.now() + UNANNOUNCED_TRACK_WATCH_MS;
+    const again = () => { if (Date.now() < until) setTimeout(look, UNANNOUNCED_TRACK_LOOK_MS); };
     const look = () => {
       if (this.meshPeers.get(meshPeer.deviceId) !== meshPeer || meshPeer.pc.signalingState === 'closed') return;
-      if (this.linuxWebKit) this.adoptLinuxPictures(meshPeer);
+      if (this.linuxWebKit) {
+        this.adoptLinuxPictures(meshPeer);
+        this.adoptLinuxVoice(meshPeer);
+        again();
+        return;
+      }
       const known = new Set([
         ...meshPeer.remoteStream.getTracks(),
         ...(this.remoteScreenStreams.get(meshPeer.deviceId)?.getTracks() ?? []),
@@ -2681,70 +2617,41 @@ export class SpaceCallManager {
         const { receiver } = transceiver;
         const track = receiver.track;
         if (!track || track.readyState !== 'live' || track.muted || known.has(track)) continue;
-        if (this.linuxWebKit && track.kind === 'video') continue; // `adoptLinuxPictures` alone
         logCallDiag('Haus-Anruf Spur ohne Meldung', `von=${meshPeer.deviceId.slice(0, 12)}… art=${track.kind}`);
         this.takeRemoteTrack(meshPeer, track, receiver, []);
         known.add(track);
       }
-      if (Date.now() < until) setTimeout(look, UNANNOUNCED_TRACK_LOOK_MS);
+      again();
     };
     setTimeout(look, UNANNOUNCED_TRACK_LOOK_MS);
   }
 
-  /**
-   * 6764: a picture that arrives in the Linux app. WebKitGTK decodes it and
-   * shows it, but leaves its track `muted` for good and names it by no event
-   * (measured on 2.52.6: 188 pictures decoded, `muted` true, an element on the
-   * track shows them), so the rule above left it lying: a camera or screen
-   * turned on in a running call never appeared. Whether the peer sends on a
-   * line, and which stream it belongs to, stands in its SDP.
-   *
-   * WHICH TRACK: while answering, WebKitGTK makes further transceivers on the
-   * same line, their tracks under the SAME id, and only one carries the
-   * picture — mostly not the first, not always the last; the stats name none.
-   * So each gets an element of one pixel, and the first that shows a picture is
-   * taken. `muted` is then set right on the track, with its event, for
-   * everyone who reads it.
-   */
+  /** 6764: a picture that arrives in the Linux app, which no event names (`LinuxPictures`). */
   private adoptLinuxPictures(meshPeer: MeshPeer): void {
-    const { pc, deviceId, linuxPictures } = meshPeer;
-    if (pc.signalingState !== 'stable') return; // the next look
-    const { mainStreamId, lines } = remotePictureLines(pc.remoteDescription?.sdp ?? '');
-    for (const { mid, streamId, sends } of lines) {
-      const line = linuxPictures.get(mid) ?? { taken: null, sends: false, probes: new Map<MediaStreamTrack, HTMLVideoElement>() };
-      linuxPictures.set(mid, line);
-      if (!sends) {
-        endPictureProbes(line.probes);
-        if (!line.sends) continue;
-        line.sends = false;
-        const { taken } = line; // held on: let go, WebKit makes a new object for the track, without the `muted` set on it
-        if (taken && this.remoteScreenStreams.get(deviceId)?.getTracks().includes(taken)) {
-          // The share ended: `pruneEndedRemoteScreen` reads `currentDirection`, which stays `sendrecv` here.
-          this.remoteScreenStreams.delete(deviceId);
-          this.callbacks.onScreenShareChange(false, deviceId);
-          this.emitParticipants();
-        }
-        taken?.dispatchEvent(new Event('mute'));
-        continue;
-      }
-      if (line.sends) continue;
-      for (const { mid: at, receiver } of pc.getTransceivers()) {
-        const { track } = receiver;
-        if (at !== mid || track?.kind !== 'video' || track.readyState !== 'live') continue;
-        const probe = line.probes.get(track);
-        if (!probe) { line.probes.set(track, pictureProbe(track)); continue; }
-        if (!probe.videoWidth) continue;
-        endPictureProbes(line.probes);
-        line.taken = track;
-        line.sends = true;
-        Object.defineProperty(track, 'muted', { configurable: true, get: () => !line.sends });
+    const { deviceId } = meshPeer;
+    meshPeer.linuxPictures.look(meshPeer.pc, {
+      came: (track, receiver, streamId, mainStreamId) => {
         if (mainStreamId) meshPeer.mainStreamId = mainStreamId;
         logCallDiag('Haus-Anruf Spur ohne Meldung', `von=${deviceId.slice(0, 12)}… art=video`);
         this.takeRemoteTrack(meshPeer, track, receiver, streamId ? [{ id: streamId }] : []);
-        track.dispatchEvent(new Event('unmute'));
-        break;
-      }
-    }
+      },
+      gone: (track) => {
+        // The share ended: `pruneEndedRemoteScreen` reads `currentDirection`, which stays `sendrecv` here.
+        if (!this.remoteScreenStreams.get(deviceId)?.getTracks().includes(track)) return;
+        this.remoteScreenStreams.delete(deviceId);
+        this.callbacks.onScreenShareChange(false, deviceId);
+        this.emitParticipants();
+      },
+    });
+  }
+
+  /** 6797: the track the voice is heard on in the Linux app; its silent double goes (`linuxVoice`). */
+  private adoptLinuxVoice(meshPeer: MeshPeer): void {
+    const receiver = linuxVoice(meshPeer.pc)?.receiver;
+    if (!receiver || meshPeer.remoteStream.getTracks().includes(receiver.track)) return;
+    meshPeer.remoteStream.getAudioTracks().forEach((t) => meshPeer.remoteStream.removeTrack(t));
+    logCallDiag('Haus-Anruf Spur ohne Meldung', `von=${meshPeer.deviceId.slice(0, 12)}… art=audio`);
+    this.takeRemoteTrack(meshPeer, receiver.track, receiver, []);
   }
 
   private setupMeshPcCallbacks(meshPeer: MeshPeer) {
@@ -2879,7 +2786,7 @@ export class SpaceCallManager {
    * picture's parts: in a sealed one it finds none and sends nothing, without
    * a word (measured on macOS: 45 pictures encoded, 4 packets, 0 received).
    * So `armLine` also leaves VP8 as the line's only video codec, and no byte
-   * of a picture has to stay readable (`offerOnlySealableVideo`).
+   * of a picture has to stay readable (`offerOnlyVp8`).
    *
    * So: `loadLineWorkers` first (it waits), then the change, then `armLine`
    * without an await between. Only `RTCRtpScriptTransform` is used (Chrome,
@@ -2910,12 +2817,12 @@ export class SpaceCallManager {
     // 6800: VP8 only with the Linux app as well. In an offer with sound and all
     // its video codecs WebKitGTK gives one payload type to two of them, and
     // Chromium refuses the whole offer: no line at all.
-    if (meshPeer.plainFrames) meshPeer.pc.getTransceivers().forEach((t) => { if (t.receiver.track?.kind === 'video') offerOnlySealableVideo(t); });
+    if (meshPeer.plainFrames) meshPeer.pc.getTransceivers().forEach((t) => { if (t.receiver.track?.kind === 'video') offerOnlyVp8(t); });
     if (!this.hasFrameLayer(meshPeer)) return;
     let short = 0;
     for (const transceiver of meshPeer.pc.getTransceivers()) {
       const { sender, receiver } = transceiver;
-      if (!sender.transform && receiver.track?.kind === 'video') offerOnlySealableVideo(transceiver);
+      if (!sender.transform && receiver.track?.kind === 'video') offerOnlyVp8(transceiver);
       if (!sender.transform) {
         const worker = meshPeer.spareEncrypt.shift();
         if (worker) {
@@ -3079,8 +2986,7 @@ export class SpaceCallManager {
     peer.spareEncrypt = [];
     peer.spareDecrypt = [];
     peer.encryptWorkerOf.clear();
-    peer.linuxPictures.forEach((line) => endPictureProbes(line.probes));
-    peer.linuxPictures.clear();
+    peer.linuxPictures.end();
     peer.decryptWorkerOf.clear();
   }
 

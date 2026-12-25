@@ -11,7 +11,7 @@
  *   → 'record-stop' beendet die Aufnahme auf beiden Seiten
  */
 
-import { useState, useRef, useCallback, useMemo } from 'react';
+import { useState, useRef, useCallback, useEffect, useMemo } from 'react';
 import type { CallSignal } from '@/app/lib/p2p-manager';
 import type { CallType } from '@/app/lib/call-manager';
 
@@ -68,6 +68,20 @@ export function useCallRecording(
   const timerRef = useRef<ReturnType<typeof setInterval>>();
   const isInitiatorRef = useRef(false);
 
+  // 6797: a call with the Linux app gets a new line, and with it a new track of the other voice,
+  // whenever a camera or screen comes or goes; the running recording follows it.
+  const mixRef = useRef<{ ctx: AudioContext; dest: MediaStreamAudioDestinationNode; voice: MediaStreamTrack | null; source: MediaStreamAudioSourceNode | null } | null>(null);
+  const followVoice = useCallback((stream: MediaStream | null) => {
+    const mix = mixRef.current;
+    const voice = stream?.getAudioTracks()[0] ?? null;
+    if (!mix || !voice || voice === mix.voice) return;
+    mix.source?.disconnect();
+    mix.voice = voice;
+    mix.source = mix.ctx.createMediaStreamSource(new MediaStream([voice]));
+    mix.source.connect(mix.dest);
+  }, []);
+  useEffect(() => followVoice(remoteStream), [followVoice, remoteStream]);
+
   const startMediaRecorder = useCallback(() => {
     if (!localStream && !remoteStream) return;
 
@@ -79,10 +93,8 @@ export function useCallRecording(
       const localSource = ctx.createMediaStreamSource(localStream);
       localSource.connect(dest);
     }
-    if (remoteStream) {
-      const remoteSource = ctx.createMediaStreamSource(remoteStream);
-      remoteSource.connect(dest);
-    }
+    mixRef.current = { ctx, dest, voice: null, source: null };
+    followVoice(remoteStream);
 
     // Für Video-Calls: Remote-Video-Track + gemischtes Audio
     const tracks: MediaStreamTrack[] = [...dest.stream.getAudioTracks()];
@@ -113,6 +125,7 @@ export function useCallRecording(
       URL.revokeObjectURL(url);
 
       chunksRef.current = [];
+      if (mixRef.current?.ctx === ctx) mixRef.current = null;
       ctx.close();
     };
 
@@ -122,7 +135,7 @@ export function useCallRecording(
     setIsRecording(true);
     setElapsed(0);
     timerRef.current = setInterval(() => setElapsed((s) => s + 1), 1000);
-  }, [localStream, remoteStream, callType, contactName]);
+  }, [localStream, remoteStream, callType, contactName, followVoice]);
 
   const stopMediaRecorder = useCallback(() => {
     if (recorderRef.current && recorderRef.current.state !== 'inactive') {

@@ -35,6 +35,7 @@
  */
 
 import { applyHeldOffer, forgetHeldOffer, holdUntilAnswered, nameSentStreams, newHeldOffer, RepeatedAnswers, type ChangeOptions, type HeldOffer } from '@/app/lib/line-streams';
+import { candidateFits, LinuxPictures, linuxVoice, markLine, offerOnlyVp8, picturesSent, readLineMarks, remotePictureLines, sameRemoteSession, sessionId } from '@/app/lib/linux-line';
 import { MediaStreamManager, type AcquireResult } from '@/app/lib/media-stream-manager';
 import { cameraProblemOf, type CameraProblem } from '@/app/lib/camera-problem';
 import { CallMic, micAsk, type MicLoss } from '@/app/lib/call-mic';
@@ -133,6 +134,13 @@ type RemoteAcceptedCb = () => void;
 /** 3766 — how long a failed line's statistics may take before the hang-up goes on. */
 const PAIRS_READ_MS = 1_000;
 
+/** 6797: how often in a row a line with the Linux app that does not come to stand is built again, and after which time it is looked at. */
+const NEW_LINE_TRIES = 3;
+const NEW_LINE_STANDS_MS = 12_000;
+/** 6797: in the Linux app no event names an arriving track: how long and how often it is looked for after each description. */
+const TRACK_WATCH_MS = 15_000;
+const TRACK_LOOK_MS = 500;
+
 /**
  * 5285 — the secured line stands (DTLS over the chosen pair: the media flows).
  * An engine without `connectionState` has only the ICE path to go by.
@@ -150,6 +158,10 @@ interface LineOffers {
   /** What waits for the line to settle, and how to look again. */
   due: { look: () => void; options?: ChangeOptions } | null;
   run: Promise<void>;
+  /** 6797: this end offered the line (with the Linux app). */
+  offerer?: boolean;
+  /** 6797: our answer to the line the Linux app offered. */
+  answer?: string;
 }
 
 export class CallManager {
@@ -252,6 +264,21 @@ export class CallManager {
   private readonly lineOffers = new WeakMap<RTCPeerConnection, LineOffers>();
   /** 5479: this end is WebKitGTK (the Linux app) — setConfiguration rebuilds its running line. */
   private readonly gtkEnd = isLinuxWebKit(typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '');
+  /** 6797: what the other end's descriptions say of it: it is the Linux app; it takes a line built anew. */
+  private peer = { plain: false, anew: false };
+  /** 6797: a new line is on its way; candidates wait for it. */
+  private lineComing = false;
+  /** 6797: the line `remoteStream` is of. */
+  private heardLine: RTCPeerConnection | null = null;
+  /** 6797: the pictures the other end sends, as the last line was built for. */
+  private places = 0;
+  /** 6797: new lines in a row that did not come to stand. */
+  private lineTries = 0;
+  /** The other end's lines this end took (session ids): each offer is taken once. */
+  private readonly takenLines = new Set<string>();
+  /** 6797: the own Nest's relay did not carry a line of this call: the next ones take our servers too. */
+  private nestCarriesNot = false;
+  private linuxPictures = new LinuxPictures();
   /** 5285: the direct way was looked for on this call's line (once per call). */
   private directLooked = false;
   /** 5586: this call's line started on the own Nest's relay only (fallback to ours armed). */
@@ -307,6 +334,14 @@ export class CallManager {
   sentTracks(): (MediaStreamTrack | null)[] { return this.pc?.getSenders().map((s) => s.track) ?? []; }
   /** 6831: the person wants to be heard — a microphone that is gone is asked for again. */
   retryMic(): boolean { return this.mic.retry(); }
+  /** 6797: the statistics of the line; what is read last is waited for before the line is closed for a new one (`replaceLine`). */
+  private lineStats(pc: RTCPeerConnection): Promise<RTCStatsReport> {
+    const read = pc.getStats();
+    this.statsRun = read;
+    return read;
+  }
+  private statsRun: Promise<unknown> | null = null;
+
   /**
    * 4910 — the network path of the running call in one line: the candidate
    * tally (TURN, local/remote types, gathering) and the candidate pairs by
@@ -318,7 +353,7 @@ export class CallManager {
     const pairs: Record<string, number> = {};
     const dtls: string[] = [];
     try {
-      (await pc.getStats()).forEach((r: { type?: string; state?: string; dtlsState?: string }) => {
+      (await this.lineStats(pc)).forEach((r: { type?: string; state?: string; dtlsState?: string }) => {
         if (r.type === 'candidate-pair') pairs[r.state ?? '?'] = (pairs[r.state ?? '?'] ?? 0) + 1;
         if (r.type === 'transport' && r.dtlsState) dtls.push(r.dtlsState);
       });
@@ -343,7 +378,7 @@ export class CallManager {
     const camText = cam ? `${cam.readyState}${cam.muted ? ' stumm' : ''}${cam.enabled ? '' : ' aus'}` : 'keine';
     const counts: string[] = [];
     try {
-      (await pc.getStats()).forEach((r: Record<string, unknown>) => {
+      (await this.lineStats(pc)).forEach((r: Record<string, unknown>) => {
         if (r.kind !== 'video' && r.mediaType !== 'video') return;
         if (r.type === 'outbound-rtp') counts.push(`raus ${r.framesEncoded ?? '?'}/${r.framesSent ?? '?'} Bilder ${r.bytesSent ?? '?'} B`);
         if (r.type === 'inbound-rtp') counts.push(`rein ${r.framesReceived ?? '?'}/${r.framesDecoded ?? '?'} Bilder ${r.bytesReceived ?? '?'} B`);
@@ -363,7 +398,7 @@ export class CallManager {
     if (!pc) return null;
     let frames: number | null = null;
     try {
-      (await pc.getStats()).forEach((r: Record<string, unknown>) => {
+      (await this.lineStats(pc)).forEach((r: Record<string, unknown>) => {
         if (r.type !== 'outbound-rtp' || (r.kind !== 'video' && r.mediaType !== 'video')) return;
         frames = (frames ?? 0) + (typeof r.framesEncoded === 'number' ? r.framesEncoded : 0);
       });
@@ -396,18 +431,23 @@ export class CallManager {
   async setCamera(on: boolean): Promise<boolean> {
     const pc = this.pc;
     if (!mediaAsk<boolean>('cameraGate', { pc: !!pc, state: this.getState(), stream: !!this.media.getStream() })) return false;
-    const line = pc!;
-    const tx = this.cameraTransceiver(line);
+    const { gen } = this.machine.read();
     if (this.cameraProblem) {
       // 6809: a new try — the same reason again must show (and be read out) as a new one.
       this.cameraProblem = null;
       this.emitStreams();
     }
     try {
+      const track = on ? await this.media.cameraOn() : null;
+      const line = this.pc; // 6797: with the Linux app it may be a new one by now
+      if (!line || this.machine.read().gen !== gen) return false;
+      const tx = this.cameraTransceiver(line);
       const plan = mediaAsk<{ way: string; dir: RTCRtpTransceiverDirection | null }>('cameraDir', { on, tx: !!tx, dir: tx?.direction });
-      if (on) {
-        const track = await this.media.cameraOn();
-        if (this.pc !== line) return false;
+      if (this.buildsAnew()) {
+        // 6797: the line stays as it is, the next one carries what is on now.
+        if (!track) this.media.cameraOff();
+        logCallDiag(on ? 'Kamera an im Anruf' : 'Kamera aus im Anruf', 'neue Leitung (Linux-App)');
+      } else if (track) {
         const stream = this.media.getStream()!;
         if (tx && plan.way === 'replace') {
           await tx.sender.replaceTrack(track);
@@ -421,7 +461,7 @@ export class CallManager {
         this.media.cameraOff();
         if (tx && plan.way === 'remove') {
           await tx.sender.replaceTrack(null);
-          if (this.pc !== line) return false;
+          if (this.machine.read().gen !== gen) return false;
           if (plan.dir) tx.direction = plan.dir;
         }
         logCallDiag('Kamera aus im Anruf');
@@ -437,7 +477,7 @@ export class CallManager {
     }
     this.cameraReoffers = 0;
     this.emitStreams();
-    await this.offerMediaChange(line);
+    await this.offerMediaChange();
     return true;
   }
 
@@ -516,7 +556,8 @@ export class CallManager {
     logDiag('sensors', 'screen share on');
     logCallDiag('Bildschirm teilen an (Anruf zu zweit)');
     try {
-      pc!.addTrack(track, stream);
+      // 6797: in the Linux app the next line carries it (`offerMediaChange` builds that).
+      if (!this.buildsAnew()) pc!.addTrack(track, stream);
     } catch (err) {
       console.warn('[CallManager] Bildschirm-Spur nicht angelegt:', err);
       this.dropOwnScreen();
@@ -527,7 +568,7 @@ export class CallManager {
     }
     this.emitScreen();
     this.cameraReoffers = 0;
-    await this.offerMediaChange(pc!);
+    await this.offerMediaChange();
     return true;
   }
 
@@ -541,9 +582,9 @@ export class CallManager {
     this.dropOwnScreen();
     this.emitScreen();
     if (pc && sender) {
-      try { pc.removeTrack(sender); } catch { /* the line is gone already */ }
+      if (!this.buildsAnew()) try { pc.removeTrack(sender); } catch { /* the line is gone already */ }
       this.cameraReoffers = 0;
-      await this.offerMediaChange(pc);
+      await this.offerMediaChange();
     }
   }
 
@@ -601,17 +642,23 @@ export class CallManager {
     return pc.signalingState === 'stable' && this.offersOf(pc).held ? 'have-local-offer' : pc.signalingState;
   }
 
-  /** 6946: one step of a line after the other; a step of a line that is gone is left out. */
-  private inLineOrder(pc: RTCPeerConnection, step: () => Promise<void>): Promise<void> {
-    const line = this.offersOf(pc);
-    line.run = line.run.then(() => (this.pc === pc ? step() : undefined))
+  /**
+   * 6946: one step of the call's line after the other. 6797: each gets the line
+   * of its moment, a new one (Linux app) goes on in the old one's order; a step
+   * of a call that is over is left out.
+   */
+  private inLineOrder(step: (pc: RTCPeerConnection) => Promise<void>): Promise<void> {
+    if (!this.pc) return Promise.resolve();
+    const line = this.offersOf(this.pc);
+    const { gen } = this.machine.read();
+    line.run = line.run.then(() => (this.pc && this.machine.read().gen === gen ? step(this.pc) : undefined))
       .catch((err) => { console.warn('[CallManager] Renegotiation fehlgeschlagen:', err); });
     return line.run;
   }
 
   /** 4893 — a renegotiation offer for a change of our own media (camera on/off), or an ICE restart. */
-  private offerMediaChange(pc: RTCPeerConnection, options?: ChangeOptions): Promise<void> {
-    return this.inLineOrder(pc, () => this.makeChangeOffer(pc, options));
+  private offerMediaChange(options?: ChangeOptions): Promise<void> {
+    return this.inLineOrder((pc) => this.makeChangeOffer(pc, options));
   }
 
   private async makeChangeOffer(pc: RTCPeerConnection, options?: ChangeOptions): Promise<void> {
@@ -622,6 +669,10 @@ export class CallManager {
     const first = now();
     if (first === 'skip') return;
     if (first === 'wait') { this.offerWhenStable(pc, options); return; }
+    if (this.buildsAnew()) {
+      if (options?.iceRestart || !this.carriesOurPictures(pc)) await this.buildLine(options?.iceRestart ? 'Weg verloren' : 'Bild wechselt');
+      return;
+    }
     try {
       nameSentStreams(pc, [this.media.getStream(), this.screenStream]);
       const offer = await pc.createOffer(options);
@@ -658,7 +709,7 @@ export class CallManager {
       pc.removeEventListener('signalingstatechange', look);
       const due = line.due;
       line.due = null;
-      if (way !== 'drop') void this.offerMediaChange(pc, due?.options);
+      if (way !== 'drop') void this.offerMediaChange(due?.options);
     };
     line.due = { look, options };
     pc.addEventListener('signalingstatechange', look);
@@ -698,12 +749,19 @@ export class CallManager {
   private checkMediaNegotiated(): void {
     const pc = this.pc;
     if (!pc) return;
+    if (this.buildsAnew()) {
+      if (this.cameraReoffers < NEW_LINE_TRIES && !this.carriesOurPictures(pc)) {
+        this.cameraReoffers++;
+        void this.offerMediaChange();
+      }
+      return;
+    }
     // Open: our sender holds a camera the line does not send, or the line still
     // sends what we took off. Never a far side that only receives — that is no switch of ours.
     const txs = pc.getTransceivers().map((t) => ({ kind: t.receiver.track?.kind, cur: t.currentDirection, mid: t.mid, hasTrack: !!t.sender.track }));
     if (!mediaAsk<boolean>('reoffer', { signaling: this.lineState(pc), txs, reoffers: this.cameraReoffers })) return;
     this.cameraReoffers++;
-    setTimeout(() => { void this.offerMediaChange(pc); }, mediaAsk<number>('reofferDelay', { r: Math.random() }));
+    setTimeout(() => { if (this.pc) void this.offerMediaChange(); }, mediaAsk<number>('reofferDelay', { r: Math.random() }));
   }
 
   // ── The machine's commands ────────────────────────────────────────────
@@ -740,14 +798,15 @@ export class CallManager {
         case 'sendOffer':
           // 538af — Offer als feste Referenz halten und periodisch wiederholen,
           // damit ein über einen Zombie-Socket verlorenes erstes Offer nachkommt.
-          this.offerSignal = { _t: 'call', action: 'offer', callType: this.machine.read().callType, sdp: cmd.sdp };
+          this.offerSignal = { _t: 'call', action: 'offer', callType: this.machine.read().callType, sdp: markLine(cmd.sdp, this.gtkEnd, false) };
           this.enqueueSignal(this.offerSignal);
           // 5950: the candidates the connection gave before the offer, behind it.
           for (const ice of this.iceBeforeOffer.splice(0)) this.enqueueSignal(ice);
           break;
         case 'resendOffer': this.resendOfferNow(); break;
         case 'sendAnswer':
-          this.answerSignal = { _t: 'call', action: 'answer', callType: this.machine.read().callType, sdp: cmd.sdp };
+          // 6797: the Linux app's own offer goes where the answer is due (`buildLine`).
+          this.answerSignal = this.answerWire(cmd.sdp, !!this.pc && this.offersOf(this.pc).held?.sdp === cmd.sdp);
           this.enqueueSignal(this.answerSignal);
           break;
         case 'resendAnswer': this.resendAnswerNow(); break;
@@ -759,6 +818,7 @@ export class CallManager {
           this.relayStart = false; // 5285
           this.directLooked = false;
           this.dropNestRelay(); // 5586
+          this.forgetLinux();
           this.clearOutgoing();
           this.media.cleanup();
           this.pc?.close();
@@ -813,7 +873,11 @@ export class CallManager {
 
   /** A machine signal as it goes on the wire. */
   private wire(s: CallSignalOut): CallSignal {
-    return { _t: 'call', ...s } as CallSignal;
+    return { _t: 'call', ...s, ...(s.sdp ? { sdp: markLine(s.sdp, this.gtkEnd, false) } : {}) } as CallSignal;
+  }
+
+  private answerWire(sdp: string, own: boolean): CallSignal {
+    return { _t: 'call', action: 'answer', callType: this.machine.read().callType, sdp: markLine(sdp, this.gtkEnd, own) };
   }
 
   private arm(timer: CallTimer, ms: number): void {
@@ -947,13 +1011,11 @@ export class CallManager {
       this.setupPcCallbacks(pc);
 
       // 3. Lokale Tracks hinzufuegen
-      stream.getTracks().forEach((t) => {
-        pc.addTrack(t, stream);
-        console.log('[CallManager] addTrack (Caller):', t.kind, t.label);
-      });
+      this.putOwnTracks(pc);
       // 6847: without a camera of mine the offer would have no video line, and the
       // answer could not bring the other side's picture (house call: 5042).
       if (type === 'video' && !stream.getVideoTracks().length) this.addReceivingVideoLine(pc, stream);
+      if (this.gtkEnd) this.offerVp8(pc); // 6797: without a camera too, else the other engine refuses the offer
 
       // 4. SDP Offer erstellen und senden
       // 3884: an offer still unmade after 8 s names its step in the trail.
@@ -1037,8 +1099,14 @@ export class CallManager {
       const pc = new RTCPeerConnection(config);
       this.pc = pc;
       this.setupPcCallbacks(pc);
-      await pc.setRemoteDescription({ type: 'offer', sdp });
-      tallyRemoteSdp(this.iceTally, sdp);
+      const offer = this.readPeer(sdp);
+      tallyRemoteSdp(this.iceTally, offer);
+      if (this.offersInstead()) {
+        // 6797: the offer only says that a line is wanted, and for which pictures; `acceptCall` offers ours.
+        this.places = picturesSent(offer);
+        return;
+      }
+      await pc.setRemoteDescription({ type: 'offer', sdp: offer });
       console.log('[CallManager] Offer gesetzt — signalingState:', pc.signalingState);
 
       // 538: vor dem Offer getrickelte Kandidaten jetzt nachschieben.
@@ -1055,11 +1123,12 @@ export class CallManager {
 
   /** 454d — a renegotiation offer (the peer's ICE restart, a camera or screen of theirs) on the running call. */
   private async renegotiate(sdp: string): Promise<void> {
-    const { pc } = this;
-    if (pc) await this.inLineOrder(pc, () => this.answerChange(pc, sdp));
+    await this.inLineOrder((pc) => this.answerChange(pc, sdp));
   }
 
-  private async answerChange(pc: RTCPeerConnection, sdp: string): Promise<void> {
+  private async answerChange(pc: RTCPeerConnection, marked: string): Promise<void> {
+    const sdp = this.readPeer(marked);
+    if (this.withLinux()) { await this.answerAnew(pc, sdp, marked); return; }
     const line = this.offersOf(pc);
     // 4893, 6946: both sides offered at once (a camera switch here, one there). The
     // caller's offer stands and gets its answer; the called side's is dropped and
@@ -1067,7 +1136,7 @@ export class CallManager {
     const crossed = mediaAsk<boolean>('glare', { signaling: this.lineState(pc) });
     if (crossed && this.machine.read().isCaller) {
       logCallDiag('Medien-Wechsel zugleich', 'unser Angebot gilt');
-      this.act({ e: 'renegotiated', sdp });
+      this.act({ e: 'renegotiated', sdp: marked });
       return;
     }
     const dropped = crossed ? line.held : null;
@@ -1081,7 +1150,7 @@ export class CallManager {
       await forgetHeldOffer(pc, dropped);
       await pc.setRemoteDescription({ type: 'offer', sdp });
       tallyRemoteSdp(this.iceTally, sdp);
-      this.act({ e: 'renegotiated', sdp: sdp ?? null }); // 750 — Doppel dieses Offers künftig verwerfen
+      this.act({ e: 'renegotiated', sdp: marked ?? null }); // 750 — Doppel dieses Offers künftig verwerfen
       nameSentStreams(pc, [this.media.getStream(), this.screenStream]);
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
@@ -1141,6 +1210,13 @@ export class CallManager {
       this.mic.start(stream.getAudioTracks()[0]);
       logCallDiag('getUserMedia erhalten (Angerufener)', `tracks=${stream.getTracks().map((t) => t.kind).join('+') || 'keine'} camUnavail=${cameraProblem ?? 'nein'}`);
 
+      if (this.offersInstead()) {
+        logCallDiag('Linux-App bietet selbst an', `${this.places} Bild(er) der Gegenseite`);
+        this.pendingIceCandidates = []; // they belong to the offer nobody answers
+        await this.offerLine(pc, myGen);
+        return;
+      }
+
       // 2. Lokale Tracks dem PC hinzufuegen
       stream.getTracks().forEach((t) => {
         pc.addTrack(t, stream);
@@ -1159,6 +1235,8 @@ export class CallManager {
       // 454d (Befund 2): NICHT sofort 'active' — das echte Verbindungs-Ereignis
       // stuft auf; der Watchdog beendet einen ewig hängenden Aufbau.
       this.act({ e: 'answerMade', gen: myGen, sdp: answer.sdp ?? '' });
+      this.watchTracks(pc);
+      if (this.buildsAnew()) this.checkMediaNegotiated(); // 6797: a picture the caller's offer had no place for
     } catch (err) {
       // 2943 — overtaken by hangup/cleanup: not an accept failure.
       if (cancelled()) {
@@ -1174,13 +1252,20 @@ export class CallManager {
   }
 
   /** The peer's answer: the first one (caller in 'ringing') or a renegotiation's. */
-  private async applyAnswer(sdp: string, initial: boolean): Promise<void> {
+  private async applyAnswer(marked: string, initial: boolean): Promise<void> {
     const pc = this.pc;
     if (!pc) return;
+    const { own } = readLineMarks(marked);
+    const sdp = this.readPeer(marked);
     if (initial) {
       // 3851j: a hang-up during the awaits below makes this run stale.
       const myGen = this.machine.read().gen;
       try {
+        if (own) {
+          await this.inLineOrder((line) => this.answerAnew(line, sdp, marked));
+          this.act({ e: 'answerApplied', gen: myGen, connected: !!this.pc && lineSecured(this.pc) });
+          return;
+        }
         console.log('[CallManager] Answer empfangen — SDP:', sdp.length, 'chars');
         await pc.setRemoteDescription({ type: 'answer', sdp });
         tallyRemoteSdp(this.iceTally, sdp);
@@ -1191,13 +1276,15 @@ export class CallManager {
         const pcNow = this.pc;
         const connected = !!pcNow && lineSecured(pcNow);
         this.act({ e: 'answerApplied', gen: myGen, connected });
+        this.watchTracks(pc);
+        if (this.buildsAnew()) this.lookLineStands(pc);
       } catch (err) {
         console.error('[CallManager] Answer verarbeiten FEHLER:', err);
       }
       return;
     }
     // 454d — Renegotiation-Answer (Antwort der Gegenseite auf unseren ICE-Neustart).
-    await this.inLineOrder(pc, () => this.applyChangeAnswer(pc, sdp));
+    await this.inLineOrder((line) => (own ? this.answerAnew(line, sdp, marked) : this.applyChangeAnswer(line, sdp)));
   }
 
   private async applyChangeAnswer(pc: RTCPeerConnection, sdp: string): Promise<void> {
@@ -1211,11 +1298,269 @@ export class CallManager {
       await applyHeldOffer(pc, held, sdp);
       tallyRemoteSdp(this.iceTally, sdp);
       console.log('[CallManager] Renegotiation-Answer angewandt');
+      if (this.withLinux()) await this.flushPendingIce();
       this.checkMediaNegotiated();
       this.checkRemoteScreen();
+      this.dropGoneTracks(pc);
+      this.watchTracks(pc);
     } catch (err) {
       console.warn('[CallManager] Renegotiation (Answer) fehlgeschlagen:', err);
+      logCallDiag('Antwort auf neue Leitung nicht angenommen', String(err).slice(0, 80));
     }
+  }
+
+  // ── 6797: the line with the Linux app is built anew, never changed ────
+  //
+  // WebKitGTK builds a line well and changes a running one badly (card 6.25,
+  // measured there and in the 1:1 call): a camera the other end added never
+  // arrived or took the line down, a sender emptied once never sent again. So
+  // in a pair with it, as in the house call:
+  //  * a camera or screen that comes or goes, a lost way and a relay that does
+  //    not carry each take the line down for a new one with everything on it;
+  //  * the Linux app never answers another engine, it offers: its voice would
+  //    go out as PCMU or not at all, its picture not at all. The offer of the
+  //    other end says only that a line is wanted, and for how many pictures.
+  // Two Linux apps answer each other; offer both at once, the caller's stands.
+
+  /** The other end is or this end is the Linux app, and both take a line built anew. */
+  private withLinux(): boolean { return this.peer.anew && (this.gtkEnd || this.peer.plain); }
+  /** This end builds the lines of this call. */
+  private buildsAnew(): boolean { return this.gtkEnd && this.peer.anew; }
+  /** This end never answers the other one. */
+  private offersInstead(): boolean { return this.buildsAnew() && !this.peer.plain; }
+
+  /** What the other end's description says of it; answers the description as the browser gets it. */
+  private readPeer(marked: string): string {
+    const { sdp, plain, anew } = readLineMarks(marked);
+    this.peer = { plain, anew };
+    return sdp;
+  }
+
+  private forgetLinux(): void {
+    this.peer = { plain: false, anew: false };
+    this.places = 0;
+    this.lineTries = 0;
+    this.nestCarriesNot = false;
+    this.heardLine = null;
+    this.takenLines.clear();
+    this.linuxPictures.end();
+  }
+
+  /** Every picture this end sends now is on the line, and none more. */
+  private carriesOurPictures(pc: RTCPeerConnection): boolean {
+    const { offerer } = this.offersOf(pc);
+    const wanted = [this.media.getStream(), this.screenStream]
+      .map((s) => s?.getVideoTracks()[0]).filter((t) => t?.readyState === 'live');
+    // The end that answered had only the places the offer named; WebKitGTK calls a line without one `sendrecv` all the same.
+    const sent = pc.getTransceivers()
+      .filter((t) => t.sender.track?.kind === 'video' && (offerer || (t.mid !== null && /send/.test(t.currentDirection ?? ''))))
+      .map((t) => t.sender.track);
+    return wanted.length === sent.length && wanted.every((t) => sent.includes(t ?? null));
+  }
+
+  /** The running line goes, a new one stands in its place; null when the call ended meanwhile. */
+  private async replaceLine(why: string): Promise<RTCPeerConnection | null> {
+    const old = this.pc;
+    const { gen } = this.machine.read();
+    this.lineComing = true;
+    try {
+      const config = await this.callConfig(false);
+      // WebKitGTK's page ends when a line is closed while its statistics are read.
+      if (this.gtkEnd) await Promise.race([this.statsRun?.catch(() => {}), new Promise((done) => setTimeout(done, PAIRS_READ_MS))]);
+      if (!old || this.pc !== old || this.machine.read().gen !== gen) return null;
+      logCallDiag('Leitung neu gebaut (Linux-App)', `${why}${this.peerTag}`);
+      old.ontrack = old.onicecandidate = old.onicecandidateerror = old.onconnectionstatechange = old.oniceconnectionstatechange = null;
+      const { run } = this.offersOf(old);
+      const pc = new RTCPeerConnection(config);
+      this.lineOffers.set(pc, { held: null, repeated: new RepeatedAnswers(), due: null, run });
+      this.pc = pc;
+      this.linuxPictures.end();
+      this.linuxPictures = new LinuxPictures();
+      // The candidates kept for a resend are the old line's.
+      this.ringingIce = [];
+      this.answerIce = [];
+      // So is the description repeated until the line stands: the other end would take it for the newest one.
+      this.answerSignal = null;
+      old.close();
+      this.setupPcCallbacks(pc);
+      return pc;
+    } finally {
+      this.lineComing = false;
+    }
+  }
+
+  /** What this end sends now goes onto the line, the voice first: behind a picture its track stays muted in the Linux app. */
+  private putOwnTracks(pc: RTCPeerConnection): void {
+    const stream = this.media.getStream();
+    if (stream) for (const track of [...stream.getAudioTracks(), ...stream.getVideoTracks()]) pc.addTrack(track, stream);
+    const screen = this.screenStream?.getVideoTracks()[0];
+    if (screen) pc.addTrack(screen, this.screenStream!);
+  }
+
+  private offerVp8(pc: RTCPeerConnection): void {
+    pc.getTransceivers().forEach((t) => { if (t.receiver.track?.kind === 'video') offerOnlyVp8(t); });
+  }
+
+  private async buildLine(why: string, receive?: number): Promise<void> {
+    const had = this.pc?.remoteDescription?.sdp;
+    this.places = receive ?? (had ? picturesSent(had) : this.places);
+    const pc = await this.replaceLine(why);
+    if (!pc) return;
+    try {
+      await this.offerLine(pc);
+    } catch (err) {
+      console.warn('[CallManager] Neue Leitung nicht angeboten:', err); // `lookLineStands` builds it again
+      logCallDiag('Neue Leitung nicht angeboten', String(err).slice(0, 80));
+    }
+  }
+
+  /** The Linux app's offer of a line; `first`: in place of its answer to the call (the setup token). */
+  private async offerLine(pc: RTCPeerConnection, first?: number): Promise<void> {
+    this.lookLineStands(pc);
+    this.putOwnTracks(pc);
+    const pictures = () => pc.getTransceivers().filter((t) => t.receiver.track?.kind === 'video');
+    for (let n = pictures().length; n < this.places; n++) pc.addTransceiver('video', { direction: 'recvonly' });
+    this.offerVp8(pc);
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    if (this.pc !== pc) return;
+    const line = this.offersOf(pc);
+    const sdp = offer.sdp ?? '';
+    const held: HeldOffer = { sdp, applied: true, sent: 1 };
+    line.offerer = true;
+    line.held = held;
+    if (first !== undefined) {
+      this.act({ e: 'answerMade', gen: first, sdp });
+    } else if (this.getState() === 'connecting' && !this.machine.read().isCaller) {
+      // The caller may still wait for the first one: this one goes in its place, repeated as that.
+      this.answerSignal = this.answerWire(sdp, true);
+      this.enqueueSignal(this.answerSignal);
+    } else {
+      this.holdOffer(pc, held);
+      this.act({ e: 'restartOfferMade', sdp });
+    }
+  }
+
+  /** An offer in a pair with the Linux app. */
+  private async answerAnew(pc: RTCPeerConnection, sdp: string, marked: string): Promise<void> {
+    this.act({ e: 'renegotiated', sdp: marked });
+    const line = this.offersOf(pc);
+    const oursIsOut = !!line.held && !!line.offerer;
+    if (this.offersInstead()) {
+      // Ours is out already: the other end takes it, and asks again if a picture finds no place.
+      if (!oursIsOut) await this.buildLine('Gegenseite ändert', picturesSent(sdp));
+      return;
+    }
+    if (sameRemoteSession(sdp, pc.remoteDescription?.sdp)) {
+      // Repeated: our answer was lost.
+      if (line.answer) this.enqueueSignal(this.answerWire(line.answer, false));
+      return;
+    }
+    if (oursIsOut && this.machine.read().isCaller) return;
+    if (this.takenLines.has(sessionId(sdp) ?? '')) return; // a late double of a line that is over
+    line.held = null;
+    await this.takeLine(sdp);
+  }
+
+  /** The Linux app's new line in place of the running one. */
+  private async takeLine(sdp: string): Promise<void> {
+    const pc = await this.replaceLine('Angebot der Gegenseite');
+    if (!pc) return;
+    try {
+      await pc.setRemoteDescription({ type: 'offer', sdp });
+      tallyRemoteSdp(this.iceTally, sdp);
+      // Only now: with a picture on the line already WebKitGTK stands still in the call above (6813).
+      this.putOwnTracks(pc);
+      if (this.gtkEnd) this.offerVp8(pc);
+      await this.flushPendingIce();
+      const answer = await pc.createAnswer();
+      await pc.setLocalDescription(answer);
+      if (this.pc !== pc) return;
+      this.offersOf(pc).answer = answer.sdp ?? '';
+      this.takenLines.add(sessionId(sdp) ?? '');
+      if (this.buildsAnew()) this.lookLineStands(pc);
+      const signal = this.answerWire(answer.sdp ?? '', false);
+      if (this.getState() !== 'active') this.answerSignal = signal; // goes again with our candidates until the line stands
+      this.enqueueSignal(signal);
+      this.dropGoneTracks(pc);
+      this.watchTracks(pc);
+      this.checkMediaNegotiated();
+    } catch (err) {
+      console.warn('[CallManager] Leitung der Linux-App nicht angenommen:', err);
+      logCallDiag('Leitung der Linux-App nicht angenommen', String(err).slice(0, 80));
+    }
+  }
+
+  /** What a line before this one brought is over. */
+  private dropGoneTracks(pc: RTCPeerConnection): void {
+    if (!this.withLinux()) return;
+    const here = new Set(pc.getReceivers().map((r) => r.track));
+    if (this.heardLine !== pc && this.remoteStream) {
+      this.remoteStream = new MediaStream(this.remoteStream.getTracks().filter((t) => here.has(t)));
+      this.emitStreams();
+    }
+    const screen = this.remoteScreenStream?.getVideoTracks()[0];
+    if (screen && !here.has(screen)) {
+      this.remoteScreenStream = null;
+      this.emitScreen();
+    }
+  }
+
+  /** In the Linux app no event names an arriving picture, nor the voice where it answered: the line is looked at (6764, 5133). */
+  private watchTracks(pc: RTCPeerConnection): void {
+    if (!this.gtkEnd) return;
+    const until = Date.now() + TRACK_WATCH_MS;
+    const look = () => {
+      if (this.pc !== pc) return;
+      this.linuxPictures.look(pc, {
+        came: (track, receiver, streamId, main) => {
+          if (this.heardLine === pc && main) this.remoteMainStreamId = main;
+          const mid = pc.getTransceivers().find((t) => t.receiver === receiver)?.mid ?? null;
+          this.takeRemoteTrack(pc, track, streamId, mid);
+        },
+        gone: (track) => {
+          if (this.remoteScreenStream?.getVideoTracks()[0] !== track) return;
+          this.remoteScreenStream = null;
+          this.emitScreen();
+        },
+      });
+      const voice = linuxVoice(pc);
+      const had = this.heardLine === pc ? this.remoteStream?.getAudioTracks() ?? [] : [];
+      if (voice && !had.includes(voice.receiver.track)) {
+        had.forEach((t) => this.remoteStream!.removeTrack(t)); // its silent double
+        this.takeRemoteTrack(pc, voice.receiver.track, remotePictureLines(pc.remoteDescription?.sdp ?? '').mainStreamId, voice.mid);
+      }
+      if (Date.now() < until) setTimeout(look, TRACK_LOOK_MS);
+    };
+    setTimeout(look, TRACK_LOOK_MS);
+  }
+
+  /** A new line without a relay address never fails, it hangs: it is looked at. */
+  private lookLineStands(pc: RTCPeerConnection): void {
+    setTimeout(() => {
+      // 'disconnected' stood before and has the call's own grace.
+      if (this.pc !== pc || pc.connectionState === 'connected' || pc.connectionState === 'disconnected') return;
+      logCallDiag('Neue Leitung steht nicht', `${pc.connectionState}/${pc.signalingState} nach ${NEW_LINE_STANDS_MS / 1000} s`);
+      if (!this.retryLine(pc)) this.act({ e: 'mediaFailed' });
+    }, NEW_LINE_STANDS_MS);
+  }
+
+  /** A line with the Linux app that failed is built again, a few times in a row; false: it stays lost. */
+  private retryLine(pc: RTCPeerConnection): boolean {
+    if (this.pc !== pc || !this.withLinux() || this.lineTries >= NEW_LINE_TRIES) return false;
+    this.lineTries++;
+    if (this.nestRelay) this.nestCarriesNot = true;
+    this.askNewLine(pc, `kam nicht zustande, Versuch ${this.lineTries}`);
+    return true;
+  }
+
+  /** The Linux app builds; another end asks it to, with an offer for this line. */
+  private askNewLine(pc: RTCPeerConnection, why: string): void {
+    void this.inLineOrder(async (now) => {
+      if (now !== pc) return;
+      if (this.buildsAnew()) await this.buildLine(why);
+      else await this.makeChangeOffer(pc, { iceRestart: true });
+    });
   }
 
   private async handleIce(signal: CallSignal): Promise<void> {
@@ -1228,7 +1573,9 @@ export class CallManager {
     // ICE-Kandidaten der Gegenseite würden sonst werfen und verloren gehen.
     // 5410: at most 64 held (the core's `iceHold`); a further one pushes out the oldest.
     // 5984h: hold or add is the core's (`iceTheirs`).
-    if (!this.pc || iceTheirs({ pc: !!this.pc, remote: !!this.pc.remoteDescription }) === 'hold') {
+    // 6797: a new line's candidates may come before its offer, they wait for it.
+    if (!this.pc || this.lineComing || iceTheirs({ pc: !!this.pc, remote: !!this.pc.remoteDescription }) === 'hold'
+      || (this.withLinux() && !candidateFits(signal.candidate, this.pc.remoteDescription?.sdp))) {
       holdIce(this.pendingIceCandidates, signal.candidate);
       return;
     }
@@ -1254,7 +1601,7 @@ export class CallManager {
    *  steht (Offer- wie Answer-Seite). */
   private async flushPendingIce(): Promise<void> {
     if (!this.pc || !iceFlush({ pc: !!this.pc, held: this.pendingIceCandidates.length })) return;
-    const queued = this.pendingIceCandidates;
+    const queued = this.pendingIceCandidates.filter((c) => !this.withLinux() || candidateFits(c, this.pc?.remoteDescription?.sdp));
     this.pendingIceCandidates = [];
     for (const candidate of queued) {
       try { await this.pc.addIceCandidate(candidate); } catch (err) {
@@ -1419,12 +1766,13 @@ export class CallManager {
 
   /** 4880: the held answer and the callee's own candidates once more (dedup via the queue and the nonces). */
   private resendAnswerNow(): void {
-    this.resendHeld(this.answerSignal, this.answerIce, true);
+    // 6797: with a line built anew in the running call there is no answer to repeat, only the candidates.
+    this.resendHeld(this.answerSignal ?? (this.withLinux() ? undefined : null), this.answerIce, true);
   }
 
   /** 4963: the caller's own candidates once more (dedup via the queue and the nonces). */
   private resendOwnIceNow(): void {
-    this.resendHeld(undefined, this.ringingIce, true);
+    this.resendHeld(this.answerSignal ?? undefined, this.ringingIce, true); // 6797: an answer of the caller's is one to the Linux app's line
   }
 
   /**
@@ -1442,49 +1790,58 @@ export class CallManager {
 
   // ── RTCPeerConnection Callbacks ───────────────────────────────────────
 
-  private setupPcCallbacks(pc: RTCPeerConnection): void {
-    // Remote-Tracks empfangen
-    this.remoteStream = new MediaStream();
-    this.remoteScreenStream = null;
-    this.remoteMainStreamId = null;
-    pc.ontrack = ({ track, streams, transceiver }) => {
-      console.log('[CallManager] ontrack — Remote:', track.kind, 'enabled:', track.enabled);
-      // 5043: the microphone's stream is the other side's main one (its camera
-      // comes on it too); a video track on another stream is its screen share.
-      const sorted = lineAsk<{ main: string | null; screen: boolean }>('track', { kind: track.kind, stream: streams?.[0]?.id ?? null, main: this.remoteMainStreamId });
-      this.remoteMainStreamId = sorted.main;
-      if (sorted.screen) {
-        logCallDiag('Bildschirm der Gegenseite kommt an');
-        this.remoteStream = new MediaStream(this.remoteStream!.getTracks().filter((t) => t !== track));
-        this.remoteScreenStream = new MediaStream([track]);
-        track.addEventListener('ended', () => {
-          if (this.remoteScreenStream?.getVideoTracks()[0] !== track) return;
-          this.remoteScreenStream = null;
-          this.emitScreen();
-        });
-        this.emitStreams();
-        this.emitScreen();
-        return;
-      }
-      // The line that carried their screen now carries their camera (a reused line).
-      if (this.remoteScreenStream?.getVideoTracks()[0] === track) {
+  /** A track of the other side: microphone and camera into one stream, its screen into another. */
+  private takeRemoteTrack(pc: RTCPeerConnection, track: MediaStreamTrack, streamId: string | null, lineMid: string | null): void {
+    if (this.pc !== pc) return;
+    if (this.heardLine !== pc) { // the first track of this line: what the one before brought is over
+      this.heardLine = pc;
+      this.remoteStream = new MediaStream();
+      this.remoteMainStreamId = null;
+    }
+    // 5043: the microphone's stream is the other side's main one (its camera
+    // comes on it too); a video track on another stream is its screen share.
+    const sorted = lineAsk<{ main: string | null; screen: boolean }>('track', { kind: track.kind, stream: streamId, main: this.remoteMainStreamId });
+    this.remoteMainStreamId = sorted.main;
+    if (sorted.screen) {
+      logCallDiag('Bildschirm der Gegenseite kommt an');
+      this.remoteStream = new MediaStream(this.remoteStream!.getTracks().filter((t) => t !== track));
+      this.remoteScreenStream = new MediaStream([track]);
+      track.addEventListener('ended', () => {
+        if (this.remoteScreenStream?.getVideoTracks()[0] !== track) return;
         this.remoteScreenStream = null;
         this.emitScreen();
-      }
-      // Wichtigstes Diagnose-Signal für „ich höre den anderen nicht": kommt der
-      // Remote-Audio-Track überhaupt an? Fehlt diese Zeile, fließt kein fremder Ton.
-      logCallDiag('ontrack (Ton/Bild der Gegenseite kommt an)', `${track.kind} enabled=${track.enabled} state=${track.readyState}`);
-      // 6847h: one person has one camera (as in the house call, 6764). It comes back on another
-      // line when our screen went out on its first one; the silent old track would stay the shown one.
-      if (track.kind === 'video') {
-        for (const { mid, receiver } of pc.getTransceivers()) {
-          if (receiver.track !== track && receiver.track?.kind === 'video' && mid !== transceiver.mid) this.remoteStream!.removeTrack(receiver.track);
-        }
-      }
-      this.remoteStream!.addTrack(track);
-      // Neuen Stream erzeugen damit React re-rendert
-      this.remoteStream = new MediaStream(this.remoteStream!.getTracks());
+      });
       this.emitStreams();
+      this.emitScreen();
+      return;
+    }
+    // The line that carried their screen now carries their camera (a reused line).
+    if (this.remoteScreenStream?.getVideoTracks()[0] === track) {
+      this.remoteScreenStream = null;
+      this.emitScreen();
+    }
+    // Wichtigstes Diagnose-Signal für „ich höre den anderen nicht": kommt der
+    // Remote-Audio-Track überhaupt an? Fehlt diese Zeile, fließt kein fremder Ton.
+    logCallDiag('ontrack (Ton/Bild der Gegenseite kommt an)', `${track.kind} enabled=${track.enabled} state=${track.readyState}`);
+    // 6847h: one person has one camera (as in the house call, 6764). It comes back on another
+    // line when our screen went out on its first one; the silent old track would stay the shown one.
+    if (track.kind === 'video') {
+      for (const { mid, receiver } of pc.getTransceivers()) {
+        if (receiver.track !== track && receiver.track?.kind === 'video' && mid !== lineMid) this.remoteStream!.removeTrack(receiver.track);
+      }
+    }
+    this.remoteStream!.addTrack(track);
+    // Neuen Stream erzeugen damit React re-rendert
+    this.remoteStream = new MediaStream(this.remoteStream!.getTracks());
+    this.emitStreams();
+  }
+
+  private setupPcCallbacks(pc: RTCPeerConnection): void {
+    // Remote-Tracks empfangen
+    pc.ontrack = ({ track, streams, transceiver }) => {
+      console.log('[CallManager] ontrack — Remote:', track.kind, 'enabled:', track.enabled);
+      if (this.gtkEnd && track.kind === 'video') return; // 6797: `watchTracks` finds the one that carries the picture
+      this.takeRemoteTrack(pc, track, streams?.[0]?.id ?? null, transceiver.mid);
     };
 
     // ICE Candidates ueber DataChannel senden
@@ -1509,6 +1866,8 @@ export class CallManager {
           callType: this.getCallType(),
           candidate: candidate.toJSON(),
         };
+        // 6797: WebKitGTK does not name the line a candidate is of; the other end sorts by it.
+        if (this.gtkEnd) iceSignal.candidate!.usernameFragment ??= /^a=ice-ufrag:(\S+)/m.exec(pc.localDescription?.sdp ?? '')?.[1];
         // Anruf-Schnellstart: Kandidaten aus der Klingel-Phase fürs Offer-Resend
         // vormerken (nur der Anrufer klingelt — der Angerufene ist nie 'ringing').
         // 4963: the caller's later ones go again too (resendIce); 4880: the
@@ -1536,6 +1895,8 @@ export class CallManager {
       console.log('[CallManager] PC connectionState:', s);
       logCallDiag('Verbindung (connectionState)', s);
       const step = lineAsk<{ event: 'mediaConnected' | 'mediaFailed' | 'mediaDisconnected' | null; lookDirect: boolean }>('conn', { conn: s });
+      if (s === 'connected') this.lineTries = 0;
+      if (s === 'failed' && this.retryLine(pc)) return; // 6797
       if (step.event === 'mediaDisconnected') {
         if (callNote({ what: 'dropped', state: this.getState(), reconnecting: this.timers.has('reconnect') })) {
           console.log('[CallManager] Verbindung unterbrochen — Reconnect-Frist läuft');
@@ -1576,7 +1937,7 @@ export class CallManager {
     try {
       const read = (async () => {
         const out = new Map<string, Record<string, unknown>>();
-        (await pc.getStats()).forEach((r: Record<string, unknown>) => out.set(String(r.id), r));
+        (await this.lineStats(pc)).forEach((r: Record<string, unknown>) => out.set(String(r.id), r));
         return out;
       })();
       const stats = await Promise.race([read, new Promise<null>((r) => setTimeout(() => r(null), PAIRS_READ_MS))]);
@@ -1597,11 +1958,12 @@ export class CallManager {
     this.mediaReported = true;
     const pc = this.pc;
     const myGen = this.machine.read().gen;
-    const stale = () => this.machine.read().gen !== myGen;
+    // 6797: also when a new line stands in its place: the Linux app's page ends when a closed one is asked for its statistics.
+    const stale = () => this.machine.read().gen !== myGen || this.pc !== pc;
     const read = async (): Promise<Map<string, Record<string, unknown>> | null> => {
       try {
         const out = new Map<string, Record<string, unknown>>();
-        (await pc.getStats()).forEach((r: Record<string, unknown>) => out.set(String(r.id), r));
+        (await this.lineStats(pc)).forEach((r: Record<string, unknown>) => out.set(String(r.id), r));
         return out;
       } catch { return null; }
     };
@@ -1637,6 +1999,13 @@ export class CallManager {
    */
   private async callConfig(callee: boolean): Promise<RTCConfiguration> {
     const [ice, chatDirect] = await Promise.all([callIceServers(), this.probeChatLine()]);
+    if (ice.nest && this.nestCarriesNot) {
+      // 6797: WebKitGTK takes its relay candidate from the first TURN server alone: ours goes first there.
+      const all = await nestFallbackServers(ice.servers);
+      ice.servers = this.gtkEnd ? [...all.slice(ice.servers.length), ...ice.servers] : all;
+      ice.nest = false;
+      ice.why = 'Nest-Relay trug nicht';
+    }
     const iceServers = ice.servers;
     const start = callStart(iceServers, chatDirect, loadRelayStart());
     const plan = directAsk<{ relayStart: boolean; pool: number | null }>('config', { policy: start.policy, callee });
@@ -1670,6 +2039,12 @@ export class CallManager {
   private async nestFallback(pc: RTCPeerConnection, why: string): Promise<void> {
     if (!this.nestRelay || this.pc !== pc) return;
     this.dropNestRelay();
+    if (this.withLinux()) {
+      logCallDiag('Nest-Relay trägt nicht', `${why} — neue Leitung mit unseren Servern${this.peerTag}`);
+      this.nestCarriesNot = true;
+      this.askNewLine(pc, 'Nest-Relay trägt nicht');
+      return;
+    }
     logCallDiag('Nest-Relay trägt nicht', `${why} — unsere Server dazu, ICE-Neustart${this.peerTag}`);
     const servers = await nestFallbackServers(pc.getConfiguration().iceServers ?? []);
     if (this.pc !== pc || pc.signalingState === 'closed') return;
@@ -1733,6 +2108,10 @@ export class CallManager {
    * the relay, the call runs on.
    */
   private async lookForDirect(pc: RTCPeerConnection): Promise<void> {
+    if (this.withLinux()) { // 6797: with the Linux app no change of a running line, and the restart is one
+      logCallDiag('Direktweg bleibt beim Relay', `mit der Linux-App wird die laufende Leitung nicht geändert${this.peerTag}`);
+      return;
+    }
     if (!directAsk<boolean>('look', { samePc: this.pc === pc, looked: this.directLooked })) return;
     this.directLooked = true;
     const opened = this.openAllPaths(pc);
@@ -1787,7 +2166,7 @@ export class CallManager {
    * Renegotiation-Zweig. Best-effort — die Reconnect-Frist ist der Auffangschirm.
    */
   private async attemptIceRestart(once = false): Promise<void> {
-    if (this.pc) await this.offerMediaChange(this.pc, { iceRestart: true, once });
+    await this.offerMediaChange({ iceRestart: true, once });
   }
 
   /**
@@ -1820,6 +2199,7 @@ export class CallManager {
     this.relayStart = false; // 5285
     this.directLooked = false;
     this.dropNestRelay(); // 5586
+    this.forgetLinux();
 
     // 568 — Echo-Pre-Arm zurücknehmen: die beim Anruf-Start gesetzte native Telefonat-
     // Route wieder freigeben, damit der Telefonat-Modus nicht über den Anruf hinaus klebt

@@ -205,7 +205,8 @@ async function changeOnThatLine(p: Pair, pictures: DrawnPicture[], signal: Abort
   await endShare('mit Kamera, nach „Teilen beenden“');
   await turnOn(p.less, 'dem, der ohne begann');
   await see(p, 'nach erneutem „Kamera an“', 'das Bild kommt drüben nicht wieder', p.atMore, signal);
-  if (!p.running()) throw new Error(`${p.kind}: der Anruf endete unterwegs`);
+  // 6797: waited for — with the Linux app a house line is built anew at every change and is away for that moment.
+  if (!await until(p.running, signal)) throw new Error(`${p.kind}: der Anruf endete unterwegs`);
 }
 
 /**

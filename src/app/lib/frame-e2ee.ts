@@ -67,25 +67,33 @@ export function ownFrameTransformsWork(): boolean {
   );
 }
 
-/** Add the mark to an SDP (once, at the end of its session part). */
-export function markPlainFrames(sdp: string): string {
-  if (hasPlainFramesMark(sdp)) return sdp;
+/** Add a session line to an SDP (once, at the end of its session part). */
+export function addSessionLine(sdp: string, line: string): string {
+  if (hasSessionLine(sdp, line)) return sdp;
   const eol = sdp.includes('\r\n') ? '\r\n' : '\n';
   const nl = sdp.indexOf('\nm=');
   const at = sdp.startsWith('m=') ? 0 : nl < 0 ? -1 : nl + 1;
-  if (at < 0) return `${sdp}${sdp === '' || sdp.endsWith('\n') ? '' : eol}${PLAIN_FRAMES_LINE}${eol}`;
-  return `${sdp.slice(0, at)}${PLAIN_FRAMES_LINE}${eol}${sdp.slice(at)}`;
+  if (at < 0) return `${sdp}${sdp === '' || sdp.endsWith('\n') ? '' : eol}${line}${eol}`;
+  return `${sdp.slice(0, at)}${line}${eol}${sdp.slice(at)}`;
 }
 
-/** Does an SDP carry the mark? Only a whole line counts. */
-export function hasPlainFramesMark(sdp: string): boolean {
-  return String(sdp || '').split(/\r?\n/).some((l) => l.trim() === PLAIN_FRAMES_LINE);
+/** Does an SDP carry this line? Only a whole line counts. */
+export function hasSessionLine(sdp: string, line: string): boolean {
+  return String(sdp || '').split(/\r?\n/).some((l) => l.trim() === line);
 }
 
-/** The SDP without the mark — what the browser gets. */
-export function stripPlainFramesMark(sdp: string): string {
+export function dropSessionLine(sdp: string, line: string): string {
   return String(sdp || '')
     .split(/(?<=\n)/)
-    .filter((l) => l.replace(/\r?\n$/, '').trim() !== PLAIN_FRAMES_LINE)
+    .filter((l) => l.replace(/\r?\n$/, '').trim() !== line)
     .join('');
 }
+
+/** Add the mark to an SDP. */
+export const markPlainFrames = (sdp: string): string => addSessionLine(sdp, PLAIN_FRAMES_LINE);
+
+/** Does an SDP carry the mark? */
+export const hasPlainFramesMark = (sdp: string): boolean => hasSessionLine(sdp, PLAIN_FRAMES_LINE);
+
+/** The SDP without the mark — what the browser gets. */
+export const stripPlainFramesMark = (sdp: string): string => dropSessionLine(sdp, PLAIN_FRAMES_LINE);
