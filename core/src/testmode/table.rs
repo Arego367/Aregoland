@@ -704,6 +704,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calendar.time-blocks", "calendar", &[], &["5.10", "5.58", "5.80"], &["substitute", "pause", "types", "rank"], None),
     // 6659: a group task somebody has done stays for the others, a series keeps its later days, and „Erledigt" deletes neither; its own test records only.
     row("calendar.task-group-done", "calendar", &[], &["5.41", "0.1.119"], &["others", "later", "turned", "trash", "leave"], None),
+    // 6659l: who did it is named, and where one person is enough the first done finishes it for everybody until it is opened again; three made-up people.
+    row("calendar.task-one-enough", "calendar", &[], &["5.39", "5.41", "5.50"], &["note", "enough", "reopen", "confirm", "queue"], None),
     // 4098: the calendar on the own devices (5.32; the invitations through the core, 5.81), this device's half.
     row("calendar.own-devices", "calendar", &[], &["5.32", "5.81"], &["pots", "state", "stamp"], None),
     // 4100c: card 5 between the own devices and the resync on the core (5.32, 5.38, part `sync` 5.85), example records only.

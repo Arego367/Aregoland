@@ -16,9 +16,11 @@ import org.json.JSONObject
  */
 internal class ReceivedTasks(
     private val core: AppCore,
+    /** What a packet changed on my task, for its viewers ([TaskStore]). */
+    viewers: (task: JSONObject, to: List<String>) -> Unit = { _, _ -> },
     private val withdraw: (kind: String, id: String, line: String?) -> Boolean = { _, _, _ -> false },
 ) {
-    val store = TaskStore(core)
+    val store = TaskStore(core, viewers = viewers)
 
     /** The packet [msg] of [type] from the device [line]: false = not taken; a leave answers its outcome (5314). */
     fun take(type: String, msg: JSONObject, line: String?): Any {

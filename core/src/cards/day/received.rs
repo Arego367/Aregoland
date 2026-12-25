@@ -458,7 +458,9 @@ impl<'a> Session<'a> {
         if looks {
             merged.set("viewer", Jv::Bool(true));
         }
-        let merged = Jv::Obj(merged);
+        // 6659l: „Eine Person reicht" — on, off, and what its people did.
+        let now = self.now_iso();
+        let merged = super::task_together::switched(ex, &Jv::Obj(merged), me, own, &now)?;
         match idx {
             Some(i) => all[i] = merged.clone(),
             None => all.push(merged.clone()),

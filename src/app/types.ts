@@ -814,6 +814,14 @@ export interface Task {
    */
   turns?: { order: string[] };
   /**
+   * 6659l „Eine Person reicht" (5.41): the first done finishes a group's task —
+   * of a series that day — for everybody. The marks in `invitedMembers` keep
+   * saying who did it; `status`, `completedAt` and `completedDates` follow from
+   * them on every device (core `task_together.rs`). Content of the task,
+   * travels in the task object; an older app ignores it. Not with `turns`.
+   */
+  oneEnough?: boolean;
+  /**
    * Zeitblock-Zuordnung: Verweis auf {@link TimeBlock.id}. Die Aufgabe gehört in
    * diesen Block — der TAG kommt aus `dueDate` (bzw. dem Vorkommen-Datum bei
    * `recurrence`); eine Aufgabe ohne Datum gehört in den Block am jeweils

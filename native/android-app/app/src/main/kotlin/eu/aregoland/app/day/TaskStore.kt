@@ -22,6 +22,8 @@ internal class TaskStore(
     private val removed: (JSONObject) -> Unit = {},
     /** My shared list was deleted here, or people were taken out of it (`listRevoke`: `list`, `origin`, `ids`). */
     private val listLeft: (JSONObject) -> Unit = {},
+    /** What became of my task, for those who may only look at it (`viewers`, 6659l): the task and their ids. */
+    private val viewers: (JSONObject, List<String>) -> Unit = { _, _ -> },
 ) {
     private val names = NameFacts(core)
 
@@ -77,6 +79,10 @@ internal class TaskStore(
                 "remove" -> (e.member("id") as? String)?.let { noteRemoved(POT_TASK, it) }
                 "inviteRemoval" -> e.optJSONObject("task")?.let(removed)
                 "listRevoke" -> listLeft(e)
+                "viewers" -> e.optJSONObject("task")?.let { task ->
+                    val to = e.optJSONArray("to")
+                    viewers(task, (0 until (to?.length() ?: 0)).mapNotNull { to?.opt(it) as? String })
+                }
                 "listUpsert" -> e.optJSONObject("list")?.let { noteChanged(POT_LIST, it) }
                 "listRemove" -> (e.member("id") as? String)?.let { noteRemoved(POT_LIST, it) }
                 "rewardChanged" -> rewardChanged()

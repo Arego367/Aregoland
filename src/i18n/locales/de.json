@@ -1290,12 +1290,12 @@
     "taskEditAria": "„{{title}}“ bearbeiten",
     "taskDeleteAria": "„{{title}}“ löschen",
     "taskDeleteTitle": "„{{title}}“ löschen?",
-    "taskDeleteForAll": "Sie verschwindet bei allen in der Gruppe.",
+    "taskDeleteAsksOthers": "Sie wird nur bei dir gelöscht. Die anderen werden gefragt, ob sie sie behalten oder löschen.",
     "taskDeleteForMe": "Sie verschwindet nur bei dir.",
     "tasksDeleteDone": "Alle erledigten löschen",
     "tasksDeleteDoneTitle_one": "Die erledigte Aufgabe löschen?",
     "tasksDeleteDoneTitle_other": "Alle {{count}} erledigten Aufgaben löschen?",
-    "tasksDeleteDoneHint": "Deine verschwinden bei allen in der Gruppe, die anderen nur bei dir.",
+    "tasksDeleteDoneAsks": "Gelöscht wird nur bei dir. Bei Aufgaben, die du erstellt hast, werden die anderen gefragt, ob sie sie behalten oder löschen.",
     "stageNone": "Keine",
     "stageMine": "Nur meine",
     "stageAll": "Alle",
@@ -9577,6 +9577,12 @@
     "editorSumTimesPerDay": "{{n}}× am Tag",
     "editorSumDepends": "Hängt ab",
     "taskDeadlineMissed": "Nicht bis {{time}} erledigt",
+    "oneEnough": "Eine Person reicht",
+    "oneEnoughOff": "Alle, die sie bekommen, müssen sie erledigen.",
+    "oneEnoughOn": "Hat sie eine Person erledigt, ist sie für alle erledigt.",
+    "taskDoneByOne": "{{name}} hat erledigt",
+    "taskDoneByTwo": "{{name}} und {{other}} haben erledigt",
+    "taskDoneByMore": "{{name}} und {{count}} weitere haben erledigt",
     "turnsSwitch": "Abwechselnd erledigen",
     "turnsSwitchHint": "Ist die Aufgabe erledigt, ist die nächste Person dran.",
     "turnsFirst": "Wer fängt an",
@@ -11650,6 +11656,16 @@
             "turned": "Wird eine erledigte Aufgabe zur Serie, sind die nächsten Tage offen",
             "trash": "Unter „Erledigt“ lässt sich keine eigene laufende Serie löschen, und „Alle“ nimmt nichts, was andere noch offen haben",
             "leave": "Löscht ein Mitglied eine Serie, geht sie nur bei ihm weg"
+          }
+        },
+        "task-one-enough": {
+          "title": "Gruppen-Aufgabe: Eine Person reicht",
+          "steps": {
+            "note": "Die Karte nennt, wer von den anderen erledigt hat, bei einer Serie nur an diesem Tag",
+            "enough": "Reicht eine Person, ist die Aufgabe für alle erledigt, von einer Serie nur dieser Tag",
+            "reopen": "Wieder öffnen öffnet sie für alle, ein verspätetes „erledigt“ ändert nichts",
+            "confirm": "Muss ich bestätigen, zählt erst die bestätigte Erledigung",
+            "queue": "Zwei offline erledigte Tage warten beide auf den Versand"
           }
         },
         "meals": {

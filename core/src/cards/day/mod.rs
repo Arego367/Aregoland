@@ -145,6 +145,7 @@ pub mod tasks;
 pub mod task_editor;
 pub mod task_group;
 pub mod task_photos;
+pub mod task_together;
 pub mod task_invitations;
 pub mod task_messages;
 pub mod week_plan;

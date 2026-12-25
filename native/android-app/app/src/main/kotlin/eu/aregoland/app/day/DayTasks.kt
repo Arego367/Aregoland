@@ -170,6 +170,8 @@ data class TaskEditing(
     val approval: Boolean,
     val group: String?,
     val turns: List<String>,
+    /** „Eine Person reicht" (6659l). */
+    val oneEnough: Boolean,
     val locked: Boolean,
     val viewOnly: Boolean,
 )
@@ -219,6 +221,8 @@ data class TaskCardRow(
     val sending: TaskSending?,
     /** The reports the person has to check as its creator. */
     val reports: List<ReportedDone>,
+    /** Who else of the group did it, the first one first: „… hat erledigt" (6659l). */
+    val doneBy: List<String>,
 )
 
 /** A heading with its cards; [group] = the group's name, null = „Eigene Aufgaben", empty = a group nothing names. */
@@ -242,8 +246,8 @@ sealed interface TaskWait {
 
 data class BlockedTask(val id: String, val title: String, val waits: List<TaskWait>, val opens: Boolean)
 
-/** A finished task: when (ms, null = no stamp), whether it was called off, by whom when it was somebody else, and whether „Wieder öffnen" stands. */
-data class FinishedTask(val id: String, val title: String, val at: Long?, val calledOff: Boolean, val by: String?, val reopens: Boolean)
+/** A finished task: when (ms, null = no stamp), whether it was called off, by whom when it was somebody else, whether „Wieder öffnen" stands, and who else did it ([TaskCardRow.doneBy]). */
+data class FinishedTask(val id: String, val title: String, val at: Long?, val calledOff: Boolean, val by: String?, val reopens: Boolean, val doneBy: List<String>)
 
 /** The card „Aufgaben": [open] of [total] count what no trigger holds back; [atOnce] cards are visible, the rest scrolls. */
 data class DayTaskCard(
@@ -306,7 +310,7 @@ class DayTasks internal constructor(
             sections = bySection.filter { (k, list) -> k == OWN || list.isNotEmpty() }
                 .map { (k, list) -> TaskSection(if (k == OWN) null else day.cards.groupName(k), list) },
             blocked = held.map { blocked(it.item, events.value, date, today) },
-            finished = finished.map { finishedRow(it.item, facts(it.item)) },
+            finished = finished.map { finishedRow(it.item, facts(it.item), own) },
             open = visible.count { it.of.optString("status") != "done" && !truthy(it.item.member("cancelledAt")) },
             total = visible.size,
             atOnce = (places?.member("alltagAtOnce") as? Number)?.toInt()?.takeIf { it in AT_ONCE } ?: AT_ONCE_DEFAULT,
@@ -357,6 +361,7 @@ class DayTasks internal constructor(
             withdrawn = withdrawn(f),
             sending = signs.ofFacts(f)?.let { sent[it] },
             reports = reports(f, own),
+            doneBy = doneBy(f, own),
         )
     }
 
@@ -364,11 +369,14 @@ class DayTasks internal constructor(
     internal fun reports(f: JSONObject, own: Collection<String>): List<ReportedDone> =
         records(f.optJSONArray("reports")).map { r -> ReportedDone(r.optString("id"), memberName(r.optString("id"), r.member("name") as? String, own)) }
 
+    private fun doneBy(f: JSONObject, own: Collection<String>): List<String> =
+        records(f.optJSONArray("doneBy")).map { m -> memberName(m.optString("id"), m.member("name") as? String, own) }
+
     private fun photosOn(task: JSONObject?): List<TaskPhoto> = records(task?.member("photos") as? JSONArray).mapNotNull { p ->
         (p.member("attachmentId") as? String)?.takeIf { it.isNotEmpty() }?.let { TaskPhoto(it, p.member("mime") as? String ?: "") }
     }
 
-    private fun finishedRow(item: JSONObject, f: JSONObject): FinishedTask {
+    private fun finishedRow(item: JSONObject, f: JSONObject, own: Collection<String>): FinishedTask {
         val by = f.member("calledOffBy") as? JSONObject
         val calledOff = truthy(item.member("cancelledAt"))
         return FinishedTask(
@@ -377,8 +385,9 @@ class DayTasks internal constructor(
             at = (f.member("stamp") as? String)?.let { stampMs(it) },
             calledOff = calledOff,
             by = by?.let { names.peerLabel(it.optString("id"), unknownName, it.member("name") as? String) },
-            // Of a shared one a call-off is everybody's to lift, a done only my own.
-            reopens = !f.optBoolean("viewOnly") && (calledOff || !f.optBoolean("shared") || (acts(f) && !f.optBoolean("byApproval"))),
+            // Of a shared one a call-off is everybody's to lift, a done only my own — or anybody's where one person is enough (6659l).
+            reopens = !f.optBoolean("viewOnly") && (calledOff || !f.optBoolean("shared") || f.optBoolean("oneEnough") || (acts(f) && !f.optBoolean("byApproval"))),
+            doneBy = if (calledOff) emptyList() else doneBy(f, own),
         )
     }
 
@@ -486,6 +495,7 @@ class DayTasks internal constructor(
             approval = task?.member("requiresApproval") == true,
             group = (task?.member("groupId") as? String)?.takeIf { it.isNotEmpty() },
             turns = ids((task?.member("turns") as? JSONObject)?.optJSONArray("order")),
+            oneEnough = task?.member("oneEnough") == true,
             locked = said.optBoolean("locked"),
             viewOnly = task?.member("viewer") == true,
         )

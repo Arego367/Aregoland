@@ -47,6 +47,7 @@ use crate::viewmodel::{Context, CoreError};
 
 use super::js::{self, def, get, gt, iterate_or_empty, le, lt, num_string, or_undef, same, string, str_to_num, to_num, to_str, truthy, upper};
 use super::members::{member_on, own_member_index};
+use super::task_together::{first_done, one_enough};
 use super::rrule;
 use super::span;
 use super::tasks::{entries, index, js_add, obj, opt_index, spread_or_empty};
@@ -767,6 +768,12 @@ impl<'a> Planner<'a> {
         if members.is_empty() {
             return Ok(Some(get(task, "status")?.cloned()));
         }
+        // 6659l: one of us did it, so nobody is reminded of it any more.
+        if let (Some(t), true) = (task, one_enough(task)?) {
+            if first_done(t, date)?.is_some() {
+                return Ok(Some(Some(Jv::s("done"))));
+            }
+        }
         let own = match self.arg("own") {
             Some(Jv::Arr(a)) => a.clone(),
             _ => Vec::new(),
@@ -941,6 +948,9 @@ impl<'a> Planner<'a> {
                 return Ok(strict_is(get(task, "status")?, "done"));
             }
         };
+        if let (Some(t), true) = (task, one_enough(task)?) {
+            return Ok(first_done(t, date)?.is_some());
+        }
         for m in &members {
             let st = member_on(Some(m), date)?;
             if !strict_is(st.as_ref(), "done") {

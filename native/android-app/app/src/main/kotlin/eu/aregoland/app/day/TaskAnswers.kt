@@ -21,7 +21,7 @@ internal class TaskAnswers(private val core: AppCore, private val send: TaskSend
     private val names = NameFacts(core)
 
     /** The tasks part, with what the people of a deleted task or list have to hear. */
-    val store = TaskStore(core, ::left, ::listLeft)
+    val store = TaskStore(core, ::left, ::listLeft, ::toViewers)
 
     /**
      * `tick`, `putOff` (until the day [until]), `callOff`, `reopen` or
@@ -67,6 +67,11 @@ internal class TaskAnswers(private val core: AppCore, private val send: TaskSend
     /** The reason of a declined report, to [member] ([name] = the shared label) with the pill of [task]. */
     fun tell(member: String, name: String, text: String, task: JSONObject) {
         send?.discussion(member, name, text, task.optString("id") to (task.member("title") as? String).orEmpty())
+    }
+
+    /** The task as it stands now to its viewers, from me as its creator (6659l); its members do not know them. */
+    fun toViewers(task: JSONObject, to: List<String>) {
+        invite(task, task.member("invitedBy") as? String ?: return, to)
     }
 
     private fun invite(task: JSONObject, me: String, to: List<String>) {

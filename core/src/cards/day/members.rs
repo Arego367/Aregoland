@@ -29,6 +29,7 @@ use crate::jsv::jv::{type_error, Jv};
 use crate::viewmodel::CoreError;
 
 use super::js::{def, get, or_undef, same, same_value_zero, to_num, to_str, truthy, undef};
+use super::task_together::{one_enough, opened, settled};
 use super::tasks::{is_ymd_shape, key_text, obj, opt_index, parse_occ, position, set, spread_or_empty, Session};
 
 type R<T> = Result<T, CoreError>;
@@ -309,7 +310,8 @@ impl<'a> Session<'a> {
             stamps.set(&date, stamp);
             next.set("occStamps", Jv::Obj(stamps));
         }
-        let next = Jv::Obj(next);
+        // 6659l: where one is enough, what the others did stays done.
+        let next = settled(&Jv::Obj(next))?;
         all[idx] = next.clone();
         self.save(&all);
         self.upsert(&next, "update");
@@ -318,7 +320,10 @@ impl<'a> Session<'a> {
     }
 
     /// `applyRemoteMemberStatus(taskId, member, line, occDate, snoozedUntil)`.
-    pub fn remote_status(&mut self, task_id: Option<&Jv>, member: Option<&Jv>, occ_date: Option<&Jv>, until: Option<&Jv>) -> R<bool> {
+    /// `everyone` (6659l): this person opened a task one person's done had
+    /// finished — every entry opens at their stamp. Its creator may do so too
+    /// without being one of its people. On any other task the mark says nothing.
+    pub fn remote_status(&mut self, task_id: Option<&Jv>, member: Option<&Jv>, occ_date: Option<&Jv>, until: Option<&Jv>, everyone: bool) -> R<bool> {
         let mut all = self.load()?;
         let Some(idx) = position(&all, task_id)? else { return Ok(false) };
         let master = all[idx].clone();
@@ -347,7 +352,17 @@ impl<'a> Session<'a> {
         } else {
             None
         };
-        if hits.is_empty() {
+        let one = one_enough(Some(&master))?;
+        let opens = everyone && one && mstatus.as_ref().is_some_and(|s| s.is_str("open")) && self.clock.parse(&to_str(mstamp.as_ref())).is_finite();
+        let by = get(Some(&master), "invitedBy")?.cloned();
+        let owner = opens && hits.is_empty() && truthy(by.as_ref()) && self.clock.proven(&to_str(by.as_ref()));
+        if opens && (owner || !hits.is_empty()) {
+            let day = if per_occ { occ_date } else { None };
+            let at = or_undef(mstamp.clone());
+            for m in members.iter_mut() {
+                *m = opened(m, day, &at)?;
+            }
+        } else if hits.is_empty() {
             if !self.may_join(&master, mdev.as_ref())? {
                 return Ok(false);
             }
@@ -413,10 +428,14 @@ impl<'a> Session<'a> {
         }
         let mut next = master.spread();
         next.set("invitedMembers", Jv::Arr(members));
-        let next = Jv::Obj(next);
+        let next = settled(&Jv::Obj(next))?;
         all[idx] = next.clone();
         self.save(&all);
         self.upsert(&next, "update");
+        if one {
+            self.schedule(&next);
+        }
+        self.tell_viewers(&next);
         Ok(true)
     }
 
@@ -581,7 +600,7 @@ impl<'a> Session<'a> {
     }
 
     /// `stampAfter(...after)`.
-    fn stamp_after(&mut self, after: &[Option<Jv>]) -> R<Jv> {
+    pub(super) fn stamp_after(&mut self, after: &[Option<Jv>]) -> R<Jv> {
         let mut t = self.now_ms();
         for a in after {
             if !truthy(a.as_ref()) {
@@ -654,10 +673,11 @@ impl<'a> Session<'a> {
             let mut next = master.spread();
             next.set("invitedMembers", Jv::Arr(members));
             next.set("updatedAt", stamp);
-            let next = Jv::Obj(next);
+            let next = settled(&Jv::Obj(next))?;
             all[idx] = next.clone();
             self.save(&all);
             self.upsert(&next, "update");
+            self.tell_viewers(&next);
             return Ok(Some(next));
         }
         if !truthy(get(Some(&members[mi]), "pendingApproval")?) {
@@ -668,10 +688,11 @@ impl<'a> Session<'a> {
         let mut next = master.spread();
         next.set("invitedMembers", Jv::Arr(members));
         next.set("updatedAt", stamp);
-        let next = Jv::Obj(next);
+        let next = settled(&Jv::Obj(next))?;
         all[idx] = next.clone();
         self.save(&all);
         self.upsert(&next, "update");
+        self.tell_viewers(&next);
         Ok(Some(next))
     }
 
@@ -719,10 +740,13 @@ impl<'a> Session<'a> {
             members[mi] = Jv::Obj(e);
             let mut next = master.spread();
             next.set("invitedMembers", Jv::Arr(members));
-            let next = Jv::Obj(next);
+            let next = settled(&Jv::Obj(next))?;
             all[idx] = next.clone();
             self.save(&all);
             self.upsert(&next, "update");
+            if one_enough(Some(&next))? {
+                self.schedule(&next);
+            }
             return Ok(true);
         }
         let existing = members[mi].clone();
@@ -744,11 +768,11 @@ impl<'a> Session<'a> {
             next.set("completedAt", if approved { done_at } else { undef() });
             set(&mut next, "updatedAt", at.cloned());
         }
-        let next = Jv::Obj(next);
+        let next = settled(&Jv::Obj(next))?;
         all[idx] = next.clone();
         self.save(&all);
         self.upsert(&next, "update");
-        if mine {
+        if mine || one_enough(Some(&next))? {
             self.schedule(&next);
         }
         Ok(true)

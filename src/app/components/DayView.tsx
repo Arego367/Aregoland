@@ -57,6 +57,7 @@ import {
   taskTurn,
   putOffDays,
   answerTask,
+  oneIsEnough,
   CANCEL_MARK_ONE_OFF,
   loadTaskLists,
   addListEntry,
@@ -115,7 +116,7 @@ import { loadIdentity } from "@/app/auth/identity";
 import { contactPersonRows } from "@/app/lib/person-picker";
 import { resolveMemberName, resolveKnownMemberName, resolvePeerName, resolvePeerLabel, ownShareableName, ownShareableNameAs, ownDisplayName } from "@/app/lib/app-helpers";
 import type { ShareableName } from "@/app/lib/shareable-name";
-import { TaskPersonLine, TaskPhotoStrip } from "./TaskCardParts";
+import { TaskDoneByLine, TaskPersonLine, TaskPhotoStrip } from "./TaskCardParts";
 import FixedTaskList from "./FixedTaskList";
 import { storeAndSendTaskPhotos, taskPhotoRefs } from "./task-photos";
 import { isDeviceId } from "@/app/auth/crypto";
@@ -3373,7 +3374,8 @@ function occurrenceDateOf(item: Task): string | undefined {
 function effectiveStatus(item: Task, myDeviceId: string, own: Set<string>): TaskStatus {
   const members = item.invitedMembers ?? [];
   const invited = members.length > 0;
-  if (!invited) return item.status;
+  // 6659l: where one person is enough the task's own state is everybody's.
+  if (!invited || oneIsEnough(item)) return item.status;
   // Vorkommen einer geteilten Serie (2944 e6): pro Tag. Mein Stand liegt in den
   // eigenen Vorkommen-Maps (das Vorkommen trägt ihn als `status`), bei einer
   // Freigabe-Serie im Bestätigt-Stand des Tages.
@@ -3480,15 +3482,19 @@ function ItemRow({
   // eigenen Vorkommen-Maps (das Vorkommen `item` trägt ihn), der der anderen aus
   // ihren `occurrences[day]`.
   const occDate = occ?.date;
-  const ownStatus = ownerAssignedOnly
+  // 6659l: where one person is enough the task's own state is everybody's.
+  const one = oneIsEnough(master);
+  const ownStatus = one
+    ? item.status
+    : ownerAssignedOnly
     ? ((master.invitedMembers ?? []).every((m) => memberStatusOn(m, occDate) === "done") ? "done" : "open")
     : occDate
       ? item.status
       : (ownMember?.status ?? master.status);
   // The owner who takes part ticks their own occurrence directly (5.60): their
   // entry never gets `approvedDates`, so it reads like any shared series (P8-1).
-  const readsApproval = isRecApproval && !isMineId(master.invitedBy, myDeviceId, ownIds);
-  const isDone = isRecApproval && ownerAssignedOnly
+  const readsApproval = isRecApproval && !one && !isMineId(master.invitedBy, myDeviceId, ownIds);
+  const isDone = isRecApproval && ownerAssignedOnly && !one
     ? (nonOwnerMembers.length > 0 && nonOwnerMembers.every((m) => !!m.approvedDates?.[day]))
     : readsApproval
       ? !!ownMember?.approvedDates?.[day]
@@ -3888,6 +3894,7 @@ function FinishedTasksFold({
                       ? (time ? t("day.finishedCancelledAt", { time }) : t("day.finishedCancelled"))
                       : (time ? t("day.finishedDoneAt", { time }) : t("day.finishedDone"))}
                   </span>
+                  <TaskDoneByLine item={item} myDeviceId={myDeviceId} ownIds={ownIds} />
                 </span>
                 <Button
                   variant="ghost"
@@ -4070,6 +4077,7 @@ export function TaskCard({
         )}
       </span>
       <TaskPersonLine task={master} myDeviceId={myDeviceId} ownIds={ownIds} dueDate={occ ? (showOccurrenceDay ? occ.date : undefined) : master.dueDate} />
+      <TaskDoneByLine item={item} myDeviceId={myDeviceId} ownIds={ownIds} />
       <span className="text-xs text-fg-muted flex items-center gap-1.5 flex-wrap empty:hidden">
         {assignedBlock && <TimeBlockPill block={assignedBlock} catalog={blockTypeCatalog} />}
         {ownPendingApproval && (

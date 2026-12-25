@@ -1,7 +1,9 @@
+import { Check } from "lucide-react";
 import { useTranslation } from "@/i18n/react";
 import type { Task, TaskPhoto } from "@/app/types";
 import { useAttachmentDataUrl } from "@/app/hooks/use-chat-media";
-import { ownShareableName } from "@/app/lib/app-helpers";
+import { ownShareableName, resolvePeerLabel } from "@/app/lib/app-helpers";
+import { parseTaskOccurrenceId, taskDoneBy } from "@/app/lib/tasks";
 
 /**
  * The pieces every task card shares (card 0.1.119, 4698): the photo strip on
@@ -75,4 +77,29 @@ export function TaskPersonLine({ task, myDeviceId, ownIds, dueDate }: {
     ? [...members.filter((m) => !mine(m.deviceId)), ...members.filter((m) => mine(m.deviceId))].map((m) => String(m.name))
     : [String(ownShareableName())];
   return <PersonDueLine names={names} dueDate={dueDate} />;
+}
+
+/**
+ * „Lea hat erledigt" (6659l): who else of the group did this task — of a
+ * series on this card's day only. Under the person line, for everybody who
+ * sees the card; it wraps. Nobody else yet, or called off: no line.
+ */
+export function TaskDoneByLine({ item, myDeviceId, ownIds }: { item: Task; myDeviceId: string; ownIds: Set<string> }) {
+  const { t } = useTranslation();
+  if (item.cancelledAt) return null;
+  const people = taskDoneBy(item, parseTaskOccurrenceId(item.id)?.date, { deviceId: myDeviceId, own: ownIds });
+  if (people.length === 0) return null;
+  const name = (i: number) => resolvePeerLabel(people[i].id, people[i].name);
+  return (
+    <span className="flex items-start gap-1 mt-1 text-xs font-semibold text-fg">
+      <Check size={14} aria-hidden="true" className="shrink-0 mt-px text-accent" />
+      <span className="min-w-0 break-words">
+        {people.length === 1
+          ? t("day.taskDoneByOne", { name: name(0) })
+          : people.length === 2
+            ? t("day.taskDoneByTwo", { name: name(0), other: name(1) })
+            : t("day.taskDoneByMore", { name: name(0), count: people.length - 1 })}
+      </span>
+    </span>
+  );
 }

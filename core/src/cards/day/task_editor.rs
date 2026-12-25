@@ -47,10 +47,10 @@ type R<T> = Result<T, CoreError>;
 const DEFAULT_MINUTES: f64 = 540.0;
 
 /// Every member of a task the page may write; anything else handed in is not.
-const FIELDS: [&str; 22] = [
+const FIELDS: [&str; 23] = [
     "title", "dueDate", "listId", "description", "photos", "color", "reminder", "reminders", "recurrence", "invitedMembers",
     "invitedBy", "groupId", "viewers", "dependsOn", "allowMultiTap", "timesPerDay", "dueTime", "turns", "timeBlockId",
-    "priority", "priorityEscalation", "requiresApproval",
+    "priority", "priorityEscalation", "requiresApproval", "oneEnough",
 ];
 
 fn row(choice: &str, minutes: f64, n: f64, unit: &str, date: Jv) -> Jv {
@@ -354,6 +354,11 @@ fn fields(patch: Option<&Jv>, stored: Option<&Jv>) -> R<JsObject<Jv>> {
     }
     if !stands(&out, "invitedMembers")? {
         leave(&mut out, "requiresApproval")?;
+        leave(&mut out, "oneEnough")?;
+    }
+    // 6659l: taken in turns only the one who is up does it.
+    if stands(&out, "turns")? {
+        leave(&mut out, "oneEnough")?;
     }
     Ok(out)
 }
@@ -420,7 +425,23 @@ impl Session<'_> {
         if locked(Some(&all[i]), me, own)? {
             return Ok(say("locked"));
         }
-        let next = Jv::Obj(fields(patch, Some(&all[i]))?);
+        let mut next = fields(patch, Some(&all[i]))?;
+        // 6659l: „Eine Person reicht" switched on or off, or other people on
+        // it: the task's own state follows the marks of its people.
+        let mut after = all[i].spread();
+        for (k, v) in next.iter() {
+            after.set(k, v.clone());
+        }
+        let after = Jv::Obj(after);
+        let now = self.now_iso();
+        let drawn = super::task_together::switched(Some(&all[i]), &after, me, own, &now)?;
+        for k in ["status", "completedAt", "snoozedUntil", "completedDates", "snoozedDates", "occStamps"] {
+            let v = get(Some(&drawn), k)?;
+            if !same(v, get(Some(&after), k)?) {
+                next.set(k, or_undef(v.cloned()));
+            }
+        }
+        let next = Jv::Obj(next);
         match self.update(Some(&id), Some(&next))? {
             Answer::Ret(Some(task)) => Ok(obj(vec![("state", Jv::s("saved")), ("task", task)])),
             _ => Ok(say("gone")),

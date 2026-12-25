@@ -29,6 +29,7 @@ use crate::viewmodel::CoreError;
 
 use super::js::{self, def, get, or_undef, same, truthy};
 use super::members::{has, locked, member_list, member_on, own_member_index, turn};
+use super::task_together::{done_by, one_enough};
 use super::tasks::{self, key_text, obj, opt_index, parse_occ, position, Session};
 
 type R<T> = Result<T, CoreError>;
@@ -64,7 +65,8 @@ impl Me<'_> {
     fn status(&self, item: &Jv) -> R<Option<Jv>> {
         let own_status = || -> R<Option<Jv>> { Ok(get(Some(item), "status")?.cloned()) };
         let members = member_list(get(Some(item), "invitedMembers")?)?;
-        if members.is_empty() {
+        // Where one person is enough (6659l) the task's own state is everybody's.
+        if members.is_empty() || one_enough(Some(item))? {
             return own_status();
         }
         let date = parse_occ(get(Some(item), "id")?)?.map(|(_, d)| Jv::Str(d));
@@ -147,11 +149,12 @@ fn deadline_passed(task: &Jv, members: &[Jv], now: &Jv) -> R<bool> {
         return Ok(false);
     }
     let is = |v: Option<&Jv>, s: &str| v.is_some_and(|x| x.is_str(s));
-    let mut done = !members.is_empty();
+    let one = one_enough(task)?;
+    let mut done = !members.is_empty() && !one;
     for m in members {
         done = done && is(get(Some(m), "status")?, "done");
     }
-    if done || (members.is_empty() && is(get(task, "status")?, "done")) {
+    if done || ((members.is_empty() || one) && is(get(task, "status")?, "done")) {
         return Ok(false);
     }
     let mut at = tasks::slice10(due)?;
@@ -184,7 +187,7 @@ fn master_of<'b>(item: &'b Jv, all: &'b [Jv]) -> R<&'b Jv> {
 /// creator who takes part reads it like any shared series (P8-1).
 fn row_status(item: &Jv, master: &Jv, members: &[Jv], me: &Me) -> R<Option<Jv>> {
     let (it, m) = (Some(item), Some(master));
-    if members.is_empty() {
+    if members.is_empty() || one_enough(m)? {
         return Ok(get(it, "status")?.cloned());
     }
     let state = |done: bool| -> R<Option<Jv>> { Ok(Some(Jv::s(if done { "done" } else { "open" }))) };
@@ -253,7 +256,7 @@ impl Session<'_> {
         let members = member_list(get(Some(t), "invitedMembers")?)?;
         // The creator who takes no part never gets the master's state: done is
         // when all members are, on the last one's stamp (5.66, audit P8-4).
-        let only_set = me.only_set(Some(t), &members)?;
+        let only_set = me.only_set(Some(t), &members)? && !one_enough(Some(t))?;
         let status = if only_set { me.status(t)? } else { get(Some(t), "status")?.cloned() };
         let is = |s: &str| status.as_ref().is_some_and(|x| x.is_str(s));
         let due = get(Some(t), "dueDate")?.cloned();
@@ -481,6 +484,9 @@ impl Session<'_> {
     /// `id` the stored task's, a series' occurrence names its series (4477ur).
     /// `sends`: [`shared_by_me`] of the stored task. `reports`: what I have to
     /// check on `day` as its creator (`own_answer.rs` `waiting_reports`).
+    /// `doneBy`: who else of a group did it, of a series on the item's day —
+    /// `[{id, name}]`, the first one first; none on one called off.
+    /// `oneEnough`: the first done finishes it for everybody (6659l).
     #[allow(clippy::too_many_arguments)]
     pub fn card_facts(&mut self, item: &Jv, all: &[Jv], day: &Jv, today: &Jv, now: &Jv, events: Option<&Jv>, me: &Me) -> R<Jv> {
         let master = master_of(item, all)?.clone();
@@ -553,6 +559,8 @@ impl Session<'_> {
             ("sends", sends),
             ("pending", Jv::Bool(waits_for_approval(&master, &members, day, me)?)),
             ("reports", Jv::Arr(super::own_answer::waiting_reports(m, Some(day), me)?)),
+            ("oneEnough", Jv::Bool(one_enough(m)?)),
+            ("doneBy", Jv::Arr(if truthy(called_off) { Vec::new() } else { done_by(&master, occ.as_ref(), me.id, me.own)? })),
             ("isNew", Jv::Bool(is_new)),
             ("turn", turn.unwrap_or(Jv::Null)),
             ("late", Jv::Bool(!locked && deadline_passed(&master, &members, now)?)),

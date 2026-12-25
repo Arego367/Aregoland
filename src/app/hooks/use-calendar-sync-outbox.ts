@@ -59,6 +59,7 @@ import {
   addTaskPending,
   removeTaskPending,
   pendingItemKey as pendingTaskItemKey,
+  type PendingTaskItem,
   listTaskPendingRooms,
   flushTaskPendingQueue,
   taskInviteGroups,
@@ -670,9 +671,12 @@ export function useCalendarSyncOutbox(opts: {
         // 802 (4.77): Outbox-first mit Ack-ID. 3005e: my name per recipient.
         const ackId = makeAckId();
         const msg = { ...withOwnNameField(detail.msg, 'name', [peerId], myDeviceId), _ob: ackId };
-        addTaskPending(roomId, { kind: 'task_status_update', taskId: detail.msg.taskId, msg, ackId });
-        recordContactSend(roomId, 'task_status_update', detail.msg.taskId);
-        markPacketSent(packetKey(roomId, 'task_status_update', detail.msg.taskId));
+        const item: PendingTaskItem = { kind: 'task_status_update', taskId: detail.msg.taskId, msg, ackId };
+        addTaskPending(roomId, item);
+        // 6659l: one record per day of a series, as in the queue.
+        const itemKey = pendingTaskItemKey(item);
+        recordContactSend(roomId, 'task_status_update', itemKey);
+        markPacketSent(packetKey(roomId, 'task_status_update', itemKey));
         const sent = await sendFirst('task-status', roomId, ackId, () => manager.sendTaskStatusUpdate(roomId, msg));
         if (!sent) wakePeer(peerId, 'task');
       }
@@ -897,14 +901,15 @@ export function useCalendarSyncOutbox(opts: {
         // 802 (4.77): Outbox-first mit Ack-ID. 3005e: my name per recipient.
         const ackId = makeAckId();
         const msg = { ...withOwnNameField(detail.msg, 'name', [peerId], myDeviceId), _ob: ackId };
-        const itemKey = `${detail.msg.listId}:${detail.msg.taskId}`;
-        addTaskPending(roomId, {
+        const item: PendingTaskItem = {
           kind: 'task_list_item_status',
           listId: detail.msg.listId,
           taskId: detail.msg.taskId,
           msg,
           ackId,
-        });
+        };
+        addTaskPending(roomId, item);
+        const itemKey = pendingTaskItemKey(item);
         recordContactSend(roomId, 'task_list_item_status', itemKey);
         markPacketSent(packetKey(roomId, 'task_list_item_status', itemKey));
         const sent = await sendFirst('task-list-item-status', roomId, ackId, () => manager.sendTaskListItemStatus(roomId, msg));

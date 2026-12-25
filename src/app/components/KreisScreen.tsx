@@ -310,7 +310,7 @@ import { isDeviceId } from "@/app/auth/crypto";
 import { loadCalendarEvents } from "@/app/lib/calendar-events-store";
 import { loadInvitations } from "@/app/lib/calendar-invitations";
 import { durationMinutesOf, eventDatesInRange, fromMinutes, toMinutes } from "@/app/lib/event-span";
-import { loadTasks, loadTaskLists, expandTaskOccurrences, keepRevokedTask, deleteRevokedTask, isContentLockedFor, removeTask, doneTaskDeletable, isTaskVisible, ownMemberIndex } from "@/app/lib/tasks";
+import { loadTasks, loadTaskLists, expandTaskOccurrences, keepRevokedTask, deleteRevokedTask, isContentLockedFor, removeTask, doneTaskDeletable, taskDeleteAsksOthers, isTaskVisible, ownMemberIndex } from "@/app/lib/tasks";
 import { parseRRule } from "@/app/lib/rrule";
 import type { CalendarEvent, Task, TaskList, TimeBlock } from "@/app/types";
 import type { WaitingReport } from "@/app/lib/tasks";
@@ -1929,7 +1929,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         task={item}
         myDeviceId={taskMe}
         ownIds={taskOwnIds}
-        mine={mine}
+        asksOthers={mine && taskDeleteAsksOthers(master)}
         series={!!master.recurrence}
         onReopen={taskViewOnly(master) ? undefined : () => taskActions.handleReopenItem(item.id)}
         onEdit={mine ? () => onOpenCalendar({ kind: "task", taskId: master.id, date: item.dueDate || undefined }, groupId) : undefined}

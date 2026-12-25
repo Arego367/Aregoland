@@ -110,6 +110,8 @@ export interface TaskEditorPatch {
   dueTime?: string;
   /** 5267x: „Abwechselnd erledigen" — the order, the first one starts (only with a series). */
   turns?: { order: string[] };
+  /** 6659l: „Eine Person reicht" — the first done finishes it for everybody (a group's task, not with turns). */
+  oneEnough?: boolean;
   /** Zeitblock-Zuordnung (5.58) — TimeBlock-ID oder `undefined` = kein Block. */
   timeBlockId?: string;
   /** Priorität 1–10 (803). Höher = wichtiger; 5 = neutral. */
@@ -406,6 +408,7 @@ export default function TaskEditorModal({
   const [listOn, setListOn] = useState<boolean>(sw.listOn);
   // 5267x „Abwechselnd erledigen": the switch and who starts (the order follows the picked people).
   const [turnsOn, setTurnsOn] = useState<boolean>(!!initial?.turns?.order?.length);
+  const [oneEnough, setOneEnough] = useState<boolean>(initial?.oneEnough === true);
   const [turnsFirst, setTurnsFirst] = useState<string>(initial?.turns?.order?.[0] ?? "");
   // Priorität 1–10 (803). Fehlendes Feld = neutraler Mittelwert 5.
   const [priority, setPriority] = useState<number>(sw.priority);
@@ -612,6 +615,7 @@ export default function TaskEditorModal({
         listOn, listId,
       }, !!dueDate, !!recurrence),
       turns: recurrence && turnsOn && turnOrder.length >= 2 ? { order: turnOrder } : undefined,
+      oneEnough: turnsAvailable && !turnsOn && oneEnough ? true : undefined,
       // Freigabe nur bei geteilten Aufgaben (5.60) — sonst verworfen (Muster
       // allowMultiTap): ohne Mitglieder gibt es niemanden, der melden könnte.
       // Wiederkehrend ist erlaubt: dann schwebt/gilt jedes Vorkommen für sich (11.24).
@@ -841,6 +845,16 @@ export default function TaskEditorModal({
             {/* „Für alle in der Gruppe sichtbar" / „… im Haus …" (4894) — only
                 the owner chooses. In a group who else sees it never travels;
                 a house task carries the switch. */}
+            {/* 6659l „Eine Person reicht" — a group's task from two picked people;
+                in turns only the one who is up does it. */}
+            {turnsAvailable && !readOnly && !turnsOn && (
+              <SettingRow
+                title={t("day.oneEnough")}
+                description={t(oneEnough ? "day.oneEnoughOn" : "day.oneEnoughOff")}
+                checked={oneEnough}
+                onChange={setOneEnough}
+              />
+            )}
             {/* 5267x „Abwechselnd erledigen" — from two picked people, a group series. */}
             {turnsAvailable && !readOnly && (
               <>

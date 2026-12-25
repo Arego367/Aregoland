@@ -94,7 +94,7 @@ import { ownShareableNameAs } from "@/app/lib/app-helpers";
 import type {
   TaskInviteRevokeMessage,
   TaskListInviteRevokeMessage,
-  TaskInviteDeclineMessage,
+  TaskInviteDeclineMessage, TaskInviteMessage,
   TaskStatusUpdateMessage,
   TaskListItemStatusMessage,
   TaskApprovalDecisionMessage,
@@ -191,7 +191,8 @@ type TaskEffect =
   | { e: "push"; kind: "threshold" | "parentDone"; title: string; id: string }
   | { e: "unreadable"; key: string; chars: number }
   | { e: "tombMark"; pot: "task" | "task_list"; id: string; at: number }
-  | { e: "tombClear"; pot: "task" | "task_list"; id: string };
+  | { e: "tombClear"; pot: "task" | "task_list"; id: string }
+  | { e: "viewers"; task: Task; to: string[] };
 type TaskAnswer<T> = { need: TaskNeed[] } | { ret?: T; error?: string; fx?: TaskEffect[] };
 
 function answerClock(clock: TaskClock, need: TaskNeed[], prove: (id: string) => boolean): void {
@@ -233,6 +234,8 @@ function replayTaskEffects(fx: TaskEffect[] | undefined): void {
         break;
       case "unreadable": logDiag("day", "task store unreadable", `key=${e.key} chars=${e.chars}`); break;
       case "tombMark": markTombstone(e.pot === "task" ? POT_TASK : POT_TASK_LIST, e.id, e.at); break;
+      // 6659l: who only looks at my task is unknown to its members — I pass on what became of it.
+      case "viewers": dispatchToViewers(e.task, e.to); break;
       case "tombClear": clearTombstone(e.pot === "task" ? POT_TASK : POT_TASK_LIST, e.id); break;
     }
   }
@@ -511,7 +514,7 @@ export function removeTask(id: string): void {
  *   editor, it is their only way out, and it takes the series from them alone.
  * - `all`: „Alle erledigten löschen" — never a series that goes on, and never
  *   a task I made that somebody else has still open: it would vanish from
- *   them undone.
+ *   them undone. Where one person is enough nobody has it open any more.
  */
 export function doneTaskDeletable(item: Task, master: Task, myDeviceId: string, own: Set<string> = ownDeviceIds()): { one: boolean; all: boolean } {
   const occ = parseTaskOccurrenceId(item.id);
@@ -523,7 +526,7 @@ export function doneTaskDeletable(item: Task, master: Task, myDeviceId: string, 
     to.setFullYear(to.getFullYear() + 2);
     if (expandTaskOccurrences([master], toDateStr(from), toDateStr(to)).length > 0) return { one: theirs, all: false };
   }
-  if (item.cancelledAt || theirs) return { one: true, all: true };
+  if (item.cancelledAt || theirs || oneIsEnough(master)) return { one: true, all: true };
   const waiting = (master.invitedMembers ?? []).some((m) =>
     m.deviceId !== myDeviceId && !own.has(m.deviceId)
     && !(occ && m.approvedDates?.[occ.date]) && memberStatusOn(m, occ?.date) !== "done");
@@ -593,6 +596,28 @@ function dispatchInviteRemovalMessages(task: Task): void {
       detail: { msg, recipientDeviceIds: plan.recipients },
     }));
   }
+}
+
+/** Deleting this task asks somebody else whether to keep it: I made it, and it has other members or viewers. */
+export function taskDeleteAsksOthers(task: Task): boolean {
+  const me = loadIdentity()?.deviceId;
+  if (!me) return false;
+  const plan = taskInvitesAsk<{ way: string; recipients?: string[] }>("removal", { task, me, own: [...ownDeviceIds()] });
+  return plan.way === "revoke" && !!plan.recipients?.length;
+}
+
+/** The task as it stands now to those who may only look at it (4115t), from its creator (6659l). */
+function dispatchToViewers(task: Task, to: string[]): void {
+  if (typeof window === "undefined" || !task.invitedBy) return;
+  const msg: TaskInviteMessage = {
+    _t: "task_invite",
+    taskId: task.id,
+    senderDeviceId: task.invitedBy,
+    senderName: ownShareableNameAs(task.invitedBy),
+    task,
+    members: task.invitedMembers ?? [],
+  };
+  window.dispatchEvent(new CustomEvent("aregoland-send-task-invite", { detail: { msg, recipientDeviceIds: to } }));
 }
 
 /**
@@ -910,7 +935,7 @@ export function taskDeadlinePassed(task: Task, now: Date = new Date()): boolean 
   if (!bis || !task.dueDate || task.recurrence || task.cancelledAt) return false;
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(bis)) return false;
   const members = task.invitedMembers ?? [];
-  const done = members.length > 0 ? members.every((m) => m.status === "done") : task.status === "done";
+  const done = members.length > 0 && !oneIsEnough(task) ? members.every((m) => m.status === "done") : task.status === "done";
   if (done) return false;
   let day = task.dueDate;
   if (task.status === "snoozed" && task.snoozedUntil) {
@@ -933,6 +958,20 @@ export function taskTurn(task: Task, date: string): { up: string; next: string; 
   if (!task.turns?.order?.length || !task.recurrence) return null;
   const got = tasksAsk<{ up?: string; next?: string; done?: boolean } | null>("turn", { task, date });
   return got?.up && got.next ? { up: got.up, next: got.next, done: got.done === true } : null;
+}
+
+/** Is one person's done enough for this task (6659l)? Twin of the core's `one_enough` (`task_together.rs`), asked per task while drawing. */
+export function oneIsEnough(task: Task): boolean {
+  return task.oneEnough === true && !!task.invitedMembers?.length && !((task.turns?.order?.length ?? 0) >= 2);
+}
+
+/**
+ * Who else of the group did this task, or its series' day `date` — the note
+ * „… hat erledigt" (6659l, the core's `done_by`), the first one first.
+ */
+export function taskDoneBy(task: Task, date: string | undefined, me: { deviceId: string; own: Iterable<string> }): { id: string; name: ShareableName }[] {
+  if (!task.groupId || (task.invitedMembers?.length ?? 0) < 2) return [];
+  return tasksAsk("doneBy", { task, date, myDeviceId: me.deviceId || undefined, own: [...me.own] });
 }
 
 export function effectiveTaskPriority(task: Task, today: string = todayIso()): number {

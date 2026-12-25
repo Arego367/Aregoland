@@ -120,14 +120,16 @@ pub fn key(item: Option<&Jv>) -> R<Option<Jv>> {
     let kind = kind_of(item)?;
     let k = kind.as_ref();
     let g = |n: &str| get(item, n);
-    Ok(if ["task_invite", "task_status_update", "task_invite_revoke", "task_invite_decline"].iter().any(|l| is_kind(k, l)) {
+    Ok(if ["task_invite", "task_invite_revoke", "task_invite_decline"].iter().any(|l| is_kind(k, l)) {
         g("taskId")?.cloned()
-    } else if is_kind(k, "task_approval_report") {
+    } else if is_kind(k, "task_status_update") || is_kind(k, "task_approval_report") {
+        // 6659l: a series' state is one per day — without it Tuesday's done
+        // took Monday's out of the queue and nobody heard of Monday.
         Some(s_of(&[&to_str(g("taskId")?), &occurrence_suffix(g("msg")?)?]))
     } else if is_kind(k, "task_list_invite") || is_kind(k, "task_list_invite_revoke") {
         g("listId")?.cloned()
     } else if is_kind(k, "task_list_item_status") {
-        Some(s_of(&[&to_str(g("listId")?), &u16s(":"), &to_str(g("taskId")?)]))
+        Some(s_of(&[&to_str(g("listId")?), &u16s(":"), &to_str(g("taskId")?), &occurrence_suffix(g("msg")?)?]))
     } else if is_kind(k, "task_approval_decision") {
         Some(s_of(&[&to_str(g("taskId")?), &u16s(":"), &to_str(g("memberDeviceId")?), &occurrence_suffix(g("msg")?)?]))
     } else if is_kind(k, "family_reward") {
@@ -283,12 +285,15 @@ pub fn item(o: Option<&Jv>) -> R<Jv> {
     Ok(Jv::Obj(e))
 }
 
-/// The receipts of the orders of one entry (`kind` + `key`).
+/// The receipts of the orders of one entry (`kind` + `key`); my states of a
+/// task all of them, whatever their day — who leaves takes every one back.
 pub fn matching(a: &Jv) -> R<Jv> {
     let (kind, k) = (arg(a, "kind"), arg(a, "key"));
     let mut out = Vec::new();
     for o in orders(a)? {
-        if matches_entry(order_of(&o)?, kind, k)? {
+        let q = order_of(&o)?;
+        let whole = is_kind(kind, "task_status_update") && same(kind_of(q)?.as_ref(), kind) && same(get(q, "taskId")?, k);
+        if whole || matches_entry(q, kind, k)? {
             out.push(receipt_of(&o)?);
         }
     }
@@ -589,6 +594,43 @@ fn own_member(members: Option<&Jv>, me: Option<&Jv>) -> R<Option<Jv>> {
     }
 }
 
+/// A state's key back into the task's id and, of a series, its day.
+fn of_day(key: Option<&Jv>) -> R<(Jv, Option<Jv>)> {
+    let text = key.filter(|k| matches!(k, Jv::Str(_)));
+    Ok(match if text.is_some() { super::tasks::parse_occ(text)? } else { None } {
+        Some((id, d)) => (Jv::Str(id), Some(Jv::Str(d))),
+        None => (or_undef(key.cloned()), None),
+    })
+}
+
+/// My state as its packet carries it: of a series that day's mark (6659l) —
+/// before, the task-wide „open" went out and the done was missing over there.
+/// Where one person is enough an „open" is everybody's; its stamp keeps it
+/// from taking back a done said after it.
+fn state_of(m: &mut Vec<(&str, Jv)>, task: &Jv, mine: &Jv, day: Option<&Jv>) -> R<()> {
+    let mark = match day {
+        Some(d) => super::tasks::opt_index(get(Some(mine), "occurrences")?, &super::tasks::key_text(Some(d)))?.filter(|x| matches!(x, Jv::Obj(_))),
+        None => None,
+    };
+    let said = mark.as_ref().unwrap_or(mine);
+    let status = get(Some(said), "status")?.cloned();
+    m.push(("status", if day.is_some() && mark.is_none() { Jv::s("open") } else { or_undef(status.clone()) }));
+    m.push(("updatedAt", or_undef(get(Some(said), "updatedAt")?.cloned())));
+    if let Some(d) = day {
+        m.push(("date", d.clone()));
+    }
+    if let (Some(k), Some(until)) = (&mark, match &mark { Some(k) => get(Some(k), "snoozedUntil")?.cloned(), None => None }) {
+        if get(Some(k), "status")?.is_some_and(|s| s.is_str("snoozed")) {
+            m.push(("snoozedUntil", until));
+        }
+    }
+    let open = status.is_some_and(|s| s.is_str("open")) && (day.is_none() || mark.is_some());
+    if open && super::task_together::one_enough(Some(task))? {
+        m.push(("everyone", Jv::Bool(true)));
+    }
+    Ok(())
+}
+
 /// A contact rebuilder (802): on a `delivery_state_request` the packet built
 /// from the CURRENT store, `{gone}` (the entity is gone or the peer no
 /// longer in it), or `{need}`. The own name (`senderName`, `name`) stays an
@@ -624,16 +666,18 @@ pub fn rebuild(cx: &Context, a: &Jv) -> R<Jv> {
         obj(m)
     } else if is_kind(kind, "task_status_update") {
         let tasks = s.load()?;
-        let Some(task) = find_by(&tasks, |t| Ok(same(get(Some(t), "id")?, dom)))? else { return Ok(gone()) };
+        let (id, day) = of_day(dom)?;
+        let Some(task) = find_by(&tasks, |t| Ok(same(get(Some(t), "id")?, Some(&id))))? else { return Ok(gone()) };
         let members = get(Some(&task), "invitedMembers")?.cloned();
         let Some(mine) = own_member(members.as_ref(), me)? else { return Ok(gone()) };
         if !involved_in(a, members.as_ref(), peer, &mut asks)? {
             return Ok(if asks.is_empty() { gone() } else { need(asks) });
         }
-        // 3300n: my latest call-off (or lift) of this task travels along.
+        // 3300n: my latest call-off (or lift) of this task travels along — of
+        // a series' day only that day's.
         let mut marks = Vec::new();
         for (k, m) in entries(get(Some(&task), "cancelMarks")?) {
-            if same(get(Some(&m), "by")?, me) {
+            if day.as_ref().is_none_or(|d| same(Some(d), Some(&Jv::Str(k.clone())))) && same(get(Some(&m), "by")?, me) {
                 marks.push((k, m));
             }
         }
@@ -648,14 +692,13 @@ pub fn rebuild(cx: &Context, a: &Jv) -> R<Jv> {
             ("taskId", or_undef(get(Some(&task), "id")?.cloned())),
             ("deviceId", or_undef(me.cloned())),
             ("name", undef()),
-            ("status", or_undef(get(Some(&mine), "status")?.cloned())),
-            ("updatedAt", or_undef(get(Some(&mine), "updatedAt")?.cloned())),
         ];
+        state_of(&mut m, &task, &mine, day.as_ref())?;
         if let Some(&i) = idx.first() {
             let (k, mark) = &marks[i];
             m.push(("cancel", Jv::s(if truthy(get(Some(mark), "lifted")?) { "lift" } else { "set" })));
             m.push(("cancelAt", or_undef(get(Some(mark), "at")?.cloned())));
-            if k.as_slice() != u16s(ONE_OFF).as_slice() {
+            if day.is_none() && k.as_slice() != u16s(ONE_OFF).as_slice() {
                 m.push(("date", Jv::Str(k.clone())));
             }
         }
@@ -681,7 +724,8 @@ pub fn rebuild(cx: &Context, a: &Jv) -> R<Jv> {
     } else if is_kind(kind, "task_list_item_status") {
         let d = to_str(dom);
         let Some(sep) = index_of(&d, b':' as u16) else { return Ok(gone()) };
-        let (list_id, task_id) = (Jv::Str(d[..sep].to_vec()), Jv::Str(d[sep + 1..].to_vec()));
+        let (task_id, day) = of_day(Some(&Jv::Str(d[sep + 1..].to_vec())))?;
+        let list_id = Jv::Str(d[..sep].to_vec());
         let tasks = s.load()?;
         let hit = find_by(&tasks, |t| Ok(same(get(Some(t), "id")?, Some(&task_id)) && same(get(Some(t), "listId")?, Some(&list_id))))?;
         let Some(task) = hit else { return Ok(gone()) };
@@ -690,15 +734,15 @@ pub fn rebuild(cx: &Context, a: &Jv) -> R<Jv> {
         if !involved_in(a, members.as_ref(), peer, &mut asks)? {
             return Ok(if asks.is_empty() { gone() } else { need(asks) });
         }
-        obj(vec![
+        let mut m = vec![
             ("_t", Jv::s("task_list_item_status")),
             ("listId", list_id),
             ("taskId", task_id),
             ("deviceId", or_undef(me.cloned())),
             ("name", undef()),
-            ("status", or_undef(get(Some(&mine), "status")?.cloned())),
-            ("updatedAt", or_undef(get(Some(&mine), "updatedAt")?.cloned())),
-        ])
+        ];
+        state_of(&mut m, &task, &mine, day.as_ref())?;
+        obj(m)
     } else {
         return Err(CoreError::Format("day taskinvites rebuild: unknown kind".into()));
     };
@@ -821,6 +865,7 @@ fn receive(r: &mut Receive, a: &Jv) -> R<Jv> {
             ("peer", line.clone()),
             ("occDate", or_undef(m("date")?)),
             ("snoozedUntil", or_undef(m("snoozedUntil")?)),
+            ("everyone", Jv::Bool(matches!(m("everyone")?, Some(Jv::Bool(true))))),
         ])
     };
     if is_kind(ty, "task_invite") {

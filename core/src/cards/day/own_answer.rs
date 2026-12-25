@@ -22,6 +22,9 @@
 //!   member's done count, `reject` opens it again (`approved`, `rejected`),
 //!   sent as `decision`; where none waits any more, `nothing`.
 //!   [`waiting_reports`] names the ones to check;
+//! * where **one person is enough** (6659l, `task_together.rs`) a tap on the
+//!   finished task, and „Wieder öffnen", opens it for everybody: my `status`
+//!   „open" goes out with `everyone` — also from its creator who only set it;
 //! * on a task **taken in turns** the creator's tick counts for the one who is
 //!   up (Q1142, `approved`), sent as `decision`.
 //!
@@ -40,6 +43,7 @@ use super::day_rows::Me;
 use super::js::{def, get, or_undef, same, truthy};
 use super::members::{locked, member_list, member_on, own_member_index, turn};
 use super::task_invitations::{view_only, viewer_ids};
+use super::task_together::{first_done, one_enough};
 use super::tasks::{day_done, is_invited, key_text, obj, opt_index, parse_occ, position, Session, CANCEL_MARK_ONE_OFF};
 
 type R<T> = Result<T, CoreError>;
@@ -211,11 +215,14 @@ impl Session<'_> {
                 }
             }
         }
-        if me.only_set(m, &members)? {
-            return Ok(said("nothing"));
-        }
         if view_only(m) {
             return Ok(said("viewer"));
+        }
+        if truthy(a.me) && one_enough(m)? && first_done(master, day)?.is_some() {
+            return self.answer_open_for_all(me, master, day);
+        }
+        if me.only_set(m, &members)? {
+            return Ok(said("nothing"));
         }
         if members.is_empty() || !truthy(a.me) {
             let state = self.tick(a.id)?;
@@ -251,6 +258,19 @@ impl Session<'_> {
             return self.answer_status(a, me, "open", day);
         }
         self.answer_status(a, me, if done { "open" } else { "done" }, day)
+    }
+
+    /// What one person's done finished, opened again for everybody (6659l).
+    fn answer_open_for_all(&mut self, me: &Me, master: &Jv, day: Option<&Jv>) -> R<Jv> {
+        let id = get(Some(master), "id")?.cloned();
+        let Some((task, at)) = self.open_for_all(id.as_ref(), day)? else { return Ok(said("nothing")) };
+        let mut msg = self.status_fields(&task, me, "open", day, None)?;
+        msg.set("updatedAt", at);
+        msg.set("everyone", Jv::Bool(true));
+        let to = others(&task, me)?;
+        self.tell_viewers(&task);
+        let send = if to.is_empty() { Vec::new() } else { vec![packet("status", to, Jv::Obj(msg))] };
+        Ok(result("open", Some(task), send))
     }
 
     /// „Erledigung melden": my done waits on my entry until the creator decided.
@@ -344,6 +364,7 @@ impl Session<'_> {
         let until = if status == "snoozed" { a.until } else { None };
         let word = Jv::s(status);
         let Some(task) = self.my_status(a.id, a.me, a.name, Some(&word), until, a.own)? else { return Ok(said("gone")) };
+        self.tell_viewers(&task);
         let mut send = Vec::new();
         let msg = self.status_fields(&task, me, status, day, until)?;
         let to = others(&task, me)?;

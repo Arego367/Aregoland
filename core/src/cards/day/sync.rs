@@ -1064,9 +1064,11 @@ fn merge_task(f: &mut Facts, local: Option<&Jv>, incoming: Option<&Jv>) -> R<Jv>
         for (k, mark) in marks.iter() {
             derived = cancel_mark_applied(&derived, k, Some(mark))?;
         }
-        return Ok(derived);
+        return super::task_together::settled(&derived);
     }
-    Ok(Jv::Obj(out))
+    // 6659l: a foreign done comes without a newer master stamp — the merged
+    // people say whether the task is finished.
+    super::task_together::settled(&Jv::Obj(out))
 }
 
 /// `mergeMemberLists(newer, older, newerTaskTs)`; `None` = `undefined`.

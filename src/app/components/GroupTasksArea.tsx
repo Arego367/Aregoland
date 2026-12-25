@@ -11,7 +11,7 @@ import SectionTile, { type SectionTileTone } from "./SectionTile";
 import AddEntryButton from "./AddEntryButton";
 import { ConfirmDialog } from "./ui/AppDialog";
 import FixedTaskList from "./FixedTaskList";
-import { TaskPersonLine } from "./TaskCardParts";
+import { TaskDoneByLine, TaskPersonLine } from "./TaskCardParts";
 import { COMING_AT_ONCE_MAX, TASKS_AT_ONCE, TASKS_AT_ONCE_DEFAULT, filterComing, type AlltagStage, type ComingFilter, type ComingRange } from "@/app/lib/task-places";
 
 /**
@@ -55,15 +55,15 @@ export function SmallHead({ icon: Icon, label, count, showZero = false }: {
 /**
  * A finished task (4871): the title plain and muted, „Wieder öffnen" for
  * whoever may, beside it the pencil (creator only) and the trash. Deleting
- * asks first: the creator removes it for the whole group, everybody else
- * only on their own devices.
+ * asks first: it goes on my own devices only, and who else has a task I made
+ * is asked whether to keep it.
  */
-export function DoneTaskCard({ task, myDeviceId, ownIds, mine, series, onReopen, onEdit, onDelete }: {
+export function DoneTaskCard({ task, myDeviceId, ownIds, asksOthers, series, onReopen, onEdit, onDelete }: {
   task: Task;
   myDeviceId: string;
   ownIds: Set<string>;
-  /** I made it: deleting removes it for everybody. */
-  mine: boolean;
+  /** I made it and somebody else has it: they are asked whether to keep it (6659u). */
+  asksOthers: boolean;
   /** A day of a series: deleting takes all of it, and the question says so (6659s). */
   series?: boolean;
   onReopen?: () => void;
@@ -77,6 +77,7 @@ export function DoneTaskCard({ task, myDeviceId, ownIds, mine, series, onReopen,
       <div className="p-3">
         <div className="text-sm font-semibold truncate text-fg-muted">{task.title}</div>
         <TaskPersonLine task={task} myDeviceId={myDeviceId} ownIds={ownIds} dueDate={task.dueDate} />
+        <TaskDoneByLine item={task} myDeviceId={myDeviceId} ownIds={ownIds} />
         {(onReopen || onEdit || onDelete) && (
           <div className="flex gap-2 mt-2">
             {onReopen && (
@@ -100,7 +101,7 @@ export function DoneTaskCard({ task, myDeviceId, ownIds, mine, series, onReopen,
           open={asking}
           onOpenChange={setAsking}
           title={t("kreis.taskDeleteTitle", { title: task.title })}
-          description={mine ? t("kreis.taskDeleteForAll") : series ? `${t("day.taskDeleteFinalSeries")} ${t("kreis.taskDeleteForMe")}` : t("kreis.taskDeleteForMe")}
+          description={asksOthers ? t("kreis.taskDeleteAsksOthers") : series ? `${t("day.taskDeleteFinalSeries")} ${t("kreis.taskDeleteForMe")}` : t("kreis.taskDeleteForMe")}
           confirmLabel={t("day.editorDelete")}
           cancelLabel={t("common.cancel")}
           variant="delete"
@@ -415,7 +416,7 @@ export function GroupTasksPage({ open, coming, done, deletable, today, atOnce, s
                 open={askingAll}
                 onOpenChange={setAskingAll}
                 title={t("kreis.tasksDeleteDoneTitle", { count: deletable.length })}
-                description={t("kreis.tasksDeleteDoneHint")}
+                description={t("kreis.tasksDeleteDoneAsks")}
                 confirmLabel={t("day.editorDelete")}
                 cancelLabel={t("common.cancel")}
                 variant="delete"

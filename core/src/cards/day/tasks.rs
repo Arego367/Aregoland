@@ -1990,6 +1990,11 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
             };
             Some(Jv::Num(super::members::own_member_index(&members, g("myDeviceId"), &super::members::own_of(g("own")))?.map_or(-1.0, |i| i as f64)))
         }
+        // 6659l: who else of the group did the task, or its series' day `date`.
+        "doneBy" => Some(match def(g("task")) {
+            Some(t) => list(super::task_together::done_by(t, g("date"), g("myDeviceId"), &super::members::own_of(g("own")))?),
+            None => list(Vec::new()),
+        }),
         "memberOn" => super::members::member_on(g("member"), g("date"))?,
         "turn" => super::members::turn(g("task"), g("date"))?,
         "locked" => Some(Jv::Bool(super::members::locked(g("item"), g("myDeviceId"), &super::members::own_of(g("own")))?)),
@@ -2053,7 +2058,7 @@ pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         }
         "cancelMark" => (Ok(s.cancel_mark(g("taskId"), g("key"), g("mark"))?), false),
         "cascadeUp" => (Ok(s.cascade_up(g("taskId"))?), false),
-        "remoteStatus" => (Ok(Some(Jv::Bool(s.remote_status(g("taskId"), g("member"), g("occDate"), g("snoozedUntil"))?))), false),
+        "remoteStatus" => (Ok(Some(Jv::Bool(s.remote_status(g("taskId"), g("member"), g("occDate"), g("snoozedUntil"), matches!(g("everyone"), Some(Jv::Bool(true))))?))), false),
         "remoteReport" => (Ok(Some(Jv::Bool(s.remote_report(g("taskId"), g("member"), g("report"), g("occDate"), &super::members::own_of(g("own")))?))), false),
         "remoteDecision" => (Ok(Some(Jv::Bool(s.remote_decision(g("taskId"), g("memberDeviceId"), g("decision"), g("updatedAt"), g("occDate"), &super::members::own_of(g("own")))?))), false),
         "addList" => ret_of(s.add_list(g("input"), g("newId"))?),

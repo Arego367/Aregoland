@@ -31,7 +31,7 @@ import org.json.JSONObject
  * A withdrawal takes the invitation still waiting for that person out of the
  * queue, a leave my waiting state — either would arrive after it.
  *
- * A report and a decision (5.60, 4477rc) are parked per day of a series
+ * A state (6659l), a report and a decision (5.60, 4477rc) are parked per day of a series
  * (card 5 `key`); a family point (11.24, 4477xd) waits in this queue too, as
  * on the web. What stays parked goes again on the same line for all ten sorts.
  */
@@ -85,15 +85,21 @@ class TaskOutbox(
     override fun status(msg: JSONObject, to: List<String>) {
         val id = msg.optString("taskId")
         if (id.isEmpty() || silent(STATUS, id, null)) return
-        deliver(ROW_STATUS, "sendTaskStatusUpdate", to, JSONObject().put("kind", STATUS).put("taskId", id), hist = id) { peer -> named(msg, peer) }
+        val entry = JSONObject().put("kind", STATUS).put("taskId", id)
+        deliver(ROW_STATUS, "sendTaskStatusUpdate", to, entry, hist = histKey(entry, msg)) { peer -> named(msg, peer) }
     }
 
     override fun itemStatus(msg: JSONObject, to: List<String>) {
         val id = msg.optString("taskId")
         val list = msg.optString("listId")
         if (id.isEmpty() || list.isEmpty() || silent(ITEM_STATUS, id, list)) return
-        deliver(ROW_ITEM_STATUS, "sendTaskListItemStatus", to, JSONObject().put("kind", ITEM_STATUS).put("listId", list).put("taskId", id), hist = "$list:$id") { peer -> named(msg, peer) }
+        val entry = JSONObject().put("kind", ITEM_STATUS).put("listId", list).put("taskId", id)
+        deliver(ROW_ITEM_STATUS, "sendTaskListItemStatus", to, entry, hist = histKey(entry, msg)) { peer -> named(msg, peer) }
     }
+
+    /** A state's key in the history, the queue's own (card 5 `key`): one per day of a series (6659l). */
+    private fun histKey(entry: JSONObject, msg: JSONObject): String? =
+        pot.rule("key", JSONObject().put("item", JSONObject(entry.toString()).put("msg", msg))) as? String
 
     override fun report(msg: JSONObject, to: List<String>) {
         val id = msg.optString("taskId")

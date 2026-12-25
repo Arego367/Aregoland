@@ -200,6 +200,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
     var approval by rememberSaveable { mutableStateOf(r.of.approval) }
     var turnsOn by rememberSaveable { mutableStateOf(r.of.turns.isNotEmpty()) }
     var turnsFirst by rememberSaveable { mutableStateOf(r.of.turns.firstOrNull().orEmpty()) }
+    var oneEnough by rememberSaveable { mutableStateOf(r.of.oneEnough) }
     var visible by rememberSaveable { mutableStateOf(r.visible) }
     // Only a group's task is taken in turns.
     val turns = remember(people, withMe, turnsFirst) { if (r.group == null) null else day.tasks.turns(people, withMe || people.isEmpty(), turnsFirst) }?.takeIf { it.offered }
@@ -395,6 +396,8 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
             if (!ruleLocked) fields.put("recurrence", rule ?: undefMark())
             // Without a repetition the core lets the turns go.
             if (r.group != null) fields.put("turns", order?.let { JSONObject().put("order", JSONArray(it)) } ?: undefMark())
+                // „Eine Person reicht" (6659l): from two people, not in turns.
+                .put("oneEnough", if (turns != null && !turnsOn && oneEnough) true else undefMark())
             day.tasks.save(if (editing) task?.optString("id") else null, fields, rows, switches, hasDue && (ruleLocked || rule != null), waitsFor, photos, picked, whom)
         }
     }
@@ -490,6 +493,9 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                         if (!locked) r.of.task?.optString("id")?.let { TaskSendingLine(day, false, it) }
                         WhomPart(day, r, people, { people = it }, withMe) { withMe = it }
                         if (locked) LockedLine(label(R.string.day__editorMembersReadOnly))
+                        if (turns != null && !turnsOn && !locked) {
+                            SwitchLine(label(R.string.day__oneEnough), label(if (oneEnough) R.string.day__oneEnoughOn else R.string.day__oneEnoughOff), oneEnough) { oneEnough = it }
+                        }
                         if (turns != null) TurnsPart(turnsOn, { turnsOn = it }, turns, hasDue && (ruleLocked || rep.on), { turnName(r, it, people) }) { turnsFirst = it }
                         if (place != null) {
                             SwitchLine(label(R.string.day__taskVisibleGroup), if (visible) label(R.string.day__taskVisibleOn, place) else label(R.string.day__taskVisibleOff), visible) { visible = it }

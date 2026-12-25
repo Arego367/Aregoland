@@ -3,6 +3,8 @@ package eu.aregoland.app.live
 import android.util.Log
 import eu.aregoland.app.day.FamilyPoints
 import eu.aregoland.app.day.ReceivedTasks
+import eu.aregoland.app.day.TaskAnswers
+import eu.aregoland.app.day.TaskSend
 import eu.aregoland.app.day.member
 import eu.aregoland.app.day.provenOn
 import eu.aregoland.app.people.ShareGate
@@ -32,10 +34,12 @@ import org.json.JSONObject
 class TaskInbox(
     private val core: AppCore,
     private val notices: ShareNotices,
+    send: TaskSend,
     me: () -> String?,
 ) : PacketTaker {
     private val shares = ShareGate(core, me, notices::waiting)
-    private val tasks = ReceivedTasks(core) { kind, id, line -> shares.withdraw(kind, id, line, core.provenOn(line)) }
+    private val answers = TaskAnswers(core, send)
+    private val tasks = ReceivedTasks(core, answers::toViewers) { kind, id, line -> shares.withdraw(kind, id, line, core.provenOn(line)) }
 
     private val points = FamilyPoints(core, tasks.store)
 

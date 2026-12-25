@@ -38,9 +38,10 @@ export function splitRoundRows<T extends { date: string; onlyHere?: boolean }>(
 /**
  * 4220r: a group task is done when its people are done — each invited one
  * has a status of their own (5.41). Viewers do not count; without invited
- * people my own status stands.
+ * people my own status stands, and where one of them is enough the task's
+ * (6659l).
  */
-export function circleTaskDone(task: { status?: string; invitedMembers?: ReadonlyArray<{ status?: string }> }): boolean {
+export function circleTaskDone(task: { status?: string; oneEnough?: boolean; invitedMembers?: ReadonlyArray<{ status?: string }> }): boolean {
   const text = (s: unknown): string | null => (typeof s === "string" ? s : null);
-  return roundAsk<boolean>({ q: "taskDone", status: text(task.status), members: (task.invitedMembers ?? []).map((m) => text(m.status)) });
+  return roundAsk<boolean>({ q: "taskDone", status: text(task.status), members: (task.oneEnough ? [] : task.invitedMembers ?? []).map((m) => text(m.status)) });
 }

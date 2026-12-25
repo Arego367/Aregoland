@@ -1305,6 +1305,12 @@ export interface TaskStatusUpdateMessage extends AckablePacket {
    */
   cancel?: 'set' | 'lift';
   cancelAt?: string;
+  /**
+   * 6659l: with `status: 'open'` on a task where one person is enough — it was
+   * finished and is open again for everybody, as of `updatedAt`. An older
+   * receiver ignores the field and reads the sender's own „open".
+   */
+  everyone?: boolean;
 }
 
 /**

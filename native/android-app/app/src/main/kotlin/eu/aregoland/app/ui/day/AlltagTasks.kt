@@ -267,6 +267,7 @@ private fun TaskHead(task: TaskCardRow, paint: DayPaint, modifier: Modifier) {
             }
         }
         PersonLine(task.people, task.due)
+        DoneByLine(task.doneBy)
         if (task.block != null || task.pending || task.isNew || task.onlySet || task.viewOnly) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 task.block?.let { BlockPill(it, paint) }
@@ -287,6 +288,25 @@ private fun TaskHead(task: TaskCardRow, paint: DayPaint, modifier: Modifier) {
                 color = colors.warning,
             )
         }
+    }
+}
+
+/** „Lea hat erledigt" (6659l, the web's `TaskDoneByLine`): who else did it; it wraps, and nobody is no line. */
+@Composable
+private fun DoneByLine(people: List<String>) {
+    if (people.isEmpty()) return
+    val colors = Aregoland.colors
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Glyph(R.drawable.ic_check, null, tint = colors.accent, size = 14.dp)
+        Text(
+            when (people.size) {
+                1 -> label(R.string.day__taskDoneByOne, people[0])
+                2 -> label(R.string.day__taskDoneByTwo, people[0], people[1])
+                else -> label(R.string.day__taskDoneByMore, people[0], (people.size - 1).toString())
+            },
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.text,
+        )
     }
 }
 
@@ -423,6 +443,7 @@ private fun FinishedRow(task: FinishedTask, onReopen: () -> Unit) {
         Column(Modifier.weight(1f).padding(vertical = 8.dp).semantics(mergeDescendants = true) {}) {
             Text(task.title, style = MaterialTheme.typography.bodyMedium, color = colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Small(line)
+            DoneByLine(task.doneBy)
         }
         if (task.reopens) {
             TextButton(onClick = onReopen, modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = again }) {
