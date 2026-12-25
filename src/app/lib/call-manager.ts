@@ -1308,14 +1308,23 @@ export class CallManager {
 
   /** Kamera wechseln (Front ↔ Back) und Track auf PC ersetzen. */
   async switchCamera(): Promise<void> {
-    let newTrack: MediaStreamTrack | null = null;
+    let newTrack: MediaStreamTrack;
     try {
-      newTrack = await this.media.switchCamera();
+      const got = await this.media.switchCamera();
+      if (!got) return;
+      // The old camera runs again; the 1:1 window has no button for this way.
+      if (got.refused) logCallDiag('Kamera-Wechsel im Anruf nicht möglich', String(got.refused));
+      newTrack = got.track;
     } catch (err) {
-      // The running camera stays; the 1:1 window has no button for this way.
-      logCallDiag('Kamera-Wechsel im Anruf nicht möglich', String(err));
+      if ((err as Error)?.name === 'MediaAcquireCancelledError') return;
+      // 6964: neither camera came back — off for the others too, and the window says why.
+      logCallDiag('Kamera nach dem Wechsel weg', String(err));
+      await this.setCamera(false);
+      this.cameraProblem = cameraProblemOf(err);
+      this.emitStreams();
+      return;
     }
-    if (!newTrack || !this.pc) return;
+    if (!this.pc) return;
 
     // Track auf dem RTCPeerConnection ersetzen (kein Renegotiation noetig).
     // 5984h: on the camera's own line as the core picks it (`cameraTx`) — the

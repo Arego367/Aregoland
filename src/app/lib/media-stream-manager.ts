@@ -16,10 +16,16 @@
 import { logCallDiag } from '@/app/lib/call-diagnostics';
 import { logDiag } from '@/app/lib/diagnostics';
 import { testCallsSilent } from '@/app/lib/test-app';
-import { ownTracksSwitched, switchOwnTrack } from '@/app/lib/call-track-switch';
+import { betweenCameras, ownTracksSwitched, switchOwnTrack } from '@/app/lib/call-track-switch';
 import { cameraProblemOf, type CameraProblem } from '@/app/lib/camera-problem';
 
 export type MediaKind = 'audio' | 'video';
+
+/** 6964: the camera that runs after front ↔ back; `refused` — why it is still the old one. */
+export interface CameraSwitch {
+  track: MediaStreamTrack;
+  refused: unknown;
+}
 
 export interface AcquireResult {
   stream: MediaStream;
@@ -145,6 +151,8 @@ export class MediaStreamManager {
   private currentFacingMode: 'user' | 'environment' = 'user';
   // 2943 — bumped by every cleanup(); lets a pending acquire() notice it was cancelled.
   private gen = 0;
+  /** 6964 — settles when the running front ↔ back is through. */
+  private switching: Promise<void> | null = null;
 
   // ── Stream anfordern ──────────────────────────────────────────────────────
 
@@ -300,6 +308,12 @@ export class MediaStreamManager {
   async cameraOn(): Promise<MediaStreamTrack> {
     const stream = this.stream;
     if (!stream) throw new MediaAcquireCancelledError();
+    const switching = this.switching;
+    if (switching) {
+      // 6964: a phone opens one camera at a time — the switch ends first.
+      await switching;
+      if (this.stream !== stream) throw new MediaAcquireCancelledError();
+    }
     const live = stream.getVideoTracks().find((t) => t.readyState === 'live');
     if (live) { switchOwnTrack(live, true); return live; }
     const myGen = this.gen;
@@ -333,48 +347,58 @@ export class MediaStreamManager {
   // ── Kamera-Wechsel (Front ↔ Back) ────────────────────────────────────────
 
   /**
-   * Kamera wechseln ohne den Audio-Track zu unterbrechen.
-   * Stoppt nur den alten Video-Track, fordert neuen an, fügt ihn dem Stream hinzu.
-   * Gibt den neuen Video-Track zurück (für replaceTrack auf RTCPeerConnection).
-   * Gibt null zurück wenn kein Video-Track vorhanden.
-   * 6809: throws when the other camera cannot be had (the running one stays);
-   * a hang-up or „Kamera aus" meanwhile stops the late track and throws
-   * `MediaAcquireCancelledError`.
+   * Front ↔ back; the microphone runs on. Answers the camera now in the
+   * stream, for the lines to the others — null without a camera to change.
+   *
+   * 6964: the running camera is stopped BEFORE the other one is asked for. Many
+   * phones open only one at a time: a Galaxy A17 refused the second with
+   * NotReadableError as long as the first ran, so the switch never worked there.
+   * Is the other one refused, the first is fetched again and comes back with
+   * the reason in `refused`. Is that one gone too, this throws, and the stopped
+   * track stays in the stream until the caller turns the camera off.
+   * 6809: a hang-up or „Kamera aus" meanwhile stops the late track and throws
+   * `MediaAcquireCancelledError`. A second tap while one switch runs does nothing.
    */
-  async switchCamera(): Promise<MediaStreamTrack | null> {
+  async switchCamera(): Promise<CameraSwitch | null> {
     const stream = this.stream;
-    if (!stream) return null;
-    const oldVideoTrack = stream.getVideoTracks()[0];
-    if (!oldVideoTrack) return null;
-
-    // Facing Mode umschalten
-    this.currentFacingMode = this.currentFacingMode === 'user' ? 'environment' : 'user';
-    console.log('[MediaStreamManager] Kamera-Wechsel →', this.currentFacingMode);
-
+    const old = stream?.getVideoTracks()[0];
+    if (!stream || !old || this.switching) return null;
+    const run = this.otherCamera(stream, old);
+    this.switching = run.then(() => {}, () => {});
+    betweenCameras(old, true);
     try {
-      const newVideoStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: this.currentFacingMode },
-      });
-      const newVideoTrack = newVideoStream.getVideoTracks()[0];
-      if (this.stream !== stream || !stream.getVideoTracks().includes(oldVideoTrack)) {
-        newVideoStream.getTracks().forEach((t) => t.stop());
+      return await run;
+    } finally {
+      this.switching = null;
+      betweenCameras(old, false);
+    }
+  }
+
+  private async otherCamera(stream: MediaStream, old: MediaStreamTrack): Promise<CameraSwitch> {
+    const before = this.currentFacingMode;
+    const other = before === 'user' ? 'environment' : 'user';
+    const open = async (facingMode: 'user' | 'environment') => {
+      const wanted = () => this.stream === stream && stream.getVideoTracks().includes(old);
+      if (!wanted()) throw new MediaAcquireCancelledError();
+      const got = await getUserMediaNoted({ video: { facingMode } });
+      const track = got.getVideoTracks()[0];
+      if (!track || !wanted()) {
+        got.getTracks().forEach((t) => t.stop());
         throw new MediaAcquireCancelledError();
       }
-
-      // Alten Track stoppen und aus Stream entfernen
-      oldVideoTrack.stop();
-      stream.removeTrack(oldVideoTrack);
-
-      // Neuen Track hinzufügen
-      stream.addTrack(newVideoTrack);
-
-      console.log('[MediaStreamManager] Kamera gewechselt:', newVideoTrack.label);
-      return newVideoTrack;
-    } catch (err) {
-      console.error('[MediaStreamManager] Kamera-Wechsel fehlgeschlagen:', err);
-      // Facing Mode zurücksetzen
-      this.currentFacingMode = this.currentFacingMode === 'user' ? 'environment' : 'user';
-      throw err;
+      track.enabled = old.enabled;
+      stream.removeTrack(old);
+      stream.addTrack(track);
+      this.currentFacingMode = facingMode;
+      logDiag('sensors', 'camera switched (call)', `facing=${facingMode}`);
+      return track;
+    };
+    old.stop();
+    try {
+      return { track: await open(other), refused: null };
+    } catch (refused) {
+      if (refused instanceof MediaAcquireCancelledError) throw refused;
+      return { track: await open(before), refused };
     }
   }
 

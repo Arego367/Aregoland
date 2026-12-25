@@ -11,6 +11,7 @@ import CallOverlay from '@/app/components/CallOverlay';
 import type { CallManager } from '@/app/lib/call-manager';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
 import { CAMERA_PROBLEM_TEXT, type CameraProblem } from '@/app/lib/camera-problem';
+import type { SpaceCallManager } from '@/app/lib/space-call-manager';
 import { MediaStreamManager, cameraRefused } from '@/app/lib/media-stream-manager';
 
 const ANSWERS: ReadonlyArray<readonly [string, CameraProblem]> = [
@@ -20,14 +21,15 @@ const ANSWERS: ReadonlyArray<readonly [string, CameraProblem]> = [
   ['NotReadableError', 'failed'],
 ];
 
-/** While `ask` runs, a request with a camera is refused under this name (or gets `camera`); a sound-only one gets an empty stream. */
-async function cameraAnswers<T>(name: string | MediaStream, ask: () => Promise<T>): Promise<T> {
+/** While `ask` runs, a request with a camera is refused under this name (or gets `camera`, or what the stand-in answers); a sound-only one gets an empty stream. */
+async function cameraAnswers<T>(name: string | MediaStream | ((c: MediaTrackConstraints) => MediaStream), ask: () => Promise<T>): Promise<T> {
   const media = navigator.mediaDevices;
   const own = Object.getOwnPropertyDescriptor(media, 'getUserMedia');
   Object.defineProperty(media, 'getUserMedia', {
     configurable: true,
     value: async (c: MediaStreamConstraints) => {
       if (c.video && typeof name === 'string') throw new DOMException('test', name);
+      if (c.video && typeof name === 'function') return name(c.video as MediaTrackConstraints);
       if (c.video) return name;
       return new MediaStream();
     },
@@ -40,16 +42,78 @@ async function cameraAnswers<T>(name: string | MediaStream, ask: () => Promise<T
   }
 }
 
-/** „Kamera an" (`turnOn`) or front ↔ back with each answer: not done, and `problem` names the reason. */
-export async function checkCameraProblem(what: string, turnOn: () => Promise<boolean | void>, problem: () => CameraProblem | null, switching = false): Promise<void> {
-  for (const [name, reason] of ANSWERS) {
-    const want = switching && reason !== 'refused' ? 'notSwitched' : reason;
+/** „Kamera an" (`turnOn`) with each answer: not done, and `problem` names the reason. */
+export async function checkCameraProblem(what: string, turnOn: () => Promise<boolean | void>, problem: () => CameraProblem | null): Promise<void> {
+  for (const [name, want] of ANSWERS) {
     if (await cameraAnswers(name, turnOn) === true) throw new Error(`${what}: trotz ${name} gilt die Kamera als an`);
     if (problem() !== want) throw new Error(`${what}: ${name} meldet ${problem() ?? 'nichts'} statt ${want}`);
     const key = CAMERA_PROBLEM_TEXT[want];
     const text = i18n.t(key);
     if (!text || text === key) throw new Error(`kein Text für ${key}`);
   }
+}
+
+/**
+ * 6964: front ↔ back on a phone that opens one camera at a time, as the Galaxy
+ * A17 does: a request while the call's camera still runs is refused with
+ * NotReadableError. The switch brings the other camera; is that one refused,
+ * the old one runs again and the reason is named; is neither there, the camera
+ * is off and the button brings it back. Drawn pictures (`draw`) stand in. The
+ * call's camera is on before and after it.
+ */
+export async function checkCameraSwitch(a: SpaceCallManager, problem: () => CameraProblem | null, draw: () => MediaStream): Promise<void> {
+  const cameras = () => a.getLocalStream()?.getVideoTracks() ?? [];
+  const phone = async (what: string, refused: (string | null)[], ask: () => Promise<unknown>) => {
+    const asked: string[] = [];
+    await cameraAnswers((c) => {
+      if (cameras().some((t) => t.readyState === 'live')) throw new DOMException('one camera at a time', 'NotReadableError');
+      const name = refused[asked.length];
+      asked.push(String(c.facingMode));
+      if (name) throw new DOMException('test', name);
+      return draw();
+    }, ask);
+    if (asked.length !== refused.length) throw new Error(`${what}: ${asked.length} statt ${refused.length} Kameras kamen an die Reihe (${asked.join(', ') || 'die laufende Kamera war noch an'})`);
+    return asked;
+  };
+  const runs = (what: string, before: MediaStreamTrack | undefined, want: CameraProblem | null) => {
+    const [track, ...more] = cameras();
+    if (!track || more.length || track.readyState !== 'live' || !a.isCameraEnabled()) throw new Error(`${what}: danach läuft die Kamera nicht (${cameras().map((t) => t.readyState).join(', ') || 'keine'})`);
+    if (track === before) throw new Error(`${what}: es blieb dieselbe Kameraspur`);
+    if (problem() !== want) throw new Error(`${what}: gemeldet wird ${problem() ?? 'nichts'} statt ${want ?? 'nichts'}`);
+  };
+  const there = await phone('Kamera wechseln', [null], () => a.switchCamera().then(() => runs('Kamera wechseln', undefined, null)));
+  for (const [name, reason] of ANSWERS) {
+    const before = cameras()[0];
+    const asked = await phone(`Kamera wechseln, ${name}`, [name, null], () => a.switchCamera());
+    runs(`Kamera wechseln, ${name}`, before, reason === 'refused' ? 'refused' : 'notSwitched');
+    if (asked[0] === asked[1] || asked[1] !== there[0]) throw new Error(`Kamera wechseln, ${name}: gefragt wurde nach ${asked.join(', dann ')}, vorher lief ${there[0]}`);
+  }
+  await phone('Kamera wechseln, keine mehr da', ['NotReadableError', 'NotReadableError'], () => a.switchCamera());
+  if (cameras().length) throw new Error('Kamera wechseln, keine mehr da: die Kamera gilt noch als an');
+  if (problem() !== 'failed') throw new Error(`Kamera wechseln, keine mehr da: gemeldet wird ${problem() ?? 'nichts'} statt failed`);
+  await phone('Kamera wieder an', [null], () => a.setCamera(true));
+  runs('Kamera wieder an', undefined, null);
+  // Two taps at once are one switch, and the last picture is the one that goes on.
+  const before = cameras()[0];
+  await phone('Kamera wechseln, zweimal getippt', [null], () => Promise.all([a.switchCamera(), a.switchCamera()]));
+  runs('Kamera wechseln, zweimal getippt', before, null);
+}
+
+/**
+ * 6964: front ↔ back with the device's own cameras, in the running 1:1 call
+ * `a` whose camera is on. Answers false on a device that names no front and
+ * back camera (a computer); else the other one runs after it.
+ */
+export async function checkOwnCamerasSwitch(a: CallManager): Promise<boolean> {
+  const facing = () => a.getLocalStream()?.getVideoTracks()[0]?.getSettings().facingMode;
+  const inputs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+  const before = facing();
+  if (inputs.length < 2 || (before !== 'user' && before !== 'environment')) return false;
+  await a.switchCamera();
+  const track = a.getLocalStream()?.getVideoTracks()[0];
+  if (track?.readyState !== 'live') throw new Error(`nach dem Kamera-Wechsel läuft keine Kamera (${a.getCameraProblem() ?? 'kein Grund'})`);
+  if (facing() === before) throw new Error(`der Kamera-Wechsel blieb auf derselben Kamera (${before}, ${inputs.length} Kameras)`);
+  return true;
 }
 
 /** Starting, accepting or joining with a camera that is not there: the sound comes, the reason with it. */

@@ -3258,17 +3258,24 @@ export class SpaceCallManager {
 
   async switchCamera(): Promise<void> {
     this.callbacks.onCameraProblem?.(null);
-    let newTrack: MediaStreamTrack | null;
+    const old = this.media.getStream()?.getVideoTracks()[0] ?? null;
+    let newTrack: MediaStreamTrack;
     try {
-      newTrack = await this.media.switchCamera();
-    } catch (err) {
-      if (!(err instanceof MediaAcquireCancelledError)) {
-        logCallDiag('Haus-Anruf: Kamera-Wechsel nicht möglich', String(err));
-        this.callbacks.onCameraProblem?.(cameraSwitchProblemOf(err));
+      const got = await this.media.switchCamera();
+      if (!got) return;
+      newTrack = got.track;
+      if (got.refused) {
+        logCallDiag('Haus-Anruf: Kamera-Wechsel nicht möglich', String(got.refused));
+        this.callbacks.onCameraProblem?.(cameraSwitchProblemOf(got.refused));
       }
+    } catch (err) {
+      if (err instanceof MediaAcquireCancelledError) return;
+      // 6964: neither camera came back — off for the others too, and the window says why.
+      logCallDiag('Haus-Anruf: Kamera nach dem Wechsel weg', String(err));
+      await this.setCamera(false);
+      this.callbacks.onCameraProblem?.(cameraProblemOf(err));
       return;
     }
-    if (!newTrack) return;
 
     if (this.mode === 'sfu' && this.livekit) {
       // Im SFU-Modus den Kamera-Track in der LiveKit-Publication tauschen.
@@ -3276,10 +3283,10 @@ export class SpaceCallManager {
     } else {
       // Track bei allen Mesh-Peers ersetzen
       for (const [, peer] of this.meshPeers) {
-        const sender = peer.pc.getSenders().find(s => s.track?.kind === 'video');
-        if (sender) {
-          await sender.replaceTrack(newTrack);
-        }
+        // 6964: the camera's own line — the first video sender may carry the shared screen.
+        const sender = peer.pc.getSenders().find((s) => old && s.track === old);
+        if (sender) await sender.replaceTrack(newTrack);
+        else if (peer.negotiated && !peer.plainFrames) this.addTrackToPeer(peer, newTrack, this.media.getStream()!); // the old one was still waiting for its line
       }
     }
 

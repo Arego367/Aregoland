@@ -14,7 +14,7 @@ export function cameraProblemOf(error: unknown): CameraProblem {
   return 'failed';
 }
 
-/** Front ↔ back failed: the camera that runs keeps running, so none is missing or off. */
+/** Front ↔ back failed and the old camera runs again (6964), so none is missing or off. */
 export function cameraSwitchProblemOf(error: unknown): CameraProblem {
   return cameraProblemOf(error) === 'refused' ? 'refused' : 'notSwitched';
 }

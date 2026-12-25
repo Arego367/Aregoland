@@ -109,7 +109,7 @@ import { holdLeaveProbe, houseLeaveLines } from '@/app/lib/testmode/house-partne
 import { SpaceCallManager } from '@/app/lib/space-call-manager';
 import type { CameraProblem } from '@/app/lib/camera-problem';
 import { isLinuxWebKit } from '@/app/lib/frame-e2ee';
-import { checkCameraButton, checkCameraProblem, checkCameraProblemAtStart } from '@/app/lib/testmode/camera-problem-check';
+import { checkCameraButton, checkCameraProblem, checkCameraProblemAtStart, checkCameraSwitch, checkOwnCamerasSwitch } from '@/app/lib/testmode/camera-problem-check';
 import { houseCallE2EE } from '@/app/lib/testmode/house-call-e2ee';
 import { loadOwnSenderKey } from '@/app/lib/sender-keys';
 import { houseCallChannelId } from '@/app/lib/house-call-guest';
@@ -8861,6 +8861,10 @@ const cameraSwitch = scenarioOf({
         // now says whether the camera gave frames, they went out, and came in.
         if (!live) throw new Error(`das Bild kam bei der Gegenseite nicht an (${remoteVideo().length} Bildspur(en); A: ${await a.videoReport()}; B: ${await b.videoReport()})`);
         if (!await pictureDrawn(() => remoteVideo().find((t) => !t.muted), CAMERA_SWITCH_WAIT_MS, ctx.signal)) throw new Error(`das Kamerabild kam an, wurde bei der Gegenseite aber nicht zum Bild (B: ${await b.videoReport()})`);
+        // 6964: a phone's own front and back camera, for real.
+        const switched = await checkOwnCamerasSwitch(a);
+        ctx.figures?.({ cameraSwitched: switched ? 1 : 0 });
+        if (switched && !await pictureDrawn(() => remoteVideo().find((t) => !t.muted), CAMERA_SWITCH_WAIT_MS, ctx.signal)) throw new Error(`nach dem Kamera-Wechsel kam bei der Gegenseite kein Bild an (A: ${await a.videoReport()}; B: ${await b.videoReport()})`);
       });
       await ctx.step('off', async () => {
         if (!await a.setCamera(false)) throw new Error('die Kamera ging nicht aus');
@@ -9263,8 +9267,12 @@ const midCallMedia = scenarioOf({
         await checkCameraProblem('Kamera an', () => a.setCamera(true), () => cameraProblem);
         await cameraOn();
         if (cameraProblem) throw new Error(`die Kamera ist an, gemeldet bleibt ${cameraProblem}`);
-        await checkCameraProblem('Kamera wechseln', () => a.switchCamera(), () => cameraProblem, true);
-        if (!a.isCameraEnabled()) throw new Error('nach dem gescheiterten Wechsel ist die Kamera aus');
+        // 6964: front ↔ back where only one camera opens at a time; the picture below is the last one switched to.
+        await checkCameraSwitch(a, () => cameraProblem, () => {
+          const camera = drawnPicture();
+          cameras.push(camera);
+          return camera.stream;
+        });
         await decodes(b, 'B', 'camera');
         await hears('nach „Kamera an“');
         await sealed(b, idB, 'nach „Kamera an“');

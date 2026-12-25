@@ -20,6 +20,15 @@ export function switchOwnTrack(track: MediaStreamTrack, on: boolean): void {
   ownTracksSwitched();
 }
 
+/** 6964: cameras stopped for front ↔ back, the other one not there yet — the camera still counts as on. */
+const between = new WeakSet<MediaStreamTrack>();
+
+export function betweenCameras(track: MediaStreamTrack, on: boolean): void {
+  if (on) between.add(track);
+  else between.delete(track);
+  ownTracksSwitched();
+}
+
 function subscribe(tell: () => void): () => void {
   listeners.add(tell);
   return () => { listeners.delete(tell); };
@@ -28,6 +37,6 @@ function subscribe(tell: () => void): () => void {
 /** `mic`: null while the call has no microphone track yet. `camera`: a running camera whose picture goes out. */
 export function useOwnTracksOn(stream: MediaStream | null): { mic: boolean | null; camera: boolean } {
   const micOn = () => stream?.getAudioTracks()[0]?.enabled ?? null;
-  const cameraOn = () => stream?.getVideoTracks().some((t) => t.readyState === 'live' && t.enabled) ?? false;
+  const cameraOn = () => stream?.getVideoTracks().some((t) => t.enabled && (t.readyState === 'live' || between.has(t))) ?? false;
   return { mic: useSyncExternalStore(subscribe, micOn), camera: useSyncExternalStore(subscribe, cameraOn) };
 }
