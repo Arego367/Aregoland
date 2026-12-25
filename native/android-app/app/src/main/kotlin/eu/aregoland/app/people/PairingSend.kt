@@ -40,11 +40,15 @@ import java.util.concurrent.Executors
  *    `symAfter`/`symRetry` for the short resend after `delivered:false`
  *    (448bw); the drain: `outbox` `running`, `pairing` `redeliver`.
  *
+ * The proof of a redeemed code (1859): each send reads the secret of the
+ * target's code I redeemed ([ShortCodeRedeem]) and proves it in the seal, so
+ * a resend and the outbox prove it too (4477aag). Without one the target
+ * connects because it asked me.
+ *
  * Not on Android yet: the Signal bundle in the payload (no native Signal),
  * my account key with its two proofs (the native app holds no account key —
- * the contact pairs without the anchor, as the web does without them, P14),
- * the proof of a redeemed code (no native code redeem). Profiles' jobs are
- * left to the profile's keys, which this app does not hold.
+ * the contact pairs without the anchor, as the web does without them, P14).
+ * Profiles' jobs are left to the profile's keys, which this app does not hold.
  *
  * Blocking (the line, the key store, the resend's pauses): off the main thread.
  */
@@ -127,7 +131,8 @@ class PairingSend(
         key ?: return NOTHING
         val full = payload(identity, now)
         val sealed = try {
-            val content = people("pairing", JSONObject().put("q", "sealName").put("payload", full).put("proof", JSONObject.NULL)) as String
+            val proof = if (plan.optBoolean("proof")) codeProof(identity.deviceId, target, now) else null
+            val content = people("pairing", JSONObject().put("q", "sealName").put("payload", full).put("proof", proof ?: JSONObject.NULL)) as String
             sealForRecipient(target, key.toString(), content)
         } catch (_: CoreFault) {
             return NOTHING
@@ -137,6 +142,12 @@ class PairingSend(
             .put(JSONArray().put("payload").put(Base64.encodeToString(stripped.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)))
             .put(JSONArray().put("sealed").put(sealed))
         return post(SYM, identity, target, body.toString())
+    }
+
+    /** The proof that I redeemed a code of [target] (`redeemedPairingKeyFor`, `pairingProof`); null when I redeemed none. */
+    private fun codeProof(me: String, target: String, now: Long): String? {
+        val k = people("offers", JSONObject().put("q", "redeemedFor").put("issuer", target).put("now", now)).orNull() as? String ?: return null
+        return people("offers", JSONObject().put("q", "proof").put("k", k).put("sender", me).put("target", target)) as String
     }
 
     /**

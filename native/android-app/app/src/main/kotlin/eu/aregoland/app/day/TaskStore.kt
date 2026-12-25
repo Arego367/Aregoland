@@ -114,12 +114,16 @@ internal class TaskStore(
 
     /** `syncValueChanged("reward_config")`: the reward's setting and its settled weeks are one value of the account — its stamp, then the note. */
     private fun rewardChanged() {
-        val value = ask("rwLoad") as? JSONObject ?: return
+        valueChanged(POT_REWARD, ask("rwLoad") as? JSONObject ?: return)
+    }
+
+    /** `syncValueChanged(pot)`: a setting that is one value of the account — its stamp when [value] is new, then the note for the own devices. */
+    internal fun valueChanged(pot: String, value: JSONObject) {
         val plan = JSONTokener(
-            sync(JSONObject().put("op", "valueSend").put("pot", POT_REWARD).put("key", "aregoland_sync_at_$POT_REWARD").put("ser", value.toString())),
+            sync(JSONObject().put("op", "valueSend").put("pot", pot).put("key", "aregoland_sync_at_$pot").put("ser", value.toString())),
         ).nextValue().orNull() as? JSONObject
         if (plan?.optBoolean("send") != true) return
-        noteChanged(POT_REWARD, JSONObject().put("id", VALUE_ID).put("updatedAt", plan.optString("updatedAt")))
+        noteChanged(pot, VALUE_ID, plan.optString("updatedAt"))
     }
 
     private fun deviceName(): String = core.ask(CARD_ACCOUNT, "identity", JSONObject().put("q", "deviceName")).orNull() as? String ?: ""

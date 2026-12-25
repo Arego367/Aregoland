@@ -27,9 +27,18 @@ data class ShoppingCard(val stores: List<ShoppingStore>) {
     val open: Int get() = stores.sumOf { s -> s.lines.count { it.buyers.isEmpty() } }
 }
 
+/** Somebody of the household, or who could be: the device and its shown name. */
+data class HouseholdPerson(val id: String, val name: String)
+
+/** The list's own page (4477zk): its lines whether it stands under „Listen" or not, who shares it besides me, and the contacts who do not. */
+data class ShoppingPage(val card: ShoppingCard, val others: List<HouseholdPerson>, val addable: List<HouseholdPerson>) {
+    /** Something is bought: „Erledigtes aufräumen" has something to do. */
+    val bought: Boolean get() = card.open < card.total
+}
+
 /**
- * The shopping list under „Listen" (card 5 5.62, 4477zj) — the web's
- * `ShoppingListBlock` with `shopping-list-place.ts`. The rules are the
+ * The shopping list under „Listen" (card 5 5.62, 4477zj) and its page (4477zk) — the web's
+ * `ShoppingListBlock` and `ShoppingListManager` with `shopping-list-place.ts`. The rules are the
  * core's; every change goes through [HouseholdList], so it also reaches my
  * own devices and the household.
  *
@@ -40,10 +49,34 @@ class DayShopping internal constructor(private val core: AppCore, private val na
 
     /** The list, reckoned from the meal plan first; null while it does not stand under „Listen". */
     fun read(): ShoppingCard? {
+        val items = items()
+        return if (shown(items)) card(items) else null
+    }
+
+    /** The list's page, with the household. */
+    fun page(): ShoppingPage {
+        val me = core.myDeviceId() ?: ""
+        val members = rows(list.ask("shopActive")).mapNotNull { it.member("deviceId") as? String }
+        return ShoppingPage(
+            card = card(items()),
+            others = members.filter { it != me }.map { HouseholdPerson(it, nameOf(it, me)) },
+            addable = names.contacts().mapNotNull { c ->
+                val id = c.optString("deviceId")
+                if (id.isEmpty() || id in members) null else HouseholdPerson(id, names.peerLabel(id, unknownName, c.member("displayName") as? String))
+            },
+        )
+    }
+
+    /** Whether the list stands under „Listen" — there is only one. */
+    fun exists(): Boolean = shown(items())
+
+    private fun items(): List<JSONObject> {
         // A plan that cannot be read must not take the list away.
         runCatching { list.fromMealPlan() }.onFailure { android.util.Log.w("DayShopping", "meal plan not reckoned", it) }
-        val items = rows(list.ask("shopItems")).filter { it.member("removed") != true }
-        if (!shown(items)) return null
+        return rows(list.ask("shopItems")).filter { it.member("removed") != true }
+    }
+
+    private fun card(items: List<JSONObject>): ShoppingCard {
         val me = core.myDeviceId() ?: ""
         val known = HashMap<String, String>()
         val groups = list.ask("shopGroups", JSONObject().put("items", JSONArray(items)))
@@ -81,13 +114,34 @@ class DayShopping internal constructor(private val core: AppCore, private val na
 
     /** My own „gekauft" at [id]. */
     fun buy(id: String, bought: Boolean) {
-        val who = JSONObject().put("deviceId", core.myDeviceId() ?: return).put("name", names.names("ownShareable", JSONObject(), "") as? String ?: "")
+        val who = JSONObject().put("deviceId", core.myDeviceId() ?: return).put("name", ownName())
         list.act("shopSetBought", JSONObject().put("id", id).put("who", who).put("bought", bought))
     }
 
     fun remove(id: String) {
         list.act("shopRemove", JSONObject().put("id", id))
     }
+
+    /** „Erledigtes aufräumen": what is bought goes from the list. */
+    fun tidy() {
+        list.act("shopClearBought")
+    }
+
+    /** A contact joins the household; the list goes to it. Its name travels as it is known without my nickname for it. */
+    fun share(id: String) {
+        list.act("shopAddMember", JSONObject().put("deviceId", id).put("wired", names.known(id, withLocalNickname = false)?.trim() ?: "").put("myName", ownName()))
+    }
+
+    /** [id] leaves the household and is told so. */
+    fun unshare(id: String) {
+        list.act("shopRemoveMember", JSONObject().put("deviceId", id))
+    }
+
+    /** „Einkaufsliste anlegen" and „Aus Listen nehmen". */
+    fun stand(shown: Boolean) = list.stand(shown)
+
+    /** `ownShareableName()`: "" when none. */
+    private fun ownName(): String = names.names("ownShareable", JSONObject(), "") as? String ?: ""
 
     private fun rows(a: Any?): List<JSONObject> = (a as? JSONArray)?.let { l -> (0 until l.length()).mapNotNull { l.optJSONObject(it) } }.orEmpty()
 }

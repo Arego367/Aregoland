@@ -36,6 +36,16 @@ internal class HouseholdList(private val core: AppCore, private val send: Househ
     /** One change; throws when the core did not finish it. A write the store refused leaves the list as it was. */
     fun act(q: String, args: JSONObject = JSONObject()): Any? = store.received(q, mine(args)) { false }
 
+    /**
+     * `setShoppingListShown`: whether the list stands under „Listen" (card 5
+     * `layout`, one setting of the account); what is on it stays either way.
+     */
+    fun stand(shown: Boolean) {
+        val layout = core.askDay("layout", "load") as? JSONObject ?: return
+        val done = core.actDay("layout", "save", JSONObject().put("value", layout.put("shoppingList", shown))) as? JSONObject ?: return
+        if (done.member("ok") == true) done.optJSONObject("layout")?.let { store.valueChanged(POT_LAYOUT, it) }
+    }
+
     /** Whether the household counts more than me. */
     fun shared(): Boolean = ask("shopShared") == true
 
@@ -128,5 +138,6 @@ internal class HouseholdList(private val core: AppCore, private val send: Househ
         const val OBJECT = "shopping"
         private const val POT_ITEM = "shopping_item"
         private const val POT_MEMBER = "shopping_member"
+        private const val POT_LAYOUT = "setting_day_layout"
     }
 }

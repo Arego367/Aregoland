@@ -251,6 +251,8 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     var taskAt by rememberSaveable(stateSaver = TaskStartSaver) { mutableStateOf<TaskStart?>(null) }
     // 4477ra: the list page — a list's pencil or a new one.
     var listAt by rememberSaveable(stateSaver = ListStartSaver) { mutableStateOf<ListStart?>(null) }
+    // 4477zk: the shopping list's page.
+    var shoppingOpen by rememberSaveable { mutableStateOf(false) }
     var proposing by rememberSaveable(stateSaver = ProposalStartSaver) { mutableStateOf<ProposalStart?>(null) }
     // null = not read yet: a free slot opens nothing until it is known who may create.
     var proposes by remember { mutableStateOf<Boolean?>(null) }
@@ -268,7 +270,36 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     }
     val listStart = listAt
     if (listStart != null) {
-        AlltagListForm(day, listStart, onSaved = { listAt = null }, onDone = { listAt = null }, onMenu = onMenu)
+        AlltagListForm(
+            day, listStart, onSaved = { listAt = null }, onDone = { listAt = null }, onMenu = onMenu,
+            onShopping = {
+                listAt = null
+                write(PLACING_SHOPPING, true) { day.shopping.stand(true) }
+            },
+        )
+        return
+    }
+    val shoppingActs = ShoppingActs(
+        onAdd = { name, store, amount -> write(ADDING_ITEM, false) { day.shopping.add(name, store, amount) } },
+        onBuy = { id, bought -> write(id, true) { day.shopping.buy(id, bought) } },
+        onRemove = { id -> write(id, true) { day.shopping.remove(id) } },
+        onPage = { shoppingOpen = true },
+    )
+    if (shoppingOpen) {
+        AlltagShoppingPage(
+            day, { tick }, shoppingActs,
+            HouseholdActs(
+                onShare = { id -> write(id, true) { day.shopping.share(id) } },
+                onUnshare = { id -> write(id, true) { day.shopping.unshare(id) } },
+                onTidy = { write(TIDYING, true) { day.shopping.tidy() } },
+                onHide = {
+                    shoppingOpen = false
+                    write(PLACING_SHOPPING, true) { day.shopping.stand(false) }
+                },
+            ),
+            onBack = { shoppingOpen = false },
+            onMenu = onMenu,
+        )
         return
     }
     // 4477nx: a child not yet deciding for itself proposes instead (5.30).
@@ -552,11 +583,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                         write(ADDING_MEAL, false) { day.meals.add(date, name, block, cooking) }
                     },
                     onRemoveMeal = { id -> write(id, true) { day.meals.remove(id) } },
-                    shopping = ShoppingActs(
-                        onAdd = { name, store, amount -> write(ADDING_ITEM, false) { day.shopping.add(name, store, amount) } },
-                        onBuy = { id, bought -> write(id, true) { day.shopping.buy(id, bought) } },
-                        onRemove = { id -> write(id, true) { day.shopping.remove(id) } },
-                    ),
+                    shopping = shoppingActs,
                     onResend = { s -> write(s.of.id, true) { day.tasks.signs.resend(s.of) } },
                     onResendWithdrawal = { w -> write(w.id, true) { day.tasks.signs.resendWithdrawal(w) } },
                     picture = day.tasks.photos::bytes,
@@ -583,6 +610,10 @@ private const val ADDING_MEAL = "meal"
 
 /** The same for a new line of the shopping list. */
 private const val ADDING_ITEM = "item"
+
+/** The same for „Einkaufsliste anlegen" and „Aus Listen nehmen", and for „Erledigtes aufräumen". */
+private const val PLACING_SHOPPING = "shopping"
+private const val TIDYING = "tidy"
 
 /** What „Tag" shows of [date], a list's comments from [from] on when it is an older one; null when it could not be read. */
 private fun readDay(day: DayView, date: String, from: String?): DayRead? =

@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -53,6 +54,7 @@ import eu.aregoland.app.day.ListEditing
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
+import eu.aregoland.app.ui.gallery.EvenSegments
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
@@ -76,7 +78,8 @@ import kotlinx.coroutines.withContext
  * On a list made in a Kreis group who of it is not invited can be ticked to
  * see it (4115t, 4477vv).
  *
- * Not yet here: the kind „Einkaufsliste" (4477re).
+ * A new list from the card „Listen" asks for its „Art" first (3300b, 4477zk):
+ * „Einkaufsliste" makes no list but puts the one shopping list under „Listen".
  */
 
 /** Where the page starts: the stored list [id], or a new one (null). */
@@ -89,21 +92,21 @@ internal val ListStartSaver = listSaver<ListStart?, String?>(
 )
 
 /** What the page reads before it opens; [of] null = a new list. */
-private class ListRead(val of: ListEditing?, val people: InvitePeople, val group: InvitePeople? = null) {
+private class ListRead(val of: ListEditing?, val people: InvitePeople, val group: InvitePeople? = null, val shopping: Boolean = false) {
     /** The group's people who are not among [people]. */
     fun left(people: List<String>): List<InvitePeople.Row> = group?.rows.orEmpty().filter { row -> people.none { this.people.same(it, row.id) } }
 }
 
-/** [onSaved] gets the list's id; [onDone] closes without one. */
+/** [onSaved] gets the list's id; [onDone] closes without one; [onShopping] makes the shopping list — without it a new list asks for no „Art". */
 @Composable
-fun AlltagListForm(day: DayView, start: ListStart, onSaved: (String) -> Unit, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+fun AlltagListForm(day: DayView, start: ListStart, onSaved: (String) -> Unit, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit, onShopping: (() -> Unit)? = null) {
     var read by remember { mutableStateOf<ListRead?>(null) }
     var gone by remember { mutableStateOf(false) }
     LaunchedEffect(start) {
         val r = withContext(Dispatchers.Default) {
             runCatching {
                 val people = day.invitePeople()
-                if (start.id == null) ListRead(null, people) else day.lists.editing(start.id)?.let { ListRead(it, people, it.group?.let { g -> day.groupPlace(g, people).people }) }
+                if (start.id == null) ListRead(null, people, shopping = onShopping != null && day.shopping.exists()) else day.lists.editing(start.id)?.let { ListRead(it, people, it.group?.let { g -> day.groupPlace(g, people).people }) }
             }.getOrNull()
         }
         read = r
@@ -112,11 +115,11 @@ fun AlltagListForm(day: DayView, start: ListStart, onSaved: (String) -> Unit, on
     BackHandler { onDone() }
     // The list went meanwhile, or its creator withdrew it.
     if (gone) LaunchedEffect(Unit) { onDone() }
-    read?.let { ListForm(day, start.id, it, onSaved, onDone, onMenu) }
+    read?.let { ListForm(day, start.id, it, onSaved, onDone, onMenu, onShopping.takeIf { start.id == null }) }
 }
 
 @Composable
-private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -> Unit, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -> Unit, onDone: () -> Unit, onMenu: (MenuEntry) -> Unit, onShopping: (() -> Unit)?) {
     val colors = Aregoland.colors
     val scope = rememberCoroutineScope()
     val stored = r.of?.title.orEmpty()
@@ -128,6 +131,8 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
     var viewers by rememberSaveable(stateSaver = PickedSaver) { mutableStateOf(r.of?.viewers.orEmpty()) }
     var inviting by rememberSaveable { mutableStateOf(false) }
     var asking by rememberSaveable { mutableStateOf(false) }
+    // „Art": the shopping list instead of a list of my own.
+    var shop by rememberSaveable { mutableStateOf(false) }
     var writing by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     var focused by rememberSaveable { mutableStateOf(false) }
@@ -202,8 +207,12 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
                                     OutlinedButton(onClick = onDone, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
                                         Text(label(R.string.day__editorCancel))
                                     }
-                                    Button(onClick = ::save, enabled = title.isNotBlank(), modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                                        Text(label(R.string.day__editorSave), fontWeight = FontWeight.Bold)
+                                    Button(
+                                        onClick = { if (shop) onShopping?.invoke() else save() },
+                                        enabled = if (shop) !r.shopping else title.isNotBlank(),
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                    ) {
+                                        Text(label(if (shop) R.string.day__listKindShopCreate else R.string.day__editorSave), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                                     }
                                 }
                             }
@@ -217,7 +226,14 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
         Box(Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (locked) LockedLine(label(if (r.of?.viewOnly == true) R.string.day__editorListViewerHint else R.string.day__editorListReadOnlyHint))
-                OutlinedTextField(
+                if (onShopping != null) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(label(R.string.day__listKind), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = colors.text)
+                        EvenSegments(listOf(R.string.day__listKindList, R.string.day__listKindShop), if (shop) 1 else 0) { shop = it == 1 }
+                        if (shop && r.shopping) Small(label(R.string.day__listKindShopExists))
+                    }
+                }
+                if (!shop) OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
                     label = { Text(label(R.string.day__editorTitle)) },
@@ -228,7 +244,7 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
                     keyboardActions = KeyboardActions(onDone = { save() }),
                     modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 )
-                if (r.people.rows.isNotEmpty()) {
+                if (r.people.rows.isNotEmpty() && !shop) {
                     InvitePart(day, id, r, people, { people = it }, withMe, { withMe = it }, locked, inviting) { inviting = !inviting }
                 }
                 val left = if (locked) emptyList() else r.left(people)

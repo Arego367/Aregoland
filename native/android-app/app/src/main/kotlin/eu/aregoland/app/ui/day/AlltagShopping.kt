@@ -65,45 +65,62 @@ import eu.aregoland.app.ui.theme.Aregoland
  * with its own „gekauft" tick and who bought it, the bin at what was typed by
  * hand, and „+ Eintrag" with shop and amount.
  *
- * Not yet here: the pencil with the list's page — sharing, tidying up, the
- * way to Kochen › Vorräte, „Aus Listen nehmen" (4477zk).
+ * The pencil opens the list's page (4477zk, AlltagShoppingPage.kt).
  */
 
 @Composable
 internal fun ShoppingBlock(card: ShoppingCard, acts: ShoppingActs) {
     val colors = Aregoland.colors
-    // Asked in the host of the lines: a re-read must not take the question away with its line's place.
-    var removing by rememberSaveable { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).semantics(mergeDescendants = true) { heading() },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Glyph(R.drawable.ic_shopping_cart, null, tint = colors.warning, size = 18.dp)
-            Column(Modifier.weight(1f)) {
-                Text(
-                    label(R.string.shopping__title),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = colors.text,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Small(label(R.string.day__bubbleCount, card.open.toString(), card.total.toString()))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.weight(1f).padding(horizontal = 16.dp, vertical = 10.dp).semantics(mergeDescendants = true) { heading() },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Glyph(R.drawable.ic_shopping_cart, null, tint = colors.warning, size = 18.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        label(R.string.shopping__title),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Small(label(R.string.day__bubbleCount, card.open.toString(), card.total.toString()))
+                }
+            }
+            IconButton(onClick = acts.onPage) {
+                Glyph(R.drawable.ic_pencil, label(R.string.day__shoppingEdit), tint = colors.textMuted, size = 16.dp)
             }
         }
         Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (card.total == 0) Hint(label(R.string.shopping__empty))
-            card.stores.forEach { s ->
-                key(s.store) {
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        StoreHead(s.store.ifEmpty { label(R.string.shopping__storeAny) })
-                        s.lines.forEach { line -> key(line.id) { ShoppingRow(line, { acts.onBuy(line.id, !line.mine) }) { removing = line.id } } }
-                    }
+            ShoppingLines(card, acts)
+            NewShoppingItem(card.total, acts.onAdd) { onOpen ->
+                TextButton(onClick = onOpen, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Glyph(R.drawable.ic_plus, contentDescription = null, size = 14.dp)
+                    Text(" " + label(R.string.day__addItem))
                 }
             }
-            NewShoppingItem(card.total, acts.onAdd)
             Column(Modifier.padding(horizontal = 8.dp)) { Small(label(R.string.day__shoppingFromMeals)) }
+        }
+    }
+}
+
+/** The lines by shop, and the question of the bin. */
+@Composable
+internal fun ShoppingLines(card: ShoppingCard, acts: ShoppingActs) {
+    // Asked in the host of the lines: a re-read must not take the question away with its line's place.
+    var removing by rememberSaveable { mutableStateOf<String?>(null) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        card.stores.forEach { s ->
+            key(s.store) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    StoreHead(s.store.ifEmpty { label(R.string.shopping__storeAny) })
+                    s.lines.forEach { line -> key(line.id) { ShoppingRow(line, { acts.onBuy(line.id, !line.mine) }) { removing = line.id } } }
+                }
+            }
         }
     }
     card.stores.flatMap { it.lines }.firstOrNull { it.id == removing }?.let { line ->
@@ -123,6 +140,8 @@ internal class ShoppingActs(
     val onAdd: (name: String, store: String, amount: String) -> Unit,
     val onBuy: (id: String, bought: Boolean) -> Unit,
     val onRemove: (id: String) -> Unit,
+    /** The pencil: the list's page. */
+    val onPage: () -> Unit,
 )
 
 @Composable
@@ -192,15 +211,12 @@ private fun ShoppingRow(line: ShoppingLine, onBuy: () -> Unit, onRemove: () -> U
     }
 }
 
-/** „+ Eintrag" (`AddItemForm`): what is missing, where to get it and how much of it; only the first is needed. */
+/** A new line (`AddItemForm`) behind its [button]: what is missing, where to get it and how much of it; only the first is needed. */
 @Composable
-private fun NewShoppingItem(above: Any, onAdd: (name: String, store: String, amount: String) -> Unit) {
+internal fun NewShoppingItem(above: Any, onAdd: (name: String, store: String, amount: String) -> Unit, button: @Composable (onOpen: () -> Unit) -> Unit) {
     var adding by rememberSaveable { mutableStateOf(false) }
     if (!adding) {
-        TextButton(onClick = { adding = true }, modifier = Modifier.heightIn(min = 48.dp)) {
-            Glyph(R.drawable.ic_plus, contentDescription = null, size = 14.dp)
-            Text(" " + label(R.string.day__addItem))
-        }
+        button { adding = true }
         return
     }
     var name by rememberSaveable { mutableStateOf("") }
