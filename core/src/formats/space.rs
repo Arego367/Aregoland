@@ -1,7 +1,6 @@
 //! The house (space) cloud's folder-key formats (card 6.74 / 10.7; TS
 //! `src/app/lib/space-cloud-folder-key.ts` and the folder-key half of
-//! `src/app/lib/space-cloud-crypto.ts`). Vectors: `space.json`, the other way
-//! `space-core.json`.
+//! `src/app/lib/space-cloud-crypto.ts`).
 //!
 //! A folder key is a random AES-256 key with a random label. The founder wraps
 //! it for every member device that may read the folder; rotating it („Recht

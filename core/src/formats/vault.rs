@@ -2,13 +2,10 @@
 //! `localStorage` (card 0.88; TS `src/app/lib/vault/local-vault.ts`,
 //! `header.ts`, `dense.ts`, `providers.ts`) and the password feed to the
 //! vault devices (card 13.8; TS `src/app/lib/passwords/vault-material.ts`).
-//! Vectors: `native/shared/generated/vectors/vault.json` (web → core) and
-//! `vault-core.json` (core → web).
 //!
 //! The web app carries its own synchronous SHA-256 / HMAC / HKDF /
 //! ChaCha20-Poly1305 (`vault/sync-crypto.ts`, because `setItem` cannot wait
-//! for WebCrypto); the core uses `crypto.rs` for the same standards, and
-//! `vault.json` → `primitives` holds both to the same bytes.
+//! for WebCrypto); the core uses `crypto.rs` for the same standards.
 //!
 //! ```text
 //! subkey(label) = HKDF-SHA-256(dek, salt "aregoland/vault/v1",

@@ -24,7 +24,7 @@
 //! * `inMyCalendar` — set only for the others („Ich bin selbst dabei" off,
 //!   5.66) it stands in no own view. Asked per appointment inside the views'
 //!   render loops, so the web keeps a twin of this one-line rule
-//!   (`calendar-events-store.ts`), held equal by the vectors.
+//!   (`calendar-events-store.ts`): change both together.
 //!
 //! What stays on the web: the change event, the distribution to the own
 //! devices after an answer, the line proof of the answering device

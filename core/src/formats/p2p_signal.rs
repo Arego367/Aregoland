@@ -2,8 +2,7 @@
 //! card 0.134.6; TS `src/app/lib/p2p-signal.ts`, used by
 //! `src/app/lib/p2p-manager.ts` and `src/app/lib/space-call-manager.ts`):
 //! what a 1:1 line and a house call send through the signaling server, built
-//! and read. Vectors: `p2p-signal.json` (the web's answers),
-//! `p2p-signal-core.json` (the other way).
+//! and read.
 //!
 //! ```text
 //! pair room   {"type":"offer"|"answer","sdp","ek":<JWK>,"signalCapable"}   {"type":"ice","candidate"}

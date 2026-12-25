@@ -21,7 +21,6 @@
 //! The ephemeral key is fresh per seal, so a device that re-seals after a
 //! rotation needs only the public half. The content is the caller's JSON
 //! (`{v, account_secret, nest, profile}`); this module only seals bytes.
-//! Reference blobs from Python `cryptography` in `recovery_copy_vectors.json`.
 
 use zeroize::Zeroizing;
 

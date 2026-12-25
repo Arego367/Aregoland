@@ -33,7 +33,7 @@
 //! per-chat mute and the quiet hours (card 4 / card 11), the local clock
 //! (the adapter hands in the day, the weekday and the minute), and twins of
 //! the two rules the views ask inside their render loops — the block at a
-//! minute and the valid window — held equal by the vectors.
+//! minute and the valid window: change both together.
 
 use crate::doors::keys;
 use crate::js::JsObject;

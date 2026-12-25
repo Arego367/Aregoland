@@ -41,7 +41,7 @@
 //! (`tasks-sync.ts`, part 6 — its merge keeps `task-cancel.ts` and
 //! `readTaskStore` until then), and the occurrence-id twin
 //! (`parseTaskOccurrenceId`/`buildTaskOccurrenceId`, asked per task in the
-//! views' render loops, held equal by the vectors).
+//! views' render loops: change both together).
 
 use crate::doors::{keys, LocalKey};
 use crate::js::JsObject;

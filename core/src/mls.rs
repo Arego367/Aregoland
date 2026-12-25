@@ -6,10 +6,6 @@
 //! inside every Welcome and GroupInfo. Messages are RFC 9420 `MLSMessage`
 //! bytes (TLS encoding) — the same bytes the web app encodes and decodes.
 //!
-//! Proven against ts-mls by `native/shared/generated/vectors/mls.json` (the web
-//! side's output, `tests/vectors_mls.rs`) and `mls-core.json` (the core's,
-//! opened by `pnpm build`).
-//!
 //! State: one [`MlsClient`] per device holds the signature key and openmls'
 //! storage (key packages, groups). [`MlsClient::export_state`] gives it as
 //! bytes and [`MlsClient::import_state`] takes it back; the caller seals those
@@ -274,7 +270,7 @@ impl MlsClient {
     /// and a SHA-256 over all of it. The check is no seal — sealing the bytes
     /// at rest is the caller's (with the platform key) — it catches a damaged
     /// file: openmls' memory storage unwraps every value it reads, so one bad
-    /// byte would abort the app later (measured by `tests/attack_mls_fuzz.rs`).
+    /// byte would abort the app later (measured by fuzzing).
     pub fn export_state(&self) -> Result<Vec<u8>> {
         let values = self.provider.storage().values.read().map_err(err)?;
         let sorted: BTreeMap<&Vec<u8>, &Vec<u8>> = values.iter().collect();

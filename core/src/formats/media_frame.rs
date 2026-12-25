@@ -18,8 +18,8 @@
 //! On the web both run inside the media engine's own workers (the browser's
 //! transform worker, LiveKit's e2ee worker) — the core does not reach into a
 //! media pipeline. What a native device must agree on, byte for byte, to sit
-//! in the same call is here, proven against the web's workers by
-//! `p2p-frames.json` (`tests/vectors_p2p_frames.rs`).
+//! in the same call is here, the same as in the web's workers: change both
+//! together.
 
 use zeroize::Zeroizing;
 

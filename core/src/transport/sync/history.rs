@@ -35,7 +35,7 @@
 //! * **The watermarks** (`aregoland_sync_peer_seq`): per sibling device the
 //!   sequence up to which everything was taken; read fresh at every use.
 //!
-//! The stored texts are the web's, byte for byte (`vectors/sync-history.json`).
+//! The stored texts are the web's, byte for byte.
 //! Two deliberate differences, both on broken stored text only: a row that is
 //! no object, whose `s` is no number, or whose `c`/`d` is neither a number nor
 //! `null`, and an `entries` that is no object, make the whole history

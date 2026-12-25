@@ -1,7 +1,5 @@
 //! Who a device is and what it proves (N2, 3642k) — byte for byte what the
-//! web app derives, signs and checks. Vectors:
-//! `native/shared/generated/vectors/account.json` (web) and
-//! `account-core.json` (core).
+//! web app derives, signs and checks.
 //!
 //! ```text
 //! device id (TS src/app/auth/crypto.ts `deriveDeviceIdFromJwk`, 329a/376):

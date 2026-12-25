@@ -1493,10 +1493,3 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         _ => return Err(CoreError::Format(format!("day reminders: unknown question `{q}`"))),
     })
 }
-
-/// Only for the vectors and attack tests: the entries' text without the
-/// web's words.
-pub fn key_of(r: &Jv) -> Option<U16> {
-    r.get("eventId").and_then(Jv::as_str).map(<[u16]>::to_vec)
-}
-

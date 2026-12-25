@@ -1,6 +1,5 @@
 //! The personal cloud's formats (card 10, „Cloud"; TS
-//! `src/app/lib/cloud-crypto.ts` and `src/app/lib/cloud-backup-chunks.ts`;
-//! vectors `cloud.json`, the other way `cloud-core.json`).
+//! `src/app/lib/cloud-crypto.ts` and `src/app/lib/cloud-backup-chunks.ts`).
 //!
 //! # Keys
 //!

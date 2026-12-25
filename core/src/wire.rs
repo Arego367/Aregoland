@@ -1,7 +1,6 @@
 //! The 1:1 wire forms around an Olm message, as the web app sends them
 //! (N1, 3640g; `src/app/lib/wire-frame.ts`, `olm/sessions.ts`,
-//! `olm/one-to-one.ts`, `p2p-manager.ts`). Proven against the web app's own
-//! output by `native/shared/generated/vectors/olm.json` (`tests/vectors_olm.rs`).
+//! `olm/one-to-one.ts`, `p2p-manager.ts`).
 //!
 //! * The data channel's binary frame: `[version 1][frame type][body]`; Olm
 //!   travels as frame type `0x10 + olm type` (0x10 pre-key, 0x11 normal),

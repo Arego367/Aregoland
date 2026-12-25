@@ -73,7 +73,7 @@
 //! `aregoland_device_sync_needs_initial`, `aregoland_device_sync_heal_wakes`
 //! (5985b); it reads (and, as the web app does,
 //! stamps or clears) `aregoland_account_secret_prev` / `_prev_at`. All in the
-//! web app's stored form — vectors in `device-sync-store.json`.
+//! web app's stored form.
 //!
 //! What is the host's: the push wake-ups (signed, [`Output::Wake`]), the
 //! registry read (`/identity/list`, [`Output::Reseed`] →

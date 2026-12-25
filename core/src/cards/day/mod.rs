@@ -568,7 +568,7 @@ impl ViewModel for Day {
             part => store_a(cx, part, &a.q, &a.args)?,
         };
         // The contract (`ViewModel::act`): a change the module wrote is told.
-        // Missing until the bindings smoke heard nothing for card 5 (3997).
+        // Missing until 3997: the native bindings heard nothing for card 5.
         if !told {
             cx.changes.changed(Card::Day);
         }

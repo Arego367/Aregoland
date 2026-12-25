@@ -30,8 +30,7 @@
 //! „1,2-[object Object]" with an object as its year, and that went on into
 //! the ages, the reminders and the .ics export. Only whole numbers in range
 //! count now, as card 4's receive check reads them (`sanitizeSharedBirthday`:
-//! day 1–31, month 1–12, year 1–9999); the web got the fix in the same cover
-//! before its vectors were written.
+//! day 1–31, month 1–12, year 1–9999); the web got the fix in the same cover.
 
 use crate::doors::keys;
 use crate::js::JsObject;

@@ -4,8 +4,7 @@
 //! channel or a blind relay is opened, whether an ECDH frame may be opened at
 //! all on a line, and what the opened text says. The sessions that open the
 //! frames stay with their stores (Olm: `olm.rs`); the ECDH layer is
-//! `formats::p2p`. Vectors: `p2p-receive.json` (the web's answers),
-//! `p2p-receive-core.json` (the other way).
+//! `formats::p2p`.
 //!
 //! ```text
 //! binary  [1][type][body]   Olm types 0x10/0x11 → Olm, packed; any other → refused

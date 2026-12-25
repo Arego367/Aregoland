@@ -4,7 +4,7 @@
 //! OKLCH hue); every native app reads its system's accent colour and asks this
 //! one rule which row it is, so Android, Apple, Windows and Linux agree on the
 //! row for the same colour. The TS reference is `deviceAccentRow()` in
-//! `scripts/native-shared/tokens.ts`; the vectors there are this file's test.
+//! `scripts/native-shared/tokens.ts`: change both together.
 //!
 //! Native only: a browser cannot read the system's accent colour.
 
@@ -40,7 +40,7 @@ pub fn accent_row(r: u8, g: u8, b: u8) -> Option<u16> {
     Some(((h + 0.5).floor() as u16) % ROWS)
 }
 
-/// `#RRGGBB` (the vectors' form) → its row; `None` also for a malformed colour.
+/// `#RRGGBB` → its row; `None` also for a malformed colour.
 pub fn accent_row_hex(hex: &str) -> Option<u16> {
     let h = hex.strip_prefix('#')?;
     if h.len() != 6 || !h.is_ascii() {

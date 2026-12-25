@@ -29,8 +29,7 @@
 //! nonces, the layout, what may be opened. On the web the bulk AES-GCM of the
 //! chunks is WebCrypto's on these parameters (`cloud-crypto.ts`); native apps
 //! seal and open here ([`Sealer`], [`Opener`], [`open_stream`]).
-//! `cloud-file-v3.json` / `cloud-file-v3-core.json` hold both paths to the
-//! same bytes.
+//! Both paths make the same bytes: change both together.
 
 use std::io::{Read, Write};
 

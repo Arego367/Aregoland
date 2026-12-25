@@ -29,8 +29,7 @@
 //! of somebody else's absence — the upsert replaces by id, so a member who
 //! knew an id (a moderator sees them all) wiped another's absence and laid
 //! their own in its place. A report whose id stands for another reporter or
-//! another Haus is refused now; the web got the fix in the same cover before
-//! its vectors were written.
+//! another Haus is refused now; the web got the fix in the same cover.
 
 use crate::doors::keys;
 use crate::js::JsObject;

@@ -2,7 +2,7 @@
 //! certificate that lets them reach a hardware-account device (2952). TS:
 //! `src/app/lib/guardian-settings-crypto.ts`, `src/app/lib/guardian-relay-crypto.ts`,
 //! `src/app/lib/device-seal-key.ts` (identity form), all on `PWv1`
-//! (`cross_owner.rs`). Vectors: `guardian.json`, the other way `guardian-core.json`.
+//! (`cross_owner.rs`).
 //!
 //! ```text
 //! setting (guardian → child)   = base64(PWv1(utf8(setting JSON)))   for the child device

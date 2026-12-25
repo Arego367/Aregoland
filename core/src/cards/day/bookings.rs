@@ -27,7 +27,7 @@
 //! only the sender's own templates of that Haus and my own requests for them
 //! (a peer could lay templates in another moderator's name, and a sync of one
 //! Haus wiped the sender's templates of every other Haus) — the web got the
-//! second fix in the same cover before its vectors were written.
+//! second fix in the same cover.
 
 use crate::doors::{keys, LocalKey};
 use crate::js::{iso, JsObject};

@@ -1,8 +1,7 @@
 //! The cards module's face of our own key stretch (5356b): Argon2id
 //! (`crate::crypto::argon2`) and BLAKE2b (`crate::crypto::blake2b`) as
 //! WebAssembly. Pure functions, no store. The same Rust runs native, so a
-//! record made on the web opens in the apps and back
-//! (`native/shared/generated/vectors/kdf.json`).
+//! record made on the web opens in the apps and back.
 //!
 //! Secrets cross as `Uint8Array`; the caller zeroes its copy after use (the
 //! module's own memory — 64 MiB of blocks — is zeroed by the core).
@@ -38,8 +37,8 @@ pub fn argon2id_derive(record: &str, input: &[u8], len: usize) -> Result<Vec<u8>
     record.derive(input, len).map(|k| k.to_vec()).map_err(err)
 }
 
-/// The raw call (RFC 9106 with secret and associated data) — for the vector
-/// writer and the device measurement; the app derives through records.
+/// The raw call (RFC 9106 with secret and associated data) — for the
+/// device measurement; the app derives through records.
 #[wasm_bindgen]
 #[allow(clippy::too_many_arguments)]
 pub fn argon2id_raw(password: &[u8], salt: &[u8], secret: &[u8], ad: &[u8], m_kib: u32, t: u32, p: u32, len: usize) -> Result<Vec<u8>, JsError> {

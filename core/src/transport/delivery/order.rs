@@ -11,8 +11,7 @@
 //! ```
 //!
 //! Members keep the web's order exactly (object spreads, `undefined` holes —
-//! see [`super::json::Obj`]), so the stored text is byte-equal to the web's
-//! (`vectors/delivery-store.json`).
+//! see [`super::json::Obj`]), so the stored text is byte-equal to the web's.
 //!
 //! The three rules of who sends, all local: the receipt id travels and is
 //! never re-minted; the brake ([`OrderQueue::take_brake_turn`], 90 s on MY
@@ -45,7 +44,7 @@ pub const ATTEMPT_SAVE_DELAY_MS: Millis = 2000;
 pub const IDENTITY_TARGET_MARK: char = '@';
 
 // 4347: `KINDS_NOT_TRAVELLING_YET` is gone — the sister-device delivery of
-// its ten kinds is measured (`tests/delivery-queue.smoke.mjs`, part 18), so
+// its ten kinds is measured, so
 // whether an order travels is its row's answer alone (`travelling_kind`).
 
 /// The further own identities of this person (3301, `haus-identity.ts`) —

@@ -1,12 +1,10 @@
 //! Keys from what a person types or reads off a screen (N2, 3642k): a short
 //! code, the EUDI proof, a PIN, Code S of a Nest — byte for byte what the web
-//! app derives and seals. Vectors: `native/shared/generated/vectors/pins.json`
-//! (web) and `pins-core.json` (core).
+//! app derives and seals.
 //!
 //! Every derivation runs PBKDF2-HMAC-SHA-256 at the app's own count (the five
-//! `*_ITERATIONS` constants below mirror the TS constants of the same name;
-//! `pins.json` → `iterations` carries what the TS sources declare, and the
-//! vector test holds both together).
+//! `*_ITERATIONS` constants below mirror the TS constants of the same name:
+//! change both together).
 //!
 //! ```text
 //! short code (TS src/app/lib/short-code-crypto.ts, card 2.3, 366x):

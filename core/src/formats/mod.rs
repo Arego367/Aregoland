@@ -1,8 +1,7 @@
 //! The core's own sealed formats (N2, 3642k), byte for byte what the web app
-//! writes and reads — each module names its TS source and its vector file
-//! under `native/shared/generated/vectors/` (card 0.131), and proves both
-//! directions: it opens and reproduces the web's vectors, and the web app's
-//! own functions open what it writes (`<x>-core.json`).
+//! writes and reads — each module names its TS source. Each side opens
+//! what the other writes; nothing compares the two any more (card 0.131), so a
+//! change goes into both together.
 
 pub mod account;
 pub mod cloud;

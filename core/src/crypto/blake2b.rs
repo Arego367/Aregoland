@@ -4,8 +4,8 @@
 //!
 //! Unkeyed and keyed, any output length 1–64. Checked against RFC 7693
 //! Appendix A („abc") and the reference implementation's values over many
-//! lengths (`blake2b_vectors.json`, written by CPython's `hashlib.blake2b`,
-//! which is the BLAKE2 reference code — test time only, nothing of it ships).
+//! lengths (from CPython's `hashlib.blake2b`, which is the BLAKE2 reference
+//! code).
 
 use zeroize::Zeroize;
 

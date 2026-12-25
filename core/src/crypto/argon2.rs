@@ -12,10 +12,9 @@
 //! refused, so a changed record cannot make guessing cheaper.
 //!
 //! **Checked** against RFC 9106 §5.3 and against values the C reference made
-//! once at our two sets (`argon2id_vectors.json`, 5356c), byte for byte the
-//! same on the web (WebAssembly) and native (`native/shared/generated/
-//! vectors/kdf.json`); mutants (the index rule pinned, one pass fewer)
-//! must turn the vectors red.
+//! once at our two sets (5356c), byte for byte the same on the web
+//! (WebAssembly) and native. On the devices `connection.argon2` runs
+//! the RFC's values.
 //!
 //! **Memory.** The block memory and every scratch block are zeroed after use;
 //! the lanes run one after the other (WebAssembly has no threads — the output

@@ -1,5 +1,5 @@
 //! The frames of the signaling line, byte for byte as the web writes them
-//! (`JSON.stringify` key order; vector `signaling-line.json`).
+//! (`JSON.stringify` key order).
 //!
 //! ```text
 //! client → server

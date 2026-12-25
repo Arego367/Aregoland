@@ -22,8 +22,7 @@ cards-module = []
 # bundle (Aras 3653a, `scripts/check-store-bundle.mjs`). It carries no card:
 # only `testmode` (the test texts, the scenario table and selection, the
 # partner half's decisions). Native builds link it only with this feature too,
-# so a native store app never carries it; `cargo test` turns it on through the
-# dev-dependency on this crate below.
+# so a native store app never carries it.
 test-module = []
 # MLS groups on the web (3901a; CEO 3901n, card 0.134.5): a fourth
 # WebAssembly module, `aregoland_mls`, with only `mls` and its face — fetched
@@ -106,19 +105,6 @@ futures-util = { version = "=0.3.34", default-features = false, features = ["sin
 # default features: no CLI, no build-time bindgen in the shipped library.
 uniffi = { version = "=0.31.0", default-features = false }
 
-# The crate itself with the test module, for its own tests only (3642bl):
-# dev-dependencies never reach a build, so `cargo build` and the WebAssembly
-# builds stay without `test-module`, while `cargo test` checks it.
-[dev-dependencies]
-aregoland-core = { path = ".", features = ["test-module"] }
-
-# Test tools only (the net driver's tests, 3642l): certificate chains and a
-# local TLS server. Nothing of it enters the app.
-[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
-rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "ring", "pem"] }
-tokio = { version = "=1.54.1", features = ["rt-multi-thread", "macros", "io-util"] }
-tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
-
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 vodozemac = { version = "=0.11.1", default-features = false, features = ["wasm_js"] }
 wasm-bindgen = "=0.2.129"
@@ -157,18 +143,16 @@ strip = true
 inherits = "release"
 panic = "unwind"
 
-# Debug builds (cargo test, the vectors and attack files) keep only line
-# tables: panics and backtraces still name file and line, but each of the
-# ~300 test binaries no longer carries full debug info (184 MB each; the
-# shared CARGO_TARGET_DIR grew to 64 G of them, 4233b).
+# Debug builds keep only line tables: panics and backtraces still name file and
+# line, without the full debug info (184 MB per binary, 4233b).
 [profile.dev]
 debug = "line-tables-only"
 
 # tls_codec (openmls' parser) has a `debug_assert!` on the length prefix of
 # every vector, openmls a `debug_assert!(false)` on a message that fails to
 # decrypt: garbage panics in a debug build, while the release build the apps
-# ship returns an error. Tests and the fuzzing in core/tests/ must see what
-# ships (measured 3640h), so their debug assertions are off here.
+# ship returns an error. A debug build must behave like what ships
+# (measured 3640h), so their debug assertions are off here.
 [profile.dev.package.tls_codec]
 debug-assertions = false
 

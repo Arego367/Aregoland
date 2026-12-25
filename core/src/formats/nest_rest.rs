@@ -67,7 +67,7 @@
 //!
 //! Bulk AES on the web stays WebCrypto on these parameters (CEO 3835w): the
 //! core hands out the keys, the nonce and AAD of each piece and the size
-//! arithmetic; `cloud-nest-rest.json` holds web and core byte-identical.
+//! arithmetic.
 
 use zeroize::Zeroizing;
 

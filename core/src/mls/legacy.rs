@@ -26,8 +26,7 @@
 //!
 //! The openmls side is written through openmls' own storage calls, each value
 //! in the JSON form openmls 0.7.4 stores (pinned exactly in Cargo.toml; a new
-//! openmls is a new review of this file — `tests/vectors_mls_legacy.rs` turns
-//! red when a form moved).
+//! openmls is a new review of this file: nothing turns red when a form moved).
 
 use openmls::prelude::tls_codec::Deserialize as TlsDeserialize;
 use openmls::prelude::*;

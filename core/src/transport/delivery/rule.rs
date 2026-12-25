@@ -6,9 +6,9 @@
 //! `triesUntilFor`, `heldTriesUntil`, `tryingEndedFor`, `quietAfterFor`,
 //! `tryingEnded`, `longestDeadlineMs`, `missingTriesUntil`, `knownKind`,
 //! `deliveryTargetsFor`, `deliveryWakeFor`, `deliveryWakeChannels`) and the
-//! `haveKeyFor` of `delivery-ask.ts`. `vectors/delivery-rules.json` records
-//! what the web answers for every row; `tests/transport_delivery_rules.rs`
-//! holds the core to every one of those answers.
+//! `haveKeyFor` of `delivery-ask.ts`. The rows come from
+//! `native/shared/generated/vectors/delivery-rules.json`, the one source of
+//! core and web (card 0.131).
 //!
 //! The row's texts become enums here ([`Row::of`]); `core/build.rs` refuses a
 //! value this file does not know, so the `match`es below are complete.

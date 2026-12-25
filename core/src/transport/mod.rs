@@ -93,8 +93,8 @@ pub type Millis = i64;
 pub const PINNED_HOSTS: &[&str] = &["app.aregoland.eu"];
 
 /// The pins, in the Android file's order: LE E5, E6, E7 (ECDSA), ISRG Root X1
-/// (RSA), ISRG Root X2 (ECDSA). A gate check holds this list equal to the
-/// Android file (`tests/transport_pins.rs`).
+/// (RSA), ISRG Root X2 (ECDSA). Whoever changes this list changes the
+/// Android file too.
 pub const SPKI_PINS: &[&str] = &[
     "NYbU7PBwV4y9J67c4guWTki8FJ+uudrXL0a4V4aRcrg=",
     "0Bbh/jEZSKymTy3kTOhsmlHKBB32EDu1KojrP3YfV9c=",

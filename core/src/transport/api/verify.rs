@@ -8,8 +8,8 @@
 //! through the route catalogue. It serves the attack tests (every refusal
 //! the server gives, proven against the same bytes the builder writes) and a
 //! core that checks a peer's signed request (a house node). The server stays
-//! the authority; the node check in `$W/nodecheck` holds this mirror and the
-//! builder to the real `server.js`.
+//! the authority: whoever changes `server.js` here changes this mirror and the
+//! builder too.
 
 use serde_json::{Map, Value};
 

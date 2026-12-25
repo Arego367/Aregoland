@@ -19,8 +19,8 @@
 //! today; the local day of a stamp is asked with `{need}`. The change event is
 //! answered as `rewardChanged`. The strict guardian reader and its payload stay
 //! on the web as well, as a twin (the guardian mirror, the resend and the
-//! migration read them synchronously, before this module may stand); the
-//! vectors hold both equal.
+//! migration read them synchronously, before this module may stand):
+//! change both together.
 
 use crate::doors::keys;
 use crate::js::JsObject;

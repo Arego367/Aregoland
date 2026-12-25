@@ -32,9 +32,6 @@
 //! frames `{_dsrot}` (their own module). The relay wrapper `{_dsrelay: frame}`
 //! and the chunk frames `{__dsc,i,n,d}` of the mesh carry the sealed frame
 //! string as it is and add no crypto.
-//!
-//! Vectors: `native/shared/generated/vectors/device-sync.json` (web) and
-//! `device-sync-core.json` (this module).
 
 use serde_json::{Map, Value};
 use zeroize::Zeroizing;
