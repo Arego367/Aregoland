@@ -4426,6 +4426,14 @@
       "declaredIn": "src/app/lib/testmode/test-run.ts"
     },
     {
+      "name": "aregoland_testlauf_anruf_notizen",
+      "family": false,
+      "reach": {
+        "stays": "marker"
+      },
+      "declaredIn": "src/app/lib/testmode/partner-half.ts"
+    },
+    {
       "name": "aregoland_testlauf_laeuft",
       "family": false,
       "reach": {
