@@ -17,9 +17,15 @@ import { askedPartnersSince } from '@/app/lib/testmode/peer';
 /** After its return a partner's lines come up one by one (24.12.: the last 2.5 min after) — its silence counts from here on. */
 export const BACK_SETTLE_MS = 3 * 60_000;
 
-/** Scenarios that ask a partner by a frame of the house, not by a test text. */
-const ASKS_WITHOUT_TEXT: Readonly<Record<string, TestRoleName>> = {
+/**
+ * Scenarios that need a partner without a test text to it: one role by a frame
+ * of the house, or any partner by its pair line (6991: `connection.pair-rooms`
+ * waits for every partner's line, 24.12. it went red over the founder's 8 min).
+ */
+const NEEDS_WITHOUT_TEXT: Readonly<Record<string, TestRoleName | 'any'>> = {
   'house.transport': 'chrome-laptop',
+  'connection.pair-rooms': 'any',
+  'connection.line-rebuild': 'any',
 };
 
 /**
@@ -34,11 +40,12 @@ export function putOffUntil(
   now: number,
 ): number | null {
   if (r.ok) return null;
+  const needs = NEEDS_WITHOUT_TEXT[r.scenario];
   let until: number | null = null;
   for (const p of partners) {
     const a = p.away;
     if (!a || a.forMe) continue;
-    if (!asked.has(p.deviceId) && ASKS_WITHOUT_TEXT[r.scenario] !== p.role) continue;
+    if (!asked.has(p.deviceId) && needs !== 'any' && needs !== p.role) continue;
     const settled = now + a.leftMs + BACK_SETTLE_MS;
     if (settled <= r.at) continue;
     until = Math.max(until ?? 0, settled, now);

@@ -127,6 +127,8 @@ export async function partnerContact(): Promise<Partner> {
   // 3522bs: never a script role — its browser is off between device checks.
   const p = (await partners()).find((x) => isContact(x.deviceId) && !isScriptRole(x.role));
   if (!p) throw new Error('kein Partner-Gerät ist Kontakt (erst „Kontakte“ unter Verbindung)');
+  // 6991: picked to be asked — an invite or a queued order carries no test text.
+  askedAt.set(p.deviceId, Date.now());
   return p;
 }
 
@@ -136,8 +138,8 @@ export function historyWith(peerId: string): ReturnType<typeof loadHistory> {
 }
 
 /**
- * 6932: when this device last asked a partner for something (a test text or a
- * test picture; receipts and trails answer, they do not ask) — partner-away.ts
+ * 6932: when this device last asked a partner for something (a test text, a
+ * test picture, or picked by {@link partnerContact}; receipts and trails answer, they do not ask) — partner-away.ts
  * reads which partners a red run depended on.
  */
 const askedAt = new Map<string, number>();
