@@ -11114,7 +11114,8 @@
             "long": "Langer Titel steht ganz auf zwei Zeilen",
             "cut": "Sehr langer Titel endet nach zwei Zeilen im Kopf",
             "word": "Ein langes Wort bricht um",
-            "series": "Serie ändern heißt „Termin bearbeiten“"
+            "series": "Serie ändern heißt „Termin bearbeiten“",
+            "largest": "Titel ist auch bei größter Schrift ganz zu lesen"
           }
         },
         "start-tile-name": {

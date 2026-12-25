@@ -26077,14 +26077,16 @@ const unlockWait = scenarioOf({
  * (header-title-check.ts). `short`: one line. `long`: two lines, nothing cut.
  * `cut`: a very long title ends after two lines, inside the header. `word`: one
  * long word breaks. `series`: the page before editing a series occurrence is
- * called „Termin bearbeiten". Drawn off-screen, nothing stored or sent.
+ * called „Termin bearbeiten". `largest` (6910): with the text 1.7 times as large
+ * at 339 px a title gets smaller until it is whole. Drawn off-screen, nothing
+ * stored or sent.
  */
 const headerTitle = scenarioOf({
   id: 'connection.header-title',
   timeoutMs: 20_000,
   async run(ctx) {
     const { checkHeaderTitle } = await import('@/app/lib/testmode/header-title-check');
-    for (const step of ['short', 'long', 'cut', 'word', 'series'] as const) {
+    for (const step of ['short', 'long', 'cut', 'word', 'series', 'largest'] as const) {
       await ctx.step(step, () => checkHeaderTitle(step, ctx.signal));
     }
   },

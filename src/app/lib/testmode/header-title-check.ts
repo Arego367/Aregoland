@@ -4,6 +4,10 @@
  * not get higher. The real `AppHeader` is drawn on a phone's width (360 px),
  * and the page before editing a series occurrence with a made-up appointment.
  * Nothing of the person's is read, nothing is stored or sent.
+ *
+ * 6910 — `largest`: at the phone's largest text size and display zoom (text 1.7
+ * times, 339 px) a title that does not fit beside the buttons gets smaller,
+ * only until it is whole.
  */
 import { createElement } from 'react';
 import { flushSync } from 'react-dom';
@@ -22,7 +26,7 @@ const LONG = 'Wiederkehrenden Termin bearbeiten';
 const ENDLESS = 'Sommerfest der ganzen Nachbarschaft mit Kuchen, Musik und einem langen Abend am Feuer im Garten hinter dem Haus';
 const ONE_WORD = 'Donaudampfschifffahrtsgesellschaftskapitänsmütze';
 
-export type HeaderTitleStep = 'short' | 'long' | 'cut' | 'word' | 'series';
+export type HeaderTitleStep = 'short' | 'long' | 'cut' | 'word' | 'series' | 'largest';
 
 interface Drawn { header: DOMRect; title: DOMRect; lines: number; cutOff: number; sideways: number; menu: DOMRect }
 
@@ -65,6 +69,51 @@ function stands(text: string, d: Drawn, height: number): void {
   if (d.sideways > SLACK) throw new Error(`„${text}“: der Titel ist an der Seite abgeschnitten (${d.sideways} px)`);
 }
 
+const LARGEST = 'position:fixed;left:-10000px;top:0;width:339px;height:600px;visibility:hidden;--text-lg:calc(1.125rem * 1.7)';
+const nothing = () => {};
+/** Each title with the buttons its own page has beside it. */
+const LARGEST_TITLES = [
+  { text: 'Menschen', buttons: 4, beside: { peopleTools: { searchOpen: false, onSearch: nothing, onSettings: nothing } } },
+  { text: 'Entdecken', buttons: 3, beside: { discoverTools: { onSettings: nothing } } },
+  { text: 'Aus eigener Cloud zurückholen', buttons: 2, beside: {} },
+];
+/** The smallest size a shrunk title may have, in shown pixels. */
+const LEAST_PX = 16;
+
+function largest(signal: AbortSignal): void {
+  const base = { onBack: nothing, onOpenProfile: nothing, onOpenQRCode: nothing, onOpenSettings: nothing };
+  const height = draw(signal, SHORT).header.height;
+  for (const { text, buttons: count, beside } of LARGEST_TITLES) {
+    const { host, root, done } = probeRoot(signal, LARGEST);
+    try {
+      flushSync(() => root.render(createElement(AppHeader, {
+        ...base, title: text, ...beside,
+      })));
+      const d = measure(host, text);
+      stands(text, d, height);
+      const h1 = host.querySelector<HTMLElement>('header h1')!;
+      if (d.lines > 2 || d.cutOff > INK) throw new Error(`„${text}“ ist abgeschnitten (${d.lines} Zeilen, ${d.cutOff} px)`);
+      const px = parseFloat(getComputedStyle(h1).fontSize);
+      if (px < LEAST_PX - 0.1) throw new Error(`„${text}“ ist nur ${px} px groß`);
+      const node = h1.firstChild as Text;
+      for (const word of text.matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        if (range.getClientRects().length !== 1) throw new Error(`„${word[0]}“ ist auf zwei Zeilen geteilt`);
+      }
+      const box = host.getBoundingClientRect();
+      const buttons = [...host.querySelectorAll<HTMLElement>('header button')];
+      if (buttons.length !== count) throw new Error(`„${text}“: ${buttons.length} Knöpfe statt ${count}`);
+      for (const b of buttons) {
+        const at = b.getBoundingClientRect();
+        if (at.left < box.left - SLACK || at.right > box.right + SLACK) throw new Error(`„${text}“: ein Knopf ragt aus dem Bild`);
+        if (Math.min(d.title.right, at.right) - Math.max(d.title.left, at.left) > SLACK) throw new Error(`„${text}“ läuft unter einen Knopf`);
+      }
+    } finally { done(); }
+  }
+}
+
 async function series(signal: AbortSignal): Promise<void> {
   await whenCards();
   const { EventFormModal } = await import('@/app/components/CalendarScreen');
@@ -94,6 +143,7 @@ async function series(signal: AbortSignal): Promise<void> {
 
 export async function checkHeaderTitle(step: HeaderTitleStep, signal: AbortSignal): Promise<void> {
   if (step === 'series') return series(signal);
+  if (step === 'largest') return largest(signal);
   const short = draw(signal, SHORT);
   if (step === 'short') {
     if (short.lines !== 1) throw new Error(`„${SHORT}“ steht auf ${short.lines} Zeilen`);
