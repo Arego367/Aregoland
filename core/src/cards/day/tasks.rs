@@ -326,6 +326,18 @@ impl<'a> Session<'a> {
         self.writes.push((key.clone(), text));
     }
 
+    /// The commit of an action: the card tells that it changed only when
+    /// something was written. An action that found nothing to do (the settling
+    /// of weeks with every read of the day) or still asks is no change — a
+    /// listener that reads on every change would never stop (4477yp, as 4477vi).
+    fn commit_told(&self) -> bool {
+        let ok = self.commit();
+        if !self.writes.is_empty() {
+            self.cx.changes.changed(crate::viewmodel::Card::Day);
+        }
+        ok
+    }
+
     /// The writes, in order; `true` when the store took the last one.
     pub fn commit(&self) -> bool {
         let mut ok = true;
@@ -2012,7 +2024,7 @@ pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
     let (ret, need_id): (Result<Option<Jv>, &'static str>, bool) = match q {
         "save" => {
             s.save_value(g("tasks").unwrap_or(&Jv::Null));
-            let ok = s.commit();
+            let ok = s.commit_told();
             return Ok(Some(finish(&s, Ok(Some(Jv::Bool(ok))), true)));
         }
         "saveLists" => {
@@ -2108,7 +2120,7 @@ pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
                     s.fx.clear();
                     return Ok(Some(finish(&s, Ok(w.ret), false)));
                 }
-                if !s.commit() {
+                if !s.commit_told() {
                     // The store refused: nothing travels, the change event stays (1409e).
                     s.fx.retain(|e| e.get("e").is_some_and(|k| k.is_str("shopChanged")));
                     return Ok(Some(finish(&s, Ok(w.refused), true)));
@@ -2128,6 +2140,6 @@ pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
         s.fx.clear();
         return Ok(Some(finish(&s, ret, false)));
     }
-    s.commit();
+    s.commit_told();
     Ok(Some(finish(&s, ret, true)))
 }

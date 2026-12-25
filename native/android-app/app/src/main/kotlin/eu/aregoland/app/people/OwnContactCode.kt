@@ -8,6 +8,7 @@ import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
 import eu.aregoland.core.AppCore
+import eu.aregoland.core.CoreFault
 import eu.aregoland.core.ServerAnswer
 import org.json.JSONArray
 import org.json.JSONObject
@@ -78,7 +79,7 @@ class OwnContactCode(
                 .put(JSONArray().put("code").put(code))
                 .put(JSONArray().put("payload").put(encoded))
                 .put(JSONArray().put("sealed").put(sealed))
-            val answer = runCatching { call(ROUTE, body.toString()) }.getOrElse { throw RegisterError(retryLater = false) }
+            val answer = post(body.toString())
             val status = answer.status.toInt()
             if (status == 0) throw RegisterError(retryLater = false)
             if (status == 409) return@repeat
@@ -89,6 +90,24 @@ class OwnContactCode(
             return Code(returned, presence, now + TTL_MS)
         }
         throw RegisterError(retryLater = true)
+    }
+
+    /**
+     * The code's POST; one that got no HTTP answer goes again after the web's
+     * pauses (`SHORT_CODE_RESEND_PAUSES_MS`, 6324): the same code, so had the
+     * first one arrived after all, the 409 draws a fresh one.
+     */
+    private fun post(body: String): ServerAnswer {
+        for (pause in RESEND_PAUSES_MS) {
+            try {
+                return call(ROUTE, body)
+            } catch (_: CoreFault.Net) {
+                Thread.sleep(pause)
+            } catch (_: Exception) {
+                throw RegisterError(retryLater = false)
+            }
+        }
+        return runCatching { call(ROUTE, body) }.getOrElse { throw RegisterError(retryLater = false) }
     }
 
     /** `stampAregoCode("contact", contactQrBody(code, presence))`: the QR's text. */
@@ -152,6 +171,7 @@ class OwnContactCode(
 
     companion object {
         const val ROUTE = "code-create"
+        private val RESEND_PAUSES_MS = longArrayOf(1_500, 4_000)
         /** Five minutes (Aras 582n). */
         const val TTL_MS = 5 * 60 * 1000L
         private const val TRIES = 5

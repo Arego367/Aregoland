@@ -311,7 +311,7 @@ import { MEMBER_AWAY_FOUNDER_AT_MS, MEMBER_AWAY_FOUNDER_MS, MEMBER_AWAY_FREE_WAI
 import { alltagTasksAtOnce, comingFilterOf, eventShownInAlltag, filterComing, groupEventPlace, groupTaskPlace, setGroupComingFilter, houseTaskStage, loadTaskPlaces, setAlltagTasksAtOnce, setGroupEventPlace, setGroupTaskPlace, setHouseTaskStage, TASK_PLACES_EVENT, TASK_PLACES_KEY, TASKS_AT_ONCE } from '@/app/lib/task-places';
 import { MAX_RAW_CHARS, isVaultOpen, isVaultPartKey, isVaultRawKey, localStoreCost, rawStoreSize, rawStoreView } from '@/app/lib/vault/local-vault';
 import { ACCENT_L, FREE_ACCENT_L, accentPaint, accentPatch, loadTheme, saveTheme, themesEqual } from '@/app/lib/theme';
-import { actCard, appCoreStarted, cardsReady, CoreCard, queryCard, whenCards } from '@/app/lib/core/app-core';
+import { actCard, appCoreStarted, cardsReady, CoreCard, onCardChange, queryCard, whenCards } from '@/app/lib/core/app-core';
 import { CallMachine, RING_TIMEOUT_MS, type CallCommand } from '@/app/lib/call-machine';
 import { ringAcceptMaxMs } from '@/app/lib/call-care';
 import { reportAbsence, withdrawAbsence } from '@/app/lib/absence-sync';
@@ -6368,7 +6368,9 @@ const weekDays = scenarioOf({
  * a week whose goal is reached and the weeks in a row, which the running week
  * does not break; `settled` — a week that is over keeps its points and its
  * rule when a task goes or the setting changes; `said` — what stands under
- * the points in each case. Made-up tasks only, nothing read or written.
+ * the points in each case; `quiet` — an action on the tasks that writes
+ * nothing tells no change, or a screen that settles while reading would read
+ * for ever (4477yp). Made-up tasks only, nothing read or written.
  */
 const rewardCard = scenarioOf({
   id: 'calendar.reward-card',
@@ -6421,6 +6423,22 @@ const rewardCard = scenarioOf({
       is('mit Wochen in Folge', running, scheme, 'weekProgress 2 3, streak 2');
       is('ohne Wochen-Bonus', { ...running, [today]: 2 }, none, 'todayCount 2');
       is('ohne Wochen-Bonus, heute nichts', running, none, '');
+    });
+    await ctx.step('quiet', async () => {
+      // A real change may fall into one try, not into every one.
+      let told = 0;
+      for (let i = 0; i < 5; i++) {
+        let heard = false;
+        const stop = onCardChange(CoreCard.Day, () => { heard = true; });
+        try {
+          if (unmarkTaskDone('testlauf-punkte-keine')) throw new Error('eine Aufgabe, die es nicht gibt, wurde wieder geöffnet');
+          await new Promise((r) => setTimeout(r, 0));
+        } finally {
+          stop();
+        }
+        if (heard) told += 1;
+      }
+      if (told === 5) throw new Error('eine Aktion ohne Änderung meldet jedes Mal eine Änderung: Alltag läse ohne Ende neu');
     });
   },
 });

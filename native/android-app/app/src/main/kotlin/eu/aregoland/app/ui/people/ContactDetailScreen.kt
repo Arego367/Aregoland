@@ -72,6 +72,7 @@ import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.people.ContactDetail
+import eu.aregoland.app.ui.Reread
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
@@ -144,7 +145,7 @@ fun ContactDetailHost(
     }
     val unknown = label(R.string.menschen__unknownLabel)
     var shown by remember(id) { mutableStateOf<ContactDetail.Shown?>(null) }
-    LaunchedEffect(id, tick) {
+    Reread(id, tick = { tick }) {
         shown = withContext(Dispatchers.Default) { detail.read(id, row, unknown) }
     }
     val scope = rememberCoroutineScope()

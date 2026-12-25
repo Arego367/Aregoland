@@ -113,6 +113,12 @@ pub type Result<T> = std::result::Result<T, NetError>;
 /// is an error, not an allocation the server picks.
 pub const MAX_BODY: usize = 64 << 20;
 
+/// How long an idle HTTP connection may be used again (4477yv). The server
+/// closes one after 75 s, and the blocking callers drive the client only
+/// while a call runs, so nobody notices the close: with reqwest's own 90 s a
+/// call between the two went out on a dead connection and failed at once.
+const POOL_IDLE: Duration = Duration::from_secs(30);
+
 /// The pin of one SubjectPublicKeyInfo (full DER, outer SEQUENCE included):
 /// base64 of its SHA-256, the form of [`SPKI_PINS`] and the Android file.
 pub fn spki_pin(spki_der: &[u8]) -> String {
@@ -337,6 +343,7 @@ impl Net {
             .no_proxy()
             .connect_timeout(Duration::from_secs(15))
             .timeout(Duration::from_secs(60))
+            .pool_idle_timeout(POOL_IDLE)
             .build()
             .map_err(|e| NetError::Tls(e.to_string()))?;
         Ok(Net { base: base_url.trim_end_matches('/').to_string(), http, tls: Arc::new(tls), line_fault: Arc::new(Mutex::new(None)) })

@@ -560,13 +560,17 @@ impl ViewModel for Day {
     }
 
     fn act(&mut self, cx: &Context, a: DayAction) -> Result<Value, CoreError> {
+        // The tasks tell their own writes (`Session::commit_told`): the day's read settles weeks each time and mostly writes nothing.
+        let told = a.part == Part::Tasks;
         let v = match a.part {
             Part::Rrule | Part::Series | Part::Span => return Err(unknown(a.part.name(), &a.q)),
             part => store_a(cx, part, &a.q, &a.args)?,
         };
         // The contract (`ViewModel::act`): a change the module wrote is told.
         // Missing until the bindings smoke heard nothing for card 5 (3997).
-        cx.changes.changed(Card::Day);
+        if !told {
+            cx.changes.changed(Card::Day);
+        }
         Ok(answer(v))
     }
 }

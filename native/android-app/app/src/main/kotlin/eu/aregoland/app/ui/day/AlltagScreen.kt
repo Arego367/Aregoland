@@ -78,6 +78,7 @@ import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.OpenProposal
 import eu.aregoland.app.day.member
 import eu.aregoland.app.ui.BarTitle
+import eu.aregoland.app.ui.Reread
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuAction
@@ -146,7 +147,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     }
     val today = DayView.today()
     var config by remember { mutableStateOf<DaysConfig?>(null) }
-    LaunchedEffect(day, tick, view) {
+    Reread(day, view, tick = { tick }) {
         config = withContext(Dispatchers.Default) { runCatching { day.daysConfig() }.getOrNull() }
     }
     val cfg = config?.let { if (oneDay) it.copy(count = 1) else it }
@@ -158,7 +159,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     var read by remember { mutableStateOf<MonthRead?>(null) }
     var weekRead by remember { mutableStateOf<WeekRead?>(null) }
     var dayRead by remember { mutableStateOf<DayRead?>(null) }
-    LaunchedEffect(day, view, month, weekShown, shownDay, tick) {
+    Reread(day, view, month, weekShown, shownDay, tick = { tick }) {
         if (view == VIEW_DAY) {
             dayRead = withContext(Dispatchers.Default) { readDay(day, shownDay) } ?: dayRead
         } else if (view == VIEW_MONTH) {
@@ -182,7 +183,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     val cardWork = rememberCoroutineScope()
     val context = LocalContext.current
     var card by remember { mutableStateOf<EventCard?>(null) }
-    LaunchedEffect(day, opened, tick) {
+    Reread(day, opened, tick = { tick }) {
         val e = opened
         card = if (e == null) null else withContext(Dispatchers.Default) { runCatching { day.card(e, e.event.optString("date")) }.getOrNull() }
         if (e != null && card == null) opened = null
@@ -237,7 +238,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     var proposing by rememberSaveable(stateSaver = ProposalStartSaver) { mutableStateOf<ProposalStart?>(null) }
     // null = not read yet: a free slot opens nothing until it is known who may create.
     var proposes by remember { mutableStateOf<Boolean?>(null) }
-    LaunchedEffect(day, tick) { proposes = withContext(Dispatchers.Default) { runCatching { day.proposesToGuardian() }.getOrNull() } }
+    Reread(day, tick = { tick }) { proposes = withContext(Dispatchers.Default) { runCatching { day.proposesToGuardian() }.getOrNull() } }
     val formStart = form
     if (formStart != null) {
         AlltagEventForm(day, paint, formStart, onDone = { form = null }, onMenu = onMenu)
@@ -264,7 +265,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     var wishes by remember { mutableStateOf<List<OpenProposal>>(emptyList()) }
     var wishesOpen by rememberSaveable { mutableStateOf(false) }
     var answering by remember { mutableStateOf(false) }
-    LaunchedEffect(day, tick) { wishes = withContext(Dispatchers.Default) { runCatching { day.openProposals() }.getOrDefault(emptyList()) } }
+    Reread(day, tick = { tick }) { wishes = withContext(Dispatchers.Default) { runCatching { day.openProposals() }.getOrDefault(emptyList()) } }
     if (wishesOpen) {
         AlltagProposalsPage(
             wishes,

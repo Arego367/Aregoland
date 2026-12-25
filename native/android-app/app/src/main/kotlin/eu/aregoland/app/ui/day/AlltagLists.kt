@@ -72,6 +72,7 @@ import eu.aregoland.app.day.WithdrawnLine
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
+import eu.aregoland.app.ui.keepInView
 import eu.aregoland.app.ui.people.FoldCard
 import eu.aregoland.app.ui.theme.Aregoland
 
@@ -193,7 +194,7 @@ private fun ListBlock(
             }
             houseTasks.forEach { key(it.key) { HouseTaskCard(it, null, paint) } }
             withdrawn.forEach { key("withdrawn:${it.id}") { WithdrawnTaskRow(it, paint, acts.onResendWithdrawal) } }
-            if (list.adds) NewEntry { title -> acts.onAddEntry(list.id, title) }
+            if (list.adds) NewEntry(list.entries.map { it.id to it.subs.size }) { title -> acts.onAddEntry(list.id, title) }
         }
         if (list.blocked.isNotEmpty()) {
             val fold = "$CARD_LISTS.${list.id}.blocked"
@@ -215,7 +216,7 @@ private fun EntrySign(e: ListEntry, acts: TaskActs) {
 
 /** „+ Eintrag": a tap turns it into a field; „Fertig" or leaving the field adds what was typed, an empty one adds nothing. */
 @Composable
-private fun NewEntry(onAdd: (String) -> Unit) {
+private fun NewEntry(above: Any, onAdd: (String) -> Unit) {
     var adding by rememberSaveable { mutableStateOf(false) }
     var draft by rememberSaveable { mutableStateOf("") }
     if (!adding) {
@@ -246,7 +247,7 @@ private fun NewEntry(onAdd: (String) -> Unit) {
         singleLine = true,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { submit() }),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).focusRequester(focus)
+        modifier = Modifier.fillMaxWidth().keepInView(above).padding(horizontal = 8.dp).focusRequester(focus)
             .onFocusChanged {
                 if (had && !it.isFocused && adding) submit()
                 had = it.isFocused

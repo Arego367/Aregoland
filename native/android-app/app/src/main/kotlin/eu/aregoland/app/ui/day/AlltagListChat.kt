@@ -39,6 +39,7 @@ import eu.aregoland.app.day.ListComment
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
+import eu.aregoland.app.ui.keepInView
 import eu.aregoland.app.ui.people.clockText
 import eu.aregoland.app.ui.theme.Aregoland
 
@@ -89,7 +90,7 @@ internal fun ListChatPart(list: String, chat: ListChat, acts: TaskActs) {
             )
         }
         chat.last.forEach { key(it.id) { CommentRow(it) } }
-        CommentField { text, onLost -> acts.onComment(list, text, onLost) }
+        CommentField(chat.last.map { it.id }) { text, onLost -> acts.onComment(list, text, onLost) }
     }
 }
 
@@ -113,7 +114,7 @@ private fun CommentRow(c: ListComment) {
 
 /** The field empties at once; what could not be stored comes back into it. */
 @Composable
-private fun CommentField(onSend: (String, onLost: () -> Unit) -> Unit) {
+private fun CommentField(above: List<String>, onSend: (String, onLost: () -> Unit) -> Unit) {
     val colors = Aregoland.colors
     var draft by rememberSaveable { mutableStateOf("") }
     fun submit() {
@@ -124,7 +125,7 @@ private fun CommentField(onSend: (String, onLost: () -> Unit) -> Unit) {
     }
     val name = label(R.string.day__miniChatPlaceholder)
     Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
+        Modifier.fillMaxWidth().keepInView(above).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

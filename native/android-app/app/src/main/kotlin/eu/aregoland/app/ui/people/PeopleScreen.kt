@@ -71,6 +71,7 @@ import eu.aregoland.app.people.PeopleList
 import eu.aregoland.app.people.PeopleRow
 import eu.aregoland.app.people.RowMark
 import eu.aregoland.app.people.SearchHits
+import eu.aregoland.app.ui.Reread
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
@@ -123,7 +124,7 @@ fun PeopleHost(people: PeopleList, onBack: () -> Unit, onMenu: (MenuEntry) -> Un
     }
     var shown by remember { mutableStateOf<PeopleShown?>(null) }
     var visible by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
-    LaunchedEffect(people, tick) {
+    Reread(people, tick = { tick }) {
         val (open, read) = withContext(Dispatchers.Default) {
             val contacts = people.contactIds()
             val all = people.entries()

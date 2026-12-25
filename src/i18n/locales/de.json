@@ -11747,7 +11747,8 @@
             "points": "Nur was ich selbst erledigt habe, gibt Punkte",
             "week": "Wochen-Bonus und Wochen in Folge",
             "settled": "Vergangene Wochen behalten ihre Punkte",
-            "said": "Unter den Punkten steht das Richtige"
+            "said": "Unter den Punkten steht das Richtige",
+            "quiet": "Ohne Änderung wird keine gemeldet"
           }
         },
         "house-tasks": {

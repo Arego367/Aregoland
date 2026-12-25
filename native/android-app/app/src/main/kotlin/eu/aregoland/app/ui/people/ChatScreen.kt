@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.people.ChatView
+import eu.aregoland.app.ui.Reread
 import eu.aregoland.app.ui.dashboard.AvatarMenu
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.dashboard.ModulePlaceholderScreen
@@ -133,7 +134,7 @@ fun ChatHost(
         onDispose { stop() }
     }
     var shown by remember(id) { mutableStateOf<ChatView.Shown?>(null) }
-    LaunchedEffect(id, tick) {
+    Reread(id, tick = { tick }) {
         shown = withContext(Dispatchers.Default) { chat.read(id) }
     }
     // Opened is read (the web's clearChatUnread + noteChatRead), once per opening.
