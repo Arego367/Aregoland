@@ -113,7 +113,7 @@ export const PENDING_SHARE_ADDED_EVENT = "aregoland-pending-share-added";
 
 // ── Feature-Register (apply + isKnown) ───────────────────────────────────────
 
-interface ShareHandler {
+export interface ShareHandler {
   /**
    * Übernimmt das Geteilte lokal (dieselbe Wirkung wie ohne Gate) — beim Annehmen.
    * 1988: also runs when `reconcilePendingShares` clears a prompt, with nobody
@@ -482,8 +482,8 @@ export function declinePendingShare(id: string): boolean {
 let reconcileWaits: Promise<void> | null = null;
 
 /** Takes a waiting share over when its object is known by now; false: the question stays. */
-function takeKnownShare(s: PendingShare, locked: boolean): boolean {
-  const handler = handlers.get(s.kind);
+function takeKnownShare(s: PendingShare, locked: boolean, by: ReadonlyMap<ShareKind, ShareHandler>): boolean {
+  const handler = by.get(s.kind);
   // 3212j: a group area parked before the group exception, from a sender who is
   // a member of that group now, is taken over like a known one (the core decides).
   // 4175: a calendar invitation is no group area — it stays a question.
@@ -513,13 +513,14 @@ function takeKnownShare(s: PendingShare, locked: boolean): boolean {
  * 6912k: App calls this in its first effect, before the cards module stands. A
  * handler that threw there (a waiting calendar invitation, `CoreNotReady`) took
  * the whole app down: a white screen at every start. So it waits for the module,
- * and a share that throws for any other reason keeps its question.
+ * and a share that throws for any other reason keeps its question. `stands` and
+ * `by` are for the test devices (waiting-share-check.ts), the app passes neither.
  */
-export function reconcilePendingShares(): void {
+export function reconcilePendingShares(stands: () => boolean = cardsReady, by: ReadonlyMap<ShareKind, ShareHandler> = handlers): void {
   const list = loadPendingShares();
   if (list.length === 0) return;
-  if (!cardsReady()) {
-    reconcileWaits ??= whenCards().then(() => { reconcileWaits = null; reconcilePendingShares(); })
+  if (!stands()) {
+    reconcileWaits ??= whenCards().then(() => { reconcileWaits = null; reconcilePendingShares(cardsReady, by); })
       .catch((err: unknown) => { reconcileWaits = null; console.warn("[share] reconcile failed", err); });
     return;
   }
@@ -528,7 +529,7 @@ export function reconcilePendingShares(): void {
   const locked = isChildLocked();
   for (const s of list) {
     try {
-      if (takeKnownShare(s, locked)) { changed = true; continue; }
+      if (takeKnownShare(s, locked, by)) { changed = true; continue; }
     } catch (err) {
       console.warn(`[share] a waiting ${s.kind} share could not be checked`, err);
     }

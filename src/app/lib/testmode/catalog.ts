@@ -14324,6 +14324,23 @@ const nativeShareConsent = scenarioOf({
 });
 
 /**
+ * 6912k (card 4 4.81): a waiting share never takes the app down at the start
+ * (waiting-share-check.ts). `broken` — one its handler cannot read keeps its
+ * question; `early` — before the cards module stands the clearing waits, then
+ * it takes the known one. The cold start itself is 11:P87.
+ */
+const waitingShare = scenarioOf({
+  id: 'connection.waiting-share',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    await whenCards();
+    const check = await import('@/app/lib/testmode/waiting-share-check');
+    await ctx.step('broken', async () => check.brokenShareStays());
+    await ctx.step('early', () => check.earlyStartWaits());
+  },
+});
+
+/**
  * 4872 (card 0.17, 2.4.35): after a restart the app opens what the setting
  * „Startseite" names, never the last place. The remembered place carries the
  * mark of the run that wrote it (sessionStorage — it survives a reload, not a
@@ -26780,6 +26797,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   dashboard,
   nativePeople,
   nativeShareConsent,
+  waitingShare,
   startAfterRestart,
   diary,
   vault,

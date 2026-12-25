@@ -10078,6 +10078,13 @@
             "notice": "Hinweis wie im Web, stumm bleibt stumm"
           }
         },
+        "waiting-share": {
+          "title": "Start, während etwas Geteiltes wartet",
+          "steps": {
+            "broken": "Unlesbares bleibt stehen, die App läuft",
+            "early": "Vor dem Kalender gestartet: erst warten, dann aufräumen"
+          }
+        },
         "start-after-restart": {
           "title": "Neustart: Startseite statt letzter Stelle",
           "steps": {
