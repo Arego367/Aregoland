@@ -162,6 +162,9 @@ class DayView(
     /** The card „Essen" (4477zi). */
     val meals = DayMeals(core, this, tasks.answers.store)
 
+    /** „Neue Woche – kurz planen?" and its page (4477zl). */
+    val weekPlan = DayWeekPlan(core, this)
+
     /** The shopping list under „Listen" (4477zj). */
     val shopping = DayShopping(core, names, unknownName, household)
 

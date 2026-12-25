@@ -176,7 +176,7 @@ class MainActivity : ComponentActivity() {
             val context = LocalContext.current
             // The server mirror of a block (4477aw): remembered wishes go again a little after start, as the web's.
             val bans = remember(core) { ContactBans(core, keys, line) }
-            // The pairings back to accepted requests (4477ba): waiting ones go again at the same moments.
+            // The pairings back to accepted requests (4477ba): waiting ones go again at every sign-in of the line, on a schedule and when the target is there (4477aaq).
             val pairing = remember(core) { PairingSend(core, keys, line) }
             // The server session (6085), started on its first call; support requests and diagnostics go over it.
             // 6331: the device's seal key; its certificate rides the login and the pairing code.
@@ -188,7 +188,6 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(bans) {
                 delay(BANS_RETRY_AFTER_START_MS)
                 bans.retryLater()
-                pairing.drainLater()
             }
             // ... and whenever the device has a network again (the web's `online` event).
             DisposableEffect(bans) {
@@ -196,7 +195,6 @@ class MainActivity : ComponentActivity() {
                 val back = object : ConnectivityManager.NetworkCallback() {
                     override fun onAvailable(network: Network) {
                         bans.retryLater()
-                        pairing.drainLater()
                     }
                 }
                 val watching = runCatching { net?.registerDefaultNetworkCallback(back) }.isSuccess && net != null
@@ -204,7 +202,7 @@ class MainActivity : ComponentActivity() {
             }
             // The pair line and its rooms (6147d/e): the rooms stand while the app is in front, the last one left closes the line.
             val pairLine = remember(core) { PairLineHost(keys, world.server) }
-            val pairRooms = remember(core) { PairRooms(core, pairLine) }
+            val pairRooms = remember(core) { PairRooms(core, pairLine).also { it.onPresent = pairing::onPeerPresent } }
             // The peer links (6147g): one WebRTC data channel per pair room, built while the rooms stand;
             // 6147h/6147az: with the introduction and the profile's Olm sessions.
             val lineSelf = remember(core) { LineSelf(core, keys, runCatching { PeerOlm(core) }.getOrNull()) }
@@ -265,6 +263,7 @@ class MainActivity : ComponentActivity() {
                     f.listen(childSettings::onFrame)
                     f.listen(childPulls::onFrame)
                     f.listen(childState::onFrame)
+                    f.listen(pairing::onFrame)
                     f.start()
                 }
             }
@@ -302,6 +301,7 @@ class MainActivity : ComponentActivity() {
             DisposableEffect(serverFrames) {
                 onDispose {
                     serverFrames.stop()
+                    pairing.stop()
                     session.shut()
                 }
             }

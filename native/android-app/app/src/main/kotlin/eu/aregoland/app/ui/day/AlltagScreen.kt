@@ -251,6 +251,8 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     var taskAt by rememberSaveable(stateSaver = TaskStartSaver) { mutableStateOf<TaskStart?>(null) }
     // 4477ra: the list page — a list's pencil or a new one.
     var listAt by rememberSaveable(stateSaver = ListStartSaver) { mutableStateOf<ListStart?>(null) }
+    // 4477zl: „Woche planen" for the week of this day.
+    var weekPlanAt by rememberSaveable { mutableStateOf<String?>(null) }
     // 4477zk: the shopping list's page.
     var shoppingOpen by rememberSaveable { mutableStateOf(false) }
     var proposing by rememberSaveable(stateSaver = ProposalStartSaver) { mutableStateOf<ProposalStart?>(null) }
@@ -276,6 +278,18 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                 listAt = null
                 write(PLACING_SHOPPING, true) { day.shopping.stand(true) }
             },
+        )
+        return
+    }
+    val planAt = weekPlanAt
+    if (planAt != null) {
+        AlltagWeekPlanPage(
+            day, planAt, paint,
+            onAdd = { title, date, block, done -> write(ADDING_TASK, false) { day.weekPlan.add(title, date, block)?.let(done) } },
+            onCooking = { write(PLACING_COOKING, true) { day.weekPlan.useCooking() } },
+            tick = { tick },
+            onBack = { weekPlanAt = null },
+            onMenu = onMenu,
         )
         return
     }
@@ -543,6 +557,11 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                 dayRead?.takeIf { it.date == shownDay }, dayScroll, folds, paint,
                 onFold = { key, open -> folds = HashMap(folds).apply { put(key, open) } },
                 onNewEvent = { newAt(shownDay, null) },
+                onWeekPlan = { start ->
+                    val at = shownDay
+                    if (start) weekPlanAt = at
+                    write(WEEK_HANDLED, true) { day.weekPlan.handled(at) }
+                },
                 acts = TaskActs(
                     finished = justFinished,
                     onTick = { id -> write(id, true) { if (day.tasks.tick(id)) reporting = id } },
@@ -615,12 +634,17 @@ private const val ADDING_ITEM = "item"
 private const val PLACING_SHOPPING = "shopping"
 private const val TIDYING = "tidy"
 
+/** The same for „Woche planen" (4477zl). */
+private const val WEEK_HANDLED = "weekPlan"
+private const val ADDING_TASK = "weekTask"
+private const val PLACING_COOKING = "cooking"
+
 /** What „Tag" shows of [date], a list's comments from [from] on when it is an older one; null when it could not be read. */
 private fun readDay(day: DayView, date: String, from: String?): DayRead? =
     runCatching {
         val lists = day.lists.lists(date, from = from)
         val layout = day.cards.layout()
-        DayRead(date, layout, day.cards.events(date), day.tasks.card(date), lists, day.tasks.signs.withdrawn(date, lists.map { it.id }), runCatching { day.reward.card(date) }.getOrNull(), runCatching { day.houses.read(date) }.getOrDefault(DayHouseTasks.NONE), runCatching { day.meals.read(date, layout) }.getOrNull(), runCatching { day.shopping.read() }.getOrNull())
+        DayRead(date, layout, day.cards.events(date), day.tasks.card(date), lists, day.tasks.signs.withdrawn(date, lists.map { it.id }), runCatching { day.reward.card(date) }.getOrNull(), runCatching { day.houses.read(date) }.getOrDefault(DayHouseTasks.NONE), runCatching { day.meals.read(date, layout) }.getOrNull(), runCatching { day.shopping.read() }.getOrNull(), runCatching { day.weekPlan.due(date) }.getOrDefault(false))
     }.getOrNull()
 
 /** A range's entries in cell order, its birthdays and the names of the children's tasks. */

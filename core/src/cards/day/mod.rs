@@ -523,6 +523,7 @@ fn store_a(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
         (Part::Alt, "add") => Some(frame::alt_add(cx, g("entry"))?),
         (Part::Alt, "resolve") => Some(Jv::Bool(frame::alt_resolve(cx, g("id"))?)),
         (Part::Layout, "save") => Some(layout::save(cx, g("value"))),
+        (Part::WeekPlan, "handle") => Some(week_plan::handle(cx, g("day"), g("today"))?),
         (Part::Layout, "setCard") => Some(layout::set_card(cx, g("key"), g("state"))),
         (Part::Layout, "moveCard") => Some(layout::move_card(cx, g("from"), g("to"))),
         (Part::Days, "saveConfig") => {

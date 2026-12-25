@@ -1,14 +1,17 @@
 package eu.aregoland.app.people
 
 import android.util.Base64
+import android.util.Log
 import eu.aregoland.app.account.DeviceKeys
 import eu.aregoland.app.account.OwnFacts
 import eu.aregoland.app.core.CARD_ACCOUNT
+import eu.aregoland.app.core.CARD_CIRCLE
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
 import eu.aregoland.app.help.NetProbe
 import eu.aregoland.core.AppCore
+import eu.aregoland.core.ChangeListener
 import eu.aregoland.core.CoreFault
 import eu.aregoland.core.ServerLine
 import eu.aregoland.core.sealForRecipient
@@ -18,6 +21,9 @@ import org.json.JSONTokener
 import java.security.SecureRandom
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The pairing back to a person whose request I accepted (card 4 4.17, the
@@ -38,7 +44,15 @@ import java.util.concurrent.Executors
  *    (3 tries), then the outbox's `reconcile` (live handed → the job ends;
  *    target away, no information, no network → it stays), `pairing`
  *    `symAfter`/`symRetry` for the short resend after `delivered:false`
- *    (448bw); the drain: `outbox` `running`, `pairing` `redeliver`.
+ *    (448bw);
+ *  * what still waits goes again (4477aaq, the web's `flushContactOutbox`,
+ *    `startContactRequestResends`, `onContactTargetOnline`,
+ *    `onPairPeerPresent`): at every sign-in of the line (`outbox` `drain`),
+ *    then on the core's schedule (`resend` `plan`: every 30 s at first) while
+ *    the app runs, and when the target comes online (`outbox` `online`); a
+ *    target that turns up in our pair room holds me as a contact and ends the
+ *    job (`pairing` `present`). Posts are counted against the server's rate
+ *    (`pairing` `count`, `resend` `budget`).
  *
  * The proof of a redeemed code (1859): each send reads the secret of the
  * target's code I redeemed ([ShortCodeRedeem]) and proves it in the seal, so
@@ -64,33 +78,206 @@ class PairingSend(
     /** One post's outcome (`PostResult`): `delivered` true = handed live, false = target away, null = no information. */
     data class Sent(val ok: Boolean, val status: Int, val error: String?, val delivered: Boolean?)
 
-    /** [drain] in the background (at start, when the network is back). */
-    fun drainLater() {
-        worker.execute { runCatching { drain() } }
+    /** When this device posted in the last minute, per route (`pairingPosts`). */
+    private val posts = HashMap<String, JSONArray>()
+
+    /** Runs the timed resend and the held rest of a drain; its work goes to [worker]. */
+    private val clock = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "pairing-clock").apply { isDaemon = true } }
+
+    // The schedule below is touched on [worker] alone.
+    /** Each waiting pairing's place in the schedule: its target to its attempt and its next time (`ResendTrack`). */
+    private var track = LinkedHashMap<String, Pair<Double, Double>>()
+    private var next: ScheduledFuture<*>? = null
+    private var held: ScheduledFuture<*>? = null
+    private var watch: ULong? = null
+
+    /** A look at the queue already waits on [worker]: a burst of changes of card 4 asks once. */
+    private val looking = AtomicBoolean(false)
+
+    @Volatile
+    private var closed = false
+
+    /** The signed-in line's frames: a sign-in drains the queue and starts the schedule anew; a target that is online gets what waits for it. */
+    fun onFrame(type: String, frame: JSONObject) {
+        when (type) {
+            "auth_ok" -> later {
+                drain()
+                track = LinkedHashMap()
+                if (watch == null) {
+                    watch = core.subscribe(object : ChangeListener {
+                        // Nothing may leave a callback the core calls (4477ay).
+                        override fun changed(card: UByte) {
+                            if (card == CARD_PEOPLE) runCatching { look() }
+                        }
+                    })
+                }
+                tick()
+                online(frame)
+            }
+            "presence_update" -> later { online(frame) }
+        }
     }
 
-    /** The waiting pairings once each (`redeliverOutboxItem`, path `sym`, no nested resend). */
-    fun drain(now: Long = System.currentTimeMillis()) {
-        val running = JSONArray(people("outbox", JSONObject().put("q", "running").put("now", now)) as String)
-        for (i in 0 until running.length()) {
-            val job = running.getJSONObject(i)
-            if (job.opt("fromIdentityId").orNull() != null) continue
-            val way = people(
-                "pairing",
-                JSONObject().put("q", "redeliver").put("kind", job.optString("kind")).put("profile", false)
-                    .put("hasKey", job.opt("recipientPublicKeyJwk").orNull() != null).put("hasRecommended", job.opt("recommended").orNull() != null),
+    /** The other side stands in our pair room [room]: it has me as a chat, so the pairing arrived; a recommendation goes again. */
+    fun onPeerPresent(room: String) = later {
+        val me = keys.current()?.deviceId ?: return@later
+        val two = room.split(':')
+        val peer = if (two.size != 2) return@later else if (two[0] == me) two[1] else if (two[1] == me) two[0] else return@later
+        val waiting = jobs(JSONObject().put("q", "forTarget").put("target", peer).put("from", JSONObject.NULL))
+        if (waiting.isEmpty()) return@later
+        val plan = people(
+            "pairing",
+            JSONObject().put("q", "present").put("touch", false).put("kinds", JSONArray(waiting.map { it.optString("kind") })).put("group", sitsForOtherReasons(peer)),
+        ) as JSONObject
+        val end = plan.getJSONArray("end")
+        for (i in 0 until end.length()) {
+            act("outbox", JSONObject().put("op", "remove").put("kind", end.getString(i)).put("target", peer).put("from", JSONObject.NULL).put("now", System.currentTimeMillis()))
+        }
+        val resend = plan.getJSONArray("resend")
+        for (i in 0 until resend.length()) again(waiting[resend.getInt(i)])
+    }
+
+    /** The screen that made this sender is gone: no timer runs on beside its successor's. */
+    fun stop() {
+        closed = true
+        clock.shutdownNow()
+        watch?.let { core.unsubscribe(it) }
+        watch = null
+    }
+
+    private fun later(work: () -> Unit) {
+        worker.execute { if (!closed) runCatching(work).onFailure { Log.w(TAG, "waiting pairings: ${it::class.simpleName}") } }
+    }
+
+    /** A new job joins the schedule, a gone one leaves it (`onResendOutboxChanged`). */
+    private fun look() {
+        if (looking.compareAndSet(false, true)) later {
+            looking.set(false)
+            tick()
+        }
+    }
+
+    /**
+     * A co-member of a group, or a person released to this child who has not
+     * said yes, keeps the pair room without holding me as a contact (6660,
+     * 6682): then nothing ends. In doubt nothing ends either.
+     */
+    private fun sitsForOtherReasons(peer: String): Boolean = runCatching {
+        val member = core.ask(CARD_CIRCLE, "groups", JSONObject().put("q", "any").put("device", peer)) == true
+        val state = JSONObject(core.ask(CARD_ACCOUNT, "guardianState", JSONObject().put("q", "state")) as String)
+        val released = state.optJSONObject("contacts")?.optJSONObject(peer)
+        member || released?.opt("granted") == true && (released.opt("answer").orNull() ?: "accepted") != "accepted"
+    }.getOrDefault(true)
+
+    /** Who is online by this frame — a key that came along, or a status `true` — gets its jobs (`onContactTargetOnline`). */
+    private fun online(frame: JSONObject) {
+        val ids = LinkedHashSet<String>()
+        frame.optJSONObject("keys")?.keys()?.forEach { ids.add(it) }
+        frame.optJSONObject("statuses")?.let { st -> st.keys().forEach { if (st.opt(it) == true) ids.add(it) } }
+        if (ids.isEmpty()) return
+        val waiting = jobs(JSONObject().put("q", "running").put("now", System.currentTimeMillis())).map { it.optString("targetDeviceId") }.toSet()
+        for (id in ids.intersect(waiting)) {
+            for (job in jobs(JSONObject().put("q", "online").put("target", id).put("now", System.currentTimeMillis()).put("touch", false))) again(job)
+        }
+    }
+
+    /** What waits, once each (`flushContactOutbox`, `drainCapped`): what the rate leaves no room for goes when the minute frees a slot. */
+    private fun drain() {
+        val now = System.currentTimeMillis()
+        cappedDrain(jobs(JSONObject().put("q", "drain").put("now", now).put("touch", false)))
+    }
+
+    private fun cappedDrain(items: List<JSONObject>) {
+        held?.cancel(false)
+        held = null
+        val rest = items.filter { job ->
+            val room = budget(job.optString("kind")).getInt("budget") > 0
+            if (room) again(job)
+            !room
+        }
+        if (rest.isEmpty()) return
+        val plan = people(
+            "pairing",
+            JSONObject().put("q", "drainHeld").put("touch", false).put("held", JSONArray(rest.map { it.optString("kind") }))
+                .put("frees", JSONArray(rest.map { budget(it.optString("kind")).getDouble("freesAt") })).put("now", System.currentTimeMillis()),
+        ) as JSONObject
+        val delay = (plan.opt("delayMs").orNull() as? Number)?.toLong() ?: return
+        val left = plan.getJSONArray("rest").let { l -> (0 until l.length()).map { rest[l.getInt(it)] } }
+        held = at(delay) {
+            // Only what is still being tried.
+            val still = jobs(JSONObject().put("q", "running").put("now", System.currentTimeMillis()))
+            cappedDrain(still.filter { s -> left.any { it.optString("kind") == s.optString("kind") && it.optString("targetDeviceId") == s.optString("targetDeviceId") } })
+        }
+    }
+
+    /** One look at the schedule of the waiting pairings (`tickContactRequestResends`): the due ones go, the clock is set to the next. */
+    private fun tick() {
+        next?.cancel(false)
+        next = null
+        val now = System.currentTimeMillis()
+        val waiting = jobs(JSONObject().put("q", "running").put("now", now)).filter { it.optString("kind") == SYM && it.opt("fromIdentityId").orNull() == null }
+        val ask = { rands: List<Double> ->
+            people(
+                "resend",
+                JSONObject().put("q", "plan").put("pending", JSONArray(waiting.map { it.getString("targetDeviceId") }))
+                    .put("track", JSONArray(track.map { (id, t) -> JSONArray().put(id).put(t.first).put(t.second) }))
+                    .put("now", now).put("recent", posted(SYM)).put("rands", JSONArray(rands)),
             ) as JSONObject
-            val target = job.getString("targetDeviceId")
-            when (way.opt("path")) {
-                "sym" -> runCatching { sendSym(target, job.optJSONObject("recipientPublicKeyJwk"), active = false) }
-                "share" -> job.optJSONObject("recommended")?.let { rec ->
-                    runCatching {
-                        sendShare(target, rec.getString("deviceId"), rec.optString("displayName"), rec.opt("publicKeyJwk").orNull() as? JSONObject, fromOutbox = true)
-                    }
+        }
+        var plan = ask(emptyList())
+        val need = plan.optInt("need")
+        if (need > 0) plan = ask(List(need) { random.nextInt(RAND_STEPS) / RAND_STEPS.toDouble() })
+        val rows = plan.getJSONArray("track")
+        track = LinkedHashMap()
+        for (i in 0 until rows.length()) {
+            val row = rows.getJSONArray(i)
+            val t = row.getJSONObject(1)
+            track[row.getString(0)] = t.getDouble("attempt") to t.getDouble("nextAt")
+        }
+        val due = plan.getJSONArray("due")
+        for (i in 0 until due.length()) {
+            val target = due.getString(i)
+            if (stillWaiting(target)) waiting.firstOrNull { it.optString("targetDeviceId") == target }?.let(::again)
+        }
+        val wakeAt = (plan.opt("wakeAt").orNull() as? Number)?.toLong() ?: return
+        next = at(wakeAt - System.currentTimeMillis()) { tick() }
+    }
+
+    private fun at(delayMs: Long, work: () -> Unit): ScheduledFuture<*>? =
+        runCatching { clock.schedule({ later(work) }, delayMs.coerceAtLeast(TIMER_FLOOR_MS), TimeUnit.MILLISECONDS) }.getOrNull()
+
+    /** One waiting job goes again (`redeliverOutboxItem`), without a nested resend; a profile's job is left. */
+    private fun again(job: JSONObject) {
+        if (job.opt("fromIdentityId").orNull() != null) return
+        val way = people(
+            "pairing",
+            JSONObject().put("q", "redeliver").put("kind", job.optString("kind")).put("profile", false)
+                .put("hasKey", job.opt("recipientPublicKeyJwk").orNull() != null).put("hasRecommended", job.opt("recommended").orNull() != null),
+        ) as JSONObject
+        val target = job.getString("targetDeviceId")
+        when (way.opt("path")) {
+            "sym" -> runCatching { sendSym(target, job.optJSONObject("recipientPublicKeyJwk"), active = false) }
+            "share" -> job.optJSONObject("recommended")?.let { rec ->
+                runCatching {
+                    sendShare(target, rec.getString("deviceId"), rec.optString("displayName"), rec.opt("publicKeyJwk").orNull() as? JSONObject, fromOutbox = true)
                 }
             }
         }
     }
+
+    private fun jobs(q: JSONObject): List<JSONObject> {
+        val all = JSONArray(people("outbox", q) as String)
+        return (0 until all.length()).map(all::getJSONObject)
+    }
+
+    private fun posted(route: String): JSONArray = synchronized(posts) { JSONArray(posts[route]?.toString() ?: "[]") }
+
+    private fun count(route: String) = synchronized(posts) {
+        posts[route] = people("pairing", JSONObject().put("q", "count").put("posts", posts[route] ?: JSONArray()).put("now", System.currentTimeMillis())) as JSONArray
+    }
+
+    private fun budget(route: String): JSONObject =
+        people("resend", JSONObject().put("q", "budget").put("recent", posted(route)).put("now", System.currentTimeMillis())) as JSONObject
 
     /** `sendSymPairing`: one send now; `active` (a fresh accept) restarts the job's deadline and may resend briefly. True when the server took it. */
     fun sendSym(target: String, key: JSONObject?, active: Boolean = true, now: Long = System.currentTimeMillis()): Boolean {
@@ -114,6 +301,8 @@ class PairingSend(
         for (i in 0 until gaps.length()) {
             pause(gaps.getLong(i))
             if (!stillWaiting(target)) return
+            // The minute is full: the schedule goes on with it (`retrySymPairingDelivery`).
+            if (budget(SYM).getInt("budget") <= 0) return
             val sent = deliver(target, key)
             val next = people("pairing", JSONObject().put("q", "symRetry").put("delivered", sent.delivered ?: JSONObject.NULL).put("status", sent.status)) as String
             if (next == "remove") act("outbox", JSONObject().put("op", "remove").put("kind", SYM).put("target", target).put("from", JSONObject.NULL).put("now", System.currentTimeMillis()))
@@ -239,6 +428,7 @@ class PairingSend(
 
     /** `postWithRetry`: the core says what each answer means and how long to wait. */
     private fun post(route: String, identity: DeviceKeys.Identity, target: String, body: String): Sent {
+        count(route)
         var last = 0.0
         var attempt = 0
         while (true) {
@@ -327,6 +517,11 @@ class PairingSend(
     companion object {
         private const val SYM = "sym-pairing"
         private const val SHARE = "contact-share"
+        private const val TAG = "PairingSend"
+        private const val RAND_STEPS = 1000
+
+        /** `TIMER_FLOOR_MS` of the core: no timer runs sooner. */
+        private const val TIMER_FLOOR_MS = 1000L
         private val NOTHING = Sent(ok = false, status = 0, error = null, delivered = null)
 
         /** `NEW_CONTACT_CATEGORIES`: what a contact without an assignment sees (2943 K2). */

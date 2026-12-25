@@ -117,6 +117,13 @@ internal class TaskStore(
         valueChanged(POT_REWARD, ask("rwLoad") as? JSONObject ?: return)
     }
 
+    /** `updateDayLayout`: one change of the settings of Alltag (card 5 `layout`), noted for the own devices. */
+    internal fun layoutChange(change: (JSONObject) -> JSONObject) {
+        val layout = core.askDay("layout", "load") as? JSONObject ?: return
+        val done = core.actDay("layout", "save", JSONObject().put("value", change(layout))) as? JSONObject ?: return
+        if (done.member("ok") == true) done.optJSONObject("layout")?.let { valueChanged(POT_LAYOUT, it) }
+    }
+
     /** `syncValueChanged(pot)`: a setting that is one value of the account — its stamp when [value] is new, then the note for the own devices. */
     internal fun valueChanged(pot: String, value: JSONObject) {
         val plan = JSONTokener(
@@ -146,6 +153,7 @@ internal class TaskStore(
         /** The reward's setting (`task-rewards.ts`); a value's one entry has the id `v` (`sync-engine.ts`). */
         private const val POT_REWARD = "reward_config"
         private const val VALUE_ID = "v"
+        private const val POT_LAYOUT = "setting_day_layout"
         private const val MAX_ROUNDS = 10
         /** A list comes with all its entries, each with questions of its own. */
         private const val RECEIVED_ROUNDS = 40

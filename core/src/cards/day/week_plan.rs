@@ -19,16 +19,22 @@
 //!   meal plan with what was really stored — a meal the full store refused is
 //!   not there, and the next double check sees only what is.
 //!
+//! * **Handling a week on a device whose store the core holds** (`handle`,
+//!   4477zl, the native app): `mark` over the stored list, written back.
+//!
 //! What stays on the web: the marker's store key (read through the catch-up
 //! board, written through `writeLocal`), the change event, today's date, the
 //! meal plan's read and its `addMeal`.
 
+use crate::doors::keys;
 use crate::js::JsObject;
 use crate::jsv::jv::{type_error, Jv, U16};
 use crate::jsv::text::trim;
 
 use super::js::{def, get, same, string, truthy, undef, R};
 use super::span::{date_str, parse_date};
+use super::store;
+use crate::viewmodel::Context;
 
 /// How many weeks the marker keeps, back from the CURRENT week.
 const HANDLED_KEEP_WEEKS: f64 = 8.0;
@@ -238,6 +244,17 @@ fn copy_step(meals: Option<&Jv>, day: Option<&Jv>, at: Option<&Jv>) -> R<Jv> {
         fixed = None;
     }
     Ok(Jv::Null)
+}
+
+/// `markWeekHandled` with the store: whether it took the marker.
+pub fn handle(cx: &Context, day: Option<&Jv>, today: Option<&Jv>) -> R<Jv> {
+    let text = store::read(cx, &keys::AREGOLAND_WEEK_PLAN_HANDLED).unwrap_or_else(|| "[]".into());
+    let list = match super::events::parse_stored(&text) {
+        Some(v @ Jv::Arr(_)) => v,
+        _ => Jv::Arr(Vec::new()),
+    };
+    let kept = strs(mark(Some(&list), day, today)?);
+    Ok(Jv::Bool(store::write(cx, &keys::AREGOLAND_WEEK_PLAN_HANDLED, &store::stringify(&kept).unwrap_or_default())))
 }
 
 pub fn query(q: &str, a: &Jv) -> R<Option<Jv>> {

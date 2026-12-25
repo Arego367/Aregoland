@@ -57,6 +57,10 @@ class PairRooms(
     private var stopHearing: (() -> Unit)? = null
     private var watch: ULong? = null
 
+    /** `PAIR_PEER_PRESENT_EVENT`: the other side stands in this room (4477aaq); called on the reader thread. */
+    @Volatile
+    var onPresent: (room: String) -> Unit = {}
+
     /** Joins the rooms of the chats, spread by the core's stagger, and keeps them current while running. */
     @Synchronized
     fun start() {
@@ -166,6 +170,7 @@ class PairRooms(
                 otherSideOnLine = if (answer.has("otherSideOnLine")) answer.getBoolean("otherSideOnLine") else r.otherSideOnLine,
             )
         }
+        if (event != "peerLeft" && runCatching { presence(room) }.getOrNull() == "present") onPresent(room)
     }
 
     /** The pair rooms of card 4's chats (`a:b`), in the list's order, each once. */

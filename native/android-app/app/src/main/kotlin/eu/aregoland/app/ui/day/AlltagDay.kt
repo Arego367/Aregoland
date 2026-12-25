@@ -100,6 +100,8 @@ internal data class DayRead(
     val meals: DayMealCard?,
     /** The shopping list; null while it does not stand under „Listen". */
     val shopping: ShoppingCard?,
+    /** „Neue Woche – kurz planen?" stands on it. */
+    val weekPlan: Boolean,
 ) {
     /** When the clock alone changes a sign of a sending on it. */
     val nextChangeAt: Long?
@@ -118,6 +120,8 @@ internal fun DayTab(
     onFold: (String, Boolean) -> Unit,
     onNewEvent: () -> Unit,
     acts: TaskActs,
+    /** „Los geht's" (true) or „Später" at „Neue Woche – kurz planen?". */
+    onWeekPlan: (Boolean) -> Unit,
 ) {
     // Before the scroll: an empty page measured with it would pull the kept position up to the top (4477vq, back from the chat).
     if (read == null) return
@@ -126,6 +130,7 @@ internal fun DayTab(
         Modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(horizontal = 8.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        if (read.weekPlan) WeekPlanCard(onWeekPlan)
         read.reward?.let { RewardCard(it) }
         if (read.layout.shown.isEmpty()) {
             Text(
