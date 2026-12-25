@@ -486,6 +486,14 @@ const LOST_LINE_TRIES = 3;
 const neverStood = ({ pc }: MeshPeer): boolean => !!pc.remoteDescription && /^(new|connecting|failed)$/.test(pc.connectionState);
 /** 6818: the pause between two tries to reach an unreachable participant. */
 const LOST_LINE_LATER_MS = 30_000;
+/**
+ * 7007: how long a participant whose server line dropped stays in the call
+ * while the line to it still stands. The re-join is tried after 0.5, 1.5, 3.5,
+ * 7.5 and 15.5 s (`RECONNECT_DELAYS_MS`).
+ */
+const HELD_LEAVE_MS = 20_000;
+/** 7007: whose line stood through such a drop is heard again within this time, else the line is built anew. */
+const BACK_HEARD_MS = 5_000;
 
 /** 6818: a participant whose line was lost and does not stand again yet. */
 interface LostLine {
@@ -668,6 +676,108 @@ export class SpaceCallManager {
     logCallDiag(taken ? LEFT_TAKEN : LEFT_COPY_DROPPED, `von=${frame.deviceId.slice(0, 12)}… ${why}`);
     if (taken) this.leftWhy.set(frame.deviceId, why);
   }
+  /**
+   * 7007: participants the server took out only because their server line
+   * dropped (`disconnected`, or missing from the roster of our own re-join)
+   * while sound and picture still flow between us. Taking them out at once
+   * closed a line that carried the call, and the end that kept its own never
+   * offered a new one until that ran out: about 17 s of silence for a drop of a
+   * second. The leave waits here; the re-join throws it away.
+   */
+  private heldLeaves = new Map<string, { why: string; timer: ReturnType<typeof setTimeout> }>();
+  /** 7007: the server's newest word on moderators and guests, for a held leave that comes true later. */
+  private rosterNow: { moderatorIds?: unknown; moderatorId?: unknown; guestIds?: unknown } = {};
+
+  /** One frame of the call, from the server's line or the house's. */
+  private takeFrame(raw: any): void {
+    const frame = this.holdLeaves(this.forMachine(raw));
+    if (frame) this.act({ e: 'frame', frame });
+  }
+
+  /** The frame as the machine is to see it, null when it is a leave that waits. */
+  private holdLeaves(frame: any): any {
+    const type = frame?.type;
+    if (type !== 'space_call_joined' && type !== 'space_call_participant_joined' && type !== 'space_call_participant_left') return frame;
+    const { moderatorIds, moderatorId, guestIds } = frame;
+    this.rosterNow = { moderatorIds, moderatorId, guestIds };
+    if (type === 'space_call_joined') {
+      if (this.state !== 'active' || !Array.isArray(frame.participants)) return frame;
+      const there: unknown[] = frame.participants;
+      for (const id of [...this.heldLeaves.keys()]) if (there.includes(id)) this.backInCall(id);
+      const { participantIds, myDeviceId } = this.machine.read();
+      const missing = participantIds.filter((id) => id !== myDeviceId && !there.includes(id));
+      for (const id of missing) this.holdLeave(id, 'grund=nicht mehr im Raum beim Wiederbeitritt');
+      const held = missing.filter((id) => this.heldLeaves.has(id));
+      return this.withHeldGuests(held.length ? { ...frame, participants: [...there, ...held] } : frame);
+    }
+    const id = frame.deviceId;
+    if (typeof id !== 'string') return frame;
+    if (type === 'space_call_participant_joined') this.backInCall(id);
+    else if (frame.reason === 'disconnected' && this.holdLeave(id, this.leftWhy.get(id) ?? 'grund=disconnected')) return null;
+    else this.dropHeldLeave(id);
+    return this.withHeldGuests(frame);
+  }
+
+  /** Whether this participant's leave waits (from now on, or already). */
+  private holdLeave(id: string, why: string): boolean {
+    if (this.heldLeaves.has(id)) return true;
+    const { participantIds, myDeviceId } = this.machine.read();
+    if (this.state !== 'active' || this.shuttingDown || id === myDeviceId || !participantIds.includes(id)) return false;
+    if (this.mode === 'sfu' ? !this.sfuRemoteStreams.has(id) : !this.isPeerConnected(id)) return false;
+    logCallDiag('Haus-Anruf Teilnehmer ohne Server-Leitung, bleibt', `an=${id.slice(0, 12)}… ${why}`);
+    this.heldLeaves.set(id, { why, timer: setTimeout(() => this.letGo(id, 'kam nicht zurück'), HELD_LEAVE_MS) });
+    return true;
+  }
+
+  private dropHeldLeave(id: string): boolean {
+    const held = this.heldLeaves.get(id);
+    if (!held) return false;
+    clearTimeout(held.timer);
+    return this.heldLeaves.delete(id);
+  }
+
+  /** A held leave comes true: its line ended too, or the time is up. False when none was held. */
+  private letGo(id: string, cause: string): boolean {
+    const held = this.heldLeaves.get(id);
+    if (!held) return false;
+    this.dropHeldLeave(id);
+    this.leftWhy.set(id, `${held.why}, ${cause}`);
+    this.act({ e: 'frame', frame: this.withHeldGuests({ type: 'space_call_participant_left', spaceId: this.spaceId, deviceId: id, ...this.rosterNow }) });
+    return true;
+  }
+
+  /** Back on the server: nothing was taken down. Its app may have started anew meanwhile, and this end's line not know it (WebKitGTK). */
+  private backInCall(id: string): void {
+    if (!this.dropHeldLeave(id)) return;
+    this.leftWhy.delete(id);
+    logCallDiag('Haus-Anruf Teilnehmer wieder da, Leitung blieb', `an=${id.slice(0, 12)}…`);
+    const peer = this.meshPeers.get(id);
+    if (peer) void this.checkBackLine(peer);
+  }
+
+  private async checkBackLine(peer: MeshPeer): Promise<void> {
+    const before = await this.bytesFrom(peer.deviceId);
+    if (!before) return; // this browser counts nothing, so it says nothing
+    await new Promise((r) => setTimeout(r, BACK_HEARD_MS));
+    if (this.meshPeers.get(peer.deviceId) !== peer || !this.isPeerConnected(peer.deviceId)) return;
+    if (await this.bytesFrom(peer.deviceId) !== before) return;
+    logCallDiag('Haus-Anruf Leitung stumm nach der Rückkehr', `an=${peer.deviceId.slice(0, 12)}…`);
+    if (!this.retryLostLine(peer)) this.dropMeshLine(peer);
+  }
+
+  /** Every packet counts where the browser says it, the sound's own count where only that is there (WebKitGTK). */
+  private async bytesFrom(id: string): Promise<number> {
+    const [line, sound] = await Promise.all([this.peerLineBytesIn(id), this.peerAudioBytesReceived(id)]).catch(() => [null, null]);
+    return (line?.bytes ?? 0) + (sound ?? 0);
+  }
+
+  /** The server names only the guests it seats: a held one stays a guest, its key goes out as a guest's. */
+  private withHeldGuests(frame: any): any {
+    if (!Array.isArray(frame.guestIds) || !this.heldLeaves.size) return frame;
+    const kept = this.machine.read().guestIds.filter((id) => this.heldLeaves.has(id) && !frame.guestIds.includes(id));
+    return kept.length ? { ...frame, guestIds: [...frame.guestIds, ...kept] } : frame;
+  }
+
   /** 5658a: the house line coming (back) open re-joins the call there. */
   private houseOpenOff: (() => void) | null = null;
   /** 5658a: the call this device joined over the house line (the machine forgets it before the teardown runs). */
@@ -1289,7 +1399,7 @@ export class SpaceCallManager {
       if (frame.type === 'space_call_error' && (this.ws?.readyState === WebSocket.OPEN || frame.error === 'already_joined')) return;
       if (!this.houseDedupe?.pass('house', frame)) { this.noteLeft(frame, 'house', false); return; }
       this.noteLeft(frame, 'house');
-      this.act({ e: 'frame', frame: this.forMachine(frame) });
+      this.takeFrame(frame);
       if (frame.type === 'space_call_joined') { const s = this.settleJoin; this.settleJoin = null; s?.(); }
     });
 
@@ -1550,7 +1660,7 @@ export class SpaceCallManager {
       }
 
       this.noteLeft(msg, 'server');
-      this.act({ e: 'frame', frame: this.forMachine(msg) });
+      this.takeFrame(msg);
       if (msg?.type === 'space_call_joined') resolveJoin?.();
     };
 
@@ -1689,6 +1799,7 @@ export class SpaceCallManager {
       },
       onParticipantLeft: (identity) => {
         this.sfuRemoteStreams.delete(identity);
+        this.letGo(identity, 'SFU-Leitung auch zu'); // 7007
         this.emitParticipants();
       },
       onLost: () => { if (made) this.handleSfuLost(made); },
@@ -2648,6 +2759,8 @@ export class SpaceCallManager {
         meshPeer.shakyTimer = undefined;
         logCallDiag('Haus-Anruf Leitung wieder da', `an=${deviceId.slice(0, 12)}…`);
       }
+      // 7007: its server line is gone and now this one: it left.
+      if (s === 'disconnected' && this.meshPeers.get(deviceId) === meshPeer && this.letGo(deviceId, 'Leitung auch zu')) return;
       // 5382: 'disconnected' is mostly a short blip (a lost packet, a network
       // switch, a restart's change of path) and recovers by itself. The line is
       // given the 1:1 call's grace before it counts as lost; 'failed' is lost at
@@ -3460,6 +3573,7 @@ export class SpaceCallManager {
   private retryLostLine(peer: MeshPeer): boolean {
     const { deviceId } = peer;
     if (this.meshPeers.get(deviceId) !== peer) return true; // replaced meanwhile, nothing to drop
+    if (this.letGo(deviceId, 'Leitung auch zu')) return true; // 7007
     if (this.mode !== 'mesh' || this.state !== 'active' || this.shuttingDown
       || !this.machine.read().participantIds.includes(deviceId)) {
       this.forgetLostLine(deviceId);
@@ -3579,6 +3693,8 @@ export class SpaceCallManager {
    * call was in — the screen share is taken back the way it went out.
    */
   private teardown(mode: SpaceCallMode) {
+    for (const id of [...this.heldLeaves.keys()]) this.dropHeldLeave(id);
+    this.rosterNow = {};
     // Screen Sharing aufraeumen
     if (this.screenSharing) {
       this.stopScreenShare(mode);

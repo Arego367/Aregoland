@@ -67,6 +67,17 @@ export class HouseCallWire {
     if (f.type === 'space_call_leave') this.gone(from);
   }
 
+  /** 7007: the server's line of these calls drops under them, as when a network blips (several at once: the server started anew). Each comes back by itself. */
+  dropLines(deviceIds: string[]): void {
+    const dropped = deviceIds.map((id) => this.seats.get(id)).filter((s): s is WireSocket => !!s);
+    for (const s of dropped) this.seats.delete(s.deviceId);
+    for (const s of dropped) {
+      for (const left of this.seats.values()) left.give({ type: 'space_call_participant_left', spaceId: this.spaceId, deviceId: s.deviceId, participantCount: this.seats.size, reason: 'disconnected' });
+      s.drop();
+    }
+  }
+  seated(deviceId: string): boolean { return this.seats.has(deviceId); }
+
   gone(from: WireSocket): void {
     if (this.seats.get(from.deviceId) !== from) return;
     this.seats.delete(from.deviceId);
@@ -95,6 +106,10 @@ class WireSocket {
   give(f: Frame): void {
     const data = JSON.stringify(f);
     setTimeout(() => { if (this.readyState === 1) this.onmessage?.({ data }); }, 0);
+  }
+  drop(): void {
+    this.readyState = 3;
+    setTimeout(() => this.onclose?.({ code: 1006, reason: '' }), 0);
   }
   close(): void {
     if (this.readyState === 3) return;
