@@ -14,7 +14,7 @@ import i18n from '@/i18n/i18n';
 import type { UserIdentity } from '@/app/auth/identity';
 import { loadContacts, removeContact } from '@/app/auth/contacts';
 import { createSharePayload, deriveRoomId, encodePayload, type ContactSharePayload } from '@/app/auth/share';
-import { sendContactRequest } from '@/app/lib/contact-pairing';
+import { observePairingPosts, sendContactRequest } from '@/app/lib/contact-pairing';
 import { loadHouseRequestPolicy, setHouseRequestPolicy } from '@/app/lib/contact-request-policy';
 import { removeContactOutbox } from '@/app/lib/contact-outbox';
 import { decryptStringFromSender, encryptStringForRecipient } from '@/app/lib/cross-owner-crypto';
@@ -109,7 +109,10 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
     return ok();
   };
   const quiet = () => new Promise((r) => setTimeout(r, QUIET_MS));
-  const requests = () => frames.filter((f) => f.type === 'contact_request');
+  // 7020: always by sender — nobody answers this device's own request out of the
+  // house, so the app sends it again, into any later step once the brake drew the run out.
+  const from = (type: string, sender: string) => frames.filter((f) => f.type === type && atob(String(f.payload)).includes(sender));
+  const requests = (sender: string) => from('contact_request', sender);
 
   /** One post of `acc` to the receiver, as the app sends it; the answer as it reads it. */
   const postOnce = async (acc: VirtualAccount, kind: 'contact-request' | 'sym-pairing' = 'contact-request', house?: string): Promise<Answer> => {
@@ -160,14 +163,15 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
     const r = await askFromHouse();
     if (r.ok || r.reason !== 'requests_disabled') throw new Error(`${when}: die Anfrage aus dem Haus wurde nicht abgelehnt (${r.ok ? 'gesendet' : r.reason})`);
     await quiet();
-    if (requests().length) throw new Error(`${when}: die abgelehnte Anfrage kam trotzdem an`);
+    if (requests(me.deviceId).length) throw new Error(`${when}: die abgelehnte Anfrage kam trotzdem an`);
   };
   const mustArriveHouse = async (when: string) => {
     const r = await askFromHouse();
     if (!r.ok) throw new Error(`${when}: die Anfrage aus dem Haus ging nicht raus (${r.reason})`);
-    if (!await until(() => requests().length > 0)) throw new Error(`${when}: die Anfrage aus dem Haus kam nicht an`);
-    if (requests()[0].space_id !== spaceId) throw new Error(`${when}: die Anfrage nennt dem Empfänger das Haus nicht`);
-    const said = await decryptStringFromSender(sealPrivate, target.id, String(requests()[0].sealed ?? ''))
+    if (!await until(() => requests(me.deviceId).length > 0)) throw new Error(`${when}: die Anfrage aus dem Haus kam nicht an`);
+    const [arrived] = requests(me.deviceId);
+    if (arrived.space_id !== spaceId) throw new Error(`${when}: die Anfrage nennt dem Empfänger das Haus nicht`);
+    const said = await decryptStringFromSender(sealPrivate, target.id, String(arrived.sealed ?? ''))
       .then((text) => JSON.parse(text) as { displayName?: string; al_id?: string }, () => null);
     if (!said) throw new Error(`${when}: der Empfänger kann den Namen in der Anfrage nicht öffnen und liest „Unbekannt"`);
     // 6660ca: a device without a name of its own sends none, only its AL-ID.
@@ -208,7 +212,7 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
       sameRefusal(await post(stranger, 'contact-request', spaceId), 'ab 12 ohne Wahl, aus einem Haus');
       frames.length = 0;
       plain(await post(stranger), 'ab 12, über Empfehlung oder Link: der Absender');
-      if (!await until(() => requests().length > 0)) throw new Error('über Empfehlung oder Link kam ohne eigene Wahl nichts an');
+      if (!await until(() => requests(stranger.id).length > 0)) throw new Error('über Empfehlung oder Link kam ohne eigene Wahl nichts an');
       // 6660az: an older app posts the default „off" without a tap — that is no choice.
       await sayOld(false);
       plain(await post(stranger), 'ab 12, ältere App meldet die Vorgabe „aus": der Absender');
@@ -233,11 +237,10 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
       sameRefusal(await post(stranger), 'über Empfehlung oder Link, ausgeschaltet');
       const r = await post(stranger, 'sym-pairing');
       if (r.status !== 202) throw new Error(`/sym-pairing antwortete ${r.text}`);
-      // Only the stranger's: this device's own heal ask of the step before may still come in.
-      const pairing = () => frames.find((f) => f.type === 'sym_pairing' && atob(String(f.payload)).includes(stranger.id));
+      const pairing = () => from('sym_pairing', stranger.id)[0];
       if (!await until(() => !!pairing())) throw new Error('die Kopplung kam nicht an — ob sie als Anfrage gilt, ist nicht geprüft');
       if (pairing()?.request_allowed === true) throw new Error('eine Kopplung gilt als erlaubte Anfrage, obwohl der Schalter aus ist');
-      if (requests().length) throw new Error('die abgelehnte Anfrage kam trotzdem an');
+      if (requests(stranger.id).length) throw new Error('die abgelehnte Anfrage kam trotzdem an');
     },
     async blocked() {
       const r = await postJson(server, '/contact-ban', async () => {
@@ -253,7 +256,7 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
       frames.length = 0;
       plain(await post(banned), 'ein Blockierter, Schalter an:');
       await quiet();
-      if (requests().length) throw new Error('die Anfrage eines Blockierten kam an');
+      if (requests(banned.id).length) throw new Error('die Anfrage eines Blockierten kam an');
     },
     async oldApp() {
       await sayOld(true);
@@ -274,6 +277,8 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
         };
         const { root, done } = probeRoot(signal);
         closeDialog = () => { closeDialog = null; done(); };
+        let answered = 0;
+        const unobserve = observePairingPosts((a) => { if (a.kind === 'contact-request' && a.targetDeviceId === target.id) answered = a.status; });
         try {
           let added = false;
           flushSync(() => root.render(createElement(ContactLinkDialog, { payload, onClose: () => {}, onAdded: () => { added = true; } })));
@@ -281,10 +286,12 @@ export async function requestSwitchesRun(me: UserIdentity, manager: P2PManager, 
           find('people.addContact')!.click();
           const went = () => added || saved() || dialog()?.textContent?.includes(i18n.t('contactRequest.sentToast')) === true;
           await until(() => went() || dialog()?.textContent?.includes(said) === true);
-          // A request the brake held back reads like one sent — only the brake, seen right now, excuses that.
-          if (went()) return (await postOnce(stranger)).status === 429 ? 'braked' : 'saved';
+          // A request the brake held back reads like one sent — only the answer to this very request
+          // excuses that: asked again afterwards, the brake may be gone (7021).
+          if (went()) return answered === 429 ? 'braked' : 'saved';
           return dialog()?.textContent?.includes(said) ? 'refused' : 'silent';
         } finally {
+          unobserve();
           closeDialog?.();
         }
       };
