@@ -1415,7 +1415,9 @@ const momentCapture = scenarioOf({
  * 5365 (card 11 11.9, card 4 4.74): „Neuer Moment" › „Aufnehmen" › Foto / Video
  * on a device without a camera app, and the chat's camera — the app's own
  * viewfinder (`CameraViewfinder`, `useCameraCapture`). `here` — the device
- * names a camera (`enumerateDevices`), the menu's condition; `photo` — the
+ * names a camera (`hasVideoInput`, the menu's condition; a Firefox window
+ * without the focus gets no list, 7009, so `hasCamera` asks the camera then);
+ * `photo` — the
  * camera opens with video only, the shown frame comes back at most
  * PHOTO_MAX_EDGE and a moment takes it as a photo, the camera is let go;
  * `video` — camera and microphone open, 1.5 s recorded in this engine's type
@@ -1468,7 +1470,7 @@ const momentCamera = scenarioOf({
       }
     };
     await ctx.step('here', async () => {
-      if (!(await hasVideoInput())) throw new Error('enumerateDevices names no videoinput — the menu would offer no Foto/Video');
+      if (!(await hasCamera())) throw new Error('the device names no camera — the menu would offer no Foto/Video');
     });
     await ctx.step('photo', async () => {
       const stream = await open('photo');
@@ -8739,7 +8741,7 @@ const CAMERA_LIST_WAIT_MS = 5_000;
  */
 async function hasCamera(): Promise<boolean> {
   const listed = await Promise.race([
-    navigator.mediaDevices.enumerateDevices().then((l) => l.some((d) => d.kind === 'videoinput')),
+    hasVideoInput(),
     new Promise<null>((r) => setTimeout(() => r(null), CAMERA_LIST_WAIT_MS)),
   ]);
   if (listed !== null) return listed;
