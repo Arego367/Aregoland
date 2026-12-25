@@ -12,6 +12,7 @@
  */
 
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
+import { flushSync } from 'react-dom';
 import {
   Phone, PhoneOff, Video, VideoOff, Mic, MicOff,
   CameraOff, Users, Crown, X, Volume2,
@@ -731,7 +732,8 @@ export default function SpaceCallOverlay({
       if (cameraBusy) return;
       const want = !ownCameraLive;
       setCameraBusy(true);
-      void onSetCamera(want).finally(() => setCameraBusy(false));
+      // 7072: drawn at once, so the next tap counts (as in CallOverlay).
+      void onSetCamera(want).finally(() => flushSync(() => setCameraBusy(false)));
       return;
     }
     onToggleCamera();

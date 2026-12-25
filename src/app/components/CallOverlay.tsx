@@ -7,6 +7,7 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { flushSync } from 'react-dom';
 import { Loader2, Phone, PhoneOff, Video, VideoOff, Mic, MicOff, CameraOff, UserPlus, Circle, Square, Clock, X, Monitor, MonitorOff } from 'lucide-react';
 import { motion, AnimatePresence } from "@/app/components/ui/motion";
 import { useTranslation } from "@/i18n/react";
@@ -522,9 +523,16 @@ export default function CallOverlay({
       if (cameraBusy) return;
       const want = !(!isCameraOff && localStream.getVideoTracks().some((t) => t.readyState === 'live' && t.enabled));
       setCameraBusy(true);
+      let done = false;
+      // 7072: drawn at once. The Linux app can hold React's own next drawing back
+      // for seconds, and until then the button passed over every tap.
       void onSetCamera(want)
-        .then((ok) => { if (ok) setIsCameraOff(!want); })
-        .finally(() => { setCameraBusy(false); setCameraTick((n) => n + 1); });
+        .then((ok) => { done = ok; })
+        .finally(() => flushSync(() => {
+          if (done) setIsCameraOff(!want);
+          setCameraBusy(false);
+          setCameraTick((n) => n + 1);
+        }));
       return;
     }
     const video = localStream.getVideoTracks()[0];
