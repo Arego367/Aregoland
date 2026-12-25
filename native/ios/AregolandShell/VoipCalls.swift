@@ -139,7 +139,9 @@ final class VoipCalls: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
         // callcancel / callaccept / callreject: end the ringing call this concerns.
         let reason: CXCallEndedReason = kind == "callaccept" ? .answeredElsewhere
             : kind == "callreject" ? .declinedElsewhere : .remoteEnded
-        let match = calls.values.first { !$0.answered && (room == nil || $0.room == room) }
+        // 6751: a push whose room did not resolve ends only a ring without a room:
+        // a ring with a known room would resolve its own cancel, so this one is another call's.
+        let match = calls.values.first { !$0.answered && $0.room == room }
         if let room { emit("pushWakeup", ["_t": kind, "room": room]) }
         if let match {
             calls[match.uuid] = nil

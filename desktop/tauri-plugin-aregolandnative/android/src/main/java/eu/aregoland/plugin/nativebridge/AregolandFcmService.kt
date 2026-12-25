@@ -149,10 +149,12 @@ class AregolandFcmService : FirebaseMessagingService() {
                 // sind (gleiches Gate wie die eingehende Anruf-Benachrichtigung).
                 // 5406b: a cancel ends only ITS call. A late cancel of an earlier
                 // call must not silence the one ringing now and post a missed
-                // call for it. A cancel whose room did not resolve keeps the old
-                // way (it ends what rings) — the ring itself always resolved.
+                // call for it. 6751: nor may a cancel whose room did not resolve:
+                // a ring with a known room would resolve its own cancel, so this
+                // one belongs to another call (a sister device's room). It ends
+                // only a ring that has no room itself.
                 // The WebView still hears it: it matches the room itself.
-                if (incoming.room.isNotEmpty() && IncomingCallNotifier.isRingingOtherThan(incoming.room)) {
+                if (IncomingCallNotifier.isRingingOtherThan(incoming.room)) {
                     CallDiagStore.log(
                         applicationContext,
                         "fcm:cancel-other",

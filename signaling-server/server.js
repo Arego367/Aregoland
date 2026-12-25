@@ -8010,6 +8010,21 @@ const CALL_SIGNALS_PER_IP = 240;
 // pot + IP pot (429), then ONE answer `{ ok: true }` for everyone; a target that
 // has blocked the sender gets nothing (the sender measures no difference), and
 // a dead FCM token is cleared like a gone web-push.
+// 6751: which devices a call push goes to. It names ONE pair room, and only the
+// two devices of that room can use it. The caller already sends one push per
+// device of the person (call-targets.ts), so passing each on to every linked
+// device gave a phone, besides its own, one push per sister device whose room it
+// cannot resolve: with strangers allowed a second ring without a room, on an
+// iPhone a CallKit call opened and ended at once, and a cancel that ended
+// whatever rang there, another person's call included. The account stays the
+// bound: a room naming no device of the target's account falls back to it.
+function callPushDeviceIds(targetId, room) {
+  const linked = [...getLinkedDeviceIds(targetId)];
+  const members = pairRoomMembers(String(room));
+  const inRoom = members ? linked.filter((id) => members.includes(deviceIdHex(id))) : [];
+  return inRoom.length ? inRoom : linked;
+}
+
 async function sendCallSignalPush(req, res, { senderId, targetId, room, action, webPushType }) {
   const slot = takeRateSlot(pushCallSignalRateLimit, String(senderId), CALL_SIGNALS_PER_SENDER, 60_000);
   if (!slot) {
@@ -8026,7 +8041,7 @@ async function sendCallSignalPush(req, res, { senderId, targetId, room, action, 
   res.writeHead(200, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({ ok: true }));
   if (isContactBanned(targetId, senderId)) return;
-  const targetIds = [...getLinkedDeviceIds(targetId)];
+  const targetIds = callPushDeviceIds(targetId, room);
   const placeholders = targetIds.map(() => '?').join(',');
   const rows = db.exec(`SELECT device_id, token, provider FROM push_tokens WHERE device_id IN (${placeholders})`, targetIds)[0]?.values ?? [];
   const ringsByCallKit = voipDevices(rows);
@@ -32505,7 +32520,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
         console.log(`[push/call] pushed=0 reason=target_ring_limit`);
         return;
       }
-      const targetIds = [...getLinkedDeviceIds(target_device_id)];
+      const targetIds = callPushDeviceIds(target_device_id, room);
       const placeholders = targetIds.map(() => '?').join(',');
       const rows = callBanned
         ? []

@@ -19,6 +19,10 @@ import org.json.JSONObject
  *  - `notice` — post the call notification for the probe room (what the push
  *    path does with the app hidden; logs `probe:notif-show`)
  *  - `ring`   — start the in-app ringtone (what the banner does)
+ *  - `cancel-foreign` — 6751: ask the push path's own question for a cancel
+ *    whose room did not resolve and one for another room, and post a ring
+ *    without a room: the probe room's ring must stand through all three
+ *    (`foreignEnds` in the answer = a foreign cancel would end it)
  *  - `state`  — only read
  *  - `end`    — stop the ringtone, take the notification away
  * Every step answers the state as JSON: notice (standing), channel, ringing,
@@ -45,6 +49,11 @@ object CallRingProbe {
             "ring" -> {
                 probeRang = true
                 RingtonePlayer.start(ctx)
+            }
+            "cancel-foreign" -> {
+                val spared = IncomingCallNotifier.isRingingOtherThan("") && IncomingCallNotifier.isRingingOtherThan("$PROBE_ROOM-other")
+                IncomingCallNotifier.show(ctx, "", "audio")
+                return JSONObject(state(ctx, busy = false)).put("foreignEnds", !spared).toString()
             }
             "end" -> {
                 if (probeRang) RingtonePlayer.stop()

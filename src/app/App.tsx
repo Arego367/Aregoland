@@ -5341,7 +5341,7 @@ export default function App() {
             activeChatDataRef, currentScreenRef,
             pendingCallOfferRef, pendingCallIceRef,
             setP2PStatuses, setToast: showAppToast, setChatListVersion, setContactsVersion,
-            setIncomingCall, setTotalUnread,
+            setIncomingCall, incomingCallRef, setTotalUnread,
             updateContactStatus,
             openChatRef,
           }}

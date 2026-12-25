@@ -622,6 +622,8 @@ export interface UseP2PHandlersArgs {
   setChatListVersion: (fn: (v: number) => number) => void;
   setContactsVersion: (fn: (v: number) => number) => void;
   setIncomingCall: React.Dispatch<React.SetStateAction<IncomingCallInfo | null>>;
+  /** What the banner shows now — a cancel of another call must not end it (6751). */
+  incomingCallRef: MutableRefObject<IncomingCallInfo | null>;
   setTotalUnread: (n: number) => void;
   updateContactStatus: (deviceId: string, status: ContactStatus) => void;
   // 448bd: Tippen auf den „neue Nachricht"-Toast soll direkt in den Chat führen.
@@ -714,6 +716,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
     setChatListVersion,
     setContactsVersion,
     setIncomingCall,
+    incomingCallRef,
     setTotalUnread,
     openChatRef,
   } = args;
@@ -2589,6 +2592,17 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       resendWaker.consider(needLine);
     }
 
+    // 6751: a hangup or cancel ends only ITS call. Before, any of them cleared
+    // whatever rang: B's call went silent because A gave up. An empty room is a
+    // cancel that did not resolve; a ringing call's room is noted
+    // (`noteCallRoom`), so its own cancel always resolves.
+    const ringsForAnother = (room: string): boolean => {
+      const ringing = incomingCallRef.current?.roomId;
+      if (!ringing || ringing === room) return false;
+      logCallDiag('Abbruch gilt einem anderen Anruf', `room=${room ? shortId(room) : '—'} klingelt=${shortId(ringing)}`);
+      return true;
+    };
+
     // Anruf-Signaling → an ChatScreen oder globalen Handler weiterleiten
     manager.onCallSignal((roomId, signal) => {
       console.log('[App] Call-Signal empfangen:', signal.action, 'roomId:', roomId, 'chatOffen:', activeChatDataRef.current?.roomId === roomId, 'imAnruf:', activeCallRoomsRef.current.has(roomId), 'handler:', !!activeChatCallRef.current);
@@ -2721,7 +2735,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         if (pendingCallOfferRef.current) {
           const chat = loadPersistedChats().find((c) => c.roomId === roomId);
           if (chat) {
-            const ct = pendingCallOfferRef.current.callType;
+            const ct = signal.callType ?? pendingCallOfferRef.current.callType;
             const me = ownIdentityForRoom(roomId);
             const senderId = getPeerIdFromRoomId(roomId, me?.deviceId);
             const resolved = senderId && !chat.identityId ? resolveSenderDisplayName(senderId) : null; // 3301 (H4e)
@@ -2742,9 +2756,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
             if (showCallerName()) nativeNotifyMissedCallCaller(nm);
           }
         }
-        pendingCallOfferRef.current = null;
-        pendingCallIceRef.current = [];
-        setIncomingCall(null);
+        if (!ringsForAnother(roomId)) {
+          pendingCallOfferRef.current = null;
+          pendingCallIceRef.current = [];
+          setIncomingCall(null);
+        }
         // 955: Der Anrufer hat aufgegeben. Ein Aufbau-Fenster („Verbindung wird
         // hergestellt …") wartet sonst weiter auf ein Angebot, das nie kommt —
         // und deckt dabei die ganze App zu. Auch der Chat räumt darüber seine
@@ -3452,6 +3468,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const callerName = resolved !== msg.senderDeviceId ? resolved : i18n.t('call.unknownCaller');
       // 3509l: a muted group rings silent — the remedy against unwanted rings.
       const dnd = typeof msg.groupId === 'string' && isChatMuted(msg.groupId) ? 'silent' : getEffectiveDndForSender(msg.senderDeviceId);
+      noteCallRoom(roomId); // 6751: this ring's cancel comes blinded plain and must resolve
       setIncomingCall({
         roomId,
         chatId: msg.senderDeviceId,
@@ -6232,12 +6249,14 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       // (das P2P-hangup-Signal erreicht ein wieder eingeschlafenes Gerät nicht).
       // Darum hier denselben Weg wie ein P2P-hangup gehen: das eingehende
       // Anruf-Banner samt Ton/Vibration sofort wegräumen (Geister-Klingeln, 508a).
-      // Das läuft bewusst AUCH ohne aufgelösten Raum — ein weiterklingelndes Banner
-      // wegzuräumen ist nie falsch.
+      // 6751: only for the call it names — a cancel for another call (or for a
+      // sister device's room, which does not resolve here) leaves this one ringing.
       else if (kind === 'callcancel') {
-        pendingCallOfferRef.current = null;
-        pendingCallIceRef.current = [];
-        setIncomingCall(null);
+        if (!ringsForAnother(room)) {
+          pendingCallOfferRef.current = null;
+          pendingCallIceRef.current = [];
+          setIncomingCall(null);
+        }
         // 955: Wie beim P2P-hangup — ein wartendes Aufbau-Fenster gehört weg.
         if (room) window.dispatchEvent(new CustomEvent(CALL_CANCEL_EVENT, { detail: { room } }));
         // 509f: Der FCM-Dienst hat (bei nicht sichtbarer App) eine generische

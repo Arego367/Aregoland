@@ -89,7 +89,7 @@ object IncomingCallNotifier {
     fun isRinging(): Boolean = currentRoom != null
     /** 5406b: the room ringing now, for the cancel's diag line. */
     fun ringingRoom(): String? = currentRoom
-    /** 5406b: does a call ring whose room is not this one? */
+    /** 5406b: does a call ring whose room is not this one? 6751: `room` is empty when the push did not resolve. */
     fun isRingingOtherThan(room: String): Boolean = currentRoom.let { it != null && it != room }
     fun isVideoCall(): Boolean = currentCallType == "video"
 
@@ -100,6 +100,12 @@ object IncomingCallNotifier {
             && System.currentTimeMillis() - claimedAtMs < CLAIM_WINDOW_MS
         ) {
             Log.d(TAG, "show skipped: room already claimed by a visible client")
+            return
+        }
+        // 6751: a ring without a room never replaces one that has its room — it
+        // could be answered by nobody, and the real call would lose its buttons.
+        if (room.isEmpty() && !currentRoom.isNullOrEmpty()) {
+            Log.d(TAG, "show skipped: a call with a known room rings already")
             return
         }
         currentRoom = room
