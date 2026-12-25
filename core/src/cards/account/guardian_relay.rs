@@ -693,8 +693,7 @@ fn travelling(cx: &Context) -> Vec<Jv> {
 /// direction: an entry too many costs an envelope, one too few means the
 /// guardian never learns what his child asked — and nobody notices (P16). The
 /// facts other stores hold are asked of the web (`{ask, id}`) and read here.
-/// Every kind with its reason (`tests/guardian-relay-gegenstand.smoke.mjs`
-/// derives the kinds and finds each here):
+/// Every kind with its reason:
 ///  - `space_join_request`: gone only when the house wish (`wish`) stands and
 ///    is withdrawn. A missing wish is kept — that is also „the store did not
 ///    take the wish" and an entry from before the wish store.

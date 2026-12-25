@@ -30,7 +30,7 @@
 //!
 //! The member-device reading here is card 6's `memberDeviceIds` /
 //! `memberHasDevice` (spaces-domain.ts) as the founder rules read it; it
-//! moves with card 6's house store and is kept equal by the vectors.
+//! moves with card 6's house store; until then change both together.
 //!
 //! **JavaScript's rules kept.** Values cross as JSON text; truthiness and
 //! `===` are JavaScript's (two objects are never equal); a member read on

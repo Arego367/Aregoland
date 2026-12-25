@@ -1,6 +1,5 @@
 //! The house cloud API's flow rules (N2, 5201e, card 10 10.57) — questions of
-//! part `houseApi`, from the web app's `space-cloud-api.ts`. Vectors:
-//! `house-api-flow.json`.
+//! part `houseApi`, from the web app's `space-cloud-api.ts`.
 //!
 //! [`super::house_api`] holds the records, views, the folder tree and the
 //! byte keys. Here: a tag as it is stored (trimmed; an empty one refused) and

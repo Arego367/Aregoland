@@ -1,5 +1,5 @@
 //! The house cloud's API rules (N2, 3835ct, card 10 10.57) — part `houseApi`,
-//! from the web app's `space-cloud-api.ts`. Vectors: `house-api.json`.
+//! from the web app's `space-cloud-api.ts`.
 //!
 //! The house cloud lives in the house index (part `houseIndex`) and the
 //! bridges' secret store (part `houseSecrets`); this part holds the rules the

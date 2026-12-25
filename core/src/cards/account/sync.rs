@@ -196,8 +196,7 @@ pub enum Query {
     SealedPeer { id: String },
     /// TS `loadSyncDecryptFailure`.
     Failure,
-    /// How often the deletion notes were parsed in this run (3644; the
-    /// smoke `sync-tombstones-parse-once` reads it).
+    /// How often the deletion notes were parsed in this run (3644).
     TombstoneParses,
     /// `encodeEnvelope`: the wire text, sealed with the held key and the id
     /// and IV (hex) the web drew; `null` without a key.

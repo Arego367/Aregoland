@@ -38,8 +38,7 @@
 //! calls: the core answers the next one.
 //!
 //! Every answer is JSON TEXT, written as JavaScript's `JSON.stringify` writes
-//! it — member order and numbers included (`core/tests/vectors_line_beat.rs`
-//! against `line-beat.json`, written by the web before the move).
+//! it — member order and numbers included.
 //!
 //! **One deliberate difference:** `random` is clamped to `[0, 1]` (a value
 //! that is no number counts as 1). JavaScript's `Math.random` never leaves

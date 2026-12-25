@@ -17,7 +17,7 @@
 //!
 //! The table of secret fields is the core's; the house cloud
 //! (`space-cloud-folder-secret-sync.ts`) still reads its TypeScript copy until
-//! its own cover, and `cloud-providers.json` holds the two equal.
+//! its own cover: change both together.
 
 use std::sync::Arc;
 

@@ -1,6 +1,6 @@
 //! The house cloud index sync's rules around the index (N2, 5201c, card 10
 //! 10.53) — questions of part `houseIndex`, from the web app's
-//! `space-cloud-index-sync.ts`. Vectors: `house-index-sync.json`.
+//! `space-cloud-index-sync.ts`.
 //!
 //! The index itself is [`super::house_index`]. Here: who gets an index push
 //! and who counts as a member on receive (the house record comes in as JSON

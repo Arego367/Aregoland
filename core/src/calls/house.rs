@@ -5,7 +5,7 @@
 //! or timing out, the reconnect deadline, the platform's own steps finishing
 //! (keys out, offers made, the SFU connected or not, a move done) — it
 //! answers with commands. It never touches a socket, a peer connection, the
-//! SFU, a worker or a stream. Vectors: `space-call-machine.json`.
+//! SFU, a worker or a stream.
 //!
 //! ```text
 //! idle → joining → active → leaving → idle

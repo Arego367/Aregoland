@@ -11,7 +11,7 @@
 //!
 //! The sum is JavaScript's `reduce` with `+`, coercions included: the chat
 //! list is the chat engine's record, and whatever lies in it, the count must
-//! be what the web counted (`vectors/circle.json` → `tile`). While the cards
+//! be what the web counted. While the cards
 //! module loads, the web shows no count at all (card 0.134.5).
 
 use serde_json::{json, Value};

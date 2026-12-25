@@ -16,7 +16,7 @@
 //! signing the string and checking a signature (crypto.ts), the other code
 //! types' stamps (`arego-code.ts`), and the server's own copy of the signed
 //! string (`signaling-server/server.js`, which must stay character for
-//! character the same — the vectors pin this side).
+//! character the same).
 //!
 //! **JavaScript's rules kept.** The web trimmed with `String.prototype.trim`
 //! (its white space, not Rust's: no U+0085, but U+FEFF), compared the stamp

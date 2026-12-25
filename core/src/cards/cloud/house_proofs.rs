@@ -1,7 +1,7 @@
 //! The house cloud's signed forms (N2, 3835cp, card 10 10.52) — part
 //! `houseProofs`, from the web app's `space-cloud-index-write-signature.ts`,
 //! `space-cloud-index-delete-signature.ts`, `space-cloud-delegation.ts` and
-//! `space-cloud-folder-share-policy.ts`. Vectors: `house-proofs.json`.
+//! `space-cloud-folder-share-policy.ts`.
 //!
 //! ```text
 //! canonical value  = sorted keys, `writeProof` left out, JSON.stringify for the rest

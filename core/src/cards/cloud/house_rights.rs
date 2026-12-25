@@ -3,7 +3,6 @@
 //! `houseSecrets` and `houseProofs`, from the web app's `space-cloud-crypto.ts`,
 //! `space-cloud-folder-key-sync.ts`, `space-cloud-delegation-sync.ts`,
 //! `space-cloud-folder-secret-sync.ts` and `space-cloud-folder-share-policy.ts`.
-//! Vectors: `house-cloud-rights.json`.
 //!
 //! Here: which key an upload is sealed with (a restricted folder up the chain
 //! wins and must have its key, else the nearest folder that has one, else the

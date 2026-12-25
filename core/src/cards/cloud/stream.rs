@@ -1,7 +1,6 @@
 //! Large-file streaming (N2, 3835aj, card 10 10.59) — part `streamRules` and
 //! the streaming SHA-256 of the cards module's byte face, from the web app's
-//! `space-download-stream.ts` and `sha256-stream.ts`. Vectors:
-//! `large-stream.json`.
+//! `space-download-stream.ts` and `sha256-stream.ts`.
 //!
 //! A large house download is read, opened and handed to a player piece by
 //! piece (the chunked WCv3 of 10.37); its whole-content hash is still the one

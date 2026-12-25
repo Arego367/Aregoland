@@ -24,8 +24,8 @@
 //! * `domain` — which entries belong to the page or app asking: the host of
 //!   a text, the registrable domain by the public suffix list, the match
 //!   (13.8, 597aw/597ax, 3005aa; 4460f). The browser extension carries no
-//!   core: its stand-in `extension/src/stand-ins/domain-match.ts` is held
-//!   against the same vectors.
+//!   core: its stand-in is `extension/src/stand-ins/domain-match.ts`:
+//!   change both together.
 //!
 //! Still on the web, and why (card 13 13.12/13.13): what needs the device or
 //! the app language (today's date in the device's zone, the search and the

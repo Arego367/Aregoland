@@ -2,7 +2,7 @@
 //! 3835cr, card 10 10.54) — part `houseKeys`, from the web app's
 //! `space-cloud-folder-key-cache.ts`, `space-cloud-folder-key-sync.ts`,
 //! `space-cloud-delegation-cache.ts`, `space-cloud-delegation-policy.ts` and
-//! `space-cloud-delegation-sync.ts`. Vectors: `house-keys.json`.
+//! `space-cloud-delegation-sync.ts`.
 //!
 //! The keys themselves never come here: the web keeps them in IndexedDB and
 //! hands over what the rules decide on — a row's stamp and trust, whether two

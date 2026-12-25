@@ -12,7 +12,7 @@
 //! checks the keys and the blob as the web did, with its exact refusals. The
 //! content's AES stays WebCrypto's (CEO 3835w) — the web gets the content key
 //! and IV for one blob; the ephemeral key and the IV come from the web's
-//! random source (so a vector run stays deterministic).
+//! random source.
 
 use crate::crypto::{P256Public, P256Secret};
 use crate::formats::cross_owner::{self, HEADER_LEN, IV, MAGIC};

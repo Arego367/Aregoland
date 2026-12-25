@@ -1,6 +1,6 @@
 //! The house cloud's provider secrets and its bridges (N2, 3835cs, card 10
 //! 10.55) — part `houseSecrets`, from the web app's
-//! `space-cloud-folder-secret-sync.ts`. Vectors: `house-secrets.json`.
+//! `space-cloud-folder-secret-sync.ts`.
 //!
 //! ```text
 //! aregoland_space_cloud_folder_secrets = JSON [ { id: "<house>:<folder>:<position>", spaceId, folderId, position,

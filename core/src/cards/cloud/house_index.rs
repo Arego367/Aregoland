@@ -1,6 +1,5 @@
 //! The house cloud's metadata index on one device (N2, 3835cq, card 10
 //! 10.53) — part `houseIndex`, from the web app's `space-cloud-index-sync.ts`.
-//! Vectors: `house-index.json`.
 //!
 //! ```text
 //! folder             aregoland_space_index_folders          spaceidx_folder

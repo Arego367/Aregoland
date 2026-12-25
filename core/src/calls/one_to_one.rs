@@ -5,7 +5,7 @@
 //! connection's reports, a deadline that ran out, a step of the platform's
 //! own setup that finished — and the time, it answers with commands. It never
 //! touches a peer connection, a stream, a timer or a send queue; the platform
-//! does, in the order the commands say. Vectors: `call-machine.json`.
+//! does, in the order the commands say.
 //!
 //! ```text
 //! caller:  idle → ringing → connecting → active → ended → idle

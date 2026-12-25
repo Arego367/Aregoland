@@ -107,9 +107,8 @@ pub fn run(_cx: &Context, ask: &mut Ask, op: &str, m: &mut Members) -> Option<Ru
 /// private" has said too much). The list holds only for a LISTED house
 /// (step J): who decides is [`verdict`].
 ///
-/// The web had `keyof SpaceSyncPayload` catch a typo here; the core has the
-/// vectors (`house-sync-payload.json` carries every field) and the attack
-/// test `a_stranger_gets_the_shop_window_only`.
+/// The web had `keyof SpaceSyncPayload` catch a typo here; nothing catches one
+/// in the core: whoever adds a field checks its name against the payload.
 pub const GUEST_SYNC_FIELDS: [&str; 22] = [
     "space_id",
     // the shop window

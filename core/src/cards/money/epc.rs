@@ -29,7 +29,7 @@
 //! The web's strings are UTF-16 and may hold half a surrogate pair; they cross
 //! as JSON text and are worked on as UTF-16 units here, with JavaScript's
 //! whitespace set (`\s`, `trim`) and `toUpperCase`, so the core answers what
-//! the web code answered byte for byte (`vectors/money.json`).
+//! the web code answered byte for byte.
 
 use serde_json::Value;
 

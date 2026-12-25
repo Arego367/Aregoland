@@ -2,7 +2,6 @@
 //! app's lists (`crisis-help.ts`, 555e, 2941) as `foldForMatch(normalizeCrisisQuery(term))`
 //! read them — the German list and the 25 other app languages, without
 //! doubles, empty ones out. A term ending in `|` must stand as whole words.
-//! The vectors and the attack test hold every term to a hit.
 
 /// Stems and phrases, matched as part of the text.
 pub const SUBSTRINGS: [&str; 313] = [

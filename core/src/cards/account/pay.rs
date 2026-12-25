@@ -14,7 +14,7 @@
 //!   now and the running expiry.
 //!
 //! The web keeps the date as a German display (`formatDateDE`, the device's
-//! zone) and the constants as declarations (the vectors hold them equal).
+//! zone) and the constants as declarations (change both together).
 //! `new Date(iso)` is read in the forms the server and the app write (ISO);
 //! a text that is no such time reads as no time (`NaN`), as before.
 

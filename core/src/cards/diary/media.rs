@@ -18,8 +18,8 @@
 //! — the core never sees that key, and a store of megabytes of media is not
 //! the core's synchronous store. The web keeps that store and its sealing;
 //! this module is the same record for the native apps (their platform key
-//! store hands the 32-byte key), proven equal to the web's by
-//! `vectors/diary.json` (`sealedRecords`).
+//! store hands the 32-byte key), the same bytes as the
+//! web's.
 //!
 //! **The byte rules** (questions, so both platforms answer alike; the web
 //! hands in the first characters of a DataURL, never the bytes):

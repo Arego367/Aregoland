@@ -1,6 +1,5 @@
 //! The house cloud's member→bridge relay (N2, 3835dg, card 10 10.56) — part
-//! `houseRelay`, from the web app's `space-cloud-relay.ts`. Vectors:
-//! `house-relay.json`.
+//! `houseRelay`, from the web app's `space-cloud-relay.ts`.
 //!
 //! A member without the storage secret moves its (folder-key encrypted)
 //! bytes over an online BRIDGE device: member ↔ bridge ↔ storage. The core

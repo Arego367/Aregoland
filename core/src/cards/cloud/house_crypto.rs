@@ -1,6 +1,5 @@
 //! The house cloud's crypto rules (N2, 3835dp, card 10 10.58) — part
-//! `houseCrypto`, from the web app's `space-cloud-crypto.ts`. Vectors:
-//! `house-crypto.json`.
+//! `houseCrypto`, from the web app's `space-cloud-crypto.ts`.
 //!
 //! The bodies and names of the house cloud are sealed with AES-GCM —
 //! WebCrypto's on the web (CEO 3835w), over a key from the house's MLS

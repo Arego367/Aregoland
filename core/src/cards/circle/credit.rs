@@ -13,7 +13,7 @@
 //! web code ran them on whatever lies in the store — so the budget
 //! (`group_budget.rs`, 4004a) uses it now and pocket money can later. Until
 //! pocket money's own port the web keeps its copy of these rules in
-//! `pocket-money.ts`; `circle-budget.json` pins them through the budget.
+//! `pocket-money.ts`: change both together.
 //!
 //! Date maths is UTC on whole days (no time zones, no DST). `Date.parse` of a
 //! `YYYY-MM-DD` day is computed here (V8 takes day 29–31 of any month and

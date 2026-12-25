@@ -15,7 +15,7 @@
 //! `fsk-actions.ts`, which act here once the server answered.
 //!
 //! The stored record keeps its form byte for byte — each writer its own member
-//! order (`vectors/fsk.json`).
+//! order.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -129,7 +129,7 @@ pub fn fsk_level_allowed(levels: Option<&[i64]>, level: f64) -> bool {
 /// side. All eleven tiles stand here — a missing tile would vanish below 18
 /// (the default), on purpose (S10). The reasons stand at each entry; the
 /// server's half is `FSK_REQUIRED` in `signaling-server/server.js` — whoever
-/// changes a mirrored level changes BOTH (`tests/tile-gate.smoke.mjs`).
+/// changes a mirrored level changes BOTH.
 pub const FSK_REQUIRED: &[(&str, i64)] = &[
     // Tiles (start page) — CLIENT-ONLY (2942j, see fsk_client_only). ALL
     // ELEVEN stand here, the ones at 0 too: the default is 18, so a tile

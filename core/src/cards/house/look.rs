@@ -18,8 +18,8 @@
 //! What stays on the web: putting a look onto the page (`applySpaceLook`, the
 //! theme), the CSS classes of a text color (`spaceTextClass`), shrinking an
 //! icon picture (canvas). The two choice lists below are the web's
-//! `ACCENT_CHOICES` and `TINT_CHOICES` (`theme.ts`); `tests/house-core.smoke.mjs`
-//! holds them equal.
+//! `ACCENT_CHOICES` and `TINT_CHOICES` (`theme.ts`): change
+//! both together.
 //!
 //! A stored map that is no object reads as JavaScript read it: `null` throws
 //! on a save, a string's or an array's index answers. A house id that names a

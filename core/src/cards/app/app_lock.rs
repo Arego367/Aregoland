@@ -34,7 +34,7 @@ use crate::formats::pins::{is_valid_pin, APP_LOCK_PIN_ITERATIONS};
 use crate::js::{self, js_members, js_num, js_str, member, raw_elements, truthy, JsObject};
 use crate::viewmodel::{Context, CoreError};
 
-// ── constants (the TS exports keep their literals; the vectors compare) ─────
+// ── constants (the TS exports keep their literals: change both together) ────
 
 /// 2941: a NEW PIN has at least 6 digits (CEO, step T item 6) — 10^4
 /// possibilities were too few even behind the brake.

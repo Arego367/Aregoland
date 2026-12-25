@@ -14,8 +14,8 @@
 //!   anything else no (unreadable = no — rather too little than too much).
 //!
 //! What stays on the web: the change event, the key declarations, the lists
-//! of fields and the new-contact categories (declarations the vectors hold
-//! equal to the core's).
+//! of fields and the new-contact categories (declarations equal to
+//! the core's: change both together).
 
 use serde_json::{json, Value};
 

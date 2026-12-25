@@ -44,7 +44,7 @@ pub const ALL_RECIPES_FILTER_ID: &str = "all";
 
 /// The 14 EU allergens (Regulation 1169/2011, Annex II), in the order of the
 /// regulation — the order of the pills in the settings. The web's
-/// `ALLERGEN_KEYS` (`allergens.ts`) is the same list; the vectors hold both.
+/// `ALLERGEN_KEYS` (`allergens.ts`) is the same list: change both together.
 pub const ALLERGEN_KEYS: [&str; 14] =
     ["gluten", "crustaceans", "egg", "fish", "peanuts", "soy", "milk", "nuts", "celery", "mustard", "sesame", "sulphites", "lupin", "molluscs"];
 

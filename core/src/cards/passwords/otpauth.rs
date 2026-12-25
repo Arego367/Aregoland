@@ -16,8 +16,8 @@
 //! a broken label kept as it was), `atob` (forgiving base64), `TextDecoder`
 //! (U+FFFD for broken bytes, a leading BOM dropped), JavaScript's `Number()`
 //! and `toUpperCase` and its regular expressions (`.` stops at a line end).
-//! Each is written out here for exactly what these readers ask of it; the
-//! vectors (`vault-keys.json`) hold them to the browser's answers.
+//! Each is written out here for exactly what these readers ask of it, with
+//! the browser's answers.
 //!
 //! A refusal never carries the key: it names only why.
 

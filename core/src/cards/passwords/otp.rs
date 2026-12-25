@@ -4,9 +4,8 @@
 //! (base32, RFC 4648), and the seconds until the code changes.
 //!
 //! The browser extension keeps its own pure TypeScript copy (`totp.ts`,
-//! `base32.ts`; it must not load the core, cover 3724). `passwords.json` →
-//! `otp` is written from that copy and `core/tests/vectors_passwords.rs` holds
-//! this module to it, RFC vectors included.
+//! `base32.ts`; it must not load the core, cover 3724): change
+//! both together.
 //!
 //! SHA-1 is written out here: the core carries no SHA-1 crate in the web
 //! module, and HOTP needs nothing but the compression function and HMAC

@@ -1,6 +1,6 @@
 //! The house cloud relay's flow rules (N2, 5201d, card 10 10.56) — questions
 //! of part `houseRelay`, from the web app's `space-cloud-relay.ts` (and the
-//! bridge slot check of `space-cloud-api.ts`). Vectors: `house-relay-flow.json`.
+//! bridge slot check of `space-cloud-api.ts`).
 //!
 //! [`super::house_relay`] holds the relay's limits, checks and shapes. Here:
 //! which slot of a folder's chain this device may serve (the top folder's
