@@ -1321,6 +1321,10 @@ export default function CalendarScreen({
   // 1110: Default-Tab beim Klick auf die Alltag-Kachel ist „Tag" (bis 4111 „Alltag") — das ist
   // der Modul-Sinn („was mache ich heute"), Monat/Woche sind Detail-Ansichten.
   const [view, setView] = useState<View>("day");
+  // 4477zb: the comment a pill in a chat led to stays shown until this page is left —
+  // over a folded card and a change of view, long after its tint (`miniChatDeepLink`) is over.
+  const [miniChatFrom, setMiniChatFrom] = useState(miniChatDeepLink);
+  if (miniChatDeepLink && miniChatDeepLink !== miniChatFrom) setMiniChatFrom(miniChatDeepLink);
   // 3382ce: a day tapped in Monat opens that ONE day — for this visit only.
   // Saving the count of 1 overwrote the person's own „Wochenansicht" count for
   // good; the view picker brings the saved count back (`pickView`).
@@ -3269,6 +3273,7 @@ export default function CalendarScreen({
           onOpenEvent={openDetail}
           day={dayViewDate}
           miniChatDeepLink={miniChatDeepLink}
+          miniChatFrom={miniChatFrom}
           onMiniChatDeepLinkConsumed={onMiniChatDeepLinkConsumed}
           onOpenContainerChat={onOpenContainerChat}
           onOpenSpaceTasks={onOpenSpaceTasks}

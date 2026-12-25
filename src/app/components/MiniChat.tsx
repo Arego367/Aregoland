@@ -81,6 +81,9 @@ interface MiniChatProps {
    *  hebt ihn kurz hervor (Deep-Link aus der Hauptchat-Pille). */
   highlightMessageId?: string | null;
   onHighlightConsumed?: () => void;
+  /** 4477zb: the comment a pill led to on this visit of the page. It and
+   *  everything after it stay shown when its tint is over. */
+  showFrom?: string | null;
 }
 
 export default function MiniChat({
@@ -95,6 +98,7 @@ export default function MiniChat({
   onOpenChat,
   highlightMessageId,
   onHighlightConsumed,
+  showFrom = null,
 }: MiniChatProps) {
   const { t } = useTranslation();
 
@@ -144,10 +148,13 @@ export default function MiniChat({
   }, [is1on1Mode, oneOnOneMessages, containerId, myName, peerName, t]);
 
   // Deep-Link: passenden Kommentar hervorheben + scrollen.
+  // 4477zb: once per jump. A comment that arrives meanwhile neither scrolls again
+  // nor starts the tint anew, so the effect hangs on „it is there", not on the list.
+  const highlightThere = !!highlightMessageId && containerComments.some((m) => m.id === highlightMessageId);
+  const consumedRef = useRef(onHighlightConsumed);
+  consumedRef.current = onHighlightConsumed;
   useEffect(() => {
-    if (!highlightMessageId) return;
-    const target = containerComments.find((m) => m.id === highlightMessageId);
-    if (!target) return;
+    if (!highlightMessageId || !highlightThere) return;
     setHighlighted(highlightMessageId);
     requestAnimationFrame(() => {
       const el = document.querySelector<HTMLElement>(
@@ -157,10 +164,13 @@ export default function MiniChat({
     });
     const timeout = setTimeout(() => {
       setHighlighted(null);
-      onHighlightConsumed?.();
+      consumedRef.current?.();
     }, 1800);
-    return () => clearTimeout(timeout);
-  }, [highlightMessageId, containerComments, onHighlightConsumed]);
+    return () => {
+      clearTimeout(timeout);
+      setHighlighted(null);
+    };
+  }, [highlightMessageId, highlightThere]);
 
   // ── Sende-Pfad (nur 1:1) ───────────────────────────────────────────────────
 
@@ -226,14 +236,11 @@ export default function MiniChat({
   // Deep-Link (175b): Zeigt der Hauptchat-Sprung auf einen älteren Kommentar,
   // der nicht unter den 3 neuesten liegt, muss er trotzdem gerendert werden —
   // sonst findet der Highlight-querySelector kein DOM-Element. In dem Fall ab
-  // dem Ziel-Kommentar bis zum Ende anzeigen, sonst die 3 neuesten.
-  const displayed = (() => {
-    if (!highlightMessageId || recent.some((m) => m.id === highlightMessageId)) {
-      return recent;
-    }
-    const idx = containerComments.findIndex((m) => m.id === highlightMessageId);
-    return idx >= 0 ? containerComments.slice(idx) : recent;
-  })();
+  // dem Ziel-Kommentar bis zum Ende anzeigen, sonst die 3 neuesten. 4477zb: that
+  // holds for the whole visit of the page (`showFrom`), not only while it is tinted.
+  const from = highlightMessageId ?? showFrom;
+  const fromAt = from ? containerComments.findIndex((m) => m.id === from) : -1;
+  const displayed = fromAt >= 0 && fromAt < count - recent.length ? containerComments.slice(fromAt) : recent;
 
   return (
     <div className="border-t border-line bg-background px-3 py-2 space-y-1">

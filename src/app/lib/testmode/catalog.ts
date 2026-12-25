@@ -5562,7 +5562,7 @@ const listPage = scenarioOf({
 /**
  * 4477vq (card 5 5.51): the small chat at the foot of a shared list — the real strip
  * over a made-up conversation (list-chat-check.ts): the newest three of this list's
- * comments, a new one stored in the 1:1 chat with the list on it, only a hint with
+ * comments, an older one a pill led to and all after it, a new one stored in the 1:1 chat with the list on it, only a hint with
  * several members. Nothing leaves this device.
  */
 const listChat = scenarioOf({
@@ -5575,6 +5575,7 @@ const listChat = scenarioOf({
     try {
       await ctx.step('empty', async () => chat.empty());
       await ctx.step('shown', async () => chat.shown());
+      await ctx.step('older', () => chat.older());
       await ctx.step('send', async () => chat.send());
       await ctx.step('several', async () => chat.several());
     } finally {

@@ -85,7 +85,7 @@ data class ListEditing(val title: String, val people: Map<String, String>, val w
 
 class DayLists internal constructor(private val core: AppCore, private val day: DayView, private val tasks: DayTasks) {
     /** Every list with its entries on [date], in the order of the store. */
-    fun lists(date: String, today: String = DayView.today(), now: String = DayTasks.localNow()): List<DayList> {
+    fun lists(date: String, today: String = DayView.today(), now: String = DayTasks.localNow(), from: String? = null): List<DayList> {
         val me = core.myDeviceId()
         val own = tasks.ownIds(me)
         val blocks = lazy { day.timeBlocks() }
@@ -98,7 +98,7 @@ class DayLists internal constructor(private val core: AppCore, private val day: 
         }
         val entries = rows.flatten().filter { it.optBoolean("visible") }.flatMap { r -> listOfNotNull(r.optJSONObject("entry")) + tasks.records(r.optJSONArray("subs")) }
         val mine = stored.map(tasks.signs::ofList)
-        val chats = day.listChats.of(stored, own)
+        val chats = day.listChats.of(stored, own, from)
         val sent = tasks.signs.states((mine.filterNotNull() + entries.mapNotNull(tasks.signs::ofFacts)).distinct())
         return stored.mapIndexed { i, list ->
             val (visible, held) = rows[i].partition { it.optBoolean("visible") }

@@ -1,5 +1,7 @@
 package eu.aregoland.app.ui.day
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,6 +9,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilledIconButton
@@ -17,13 +22,19 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -89,20 +100,32 @@ internal fun ListChatPart(list: String, chat: ListChat, acts: TaskActs) {
                 color = colors.textMuted,
             )
         }
-        chat.last.forEach { key(it.id) { CommentRow(it) } }
+        chat.last.forEach { key(it.id) { CommentRow(it, lit = it.id == acts.lit) } }
         CommentField(chat.last.map { it.id }) { text, onLost -> acts.onComment(list, text, onLost) }
     }
 }
 
-/** Who, what in one line, and when. */
+/** Who, what in one line, and when; [lit] = the way from the chat led here (4477ye): it comes into view and carries the tint. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CommentRow(c: ListComment) {
+private fun CommentRow(c: ListComment, lit: Boolean) {
+    val requester = remember { BringIntoViewRequester() }
+    val room = with(LocalDensity.current) { 160.dp.toPx() }
+    LaunchedEffect(lit) {
+        if (!lit) return@LaunchedEffect
+        // The next frame: only then does the row have its place.
+        withFrameNanos {}
+        // With room around it, so its list stands there with it.
+        requester.bringIntoView(Rect(0f, -room, 1f, room))
+    }
     val colors = Aregoland.colors
     val author = c.author.trim().ifEmpty { if (c.mine) label(R.string.day__miniChatYou) else "" }
     val clock = clockText(c.clock)
     val spoken = "$author: ${c.text}, $clock"
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clearAndSetSemantics { contentDescription = spoken },
+        Modifier.fillMaxWidth().bringIntoViewRequester(requester).padding(horizontal = 8.dp)
+            .background(if (lit) colors.iconCyanSoft else Color.Transparent, RoundedCornerShape(8.dp))
+            .padding(horizontal = 8.dp, vertical = 4.dp).clearAndSetSemantics { contentDescription = spoken },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {

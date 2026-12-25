@@ -23,7 +23,7 @@ private class PersonRead(val row: JSONObject?, val name: String)
  * where it was opened; the name leads on to the contact detail, as there.
  */
 @Composable
-fun PersonChatHost(people: PeopleList, id: String, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+fun PersonChatHost(people: PeopleList, id: String, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onTask: (task: String, message: String) -> Unit) {
     val chat = remember(people) { people.chat() }
     val detail = remember(people) { people.detail() }
     var read by remember(id) { mutableStateOf<PersonRead?>(null) }
@@ -39,5 +39,5 @@ fun PersonChatHost(people: PeopleList, id: String, onBack: () -> Unit, onMenu: (
         ContactDetailHost(detail, id, person.row, people::subscribe, onBack = { detailOpen = false }, onMenu = onMenu)
         return
     }
-    ChatHost(chat, id, person.name, people::subscribe, onDetail = { detailOpen = true }, onBack = onBack, onMenu = onMenu)
+    ChatHost(chat, id, person.name, people::subscribe, onDetail = { detailOpen = true }, onBack = onBack, onMenu = onMenu, onTask = onTask)
 }

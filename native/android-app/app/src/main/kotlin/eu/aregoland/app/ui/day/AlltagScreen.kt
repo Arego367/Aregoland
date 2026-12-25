@@ -123,15 +123,22 @@ import java.util.Locale
  * a Nachklang.
  */
 
-/** The screen with its data: the shown month's or days' entries, read off the main thread and again on every change. */
+/** The comment [message] on the shared list [list] — where a pill in the 1:1 chat leads (4477ye). */
+data class CommentAt(val list: String, val message: String)
+
+/** The screen with its data; with [focus] it opens on that comment. The shown month's or days' entries are read off the main thread and again on every change. */
 @Composable
-fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onChat: (person: String) -> Unit) {
+fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onChat: (person: String) -> Unit, focus: CommentAt? = null) {
     var view by rememberSaveable { mutableStateOf(VIEW_DAY) }
     var shown by rememberSaveable { mutableStateOf(DayView.today()) }
     // Tag: the shown day (`dayViewDate`).
     var shownDay by rememberSaveable { mutableStateOf(DayView.today()) }
     // Tag: which cards were folded by hand in this visit, and how far each day is scrolled — kept while a page stands over it.
     var folds by rememberSaveable { mutableStateOf(HashMap<String, Boolean>()) }
+    // 4477ye: the comment the way from the chat led to, lit until its moment is over. A pill of a task has none here: „Tag" just opens.
+    var lit by rememberSaveable { mutableStateOf(focus?.message) }
+    fun leadsTo(read: DayRead): Boolean = focus != null && lit != null &&
+        read.lists.any { l -> l.id == focus.list && l.chat?.last.orEmpty().any { it.id == focus.message } }
     // By input, never in a `key` group: this host leaves early for its pages, and a day picked on one (the group changes in the same pass
     // the page goes) shifted the slots behind it — the app ended (4477yk).
     val dayScroll = rememberSaveable(shownDay, saver = ScrollState.Saver) { ScrollState(0) }
@@ -161,7 +168,10 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     var dayRead by remember { mutableStateOf<DayRead?>(null) }
     Reread(day, view, month, weekShown, shownDay, tick = { tick }) {
         if (view == VIEW_DAY) {
-            dayRead = withContext(Dispatchers.Default) { readDay(day, shownDay) } ?: dayRead
+            val now = withContext(Dispatchers.Default) { readDay(day, shownDay, focus?.message) }
+            // Open before it is drawn: a card that unfolds would move the comment away from where it is brought to.
+            if (now != null && leadsTo(now)) folds = HashMap(folds).apply { put(CARD_LISTS, true) }
+            dayRead = now ?: dayRead
         } else if (view == VIEW_MONTH) {
             read = withContext(Dispatchers.Default) {
                 val (first, last) = monthRange(month)
@@ -177,6 +187,12 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                 WeekRead(key, days, birthdays, children, blocks)
             }
         }
+    }
+    val leads = dayRead?.let(::leadsTo) == true
+    LaunchedEffect(leads) {
+        if (!leads) return@LaunchedEffect
+        delay(LIT_MS)
+        lit = null
     }
     // 4477hc: the appointment card of a tapped entry, read off the main thread and again on every change.
     var opened by remember { mutableStateOf<DayEntry?>(null) }
@@ -218,7 +234,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                         val at = shownDay
                         val read = withContext(Dispatchers.Default) {
                             runCatching(change)
-                            readDay(day, at)
+                            readDay(day, at, focus?.message)
                         }
                         if (read != null && at == shownDay) dayRead = read
                     }
@@ -522,6 +538,7 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                     onNew = { taskAt = TaskStart(null, if (shownDay == today) "" else shownDay) },
                     onAddEntry = { list, title -> write(list, false) { day.lists.addEntry(list, title) } },
                     onComment = { list, text, onLost -> write(list, false) { if (!runCatching { day.listChats.comment(list, text) }.getOrDefault(false)) onLost() } },
+                    lit = lit,
                     onChat = onChat,
                     onList = { id -> listAt = ListStart(id) },
                     onKeepTask = { id -> write(id, false) { day.tasks.keepWithdrawn(id) } },
@@ -546,10 +563,13 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     }
 }
 
-/** What „Tag" shows of [date]; null when it could not be read. */
-private fun readDay(day: DayView, date: String): DayRead? =
+/** How long the comment a pill led to stays lit (the web's `MiniChat`). */
+private const val LIT_MS = 1_800L
+
+/** What „Tag" shows of [date], a list's comments from [from] on when it is an older one; null when it could not be read. */
+private fun readDay(day: DayView, date: String, from: String?): DayRead? =
     runCatching {
-        val lists = day.lists.lists(date)
+        val lists = day.lists.lists(date, from = from)
         DayRead(date, day.cards.layout(), day.cards.events(date), day.tasks.card(date), lists, day.tasks.signs.withdrawn(date, lists.map { it.id }), runCatching { day.reward.card(date) }.getOrNull(), runCatching { day.houses.read(date) }.getOrDefault(DayHouseTasks.NONE))
     }.getOrNull()
 

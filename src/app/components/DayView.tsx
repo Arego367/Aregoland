@@ -329,6 +329,8 @@ interface DayViewProps {
    * sich öffnet und im Mini-Chat den Kommentar markiert.
    */
   miniChatDeepLink?: { containerId: string; messageId: string } | null;
+  /** 4477zb: the last such jump of this visit; its comment stays shown after the tint. */
+  miniChatFrom?: { containerId: string; messageId: string } | null;
   onMiniChatDeepLinkConsumed?: () => void;
   /**
    * 1155d: Öffnet den 1:1-Chat eines Mitglieds (Link „Im Chat öffnen"-Pfeil
@@ -426,6 +428,7 @@ export default function DayView({
   onOpenEvent,
   day,
   miniChatDeepLink = null,
+  miniChatFrom = null,
   onMiniChatDeepLinkConsumed,
   onOpenContainerChat,
   onOpenSpaceTasks,
@@ -1395,6 +1398,7 @@ export default function DayView({
                     onKeepRevokedTask={handleKeepRevokedTask}
                     onDeleteRevokedTask={handleDeleteRevokedTask}
                     miniChatDeepLink={miniChatDeepLink}
+                    miniChatFrom={miniChatFrom}
                     onMiniChatDeepLinkConsumed={onMiniChatDeepLinkConsumed}
                     onOpenContainerChat={onOpenContainerChat}
                     contacts={contactPicker}
@@ -2399,6 +2403,7 @@ function ContainerBubble({
   maxOpenItems,
   revealItemId,
   miniChatDeepLink,
+  miniChatFrom,
   onMiniChatDeepLinkConsumed,
   onOpenContainerChat,
   contacts,
@@ -2507,6 +2512,8 @@ function ContainerBubble({
   onCreateEntry?: () => void;
   createEntryLabel?: string;
   miniChatDeepLink?: { containerId: string; messageId: string } | null;
+  /** 4477zb: the last such jump of this visit; its comment stays shown after the tint. */
+  miniChatFrom?: { containerId: string; messageId: string } | null;
   onMiniChatDeepLinkConsumed?: () => void;
   onOpenContainerChat?: (peerDeviceId: string) => void;
 }) {
@@ -2931,6 +2938,7 @@ function ContainerBubble({
                 }
                 highlightMessageId={deepLinkForThisBubble?.messageId ?? null}
                 onHighlightConsumed={onMiniChatDeepLinkConsumed}
+                showFrom={miniChatFrom?.containerId === containerId ? miniChatFrom.messageId : null}
               />
             )}
     </>

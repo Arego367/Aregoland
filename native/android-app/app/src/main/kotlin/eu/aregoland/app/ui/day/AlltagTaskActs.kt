@@ -93,6 +93,8 @@ internal class TaskActs(
     val onAddEntry: (list: String, title: String) -> Unit,
     /** A comment on the shared list [list]; [onLost] when it could not be stored (4477vq). */
     val onComment: (list: String, text: String, onLost: () -> Unit) -> Unit,
+    /** The comment a pill in the chat led to, while it is lit (4477ye). */
+    val lit: String?,
     /** „Im Chat öffnen": the 1:1 chat with [peer]. */
     val onChat: (peer: String) -> Unit,
     /** The page of a list: the pencil at its name, or „Neue Liste" (null). */

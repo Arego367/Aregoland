@@ -8,7 +8,7 @@
 import { createElement } from 'react';
 import { flushSync } from 'react-dom';
 import i18n from '@/i18n/i18n';
-import MiniChat from '@/app/components/MiniChat';
+import MiniChat, { dispatchHistoryChanged } from '@/app/components/MiniChat';
 import { deriveRoomId } from '@/app/auth/share';
 import { clearHistory, loadHistory, saveHistory, setHistoryMirror, type StoredMessage } from '@/app/lib/chats';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
@@ -23,6 +23,7 @@ const t = (k: string, o?: Record<string, unknown>) => i18n.t(k, o) as string;
 export interface ListChatRun {
   empty(): void;
   shown(): void;
+  older(): Promise<void>;
   send(): void;
   several(): void;
   done(): void;
@@ -52,9 +53,11 @@ export function listChatRun(signal: AbortSignal): ListChatRun {
   signal.addEventListener('abort', done, { once: true });
 
   let drawn = 0;
-  const draw = (several = false) => flushSync(() => probe.root.render(createElement(MiniChat, {
-    key: drawn++, containerId: LIST, containerTitle: TITLE, roomId: several ? null : room, peerDeviceId: several ? null : PEER,
+  // `jump`: the way from a pill in the chat, drawn over the strip that stands.
+  const draw = (several = false, jump?: { to: string | null; from: string; over?: () => void }) => flushSync(() => probe.root.render(createElement(MiniChat, {
+    key: jump ? 'jump' : drawn++, containerId: LIST, containerTitle: TITLE, roomId: several ? null : room, peerDeviceId: several ? null : PEER,
     peerName: several ? null : 'Testlauf Gegenüber', myDeviceId: ME, myName: '', multiMemberReadOnly: several, onOpenChat: () => {},
+    highlightMessageId: jump?.to ?? null, onHighlightConsumed: jump?.over, showFrom: jump?.from ?? null,
   })));
   const rows = () => [...host.querySelectorAll<HTMLElement>('[data-mini-chat-msg]')].map((el) => el.dataset.miniChatMsg).join();
   const says = (text: string) => (host.textContent ?? '').includes(text);
@@ -79,6 +82,36 @@ export function listChatRun(signal: AbortSignal): ListChatRun {
       if (rows() !== 'b,c,d') throw new Error(`the strip shows ${rows() || 'nothing'} instead of b,c,d`);
       if (!says(t('day.miniChatHeader', { count: 4 }))) throw new Error(`it does not count four: ${host.textContent}`);
       if (!opens()) throw new Error('„Im Chat öffnen" is missing');
+    },
+    async older() {
+      let scrolls = 0;
+      const real = Element.prototype.scrollIntoView;
+      Element.prototype.scrollIntoView = function (this: Element, ...a: Parameters<Element['scrollIntoView']>) {
+        if (host.contains(this)) scrolls += 1; else real.apply(this, a);
+      };
+      const lit = () => [...host.querySelectorAll<HTMLElement>('[data-mini-chat-msg]')].filter((el) => el.classList.contains('bg-icon-cyan-soft')).map((el) => el.dataset.miniChatMsg).join();
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const late = setTimeout(() => reject(new Error('the tint does not end')), 6_000);
+          draw(false, { to: 'a', from: 'a', over: () => { clearTimeout(late); resolve(); } });
+          if (rows() !== 'a,b,c,d') reject(new Error(`the way to the first comment shows ${rows() || 'nothing'}`));
+        });
+        draw(false, { to: null, from: 'a' });
+        // The tint goes with React's next drawing, not in the same moment.
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        if (rows() !== 'a,b,c,d') throw new Error(`after the tint the strip shows ${rows()} — the comment one came for is gone`);
+        if (lit()) throw new Error(`the tint stays on ${lit()}`);
+        const before = scrolls;
+        if (!saveHistory(room, [...loadHistory(room), message('e', LIST)], { mirror: false }).holds('e')) throw new Error('the new comment was not stored');
+        flushSync(() => dispatchHistoryChanged(room));
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        if (rows() !== 'a,b,c,d,e') throw new Error(`with a new comment the strip shows ${rows()}`);
+        if (lit() || scrolls !== before) throw new Error('a new comment brings the tint or the scrolling back');
+      } finally {
+        Element.prototype.scrollIntoView = real;
+      }
+      draw();
+      if (rows() !== 'c,d,e') throw new Error(`without a pill the strip shows ${rows()} instead of c,d,e`);
     },
     send() {
       const field = host.querySelector<HTMLInputElement>('input');

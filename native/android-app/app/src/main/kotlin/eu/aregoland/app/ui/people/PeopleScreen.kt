@@ -112,7 +112,7 @@ import java.util.Locale
 
 /** The screen with its data: reads the list off the main thread and again on every change. */
 @Composable
-fun PeopleHost(people: PeopleList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+fun PeopleHost(people: PeopleList, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onTask: (task: String, message: String) -> Unit) {
     val detail = remember(people) { people.detail() }
     val answer = remember(people) { people.requestAnswer() }
     val chat = remember(people) { people.chat() }
@@ -167,7 +167,7 @@ fun PeopleHost(people: PeopleList, onBack: () -> Unit, onMenu: (MenuEntry) -> Un
     var chatOpen by rememberSaveable { mutableStateOf<Pair<String, String>?>(null) }
     if (contactOpen == null) chatOpen?.let { (id, name) ->
         BackHandler { chatOpen = null }
-        ChatHost(chat, id, name, people::subscribe, onDetail = { contactOpen = id }, onBack = { chatOpen = null }, onMenu = onMenu)
+        ChatHost(chat, id, name, people::subscribe, onDetail = { contactOpen = id }, onBack = { chatOpen = null }, onMenu = onMenu, onTask = onTask)
         return
     }
     contactOpen?.let { id ->

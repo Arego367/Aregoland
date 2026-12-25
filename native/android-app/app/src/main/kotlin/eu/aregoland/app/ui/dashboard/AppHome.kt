@@ -30,6 +30,7 @@ import eu.aregoland.app.people.ShortCodeRedeem
 import eu.aregoland.app.settings.AppSettings
 import eu.aregoland.app.settings.SettingsFacts
 import eu.aregoland.app.ui.day.AlltagHost
+import eu.aregoland.app.ui.day.CommentAt
 import eu.aregoland.app.ui.help.HelpHost
 import eu.aregoland.app.ui.people.PeopleHost
 import eu.aregoland.app.ui.people.AddContactScreen
@@ -56,7 +57,7 @@ import kotlinx.coroutines.withContext
  * above the start page when the gate lets it through.
  */
 
-/** One place above the start page, as a saveable text: `module:<tile id>`, `menu:<entry>`, `weather`, `qr:scan`, `chat:<person id>`. */
+/** One place above the start page, as a saveable text: `module:<tile id>`, `menu:<entry>`, `weather`, `qr:scan`, `chat:<person id>`, `comment:<list id>|<message id>`. */
 sealed interface Place {
     val key: String
 
@@ -82,12 +83,18 @@ sealed interface Place {
         override val key get() = "chat:$person"
     }
 
+    /** Alltag on the comment [message] of the list [list] — from its pill in the 1:1 chat (4477ye); back leads to the chat. */
+    data class Comment(val list: String, val message: String) : Place {
+        override val key get() = "comment:$list|$message"
+    }
+
     companion object {
         /** The place behind a saved key; null for a key no place has (an older app's). */
         fun of(key: String): Place? = when {
             key == "weather" -> Weather
             key == "qr:scan" -> QrScan
             key.startsWith("chat:") -> key.removePrefix("chat:").ifEmpty { null }?.let(::Chat)
+            key.startsWith("comment:") && '|' in key -> Comment(key.removePrefix("comment:").substringBeforeLast('|'), key.substringAfterLast('|'))
             key.startsWith("module:") -> key.removePrefix("module:").takeIf { it in TILE_NAMES }?.let(::Module)
             key.startsWith("menu:") -> MenuEntry.entries.firstOrNull { it.name == key.removePrefix("menu:") }?.let(::Menu)
             else -> null
@@ -115,7 +122,7 @@ class PlaceStack(keys: List<String> = emptyList()) {
      * drop, the world switched off, the last house left) — the web's
      * `isTileReachable` for an open screen. True when something was dropped.
      */
-    fun dropUnreachable(shown: (String) -> Boolean): Boolean = places.removeAll { it is Place.Module && !shown(it.id) }
+    fun dropUnreachable(shown: (String) -> Boolean): Boolean = places.removeAll { (it is Place.Module && !shown(it.id)) || (it is Place.Comment && !shown("calendar")) }
 }
 
 @Composable
@@ -177,7 +184,9 @@ fun AppHome(
     val topKey = saved.lastOrNull()
     LaunchedEffect(topKey) {
         withFrameMillis { }
-        LoadTimes.standing(topKey ?: "dashboard")
+        // Whose chat and which comment stay on the device: the recording names only the kind of place.
+        val named = topKey?.let { if (it.startsWith("chat:") || it.startsWith("comment:")) it.substringBefore(':') else it }
+        LoadTimes.standing(named ?: "dashboard")
     }
 
     val back = {
@@ -239,16 +248,18 @@ private fun PlaceView(
             return
         }
     }
+    // 4477ye: a discussion's pill in a chat leads to its comment in Alltag.
+    val onTask = { task: String, message: String -> onOpen(Place.Comment(task, message)) }
     if (place == Place.Module("menschen") && people != null) {
-        PeopleHost(people, onBack, onMenu)
+        PeopleHost(people, onBack, onMenu, onTask)
         return
     }
-    if (place == Place.Module("calendar") && day != null && dayPaint != null) {
-        AlltagHost(day, dayPaint, onBack, onMenu, onChat = { onOpen(Place.Chat(it)) })
+    if ((place == Place.Module("calendar") || place is Place.Comment) && day != null && dayPaint != null) {
+        AlltagHost(day, dayPaint, onBack, onMenu, onChat = { onOpen(Place.Chat(it)) }, focus = (place as? Place.Comment)?.let { CommentAt(it.list, it.message) })
         return
     }
     if (place is Place.Chat && people != null) {
-        PersonChatHost(people, place.person, onBack, onMenu)
+        PersonChatHost(people, place.person, onBack, onMenu, onTask)
         return
     }
     if (place == Place.Menu(MenuEntry.SETTINGS) && settings != null) {
@@ -268,6 +279,7 @@ private fun PlaceView(
         Place.Weather -> weatherPlaceholder()
         Place.QrScan -> placeholderFor(MenuEntry.QR_CODE)
         is Place.Chat -> placeholderFor("menschen")
+        is Place.Comment -> placeholderFor("calendar")
     }
     ModulePlaceholderScreen(page, onBack, onMenu)
 }

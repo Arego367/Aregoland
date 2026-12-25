@@ -127,6 +127,7 @@ fun ChatHost(
     onDetail: () -> Unit,
     onBack: () -> Unit,
     onMenu: (MenuEntry) -> Unit,
+    onTask: (task: String, message: String) -> Unit,
 ) {
     var tick by remember { mutableIntStateOf(0) }
     DisposableEffect(id) {
@@ -155,7 +156,7 @@ fun ChatHost(
         ModulePlaceholderScreen(PlaceholderPage(label(R.string.chat__startRecording), R.drawable.ic_mic, tone = null), onBack = { recording = false }, onMenu = onMenu)
         return
     }
-    ChatScreen(shown, name, onDetail, onBack, onMenu, send, onRecord = { recording = true }) { m -> chat.bytes(m) }
+    ChatScreen(shown, name, onDetail, onBack, onMenu, send, onRecord = { recording = true }, onTask = onTask) { m -> chat.bytes(m) }
 }
 
 /** The screen itself; [shown] null while the first read runs. */
@@ -169,6 +170,7 @@ fun ChatScreen(
     onMenu: (MenuEntry) -> Unit,
     onSend: ((String) -> Unit)? = null,
     onRecord: () -> Unit = {},
+    onTask: (task: String, message: String) -> Unit = { _, _ -> },
     media: (ChatView.Message) -> ByteArray? = { null },
 ) {
     var large by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -220,7 +222,7 @@ fun ChatScreen(
             items(messages.asReversed(), key = { it.id }) { m ->
                 Column {
                     bars[m.id]?.let { DayBar(it, today) }
-                    if (m.kind == "task_discussion_marker") TaskPill(m, name) else Bubble(m, media) { large = it }
+                    if (m.kind == "task_discussion_marker") TaskPill(m, name) { m.taskId?.let { onTask(it, m.id) } } else Bubble(m, media) { large = it }
                 }
             }
         }
@@ -480,9 +482,9 @@ private fun MediaLine(glyph: Int, word: String, ink: androidx.compose.ui.graphic
     }
 }
 
-/** A discussion marker (1155d): the web's pill — who, in which task, the text's start; mine with the accent line. */
+/** A discussion marker (1155d): the web's pill — who, in which task, the text's start; mine with the accent line. A tap leads to the comment in Alltag (4477ye). */
 @Composable
-private fun TaskPill(m: ChatView.Message, name: String) {
+private fun TaskPill(m: ChatView.Message, name: String, onOpen: () -> Unit) {
     val c = Aregoland.colors
     val shape = RoundedCornerShape(12.dp)
     val who = if (m.mine) label(R.string.day__miniChatYou) else name
@@ -491,7 +493,8 @@ private fun TaskPill(m: ChatView.Message, name: String) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         Row(
             Modifier.widthIn(max = (LocalConfiguration.current.screenWidthDp * 0.85f).dp)
-                .background(c.surface, shape).border(1.dp, if (m.mine) c.accent.copy(alpha = 0.4f) else c.line, shape)
+                .clip(shape).background(c.surface).border(1.dp, if (m.mine) c.accent.copy(alpha = 0.4f) else c.line, shape)
+                .clickable(role = Role.Button, onClick = onOpen)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
