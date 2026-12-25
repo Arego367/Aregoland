@@ -27,10 +27,37 @@ $serials = @{ galaxy = 'RZGL618P50X'; emu1 = 'emulator-5554'; emu2 = 'emulator-5
 $serial = $serials[[string]$c.device]
 if (-not $serial) { No "$($c.device) is not at the laptop (galaxy emu1 emu2)" }
 Add-Content -Path $Log -Value "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $($c.device) $($c.cmd)" -Encoding UTF8
-$state = (& $adb -s $serial get-state 2>&1 | Out-String).Trim()
+# 7051: every adb call ends after $sec seconds. An emulator can freeze while adb
+# still lists it as `device`; each command to it then waits for ever (25.12.2026,
+# emulator-5554: the keeper, the door's quiet script and the hand all hung, and
+# with them the laptop's queue). $null = no answer in time.
+function Adb-Run([int]$sec, [object[]]$list) {
+	$i = New-Object System.Diagnostics.ProcessStartInfo
+	$i.FileName = $adb
+	# quoted as Windows PowerShell passes them: only what holds a space
+	$i.Arguments = (@($list | ForEach-Object { if ("$_" -match '\s') { '"' + $_ + '"' } else { "$_" } }) -join ' ')
+	$i.UseShellExecute = $false; $i.CreateNoWindow = $true
+	$i.RedirectStandardOutput = $true; $i.RedirectStandardError = $true
+	$i.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+	$p = [System.Diagnostics.Process]::Start($i)
+	$o = $p.StandardOutput.ReadToEndAsync(); $e = $p.StandardError.ReadToEndAsync()
+	if (-not $p.WaitForExit($sec * 1000)) { try { $p.Kill() } catch { }; return $null }
+	# bounded, too: an adb server this call started may keep the pipes open
+	$t = ''
+	if ($o.Wait(5000)) { $t += $o.Result }
+	if ($e.Wait(1000)) { $t += $e.Result }
+	return $t
+}
+$state = "$(Adb-Run 20 @('-s', $serial, 'get-state'))".Trim()
 if ($state -ne 'device') { No "$($c.device) ($serial) is not on adb: $state" }
+$Frozen = "$($c.device) ($serial) is on adb but answers no command - frozen; an emulator is restarted by the laptop's keeper (galaxy-keeper), or now: emulator-reboot $serial cold"
+if ([string]$c.cmd -ne 'log' -and "$(Adb-Run 20 @('-s', $serial, 'shell', 'echo', 'kz-ok'))" -notmatch 'kz-ok') { No $Frozen }
 
-function Adb { & $adb -s $serial @args 2>&1 | Out-String }
+function Adb {
+	$t = Adb-Run 90 (@('-s', $serial) + $args)
+	if ($null -eq $t) { No $Frozen }
+	return $t
+}
 
 function Front-Pkg {
 	$w = Adb shell dumpsys window
@@ -54,7 +81,7 @@ function Nodes {
 	for ($try = 1; $try -le 6; $try++) {
 		$msg = (Adb shell uiautomator dump /sdcard/kz-hand.xml).Trim()
 		if ($msg -match 'dumped to') {
-			$raw = & $adb -s $serial exec-out cat /sdcard/kz-hand.xml 2>$null | Out-String
+			$raw = Adb exec-out cat /sdcard/kz-hand.xml
 			if ($raw -match '\s(text|content-desc)="[^"]+"' -or -not $raw.Contains('android.webkit.WebView')) { break }
 		}
 		Start-Sleep -Milliseconds 1200
@@ -171,7 +198,7 @@ switch ([string]$c.cmd) {
 		if ($c.shot -ne $false) {
 			$tmp = Join-Path $env:TEMP "kz-hand-$PID.png"
 			Adb shell screencap -p /sdcard/kz-hand.png | Out-Null
-			& $adb -s $serial pull /sdcard/kz-hand.png $tmp 2>&1 | Out-Null
+			Adb pull /sdcard/kz-hand.png $tmp | Out-Null
 			if (Test-Path $tmp) { $a.png = [Convert]::ToBase64String([IO.File]::ReadAllBytes($tmp)); Remove-Item -Force $tmp }
 		}
 		Answer $a

@@ -118,6 +118,14 @@
 # reaches dev sends its own figures every minute, its test run paused or not -
 # so this silence is never a pause.
 #
+# 7051: an emulator can freeze while adb still lists it as `device` - every
+# command to it then waits for ever. On 25.12.2026 the round itself hung on that,
+# so no rule above could act, and kind stood silent. Now every adb call has an
+# end, and an emulator that answers no `echo` twice 30 s apart is cold-restarted,
+# at most once in $FrozenBoundMin minutes - also while a job runs, when it stays
+# mute for about 6 minutes (the job hangs on it). An emulator that is gone from
+# adb is started again once its role is silent for $SilentMin minutes.
+#
 #   kz-device laptop start <folder> galaxy-keeper install   lays this file as
 #       C:\kz\galaxy-keeper.ps1 with the task KZ-Galaxy-Keeper and runs one round
 #   kz-device laptop start <folder> galaxy-keeper state     what a round would
@@ -156,6 +164,8 @@ $LookupGapSec = 30    # 6720: a line that just came back gets a moment
 $DnsBoundMin = 60
 $HungMin = 30         # 6892: silent with the test app in front
 $HungBoundMin = 60
+$FrozenGapSec = 30     # 7051: between two looks at an emulator that does not answer
+$FrozenBoundMin = 30
 $RolesUrl = 'https://dev.aregoland.eu/testgeraete/rollen'
 $Task = 'KZ-Galaxy-Keeper'
 $Log = Join-Path $Base 'galaxy-keeper.log'
@@ -176,7 +186,45 @@ function Say([string]$line) {
 
 $adb = (Get-Command adb -ErrorAction SilentlyContinue).Source
 if (-not $adb -and (Test-Path 'C:\Android\sdk\platform-tools\adb.exe')) { $adb = 'C:\Android\sdk\platform-tools\adb.exe' }
-function Adb { & $adb -s $script:Serial @args 2>&1 | Out-String }
+# 7051: every adb call ends after $sec seconds. An emulator can freeze while adb
+# still lists it as `device`; each command to it then waits for ever (25.12.2026,
+# emulator-5554: the keeper, the door's quiet script and the hand all hung, and
+# with them the laptop's queue). $null = no answer in time.
+function Adb-Run([int]$sec, [object[]]$list) {
+	$i = New-Object System.Diagnostics.ProcessStartInfo
+	$i.FileName = $adb
+	# quoted as Windows PowerShell passes them: only what holds a space
+	$i.Arguments = (@($list | ForEach-Object { if ("$_" -match '\s') { '"' + $_ + '"' } else { "$_" } }) -join ' ')
+	$i.UseShellExecute = $false; $i.CreateNoWindow = $true
+	$i.RedirectStandardOutput = $true; $i.RedirectStandardError = $true
+	$i.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+	$p = [System.Diagnostics.Process]::Start($i)
+	$o = $p.StandardOutput.ReadToEndAsync(); $e = $p.StandardError.ReadToEndAsync()
+	if (-not $p.WaitForExit($sec * 1000)) { try { $p.Kill() } catch { }; return $null }
+	# bounded, too: an adb server this call started may keep the pipes open
+	$t = ''
+	if ($o.Wait(5000)) { $t += $o.Result }
+	if ($e.Wait(1000)) { $t += $e.Result }
+	return $t
+}
+$Mute = @{}   # serials that let a call run out in this round: not asked again
+function Adb {
+	if ($Mute[$script:Serial]) { return '' }
+	$t = Adb-Run 60 (@('-s', $script:Serial) + $args)
+	if ($null -eq $t) { $Mute[$script:Serial] = $true; return '' }
+	return $t
+}
+function Adb-State { return "$(Adb-Run 20 @('-s', $script:Serial, 'get-state'))".Trim() }
+# does the Android behind the serial answer at all
+function Answers { return "$(Adb-Run 20 @('-s', $script:Serial, 'shell', 'echo', 'kz-ok'))" -match 'kz-ok' }
+# no answer $times times in a row; back at the first answer
+function Frozen([int]$times) {
+	for ($i = 0; $i -lt $times; $i++) {
+		if ($i -gt 0) { Start-Sleep -Seconds $FrozenGapSec }
+		if (Answers) { return $false }
+	}
+	return $true
+}
 
 function Keyguard-Up {
 	# 3202ds (from 5492f, adb-steps): on One UI the lock screen IS the
@@ -265,6 +313,7 @@ function Cold-Restart([string]$why, [string]$markFile) {
 	Set-Content -Path $markFile -Value (Get-Date -Format s) -Encoding ASCII
 	$env:KZ_RESULT = $env:TEMP
 	$out = (& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $script_ $Serial cold 2>&1 | Out-String)
+	$Mute.Remove($Serial)
 	$last = (($out -split "`r?`n") | Where-Object { $_ -match 'booted|did not|emulator-reboot:' } | Select-Object -Last 1)
 	$after = Front-Pkg
 	Say "$Serial $Role $why - cold restart: $(if ($last) { $last.Trim() } else { 'no answer' }), front now $(if ($after) { $after } else { 'none' })"
@@ -294,6 +343,9 @@ switch ($Mode) {
 		# 6458: the cold restart of a starved emulator
 		$reboot = Join-Path (Split-Path -Parent $PSCommandPath) 'emulator-reboot.ps1'
 		if (Test-Path $reboot) { Copy-Item -Force $reboot (Join-Path $Base 'emulator-reboot.ps1') } else { "galaxy-keeper: no emulator-reboot.ps1 beside it - a starved emulator is NOT restarted" }
+		# 7051: what the laptop's emulator start tasks run
+		$start = Join-Path (Split-Path -Parent $PSCommandPath) 'emu-start.ps1'
+		if (Test-Path $start) { Copy-Item -Force $start (Join-Path $Base 'emu-start.ps1') }
 		$tr = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $Base\galaxy-keeper.ps1"
 		# 6597: /RL HIGHEST - an emulator started by a job (the runner is elevated)
 		# is a process a plain task cannot read the command line of; the starve
@@ -315,6 +367,7 @@ switch ($Mode) {
 			$script:Serial = $d.Key; $script:Role = $d.Value
 			"- $Serial ($Role)"
 			"  last touching hand command: $(Hand-Min $Serial) min ago (quiet bound $HandQuietMin; looks do not count)"
+			"  answers adb: $(if ($adb) { Answers } else { 'no adb' }) (no = frozen; last restart for it $(Age-Min (Join-Path $Base "galaxy-keeper-$Serial.frozen")) min ago, bound $FrozenBoundMin)"
 			"  $Role silent: $(Silent-Min) min (bound $SilentMin)"
 			"  front: $(if ($adb) { Front-Pkg } else { 'no adb' })"
 			"  test app has an activity: $(if ($adb) { Has-Activity } else { 'no adb' }) (none = launched without the silence bound)"
@@ -339,14 +392,28 @@ switch ($Mode) {
 
 # a job drives the devices right now - its own fronts are its business (5666);
 # `return` IS a job (kz-device release queues it), so it goes on
-if ($Mode -ne 'return' -and (Test-Path $RunnerCurrent)) { exit 0 }
+# 7051: a round beside a job only looks for a frozen emulator
+$JobRuns = ($Mode -ne 'return' -and (Test-Path $RunnerCurrent))
 if (-not $adb) { Say 'no adb'; exit 0 }
 
 function Keep-Round {
+$st = $null
+$state = Adb-State
+$frozenFile = Join-Path $Base "galaxy-keeper-$Serial.frozen"
+if ($state -eq 'device' -and (Frozen $(if ($JobRuns) { 7 } else { 2 }))) {
+	if ($Serial -notmatch '^emulator-\d+$') { Say "$Serial $Role on adb, but answers no command"; return }
+	if ((Age-Min $frozenFile) -ge $FrozenBoundMin) { Cold-Restart 'frozen (on adb, answers no command)' $frozenFile }
+	return
+}
+if ($JobRuns) { return }
 # a hand walk in progress on this device - perhaps the real app in front on purpose
 if ((Hand-Min $Serial) -lt $HandQuietMin) { return }
-$state = (& $adb -s $Serial get-state 2>&1 | Out-String).Trim()
-if ($state -ne 'device') { Say "$Serial not on adb: $state"; return }
+if ($state -ne 'device') {
+	Say "$Serial not on adb: $state"
+	$quiet = Silent-Min
+	if ($Serial -match '^emulator-\d+$' -and $null -ne $quiet -and $quiet -ge $SilentMin -and (Age-Min $frozenFile) -ge $FrozenBoundMin) { Cold-Restart "silent $quiet min, not on adb" $frozenFile }
+	return
+}
 # 3501as: a job swiped the test app away on purpose and the next job needs it
 # ended (P137) - adb-steps `keeper-off` names until when (`keeper-on` clears it)
 $offFile = Join-Path $Base "keeper-off-$Serial.txt"
@@ -386,6 +453,8 @@ $silent = Silent-Min
 if ($front -eq $Package) {
 	# 6892: in front and silent - it is cut off or hangs
 	$hungFile = Join-Path $Base "galaxy-keeper-$Serial.hung"
+	# 7051: the silence is older than this boot - its first result needs a moment
+	if ($st -and $st.UpMin -ge 0 -and $st.UpMin -lt $HungMin) { return }
 	if ($null -eq $silent -or $silent -lt $HungMin -or (Age-Min $hungFile) -lt $HungBoundMin) { return }
 	Set-Content -Path $hungFile -Value (Get-Date -Format s) -Encoding ASCII
 	$how = End-App
@@ -467,8 +536,9 @@ if ($now -ne $Package -and $Serial -match '^emulator-\d+$') {
 
 # 6564: a walk is done (kz-device laptop release) - the test app back now
 function Return-Round {
-	$state = (& $adb -s $Serial get-state 2>&1 | Out-String).Trim()
+	$state = Adb-State
 	if ($state -ne 'device') { "$Serial ($Role): not on adb: $state"; return }
+	if (Frozen 1) { "$Serial ($Role): on adb, but answers no command - the keeper's next round looks at it"; return }
 	$offFile = Join-Path $Base "keeper-off-$Serial.txt"
 	$offUntil = [datetime]::MinValue
 	if ((Test-Path $offFile) -and [datetime]::TryParse((Get-Content $offFile -TotalCount 1), [ref]$offUntil) -and $offUntil -gt (Get-Date)) { "$Serial ($Role): left alone (keeper-off until $offUntil)"; return }

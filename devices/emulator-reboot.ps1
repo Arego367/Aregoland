@@ -17,6 +17,8 @@
 # 4956: every restart with the process (cold/weak/strong) also passes the
 # host's IPv4 DNS servers that answer as `-dns-server`, so a dead first
 # server on the laptop no longer takes the emulator's DNS with it.
+# 7051: an emulator that is not on adb (ended by hand, crashed, hung at its start)
+# is started by the laptop's own task for it, with the flags that task carries.
 # Waits up to 15 minutes for Android's boot-completed, then a screenshot.
 param([string]$Serial = '', [string]$Mode = '')
 $ErrorActionPreference = 'Continue'
@@ -97,7 +99,21 @@ function ProcOnPort([int]$port) {
 	return $null
 }
 
-if ($Mode -eq 'cold' -or $Mode -eq 'weak' -or $Mode -eq 'strong') {
+# 7051: serial = avd and the laptop's start task (no trigger, runs C:\kz\emu-start.ps1)
+$Own = @{ 'emulator-5554' = @('Test_A', 'EmulatorTestA-einmal'); 'emulator-5556' = @('Test_B', 'EmulatorTestB-einmal') }[$Serial]
+if (-not $online -and $Own -and $Mode -eq 'cold') {
+	# also a process that hangs before it opens its console port, and never with
+	# its own command line: 25.12.2026 the emulator had crashed, and each new start
+	# waited for an answer in the crash report window (emu-start.ps1 turns that off)
+	$avdDir = Join-Path $env:USERPROFILE ".android\avd\$($Own[0]).avd"
+	$old = @(Get-CimInstance Win32_Process | Where-Object { ($_.Name -eq 'emulator.exe' -or $_.Name -like 'qemu-system*') -and $_.CommandLine -match "-avd\s+$($Own[0])(\s|$)" })
+	"$($old.Count) process(es) of $($Own[0]) ended - starting it with the task $($Own[1])"
+	$old | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+	if ($old.Count) { Start-Sleep -Seconds 5 }
+	Get-ChildItem -Path $avdDir -Filter '*.lock' -Recurse -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+	try { Start-ScheduledTask -TaskName $Own[1] -ErrorAction Stop } catch { "emulator-reboot: task $($Own[1]) does not start: $($_.Exception.Message)"; exit 1 }
+	Start-Sleep -Seconds 20
+} elseif ($Mode -eq 'cold' -or $Mode -eq 'weak' -or $Mode -eq 'strong') {
 	$avd = ''
 	if ($online) { $avd = ((AdbTimed @('-s', $Serial, 'emu', 'avd', 'name')) -split "`r?`n")[0].Trim() }
 	if (-not $avd) {
@@ -150,6 +166,7 @@ if ($Mode -eq 'cold' -or $Mode -eq 'weak' -or $Mode -eq 'strong') {
 	if ($dns.Count -gt 0) {
 		$cmd = ($cmd -replace '\s-dns-server\s+\S+', '').TrimEnd() + ' -dns-server ' + ($dns -join ',')
 	}
+	if ($cmd -notmatch '-crash-report-mode') { $cmd = $cmd.TrimEnd() + ' -crash-report-mode never' }
 	"$Mode restart of $avd ($Serial): $cmd"
 	Page-Away
 	if ($online) { AdbTimed @('-s', $Serial, 'emu', 'kill') | Out-Null }
