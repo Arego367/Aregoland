@@ -5,6 +5,7 @@ import eu.aregoland.app.account.OwnFacts
 import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_APP
 import eu.aregoland.app.core.CARD_CIRCLE
+import eu.aregoland.app.core.CARD_COOKING
 import eu.aregoland.app.core.CARD_DAY
 import eu.aregoland.app.core.CARD_HOUSE
 import eu.aregoland.app.core.CARD_PEOPLE
@@ -155,6 +156,9 @@ class DayView(
 
     /** The houses' tasks on it, mine and my children's (4477rd). */
     val houses = HouseTasks(core, this, tasks)
+
+    /** The card „Essen" (4477zi). */
+    val meals = DayMeals(core, this, tasks.answers.store)
 
     /** The reward at the top of „Tag" (4477wy). */
     val reward = DayReward(core, tasks.answers.store)
@@ -1271,7 +1275,7 @@ class DayView(
             }
             return null
         }
-        private val WATCHED = setOf(CARD_APP, CARD_ACCOUNT, CARD_PEOPLE, CARD_DAY, CARD_HOUSE, CARD_CIRCLE)
+        private val WATCHED = setOf(CARD_APP, CARD_ACCOUNT, CARD_PEOPLE, CARD_DAY, CARD_HOUSE, CARD_CIRCLE, CARD_COOKING)
 
         /**
          * A place the core named, `[source, index, piece, change]`: the record

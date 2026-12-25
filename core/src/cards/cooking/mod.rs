@@ -279,6 +279,7 @@ fn read_recipes_query(v: Value) -> Result<RecordQuery, String> {
     let (q, mut m) = Members::tagged(v, "q", "recipes query")?;
     let a = match q.as_str() {
         "list" => RecordQuery::List,
+        "names" => RecordQuery::Names,
         "get" => RecordQuery::Get { id: opt_jv(&mut m, "id")? },
         "byName" => RecordQuery::ByName { recipes: opt_jv(&mut m, "recipes")?, name: opt_jv(&mut m, "name")? },
         other => return Err(format!("recipes query: unknown variant `{other}`")),

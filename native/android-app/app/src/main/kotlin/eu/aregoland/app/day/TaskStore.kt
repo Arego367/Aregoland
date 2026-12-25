@@ -99,8 +99,8 @@ internal class TaskStore(
             .put("stamp", record.member("updatedAt") as? String ?: "").put("hidden", false).put("vol", false).put("origin", deviceName()).put("resend", false),
     )
 
-    /** `broadcastTaskRemove`, `broadcastListRemove`: the deletion in the account's history, so no device brings it back. */
-    private fun noteRemoved(pot: String, id: String) = sync(
+    /** `broadcastTaskRemove`, `broadcastListRemove`: the deletion in the account's history, so no device brings it back; the meal plan's pot too ([DayMeals]). */
+    internal fun noteRemoved(pot: String, id: String) = sync(
         JSONObject().put("op", "remove").put("pot", pot).put("ids", JSONArray().put(id)).put("many", false)
             .put("origin", deviceName()).put("at", System.currentTimeMillis()).put("hidden", JSONArray().put(false)),
     )

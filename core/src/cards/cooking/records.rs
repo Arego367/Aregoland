@@ -71,6 +71,10 @@ pub enum RecordAction {
 pub enum RecordQuery {
     /// `loadRecipes()` / `loadMealPlan()` (JSON text).
     List,
+    /// `[{id, name}, …]` of the records that carry both: what a view needs to
+    /// suggest and to link, without the photos of a cookbook crossing with
+    /// every read (4477zi).
+    Names,
     /// `getRecipe(id)`: the record (JSON text) or `null`.
     Get { id: Option<Jv> },
     /// `findRecipeByName(recipes, name)`: the index of the match in the
@@ -178,6 +182,10 @@ pub fn act(cx: &Context, book: Book, a: RecordAction) -> Result<Value, CoreError
 pub fn query(cx: &Context, book: Book, q: RecordQuery) -> Result<Value, CoreError> {
     match q {
         RecordQuery::List => Ok(Value::String(Jv::Arr(load(cx, book)).text())),
+        RecordQuery::Names => {
+            let text = |r: &Jv, k: &str| jsx::as_str(jsx::prop(Some(r), k).ok().flatten()).map(String::from_utf16_lossy);
+            Ok(load(cx, book).iter().filter_map(|r| Some(json!({ "id": text(r, "id")?, "name": text(r, "name")? }))).collect())
+        }
         RecordQuery::Get { id } => {
             let all = load(cx, book);
             Ok(match find_index(&all, id.as_ref())? {

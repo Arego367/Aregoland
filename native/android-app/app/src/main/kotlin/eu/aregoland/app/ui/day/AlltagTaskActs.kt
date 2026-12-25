@@ -97,6 +97,9 @@ internal class TaskActs(
     val lit: String?,
     /** „Im Chat öffnen": the 1:1 chat with [peer]. */
     val onChat: (peer: String) -> Unit,
+    /** A meal on the shown day, in the meal block [block] when one was chosen; „Aus dem Plan nehmen" (4477zi). */
+    val onAddMeal: (name: String, block: String?) -> Unit,
+    val onRemoveMeal: (id: String) -> Unit,
     /** The page of a list: the pencil at its name, or „Neue Liste" (null). */
     val onList: (id: String?) -> Unit,
     /** „Behalten" and „Löschen" at a withdrawn task and at a withdrawn list (4477ur). */

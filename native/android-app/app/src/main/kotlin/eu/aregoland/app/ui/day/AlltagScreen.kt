@@ -545,6 +545,13 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                     onDeleteTask = { id -> write(id, false) { day.tasks.deleteWithdrawn(id) } },
                     onKeepList = { id -> write(id, false) { day.lists.keepWithdrawn(id) } },
                     onDeleteList = { id -> write(id, false) { day.lists.deleteWithdrawn(id) } },
+                    onAddMeal = { name, block ->
+                        // The day it was typed for: the write may wait for another one while the person goes on.
+                        val date = shownDay
+                        val cooking = dayRead?.layout?.cooking == true
+                        write(ADDING_MEAL, false) { day.meals.add(date, name, block, cooking) }
+                    },
+                    onRemoveMeal = { id -> write(id, true) { day.meals.remove(id) } },
                     onResend = { s -> write(s.of.id, true) { day.tasks.signs.resend(s.of) } },
                     onResendWithdrawal = { w -> write(w.id, true) { day.tasks.signs.resendWithdrawal(w) } },
                     picture = day.tasks.photos::bytes,
@@ -566,11 +573,15 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
 /** How long the comment a pill led to stays lit (the web's `MiniChat`). */
 private const val LIT_MS = 1_800L
 
+/** Under what a new meal is written (`write`): it has no id yet. */
+private const val ADDING_MEAL = "meal"
+
 /** What „Tag" shows of [date], a list's comments from [from] on when it is an older one; null when it could not be read. */
 private fun readDay(day: DayView, date: String, from: String?): DayRead? =
     runCatching {
         val lists = day.lists.lists(date, from = from)
-        DayRead(date, day.cards.layout(), day.cards.events(date), day.tasks.card(date), lists, day.tasks.signs.withdrawn(date, lists.map { it.id }), runCatching { day.reward.card(date) }.getOrNull(), runCatching { day.houses.read(date) }.getOrDefault(DayHouseTasks.NONE))
+        val layout = day.cards.layout()
+        DayRead(date, layout, day.cards.events(date), day.tasks.card(date), lists, day.tasks.signs.withdrawn(date, lists.map { it.id }), runCatching { day.reward.card(date) }.getOrNull(), runCatching { day.houses.read(date) }.getOrDefault(DayHouseTasks.NONE), runCatching { day.meals.read(date, layout) }.getOrNull())
     }.getOrNull()
 
 /** A range's entries in cell order, its birthdays and the names of the children's tasks. */

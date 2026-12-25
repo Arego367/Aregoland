@@ -12,8 +12,8 @@ import org.json.JSONObject
  * the day comes from [DayView]. A read model: nothing is written here.
  */
 
-/** The cards of „Tag" in the person's order: the shown ones, each with whether it starts open. */
-data class DayLayout(val shown: List<Card>) {
+/** The cards of „Tag" in the person's order: the shown ones, each with whether it starts open. [cooking] = Alltag uses Kochen („Kochen nutzen"), [suggest] = and suggests its recipes. */
+data class DayLayout(val shown: List<Card>, val cooking: Boolean = false, val suggest: Boolean = false) {
     data class Card(val key: String, val open: Boolean)
 }
 
@@ -38,10 +38,14 @@ class DayCards internal constructor(private val core: AppCore, private val day: 
         val layout = core.askDay("layout", "load") as? JSONObject ?: return DayLayout(emptyList())
         val order = layout.optJSONArray("order") ?: JSONArray()
         val states = layout.optJSONObject("cards") ?: JSONObject()
+        val cooking = layout.optJSONObject("cooking")
+        val used = cooking?.member("use") == true
         return DayLayout(
             (0 until order.length()).map { order.optString(it) }
                 .filter { states.optString(it) != "off" }
                 .map { DayLayout.Card(it, open = states.optString(it) == "open") },
+            cooking = used,
+            suggest = used && cooking?.member("suggest") == true,
         )
     }
 

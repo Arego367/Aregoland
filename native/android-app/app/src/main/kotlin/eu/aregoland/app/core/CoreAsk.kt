@@ -19,6 +19,7 @@ const val CARD_DAY: UByte = 5u
 const val CARD_HOUSE: UByte = 6u
 const val CARD_CLOUD: UByte = 10u
 const val CARD_CIRCLE: UByte = 11u
+const val CARD_COOKING: UByte = 14u
 
 /** One question, its JSON answer read. */
 fun AppCore.ask(card: UByte, question: JSONObject): Any? = JSONTokener(query(card, question.toString())).nextValue()

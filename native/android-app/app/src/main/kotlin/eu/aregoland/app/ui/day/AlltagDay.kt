@@ -49,6 +49,7 @@ import eu.aregoland.app.day.DayEvents
 import eu.aregoland.app.day.DayHouseTasks
 import eu.aregoland.app.day.DayLayout
 import eu.aregoland.app.day.DayList
+import eu.aregoland.app.day.DayMealCard
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayRewardCard
 import eu.aregoland.app.day.DayTaskCard
@@ -81,7 +82,9 @@ import eu.aregoland.app.ui.theme.solid
  *
  * [ChildTasksCard] stands once per linked child with a house task (4477rd).
  *
- * Not yet here (the further steps of 4477hf): Essen, the shopping list and the week plan (4477re). The way from „alle Karten ausgeblendet" to the settings
+ * The card „Essen" is [MealsCard] (4477zi, 5.61).
+ *
+ * Not yet here (the further steps of 4477hf): the shopping list and the week plan (4477re). The way from „alle Karten ausgeblendet" to the settings
  * comes with the gear (4477hg).
  */
 
@@ -91,6 +94,8 @@ internal data class DayRead(
     /** Today's reward card; null on other days and while it is switched off. */
     val reward: DayRewardCard?,
     val houses: DayHouseTasks,
+    /** The card „Essen"; null when its stores could not be read. */
+    val meals: DayMealCard?,
 ) {
     /** When the clock alone changes a sign of a sending on it. */
     val nextChangeAt: Long?
@@ -130,6 +135,10 @@ internal fun DayTab(
             key(card.key) {
                 val open = folds[card.key] ?: card.open
                 if (card.key == CARD_EVENTS) EventsCard(read.events, open, { onFold(card.key, !open) }, paint, onNewEvent)
+                // Its field starts empty on another day.
+                if (card.key == CARD_MEALS && read.meals != null) {
+                    key(read.date) { MealsCard(read.meals, open, { onFold(card.key, !open) }, acts.onAddMeal, acts.onRemoveMeal) }
+                }
                 if (card.key == CARD_CHILDREN && read.houses.children.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         read.houses.children.forEach { child ->
