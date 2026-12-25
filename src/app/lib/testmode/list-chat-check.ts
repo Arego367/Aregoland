@@ -1,7 +1,9 @@
 /**
  * 4477vq — the small chat at the foot of a shared list (card 5 5.51), run by
  * `calendar.list-chat`: the real strip over a made-up conversation. Its way out is
- * caught before the sending side hears of it and the own devices' mirror is held for
+ * caught at `window.dispatchEvent`, before the sending side hears of it (4477zn: a
+ * listener cannot do that — on `window` Chromium calls listeners in the order they
+ * were added, `capture` or not, and the app's sender stood first) and the own devices' mirror is held for
  * the one click, so nothing leaves this device; the conversation is cleared at the end.
  */
 
@@ -34,20 +36,21 @@ export function listChatRun(signal: AbortSignal): ListChatRun {
   const probe = probeRoot(signal, 'position:fixed;left:-10000px;top:0;width:360px');
   const { host } = probe;
   const sent: Array<Record<string, unknown>> = [];
-  const caught = (e: Event) => {
-    const detail = (e as CustomEvent<Record<string, unknown>>).detail;
-    if (detail?.peerDeviceId !== PEER) return;
-    e.stopImmediatePropagation();
+  const dispatch = window.dispatchEvent;
+  const catching = function (this: Window, e: Event): boolean {
+    const detail = e.type === SEND ? (e as CustomEvent<Record<string, unknown>>).detail : null;
+    if (detail?.peerDeviceId !== PEER) return dispatch.call(window, e);
     sent.push(detail);
+    return true;
   };
-  window.addEventListener(SEND, caught, true);
+  window.dispatchEvent = catching;
   let over = false;
   const done = () => {
     if (over) return;
     over = true;
     signal.removeEventListener('abort', done);
     probe.done();
-    window.removeEventListener(SEND, caught, true);
+    if (window.dispatchEvent === catching) window.dispatchEvent = dispatch;
     clearHistory(room);
   };
   signal.addEventListener('abort', done, { once: true });
