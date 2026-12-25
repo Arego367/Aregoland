@@ -26,7 +26,7 @@ import { startPageLoad } from '@/app/lib/testmode/page-load';
 import { partnersNow } from '@/app/lib/testmode/peer';
 import { heldForAwayPartner } from '@/app/lib/testmode/partner-away';
 import { heldForNewCode, reloadAgedPage, reloadForNewCode } from '@/app/lib/testmode/new-code';
-import { houseCallHeld, servingPartnerCall, setPausedByPerson, setRoundBusy } from '@/app/lib/testmode/partner-half';
+import { holdsReload, houseCallHeld, noteReload, setPausedByPerson, setRoundBusy } from '@/app/lib/testmode/partner-half';
 import { fetchOrder, fetchVorrang } from '@/app/lib/testmode/roles-api';
 import { markOrderTaken, orderedScenario } from '@/app/lib/testmode/order';
 import { dropLocal, localKey, localKeyFamily, readLocal, writeLocal } from '@/app/lib/local-store';
@@ -291,9 +291,10 @@ function round(probed: ReadonlySet<Capability>, startWith: Scenario | null, role
   return async () => {
     // 3483: dev has a newer build → load it before the next scenario, not after days.
     // 3489: not while a partner's call is due or runs here.
-    if (await reloadForNewCode(servingPartnerCall)) return [];
+    // 7025: nor while the caller of a call lost here still waits for it.
+    if (await reloadForNewCode(holdsReload)) { noteReload('neuer Stand wird geladen'); return []; }
     // 6694: no build for hours — the Apple page still needs its fresh process.
-    if (await reloadAgedPage(servingPartnerCall)) return [];
+    if (await reloadAgedPage(holdsReload)) { noteReload('gealterte Seite wird erneuert'); return []; }
     // 3964: this device holds a partner's house call for the tester — nothing of its own runs.
     if (houseCallHeld()) return [];
     // 3621: what the device left unanswered at the start is asked again here.

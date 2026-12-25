@@ -55,6 +55,7 @@ import { ABSENCE_ARRIVES_SCENARIO, absenceArrived } from '@/app/lib/testmode/abs
 import { PICTURE_GONE_SCENARIO, pictureGone } from '@/app/lib/testmode/media-gone-partner';
 import { callDiagCount, callDiagnosticsTrail, callKeyLinesSince, iceTallySince, isCallDiagnosticsEnabled, LEFT_COPY_DROPPED, LEFT_TAKEN } from '@/app/lib/call-diagnostics';
 import { deriveRoomId } from '@/app/auth/share';
+import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
 import { nativeCallSourceHeld } from '@/app/lib/native/bridge';
 import type { TestGroupCall } from '@/app/lib/testmode/app-bridge';
 import { giveCameraLease, takeCameraLease } from '@/app/lib/testmode/camera-lease';
@@ -122,6 +123,47 @@ const CALLEE_NOTES_SHOWN = 5;
 export function noteCall(text: string, now = Date.now(), peer?: string): void {
   callNotes.push({ t: now, text, peer });
   if (callNotes.length > NOTES_MAX) callNotes.shift();
+  keepNotes(Date.now());
+}
+
+/**
+ * 7025: the notes outlive a page start. kind took a call, lost it and loaded
+ * the new build while its caller still waited; the fresh page answered the
+ * caller's question with nothing but „bereit (vor dem Neustart quittiert)", and
+ * what had become of the call stood nowhere.
+ */
+const notesKey = localKey('aregoland_testlauf_anruf_notizen', {
+  stays: 'marker',
+  why: 'Test mode: what this device did with its partners\' last calls, for the caller\'s question after a page start; device-local, the last three minutes.',
+});
+const NOTES_KEPT = 30;
+/** Leads the notes that belong to no caller, but explain every caller's call: the page began anew. */
+const RESTART_NOTE = 'Neustart: ';
+/** What a restarted page notes for an announcement its predecessor confirmed. */
+const REARMED_MARK = '(vor dem Neustart quittiert)';
+
+function keepNotes(now: number): void {
+  try {
+    writeLocal(notesKey, JSON.stringify(callNotes.filter((n) => now - n.t < TRAIL_LOOKBACK_MS).slice(-NOTES_KEPT)));
+  } catch { /* store full or locked: the notes stay in memory only */ }
+}
+
+/** 7025: takes over the notes of the page before this one, once per page. */
+function takeOverNotes(now = Date.now()): void {
+  let kept: unknown;
+  try { kept = JSON.parse(readLocal(notesKey) ?? '[]'); } catch { return; }
+  if (!Array.isArray(kept)) return;
+  const fresh = (kept as { t?: unknown; text?: unknown; peer?: unknown }[]).flatMap((n) =>
+    n && typeof n.t === 'number' && typeof n.text === 'string' && now - n.t < TRAIL_LOOKBACK_MS
+      ? [{ t: n.t, text: n.text, ...(typeof n.peer === 'string' ? { peer: n.peer } : {}) }] : []);
+  if (!fresh.length) return;
+  callNotes.unshift(...fresh);
+  noteCall(`${RESTART_NOTE}Seite neu geladen`, Math.round(performance.timeOrigin));
+}
+
+/** 7025: the test run loads dev's new build now (test-run.ts) — a page start without this note came another way. */
+export function noteReload(why: string): void {
+  if (callNotes.some((n) => Date.now() - n.t < TRAIL_LOOKBACK_MS)) noteCall(`${RESTART_NOTE}${why}`);
 }
 
 const short = (id: string) => id.slice(0, 6);
@@ -136,14 +178,20 @@ export function calleeReport(since: number, now = Date.now(), peer?: string): st
   const recent = callNotes.filter((n) => n.t >= since);
   // The asking caller's notes, and every incoming call seen: a call whose chat
   // id is neither the caller nor its line's device is still the one that matters.
-  const mine = peer ? recent.filter((n) => n.peer === peer || n.text.startsWith('Anruf von')) : recent;
+  const mine = peer ? recent.filter((n) => n.peer === peer || n.text.startsWith('Anruf von') || n.text.startsWith(RESTART_NOTE)) : recent;
   const others = recent.length - mine.length;
   // 3985: the asking caller's call starts at its last announcement here. Its
   // previous scenario before it and the next caller's call after it crowded
   // this call — and the ICE tally behind it — out of the 500-character error.
+  // 7025: re-armed after a page start is the same call — it starts at the
+  // announcement the page before confirmed, when that note is still here.
   let callAt = -1;
-  if (peer) for (let i = mine.length - 1; i >= 0 && callAt < 0; i--) {
-    if (mine[i].peer === peer && mine[i].text.startsWith('Ankündigung von')) callAt = i;
+  if (peer) for (let i = mine.length - 1; i >= 0; i--) {
+    if (mine[i].peer !== peer || !mine[i].text.startsWith('Ankündigung von')) continue;
+    if (callAt < 0) callAt = i;
+    if (mine[i].text.endsWith(REARMED_MARK)) continue;
+    if (mine[callAt].text.endsWith(REARMED_MARK) && mine[i].text.endsWith(': bereit')) callAt = i;
+    break;
   }
   // 5591: the group call's media verdict here („sendet nichts (0 B) [v1k-]",
   // „kein Ton — …") leads — behind the ICE tally and four notes the reason in
@@ -343,7 +391,15 @@ export function answerCall(chatId: string, roomId?: string): void {
     });
     return;
   }
-  hangUpWhenTalked(calls, { onDone: () => { serving = false; endLease(); } });
+  hangUpWhenTalked(calls, {
+    onDone: (talked) => {
+      serving = false;
+      endLease();
+      if (talked) return;
+      lostCallUntil = want.until;
+      tag(`Anruf von ${from}: ohne Gespräch zu Ende`);
+    },
+  });
 }
 
 /**
@@ -689,7 +745,7 @@ const WATCH_MS = 120_000;
  */
 export function hangUpWhenTalked(
   calls: { inCall(): boolean; talking(): boolean; hangup(): void; leave(): void },
-  o: { talkMs?: number; watchMs?: number; tickMs?: number; onDone?: () => void } = {},
+  o: { talkMs?: number; watchMs?: number; tickMs?: number; onDone?: (talked: boolean) => void } = {},
 ): void {
   const talkMs = o.talkMs ?? TALK_MS;
   const watchMs = o.watchMs ?? WATCH_MS;
@@ -705,10 +761,10 @@ export function hangUpWhenTalked(
     } else if (seen) {
       clearInterval(tick); // it was here and is gone
       calls.leave();
-      o.onDone?.();
+      o.onDone?.(talkingSince !== null);
       return;
     }
-    if (now - started > watchMs) { clearInterval(tick); o.onDone?.(); }
+    if (now - started > watchMs) { clearInterval(tick); o.onDone?.(talkingSince !== null); }
   }, o.tickMs ?? 1_000);
 }
 /**
@@ -762,6 +818,18 @@ export function armedForIncomingCall(now = Date.now()): boolean {
  */
 export function pageHidden(): boolean {
   return typeof document !== 'undefined' && document.visibilityState === 'hidden';
+}
+
+/**
+ * 7025: a call taken here that went away before anyone talked — its caller
+ * still waits (90 s) and then asks what this side saw. Until its announcement
+ * runs out the page does not reload; a call that talked holds nothing.
+ */
+let lostCallUntil = 0;
+
+/** 7025: may the test run not reload the page now — a partner's call is served, or its caller still waits? */
+export function holdsReload(now = Date.now()): boolean {
+  return servingPartnerCall() || lostCallUntil > now;
 }
 
 /** 3489: is the partner half serving a partner's call right now (due here, or running)? */
@@ -941,7 +1009,7 @@ async function answerTexts(): Promise<void> {
           answered.add(t.nonce);
           if (action === 'rearm' && !expectedCalls.has(peer)) {
             expectedCalls.set(peer, { answer: call.answer, until: (sentMoment(m) ?? Date.now()) + 120_000, ...(call.group ? { group: t.nonce } : {}) });
-            noteCall(`Ankündigung von ${short(peer)}: bereit (vor dem Neustart quittiert)`, Date.now(), peer);
+            noteCall(`Ankündigung von ${short(peer)}: bereit ${REARMED_MARK}`, Date.now(), peer);
           }
           continue;
         }
@@ -1246,6 +1314,7 @@ const ANSWER_PASS_MS = 1_000;
 export function startPartnerHalf(): () => void {
   if (running) return () => {};
   running = true;
+  takeOverNotes();
   const onRequests = () => { void acceptRequests(); };
   // 3796: at most one pass a second — every chat change started a pass of its
   // own, each reading every partner's whole conversation (safari-mac: ~200
