@@ -69,6 +69,16 @@
 # work (WebRTC, audio). A load average counts waiting threads, too. So a restart
 # also needs the CPU itself taken: at most $StarveIdleMax % idle over 5 s, asked
 # twice 20 s apart (6552 had 288 of 400 % in the kernel alone).
+# 7014: the emulator gets slower with its uptime, long before the starve rule sees
+# it. In three cycles (23.-25.12.2026) kind's calm CPU rose from 1-2 s a minute
+# after a cold restart to 4-7 s, and calls.mid-call-media from 12-25 s in the first
+# 4 h to 34-38 s at 5 h, 61-72 s at 8 h and 153 s at 13 h; each cold restart put it
+# back. The look at 13 h shows 263-348 of 400 % in the kernel, 2-4 % in user code,
+# spread over every process: the emulator, not the app (the Galaxy does not do
+# it). What inside the emulator grows is not known. All page-load reds of kind that
+# no check of its own explained came at 7.9 h or later. So an emulator up
+# $RenewUpMin minutes is cold-restarted, load or not; a try that fails is
+# repeated after $RenewBoundMin minutes. emulator-reboot waits for a call's end.
 # 6564: the third Galaxy silence after a hand walk (6508, 6511, 17.12 6470aj:
 # the native app left at Menschen, android-erwachsen silent 05:08-05:57 UTC,
 # a hand relaunch the cure each time). Two causes: every hand line reset the
@@ -139,6 +149,8 @@ $StarveUpMin = 180    # 6552: a fresh emulator may be busy; 6491ag: it slowed do
 $StarveLoad = 4.0     # 5-minute load average, the emulator's 4 cores
 $StarveBoundMin = 360
 $StarveIdleMax = 30    # 6491ac: idle share of all cores, in percent
+$RenewUpMin = 300     # 7014: slower from about 5 h on, red from 7.9 h on
+$RenewBoundMin = 60
 $LookupNames = @('relay.aregoland.eu', 'dev.aregoland.eu')
 $LookupGapSec = 30    # 6720: a line that just came back gets a moment
 $DnsBoundMin = 60
@@ -311,6 +323,7 @@ switch ($Mode) {
 			"  last launch by the keeper: $(Age-Min (Started-File $Serial)) min ago (bound $BoundMin)"
 			if ($Serial -match '^emulator-') { "  last cold restart by the keeper: $(Age-Min (Join-Path $Base "galaxy-keeper-$Serial.rebooted")) min ago (bound $RebootBoundMin); script laid: $(Test-Path (Join-Path $Base 'emulator-reboot.ps1'))" }
 			if ($Serial -match '^emulator-' -and $adb) { $st = Starve-State; "  starving: up $($st.UpMin) min (bound $StarveUpMin), load5 $($st.Load5) (bound $StarveLoad), idle $(Idle-Share) % (bound $StarveIdleMax), last starve restart $(Age-Min (Join-Path $Base "galaxy-keeper-$Serial.starved")) min ago (bound $StarveBoundMin)" }
+			if ($Serial -match '^emulator-' -and $adb) { "  renewed by uptime: from $RenewUpMin min up, last time $(Age-Min (Join-Path $Base "galaxy-keeper-$Serial.renewed")) min ago (bound $RenewBoundMin)" }
 			if ($Serial -match '^emulator-' -and $adb) { "  name lookup dead: $(Lookup-Dead) (restarted only when $Role is silent, too), last lookup restart $(Age-Min (Join-Path $Base "galaxy-keeper-$Serial.dns")) min ago (bound $DnsBoundMin)" }
 			"  in front and silent: ended and launched from $HungMin min on, last time $(Age-Min (Join-Path $Base "galaxy-keeper-$Serial.hung")) min ago (bound $HungBoundMin)"
 			$off = Join-Path $Base "keeper-off-$Serial.txt"
@@ -349,6 +362,12 @@ if ($Serial -match '^emulator-\d+$') {
 	if ($st.UpMin -ge $StarveUpMin -and $st.Load5 -ge $StarveLoad -and (Age-Min $starveFile) -ge $StarveBoundMin -and (Cpu-Taken)) {
 		Starve-Look
 		Cold-Restart "starving (up $($st.UpMin) min, load5 $($st.Load5))" $starveFile
+		return
+	}
+	# 7014: old enough to be slow
+	$renewFile = Join-Path $Base "galaxy-keeper-$Serial.renewed"
+	if ($st.UpMin -ge $RenewUpMin -and (Age-Min $renewFile) -ge $RenewBoundMin) {
+		Cold-Restart "renewed (up $($st.UpMin) min, load5 $($st.Load5))" $renewFile
 		return
 	}
 	# 6720: its name lookup is dead, test app in front or not
