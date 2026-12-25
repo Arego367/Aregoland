@@ -21,6 +21,8 @@ async function until<T>(what: string, signal: AbortSignal, get: () => T | null |
     const got = get();
     if (got) return got;
   }
+  const last = get(); // 7037: it may have come after the last look
+  if (last) return last;
   throw new Error(`${what} kommt nicht`);
 }
 

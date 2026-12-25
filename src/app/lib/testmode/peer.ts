@@ -239,13 +239,18 @@ function lineNote(status: string, attempts: number): string {
   return ` (Leitung: ${status}, ${attempts}× nachgesendet ohne Quittung)`;
 }
 
-/** Waits until `test()` holds — checked at once, on each of `events` and every 2 s. */
+/**
+ * Waits until `test()` holds — checked at once, on each of `events`, every 2 s
+ * and once more when the time is up. 7037: 25.12. android-erwachsen's line came
+ * up between the last tick and the end of the 90 s; `connection.pair-rooms`
+ * then listed the open lines, found none and went red naming nobody.
+ */
 export function waitFor(test: () => boolean, events: string[], timeoutMs: number, signal: AbortSignal, what: string): Promise<void> {
   return new Promise((resolve, reject) => {
     if (test()) return resolve();
     const check = () => { if (test()) done(null); };
     const tick = setInterval(check, 2000);
-    const timer = setTimeout(() => done(new Error(`${what} (${Math.round(timeoutMs / 1000)} s gewartet)`)), timeoutMs);
+    const timer = setTimeout(() => done(test() ? null : new Error(`${what} (${Math.round(timeoutMs / 1000)} s gewartet)`)), timeoutMs);
     const onAbort = () => done(new Error('abgebrochen'));
     function done(err: Error | null) {
       clearInterval(tick);
