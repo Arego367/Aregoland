@@ -31,8 +31,12 @@ use super::tasks::{key_text, obj, opt_index, position, set, spread_or_empty, Ses
 
 type R<T> = Result<T, CoreError>;
 
-/// Is one person's done enough? Not while the task is taken in turns.
+/// Is one person's done enough? Not while the task is taken in turns; never of
+/// no task (7053: a task shared with me for the first time has no older state,
+/// and reading one refused every new invitation).
 pub fn one_enough(task: Option<&Jv>) -> R<bool> {
+    let Some(task) = def(task) else { return Ok(false) };
+    let task = Some(task);
     Ok(matches!(get(task, "oneEnough")?, Some(Jv::Bool(true))) && !member_list(get(task, "invitedMembers")?)?.is_empty() && turn_order(task)?.is_empty())
 }
 

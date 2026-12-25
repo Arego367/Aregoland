@@ -1031,7 +1031,7 @@ export function isSenderProvenByActorProof(
 type TaskCall =
   | { q: "receivedInvite"; args: { incoming: Task; myDeviceId: string; senderDeviceId: string; senderIsOwner: boolean; viewer?: true } }
   | { q: "cancelMark"; args: { taskId: string; key: string; mark: TaskCancelMark } }
-  | { q: "remoteStatus"; args: { taskId: string; member: TaskInvitedMember; peer: string | null; occDate?: string; snoozedUntil?: string } }
+  | { q: "remoteStatus"; args: { taskId: string; member: TaskInvitedMember; peer: string | null; occDate?: string; snoozedUntil?: string; everyone?: boolean } }
   | { q: "remoteReport"; args: { taskId: string; member: { deviceId: string; name: ShareableName; updatedAt: string }; report: TaskApprovalReport; peer: string | null; occDate?: string } }
   | { q: "remoteDecision"; args: { taskId: string; peer: string | null; memberDeviceId: string; decision: "approved" | "rejected"; updatedAt: string; occDate?: string } }
   | { q: "receivedListInvite"; args: { incoming: TaskList; myDeviceId: string; senderDeviceId: string; viewer?: true } }
@@ -1060,7 +1060,7 @@ function runTaskCall(call: TaskCall, line: string | null, myName: ShareableName 
       return true;
     case "remoteStatus": {
       const a = call.args;
-      return applyRemoteMemberStatus(a.taskId, a.member, a.peer, a.occDate, a.snoozedUntil);
+      return applyRemoteMemberStatus(a.taskId, a.member, a.peer, a.occDate, a.snoozedUntil, a.everyone);
     }
     case "remoteReport": {
       const a = call.args;

@@ -1185,6 +1185,9 @@ export function memberStatusOn(member: TaskInvitedMember, date?: string): TaskSt
  * bump — their replica merge takes the entry over (it is newer there), and no
  * foreign status turns into a content edit of mine.
  *
+ * `everyone` (6659l): an „open" of a task where one person is enough opens it
+ * for everybody.
+ *
  * Liefert true, wenn ein Update angewendet wurde.
  */
 export function applyRemoteMemberStatus(
@@ -1193,10 +1196,11 @@ export function applyRemoteMemberStatus(
   transportPeerId: string | null,
   occDate?: string,
   snoozedUntil?: string,
+  everyone?: boolean,
 ): boolean {
   // The answering PERSON's entries, proven on THIS line (1967a): the core asks
   // card 4's index per entry; an unknown sender joins only from the task's list.
-  return tasksAct<boolean>("remoteStatus", { taskId, member, peer: transportPeerId, occDate, snoozedUntil });
+  return tasksAct<boolean>("remoteStatus", { taskId, member, peer: transportPeerId, occDate, snoozedUntil, everyone });
 }
 
 // ── Freigabe-Aufgaben (5.60): melden → bestätigen/ablehnen ───────────────────
