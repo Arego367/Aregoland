@@ -11628,7 +11628,8 @@
             "others": "Hakt einer ab, bleibt sie für mich offen, eine Serie an jedem Tag",
             "later": "Haben alle einen Tag erledigt, bleiben die nächsten Tage offen",
             "turned": "Wird eine erledigte Aufgabe zur Serie, sind die nächsten Tage offen",
-            "trash": "Unter „Erledigt“ lässt sich keine laufende Serie löschen, und „Alle“ nimmt nichts, was andere noch offen haben"
+            "trash": "Unter „Erledigt“ lässt sich keine eigene laufende Serie löschen, und „Alle“ nimmt nichts, was andere noch offen haben",
+            "leave": "Löscht ein Mitglied eine Serie, geht sie nur bei ihm weg"
           }
         },
         "meals": {

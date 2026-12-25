@@ -1930,6 +1930,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         myDeviceId={taskMe}
         ownIds={taskOwnIds}
         mine={mine}
+        series={!!master.recurrence}
         onReopen={taskViewOnly(master) ? undefined : () => taskActions.handleReopenItem(item.id)}
         onEdit={mine ? () => onOpenCalendar({ kind: "task", taskId: master.id, date: item.dueDate || undefined }, groupId) : undefined}
         onDelete={doneTaskDeletable(item, master, taskMe, taskOwnIds).one ? () => deleteGroupTasks([item]) : undefined}

@@ -505,21 +505,25 @@ export function removeTask(id: string): void {
 /**
  * 6659: what deleting from a group's „Erledigt" may take. `item` stands there
  * because it is done for ME; deleting always takes the whole task.
- * - `one`: its own trash — never a day of a series that goes on (the later
- *   occurrences went with it); the whole series is deleted in its editor.
- * - `all`: „Alle erledigten löschen" — besides, never a task I made that
- *   somebody else has still open: it would vanish from them undone.
+ * - `one`: its own trash — never a day of my series that goes on (the later
+ *   occurrences went with it for everybody); that series is deleted in its
+ *   editor. Somebody else's series keeps the trash (6659s): a member has no
+ *   editor, it is their only way out, and it takes the series from them alone.
+ * - `all`: „Alle erledigten löschen" — never a series that goes on, and never
+ *   a task I made that somebody else has still open: it would vanish from
+ *   them undone.
  */
 export function doneTaskDeletable(item: Task, master: Task, myDeviceId: string, own: Set<string> = ownDeviceIds()): { one: boolean; all: boolean } {
   const occ = parseTaskOccurrenceId(item.id);
+  const theirs = isContentLockedFor(master, myDeviceId);
   if (occ && master.recurrence) {
     const from = new Date(`${occ.date}T00:00:00`);
     from.setDate(from.getDate() + 1);
     const to = new Date(from);
     to.setFullYear(to.getFullYear() + 2);
-    if (expandTaskOccurrences([master], toDateStr(from), toDateStr(to)).length > 0) return { one: false, all: false };
+    if (expandTaskOccurrences([master], toDateStr(from), toDateStr(to)).length > 0) return { one: theirs, all: false };
   }
-  if (item.cancelledAt || isContentLockedFor(master, myDeviceId)) return { one: true, all: true };
+  if (item.cancelledAt || theirs) return { one: true, all: true };
   const waiting = (master.invitedMembers ?? []).some((m) =>
     m.deviceId !== myDeviceId && !own.has(m.deviceId)
     && !(occ && m.approvedDates?.[occ.date]) && memberStatusOn(m, occ?.date) !== "done");

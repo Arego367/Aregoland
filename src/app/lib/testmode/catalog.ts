@@ -5249,7 +5249,8 @@ const taskGroupDone = scenarioOf({
         said(series, P, D1);
         expect('a done day of my series', may(series, D1), '-/-');
         const theirs = make('fremde Serie', { dueDate: D1, recurrence: 'FREQ=DAILY', invitedBy: P, invitedMembers: people(P, ME) });
-        expect('a done day of somebody else\'s series', may(theirs, D1), '-/-');
+        // A member's only way out of it, and it goes from them alone (6659s).
+        expect('a done day of somebody else\'s series', may(theirs, D1), 'trash/-');
         const over = make('Serie zu Ende', { dueDate: D1, recurrence: 'FREQ=DAILY;COUNT=2', invitedBy: ME, invitedMembers: people(P) });
         said(over, P, D2);
         expect('the last day of a series', may(over, D2), 'trash/all');
@@ -5258,6 +5259,18 @@ const taskGroupDone = scenarioOf({
         expect('my task one still has open', may(open), 'trash/-');
         said(open, Q);
         expect('my task everybody did', may(open), 'trash/all');
+      });
+      await ctx.step('leave', async () => {
+        // The member's trash is a leave, never a withdrawal …
+        const theirs = make('fremde Serie verlassen', { dueDate: D1, recurrence: 'FREQ=DAILY', invitedBy: P, invitedMembers: people(P, ME, Q) });
+        const plan = askDay<{ way: string; deviceId?: string }>('taskinvites', 'removal', { task: stored(theirs), me: ME, own: [ME] });
+        expect('what the others hear', `${plan.way}:${plan.deviceId}`, `decline:${ME}`);
+        // … and with the one who made it the leave takes that member alone.
+        const mine = make('meine Serie, einer geht', { dueDate: D1, recurrence: 'FREQ=DAILY', invitedBy: ME, invitedMembers: people(ME, P, Q) });
+        const left = handleTaskInviteDecline({ _t: 'task_invite_decline', taskId: mine, deviceId: P, name: '', updatedAt: `${D1}T12:00:00.000Z` } as unknown as Parameters<typeof handleTaskInviteDecline>[0], P);
+        expect('the leave', String(left), 'applied');
+        expect('who is left', (stored(mine).invitedMembers ?? []).map((m) => m.deviceId).join(), `${ME},${Q}`);
+        expect('the days of the series', days(mine), 'open,open,open');
       });
     } finally {
       // Nobody of these people exists: the tasks go without a word to them.

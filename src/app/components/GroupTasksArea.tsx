@@ -58,12 +58,14 @@ export function SmallHead({ icon: Icon, label, count, showZero = false }: {
  * asks first: the creator removes it for the whole group, everybody else
  * only on their own devices.
  */
-export function DoneTaskCard({ task, myDeviceId, ownIds, mine, onReopen, onEdit, onDelete }: {
+export function DoneTaskCard({ task, myDeviceId, ownIds, mine, series, onReopen, onEdit, onDelete }: {
   task: Task;
   myDeviceId: string;
   ownIds: Set<string>;
   /** I made it: deleting removes it for everybody. */
   mine: boolean;
+  /** A day of a series: deleting takes all of it, and the question says so (6659s). */
+  series?: boolean;
   onReopen?: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
@@ -98,7 +100,7 @@ export function DoneTaskCard({ task, myDeviceId, ownIds, mine, onReopen, onEdit,
           open={asking}
           onOpenChange={setAsking}
           title={t("kreis.taskDeleteTitle", { title: task.title })}
-          description={mine ? t("kreis.taskDeleteForAll") : t("kreis.taskDeleteForMe")}
+          description={mine ? t("kreis.taskDeleteForAll") : series ? `${t("day.taskDeleteFinalSeries")} ${t("kreis.taskDeleteForMe")}` : t("kreis.taskDeleteForMe")}
           confirmLabel={t("day.editorDelete")}
           cancelLabel={t("common.cancel")}
           variant="delete"
