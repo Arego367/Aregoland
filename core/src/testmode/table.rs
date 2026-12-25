@@ -317,6 +317,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.store-room", "connection", &[], &["0.48"], &["measure", "room"], None),
     // 6912: contact and calendar lists and the guardian anchor while the key store is full.
     row("connection.full-store-lists", "connection", &[], &["0.48", "4.8", "4.22", "4.28", "4.78", "4.105", "5.6", "6.40"], &["contacts", "groups", "calendar", "timetable", "anchor", "guardian"], None),
+    // 6575x: the delivery door with a made-up wire — order, receipt id, clearing, wake.
+    row("connection.delivery-door", "connection", &[], &["0.57"], &["park", "receipt", "clear", "wake", "outside"], None),
     // 6785: the call screen drawn in Greek — no word of it is fixed in the code.
     row("calls.call-words", "calls", &[], &["6.25", "11.12"], &["free", "tiles", "own"], None),
     // 6755: every button on a call tile whole and reachable, in low, narrow and upright windows.
@@ -522,6 +524,8 @@ pub const SCENARIOS: &[Row] = &[
     row("media.phone-gallery", "media", &[], &["10.15a", "10.15b"], &["targets", "handoff", "gallery", "inbox"], None),
     // 4896 (card 10 10.7, 10.66): the Haus file to a member's own cloud — the copy sealed for the member only, the size limit, no stranger's carried copy taken, and the door my Nest hands a member who holds no card of it; local only.
     row("media.member-copy", "media", &[], &["10.7", "10.66"], &["seal", "limits", "keeps", "gate", "door"], None),
+    // 6575x: the outbox of a house file for a member — answers, chunks, full, house gone.
+    row("media.member-outbox", "media", &[], &["10.51"], &["offer", "answers", "chunks", "full", "house"], None),
     // 4352c (card 0 0.79): a sister device fetches the bytes of a waiting file —
     // the check against the order on made-up bytes; in the app, a question for
     // a made-up medium over the own byte mesh that nobody holds. Nothing filed.

@@ -9862,6 +9862,16 @@
     },
     "scenario": {
       "connection": {
+        "delivery-door": {
+          "title": "Senden – vormerken, quittieren, wecken",
+          "steps": {
+            "park": "Alle Empfänger sind vorgemerkt, bevor gesendet wird",
+            "receipt": "Vormerkung und Sendung gehören zusammen",
+            "clear": "Nur Erledigtes verlässt die Warteschlange",
+            "wake": "Geweckt wird nur, wer nicht erreicht wurde",
+            "outside": "Haus-Sendungen gehen nicht durch diese Tür"
+          }
+        },
         "full-store-lists": {
           "title": "Kontakte und Kalender – voller Speicher",
           "steps": {
@@ -11306,6 +11316,16 @@
         }
       },
       "media": {
+        "member-outbox": {
+          "title": "Haus-Datei an ein Mitglied – der Ausgang",
+          "steps": {
+            "offer": "Nur ein Mitglied desselben Hauses darf eine Datei schicken",
+            "answers": "Die Datei wartet, bis sie abgelegt ist",
+            "chunks": "Die Datei kommt ganz an",
+            "full": "Ein voller Ausgang verliert keine wartende Datei",
+            "house": "Mit dem Haus geht auch die wartende Datei"
+          }
+        },
         "picture": {
           "title": "Bild und PDF an Partner, Bild für beide löschen",
           "steps": {

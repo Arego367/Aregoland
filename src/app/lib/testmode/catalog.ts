@@ -1812,6 +1812,48 @@ const memberCopy = scenarioOf({
 });
 
 /**
+ * 6575x (card 10 10.51): the outbox of a house file for a member
+ * (member-outbox-check.ts). `offer` — who gets which answer; `answers` — what
+ * each answer does to the waiting copy; `chunks` — cut whole, never more than
+ * announced; `full` — a full outbox refuses the new copy and drops none;
+ * `house` — the house gone here takes the copy and its Nest order along.
+ * Made-up house and people, nothing is sent.
+ */
+const memberOutbox = scenarioOf({
+  id: 'media.member-outbox',
+  timeoutMs: 20_000,
+  async run(ctx) {
+    await whenCards();
+    const check = await import('@/app/lib/testmode/member-outbox-check');
+    await ctx.step('offer', async () => check.offersAnswered());
+    await ctx.step('answers', async () => check.answersSettle());
+    await ctx.step('chunks', async () => check.chunksWhole());
+    await ctx.step('full', async () => check.fullRefuses());
+    await ctx.step('house', async () => check.goesWithTheHouse());
+  },
+});
+
+/**
+ * 6575x (card 0 0.57): the delivery door with a made-up wire
+ * (delivery-door-check.ts). One text to three made-up members: `park` — all
+ * parked before the first is sent to; `receipt` — parked and sent under one
+ * id; `clear` — only what was sent and gets no receipt leaves the queue;
+ * `wake` — only who was not reached; `outside` — a house sending is refused.
+ */
+const deliveryDoor = scenarioOf({
+  id: 'connection.delivery-door',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    const check = await import('@/app/lib/testmode/delivery-door-check');
+    const run = await ctx.step('park', async () => { const r = await check.runDoor(); check.parkedFirst(r); return r; });
+    await ctx.step('receipt', async () => check.receiptMatches(run));
+    await ctx.step('clear', async () => check.clearsOnlySent(run));
+    await ctx.step('wake', async () => check.wakesUnreached(run));
+    await ctx.step('outside', () => check.houseStaysOutside());
+  },
+});
+
+/**
  * 4352c (card 0 0.79 „The file queue in the pot"): a sister device fetches the
  * bytes of a waiting file and files them only if they match the ORDER.
  * `match`: made-up bytes against a made-up order — the right size and hash
@@ -26547,6 +26589,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   guestKey,
   fullStoreKeys,
   fullStoreLists,
+  deliveryDoor,
   storeRoomLeft,
   callWords,
   tileButtons,
@@ -26661,6 +26704,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   groupAttachment,
   phoneGallery,
   memberCopy,
+  memberOutbox,
   fileOrders,
   nestCarry,
   nestMailHeld,
