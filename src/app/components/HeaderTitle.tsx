@@ -56,12 +56,14 @@ function fitTitle(h1: HTMLElement, width: number, height: number, fullPx: number
   style.overflowWrap = "normal";
   const text = document.createRange();
   text.selectNodeContents(h1);
-  fitSize(h1, "--text-lg", MIN_SHOWN_PX, fullPx, (px) => {
+  const whole = fitSize(h1, "--text-lg", MIN_SHOWN_PX, fullPx, (px) => {
     const box = h1.getBoundingClientRect().height;
     const lines = Math.round(box / (LINE_HEIGHT * px));
     return lines <= 2 && box <= height + FIT_ROUNDING && text.getBoundingClientRect().width <= width + FIT_ROUNDING;
   });
   style.display = "";
   style.overflow = "";
-  style.overflowWrap = "";
+  // A whole title keeps "normal": it may stand a rounding wider than its room,
+  // and with split words allowed WebKitGTK then breaks its last letters off (7033).
+  if (!whole) style.overflowWrap = "";
 }
