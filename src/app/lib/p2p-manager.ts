@@ -224,6 +224,7 @@ import { idAgain, olmMarksDrop, olmTwin, rxBranch, rxEnter, rxNumbers, sessionLo
 import { unreadableLogDue, type UnreadableLogState } from '@/app/lib/olm/unreadable-log';
 import type { MomentMediaHoldCause, MomentMediaKind } from '@/app/lib/moment-media';
 import { diagErrorText } from '@/app/lib/diag-error';
+import { closeLine, quietLine } from '@/app/lib/close-line';
 
 /* 4931u: the attachment buffers' bounds (8 per line, 5 minutes idle, the chunk length) and the head reader are the core's (`attach_rx.rs`). */
 /* 4931i: the moment buffers' bounds (8 per line, 5 minutes idle, the chunk length) are the core's (`moment_rx.rs`). */
@@ -5766,7 +5767,7 @@ export class P2PManager {
     this.cancelRenegotiate(c, true); // 680
     this.clearDisconnectHold(c); // 6491r
     c.channel?.close();
-    c.pc?.close();
+    if (c.pc) closeLine(c.pc);
     this.mux.leaveRoom(roomId); // 740: Room von der gemeinsamen Leitung abmelden
     this.conns.delete(roomId);
     this.seenCallNonces.delete(roomId); // 448bs
@@ -6171,7 +6172,7 @@ export class P2PManager {
     const abandon = (): boolean => {
       if (!superseded()) return false;
       if (c.pc === pc) this.teardownPeer(c);
-      else { try { pc.close(); } catch { /* already closed */ } }
+      else { try { closeLine(pc); } catch { /* already closed */ } }
       return true;
     };
 
@@ -7509,15 +7510,11 @@ export class P2PManager {
       channel.onopen = channel.onclose = channel.onerror = channel.onmessage = null;
       channel.onbufferedamountlow = null;
     }
-    if (pc) {
-      pc.onicecandidate = pc.onicecandidateerror = pc.ondatachannel = pc.ontrack = null;
-      pc.onconnectionstatechange = pc.oniceconnectionstatechange = null;
-      pc.onicegatheringstatechange = pc.onsignalingstatechange = pc.onnegotiationneeded = null;
-    }
+    if (pc) quietLine(pc);
     if (channel || pc) {
       setTimeout(() => {
         if (channel) timedMuxPart('channel.close', () => channel.close());
-        if (pc) timedMuxPart('pc.close', () => pc.close());
+        if (pc) timedMuxPart('pc.close', () => closeLine(pc));
       }, 0);
     }
     c.sessionKey = null;

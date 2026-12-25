@@ -36,6 +36,7 @@ import {
   nestUrlBlockedByPage,
   type NestTurnAnswer,
 } from '@/app/lib/nest/nest-byte-transport';
+import { closeLine } from '@/app/lib/close-line';
 
 /** How long the probe waits for a relay candidate from the Nest's TURN. */
 export const NEST_PROBE_MS = 3_000;
@@ -144,9 +145,7 @@ async function probeRelayOnce(server: RTCIceServer, ms = NEST_PROBE_MS, policy: 
   } catch (e) {
     return out('error', e instanceof Error ? e.message : String(e));
   } finally {
-    pc.onicecandidate = null;
-    pc.onicecandidateerror = null;
-    try { pc.close(); } catch { /* closed already */ }
+    try { closeLine(pc); } catch { /* closed already */ }
   }
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { testCallsSilent } from '@/app/lib/test-app';
+import CallVideo from '@/app/components/CallVideo';
 
 /**
  * 6764: one person's sound in a call, on an element of its own. Picture and
@@ -29,7 +30,7 @@ export default function CallSound({ stream }: { stream: MediaStream | null | und
     if (tracks.length) void el.play().catch(() => {});
   }, [stream, ids]);
   return (
-    <video
+    <CallVideo
       ref={ref}
       autoPlay
       playsInline

@@ -39,6 +39,14 @@
 //! shell lifts its own soft limit to the hard one before WebKit starts its
 //! processes (they inherit it): `raise_open_files`, the first thing in `run`.
 //!
+//! MEMORY A CALL LEAVES (6824). glibc raises its own bound for memory it takes
+//! straight from the system as soon as a big piece is given back, and from then
+//! on keeps freed pictures in the areas of the call's many threads: with the own
+//! camera on, the web process grew by 34 MB per call and never gave them back
+//! (measured on WebKitGTK 2.52.6; six calls 185 MB, with the bound held 10 MB).
+//! `hold_malloc_bounds` holds it where glibc starts, before WebKit's processes
+//! start and inherit it.
+//!
 //! AN AGED WEB PROCESS. The batches do not free everything: on the kind2 test
 //! VM the web process stood at 12658 open files after 7 h 16 min (9685
 //! sockets, 2953 eventfds), and from then on its peer lines offered only their
@@ -200,6 +208,16 @@ fn hung(sent: Option<Instant>, now: Instant) -> bool {
 /// at `now` has stalled (5851).
 fn load_stalled(started: Option<Instant>, now: Instant) -> bool {
     started.is_some_and(|t| now.saturating_duration_since(t) >= LOAD_BOUND)
+}
+
+/// 6824: what a call frees goes back to the system (see the top). Called first in
+/// `run`, before any thread runs: WebKit's processes read it at their start.
+pub fn hold_malloc_bounds() {
+    for name in ["MALLOC_MMAP_THRESHOLD_", "MALLOC_TRIM_THRESHOLD_"] {
+        if std::env::var_os(name).is_none() {
+            std::env::set_var(name, "131072");
+        }
+    }
 }
 
 pub fn raise_open_files() {

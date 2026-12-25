@@ -62,6 +62,7 @@ import { callStart, loadRelayStart, readStats, routeIsRelayed, routeText, select
 import { CoreCard, queryCard } from '@/app/lib/core/app-core';
 import { isLinuxWebKit } from '@/app/lib/frame-e2ee';
 import { acceptGo, acceptWait, callNote, directPin, iceFlush, iceOwn, iceTheirs, startGo } from '@/app/lib/call-care';
+import { closeLine, lineSignal, quietLine } from '@/app/lib/close-line';
 
 /*
  * 4932q: the in-call media changes are the core's (card App part `callmedia`,
@@ -712,7 +713,7 @@ export class CallManager {
       if (way !== 'drop') void this.offerMediaChange(due?.options);
     };
     line.due = { look, options };
-    pc.addEventListener('signalingstatechange', look);
+    pc.addEventListener('signalingstatechange', look, { signal: lineSignal(pc) });
   }
 
   /** 6946: our change offer is out: repeated while its answer is missing, then dropped (`holdUntilAnswered`). */
@@ -821,7 +822,7 @@ export class CallManager {
           this.forgetLinux();
           this.clearOutgoing();
           this.media.cleanup();
-          this.pc?.close();
+          if (this.pc) closeLine(this.pc);
           this.pc = null;
           this.remoteStream = null;
           this.dropScreens();
@@ -1369,7 +1370,7 @@ export class CallManager {
       if (this.gtkEnd) await Promise.race([this.statsRun?.catch(() => {}), new Promise((done) => setTimeout(done, PAIRS_READ_MS))]);
       if (!old || this.pc !== old || this.machine.read().gen !== gen) return null;
       logCallDiag('Leitung neu gebaut (Linux-App)', `${why}${this.peerTag}`);
-      old.ontrack = old.onicecandidate = old.onicecandidateerror = old.onconnectionstatechange = old.oniceconnectionstatechange = null;
+      quietLine(old);
       const { run } = this.offersOf(old);
       const pc = new RTCPeerConnection(config);
       this.lineOffers.set(pc, { held: null, repeated: new RepeatedAnswers(), due: null, run });
@@ -1381,7 +1382,7 @@ export class CallManager {
       this.answerIce = [];
       // So is the description repeated until the line stands: the other end would take it for the newest one.
       this.answerSignal = null;
-      old.close();
+      closeLine(old);
       this.setupPcCallbacks(pc);
       return pc;
     } finally {
@@ -2157,7 +2158,7 @@ export class CallManager {
       pc.removeEventListener('signalingstatechange', onChange);
       restart();
     };
-    pc.addEventListener('signalingstatechange', onChange);
+    pc.addEventListener('signalingstatechange', onChange, { signal: lineSignal(pc) });
   }
 
   /**
@@ -2209,7 +2210,7 @@ export class CallManager {
     if (this.pc) logCallDiag(ICE_TALLY_EVENT, iceTallyText(this.iceTally, this.pc.iceConnectionState, this.pc.iceGatheringState));
     this.iceTally = newIceTally();
     this.iceRefused = 0;
-    this.pc?.close();
+    if (this.pc) closeLine(this.pc);
     this.pc = null;
     this.remoteStream = null;
     this.dropScreens();

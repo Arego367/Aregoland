@@ -41,6 +41,7 @@ import { loadFsk } from '@/app/auth/fsk';
 import { isScreenShareSupported, ownShareHintOnly, setScreenSharePipTile } from '@/app/lib/screen-capture';
 import { usePictureInPicture } from '@/app/hooks/use-picture-in-picture';
 import CallPipTile from './CallPipTile';
+import CallVideo from '@/app/components/CallVideo';
 
 // 'ended' wird vom call-manager nach Hangup gesetzt; das Overlay rendert in
 // diesem State weiter, bis der Eltern-Container es ausblendet.
@@ -654,7 +655,7 @@ export default function CallOverlay({
           screen when there is one, else one pixel under avatar and status. */}
       {remoteStream && <CallSound stream={remoteStream} />}
       {remoteStream && (
-        <video
+        <CallVideo
           ref={remoteVideoRef}
           autoPlay
           playsInline
@@ -725,7 +726,7 @@ export default function CallOverlay({
             style={{ touchAction: 'none' }}
           >
             {hasLocalVideo && !isCameraOff ? (
-              <video
+              <CallVideo
                 ref={bindLocalVideo}
                 autoPlay
                 playsInline
@@ -775,7 +776,7 @@ export default function CallOverlay({
           „Bildschirm wird geteilt". */}
       {bigScreen && (
         <div className="relative flex-1 min-h-0 mx-2 mt-[calc(5.5rem_+_env(safe-area-inset-top))] z-[5] pointer-events-auto bg-background rounded-xl overflow-hidden border-2 border-accent/30">
-          <video
+          <CallVideo
             ref={bindBigScreen}
             onLoadedMetadata={readRemoteScreen}
             onResize={readRemoteScreen}

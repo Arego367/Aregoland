@@ -46,6 +46,7 @@ import { logIcePath } from "@/app/lib/ice-path-diag"; // 6377: light, extension-
 import { holdIce } from "@/app/lib/core/ice-hold-core";
 import { meshAttempt, meshDrop, meshGap, meshPieces, meshRetryMs, meshTake, meshWhole } from "@/app/lib/device-sync-link";
 import { getSignalingMux, type SignalingMux, type MuxRoomHandlers } from "@/app/lib/signaling-mux";
+import { closeLine } from "@/app/lib/close-line";
 
 // 740: Signaling-URL, Heartbeat, Backoff-Reconnect, Auftau-Staffelung und Jitter
 // leben jetzt EINMAL im gemeinsamen SignalingMux (eine Leitung für Chat- UND
@@ -812,7 +813,7 @@ export class DeviceSyncMesh {
     link.gen = (link.gen ?? 0) + 1;
     link.handshakeAt = undefined;
     if (link.channel) { try { link.channel.close(); } catch {} link.channel = null; }
-    if (link.pc) { try { link.pc.close(); } catch {} link.pc = null; }
+    if (link.pc) { try { closeLine(link.pc); } catch {} link.pc = null; }
     link.pendingIce = undefined;
     // Halbfertige Stücke verwerfen — der Sender schickt nach Reconnect erneut.
     meshDrop(link.roomId);

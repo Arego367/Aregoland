@@ -11,6 +11,7 @@
  * same order.
  */
 
+import { isLinuxWebKit } from '@/app/lib/frame-e2ee';
 import { keepSwipesInWindow } from '@/app/lib/window-swipe';
 import { DECLINED_SHARES_KEY, acceptPendingShareResult, gateIncomingShare, groupMemberShareAnswer, removePendingShare, shareIdOf } from '@/app/lib/share-consent';
 import { NOTIF_TEXT_DEFAULTS, NOTIF_TEXT_TABLE, type NotifTextKey } from '@/app/lib/notif-text-table';
@@ -9208,13 +9209,15 @@ const cameraSwitch = scenarioOf({
  * After it camera and screen change on that line, and no picture stays standing;
  * the called side's real window counts the shared screen as a picture (6896).
  * Both ends are this device: in the Linux app two Linux apps call each other (6797).
+ * `released` — the Linux app lets go of the lines of all these calls (6824).
  */
 const camerelessCaller = scenarioOf({
   id: 'calls.cameraless-caller',
-  timeoutMs: 330_000,
+  timeoutMs: 400_000,
   async run(ctx) {
     const { calls, houseCall } = getTestBridge();
     const check = await import('@/app/lib/testmode/cameraless-call-check');
+    const since = Date.now();
     try {
       const { CallManager } = await ctx.step('free', async () => {
         const quiet = await pollFor(async () => !servingPartnerCall() && !calls.inCall() && !pageHidden() && (houseCall?.now()?.state ?? 'idle') === 'idle', HOUSE_CALL_WAIT_MS, ctx.signal);
@@ -9227,6 +9230,8 @@ const camerelessCaller = scenarioOf({
       await ctx.step('missing', () => check.checkCamerelessCaller(CallManager, 'NotFoundError', true, ctx.signal));
       await ctx.step('house-start', () => check.checkCamerelessInHouse(true, ctx.signal));
       await ctx.step('house-join', () => check.checkCamerelessInHouse(false, ctx.signal));
+      if (isLinuxWebKit(navigator.userAgent)) await ctx.step('released', () => check.checkLinesLetGo(since, ctx.signal));
+      else ctx.skip('released', 'only the Linux app holds ended lines');
     } finally {
       setOwnCall(null);
     }

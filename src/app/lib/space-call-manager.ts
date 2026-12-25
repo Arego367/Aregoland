@@ -86,6 +86,7 @@ import { holdIce } from "@/app/lib/core/ice-hold-core";
 import { HouseCallDedupe, houseRelayFor, copyCallFrameToHouseLine, joinCallOverHouseLine, onHouseCallFrame, onHouseQuestionFrame, takeHouseQuestionFrame } from '@/app/lib/house-call-line';
 import { houseLineOpen, onHouseLineOpen, sendOnHouseLine } from '@/app/lib/house-line';
 import { timedMuxPart } from '@/app/lib/mux-dispatch-watch';
+import { closeLine, lineSignal, promptClearing } from '@/app/lib/close-line';
 export type { SpaceCallState, SpaceCallMode, CallMediaType, SpaceCallError } from '@/app/lib/space-call-machine';
 export { MESH_PARTICIPANT_CAP } from '@/app/lib/space-call-machine';
 /**
@@ -1235,7 +1236,7 @@ export class SpaceCallManager {
             // 5345: a line closed here leaves no state change behind — say it.
             logCallDiag('Haus-Anruf Teilnehmer gegangen, Leitung zu', `an=${cmd.id.slice(0, 12)}… ${this.leftWhy.get(cmd.id) ?? (cmd.why ? `grund=${cmd.why}` : 'grund=?')}`);
             this.terminatePeerWorkers(peer);
-            timedMuxPart('house-pc.close', () => peer.pc.close());
+            timedMuxPart('house-pc.close', () => closeLine(peer.pc));
             this.meshPeers.delete(cmd.id);
           }
           this.remoteScreenStreams.delete(cmd.id);
@@ -1914,10 +1915,7 @@ export class SpaceCallManager {
   private teardownMesh(): void {
     for (const peer of this.meshPeers.values()) {
       this.terminatePeerWorkers(peer);
-      peer.pc.onconnectionstatechange = null;
-      peer.pc.onicecandidate = null;
-      peer.pc.ontrack = null;
-      try { timedMuxPart('house-pc.close', () => peer.pc.close()); } catch { /* ok */ }
+      try { timedMuxPart('house-pc.close', () => closeLine(peer.pc)); } catch { /* ok */ }
     }
     this.meshPeers.clear();
     this.earlyIce.clear();
@@ -1997,7 +1995,7 @@ export class SpaceCallManager {
       console.warn('[SpaceCallManager] Offer nicht gesendet — Call-Sender-Key fehlt (fail-closed)');
       logCallDiag('Haus-Anruf Angebot ohne Schlüssel, Leitung verworfen', `an=${peerId.slice(0, 12)}…`);
       this.terminatePeerWorkers(meshPeer);
-      try { timedMuxPart('house-pc.close', () => pc.close()); } catch { /* ok */ }
+      try { timedMuxPart('house-pc.close', () => closeLine(pc)); } catch { /* ok */ }
       this.meshPeers.delete(peerId);
       return;
     }
@@ -2137,7 +2135,7 @@ export class SpaceCallManager {
         console.warn('[SpaceCallManager] Answer nicht gesendet — Call-Sender-Key fehlt (fail-closed)');
         logCallDiag('Haus-Anruf Antwort ohne Schlüssel, Leitung verworfen', `an=${fromId.slice(0, 12)}…`);
         this.terminatePeerWorkers(meshPeer);
-        try { timedMuxPart('house-pc.close', () => pc.close()); } catch { /* ok */ }
+        try { timedMuxPart('house-pc.close', () => closeLine(pc)); } catch { /* ok */ }
         this.meshPeers.delete(fromId);
         // 5345: the tile of the dropped line goes with it.
         this.emitParticipants();
@@ -2291,7 +2289,7 @@ export class SpaceCallManager {
         if (this.meshPeers.get(deviceId) !== meshPeer || pc.connectionState === 'connected' || pc.connectionState === 'closed') return;
         void this.nestFallbackMesh(meshPeer, wait);
       }, wait);
-    });
+    }, { signal: lineSignal(pc) });
   }
 
   private async nestFallbackMesh(meshPeer: MeshPeer, waited: number): Promise<void> {
@@ -2498,7 +2496,7 @@ export class SpaceCallManager {
         await this.sendMeshOffer(peer);
       });
     };
-    pc.addEventListener('signalingstatechange', onChange);
+    pc.addEventListener('signalingstatechange', onChange, { signal: lineSignal(pc) });
     peer.settled = onChange;
   }
 
@@ -2756,7 +2754,7 @@ export class SpaceCallManager {
     if (meshPeer.shakyTimer) { clearTimeout(meshPeer.shakyTimer); meshPeer.shakyTimer = undefined; }
     // 6491ab: kind's page stood still 10.1 s in here — each piece timed for the page-load measure.
     timedMuxPart('house-workers', () => this.terminatePeerWorkers(meshPeer));
-    timedMuxPart('house-pc.close', () => meshPeer.pc.close());
+    timedMuxPart('house-pc.close', () => closeLine(meshPeer.pc));
     if (this.meshPeers.get(meshPeer.deviceId) === meshPeer) {
       this.meshPeers.delete(meshPeer.deviceId);
       timedMuxPart('house-participants', () => this.emitParticipants());
@@ -2915,7 +2913,7 @@ export class SpaceCallManager {
     // so whoever is building it stops; its entry stays until the new one takes it.
     if (this.retryLostLine(meshPeer)) {
       this.terminatePeerWorkers(meshPeer);
-      try { timedMuxPart('house-pc.close', () => meshPeer.pc.close()); } catch { /* ok */ }
+      try { timedMuxPart('house-pc.close', () => closeLine(meshPeer.pc)); } catch { /* ok */ }
       return false;
     }
     this.takeLineDown(meshPeer);
@@ -3490,10 +3488,14 @@ export class SpaceCallManager {
 
   /** 6800/6818: a line that does not stand after this time is built again — one that got no relay address, or no answer, never fails by itself, it hangs. */
   private lookLineStands(peer: MeshPeer, within = REBUILT_LINE_STANDS_MS): void {
-    const { deviceId, pc } = peer;
+    const { deviceId } = peer;
+    const looked = new WeakRef(peer); // 6824: a line that ended before is not held until then
     setTimeout(() => {
+      const peer = looked.deref();
+      if (!peer || this.meshPeers.get(deviceId) !== peer) return;
+      const { pc } = peer;
       // 'disconnected' stood before and has its own grace (`shakyTimer`).
-      if (this.meshPeers.get(deviceId) !== peer || pc.connectionState === 'connected' || pc.connectionState === 'disconnected') return;
+      if (pc.connectionState === 'connected' || pc.connectionState === 'disconnected') return;
       logCallDiag('Haus-Anruf neue Leitung steht nicht', `an=${deviceId.slice(0, 12)}… ${pc.connectionState}/${pc.signalingState} nach ${within / 1000} s`);
       if (!this.retryLostLine(peer)) this.dropMeshLine(peer);
     }, within);
@@ -3571,12 +3573,9 @@ export class SpaceCallManager {
   /** A line goes for a new one: its callbacks first, so its end reports nothing and touches no new entry. */
   private takeLineDown(peer: MeshPeer): void {
     const { deviceId, pc } = peer;
-    pc.onconnectionstatechange = null;
-    pc.onicecandidate = null;
-    pc.ontrack = null;
     if (peer.shakyTimer) { clearTimeout(peer.shakyTimer); peer.shakyTimer = undefined; }
     this.terminatePeerWorkers(peer);
-    try { timedMuxPart('house-pc.close', () => pc.close()); } catch { /* ok */ }
+    try { timedMuxPart('house-pc.close', () => closeLine(pc)); } catch { /* ok */ }
     this.meshPeers.delete(deviceId);
     if (this.remoteScreenStreams.delete(deviceId)) this.callbacks.onScreenShareChange(false, deviceId);
   }
@@ -3649,7 +3648,7 @@ export class SpaceCallManager {
     // Mesh aufraeumen
     for (const peer of this.meshPeers.values()) {
       this.terminatePeerWorkers(peer);
-      timedMuxPart('house-pc.close', () => peer.pc.close());
+      timedMuxPart('house-pc.close', () => closeLine(peer.pc));
     }
     this.meshPeers.clear();
     this.earlyIce.clear();
@@ -3662,6 +3661,7 @@ export class SpaceCallManager {
     if (this.livekit) {
       try { this.livekit.disconnect(); } catch { /* ok */ }
       this.livekit = null;
+      promptClearing(); // 6824: its lines are LiveKit's own, not closed by `closeLine`
     }
     this.sfuRemoteStreams.clear();
     for (const waiter of this.sfuTokenWaiters.values()) {

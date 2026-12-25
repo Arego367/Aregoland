@@ -14,6 +14,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Volume2 } from 'lucide-react';
 import { useTranslation } from '@/i18n/react';
 import { MediaLabel } from './MediaOverlay';
+import CallVideo from '@/app/components/CallVideo';
 
 interface CallPipTileProps {
   /** The speaking person's name — already „Unbekannt" where the call hides it. */
@@ -47,7 +48,7 @@ export default function CallPipTile({ name, stream, speaking }: CallPipTileProps
     <div className="fixed inset-0 z-[300] overflow-hidden bg-background" data-testid="call-pip-tile">
       {hasVideo ? (
         // Muted: the call's own element underneath carries the sound.
-        <video ref={videoRef} autoPlay playsInline muted aria-hidden="true" className="w-full h-full object-cover" />
+        <CallVideo ref={videoRef} autoPlay playsInline muted aria-hidden="true" className="w-full h-full object-cover" />
       ) : (
         <div className="w-full h-full flex flex-col items-center justify-center gap-1 bg-background">
           <div className="w-12 h-12 rounded-full flex items-center justify-center text-base font-bold bg-accent text-accent-fg" aria-hidden="true">

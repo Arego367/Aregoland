@@ -23,6 +23,7 @@ import { isLinuxWebKit } from '@/app/lib/frame-e2ee';
 import { drawnPicture, type DrawnPicture } from '@/app/lib/testmode/drawn-picture';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
 import { HouseCallWire } from '@/app/lib/testmode/house-call-wire';
+import { endedLinesHeld, promptClearing } from '@/app/lib/close-line';
 
 const WAIT_MS = 30_000;
 const LOOK_MS = 250;
@@ -382,4 +383,23 @@ export async function checkCamerelessInHouse(starts: boolean, signal: AbortSigna
     }
     pictures.forEach((d) => d.stop());
   }
+}
+
+/** How long the Linux app may take to let go of ended lines: longer than any look at a line still waits. */
+const LET_GO_MS = 60_000;
+
+/**
+ * 6824: the Linux app lets go of the lines of these calls. Before, each stayed
+ * with its sockets, threads and memory until the app ended. One may still be
+ * held: the engine finds what it no longer needs by looking, not by counting.
+ */
+export async function checkLinesLetGo(since: number, signal: AbortSignal): Promise<void> {
+  const until = Date.now() + LET_GO_MS;
+  let held = endedLinesHeld(since);
+  while (held > 1 && Date.now() < until && !signal.aborted) {
+    promptClearing();
+    await new Promise((r) => setTimeout(r, 7_000));
+    held = endedLinesHeld(since);
+  }
+  if (held > 1) throw new Error(`${held} beendete Leitungen hält die App ${LET_GO_MS / 1000} s nach den Anrufen noch fest`);
 }

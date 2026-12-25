@@ -64,6 +64,7 @@ import { formatNameList } from '@/app/lib/list-format';
 import type {
   SpaceCallState, SpaceCallParticipant, CallMediaType,
 } from '@/app/lib/space-call-manager';
+import CallVideo from '@/app/components/CallVideo';
 
 // ── Props ───────────────────────────────────────────────────────────────────
 
@@ -260,7 +261,7 @@ function ParticipantTile({
     >
       {/* The picture (6764: muted, the sound is `CallSound`'s): fills the tile, one pixel without one. */}
       {participant.stream && (
-        <video
+        <CallVideo
           ref={videoRef}
           autoPlay
           playsInline
@@ -434,7 +435,7 @@ function OwnTile({
       data-own-tile=""
     >
       {hasVideo ? (
-        <video
+        <CallVideo
           ref={bindVideo}
           autoPlay
           playsInline
@@ -514,7 +515,7 @@ function LocalPip({
       style={{ touchAction: 'none' }}
     >
       {hasVideo ? (
-        <video
+        <CallVideo
           ref={bindVideo}
           autoPlay
           playsInline
@@ -559,7 +560,7 @@ function ScreenShareView({
 
   return (
     <div className="relative w-full h-full bg-background rounded-xl overflow-hidden border-2 border-accent/30">
-      <video
+      <CallVideo
         ref={videoRef}
         autoPlay
         playsInline
