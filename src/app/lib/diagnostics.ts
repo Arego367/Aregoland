@@ -285,6 +285,17 @@ export function webHeapLine(): string | null {
   return `Speicher der Web-Schicht: ${mb(used)} MB belegt${limit}`;
 }
 
+/**
+ * 7054: the mark to take BEFORE something whose lines are read back with
+ * {@link getProbeText} / {@link probeCount} (or the call diagnosis). `since`
+ * keeps only lines later than itself, so a line written in the same
+ * millisecond as a bare `Date.now()` was lost: `connection.inbox-line` read
+ * „no line" on every fast device.
+ */
+export function probeMark(): number {
+  return Date.now() - 1;
+}
+
 export function getProbeText(id: ProbeId, title: string, since = 0): string {
   // 6398: the text may leave the device — its times stand in UTC, the zone stays here.
   return diagAsk<string>({ q: "text", probe: id, title, since, header: probeTextHeader(), zone: REPORT_ZONE });

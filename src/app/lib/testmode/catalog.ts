@@ -356,7 +356,7 @@ import { AUTO_LOCK_MAX_IDLE_MS, AUTO_LOCK_MIN_IDLE_MS, getAutoLockSettings, isVa
 import { getSecurityLockSettings } from '@/app/auth/security-lock';
 import { deviceKeyProtection } from '@/app/auth/device-key-protection';
 import { areLinksAllowed, isLinksLockedByGuardian } from '@/app/lib/allow-links';
-import { diagHostLabel, getProbeText, isProbeEnabled, logDiag, maskDiagPath, probeCount, setProbeEnabled, shortId } from '@/app/lib/diagnostics';
+import { diagHostLabel, getProbeText, isProbeEnabled, logDiag, maskDiagPath, probeCount, probeMark, setProbeEnabled, shortId } from '@/app/lib/diagnostics';
 import { isDiagnosticsAutoSendOn, setDiagnosticsAutoSend } from '@/app/lib/diagnostics-auto-send';
 import {
   VIRTUAL_HOST_ROLE, bringOnline, loadVirtualWorld, checkGuardianTargets, checkStrangerTargets,
@@ -615,7 +615,7 @@ const icePath = scenarioOf({
       if (!route(null).includes('Notweg (Relay): unbekannt')) throw new Error('the delivery line guesses without a pair');
     });
     const probe = 'connection';
-    const since = Date.now() - 1;
+    const since = probeMark();
     const nonce = newNonce();
     await ctx.step('line', async () => {
       const before = isProbeEnabled(probe);
@@ -1967,7 +1967,7 @@ const nestCarry = scenarioOf({
       const wasOn = isProbeEnabled('delivery');
       if (!wasOn) setProbeEnabled('delivery', true);
       try {
-        const since = Date.now() - 1;
+        const since = probeMark();
         for (const type of [...quiet, 'testlauf_6558_unknown']) admitInboxMessage(type, { serverFrame: true });
         const lines = getProbeText('delivery', 'delivery', since);
         for (const type of quiet) {
@@ -17651,7 +17651,7 @@ const diagnostics = scenarioOf({
       }
       if (isProbeEnabled(probe) !== before) throw new Error('the switch did not come back as it was');
     });
-    const since = Date.now() - 1;
+    const since = probeMark();
     const nonce = newNonce();
     await ctx.step('line', async () => {
       const before = isProbeEnabled(probe);
@@ -17736,7 +17736,7 @@ const callDiagnosticsSwitch = scenarioOf({
         setCallDiagnosticsEnabled(before);
         if (isCallDiagnosticsEnabled() !== before) throw new Error('the switch did not come back as it was');
       });
-      const since = Date.now() - 1;
+      const since = probeMark();
       const on = newNonce();
       await ctx.step('line', async () => {
         setCallDiagnosticsEnabled(true);
@@ -17814,7 +17814,7 @@ const nativeTrailLive = scenarioOf({
       await invokeNativePlugin<void>('drain_pending_call_events');
       await new Promise((r) => setTimeout(r, 400));
       window.addEventListener('aregolandnative:call-native-diag', take);
-      since = Date.now();
+      since = probeMark();
       await ctx.step('live', async () => {
         await invokeNativePlugin<void>('notify_call_ended');
         for (let i = 0; i < 30 && !handed; i++) await new Promise((r) => setTimeout(r, 100));
@@ -18357,7 +18357,7 @@ const inboxLine = scenarioOf({
       if (!got) throw new Error('der Server hat auf das Lebenszeichen der Eingangs-Leitung nicht geantwortet (10 s gewartet)');
     });
     const probeWasOn = isProbeEnabled('sync');
-    const since = Date.now();
+    const since = probeMark();
     if (!probeWasOn) setProbeEnabled('sync', true);
     try {
       const holdOnce = async (cur: WebSocket) => {
@@ -18378,7 +18378,7 @@ const inboxLine = scenarioOf({
       const fresh = await ctx.step('dead', async () => {
         let cur = ws;
         for (let i = 1; ; i++) {
-          const from = Date.now();
+          const from = probeMark();
           cur = await holdOnce(cur);
           const text = getProbeText('sync', 'sync', from);
           if (text.includes('why=watchdog') || i >= INBOX_LINE_TRIES) return cur;
@@ -18403,7 +18403,7 @@ const inboxLine = scenarioOf({
       await ctx.step('shut', async () => {
         const cur = line();
         if (!cur || cur.readyState !== WebSocket.OPEN) throw new Error('vor dem Schließen ist keine Eingangs-Leitung offen');
-        const from = Date.now();
+        const from = probeMark();
         cur.onclose = null;
         cur.close();
         const next = await waitOpen(INBOX_LINE_HEAL_MS, cur);
@@ -18424,7 +18424,7 @@ const inboxLine = scenarioOf({
           const cur = await waitOpen(15_000);
           const token = await waitForSessionToken(15_000);
           if (!cur || !token) throw new Error(`vor dem Ablauf fehlt ${cur ? 'die Anmeldung (kein Token)' : 'die offene Eingangs-Leitung'}`);
-          const from = Date.now();
+          const from = probeMark();
           try {
             const old = line();
             setSessionToken(token, 0);
@@ -24578,7 +24578,7 @@ const houseFamily = scenarioOf({
       await ctx.step('leave', async () => {
         const nonce = newNonce();
         // 5063: the leave's lines on both sides go into a red (house-partner.ts holdLeaveProbe).
-        const since = Date.now() - 1;
+        const since = probeMark();
         holdLeaveProbe();
         await sendText(adult.deviceId, testText('house.leave', nonce));
         const gone = () => !loadSpaces().find((s) => s.id === h.spaceId)?.members.some((m) => m.deviceId === adult.deviceId);
