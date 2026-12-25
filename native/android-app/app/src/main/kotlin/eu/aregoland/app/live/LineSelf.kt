@@ -126,6 +126,29 @@ class LineSelf(
         return out
     }
 
+    /**
+     * The household's shopping list as it may go out (card 4 `ownName` `rows`,
+     * 3005ai; the web's `shoppingPayloadWithOwnNameGated`): the roster reaches
+     * every member, so unless all of [readers] may see my name, my row and my
+     * „gekauft" marks go without. Null when the core cannot say.
+     */
+    fun gatedShopping(payload: JSONObject, readers: List<String>): JSONObject? {
+        val items = payload.optJSONArray("items") ?: JSONArray()
+        val sets = JSONObject()
+        payload.optJSONArray("members")?.let { sets.put("members", rows(it)) }
+        for (i in 0 until items.length()) items.optJSONObject(i)?.optJSONArray("boughtBy")?.let { sets.put("item$i", rows(it)) }
+        val facts = JSONObject().put("people", JSONArray(readers)).put("speaker", JSONObject.NULL)
+            .put("own", JSONArray((roster() + me()).filterNotNull().distinct())).put("sets", sets).put("fields", JSONObject())
+        val plan = ownName(JSONObject().put("q", "rows").put("facts", facts.toString())) as? JSONObject ?: return null
+        if (!plan.has("gate")) return null
+        if (!plan.optBoolean("gate")) return payload
+        val hit = plan.optJSONObject("sets")
+        val out = JSONObject(payload.toString())
+        blankRows(out.optJSONArray("members"), hit?.optJSONArray("members"))
+        for (i in 0 until items.length()) blankRows(out.optJSONArray("items")?.optJSONObject(i)?.optJSONArray("boughtBy"), hit?.optJSONArray("item$i"))
+        return out
+    }
+
     private fun nameFacts(msg: JSONObject, recipients: List<String>) = JSONObject()
         .put("recipients", JSONArray(recipients)).put("speaker", msg.opt("senderDeviceId") as? String ?: JSONObject.NULL)
         .put("own", JSONArray((roster() + me()).filterNotNull().distinct()))

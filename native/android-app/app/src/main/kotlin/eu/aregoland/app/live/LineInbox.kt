@@ -258,7 +258,7 @@ class LineInbox(
 
     /**
      * `takePacket`: a packet of the table goes to the handler the core named
-     * ([PacketTaker]: the calendar's 4477nw, the shared tasks' 4477up), the receipt id split off where
+     * ([PacketTaker]: the calendar's 4477nw, the shared tasks' 4477up, the household's shopping list 4477zy), the receipt id split off where
      * the core says so; its receipt once that handler filed it (1844). A
      * handler not on native yet (house, moments) withholds it as „no
      * handler" and the sender keeps it — another device of mine that has the

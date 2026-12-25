@@ -66,6 +66,8 @@ interface DoorPacket {
     val revoke: Boolean
     /** The wake-up's kind when it is not the row's own (873h: a task's photo wakes as its task). */
     val wakeKind: String? get() = null
+    /** Whether it wakes a recipient it did not reach (false: nobody did anything). */
+    val wakes: Boolean get() = true
     /** Parks it for [room]'s target, with the door's receipt id [ack]. */
     fun park(room: String, ack: String?): Boolean
     /** Puts it on [room]'s line; true when it went. */
@@ -100,6 +102,9 @@ class LineOutbox(
 
     /** `peerSupportsAttachmentAck`: the same for a photo (2950q). */
     internal fun photoAck(room: String): Boolean = links.photoAck(room)
+
+    /** `peerSupportsShoppingAck`: the same for the household's shopping list (4350c). */
+    internal fun shoppingAck(room: String): Boolean = links.shoppingAck(room)
 
     /** Whether [room]'s line takes content that waits for the proven line. */
     internal fun lineProven(room: String): Boolean = links.isProven(room)
@@ -253,6 +258,13 @@ class LineOutbox(
     /** The line's half of a send: the packet under its send-box row on [room]; true when it went. */
     internal fun sendOn(room: String, way: String, body: String): Boolean = links.sendPacket(room, PeerPacket(way, null, body, null)) is PeerSent.Went
 
+    /** [sendOn]; with no ready line [handed] — the packet under the receipt id it waits under — goes to the recipient's Nest (4220az). */
+    internal fun sendOrHand(room: String, way: String, body: String, handed: String): Boolean {
+        val sent = links.sendPacket(room, PeerPacket(way, null, body, null))
+        if (sent is PeerSent.Held && sent.why == "nest") offerNest(room, handed, way)
+        return sent is PeerSent.Went
+    }
+
     /** The pair room's target device (card 0 `targetOfRoom`). */
     internal fun targetOfRoom(room: String): String? = targetOf(room)
 
@@ -266,7 +278,7 @@ class LineOutbox(
             list.put(JSONObject().put("deviceId", x.get("deviceId")).put("roomId", x.get("roomId")).put("isMain", x.optBoolean("isMain")).put("isAnchor", x.optBoolean("isAnchor")))
         }
         val has = JSONObject().put("ensure", false).put("park", true).put("unpark", false).put("awaitSpread", false)
-            .put("note", p.notes).put("wake", waker != null).put("mirror", false).put("parkMany", false)
+            .put("note", p.notes).put("wake", waker != null && p.wakes).put("mirror", false).put("parkMany", false)
         var r = delivery(JSONObject().put("op", "doorStart").put("kind", p.kind).put("targets", list).put("same", JSONArray())
             .put("acknowledges", JSONArray()).put("receiptId", JSONObject.NULL).put("revoke", p.revoke).put("has", has).put("now", now())) as JSONObject
         val id = r.get("door")
@@ -382,10 +394,10 @@ class LineOutbox(
     }
 
     /** `offerNest`: the peer behind [room] and the row's tag; the route does the rest on its own thread. */
-    private fun offerNest(room: String, payload: String) {
+    private fun offerNest(room: String, payload: String, way: String = "send") {
         val route = nest ?: return
         val peer = targetOf(room) ?: return
-        val row = core.ask(CARD_APP, "sendtable", JSONObject().put("q", "row").put("way", "send"))
+        val row = core.ask(CARD_APP, "sendtable", JSONObject().put("q", "row").put("way", way))
         val tag = (if (row is String) runCatching { JSONObject(row) }.getOrNull() else row as? JSONObject)?.optString("tag").orEmpty()
         if (tag.isNotEmpty()) route.offer(room, peer, tag, payload)
     }

@@ -139,6 +139,8 @@ class DayView(
     private val calendar: CalendarSend? = null,
     /** Where a tap on a shared task is sent to its people (4477uq); null = nothing goes. */
     taskSend: TaskSend? = null,
+    /** Where a change of the shopping list goes to the household (4477zj). */
+    household: HouseholdSend,
 ) {
     private val own = OwnFacts(core)
     private val names = NameFacts(core)
@@ -159,6 +161,9 @@ class DayView(
 
     /** The card „Essen" (4477zi). */
     val meals = DayMeals(core, this, tasks.answers.store)
+
+    /** The shopping list under „Listen" (4477zj). */
+    val shopping = DayShopping(core, names, unknownName, household)
 
     /** The reward at the top of „Tag" (4477wy). */
     val reward = DayReward(core, tasks.answers.store)

@@ -253,6 +253,9 @@ class PeerLinks(
     /** `peerSupportsAttachmentAck`: the same for a photo of a task (`attachmentAckCapable`, 2950q). */
     fun photoAck(room: String): Boolean = claims(room, "attachmentAckCapable")
 
+    /** `peerSupportsShoppingAck`: the same for the household's shopping list (`shoppingAckCapable`, 4350c). */
+    fun shoppingAck(room: String): Boolean = claims(room, "shoppingAckCapable")
+
     private fun claims(room: String, capability: String): Boolean = onLinks(false) {
         links[room]?.caps?.let { runCatching { JSONObject(it).optBoolean(capability) }.getOrNull() } == true
     }

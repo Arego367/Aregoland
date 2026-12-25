@@ -7,6 +7,7 @@ import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
 import eu.aregoland.app.day.CalendarSend
+import eu.aregoland.app.day.HouseholdList
 import eu.aregoland.app.day.ReceivedTasks
 import eu.aregoland.app.day.addInvitation
 import eu.aregoland.app.day.answerInvitation
@@ -25,13 +26,16 @@ import org.json.JSONTokener
  * `calendar-share.ts`). The queue and the decline note are the core's (card 4
  * `consent`); what is taken over is card 5's (`invitations`).
  *
- * An appointment invitation, a task and a list are parked on native (4477up:
- * the latter two are taken by [ReceivedTasks]); another kind has no way in
- * here and is refused, so it stays waiting.
+ * An appointment invitation, a task, a list (4477up: both taken by
+ * [ReceivedTasks]) and a household's shopping list (4477zy: [HouseholdList])
+ * are parked on native; another kind has no way in here and is refused, so it
+ * stays waiting.
  */
 class ShareConsent(private val core: AppCore, private val send: CalendarSend) {
     private val names = NameFacts(core)
     private val tasks = ReceivedTasks(core)
+    /** Only takes in: a received shopping list is never sent on. */
+    private val shopping = HouseholdList(core) { _, _, _, _ -> }
 
     /** One waiting share as the dialog shows it; [name] is the sharer's shared label. */
     data class Shown(val id: String, val kind: String, val title: String, val name: String)
@@ -93,6 +97,7 @@ class ShareConsent(private val core: AppCore, private val send: CalendarSend) {
         val known = when (kind) {
             CALENDAR -> inviteOf(share)?.let { core.askDay("invitations", "get", JSONObject().put("eventId", it.optString("eventId"))) } != null
             in TASKS -> tasks.known(kind, payload)
+            HouseholdList.KIND -> shopping.memberHere(payload.member("senderDeviceId") as? String ?: "")
             else -> return false
         }
         val q = JSONObject().put("q", "reconcileOne").put("share", share.toString()).put("handled", true).put("locked", locked)
@@ -107,6 +112,8 @@ class ShareConsent(private val core: AppCore, private val send: CalendarSend) {
             // A deletion note may hold the invitation off; the question is answered all the same.
             CALENDAR -> inviteOf(share)?.let { core.addInvitation(it); true } ?: false
             in TASKS -> tasks.apply(kind, payload)
+            // The same version may lie here by now; the question is answered all the same.
+            HouseholdList.KIND -> payload.optJSONObject("payload")?.let { shopping.take(it); true } ?: false
             else -> false
         }
     }
@@ -187,7 +194,7 @@ class ShareNotices(private val context: Context, private val core: AppCore, priv
     fun waiting(share: JSONObject) = quietly {
         val category = when (share.optString("kind")) {
             ReceivedTasks.TASK -> TASK
-            ReceivedTasks.LIST -> LIST
+            ReceivedTasks.LIST, HouseholdList.KIND -> LIST
             else -> CALENDAR
         }
         if (gate.shows(category.first, share.optString("fromDeviceId"))) {

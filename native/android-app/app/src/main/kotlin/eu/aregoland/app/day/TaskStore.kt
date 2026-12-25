@@ -24,11 +24,13 @@ internal class TaskStore(
     private val listLeft: (JSONObject) -> Unit = {},
     /** What became of my task, for those who may only look at it (`viewers`, 6659l): the task and their ids. */
     private val viewers: (JSONObject, List<String>) -> Unit = { _, _ -> },
+    /** What the shopping list's actions name beside their change (`shop…`, [HouseholdList]). */
+    private val other: (JSONObject) -> Unit = {},
 ) {
     private val names = NameFacts(core)
 
     /** One question. */
-    fun ask(q: String, args: JSONObject = JSONObject()): Any? = answered(args, MAX_ROUNDS) { core.askDay("tasks", q, it) }?.member("ret")
+    fun ask(q: String, args: JSONObject = JSONObject(), proven: (String) -> Boolean = NOBODY): Any? = answered(args, MAX_ROUNDS, proven) { core.askDay("tasks", q, it) }?.member("ret")
 
     /** One action; nothing is written while the core still asks. */
     fun act(q: String, args: JSONObject): Any? = written(q, args, MAX_ROUNDS, NOBODY)?.member("ret")
@@ -89,14 +91,17 @@ internal class TaskStore(
                 // The deletion notes hold off a late invitation; its pots are named as the store names them.
                 "tombMark" -> sync(JSONObject().put("op", "mark").put("pot", e.optString("pot")).put("id", e.member("id") as? String ?: "").put("at", e.opt("at")))
                 "tombClear" -> (e.member("id") as? String)?.let { sync(JSONObject().put("op", "clear").put("pot", e.optString("pot")).put("id", it)) }
+                else -> other(e)
             }
         }
     }
 
     /** `broadcastTaskUpsert`, `broadcastListUpsert`: the change in the account's history (card 2 `sync` `upsert`), as the own devices get it; the family points' pot too ([FamilyPoints]). */
-    internal fun noteChanged(pot: String, record: JSONObject) = sync(
-        JSONObject().put("op", "upsert").put("pot", pot).put("id", record.optString("id"))
-            .put("stamp", record.member("updatedAt") as? String ?: "").put("hidden", false).put("vol", false).put("origin", deviceName()).put("resend", false),
+    internal fun noteChanged(pot: String, record: JSONObject) = noteChanged(pot, record.optString("id"), record.member("updatedAt") as? String ?: "")
+
+    internal fun noteChanged(pot: String, id: String, stamp: String) = sync(
+        JSONObject().put("op", "upsert").put("pot", pot).put("id", id)
+            .put("stamp", stamp).put("hidden", false).put("vol", false).put("origin", deviceName()).put("resend", false),
     )
 
     /** `broadcastTaskRemove`, `broadcastListRemove`: the deletion in the account's history, so no device brings it back; the meal plan's pot too ([DayMeals]). */
@@ -145,11 +150,12 @@ internal class TaskStore(
     }
 }
 
-/** The platform's answers to the task session's questions (`answerClock`): a wall time, a stamp's local day, `Date.parse`, the line's person. */
+/** The platform's answers to the task session's questions (`answerClock`): a wall time, a stamp's local day, `Date.parse`, the line's person, the stores in the language's order. */
 internal class TaskClock(private val proven: (String) -> Boolean) {
-    val facts: JSONObject = JSONObject().put("walls", JSONObject()).put("days", JSONObject()).put("parses", JSONObject()).put("provens", JSONObject())
+    val facts: JSONObject = JSONObject().put("walls", JSONObject()).put("days", JSONObject()).put("parses", JSONObject()).put("provens", JSONObject()).put("orders", JSONObject())
 
     fun answer(need: JSONArray) {
+        places(need)
         for (i in 0 until need.length()) {
             val n = need.optJSONObject(i) ?: continue
             val t = n.member("t") as? String ?: continue
@@ -159,6 +165,20 @@ internal class TaskClock(private val proven: (String) -> Boolean) {
                 "parse" -> facts.getJSONObject("parses").put(t, DayTasks.stampMs(t) ?: JSONObject.NULL)
                 "proven" -> facts.getJSONObject("provens").put(t, proven(t))
             }
+        }
+    }
+
+    /** `collationPlaces`: the stores' places, asked all at once; names the language takes for equal share one. */
+    private fun places(need: JSONArray) {
+        val stores = (0 until need.length()).mapNotNull { need.optJSONObject(it) }.filter { it.optString("k") == "order" }.mapNotNull { it.member("t") as? String }
+        if (stores.isEmpty()) return
+        val order = java.text.Collator.getInstance()
+        var place = -1
+        var before: String? = null
+        for (name in stores.distinct().sortedWith(order)) {
+            if (before == null || order.compare(before, name) != 0) place++
+            facts.getJSONObject("orders").put(name, place)
+            before = name
         }
     }
 }

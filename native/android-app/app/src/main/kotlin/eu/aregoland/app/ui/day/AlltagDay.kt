@@ -50,6 +50,7 @@ import eu.aregoland.app.day.DayHouseTasks
 import eu.aregoland.app.day.DayLayout
 import eu.aregoland.app.day.DayList
 import eu.aregoland.app.day.DayMealCard
+import eu.aregoland.app.day.ShoppingCard
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayRewardCard
 import eu.aregoland.app.day.DayTaskCard
@@ -75,7 +76,8 @@ import eu.aregoland.app.ui.theme.solid
  * the appointment card (5.25); „Neuer Termin" opens the form at the shown
  * day.
  *
- * The card „Aufgaben" is [TasksCard] (4477qx), „Listen" [ListsCard] (4477rl).
+ * The card „Aufgaben" is [TasksCard] (4477qx), „Listen" [ListsCard] (4477rl), with the
+ * shopping list ([ShoppingBlock], 4477zj).
  *
  * Above the cards stands today's reward ([RewardCard], 4477wy, 5.64), while
  * it is switched on.
@@ -84,7 +86,7 @@ import eu.aregoland.app.ui.theme.solid
  *
  * The card „Essen" is [MealsCard] (4477zi, 5.61).
  *
- * Not yet here (the further steps of 4477hf): the shopping list and the week plan (4477re). The way from „alle Karten ausgeblendet" to the settings
+ * Not yet here (the further steps of 4477hf): the week plan (4477re). The way from „alle Karten ausgeblendet" to the settings
  * comes with the gear (4477hg).
  */
 
@@ -96,6 +98,8 @@ internal data class DayRead(
     val houses: DayHouseTasks,
     /** The card „Essen"; null when its stores could not be read. */
     val meals: DayMealCard?,
+    /** The shopping list; null while it does not stand under „Listen". */
+    val shopping: ShoppingCard?,
 ) {
     /** When the clock alone changes a sign of a sending on it. */
     val nextChangeAt: Long?
@@ -152,7 +156,7 @@ internal fun DayTab(
                 }
                 // Its list measures itself per day.
                 if (card.key == CARD_TASKS) key(read.date) { TasksCard(read.tasks, read.houses, read.withdrawn.free, open, folds, onFold, paint, acts) }
-                if (card.key == CARD_LISTS) ListsCard(read.lists, read.houses.inLists, read.withdrawn, open, folds, onFold, paint, acts)
+                if (card.key == CARD_LISTS) ListsCard(read.lists, read.shopping, read.houses.inLists, read.withdrawn, open, folds, onFold, paint, acts)
             }
         }
     }

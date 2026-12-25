@@ -50,6 +50,7 @@ import eu.aregoland.app.core.CoreSession
 import eu.aregoland.app.dashboard.DashboardTiles
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayView
+import eu.aregoland.app.day.HouseholdList
 import eu.aregoland.app.help.KeptReports
 import eu.aregoland.app.help.Diagnostics
 import eu.aregoland.app.help.NetProbe
@@ -64,6 +65,8 @@ import eu.aregoland.app.live.IceServers
 import eu.aregoland.app.live.LineInbox
 import eu.aregoland.app.live.CalendarOutbox
 import eu.aregoland.app.live.CalendarInbox
+import eu.aregoland.app.live.ShoppingInbox
+import eu.aregoland.app.live.ShoppingOutbox
 import eu.aregoland.app.live.TaskInbox
 import eu.aregoland.app.live.TaskOutbox
 import eu.aregoland.app.live.LineOutbox
@@ -221,6 +224,9 @@ class MainActivity : ComponentActivity() {
             val calendarOutbox = remember(core) { CalendarOutbox(core, lineSelf, lineOutbox) }
             // 4477rb: the shared tasks' and lists' packets, a queue family of the same outbox.
             val taskOutbox = remember(core) { TaskOutbox(core, lineSelf, lineOutbox) }
+            // 4477zy: the household's shopping list, a queue family of the same outbox.
+            val shoppingOutbox = remember(core) { ShoppingOutbox(core, lineSelf, lineOutbox) }
+            val household = remember(core) { HouseholdList(core, shoppingOutbox) }
             // 6147k: what comes in on the line — the 1:1 text and the receipts.
             // 4477cr/cs/dx: the guardians' queue of a child account and its send over the server line —
             // a run after each queueing and at every presence (`auth_ok`, `presence_update`); 4477ct: the receipts.
@@ -265,7 +271,7 @@ class MainActivity : ComponentActivity() {
             val shareNotices = remember(core) { ShareNotices(this, core, ::notice) }
             // 4477up: what waits in „Mit dir geteilt" and is known by now goes when the app comes to the front.
             val shareConsent = remember(core) { ShareConsent(core, calendarOutbox) }
-            val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox, guardianRelay, listOf(CalendarInbox(core, HeldCalendarInvites(core, guardianRelay), calendarOutbox, shareNotices) { lineSelf.me() }, TaskInbox(core, shareNotices, taskOutbox) { lineSelf.me() })) { type ->
+            val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox, guardianRelay, listOf(CalendarInbox(core, HeldCalendarInvites(core, guardianRelay), calendarOutbox, shareNotices) { lineSelf.me() }, TaskInbox(core, shareNotices, taskOutbox) { lineSelf.me() }, ShoppingInbox(core, shareNotices, shoppingOutbox) { lineSelf.me() })) { type ->
                     when (type) {
                         "image" -> context.getString(R.string.chat__messageText__image)
                         "audio" -> context.getString(R.string.chat__messageText__voice)
@@ -324,6 +330,8 @@ class MainActivity : ComponentActivity() {
                             relayMailbox.takeOnOpen()
                             Thread({
                                 runCatching { shareConsent.reconcile() }.onFailure { Log.w("ShareConsent", "waiting shares not checked", it) }
+                                // 4477zj: what the meal plan needs stands on the shopping list, that of past days goes.
+                                runCatching { household.fromMealPlan() }.onFailure { Log.w("HouseholdList", "meal plan not reckoned", it) }
                             }, "share-consent").start()
                         }
                         Lifecycle.Event.ON_STOP -> {
@@ -421,7 +429,7 @@ class MainActivity : ComponentActivity() {
                 remember(core) { AppSettings(core) },
                 // 4477ha: Alltag's read model (the core's day map) and its colours.
                 // 4477nv: an appointment change goes to its invitees through the delivery door.
-                remember(core) { DayView(core, context.getString(R.string.menschen__unknownLabel), guardianRelay::deviceIds, calendarOutbox, taskOutbox) },
+                remember(core) { DayView(core, context.getString(R.string.menschen__unknownLabel), guardianRelay::deviceIds, calendarOutbox, taskOutbox, shoppingOutbox) },
                 remember(core) { DayPaint(core) },
             )
             return

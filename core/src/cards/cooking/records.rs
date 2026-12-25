@@ -75,6 +75,9 @@ pub enum RecordQuery {
     /// suggest and to link, without the photos of a cookbook crossing with
     /// every read (4477zi).
     Names,
+    /// Each recipe as `{id, name, ingredients}` (JSON text): what the shopping
+    /// list reckons with, without the photos (4477zj).
+    Ingredients,
     /// `getRecipe(id)`: the record (JSON text) or `null`.
     Get { id: Option<Jv> },
     /// `findRecipeByName(recipes, name)`: the index of the match in the
@@ -185,6 +188,14 @@ pub fn query(cx: &Context, book: Book, q: RecordQuery) -> Result<Value, CoreErro
         RecordQuery::Names => {
             let text = |r: &Jv, k: &str| jsx::as_str(jsx::prop(Some(r), k).ok().flatten()).map(String::from_utf16_lossy);
             Ok(load(cx, book).iter().filter_map(|r| Some(json!({ "id": text(r, "id")?, "name": text(r, "name")? }))).collect())
+        }
+        RecordQuery::Ingredients => {
+            let all = load(cx, book);
+            let rows = all.iter().filter(|r| matches!(r, Jv::Obj(_))).map(|r| {
+                let of = |k: &str| r.get(k).map_or(Value::Null, Jv::to_value);
+                json!({ "id": of("id"), "name": of("name"), "ingredients": of("ingredients") })
+            });
+            Ok(Value::String(Value::Array(rows.collect()).to_string()))
         }
         RecordQuery::Get { id } => {
             let all = load(cx, book);

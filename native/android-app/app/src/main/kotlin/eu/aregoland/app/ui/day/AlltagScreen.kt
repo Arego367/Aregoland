@@ -552,6 +552,11 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                         write(ADDING_MEAL, false) { day.meals.add(date, name, block, cooking) }
                     },
                     onRemoveMeal = { id -> write(id, true) { day.meals.remove(id) } },
+                    shopping = ShoppingActs(
+                        onAdd = { name, store, amount -> write(ADDING_ITEM, false) { day.shopping.add(name, store, amount) } },
+                        onBuy = { id, bought -> write(id, true) { day.shopping.buy(id, bought) } },
+                        onRemove = { id -> write(id, true) { day.shopping.remove(id) } },
+                    ),
                     onResend = { s -> write(s.of.id, true) { day.tasks.signs.resend(s.of) } },
                     onResendWithdrawal = { w -> write(w.id, true) { day.tasks.signs.resendWithdrawal(w) } },
                     picture = day.tasks.photos::bytes,
@@ -576,12 +581,15 @@ private const val LIT_MS = 1_800L
 /** Under what a new meal is written (`write`): it has no id yet. */
 private const val ADDING_MEAL = "meal"
 
+/** The same for a new line of the shopping list. */
+private const val ADDING_ITEM = "item"
+
 /** What „Tag" shows of [date], a list's comments from [from] on when it is an older one; null when it could not be read. */
 private fun readDay(day: DayView, date: String, from: String?): DayRead? =
     runCatching {
         val lists = day.lists.lists(date, from = from)
         val layout = day.cards.layout()
-        DayRead(date, layout, day.cards.events(date), day.tasks.card(date), lists, day.tasks.signs.withdrawn(date, lists.map { it.id }), runCatching { day.reward.card(date) }.getOrNull(), runCatching { day.houses.read(date) }.getOrDefault(DayHouseTasks.NONE), runCatching { day.meals.read(date, layout) }.getOrNull())
+        DayRead(date, layout, day.cards.events(date), day.tasks.card(date), lists, day.tasks.signs.withdrawn(date, lists.map { it.id }), runCatching { day.reward.card(date) }.getOrNull(), runCatching { day.houses.read(date) }.getOrDefault(DayHouseTasks.NONE), runCatching { day.meals.read(date, layout) }.getOrNull(), runCatching { day.shopping.read() }.getOrNull())
     }.getOrNull()
 
 /** A range's entries in cell order, its birthdays and the names of the children's tasks. */

@@ -68,6 +68,7 @@ import eu.aregoland.app.day.ListEntry
 import eu.aregoland.app.day.ListMember
 import eu.aregoland.app.day.MemberState
 import eu.aregoland.app.day.NoTick
+import eu.aregoland.app.day.ShoppingCard
 import eu.aregoland.app.day.WithdrawnLine
 import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.gallery.Glyph
@@ -92,34 +93,36 @@ import eu.aregoland.app.ui.theme.Aregoland
  * A shared entry is ticked and put off as an own one (4477uq), one its creator
  * confirms is reported (4477rc). House tasks this device put into a list
  * stand below its entries (4477rd, AlltagHouse.kt). At the foot of a shared
- * list stands its small chat (4477vq, AlltagListChat.kt). Not yet here: the
- * shopping list (4477re).
+ * list stands its small chat (4477vq, AlltagListChat.kt). The shopping
+ * list stands above them (4477zj, AlltagShopping.kt).
  */
 
 @Composable
 internal fun ListsCard(
-    lists: List<DayList>, houseTasks: Map<String, List<HouseTaskRow>>, withdrawn: DayWithdrawn, open: Boolean, folds: Map<String, Boolean>, onFold: (String, Boolean) -> Unit, paint: DayPaint, acts: TaskActs,
+    lists: List<DayList>, shopping: ShoppingCard?, houseTasks: Map<String, List<HouseTaskRow>>, withdrawn: DayWithdrawn, open: Boolean, folds: Map<String, Boolean>, onFold: (String, Boolean) -> Unit, paint: DayPaint, acts: TaskActs,
 ) {
     val colors = Aregoland.colors
+    val count = lists.size + if (shopping == null) 0 else 1
     FoldCard(
         title = label(R.string.day__listsTitle),
-        subtitle = pluralStringResource(R.plurals.day__listsCount, lists.size, lists.size.toString()),
+        subtitle = pluralStringResource(R.plurals.day__listsCount, count, count.toString()),
         glyph = R.drawable.ic_list_checks,
         tone = colors.warning to colors.warningSoft,
         open = open,
         onToggle = { onFold(CARD_LISTS, !open) },
     ) {
         Column(Modifier.fillMaxWidth()) {
-            if (lists.isEmpty() && withdrawn.lists.isEmpty()) Column(Modifier.padding(8.dp)) { Hint(label(R.string.day__listsEmpty)) }
+            if (count == 0 && withdrawn.lists.isEmpty()) Column(Modifier.padding(8.dp)) { Hint(label(R.string.day__listsEmpty)) }
+            shopping?.let { ShoppingBlock(it, acts.shopping) }
             lists.forEachIndexed { i, list ->
                 key(list.id) {
-                    if (i > 0) HorizontalDivider(color = colors.line)
+                    if (i > 0 || shopping != null) HorizontalDivider(color = colors.line)
                     ListBlock(list, houseTasks[list.id].orEmpty(), withdrawn.inLists[list.id].orEmpty(), folds, onFold, paint, acts)
                 }
             }
             withdrawn.lists.forEachIndexed { i, w ->
                 key("withdrawn:${w.id}") {
-                    if (i > 0 || lists.isNotEmpty()) HorizontalDivider(color = colors.line)
+                    if (i > 0 || count > 0) HorizontalDivider(color = colors.line)
                     WithdrawnListHead(w, acts.onResendWithdrawal)
                 }
             }
