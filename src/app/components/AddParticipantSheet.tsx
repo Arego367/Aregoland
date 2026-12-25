@@ -9,8 +9,8 @@
  * (or a house member's) is excluded. Choosing a person hands it to
  * `onInvite`; a refusal stays in the sheet as a 0.1.56 line.
  *
- * Container über AppDialog/BottomSheet (Welle 4b, 1358). `layer="stacked"`,
- * weil das Sheet über dem Call-Overlay (z-[60]) liegen muss.
+ * Container über AppDialog/BottomSheet (Welle 4b, 1358). `layer="call"`: it
+ * opens from the running call and lies over its window (6963).
  */
 
 import { useState, useMemo, useEffect } from 'react';
@@ -79,7 +79,7 @@ export default function AddParticipantSheet({
     <BottomSheet
       open={open}
       onClose={onClose}
-      layer="stacked"
+      layer="call"
       className="max-w-lg mx-auto [--sheet-max:70vh]"
     >
       <DialogTitle className="sr-only">{t('call.addParticipant')}</DialogTitle>

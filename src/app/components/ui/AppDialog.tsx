@@ -31,6 +31,11 @@
  *   - `layer="stacked"` — Overlay z-[60], Content z-[70]. Für Dialoge die
  *     über einem schon offenen Dialog liegen (Lösch-Bestätigung in
  *     ContactDetailModal über dem Kontakt-Modal).
+ *   - `layer="call"` — Content z-[110], over the call window (z-[100]). Every
+ *     sheet opened from a running call takes it (6963): `stacked` lies behind
+ *     the call, unseen, and still blocks its buttons. The veil stays under the
+ *     call window, so the call is seen undimmed above the sheet; a tap beside
+ *     the sheet still closes it. A menu inside such a sheet needs z-[111].
  *
  * `Dialog.Title`, `Dialog.Description` und `Dialog.Close` gibt es hier als
  * eigene Bausteine ({@link DialogTitle}, {@link DialogDescription},
@@ -74,7 +79,7 @@ import {
 } from './overlay';
 
 /** Exportiert, damit ein Dialog, der einen anderen öffnet, die Ebene durchreichen kann. */
-export type Layer = 'base' | 'stacked';
+export type Layer = 'base' | 'stacked' | 'call';
 type Size = 'sm' | 'md' | 'lg' | 'xl';
 
 /**
@@ -203,9 +208,10 @@ const SIZE_MAX_WIDTH_SM: Record<Size, string> = {
 };
 
 function overlayZ(layer: Layer): string {
-  return layer === 'stacked' ? 'z-[60]' : 'z-40';
+  return layer === 'base' ? 'z-40' : 'z-[60]';
 }
 function contentZ(layer: Layer): string {
+  if (layer === 'call') return 'z-[110]';
   return layer === 'stacked' ? 'z-[70]' : 'z-50';
 }
 

@@ -169,9 +169,9 @@ export default function CallQuestionsSheet({
     <BottomSheet
       open={open}
       onClose={onClose}
-      layer="stacked"
       // Over the call overlay (z-[100]); the call stays visible above the sheet.
-      className="z-[110] [--sheet-max:60vh] overflow-hidden"
+      layer="call"
+      className="[--sheet-max:60vh] overflow-hidden"
     >
       <div className="flex items-center gap-2 px-4 pb-2">
         <DialogTitle className="flex-1 text-lg font-bold">{t("spaceCall.questions.title")}</DialogTitle>

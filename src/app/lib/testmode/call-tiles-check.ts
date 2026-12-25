@@ -9,7 +9,7 @@
  * hold is in its menu.
  */
 
-import { createElement, type ComponentProps } from 'react';
+import { createElement, Fragment, useState, type ComponentProps } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { MotionConfig } from '@/app/components/ui/motion';
 import i18n from '@/i18n/i18n';
@@ -456,4 +456,90 @@ export async function watchCallWindow(signal: AbortSignal, me: string, people: (
     },
     done,
   };
+}
+
+/**
+ * 6963: what opens from the running call lies over its window. The add-participant
+ * sheet lay behind it: nothing to see, and every button of the call dead. The real
+ * call screen and the real sheets are drawn over the whole window, opened by the
+ * call's own buttons; the sheet's cross and its field must be what a finger hits
+ * there, and after closing the call's buttons are hit again. Nobody is invited.
+ */
+export async function checkSheetsOverCall(signal: AbortSignal): Promise<void> {
+  const [{ default: SpaceCallOverlay }, { default: AddParticipantSheet }] = await Promise.all([
+    import('@/app/components/SpaceCallOverlay'), import('@/app/components/AddParticipantSheet'),
+  ]);
+  const bar = wholeBar(signal);
+  const { host, root, done } = probeRoot(signal);
+  const nothing = () => {};
+  const since = Date.now();
+  const Call = () => {
+    const [adding, setAdding] = useState(false);
+    return createElement(Fragment, null,
+      createElement(SpaceCallOverlay, {
+        callState: 'active', activeSince: since, mediaType: 'video', spaceName: 'Testlauf',
+        participants: [0, 1].map((i) => ({ deviceId: `testlauf-call-tiles-${i}`, stream: null, screenStream: null })),
+        localScreenStream: null, moderatorIds: [ME], myDeviceId: ME, isScreenSharing: false,
+        getDisplayName: (id: string) => `Beispiel ${id.split('-').pop()}`, readAudioLevels: async () => new Map<string, number>(),
+        onLeave: nothing, onToggleMic: () => false, onToggleCamera: () => false, onSetCamera: async () => false, onSwitchCamera: nothing,
+        onToggleScreenShare: nothing, onMuteRemote: nothing, onKick: nothing,
+        ...bar.props, localStream: null,
+        onAddParticipant: () => setAdding(true),
+      }),
+      createElement(AddParticipantSheet, { open: adding, onClose: () => setAdding(false), onInvite: async () => 'Testlauf' }),
+    );
+  };
+  const until = async (what: string, ready: () => boolean) => {
+    for (const end = Date.now() + 10_000; !ready(); await wait(50)) {
+      signal.throwIfAborted();
+      if (Date.now() > end) throw new Error(what);
+    }
+  };
+  // What is SEEN on top: an open sheet takes the taps from the call window, and a
+  // hit test then looks through it, also at a sheet that lies hidden behind it.
+  const hit = (el: Element) => {
+    const b = boxOf(el);
+    const body = document.body.style;
+    const before = body.pointerEvents;
+    body.pointerEvents = 'auto';
+    const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    body.pointerEvents = before;
+    return !!top && el.contains(top);
+  };
+  const wordOf = (el: Element) => (el.getAttribute('aria-label') ?? el.textContent ?? '').trim();
+  const inBar = (word: string) => [...host.querySelectorAll<HTMLElement>('[data-call-bar] button')].find((el) => wordOf(el) === word);
+  try {
+    flushSync(() => root.render(createElement(Call)));
+    for (const [word, title] of [
+      [i18n.t('call.addParticipant'), i18n.t('call.addParticipant')],
+      [i18n.t('spaceCall.questions.buttonCount', { count: 1 }), i18n.t('spaceCall.questions.title')],
+    ] as const) {
+      await until(`„${word}“: die Knopfleiste des Anrufs steht nicht da`, () => !!host.querySelector('[data-call-bar] button'));
+      const button = inBar(word);
+      if (button) button.click();
+      else {
+        // A low window: the button stands in the bar's menu.
+        host.querySelector('[data-call-bar] [aria-haspopup="menu"]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+        const entry = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => wordOf(el) === word);
+        await until(`„${word}“ steht weder in der Knopfleiste noch in ihrem Menü`, () => !!entry());
+        entry()!.click();
+      }
+      const sheet = () => [...document.querySelectorAll<HTMLElement>('[role="dialog"][data-state="open"]')]
+        .find((el) => (document.getElementById(el.getAttribute('aria-labelledby') ?? '')?.textContent ?? '').trim() === title);
+      await until(`„${word}“ öffnet kein Blatt`, () => !!sheet());
+      const close = () => [...sheet()!.querySelectorAll<HTMLElement>('button')].find((el) => wordOf(el) === i18n.t('common.close'));
+      // The sheet slides in; once it stands, its cross is what a finger hits.
+      await until(`„${word}“: das Blatt liegt hinter dem Anruf-Fenster`, () => { const x = close(); return !!x && hit(x); });
+      const field = sheet()!.querySelector('input,textarea');
+      await until(`„${word}“: das Textfeld im Blatt ist verdeckt`, () => !field || !inside(boxOf(field), boxOf(sheet()!)) || hit(field));
+      close()!.click();
+      await until(`„${word}“: nach dem Schließen sind die Knöpfe des Anrufs nicht zu treffen`, () => {
+        const last = [...host.querySelectorAll('[data-call-bar] button')].pop();
+        return !sheet() && !!last && hit(last);
+      });
+    }
+  } finally {
+    done();
+    bar.done();
+  }
 }
