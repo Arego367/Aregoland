@@ -50,6 +50,8 @@ export function tileGridClass(columns: DashboardColumns): string {
  * and the tile grows if it has to; the name is never cut. How it is measured
  * stands in `fit-text.ts`. The tile's padding (and its 1 px border) are those
  * distances: icon and name are centred, so nothing else moves with them.
+ * 7028: no `overflow` on the tile. In WebKit even `clip` keeps a box with an
+ * aspect ratio from growing with its content, and the name reached the edge.
  */
 export default function DashboardTile({ tile, three, index, unread, onOpen, onImageBroken }: DashboardTileProps) {
   const { t } = useTranslation();
@@ -100,10 +102,10 @@ export default function DashboardTile({ tile, three, index, unread, onOpen, onIm
         }
         onOpen();
       }}
-      className={`flex flex-col items-center justify-center ${three ? "px-[3px]" : "px-[11px]"} py-[7px] rounded-3xl bg-surface border transition-colors shadow-lg group aspect-[4/5] relative overflow-clip focus-visible:outline-none focus-visible:ring-2 ${tile.ring} focus-visible:ring-offset-2 focus-visible:ring-offset-background ${tile.disabled ? "opacity-50 cursor-default border-line" : "border-line hover:brightness-110"}`}
+      className={`flex flex-col items-center justify-center ${three ? "px-[3px]" : "px-[11px]"} py-[7px] rounded-3xl bg-surface border transition-colors shadow-lg group aspect-[4/5] relative focus-visible:outline-none focus-visible:ring-2 ${tile.ring} focus-visible:ring-offset-2 focus-visible:ring-offset-background ${tile.disabled ? "opacity-50 cursor-default border-line" : "border-line hover:brightness-110"}`}
     >
       {/* Background Glow */}
-      <div className={`absolute inset-0 opacity-0 group-hover:opacity-10 transition-opacity duration-500 bg-gradient-to-br from-fg to-transparent`} />
+      <div className={`absolute inset-0 rounded-[inherit] opacity-0 group-hover:opacity-10 transition-opacity duration-500 bg-gradient-to-br from-fg to-transparent`} />
 
       {tile.disabled && (
         <span className="absolute top-3 end-3 px-2 py-0.5 bg-surface-2 text-fg-muted text-[10px] font-semibold uppercase tracking-wider rounded-full">
