@@ -76,6 +76,8 @@
 #       started anew at once, its network process with it (4625, 4910)
 #   kz-device mac start <folder> mac-app-keeper renew-audio    coreaudiod restarted,
 #       then the test app and Safari renewed (6554)
+#   kz-device mac start <folder> mac-app-keeper safari-grants  Safari's site settings
+#       camera and microphone for dev set to „Erlauben" at once (6960)
 #   (no word)                                             one round — launchd's call
 # Bash 3.2 (macOS): no associative arrays, no mapfile.
 set -uo pipefail
@@ -93,6 +95,14 @@ SAFARI_STATE=$BASE/mac-app-keeper.safari-renewed
 SAFARI_ROLE=safari-mac
 SAFARI_URL='https://dev.aregoland.eu/#testwelt=1'
 SAFARI_BACK_S=180
+# 6960: Safari's „Erlauben" for camera and microphone does not last: set on
+# 24.11. 08:31Z (5234), both stood on „Fragen" again on 24.12. 09:02Z — 30 days —
+# and every scenario with a camera or a microphone went red (NotAllowedError)
+# until it was set again. So it is set anew every GRANT_DAYS; the log names the
+# value found before, which shows whether it had ended earlier.
+GRANT_STATE=$BASE/mac-app-keeper.safari-grants
+GRANT_DAYS=14
+GRANT_RETRY_S=21600
 # A healthy network process logs none; 3989's onset was ~12 in ten minutes,
 # a sick one some 1,300.
 BOUND=50
@@ -227,6 +237,117 @@ safari_round() {
 	renew_safari "$net" "$why"
 }
 
+# 6960: one walk through Safari > Einstellungen > Websites with the Mac hand.
+# Every place is read from the element tree, never a fixed point; it ends 0 only
+# when both rows read „Erlauben" afterwards.
+safari_grants() {
+	PATH=/opt/homebrew/bin:/usr/local/bin:$PATH python3 - "$BASE/hand/kz-hand" dev.aregoland.eu <<'PY'
+import re, subprocess, sys, time
+HAND, SITE = sys.argv[1], sys.argv[2]
+LINE = re.compile(r'^\s*(\S+)\s+"([^"]*)"(?: = "([^"]*)")?.*?\[(-?\d+),(-?\d+) (\d+)x(\d+)\]')
+
+def hand(*args):
+    try:
+        r = subprocess.run([HAND, 'mac', *args], capture_output=True, text=True, timeout=60)
+    except subprocess.TimeoutExpired:
+        sys.exit(f'the hand did not answer: {" ".join(args)}')
+    return r.stdout + r.stderr
+
+def tree():
+    out = []
+    for line in hand('screen', '--app', 'Safari', '--no-shot').splitlines():
+        m = LINE.match(line)
+        if m:
+            out.append((m[1], m[2], m[3] or '', *map(int, m.group(4, 5, 6, 7))))
+    return out
+
+def tap(e):
+    hand('tap', str(e[3] + e[5] // 2), str(e[4] + e[6] // 2))
+    time.sleep(1)
+
+def find(t, kind, label):
+    return next((e for e in t if e[0] == kind and e[1] == label), None)
+
+def pane(cell, words):
+    # the first click on a window that is not in front only brings it there
+    for _ in range(4):
+        t = tree()
+        if any(e[0] == 'text' and words in e[2] for e in t):
+            return t
+        row = find(t, 'cell', cell)
+        if row:
+            tap(row)
+    sys.exit(f'the pane {cell} did not open')
+
+def popup(t):
+    site = next((e for e in t if e[0] == 'text' and e[2] == SITE), None)
+    box = site and next((e for e in t if e[0] == 'popup' and e[2] and abs(e[4] + e[6] / 2 - site[4] - site[6] / 2) < 14 and e[3] > site[3]), None)
+    if not box:
+        sys.exit(f'no row for {SITE}')
+    return box
+
+def choose(cell, words, value):
+    tap(popup(pane(cell, words)))
+    item = find(tree(), 'menuitem', value)
+    if not item:
+        hand('key', 'escape')
+        sys.exit(f'{cell}: the menu has no {value}')
+    tap(item)
+
+hand('launch', 'com.apple.Safari')
+hand('tap', 'Safari')
+hand('tap', 'Einstellungen …')
+time.sleep(1)
+try:
+    if not find(tree(), 'cell', 'Kamera'):
+        tab = find(tree(), 'button', 'Websites')
+        if not tab:
+            sys.exit('the settings window did not open')
+        tap(tab)
+    said = []
+    for cell, words in (('Kamera', 'auf die Kamera'), ('Mikrofon', 'auf das Mikrofon')):
+        found = popup(pane(cell, words))[2]
+        # a value that already stands is set anew through „Fragen", so its time starts over
+        if found == 'Erlauben':
+            choose(cell, words, 'Fragen')
+        choose(cell, words, 'Erlauben')
+        now = popup(pane(cell, words))[2]
+        said.append(f'{cell} {found} -> {now}')
+        if now != 'Erlauben':
+            sys.exit(', '.join(said))
+    print(', '.join(said))
+finally:
+    # only the settings window is closed, never the role's page
+    if find(tree(), 'cell', 'Kamera'):
+        hand('key', 'w', '--mod', 'cmd')
+PY
+}
+
+# 6960: the renewal, $1 says why. A failed walk is tried again after GRANT_RETRY_S.
+renew_grants() {
+	local out
+	if out=$(safari_grants 2>&1); then
+		date +%s >"$GRANT_STATE"
+		say "Safari camera and microphone for dev, $1: $(tail -1 <<<"$out")"
+	else
+		echo $(($(date +%s) - GRANT_DAYS * 86400 + GRANT_RETRY_S)) >"$GRANT_STATE"
+		say "Safari camera and microphone for dev, $1: FAILED — $(tail -1 <<<"$out")"
+		return 1
+	fi
+}
+
+grant_round() {
+	local last d
+	last=$(cat "$GRANT_STATE" 2>/dev/null || echo 0)
+	[ $(($(date +%s) - last)) -ge $((GRANT_DAYS * 86400)) ] || return 0
+	[ -n "$(safari_pid)" ] && [ -x "$BASE/hand/kz-hand" ] || return 0
+	# a hand that is up is somebody's walk: the next round looks again
+	for d in mac iphone; do
+		launchctl print "gui/$(id -u)/de.aregoland.hand.$d" 2>/dev/null | grep -q 'state = running' && return 0
+	done
+	renew_grants "every $GRANT_DAYS days"
+}
+
 # 6554: coreaudiod's 10 s microphone timeline waits over the last $1 (10m).
 timeline_waits() {
 	log show --last "${1:-10m}" --style compact --predicate 'process != "log" AND eventMessage CONTAINS "could not establish a timeline"' \
@@ -348,6 +469,12 @@ EOF
 		tail -3 "$LOG"
 		exit 0
 		;;
+	safari-grants)
+		renew_grants "asked by hand"
+		rc=$?
+		tail -1 "$LOG"
+		exit $rc
+		;;
 	audio-log)
 		# 6554: the last timeline waits in full, and what the process that wrote
 		# the last one said in the 15 s before it (which device, who asked)
@@ -398,6 +525,7 @@ esac
 audio_round
 # 4625: Safari first — it does not depend on the test app running
 safari_round
+grant_round
 app=$(app_pid)
 [ -n "$app" ] || exit 0
 why=
