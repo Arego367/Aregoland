@@ -13,7 +13,8 @@ import type { UserIdentity } from '@/app/auth/identity';
 import { loadContacts, removeContact } from '@/app/auth/contacts';
 import { deriveRoomId, encodePayload, type ContactSharePayload } from '@/app/auth/share';
 import { removePersistedChat } from '@/app/lib/chats';
-import { removeContactOutbox } from '@/app/lib/contact-outbox';
+import { getContactOutboxForTarget, removeContactOutbox } from '@/app/lib/contact-outbox';
+import { observePairingPosts } from '@/app/lib/contact-pairing';
 import { encryptStringForRecipient } from '@/app/lib/cross-owner-crypto';
 import { clearTombstone } from '@/app/lib/device-sync-tombstones';
 import { LEARNED_IDENTITY_KEYS_KEY } from '@/app/lib/learned-identity-keys';
@@ -37,6 +38,12 @@ const RESEND_WAIT_MS = 110_000;
  */
 const AWAY_MS = 112_000;
 const BACK_WAIT_MS = 50_000;
+/**
+ * 7022: how much longer a request is waited for while the server's last answer
+ * to it was the brake (429, one pot for all test devices behind one address):
+ * the window above holds one or two posts, and the app's next comes 24-36 s later.
+ */
+const BRAKE_WAIT_MS = 100_000;
 
 export interface ContactLinkRun {
   sent(): Promise<void>;
@@ -52,6 +59,11 @@ export async function contactLinkRun(me: UserIdentity, manager: P2PManager, serv
   const pastBrake = brakeWaiter(signal, 60_000);
   const lines: VirtualLine[] = [];
   let closeDialog: (() => void) | null = null;
+  /** What the server answered to this device's own requests to the two. */
+  const answers: { to: string; at: number; status: number }[] = [];
+  const unobserve = observePairingPosts(({ kind, targetDeviceId, status }) => {
+    if (kind === 'contact-request') answers.push({ to: targetDeviceId, at: Date.now(), status });
+  });
 
   const until = async (ok: () => boolean, ms = WAIT_MS) => {
     for (const stop = Date.now() + ms; Date.now() < stop && !signal.aborted;) {
@@ -74,6 +86,25 @@ export async function contactLinkRun(me: UserIdentity, manager: P2PManager, serv
       } catch { /* no frame of ours */ }
     });
     return () => asked;
+  };
+
+  /**
+   * This device's request reached `acc` within `ms`. Only a brake seen on a post
+   * made in that time gives more; a red names every post since the tap.
+   */
+  const reached = async (acc: VirtualAccount, asked: () => boolean, ms: number, missing: string) => {
+    const from = Date.now();
+    const braked = () => answers.filter((a) => a.to === acc.id && a.at >= from).at(-1)?.status === 429;
+    if (await until(asked, ms)) return;
+    for (const stop = Date.now() + BRAKE_WAIT_MS; braked() && Date.now() < stop && !signal.aborted;) {
+      // A resend the server took is given its moment on the person's line.
+      if (await until(() => asked() || !braked(), stop - Date.now()) && await until(asked, 5_000)) return;
+    }
+    if (signal.aborted) throw new Error('aborted');
+    if (braked()) throw new Error('der Server bremst Kontakt-Anfragen von dieser Adresse (429, alle Geräte dahinter zusammen, 60 pro Minute) — nicht geprüft');
+    const said = answers.filter((a) => a.to === acc.id).map((a) => `${Math.round((a.at - from) / 1000)} s: ${a.status || 'ohne Antwort'}`).join(', ') || 'nichts gesendet';
+    const open = lines.at(-1)?.ws.readyState === WebSocket.OPEN;
+    throw new Error(`${missing} (Anfragen, gezählt ab dem Warten: ${said}; Leitung der Person ${open ? 'offen' : 'zu'})`);
   };
 
   /** Opens a fresh link of `acc`, taps „Kontakt hinzufügen", gives back the title the dialog then shows. */
@@ -121,7 +152,7 @@ export async function contactLinkRun(me: UserIdentity, manager: P2PManager, serv
     async sent() {
       ownerAsked = await listen(owner);
       await mustAsk(owner);
-      if (!await until(ownerAsked, RESEND_WAIT_MS)) throw new Error('die Anfrage kam bei der Person nicht an');
+      await reached(owner, ownerAsked, RESEND_WAIT_MS, 'die Anfrage kam bei der Person nicht an');
       if (contact(owner)) throw new Error('die Person steht ohne ihr Ja in den Kontakten');
     },
     accept: () => sayYes(owner),
@@ -133,17 +164,22 @@ export async function contactLinkRun(me: UserIdentity, manager: P2PManager, serv
     async offline() {
       // The owner is a contact by now: the request `known` sent once more would share the
       // minute's four posts with this one and move its times.
-      removeContactOutbox('contact-request', owner.id);
-      removeContactOutbox('sym-pairing', owner.id);
+      // 7022: its answer may come after this and queue it anew, so it is dropped all along.
+      const dropOwners = () => {
+        for (const { kind } of getContactOutboxForTarget(owner.id)) removeContactOutbox(kind, owner.id);
+        return false;
+      };
+      dropOwners();
       await mustAsk(away);
-      await until(() => false, AWAY_MS);
+      await until(dropOwners, AWAY_MS);
       if (signal.aborted) throw new Error('aborted');
       const asked = await listen(away);
-      if (!await until(asked, BACK_WAIT_MS)) throw new Error(`die Anfrage an eine Person, die ${AWAY_MS / 1000} s offline war, kam nicht binnen ${BACK_WAIT_MS / 1000} s nach ihrer Rückkehr an`);
+      await reached(away, asked, BACK_WAIT_MS, `die Anfrage an eine Person, die ${AWAY_MS / 1000} s offline war, kam nicht binnen ${BACK_WAIT_MS / 1000} s nach ihrer Rückkehr an`);
       if (contact(away)) throw new Error('die Person steht ohne ihr Ja in den Kontakten');
       await sayYes(away);
     },
     end() {
+      unobserve();
       closeDialog?.();
       for (const l of lines) l.ws.close();
       const ids = [owner.id, away.id];

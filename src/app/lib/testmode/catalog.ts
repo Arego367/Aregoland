@@ -16287,7 +16287,8 @@ const groupContact = scenarioOf({
  */
 const contactLink = scenarioOf({
   id: 'connection.contact-link',
-  timeoutMs: 300_000,
+  // 7022: the usual run takes about 3 min; a full brake at the server may add 100 s at `sent` and at `offline`.
+  timeoutMs: 600_000,
   async run(ctx) {
     await whenCards();
     if (isAccountUnverified() || isChildLocked() || isInPersonContactOnly()) {
