@@ -5553,6 +5553,30 @@ const listPage = scenarioOf({
 });
 
 /**
+ * 4477vq (card 5 5.51): the small chat at the foot of a shared list — the real strip
+ * over a made-up conversation (list-chat-check.ts): the newest three of this list's
+ * comments, a new one stored in the 1:1 chat with the list on it, only a hint with
+ * several members. Nothing leaves this device.
+ */
+const listChat = scenarioOf({
+  id: 'calendar.list-chat',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    await whenCards();
+    const { listChatRun } = await import('@/app/lib/testmode/list-chat-check');
+    const chat = listChatRun(ctx.signal);
+    try {
+      await ctx.step('empty', async () => chat.empty());
+      await ctx.step('shown', async () => chat.shown());
+      await ctx.step('send', async () => chat.send());
+      await ctx.step('several', async () => chat.several());
+    } finally {
+      chat.done();
+    }
+  },
+});
+
+/**
  * 4477vg (card 5 5.39, 5.41, 5.46, 5.66): a shared list as the list page and
  * „+ Eintrag" write it, on the web and in the native app one rule of the core.
  * Who gets the list and a new entry, who is taken out, whose list takes
@@ -26499,6 +26523,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   taskInvites,
   taskReceived,
   listShare,
+  listChat,
   taskShare,
   taskSigns,
   taskAnswers,

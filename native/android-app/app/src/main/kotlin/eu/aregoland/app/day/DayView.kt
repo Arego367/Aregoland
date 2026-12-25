@@ -150,6 +150,9 @@ class DayView(
     val tasks = DayTasks(core, this, names, unknownName, taskSend)
     val lists = DayLists(core, this, tasks)
 
+    /** The small chat at the foot of a shared list (4477vq). */
+    val listChats = ListChats(core, this, tasks, taskSend)
+
     /** The houses' tasks on it, mine and my children's (4477rd). */
     val houses = HouseTasks(core, this, tasks)
 
@@ -1178,7 +1181,10 @@ class DayView(
     }
 
     /** The own name for „<Name> (du)" (`ownDisplayName`: `ownKnown`, else the unknown label). */
-    fun ownName(): String = names.names("ownKnown", JSONObject(), "") as? String ?: unknownName
+    fun ownName(): String = ownKnown() ?: unknownName
+
+    /** The same, null without one. */
+    internal fun ownKnown(): String? = names.names("ownKnown", JSONObject(), "") as? String
 
     /** The name an invitee is stored and sent with (`pickerName` = `peerName`: no local nickname, never the id). */
     fun inviteeName(id: String, snapshot: String?): String {

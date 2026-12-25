@@ -1,0 +1,147 @@
+package eu.aregoland.app.ui.day
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import eu.aregoland.app.R
+import eu.aregoland.app.day.ListChat
+import eu.aregoland.app.day.ListComment
+import eu.aregoland.app.ui.gallery.Glyph
+import eu.aregoland.app.ui.gallery.label
+import eu.aregoland.app.ui.gallery.mirrorInRtl
+import eu.aregoland.app.ui.people.clockText
+import eu.aregoland.app.ui.theme.Aregoland
+
+/*
+ * The small chat at the foot of a shared list (card 5 5.51, the web's
+ * `MiniChat`, cover 4477vq): how many comments, „Im Chat öffnen", the newest
+ * three in one line each and the field for a new one. With several other
+ * people only the hint.
+ */
+@Composable
+internal fun ListChatPart(list: String, chat: ListChat, acts: TaskActs) {
+    val colors = Aregoland.colors
+    val peer = chat.peer
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalDivider(color = colors.line)
+        if (peer == null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Glyph(R.drawable.ic_users_round, null, Modifier.padding(top = 2.dp), tint = colors.textMuted, size = 14.dp)
+                Small(label(R.string.day__miniChatGroupPending))
+            }
+            return@Column
+        }
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Glyph(R.drawable.ic_message_square, null, tint = colors.textMuted, size = 14.dp)
+            Text(
+                if (chat.count == 0) label(R.string.day__miniChatHeader_zero) else pluralStringResource(R.plurals.day__miniChatHeader, chat.count, chat.count.toString()),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textMuted,
+            )
+            if (chat.count > 0) {
+                TextButton(onClick = { acts.onChat(peer) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Glyph(R.drawable.ic_external_link, null, tint = colors.accent, size = 12.dp)
+                    Text(" " + label(R.string.day__miniChatOpen), style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+        if (chat.last.isEmpty()) {
+            Text(
+                label(R.string.day__miniChatEmpty),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
+                color = colors.textMuted,
+            )
+        }
+        chat.last.forEach { key(it.id) { CommentRow(it) } }
+        CommentField { text, onLost -> acts.onComment(list, text, onLost) }
+    }
+}
+
+/** Who, what in one line, and when. */
+@Composable
+private fun CommentRow(c: ListComment) {
+    val colors = Aregoland.colors
+    val author = c.author.trim().ifEmpty { if (c.mine) label(R.string.day__miniChatYou) else "" }
+    val clock = clockText(c.clock)
+    val spoken = "$author: ${c.text}, $clock"
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).clearAndSetSemantics { contentDescription = spoken },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Face(initialOf(author), c.mine, 22.dp)
+        Text(c.text, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = colors.textMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(clock, style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+    }
+}
+
+/** The field empties at once; what could not be stored comes back into it. */
+@Composable
+private fun CommentField(onSend: (String, onLost: () -> Unit) -> Unit) {
+    val colors = Aregoland.colors
+    var draft by rememberSaveable { mutableStateOf("") }
+    fun submit() {
+        val said = draft.trim()
+        if (said.isEmpty()) return
+        draft = ""
+        onSend(said) { if (draft.isEmpty()) draft = said }
+    }
+    val name = label(R.string.day__miniChatPlaceholder)
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        OutlinedTextField(
+            value = draft,
+            onValueChange = { draft = it },
+            placeholder = { Text(name) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
+            keyboardActions = KeyboardActions(onSend = { submit() }),
+            modifier = Modifier.weight(1f).semantics { contentDescription = name },
+        )
+        FilledIconButton(
+            onClick = { submit() },
+            enabled = draft.isNotBlank(),
+            modifier = Modifier.size(48.dp),
+            colors = IconButtonDefaults.filledIconButtonColors(containerColor = colors.accent, contentColor = colors.accentFg),
+        ) { Glyph(R.drawable.ic_send, label(R.string.day__miniChatSend), modifier = Modifier.mirrorInRtl(), size = 16.dp) }
+    }
+}

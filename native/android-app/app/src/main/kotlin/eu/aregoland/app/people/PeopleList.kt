@@ -207,6 +207,9 @@ class PeopleList(
     /** My contacts' device ids — the screen's unknown marker (1146b). */
     fun contactIds(): Set<String> = names.contacts().mapNotNull { it.optString("deviceId").ifEmpty { null } }.toSet()
 
+    /** The name the row of [id] carries, also where it has none here (4477vq). */
+    fun nameOf(id: String): String = rowName(id)
+
     /** The contact detail over the same core (4.23, 4477t). */
     fun detail(): ContactDetail = ContactDetail(core, bans, pairing, reports, keep)
 

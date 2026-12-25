@@ -506,7 +506,7 @@ private fun TaskPill(m: ChatView.Message, name: String) {
 
 /** `formatClockStamp`: a stored „HH:MM" in the app language's own way; anything else as it stands. */
 @Composable
-private fun clockText(stamp: String): String {
+internal fun clockText(stamp: String): String {
     val locale = appFormatLocale()
     return remember(stamp, locale) { formatClock(stamp, locale) }
 }

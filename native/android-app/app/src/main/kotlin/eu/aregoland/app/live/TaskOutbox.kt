@@ -117,10 +117,9 @@ class TaskOutbox(
     }
 
     /** A text of the chat like any other: stored there, then through the text's own queue. */
-    override fun discussion(peer: String, name: String, text: String, task: Pair<String, String>) {
+    override fun discussion(peer: String, name: String, text: String, task: Pair<String, String>): Boolean =
         ChatView(core, { self.me() }, { contact, t, msgId, at -> outbox.sendText(contact, t, msgId, at, task = task) })
             .send(peer, name, text, System.currentTimeMillis(), task)
-    }
 
     override fun revoke(msg: JSONObject, to: List<String>) {
         val id = msg.optString("taskId")

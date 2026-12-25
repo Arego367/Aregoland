@@ -89,9 +89,10 @@ import eu.aregoland.app.ui.theme.Aregoland
  * (4477vg); „Neue Liste" stands at the foot of the card (4477ra).
  *
  * A shared entry is ticked and put off as an own one (4477uq), one its creator
- * confirms is reported (4477rc). Not yet here: the small chat of a shared list
- * (4477vq), the shopping list (4477re). House tasks this device put into a list
- * stand below its entries (4477rd, AlltagHouse.kt).
+ * confirms is reported (4477rc). House tasks this device put into a list
+ * stand below its entries (4477rd, AlltagHouse.kt). At the foot of a shared
+ * list stands its small chat (4477vq, AlltagListChat.kt). Not yet here: the
+ * shopping list (4477re).
  */
 
 @Composable
@@ -202,6 +203,7 @@ private fun ListBlock(
                 R.drawable.ic_eye, shown, { onFold(fold, !shown) },
             ) { list.blocked.forEach { BlockedRow(it, acts.onOpen) } }
         }
+        list.chat?.let { ListChatPart(list.id, it, acts) }
     }
 }
 
@@ -396,8 +398,7 @@ private fun Faces(members: List<ListMember>, withState: Boolean) {
             }
             val spoken = if (withState) "${m.name}: $state" else m.name
             Box(Modifier.size(24.dp).clearAndSetSemantics { contentDescription = spoken }) {
-                val name = m.name.trim()
-                Face(if (name.isEmpty()) "?" else name.substring(0, name.offsetByCodePoints(0, 1)).uppercase(), m.mine, 22.dp)
+                Face(initialOf(m.name), m.mine, 22.dp)
                 if (withState && m.state != MemberState.OPEN) {
                     val done = m.state == MemberState.DONE
                     Box(
@@ -411,8 +412,11 @@ private fun Faces(members: List<ListMember>, withState: Boolean) {
     }
 }
 
+/** The first character of a name, „?" without one. */
+internal fun initialOf(name: String): String = name.trim().let { if (it.isEmpty()) "?" else it.substring(0, it.offsetByCodePoints(0, 1)).uppercase() }
+
 @Composable
-private fun Face(text: String, mine: Boolean, size: Dp) {
+internal fun Face(text: String, mine: Boolean, size: Dp) {
     val colors = Aregoland.colors
     Box(
         Modifier.size(size).background(if (mine) colors.accent else colors.surface2, CircleShape).border(1.dp, colors.line, CircleShape),

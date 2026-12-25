@@ -110,12 +110,13 @@ internal fun DayTab(
     onNewEvent: () -> Unit,
     acts: TaskActs,
 ) {
+    // Before the scroll: an empty page measured with it would pull the kept position up to the top (4477vq, back from the chat).
+    if (read == null) return
     Column(
         // The field of a new entry stays above the keyboard.
         Modifier.fillMaxSize().imePadding().verticalScroll(scroll).padding(horizontal = 8.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        if (read == null) return@Column
         read.reward?.let { RewardCard(it) }
         if (read.layout.shown.isEmpty()) {
             Text(

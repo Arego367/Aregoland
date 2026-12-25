@@ -20,9 +20,12 @@
         android:label="Aregoland"
         android:supportsRtl="true"
         android:theme="@style/Theme.Aregoland">
+        <!-- 4477yl: the app makes room for the keyboard itself (the root in MainActivity). Without a word here the
+             system also pushes the whole window up, and the room is made twice. -->
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

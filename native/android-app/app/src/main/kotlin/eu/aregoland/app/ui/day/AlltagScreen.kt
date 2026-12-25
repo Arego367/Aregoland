@@ -5,6 +5,7 @@ package eu.aregoland.app.ui.day
 import android.icu.text.DateFormat
 import android.icu.util.Calendar
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -123,14 +124,16 @@ import java.util.Locale
 
 /** The screen with its data: the shown month's or days' entries, read off the main thread and again on every change. */
 @Composable
-fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onChat: (person: String) -> Unit) {
     var view by rememberSaveable { mutableStateOf(VIEW_DAY) }
     var shown by rememberSaveable { mutableStateOf(DayView.today()) }
     // Tag: the shown day (`dayViewDate`).
     var shownDay by rememberSaveable { mutableStateOf(DayView.today()) }
     // Tag: which cards were folded by hand in this visit, and how far each day is scrolled — kept while a page stands over it.
     var folds by rememberSaveable { mutableStateOf(HashMap<String, Boolean>()) }
-    val dayScroll = androidx.compose.runtime.key(shownDay) { androidx.compose.foundation.rememberScrollState() }
+    // By input, never in a `key` group: this host leaves early for its pages, and a day picked on one (the group changes in the same pass
+    // the page goes) shifted the slots behind it — the app ended (4477yk).
+    val dayScroll = rememberSaveable(shownDay, saver = ScrollState.Saver) { ScrollState(0) }
     // Woche: the first shown day; null = from today on (`weekAnchor`).
     var anchor by rememberSaveable { mutableStateOf<String?>(null) }
     // 3382ce: a day tapped in Monat opens that ONE day — for this visit only; the tab brings the saved count back.
@@ -517,6 +520,8 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
                     // A new task is due on the shown day, today without a date (as on the web).
                     onNew = { taskAt = TaskStart(null, if (shownDay == today) "" else shownDay) },
                     onAddEntry = { list, title -> write(list, false) { day.lists.addEntry(list, title) } },
+                    onComment = { list, text, onLost -> write(list, false) { if (!runCatching { day.listChats.comment(list, text) }.getOrDefault(false)) onLost() } },
+                    onChat = onChat,
                     onList = { id -> listAt = ListStart(id) },
                     onKeepTask = { id -> write(id, false) { day.tasks.keepWithdrawn(id) } },
                     onDeleteTask = { id -> write(id, false) { day.tasks.deleteWithdrawn(id) } },

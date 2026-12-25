@@ -536,9 +536,14 @@ type HistoryMirror = (roomId: string, message: StoredMessage) => void;
 
 let historyMirror: HistoryMirror | null = null;
 
-/** Meldet den Geräte-Spiegel an (nur `chat-mirror-sync.ts`). */
-export function setHistoryMirror(mirror: HistoryMirror | null): void {
+/**
+ * Meldet den Geräte-Spiegel an (nur `chat-mirror-sync.ts`). Returns the one that stood before:
+ * a test run holds it for its made-up conversation and puts it back (4477vq).
+ */
+export function setHistoryMirror(mirror: HistoryMirror | null): HistoryMirror | null {
+  const before = historyMirror;
   historyMirror = mirror;
+  return before;
 }
 
 /**

@@ -91,6 +91,10 @@ internal class TaskActs(
     val onNew: () -> Unit,
     /** „+ Eintrag" at the list [list]. */
     val onAddEntry: (list: String, title: String) -> Unit,
+    /** A comment on the shared list [list]; [onLost] when it could not be stored (4477vq). */
+    val onComment: (list: String, text: String, onLost: () -> Unit) -> Unit,
+    /** „Im Chat öffnen": the 1:1 chat with [peer]. */
+    val onChat: (peer: String) -> Unit,
     /** The page of a list: the pencil at its name, or „Neue Liste" (null). */
     val onList: (id: String?) -> Unit,
     /** „Behalten" and „Löschen" at a withdrawn task and at a withdrawn list (4477ur). */

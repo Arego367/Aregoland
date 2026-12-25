@@ -33,6 +33,7 @@ import eu.aregoland.app.ui.day.AlltagHost
 import eu.aregoland.app.ui.help.HelpHost
 import eu.aregoland.app.ui.people.PeopleHost
 import eu.aregoland.app.ui.people.AddContactScreen
+import eu.aregoland.app.ui.people.PersonChatHost
 import eu.aregoland.app.ui.people.QrHost
 import eu.aregoland.app.ui.settings.SettingsHost
 import kotlinx.coroutines.Dispatchers
@@ -55,7 +56,7 @@ import kotlinx.coroutines.withContext
  * above the start page when the gate lets it through.
  */
 
-/** One place above the start page, as a saveable text: `module:<tile id>`, `menu:<entry>`, `weather`, `qr:scan`. */
+/** One place above the start page, as a saveable text: `module:<tile id>`, `menu:<entry>`, `weather`, `qr:scan`, `chat:<person id>`. */
 sealed interface Place {
     val key: String
 
@@ -76,11 +77,17 @@ sealed interface Place {
         override val key get() = "qr:scan"
     }
 
+    /** The 1:1 chat with [person] — from the small chat of a shared list (4477vq). */
+    data class Chat(val person: String) : Place {
+        override val key get() = "chat:$person"
+    }
+
     companion object {
         /** The place behind a saved key; null for a key no place has (an older app's). */
         fun of(key: String): Place? = when {
             key == "weather" -> Weather
             key == "qr:scan" -> QrScan
+            key.startsWith("chat:") -> key.removePrefix("chat:").ifEmpty { null }?.let(::Chat)
             key.startsWith("module:") -> key.removePrefix("module:").takeIf { it in TILE_NAMES }?.let(::Module)
             key.startsWith("menu:") -> MenuEntry.entries.firstOrNull { it.name == key.removePrefix("menu:") }?.let(::Menu)
             else -> null
@@ -237,7 +244,11 @@ private fun PlaceView(
         return
     }
     if (place == Place.Module("calendar") && day != null && dayPaint != null) {
-        AlltagHost(day, dayPaint, onBack, onMenu)
+        AlltagHost(day, dayPaint, onBack, onMenu, onChat = { onOpen(Place.Chat(it)) })
+        return
+    }
+    if (place is Place.Chat && people != null) {
+        PersonChatHost(people, place.person, onBack, onMenu)
         return
     }
     if (place == Place.Menu(MenuEntry.SETTINGS) && settings != null) {
@@ -256,6 +267,7 @@ private fun PlaceView(
         is Place.Menu -> placeholderFor(place.entry)
         Place.Weather -> weatherPlaceholder()
         Place.QrScan -> placeholderFor(MenuEntry.QR_CODE)
+        is Place.Chat -> placeholderFor("menschen")
     }
     ModulePlaceholderScreen(page, onBack, onMenu)
 }

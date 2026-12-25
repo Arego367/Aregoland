@@ -11,12 +11,18 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -133,12 +139,15 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             AregolandTheme {
-                StartScreen(
-                    state = CoreSession.state,
-                    onRetry = { CoreSession.retry(this) },
-                    onWipe = { CoreSession.wipe(this) },
-                ) {
-                    (CoreSession.state as? CoreHost.CoreStart.Open)?.let { AppEntry(it.core, CoreSession.world(this)) }
+                // 4477yl: every page ends above the keyboard here, in one place; a page's own `imePadding` then adds nothing.
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding(), propagateMinConstraints = true) {
+                    StartScreen(
+                        state = CoreSession.state,
+                        onRetry = { CoreSession.retry(this@MainActivity) },
+                        onWipe = { CoreSession.wipe(this@MainActivity) },
+                    ) {
+                        (CoreSession.state as? CoreHost.CoreStart.Open)?.let { AppEntry(it.core, CoreSession.world(this@MainActivity)) }
+                    }
                 }
             }
         }

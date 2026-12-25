@@ -11560,6 +11560,15 @@
             "leave": "Wer meine Aufgabe verlässt, steht nicht mehr darin"
           }
         },
+        "list-chat": {
+          "title": "Kleines Gespräch an einer geteilten Liste",
+          "steps": {
+            "empty": "Ohne Kommentar steht der Hinweis da und kein Weg in den Chat",
+            "shown": "Zu sehen sind die letzten drei Kommentare dieser Liste, gezählt werden alle",
+            "send": "Ein Kommentar steht mit der Liste im Chat und wartet auf den Versand",
+            "several": "Bei mehreren Mitgliedern steht nur der Hinweis"
+          }
+        },
         "list-share": {
           "title": "Geteilte Liste: Seite und Einträge",
           "steps": {

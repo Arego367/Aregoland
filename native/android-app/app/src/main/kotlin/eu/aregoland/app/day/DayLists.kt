@@ -71,6 +71,8 @@ data class DayList(
     val withdrawn: Withdrawn?,
     /** The same of my own shared list. */
     val sending: TaskSending?,
+    /** The small chat at its foot; null with nobody else on it (4477vq). */
+    val chat: ListChat?,
 )
 
 /**
@@ -96,6 +98,7 @@ class DayLists internal constructor(private val core: AppCore, private val day: 
         }
         val entries = rows.flatten().filter { it.optBoolean("visible") }.flatMap { r -> listOfNotNull(r.optJSONObject("entry")) + tasks.records(r.optJSONArray("subs")) }
         val mine = stored.map(tasks.signs::ofList)
+        val chats = day.listChats.of(stored, own)
         val sent = tasks.signs.states((mine.filterNotNull() + entries.mapNotNull(tasks.signs::ofFacts)).distinct())
         return stored.mapIndexed { i, list ->
             val (visible, held) = rows[i].partition { it.optBoolean("visible") }
@@ -117,6 +120,7 @@ class DayLists internal constructor(private val core: AppCore, private val day: 
                 adds = list.member("revoked") !is JSONObject && list.member("viewer") != true,
                 withdrawn = (list.member("revoked") as? JSONObject)?.let { Withdrawn(list.optString("id"), it.member("origin") == "removed") },
                 sending = mine[i]?.let { sent[it] },
+                chat = chats[list.optString("id")],
             )
         }
     }

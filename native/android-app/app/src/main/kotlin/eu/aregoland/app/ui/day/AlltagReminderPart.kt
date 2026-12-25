@@ -5,6 +5,7 @@ package eu.aregoland.app.ui.day
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,12 +19,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -159,21 +159,49 @@ internal fun ReminderPart(day: DayView, rows: List<ReminderRow>, onChange: (List
     }
 }
 
+/**
+ * The closed face of a select: the chosen [text] whole and a chevron. No text
+ * field: that one cuts a long choice mid-word on its single line (4477yn),
+ * while here it goes on in a second line, parted at a syllable.
+ */
+@Composable
+internal fun SelectFace(text: String, name: String, expanded: Boolean, enabled: Boolean, modifier: Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val line = when {
+        !enabled -> scheme.onSurface.copy(alpha = 0.12f)
+        expanded -> scheme.primary
+        else -> scheme.outline
+    }
+    Row(
+        modifier
+            .focusable(enabled)
+            // The menu's anchor already says open or closed, so the choice is read with the name.
+            .semantics(mergeDescendants = true) { contentDescription = if (text.isEmpty()) name else "$name: $text" }
+            .heightIn(min = 56.dp)
+            .border(if (expanded) 2.dp else 1.dp, line, OutlinedTextFieldDefaults.shape)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text,
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (enabled) scheme.onSurface else scheme.onSurface.copy(alpha = 0.38f),
+        )
+        Glyph(if (expanded) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, contentDescription = null)
+    }
+}
+
 /** A plain select (0.1.32) of [options] (id to shown text). */
 @Composable
 internal fun PickSelect(options: List<Pair<String, String>>, value: String, name: String, modifier: Modifier, onPick: (String) -> Unit) {
     val enabled = !LocalLookOnly.current
     var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it && enabled }, modifier = modifier) {
-        OutlinedTextField(
-            value = options.firstOrNull { it.first == value }?.second.orEmpty(),
-            onValueChange = {},
-            readOnly = true,
-            enabled = enabled,
-            singleLine = true,
-            trailingIcon = { Glyph(if (expanded) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, contentDescription = null) },
-            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
-            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled).semantics { contentDescription = name },
+        SelectFace(
+            options.firstOrNull { it.first == value }?.second.orEmpty(), name, expanded, enabled,
+            Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled),
         )
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             options.forEach { (id, text) ->

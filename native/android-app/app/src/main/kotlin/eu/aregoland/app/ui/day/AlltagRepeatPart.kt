@@ -15,7 +15,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuAnchorType
@@ -248,16 +247,7 @@ private fun UnitSelect(unit: String, n: Int, name: String, modifier: Modifier, o
     var expanded by remember { mutableStateOf(false) }
     fun word(u: String) = if (n == 1) UNIT_ONE.getValue(u) else UNIT_MANY.getValue(u)
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it && enabled }, modifier = modifier) {
-        OutlinedTextField(
-            value = label(word(unit)),
-            onValueChange = {},
-            readOnly = true,
-            enabled = enabled,
-            singleLine = true,
-            trailingIcon = { Glyph(if (expanded) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, contentDescription = null) },
-            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
-            modifier = Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled).semantics { contentDescription = name },
-        )
+        SelectFace(label(word(unit)), name, expanded, enabled, Modifier.fillMaxWidth().menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled))
         ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             UNITS.forEach { u ->
                 DropdownMenuItem(

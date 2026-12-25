@@ -1,0 +1,114 @@
+/**
+ * 4477vq — the small chat at the foot of a shared list (card 5 5.51), run by
+ * `calendar.list-chat`: the real strip over a made-up conversation. Its way out is
+ * caught before the sending side hears of it and the own devices' mirror is held for
+ * the one click, so nothing leaves this device; the conversation is cleared at the end.
+ */
+
+import { createElement } from 'react';
+import { flushSync } from 'react-dom';
+import i18n from '@/i18n/i18n';
+import MiniChat from '@/app/components/MiniChat';
+import { deriveRoomId } from '@/app/auth/share';
+import { clearHistory, loadHistory, saveHistory, setHistoryMirror, type StoredMessage } from '@/app/lib/chats';
+import { probeRoot } from '@/app/lib/testmode/probe-root';
+
+const ME = 'tm-listchat-me';
+const PEER = 'tm-listchat-peer';
+const LIST = 'tm-listchat-list';
+const TITLE = 'Testlauf: Einkauf';
+const SEND = 'aregoland-send-task-discussion';
+const t = (k: string, o?: Record<string, unknown>) => i18n.t(k, o) as string;
+
+export interface ListChatRun {
+  empty(): void;
+  shown(): void;
+  send(): void;
+  several(): void;
+  done(): void;
+}
+
+export function listChatRun(signal: AbortSignal): ListChatRun {
+  const room = deriveRoomId(ME, PEER);
+  const probe = probeRoot(signal, 'position:fixed;left:-10000px;top:0;width:360px');
+  const { host } = probe;
+  const sent: Array<Record<string, unknown>> = [];
+  const caught = (e: Event) => {
+    const detail = (e as CustomEvent<Record<string, unknown>>).detail;
+    if (detail?.peerDeviceId !== PEER) return;
+    e.stopImmediatePropagation();
+    sent.push(detail);
+  };
+  window.addEventListener(SEND, caught, true);
+  let over = false;
+  const done = () => {
+    if (over) return;
+    over = true;
+    signal.removeEventListener('abort', done);
+    probe.done();
+    window.removeEventListener(SEND, caught, true);
+    clearHistory(room);
+  };
+  signal.addEventListener('abort', done, { once: true });
+
+  let drawn = 0;
+  const draw = (several = false) => flushSync(() => probe.root.render(createElement(MiniChat, {
+    key: drawn++, containerId: LIST, containerTitle: TITLE, roomId: several ? null : room, peerDeviceId: several ? null : PEER,
+    peerName: several ? null : 'Testlauf Gegenüber', myDeviceId: ME, myName: '', multiMemberReadOnly: several, onOpenChat: () => {},
+  })));
+  const rows = () => [...host.querySelectorAll<HTMLElement>('[data-mini-chat-msg]')].map((el) => el.dataset.miniChatMsg).join();
+  const says = (text: string) => (host.textContent ?? '').includes(text);
+  const opens = () => [...host.querySelectorAll('button')].some((b) => (b.textContent ?? '').trim() === t('day.miniChatOpen'));
+  const message = (id: string, list?: string): StoredMessage => ({
+    id, text: `Testlauf ${id}`, sender: 'them', timestamp: '08:00', status: 'delivered',
+    ...(list ? { type: 'task_discussion_marker', relatedTaskId: list, relatedTaskTitle: TITLE } : { type: 'text' }),
+  });
+
+  return {
+    done,
+    empty() {
+      clearHistory(room);
+      draw();
+      if (!says(t('day.miniChatEmpty')) || rows()) throw new Error(`without a comment the strip shows: ${host.textContent}`);
+      if (opens()) throw new Error('„Im Chat öffnen" stands without a comment');
+    },
+    shown() {
+      const stored = [message('a', LIST), message('b', LIST), message('plain'), message('c', LIST), message('other', 'tm-listchat-other'), message('d', LIST)];
+      if (!saveHistory(room, stored, { mirror: false }).holds('d')) throw new Error('the made-up conversation was not stored');
+      draw();
+      if (rows() !== 'b,c,d') throw new Error(`the strip shows ${rows() || 'nothing'} instead of b,c,d`);
+      if (!says(t('day.miniChatHeader', { count: 4 }))) throw new Error(`it does not count four: ${host.textContent}`);
+      if (!opens()) throw new Error('„Im Chat öffnen" is missing');
+    },
+    send() {
+      const field = host.querySelector<HTMLInputElement>('input');
+      const button = [...host.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === t('day.miniChatSend'));
+      if (!field || !button) throw new Error('field or send button is missing');
+      if (!button.disabled) throw new Error('an empty comment can be sent');
+      flushSync(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, '  Testlauf Hallo ');
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      const mirror = setHistoryMirror(null);
+      try {
+        flushSync(() => button.click());
+      } finally {
+        setHistoryMirror(mirror);
+      }
+      const last = loadHistory(room).at(-1);
+      if (last?.text !== 'Testlauf Hallo' || last.sender !== 'me' || last.type !== 'task_discussion_marker' || last.relatedTaskId !== LIST || last.relatedTaskTitle !== TITLE) {
+        throw new Error(`in the 1:1 chat stands ${JSON.stringify(last)}`);
+      }
+      if (last.status !== 'pending') throw new Error(`it says „${last.status}" before anything went out`);
+      const out = sent[0];
+      if (sent.length !== 1 || out.msgId !== last.id || out.relatedTaskId !== LIST || out.text !== last.text) throw new Error(`handed over: ${JSON.stringify(sent)}`);
+      if (field.value) throw new Error('the field keeps the sent text');
+      if (!rows().endsWith(last.id)) throw new Error('the comment does not stand in the strip');
+    },
+    several() {
+      draw(true);
+      if (!says(t('day.miniChatGroupPending'))) throw new Error('the hint for several members is missing');
+      if (host.querySelector('input, button')) throw new Error('with several members it still takes a comment');
+    },
+  };
+}

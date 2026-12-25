@@ -72,6 +72,8 @@ class ChatView(
         val reply: Pair<String, String>?,
         /** The task a discussion marker names. */
         val taskTitle: String?,
+        /** And its id: a task's or a shared list's (5.51). */
+        val taskId: String? = null,
         /** Where its bytes lie in the media store, when they do. */
         val mediaId: String? = null,
         /** Its bytes inline (a data URL or bare base64), when they were not moved to the store. */
@@ -222,6 +224,7 @@ class ChatView(
             edited = m.optBoolean("isEdited"),
             fileName = (m.opt("fileName").orNull() as? String)?.ifEmpty { null },
             reply = reply,
+            taskId = (m.opt("relatedTaskId").orNull() as? String)?.ifEmpty { null },
             taskTitle = (m.opt("relatedTaskTitle").orNull() as? String)?.ifEmpty { null },
             mediaId = (m.opt("mediaId").orNull() as? String)?.ifEmpty { null },
             fileData = (m.opt("fileData").orNull() as? String)?.ifEmpty { null },
