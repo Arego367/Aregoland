@@ -20090,16 +20090,21 @@ const houseTesthausUnpair = scenarioOf({
  *    state (`requestSpaceSyncFromFounder`, copied onto the line) reaches the
  *    founder's lines through the node, chrome-laptop answers with its sealed
  *    `/space-sync` copy, and the node hands it here as `space_sync_enc` for
- *    the Testhaus. On the founder itself skipped: it is the side that answers.
+ *    the Testhaus. The ask goes out again every 15 s, as the app's own return
+ *    asks do (`RETURN_ASK_RETRY_MS`): a delivery reloads all devices within
+ *    seconds, and an ask that reaches the founder's page as it closes is gone
+ *    (7062). On the founder itself skipped: it is the side that answers.
  * The room is left again when this run joined it. Sender-key shares and MLS
  * commits ride the same two node paths (key share beside the sync ask in
  * house-keys-line.js; commits, file chunks and posts as room frames byte for
  * byte) and are held by their smokes, not sent here: a made-up key or commit
  * would land in the other members' houses. Figures: `backfill` (posts the
- * node handed back), `syncMs`.
+ * node handed back), `syncMs` (from the last ask to the answer), `syncAsks`
+ * (asks until the answer came — more than 1 while nobody reloads is a finding).
  */
 const TRANSPORT_WAIT_MS = 20_000;
 const TRANSPORT_SYNC_WAIT_MS = 60_000;
+const TRANSPORT_SYNC_ASK_EVERY_MS = 15_000;
 
 /** Waits for the first house-line frame of `spaceId` that `match` takes; registered before `send` runs. */
 async function houseLineAnswer(spaceId: string, match: (f: HouseLineFrame) => boolean, send: () => unknown, waitMs: number, signal: AbortSignal, what: string): Promise<HouseLineFrame> {
@@ -20154,6 +20159,7 @@ const houseTransport = scenarioOf({
     let joinedHere = false;
     let backfill = 0;
     let syncMs = 0;
+    let syncAsks = 0;
     try {
       await ctx.step('room', async () => {
         if (held) return;
@@ -20182,18 +20188,24 @@ const houseTransport = scenarioOf({
         ctx.skip('sync', 'the founder answers this ask on the members’ runs');
       } else {
         await ctx.step('sync', async () => {
-          const t0 = Date.now();
-          await houseLineAnswer(sp.id,
-            (f) => f.type === 'space_sync_enc' && f.space_id === sp.id,
-            () => { void requestSpaceSyncFromFounder(sp.id, sp.founderId); }, TRANSPORT_SYNC_WAIT_MS, ctx.signal, 'der Hausstand vom Gründer');
-          syncMs = Date.now() - t0;
+          let askedAt = 0;
+          const ask = () => { askedAt = Date.now(); syncAsks++; void requestSpaceSyncFromFounder(sp.id, sp.founderId); };
+          const again = setInterval(ask, TRANSPORT_SYNC_ASK_EVERY_MS);
+          try {
+            await houseLineAnswer(sp.id,
+              (f) => f.type === 'space_sync_enc' && f.space_id === sp.id,
+              ask, TRANSPORT_SYNC_WAIT_MS, ctx.signal, 'der Hausstand vom Gründer');
+          } finally {
+            clearInterval(again);
+          }
+          syncMs = Date.now() - askedAt;
           testhausDiag('transport-sync', sp.id);
         });
       }
     } finally {
       if (joinedHere && !houseRoomsHeld().includes(room)) sendOnHouseLine(sp.id, { type: 'room_leave', room });
     }
-    ctx.figures?.({ backfill, syncMs });
+    ctx.figures?.({ backfill, syncMs, syncAsks });
   },
 });
 
