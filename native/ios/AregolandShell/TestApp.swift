@@ -86,7 +86,7 @@ enum TestApp {
         // does; without `webRenewals` the page counted each renewal as a restart
         // (grosseltern's neustart alarm, 20.12) and no row told a renewal, a
         // process end or the page's own reload apart.
-        let page = await MainActor.run { (PageCounts.ends, PageCounts.loadFails, PageCounts.reloads, PageCounts.renewals) }
+        let page = await MainActor.run { (PageCounts.ends, PageCounts.loadFails, PageCounts.reloads, PageCounts.renewals, PageCounts.processSince) }
         out["webEnds"] = page.0
         out["webLoadFails"] = page.1
         out["webReloads"] = page.2
@@ -96,6 +96,8 @@ enum TestApp {
         // 6694: from which process age (minutes) a reload is made in a fresh
         // process — the test page reloads itself past it (testmode/new-code.ts).
         out["webRenewAfterMin"] = Int(PageReturn.renewAfterSeconds / 60)
+        // … and how old that process is: it outlives the page's own reloads.
+        out["webProcessMin"] = Int(Date().timeIntervalSince(page.4) / 60)
         // 5496d: which shell runs — the build's UTC minute (apple-common.sh
         // APPLE_BUILD); the version beside the page's build hash stays 0.0.4
         // for every shell, so a tester could not tell an old shell from a new.

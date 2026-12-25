@@ -192,6 +192,10 @@ enum PageCounts {
     static var reloads = 0
     /// 5496: the page's aged process renewed at its own reload (`webRenewals`).
     static var renewals = 0
+    /// 5496: when the page's current process started — with its web view, or
+    /// after the system ended the one before (the next load starts a new one).
+    /// 6694: here, so that the test page can read its age (`webProcessMin`).
+    static var processSince = Date()
 }
 
 final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
@@ -204,9 +208,6 @@ final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
     private var activeObserver: NSObjectProtocol?
     /// 5496: the view that can put a fresh web view in place of this one.
     weak var host: ShellHost?
-    /// 5496: when the page's current process started — with its web view, or
-    /// after the system ended the one before (the next load starts a new one).
-    private var processSince = Date()
     /// 6694: asks the page whether it still answers (PageReturn `askEverySeconds`).
     private var asking: Timer?
     /// 6694: since when a question to the page stands unanswered.
@@ -221,7 +222,7 @@ final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
     /// A renewed web view (5496) is watched in place of the old one.
     func watch(_ webView: WKWebView) {
         view = webView
-        processSince = Date()
+        PageCounts.processSince = Date()
         askedSince = nil
         guard activeObserver == nil else { return }
         asking = Timer.scheduledTimer(withTimeInterval: PageReturn.askEverySeconds, repeats: true) { [weak self] _ in
@@ -349,7 +350,7 @@ final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
     /// that one load is not trusted — PageReturn tries again until a page speaks (6694), each time in a fresh web view.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         PageCounts.ends += 1
-        processSince = Date()
+        PageCounts.processSince = Date()
         NSLog("KZPAGE the page's process ended")
         act(pageReturn.on(.terminated), webView, why: "process ended", fresh: true, ended: true)
     }
@@ -382,7 +383,7 @@ final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
            let host, host.webView === webView, renewAtReload(webView) {
             decisionHandler(.cancel)
             PageCounts.renewals += 1
-            NSLog("KZPAGE renewing the page's process at its reload (%.1f h old)", Date().timeIntervalSince(processSince) / 3600)
+            NSLog("KZPAGE renewing the page's process at its reload (%.1f h old)", Date().timeIntervalSince(PageCounts.processSince) / 3600)
             DispatchQueue.main.async { host.renew(at: url) }
             return
         }
@@ -404,7 +405,7 @@ final class ShellCoordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
     /// 5496: the page's own reload goes to a fresh process once its process aged.
     private func renewAtReload(_ webView: WKWebView) -> Bool {
         let capturing = webView.cameraCaptureState != .none || webView.microphoneCaptureState != .none
-        return PageReturn.renewAtReload(processAgeSeconds: Date().timeIntervalSince(processSince), capturing: capturing)
+        return PageReturn.renewAtReload(processAgeSeconds: Date().timeIntervalSince(PageCounts.processSince), capturing: capturing)
     }
 
     /// Camera and microphone only for the bundle's own page (calls, photos);

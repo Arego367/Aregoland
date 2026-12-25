@@ -79,21 +79,34 @@ export async function reloadForNewCode(busy: () => boolean = () => false, waitMs
  * 6694: how far past the shell's own bound the Apple test page reloads itself,
  * so its web process has always passed that age.
  */
-export const AGED_PAGE_MARGIN_MS = 5 * 60_000;
+const AGED_MARGIN_MIN = 5;
+
+/** 6694: how often the round asks the shell for its process's age — and the least age of a page that reloads for it. */
+export const AGED_ASK_MS = 10 * 60_000;
+let agedAskedAt = 0;
 
 /**
  * 6694: a reload used to come only with a new build on dev. From 19 to
  * 21.12.2026 none landed: the elternteil iPhone's page ran 31 h and 36 h, its
- * web process grew and iOS killed it at 1.7 GB. So the aged page reloads
- * between two rounds without a new build too; `true` = the reload is on its
- * way. The Apple shell makes that reload in a fresh process once the old one
- * has passed its bound (`PageReturn.renewAfterSeconds`), and it alone names the
- * bound (`webRenewAfterMin`) — elsewhere a reload brings no fresh process.
+ * web process grew and iOS killed it at 1.7 GB. So the page reloads between two
+ * rounds without a new build too, once its web process has aged; `true` = the
+ * reload is on its way. The Apple shell makes that reload in a fresh process
+ * past its bound (`PageReturn.renewAfterSeconds`), and it alone names the bound
+ * (`webRenewAfterMin`) — elsewhere a reload brings no fresh process.
+ *
+ * The age is the PROCESS's (`webProcessMin`), not the page's: the process
+ * outlives a build's reload that comes just before the bound, and by the page's
+ * age the next one would come only after nearly twice the bound. The page's own
+ * age is the brake: should the shell not renew (camera or microphone running),
+ * the next try waits {@link AGED_ASK_MS}.
  */
-export async function reloadAgedPage(busy: () => boolean = () => false, ageMs = Date.now() - performance.timeOrigin): Promise<boolean> {
-  if (ageMs < 60 * 60_000 || busy()) return false; // young: the shell is not asked every round
-  const after = (await askShell())?.webRenewAfterMin;
-  if (typeof after !== 'number' || ageMs < after * 60_000 + AGED_PAGE_MARGIN_MS || busy()) return false;
+export async function reloadAgedPage(busy: () => boolean = () => false, now = Date.now(), pageStart = performance.timeOrigin): Promise<boolean> {
+  if (now - Math.max(pageStart, agedAskedAt) < AGED_ASK_MS || busy()) return false;
+  agedAskedAt = now;
+  const shell = await askShell();
+  const after = shell?.webRenewAfterMin;
+  const age = shell?.webProcessMin;
+  if (typeof after !== 'number' || typeof age !== 'number' || age < after + AGED_MARGIN_MIN || busy()) return false;
   window.location.reload();
   return true;
 }
