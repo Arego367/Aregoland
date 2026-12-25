@@ -16,6 +16,11 @@
 //!   default MIME), where the body starts (a byte offset, 5956), and the
 //!   kind of a medium from its MIME or its DataURL head;
 //! * **the view** (`view`): full original and/or preview at this device;
+//! * **an original from the cloud** (`isDataUrl`, 5988f): without the raw
+//!   envelope only a DataURL counts, anything else is no original;
+//! * **the consent to reduce** (`consent`, `consentRaw`, 940, 5988f): off
+//!   unless this device's stored text is exactly `1`; a yes is written as
+//!   `1`, a no takes the stored text away;
 //! * **the reduction to the preview** (`reduce`, `gate`, `freed`, 851ag/940):
 //!   nothing without this device's consent, the raw-bytes way and the
 //!   DataURL way, the `shouldMakePreview` gate, and the bytes freed —
@@ -101,6 +106,14 @@ pub fn raw_read(probe: &str) -> Option<(Value, usize)> {
         .filter(|m| crate::js::truthy(Some(m)))
         .unwrap_or_else(|| json!(OCTET));
     Some((mime, end))
+}
+
+/// The stored text of a given consent.
+pub const CONSENT_ON: &str = "1";
+
+/// `mayReplaceOriginalWithPreview`: only an explicit yes counts.
+pub fn consent(raw: Option<&str>) -> bool {
+    raw == Some(CONSENT_ON)
 }
 
 /// What lies at a stored record, without its bytes.
@@ -336,6 +349,9 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
                 json!(gate(Some((&opt_text(i, "mime")?.unwrap_or_default(), size(i, "size")?))))
             }
         },
+        "isDataUrl" => json!(text(&a, "lead")?.starts_with("data:")),
+        "consent" => json!(consent(opt_text(&a, "raw")?.as_deref())),
+        "consentRaw" => json!(flag(&a, "allowed")?.then_some(CONSENT_ON)),
         "freed" => json!(num_text(freed(size(&a, "original")?, size(&a, "preview")?))),
         other => return Err(bad(format!("no question `{other}`"))),
     })

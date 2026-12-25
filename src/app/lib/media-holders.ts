@@ -39,7 +39,7 @@ import { definePot, registerSyncPot, syncUpsert, type SyncPotSpec } from "@/app/
 import { localKey } from "@/app/lib/local-store";
 import { getAccountRoster } from "@/app/lib/account-devices";
 import {
-  setChatMediaHoldingListener, listChatMediaMeta, getChatMedia, type ChatMediaOrigin,
+  setChatMediaHoldingListener, listChatMediaMeta, getChatMedia, holdsOriginal, type ChatMediaOrigin,
 } from "@/app/lib/chat-media";
 import { setAttachmentHoldingListener, listAttachmentIds } from "@/app/lib/group-attachments";
 import { actCard, cardsReady, queryCard, queryCardOr, whenCards, CoreCard } from "@/app/lib/core/app-core";
@@ -64,14 +64,23 @@ export const MEDIA_HOLDERS_KEY = localKey("aregoland_media_holders", { travels: 
 /** Feuert nach jeder übernommenen Fern-Änderung — offene Blasen lesen neu. */
 export const MEDIA_HOLDERS_CHANGED_EVENT = "aregoland-media-holders-changed";
 
-export const MEDIA_HOLDER_BUCKETS = 64;
-/** Gesammelt senden: ein Stapel neuer Fotos wird eine Änderung je Eimer. */
-const FLUSH_DELAY_MS = 1_500;
-/** Abgleich mit dem Medien-Speicher nach dem Start — nicht im Start-Gedränge. */
-const RECONCILE_DELAY_MS = 20_000;
+/**
+ * 5988f: how long changed buckets are gathered before they are sent, and how
+ * long after the start the reports are compared with the media stores — the
+ * core's numbers (card App part `retrieval`, start module: the timer is set
+ * before the cards module stands).
+ */
+function holderNumbers(): { flushMs: number; reconcileMs: number } {
+  return queryCard(CoreCard.App, { retrieval: { q: "numbers", a: "{}" } });
+}
 
 const ask = <T>(q: Record<string, unknown>): T => queryCard<T>(CoreCard.Cloud, { holders: q });
 const act = <T>(a: Record<string, unknown>): T => actCard<T>(CoreCard.Cloud, { holders: a });
+
+/** How many buckets a device's reports are spread over. */
+export function mediaHolderBuckets(): number {
+  return ask<number>({ q: "buckets" });
+}
 
 /** FNV-1a über die Kennung → Eimer. Stabil auf jedem Gerät. */
 export function mediaHolderBucketOf(mediaId: string): number {
@@ -146,7 +155,7 @@ export function noteMediaHoldingSoon(mediaId: string, held: boolean): void {
 
 function scheduleFlush(): void {
   if (!wired || flushTimer) return;
-  flushTimer = setTimeout(() => { flushTimer = null; flushMediaHolders(); }, FLUSH_DELAY_MS);
+  flushTimer = setTimeout(() => { flushTimer = null; flushMediaHolders(); }, holderNumbers().flushMs);
   (flushTimer as { unref?: () => void }).unref?.();
 }
 
@@ -225,7 +234,7 @@ export async function reconcileMediaHolders(): Promise<void> {
     if (step.act === "hold") { notes.push({ id: step.id, held: true }); continue; }
     try {
       const media = await getChatMedia(step.id);
-      if (media && (media.blob || media.dataUrl)) notes.push({ id: step.id, held: true });
+      if (holdsOriginal(media)) notes.push({ id: step.id, held: true });
     } catch { /* nächster Start */ }
   }
   noteMediaHoldings(notes);
@@ -256,6 +265,6 @@ export function initMediaHolderSync(): void {
     registerSyncPot(mediaHolderPot);
     if (dirty.size) scheduleFlush();
   });
-  const t = setTimeout(() => { void reconcileMediaHolders(); }, RECONCILE_DELAY_MS);
+  const t = setTimeout(() => { void reconcileMediaHolders(); }, holderNumbers().reconcileMs);
   (t as { unref?: () => void }).unref?.();
 }

@@ -12,6 +12,9 @@
 //!   one reporting is a hint, not a no (1830f) — an own device reachable now
 //!   gives a round of asking (`ask`), else `others-offline` while the account
 //!   has other devices and `none` when this is its only one.
+//! * **the holders' beat** (`numbers`, 5988f): a batch of new media goes to
+//!   the own devices as one change after 1.5 s; the reports are compared with
+//!   the media stores 20 s after the start, outside its rush.
 //!
 //! The byte transport's answers (is it running, whom of the holders it
 //! reaches, whether any own device is reachable) are asked lazily as the web
@@ -24,6 +27,11 @@ use serde_json::{json, Value};
 
 use crate::jsv::wire::Members;
 use crate::viewmodel::CoreError;
+
+/// How long changed holder buckets are gathered before they are sent.
+pub const HOLDER_FLUSH_MS: u32 = 1_500;
+/// How long after the start the holder reports are compared with the stores.
+pub const HOLDER_RECONCILE_MS: u32 = 20_000;
 
 fn bad(why: String) -> CoreError {
     CoreError::Format(format!("retrieval: {why}"))
@@ -133,6 +141,7 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
     let a: Value = serde_json::from_str(&a).map_err(|e| bad(format!("the arguments: {e}")))?;
     let Value::Object(a) = a else { return Err(bad("the arguments are no object".into())) };
     match q.as_str() {
+        "numbers" => Ok(json!({ "flushMs": HOLDER_FLUSH_MS, "reconcileMs": HOLDER_RECONCILE_MS })),
         "state" => {
             let flag = |k: &str| -> Result<Option<bool>, CoreError> {
                 match a.get(k) {

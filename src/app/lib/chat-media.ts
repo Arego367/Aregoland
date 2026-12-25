@@ -24,14 +24,15 @@
 
 import type { BinarySource, BinaryMediaKind } from "@/app/lib/cloud-backup-engine";
 import type { CloudBackupCategoryId } from "@/app/lib/cloud-backup-scope";
-import { makePreviewFromDataUrl, makePreview, dataUrlToBlob } from "@/app/lib/media-preview";
+import { makePreviewFromDataUrl, makePreview, dataUrlToBlob, mimeOf } from "@/app/lib/media-preview";
 import { mayReplaceOriginalWithPreview } from "@/app/lib/media-reduce-consent";
 import { bytesToBase64 } from "@/app/lib/file-chunk-store";
 import { logDiag } from "@/app/lib/diagnostics";
 import { sealText, openText, sealBlob, openBlob, isSealedBytes, type SealedBytes } from "@/app/lib/media-at-rest";
 import { writeLocal, writeLocalBackground, localKey, movedLocalKey, localStorageKeys, readLocal } from "@/app/lib/local-store";
 import { diagErrorText } from "@/app/lib/diag-error";
-import { CoreCard, queryCard } from "@/app/lib/core/app-core";
+import { CoreCard, queryCard, whenCards } from "@/app/lib/core/app-core";
+import { mirrorOrigins } from "@/app/lib/media-pressure-rules";
 
 /*
  * 4933i (cover 5656): the rules are the core's — card App, four parts
@@ -90,26 +91,12 @@ function mediaOf(media: ChatMedia | null): unknown {
 }
 
 /**
- * Ab welcher Größe ein Medium roh als Blob liegt statt als DataURL.
- *
- * Unterhalb bleibt alles beim bewährten Weg: DataURL, Spiegelbild-Reduzierung,
- * Sicherung als Text, Geräte-Spiegel mit Bytes. Der Blob-Weg ist NUR für das
- * gedacht, was als Zeichenkette gar nicht mehr geht — sonst würde ein Foto von
- * 200 KB ohne Not durch einen zweiten Apparat laufen.
- *
- * 8 MiB: deutlich über allem, was Kamera und Sprachaufnahme erzeugen, und weit
- * unter der Zeichenketten-Grenze — dazwischen ist der alte Weg unbedenklich.
- *
- * 4933i: the core decides by this border (`chatmediaform`,
- * `BLOB_MEDIA_MIN_BYTES` in `chat_media_form.rs`); the value stays here for
- * the readers that name it.
+ * Rohe Bytes zu einer DataURL — nur für kleine Medien: ab 8 MiB
+ * (`BLOB_MEDIA_MIN_BYTES` in `chat_media_form.rs`) liegen sie roh als Blob.
  */
-export const BLOB_MEDIA_MIN_BYTES = 8 * 1024 * 1024;
-
-/** Rohe Bytes zu einer DataURL — nur für Medien unter {@link BLOB_MEDIA_MIN_BYTES}. */
-async function blobToDataUrl(blob: Blob, mime?: string): Promise<string> {
+async function blobToDataUrl(blob: Blob, mime: string): Promise<string> {
   const bytes = new Uint8Array(await blob.arrayBuffer());
-  return `data:${mime || blob.type || "application/octet-stream"};base64,${bytesToBase64(bytes)}`;
+  return `data:${mime};base64,${bytesToBase64(bytes)}`;
 }
 
 const DB_NAME = "aregoland-chat-media";
@@ -178,9 +165,12 @@ export interface ChatMedia {
   storedAt: string;
 }
 
-/** Zu welcher Sicherungs-Kategorie gehört eine Herkunft (für den Cloud-Rückholweg). */
-function categoryForOrigin(origin: ChatMediaOrigin): CloudBackupCategoryId {
-  return origin === "direct" ? "chatMedia" : "spaceChatMedia";
+/** Zu welcher Sicherungs-Kategorie gehört eine Herkunft (für den Cloud-Rückholweg) — asked of the core. */
+async function categoryForOrigin(origin: ChatMediaOrigin): Promise<CloudBackupCategoryId> {
+  await whenCards();
+  const known = mirrorOrigins().find((o) => o.origin === origin);
+  if (!known) throw new Error(`chat-media: no cloud category for ${origin}`);
+  return known.category;
 }
 
 // ── At rest: sealed, not plaintext (2943 I) ─────────────────────────────────
@@ -251,7 +241,7 @@ async function openChatMedia(r: StoredChatMedia): Promise<ChatMedia | null> {
     if (head.mime !== undefined) out.mime = head.mime;
     if (head.preview !== undefined) out.preview = head.preview;
     if (r.sealed.blob) {
-      out.blob = await openBlob(r.sealed.blob, aadOf(r.id, "blob"), head.mime || "application/octet-stream");
+      out.blob = await openBlob(r.sealed.blob, aadOf(r.id, "blob"), mimeOf(head.mime));
     }
     return out;
   } catch (err) {
@@ -398,6 +388,11 @@ function notifyHolding(id: string, held: boolean): void {
   try { holdingListener?.(id, held); } catch { /* der Speicher ist geschrieben — die Meldung ist Nebensache */ }
 }
 
+/** Does this stored medium hold the full original (raw bytes or a DataURL)? */
+export function holdsOriginal(media: Pick<ChatMedia, "blob" | "dataUrl"> | null): boolean {
+  return !!media && ask<boolean>("chatmediaform", "held", heldOf(media));
+}
+
 /** Legt ein Medium ab (idempotent — gleiche Id überschreibt sich selbst). */
 export async function putChatMedia(media: ChatMedia): Promise<void> {
   // Sealed BEFORE the transaction: an `await` inside it would let it commit.
@@ -415,7 +410,7 @@ export async function putChatMedia(media: ChatMedia): Promise<void> {
     // zurück.
     tx.onabort = () => reject(tx.error ?? new Error("chat_media_tx_aborted"));
   });
-  notifyHolding(media.id, ask<boolean>("chatmediaform", "held", heldOf(media)));
+  notifyHolding(media.id, holdsOriginal(media));
 }
 
 /**
@@ -437,7 +432,7 @@ async function putChatMediaBlob(args: {
     origin: args.origin,
     dataUrl: "",
     blob: args.blob,
-    mime: args.mime || args.blob.type || "application/octet-stream",
+    mime: mimeOf(args.mime, args.blob.type),
     storedAt: args.storedAt ?? new Date().toISOString(),
   });
 }
@@ -698,7 +693,7 @@ export async function externalizeMedia<T extends MediaCarrier>(
   // raw — a DataURL of them would hold the whole file in one string.
   const way = ask<CarryWay>("chatmediaform", "carry", { external: true, msg: carrierOf(msg) });
   if (way.do === "inline") {
-    const small = { ...msg, fileData: await blobToDataUrl(msg.fileBlob!, msg.fileMime) };
+    const small = { ...msg, fileData: await blobToDataUrl(msg.fileBlob!, way.mime) };
     delete small.fileBlob;
     return externalizeMedia(small, origin);
   }
@@ -708,15 +703,15 @@ export async function externalizeMedia<T extends MediaCarrier>(
     if (way.do === "putBlob") {
       await putChatMediaBlob({
         id,
-        kind: chatMediaKindOf(msg.type, msg.fileMime ?? msg.fileBlob!.type),
+        kind: way.kind,
         origin,
         blob: msg.fileBlob!,
-        mime: msg.fileMime ?? msg.fileBlob!.type,
+        mime: way.mime,
       });
     } else {
       await putChatMedia({
         id,
-        kind: chatMediaKindOf(msg.type, msg.fileMime),
+        kind: way.kind,
         origin,
         dataUrl: (way.head ?? "") + msg.fileData!,
         storedAt: new Date().toISOString(),
@@ -756,7 +751,7 @@ export async function internalizeMedia<T extends MediaCarrier>(
   if (way.do === "external") return externalizeMedia(msg, origin);
   // Kleines Medium: wie beim Erst-Ablegen zurück auf den DataURL-Weg.
   if (way.do === "inline") {
-    const small = { ...msg, fileData: await blobToDataUrl(msg.fileBlob!, msg.fileMime) };
+    const small = { ...msg, fileData: await blobToDataUrl(msg.fileBlob!, way.mime) };
     delete small.fileBlob;
     return internalizeMedia(small, origin);
   }
@@ -765,15 +760,15 @@ export async function internalizeMedia<T extends MediaCarrier>(
     if (way.do === "putBlob") {
       await putChatMediaBlob({
         id: msg.mediaId!,
-        kind: chatMediaKindOf(msg.type, msg.fileMime ?? msg.fileBlob!.type),
+        kind: way.kind,
         origin,
         blob: msg.fileBlob!,
-        mime: msg.fileMime ?? msg.fileBlob!.type,
+        mime: way.mime,
       });
     } else {
       await putChatMedia({
         id: msg.mediaId!,
-        kind: chatMediaKindOf(msg.type, msg.fileMime),
+        kind: way.kind,
         origin,
         dataUrl: (way.head ?? "") + msg.fileData!,
         storedAt: new Date().toISOString(),
@@ -1432,12 +1427,13 @@ export async function fetchChatMediaOriginal(id: string, origin: ChatMediaOrigin
   // wirklich läuft (im Browser, auf Antippen), nicht schon beim Modul-Laden. So
   // bleibt `chat-media.ts` in den Node-Smoke-Tests importierbar.
   const { fetchBinaryItemFromCloud } = await import("@/app/lib/cloud-backup-engine");
-  const blob = await fetchBinaryItemFromCloud(categoryForOrigin(origin), id);
+  const blob = await fetchBinaryItemFromCloud(await categoryForOrigin(origin), id);
   if (!blob) return null;
   // Großes Medium: rohe Bytes im Umschlag — als Objekt-Adresse anzeigen, NICHT
   // erst zu einer Zeichenkette machen (genau das ginge bei der Größe nicht).
   const raw = await readRawHeader(blob);
   if (raw) return URL.createObjectURL(raw.body);
   const dataUrl = await blob.text();
-  return dataUrl.startsWith("data:") ? dataUrl : null;
+  const lead = Array.from(dataUrl.slice(0, 10)).slice(0, 5).join("");
+  return ask<boolean>("chatmediabackup", "isDataUrl", { lead }) ? dataUrl : null;
 }

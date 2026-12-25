@@ -88,7 +88,7 @@ export const FILE_CHUNK_TYPE = "space-chat-file-chunk";
 /**
  * Ab dieser Größe reist eine Datei gestückelt statt in der Nachricht. Bewusst
  * derselbe Wert, an dem der Medien-Speicher zwischen DataURL und rohen Bytes
- * trennt (`BLOB_MEDIA_MIN_BYTES`): darunter ist der eingespielte Weg schneller
+ * trennt (`BLOB_MEDIA_MIN_BYTES` in `chat_media_form.rs`): darunter ist der eingespielte Weg schneller
  * und einfacher, darüber wäre die Datei als Zeichenkette ohnehin ein Problem.
  *
  * KEINE OBERGRENZE — das hier ist eine Weiche, keine Schranke.

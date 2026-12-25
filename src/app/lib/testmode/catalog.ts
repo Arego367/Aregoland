@@ -498,7 +498,7 @@ import { normalizeOffloadFilter, fileMatchesOffloadFilter, planOffloadCleanup } 
 import { cloudRestoreAnswer } from '@/app/lib/cloud-restore-answer';
 import { planChunks } from '@/app/lib/cloud-transfer-engine';
 import { desktopRelayPieces } from '@/app/lib/desktop-cloud-relay';
-import { mediaHolderBucketOf, mediaHolderReconcilePlan, MEDIA_HOLDER_BUCKETS } from '@/app/lib/media-holders';
+import { mediaHolderBucketOf, mediaHolderReconcilePlan, mediaHolderBuckets } from '@/app/lib/media-holders';
 import { detectFolderMode, resolveFolderMode, topFolderBookmarkMode, type CloudFolderMode } from '@/app/lib/cloud-folder-mode';
 import { CLOUD_INDEX_KINDS, readRecords, readRecord } from '@/app/lib/cloud-index-sync';
 
@@ -15358,11 +15358,11 @@ const cloudCore = scenarioOf({
     });
     await ctx.step('holders', async () => {
       const b = mediaHolderBucketOf('cm-testlauf-1');
-      if (!Number.isInteger(b) || b < 0 || b >= MEDIA_HOLDER_BUCKETS || mediaHolderBucketOf('cm-testlauf-1') !== b) throw new Error(`bucket ${b} is not stable`);
+      if (!Number.isInteger(b) || b < 0 || b >= mediaHolderBuckets() || mediaHolderBucketOf('cm-testlauf-1') !== b) throw new Error(`bucket ${b} is not stable`);
       const at = '2026-01-01T00:00:00.000Z';
       const accept = (bucket: number) => queryCard<boolean>(CoreCard.Cloud, { holders: { q: 'accept', item: JSON.stringify({ deviceId: 'testlauf-x', bucket, ids: ['cm-testlauf-1'], updatedAt: at }) } });
       if (!accept(b)) throw new Error('an honest bucket is refused');
-      if (accept((b + 1) % MEDIA_HOLDER_BUCKETS)) throw new Error('a bucket claiming media outside it is taken');
+      if (accept((b + 1) % mediaHolderBuckets())) throw new Error('a bucket claiming media outside it is taken');
       const plan = mediaHolderReconcilePlan('testlauf-nobody', new Set(['att-testlauf-1', 'cm-testlauf-1']), new Set(['att-testlauf-1']));
       if (JSON.stringify(plan) !== '[{"id":"att-testlauf-1","act":"hold"},{"id":"cm-testlauf-1","act":"check"}]') throw new Error(`the plan reads ${JSON.stringify(plan)}`);
       const none = actCard<{ buckets: number[] }>(CoreCard.Cloud, { holders: { op: 'noteMany', me: null, notes: [{ id: 'cm-testlauf-1', held: true }] } });

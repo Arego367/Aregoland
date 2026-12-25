@@ -20,15 +20,32 @@ import { CoreCard, queryCard } from "@/app/lib/core/app-core";
  * der Kern (Card App, Teil `tappreview`, `core/src/cards/app/tap_preview.rs`):
  * der Weg je MIME-Typ, die Schwelle (512 KB), die längste Kante (320) und die
  * JPEG-Qualität (0.6). Hier bleibt nur das Zeichnen (Canvas, Video-Standbild)
- * und das Entpacken der DataURL.
+ * und das Entpacken der DataURL. Since 5988f the core also says how large the
+ * canvas is, where a video's still is taken, how long a video may take, and
+ * the MIME of bytes that name none.
  */
 function ask<T>(q: string, a: Record<string, unknown>): T {
   return queryCard<T>(CoreCard.App, { tappreview: { q, a: JSON.stringify(a) } });
 }
 
-/** Die Zahlen der Vorschau: längste Kante, JPEG-Qualität, Mindestgröße des Originals. */
-export function previewNumbers(): { maxEdge: number; quality: number; minOriginalBytes: number } {
+/** Die Zahlen der Vorschau: längste Kante, JPEG-Qualität, Mindestgröße des Originals, Wartezeit auf ein Video. */
+export function previewNumbers(): { maxEdge: number; quality: number; minOriginalBytes: number; videoWaitMs: number } {
   return ask("numbers", {});
+}
+
+/** The preview's canvas: the original scaled down to `maxEdge`, never up. */
+function previewSize(width: number, height: number, maxEdge: number): { width: number; height: number } {
+  return ask("size", { width, height, maxEdge });
+}
+
+/**
+ * The MIME of bytes: the named one, else their blob's type, else the default
+ * (card App part `chatmediaform`). A raw backup head may name one that is no
+ * text — it counts as none.
+ */
+export function mimeOf(mime: unknown, blobType?: string): string {
+  const a = { mime: typeof mime === "string" ? mime : null, blobType: blobType ?? null };
+  return queryCard<string>(CoreCard.App, { chatmediaform: { q: "mimeOf", a: JSON.stringify(a) } });
 }
 
 export type PreviewKind = "image" | "video";
@@ -59,9 +76,7 @@ export async function makeImagePreview(blob: Blob, maxEdge = previewNumbers().ma
   if (!canRenderPreview()) throw new Error("preview_unavailable");
   const bitmap = await createImageBitmap(blob);
   try {
-    const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
-    const w = Math.max(1, Math.round(bitmap.width * scale));
-    const h = Math.max(1, Math.round(bitmap.height * scale));
+    const { width: w, height: h } = previewSize(bitmap.width, bitmap.height, maxEdge);
     const canvas = document.createElement("canvas");
     canvas.width = w;
     canvas.height = h;
@@ -110,17 +125,14 @@ export async function makeVideoPreview(blob: Blob, maxEdge = previewNumbers().ma
       video.addEventListener("error", onErr, { once: true });
     });
   try {
-    await waitFor("loadedmetadata", 10_000);
-    // Ein früher, aber nicht schwarzer Frame (Anfang eines Videos ist oft leer).
-    const target = Math.min(Number.isFinite(video.duration) ? video.duration * 0.1 : 0, 1);
-    const seeked = waitFor("seeked", 10_000);
+    const { videoWaitMs } = previewNumbers();
+    await waitFor("loadedmetadata", videoWaitMs);
+    // An endless or unknown length crosses as `null`.
+    const target = ask<number>("frameAt", { duration: video.duration });
+    const seeked = waitFor("seeked", videoWaitMs);
     video.currentTime = target;
     await seeked;
-    const vw = video.videoWidth || 1;
-    const vh = video.videoHeight || 1;
-    const scale = Math.min(1, maxEdge / Math.max(vw, vh));
-    const w = Math.max(1, Math.round(vw * scale));
-    const h = Math.max(1, Math.round(vh * scale));
+    const { width: w, height: h } = previewSize(video.videoWidth, video.videoHeight, maxEdge);
     const canvas = document.createElement("canvas");
     canvas.width = w;
     canvas.height = h;
@@ -159,7 +171,7 @@ export async function makePreview(blob: Blob, mime: string, maxEdge = previewNum
 export function dataUrlToBlob(dataUrl: string): { blob: Blob; mime: string; sizeBytes: number } | null {
   const match = /^data:([^;,]*)(;base64)?,([\s\S]*)$/.exec(dataUrl);
   if (!match) return null;
-  const mime = match[1] || "application/octet-stream";
+  const mime = mimeOf(match[1]);
   const isBase64 = !!match[2];
   try {
     // Explizit ArrayBuffer-gestützt (nicht SharedArrayBuffer) — der Blob-

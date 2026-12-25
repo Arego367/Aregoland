@@ -60,7 +60,7 @@ fn num_text(n: f64) -> String {
 }
 
 /// `Math.round`: halves towards +∞, `-0` for what rounds to zero from below.
-fn js_round(x: f64) -> f64 {
+pub(super) fn js_round(x: f64) -> f64 {
     if !x.is_finite() || x == 0.0 {
         return x;
     }

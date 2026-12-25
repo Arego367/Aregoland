@@ -38,7 +38,6 @@ import { writeLocal, localKeyFamily, type LocalKey } from "@/app/lib/local-store
 import { queryCard, CoreCard } from "@/app/lib/core/app-core";
 /** Identitäts-Eintrag im localStorage (Quelle der Geräte-Kennung). */
 const KEY_PREFIX = "aregoland.media.reduce.consent.v1.";
-const ON = "1";
 
 export const MEDIA_REDUCE_CONSENT_CHANGED_EVENT = "aregoland-media-reduce-consent-changed";
 
@@ -52,6 +51,11 @@ const consentKeyOf = localKeyFamily(KEY_PREFIX, {
   stays: "device",
   why: "Erlaubnis, auf DIESEM Gerät Originale durch Vorschauen zu ersetzen.",
 });
+
+/** 5988f: what counts as a yes, and how it is written, is the core's (card App part `chatmediabackup`). */
+function ask<T>(q: string, a: unknown): T {
+  return queryCard<T>(CoreCard.App, { chatmediabackup: { q, a: JSON.stringify(a) } });
+}
 
 function consentKey(): LocalKey | null {
   const deviceId = ownDeviceId();
@@ -70,7 +74,7 @@ export function mayReplaceOriginalWithPreview(): boolean {
   const key = consentKey();
   if (!key) return false;
   try {
-    return localStorage.getItem(key) === ON;
+    return ask<boolean>("consent", { raw: localStorage.getItem(key) });
   } catch {
     return false;
   }
@@ -81,7 +85,8 @@ export function setMediaReduceConsent(allowed: boolean): void {
   const key = consentKey();
   if (!key) return;
   try {
-    if (allowed) writeLocal(key, ON);
+    const raw = ask<string | null>("consentRaw", { allowed: !!allowed });
+    if (raw !== null) writeLocal(key, raw);
     else localStorage.removeItem(key);
   } catch {
     /* Speicher gesperrt — best effort. */

@@ -1205,6 +1205,7 @@ fn outbox_act(cx: &Context, op: &str, m: &mut Obj) -> Result<Value, CoreError> {
 /// The media holder pot's reads (`holders.rs`).
 fn holders_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError> {
     Ok(match q {
+        "buckets" => Value::from(holders::BUCKETS),
         "bucketOf" => Value::from(holders::bucket_of(&m.string("id").map_err(bad)?)),
         "accept" => Value::Bool(opt_jv(m, "item")?.is_some_and(|i| holders::normalize(&i).is_some())),
         "idOf" => Value::String(opt_jv(m, "item")?.map(|i| holders::id_of(&i)).unwrap_or_default()),

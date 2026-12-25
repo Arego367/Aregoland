@@ -20,6 +20,8 @@
 //! * **bytes at a message** (`bytes`, `hasMedia`) and **filling a second
 //!   delivery** (`fill`, 1830c): only an entry with a media id, of the same
 //!   message type, by a delivery that carries bytes;
+//! * **the MIME of bytes** (`mimeOf`, 5988f): the named one, else the blob's
+//!   type, else `application/octet-stream`;
 //! * **bytes fetched from an own device** (`retrieved`, 4352c): the MIME,
 //!   the kind and the form they are filed in;
 //! * **reading a record** (`blobOf`, `held`, `afterRead`, `reseal`, 2943):
@@ -339,6 +341,7 @@ pub fn query(v: &Value) -> Result<Value, CoreError> {
             let (mime, kind, form) = retrieved(opt_text(&a, "mime")?.as_deref(), opt_text(&a, "blobType")?.as_deref(), size(&a, "size")?, opt_text(&a, "type")?.as_deref());
             json!({ "mime": mime, "kind": kind, "form": form })
         }
+        "mimeOf" => json!(first_of(opt_text(&a, "mime")?.as_deref(), opt_text(&a, "blobType")?.as_deref())),
         "blobOf" => json!(blob_of(stored(&a)?)),
         "held" => json!(held(Held { blob: flag(&a, "blob")?, data_url: flag(&a, "dataUrl")? })),
         "afterRead" => {
