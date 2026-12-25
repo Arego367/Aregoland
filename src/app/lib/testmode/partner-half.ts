@@ -58,6 +58,7 @@ import { deriveRoomId } from '@/app/auth/share';
 import { localKey, readLocal, writeLocal } from '@/app/lib/local-store';
 import { nativeCallSourceHeld } from '@/app/lib/native/bridge';
 import type { TestGroupCall } from '@/app/lib/testmode/app-bridge';
+import { foreignCancelEnds } from '@/app/lib/testmode/foreign-cancel-check';
 import { giveCameraLease, takeCameraLease } from '@/app/lib/testmode/camera-lease';
 import { acceptNestInvite, answerNestInvite, NEST_INVITES_EVENT, openNestInvites } from '@/app/lib/nest/nest-invite';
 
@@ -371,8 +372,17 @@ export function answerCall(chatId: string, roomId?: string): void {
   if (pausedByPerson) { expectedCalls.delete(peer); tag(`Anruf von ${from}: angehalten, nicht angenommen`); return; }
   if (want.until < Date.now()) { tag(`Anruf von ${from}: Ankündigung abgelaufen`); return; }
   expectedCalls.delete(peer);
-  tag(`Anruf von ${from}: ${want.answer === 'reject' ? 'abgelehnt' : 'angenommen'}`);
-  if (want.answer === 'reject') { calls.reject(); return; }
+  if (want.answer === 'reject') {
+    // 6751: another call's cancel must leave this ring. If it does not, nothing
+    // is declined: the caller goes red and this note says why.
+    void foreignCancelEnds(calls).then((ended) => {
+      if (ended) { tag(`Anruf von ${from}: Klingeln weg durch fremden Abbruch (${ended})`); return; }
+      tag(`Anruf von ${from}: abgelehnt`);
+      calls.reject();
+    });
+    return;
+  }
+  tag(`Anruf von ${from}: angenommen`);
   calls.accept();
   serving = true;
   callTurn++;

@@ -17853,14 +17853,14 @@ const nativeTrailLive = scenarioOf({
  * only; a real ringing call is never touched (the probe answers busy). The
  * device stays quiet: its ring volume is held at 0 by the device script.
  */
-type RingProbe = { busy?: boolean; ringing?: boolean; notice?: boolean; channel?: string | null; room?: string | null; error?: string; ringError?: string | null; ringtone?: boolean };
+type RingProbe = { foreignEnds?: boolean; busy?: boolean; ringing?: boolean; notice?: boolean; channel?: string | null; room?: string | null; error?: string; ringError?: string | null; ringtone?: boolean };
 const ONE_RING_SILENT_CHANNEL = 'aregoland_calls_silent';
 
 const oneRing = scenarioOf({
   id: 'calls.one-ring',
   timeoutMs: 30_000,
   async run(ctx) {
-    const steps = ['notice-first', 'ring-first', 'trail'] as const;
+    const steps = ['notice-first', 'cancel-foreign', 'ring-first', 'trail'] as const;
     const skipAll = (why: string) => { for (const s of steps) ctx.skip(s, why); };
     if (!hasTauriAndroidShell()) { skipAll('no Android shell — the call notification and the device ringtone are the shell’s'); return; }
     if (nativeCallSourcesActive()) { skipAll('a call runs on this device — its ring is not touched'); return; }
@@ -17913,6 +17913,25 @@ const oneRing = scenarioOf({
         if (now.channel !== ONE_RING_SILENT_CHANNEL) throw new Error(`two rings: the call notification still sounds on ${now.channel} while the in-app ringtone rings (${said(now)})`);
         await probe('end');
       });
+
+      // 6751 (card 4.138, P462): a cancel of another call, or one without a
+      // room, leaves the ring; a ring without a room does not replace it.
+      await settle(300);
+      await probe('notice');
+      const foreign = await probe('cancel-foreign');
+      if (foreign.error) {
+        ctx.skip('cancel-foreign', `this shell cannot ask it yet (build before 6751): ${foreign.error}`);
+      } else {
+        await ctx.step('cancel-foreign', async () => {
+          if (foreign.busy) throw new Error('a real call began ringing — probe stopped');
+          await settle(300);
+          const now = await probe('state');
+          if (foreign.foreignEnds !== false) throw new Error('a cancel of another call would end this ring');
+          if (now.room !== 'testlauf-one-ring') throw new Error(`a ring without a room replaced the ringing call (room=${now.room})`);
+          if (!now.notice) throw new Error(`the call notification went away (${said(now)})`);
+        });
+      }
+      await probe('end');
 
       await ctx.step('ring-first', async () => {
         await settle(300);

@@ -15,6 +15,8 @@ export interface TestCalls {
   /** The incoming call's banner answer — what the person's tap does. */
   accept(): void;
   reject(): void;
+  /** 6751: the room of the call the banner rings for, or null. */
+  rings(): string | null;
   /** Hangs up the running call (the chat's own hang-up; 5021: and a group call). */
   hangup(): void;
   /** 3483: does a call run on this device (ringing, being set up or talking)? 5021: a group call counts. */

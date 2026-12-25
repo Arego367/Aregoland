@@ -283,7 +283,7 @@ pub const SCENARIOS: &[Row] = &[
     row("calls.native-trail", "calls", &[], &["4.138"], &["live", "trail"], None),
     // 6216g (card 2 2.4.11, P321): one call rings once — a standing call
     // notification and the in-app ringtone never sound together (Android shell probe).
-    row("calls.one-ring", "calls", &[], &["2.4.11"], &["notice-first", "ring-first", "trail"], None),
+    row("calls.one-ring", "calls", &[], &["2.4.11", "4.138"], &["notice-first", "cancel-foreign", "ring-first", "trail"], None),
     // 4893 (card 4 4.133): the camera on and off in a running voice call —
     // two calls of the page, the call's own renegotiation.
     row("calls.camera-switch", "calls", &[], &["4.133", "4.131"], &["free", "voice", "camera", "on", "off"], None),
@@ -723,7 +723,7 @@ pub const SCENARIOS: &[Row] = &[
     // 2955iu: 2.4.11 the signed ring push the server took (`rung`); 4.56 the
     // call starts at the partner's live pair room (`pickReadyTargetRoom`).
     row("calls.accept", "calls", &["calls", "partner"], &["4.90", "4.39", "2.4.11", "4.56", "4.136"], &["partner", "announce", "call", "rung", "talked", "path"], None),
-    row("calls.reject", "calls", &["calls", "partner"], &["4.39", "2.4.11", "4.56"], &["partner", "announce", "call", "rung", "declined"], None),
+    row("calls.reject", "calls", &["calls", "partner"], &["4.39", "2.4.11", "4.56", "4.138"], &["partner", "announce", "call", "rung", "declined"], None),
     row("calls.video-accept", "calls", &["calls", "camera", "partner"], &["4.90", "4.39", "2.4.11", "4.56", "4.136"], &["partner", "announce", "call", "rung", "talked", "path"], None),
     // 5021: a group call to the partner, taken; both see each other, the caller
     // hangs up and the partner's call lets go of „Anruf läuft" (4.134).

@@ -935,6 +935,7 @@ export default function App() {
       start: (peerId, type) => testCallsRef.current?.start(peerId, type) ?? false,
       accept: () => testCallsRef.current?.accept(),
       reject: () => testCallsRef.current?.reject(),
+      rings: () => incomingCallRef.current?.roomId ?? null,
       // 5021: a test device's hang-up ends its group call too — the partner half's
       // 90-s limit and every scenario's tidy-up mean any call of this device.
       hangup: () => {
@@ -4409,6 +4410,7 @@ export default function App() {
     },
     accept: () => acceptIncomingCall(),
     reject: () => rejectIncomingCall(),
+    rings: () => incomingCallRef.current?.roomId ?? null,
     hangup: () => window.dispatchEvent(new CustomEvent(TEST_HANGUP_EVENT)),
     inCall: () => activeCallRoomsRef.current.size > 0 || groupCallStateRef.current !== "idle",
     talking: () => callTalkingRef.current || testGroupCallRef.current?.talking() === true,
