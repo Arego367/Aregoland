@@ -176,11 +176,11 @@ class MainActivity : ComponentActivity() {
             val context = LocalContext.current
             // The server mirror of a block (4477aw): remembered wishes go again a little after start, as the web's.
             val bans = remember(core) { ContactBans(core, keys, line) }
+            // 6331: the device's seal key; its certificate rides the login, the pairing code and every pairing (6805).
+            val seal = remember(core) { DeviceSealKey(core, HardwareKeyStore) }
             // The pairings back to accepted requests (4477ba): waiting ones go again at every sign-in of the line, on a schedule and when the target is there (4477aaq).
-            val pairing = remember(core) { PairingSend(core, keys, line) }
+            val pairing = remember(core) { PairingSend(core, keys, line, seal) }
             // The server session (6085), started on its first call; support requests and diagnostics go over it.
-            // 6331: the device's seal key; its certificate rides the login and the pairing code.
-            val seal = remember(core) { eu.aregoland.app.account.DeviceSealKey(core, HardwareKeyStore) }
             val session = remember(core) { OwnSession(keys, world.server, seal) }
             val version = remember(core) { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull().orEmpty() }
             // The report window's rules (6137: a report about a person is kept on this device, never sent).

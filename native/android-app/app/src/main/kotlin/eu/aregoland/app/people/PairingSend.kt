@@ -3,6 +3,7 @@ package eu.aregoland.app.people
 import android.util.Base64
 import android.util.Log
 import eu.aregoland.app.account.DeviceKeys
+import eu.aregoland.app.account.DeviceSealKey
 import eu.aregoland.app.account.OwnFacts
 import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_CIRCLE
@@ -36,7 +37,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  *  * which key seals: the job's, else the saved contact's (`pairing`
  *    `deliver`, 2943 H10); the sealed content: `pairing` `sealName`; the seal
  *    itself: the core's PWCv1 (`sealForRecipient`, 366x) — no key, no send:
- *    my name never goes out in clear;
+ *    my name never goes out in clear. A target that opens with a certified
+ *    seal key gets it sealed to that one ([sealTo], 6805), and my own
+ *    certificate travels beside my name ([sealedName]): this device's
+ *    identity key lies in the hardware and opens no answer;
  *  * what the server reads: `pairing` `strip` (no name, no AL-ID), base64;
  *    the request over the core's signed line, route `sym-pairing` (the core
  *    signs `sym-pairing|me|target|time` with the device key);
@@ -70,6 +74,8 @@ class PairingSend(
     private val core: AppCore,
     private val keys: DeviceKeys,
     private val line: ServerLine,
+    /** This device's seal key; its certificate goes with every pairing. */
+    private val seal: DeviceSealKey,
     /** One background thread: the sends go one after the other and outlive the screen that asked. */
     private val worker: Executor = Executors.newSingleThreadExecutor { r -> Thread(r, "pairing-send").apply { isDaemon = true } },
     private val pause: (Long) -> Unit = { Thread.sleep(it) },
@@ -319,18 +325,42 @@ class PairingSend(
         val key = if (plan.optBoolean("lookContact")) savedKey(target) else handedKey
         key ?: return NOTHING
         val full = payload(identity, now)
+        val stripped = people("pairing", JSONObject().put("q", "strip").put("payload", full)) as String
+        val open = Base64.encodeToString(stripped.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
         val sealed = try {
             val proof = if (plan.optBoolean("proof")) codeProof(identity.deviceId, target, now) else null
             val content = people("pairing", JSONObject().put("q", "sealName").put("payload", full).put("proof", proof ?: JSONObject.NULL)) as String
-            sealForRecipient(target, key.toString(), content)
+            sealedName(identity, target, key, content, open.length)
         } catch (_: CoreFault) {
             return NOTHING
         }
-        val stripped = people("pairing", JSONObject().put("q", "strip").put("payload", full)) as String
         val body = JSONArray()
-            .put(JSONArray().put("payload").put(Base64.encodeToString(stripped.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)))
+            .put(JSONArray().put("payload").put(open))
             .put(JSONArray().put("sealed").put(sealed))
         return post(SYM, identity, target, body.toString())
+    }
+
+    /**
+     * My name sealed for [target], with my seal certificate (`seal_cert`, the
+     * web's `sealOwnName`, 6805) — without it where the post would grow past
+     * what the server takes: my name must arrive either way.
+     */
+    private fun sealedName(identity: DeviceKeys.Identity, target: String, key: JSONObject, content: String, payloadLength: Int): String {
+        seal.ensureCert(identity)?.let { cert ->
+            val whole = sealTo(target, key, JSONObject(content).put("seal_cert", JSONObject(cert)).toString())
+            if (whole.length <= SEALED_MAX && whole.length + payloadLength + BODY_REST <= BODY_MAX) return whole
+        }
+        return sealTo(target, key, content)
+    }
+
+    /**
+     * The one seal of this class (`encryptForRecipient`): to the target's
+     * certified seal key where this device knows one for exactly [key], else to
+     * [key] — an identity key in the hardware opens nothing.
+     */
+    private fun sealTo(target: String, key: JSONObject, content: String): String {
+        val certified = core.ask(CARD_ACCOUNT, "sealKeys", JSONObject().put("q", "sealing").put("device", target).put("identity", key.toString())).orNull() as? String
+        return sealForRecipient(target, certified ?: key.toString(), content)
     }
 
     /** The proof that I redeemed a code of [target] (`redeemedPairingKeyFor`, `pairingProof`); null when I redeemed none. */
@@ -386,9 +416,11 @@ class PairingSend(
                 "pairing",
                 JSONObject().put("q", "shareSealed").put("personal", personalVisibleTo(target)).put("name", JSONObject.quote(storedName()))
                     .put("recId", recId).put("recName", JSONObject.quote(recName)).put("recKey", recKey?.toString() ?: "null")
-                    .put("recAlId", savedContact(recId)?.opt("alId")?.orNull() ?: JSONObject.NULL),
+                    .put("recAlId", savedContact(recId)?.opt("alId")?.orNull() ?: JSONObject.NULL)
+                    // 6473n: what the recommended person opens with, as this device keeps it.
+                    .put("recSealCert", recKey?.let { learnedCert(recId, it) } ?: JSONObject.NULL),
             ) as String
-            sealForRecipient(target, targetKey.toString(), content)
+            sealTo(target, targetKey, content)
         } catch (_: CoreFault) {
             return null
         }
@@ -398,6 +430,10 @@ class PairingSend(
             .put(JSONArray().put("sealed").put(sealed))
         return post(SHARE, identity, target, body.toString()).takeIf { it !== NOTHING }
     }
+
+    /** `getLearnedSealCert`: the verified certificate this device keeps for [device] and exactly [key]. */
+    private fun learnedCert(device: String, key: JSONObject): String? =
+        core.ask(CARD_ACCOUNT, "sealKeys", JSONObject().put("q", "sealCert").put("device", device).put("identity", key.toString())).orNull() as? String
 
     /** `recommendedKey`: handed, my contact's, learned — the order is the core's (`recKey`). */
     private fun recommendedKey(recId: String, handed: JSONObject?): JSONObject? {
@@ -515,6 +551,11 @@ class PairingSend(
         JSONTokener(core.act(CARD_PEOPLE, JSONObject().put(part, action).toString())).nextValue()
 
     companion object {
+        /** What the server takes of a pairing: the sealed part, the whole body, and room for the line's signature and time. */
+        private const val SEALED_MAX = 4096
+        private const val BODY_MAX = 8192
+        private const val BODY_REST = 400
+
         private const val SYM = "sym-pairing"
         private const val SHARE = "contact-share"
         private const val TAG = "PairingSend"
