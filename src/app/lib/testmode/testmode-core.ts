@@ -13,12 +13,10 @@
  * vite.config.ts).
  *
  * The test mode's start awaits {@link loadTestCore} (test-start.ts) and every
- * scenario's run does too, so the adapters can ask synchronously. Under node
- * (smokes, the vector writer) the module starts synchronously from its file on
- * first use. A page whose load failed throws {@link TestCoreNotReady} and
- * tries the load again.
+ * scenario's run does too, so the adapters can ask synchronously. A page whose
+ * load failed throws {@link TestCoreNotReady} and tries the load again.
  */
-import init, { initSync, TestCore } from '@/app/lib/core/wasm/aregoland_testmode.js';
+import init, { TestCore } from '@/app/lib/core/wasm/aregoland_testmode.js';
 
 let core: TestCore | null = null;
 let loading: Promise<void> | null = null;
@@ -83,14 +81,6 @@ export async function loadTestCoreRetrying(
 
 function the(): TestCore {
   if (core) return core;
-  // Under node from its file (node's fetch cannot load a `file:` URL).
-  const proc = (globalThis as { process?: { getBuiltinModule?: (id: string) => unknown } }).process;
-  const fs = proc?.getBuiltinModule?.('node:fs') as { readFileSync(p: URL): Uint8Array } | undefined;
-  if (fs) {
-    initSync({ module: fs.readFileSync(new URL('../core/wasm/aregoland_testmode_bg.wasm', import.meta.url)) });
-    core = new TestCore();
-    return core;
-  }
   void loadTestCore().catch(() => {});
   throw new TestCoreNotReady();
 }

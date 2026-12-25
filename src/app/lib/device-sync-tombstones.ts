@@ -58,7 +58,7 @@ function act<T>(action: Record<string, unknown>): T {
  * core are the notes: every check gets them at once. A page that ends inside
  * the wait loses the notes of those seconds — the outbox's window (3718); the
  * page going away writes at once. Switched on by the app's start
- * ({@link holdTombstoneWrites}); a smoke or a vector without it writes at once.
+ * ({@link holdTombstoneWrites}); without it every change is written at once.
  */
 export const TOMBSTONES_SAVE_DELAY_MS = 2000;
 let holding = false;

@@ -61,8 +61,8 @@ export type AgeUnit = 'years' | 'months' | 'days' | 'hours' | 'minutes' | 'secon
 /**
  * Anzeige-Reihenfolge der Einheiten — grob nach fein. Fest verdrahtet: ein
  * Absender bestimmt WELCHE Einheiten der Empfänger sieht, nicht in welcher
- * Reihenfolge. Die Liste des Kerns (`birthday.rs` `AGE_UNITS`); die Vektoren
- * halten beide gleich.
+ * Reihenfolge. Die Liste des Kerns (`birthday.rs` `AGE_UNITS`): change both
+ * together.
  */
 export const AGE_UNITS: readonly AgeUnit[] = ['years', 'months', 'days', 'hours', 'minutes', 'seconds'];
 

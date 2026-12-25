@@ -643,8 +643,8 @@ async function isCallRoomAllowed(room: string, groupRing = false): Promise<boole
     return true;
   }
   if (!stored || !Array.isArray(stored.rooms)) return true; // nie gespiegelt
-  // 5444: the rule is the core's; `callRoomAllowed` is the adapter proven
-  // against its ring-gate vectors (3509p: a group room admits only a group ring).
+  // 5444: the rule is the core's; `callRoomAllowed` is its
+  // adapter (3509p: a group room admits only a group ring).
   return callRoomAllowed(stored, room, groupRing);
 }
 

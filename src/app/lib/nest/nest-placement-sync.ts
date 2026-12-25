@@ -126,12 +126,12 @@ export function mergeRecord(record: NestDevicePlacement): boolean {
   return changed;
 }
 
-/** Verwirft Wahl-Einträge von Geräten, die nicht mehr verknüpft sind (`read`: the vectors' stand-in). */
-export async function pruneUnlinked(read: typeof readOwnClusterDevices = readOwnClusterDevices): Promise<void> {
+/** Verwirft Wahl-Einträge von Geräten, die nicht mehr verknüpft sind. */
+export async function pruneUnlinked(): Promise<void> {
   let snapshot;
   // Cluster-relativ (683a): nur der eigene Profil-Cluster zählt.
   try {
-    snapshot = await read();
+    snapshot = await readOwnClusterDevices();
   } catch {
     return;
   }

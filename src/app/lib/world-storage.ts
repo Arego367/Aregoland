@@ -56,7 +56,7 @@ export const FIRST_RUN_KEY = localKey("aregoland_world_seeded_v1", {
  * Obergrenzen für das, was durch den Abgleich reist. Die Editoren halten sie
  * schon beim Tippen ein (`maxLength`); der Kern wendet sie auf jeden Satz an,
  * auch auf einen, der von einem anderen Gerät kommt. Spiegel der Werte des
- * Kerns (`store.rs`), die Vektoren halten beide gleich (`world.json`).
+ * Kerns (`store.rs`): change both together.
  */
 export const WORLD_NAME_MAX = 60;
 export const WORLD_KEYWORD_MAX = 40;

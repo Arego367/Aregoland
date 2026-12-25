@@ -13,7 +13,7 @@
  * types").
  */
 import type { CardsModule } from '@/app/lib/core/cards-core';
-import { loadCore, loadCoreInNode, type CoreModule } from '@/app/lib/core';
+import { loadCore, type CoreModule } from '@/app/lib/core';
 import { dropLocal, listLocalKeys, movedLocalKey, readLocal, writeLocal } from '@/app/lib/local-store';
 // The test world on the web IS the dev host (its own origin, its own store);
 // not through testmode/test-world.ts, which the store bundle must not carry.
@@ -391,11 +391,6 @@ function the(card?: CoreCard, payload?: unknown): AppCoreHandle {
   if (card !== undefined && inCardsModule(card, payload)) {
     if (!cardsCore) throw new CoreNotReady(card);
     return cardsCore;
-  }
-  if (!core) {
-    // Under node (smokes, vector writers) it starts here, from its file.
-    const m = loadCoreInNode();
-    if (m) make(m);
   }
   if (!core) throw new Error('core: the app core is not started (startAppCore runs at boot)');
   return core;

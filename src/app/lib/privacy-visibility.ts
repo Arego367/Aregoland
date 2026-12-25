@@ -12,7 +12,7 @@
  * `core/src/cards/people/visibility.rs`, Startmodul): die Voreinstellung, das
  * Lesen, das Zusammenführen beim ersten Abgleich, das Übernehmen eines
  * fremden Werts, wer welches Feld sieht. Hier bleiben die Schlüssel, die
- * Listen der Felder (die Vektoren halten sie dem Kern gleich) und das Ereignis.
+ * Listen der Felder (the core holds the same: change both together) und das Ereignis.
  */
 import { localKey } from "@/app/lib/local-store";
 import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";

@@ -458,12 +458,3 @@ export function releaseAllStreams(): void {
   for (const live of streams.values()) live.cache.clear();
   streams.clear();
 }
-
-/** 3835aj: the stream's rules, one by one. */
-export const streamRules = {
-  range: parseRangeHeader,
-  chunks: chunksForRange,
-  headPlan,
-  nativePlan,
-  spanEnd: spanEndOf,
-};

@@ -20,9 +20,7 @@
  *
  * 3835aj: Der mitlaufende Rechner ist der des Kerns (cards module, Byte-
  * Schnittstelle `Sha256Stream`, `core/src/cards/cloud/stream.rs`, Card 10 10.59)
- * — der bisherige Eigenbau in reinem JavaScript ist dorthin gewandert. Gegen
- * `crypto.subtle.digest` geprüft (`tests/sha256-stream.smoke.mjs`); die Vektoren
- * `large-stream.json` schrieb noch der Eigenbau.
+ * — der bisherige Eigenbau in reinem JavaScript ist dorthin gewandert.
  */
 
 import { CoreCard, CoreNotReady, cardsWasm, cardsWasmNow } from '@/app/lib/core/app-core';

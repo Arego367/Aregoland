@@ -173,8 +173,8 @@ async function deriveAesKey(
   epoch: number,
   ciphersuiteName: string,
 ): Promise<CryptoKey> {
-  // 3901a: MLS-Exporter on the core (the same bytes ts-mls gave — vector
-  // `mls-legacy.json` cloud). Only the app's one suite is known.
+  // 3901a: MLS-Exporter on the core (the same bytes ts-mls gave).
+  // Only the app's one suite is known.
   // 5201f: the label, the context (`space=<house>|epoch=<n>`) and the one known suite are the core's.
   const info = ask<{ label?: string; context?: string; error?: string }>({ q: 'exporterInfo', spaceId, epoch, suite: ciphersuiteName });
   if (info.error) throw new Error(info.error);

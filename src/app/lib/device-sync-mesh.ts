@@ -62,8 +62,8 @@ import { getSignalingMux, type SignalingMux, type MuxRoomHandlers } from "@/app/
 // frames per link, 60 s without a piece) are the core's too.
 
 /** 4092: the calls `sendOnLink`, `receiveFrame` and `teardownPeer` make, for
- *  the test-device scenario `connection.mesh-pieces` (the methods keep their
- *  own copies: the vector writer and the smokes lift them out by source).
+ *  the test-device scenario `connection.mesh-pieces` (the methods ask
+ *  the core themselves).
  *  A frame's pieces `{__dsc: id, i, n, d}` from the core, or the frame alone
  *  when it goes whole. */
 export function framePieces(raw: string, id: string): string[] {

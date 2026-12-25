@@ -6,11 +6,10 @@
  * loads no card (0.134.4), and in the app. `page-report.ts` is its adapter.
  *
  * A window that reports awaits {@link loadPageCore} before it shows, so the
- * adapter can ask synchronously. Under node (smokes, the vector writer) the
- * module starts synchronously from its file on first use. Asked before it
- * stands in a browser, it throws {@link PageCoreNotReady}.
+ * adapter can ask synchronously. Asked before it stands, it throws
+ * {@link PageCoreNotReady}.
  */
-import init, { initSync, page_query } from './wasm/aregoland_page.js';
+import init, { page_query } from './wasm/aregoland_page.js';
 import { fetchCoreWasm } from './wasm-fetch';
 
 let ready = false;
@@ -24,18 +23,11 @@ export class PageCoreNotReady extends Error {
   }
 }
 
-function nodeFs(): { readFileSync(p: URL): Uint8Array } | undefined {
-  const proc = (globalThis as { process?: { getBuiltinModule?: (id: string) => unknown } }).process;
-  return proc?.getBuiltinModule?.('node:fs') as { readFileSync(p: URL): Uint8Array } | undefined;
-}
-
 /** Instantiates the page module once per page; a failed fetch does not stick. */
 export function loadPageCore(): Promise<void> {
   if (ready) return Promise.resolve();
   loading ??= (async () => {
-    const fs = nodeFs();
-    if (fs) initSync({ module: fs.readFileSync(new URL('./wasm/aregoland_page_bg.wasm', import.meta.url)) });
-    else await init({ module_or_path: fetchCoreWasm(new URL('./wasm/aregoland_page_bg.wasm', import.meta.url)) });
+    await init({ module_or_path: fetchCoreWasm(new URL('./wasm/aregoland_page_bg.wasm', import.meta.url)) });
     ready = true;
   })().catch((e: unknown) => {
     loading = null;
@@ -54,12 +46,7 @@ export function pageCoreReady(): boolean {
  * would throw comes back as that error (`TypeError`, `RangeError`).
  */
 export function pageAsk<T>(q: string, input: unknown): T {
-  if (!ready) {
-    const fs = nodeFs();
-    if (!fs) throw new PageCoreNotReady();
-    initSync({ module: fs.readFileSync(new URL('./wasm/aregoland_page_bg.wasm', import.meta.url)) });
-    ready = true;
-  }
+  if (!ready) throw new PageCoreNotReady();
   let text: string;
   try {
     text = page_query(q, JSON.stringify(input));

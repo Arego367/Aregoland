@@ -730,11 +730,6 @@ export class AskBackGate {
   due(askerId: string, now: number): boolean {
     return gossipDo("askDue", { g: this.g, id: askerId, now }) as boolean;
   }
-
-  /** How many askers the line remembers (diagnosis, vectors). */
-  get remembered(): number {
-    return gateState<{ remembered: number }>(this.g).remembered;
-  }
 }
 
 /**

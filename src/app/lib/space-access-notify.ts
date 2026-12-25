@@ -65,13 +65,11 @@ export function computeAccessChangeNotices(
   newSpace: SpaceSnapshot,
   myId: string,
   t: AccessNoticeT = appT,
-  // 4012h: the room module's question, handed in so the vector writer can record it.
-  canAccess: typeof canAccessRoom = canAccessRoom,
 ): string[] {
   return houseRoles<Notice[]>("computeAccessChangeNotices", {
     oldSpace: houseText(oldSpace), newSpace: houseText(newSpace), myId: houseText(myId),
   }, {
-    canAccessRoom: (rooms: RoomSnapshot[], room: RoomSnapshot, id: string, members?: MemberWithRoles[]) => canAccess(rooms, room, id, members),
+    canAccessRoom: (rooms: RoomSnapshot[], room: RoomSnapshot, id: string, members?: MemberWithRoles[]) => canAccessRoom(rooms, room, id, members),
   }).map((n) => {
     // A value the translator owns comes as `{t: key}` (a built-in role's label, the room fallback).
     const values: Record<string, unknown> = {};

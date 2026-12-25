@@ -28,7 +28,7 @@ let plain = false;
  * one encrypt worker standing, and nothing said whether that worker saw a frame.
  */
 let told = '';
-/** 5395: the worker's scope, taken once at load — a stand-in `self` (vector generation) may go after it. */
+/** 5395: the worker's scope, for telling the page. */
 const scope = self as unknown as { postMessage?: (m: unknown) => void };
 /** 6764: `opened` — a decrypt worker opened its first frame. */
 function tell(state: 'run' | 'nokey' | 'sent' | 'opened'): void {
