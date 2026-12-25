@@ -16514,7 +16514,10 @@ const sentRequestStays = scenarioOf({
  * child's ask out of a group, with and without the group's name. The rest with made-up accounts over the real server, the switch
  * off: a co-member's request `arrives`, a `stranger`'s and a `blocked`
  * member's do not; `accept` connects both sides; a `contact` gets no button;
- * `ask` — one tap sends, `sent` — it stays so when opened anew. On a device
+ * `ask` — one tap sends, `sent` — it stays so when opened anew. The member opens
+ * with a seal key only, like a phone with a hardware key: the answer in `accept`
+ * must open with the key its request named, and `ask` names this device's own
+ * where it has one (6805). On a device
  * whose own account is locked the rest is left out: its strangers' requests go
  * to a real guardian device.
  */

@@ -30,7 +30,8 @@ import java.util.concurrent.Executors
  *    must certify the id (card 2 `sealKeys` `keyFits`, 454r) before the
  *    request is shown or handed to the guardians;
  *  * the sealed part (366x) opened with this device's opening key (the seal
- *    key, 6331): the name and the AL-ID; the clear payload is the fallback;
+ *    key, 6331): the name, the AL-ID and the sender's seal certificate
+ *    ([learnSenderSeal], 6805); the clear payload is the fallback;
  *  * a sender I hold with that key (5734): the request goes and is answered
  *    with a pairing back ([PairingSend.sendSym]) at most once an hour per
  *    peer — this hour is shared with [PairingReceive]'s heal ask, as the web's
@@ -101,6 +102,7 @@ class RequestReceive(
         val opened = sealed?.let { s -> me()?.let { open(core, openingKey(), it, s) } }
         (opened?.opt("displayName") as? String)?.takeIf { it.isNotEmpty() }?.let { displayName = it }
         ShortCodeRedeem.normalizeAlId(opened?.opt("al_id"))?.let { alId = it }
+        opened?.opt("seal_cert")?.orNull()?.let { p.put(SENDER_SEAL, it) }
         show(p, displayName, alId, now, (msg.opt("space_id") as? String)?.takeIf { it.isNotEmpty() })
     }
 
@@ -113,6 +115,7 @@ class RequestReceive(
         val from = p.getString("deviceId")
         val key = p.getJSONObject("publicKeyJwk")
         if (holds(from, key)) {
+            learnSenderSeal(core, p)
             people("requests", JSONObject().put("op", "remove").put("id", from))
             return note("held", from, if (answerKnown(from, key, now)) "answered" else "not-answered (hour gap or send failed)")
         }
@@ -125,6 +128,7 @@ class RequestReceive(
         if (own.childLocked()) {
             if (own.gate("strangers") == true) return note("dropped", from, "why=child-strangers-off")
             if (house != null && dropRequest(from, house)) return note("dropped", from, "why=child-house")
+            learnSenderSeal(core, p)
             val queued = relay?.let { r ->
                 runCatching { r.forwardStranger(GuardianRelay.Stranger(from, displayName, key, "connect"), now) }.getOrDefault(false)
             } ?: false
@@ -133,6 +137,8 @@ class RequestReceive(
 
         if (dropRequest(from, house)) return note("dropped", from, "why=requests-off")
 
+        // Before the request can be answered: the accept seals my name at once.
+        learnSenderSeal(core, p)
         val req = JSONObject()
             .put("deviceId", from)
             .put("displayName", displayName)
@@ -219,6 +225,26 @@ class RequestReceive(
 
         /** The account anchor's fields of a share (`carriedAccountAnchor`'s input). */
         private val ANCHOR_KEYS = listOf("accountKeyJwk", "accountKeyCert", "accountKeySignature")
+
+        /** The opened payload's member for the sender's seal certificate (the web's `sealCert`). */
+        internal const val SENDER_SEAL = "sealCert"
+
+        /**
+         * 6805 (`learnSenderSeal`): a sender whose identity key opens no seal
+         * names in its sealed part the key that does; learned (the core checks
+         * it against the identity key) where I answer or keep it, else my name
+         * in the answer reached it unreadable.
+         */
+        internal fun learnSenderSeal(core: AppCore, p: JSONObject) {
+            val cert = p.opt(SENDER_SEAL)?.orNull() ?: return
+            runCatching {
+                core.act(
+                    CARD_ACCOUNT,
+                    JSONObject().put("sealKeys", JSONObject().put("op", "learnSeal").put("device", p.getString("deviceId"))
+                        .put("identity", p.getJSONObject("publicKeyJwk").toString()).put("cert", cert.toString())).toString(),
+                )
+            }
+        }
 
         /** `decodePayload` for a share payload (the name and AL-ID may be stripped): v 1, id, key, end, nonce. */
         internal fun decode(encoded: String): JSONObject? = runCatching {

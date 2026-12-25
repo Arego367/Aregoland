@@ -44,6 +44,7 @@ import { loadContacts } from "@/app/auth/contacts";
 import { profileFieldsVisibleTo } from "@/app/lib/shared-contact-profiles";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
 import { getLearnedIdentityKey, getLearnedSealCert, getSealingKey, isKeySelfCertifying, learnSealCert } from "@/app/lib/learned-identity-keys";
+import { getOwnSealCert, type SealCert } from "@/app/lib/device-seal-key";
 import { sendWakeup } from "@/app/lib/signal/push-wakeup";
 import {
   type ContactOutboxItem,
@@ -241,9 +242,17 @@ async function sealOwnName(
   proof?: string | null,
   /** 4936ax: the heal mark (see {@link sendHealAsk}) — sealed, the server never sees it. */
   healAsk = false,
+  /** 6805: my seal certificate — what the answer to me is sealed to (`seal_cert`). */
+  sealCert: SealCert | null = null,
 ): Promise<string> {
   let content = pairingAsk<string>({ q: "sealName", payload: JSON.stringify(full), proof: proof ?? null });
-  if (healAsk) content = JSON.stringify({ ...(JSON.parse(content) as Record<string, unknown>), heal_ask: true });
+  if (healAsk || sealCert) {
+    content = JSON.stringify({
+      ...(JSON.parse(content) as Record<string, unknown>),
+      ...(healAsk ? { heal_ask: true } : {}),
+      ...(sealCert ? { seal_cert: sealCert } : {}),
+    });
+  }
   return encryptStringForRecipient(targetDeviceId, recipientPublicKeyJwk, content);
 }
 
@@ -252,6 +261,10 @@ async function sealOwnName(
 function strippedPayload(full: ContactSharePayload): ContactSharePayload {
   return serverVisiblePayload(full);
 }
+
+/** What the server takes of a pairing or request: the sealed part (a longer one is dropped) and the whole body. */
+const SEALED_MAX = 4096;
+const BODY_MAX = 8192;
 
 async function deliverShare(
   kind: "sym-pairing" | "contact-request",
@@ -300,14 +313,28 @@ async function deliverShare(
       const pairingKey = plan.proof ? redeemedPairingKeyFor(targetDeviceId) : null;
       const proof = pairingKey ? await pairingProof(pairingKey, identity.deviceId, targetDeviceId) : null;
       const recipientKey = recipientPublicKeyJwk;
-      const bodyFor = async (sealKey?: string) => JSON.stringify({
-        payload: encodePayload(strippedPayload(full)),
-        sealed: await sealOwnName(full, targetDeviceId, recipientKey, proof, healAsk && kind === "sym-pairing"),
-        signature,
-        timestamp,
-        ...(spaceId ? { space_id: spaceId } : {}),
-        ...(sealKey ? { seal_key: sealKey } : {}),
-      });
+      // 6805: where my identity key opens no seal (hardware, passkey), the
+      // certificate of the key that does travels sealed beside my name: the
+      // answer comes back at once, before any presence, and its name would be
+      // unreadable here. Only the page's own identity has one.
+      const ownCert = fromOf(identity) ? null : getOwnSealCert();
+      const bodyWith = async (cert: SealCert | null, sealKey?: string) => {
+        const sealed = await sealOwnName(full, targetDeviceId, recipientKey, proof, healAsk && kind === "sym-pairing", cert);
+        const body = JSON.stringify({
+          payload: encodePayload(strippedPayload(full)),
+          sealed,
+          signature,
+          timestamp,
+          ...(spaceId ? { space_id: spaceId } : {}),
+          ...(sealKey ? { seal_key: sealKey } : {}),
+        });
+        return { body, fits: sealed.length <= SEALED_MAX && body.length <= BODY_MAX };
+      };
+      const bodyFor = async (sealKey?: string) => {
+        // An account-form certificate can be long; my name must arrive either way.
+        const whole = await bodyWith(ownCert, sealKey);
+        return whole.fits || !ownCert ? whole.body : (await bodyWith(null, sealKey)).body;
+      };
       // 6660bn: a request out of a house names the key it is sealed to. If the
       // target opens with another one (its seal key), the server delivers
       // nothing and hands me the target's certificate: checked and learned

@@ -97,6 +97,7 @@ class PairingReceive(
         if (sealed != null && opened == null) note("seal unreadable", from)
         (opened?.opt("displayName") as? String)?.takeIf { it.isNotEmpty() }?.let { p.put("displayName", it) }
         (opened?.opt("al_id") as? String)?.takeIf { it.isNotEmpty() }?.let { p.put("al_id", it) }
+        opened?.opt("seal_cert")?.orNull()?.let { p.put(RequestReceive.SENDER_SEAL, it) }
         val proof = opened?.opt("pairing_proof")?.orNull()
         val healAsk = opened?.opt("heal_ask") == true
 
@@ -105,6 +106,7 @@ class PairingReceive(
         if (healAsk) {
             val outcome = core.ask(CARD_PEOPLE, "pairing", JSONObject().put("q", "healAsk").put("held", requests.holds(from, key)).put("evidence", evidence))
             if (outcome == "answer") {
+                RequestReceive.learnSenderSeal(core, p)
                 people("requests", JSONObject().put("op", "remove").put("id", from))
                 return note("heal", from, if (requests.answerKnown(from, key, now)) "answered" else "not-answered (hour gap or send failed)")
             }
@@ -117,6 +119,7 @@ class PairingReceive(
             return requests.show(p, p.optString("displayName"), ShortCodeRedeem.normalizeAlId(p.opt("al_id")), now)
         }
 
+        RequestReceive.learnSenderSeal(core, p)
         people("requests", JSONObject().put("op", "remove").put("id", from))
         people("shares", JSONObject().put("op", "remove").put("id", from))
         val alId = p.opt("al_id")?.orNull() as? String

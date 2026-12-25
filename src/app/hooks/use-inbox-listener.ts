@@ -211,7 +211,7 @@ import { contactOutboxTargets, CONTACT_OUTBOX_CHANGED, CONTACT_OUTBOX_EXPIRED, C
 import { presenceWatchList } from "@/app/lib/presence-watch-list";
 import { HOUSE_MEMBER_WATCH_CHANGED } from "@/app/lib/house-member-watch";
 import { learnIdentityKeyFromPresence, getLearnedIdentityKey, isKeySelfCertifying, learnPresenceKeyAndSealCert, learnSealCert } from "@/app/lib/learned-identity-keys";
-import { getOwnSealCert, getOpeningKey } from "@/app/lib/device-seal-key";
+import { getOwnSealCert, getOpeningKey, type SealCert } from "@/app/lib/device-seal-key";
 import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
 import { provenAccountAnchor, carriedAccountAnchor } from "@/app/lib/account-key-cert";
 import { signalingWsUrl } from "@/app/lib/server-base";
@@ -762,6 +762,16 @@ export function useInboxListener(args: InboxListenerArgs) {
       return !!c && (!c.publicKeyJwk || sameDeviceKey(c.publicKeyJwk, key));
     };
 
+    /**
+     * 6805: a sender whose identity key opens no seal (hardware, passkey) names
+     * in its sealed part the key that does. Learned (checked against its
+     * identity key) where I answer or keep it, never for one that is dropped —
+     * else my name in the answer reached it unreadable.
+     */
+    const learnSenderSeal = async (p: ContactSharePayload): Promise<void> => {
+      if (p.sealCert) await learnSealCert(p.deviceId, p.publicKeyJwk, p.sealCert).catch(() => false);
+    };
+
     const showContactRequest = async (p: ContactSharePayload, displayName: string, alId: string | undefined, houseId: string | null = null): Promise<void> => {
       // 437: Bereits gegenseitiger Kontakt → keine (Rück-)Anfrage nötig.
       // Muss VOR dem FSK-Bridge-Zweig stehen, sonst meldet ein gelocktes
@@ -775,6 +785,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       // back, at most once an hour). The id is self-certifying (checked before
       // this call), so the key comparison is a second lock, not a branch.
       if (holdsContact(p.deviceId, p.publicKeyJwk, furtherId)) {
+        await learnSenderSeal(p);
         removeContactRequest(p.deviceId, furtherId ?? undefined);
         if (await answerKnownContactRequest(identity, p.deviceId, p.publicKeyJwk, furtherId ?? undefined)) {
           console.warn('[5734] request from a held contact — one-sided pair, pairing sent back');
@@ -816,6 +827,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         // signierten approve-contact-Pfad.
         // 6660: the guardian's yes is the answer to this — nothing is asked back then.
         if (!furtherId) noteAskedMe(p.deviceId);
+        await learnSenderSeal(p);
         forwardStrangerRequestToGuardians({
           fromDeviceId: p.deviceId,
           fromDisplayName: wireName(displayName),
@@ -838,6 +850,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         && !(identity && sharesGroupWith(p.deviceId, identity.deviceId))
         && !(await isTestPartnerDevice(p.deviceId))) return;
 
+      // Before the request can be answered: „Annehmen" seals my name at once.
+      await learnSenderSeal(p);
       addContactRequest({
         deviceId: p.deviceId,
         displayName: wireName(displayName),
@@ -4565,11 +4579,12 @@ export function useInboxListener(args: InboxListenerArgs) {
                 const json = await decryptStringFromSender(
                   openingKey, identity.deviceId, symSealed,
                 );
-                const parsed = JSON.parse(json) as { displayName?: unknown; al_id?: unknown; pairing_proof?: unknown; heal_ask?: unknown };
+                const parsed = JSON.parse(json) as { displayName?: unknown; al_id?: unknown; pairing_proof?: unknown; heal_ask?: unknown; seal_cert?: unknown };
                 if (typeof parsed.displayName === 'string' && parsed.displayName) displayName = parsed.displayName;
                 if (typeof parsed.al_id === 'string' && parsed.al_id) alId = parsed.al_id;
                 pairingProofRaw = parsed.pairing_proof;
                 healAsk = parsed.heal_ask === true;
+                if (parsed.seal_cert) p.sealCert = parsed.seal_cert as SealCert;
               } catch { pairDiag('seal unreadable'); }
             }
 
@@ -4602,6 +4617,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 !!identity && sharesGroupWith(p.deviceId, identity.deviceId),
               );
               if (outcome === 'answer') {
+                await learnSenderSeal(p);
                 removeContactRequest(p.deviceId, furtherId ?? undefined);
                 const answered = await answerKnownContactRequest(identity, p.deviceId, p.publicKeyJwk, furtherId ?? undefined);
                 pairDiag('heal', answered ? 'answered' : 'not-answered (hour gap or send failed)');
@@ -4633,6 +4649,8 @@ export function useInboxListener(args: InboxListenerArgs) {
               await showContactRequest(p, displayName, alId);
               return;
             }
+
+            await learnSenderSeal(p);
 
             // 343a: Eine etwaige offene Kontakt-Anfrage von dieser Person ist mit
             // dem Sym-Pairing erledigt (z.B. beide haben sich gegenseitig angefragt).
@@ -4741,9 +4759,10 @@ export function useInboxListener(args: InboxListenerArgs) {
                 const json = await decryptStringFromSender(
                   openingKey, identity.deviceId, reqSealed,
                 );
-                const parsed = JSON.parse(json) as { displayName?: unknown; al_id?: unknown };
+                const parsed = JSON.parse(json) as { displayName?: unknown; al_id?: unknown; seal_cert?: unknown };
                 if (typeof parsed.displayName === 'string' && parsed.displayName) displayName = parsed.displayName;
                 if (typeof parsed.al_id === 'string' && parsed.al_id) alId = parsed.al_id;
+                if (parsed.seal_cert) p.sealCert = parsed.seal_cert as SealCert;
               } catch { /* Klartext-Fallback */ }
             }
 

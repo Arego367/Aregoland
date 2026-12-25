@@ -151,6 +151,8 @@ export interface ContactSharePayload {
    * (`OwnQrCodeCard`) and only from a device whose identity key
    * opens no seal. Whoever opens the link seals the request to it; checked by
    * `learnSealCert`. Never in a QR code (density) nor in what the server reads.
+   * 6805: a request and a pairing carry it in their sealed part (`seal_cert`);
+   * the receiver puts it here once opened.
    */
   sealCert?: SealCert;
   /**
