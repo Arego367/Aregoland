@@ -293,6 +293,7 @@ export default function BannerRow({ children }: { children: ReactNode }) {
       <div
         ref={rowRef}
         data-banner-row=""
+        data-above-call=""
         // Gefüllt: Deckel (40 % — die EINE Stelle, an der die Zahl steht),
         // 12 px rundum, Haarstrich gegen den Bildschirm-Bereich. Leer: nichts,
         // 0 px hoch. `overflow-clip` statt `hidden`: die Zeile selbst rollt nie

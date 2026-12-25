@@ -145,7 +145,8 @@ export async function checkCameraButton(a: CallManager, signal: AbortSignal): Pr
   canvas.height = 48;
   canvas.getContext('2d')?.fillRect(0, 0, 64, 48);
   const camera = canvas.captureStream(5);
-  const { host, root, done } = probeRoot(signal, 'position:fixed;left:-10000px;top:0;width:320px;height:600px;opacity:0');
+  // inert (6766): drawn unseen, it must not count as a call that covers the app.
+  const { host, root, done } = probeRoot(signal, 'position:fixed;left:-10000px;top:0;width:320px;height:600px;opacity:0', { inert: '' });
   const draw = () => flushSync(() => root.render(createElement(CallOverlay, {
     callState: 'active', activeSince: a.getActiveSince(), callType: a.getCallType(), contactName: 'Test', contactAvatar: '',
     onAccept: () => {}, onReject: () => {}, onHangup: () => {},

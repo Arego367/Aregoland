@@ -15,6 +15,8 @@ import { getInitials } from '@/app/lib/initials';
 import { cn } from '@/app/components/ui/utils';
 import { MediaScrim, MediaLabel, MEDIA_SURFACE } from '@/app/components/MediaOverlay';
 import { OVERLAY_BG } from '@/app/components/ui/AppDialog';
+import { useCallWindow } from '@/app/components/ui/overlay';
+import { OverCallContext } from '@/app/components/ui/call-cover';
 import Button from '@/app/components/Button';
 import LiveRegion from '@/app/components/LiveRegion';
 import CallControlButton from '@/app/components/CallControlButton';
@@ -372,6 +374,8 @@ export default function CallOverlay({
     return () => { track.removeEventListener('mute', onMute); track.removeEventListener('unmute', readRemoteScreen); };
   }, [remoteScreenStream, callState, readRemoteScreen]);
   const containerRef = useRef<HTMLDivElement>(null);
+  // 6766: what lies under this window is out of reach for Tab and screen reader.
+  useCallWindow(containerRef);
   // 3489fg: a test device's call starts with its microphone muted.
   const [isMuted, setIsMuted] = useState(() => trackIsOff(localStream?.getAudioTracks()[0], testCallsSilent()));
   const [isCameraOff, setIsCameraOff] = useState(() => trackIsOff(localStream?.getVideoTracks()[0], false));
@@ -607,12 +611,14 @@ export default function CallOverlay({
   );
 
   return (
+    <OverCallContext.Provider value={true}>
     <motion.div
       ref={containerRef}
+      tabIndex={-1}
       initial={{ opacity: instant ? 1 : 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="inset-visible z-[100] bg-background flex flex-col"
+      className="inset-visible z-[100] bg-background flex flex-col focus:outline-none"
       onClick={handleScreenTap}
     >
       {inPictureInPicture && isScreenSharing && callState === 'active' && (
@@ -943,5 +949,6 @@ export default function CallOverlay({
       </AnimatePresence>
 
     </motion.div>
+    </OverCallContext.Provider>
   );
 }

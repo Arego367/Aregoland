@@ -104,7 +104,8 @@ interface Side {
 async function checkWindow(side: Side, onDraw: (draw: () => void) => void, share: boolean, signal: AbortSignal): Promise<void> {
   const answers: Answers = { mic: null, camera: null };
   const giveBack = standIn(answers);
-  const { host, root, done } = probeRoot(signal, 'position:fixed;left:-10000px;top:0;width:360px;height:640px;opacity:0');
+  // inert (6766): drawn unseen, it must not count as a call that covers the app.
+  const { host, root, done } = probeRoot(signal, 'position:fixed;left:-10000px;top:0;width:360px;height:640px;opacity:0', { inert: '' });
   const draw = () => flushSync(() => root.render(side.window()));
   const fail = (what: string): never => {
     const box = boxOf();

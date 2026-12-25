@@ -59,6 +59,7 @@
 import * as React from 'react';
 import { Trash2, Undo2, X as XIcon } from 'lucide-react';
 import { createPortal } from 'react-dom';
+import { OverCallContext } from '@/app/components/ui/call-cover';
 import { ColumnWindowContext } from '../column-slot';
 
 import { useTranslation } from '@/i18n/react';
@@ -250,12 +251,18 @@ interface DialogShellProps {
   children: React.ReactNode;
 }
 
+/** 6766: a window of the running call belongs to it, wherever it is rendered — with all it opens. */
+function DialogShell(props: DialogShellProps): JSX.Element {
+  const ofTheCall = React.useContext(OverCallContext) || props.layer === 'call';
+  return <OverCallContext.Provider value={ofTheCall}><DialogBody {...props} /></OverCallContext.Provider>;
+}
+
 /**
  * Der gemeinsame Rumpf aller Dialoge: Portal-Ebene, Schleier, Fläche,
  * Fokus-Falle, Esc, Fokus-Rückgabe und die Aria-Verdrahtung von Titel und
  * Beschreibung. Die einzelnen Varianten geben nur ihre Klassen dazu.
  */
-function DialogShell(props: DialogShellProps): JSX.Element | null {
+function DialogBody(props: DialogShellProps): JSX.Element | null {
   const { open, onClose, escapable, outsideClosable, alert, layer, ariaLabel, contentClassName, columnPadClassName = DIALOG_PAD_DEFAULT, children } = props;
 
   // 4873 (0.1.120): standing as a column of the frame — rendered in place.

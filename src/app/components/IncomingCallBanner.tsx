@@ -177,6 +177,7 @@ export default function IncomingCallBanner({ incomingCall, onAccept, onReject, o
         // gerade nicht an" (`--banner-row-bottom`), der die Statusleiste dann
         // schon freihält — ohne Hinweis ist beides 0 wie vorher.
         <motion.div
+          data-above-call=""
           initial={{ y: -100, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: -100, opacity: 0 }}

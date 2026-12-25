@@ -38,6 +38,8 @@ import { SpaceCallManager, MESH_PARTICIPANT_CAP } from '@/app/lib/space-call-man
 import Button from './Button';
 import Badge from './Badge';
 import CallControlButton from './CallControlButton';
+import { useCallWindow } from '@/app/components/ui/overlay';
+import { OverCallContext } from '@/app/components/ui/call-cover';
 import CallControlsLayer from './CallControlsLayer';
 import AppMenu, { type AppMenuAction } from './AppMenu';
 import { useActiveSpeaker } from '@/app/hooks/use-active-speaker';
@@ -621,6 +623,8 @@ export default function SpaceCallOverlay({
     [nameZeigen, getDisplayName, t],
   );
   const containerRef = useRef<HTMLDivElement>(null);
+  // 6766: what lies under this window is out of reach for Tab and screen reader.
+  useCallWindow(containerRef, callState !== 'idle');
   // 6873: read from the tracks, never kept here — a moderator switches them too.
   const { mic: micOn, camera: ownCameraLive } = useOwnTracksOn(localStream);
   // 5144: a test device's microphone starts off (media-stream-manager) — the button says so.
@@ -800,10 +804,12 @@ export default function SpaceCallOverlay({
   if (callState === 'joining') {
     return (
       <motion.div
+        ref={containerRef}
+        tabIndex={-1}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="inset-visible z-[100] bg-background flex flex-col items-center justify-center gap-6 safe-area"
+        className="inset-visible z-[100] bg-background flex flex-col items-center justify-center gap-6 safe-area focus:outline-none"
       >
         <div className="w-20 h-20 rounded-full bg-accent-soft flex items-center justify-center">
           <Phone size={32} className="text-accent animate-pulse" aria-hidden="true" />
@@ -826,10 +832,12 @@ export default function SpaceCallOverlay({
   if (callState === 'leaving') {
     return (
       <motion.div
+        ref={containerRef}
+        tabIndex={-1}
         initial={{ opacity: 1 }}
         animate={{ opacity: 0 }}
         transition={{ duration: 0.5 }}
-        className="inset-visible z-[100] bg-background flex items-center justify-center"
+        className="inset-visible z-[100] bg-background flex items-center justify-center focus:outline-none"
       >
         <p className="text-fg-muted text-sm">{t('spaceCall.leaving')}</p>
       </motion.div>
@@ -851,12 +859,14 @@ export default function SpaceCallOverlay({
 
   // ── Active Call ───────────────────────────────────────────────────────────
   return (
+    <OverCallContext.Provider value={true}>
     <motion.div
       ref={containerRef}
+      tabIndex={-1}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="inset-visible z-[100] bg-background flex flex-col"
+      className="inset-visible z-[100] bg-background flex flex-col focus:outline-none"
       onClick={resetHideTimer}
     >
       {inPictureInPicture && isScreenSharing && pipSpeaker && (
@@ -1225,5 +1235,6 @@ export default function SpaceCallOverlay({
         />
       )}
     </motion.div>
+    </OverCallContext.Provider>
   );
 }

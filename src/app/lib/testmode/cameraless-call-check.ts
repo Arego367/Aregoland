@@ -100,7 +100,8 @@ const stateOf = (picture: Picture) => picture()?.getVideoTracks().map((t) => `Sp
  * sound would come out of this device beside its own microphone.
  */
 function statusLine(m: CallManager, kind: string, signal: AbortSignal): { says: NonNullable<Pair['says']>; close: () => void } {
-  const { host, root, done } = probeRoot(signal, 'position:fixed;left:0;top:0;width:320px;height:600px;opacity:0;pointer-events:none;z-index:-1');
+  // inert (6766): drawn unseen, it must not count as a call that covers the app.
+  const { host, root, done } = probeRoot(signal, 'position:fixed;left:0;top:0;width:320px;height:600px;opacity:0;pointer-events:none;z-index:-1', { inert: '' });
   let pictures: MediaStream | null = null;
   const draw = () => {
     const tracks = m.getRemoteStream()?.getVideoTracks() ?? [];

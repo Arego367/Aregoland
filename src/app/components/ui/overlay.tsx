@@ -30,11 +30,13 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type CSSProperties,
   type MutableRefObject,
   type RefObject,
 } from "react";
 import { bannerRowBottom } from "@/app/lib/banner-row-inset";
+import { callCovers, coverApp, OverCallContext, subscribeCallCover } from "@/app/components/ui/call-cover";
 
 /** Marke jeder Portal-Ebene — daran findet der UI-Standard-Prüfer sie (0.1.8). */
 export const OVERLAY_HOST_ATTR = "data-app-overlay";
@@ -82,6 +84,33 @@ export function mergeRefs<T>(
 export const ShieldedContext = createContext(false);
 
 /**
+ * 6766: is this layer out of reach — behind a lock, or behind a running call's
+ * window that did not open it? Then it gives everything back it holds (Tab, Esc,
+ * the page's `aria-hidden` and pointer block), or the call could not be used.
+ */
+function useBehindCover(): boolean {
+  const locked = useContext(ShieldedContext);
+  const ofTheCall = useContext(OverCallContext);
+  const callOpen = useSyncExternalStore(subscribeCallCover, callCovers, callCovers);
+  return locked || (callOpen && !ofTheCall);
+}
+
+/**
+ * 6766: `ref` is a call window over the whole app — what it covers is out of
+ * reach while it stands (`call-cover.ts`). Not behind a lock (there the window
+ * itself is still), and not where the test devices draw it unseen or in a frame.
+ * The window takes the focus, so it needs `tabIndex={-1}`.
+ */
+export function useCallWindow(ref: RefObject<HTMLElement | null>, active = true): void {
+  const locked = useContext(ShieldedContext);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!active || locked || !node || node.ownerDocument !== document || node.closest("[inert]")) return;
+    return coverApp(node, `[${OVERLAY_HOST_ATTR}]`);
+  }, [ref, active, locked]);
+}
+
+/**
  * Legt eine Portal-Ebene am Dokument-Rumpf an, solange `active` gilt, und räumt
  * sie danach weg. Rückgabe ist der Knoten für `createPortal` — solange er `null`
  * ist, wird nichts gezeichnet.
@@ -98,7 +127,7 @@ export const ShieldedContext = createContext(false);
  */
 export function useOverlayHost(active: boolean, doc: Document = document): HTMLElement | null {
   const [host, setHost] = useState<HTMLElement | null>(null);
-  const abgeschirmt = useContext(ShieldedContext);
+  const abgeschirmt = useBehindCover();
 
   useEffect(() => {
     if (!host || !abgeschirmt) return;
@@ -196,7 +225,7 @@ function releaseFromReaders(el: Element): void {
  * dieselben Elemente zurück.
  */
 export function useAriaHideOutside(host: HTMLElement | null, active: boolean): void {
-  const abgeschirmt = useContext(ShieldedContext);
+  const abgeschirmt = useBehindCover();
   const outside = useRef<Element[] | null>(null);
 
   useEffect(() => {
@@ -246,7 +275,7 @@ let outsideBlocks = 0;
 let bodyPointerEventsBefore: string | null = null;
 
 export function useBlockOutsidePointerEvents(host: HTMLElement | null, active: boolean): void {
-  const abgeschirmt = useContext(ShieldedContext);
+  const abgeschirmt = useBehindCover();
 
   useEffect(() => {
     // Unter einer Sperre gibt die Ebene den Rumpf frei (1732). Der Riegel sitzt
@@ -299,7 +328,7 @@ interface OverlayLayer {
   container: () => HTMLElement | null;
   /** Was Esc auslöst. `null` = diese Ebene hat keinen Esc-Ausgang. */
   escape: () => (() => void) | null;
-  /** Liegt die Ebene gerade unter einer Vollbild-Sperre? Erst zur Ereignis-Zeit gelesen. */
+  /** Liegt die Ebene gerade unter einer Vollbild-Sperre oder einem Anruf-Fenster? Erst zur Ereignis-Zeit gelesen. */
   shielded: () => boolean;
 }
 
@@ -405,7 +434,7 @@ export function useOverlayLayer(
   const latest = useRef(options);
   latest.current = options;
   const abgeschirmt = useRef(false);
-  abgeschirmt.current = useContext(ShieldedContext);
+  abgeschirmt.current = useBehindCover();
 
   useEffect(() => {
     if (!active) return;

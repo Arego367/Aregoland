@@ -55,6 +55,8 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active = true):
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Tab") return;
+      // 6766: a call window lies over this one — the keyboard belongs to the call.
+      if (node.closest("[inert]")) return;
       const focusable = focusableNow();
       if (focusable.length === 0) {
         e.preventDefault();

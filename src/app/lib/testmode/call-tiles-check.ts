@@ -464,8 +464,10 @@ export async function watchCallWindow(signal: AbortSignal, me: string, people: (
  * call screen and the real sheets are drawn over the whole window, opened by the
  * call's own buttons; the sheet's cross and its field must be what a finger hits
  * there, and after closing the call's buttons are hit again. Nobody is invited.
+ * First: nothing under the call takes the keyboard (6766), and the open sheet does.
  */
 export async function checkSheetsOverCall(signal: AbortSignal): Promise<void> {
+  await checkNothingBehindCall(signal);
   const [{ default: SpaceCallOverlay }, { default: AddParticipantSheet }] = await Promise.all([
     import('@/app/components/SpaceCallOverlay'), import('@/app/components/AddParticipantSheet'),
   ]);
@@ -530,6 +532,10 @@ export async function checkSheetsOverCall(signal: AbortSignal): Promise<void> {
       const close = () => [...sheet()!.querySelectorAll<HTMLElement>('button')].find((el) => wordOf(el) === i18n.t('common.close'));
       // The sheet slides in; once it stands, its cross is what a finger hits.
       await until(`„${word}“: das Blatt liegt hinter dem Anruf-Fenster`, () => { const x = close(); return !!x && hit(x); });
+      // 6766: the call covers the app, not what it opened itself.
+      const cross = close()!;
+      cross.focus({ preventScroll: true });
+      if (document.activeElement !== cross) throw new Error(`„${word}“: die Tastatur erreicht das Blatt nicht`);
       const field = sheet()!.querySelector('input,textarea');
       await until(`„${word}“: das Textfeld im Blatt ist verdeckt`, () => !field || !inside(boxOf(field), boxOf(sheet()!)) || hit(field));
       close()!.click();
@@ -541,5 +547,76 @@ export async function checkSheetsOverCall(signal: AbortSignal): Promise<void> {
   } finally {
     done();
     bar.done();
+  }
+}
+
+/**
+ * 6766: while a call window covers the app, nothing under it takes the keyboard.
+ * A page cannot press Tab itself, but Tab goes only where `focus()` goes too: so
+ * every field and button of the page is tried. House, group and 1:1 window are
+ * drawn where the app draws them (in its screen, at its root, at the body), voice
+ * and video; afterwards the app takes the keyboard again.
+ */
+export async function checkNothingBehindCall(signal: AbortSignal): Promise<void> {
+  const [{ default: SpaceCallOverlay }, { default: CallOverlay }] = await Promise.all([
+    import('@/app/components/SpaceCallOverlay'), import('@/app/components/CallOverlay'),
+  ]);
+  const nothing = () => {};
+  const shell = document.querySelector('[data-banner-row]')?.parentElement ?? document.body;
+  const group = (over: Partial<OverlayProps>) => createElement(SpaceCallOverlay, {
+    callState: 'active', activeSince: Date.now(), mediaType: 'audio', spaceName: 'Testlauf',
+    participants: [0, 1].map((i) => ({ deviceId: `testlauf-call-tiles-${i}`, stream: null, screenStream: null })),
+    localStream: null, localScreenStream: null, moderatorIds: [ME], myDeviceId: ME, isScreenSharing: false,
+    getDisplayName: (id: string) => `Beispiel ${id.split('-').pop()}`, readAudioLevels: async () => new Map<string, number>(),
+    onLeave: nothing, onToggleMic: () => false, onToggleCamera: () => false, onSetCamera: async () => false, onSwitchCamera: nothing,
+    onToggleScreenShare: nothing, onMuteRemote: nothing, onKick: nothing, onAddParticipant: nothing,
+    ...over,
+  });
+  const single = (callType: 'audio' | 'video') => createElement(CallOverlay, {
+    callState: 'active', activeSince: Date.now(), callType, contactName: 'Testlauf', contactAvatar: '',
+    onAccept: nothing, onReject: nothing, onHangup: nothing, localStream: null, remoteStream: null, soundEnabled: false,
+  });
+  const cases = [
+    ['Haus, Sprache', shell, () => group({})],
+    ['Haus, Video', shell, () => group({ mediaType: 'video' })],
+    ['Haus, Beitritt', shell, () => group({ callState: 'joining' })],
+    ['Gruppe, Sprache', document.getElementById('root') ?? document.body, () => group({ ownTile: true })],
+    ['Gruppe, Video', document.getElementById('root') ?? document.body, () => group({ ownTile: true, mediaType: 'video' })],
+    ['Einzelanruf, Sprache', document.body, () => single('audio')],
+    ['Einzelanruf, Video', document.body, () => single('video')],
+  ] as const;
+  const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const { root, done } = probeRoot(signal);
+  // A stand-in chat inside the app, so there is always something to hide.
+  const chat = document.createElement('div');
+  chat.style.cssText = 'position:fixed;left:0;top:0;opacity:0.01';
+  chat.innerHTML = '<button type="button">Testlauf</button><input aria-label="Testlauf">';
+  shell.append(chat);
+  const reached = (window: Element | null) => [...document.querySelectorAll<HTMLElement>('a[href],button,input,select,textarea,[tabindex]')].filter((el) => {
+    // Seen with the call and usable with it: the window, banner row, call strip, toasts.
+    if (window?.contains(el) || el.closest('[data-above-call]') || el.tabIndex < 0) return false;
+    el.focus({ preventScroll: true });
+    return document.activeElement === el;
+  });
+  const wordOf = (el: HTMLElement) => (el.getAttribute('aria-label') ?? el.textContent ?? '').trim() || el.tagName.toLowerCase();
+  try {
+    for (const [name, place, window] of cases) {
+      await breathe(signal);
+      flushSync(() => root.render(createPortal(window(), place)));
+      const call = [...place.children].filter((el) => el.matches('.inset-visible')).pop() ?? null;
+      if (!call) throw new Error(`${name}: das Anruf-Fenster steht nicht da`);
+      if (!call.contains(document.activeElement)) throw new Error(`${name}: die Tastatur steht beim Öffnen nicht im Anruf`);
+      const behind = reached(call);
+      if (behind.length) throw new Error(`${name}: hinter dem Anruf erreicht die Tastatur ${behind.length} Knöpfe und Felder, zuerst „${wordOf(behind[0])}“`);
+      const own = call.querySelector<HTMLElement>('button');
+      own?.focus({ preventScroll: true });
+      if (!own || document.activeElement !== own) throw new Error(`${name}: die Tastatur erreicht die Knöpfe des Anrufs nicht`);
+      flushSync(() => root.render(null));
+      if (reached(null).filter((el) => chat.contains(el)).length !== 2) throw new Error(`${name}: nach dem Anruf nimmt die App die Tastatur nicht wieder an`);
+    }
+  } finally {
+    done();
+    chat.remove();
+    before?.focus({ preventScroll: true });
   }
 }
