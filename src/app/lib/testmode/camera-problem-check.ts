@@ -9,6 +9,7 @@ import { flushSync } from 'react-dom';
 import i18n from '@/i18n/i18n';
 import CallOverlay from '@/app/components/CallOverlay';
 import type { CallManager } from '@/app/lib/call-manager';
+import { PROBE_WAIT_MS, answeredWithin, isLate } from '@/app/lib/testmode/device-probe';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
 import { CAMERA_PROBLEM_TEXT, type CameraProblem } from '@/app/lib/camera-problem';
 import type { SpaceCallManager } from '@/app/lib/space-call-manager';
@@ -106,13 +107,17 @@ export async function checkCameraSwitch(a: SpaceCallManager, problem: () => Came
  */
 export async function checkOwnCamerasSwitch(a: CallManager): Promise<boolean> {
   const facing = () => a.getLocalStream()?.getVideoTracks()[0]?.getSettings().facingMode;
-  const inputs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
   const before = facing();
-  if (inputs.length < 2 || (before !== 'user' && before !== 'environment')) return false;
+  if (before !== 'user' && before !== 'environment') return false;
+  // 7059: Firefox holds the device list back while its window has no focus, and
+  // the run hung until its limit. No answer in time counts as no second camera;
+  // the figure `cameraSwitched` 0 shows it.
+  const devices = await answeredWithin(navigator.mediaDevices.enumerateDevices(), PROBE_WAIT_MS);
+  if (isLate(devices) || devices.filter((d) => d.kind === 'videoinput').length < 2) return false;
   await a.switchCamera();
   const track = a.getLocalStream()?.getVideoTracks()[0];
   if (track?.readyState !== 'live') throw new Error(`nach dem Kamera-Wechsel läuft keine Kamera (${a.getCameraProblem() ?? 'kein Grund'})`);
-  if (facing() === before) throw new Error(`der Kamera-Wechsel blieb auf derselben Kamera (${before}, ${inputs.length} Kameras)`);
+  if (facing() === before) throw new Error(`der Kamera-Wechsel blieb auf derselben Kamera (${before}, ${devices.filter((d) => d.kind === 'videoinput').length} Kameras)`);
   return true;
 }
 
