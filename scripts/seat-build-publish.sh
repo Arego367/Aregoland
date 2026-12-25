@@ -42,16 +42,6 @@ API="$FORGEJO_BASE/api/v1/repos/$FORGEJO_REPO"
 AUTH=(-H "Authorization: token $FORGEJO_TOKEN")
 CURL=(curl -sS --max-time 900 ${FORGEJO_CACERT:+--cacert "$FORGEJO_CACERT"})
 
-# ── the old ones first: older than 7 days, with their tags ──
-grenze=$(( $(date +%s) - 7 * 86400 ))
-"${CURL[@]}" "${AUTH[@]}" "$API/releases?limit=50&pre-release=true" \
-	| jq -r '.[]? | select(.tag_name | test("^seat-build-[0-9]+$")) | "\(.id) \(.tag_name) \(.created_at)"' \
-	| while read -r id tag am; do
-		[ "$(date -d "$am" +%s 2>/dev/null || echo 0)" -lt "$grenze" ] || continue
-		"${CURL[@]}" -X DELETE "${AUTH[@]}" "$API/releases/$id" >/dev/null && "${CURL[@]}" -X DELETE "${AUTH[@]}" "$API/tags/$tag" >/dev/null
-		echo "[seat-build] publish: removed $tag (older than 7 days)"
-	done
-
 # ── this run's pre-release, anew ──
 alt=$("${CURL[@]}" "${AUTH[@]}" "$API/releases/tags/$TAG" | jq -r '.id // empty')
 if [ -n "$alt" ]; then
@@ -69,5 +59,25 @@ for f in "${DATEIEN[@]}"; do
 	url=$("${CURL[@]}" -X POST "${AUTH[@]}" -F "attachment=@$ERG/$f;type=application/octet-stream" \
 		"$API/releases/$ID/assets?name=$f" | jq -r '.browser_download_url // empty')
 	if [ -n "$url" ]; then echo "[seat-build] download $f $url"; else echo "[seat-build] publish: upload of $f failed"; rc=1; fi
+done
+
+# ── the old ones last: older than 7 days, with their tags ──
+# Page by page (6794): the list is newest first and a week holds up to 400
+# runs, so the first page alone never reached an old one. Collected before the
+# first delete, which would shift the pages. The oldest 150 per run, so a
+# backlog cannot hold this job; a date that does not read deletes nothing.
+grenze=$(( $(date +%s) - 7 * 86400 ))
+for seite in $(seq 1 100); do
+	liste=$("${CURL[@]}" -f "${AUTH[@]}" "$API/releases?limit=50&page=$seite&pre-release=true") || break
+	[ "$(jq 'length' <<<"$liste")" -gt 0 ] 2>/dev/null || break
+	jq -r '.[] | select(.tag_name | test("^seat-build-[0-9]+$")) | "\(.id) \(.tag_name) \(.created_at)"' <<<"$liste"
+done | while read -r id tag am; do
+	s=$(date -d "$am" +%s 2>/dev/null) && [ -n "$am" ] && [ "$s" -lt "$grenze" ] && echo "$s $id $tag"
+done | sort -n | head -n 150 | while read -r _ id tag; do
+	if "${CURL[@]}" -f -X DELETE "${AUTH[@]}" "$API/releases/$id" >/dev/null && "${CURL[@]}" -f -X DELETE "${AUTH[@]}" "$API/tags/$tag" >/dev/null; then
+		echo "[seat-build] publish: removed $tag (older than 7 days)"
+	else
+		echo "[seat-build] cleanup: $tag not removed"
+	fi
 done
 exit $rc

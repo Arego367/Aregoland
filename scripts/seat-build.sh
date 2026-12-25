@@ -126,7 +126,7 @@ kind_bindings() {
 	# core/src/ffi.rs gets its generated files. The smokes went with 6091.
 	local zip="$OUT/.core-bindings.zip"
 	bash "$REPO_ROOT/scripts/core-bindings.sh" --pack "$zip" || return 1
-	ablegen bindings "$zip" "aregoland-core-bindings-$SHORT.zip"
+	ablegen bindings "$zip" "aregoland-core-bindings-$SHORT.zip" && rm -f "$zip"
 }
 
 kind_wasm_write() {
@@ -171,7 +171,7 @@ with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as z:
             native += 1
 print("[core-wasm] packed %d files and %d native doors" % (len(names), native))
 PY
-	ablegen wasm-write "$zip" "aregoland-core-wasm-$SHORT.zip"
+	ablegen wasm-write "$zip" "aregoland-core-wasm-$SHORT.zip" && rm -f "$zip"
 }
 
 kind_android() {

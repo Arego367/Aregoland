@@ -77,9 +77,11 @@ jobs:
           git clean -fdxq -e node_modules -e desktop/src-tauri/target
           ERG="$HOME/check-results"
           mkdir -p "$ERG"
-          # 7 days, and the newest 30 runs at most
+          # Every run stays 7 days, however many there are (6794: a limit of
+          # 30 runs cut that to half a day). Measured 25.12.2026: at most 402
+          # runs and 19 GB of files in 7 days, 58 GB free on the volume;
+          # seat-build.sh refuses to build below 8 GB free.
           find "$ERG" -mindepth 1 -maxdepth 1 -type d -mtime +7 -exec rm -rf {} +
-          ls -1t "$ERG" | tail -n +31 | sed "s|^|$ERG/|" | xargs -r rm -rf --
           rm -rf "${ERG:?}/$RUN"
           echo "[seat-build] run $RUN: $KINDS on $COMMIT ($BRANCH) as $(id -un)"
           cp "$HOME/seat-build.sh" scripts/seat-build.sh
