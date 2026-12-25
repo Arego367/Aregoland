@@ -558,6 +558,19 @@ export async function sendHealAsk(
 }
 
 /**
+ * 6660: a person released to this child who had asked it before gets the
+ * pairing alone, no request. Whether it connected there tells the heal ask
+ * behind it: they answer it only when they hold the child, which makes the
+ * release „accepted". A running request carries its own. `true` = sent.
+ */
+export async function askWhetherReleasedHolds(identity: UserIdentity, targetDeviceId: string, key: JsonWebKey | null): Promise<boolean> {
+  if (!key || releaseAnswerHere(targetDeviceId) !== "waiting") return false;
+  if (laufendeContactOutbox().some((i) => i.kind === "contact-request" && i.targetDeviceId === targetDeviceId && !i.fromIdentityId)) return false;
+  await sendHealAsk(identity, targetDeviceId, key);
+  return true;
+}
+
+/**
  * What a heal ask that arrived does here (the core's `healAsk`): `answer` — I
  * still hold the sender; `connect` — it proves one of my codes; `request` —
  * the sender stands in a group with me (`group`, 6660); `drop` — else.
@@ -602,21 +615,42 @@ function houseMemberKey(spaceId: string | null | undefined, targetDeviceId: stri
  *  Has the receiver switched this way off (343c, 6660w), the server refuses
  *  with 403 `requests_disabled`, given back as `reason`: the asked note stops
  *  saying „sent" and no job stays. */
-export async function sendContactRequest(
+export function sendContactRequest(
   identity: UserIdentity | null,
   targetDeviceId: string,
+  opts: ContactRequestOptions = {},
+): Promise<ContactRequestResult> {
+  // 6660: parking the job wakes every resend (timer, presence answer, pair
+  // room) while the first post is still on its way — they are that same
+  // request, not another one each.
+  const key = `${identity?.deviceId ?? ""}|${targetDeviceId}`;
+  const underWay = opts.fromOutbox ? requestsUnderWay.get(key) : undefined;
+  if (underWay) return underWay;
+  const run = postContactRequest(identity, targetDeviceId, opts).finally(() => {
+    if (requestsUnderWay.get(key) === run) requestsUnderWay.delete(key);
+  });
+  requestsUnderWay.set(key, run);
+  return run;
+}
+const requestsUnderWay = new Map<string, Promise<ContactRequestResult>>();
+
+interface ContactRequestOptions {
   /** 1377f: `spaceId` — die Anfrage kommt aus der Mitglieder-Liste dieses
    *  Hauses; das Haus ist der Grund, den der Server prüfen kann. */
-  opts: {
-    spaceId?: string;
-    fromOutbox?: boolean;
-    /**
-     * 3301 (H4d): the target's device key as the caller already holds it
-     * (a Haus member's self-certifying key from the roster) — used when no key
-     * was learned live. Checked here against the target id before it seals.
-     */
-    recipientPublicKeyJwk?: JsonWebKey | null;
-  } = {},
+  spaceId?: string;
+  fromOutbox?: boolean;
+  /**
+   * 3301 (H4d): the target's device key as the caller already holds it
+   * (a Haus member's self-certifying key from the roster) — used when no key
+   * was learned live. Checked here against the target id before it seals.
+   */
+  recipientPublicKeyJwk?: JsonWebKey | null;
+}
+
+async function postContactRequest(
+  identity: UserIdentity | null,
+  targetDeviceId: string,
+  opts: ContactRequestOptions,
 ): Promise<ContactRequestResult> {
   if (!identity) return { ok: false, reason: "failed" };
   // 3301 (H4d): a profile asks AS itself — its own job, its own key.
@@ -880,6 +914,8 @@ async function redeliverOutboxItem(page: UserIdentity, item: ContactOutboxItem):
   // 3301 (H4d): a profile's job goes out as that profile, or not at all.
   const identity = senderOf(item, page);
   if (!identity) return;
+  // 6660: the list was read before the jobs ahead of this one went out — ended meanwhile, it does not go again.
+  if (!getContactOutboxForTarget(item.targetDeviceId, item.fromIdentityId).some((i) => i.kind === item.kind)) return;
   // 4458y: which path a job takes again is the core's (`redeliver`).
   const way = pairingAsk<{ path: "sym" | "request" | "share" | null; passKey: boolean }>({
     q: "redeliver", kind: item.kind, profile: !!item.fromIdentityId, hasKey: !!item.recipientPublicKeyJwk, hasRecommended: !!item.recommended,
@@ -890,6 +926,7 @@ async function redeliverOutboxItem(page: UserIdentity, item: ContactOutboxItem):
       // und läuft erneut beim nächsten (Re-)Auth/Presence; kein geschachtelter
       // 22-s-Hintergrund-Loop pro Drain-Durchlauf.
       await sendSymPairing(identity, item.targetDeviceId, item.recipientPublicKeyJwk ?? null, false);
+      if (!item.fromIdentityId) await askWhetherReleasedHolds(identity, item.targetDeviceId, item.recipientPublicKeyJwk ?? null);
     } else if (way.path === "request") {
       await sendContactRequest(identity, item.targetDeviceId, {
         fromOutbox: true,

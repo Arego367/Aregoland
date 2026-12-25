@@ -16356,6 +16356,18 @@ const requestSwitches = scenarioOf({
   },
 });
 
+/** The server child `skript-kind`, linked here below 12 — the only one releases can be tried on. */
+async function linkedScriptChild(): Promise<{ id: string; jwk: JsonWebKey }> {
+  if (isAccountUnverified()) throw new Error('dieses Gerät ist nicht bestätigt — der Server nimmt keine Freigabe von ihm an');
+  const p = (await partners()).find((x) => x.role === SCRIPT_CHILD_ROLE);
+  if (!p) throw new Error(`die Rolle ${SCRIPT_CHILD_ROLE} ist nicht vergeben — erst \`node scripts/devices/server-child.mjs setup\``);
+  if (!isMyChild(p.deviceId)) throw new Error(`${SCRIPT_CHILD_ROLE} ist nicht als Kind dieses Kontos verknüpft — erst family.child-setup`);
+  if (isLinkedChildSelfDetermined(p.deviceId)) throw new Error(`${SCRIPT_CHILD_ROLE} steht hier auf Stufe 12 oder höher — Freigaben gibt es nur darunter; das Konto neu einrichten`);
+  const jwk = getChildPublicKey(p.deviceId);
+  if (!jwk) throw new Error(`der Schlüssel von ${SCRIPT_CHILD_ROLE} fehlt auf diesem Gerät`);
+  return { id: p.deviceId, jwk };
+}
+
 /**
  * 6682 (cards 2.5.8, 4.17, 4.26, 4.30): elternteil releases made-up people to
  * the server child `skript-kind`, whose app does the rest by itself
@@ -16383,16 +16395,7 @@ const releaseAnswer = scenarioOf({
     if (ctx.role !== VIRTUAL_HOST_ROLE) return;
     await whenCards();
     const { identity } = getTestBridge();
-    const child = await ctx.step('linked', async () => {
-      if (isAccountUnverified()) throw new Error('dieses Gerät ist nicht bestätigt — der Server nimmt keine Freigabe von ihm an');
-      const p = (await partners()).find((x) => x.role === SCRIPT_CHILD_ROLE);
-      if (!p) throw new Error(`die Rolle ${SCRIPT_CHILD_ROLE} ist nicht vergeben — erst \`node scripts/devices/server-child.mjs setup\``);
-      if (!isMyChild(p.deviceId)) throw new Error(`${SCRIPT_CHILD_ROLE} ist nicht als Kind dieses Kontos verknüpft — erst family.child-setup`);
-      if (isLinkedChildSelfDetermined(p.deviceId)) throw new Error(`${SCRIPT_CHILD_ROLE} steht hier auf Stufe 12 oder höher — Freigaben gibt es nur darunter; das Konto neu einrichten`);
-      const jwk = getChildPublicKey(p.deviceId);
-      if (!jwk) throw new Error(`der Schlüssel von ${SCRIPT_CHILD_ROLE} fehlt auf diesem Gerät`);
-      return { id: p.deviceId, jwk };
-    });
+    const child = await ctx.step('linked', linkedScriptChild);
     const { releaseAnswerRun } = await import('@/app/lib/testmode/release-answer-check');
     const run = await releaseAnswerRun(identity, VIRTUAL_SERVER, child, ctx.signal);
     try {
@@ -16401,6 +16404,33 @@ const releaseAnswer = scenarioOf({
       await ctx.step('off', () => run.off());
       await ctx.step('again', () => run.again());
       await ctx.step('blocked', () => run.blocked());
+      await ctx.step('gone', () => run.gone());
+    } finally {
+      await run.end();
+    }
+  },
+});
+
+/**
+ * 6660: somebody asked the child first, the guardian says yes under „Familie &
+ * Kinder". `asked` — the request lies with the guardian; `answered` — the
+ * child's app answers with its pairing and sends no request of its own (4:P77);
+ * `gone` — taken back. One release of the guardian's five an hour.
+ */
+const releaseAsked = scenarioOf({
+  id: 'connection.release-asked',
+  onOrder: true,
+  timeoutMs: 8 * 60_000,
+  async run(ctx) {
+    if (ctx.role !== VIRTUAL_HOST_ROLE) return;
+    await whenCards();
+    const { identity } = getTestBridge();
+    const child = await ctx.step('linked', linkedScriptChild);
+    const { releaseAnswerRun } = await import('@/app/lib/testmode/release-answer-check');
+    const run = await releaseAnswerRun(identity, VIRTUAL_SERVER, child, ctx.signal);
+    try {
+      await ctx.step('asked', () => run.asked());
+      await ctx.step('answered', () => run.answered());
       await ctx.step('gone', () => run.gone());
     } finally {
       await run.end();
@@ -26255,6 +26285,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   safeReset,
   requestSwitches,
   releaseAnswer,
+  releaseAsked,
   rosterTrust,
   nestCardTravel,
   updateReady,

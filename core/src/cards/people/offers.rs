@@ -13,9 +13,15 @@
 //!    the answer's frame is attested by the server. A request a further own
 //!    identity sent counts only for that identity (3301 H4d).
 //!
+//! Beside the evidence stands who asked me (`askedMe`, 6660): a locked child
+//! hands a request on to its guardians and shows nothing; when the guardian
+//! says yes, the child knows from this note that its pairing is the answer to
+//! that request and that it has to ask nothing itself. It proves nothing and
+//! connects nobody.
+//!
 //! Everything else is no connection (`none`, never a throw). Evidence is kept
 //! as long as the redeemer's outbox tries (seven days) plus a day for clocks
-//! that disagree; at most 500 issued, 200 redeemed, 200 asked. The evidence
+//! that disagree; at most 500 issued, 200 redeemed, 200 asked, 200 who asked me. The evidence
 //! stays on the device it is addressed to (`stays: "secret"`).
 //!
 //! What stays on the web: the random secret (drawn by the platform, handed
@@ -36,6 +42,7 @@ pub const EVIDENCE_MS: f64 = 8.0 * 24.0 * 60.0 * 60.0 * 1000.0;
 const MAX_ISSUED: usize = 500;
 const MAX_REDEEMED: usize = 200;
 const MAX_ASKED: usize = 200;
+const MAX_ASKED_ME: usize = 200;
 /// How long a refused request's note still judges the answer to its heal ask.
 const REFUSED_MS: f64 = 10.0 * 60.0 * 1000.0;
 const PROOF_DOMAIN: &str = "aregoland-pairing-proof:v1|";
@@ -53,6 +60,11 @@ pub enum OffersAction {
     /// request reaches a target that still holds me, and its pairing back
     /// (4936ax) needs the evidence.
     Refused { target: String, by: Option<String>, now: f64 },
+    /// `noteAskedMe(from, now)` (6660): `from` asked this device for contact.
+    AskedMe { from: String, now: f64 },
+    /// `takeAskedMe(from, now)`: had `from` asked, and would my pairing still
+    /// connect there? The note goes with the answer.
+    TakeAskedMe { from: String, now: f64 },
     /// `adoptAskedNotes(raw, by)` — `raw` as JSON text.
     Adopt { raw: String, by: String, now: f64 },
     /// `judgePairing(sender, myId, proof, now)`: `further` = `myId` is a
@@ -85,6 +97,7 @@ struct Store {
     issued: Vec<Jv>,
     redeemed: Vec<Jv>,
     asked: Vec<Jv>,
+    asked_me: Vec<Jv>,
 }
 
 fn list(r: Option<&Jv>, k: &str) -> Vec<Jv> {
@@ -104,6 +117,7 @@ fn load(cx: &Context, now: f64) -> Store {
             .filter(|o| o.truthy() && js::as_str(o.get("issuer")).is_some_and(|s| !s.is_empty()) && secret(o.get("k")) && fresh(o.get("at"), now))
             .collect(),
         asked: list(r.as_ref(), "asked").into_iter().filter(|o| o.truthy() && js::as_str(o.get("target")).is_some_and(|s| !s.is_empty()) && fresh(o.get("at"), now)).collect(),
+        asked_me: list(r.as_ref(), "askedMe").into_iter().filter(|o| o.truthy() && js::as_str(o.get("from")).is_some_and(|s| !s.is_empty()) && fresh(o.get("at"), now)).collect(),
     }
 }
 
@@ -128,6 +142,9 @@ fn save(cx: &Context, s: &Store) {
     o.set("issued", Jv::Arr(tail(&s.issued, MAX_ISSUED)));
     o.set("redeemed", Jv::Arr(tail(&s.redeemed, MAX_REDEEMED)));
     o.set("asked", Jv::Arr(tail(&s.asked, MAX_ASKED)));
+    if !s.asked_me.is_empty() {
+        o.set("askedMe", Jv::Arr(tail(&s.asked_me, MAX_ASKED_ME)));
+    }
     js::write(cx, &keys::AREGOLAND_PAIRING_OFFERS, &Jv::Obj(o).text());
 }
 
@@ -213,6 +230,26 @@ pub fn act(cx: &Context, a: OffersAction) -> Result<Value, CoreError> {
             }
             save(cx, &s);
             Value::Null
+        }
+        OffersAction::AskedMe { from, now } => {
+            if from.is_empty() {
+                return Ok(Value::Null);
+            }
+            let mut s = load(cx, now);
+            s.asked_me.retain(|o| !js::is_text(o.get("from"), &from));
+            s.asked_me.push(entry(vec![("from", Jv::s(&from)), ("at", Jv::Num(now))]));
+            save(cx, &s);
+            Value::Null
+        }
+        OffersAction::TakeAskedMe { from, now } => {
+            let mut s = load(cx, now);
+            let before = s.asked_me.len();
+            s.asked_me.retain(|o| !js::is_text(o.get("from"), &from));
+            let had = s.asked_me.len() != before;
+            if had {
+                save(cx, &s);
+            }
+            json!(had)
         }
         OffersAction::Adopt { raw, by, now } => {
             if by.is_empty() {

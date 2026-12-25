@@ -494,6 +494,8 @@ fn read_action(v: Value) -> Result<PeopleAction, String> {
         ("offers", "remember") => PeopleAction::Offers(offers::OffersAction::Remember { issuer: m.string("issuer")?, k: m.string("k")?, now: num(&mut m, "now")? }),
         ("offers", "refused") => PeopleAction::Offers(offers::OffersAction::Refused { target: m.string("target")?, by: m.opt_string("by")?, now: num(&mut m, "now")? }),
         ("offers", "asked") => PeopleAction::Offers(offers::OffersAction::Asked { target: m.string("target")?, by: m.opt_string("by")?, now: num(&mut m, "now")? }),
+        ("offers", "askedMe") => PeopleAction::Offers(offers::OffersAction::AskedMe { from: m.string("from")?, now: num(&mut m, "now")? }),
+        ("offers", "takeAskedMe") => PeopleAction::Offers(offers::OffersAction::TakeAskedMe { from: m.string("from")?, now: num(&mut m, "now")? }),
         ("offers", "adopt") => PeopleAction::Offers(offers::OffersAction::Adopt { raw: m.string("raw")?, by: m.string("by")?, now: num(&mut m, "now")? }),
         ("offers", "judge") => PeopleAction::Offers(offers::OffersAction::Judge { sender: m.string("sender")?, my: m.string("my")?, proof: m.string("proof")?, further: m.bool("further")?, now: num(&mut m, "now")? }),
         ("chats", "save") => PeopleAction::Chats(chats::ChatsAction::Save { chat: m.string("chat")?, keys: opt_strings(&mut m, "keys")?, moved: m.bool("moved")?, removed: m.bool("removed")?, tag: m.opt_string("tag")? }),

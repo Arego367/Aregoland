@@ -6,9 +6,10 @@ import { loadContacts } from "@/app/auth/contacts";
 import { getVerwalter, requiresTouchToSign, type UserIdentity } from "@/app/auth/identity";
 import { isChildLocked } from "@/app/lib/child-lock";
 import { loadChildGuardianState, migrateLegacyGuardianState } from "@/app/lib/child-guardian-state";
-import { sendContactRequest, sendHealAsk, sendSymPairing } from "@/app/lib/contact-pairing";
+import { askWhetherReleasedHolds, sendContactRequest, sendHealAsk, sendSymPairing } from "@/app/lib/contact-pairing";
 import { whenCards } from "@/app/lib/core/app-core";
 import { learnSealCert } from "@/app/lib/learned-identity-keys";
+import { takeAskedMe } from "@/app/lib/pairing-offers";
 import { noteReleaseAnswer, releaseAnswerHere } from "@/app/lib/release-answer";
 import { isClaimedGuardianDevice } from "@/app/lib/share-consent";
 
@@ -19,16 +20,24 @@ const isGuardianDevice = (id: string) => isClaimedGuardianDevice(id) || getVerwa
 
 /**
  * After a release. First the pairing: somebody who asked the child before is
- * connected by it (3357). Then the request: to everybody else it is the
+ * connected by it (3357) — the guardian's yes answers their request, so
+ * nothing is asked of them (6660: the request went out all the same, met their
+ * switch and the guardian read „off"). To everybody else goes the request: it is the
  * question itself, and its answer — unlike the pairing's — says openly when
  * their switch is off. Somebody who already holds the child answers it unseen
  * with a pairing (5734); that is how „accepted" becomes known.
  */
 export async function askReleasedContact(identity: UserIdentity, contactId: string, key: JsonWebKey | null, isNew: boolean): Promise<void> {
   const guardian = isGuardianDevice(contactId);
+  const answers = isNew && !guardian && takeAskedMe(contactId);
   noteReleaseAnswer(contactId, guardian ? "accepted" : "waiting", true);
   if (isNew) await sendSymPairing(identity, contactId, key).catch(() => false);
   if (guardian) return;
+  if (answers) {
+    // Unseen: do they hold the child now? Their answer makes it „accepted".
+    await askWhetherReleasedHolds(identity, contactId, key);
+    return;
+  }
   await sendContactRequest(identity, contactId, { recipientPublicKeyJwk: key }).catch(() => undefined);
   // The switch refuses before anybody looks whether the person holds the child already — the unseen ask does.
   if (!isNew && key && releaseAnswerHere(contactId) === "off") {
@@ -65,7 +74,8 @@ const HEAL_GAP_MS = 6 * 60 * 60_000;
  * switch off by default the pairing was dropped, and nothing repeated it. Each
  * is asked once. After a refusal the unseen heal ask looks now and then
  * whether the person holds the child after all (they had asked the child
- * themselves and got the pairing late). Not on an account that confirms every
+ * themselves and got the pairing late). The same for somebody who had asked
+ * and has not confirmed yet (6660). Not on an account that confirms every
  * signature by finger (456).
  */
 export async function askOpenReleases(identity: UserIdentity): Promise<void> {
@@ -82,6 +92,10 @@ export async function askOpenReleases(identity: UserIdentity): Promise<void> {
       await askReleasedContact(identity, id, key, false);
     } else if (released.answer === "waiting") {
       if (!released.askedAt) noteReleaseAnswer(id, "waiting"); // asked before 6682x: the seven days count from here
+      if (Date.now() - (healAskedAt.get(id) ?? 0) > HEAL_GAP_MS) {
+        healAskedAt.set(id, Date.now());
+        if (await askWhetherReleasedHolds(identity, id, key)) asked++;
+      }
     } else if (released.answer === "off" && Date.now() - (healAskedAt.get(id) ?? 0) > HEAL_GAP_MS) {
       asked++;
       healAskedAt.set(id, Date.now());

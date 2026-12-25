@@ -131,6 +131,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.request-switches", "connection", &[], &["4.28", "4.29", "4.30"], &["child", "untouched", "house-on", "house-off", "follow", "link-off", "blocked", "old-app", "link-dialog", "own-house"], Some(6.0 * HOUR)),
     // 6682: a contact released for a child — elternteil releases made-up people to the server child skript-kind, on order (kind stands at 12); the child asks, the guardian reads waiting, accepted, switched off (2.5.8, 4.17, 4.26, 4.30); a block reads as waiting; every release taken back.
     row("connection.release-answer", "connection", &["partner"], &["2.5.8", "4.17", "4.26", "4.30"], &["linked", "waiting", "accepted", "off", "again", "blocked", "gone"], None),
+    // 6660: somebody who had asked the child is released: the child's pairing answers, it sends no request of its own (4:P77).
+    row("connection.release-asked", "connection", &["partner"], &["4.9", "4.26", "4.30"], &["linked", "asked", "answered", "gone"], None),
     // 6296: the account part rosterTrust answers on the web (start module) — a stranger's roster refused, the own accepted (4.49, 4.51, 0.134.5).
     row("connection.roster-trust", "connection", &[], &["4.49", "4.51", "0.134.5"], &["stranger", "own"], None),
     // 6321: a contact's Nest card taken with its roster and found at the hand-over; a foreign key refused; the own roster carries the own card (10.62).

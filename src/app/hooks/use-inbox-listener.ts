@@ -180,7 +180,7 @@ import { ownIdentityForDevice } from "@/app/lib/identities/haus-identity";
 import { activeSignalIdentityId } from "@/app/lib/signal/identity-scope";
 import { createFrameKey, importFrameKey, isServerFrame, splitServerFrame } from "@/app/lib/server-frame-proof";
 import { DEVICE_ADD_ACK_EVENT, deviceAddAckDetail } from "@/app/lib/device-pairing";
-import { judgePairing } from "@/app/lib/pairing-offers";
+import { judgePairing, noteAskedMe } from "@/app/lib/pairing-offers";
 import { askAccountTruth, askChildStillLinked, askGuardianStillLinked, askOwnGuardianSlots, askUntilAnswered } from "@/app/lib/account-truth";
 import { logGuardianAnswerIn } from "@/app/lib/guardian-bridge-diag";
 import { syncAccountFromServer } from "@/app/lib/child-account-sync";
@@ -814,6 +814,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         // nicht „hat versucht zu erreichen". Die Verwalter-Inbox zeigt damit
         // die treffende Formulierung; angenommen wird über denselben
         // signierten approve-contact-Pfad.
+        // 6660: the guardian's yes is the answer to this — nothing is asked back then.
+        if (!furtherId) noteAskedMe(p.deviceId);
         forwardStrangerRequestToGuardians({
           fromDeviceId: p.deviceId,
           fromDisplayName: wireName(displayName),

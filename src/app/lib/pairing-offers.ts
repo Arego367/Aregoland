@@ -105,6 +105,19 @@ export function hasAskedContact(target: string, now = Date.now(), by?: string): 
 }
 
 /**
+ * 6660: `from` asked this child account for contact and the request went to
+ * its guardians. Kept as long as the other side's own note (`EVIDENCE_MS`).
+ */
+export function noteAskedMe(from: string, now = Date.now()): void {
+  peopleAct("offers", { op: "askedMe", from: from ?? "", now });
+}
+
+/** 6660: had `from` asked — so my pairing is the answer and connects there? The note goes with it. */
+export function takeAskedMe(from: string, now = Date.now()): boolean {
+  return peopleAct<boolean>("offers", { op: "takeAskedMe", from: from ?? "", now });
+}
+
+/**
  * The proof a redeemer puts into his pairing: bound to both ids, so it proves
  * nothing for another sender and nothing towards another target.
  */

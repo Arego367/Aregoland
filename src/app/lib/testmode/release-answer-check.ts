@@ -5,6 +5,9 @@
  * the release, asks the person and reports the answer back by itself; nothing
  * on the child belongs to the test. At the end every release is taken back, which
  * removes contact and chat at the child.
+ *
+ * 6660: `connection.release-asked` runs the other order with the same people —
+ * the person asked the child first, the guardian's yes is the answer.
  */
 
 import { isDeviceId } from '@/app/auth/device-id';
@@ -18,6 +21,7 @@ import { sealCertPayload } from '@/app/lib/device-seal-key';
 import { contactDeliveryKey, waitingDeliveryKeys } from '@/app/lib/guardian-delivery-outbox';
 import { loadLinkedChildren } from '@/app/lib/guardian-children';
 import { LEARNED_IDENTITY_KEYS_KEY, learnSealCert } from '@/app/lib/learned-identity-keys';
+import { loadPendingChildRequests, rejectPendingChildRequest } from '@/app/lib/parent-inbox';
 import type { ReleaseAnswer } from '@/app/lib/release-answer';
 import { readLocal, writeLocal } from '@/app/lib/local-store';
 import { loadSharedContactProfiles } from '@/app/lib/shared-contact-profiles';
@@ -40,6 +44,10 @@ export interface ReleaseAnswerRun {
   again(): Promise<void>;
   /** A person who blocked the child: the guardian reads „waiting", nothing of the block — and no „expired after 7 days" at once (6682q). */
   blocked(): Promise<void>;
+  /** 6660: a person asks the child; the request lies with the guardian. */
+  asked(): Promise<void>;
+  /** Released: only the pairing reaches the person, no request; confirmed by their app it reads „accepted". */
+  answered(): Promise<void>;
   /** Every release taken back, and the child said so. */
   gone(): Promise<void>;
   end(): Promise<void>;
@@ -55,6 +63,7 @@ export async function releaseAnswerRun(
   const released = new Set<string>();
   let first: Person | null = null;
   let refusing: Person | null = null;
+  let asker: Person | null = null;
 
   const until = async (ok: () => boolean, ms = WAIT_MS) => {
     for (const stop = Date.now() + ms; Date.now() < stop && !signal.aborted;) {
@@ -138,19 +147,24 @@ export async function releaseAnswerRun(
     }
   };
 
-  /** „Annehmen" in the person's app: the pairing goes back. */
-  const accept = async (p: Person) => {
-    const r = await pastBrake(() => postJson(server, `/sym-pairing/${encodeURIComponent(child.id)}`, async () => {
+  const post = (p: Person, kind: 'sym-pairing' | 'contact-request') =>
+    pastBrake(() => postJson(server, `/${kind}/${encodeURIComponent(child.id)}`, async () => {
       const timestamp = Date.now();
       return {
         payload: encodePayload({ v: 1, deviceId: p.id, displayName: '', publicKeyJwk: p.jwk, exp: timestamp + 600_000, n: crypto.randomUUID() }),
         sealed: await encryptStringForRecipient(child.id, child.jwk, JSON.stringify({ displayName: NAME })),
-        signature: await signAs(p, `sym-pairing|${p.id}|${child.id}|${timestamp}`),
+        signature: await signAs(p, `${kind}|${p.id}|${child.id}|${timestamp}`),
         timestamp,
       };
     }), (a) => a.status === 429);
+
+  /** „Annehmen" in the person's app: the pairing goes back. */
+  const accept = async (p: Person) => {
+    const r = await post(p, 'sym-pairing');
     if (r.status !== 202 && r.status !== 200) throw new Error(`das Annehmen kam beim Server nicht an (${r.status} ${String(r.json?.error ?? '')})`);
   };
+
+  const cardsOf = (p: Person) => loadPendingChildRequests().filter((c) => c.childId === child.id && c.fromDeviceId === p.id);
 
   const linkSwitch = async (p: Person, on: boolean) => {
     const r = await postJson(server, '/contact-request-policy/state', async () => {
@@ -222,6 +236,24 @@ export async function releaseAnswerRun(
       const [before, after] = [releaseAnswerOf([child.id], p.id, late - 1), releaseAnswerOf([child.id], p.id, late)];
       if (before !== 'waiting' || after !== 'silent') throw new Error(`nach sieben Tagen ohne Antwort steht „${after ?? 'nichts'}" (davor „${before ?? 'nichts'}")`);
     },
+    async asked() {
+      asker = await person();
+      const r = await post(asker, 'contact-request');
+      if (r.status !== 202 && r.status !== 200) throw new Error(`die Anfrage an das Kind kam beim Server nicht an (${r.status} ${String(r.json?.error ?? '')})`);
+      if (!await until(() => cardsOf(asker!).length > 0)) throw new Error('die Anfrage der Person liegt nicht unter „Familie & Kinder"');
+    },
+    async answered() {
+      const p = asker!;
+      await release(p);
+      if (!await until(() => p.frames.some((f) => f.type === 'sym_pairing'))) throw new Error('die Zusage des Kindes kam bei der Person nicht an');
+      // A request of the child would come right behind it, and again from its resends.
+      await new Promise((r) => setTimeout(r, QUIET_MS));
+      if (requests(p).length) throw new Error('das Kind schickt der Person eine Kontakt-Anfrage, obwohl sie selbst gefragt hatte');
+      await reads(p, 'waiting', 'zugesagt, von der App der Person noch nicht bestätigt');
+      await accept(p);
+      await reads(p, 'accepted', 'von der App der Person bestätigt');
+      if (requests(p).length) throw new Error('das Kind schickt der Person nach der Bestätigung noch eine Kontakt-Anfrage');
+    },
     async gone() {
       const ids = await takeBack();
       const held = () => loadHeldContactRevokes([child.id]).filter((h) => ids.includes(h.contactId));
@@ -233,7 +265,10 @@ export async function releaseAnswerRun(
         const kept = Object.entries(JSON.parse(learned) as Record<string, unknown>).filter(([id]) => !people.some((p) => p.id === id));
         writeLocal(LEARNED_IDENTITY_KEYS_KEY, JSON.stringify(Object.fromEntries(kept)));
       }
-      for (const p of people) p.line.ws.close();
+      for (const p of people) {
+        p.line.ws.close();
+        for (const c of cardsOf(p)) rejectPendingChildRequest(c.id);
+      }
       await takeBack();
     },
   };
