@@ -18,7 +18,7 @@ import { removePersistedChat } from '@/app/lib/chats';
 import { getContactRequest, removeContactRequest } from '@/app/lib/contact-requests';
 import { answerContactRequest } from '@/app/lib/contact-request-notice';
 import { CONTACT_LINK_POLICY_KEY, CONTACT_REQUEST_POLICY_KEY, internalApplyContactRequestPolicy } from '@/app/lib/contact-request-policy';
-import { isContactRequestPending } from '@/app/lib/contact-pairing';
+import { isContactRequestPending, observePairingPosts } from '@/app/lib/contact-pairing';
 import { removeContactOutbox } from '@/app/lib/contact-outbox';
 import { encryptStringForRecipient } from '@/app/lib/cross-owner-crypto';
 import { clearTombstone } from '@/app/lib/device-sync-tombstones';
@@ -35,6 +35,13 @@ const NAME = wireName('Testlauf Gruppe');
 const WAIT_MS = 25_000;
 /** What was sent before the co-member's request and is still not here this long after it was dropped. */
 const DROP_WAIT_MS = 4_000;
+/**
+ * 7008: all test devices share one home address and its 60 pairing posts a
+ * minute. When the server holds back (429) what this device sends the member,
+ * the app sends it again on its timed resend, the first after 24 to 36 s — later
+ * than `WAIT_MS`. Only a brake seen on the last post is waited out, this long.
+ */
+const BRAKE_WAIT_MS = 100_000;
 
 export interface GroupContactRun {
   /** The co-member's request stands under Menschen although the switches are off. */
@@ -63,10 +70,14 @@ export async function groupContactRun(me: UserIdentity, manager: P2PManager, ser
   const row = (id: string, role: GroupMember['role'], displayName: ShareableName): GroupMember => ({ deviceId: id, displayName, role });
   const frames: Record<string, unknown>[] = [];
   const pastBrake = brakeWaiter(signal, 60_000);
+  /** The server's answers to this device's own posts to the member, since the step began. */
+  const answers: { kind: string; status: number }[] = [];
+  const unobserve = observePairingPosts(({ kind, targetDeviceId, status }) => { if (targetDeviceId === member.id) answers.push({ kind, status }); });
   let line: VirtualLine | null = null;
   let closeWindow: (() => void) | null = null;
 
   const end = () => {
+    unobserve();
     closeWindow?.();
     line?.ws.close();
     deleteGroupMembers(groupId);
@@ -126,6 +137,19 @@ export async function groupContactRun(me: UserIdentity, manager: P2PManager, ser
     return find;
   };
   const got = (type: string) => frames.some((f) => f.type === type);
+  /** The app's own post reached the member; a red names what the server answered and whether the member's line still stood. */
+  const reached = async (kinds: ('contact-request' | 'sym-pairing')[], missing: () => string) => {
+    const here = () => kinds.every((k) => got(k.replace('-', '_')));
+    const braked = () => kinds.some((k) => !got(k.replace('-', '_')) && answers.filter((a) => a.kind === k).at(-1)?.status === 429);
+    if (await until(here)) return;
+    for (const stop = Date.now() + BRAKE_WAIT_MS; braked() && Date.now() < stop && !signal.aborted;) {
+      // A resend the server took is given its moment on the member's line.
+      if (await until(() => here() || !braked(), stop - Date.now()) && await until(here, 5_000)) return;
+    }
+    if (braked()) throw new Error('der Server bremst Kontakt-Anfragen von dieser Adresse (429, alle Geräte dahinter zusammen, 60 pro Minute) — nicht geprüft');
+    const said = answers.map((a) => `${a.kind} ${a.status || 'ohne Antwort'}`).join(', ') || 'nichts gesendet';
+    throw new Error(`${missing()} (Server: ${said}; Leitung des Mitglieds ${line?.ws.readyState === WebSocket.OPEN ? 'offen' : 'zu'})`);
+  };
   const isContact = () => loadContacts().some((c) => c.deviceId === member.id);
 
   try {
@@ -159,9 +183,10 @@ export async function groupContactRun(me: UserIdentity, manager: P2PManager, ser
     },
     async accept() {
       frames.length = 0;
+      answers.length = 0;
       answerContactRequest(member.id, 'accept');
       if (!await until(isContact)) throw new Error('nach „Annehmen" steht das Mitglied nicht in den Kontakten');
-      if (!await until(() => got('sym_pairing'))) throw new Error('das Mitglied bekam nach „Annehmen" keine Kopplung zurück');
+      await reached(['sym-pairing'], () => 'das Mitglied bekam nach „Annehmen" keine Kopplung zurück');
     },
     async contactWindow() {
       const find = await openWindow();
@@ -174,12 +199,13 @@ export async function groupContactRun(me: UserIdentity, manager: P2PManager, ser
       forgetAsked([member.id]);
       if (!await learnIdentityKeyFromPresence(member.id, member.jwk)) throw new Error('der Schlüssel des Mitglieds wurde nicht gelernt');
       frames.length = 0;
+      answers.length = 0;
       const find = await openWindow();
       const button = find('spaces.insertContact');
       if (!button) throw new Error('das Fenster eines Nicht-Kontakts zeigt kein „Einfügen"');
       if (button.getBoundingClientRect().height < 44) throw new Error(`„Einfügen" ist nur ${Math.round(button.getBoundingClientRect().height)} px hoch`);
       button.click();
-      if (!await until(() => got('contact_request') && got('sym_pairing'))) throw new Error(`beim Mitglied kam an: ${frames.map((f) => String(f.type)).join(', ') || 'nichts'}`);
+      await reached(['contact-request', 'sym-pairing'], () => `beim Mitglied kam an: ${frames.map((f) => String(f.type)).join(', ') || 'nichts'}`);
       if (!await until(() => !!find('contactRequest.sentToast'), 10_000)) throw new Error('nach dem Tippen steht nicht „Kontaktanfrage gesendet"');
     },
     async sent() {

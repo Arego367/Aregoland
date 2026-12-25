@@ -315,11 +315,11 @@ async function deliverShare(
       // a certificate that does not hold cannot keep the request back.
       let cert: unknown = null;
       const named = kind === "contact-request" && spaceId ? getSealingKey(targetDeviceId, recipientKey).x : undefined;
-      const first = await postCounted(kind, url, await bodyFor(named), (c) => { cert = c; });
+      const first = await postCounted(kind, targetDeviceId, url, await bodyFor(named), (c) => { cert = c; });
       if (first.status !== 409 || first.error !== "seal_key") return first;
       const learned = await learnSealCert(targetDeviceId, recipientKey, cert).catch(() => false);
       logDiag("delivery", "request sealed anew", `to=${shortId(targetDeviceId)} cert=${learned ? 1 : 0}`);
-      return await postCounted(kind, url, await bodyFor());
+      return await postCounted(kind, targetDeviceId, url, await bodyFor());
     } catch {
       // Verschlüsselung fehlgeschlagen → NICHT im Klartext senden, Auftrag offen
       // lassen, später erneut versuchen.
@@ -588,7 +588,7 @@ export function healAskOutcome(held: boolean, evidence: PairingEvidence, group =
 export interface ContactRequestResult {
   ok: boolean;
   reason?: "requests_disabled" | "failed";
-  /** The server's brake (429) held this one back; the outbox sends it again. */
+  /** The server's brake (429) held this one back; the outbox sends it again (`ok` while the job stands, 7008). */
   braked?: boolean;
 }
 
@@ -752,7 +752,11 @@ async function postContactRequest(
   if (after.wake && claimContactOutboxWake("contact-request", targetDeviceId, Date.now(), from)) {
     void sendWakeup(identity.deviceId, getSigningKey(identity), targetDeviceId, identity.publicKeyJwk, 'contact');
   }
-  return r.status === 429 ? { ...after.ret, braked: true } : after.ret;
+  if (r.status !== 429) return after.ret;
+  // 7008: held back, not failed — the queued job sends it by itself. Told as
+  // „failed", the person read „try again" about a request that was on its way.
+  const queued = getContactOutboxForTarget(targetDeviceId, from).some((i) => i.kind === "contact-request");
+  return queued ? { ok: true, braked: true } : { ...after.ret, braked: true };
 }
 
 /**
@@ -888,7 +892,7 @@ export async function sendContactShare(
         signature,
         timestamp,
       });
-      const result = await postCounted("contact-share", url, body);
+      const result = await postCounted("contact-share", targetDeviceId, url, body);
       settleAfterSend(result, outboxItem, parkedNow);
       return result.ok;
     } catch {
@@ -1108,10 +1112,22 @@ const pairingPosts: Record<PairingKind, number[]> = {
 };
 
 /** Every post to a rate-limited pairing endpoint goes through here, so it is counted. */
-function postCounted(kind: PairingKind, url: string, body: string, onSealCert?: (cert: unknown) => void): Promise<PostResult> {
+async function postCounted(kind: PairingKind, targetDeviceId: string, url: string, body: string, onSealCert?: (cert: unknown) => void): Promise<PostResult> {
   // 4458z (core `count`): the minute's posts after this one.
   pairingPosts[kind] = pairingAsk<number[]>({ q: "count", posts: pairingPosts[kind], now: Date.now() });
-  return postWithRetry(url, body, onSealCert);
+  const answer = await postWithRetry(url, body, onSealCert);
+  for (const told of pairingPostObservers) told({ kind, targetDeviceId, status: answer.status });
+  return answer;
+}
+
+/** 7008: one answered post to a pairing endpoint (`status` 0 = no answer at all). */
+export interface PairingPostAnswer { kind: PairingKind; targetDeviceId: string; status: number }
+const pairingPostObservers = new Set<(answer: PairingPostAnswer) => void>();
+
+/** 7008: hears what the server answered to this device's own pairing posts; returns the remover. For the test devices. */
+export function observePairingPosts(told: (answer: PairingPostAnswer) => void): () => void {
+  pairingPostObservers.add(told);
+  return () => { pairingPostObservers.delete(told); };
 }
 
 /** Tests only: forget the counted posts. */

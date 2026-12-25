@@ -16177,7 +16177,8 @@ const sentRequestStays = scenarioOf({
  */
 const groupContact = scenarioOf({
   id: 'connection.group-contact',
-  timeoutMs: 180_000,
+  // 7008: room for the server's brake at three places (60 s, twice 125 s).
+  timeoutMs: 420_000,
   async run(ctx) {
     await whenCards();
     await ctx.step('rule', async () => {
