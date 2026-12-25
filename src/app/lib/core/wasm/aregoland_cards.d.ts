@@ -60,8 +60,8 @@ export class Sha256Stream {
 export function argon2id_derive(record: string, input: Uint8Array, len: number): Uint8Array;
 
 /**
- * The raw call (RFC 9106 with secret and associated data) — for the vector
- * writer and the device measurement; the app derives through records.
+ * The raw call (RFC 9106 with secret and associated data) — for the
+ * device measurement; the app derives through records.
  */
 export function argon2id_raw(password: Uint8Array, salt: Uint8Array, secret: Uint8Array, ad: Uint8Array, m_kib: number, t: number, p: number, len: number): Uint8Array;
 

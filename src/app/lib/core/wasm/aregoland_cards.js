@@ -308,8 +308,8 @@ export function argon2id_derive(record, input, len) {
 }
 
 /**
- * The raw call (RFC 9106 with secret and associated data) — for the vector
- * writer and the device measurement; the app derives through records.
+ * The raw call (RFC 9106 with secret and associated data) — for the
+ * device measurement; the app derives through records.
  * @param {Uint8Array} password
  * @param {Uint8Array} salt
  * @param {Uint8Array} secret
