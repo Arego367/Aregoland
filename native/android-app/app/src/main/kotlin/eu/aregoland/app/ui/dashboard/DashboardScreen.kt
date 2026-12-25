@@ -40,17 +40,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.dashboard.DashboardTiles
+import eu.aregoland.app.ui.atLeastSize
+import eu.aregoland.app.ui.fittedStyle
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.theme.Aregoland
@@ -283,15 +287,40 @@ private fun WeatherTeaser(onWeather: () -> Unit) {
     }
 }
 
-/** One tile (0.1.22): the glyph in its tone on a rounded card, the name under it; one button named by the name. */
+/** The smallest size a tile's name shrinks to, as shown on the screen. */
+private val LEAST_NAME = 11.dp
+/** How far glyph and name stay from the tile's top and bottom edge. */
+private val TILE_EDGE = 8.dp
+
+/**
+ * One tile (0.1.22): the glyph in its tone on a rounded card, the name under
+ * it; one button named by the name. 6939: a name that does not fit gets
+ * smaller, only until it is whole: no word split, 12 dp (three columns: 4 dp)
+ * off the side edges, glyph and name inside the 4:5 shape. Only a name too long
+ * even at 11 dp has a word split, and the tile grows; it never ends in dots.
+ */
 @Composable
 private fun Tile(face: TileFace, three: Boolean, onClick: () -> Unit) {
     val name = face.ownLabel ?: label(face.label)
     val (ink, ground) = Aregoland.colors.tone(face.tone)
-    // 4:5 like the web's tile, but never shorter than its words: at the
-    // largest text a name may need more room than the shape gives.
+    // 4:5 like the web's tile, but never shorter than its words.
     BoxWithConstraints(Modifier.fillMaxWidth()) {
     val least = maxWidth * 5 / 4
+    val side = if (three) 4.dp else 12.dp
+    val gap = if (three) 8.dp else 12.dp
+    val glyphSize = if (three) 26.dp else 32.dp
+    val glyphRoom = if (three) 16.dp else 20.dp
+    val style = (if (three) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium)
+        .copy(fontWeight = FontWeight.Bold)
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val fullWidth = constraints.maxWidth
+    val nameStyle = remember(name, style, three, fullWidth, density, measurer) {
+        val room = fullWidth - 2 * with(density) { side.roundToPx() }
+        val height = with(density) { (least - TILE_EDGE * 2 - glyphSize - glyphRoom * 2 - gap).toPx() }
+        fittedStyle(name, style, LEAST_NAME, room, density, measurer) { it.size.height <= height }
+            ?: style.atLeastSize(LEAST_NAME, density)
+    }
     Surface(
         onClick = onClick,
         shape = RoundedCornerShape(24.dp),
@@ -308,22 +337,21 @@ private fun Tile(face: TileFace, three: Boolean, onClick: () -> Unit) {
             },
     ) {
         Column(
-            Modifier.fillMaxWidth().heightIn(min = least).padding(if (three) 8.dp else 12.dp),
+            Modifier.fillMaxWidth().heightIn(min = least).padding(horizontal = side, vertical = TILE_EDGE),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(if (three) 8.dp else 12.dp, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(gap, Alignment.CenterVertically),
         ) {
             Box(
                 Modifier
                     .background(ground, RoundedCornerShape(16.dp))
-                    .padding(if (three) 16.dp else 20.dp),
+                    .padding(glyphRoom),
                 contentAlignment = Alignment.Center,
             ) {
-                Glyph(face.glyph, contentDescription = null, tint = ink, size = if (three) 26.dp else 32.dp)
+                Glyph(face.glyph, contentDescription = null, tint = ink, size = glyphSize)
             }
             Text(
                 name,
-                style = if (three) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                style = nameStyle,
                 color = Aregoland.colors.text,
                 textAlign = TextAlign.Center,
             )

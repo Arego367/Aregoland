@@ -9,9 +9,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.Hyphens
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -21,8 +19,6 @@ private val BAR_ROOM = 60.dp
 /** The smallest size a title shrinks to, as shown on the screen. */
 private val LEAST_SIZE = 16.dp
 private val LINE_HEIGHT = 1.25.em
-/** How close the search comes to the largest size that fits, in pixels. */
-private const val STEP_PX = 0.5f
 
 /**
  * The title of every page's top bar that is a plain text (0 App Module.md
@@ -39,44 +35,20 @@ internal fun BarTitle(text: String) {
         val measurer = rememberTextMeasurer()
         val room = constraints.maxWidth
         val fitted = remember(text, style, density, room, measurer) {
-            fittedStyle(text, style, density, room, measurer)
+            titleStyle(text, style, density, room, measurer)
         }
         Text(text, maxLines = 2, overflow = TextOverflow.Ellipsis, style = fitted)
     }
 }
 
-private fun fittedStyle(text: String, style: TextStyle, density: Density, room: Int, measurer: TextMeasurer): TextStyle {
+private fun titleStyle(text: String, style: TextStyle, density: Density, room: Int, measurer: TextMeasurer): TextStyle {
     val oneLine = measurer.measure(text, style, softWrap = false, maxLines = 1, density = density)
     if (oneLine.size.width <= room) return style
 
-    val full = with(density) { style.fontSize.toPx() }
-    val least = minOf(with(density) { LEAST_SIZE.toPx() }, full)
     val height = with(density) { BAR_ROOM.toPx() }
-    // From pixels, so a system font size that grows unevenly is met exactly.
-    fun at(px: Float) = style.copy(fontSize = with(density) { px.toSp() }, lineHeight = LINE_HEIGHT)
-    fun whole(px: Float): Boolean {
-        val drawn = measurer.measure(
-            text,
-            at(px).copy(hyphens = Hyphens.None),
-            constraints = Constraints(maxWidth = room),
-            density = density,
-        )
-        return drawn.lineCount <= 2 &&
-            drawn.size.height <= height &&
-            drawn.multiParagraph.intrinsics.minIntrinsicWidth <= room
+    val fitted = fittedStyle(text, style.copy(lineHeight = LINE_HEIGHT), LEAST_SIZE, room, density, measurer) { drawn ->
+        drawn.lineCount <= 2 && drawn.size.height <= height
     }
-
     // Too long even at the smallest size: dots, and only here a word may split.
-    if (!whole(least)) return at(least)
-    var size = least
-    var tooBig = full
-    if (whole(full)) {
-        size = full
-    } else {
-        while (tooBig - size > STEP_PX) {
-            val middle = (size + tooBig) / 2
-            if (whole(middle)) size = middle else tooBig = middle
-        }
-    }
-    return at(size).copy(hyphens = Hyphens.None)
+    return fitted ?: style.atLeastSize(LEAST_SIZE, density)
 }
