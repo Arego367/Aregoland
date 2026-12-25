@@ -1840,8 +1840,9 @@ const memberOutbox = scenarioOf({
  * parked before the first is sent to; `receipt` — parked and sent under one
  * id; `clear` — only what was sent and gets no receipt leaves the queue;
  * `wake` — only who was not reached; `nest` (7063) — without a line a changed
- * message carries the id it waits under, so a Nest can take it; `outside` — a
- * house sending is refused.
+ * message carries the id it waits under, so a Nest can take it, and an order of
+ * several packets is done only with the receipt of each; `outside` — a house
+ * sending is refused.
  */
 const deliveryDoor = scenarioOf({
   id: 'connection.delivery-door',

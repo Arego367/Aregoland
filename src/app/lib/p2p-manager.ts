@@ -94,7 +94,7 @@ import { admitSendRoom, sendRoomKind, type SendRoom } from '@/app/lib/send-room'
 // Nur der Typ — ein Wert-Import waere ein Kreis (die Tuer fuehrt ueber die Sonde
 // hierher zurueck).
 import type { DeliveryKind } from '@/app/lib/delivery-pipeline';
-import { registerLineReady } from '@/app/lib/line-ready';
+import { partOf, receiptsOfOrders, registerLineReady } from '@/app/lib/line-ready';
 
 /**
  * WELCHE ZEILEN EIN SENDE-WEG TRAEGT — die Zuordnung, ohne die ein Ausweis nur
@@ -2463,8 +2463,11 @@ export class P2PManager {
     body: () => string | Promise<string>,
     opts: {
       items?: number; msgId?: string; welcome?: MlsWelcomeInner;
-      /** 7063: one of several packets under one receipt id — an order carries only ONE packet for my Nest, so none of these. */
-      part?: boolean;
+      /**
+       * 7063: one of several packets of one order, as it goes to the Nest — under a receipt id of its own
+       * (`partOf`). An order carries only ONE packet for my own Nest, so none of these.
+       */
+      part?: () => string;
       /** 5984r: a file's frames to the member's Nest (`nestFrames`), sealed under the row's tag. */
       frames?: (tag: OutboundKey) => Promise<boolean>;
       /**
@@ -2496,7 +2499,7 @@ export class P2PManager {
           return false;
         }
         if (step === 'nestFrames') return opts.frames ? opts.frames(row.tag) : false;
-        return step === 'nest' ? this.offerNest(roomId, row.tag, body, !opts.part) : false;
+        return step === 'nest' ? this.offerNest(roomId, row.tag, opts.part ?? body, !opts.part) : false;
       }
     }
     try {
@@ -4390,6 +4393,12 @@ export class P2PManager {
     return nestIn<boolean>('filed', { verdicts: await Promise.all(verdicts) });
   }
 
+  /** 7063: how one of several packets goes to a Nest — with its part's id in the place of the order's. */
+  private partForNest(roomId: string, msg: { idx: number; total: number; _ob?: string }): { part?: () => string } {
+    if (msg.total <= 1) return {};
+    return { part: () => JSON.stringify(msg._ob ? { ...msg, _ob: partOf(roomId, msg._ob, msg.idx, msg.total) } : msg) };
+  }
+
   private async takeReceipts(
     roomId: string,
     msgIds: string[],
@@ -4414,9 +4423,11 @@ export class P2PManager {
       noteDeliveryReceipts(roomId, msgIds, via); // Zustell-Sonde, Card 0.68
       await this.deliveryAckCb?.(roomId, msgIds);
     }
-    if (packetIds.length) {
-      noteDeliveryReceipts(roomId, packetIds, via); // Zustell-Sonde, Card 0.68
-      await this.packetAckCb?.(roomId, packetIds);
+    // 7063: a receipt for one of several packets clears their order only with the last one.
+    const cleared = receiptsOfOrders(roomId, packetIds);
+    if (cleared.length) {
+      noteDeliveryReceipts(roomId, cleared, via); // Zustell-Sonde, Card 0.68
+      await this.packetAckCb?.(roomId, cleared);
     }
   }
 
@@ -4692,14 +4703,14 @@ export class P2PManager {
   async sendHistoryRestoreChunk(room: SendRoom, msg: HistoryRestoreChunkMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendHistoryRestoreChunk');
     if (roomId === null) return false;
-    return this.sendPlain('sendHistoryRestoreChunk', roomId, () => JSON.stringify(msg), { part: msg.total > 1 });
+    return this.sendPlain('sendHistoryRestoreChunk', roomId, () => JSON.stringify(msg), this.partForNest(roomId, msg));
   }
 
   /** 901c: Die gemeinsamen Termine zurück an den Fragenden. */
   async sendCalendarResyncOffer(room: SendRoom, msg: CalendarResyncOfferMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendCalendarResyncOffer');
     if (roomId === null) return false;
-    return this.sendPlain('sendCalendarResyncOffer', roomId, () => JSON.stringify(msg), { part: msg.total > 1 });
+    return this.sendPlain('sendCalendarResyncOffer', roomId, () => JSON.stringify(msg), this.partForNest(roomId, msg));
   }
 
   /**

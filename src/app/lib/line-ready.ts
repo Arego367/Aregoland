@@ -28,11 +28,12 @@ export function idWithoutLine(roomId: string, ack: string | null, parkedAs: stri
 }
 
 /**
- * Several packets that answer ONE order, all under its receipt id. On a line
- * the first one not taken stops the run (the next run starts over). Without a
- * line every one is handed to the Nest — the first alone never completes
- * anything there. A line that opens or breaks in between ends the run: half on
- * each way would let the last packet's receipt clear what is still missing.
+ * Several packets that answer ONE order. On a line they go under its receipt
+ * id, and the first one not taken stops the run (the next run starts over).
+ * Without a line every one is handed to the Nest under an id of its own
+ * ({@link partOf}) — the first alone never completes anything there. A line
+ * that opens or breaks in between ends the run; the order then waits for the
+ * next one, because parts never handed are never acknowledged.
  * `true` only when the line took them all.
  */
 export async function sendAllOfOne<T>(roomId: string, packets: readonly T[], send: (packet: T, idx: number) => Promise<boolean>): Promise<boolean> {
@@ -42,4 +43,38 @@ export async function sendAllOfOne<T>(roomId: string, packets: readonly T[], sen
     if (!(await send(packets[idx], idx)) && line) return false;
   }
   return line;
+}
+
+/**
+ * The parts handed over without a line and still unacknowledged, per order.
+ * In memory only: after a restart nothing here vouches for them any more, so
+ * their late receipts clear nothing and the order goes out whole on the next line.
+ */
+const partsOut = new Map<string, Set<number>>();
+const PART = /^(.+)#(\d+)\/(\d+)$/;
+
+/**
+ * The receipt id of ONE of several packets handed over without a line. A Nest
+ * signs a receipt for each packet by itself, and one of them must not clear
+ * the order while others are still missing.
+ */
+export function partOf(roomId: string, ob: string, idx: number, total: number): string {
+  const key = `${roomId}|${ob}`;
+  if (!partsOut.has(key)) partsOut.set(key, new Set(Array.from({ length: total }, (_, i) => i)));
+  return `${ob}#${idx}/${total}`;
+}
+
+/** What these receipts clear: a part's own id becomes its order's id with the LAST part still out, and nothing before. */
+export function receiptsOfOrders(roomId: string, ids: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const id of ids) {
+    const m = typeof id === "string" ? PART.exec(id) : null;
+    if (!m) { out.push(id); continue; }
+    const key = `${roomId}|${m[1]}`;
+    const open = partsOut.get(key);
+    if (!open?.delete(Number(m[2])) || open.size > 0) continue;
+    partsOut.delete(key);
+    out.push(m[1]);
+  }
+  return out;
 }

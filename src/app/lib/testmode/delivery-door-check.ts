@@ -7,6 +7,7 @@
  */
 import { DELIVERY_RULES, deliver, knownKind, type AckId, type DeliveryKind, type DeliveryOutcome, type DeliveryTarget } from '@/app/lib/delivery-pipeline';
 import { noteDeliveryReceipts } from '@/app/lib/delivery-diag';
+import { partOf, receiptsOfOrders } from '@/app/lib/line-ready';
 
 interface Act { do: 'park' | 'send' | 'unpark' | 'wake'; who: string; ack: AckId }
 export interface DoorRun { acts: Act[]; outcome: DeliveryOutcome; one: string; two: string; three: string }
@@ -107,6 +108,11 @@ export async function nestGetsTheId(): Promise<void> {
   if (!parked) throw new Error('die geänderte Nachricht wartet ohne Quittungs-Kennung');
   if (sent !== parked) throw new Error('ohne Leitung trägt die geänderte Nachricht keine Quittungs-Kennung — kein Nest nimmt sie an');
   if (cleared) throw new Error('eine nicht gesendete Änderung ist aus der Warteschlange');
+  // Three packets of one order: only with the receipt of every one is it done.
+  const room = `testlauf-ich:testlauf-fern-${crypto.randomUUID().slice(0, 8)}`;
+  const parts = [0, 1, 2].map((i) => partOf(room, 'ob-testlauf', i, 3));
+  if (receiptsOfOrders(room, [parts[2], parts[0], parts[0]]).length > 0) throw new Error('ein Auftrag aus drei Teilen ist erledigt, obwohl ein Teil fehlt');
+  if (receiptsOfOrders(room, [parts[1]]).join() !== 'ob-testlauf') throw new Error('ein Auftrag aus drei Teilen bleibt liegen, obwohl alle Teile da sind');
 }
 
 /** What does not go through this door says so instead of a silent nothing. */
