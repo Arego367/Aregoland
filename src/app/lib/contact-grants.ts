@@ -42,7 +42,8 @@ import { isKeySelfCertifying } from "@/app/lib/learned-identity-keys";
 import { loadIdentity, getSigningKey } from "@/app/auth/identity";
 import { encryptGuardianSettingPayload } from "@/app/lib/guardian-settings-crypto";
 import { noteGuardianAction } from "@/app/lib/guardian-audit-notify";
-import { sendGuardianDelivery, removeGuardianDelivery, contactDeliveryKey } from "@/app/lib/guardian-delivery-outbox";
+import { sendGuardianDelivery, removeGuardianDelivery, contactDeliveryKey, waitingDeliveryKeys } from "@/app/lib/guardian-delivery-outbox";
+import { acceptPendingChildRequest, loadPendingChildRequests } from "@/app/lib/parent-inbox-requests";
 import { contactApprovalSignedData } from "@/app/lib/guardian-grant-signing";
 import { relayToInbox } from "@/app/lib/inbox-relay";
 import { ownChildGivenName } from "@/app/lib/guardian-children";
@@ -807,4 +808,38 @@ export async function approveContactForChild(args: {
     detail: contactDisplayName || "",
     signedTimestamp: ts,
   });
+  // 6682aw: whichever page released — the request of this person that lies in
+  // the inbox for this child is answered with it. After the delivery is held,
+  // so the card stays with „Antwort in Zustellung" until the child's receipt.
+  for (const r of loadPendingChildRequests()) {
+    if (r.childId === childId && r.fromDeviceId === contactDeviceId) acceptPendingChildRequest(r.id);
+  }
+}
+
+/**
+ * 6682aw: requests that came before a release that stands: answered by it. For
+ * the cards left from before {@link approveContactForChild} answered them, and
+ * for a release a sister device gave without having the card.
+ */
+export function answerReleasedChildRequests(): void {
+  const open = loadPendingChildRequests().filter((r) => !r.answeredAt);
+  if (!open.length) return;
+  const grants = loadCallGrants();
+  for (const r of open) {
+    if (grants.some((g) => g.childId === r.childId && g.contactId === r.fromDeviceId && g.issuedAt >= r.receivedAt)) acceptPendingChildRequest(r.id);
+  }
+}
+
+/**
+ * 6682aw: is a request arriving now already answered by a release? Yes while
+ * the release still waits for the child, or when the child asked (`askedAt`,
+ * its clock) before it was given. A request made after the child took the
+ * release means it lost the contact — that one is shown.
+ */
+export function releaseAnswersRequest(childId: string, contactId: string, askedAt?: unknown): boolean {
+  const grant = loadCallGrants().find((g) => g.childId === childId && g.contactId === contactId);
+  if (!grant) return false;
+  if (typeof askedAt === "number" && askedAt <= grant.issuedAt) return true;
+  const key = contactDeliveryKey(contactId);
+  return waitingDeliveryKeys([childId], key).has(key);
 }

@@ -245,6 +245,8 @@ export async function releaseAnswerRun(
     async answered() {
       const p = asker!;
       await release(p);
+      // 6682aw: the release is the answer, wherever it was given — never asked about again.
+      if (cardsOf(p).some((c) => !c.answeredAt)) throw new Error('unter „Familie & Kinder" steht die Anfrage nach der Freigabe noch mit „Annehmen"');
       if (!await until(() => p.frames.some((f) => f.type === 'sym_pairing'))) throw new Error('die Zusage des Kindes kam bei der Person nicht an');
       // A request of the child would come right behind it, and again from its resends.
       await new Promise((r) => setTimeout(r, QUIET_MS));

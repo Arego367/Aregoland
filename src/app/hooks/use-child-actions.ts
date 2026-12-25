@@ -39,7 +39,7 @@ import { getAccountRoster } from "@/app/lib/account-devices";
 import { resolveKnownSenderName, ownShareableName } from "@/app/lib/app-helpers";
 import { groupRosterNameOf } from "@/app/lib/menschen-group-members";
 import { guardianName } from "@/app/lib/guardian-name";
-import { approveContactForChild, contactRevokeAckSignedData, revokeDeliveryAt } from "@/app/lib/contact-grants";
+import { approveContactForChild, contactRevokeAckSignedData, releaseAnswersRequest, revokeDeliveryAt } from "@/app/lib/contact-grants";
 import { clearGuardianTarget } from "@/app/lib/signal/guardian-targets";
 import { isGuardianAnchored } from "@/app/lib/guardian-anchors";
 import { forgetDroppedGuardian } from "@/app/lib/guardian-drop-note";
@@ -1730,6 +1730,8 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
       return false;
     }
 
+    // 6682aw: released already, the child just had not taken it when it asked — ack, no card.
+    if (releaseAnswersRequest(childId, fromId, msg.at)) return true;
     if (!addPendingChildRequest({
       childId,
       fromDeviceId: fromId,
@@ -1766,6 +1768,7 @@ export function createChildActionHandlers(ctx: ChildActionsContext): ChildAction
     const childId = typeof msg.child_id === 'string' ? msg.child_id : '';
     const fromId = typeof msg.from_device_id === 'string' ? msg.from_device_id : '';
     if (!childId || !fromId || !isMyChild(childId)) return false;
+    if (releaseAnswersRequest(childId, fromId)) return true; // 6682aw, as in handleStrangerRequest
     if (!addPendingChildRequest({
       childId,
       fromDeviceId: fromId,

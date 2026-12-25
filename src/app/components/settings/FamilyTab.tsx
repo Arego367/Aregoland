@@ -37,10 +37,9 @@ import {
   type IncomingChildLinkRequest,
 } from "@/app/lib/child-link-requests";
 import { loadLinkedChildren, removeLinkedChildFromCache, saveLinkedChildrenFromServer, childOwnName } from "@/app/lib/guardian-children";
-import { loadCallGrants, approveContactForChild, removeCallGrant, notifyContactRevoked, CALL_GRANTS_UPDATED_EVENT, HELD_REVOKES_CHANGED_EVENT, loadHeldContactRevokes, ApprovalRateLimited, releaseAnswerOf } from "@/app/lib/contact-grants";
+import { loadCallGrants, approveContactForChild, answerReleasedChildRequests, removeCallGrant, notifyContactRevoked, CALL_GRANTS_UPDATED_EVENT, HELD_REVOKES_CHANGED_EVENT, loadHeldContactRevokes, ApprovalRateLimited, releaseAnswerOf } from "@/app/lib/contact-grants";
 import {
   loadPendingChildRequests,
-  acceptPendingChildRequest,
   rejectPendingChildRequest,
   type PendingChildRequest,
   loadPendingChildSpaceJoinRequests,
@@ -728,7 +727,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         : t('settings.parentInboxAcceptFailed') });
       return;
     }
-    acceptPendingChildRequest(req.id);
+    // The card itself is answered inside `approveContactForChild` (6682aw).
   };
   const handleRejectRequest = (req: PendingChildRequest) => {
     rejectPendingChildRequest(req.id);
@@ -1224,6 +1223,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // eine längst angekommene Antwort hier weiter als „in Zustellung", bis
     // zufällig die nächste Zustellung etwas bewegt. Das wäre ein Ja, das nicht
     // stimmt, mit umgekehrtem Vorzeichen (**P16**).
+    answerReleasedChildRequests(); // 6682aw: first, so the sweep below takes them too
     dropAnsweredChildRequests(linkedChildren.map(c => c.child_id));
     const onChange = () => {
       // 1979e (0.1.88): Die Quittung des Kindes räumt jede beantwortete Bitte
@@ -1232,8 +1232,14 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
       dropAnsweredChildRequests(linkedChildren.map(c => c.child_id));
       setDeliveriesVersion(v => v + 1);
     };
+    // 6682aw: a release a sister device gave answers the card here as well.
+    const onGrants = () => { answerReleasedChildRequests(); onChange(); };
     window.addEventListener(GUARDIAN_DELIVERIES_CHANGED_EVENT, onChange);
-    return () => window.removeEventListener(GUARDIAN_DELIVERIES_CHANGED_EVENT, onChange);
+    window.addEventListener(CALL_GRANTS_UPDATED_EVENT, onGrants);
+    return () => {
+      window.removeEventListener(GUARDIAN_DELIVERIES_CHANGED_EVENT, onChange);
+      window.removeEventListener(CALL_GRANTS_UPDATED_EVENT, onGrants);
+    };
   }, [linkedChildren]);
   useEffect(() => {
     const child = selectedChild ? linkedChildren.find(c => c.child_id === selectedChild) : undefined;
