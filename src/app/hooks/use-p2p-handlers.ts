@@ -167,6 +167,7 @@ import { POCKET_MONEY_CHILD_NOT_MINE_WHY, POCKET_MONEY_LINE_UNBOUND_WHY, POCKET_
 import { ROOM_TASK_REFUSED_WHY, SHOPPING_DROPPED_WHY, SHOPPING_MALFORMED_WHY, SHOPPING_NOT_MEMBER_WHY } from "@/app/lib/receipt-verdict";
 import { handleBookingRelay, bookingRelayActor, bookingRelayFromPeer } from "@/app/lib/booking-sync";
 import { flushBookingPendingQueue } from "@/app/lib/booking-pending";
+import { sendAllOfOne } from "@/app/lib/line-ready";
 import { handleAbsenceRelay, absenceRelayActor, absenceRelayFromPeer } from "@/app/lib/absence-sync";
 import { houseRelaySpeaksFor, removeHouseRelaysByAckIds } from "@/app/lib/house-relay-pending";
 import { flushAbsencePendingQueue } from "@/app/lib/absence-pending";
@@ -1683,12 +1684,11 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         // Ja erteilt, aber nichts (mehr) zu geben — sauber melden statt schweigen.
         return manager.sendHistoryRestoreChunk(room, { _t: 'history_restore_chunk', requestId: item.requestId, idx: 0, total: 0, messages: [], ...extra });
       }
-      for (let idx = 0; idx < packets.length; idx++) {
-        const ok = await manager.sendHistoryRestoreChunk(room, {
-          _t: 'history_restore_chunk', requestId: item.requestId, idx, total: packets.length, messages: packets[idx], ...extra,
-        });
-        if (!ok) return false;
-      }
+      // 7063: without a line every packet goes to the contact's Nest, not the first alone.
+      const all = await sendAllOfOne(roomId, packets, (messages, idx) => manager.sendHistoryRestoreChunk(room, {
+        _t: 'history_restore_chunk', requestId: item.requestId, idx, total: packets.length, messages, ...extra,
+      }));
+      if (!all) return false;
       logDiag('chat', 'history restore → peer', `room=${shortId(roomId)} n=${packets.length}`);
       return true;
     }
@@ -1799,6 +1799,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
       const peerId = me ? getPeerIdFromRoomId(roomId, me.deviceId) : null;
       if (!me || !peerId) return false;
       const result = await sendCalendarResyncPackets({
+        roomId,
         requestId: item.requestId,
         peerId,
         myDeviceId: me.deviceId,

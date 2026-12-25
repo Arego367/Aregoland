@@ -206,6 +206,7 @@ import { buildDeliveryIndex, deliveryBook } from "@/app/lib/delivery-targets";
 import { noteDirectFanout, openDeliveryProbe, type ReceiptExpectation } from "@/app/lib/delivery-diag";
 import type { WakeupKind } from "@/app/lib/signal/push-wakeup";
 import { announceDoorSend } from "@/app/lib/resend-spacing";
+import { idWithoutLine } from "@/app/lib/line-ready";
 import { absenceHoldUntil } from "@/app/lib/contact-absence";
 import { absencesOfPerson } from "@/app/lib/contact-absence-store";
 import { deliveryAct, deliveryAsk, deliveryNum } from "@/app/lib/core/delivery-core";
@@ -3164,13 +3165,18 @@ async function deliverToTargets(
   const byId = new Map(targets.map((t) => [t.deviceId, t]));
   const of = (t: DoorTargetJson): DeliveryTarget => byId.get(t.deviceId) as DeliveryTarget;
   const halte: Promise<void>[] = [];
+  // 7063: the id each target's entry is parked under. Without a ready line the
+  // packet carries it even when the target is not known to acknowledge — the
+  // Nest and the relay mailbox take no packet without one (`line-ready.ts`).
+  const parkedAs = new Map<string, AckId>();
+  const idFor = (s: Extract<DoorStepJson, { do: "send" }>): AckId => idWithoutLine(s.target.roomId, s.ack, parkedAs.get(s.target.deviceId));
 
   // One sending of one target, the wire's half: the probe before, the line, the Ausweis' refusal after.
   let rejectionsBefore = 0;
   const send = async (s: Extract<DoorStepJson, { do: "send" }>): Promise<boolean> => {
     probe?.sending(of(s.target), s.receipt, s.expect);
     rejectionsBefore = sendRoomRejections();
-    return wire.send(of(s.target), s.ack);
+    return wire.send(of(s.target), idFor(s));
   };
   const sent = (s: Extract<DoorStepJson, { do: "sent" }>, before: number): void => {
     const t = of(s.target);
@@ -3202,7 +3208,7 @@ async function deliverToTargets(
           case "send":
             probe?.sending(of(s.target), s.receipt, s.expect);
             holdRejections = sendRoomRejections();
-            answer = await wire.send(of(s.target), s.ack);
+            answer = await wire.send(of(s.target), idFor(s));
             break;
           case "sent": sent(s, holdRejections); break;
           case "note": wire.note?.(of(s.target), s.phase); break;
@@ -3262,8 +3268,9 @@ async function deliverToTargets(
           try { await wire.mirror?.(); answer = true; } catch (err) { console.warn(`[delivery] ${kind}: mirror failed`, err); answer = false; }
           break;
         case "ensure": wire.ensure?.(of(s.target)); break;
-        case "park": answer = (await wire.park?.(of(s.target), s.ack)) !== false; break;
+        case "park": parkedAs.set(s.target.deviceId, s.ack); answer = (await wire.park?.(of(s.target), s.ack)) !== false; break;
         case "parkMany": {
+          for (const p of s.targets) parkedAs.set(p.target.deviceId, p.ack);
           const parked = await wire.parkMany?.(s.targets.map((p) => ({ target: of(p.target), ack: p.ack })));
           answer = s.targets.map((_, i) => parked?.[i] !== false);
           break;

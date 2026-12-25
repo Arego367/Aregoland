@@ -9876,6 +9876,7 @@
             "receipt": "Vormerkung und Sendung gehören zusammen",
             "clear": "Nur Erledigtes verlässt die Warteschlange",
             "wake": "Geweckt wird nur, wer nicht erreicht wurde",
+            "nest": "Ohne Leitung kann das Nest die Änderung annehmen",
             "outside": "Haus-Sendungen gehen nicht durch diese Tür"
           }
         },

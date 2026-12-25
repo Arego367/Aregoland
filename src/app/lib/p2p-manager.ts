@@ -94,6 +94,7 @@ import { admitSendRoom, sendRoomKind, type SendRoom } from '@/app/lib/send-room'
 // Nur der Typ — ein Wert-Import waere ein Kreis (die Tuer fuehrt ueber die Sonde
 // hierher zurueck).
 import type { DeliveryKind } from '@/app/lib/delivery-pipeline';
+import { registerLineReady } from '@/app/lib/line-ready';
 
 /**
  * WELCHE ZEILEN EIN SENDE-WEG TRAEGT — die Zuordnung, ohne die ein Ausweis nur
@@ -2462,6 +2463,8 @@ export class P2PManager {
     body: () => string | Promise<string>,
     opts: {
       items?: number; msgId?: string; welcome?: MlsWelcomeInner;
+      /** 7063: one of several packets under one receipt id — an order carries only ONE packet for my Nest, so none of these. */
+      part?: boolean;
       /** 5984r: a file's frames to the member's Nest (`nestFrames`), sealed under the row's tag. */
       frames?: (tag: OutboundKey) => Promise<boolean>;
       /**
@@ -2493,7 +2496,7 @@ export class P2PManager {
           return false;
         }
         if (step === 'nestFrames') return opts.frames ? opts.frames(row.tag) : false;
-        return step === 'nest' ? this.offerNest(roomId, row.tag, body) : false;
+        return step === 'nest' ? this.offerNest(roomId, row.tag, body, !opts.part) : false;
       }
     }
     try {
@@ -2529,6 +2532,8 @@ export class P2PManager {
     // Leitung zu einem Ziel wirklich nimmt (`getStats`, gewähltes Kandidatenpaar).
     // Nur lesend, und nur, wenn die Sonde eingeschaltet ist.
     registerDeliveryLineLookup((roomId) => this.conns.get(roomId)?.pc ?? null);
+    // 7063: the same question `sendPlain` asks before it hands a packet to the Nest.
+    registerLineReady((roomId) => this.isEncryptionReady(this.conns.get(roomId)));
     // 4220ba: what my Nest took for me while I was away comes in here.
     setNestMailSink((roomId, tag, payload) => this.ingestFromNest(roomId, tag, payload));
     // 4353e: and what came with a body (a file of any size) — frames cut from it.
@@ -4068,7 +4073,7 @@ export class P2PManager {
    * ({@link nestReceipt}). Answers `false` either way: the LINE did not take
    * it, so the door parks and wakes as before.
    */
-  private async offerNest(roomId: string, tag: OutboundKey, payload: () => string | Promise<string>): Promise<boolean> {
+  private async offerNest(roomId: string, tag: OutboundKey, payload: () => string | Promise<string>, carry = true): Promise<boolean> {
     try {
       if (!nestMayHand(roomId)) return false;
       const peerId = this.peerForRoom(roomId);
@@ -4080,7 +4085,7 @@ export class P2PManager {
       if (!this.nestRoute) return false;
       const body = await payload();
       await this.nestRoute.offer({ roomId, peerId, tag, payload: body });
-      await this.carryForOwnNest(roomId, peerId, tag, body);
+      if (carry) await this.carryForOwnNest(roomId, peerId, tag, body);
     } catch (err) {
       console.warn('[P2P] Nest-Übergabe fehlgeschlagen', err);
     }
@@ -4687,14 +4692,14 @@ export class P2PManager {
   async sendHistoryRestoreChunk(room: SendRoom, msg: HistoryRestoreChunkMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendHistoryRestoreChunk');
     if (roomId === null) return false;
-    return this.sendPlain('sendHistoryRestoreChunk', roomId, () => JSON.stringify(msg));
+    return this.sendPlain('sendHistoryRestoreChunk', roomId, () => JSON.stringify(msg), { part: msg.total > 1 });
   }
 
   /** 901c: Die gemeinsamen Termine zurück an den Fragenden. */
   async sendCalendarResyncOffer(room: SendRoom, msg: CalendarResyncOfferMessage): Promise<boolean> {
     const roomId = this.ausweis(room, 'sendCalendarResyncOffer');
     if (roomId === null) return false;
-    return this.sendPlain('sendCalendarResyncOffer', roomId, () => JSON.stringify(msg));
+    return this.sendPlain('sendCalendarResyncOffer', roomId, () => JSON.stringify(msg), { part: msg.total > 1 });
   }
 
   /**

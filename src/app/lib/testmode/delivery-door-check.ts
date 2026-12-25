@@ -88,6 +88,27 @@ export function wakesUnreached(r: DoorRun): void {
   if (!o.delivered || !same(o.pendingDeviceIds, [r.three]) || !same(o.wokenDeviceIds, [r.three])) throw new Error('das Ergebnis nennt nicht genau das unerreichte Gerät');
 }
 
+/**
+ * 7063: a changed message to a member with no line at all, of whom nobody
+ * knows yet whether it acknowledges (as after every restart). The packet still
+ * carries the id its entry waits under — a Nest and the relay mailbox take
+ * none without one —, and the entry stays, unsent.
+ */
+export async function nestGetsTheId(): Promise<void> {
+  let parked: AckId = null;
+  let sent: AckId = null;
+  let cleared = false;
+  await deliver('message-edit', { fromDeviceId: 'testlauf-ich', anchors: [`testlauf-fern-${crypto.randomUUID().slice(0, 8)}`] }, {
+    park: (_t, ack) => { parked = ack; },
+    send: async (_t, ack) => { sent = ack; return false; },
+    unpark: () => { cleared = true; },
+    acknowledges: () => false,
+  });
+  if (!parked) throw new Error('die geänderte Nachricht wartet ohne Quittungs-Kennung');
+  if (sent !== parked) throw new Error('ohne Leitung trägt die geänderte Nachricht keine Quittungs-Kennung — kein Nest nimmt sie an');
+  if (cleared) throw new Error('eine nicht gesendete Änderung ist aus der Warteschlange');
+}
+
 /** What does not go through this door says so instead of a silent nothing. */
 export async function houseStaysOutside(): Promise<void> {
   let used = false;

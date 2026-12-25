@@ -54,6 +54,7 @@ import { isSenderAccountProven } from "@/app/lib/task-invitations";
 import { RESTORE_LIMITS } from "@/app/lib/history-restore";
 import { listLocalKeys, localKeyFamily } from "@/app/lib/local-store";
 import { targetOfRoom } from "@/app/lib/delivery-queue";
+import { sendAllOfOne } from "@/app/lib/line-ready";
 import {
   clearCalendarResyncPending, listCalendarResyncRooms, loadCalendarResyncPending, writeCalendarResyncPending,
 } from "@/app/lib/chat-signals";
@@ -293,6 +294,8 @@ export type ResyncDelivery =
  * nothing, and a changed appointment travels in its new state.
  */
 export async function sendCalendarResyncPackets(input: {
+  /** The pair room they go to (7063: without a line all of them go to the Nest). */
+  roomId: string;
   requestId: string;
   peerId: string;
   myDeviceId: string;
@@ -315,15 +318,12 @@ export async function sendCalendarResyncPackets(input: {
     }),
   );
   if (packets.length === 0) return "nothing";
-  for (let idx = 0; idx < packets.length; idx++) {
-    const ok = await input.send({
-      requestId: input.requestId,
-      idx,
-      total: packets.length,
-      invites: packets[idx].invites,
-      own: packets[idx].own,
-    });
-    if (!ok) return "kept";
-  }
-  return "done";
+  const all = await sendAllOfOne(input.roomId, packets, (p, idx) => input.send({
+    requestId: input.requestId,
+    idx,
+    total: packets.length,
+    invites: p.invites,
+    own: p.own,
+  }));
+  return all ? "done" : "kept";
 }

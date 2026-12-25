@@ -18,6 +18,7 @@ import {
 import type { PocketMoneyConfigMessage, PocketMoneyEntryMessage, PocketMoneyRequestMessage, FamilyRewardMessage, FamilyRoundMessage, NestInviteMessage, NestInviteAnswerMessage } from '@/app/lib/p2p-manager';
 import type { MomentRevokeMessage, MomentReactMessage, MomentCommentMessage } from '@/app/lib/p2p-manager';
 import { deriveRoomId } from "@/app/auth/share";
+import { idWithoutLine } from "@/app/lib/line-ready";
 import { deliver, makeAckId, receiptIdToward, type AckId, type DeliveryKind, type DeliveryTarget } from "@/app/lib/delivery-pipeline";
 import { sendDeliveryWake, type DeliveryWaker } from "@/app/lib/delivery-push";
 import type { P2PManager } from "@/app/lib/p2p-manager";
@@ -1578,7 +1579,7 @@ export function useCalendarSyncOutbox(opts: {
         const startedAt = Date.now();
         const sent = await manager.sendAttachment(beforeDoorIssuer.issue(roomId, 'group-area'), { // 2943 (G MED 8): one-shot pass
           attachmentId: detail.attachmentId, dataUrl: detail.dataUrl, mime: detail.mime, groupId: detail.groupId, scope: detail.scope, senderDeviceId: myDeviceId,
-        }, acknowledges ? ob : null);
+        }, idWithoutLine(roomId, acknowledges ? ob : null, ob)); // 7063: without a line the Nest needs the id
         if (sent) {
           if (acknowledges) noteDoorSend('group-area', roomId, ob, startedAt);
           else removeAttachmentPending(roomId, detail.attachmentId);
