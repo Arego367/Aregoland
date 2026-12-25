@@ -51,3 +51,49 @@ export function giveCameraLease(give: () => Promise<void> = giveCameraLeaseOnSer
 export function cameraLeaseHeld(): number {
   return held;
 }
+
+/**
+ * 7060: a scenario cut off at its limit never reaches its own clean-up. On
+ * firefox-laptop one hung with the webcam on, its lease went back, and the next
+ * two roles got NotReadableError for as long as Firefox kept the camera. So the
+ * run notes what each scenario opens and switches it off itself before the
+ * lease goes back, also a camera that is only answered afterwards.
+ */
+interface CameraRun { tracks: MediaStreamTrack[]; cut: boolean; spare: () => boolean }
+let cameraRun: CameraRun | null = null;
+let watching = false;
+
+function watchCameraRequests(): void {
+  const proto = typeof MediaDevices === 'undefined' ? null : MediaDevices.prototype;
+  if (watching || !proto?.getUserMedia) return;
+  watching = true;
+  const real = proto.getUserMedia;
+  proto.getUserMedia = async function (this: MediaDevices, constraints?: MediaStreamConstraints) {
+    const run = cameraRun;
+    const stream = await real.call(this, constraints);
+    if (run && !run.spare()) {
+      run.tracks.push(...stream.getVideoTracks());
+      if (run.cut) stopCamera(run);
+    }
+    return stream;
+  };
+}
+
+function stopCamera(run: CameraRun): void {
+  for (const track of run.tracks.splice(0)) track.stop();
+}
+
+/** A scenario starts. `spare` — a call runs on this page that is not the scenario's to end; its camera stays on. */
+export function noteCameraRun(spare: () => boolean): void {
+  watchCameraRequests();
+  cameraRun = { tracks: [], cut: false, spare };
+}
+
+/** The scenario is over. Red or interrupted (`clean` false): the camera it left on goes off. */
+export function endCameraRun(clean: boolean): void {
+  const run = cameraRun;
+  cameraRun = null;
+  if (!run || clean) return;
+  run.cut = true;
+  stopCamera(run);
+}

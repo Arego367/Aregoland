@@ -832,6 +832,11 @@ export function holdsReload(now = Date.now()): boolean {
   return servingPartnerCall() || lostCallUntil > now;
 }
 
+/** 7060: a partner's call runs here now — unlike `servingPartnerCall`, not one only due. */
+export function partnerCallRuns(): boolean {
+  return serving || houseCallHeld();
+}
+
 /** 3489: is the partner half serving a partner's call right now (due here, or running)? */
 export function servingPartnerCall(): boolean {
   if (serving || armedForIncomingCall() || houseCallHeld()) return true;

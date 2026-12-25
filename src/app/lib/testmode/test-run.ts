@@ -26,13 +26,13 @@ import { startPageLoad } from '@/app/lib/testmode/page-load';
 import { partnersNow } from '@/app/lib/testmode/peer';
 import { heldForAwayPartner } from '@/app/lib/testmode/partner-away';
 import { heldForNewCode, reloadAgedPage, reloadForNewCode } from '@/app/lib/testmode/new-code';
-import { holdsReload, houseCallHeld, noteReload, setPausedByPerson, setRoundBusy } from '@/app/lib/testmode/partner-half';
+import { holdsReload, houseCallHeld, noteReload, partnerCallRuns, setPausedByPerson, setRoundBusy } from '@/app/lib/testmode/partner-half';
 import { fetchOrder, fetchVorrang } from '@/app/lib/testmode/roles-api';
 import { markOrderTaken, orderedScenario } from '@/app/lib/testmode/order';
 import { dropLocal, localKey, localKeyFamily, readLocal, writeLocal } from '@/app/lib/local-store';
 import { getSessionToken } from '@/app/auth/session-token';
 import { noteScenarioEnd, noteScenarioStart, noteStep, pageEndedIn } from '@/app/lib/testmode/page-end';
-import { giveCameraLease, takeCameraLeaseFor, usesCamera } from '@/app/lib/testmode/camera-lease';
+import { endCameraRun, giveCameraLease, noteCameraRun, takeCameraLeaseFor, usesCamera } from '@/app/lib/testmode/camera-lease';
 
 /**
  * 3483: when a scenario last ran on this device. Kept beyond the page: the
@@ -368,11 +368,12 @@ function go(role: string, caps: ReadonlySet<Capability>, startWith: Scenario | n
     role,
     pauseMs: PAUSE_MS,
     scenarios: round(caps, startWith, role),
-    onScenarioStart: (s) => { noteScenarioStart(s.id); setRoundBusy(true); set({ current: { scenario: s, step: null } }); },
+    onScenarioStart: (s) => { noteScenarioStart(s.id); noteCameraRun(partnerCallRuns); setRoundBusy(true); set({ current: { scenario: s, step: null } }); },
     onStep: (s, step) => { noteStep(step); set({ current: { scenario: s, step } }); },
     report: async (result) => {
       noteScenarioEnd();
       setRoundBusy(false);
+      endCameraRun(result.ok);
       endRoundLease();
       // 3755: the build is gone from dev — the next round reloads and runs it there.
       if (await heldForNewCode(result)) {
@@ -456,6 +457,7 @@ export function pauseTestRun(now = Date.now()): void {
   loop?.stop();
   loop = null;
   setRoundBusy(false);
+  endCameraRun(false);
   endRoundLease();
   setPausedByPerson(true);
   writeLocal(pausedKey, String(now));
@@ -477,6 +479,7 @@ export function stopTestRun(): void {
   loop?.stop();
   loop = null;
   setRoundBusy(false);
+  endCameraRun(false);
   endRoundLease();
   set({ running: false, current: null });
 }
