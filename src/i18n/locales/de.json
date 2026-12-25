@@ -12378,6 +12378,7 @@
           "title": "Haus- und Gruppenanruf – Knöpfe auf den Feldern",
           "steps": {
             "free": "Kein anderer Anruf läuft",
+            "sheets": "„Teilnehmer hinzufügen“ und „Fragen“ liegen über dem Anruf",
             "low": "Handy quer oder mit geteiltem Bildschirm: jeder Knopf ganz da, die Leiste in einer Reihe, das große Bild bleibt stehen",
             "narrow": "Schmales Fenster: jeder Knopf ganz da",
             "upright": "Handy hochkant: jeder Knopf ganz da",

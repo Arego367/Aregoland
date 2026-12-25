@@ -320,7 +320,7 @@ pub const SCENARIOS: &[Row] = &[
     // 6785: the call screen drawn in Greek — no word of it is fixed in the code.
     row("calls.call-words", "calls", &[], &["6.25", "11.12"], &["free", "tiles", "own"], None),
     // 6755: every button on a call tile whole and reachable, in low, narrow and upright windows.
-    row("calls.tile-buttons", "calls", &[], &["6.25", "11.12"], &["free", "low", "narrow", "upright", "still"], None),
+    row("calls.tile-buttons", "calls", &[], &["6.25", "11.12"], &["free", "sheets", "low", "narrow", "upright", "still"], None),
     // 6873: the own microphone and camera button after a moderator's mute, and one tap back.
     row("calls.moderator-mute", "calls", &[], &["6.25", "11.12"], &["free", "muted", "on", "own", "camera"], None),
     // 6785: the website settings and the emergency hotlines, drawn in Greek like the call screen.
