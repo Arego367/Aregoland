@@ -27,7 +27,7 @@
  *   the join there as `space_call_join`; the first copy either way is taken.
  */
 
-import { applyHeldOffer, holdUntilAnswered, nameSentStreams } from '@/app/lib/line-streams';
+import { applyHeldOffer, forgetHeldOffer, holdUntilAnswered, nameSentStreams, newHeldOffer, RepeatedAnswers, type ChangeOptions, type HeldOffer } from '@/app/lib/line-streams';
 import { audioEnergyOf, loudnessBetween, type AudioEnergy } from '@/app/lib/call-speaker';
 import { MediaStreamManager, MediaAcquireCancelledError } from '@/app/lib/media-stream-manager';
 import { cameraProblemOf, cameraSwitchProblemOf, type CameraProblem } from '@/app/lib/camera-problem';
@@ -379,7 +379,9 @@ interface MeshPeer {
   /** 6889: a change waits for the answer to the offer before it (`offerWhenSettled`). */
   offerDue?: boolean;
   /** 6946: our change offer is out and unanswered; the line itself knows it only with its answer (`sendMeshOffer`). */
-  heldOffer?: { sdp: string; options?: RTCOfferOptions };
+  heldOffer?: HeldOffer;
+  /** 6946: further answers to an offer that went out more than once. */
+  repeated?: RepeatedAnswers;
   /** 6946: the waiter of `offerWhenSettled`, for a held offer that goes without an answer. */
   settled?: () => void;
   /** 4893: the id of the peer's own stream (its microphone's) — its camera comes on it, a screen share on another. */
@@ -2081,8 +2083,10 @@ export class SpaceCallManager {
 
       // 6946: our change is applied only now, together with its answer.
       const held = peer.heldOffer;
+      if (held && peer.repeated?.isOne(sdp)) return;
       peer.heldOffer = undefined;
-      if (held) await applyHeldOffer(peer.pc, held.sdp, sdp);
+      if (held) (peer.repeated ??= new RepeatedAnswers()).taken(held, sdp);
+      if (held) await applyHeldOffer(peer.pc, held, sdp);
       else await peer.pc.setRemoteDescription({ type: 'answer', sdp });
       this.adoptUnannouncedTracks(peer);
       this.lineNegotiated(peer);
@@ -2110,6 +2114,7 @@ export class SpaceCallManager {
     if (plan === 'ignore') return;
     const dropped = peer.heldOffer;
     peer.heldOffer = undefined;
+    await forgetHeldOffer(pc, dropped);
     // 5286: the other end's direct-way restart may come before this end saw
     // its own secured line — the answer must carry all candidate types.
     this.openMeshPaths(peer);
@@ -2321,7 +2326,7 @@ export class SpaceCallManager {
         if (tries > 0 && state() !== 'closed') setTimeout(() => this.queueSdpTask(peer.deviceId, () => restart(tries - 1)), 1_000);
         return;
       }
-      await this.sendMeshOffer(peer, { iceRestart: true });
+      await this.sendMeshOffer(peer, { iceRestart: true, once: true });
       const ours = peer.heldOffer;
       if (!ours) return;
       setTimeout(() => {
@@ -2357,7 +2362,7 @@ export class SpaceCallManager {
    * sent nothing for the rest of the call. An offer never applied is just
    * forgotten. The other end sees no difference.
    */
-  private async sendMeshOffer(peer: MeshPeer, options?: RTCOfferOptions): Promise<void> {
+  private async sendMeshOffer(peer: MeshPeer, options?: ChangeOptions): Promise<void> {
     if (peer.pc.signalingState === 'closed') return;
     if (lineState(peer) !== 'stable') { this.offerWhenSettled(peer); return; }
     peer.offerDue = false;
@@ -2368,12 +2373,12 @@ export class SpaceCallManager {
       console.warn('[SpaceCallManager] Renegotiation-Offer nicht gesendet — Call-Sender-Key fehlt (fail-closed)');
       return;
     }
-    this.holdOffer(peer, { sdp: offer.sdp ?? '', options });
+    this.holdOffer(peer, await newHeldOffer(peer.pc, offer.sdp ?? '', options));
     this.wsSend(houseSdpFrame(this.spaceId, peer.deviceId, 'offer', sealedSdp));
   }
 
   /** 6946: our change offer is out: repeated while its answer is missing, then dropped (`holdUntilAnswered`). */
-  private holdOffer(peer: MeshPeer, held: NonNullable<MeshPeer['heldOffer']>): void {
+  private holdOffer(peer: MeshPeer, held: HeldOffer): void {
     const to = `an=${peer.deviceId.slice(0, 12)}…`;
     const open = () => this.meshPeers.get(peer.deviceId) === peer && peer.heldOffer === held;
     peer.heldOffer = held;
@@ -2394,8 +2399,9 @@ export class SpaceCallManager {
 
   /** 6946: our offer got no answer: it is forgotten, and what waited behind it goes on. */
   private dropHeldOffer(peer: MeshPeer): void {
+    const held = peer.heldOffer;
     peer.heldOffer = undefined;
-    peer.settled?.();
+    void forgetHeldOffer(peer.pc, held).catch(() => {}).then(() => peer.settled?.());
   }
 
   /**
