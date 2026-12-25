@@ -2324,7 +2324,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     // (`aregoland_child_profiles`) only exists once a profile was edited, and
     // a guardian without one never got the parent step.
     try {
-      const profiles = JSON.parse(localStorage.getItem("aregoland_child_profiles") ?? "{}");
+      const profiles = JSON.parse(readLocal("aregoland_child_profiles") ?? "{}");
       // 3382bl: only children who are members of THIS house — a report for a
       // child the house does not know has no place on its board — and under
       // the child's device that stands in the house.
@@ -17158,7 +17158,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {/* Child Schedule Config — OGS/Hort/Bus (Parent view) */}
                   {!isChild && !canManage && (() => {
                     const childProfiles: Record<string, { name?: string }> = (() => {
-                      try { return JSON.parse(localStorage.getItem("aregoland_child_profiles") ?? "{}"); }
+                      try { return JSON.parse(readLocal("aregoland_child_profiles") ?? "{}"); }
                       catch { return {}; }
                     })();
                     const childIds = Object.keys(childProfiles);
@@ -17321,7 +17321,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   {/* Day Plan View (Eltern + Kind) */}
                   {!canManage && (() => {
                     const childProfiles: Record<string, { name?: string }> = (() => {
-                      try { return JSON.parse(localStorage.getItem("aregoland_child_profiles") ?? "{}"); }
+                      try { return JSON.parse(readLocal("aregoland_child_profiles") ?? "{}"); }
                       catch { return {}; }
                     })();
                     const childIds = Object.keys(childProfiles);

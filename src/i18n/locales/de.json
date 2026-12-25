@@ -9862,6 +9862,17 @@
     },
     "scenario": {
       "connection": {
+        "full-store-lists": {
+          "title": "Kontakte und Kalender – voller Speicher",
+          "steps": {
+            "contacts": "Anfragen, Empfehlungen und Notizen bleiben",
+            "groups": "Einstellungen einer Gruppe bleiben",
+            "calendar": "Einladungen und Vorschläge bleiben",
+            "timetable": "Stundenplan-Einträge bleiben",
+            "anchor": "Ein zurückgenommener Verwalter gilt nicht",
+            "guardian": "Ohne Frage nur vom echten Verwalter"
+          }
+        },
         "store-room": {
           "title": "Speicher – es ist noch Platz",
           "steps": {

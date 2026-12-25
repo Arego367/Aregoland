@@ -14,8 +14,10 @@ import { deleteContactNote, loadContactNotes, saveContactNote } from '@/app/lib/
 import { loadInvitations, saveInvitations, type ReceivedInvitation } from '@/app/lib/calendar-invitations';
 import { addInboxEntry, loadInbox, removeInboxEntry, type CalendarProposal } from '@/app/lib/calendar-proposals';
 import { addTimetableEntry, deleteTimetableEntry, loadTimetableEntries } from '@/app/lib/timetable';
-import { addGuardianAnchor, revokeUnusedGuardianAnchor } from '@/app/lib/guardian-anchors';
 import { GUARDIAN_ANCHORS_KEY, isGuardianAnchored } from '@/app/lib/guardian-anchors-read';
+import { getGroupSettings, removeGroupSettings, setGroupSettings } from '@/app/lib/menschen-groups';
+import { isPeerGuardianOf } from '@/app/lib/share-consent';
+import { peopleAct } from '@/app/lib/core/people-core';
 import { dropLocal, localKey, writeLocal } from '@/app/lib/local-store';
 import type { ShareableName } from '@/app/lib/shareable-name';
 
@@ -95,6 +97,15 @@ const notes: List = {
   remove: (id) => deleteContactNote(id),
 };
 
+/** Card 4 4.8: the call buttons hidden for a group. */
+const groups: List = {
+  name: 'Gruppen-Einstellungen',
+  key: 'aregoland_group_settings',
+  add: (id) => { setGroupSettings(id, { hideCallButtons: true }); },
+  has: (id) => getGroupSettings(id).hideCallButtons,
+  remove: (id) => removeGroupSettings(id),
+};
+
 /** Saved as a list, not through `addInvitation`: that one tells the own devices. */
 const invitations: List = {
   name: 'Einladungen',
@@ -124,23 +135,54 @@ const lessons: List = {
 };
 
 /** For the rig: every list on its own. */
-export const LISTS = [requests, shares, notes, invitations, proposals, lessons];
+export const LISTS = [requests, shares, notes, groups, invitations, proposals, lessons];
 
 export const contactsKept = (): void => [requests, shares, notes].forEach(keepsBoth);
+export const groupsKept = (): void => keepsBoth(groups);
 export const calendarKept = (): void => [invitations, proposals].forEach(keepsBoth);
 export const timetableKept = (): void => keepsBoth(lessons);
+
+/** The core's own act, not `addGuardianAnchor`: that one tells the own devices. */
+const anchor = (id: string): boolean => peopleAct<{ ok: boolean }>('family', { op: 'addAnchor', id, now: Date.now() }).ok;
+const takeBack = (id: string): boolean => peopleAct<boolean>('family', { op: 'revokeAnchor', id, guardian: false });
 
 /** A guardian's anchor is a permission: refused it counts for nothing, and taken back it does not come later. */
 export function anchorStaysShut(): void {
   const id = `testlauf-anker-${Date.now().toString(36)}`;
   try {
     whileStoreRefuses(() => {
-      if (addGuardianAnchor(id) || isGuardianAnchored(id)) throw new Error('ein nicht gespeicherter Verwalter gilt schon');
+      if (anchor(id) || isGuardianAnchored(id)) throw new Error('ein nicht gespeicherter Verwalter gilt schon');
     });
-    revokeUnusedGuardianAnchor(id, false);
+    takeBack(id);
     roomIsBack();
     if (isGuardianAnchored(id)) throw new Error(`ein zurückgenommener Verwalter gilt später doch (${GUARDIAN_ANCHORS_KEY})`);
   } finally {
-    revokeUnusedGuardianAnchor(id, false);
+    takeBack(id);
+  }
+}
+
+/**
+ * Card 4 4.105: what a guardian shares goes in without asking — only for a
+ * child, only from the guardian's own line, only with a stored anchor.
+ */
+export function guardianPassNeedsProof(): void {
+  const id = `testlauf-verwalter-${Date.now().toString(36)}`;
+  const passes = (child: boolean, peer: string | null) => isPeerGuardianOf(child, [id], peer);
+  const expect = (what: string, got: boolean, want: boolean) => {
+    if (got !== want) throw new Error(`${what}: ${got ? 'ging ohne Frage durch' : 'wurde nicht als Verwalter erkannt'}`);
+  };
+  try {
+    expect('ohne Anker', passes(true, id), false);
+    whileStoreRefuses(() => { anchor(id); expect('Anker nicht gespeichert', passes(true, id), false); });
+    roomIsBack();
+    if (!anchor(id)) throw new Error('der Anker ließ sich nicht speichern');
+    expect('Verwalter auf seiner Leitung', passes(true, id), true);
+    expect('fremde Leitung', passes(true, `${id}-fremd`), false);
+    expect('keine Leitung', passes(true, null), false);
+    expect('kein Kinderkonto', passes(false, id), false);
+    takeBack(id);
+    expect('Anker zurückgenommen', passes(true, id), false);
+  } finally {
+    takeBack(id);
   }
 }

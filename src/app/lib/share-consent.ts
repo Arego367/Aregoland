@@ -283,7 +283,12 @@ export function isSenderMyGuardian(senderDeviceId: string, peerId: string | null
   // 4458e: the rule (a child account, an anchored guardian id proven to be
   // the peer) is the core's; this side hands in each guardian's anchor and
   // proof. It stays `isSenderAccountProven`, never the bound version.
-  return ask<boolean>("guardian", { child: isChildAccount(), guardians: guardianFacts(guardians, peerId) });
+  return isPeerGuardianOf(isChildAccount(), guardians, peerId);
+}
+
+/** The question of {@link isSenderMyGuardian} for given guardians — the test devices ask it for a made-up one (6912). */
+export function isPeerGuardianOf(child: boolean, guardians: string[], peerId: string | null): boolean {
+  return ask<boolean>("guardian", { child, guardians: guardianFacts(guardians, peerId) });
 }
 
 /** Each guardian id with its anchor and its proof against `other`. */
