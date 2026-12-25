@@ -15620,7 +15620,8 @@ const dialogCentre = scenarioOf({
       });
       // 6882k: a swipe with the keyboard open pushed the page, and the window with it,
       // off the top. No real keyboard here: the pushed area is stood in for by its
-      // edges, the swipe by made-up touches (an engine without them skips that half).
+      // edges, the swipe by made-up touches: plain events carrying the touch list, because
+      // Linux WebKit names `Touch` but refuses `new Touch()`, and desktop Safari has none (7026).
       await ctx.step('swipe', async () => {
         await draw('sheet');
         const html = document.documentElement;
@@ -15638,7 +15639,6 @@ const dialogCentre = scenarioOf({
           if (before) html.style.setProperty('--vv-top', before);
           else html.style.removeProperty('--vv-top');
         }
-        if (typeof Touch !== 'function' || typeof TouchEvent !== 'function') return;
         const box = document.createElement('div');
         box.style.cssText = 'position:fixed;left:-10000px;top:0;width:200px;height:200px';
         box.innerHTML = '<p>Fuß</p><div style="height:100px;overflow-y:auto"><div style="height:600px">Liste</div></div>';
@@ -15651,9 +15651,10 @@ const dialogCentre = scenarioOf({
           /** Moves a finger up by 40 px; true = the page does not get the swipe. */
           const swipe = (target: HTMLElement): boolean => {
             const send = (type: string, y: number) => {
-              const touch = new Touch({ identifier: 1, target, clientX: 50, clientY: y });
+              const touch = { identifier: 1, target, clientX: 50, clientY: y };
               const on = type === 'touchend' ? [] : [touch];
-              return !target.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: on, targetTouches: on, changedTouches: [touch] }));
+              const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: on, targetTouches: on, changedTouches: [touch] });
+              return !target.dispatchEvent(event);
             };
             send('touchstart', 90);
             const kept = send('touchmove', 50);
