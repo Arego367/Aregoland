@@ -9170,11 +9170,14 @@ const screenShare = scenarioOf({
  * real ones. The pictures are drawn, so it runs without a camera. Steps: A and
  * B in a voice call, B hears A · A's camera on: B decodes it and hears on ·
  * off: B still hears, also with its element bound anew (the view opened
- * again) · on again · A shares its screen: B decodes it · C joins while the
+ * again) · on again · the server's line drops, the call goes on (7007) ·
+ * A shares its screen: B decodes it · C joins while the
  * share runs and decodes it too. Under FSK 16 the share steps are skipped.
  */
 // 6813: long enough for a line that loses its way: the browser says so after about 17 s, then it is built again.
 const MID_CALL_WAIT_MS = 45_000;
+/** 7007: how long the call is watched after its server line dropped: the re-join and the look at the line after it (5 s). */
+const SERVER_LINE_WATCH_MS = 9_000;
 
 const midCallMedia = scenarioOf({
   id: 'calls.mid-call-media',
@@ -9307,6 +9310,34 @@ const midCallMedia = scenarioOf({
           }
           await decodes(b, `${when}: B`, 'camera');
           await hears(when);
+          await sealed(b, idB, when);
+        }
+      });
+      // 7007: only the server's line drops, the line between A and B carries on: nobody vanishes, the sound never stops or starts anew.
+      await ctx.step('server-line', async () => {
+        for (const [when, who] of [
+          ['nach abgerissener Server-Leitung von A', [idA]],
+          ['nach abgerissener Server-Leitung von A und B', [idA, idB]],
+        ] as [string, string[]][]) {
+          let heard = await b.peerAudioBytesReceived(idA) ?? 0;
+          let still = 0;
+          wire.dropLines(who);
+          // The first try to come back is after 0.5 s.
+          for (const end = Date.now() + SERVER_LINE_WATCH_MS; Date.now() < end;) {
+            if (ctx.signal.aborted) throw new Error('abgebrochen');
+            await new Promise((r) => setTimeout(r, 250));
+            if (!seenBy(b)) throw new Error(`${when}: A verschwand bei B aus dem Anruf`);
+            if (!a.getParticipants().some((p) => p.deviceId === idB)) throw new Error(`${when}: B verschwand bei A aus dem Anruf`);
+            const now = await b.peerAudioBytesReceived(idA);
+            if (now === null || now < heard) throw new Error(`${when}: die Leitung zwischen A und B wurde neu gebaut (Ton-Bytes ${heard} → ${now ?? 'keine'})`);
+            still = now === heard ? still + 1 : 0;
+            if (still >= 12) throw new Error(`${when}: B hört A nicht mehr (Ton-Bytes stehen bei ${now})`);
+            heard = now;
+          }
+          const back = who.every((id) => wire.seated(id));
+          if (!back) throw new Error(`${when}: die Server-Leitung kam nicht wieder`);
+          await hears(when);
+          await decodes(b, `${when}: B`, 'camera');
           await sealed(b, idB, when);
         }
       });

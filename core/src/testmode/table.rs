@@ -299,7 +299,7 @@ pub const SCENARIOS: &[Row] = &[
     row("calls.screen-share", "calls", &[], &["4.135", "4.61", "4.95"], &["free", "voice", "share", "seen", "stop"], None),
     // 6764: camera and screen added to a running house/group call are decoded by
     // the others, who hear on throughout; a late joiner gets the running share.
-    row("calls.mid-call-media", "calls", &[], &["6.25", "11.12"], &["free", "voice", "camera-on", "camera-off", "camera-again", "share", "late"], None),
+    row("calls.mid-call-media", "calls", &[], &["6.25", "11.12"], &["free", "voice", "camera-on", "camera-off", "camera-again", "server-line", "share", "late"], None),
     // 6818: two in a call without a way to each other: both stay listed, both
     // calls say so, and the line comes back by itself once there is a way.
     row("calls.unreachable", "calls", &[], &["6.25", "11.12"], &["free", "unreachable", "circle", "again", "place"], None),
