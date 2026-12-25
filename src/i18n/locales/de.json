@@ -10766,7 +10766,8 @@
             "dead": "Stumme Leitung wird ersetzt",
             "back": "Neue Leitung offen",
             "said": "Diagnose sagt das Ersetzen",
-            "shut": "Still geschlossene Leitung wird ersetzt"
+            "shut": "Still geschlossene Leitung wird ersetzt",
+            "ended": "Abgelaufene Anmeldung wird erneuert"
           }
         },
         "line-proof": {

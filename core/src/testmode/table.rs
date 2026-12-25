@@ -51,7 +51,7 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.licences", "connection", &[], &["2.3.11"], &["local", "list", "whole"], None),
     row("connection.account", "connection", &[], &["3.1"], &["consent", "identity", "whoami"], None),
     row("connection.line-proof", "connection", &[], &["4.121", "0.74"], &["inbox", "replay", "second", "whoami", "bare"], None),
-    row("connection.inbox-line", "connection", &[], &["4.19"], &["open", "pong", "dead", "back", "said", "shut"], None),
+    row("connection.inbox-line", "connection", &[], &["4.19"], &["open", "pong", "dead", "back", "said", "shut", "ended"], None),
     // 5393d: the device vault keeps every raw value at most 512 characters (Apple WebKit's WAL).
     row("connection.device-vault", "connection", &[], &["0.88"], &["open", "short", "rewrite", "names"], None),
     row("connection.fsk-level", "connection", &[], &["2.4.13", "2.4.13a"], &["server", "device", "onboarding", "levels", "choose", "kept"], None),

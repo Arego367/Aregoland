@@ -116,7 +116,7 @@ import { loadOwnSenderKey } from '@/app/lib/sender-keys';
 import { houseCallChannelId } from '@/app/lib/house-call-guest';
 import { HouseCallWire } from '@/app/lib/testmode/house-call-wire';
 import CallSound from '@/app/components/CallSound';
-import { getSessionToken, SESSION_TOKEN_CHANGED_EVENT } from '@/app/auth/session-token';
+import { getSessionToken, SESSION_TOKEN_CHANGED_EVENT, SESSION_TOKEN_REFUSED_EVENT, setSessionToken, waitForSessionToken } from '@/app/auth/session-token';
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { isDesktopFolderShell } from '@/app/lib/nest/folder-shell-desktop';
 import { folderLevel } from '@/app/lib/nest/folder-tree';
@@ -18317,9 +18317,17 @@ const INBOX_LINE_HEAL_MS = 40_000;
  * one held line replaced by a foreign cause is held once more on the fresh one.
  */
 const INBOX_LINE_TRIES = 2;
+/**
+ * 6729: the app logs in again for a spent token at most once in five minutes
+ * (`TOKEN_RELOGIN_GAP_MS`, use-inbox-listener.ts). A run inside that gap would
+ * leave the device without a token, so the step is passed over then.
+ */
+const TOKEN_RELOGIN_QUIET_MS = 5 * 60_000 + 5_000;
+let lastTokenDropAt = 0;
+if (typeof window !== 'undefined') window.addEventListener(SESSION_TOKEN_REFUSED_EVENT, () => { lastTokenDropAt = Date.now(); });
 const inboxLine = scenarioOf({
   id: 'connection.inbox-line',
-  timeoutMs: 15_000 + 10_000 + (INBOX_LINE_TRIES + 1) * INBOX_LINE_HEAL_MS + 10_000,
+  timeoutMs: 15_000 + 10_000 + (INBOX_LINE_TRIES + 1) * INBOX_LINE_HEAL_MS + 10_000 + 60_000,
   async run(ctx) {
     const line = () => (window as unknown as { __aregolandWs?: WebSocket | null }).__aregolandWs ?? null;
     const waitOpen = async (ms: number, not?: WebSocket) => {
@@ -18406,6 +18414,34 @@ const inboxLine = scenarioOf({
           throw new Error(`die Leitung kam neu, die Diagnose „sync" sagt aber nicht „closed without close event"${seen ? ` (${seen})` : ''}`);
         }
       });
+      // 6729: the session token's 12 h run out. Here its end is set to now; the
+      // next caller that asks finds none, the line logs in again by itself, a
+      // token is back, and the probe calls it „token ended", not „token refused".
+      if (Date.now() - lastTokenDropAt < TOKEN_RELOGIN_QUIET_MS) {
+        ctx.skip('ended', 'the line logged in again for a token less than five minutes ago');
+      } else {
+        await ctx.step('ended', async () => {
+          const cur = await waitOpen(15_000);
+          const token = await waitForSessionToken(15_000);
+          if (!cur || !token) throw new Error(`vor dem Ablauf fehlt ${cur ? 'die Anmeldung (kein Token)' : 'die offene Eingangs-Leitung'}`);
+          const from = Date.now();
+          try {
+            const old = line();
+            setSessionToken(token, 0);
+            if (getSessionToken() !== null) throw new Error('eine abgelaufene Anmeldung gilt auf diesem Gerät weiter');
+            if (!(await waitOpen(15_000, old ?? undefined))) throw new Error('nach dem Ablauf der Anmeldung kam keine neue Eingangs-Leitung (15 s gewartet)');
+            if (!(await waitForSessionToken(15_000))) throw new Error('die neue Eingangs-Leitung brachte keine neue Anmeldung (15 s gewartet)');
+          } finally {
+            // Never leave the device without its token: the server still knows this one.
+            if (getSessionToken() === null) setSessionToken(token);
+          }
+          const text = getProbeText('sync', 'sync', from);
+          if (!text.includes('why=token ended') || text.includes('why=token refused')) {
+            const seen = text.split('\n').filter((l) => l.includes('inbox line')).map((l) => l.trim()).slice(-4).join(' | ');
+            throw new Error(`die Diagnose „sync" nennt den Ablauf der Anmeldung nicht „token ended"${seen ? ` (${seen})` : ' (keine Zeile über die Leitung)'}`);
+          }
+        });
+      }
     } finally {
       if (!probeWasOn) setProbeEnabled('sync', false);
     }
