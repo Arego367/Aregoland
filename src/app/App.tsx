@@ -2612,8 +2612,12 @@ export default function App() {
   }, []);
 
   // 864: „Ablehnen" → still verwerfen (kommt nicht wieder).
-  const handleDeclinePendingShare = useCallback((share: PendingShare) => {
-    declinePendingShare(share.id);
+  // 6912k: right after the start the calendar's store is still loading, as for „Annehmen".
+  const handleDeclinePendingShare = useCallback(async (share: PendingShare) => {
+    if (!declinePendingShare(share.id)) {
+      await whenCards();
+      declinePendingShare(share.id);
+    }
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
     advancePendingShare(share.fromDeviceId);

@@ -44,7 +44,7 @@ import { localKey } from "@/app/lib/local-store";
 import { loadGroupMembers } from "@/app/lib/menschen-group-members";
 import { resolveKnownShareableName, resolvePeerLabel } from "@/app/lib/app-helpers";
 import { peopleAct, peopleAsk } from "@/app/lib/core/people-core";
-import { CoreNotReady } from "@/app/lib/core/app-core";
+import { CoreNotReady, cardsReady, whenCards } from "@/app/lib/core/app-core";
 
 function ask<T>(q: string, args: Record<string, unknown> = {}): T {
   return peopleAsk<T>("consent", { q, ...args });
@@ -464,11 +464,39 @@ export function acceptPendingShare(id: string): boolean {
 }
 
 /** „Ablehnen" — verwirft + merkt die Ablehnung (Re-Announce prompt nicht erneut).
- *  Feature-eigenes `onDecline` (z.B. Kalender: RSVP-Absage an den Organisator) läuft zuerst. */
-export function declinePendingShare(id: string): void {
+ *  Feature-eigenes `onDecline` (z.B. Kalender: RSVP-Absage an den Organisator) läuft zuerst.
+ *  6912k: false — the feature's store is still loading (as `not-ready` above): the
+ *  question stays, the caller waits for {@link whenCards} and declines again. */
+export function declinePendingShare(id: string): boolean {
   const share = getPendingShare(id);
-  if (share) handlers.get(share.kind)?.onDecline?.(share.payload);
+  try {
+    if (share) handlers.get(share.kind)?.onDecline?.(share.payload);
+  } catch (err) {
+    if (err instanceof CoreNotReady) return false;
+    throw err;
+  }
   saved(act<{ saved: boolean }>("decline", { id }));
+  return true;
+}
+
+let reconcileWaits: Promise<void> | null = null;
+
+/** Takes a waiting share over when its object is known by now; false: the question stays. */
+function takeKnownShare(s: PendingShare, locked: boolean): boolean {
+  const handler = handlers.get(s.kind);
+  // 3212j: a group area parked before the group exception, from a sender who is
+  // a member of that group now, is taken over like a known one (the core decides).
+  // 4175: a calendar invitation is no group area — it stays a question.
+  const answers: Record<string, unknown> = {};
+  for (let round = 0; round <= 3; round++) {
+    const r = ask<{ apply?: boolean; need?: string; gid?: string }>("reconcileOne", { share: JSON.stringify(s), handled: !!handler, locked, answers: JSON.stringify(answers) });
+    if (r.need === "known") { answers.known = handler!.isKnown(s.payload); continue; }
+    if (r.need === "members") { answers.members = membersAnswer(r.gid as string, s.fromDeviceId); continue; }
+    if (!r.apply) return false;
+    handler!.apply(s.payload, s);
+    return true;
+  }
+  throw new Error("share consent: the core kept asking");
 }
 
 /**
@@ -481,33 +509,30 @@ export function declinePendingShare(id: string): void {
  * legt es den fehlenden Stand an — so geht beim Abräumen nichts verloren.
  * „Bekannt" heißt immer schon zugestimmt (angenommen bzw. vom eigenen Gerät gesynct),
  * das Anwenden ohne erneute Abfrage ist also gedeckt. Idempotent; auf App-Fokus rufen.
+ *
+ * 6912k: App calls this in its first effect, before the cards module stands. A
+ * handler that threw there (a waiting calendar invitation, `CoreNotReady`) took
+ * the whole app down: a white screen at every start. So it waits for the module,
+ * and a share that throws for any other reason keeps its question.
  */
 export function reconcilePendingShares(): void {
   const list = loadPendingShares();
+  if (list.length === 0) return;
+  if (!cardsReady()) {
+    reconcileWaits ??= whenCards().then(() => { reconcileWaits = null; reconcilePendingShares(); })
+      .catch((err: unknown) => { reconcileWaits = null; console.warn("[share] reconcile failed", err); });
+    return;
+  }
   const keep: PendingShare[] = [];
   let changed = false;
   const locked = isChildLocked();
   for (const s of list) {
-    const handler = handlers.get(s.kind);
-    // 3212j: a group area parked before the group exception, from a sender who is
-    // a member of that group now, is taken over like a known one (the core decides).
-    // 4175: a calendar invitation is no group area — it stays a question.
-    const answers: Record<string, unknown> = {};
-    let take = false;
-    for (let round = 0; ; round++) {
-      if (round > 3) throw new Error("share consent: the core kept asking");
-      const r = ask<{ apply?: boolean; need?: string; gid?: string }>("reconcileOne", { share: JSON.stringify(s), handled: !!handler, locked, answers: JSON.stringify(answers) });
-      if (r.need === "known") { answers.known = handler!.isKnown(s.payload); continue; }
-      if (r.need === "members") { answers.members = membersAnswer(r.gid as string, s.fromDeviceId); continue; }
-      take = !!r.apply;
-      break;
+    try {
+      if (takeKnownShare(s, locked)) { changed = true; continue; }
+    } catch (err) {
+      console.warn(`[share] a waiting ${s.kind} share could not be checked`, err);
     }
-    if (take) {
-      handler!.apply(s.payload, s);
-      changed = true;
-    } else {
-      keep.push(s);
-    }
+    keep.push(s);
   }
   if (changed) saved(act<{ saved: boolean }>("save", { list: JSON.stringify(keep) }));
 }
