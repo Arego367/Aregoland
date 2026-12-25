@@ -5576,6 +5576,7 @@ const listChat = scenarioOf({
       await ctx.step('empty', async () => chat.empty());
       await ctx.step('shown', async () => chat.shown());
       await ctx.step('older', () => chat.older());
+      await ctx.step('folded', () => chat.folded());
       await ctx.step('send', async () => chat.send());
       await ctx.step('several', async () => chat.several());
     } finally {

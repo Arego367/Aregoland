@@ -11566,6 +11566,7 @@
             "empty": "Ohne Kommentar steht der Hinweis da und kein Weg in den Chat",
             "shown": "Zu sehen sind die letzten drei Kommentare dieser Liste, gezählt werden alle",
             "older": "Ein älterer Kommentar, zu dem der Chat führt, bleibt stehen, auch wenn seine Markierung weg ist",
+            "folded": "Eine zugeklappte Karte „Listen“ geht auf dem Weg zum Kommentar auf und bleibt offen",
             "send": "Ein Kommentar steht mit der Liste im Chat und wartet auf den Versand",
             "several": "Bei mehreren Mitgliedern steht nur der Hinweis"
           }

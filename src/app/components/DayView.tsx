@@ -285,10 +285,12 @@ function getBirthdaysForDay(birthdays: CalendarBirthday[], day: string): Calenda
  * Open or closed, per card (3300e): the starting state comes from Settings →
  * Alltag → Tagesansicht („Zu"/„Offen"). A tap on the card changes it for
  * this view only; until the person taps, a changed setting is followed.
- * Returns `[open, toggle, setOpen]`.
+ * `openFor` names what somebody was led to inside the card (a comment's pill,
+ * 4477zo): the card opens for it, whatever the setting says, and stays open.
+ * Returns `[open, toggle]`.
  */
-function useCardOpen(defaultOpen: boolean): [boolean, () => void, (open: boolean) => void] {
-  const [open, setOpen] = useState(defaultOpen);
+function useCardOpen(defaultOpen: boolean, openFor: string | null = null): [boolean, () => void] {
+  const [open, setOpen] = useState(defaultOpen || !!openFor);
   const touched = useRef(false);
   const last = useRef(defaultOpen);
   useEffect(() => {
@@ -296,11 +298,16 @@ function useCardOpen(defaultOpen: boolean): [boolean, () => void, (open: boolean
     last.current = defaultOpen;
     if (!touched.current) setOpen(defaultOpen);
   }, [defaultOpen]);
+  useEffect(() => {
+    if (!openFor) return;
+    touched.current = true;
+    setOpen(true);
+  }, [openFor]);
   const toggle = useCallback(() => {
     touched.current = true;
     setOpen((v) => !v);
   }, []);
-  return [open, toggle, setOpen];
+  return [open, toggle];
 }
 
 /** The stored Alltag layout, following every change (also from the other devices). */
@@ -1337,7 +1344,7 @@ export default function DayView({
                 />
             ),
             lists: (
-                <ListsSection count={taskLists.length + (shoppingShown ? 1 + profileShoppingScopes.length : 0)} withdrawnCount={withdrawnLists.length} onCreateList={onCreateList} defaultOpen={layout.cards.lists === "open"}>
+                <ListsSection count={taskLists.length + (shoppingShown ? 1 + profileShoppingScopes.length : 0)} withdrawnCount={withdrawnLists.length} onCreateList={onCreateList} defaultOpen={layout.cards.lists === "open"} openFor={miniChatDeepLink && taskLists.some((l) => l.id === miniChatDeepLink.containerId) ? miniChatDeepLink.messageId : null}>
                   {/* Die Einkaufsliste ist eine Listen-Art (3240u, 3300b). */}
                   {shoppingShown && <ShoppingListBlock myDeviceId={myDeviceId} />}
                   {/* 3301 (H5c): a profile's own household list beside it. */}
@@ -1884,14 +1891,17 @@ function MealRow({
  * nested`) und darunter EINEN „+ Neue Liste"-Knopf. Default-Zustand und das
  * Setting-Nachziehen verhalten sich identisch zu EventsSection/ContainerBubble.
  */
-function ListsSection({
+export function ListsSection({
   count,
   withdrawnCount = 0,
   onCreateList,
   children,
   defaultOpen,
+  openFor = null,
 }: {
   defaultOpen: boolean;
+  /** 4477zo: the comment a pill led to in one of these lists — the card opens for it. */
+  openFor?: string | null;
   count: number;
   /**
    * 2076s: withdrawn lists standing as Nachklang. They are no lists any more,
@@ -1904,7 +1914,7 @@ function ListsSection({
 }) {
   const { t } = useTranslation();
 
-  const [expanded, handleAccordionToggle] = useCardOpen(defaultOpen);
+  const [expanded, handleAccordionToggle] = useCardOpen(defaultOpen, openFor);
 
   return (
     <CollapsibleSection
@@ -2573,20 +2583,11 @@ function ContainerBubble({
       ? miniChatDeepLink
       : null;
 
-  const [expanded, handleAccordionToggle, setExpanded] = useCardOpen(defaultOpen);
+  // Deep-Link aus dem Hauptchat: Bubble auf jeden Fall aufklappen.
+  const [expanded, handleAccordionToggle] = useCardOpen(defaultOpen, deepLinkForThisBubble?.messageId);
   const [showBlocked, setShowBlocked] = useState(false);
   const [adding, setAdding] = useState(false);
   const [itemDraft, setItemDraft] = useState("");
-
-  // Deep-Link aus dem Hauptchat: Bubble auf jeden Fall aufklappen.
-  useEffect(() => {
-    if (deepLinkForThisBubble && !expanded) {
-      setExpanded(true);
-    }
-    // expanded NICHT in deps — wir wollen nicht im Re-Render Schleifen erzeugen.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [deepLinkForThisBubble?.messageId]);
-
 
   // Trigger-Filter: blockierte Items werden über `dependsOn` ausgewertet (1155a).
   const { visibleItems, blockedItems } = useMemo(() => {

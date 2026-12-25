@@ -10,6 +10,7 @@
 import { createElement } from 'react';
 import { flushSync } from 'react-dom';
 import i18n from '@/i18n/i18n';
+import { ListsSection } from '@/app/components/DayView';
 import MiniChat, { dispatchHistoryChanged } from '@/app/components/MiniChat';
 import { deriveRoomId } from '@/app/auth/share';
 import { clearHistory, loadHistory, saveHistory, setHistoryMirror, type StoredMessage } from '@/app/lib/chats';
@@ -26,6 +27,7 @@ export interface ListChatRun {
   empty(): void;
   shown(): void;
   older(): Promise<void>;
+  folded(): Promise<void>;
   send(): void;
   several(): void;
   done(): void;
@@ -115,6 +117,29 @@ export function listChatRun(signal: AbortSignal): ListChatRun {
       }
       draw();
       if (rows() !== 'c,d,e') throw new Error(`without a pill the strip shows ${rows()} instead of c,d,e`);
+    },
+    // 4477zo: „Listen" folded by the setting — the way from a pill opens it, and it stays open.
+    async folded() {
+      // The card opens with React's next drawing, not in the same moment.
+      const section = async (openFor: string | null, key: string) => {
+        flushSync(() => probe.root.render(createElement(ListsSection, {
+          key, count: 1, defaultOpen: false, openFor, children: createElement('p', { 'data-list-chat-inside': '' }, TITLE),
+        })));
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      };
+      const open = () => host.querySelector('button')?.getAttribute('aria-expanded') === 'true' && !!host.querySelector('[data-list-chat-inside]');
+      try {
+        await section(null, 'stands');
+        if (open()) throw new Error('„Listen" stands open though the setting says closed');
+        await section('a', 'stands');
+        if (!open()) throw new Error('„Listen" stays folded on the way to a comment');
+        await section(null, 'stands');
+        if (!open()) throw new Error('„Listen" folds again when the tint is over');
+        await section('a', 'fresh');
+        if (!open()) throw new Error('a page opened by a pill shows „Listen" folded');
+      } finally {
+        draw();
+      }
     },
     send() {
       const field = host.querySelector<HTMLInputElement>('input');

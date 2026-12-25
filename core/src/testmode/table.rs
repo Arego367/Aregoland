@@ -689,7 +689,7 @@ pub const SCENARIOS: &[Row] = &[
     // 4477vg: a shared list as its page and „+ Eintrag" write it (core `own_list.rs`), its own test records only, nothing is sent.
     row("calendar.list-share", "calendar", &[], &["5.39", "5.41", "5.46", "5.66"], &["share", "entry", "people", "alone", "viewers", "refused", "private"], None),
     // 4477vq: the small chat at the foot of a shared list — the real strip over a made-up conversation, its way out caught (list-chat-check.ts).
-    row("calendar.list-chat", "calendar", &[], &["5.51"], &["empty", "shown", "older", "send", "several"], None),
+    row("calendar.list-chat", "calendar", &[], &["5.51"], &["empty", "shown", "older", "folded", "send", "several"], None),
     // 4477sw: a task for others as its page writes it (core `own_task.rs`), its own test records only, nothing is sent.
     row("calendar.task-share", "calendar", &[], &["5.39", "5.41", "5.45", "5.66"], &["make", "people", "alone", "list", "viewers", "turns", "visible", "photos", "refused", "private"], None),
     // 4477vi: what the creator of a shared task or list sees of it on its way — the X, „Erneut senden" and the withdrawn line; made-up ids, one test snapshot, nothing is sent.
