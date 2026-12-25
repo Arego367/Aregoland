@@ -12,7 +12,7 @@
  */
 
 import { keepSwipesInWindow } from '@/app/lib/window-swipe';
-import { DECLINED_SHARES_KEY, groupMemberShareAnswer } from '@/app/lib/share-consent';
+import { DECLINED_SHARES_KEY, acceptPendingShareResult, gateIncomingShare, groupMemberShareAnswer, removePendingShare, shareIdOf } from '@/app/lib/share-consent';
 import { NOTIF_TEXT_DEFAULTS, NOTIF_TEXT_TABLE, type NotifTextKey } from '@/app/lib/notif-text-table';
 import { computeNotifTexts, mergeNotifTexts, notifTextMax } from '@/app/lib/notif-texts';
 import { decryptFromSender, decryptStringFromSender, encryptForRecipient, encryptStringForRecipient } from '@/app/lib/cross-owner-crypto';
@@ -75,7 +75,8 @@ import { loadDayWidgetFilter } from '@/app/lib/day-preferences';
 import { birthdayAges, birthdayDateInYear, birthdayReminderDate, daysInMonth, parseBirthdayDE } from '@/app/lib/calendar-birthdays';
 import { isContactBirthday, shownBirthdays } from '@/app/lib/calendar-birthday-sources';
 import { calendarSubsEndedNoticePending, endInAppCalendarSubscriptions, SUBS_ENDED_EVENT } from '@/app/lib/calendar-subscriptions';
-import { BIRTHDAY_REMINDER_MAX, loadDayLayout } from '@/app/lib/day-layout';
+import { BIRTHDAY_REMINDER_MAX, loadDayLayout, updateDayLayout } from '@/app/lib/day-layout';
+import { isShoppingListShown, setShoppingListShown } from '@/app/lib/shopping-list-place';
 import { computeReward, loadRewardConfig, REWARD_MAX_WEEKLY_BONUS, REWARD_PRESETS, rewardActivityByDay, rewardSaid, settleRewardLedger } from '@/app/lib/task-rewards';
 import { definePot, potTravels, snapshotPots, SYNC_HISTORY_KEY } from '@/app/lib/sync-engine';
 import { alwaysGroupIds, groupForPot } from '@/app/lib/restore-choice';
@@ -7970,6 +7971,8 @@ const calendarMeals = scenarioOf({
  * leave stays a leave), two people's „gekauft" ticks both stay, a stranger's
  * list is refused and a packet out of shape changes nothing. Example rosters
  * only: nothing is saved, nothing leaves the device.
+ * 4477aau: a made-up empty share is accepted while the list is hidden — it
+ * stands under „Listen" again; the setting is put back afterwards.
  */
 const shoppingHousehold = scenarioOf({
   id: 'calendar.shopping-household',
@@ -8006,6 +8009,26 @@ const shoppingHousehold = scenarioOf({
         if (applyReceivedShoppingList(packet)) throw new Error(`a packet out of shape was taken: ${JSON.stringify(packet)}`);
       }
       if (JSON.stringify([loadShoppingItems(), loadShoppingMembers()]) !== before) throw new Error('a refused packet changed the list');
+    });
+    await ctx.step('accepted', async () => {
+      // An unproven account gets nothing parked (the gate drops it).
+      if (isChildLocked()) return;
+      const from = `testlauf-${newNonce()}`;
+      const id = shareIdOf('shopping_list', from);
+      const chosen = loadDayLayout().shoppingList;
+      try {
+        setShoppingListShown(false);
+        const payload = { payload: { items: [], members: [] }, senderDeviceId: from, scope: null };
+        const gate = gateIncomingShare({ kind: 'shopping_list', objectId: from, fromDeviceId: from, peerId: null, title: '', payload });
+        if (gate !== 'held') throw new Error(`the made-up share was not parked: ${gate}`);
+        if (isShoppingListShown()) throw new Error('the list came back before „Annehmen"');
+        const answer = acceptPendingShareResult(id);
+        if (answer !== 'accepted') throw new Error(`„Annehmen" came to ${answer}`);
+        if (!isShoppingListShown()) throw new Error('the list stayed hidden after „Annehmen"');
+      } finally {
+        removePendingShare(id);
+        updateDayLayout((l) => ({ ...l, shoppingList: chosen }));
+      }
     });
   },
 });

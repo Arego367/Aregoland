@@ -4,7 +4,8 @@
  * list itself); it stands there once it was created under „Neue Liste" →
  * „Einkaufsliste", or — for whoever used it before — as soon as it carries
  * something or is shared. „Aus Listen nehmen" in its sheet hides it again;
- * what is on it stays.
+ * what is on it stays. Taking someone's shared list in („Annehmen") puts it
+ * back (4477aau) — else the person sees nothing of what they just accepted.
  */
 
 import { loadDayLayout, updateDayLayout } from "@/app/lib/day-layout";
@@ -18,4 +19,13 @@ export function isShoppingListShown(): boolean {
 
 export function setShoppingListShown(shown: boolean): void {
   updateDayLayout((l) => ({ ...l, shoppingList: shown }));
+}
+
+/**
+ * Someone's list was accepted by a tap (4477aau): a list hidden before stands
+ * under „Listen" again. Only the tap does this — a later change by the
+ * household leaves a hidden list hidden.
+ */
+export function showAcceptedShoppingList(): void {
+  if (loadDayLayout().shoppingList === false) setShoppingListShown(true);
 }

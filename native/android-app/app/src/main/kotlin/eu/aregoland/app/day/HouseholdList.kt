@@ -42,6 +42,11 @@ internal class HouseholdList(private val core: AppCore, private val send: Househ
      */
     fun stand(shown: Boolean) = store.layoutChange { it.put("shoppingList", shown) }
 
+    /** `showAcceptedShoppingList`: someone's list was accepted by a tap — one hidden before stands under „Listen" again (4477aau). */
+    fun standAccepted() {
+        if ((core.askDay("layout", "load") as? JSONObject)?.member("shoppingList") == false) stand(true)
+    }
+
     /** Whether the household counts more than me. */
     fun shared(): Boolean = ask("shopShared") == true
 

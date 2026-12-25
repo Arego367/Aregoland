@@ -58,7 +58,8 @@ class ShareConsent(private val core: AppCore, private val send: CalendarSend) {
      * „Annehmen" (`acceptPendingShare`): what was shared is taken in and the
      * question cleared; an appointment's organizer is told while it is still
      * unanswered (an answer given elsewhere stays). With a list its entries
-     * that waited on their own are known ([reconcile]). True when it is gone
+     * that waited on their own are known ([reconcile]); a shopping list hidden
+     * before stands under „Listen" again. True when it is gone
      * already; false when it could not be taken — then it stays.
      */
     fun accept(id: String): Boolean {
@@ -67,6 +68,10 @@ class ShareConsent(private val core: AppCore, private val send: CalendarSend) {
         inviteOf(share)?.optString("eventId")?.let { eventId ->
             val stored = core.askDay("invitations", "get", JSONObject().put("eventId", eventId)) as? JSONObject
             if (stored?.member("myStatus") == "pending") core.answerInvitation(send, eventId, "accepted")
+        }
+        // It is taken in already: a setting that cannot be written does not keep the question.
+        if (share.opt("kind") == HouseholdList.KIND) {
+            runCatching { shopping.standAccepted() }.onFailure { android.util.Log.w("ShareConsent", "the shopping list was not put back under the lists", it) }
         }
         remove(id)
         if (share.opt("kind") == ReceivedTasks.LIST) reconcile()

@@ -226,6 +226,7 @@ import { applyReceivedMealSuggestion, isMealSuggestionSenderKnown, loadMealSugge
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { applyReceivedFoodOffer, foodOfferWaitsForAuthor, isFoodOfferRefused, isFoodSenderMember, loadFoodOffers, loadFoodPending, removeFoodPending } from "@/app/lib/food-offers";
 import { activeMembers as activeShoppingMembers, applyReceivedShoppingList, isShoppingSenderMember, loadShoppingMembers, flushShoppingPendingQueue, removeShoppingByAckIds } from "@/app/lib/shopping-list";
+import { showAcceptedShoppingList } from "@/app/lib/shopping-list-place";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { applyReceivedPoll, isPollRefused, pollWaitsForCreator, isPollSenderMember, loadPolls, loadPollPending, removePollPending } from "@/app/lib/poll";
 import { applyReceivedTimetablePlan, isTimetablePlanRefused, isTimetableStoreFull, timetablePlanWaitsForCreator, isTimetableSenderMember, loadTimetablePlans, loadTimetablePending, removeTimetablePending } from "@/app/lib/group-timetable";
@@ -379,6 +380,8 @@ registerShareHandler("shopping_list", {
     // 3897c: the list's store is card 5's, in the core's cards module.
     afterCards(() => { applyReceivedShoppingList(d.payload, d.senderDeviceId, d.scope ?? null); });
   },
+  // 4477aau: hidden with „Aus Listen nehmen" before, it stands there again.
+  onAccept: () => { afterCards(showAcceptedShoppingList); },
 });
 /**
  * 2950ah: the sender for an offer parked by an app before 2950 (no
