@@ -11135,6 +11135,14 @@
             "largest": "Titel ist auch bei größter Schrift ganz zu lesen"
           }
         },
+        "media-caption": {
+          "title": "Weiße Schrift auf einem hellen Bild lesen",
+          "steps": {
+            "surface": "Die Aufschrift hat ihre eigene dunkle Fläche",
+            "page": "Titel auf Bildern und Videos einer Haus-Seite sind lesbar",
+            "moment": "Die Schrift auf „An diesem Tag“ ist lesbar"
+          }
+        },
         "start-tile-name": {
           "title": "Namen der Startkacheln bei größter Schrift ganz lesen",
           "steps": {

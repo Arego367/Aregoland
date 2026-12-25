@@ -762,5 +762,7 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.unlock-wait", "connection", &[], &["2.8.2", "2.8.3"], &["count", "reopen", "gone"], None),
     // 6939: a start tile's name is whole at the largest text; drawn off-screen.
     row("connection.start-tile-name", "connection", &[], &["3.3", "0.1.22"], &["two", "three", "own"], None),
+    // 6748: white text on a picture is readable over a white one; drawn off-screen with made-up data.
+    row("connection.media-caption", "connection", &[], &["0.1.27", "0.1.102", "11.8"], &["surface", "page", "moment"], None),
     row("connection.module-gear", "connection", &[], &["0.1.1", "0.1.106", "14.2"], &["gears", "none", "cooking"], None),
 ];
