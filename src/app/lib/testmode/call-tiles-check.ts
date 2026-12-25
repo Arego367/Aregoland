@@ -555,7 +555,8 @@ export async function checkSheetsOverCall(signal: AbortSignal): Promise<void> {
  * A page cannot press Tab itself, but Tab goes only where `focus()` goes too: so
  * every field and button of the page is tried. House, group and 1:1 window are
  * drawn where the app draws them (in its screen, at its root, at the body), voice
- * and video; afterwards the app takes the keyboard again.
+ * and video; afterwards the app takes the keyboard again. Last, one window goes
+ * joining → active → leaving as a real call does: its buttons work in each state.
  */
 export async function checkNothingBehindCall(signal: AbortSignal): Promise<void> {
   const [{ default: SpaceCallOverlay }, { default: CallOverlay }] = await Promise.all([
@@ -614,6 +615,33 @@ export async function checkNothingBehindCall(signal: AbortSignal): Promise<void>
       flushSync(() => root.render(null));
       if (reached(null).filter((el) => chat.contains(el)).length !== 2) throw new Error(`${name}: nach dem Anruf nimmt die App die Tastatur nicht wieder an`);
     }
+    // The same window through its states, never taken away in between.
+    let left = 0;
+    for (const [state, word, label] of [
+      ['joining', 'Beitritt', i18n.t('spaceCall.cancel')], ['active', 'Anruf läuft', i18n.t('call.hangup')], ['leaving', 'Verlassen', null],
+    ] as const) {
+      const name = `Haus, vom Beitritt bis zum Verlassen (${word})`;
+      flushSync(() => root.render(createPortal(group({ callState: state, onLeave: () => { left++; } }), shell)));
+      // What the page itself does after a change (observers) and the window's fade.
+      await wait(400);
+      signal.throwIfAborted();
+      const call = [...shell.children].filter((el) => el.matches('.inset-visible')).pop() ?? null;
+      if (!call) throw new Error(`${name}: das Anruf-Fenster steht nicht da`);
+      if (call.closest('[inert]')) throw new Error(`${name}: das Anruf-Fenster ist selbst gesperrt`);
+      if (reached(call).length) throw new Error(`${name}: die Tastatur kommt hinter den Anruf`);
+      if (!label) continue;
+      const button = [...call.querySelectorAll<HTMLElement>('button')].find((el) => wordOf(el) === label);
+      button?.focus({ preventScroll: true });
+      if (!button || document.activeElement !== button) throw new Error(`${name}: die Tastatur erreicht „${label}“ nicht`);
+      const b = boxOf(button);
+      const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      if (!top || !button.contains(top)) throw new Error(`${name}: „${label}“ ist nicht zu treffen`);
+      const before = left;
+      button.click();
+      if (left !== before + 1) throw new Error(`${name}: „${label}“ tut nichts`);
+    }
+    flushSync(() => root.render(null));
+    if (reached(null).filter((el) => chat.contains(el)).length !== 2) throw new Error('nach dem Verlassen nimmt die App die Tastatur nicht wieder an');
   } finally {
     done();
     chat.remove();

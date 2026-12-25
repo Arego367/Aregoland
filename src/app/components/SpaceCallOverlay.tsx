@@ -800,9 +800,12 @@ export default function SpaceCallOverlay({
     </span>
   );
 
+  // 6766: the three states share one root (same elements around it), so the window
+  // and the focus in it stay when joining turns into the call.
   // ── Joining State ─────────────────────────────────────────────────────────
   if (callState === 'joining') {
     return (
+      <OverCallContext.Provider value={true}>
       <motion.div
         ref={containerRef}
         tabIndex={-1}
@@ -825,12 +828,14 @@ export default function SpaceCallOverlay({
           {t('spaceCall.cancel')}
         </Button>
       </motion.div>
+      </OverCallContext.Provider>
     );
   }
 
   // ── Leaving State ─────────────────────────────────────────────────────────
   if (callState === 'leaving') {
     return (
+      <OverCallContext.Provider value={true}>
       <motion.div
         ref={containerRef}
         tabIndex={-1}
@@ -841,6 +846,7 @@ export default function SpaceCallOverlay({
       >
         <p className="text-fg-muted text-sm">{t('spaceCall.leaving')}</p>
       </motion.div>
+      </OverCallContext.Provider>
     );
   }
 

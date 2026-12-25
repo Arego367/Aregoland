@@ -99,15 +99,25 @@ function useBehindCover(): boolean {
  * 6766: `ref` is a call window over the whole app — what it covers is out of
  * reach while it stands (`call-cover.ts`). Not behind a lock (there the window
  * itself is still), and not where the test devices draw it unseen or in a frame.
- * The window takes the focus, so it needs `tabIndex={-1}`.
+ * The window takes the focus, so it needs `tabIndex={-1}`. Asked at every draw:
+ * a window whose root element is replaced (joining → active) is covered for
+ * anew, else the new one would itself count as covered.
  */
 export function useCallWindow(ref: RefObject<HTMLElement | null>, active = true): void {
   const locked = useContext(ShieldedContext);
+  const held = useRef<{ node: HTMLElement; release: () => void } | null>(null);
   useLayoutEffect(() => {
-    const node = ref.current;
-    if (!active || locked || !node || node.ownerDocument !== document || node.closest("[inert]")) return;
-    return coverApp(node, `[${OVERLAY_HOST_ATTR}]`);
-  }, [ref, active, locked]);
+    const node = active && !locked ? ref.current : null;
+    if (held.current?.node === node) return;
+    held.current?.release();
+    held.current = null;
+    if (!node || node.ownerDocument !== document || node.closest("[inert]")) return;
+    held.current = { node, release: coverApp(node, `[${OVERLAY_HOST_ATTR}]`) };
+  });
+  useLayoutEffect(() => () => {
+    held.current?.release();
+    held.current = null;
+  }, []);
 }
 
 /**
