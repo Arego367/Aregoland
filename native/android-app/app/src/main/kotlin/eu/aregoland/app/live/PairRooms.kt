@@ -1,9 +1,13 @@
 package eu.aregoland.app.live
 
 import android.util.Log
+import eu.aregoland.app.account.CoGuardians
 import eu.aregoland.app.core.CARD_APP
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
+import eu.aregoland.app.day.provenOn
+import eu.aregoland.app.people.ContactBlock
+import eu.aregoland.app.people.myDeviceId
 import eu.aregoland.core.AppCore
 import eu.aregoland.core.ChangeListener
 import eu.aregoland.core.PairNote
@@ -22,7 +26,8 @@ import java.util.concurrent.TimeUnit
  * counts of `p2p-manager.ts` (`roomCountAfter`, `peerPresenceOf`).
  *
  * The rooms are the `roomId`s of card 4's chats that name a pair (`a:b`) —
- * the core's list, no list of our own. [start] joins them spread by the
+ * the core's list, no list of our own — and those of my children's other
+ * guardians, who need be no chat of mine (6838). [start] joins them spread by the
  * core's stagger (`line` `staggerPlan`: the first at once, the rest 150 ms
  * apart, all within 2.5 s); a chat that appears or goes while the rooms stand
  * is joined or left at once ([refresh], on every change of card 4). [stop]
@@ -173,13 +178,28 @@ class PairRooms(
         if (event != "peerLeft" && runCatching { presence(room) }.getOrNull() == "present") onPresent(room)
     }
 
-    /** The pair rooms of card 4's chats (`a:b`), in the list's order, each once. */
+    /** The pair rooms of card 4's chats (`a:b`), in the list's order, then those of my children's other guardians (6838), each once. */
     private fun wanted(): List<String> {
         val chats = JSONArray(core.ask(CARD_PEOPLE, "chats", JSONObject().put("q", "list")) as String)
-        return (0 until chats.length())
-            .map { chats.getJSONObject(it).optString("roomId") }
-            .filter { it.contains(':') }
-            .distinct()
+        val rooms = (0 until chats.length()).map { chats.getJSONObject(it).optString("roomId") }
+        return (rooms + coGuardianRooms()).filter { it.contains(':') }.distinct()
+    }
+
+    /**
+     * 6838: another guardian of my child need be neither contact nor chat, and
+     * the child's family packets come over the pair line all the same. The web
+     * opens it on a knock, native only stands in its rooms.
+     */
+    private fun coGuardianRooms(): List<String> = runCatching {
+        val named = CoGuardians(core).ids().ifEmpty { return emptyList() }
+        val me = core.myDeviceId() ?: return emptyList()
+        val mine = core.provenOn(me)
+        val block = ContactBlock(core)
+        named.filter { it != me && !mine(it) && !block.isBlocked(it) }
+            .mapNotNull { core.ask(CARD_PEOPLE, "pairing", JSONObject().put("q", "room").put("a", me).put("b", it)) as? String }
+    }.getOrElse {
+        Log.w(TAG, "no guardian rooms: ${it::class.simpleName}")
+        emptyList()
     }
 
     /** `staggerPlan`: each room with its delay, the core's numbers. */

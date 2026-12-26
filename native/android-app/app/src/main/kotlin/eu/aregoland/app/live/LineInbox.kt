@@ -2,6 +2,7 @@ package eu.aregoland.app.live
 
 import android.util.Base64
 import android.util.Log
+import eu.aregoland.app.account.CoGuardians
 import eu.aregoland.app.account.GuardianRelay
 import eu.aregoland.app.account.OwnFacts
 import eu.aregoland.app.core.CARD_ACCOUNT
@@ -66,6 +67,7 @@ class LineInbox(
     private val own = OwnFacts(core)
     private val names = NameFacts(core)
     private val block = ContactBlock(core)
+    private val coGuardians = CoGuardians(core)
     private val roster = LineRoster(core)
     private val profile = LineProfile(core)
     private val files = LineMedia(core)
@@ -641,7 +643,9 @@ class LineInbox(
                     when (val n = need.getString(i)) {
                         "blocked" -> f.put(n, block.isBlocked(peer))
                         "unknownDrop" -> f.put(n, unknownDrop(peer, me))
-                        // No group rosters and no houses on the native line yet (6147bm, 4478): nobody is vouched.
+                        // 6838: the other guardian of a child of mine. No group rosters and no
+                        // houses on the native line yet (6147bm, 4478): nobody else is vouched.
+                        "vouched" -> f.put(n, coGuardians.has(peer))
                         else -> f.put(n, false)
                     }
                 }

@@ -2,6 +2,7 @@ package eu.aregoland.app.day
 
 import eu.aregoland.app.account.GuardianFacts
 import eu.aregoland.app.account.OwnFacts
+import eu.aregoland.app.account.roundGuardians
 import eu.aregoland.app.core.CARD_ACCOUNT
 import eu.aregoland.app.core.CARD_CIRCLE
 import eu.aregoland.app.core.CARD_PEOPLE
@@ -45,7 +46,7 @@ internal class FamilyPoints(private val core: AppCore, private val store: TaskSt
 
     /** `familyRewardTargets`: the child and its other guardians, without my own devices. */
     fun targets(child: String): List<String> {
-        val round = round(child)
+        val round = core.roundGuardians(child)
         val q = JSONObject().put("q", "targets").put("child", child).put("isChild", round == null && childAccount())
             .put("guardians", JSONArray(if (round == null) guardians.guardians() else emptyList<String>()))
         if (round != null) q.put("round", JSONArray(round))
@@ -77,7 +78,7 @@ internal class FamilyPoints(private val core: AppCore, private val store: TaskSt
         val me = core.myDeviceId() ?: return null
         val aliases = texts(core.ask(CARD_ACCOUNT, "childAliases", JSONObject().put("q", "aliases").put("child", child)) as? JSONArray)
         val mine = guardians.guardians()
-        val round = round(child)
+        val round = core.roundGuardians(child)
         val proven = core.provenOn(sender)
         val q = JSONObject().put("q", "sender").put("line", core.provenOn(line)(sender)).put("me", me).put("child", child).put("sender", sender)
             .put("isChild", childAccount()).put("aliases", JSONArray(aliases)).put("linked", JSONArray(aliases.filter(::linked)))
@@ -90,13 +91,6 @@ internal class FamilyPoints(private val core: AppCore, private val store: TaskSt
     private fun linked(id: String): Boolean = id.isNotEmpty() && core.ask(CARD_PEOPLE, "family", JSONObject().put("q", "isMine").put("id", id)) == true
 
     private fun childAccount(): Boolean = OwnFacts(core).childAccount()
-
-    /** `getFamilyRound(child)?.guardianIds`. */
-    private fun round(child: String): List<String>? {
-        if (child.isEmpty()) return null
-        val r = json(core.ask(CARD_ACCOUNT, "familyRound", JSONObject().put("q", "round").put("child", child))) as? JSONObject ?: return null
-        return texts(r.optJSONArray("guardianIds"))
-    }
 
     private fun stored(id: String): JSONObject? {
         val all = json(rewards(JSONObject().put("q", "load"))) as? JSONArray ?: return null
