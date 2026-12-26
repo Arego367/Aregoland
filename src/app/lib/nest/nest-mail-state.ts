@@ -37,6 +37,8 @@ export interface NestMailRecord {
   failSince: number | null;
   refused: boolean;
   card: boolean;
+  /** 6632: since when every round reached it (absent while rounds fail, and in a record from before). */
+  okSince?: number;
 }
 
 /** The row's and the box's view. */
@@ -85,9 +87,12 @@ export function noteNestMailRound(nestId: string | null | undefined, outcome: "o
   let next: NestMailRecord;
   if (outcome === "ok") {
     if (prev && !prev.refused && prev.failSince === null && prev.okAt !== null && now - prev.okAt < OK_WRITE_EVERY_MS) return;
-    next = { ...base, okAt: now, failSince: null, refused: false };
+    const steady = base.failSince === null && !base.refused ? base.okSince : undefined;
+    next = { ...base, okAt: now, failSince: null, refused: false, okSince: steady ?? now };
   } else {
-    next = { ...base, failSince: base.failSince ?? now, refused: outcome === "refused" };
+    const { okSince: _ended, ...kept } = base;
+    void _ended;
+    next = { ...kept, failSince: base.failSince ?? now, refused: outcome === "refused" };
     if (prev && prev.failSince === next.failSince && prev.refused === next.refused) return;
   }
   put(nestId, next, prev);
@@ -99,6 +104,28 @@ export function noteNestMailCard(nestId: string | null | undefined, missing: boo
   const prev = readNestMail(nestId) ?? undefined;
   if (prev && prev.card === missing) return;
   put(nestId, { ...(prev ?? { okAt: null, failSince: null, refused: false }), card: missing }, prev);
+}
+
+/**
+ * 6632: which of my Nests may keep my Nest card while `answering` answers a
+ * mail round — `ids` without those whose rounds have failed for
+ * {@link NEST_MAIL_OFF_AFTER_MS}. A dead Nest that still stands in the account
+ * (wiped, broken, replaced by a new one) kept the card for good: contacts went
+ * on handing their mail to it while the new Nest stood ready. Only when
+ * `answering` itself has been reached without a break for as long: after this
+ * device was off the net every Nest looks failed, and the card must not move
+ * to whichever is asked first.
+ */
+export function nestsKeepingCard(
+  ids: readonly string[], answering: string, now = Date.now(),
+  read: (id: string) => NestMailRecord | null = readNestMail,
+): string[] {
+  const okSince = read(answering)?.okSince;
+  if (okSince === undefined || now - okSince < NEST_MAIL_OFF_AFTER_MS) return [...ids];
+  return ids.filter((id) => {
+    const failSince = hex(id) === hex(answering) ? null : read(id)?.failSince ?? null;
+    return failSince === null || now - failSince < NEST_MAIL_OFF_AFTER_MS;
+  });
 }
 
 /** The view of one record: refused, then not reached (after 30 min), then card missing, else taking. */

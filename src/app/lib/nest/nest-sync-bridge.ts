@@ -317,7 +317,10 @@ export class NestSyncBridge {
   private async takeMailAll(): Promise<void> {
     if (this.stopped || !this.material) return;
     const eps = this.endpoints();
-    const known = eps.map((e) => e.deviceId).filter((id): id is string => !!id);
+    // 6632: a Nest that left the account by another way than its own page may
+    // still have its address here — it is no Nest of mine for the card.
+    const t = getNestByteTransport();
+    const known = eps.filter((e) => e.guest || t.nestInAccount(e.deviceId)).map((e) => e.deviceId).filter((id): id is string => !!id);
     await dropOwnCardIfNoNest(known).catch(() => { /* next round */ });
     for (const ep of eps) {
       // 4564c: a Nest in its pause after a refusal is left alone here too — the

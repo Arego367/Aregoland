@@ -29,6 +29,11 @@
 #       dashes and spaces allowed. The app starts anew, its role and account stay;
 #       the page redeems the code itself (testmode/setup-drive.ts) and sends the
 #       result `connection.nest-drive` to /api/testgeraete.
+#   ... start-test-app pause <minutes>   (6632, 1 to 15) ends the test app for a
+#       check that needs its app closed (card 10 P324) and brings it back by itself:
+#       the one-time task KZ-TestApp-Resume runs `resume` when the time is up, also
+#       after a restart of the laptop. The job ends at once, the next one can start.
+#   ... start-test-app resume   brings it back earlier; does nothing when it runs
 #   ... start-test-app look   (5508) touches nothing: renew-state, the installed
 #       version, the page origins in its WebView2 storage with their newest
 #       write, the test mode's own keys there (aregoland_testrolle,
@@ -47,14 +52,15 @@ $ErrorActionPreference = 'Continue'
 $Base = 'C:\kz'
 $RenewHours = 24
 $RenewTask = 'KZ-TestApp-Renew'
+$ResumeTask = 'KZ-TestApp-Resume'
 $RenewLog = Join-Path $Base 'test-app-renew.log'
 # 6176z: every renew round overwrites this one line with what it decided - a round that
 # renews nothing left no trace before, and freund stood 3 days unrenewed unseen.
 $RenewLast = Join-Path $Base 'test-app-renew-last.txt'
 # The WebView2 of the test app: its processes carry this user data folder on their command line.
 $WebData = 'eu.aregoland.desktop.test\EBWebView'
-$modes = @('renew', 'renew-install', 'renew-state', 'look', 'fresh', 'nest')
-if ($modes -notcontains $Role -and $Role -notmatch '^[a-z][a-z0-9-]{0,29}$') { 'usage: start-test-app <role> (kind, elternteil, freund, grosseltern, kind2) | renew | renew-install | renew-state | look | fresh <role> | nest <CODE>'; exit 2 }
+$modes = @('renew', 'renew-install', 'renew-state', 'look', 'fresh', 'nest', 'pause', 'resume')
+if ($modes -notcontains $Role -and $Role -notmatch '^[a-z][a-z0-9-]{0,29}$') { 'usage: start-test-app <role> (kind, elternteil, freund, grosseltern, kind2) | renew | renew-install | renew-state | look | fresh <role> | nest <CODE> | pause <minutes> | resume'; exit 2 }
 $keys = @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*')
 $entry = Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'Aregoland Test*' } | Select-Object -First 1
 if (-not $entry -or -not $entry.InstallLocation) { 'no "Aregoland Test" installed - install-windows <run> test first'; exit 2 }
@@ -136,6 +142,40 @@ switch ($Role) {
 		Add-Content -Path $RenewLog -Value "$(Get-Date -Format s) test app: fresh for $FreshRole, old data aside (pid $($r.ProcessId), return $($r.ReturnValue))" -Encoding ASCII
 		if ($r.ReturnValue -ne 0) { exit 1 }
 		exit 0
+	}
+	'pause' {
+		$min = 0
+		if (-not [int]::TryParse($FreshRole, [ref]$min) -or $min -lt 1 -or $min -gt 15) { 'usage: start-test-app pause <minutes> (1 to 15)'; exit 2 }
+		if (-not (StartedAt)) { 'the test app does not run - nothing paused'; exit 1 }
+		# The way back is laid before the app ends: without it nothing is stopped.
+		$script = Join-Path $Base 'start-test-app-resume.ps1'
+		New-Item -ItemType Directory -Force -Path $Base | Out-Null
+		Copy-Item -Path $PSCommandPath -Destination $script -Force
+		$until = (Get-Date).AddMinutes($min)
+		try {
+			$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $script resume"
+			$trigger = New-ScheduledTaskTrigger -Once -At $until
+			$set = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+			Register-ScheduledTask -TaskName $ResumeTask -Action $action -Trigger $trigger -Settings $set -RunLevel Highest -Force -ErrorAction Stop | Out-Null
+		} catch { "could not lay the way back: $($_.Exception.Message) - nothing paused"; exit 1 }
+		StopApp
+		if (StartedAt) { 'the test app still runs after the stop'; exit 1 }
+		"paused at $(Get-Date -Format s), back by itself at $($until.ToString('s')) (task $ResumeTask)"
+		Add-Content -Path $RenewLog -Value "$(Get-Date -Format s) test app: paused for $min min" -Encoding ASCII
+		exit 0
+	}
+	'resume' {
+		$at = StartedAt
+		if ($at) { "the test app runs since $($at.ToString('s'))"; $code = 0 }
+		else {
+			$r = StartApp ''
+			$line = "$(Get-Date -Format s) test app: back after a pause (pid $($r.ProcessId), return $($r.ReturnValue))"
+			Add-Content -Path $RenewLog -Value $line -Encoding ASCII
+			$line
+			$code = $(if ($r.ReturnValue -eq 0) { 0 } else { 1 })
+		}
+		if ($code -eq 0) { Unregister-ScheduledTask -TaskName $ResumeTask -Confirm:$false -ErrorAction SilentlyContinue }
+		exit $code
 	}
 	'look' {
 		$at = StartedAt

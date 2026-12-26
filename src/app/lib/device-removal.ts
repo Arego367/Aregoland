@@ -10,7 +10,8 @@
  *     the removal (`retry`); a refused move asks (`ask`) unless `removeAnyway`.
  *  2. 2943: unlink first, the revocation flag after (a flag before a failed
  *     unlink locked a device out that stayed in the account).
- *  3. 1531: out of the shared device list in the same move.
+ *  3. 1531: out of the shared device list in the same move; 6632: a Nest's
+ *     addresses out of the Nest list too.
  * Then ONE account-secret rotation for the devices that stay (10.27, 685) and
  * the note „removed" per device (S6).
  *
@@ -78,6 +79,10 @@ export async function removeOtherDevices(
     removed.push({ ...target, flagOk });
   }
   if (!removed.length || !remaining) throw new Error("unlink_failed");
+  // 6632: a removed Nest takes its address along, whichever screen removed it —
+  // before the rotation, so a rotation that fails leaves no dead Nest behind.
+  const { getNestByteTransport } = await import("@/app/lib/nest/nest-byte-transport");
+  getNestByteTransport().dropNestsOf(removed.map((r) => r.deviceId));
   const gone = new Set(removed.map((r) => r.deviceId));
   const rotationTargets = remaining
     // 6040: a Nest is no target — it is not on the device mesh and never

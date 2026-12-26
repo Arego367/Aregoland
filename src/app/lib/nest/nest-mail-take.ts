@@ -37,6 +37,7 @@ import { loadIdentity, readOwnClusterDevices } from "@/app/auth/identity";
 import { deriveDeviceIdFromJwk } from "@/app/auth/device-id";
 import { deriveRoomId } from "@/app/auth/share";
 import { nestFetch, nestKeyUnknown } from "@/app/lib/nest/nest-auth";
+import { nestsKeepingCard } from "@/app/lib/nest/nest-mail-state";
 import { type NestByteMaterial } from "@/app/lib/nest/nest-byte-crypto";
 import { nestMailSignedData } from "@/app/lib/nest/nest-mail-send";
 import { getOwnNestCard, sameDeviceId, signOwnNestCard, signOwnNestLine, keepContactLines } from "@/app/lib/nest/nest-card";
@@ -183,7 +184,9 @@ async function keepOwnCard(nest: MailAnswer["nest"], knownNestIds: string[], bas
     return;
   }
   const card = getOwnNestCard();
-  if (take<boolean>("cardSign", { card: jt(card), known: jt(knownNestIds) })) {
+  // 6632: a Nest silent for long no longer keeps the card while this one answers.
+  const keeping = nestsKeepingCard(knownNestIds, id);
+  if (take<boolean>("cardSign", { card: jt(card), known: jt(keeping) })) {
     if (!(await nestIsOwnStorageDevice(id))) {
       notSigned("not_own_storage_device");
       return;

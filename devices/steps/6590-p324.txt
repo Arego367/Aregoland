@@ -1,15 +1,16 @@
 # 6590t P324 (card 10): a contact's Nest takes my message while the contact's
 # app is closed - A's side unattended, the probe lines read from the device log
 # (AregoPage delivery <line>, 4355ah), no Diagnose page and no hand tap.
-# A = the Galaxy's test app (emu1 is off since 6816a), B = kind2 (the Linux test app,
-# own Nest aregoland-nest3), {toB} = B's name as A's Menschen list shows it
-# (`dev-testrolle liste`: AL-T-100JZ on 26.12, not „Zweites Kind"). kind2 sleeps
-# since 6816b: first `kz-device laptop job linux-vm start`, `… stop` at the end.
+# A = the Galaxy's test app (android-erwachsen), B = freund (the Windows test app,
+# own Nest aregoland-nest3 since 6816b), {toB} = B's name as A's Menschen list
+# shows it (freund's AL-ID, `dev-testrolle liste`: AL-T-106YM on 26.12).
+# Before: B's Nest is linked and up - `kz-device nest start <folder> nest-lab
+# orders aregoland-nest3`, and freund's last `connection.nest-mail-held` is green.
 # The way - in this order, at once:
-#   1. kz-device laptop hold --for 15
-#   2. kz-hand linux pause-test 5          (B's app gone for 5 min, then back by itself)
-#   3. kz-device laptop start <folder> adb-steps devices/steps/6590-p324.txt a=RZGL618P50X apkg=eu.aregoland.app.test toB=<B's name at A>
-#   4. after the run: kz-device laptop result <id>; kz-device laptop release
+#   1. kz-device laptop hold --for 20
+#   2. kz-device laptop start <folder> start-test-app pause 6   (B's app gone, back by itself after 6 min)
+#   3. kz-device laptop start <folder> adb-steps devices/steps/6590-p324.txt a=RZGL618P50X apkg=eu.aregoland.app.test toB=AL-T-106YM
+#   4. after the run: kz-device laptop result <id>; start-test-app renew-state (B runs again); kz-device laptop release
 # SEE in the result: shot p324-sent shows the bubble with one tick (the run
 # stops unless „Gesendet" shows within 30 s); logcat-p324-RZGL618P50X.txt holds
 # `delivery nest hand-over device=<B> way=line|inbox nest=<B's Nest>` and
@@ -19,7 +20,7 @@
 # B connects, before this log starts (B is paused), and at most once per 10 min.
 # The hand-over line too comes once per 10 min and app start: leave 10 min
 # between two runs. Shot p324-delivered shows two ticks after B
-# came back (the run stops unless „Gesendet" is gone within 6 min).
+# came back (the run stops unless „Gesendet" is gone within 8 min).
 # Limit: an older message of A to B still at one tick holds „Gesendet" on the
 # screen - the last step then fails although the new one arrived; read the shot.
 pkg {apkg}
@@ -52,8 +53,9 @@ shot p324-sent
 # B's Nest answers „held taken" while B's app is closed
 sleep 30
 logcat-dump p324
-# B's app comes back when its 5 min pause ends: two ticks
-gone Gesendet 360
+# B's app comes back when its 6 min pause ends: two ticks - the Nest
+# says „held" until B's app has fetched the message, only then „ack"
+gone Gesendet 480
 shot p324-delivered
 screen
 logcat-dump p324-end

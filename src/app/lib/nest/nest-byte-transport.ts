@@ -311,6 +311,13 @@ export function nestStandIns(stored: readonly NestDeviceEndpoint[], ids: readonl
   return out;
 }
 
+/** 6632: the address list without the Nests of these devices (id in either form); an entry without an id stays. */
+export function nestsWithout(list: readonly NestDeviceEndpoint[], deviceIds: readonly string[]): NestDeviceEndpoint[] {
+  const hex = (id: string) => id.replace(/^AC-/i, "").replace(/-/g, "").toUpperCase();
+  const gone = new Set(deviceIds.map(hex));
+  return list.filter((e) => !(e.deviceId && gone.has(hex(e.deviceId))));
+}
+
 /** Konfiguriertes immer-an Nest-Speicher-Gerät (Daemon-Adresse). */
 export interface NestDeviceEndpoint {
   /** Geräte-ID des Nest-Speicher-Geräts (Konto-Roster), falls bekannt. */
@@ -1891,6 +1898,7 @@ export class NestByteTransport {
   /** 6280d: the account's storage devices as the server listed them (a
    *  cluster answer that lists this device — `self === "listed"`). */
   noteAccountNests(ids: string[]): void {
+    this.accountListed = true;
     const next = nestStandIns([], ids);
     const key = (l: NestDeviceEndpoint[]) => l.map((e) => e.url).sort().join("|");
     if (key(next) === key(this.standIns)) return;
@@ -1901,8 +1909,32 @@ export class NestByteTransport {
     }
   }
 
+  /** 6632: has the server's device list been read in this run ({@link noteAccountNests})? */
+  private accountListed = false;
+
+  /** 6632: does this Nest stand in the account? Until the device list was read, every Nest counts as in it. */
+  nestInAccount(deviceId: string | undefined): boolean {
+    if (!this.accountListed || !deviceId) return true;
+    const hex = (id: string) => id.replace(/^AC-/i, "").replace(/-/g, "").toUpperCase();
+    return this.standIns.some((e) => hex(e.deviceId!) === hex(deviceId));
+  }
+
+  /**
+   * 6632: devices that just left the account take their Nest addresses along —
+   * called by the one removal way (`device-removal.ts`), so it holds for the
+   * Nest page, the device list and the take-over by code alike. The shorter
+   * list travels to the own devices.
+   */
+  dropNestsOf(deviceIds: readonly string[]): void {
+    const list = this.getStoredEndpoints();
+    const rest = nestsWithout(list, deviceIds);
+    if (rest.length !== list.length) this.setEndpoints(rest);
+    for (const id of deviceIds) this.forgetStandIn(id);
+  }
+
   /** 6280d: the removed Nest leaves the stand-ins at once, not with the next list read. */
   forgetStandIn(deviceId: string): void {
+    if (!this.accountListed) return; // nothing noted yet
     const hex = (id: string) => id.replace(/^AC-/i, "").replace(/-/g, "").toUpperCase();
     this.noteAccountNests(this.standIns.map((e) => e.deviceId!).filter((id) => hex(id) !== hex(deviceId)));
   }

@@ -122,7 +122,7 @@ import { getSessionToken, SESSION_TOKEN_CHANGED_EVENT, SESSION_TOKEN_REFUSED_EVE
 import { isTauri } from '@/app/lib/tauri-bridge';
 import { isDesktopFolderShell } from '@/app/lib/nest/folder-shell-desktop';
 import { folderLevel } from '@/app/lib/nest/folder-tree';
-import { getNestByteTransport, nestAnswersBelowCors, nestStandIns, nestThrowState } from '@/app/lib/nest/nest-byte-transport';
+import { getNestByteTransport, nestAnswersBelowCors, nestStandIns, nestsWithout, nestThrowState } from '@/app/lib/nest/nest-byte-transport';
 import { isWebPushSupported } from '@/app/lib/web-push';
 import { nestFetch, nestRotateFetch, nestSignature2, NestUnreachableError } from '@/app/lib/nest/nest-auth';
 import { forgetSeal2, keepSeal2StandIn, noteSeal2, openV2Answer, sealV2, type Seal2Key } from '@/app/lib/nest/nest-seal2';
@@ -2144,6 +2144,9 @@ const nestStandIn = scenarioOf({
       const got = nestStandIns(stored, ['AAAABBBBCCCCDDDD', 'EEEEFFFF00001111', '1234567890ABCDEF99', '1234567890abcdef99']);
       if (got.length !== 1) throw new Error(`erwartet ein Ersatz-Eintrag, bekommen ${got.length}`);
       if (got[0].url !== 'http://nest-1234567890abcdef.local:8765' || got[0].deviceId !== '1234567890ABCDEF99') throw new Error(`falsche Form: ${got[0].url}`);
+      // 6632: a removed Nest takes its address along, its id in either form; the others stay.
+      const rest = nestsWithout([...stored, { url: 'http://ohne-kennung.local:8765' }], ['AAAABBBBCCCCDDDD']);
+      if (rest.map((e) => e.url).join() !== 'https://gast.example.com,http://ohne-kennung.local:8765') throw new Error(`nach dem Entfernen eines Nests bleiben die falschen Adressen: ${rest.map((e) => e.url).join()}`);
     });
     const transport = getNestByteTransport();
     await ctx.step('local', async () => {
@@ -25648,6 +25651,15 @@ const nestView = scenarioOf({
       }
       const since = m.nestMailSinceText(now - 2 * 3_600_000, (k, o) => i18n.t(k, o), now);
       if (!since.includes('2')) throw new Error(`the duration does not name its number: ${since}`);
+      // 6632: the card leaves a Nest silent for 30 min once another answered as long without a break.
+      const long = now - m.NEST_MAIL_OFF_AFTER_MS - 60_000;
+      const keeps = (dead: number | null, okSince?: number) => m.nestsKeepingCard(['AC-DE-AD', 'AC-11-FE'], '11FE', now,
+        (id) => (id === 'AC-DE-AD' ? rec({ failSince: dead }) : { ...rec({ okAt: now }), okSince })).join();
+      if (keeps(long, long) !== 'AC-11-FE') throw new Error('a Nest silent for 31 min still keeps the card beside one that answers');
+      if (keeps(now - 60_000, long) !== 'AC-DE-AD,AC-11-FE') throw new Error('a Nest silent for one minute loses the card');
+      if (keeps(long, now - 60_000) !== 'AC-DE-AD,AC-11-FE') throw new Error('the card moves to a Nest that has just come back');
+      if (keeps(long) !== 'AC-DE-AD,AC-11-FE') throw new Error('the card moves to a Nest whose steady time is unknown');
+      if (keeps(null, long) !== 'AC-DE-AD,AC-11-FE') throw new Error('an answering Nest loses the card');
     });
     await ctx.step('guest', async () => {
       const { boxReasons, guestNestName, guestPlaceGone, guestPlaceOf, leavingDate, leavingUntil } = await import('@/app/components/cloud/nest-state');
