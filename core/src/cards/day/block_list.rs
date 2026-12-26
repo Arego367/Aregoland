@@ -18,7 +18,7 @@
 //!   is stamped and sent, `add` when its id was not stored, else `update`;
 //!   ids no longer in the list are `removed`; `ask` when a stamped block
 //!   carries a reminder (the moment to ask for the notification permission).
-//! * **One block changed** (`put`, `remove`, 4477abb), for an app that holds no
+//! * **One block changed** (`put`, `remove`, `move`, 4477abb), for an app that holds no
 //!   list of its own: over the stored list and stored in the same step. `put`
 //!   lays the named `fields` onto the block `id` — a member handed in
 //!   `undefined` goes, one not named stays — or adds the block at the end. A
@@ -33,8 +33,10 @@
 //!   behind the list in the same step, without weekdays and in this block's
 //!   hours; one no holiday names any more is left out. `remove` takes
 //!   the block out, and it stands nowhere as a substitute any more (5.10.3).
-//!   The answer names what to tell the own devices: `changed`, `removed`, and
-//!   `ask` as above.
+//!   `move` (4477abh) takes the block `id` to the place `to` of the list, the
+//!   rest closing up (the web's `moveItem`); an unknown block or no place is
+//!   refused. The answer names what to tell the own devices: `changed`,
+//!   `removed`, and `ask` as above.
 //!
 //! What stays on the web: the store key's read and write, the change event,
 //! the stamp itself, the sending to the own devices, the reminders' cancel
@@ -365,20 +367,32 @@ fn without(prev: &[Jv], id: Option<&Jv>) -> R<Vec<Jv>> {
     Ok(left.into_iter().zip(stripped).map(|(b, s)| if matches!(s, Jv::Null) { b } else { s }).collect())
 }
 
-/// `put` and `remove` over the stored list: planned as [`persist_plan`] plans
+/// The stored list with the block `id` at the place `to`, 0 = first (`move`).
+fn moved(prev: &[Jv], a: &Jv) -> Option<Vec<Jv>> {
+    let id @ Jv::Str(_) = def(arg(a, "id"))? else { return None };
+    let Some(Jv::Num(to)) = def(arg(a, "to")) else { return None };
+    let from = prev.iter().position(|b| def(b.get("id")) == Some(id))?;
+    if !to.is_finite() {
+        return None;
+    }
+    let mut next = prev.to_vec();
+    let b = next.remove(from);
+    next.insert((to.max(0.0) as usize).min(next.len()), b);
+    Some(next)
+}
+
+/// `put`, `remove` and `move` over the stored list: planned as [`persist_plan`] plans
 /// a whole list, the changed blocks stamped with `stamp`, and written.
 pub fn change(cx: &Context, q: &str, a: &Jv) -> R<Jv> {
     let refused = || obj(vec![("ok", Jv::Bool(false))]);
     let raw = store::read(cx, &keys::AREGOLAND_CALENDAR_TIME_BLOCKS).map(|t| Jv::s(&t));
     let prev = read(raw.as_ref()).unwrap_or_default();
-    let next = if q == "remove" {
-        without(&prev, arg(a, "id"))?
-    } else {
-        match with_put(&prev, a)? {
-            Some(n) => n,
-            None => return Ok(refused()),
-        }
+    let next = match q {
+        "remove" => Some(without(&prev, arg(a, "id"))?),
+        "move" => moved(&prev, a),
+        _ => with_put(&prev, a)?,
     };
+    let Some(next) = next else { return Ok(refused()) };
     let plan = persist_plan(Some(&Jv::Arr(prev.clone())), Some(&Jv::Arr(next)))?;
     let mut list = Vec::new();
     let mut changed = Vec::new();

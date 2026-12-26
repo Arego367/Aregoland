@@ -22,7 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -32,6 +31,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -46,7 +46,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.semantics.Role
@@ -89,8 +92,8 @@ import org.json.JSONObject
  * twice, in the bar in place of that action (0.1.8, 4477abl).
  *
  * Below the hours the folds of [BlockExtras] (4477abf), the holidays among
- * them ([PausePart], 4477abg). Not yet here: own types and the order by
- * dragging (4477abh).
+ * them ([PausePart], 4477abg). The grip changes the order ([SortColumn]), and
+ * „Typen verwalten" beside the type opens [AlltagBlockTypesPage] (4477abh).
  */
 
 /** The fields of a block as they stand on the page. */
@@ -221,8 +224,10 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
     fun setForm(at: String, v: BlockForm) {
         if (at.startsWith(FOR_NEW)) fresh = v else opened = v
     }
-    // Kept while „Farbe wählen" or „Tag wählen" stands in front.
+    var typing by rememberSaveable { mutableStateOf(false) }
+    // Kept while „Farbe wählen", „Tag wählen" or „Typen verwalten" stands in front.
     val scroll = rememberScrollState()
+    var seen by remember { mutableStateOf<Rect?>(null) }
 
     val choosing = colouring
     if (choosing != null) {
@@ -281,6 +286,25 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
             if (done != null) then(done)
             writing = false
         }
+    }
+
+    val shown = page
+    if (typing && shown != null) {
+        AlltagBlockTypesPage(
+            types = shown.types,
+            paint = paint,
+            row = row,
+            busy = writing,
+            onRow = { next ->
+                row = next
+                scope.launch { withContext(Dispatchers.Default) { paint.saveRow(next) } }
+            },
+            onSave = { id, f, said, done -> write({ day.blocks.putType(id, f, said).takeIf { it } }) { done() } },
+            onRemove = { id, done -> write({ day.blocks.removeType(id).takeIf { it } }) { done() } },
+            onBack = { typing = false },
+            onMenu = onMenu,
+        )
+        return
     }
 
     fun leave() {
@@ -353,7 +377,7 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
         containerColor = MaterialTheme.colorScheme.background,
     ) { inner ->
         val p = page ?: return@Scaffold
-        Box(Modifier.fillMaxSize().padding(inner).verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().padding(inner).onGloballyPositioned { seen = it.boundsInWindow() }.verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     BlocksHeading(label(R.string.calendar__timeBlocksYours))
@@ -365,9 +389,19 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
                             color = colors.textMuted,
                         )
                     }
-                    p.blocks.forEachIndexed { i, b ->
+                    SortColumn(
+                        ids = p.blocks.map { it.id },
+                        nameOf = { id -> p.blocks.firstOrNull { it.id == id }?.name.orEmpty() },
+                        scroll = scroll,
+                        view = { seen },
+                        gap = 8.dp,
+                        onMove = { id, to, refused ->
+                            if (writing) refused() else write({ runCatching { day.blocks.move(id, to) }.getOrDefault(false) }) { ok -> if (!ok) refused() }
+                        },
+                    ) { id, i, grip ->
+                        val b = p.blocks.firstOrNull { it.id == id } ?: return@SortColumn
                         BlockCard(
-                            b, i, paint, open = openId == b.id,
+                            b, i, paint, grip, open = openId == b.id,
                             onToggle = {
                                 if (openId == b.id) {
                                     openId = null
@@ -379,7 +413,7 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
                             },
                             onRemove = { removing = b.id },
                         ) {
-                            BlockFieldsPart(opened, p.types, b.type, paint, row, onMore = { colouring = FOR_OPEN }) { opened = it }
+                            BlockFieldsPart(opened, p.types, b.type, p.neutral, paint, row, onTypes = { typing = true }, onMore = { colouring = FOR_OPEN }) { opened = it }
                             BlockExtras(day, opened, p.reach, pauses = {
                                 PausePart(
                                     opened, p.blocks.filter { it.id != b.id }, p.types, paint, row,
@@ -416,7 +450,7 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         // A new block takes the colour its type brings.
-                        BlockFieldsPart(fresh, p.types, null, paint, row, onMore = { colouring = FOR_NEW }) { next ->
+                        BlockFieldsPart(fresh, p.types, null, p.neutral, paint, row, onTypes = { typing = true }, onMore = { colouring = FOR_NEW }) { next ->
                             val brings = if (next.type == fresh.type) null else p.types.firstOrNull { it.id == next.type }?.color
                             fresh = if (brings == null) next else next.copy(color = paint.valueOf(brings))
                         }
@@ -433,10 +467,10 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
     }
 }
 
-private val CARD = RoundedCornerShape(16.dp)
+internal val CARD = RoundedCornerShape(16.dp)
 
 @Composable
-private fun BlocksHeading(text: String) {
+internal fun BlocksHeading(text: String) {
     Text(
         text.uppercase(),
         Modifier.padding(horizontal = 8.dp),
@@ -466,9 +500,9 @@ private fun daysShort(days: List<Int>, names: Array<String>): String {
     return runs.joinToString(", ") { if (it.first == it.last) name(it.first) else "${name(it.first)}–${name(it.last)}" }
 }
 
-/** One block on its colour: its place in the order, its line, what else it carries, the bin; [fields] below while [open]. */
+/** One block on its colour: the [grip] and its place in the order, its line, what else it carries, the bin; [fields] below while [open]. */
 @Composable
-private fun BlockCard(b: BlockRow, index: Int, paint: DayPaint, open: Boolean, onToggle: () -> Unit, onRemove: () -> Unit, fields: @Composable () -> Unit) {
+private fun BlockCard(b: BlockRow, index: Int, paint: DayPaint, grip: @Composable () -> Unit, open: Boolean, onToggle: () -> Unit, onRemove: () -> Unit, fields: @Composable () -> Unit) {
     val colors = Aregoland.colors
     val (ground, ink) = blockPaint(paint, b.color)
     val short = stringArrayResource(R.array.calendar__weekdaysShort)
@@ -476,10 +510,11 @@ private fun BlockCard(b: BlockRow, index: Int, paint: DayPaint, open: Boolean, o
     Column(Modifier.fillMaxWidth().clip(CARD).background(ground).border(1.dp, ink.copy(alpha = 0.4f), CARD)) {
         Row(
             Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = label(if (open) R.string.common__close else R.string.common__edit), onClick = onToggle)
-                .padding(start = 12.dp, top = 4.dp, bottom = 4.dp),
+                .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            grip()
             Text("${index + 1}.", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = colors.textMuted)
             Glyph(blockIcon(b.type.icon), name, tint = colors.textMuted, size = 16.dp)
             Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
@@ -514,9 +549,23 @@ private fun BlockNote(text: String, ink: Color) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = ink)
 }
 
-/** Name, type, colour, weekdays and the time of a block; [stands] = the type it has, named also when it is not offered any more. */
+/**
+ * Name, type, colour, weekdays and the time of a block; [stands] = the type it
+ * has, named also when it is not offered any more. A type chosen here that is
+ * gone by now reads as [neutral]. [onTypes] opens „Typen verwalten".
+ */
 @Composable
-private fun BlockFieldsPart(v: BlockForm, types: List<BlockType>, stands: BlockType?, paint: DayPaint, row: List<String>, onMore: () -> Unit, onChange: (BlockForm) -> Unit) {
+private fun BlockFieldsPart(
+    v: BlockForm,
+    types: List<BlockType>,
+    stands: BlockType?,
+    neutral: BlockType,
+    paint: DayPaint,
+    row: List<String>,
+    onTypes: () -> Unit,
+    onMore: () -> Unit,
+    onChange: (BlockForm) -> Unit,
+) {
     OutlinedTextField(
         value = v.name,
         onValueChange = { onChange(v.copy(name = it)) },
@@ -526,8 +575,17 @@ private fun BlockFieldsPart(v: BlockForm, types: List<BlockType>, stands: BlockT
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
         modifier = Modifier.fillMaxWidth(),
     )
-    BlockField(label(R.string.calendar__blockType)) { name ->
-        val offered = if (stands == null || types.any { it.id == stands.id }) types else listOf(stands) + types
+    BlockField(
+        label(R.string.calendar__blockType),
+        beside = {
+            TextButton(onClick = onTypes) {
+                Glyph(R.drawable.ic_settings, contentDescription = null, size = 14.dp)
+                Text(" " + label(R.string.calendar__manageTypes), style = MaterialTheme.typography.labelMedium)
+            }
+        },
+    ) { name ->
+        val known = if (stands == null || types.any { it.id == stands.id }) types else listOf(stands) + types
+        val offered = if (known.any { it.id == v.type }) known else listOf(neutral.copy(id = v.type)) + known
         PickSelect(offered.map { it.id to typeName(it) }, v.type, name, Modifier.fillMaxWidth()) { onChange(v.copy(type = it)) }
     }
     BlockField(label(R.string.calendar__color)) { ColourRow(paint, row, v.color, onColor = { onChange(v.copy(color = it)) }, onMore = onMore) }
@@ -560,9 +618,12 @@ private fun BlockFieldsPart(v: BlockForm, types: List<BlockType>, stands: BlockT
 }
 
 @Composable
-internal fun BlockField(name: String, content: @Composable (String) -> Unit) {
+internal fun BlockField(name: String, beside: (@Composable () -> Unit)? = null, content: @Composable (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(name, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = Aregoland.colors.textMuted)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(name, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = Aregoland.colors.textMuted)
+            beside?.invoke()
+        }
         content(name)
     }
 }

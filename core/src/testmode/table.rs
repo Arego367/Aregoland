@@ -706,7 +706,7 @@ pub const SCENARIOS: &[Row] = &[
     // 4477uq: a person's own tap on a shared task — what it stores and who hears of it (core `own_answer.rs`), its own test records only, nothing is sent.
     row("calendar.task-answers", "calendar", &[], &["5.37", "5.41", "5.49", "5.60"], &["tick", "day", "putOff", "callOff", "entry", "refused", "report", "decide", "turn"], None),
     // 4025: card 5's time blocks on the core (5.10, 5.58, part `blocks` 5.80), local only.
-    row("calendar.time-blocks", "calendar", &[], &["5.10", "5.58", "5.80"], &["substitute", "pause", "types", "rank", "change", "lists"], None),
+    row("calendar.time-blocks", "calendar", &[], &["5.10", "5.10.7", "5.58", "5.80"], &["substitute", "pause", "types", "rank", "change", "own-type", "lists"], None),
     // 6659: a group task somebody has done stays for the others, a series keeps its later days, and „Erledigt" deletes neither; its own test records only.
     row("calendar.task-group-done", "calendar", &[], &["5.41", "0.1.119"], &["others", "later", "turned", "trash", "leave"], None),
     // 6659l: who did it is named, and where one person is enough the first done finishes it for everybody until it is opened again; three made-up people.

@@ -8,8 +8,26 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-/** A type a block can have: its [icon]'s key, its [color] when it brings one, and its name — written by the person ([text]) or a key of the app's texts ([key]). */
-data class BlockType(val id: String, val icon: String?, val color: String?, val text: String?, val key: String?)
+/**
+ * A type a block can have: its [icon]'s key, its [color] when it brings one,
+ * and its name — written by the person ([text]) or a key of the app's texts
+ * ([key]). An [own] one was made by the person; [appKey] = the app's name of a
+ * built-in one, also when the person renamed it. [locks] = an appointment that
+ * crosses such a block is a fixed one (5.10.7).
+ */
+data class BlockType(
+    val id: String,
+    val icon: String?,
+    val color: String?,
+    val text: String?,
+    val key: String?,
+    val own: Boolean = false,
+    val appKey: String? = null,
+    val locks: Boolean = false,
+)
+
+/** What „Typen verwalten" writes. */
+data class TypeFields(val name: String, val icon: String, val color: String, val locks: Boolean)
 
 /** A time block as the page „Zeitblöcke" shows it; [days] 0 = Monday, none = only a substitute (5.10.3). [type] is what its type reads as, also of one that was deleted. */
 data class BlockRow(
@@ -62,14 +80,15 @@ data class BlockFields(
     val made: List<NewSubstitute>,
 )
 
-/** The page's data: the blocks in rank order, the types to choose from, and who can be let through do-not-disturb. */
-data class BlocksPage(val blocks: List<BlockRow>, val types: List<BlockType>, val reach: List<Reachable>)
+/** The page's data: the blocks in rank order, the types to choose from, who can be let through do-not-disturb, and how a type reads that is gone ([neutral]). */
+data class BlocksPage(val blocks: List<BlockRow>, val types: List<BlockType>, val reach: List<Reachable>, val neutral: BlockType)
 
 /**
  * The person's time blocks (card 5 5.10, 4477abb) — the web's
  * `time-blocks-store.ts` with `block-types.ts`. Reading, the rank, what a
  * block needs and what a removed one leaves behind are the core's (part
- * `blocks`: `storedList`, `put`, `remove`, `types`); a change is noted here
+ * `blocks`: `storedList`, `put`, `remove`, `move`, `types`, `putType`,
+ * `removeType`); a change is noted here
  * for the own devices. Reminders of a block are not planned natively yet
  * (cover 4480).
  *
@@ -80,7 +99,8 @@ class DayBlocks internal constructor(private val core: AppCore, private val day:
     fun page(): BlocksPage {
         val types = core.askDay("blocks", "types") as? JSONArray ?: JSONArray()
         val blocks = day.timeBlocks().map(::row)
-        return BlocksPage(blocks, (0 until types.length()).mapNotNull { types.optJSONObject(it) }.map(::type), reach(blocks.flatMap { it.quiet.allowed }))
+        val neutral = type(core.askDay("blocks", "type", JSONObject()) as? JSONObject ?: JSONObject())
+        return BlocksPage(blocks, (0 until types.length()).mapNotNull { types.optJSONObject(it) }.map(::type), reach(blocks.flatMap { it.quiet.allowed }), neutral)
     }
 
     /**
@@ -121,6 +141,24 @@ class DayBlocks internal constructor(private val core: AppCore, private val day:
 
     fun remove(id: String): Boolean = written("remove", JSONObject().put("id", id))
 
+    /** The block [id] at the place [to], 0 = first: the order says which one holds where two cross. */
+    fun move(id: String, to: Int): Boolean = written("move", JSONObject().put("id", id).put("to", to))
+
+    /**
+     * The type [id] with [f], a new one of the person without it; false when it
+     * could not be stored. [said] = the app's name of a built-in type as it is
+     * shown: left as it is, the type goes on being translated.
+     */
+    fun putType(id: String?, f: TypeFields, said: String): Boolean = written(
+        "putType",
+        JSONObject().put("id", id ?: "custom-${newId()}").put("said", said)
+            .put("fields", JSONObject().put("name", f.name).put("icon", f.icon).put("color", f.color).put("locksPriority", f.locks)),
+        POT_TYPE,
+    )
+
+    /** An own type gone; blocks that have it read as [BlocksPage.neutral]. */
+    fun removeType(id: String): Boolean = written("removeType", JSONObject().put("id", id), POT_TYPE)
+
     private fun put(id: String, f: BlockFields) = written(
         "put",
         JSONObject().put("id", id).put("fields", f.json()).put(
@@ -129,13 +167,13 @@ class DayBlocks internal constructor(private val core: AppCore, private val day:
         ),
     )
 
-    private fun written(q: String, args: JSONObject): Boolean {
+    private fun written(q: String, args: JSONObject, pot: String = POT): Boolean {
         val stamp = isoNow()
         val done = core.actDay("blocks", q, args.put("stamp", stamp)) as? JSONObject ?: return false
         if (done.member("ok") != true) return false
         val store = day.tasks.answers.store
-        ids(done.optJSONArray("changed")).forEach { store.noteChanged(POT, it, stamp) }
-        ids(done.optJSONArray("removed")).forEach { store.noteRemoved(POT, it) }
+        ids(done.optJSONArray("changed")).forEach { store.noteChanged(pot, it, stamp) }
+        ids(done.optJSONArray("removed")).forEach { store.noteRemoved(pot, it) }
         return true
     }
 
@@ -195,7 +233,10 @@ class DayBlocks internal constructor(private val core: AppCore, private val day:
 
     private fun type(def: JSONObject): BlockType {
         val said = core.askDay("blocks", "typeLabel", JSONObject().put("def", def)) as? JSONObject
-        return BlockType(def.optString("id"), def.member("icon") as? String, def.member("color") as? String, said?.member("text") as? String, said?.member("key") as? String)
+        return BlockType(
+            def.optString("id"), def.member("icon") as? String, def.member("color") as? String, said?.member("text") as? String, said?.member("key") as? String,
+            own = def.member("builtin") != true, appKey = def.member("i18nKey") as? String, locks = def.member("locksPriority") == true,
+        )
     }
 
     companion object {
@@ -204,6 +245,9 @@ class DayBlocks internal constructor(private val core: AppCore, private val day:
 
         /** The own devices' pot (`calendar-sync.ts` `POT_BLOCK`). */
         private const val POT = "cal_block"
+
+        /** The types' pot; a removed one travels as a change (`deleted`). */
+        private const val POT_TYPE = "cal_block_type"
 
         /** A whole list in `allowedContacts`. */
         private const val LIST = "list:"

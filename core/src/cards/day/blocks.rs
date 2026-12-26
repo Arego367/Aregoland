@@ -466,6 +466,82 @@ pub fn type_def(id: Option<&Jv>, stored: &Jv) -> R<Jv> {
     Ok(Jv::Obj(o))
 }
 
+/// One type of the catalogue changed over the stored one (`BlockTypeManager`,
+/// 4477abh), written in the same step. `putType` lays `fields` — name, icon,
+/// colour, `locksPriority` — onto the type `id` or adds it: an own type needs
+/// a name; a built-in one keeps `said`, its name in the person's language, as
+/// long as the name is that one or empty, so it goes on being translated.
+/// `removeType` hides an own type for good (`deleted`, which travels to the own
+/// devices); a built-in one stays. Blocks of a removed type keep their id and
+/// read as the neutral type. `{ok: false}` and nothing written otherwise.
+pub fn change_type(cx: &Context, q: &str, a: &Jv) -> R<Jv> {
+    let answer = |changed: Option<&Jv>| {
+        let mut o = JsObject::new();
+        o.set("ok", Jv::Bool(changed.is_some()));
+        if let Some(id) = changed {
+            o.set("changed", Jv::Arr(vec![id.clone()]));
+        }
+        Jv::Obj(o)
+    };
+    let Some(id @ Jv::Str(_)) = def(arg(a, "id")) else { return Ok(answer(None)) };
+    let base = builtin(Some(id));
+    let mut all = match catalog(cx) {
+        Jv::Arr(list) => list,
+        _ => Vec::new(),
+    };
+    let at = all.iter().position(|d| same(d.get("id"), Some(id)));
+    let held = at.map(|i| &all[i]).filter(|d| !truthy(d.get("deleted")));
+    let mut o = JsObject::new();
+    if q == "removeType" {
+        let Some(held) = held.filter(|_| base.is_none()) else { return Ok(answer(None)) };
+        o.set("id", id.clone());
+        o.set("builtin", Jv::Bool(false));
+        o.set("icon", undef_or(held.get("icon")));
+        o.set("deleted", Jv::Bool(true));
+    } else {
+        let fields = arg(a, "fields");
+        let of = |k: &str| def(fields.and_then(|f| f.get(k)));
+        let trimmed = |v: Option<&Jv>| match v {
+            Some(Jv::Str(s)) => crate::jsv::text::trim(s).to_vec(),
+            _ => Vec::new(),
+        };
+        let name = trimmed(of("name"));
+        if base.is_none() && name.is_empty() {
+            return Ok(answer(None));
+        }
+        if let Some(h) = held {
+            o = h.spread();
+        }
+        o.set("id", id.clone());
+        o.set("builtin", Jv::Bool(base.is_some()));
+        for k in ["icon", "color"] {
+            if let Some(v @ Jv::Str(_)) = of(k) {
+                o.set(k, v.clone());
+            }
+        }
+        o.set("locksPriority", Jv::Bool(truthy(of("locksPriority"))));
+        if !matches!(def(held.and_then(|h| h.get("availability"))), Some(Jv::Str(_))) {
+            let own = base.as_ref().and_then(|b| b.get("availability")).cloned();
+            o.set("availability", own.unwrap_or_else(|| Jv::s("context")));
+        }
+        if let Some(b) = &base {
+            o.set("i18nKey", undef_or(b.get("i18nKey")));
+        }
+        if base.is_some() && (name.is_empty() || name == trimmed(def(arg(a, "said")))) {
+            o.remove("name");
+        } else {
+            o.set("name", Jv::Str(name));
+        }
+    }
+    o.set("updatedAt", undef_or(arg(a, "stamp")));
+    match at {
+        Some(i) => all[i] = Jv::Obj(o),
+        None => all.push(Jv::Obj(o)),
+    }
+    let stored = store::stringify(&Jv::Arr(all)).is_some_and(|text| store::write(cx, &keys::AREGOLAND_CALENDAR_BLOCK_TYPES, &text));
+    Ok(answer(stored.then_some(id)))
+}
+
 /// `blockTypeAvailability`: `work` depends on the context, every other type
 /// carries its own.
 pub fn availability(id: Option<&Jv>, context: Option<&Jv>, stored: impl FnOnce() -> Jv) -> R<Jv> {
@@ -792,7 +868,9 @@ pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
     match q {
         "pauseFor" => Ok(Some(pause_for(cx, a)?)),
         // 4477abb: one block changed over the stored list ([`super::block_list`]).
-        "put" | "remove" => Ok(Some(super::block_list::change(cx, q, a)?)),
+        "put" | "remove" | "move" => Ok(Some(super::block_list::change(cx, q, a)?)),
+        // 4477abh: one type of the catalogue changed or removed.
+        "putType" | "removeType" => Ok(Some(change_type(cx, q, a)?)),
         "saveCatalog" => {
             if let Some(text) = store::stringify(&undef_or(arg(a, "entries"))) {
                 store::write(cx, &keys::AREGOLAND_CALENDAR_BLOCK_TYPES, &text);

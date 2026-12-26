@@ -180,7 +180,7 @@ import { askAccountTruth, askLinkedChildren, askUntilAnswered, type AccountTruth
 import { cancelReminder, previewTaskReminders, scheduleReminder } from '@/app/lib/reminder-scheduler';
 import { blocksOnDate, resolveBlockOnDate } from '@/app/lib/block-substitute';
 import { reconcileEventPauses } from '@/app/lib/block-pause';
-import { blockTypeLocksPriority, getBlockTypeDef, resolveBlockTypes } from '@/app/lib/block-types';
+import { BLOCK_TYPES_KEY, blockTypeLocksPriority, getBlockTypeDef, resolveBlockTypes } from '@/app/lib/block-types';
 import { blockAtMinute, getActiveBlockDndForSender } from '@/app/lib/block-dnd';
 import { inRound, splitRoundRows } from '@/app/lib/kreis-round';
 import { claimedSettlements, claimSettlement, computeDebts, confirmSettlement, costCount, costStoredName, createExpense, isCostSenderMember, splitByWeight, type Expense, type Settlement } from '@/app/lib/cost-split';
@@ -8386,6 +8386,17 @@ const timeBlocks = scenarioOf({
         put('arbeit', off('2026-11-05', 'ersatz'));
         return null;
       };
+      // 4477abh: a block dragged to another place — the rest closes up, every block with a new rank is reported; an unknown one or no place is refused.
+      const ordered = (): string | null => {
+        const order = () => loadTimeBlocks().map((b) => `${b.id.slice(n.length + 1)}${b.priority}`).join();
+        const move = (id: string, to?: number) => actDay<Changed>('blocks', 'move', { id: `${n}-${id}`, to, stamp });
+        const did = move('arbeit', 0);
+        if (order() !== 'arbeit0,ersatz1') return `nach dem Verschieben steht die Reihenfolge ${order()}`;
+        if (did.changed?.slice().sort().join() !== `${n}-arbeit,${n}-ersatz`) return `beim Verschieben geändert gemeldet: ${did.changed?.join() ?? 'nichts'}`;
+        if (move('fremd', 0).ok || move('arbeit').ok || order() !== 'arbeit0,ersatz1') return 'ein unbekannter Block oder ein fehlender Platz wurde angenommen';
+        move('arbeit', 9);
+        return order() === 'ersatz0,arbeit1' ? null : `hinter dem Ende abgelegt steht ${order()}`;
+      };
       try {
         writeLocal(TIME_BLOCKS_KEY, '[]');
         if (put('leer', { ...whole, name: ' ' }).ok) found = 'ein Block ohne Namen wurde gespeichert';
@@ -8399,7 +8410,7 @@ const timeBlocks = scenarioOf({
           const [, work] = loadTimeBlocks();
           if (did.changed?.join() !== `${n}-arbeit`) found = `geändert gemeldet: ${did.changed?.join() ?? 'nichts'}`;
           else if (work?.name !== 'Büro' || work.color !== 'pink' || work.daysOfWeek.join() !== '0,4' || work.endTime !== '12:00' || work.exceptions?.length !== 1 || work.updatedAt !== stamp) found = `nach der Änderung steht ${JSON.stringify(work)}`;
-          else if ((found = dressed() ?? away()) === null) {
+          else if ((found = dressed() ?? away() ?? ordered()) === null) {
             const gone = actDay<Changed>('blocks', 'remove', { id: `${n}-ersatz`, stamp });
             const left = loadTimeBlocks();
             if (gone.removed?.join() !== `${n}-ersatz`) found = 'der entfernte Block wird nicht gemeldet';
@@ -8410,6 +8421,38 @@ const timeBlocks = scenarioOf({
       } finally {
         if (before === null) dropLocal(TIME_BLOCKS_KEY);
         else writeLocal(TIME_BLOCKS_KEY, before);
+      }
+      if (found) throw new Error(found);
+    });
+    // 4477abh: „Typen verwalten" in one step in the core — made-up types over an emptied catalogue, the device's own put back.
+    await ctx.step('own-type', async () => {
+      const id = `${n}-typ`;
+      const fields = { name: ' Garten ', icon: 'tree', color: 'green', locksPriority: true };
+      const act = (q: 'putType' | 'removeType', a: Record<string, unknown>) => actDay<{ ok: boolean; changed?: string[] }>('blocks', q, { stamp: '2026-11-02T10:00:00.000Z', ...a });
+      const before = readLocal(BLOCK_TYPES_KEY);
+      let found: string | null = null;
+      try {
+        writeLocal(BLOCK_TYPES_KEY, '[]');
+        const start = resolveBlockTypes().map((d) => d.id).join();
+        if (act('putType', { id, fields: { ...fields, name: ' ' } }).ok || resolveBlockTypes().map((d) => d.id).join() !== start) found = 'ein eigener Typ ohne Namen wurde gespeichert';
+        else {
+          const did = act('putType', { id, fields });
+          const own = getBlockTypeDef(id);
+          act('putType', { id: 'work', fields: { ...fields, name: 'Arbeit', locksPriority: false }, said: 'Arbeit' });
+          const kept = getBlockTypeDef('work');
+          act('putType', { id: 'work', fields: { ...fields, name: 'Büro' }, said: 'Arbeit' });
+          const named = getBlockTypeDef('work');
+          if (did.changed?.join() !== id) found = `geändert gemeldet: ${did.changed?.join() ?? 'nichts'}`;
+          else if (own.name !== 'Garten' || own.icon !== 'tree' || own.color !== 'green' || !blockTypeLocksPriority(id)) found = `der eigene Typ steht so: ${JSON.stringify(own)}`;
+          else if (kept.name || kept.icon !== 'tree') found = `der mitgebrachte Typ steht nach neuem Symbol so: ${JSON.stringify(kept)}`;
+          else if (named.name !== 'Büro') found = 'der neue Name eines mitgebrachten Typs fehlt';
+          else if (act('removeType', { id: 'work' }).ok || !resolveBlockTypes().some((d) => d.id === 'work')) found = 'ein mitgebrachter Typ ließ sich löschen';
+          else if (!act('removeType', { id }).ok || resolveBlockTypes().some((d) => d.id === id)) found = 'der gelöschte Typ wird noch angeboten';
+          else if (getBlockTypeDef(id).name === 'Garten') found = 'ein Block des gelöschten Typs zeigt noch dessen Namen';
+        }
+      } finally {
+        if (before === null) dropLocal(BLOCK_TYPES_KEY);
+        else writeLocal(BLOCK_TYPES_KEY, before);
       }
       if (found) throw new Error(found);
     });
