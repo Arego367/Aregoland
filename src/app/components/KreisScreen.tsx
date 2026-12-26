@@ -6657,9 +6657,10 @@ function EventDateTile({ date }: { date: string }) {
  * the title line ends with the audience (pictures or „Alle“/„Ich selbst“, 6516);
  * below it „Wed · 15:00 – 16:00“.
  */
-function CircleEventRow({ item, tag, onOpen }: { item: CircleEventItem; tag: AudienceTag; onOpen?: () => void }) {
+export function CircleEventRow({ item, tag, onOpen }: { item: CircleEventItem; tag: AudienceTag; onOpen?: () => void }) {
   const { t } = useTranslation();
   const descId = useId();
+  const audienceId = useId();
   const day = `${item.date}T00:00:00`;
   const time = item.allDay ? t("day.allDay") : `${item.startTime} – ${item.endTime}`;
   const when = `${formatWireDate(day, { weekday: "short" })} · ${time}`;
@@ -6673,7 +6674,7 @@ function CircleEventRow({ item, tag, onOpen }: { item: CircleEventItem; tag: Aud
             below has the full width beside the date tile and is read whole. */}
         <span className="flex items-center gap-2">
           <span className="flex-1 min-w-0 text-sm font-medium text-fg truncate">{item.title}</span>
-          <AudienceChip tag={tag} />
+          <span id={audienceId} className="flex shrink-0"><AudienceChip tag={tag} /></span>
         </span>
         <span className="block text-xs text-fg-muted truncate" aria-hidden="true">{when}</span>
         <span id={descId} className="sr-only">{`${fullDate} · ${time}`}</span>
@@ -6695,8 +6696,10 @@ function CircleEventRow({ item, tag, onOpen }: { item: CircleEventItem; tag: Aud
       data-task-card=""
       onClick={onOpen}
       className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      // The label replaces everything inside the button for a screen reader:
+      // what else the row says is named here (5988bj).
       aria-label={t("kreis.openEventAria", { title: item.title })}
-      aria-describedby={descId}
+      aria-describedby={`${descId} ${audienceId}`}
     >
       {body}
     </button>
@@ -6704,20 +6707,22 @@ function CircleEventRow({ item, tag, onOpen }: { item: CircleEventItem; tag: Aud
 }
 
 /** Echte Kreis-Liste: Name + zusammengeführter Eintrags-Zähler. */
-function CircleListRow({ list, onOpen }: { list: TaskList; onOpen: () => void }) {
+export function CircleListRow({ list, onOpen }: { list: TaskList; onOpen: () => void }) {
   const { t } = useTranslation();
+  const countId = useId();
   return (
     <button
       type="button"
       onClick={onOpen}
       className="w-full flex items-center gap-3 py-2 min-h-[44px] text-start rounded-lg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       aria-label={t("kreis.openListAria", { name: list.title })}
+      aria-describedby={countId}
     >
       <span className="w-9 h-9 rounded-lg flex items-center justify-center bg-surface-2 text-fg-muted shrink-0" aria-hidden="true">
         <ShoppingCart size={16} />
       </span>
       <span className="flex-1 min-w-0 text-sm font-medium text-fg truncate">{list.title}</span>
-      <span className="text-xs text-fg-muted shrink-0">{t("kreis.listItems", { count: list.items.length })}</span>
+      <span id={countId} className="text-xs text-fg-muted shrink-0">{t("kreis.listItems", { count: list.items.length })}</span>
     </button>
   );
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { todayLocal } from "@/app/lib/calendar-grid";
 import { useTranslation } from "@/i18n/react";
 import { pageNodeState } from "@/app/lib/space-site-node";
@@ -354,8 +354,10 @@ interface SpaceEventRowProps {
   onOpen: () => void;
 }
 
-function SpaceEventRow({ event, canManage, onWeb, formatDate, onOpen }: SpaceEventRowProps) {
+export function SpaceEventRow({ event, canManage, onWeb, formatDate, onOpen }: SpaceEventRowProps) {
   const { t } = useTranslation();
+  const whenId = useId();
+  const webId = useId();
 
   const dateLabel = formatDate(event.eventDate);
   const endLabel = event.endDate && event.endDate > (event.eventDate ?? "") ? ` – ${formatDate(event.endDate)}` : "";
@@ -367,7 +369,7 @@ function SpaceEventRow({ event, canManage, onWeb, formatDate, onOpen }: SpaceEve
         <CalendarIcon size={14} className="text-icon-violet shrink-0" aria-hidden="true" />
         <span className="text-sm font-bold truncate">{event.title}</span>
       </div>
-      <div className="text-xs text-fg-muted truncate tabular-nums">
+      <div id={whenId} className="text-xs text-fg-muted truncate tabular-nums">
         {dateLabel}
         {endLabel}
         {timeLabel}
@@ -375,7 +377,7 @@ function SpaceEventRow({ event, canManage, onWeb, formatDate, onOpen }: SpaceEve
       </div>
       {/* 3399 / 5523m: on the web when the house has a page — findable in the search or not. */}
       {onWeb && (
-        <div className="mt-1">
+        <div id={webId} className="mt-1">
           <Badge tone="accent" icon={Globe}>{t("spaces.events.onTheWeb")}</Badge>
         </div>
       )}
@@ -390,6 +392,7 @@ function SpaceEventRow({ event, canManage, onWeb, formatDate, onOpen }: SpaceEve
           type="button"
           onClick={onOpen}
           aria-label={t("kreis.openEventAria", { title: event.title })}
+          aria-describedby={onWeb ? `${whenId} ${webId}` : whenId}
           className="w-full text-start p-3 min-h-[44px] rounded-2xl hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         >
           {preview}
