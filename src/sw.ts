@@ -3,6 +3,7 @@ import { precacheAndRoute, cleanupOutdatedCaches } from "workbox-precaching";
 // Nur die reinen Ziel-Helfer — sie fassen kein `window` an und laufen darum auch
 // hier im Worker. Der Rest des Moduls (Empfangsseite) fällt beim Bauen weg.
 import {
+  coarseWakeTarget,
   targetForWakeupKind,
   targetFromReminderId,
   encodeNotificationTarget,
@@ -1367,8 +1368,9 @@ self.addEventListener("push", (event) => {
             silent: muted,
             // Grobes Ziel aus dem Weck-Typ — mehr weiß hier niemand (der Push
             // trägt keine Kennung). Führt auf die richtige Liste; den genauen
-            // Chat/Termin kennt nur die App selbst.
-            data: { type: data.kind, target: targetForWakeupKind(data.kind) },
+            // Chat/Termin kennt nur die App selbst — über die geblendeten
+            // Chat-Kennzeichen des Weckrufs (7100).
+            data: { type: data.kind, target: coarseWakeTarget(data.kind, data.cn, data.ct) },
           });
         }
       } else if (firedReminders === 0) {

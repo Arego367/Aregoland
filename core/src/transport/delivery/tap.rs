@@ -23,14 +23,19 @@
 //!   duplicate, an unreadable target is taken by nobody;
 //! * [`target_chat`], [`fallback_screen`], [`screen_for`], [`start`] — the first
 //!   screen and chat of a tapped target over this device's chat list: the named
-//!   chat when it exists; for a coarse message tap exactly one chat with unread
-//!   messages from the last [`MESSAGE_TARGET_FRESH_MS`] (an old unread chat
-//!   never), else the list — the Kreis when every fresh unread chat is a group.
+//!   chat when it exists; for a coarse message tap the one chat its wake's tags
+//!   name and nothing else (7100: the only unread chat may be another one, the
+//!   reported message is often not here yet); without tags exactly one chat with
+//!   unread messages from the last [`MESSAGE_TARGET_FRESH_MS`] that came with
+//!   the notice (`at`, at most [`NOTICE_LEAD_MS`] before it) or, for a notice
+//!   that does not say when it was posted, since `since`; else the list — the
+//!   Kreis when every chat in question is a group.
 //!
 //! The buffer until the app listens, the events, the stored tap number and the
 //! address's fragment are the platform's.
 
 use super::json::{js, Json};
+use crate::crypto;
 
 /// A tap stays reserved this long — a cold start and the line's rebuilding.
 pub const TAP_TTL_MS: f64 = 30_000.0;
@@ -38,6 +43,18 @@ pub const TAP_TTL_MS: f64 = 30_000.0;
 pub const COARSE_TAP_TTL_MS: f64 = 180_000.0;
 /// How fresh a chat's last message must be for a coarse tap to mean it.
 pub const MESSAGE_TARGET_FRESH_MS: f64 = 10.0 * 60_000.0;
+/// So long before its notice a message may have arrived (over a line, while its wake-up was on the way).
+pub const NOTICE_LEAD_MS: f64 = 15_000.0;
+
+/// A wake's chat tag: 16 bytes of the hash.
+const TAG_BYTES: usize = 16;
+
+/// `wakeChatTag(nonce, key)` = `callRoomTag(nonce, "chat\0" + key)`: SHA-256, the
+/// first 16 bytes, base64url.
+pub fn chat_tag(nonce: &str, key: &str) -> String {
+    let d = crypto::sha256(&[nonce.as_bytes(), b"\0chat\0", key.as_bytes()]);
+    crypto::b64url(&d[..TAG_BYTES])
+}
 
 fn is_tag(s: &str) -> bool {
     (8..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
@@ -68,6 +85,16 @@ fn with(mut t: Json, key: &str, value: Option<&str>) -> Json {
     t
 }
 
+/// 7100: when the shell posted a coarse notice — only what came with it can be meant.
+fn with_at(mut target: Json, raw: &Json) -> Json {
+    if let (Json::Obj(o), Some(Json::Num(at))) = (&mut target, raw.field("at")) {
+        if at.is_finite() && *at > 0.0 {
+            o.push(("at".to_string(), Json::Num(*at)));
+        }
+    }
+    target
+}
+
 /// `decodeNotificationTarget`: `raw` as the platform got it; `text` — whether it
 /// came as a text (the intent extra), which is parsed once.
 pub fn decode(raw: &Json, text_form: bool) -> Option<Json> {
@@ -86,14 +113,18 @@ pub fn decode(raw: &Json, text_form: bool) -> Option<Json> {
     Some(match s {
         "messages" => {
             let cn = text(t, "cn");
-            let tags: Vec<&str> = text(t, "ct").unwrap_or("").split('.').filter(|x| is_tag(x)).collect();
+            // The shells write the tags as one text `t1.t2`, the service worker as a list.
+            let tags: Vec<&str> = match t.field("ct") {
+                Some(Json::Arr(a)) => a.iter().filter_map(Json::str).filter(|x| is_tag(x)).collect(),
+                _ => text(t, "ct").unwrap_or("").split('.').filter(|x| is_tag(x)).collect(),
+            };
             match cn {
                 Some(cn) if is_tag(cn) && !tags.is_empty() && tags.len() <= 4 => obj(vec![
                     ("screen", Json::Str("messages".into())),
                     ("cn", Json::Str(cn.to_string())),
                     ("ct", Json::Arr(tags.iter().map(|x| Json::Str(x.to_string())).collect())),
                 ]),
-                _ => screen("messages"),
+                _ => with_at(screen("messages"), t),
             }
         }
         "chat" => for_chat(text(t, "chatId").unwrap_or("")),
@@ -119,7 +150,7 @@ pub fn decode(raw: &Json, text_form: bool) -> Option<Json> {
         "kreis" => match text(t, "groupId") {
             Some(g) => with(screen("kreis"), "groupId", Some(g)),
             None if t.field("kids") == Some(&Json::Bool(true)) => obj(vec![("screen", Json::Str("kreis".into())), ("kids", Json::Bool(true))]),
-            None => screen("kreis"),
+            None => with_at(screen("kreis"), t),
         },
         "notifications" => screen("notifications"),
         // 5561: a Nest's „Braucht deine Aufmerksamkeit" — that Nest's page, or the Wolke without an id.
@@ -274,32 +305,54 @@ pub struct ChatRow {
     pub unread: f64,
     /// `sortKey`, the time of the last message (NaN when not a number).
     pub sort_key: f64,
+    /// The keys a wake-up about this chat is tagged with (`wakeKeys`); empty when not read.
+    pub keys: Vec<String>,
+    /// A hidden conversation.
+    pub hidden: bool,
 }
 
-fn fresh(chats: &[ChatRow], now: f64) -> Vec<usize> {
-    (0..chats.len()).filter(|&i| chats[i].unread > 0.0 && now - chats[i].sort_key <= MESSAGE_TARGET_FRESH_MS).collect()
+/// The chats a coarse message target can mean, by their places: with the wake's
+/// tags every chat one of them names (nothing is guessed beside them, 7100);
+/// without tags the unread ones that arrived within the freshness window and
+/// not before the notice (`at`; none said: `since`).
+fn meant(target: &Json, chats: &[ChatRow], now: f64, since: f64) -> Vec<usize> {
+    if let (Some(cn), Some(Json::Arr(tags))) = (text(target, "cn"), target.field("ct")) {
+        let tags: Vec<&str> = tags.iter().filter_map(Json::str).collect();
+        return (0..chats.len()).filter(|&i| chats[i].keys.iter().any(|k| tags.contains(&chat_tag(cn, k).as_str()))).collect();
+    }
+    let from = match target.field("at") {
+        Some(Json::Num(at)) => at - NOTICE_LEAD_MS,
+        _ => since,
+    };
+    (0..chats.len())
+        .filter(|&i| {
+            let c = &chats[i];
+            c.unread > 0.0 && now - c.sort_key <= MESSAGE_TARGET_FRESH_MS && c.sort_key >= from
+        })
+        .collect()
 }
 
 /// `resolveTargetChat`: the chat a target means, by its place in `chats`; for
-/// a coarse message target also the diagnostic `{fresh, to}`.
-pub fn target_chat(target: &Json, chats: &[ChatRow], now: f64) -> (Option<usize>, Option<(usize, &'static str)>) {
+/// a coarse message target also the diagnostic `{fresh, to}`. A hidden
+/// conversation is never opened by a coarse tap (3301).
+pub fn target_chat(target: &Json, chats: &[ChatRow], now: f64, since: f64) -> (Option<usize>, Option<(usize, &'static str)>) {
     match screen_of(target) {
         Some("chat") => {
             let want = target.field("chatId").and_then(Json::str);
             (want.and_then(|w| chats.iter().position(|c| c.id == w)), None)
         }
         Some("messages") => {
-            let f = fresh(chats, now);
-            let one = (f.len() == 1).then(|| f[0]);
+            let f = meant(target, chats, now, since);
+            let one = (f.len() == 1 && !chats[f[0]].hidden).then(|| f[0]);
             (one, Some((f.len(), if one.is_some() { "chat" } else { "list" })))
         }
         _ => (None, None),
     }
 }
 
-/// `messageFallbackScreen`: the Kreis when every fresh unread chat is a group, else the Menschen.
-pub fn fallback_screen(chats: &[ChatRow], now: f64) -> &'static str {
-    let f = fresh(chats, now);
+/// `messageFallbackScreen`: the Kreis when every chat the target can mean is a group, else the Menschen.
+pub fn fallback_screen(target: &Json, chats: &[ChatRow], now: f64, since: f64) -> &'static str {
+    let f = meant(target, chats, now, since);
     if !f.is_empty() && f.iter().all(|&i| chats[i].group) {
         "kreis"
     } else {
@@ -308,9 +361,9 @@ pub fn fallback_screen(chats: &[ChatRow], now: f64) -> &'static str {
 }
 
 /// `screenForTarget`: the screen a target lands on at the coarsest.
-pub fn screen_for(target: &Json, chats: &[ChatRow], now: f64) -> Option<&'static str> {
+pub fn screen_for(target: &Json, chats: &[ChatRow], now: f64, since: f64) -> Option<&'static str> {
     Some(match screen_of(target)? {
-        "messages" => fallback_screen(chats, now),
+        "messages" => fallback_screen(target, chats, now, since),
         "contacts" => "menschen",
         "chat" => "chatConversation",
         "calendar" => "calendar",
@@ -325,13 +378,13 @@ pub fn screen_for(target: &Json, chats: &[ChatRow], now: f64) -> Option<&'static
 
 /// `notificationStartState` for a buffered target: the first screen, the chat
 /// (by its place) and the coarse tap's diagnostic.
-pub fn start(target: &Json, chats: &[ChatRow], now: f64) -> (Option<&'static str>, Option<usize>, Option<(usize, &'static str)>) {
-    let (chat, resolved) = target_chat(target, chats, now);
+pub fn start(target: &Json, chats: &[ChatRow], now: f64, since: f64) -> (Option<&'static str>, Option<usize>, Option<(usize, &'static str)>) {
+    let (chat, resolved) = target_chat(target, chats, now, since);
     if chat.is_some() {
         return (Some("chatConversation"), chat, resolved);
     }
-    let s = match screen_for(target, chats, now) {
-        Some("chatConversation") => Some(fallback_screen(chats, now)),
+    let s = match screen_for(target, chats, now, since) {
+        Some("chatConversation") => Some(fallback_screen(target, chats, now, since)),
         other => other,
     };
     (s, None, resolved)

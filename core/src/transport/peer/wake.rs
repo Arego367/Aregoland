@@ -23,6 +23,7 @@
 use std::collections::HashMap;
 
 use crate::crypto;
+use crate::transport::delivery::tap::chat_tag;
 
 /// 448s: one wake-up per target in this rhythm.
 pub const THROTTLE_MS: f64 = 20_000.0;
@@ -36,7 +37,6 @@ pub const RATE_LIMIT_RETRY_MS: f64 = 60_000.0;
 /// 3495cd: at most this many chats are named; more make the wake-up untagged.
 pub const MAX_WAKE_CHATS: usize = 4;
 const NONCE_BYTES: usize = 12;
-const TAG_BYTES: usize = 16;
 
 /// The chats a wake-up names: `None` = untagged (it always shows its notice).
 pub type Chats = Option<Vec<String>>;
@@ -79,12 +79,6 @@ fn covered(sent: &Option<Chats>, chats: &Chats) -> bool {
         (Some(Some(_)), None) => false,
         (Some(Some(s)), Some(c)) => c.iter().all(|x| s.contains(x)),
     }
-}
-
-/// `callRoomTag(nonce, "chat\0" + key)`: SHA-256, the first 16 bytes, base64url.
-pub fn chat_tag(nonce: &str, key: &str) -> String {
-    let d = crypto::sha256(&[nonce.as_bytes(), b"\0chat\0", key.as_bytes()]);
-    crypto::b64url(&d[..TAG_BYTES])
 }
 
 /// `wakeChatFields`: a fresh nonce and the sorted tags, or none.

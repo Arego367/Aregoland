@@ -71,12 +71,18 @@ fn rows(o: &O) -> Result<Vec<ChatRow>, CoreError> {
     list.iter()
         .map(|r| {
             let r = r.as_object().ok_or_else(|| bad("chats"))?;
-            only(r, &["id", "group", "unread", "sortKey"], "a chat row")?;
+            only(r, &["id", "group", "unread", "sortKey", "keys", "hidden"], "a chat row")?;
             Ok(ChatRow {
                 id: text(r, "id")?,
                 group: r.get("group").and_then(Value::as_bool).ok_or_else(|| bad("group"))?,
                 unread: loose(r.get("unread")),
                 sort_key: loose(r.get("sortKey")),
+                keys: match r.get("keys") {
+                    None | Some(Value::Null) => vec![],
+                    Some(Value::Array(a)) => a.iter().map(|k| k.as_str().map(str::to_string).ok_or_else(|| bad("keys"))).collect::<Result<_, _>>()?,
+                    _ => return Err(bad("keys")),
+                },
+                hidden: r.get("hidden").and_then(Value::as_bool).unwrap_or(false),
             })
         })
         .collect()
@@ -175,22 +181,22 @@ pub fn query(what: &str, o: &O) -> Result<Option<String>, CoreError> {
             format!("\"{}\"", tap::tap_verdict(decoded, n("tid"), n("last")))
         }
         "ntStart" => {
-            only(o, &["q", "target", "chats", "now", "part"], "ntStart")?;
+            only(o, &["q", "target", "chats", "now", "since", "part"], "ntStart")?;
             let chats = rows(o)?;
             let now = num(o, "now")?;
+            // 7100: the start of this page's run — what lay here before cannot be what a notice still coarse reports.
+            let since = num(o, "since")?;
             let part = text(o, "part")?;
-            if part == "fallback" {
-                return Ok(Some(format!("\"{}\"", tap::fallback_screen(&chats, now))));
-            }
             let t = target(o)?;
             match part.as_str() {
+                "fallback" => format!("\"{}\"", tap::fallback_screen(&t, &chats, now, since)),
                 "chat" => {
-                    let (i, r) = tap::target_chat(&t, &chats, now);
+                    let (i, r) = tap::target_chat(&t, &chats, now, since);
                     format!("{{\"chat\":{},\"resolved\":{}}}", idx_text(i), resolved_text(r))
                 }
-                "screen" => tap::screen_for(&t, &chats, now).map_or("null".to_string(), |s| format!("\"{s}\"")),
+                "screen" => tap::screen_for(&t, &chats, now, since).map_or("null".to_string(), |s| format!("\"{s}\"")),
                 "state" => {
-                    let (s, i, r) = tap::start(&t, &chats, now);
+                    let (s, i, r) = tap::start(&t, &chats, now, since);
                     let s = s.map_or("null".to_string(), |s| format!("\"{s}\""));
                     format!("{{\"screen\":{s},\"chat\":{},\"resolved\":{}}}", idx_text(i), resolved_text(r))
                 }

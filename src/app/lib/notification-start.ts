@@ -11,7 +11,9 @@
  *  • Aus dem gepufferten Ziel wird der ERSTE Bildschirm gewählt — die Startseite
  *    blitzt gar nicht erst auf.
  *  • Ein grobes Nachrichten-Ziel („irgendeine Nachricht") wird REIN LOKAL
- *    geschärft: Steht genau ein Chat mit Ungelesenem, ist er gemeint.
+ *    geschärft: Trägt die Meldung die Chat-Kennzeichen des Weckrufs, sagen
+ *    allein sie, welcher Chat gemeint ist (7100); sonst zählt genau ein Chat mit
+ *    Ungelesenem, das mit der Meldung kam.
  *
  * EISERNE REGEL: Alles hier ist lokale Auflösung aus dem eigenen Speicher. Der
  * Weckruf bleibt inhaltsfrei; weder Chat noch Absender reisen je über Push oder
@@ -23,6 +25,9 @@ import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
 import { NOTIFICATION_TARGET_RESOLVED_EVENT, type NotificationTarget } from "@/app/lib/notification-target";
 import { peekPendingNotificationTarget } from "@/app/lib/notification-tap";
 import { deliveryAsk } from "@/app/lib/core/delivery-core";
+import { loadIdentity } from "@/app/auth/identity";
+import { isHiddenConversation } from "@/app/lib/identities/hidden-identities";
+import { wakeKeysOfChat } from "@/app/lib/wake-target-chat";
 
 /**
  * (4454ay: die Regeln dieser Datei sind die des Kerns — card 0 part `delivery`,
@@ -42,6 +47,9 @@ export interface TargetChat {
   avatarUrl: string;
   isGroup: boolean;
   roomId: string;
+  /** A chat of another own identity (3301): which one, and with whom. */
+  identityId?: string;
+  peerId?: string;
 }
 
 /** Die Bildschirme, auf denen die App starten kann. */
@@ -58,16 +66,34 @@ export type StartScreen =
 
 type Chat = ReturnType<typeof loadPersistedChats>[number];
 
-/** The rows as the core reads them. */
-function rowsOf(chats: Chat[]) {
+/** A hidden conversation (unreadable: treated as one — a coarse tap then shows the list). */
+function hiddenOf(chat: Chat): boolean {
+  try { return isHiddenConversation(chat); } catch { return true; }
+}
+
+/** The keys a wake-up about this chat is tagged with; none when they cannot be read (the list then). */
+function keysOf(chat: Chat, me: string): string[] {
+  try { return wakeKeysOfChat(chat, chat.id, me); } catch { return []; }
+}
+
+/** The rows as the core reads them; the wake keys only when the target carries tags to compare. */
+function rowsOf(chats: Chat[], tagged: boolean) {
+  const me = tagged ? loadIdentity()?.deviceId ?? "" : "";
   const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "number" ? String(v) : null);
-  return chats.map((c) => ({ id: c.id, group: c.isGroup === true, unread: n(c.unreadCount), sortKey: n(c.sortKey) }));
+  return chats.map((c) => ({ id: c.id, group: c.isGroup === true, unread: n(c.unreadCount), sortKey: n(c.sortKey), hidden: hiddenOf(c), ...(tagged ? { keys: keysOf(c, me) } : {}) }));
 }
 
 type Part = { chat: number | null; resolved: { fresh: number; to: string } | null };
 
-function ask<T>(part: string, chats: Chat[], target?: NotificationTarget): T {
-  return deliveryAsk<T>({ q: "ntStart", part, chats: rowsOf(chats), now: Date.now(), ...(target ? { target: JSON.stringify(target) } : {}) });
+/**
+ * 7100: `since` — this page's start. A notice that is still coarse reports
+ * something no earlier run of the page has taken in (that run would have named
+ * the notice), so an unread chat from before is another one. A notice that says
+ * when it was posted (`at`) is read by that instead.
+ */
+function ask<T>(part: string, chats: Chat[], target: NotificationTarget): T {
+  const tagged = target.screen === "messages" && !!target.cn && !!target.ct;
+  return deliveryAsk<T>({ q: "ntStart", part, chats: rowsOf(chats, tagged), now: Date.now(), since: performance.timeOrigin, target: JSON.stringify(target) });
 }
 
 /** 3495bs: why a coarse tap went where it went — counts only, no chat. */
@@ -85,6 +111,7 @@ function toTargetChat(chat: ReturnType<typeof loadPersistedChats>[number]): Targ
     avatarUrl: chat.avatarUrl ?? "",
     isGroup: chat.isGroup,
     roomId: chat.roomId,
+    ...(chat.identityId ? { identityId: chat.identityId, peerId: chat.peerId } : {}),
   };
 }
 
@@ -92,9 +119,12 @@ function toTargetChat(chat: ReturnType<typeof loadPersistedChats>[number]): Targ
  * Den Chat zu einem Ziel bestimmen — oder `null`, wenn keiner eindeutig ist.
  *
  * • Genaues Ziel (`chat`): der benannte Chat, falls er lokal existiert.
- * • Grobes Ziel (`messages`): nur dann ein Chat, wenn GENAU EINER Ungelesenes
- *   hat. Bei mehreren wäre jede Wahl geraten — dann gehört die Entscheidung
- *   dem Nutzer und er landet auf der Menschen-Liste, wo alle ihr Zeichen tragen.
+ * • Grobes Ziel (`messages`) mit Chat-Kennzeichen: der eine Chat, den sie
+ *   nennen — auch wenn seine Nachricht noch nicht hier ist. Nie ein anderer (7100:
+ *   ein Chat mit älterem Ungelesenem ging auf statt des gemeldeten).
+ * • Ohne Kennzeichen: nur dann ein Chat, wenn GENAU EINER Ungelesenes hat, das mit
+ *   der Meldung kam. Sonst wäre jede Wahl geraten — dann die Liste, und der Chat
+ *   geht auf, sobald die gemeldete Nachricht eintrifft.
  */
 export function resolveTargetChat(target: NotificationTarget): TargetChat | null {
   const chats = loadPersistedChats();
@@ -118,8 +148,8 @@ export function resolveTargetChat(target: NotificationTarget): TargetChat | null
  * es bei den Menschen, wo 1:1-Chats UND Kontakt-Anfragen zusammenlaufen. Rein
  * lokal, wie die ganze Ziel-Auflösung.
  */
-export function messageFallbackScreen(): StartScreen {
-  return ask<StartScreen>("fallback", loadPersistedChats());
+export function messageFallbackScreen(target: NotificationTarget): StartScreen {
+  return ask<StartScreen>("fallback", loadPersistedChats(), target);
 }
 
 /** Der Bildschirm, auf dem ein Ziel gröbstenfalls landet. */

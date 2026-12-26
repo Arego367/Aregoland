@@ -156,9 +156,13 @@ export function pruneKreisNews(existing: ReadonlySet<string>): void {
 /**
  * The places with something unseen, newest first. Nothing while the cards
  * module loads: a coarse tap then opens the list (App.tsx), its loading state.
+ * `since` (7100): only what arrived from then on — the news a notice reports.
  */
-export function kreisNewsKeys(): string[] {
-  return queryCardOr<string[], string[]>(CoreCard.Circle, { news: { q: "keys" } }, []);
+export function kreisNewsKeys(since?: number): string[] {
+  const keys = queryCardOr<string[], string[]>(CoreCard.Circle, { news: { q: "keys" } }, []);
+  if (since === undefined) return keys;
+  const news = loadKreisNews();
+  return keys.filter((k) => (news[k]?.at ?? 0) >= since);
 }
 
 /** Is `v` one of the areas a „Neu" can stand on? (The receivers ask after `whenCards()`.) */

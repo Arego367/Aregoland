@@ -283,8 +283,8 @@ import { onNotificationTarget, dropNotificationTap, targetForChat } from "@/app/
 import { kreisNewsKeys, KREIS_NEWS_KIDS } from "@/app/lib/kreis-news";
 import { CONTACT_REQUEST_ANSWER_EVENT, installContactRequestAnswerBridge, closeContactRequestNotice, replaceContactRequestNoticeAccepted, type ContactRequestAnswerDetail } from "@/app/lib/contact-request-notice";
 import { installRequestSettling } from "@/app/lib/contact-request-person";
+import { NOTICE_LEAD_MS } from "@/app/lib/notification-target";
 import { notificationStartState, resolveTargetChat, messageFallbackScreen } from "@/app/lib/notification-start";
-import { chatForWakeTags } from "@/app/lib/wake-target-chat";
 import { peekBootAcceptedCall, clearBootAcceptedCall, CALL_SCREEN_VISIBLE_EVENT, CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
 import { sendGroupEventToMembers as fanoutToMembers, groupFanoutServed, dispatchNameGated, type GroupEventPartial } from "@/app/lib/group-fanout";
 import { GROUP_CATCH_UP_ASK_EVENT } from "@/app/lib/group-catch-up";
@@ -1163,10 +1163,10 @@ export default function App() {
         case "chat":
         case "messages": {
           // 955: Auch das GROBE Nachrichten-Ziel („irgendeine Nachricht") führt
-          // direkt in den Chat, sobald er sich lokal eindeutig bestimmen lässt —
-          // genau ein Chat mit Ungelesenem heißt: der war gemeint. Ein Weckruf
-          // ist inhaltsfrei und kann den Chat nicht mitbringen; ihn hier aus dem
-          // eigenen Speicher zu bestimmen ist der einzige regelkonforme Weg.
+          // direkt in den Chat, sobald er sich lokal eindeutig bestimmen lässt.
+          // 3522cd/7100: the wake's chat tags decide first and alone; an unread
+          // chat is taken only for an untagged notice, and only with what came
+          // with it (notification-start.ts).
           const chat = resolveTargetChat(target);
           if (chat) {
             openChatRef.current?.(chat.id, chat);
@@ -1180,22 +1180,8 @@ export default function App() {
           // eine Liste, in der es den gemeldeten Chat gar nicht gibt.
           // Trifft die Nachricht gleich darauf ein, löst sie den vorgemerkten
           // Tap ein und der Chat öffnet sich von selbst (use-p2p-handlers).
-          const listScreen = messageFallbackScreen() === "kreis" ? "kreis" : "menschen";
+          const listScreen = messageFallbackScreen(target) === "kreis" ? "kreis" : "menschen";
           setCurrentScreen(listScreen);
-          // 3522cd: the wake's chat tags name the chat — open it at once instead
-          // of waiting for the message (a file's head can take minutes after a
-          // cold start). Only while the person still stands where the tap put them.
-          if (target.screen === "messages" && target.cn && target.ct) {
-            void chatForWakeTags(target.cn, target.ct).then((row) => {
-              // the list or the start page (the screen ref may still trail the list by a render)
-              if (!row || !["menschen", "kreis", "dashboard"].includes(currentScreenRef.current)) return;
-              openChatRef.current?.(row.id, {
-                id: row.id, name: row.isGroup ? row.name : resolveSenderDisplayName(row.id),
-                avatarUrl: row.avatarUrl ?? "", isGroup: row.isGroup, roomId: row.roomId,
-                ...(row.identityId ? { identityId: row.identityId, peerId: row.peerId } : {}),
-              });
-            }).catch(() => {});
-          }
           return;
         }
         case "contacts": {
@@ -1256,7 +1242,10 @@ export default function App() {
           // one. Several, or none yet (cold start — the content comes over the
           // line being built), leave the list, where each place shows its
           // „Neu"; news arriving right after redeems the tap (use-p2p-handlers).
-          const news = target.groupId || target.kids ? [] : kreisNewsKeys();
+          // 7100: only news that came with the notice — an older place is not the
+          // reported one (a notice without its time: since this page's start).
+          const news = target.groupId || target.kids
+            ? [] : kreisNewsKeys(target.at ? target.at - NOTICE_LEAD_MS : performance.timeOrigin);
           const place = target.groupId ?? (target.kids ? KREIS_NEWS_KIDS : news.length === 1 ? news[0] : null);
           if (place === KREIS_NEWS_KIDS) setKreisInitialOpenKids(true);
           else if (place) setKreisInitialOpenGroupId(currentGroupId(place));

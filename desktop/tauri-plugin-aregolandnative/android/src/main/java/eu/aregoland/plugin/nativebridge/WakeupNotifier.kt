@@ -306,9 +306,13 @@ object WakeupNotifier {
     private val TAG_SAFE = Regex("^[A-Za-z0-9_.-]{8,400}$")
     fun taggedTarget(kind: String, chatNonce: String?, chatTags: String?): String? {
         val base = targetForKind(kind) ?: return null
+        // 7100: without tags the notice says when it was posted, so the page never
+        // takes an older unread chat (or older Kreis news) for the reported one.
+        val timed = base.dropLast(1) + ""","at":${System.currentTimeMillis()}}"""
+        if (kind == "moment") return timed
         if (kind != "message" && kind != "file") return base
-        if (chatNonce.isNullOrEmpty() || chatTags.isNullOrEmpty()) return base
-        if (!TAG_SAFE.matches(chatNonce) || !TAG_SAFE.matches(chatTags)) return base
+        if (chatNonce.isNullOrEmpty() || chatTags.isNullOrEmpty()) return timed
+        if (!TAG_SAFE.matches(chatNonce) || !TAG_SAFE.matches(chatTags)) return timed
         return """{"screen":"messages","cn":"$chatNonce","ct":"$chatTags"}"""
     }
 

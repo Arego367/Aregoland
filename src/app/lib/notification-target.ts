@@ -36,9 +36,10 @@ export type NotificationTarget =
    * blinded chat tags (`cn` the nonce, `ct` the tags, wake-chat-tag.ts) when the
    * shell had them — the page finds the chat they name among its own and opens
    * it at once (wake-target-chat.ts). Content-free like the wake: only this
-   * device can tell which chat a tag is.
+   * device can tell which chat a tag is. 7100: `at` — when an untagged coarse
+   * notice was posted (ms, this device's clock); only what came with it is meant.
    */
-  | { screen: "messages"; cn?: string; ct?: string[] }
+  | { screen: "messages"; cn?: string; ct?: string[]; at?: number }
   /** Ein bestimmter Chat (1:1 oder Gruppe). `chatId` ist die lokale Chat-ID. */
   | { screen: "chat"; chatId: string }
   /** Kontakt-Anfragen. 3328k: `requestId` opens that request's answer sheet. */
@@ -74,7 +75,7 @@ export type NotificationTarget =
    * locally what was new (`kreis-news.ts`); without either it is the list,
    * where every place with news carries its „Neu".
    */
-  | { screen: "kreis"; groupId?: string; kids?: true }
+  | { screen: "kreis"; groupId?: string; kids?: true; /** 7100: when a coarse notice was posted. */ at?: number }
   /**
    * Benachrichtigungs-Einstellungen. Ziel der TEST-Benachrichtigung: Der Tap
    * führt dorthin zurück, wo der Test gestartet wurde — so prüft ein Test
@@ -132,6 +133,24 @@ const TASK_REMINDER_RE = /^task(?:-rem)?:(.+):(\d{4}-\d{2}-\d{2})(?::(?:r\d+|due
 const BIRTHDAY_REMINDER_RE = /^birthday:(.+):\d+:r\d+$/;
 /** 6176: `block:<block>:<day>:r<i>`. */
 const BLOCK_REMINDER_RE = /^block:(.+):(\d{4}-\d{2}-\d{2}):r\d+$/;
+
+/**
+ * 7100: the target of a wake-up's coarse notice: the screen of its kind, for a
+ * message/file the wake's chat tags as they came, else the time it was posted —
+ * so the tap never takes an older unread chat (or older Kreis news) for the
+ * reported one. The Android shell builds the same (`WakeupNotifier.taggedTarget`).
+ */
+export function coarseWakeTarget(kind: string | undefined, cn: string | undefined, ct: string | undefined, at = Date.now()): NotificationTarget | null {
+  const target = targetForWakeupKind(kind);
+  if (target?.screen === "messages") {
+    const tags = (ct ?? "").split(".").filter(Boolean);
+    return cn && tags.length ? { ...target, cn, ct: tags } : { ...target, at };
+  }
+  return target?.screen === "kreis" ? { ...target, at } : target;
+}
+
+/** So long before its notice the content may have arrived (`NOTICE_LEAD_MS` in the core's `tap.rs`). */
+export const NOTICE_LEAD_MS = 15_000;
 
 /**
  * Grobes Ziel allein aus dem Weck-Typ — das, was ein Poster ohne lokalen Inhalt
