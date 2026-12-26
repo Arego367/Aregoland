@@ -17395,6 +17395,30 @@ const releaseAsked = scenarioOf({
 });
 
 /**
+ * 7099 (cards 2.5.8, 4.26): the server brakes a release — the row of the contact
+ * says in how many minutes it works again (release-brake-check.ts). The real page
+ * of `skript-kind` with a made-up 429; the child need not be online, nothing is
+ * released and none of the five releases an hour is used.
+ */
+const releaseBrake = scenarioOf({
+  id: 'family.release-brake',
+  timeoutMs: 90_000,
+  async run(ctx) {
+    if (ctx.role !== VIRTUAL_HOST_ROLE) return;
+    await whenCards();
+    const child = await ctx.step('linked', linkedScriptChild);
+    const { releaseBrakeRun } = await import('@/app/lib/testmode/release-brake-check');
+    const run = releaseBrakeRun(child.id, ctx.signal);
+    try {
+      await ctx.step('open', () => run.open());
+      await ctx.step('braked', () => run.braked());
+    } finally {
+      run.done();
+    }
+  },
+});
+
+/**
  * 3642cd: the app model runs in the shared core (0.134) — on this device's
  * engine, not only in the gate's browser. The start module stands, the cards
  * module comes after the first paint (0.134.5); the age gate answers from the
@@ -27501,6 +27525,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   requestSwitches,
   releaseAnswer,
   releaseAsked,
+  releaseBrake,
   rosterTrust,
   nestCardTravel,
   updateReady,

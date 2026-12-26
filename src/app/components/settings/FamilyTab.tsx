@@ -1,6 +1,6 @@
 import { appLocale } from "@/app/lib/clock-format";
 import { NO_NAME, wireName } from "@/app/lib/shareable-name";
-import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback, type ReactNode } from "react";
 import SelectField from "@/app/components/SelectField";
 import { Award, Shield, ChevronRight, Baby, Lock, QrCode, X, Phone, Bell, Globe, HeartHandshake, Camera, Pencil, Save, Plus, Settings, History, ShieldCheck, Download, Check, LayoutGrid, MapPin, Link as LinkIcon, Trash2, Inbox, Layers, UserPlus, UserMinus, Moon, Smartphone, Cloud, Loader2, Users, UserCog, Calendar } from "lucide-react";
 import { motion } from "@/app/components/ui/motion";
@@ -383,6 +383,25 @@ interface FamilyTabProps {
   initialShowAddChild?: boolean;
 }
 
+const NEWEST_ENTRIES = 10;
+
+/** 7099: a history (newest first) inside a page that scrolls: the newest ten, the rest on a tap. */
+function NewestEntries<T>({ entries, t, children }: { entries: readonly T[]; t: TranslateFn; children: (entry: T) => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="divide-y divide-line">
+      {(open ? entries : entries.slice(0, NEWEST_ENTRIES)).map(children)}
+      {entries.length > NEWEST_ENTRIES && (
+        <div className="flex justify-center py-1">
+          <Button variant="ghost" size="sm" className="min-h-[44px]" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+            {open ? t('kreis.sendingShowLess') : t('kreis.sendingShowMore', { count: entries.length - NEWEST_ENTRIES })}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenHelp, initialChildId, initialShowAddChild }: FamilyTabProps) {
   const identity = useMemo(() => loadIdentity(), []);
   const isChildAccount = useMemo(() => readIsChildAccount(), []);
@@ -431,9 +450,11 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
   // Neu-Lesen der schon-freigegeben-Liste nach einer Freigabe.
   const [releaseBusyId, setReleaseBusyId] = useState<string | null>(null);
   const [releaseDone, setReleaseDone] = useState<string | null>(null);
-  const [releaseFailed, setReleaseFailed] = useState(false);
-  // 2943 D14: a release that reached only some of the child's devices is not a success.
-  const [releasePartial, setReleasePartial] = useState<{ contact: string; ok: number; total: number } | null>(null);
+  // 7099: what went wrong stands in the row of the contact it is about, until that row is
+  // tried again. `took` = the child's devices that have it (2943 D14: some is no success);
+  // `minutes` = the server brakes, the next release goes through then; `retrying` = the
+  // sentence is gone, „Erneut senden" stays under the finger.
+  const [releaseErrors, setReleaseErrors] = useState<Record<string, { took: string[]; total: number; minutes: number | null; retrying?: boolean }>>({});
   const [grantsVersion, setGrantsVersion] = useState(0);
   // 478: Eine schon erteilte Freigabe wieder zurückziehen (vorher gar nicht
   // möglich — die Zeile war nur deaktiviert). revokeReleaseTarget = der gerade zu
@@ -1162,8 +1183,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     if (!selectedChild) return;
     // 464: Freigabe-Status nicht über einen Kind-Wechsel hinweg stehen lassen.
     setReleaseDone(null);
-    setReleaseFailed(false);
-    setReleasePartial(null);
+    setReleaseErrors({});
     setReleaseBusyId(null);
     const child = linkedChildren.find(c => c.child_id === selectedChild);
     if (!child) return;
@@ -1521,6 +1541,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         })),
     ];
 
+    const clearReleaseError = (deviceId: string) => setReleaseErrors(({ [deviceId]: _gone, ...rest }) => rest);
+
     // 464: Einen eigenen Kontakt direkt beim Kind als freigegeben einsetzen —
     // derselbe signierte Verwalter-Pfad (approveContactForChild) wie „Beim Kind
     // einfügen" im Kontakt-Profil und wie das Annehmen einer Inbox-Anfrage. Das
@@ -1528,9 +1550,16 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // 6682: `again` = „Erneut senden" after a refusal: the child's device asks
     // the person anew; nothing was newly released, so nothing says so.
     const handleReleaseContact = async (c: Pick<StoredContact, 'deviceId' | 'publicKeyJwk'>, again?: { name: string }) => {
-      if (!identity || !c.publicKeyJwk) { setReleaseFailed(true); return; }
-      setReleaseFailed(false);
-      setReleasePartial(null);
+      // 7099: a retry after a partial release goes only to the devices still without it —
+      // sent to all, the first slot the brake frees would go to the one that has it.
+      const before = again ? releaseErrors[c.deviceId]?.took ?? [] : [];
+      const took = groupDevices.map(d => d.child_id).filter(id => before.includes(id));
+      const partial = took.length > 0;
+      let minutes: number | null = null;
+      const failed = () => setReleaseErrors(all => ({ ...all, [c.deviceId]: { took, total: groupDevices.length, minutes } }));
+      if (!identity || !c.publicKeyJwk) { failed(); return; }
+      if (partial) setReleaseErrors(all => ({ ...all, [c.deviceId]: { took: before, total: groupDevices.length, minutes: null, retrying: true } }));
+      else clearReleaseError(c.deviceId);
       setReleaseDone(null);
       setReleaseBusyId(c.deviceId);
       try {
@@ -1538,10 +1567,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         // je Gerät mit dessen eigenem Schlüssel E2E verschlüsselt. Vorher erreichte
         // der Anruf-Erlaubnis-Schein nur das Hauptgerät; das zweite Gerät bekam
         // für einen frisch freigegebenen Kontakt keinen gültigen Schein.
-        let anyOk = false;
-        let okCount = 0;
-        let lastErr: unknown = null;
-        for (const d of groupDevices) {
+        for (const d of groupDevices.filter(g => !before.includes(g.child_id))) {
           try {
             await approveContactForChild({
               signingKey: getSigningKey(identity),
@@ -1554,20 +1580,18 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
               contactPublicKeyJwk: c.publicKeyJwk,
               childPublicKeyJwk: getChildPublicKey(d.child_id),
             });
-            anyOk = true;
-            okCount++;
-          } catch (err) { lastErr = err; }
+            took.push(d.child_id);
+          } catch (err) {
+            if (err instanceof ApprovalRateLimited) minutes = err.minutes;
+          }
         }
-        if (!anyOk) throw lastErr ?? new Error('release failed');
-        setGrantsVersion(v => v + 1);
+        if (took.length > 0) setGrantsVersion(v => v + 1);
         // 2943 D14: some devices refused — say so instead of „released".
-        if (okCount < groupDevices.length) {
-          setReleasePartial({ contact: contactName(c as StoredContact), ok: okCount, total: groupDevices.length });
-          return;
-        }
-        if (!again) setReleaseDone(contactName(c as StoredContact));
+        if (took.length === 0 || took.length < groupDevices.length) { failed(); return; }
+        clearReleaseError(c.deviceId);
+        if (!again || partial) setReleaseDone(contactName(c as StoredContact));
       } catch {
-        setReleaseFailed(true);
+        failed();
       } finally {
         setReleaseBusyId(null);
       }
@@ -1590,6 +1614,7 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
         await notifyContactRevoked(groupDevices.map(d => ({ childId: d.child_id, contactId: deviceId })));
         setGrantsVersion(v => v + 1);
         setReleaseDone(null);
+        clearReleaseError(deviceId);
         setRevokeReleaseTarget(null);
       } catch {
         setGrantsVersion(v => v + 1);
@@ -1902,9 +1927,10 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
     // Server (`GET /child-settings/audit/:child_id`), sondern aus dem eigenen
     // Topf — er ist ohne Netz und ohne Warten da, und der Server hält keine
     // Liste mehr (Aras 1375g). Gefiltert wird auf die Geräte dieses Kindes.
+    // 7099: the store appends (and a sister device's entries arrive late) — newest first for display.
     const childAuditEntries = guardianAuditLog.filter((e) =>
       groupDevices.some((d) => d.child_id === e.childId),
-    );
+    ).reverse().sort((a, b) => Date.parse(b.zeitstempel) - Date.parse(a.zeitstempel));
 
     const handleSaveChildProfile = () => {
       if (!identity) return;
@@ -2842,26 +2868,23 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         ZEILE, und dort steht sie jetzt. „Ist jetzt freigegeben"
                         bleibt, wo es war: das ist keine Zustell-Marke, sondern
                         die Quittung, dass es beim Kind angekommen IST. */}
+                    {/* 7099: the row itself shows a release; only the screen reader is told. */}
+                    <LiveRegion tone="polite" className="sr-only">
+                      {releaseDone && t('settings.childReleaseDone', { contact: releaseDone, name: childDisplayName })}
+                    </LiveRegion>
                     <LiveRegion tone="polite">
-                      {releaseDone && (
-                        <NoticeBox tone="safe">
-                          {t('settings.childReleaseDone', { contact: releaseDone, name: childDisplayName })}
-                        </NoticeBox>
-                      )}
                       {heldRevokes.map(({ contactId, failed, name: nm }) => (
                         <NoticeBox key={`held-${contactId}`} tone="info">
                           {t(failed ? 'settings.childRevokeHeldFailed' : 'settings.childRevokeHeld', { contact: nm, name: childDisplayName })}
                         </NoticeBox>
                       ))}
                     </LiveRegion>
-                    <InlineError>{releaseFailed ? t('settings.childReleaseFailed') : null}</InlineError>
-                    <InlineError>{releasePartial ? t('settings.childReleasePartial', { contact: releasePartial.contact, name: childDisplayName, ok: releasePartial.ok, total: releasePartial.total }) : null}</InlineError>
                     {/* 2822y: Freigeben braucht ein bestätigtes Gerät (Zurückziehen nicht). */}
                     {releaseRows.length > 0 && <FreigabeGesperrt trusted={trusted} t={t} />}
                     {releaseRows.length === 0 ? (
                       <p className="text-xs text-fg-muted text-center py-4">{t('settings.childReleaseEmpty')}</p>
                     ) : (
-                      <SettingsCard padding="none" className="divide-y divide-line max-h-72 overflow-y-auto">
+                      <SettingsCard padding="none" className="divide-y divide-line">
                       {releaseRows.map(({ deviceId, name: nm, contact: c }) => {
                         const already = releasedContactIds.has(deviceId);
                         const busy = releaseBusyId === deviceId;
@@ -2872,13 +2895,16 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         const askKey = c?.publicKeyJwk ?? grant?.contactPublicKeyJwk;
                         const resend = askKey ? () => void handleReleaseContact({ deviceId, publicKeyJwk: askKey }, { name: grant?.contactDisplayName ?? '' }) : undefined;
                         const resendLocked = releaseBusyId !== null || !trusted;
+                        const error = releaseErrors[deviceId];
+                        const partly = !!error && error.took.length > 0;
+                        const errorId = error && !error.retrying ? `release-error-${deviceId}` : undefined;
                         return (
                           // 478: Schon freigegebene Kontakte sind jetzt antippbar zum
                           // Zurückziehen (vorher nur deaktiviert). Nicht-freigegebene
                           // wie bisher zum Freigeben.
                           <div key={deviceId}>
                             <button onClick={() => already ? setRevokeReleaseTarget({ deviceId, name: nm }) : c ? void handleReleaseContact(c) : undefined} disabled={busy || releaseBusyId !== null || revokeReleaseBusy || (!already && !trusted)}
-                              aria-label={t(already ? 'settings.childReleaseRevokeAria' : 'settings.childReleaseGrantAria', { contact: nm, name: childDisplayName })}
+                              aria-label={t(already ? 'settings.childReleaseRevokeAria' : 'settings.childReleaseGrantAria', { contact: nm, name: childDisplayName })} aria-describedby={errorId}
                               className="w-full p-4 flex items-center justify-between gap-3 hover:bg-surface-2 transition-colors text-start min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60">
                               <div className="flex items-center gap-3 min-w-0">
                                 <div className="w-9 h-9 rounded-full bg-icon-blue-solid flex items-center justify-center text-white font-bold text-xs shrink-0" aria-hidden="true">{(nm[0] || '?').toUpperCase()}</div>
@@ -2902,16 +2928,22 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                             </LiveRegion>
                             <LiveRegion tone="polite" className="px-4 pb-4 -mt-1">
                               {answer === 'off' && (
-                                <ReleaseRefused name={nm} busy={resendLocked} onResend={resend} />
+                                <ReleaseRefused name={nm} busy={resendLocked} onResend={resend} describedBy={errorId} />
                               )}
                             </LiveRegion>
-                            {answer === 'silent' && resend && (
+                            {resend && (answer === 'silent' || (partly && answer !== 'off' && !freigabeAbgelehnt)) && (
                               <div className="px-4 pb-4 -mt-1">
-                                <Button variant="secondary" size="sm" onClick={resend} disabled={resendLocked}>
+                                <Button variant="secondary" size="sm" onClick={resend} disabled={resendLocked} aria-describedby={errorId}>
                                   {t('settings.childDeliveryResend')}
                                 </Button>
                               </div>
                             )}
+                            <InlineError id={errorId} className="px-4 pb-4">{!error || error.retrying ? null
+                              : partly ? t(error.minutes !== null ? 'settings.childReleasePartialRateLimited' : 'settings.childReleasePartial', {
+                                contact: nm, name: childDisplayName, ok: error.took.length, total: error.total, ...(error.minutes !== null ? { count: error.minutes } : {}),
+                              })
+                              : error.minutes !== null ? t('contactDetail.insertAtChildRateLimited', { count: error.minutes })
+                              : t('settings.childReleaseFailed')}</InlineError>
                           </div>
                         );
                       })}
@@ -3313,8 +3345,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                     {t('settings.childAuditEmptyGuardian')}
                   </div>
                 ) : (
-                  <div className="divide-y divide-line max-h-96 overflow-y-auto">
-                    {childAuditEntries.map(entry => (
+                  <NewestEntries key={activeChild.child_id} entries={childAuditEntries} t={t}>
+                    {entry => (
                       <div key={entry.id} className="p-3 hover:bg-surface-2">
                         <div className="flex items-center justify-between mb-1">
                           <span className="text-xs font-medium text-accent bg-accent-soft px-2 py-0.5 rounded">{auditEntryLabel(t, entry.kategorie, entry.aktion)}</span>
@@ -3326,8 +3358,8 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                         {entry.detail && <p className="text-xs text-fg">{entry.detail}</p>}
                         <p className="text-[10px] text-fg-muted mt-0.5">{auditEntryActor(t, { guardian_id: entry.guardianId, aktion: entry.aktion }, groupDevices.map(d => d.child_id), childDisplayName, identity?.deviceId)}</p>
                       </div>
-                    ))}
-                  </div>
+                    )}
+                  </NewestEntries>
                 )}
               </SettingsCard>
               {/* 987f (Aras 987d): Ab FSK 12 lädt nur noch das Kind SELBST seine
@@ -4347,16 +4379,16 @@ export default function FamilyTab({ onBack, t, onOpenProfile, onOpenQRCode, onOp
                 {ownAuditLog.length === 0 ? (
                   <p className="text-center text-fg-muted text-sm">{t('settings.childAuditEmpty')}</p>
                 ) : (
-                  <div className="divide-y divide-line max-h-64 overflow-y-auto">
-                    {ownAuditLog.map(entry => (
+                  <NewestEntries entries={ownAuditLog} t={t}>
+                    {entry => (
                       <div key={entry.id} className="py-2">
                         <div className="flex items-center justify-between">
                           <span className="text-xs font-medium text-accent">{auditEntryLabel(t, entry.kategorie, entry.aktion)}</span>
                           <span className="text-[10px] text-fg-muted">{new Date(entry.zeitstempel).toLocaleString(appLocale())}</span>
                         </div>
                       </div>
-                    ))}
-                  </div>
+                    )}
+                  </NewestEntries>
                 )}
                 {/* 1375r: Der Verlauf sagt selbst, dass er nicht lückenlos sein
                     MUSS. Ein Rest bleibt trotz Umhängen: Wurde ein Gerät

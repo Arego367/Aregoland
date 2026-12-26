@@ -15,7 +15,7 @@ export function ReleaseWaiting({ name, silent, className }: { name: string; sile
 }
 
 /** 6682: their switch refused it — said openly, with the way to switch it on. Stands in a live region of the caller. */
-export function ReleaseRefused({ name, onResend, busy }: { name: string; onResend?: () => void; busy?: boolean }) {
+export function ReleaseRefused({ name, onResend, busy, describedBy }: { name: string; onResend?: () => void; busy?: boolean; describedBy?: string }) {
   const { t } = useTranslation();
   return (
     <div data-release-answer="off">
@@ -23,7 +23,7 @@ export function ReleaseRefused({ name, onResend, busy }: { name: string; onResen
         {t("contactRequest.refusedLink", { name })} {t("settings.childReleaseSwitchHow", { name })}
       </NoticeBox>
       {onResend && (
-        <Button variant="secondary" size="sm" className="mt-2" onClick={onResend} disabled={busy}>
+        <Button variant="secondary" size="sm" className="mt-2" onClick={onResend} disabled={busy} aria-describedby={describedBy}>
           {t("settings.childDeliveryResend")}
         </Button>
       )}

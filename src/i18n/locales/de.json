@@ -4175,6 +4175,8 @@
     "parentInboxRateLimited_one": "Zu viele Freigaben in kurzer Zeit. Die Anfrage bleibt stehen — in {{count}} Minute geht es wieder.",
     "parentInboxRateLimited_other": "Zu viele Freigaben in kurzer Zeit. Die Anfrage bleibt stehen — in {{count}} Minuten geht es wieder.",
     "childReleasePartial": "{{contact}} ist nur auf {{ok}} von {{total}} Geräten von {{name}} freigegeben. Bitte gleich nochmal versuchen.",
+    "childReleasePartialRateLimited_one": "{{contact}} ist nur auf {{ok}} von {{total}} Geräten von {{name}} freigegeben. Zu viele Freigaben in kurzer Zeit — in {{count}} Minute geht es wieder.",
+    "childReleasePartialRateLimited_other": "{{contact}} ist nur auf {{ok}} von {{total}} Geräten von {{name}} freigegeben. Zu viele Freigaben in kurzer Zeit — in {{count}} Minuten geht es wieder.",
     "cloudBackupStorageFullTitle": "Deine Sicherung wird gerade nicht vollständig vermerkt",
     "cloudBackupStorageFullBody": "Der Speicher dieses Geräts ist voll. Was schon gesichert ist, bleibt in der Wolke — aber dieses Gerät merkt es sich nicht und lädt beim nächsten Mal alles noch einmal hoch. Auch eine geänderte Auswahl oder ein neuer Zugang bleibt so nicht stehen. Schaffe Platz, dann geht es weiter.",
     "deviceRemoveNestLine": "Bestätige noch einmal, damit dein Nest den neuen Schlüssel bekommt — sonst kommt das entfernte Gerät dort weiter hinein.",
@@ -12562,6 +12564,14 @@
             "stamp": "Eine Sendung hat einen Zeitpunkt, ein kaputter wird zu jetzt",
             "forms": "Anfrage und gehaltenes Paket tragen Unterschrift, Zeit und Stufe",
             "waiting": "Ein nicht vorgemerktes Gerät wartet nicht auf Nachlieferung"
+          }
+        },
+        "release-brake": {
+          "title": "Kontakt freigeben, wenn der Server bremst",
+          "steps": {
+            "linked": "Ein Kind unter 12 ist verknüpft",
+            "open": "Kontakte freigeben beim Kind öffnen",
+            "braked": "In der Zeile steht, in wie vielen Minuten es wieder geht"
           }
         },
         "child-calendar-invite": {

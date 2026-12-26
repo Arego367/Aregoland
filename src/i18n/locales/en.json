@@ -4149,6 +4149,8 @@
     "parentInboxRateLimited_one": "Too many approvals in a short time. The request stays open — it works again in {{count}} minute.",
     "parentInboxRateLimited_other": "Too many approvals in a short time. The request stays open — it works again in {{count}} minutes.",
     "childReleasePartial": "{{contact}} is only shared on {{ok}} of {{total}} of {{name}}'s devices. Please try again in a moment.",
+    "childReleasePartialRateLimited_one": "{{contact}} is only shared on {{ok}} of {{total}} of {{name}}'s devices. Too many approvals in a short time — it works again in {{count}} minute.",
+    "childReleasePartialRateLimited_other": "{{contact}} is only shared on {{ok}} of {{total}} of {{name}}'s devices. Too many approvals in a short time — it works again in {{count}} minutes.",
     "cloudBackupStorageFullTitle": "Your backup isn't being fully recorded right now",
     "cloudBackupStorageFullBody": "This device's storage is full. What's already backed up stays in the Cloud — but this device doesn't remember it and will upload everything again next time. A changed selection or a new access won't stick either. Free up space, then it will carry on.",
     "deviceRemoveNestLine": "Confirm once more so your Nest gets the new key — otherwise the removed device can still get in there.",
