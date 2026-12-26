@@ -100,7 +100,7 @@ fn main() {
                 let p = e.path();
                 if p.is_dir() {
                     clear(&p);
-                } else if matches!(p.file_name().and_then(|n| n.to_str()), Some("get_world.toml" | "device_metrics.toml" | "shell_commit.toml")) {
+                } else if matches!(p.file_name().and_then(|n| n.to_str()), Some("get_world.toml" | "device_metrics.toml" | "shell_commit.toml" | "screen_picker.toml")) {
                     let _ = std::fs::remove_file(&p);
                 }
             }
@@ -156,6 +156,7 @@ fn main() {
         commands.push("get_world");
         commands.push("device_metrics"); // 3653aa
         commands.push("shell_commit"); // 6480
+        commands.push("screen_picker"); // 6842
     }
     // AppManifest wants a 'static list; a build script ends right after.
     let commands: &'static [&'static str] = Box::leak(commands.into_boxed_slice());

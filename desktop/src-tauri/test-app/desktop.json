@@ -57,6 +57,7 @@
     "allow-get-world",
     "allow-device-metrics",
     "allow-shell-commit",
+    "allow-screen-picker",
     "allow-nest-home-search"
   ]
 }

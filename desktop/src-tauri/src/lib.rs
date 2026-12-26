@@ -628,6 +628,16 @@ fn shell_commit() -> &'static str {
     env!("CONTENT_BASELINE_COMMIT")
 }
 
+/// 6842: `calls.screen-capture` — tells the page to open the real screen capture
+/// and answers the desktop's own picker like a person (test_app.rs). `answer`:
+/// `share` or `cancel` (`probe` only asks whether this shell can). Answers with
+/// the ms until the picker stood.
+#[cfg(test_app)]
+#[tauri::command]
+async fn screen_picker(window: tauri::WebviewWindow, answer: String) -> Result<u64, String> {
+    test_app::screen_picker(window, answer).await
+}
+
 /// 3653d: what the switch „Testumgebung" (3461y, gone) left in a store
 /// install — the test world's app store folder (it may hold the own-data copy)
 /// and the world word. Once per start; a no-op once they are gone. Dev's web
@@ -1153,7 +1163,7 @@ pub fn run() {
     });
 
     #[cfg(test_app)]
-    let builder = builder.invoke_handler(app_commands!(get_world, device_metrics, shell_commit));
+    let builder = builder.invoke_handler(app_commands!(get_world, device_metrics, shell_commit, screen_picker));
     #[cfg(not(test_app))]
     let builder = builder.invoke_handler(app_commands!());
     builder

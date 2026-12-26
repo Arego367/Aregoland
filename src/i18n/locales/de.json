@@ -12329,6 +12329,16 @@
             "house-join": "Haus-Anruf ohne Kamera beigetreten: die anderen sind zu sehen"
           }
         },
+        "screen-capture": {
+          "title": "Linux-App: Bildschirm wirklich aufnehmen",
+          "steps": {
+            "free": "Mikrofon frei",
+            "cancel": "Auswahl des Systems kommt, Abbrechen gilt nicht als Fehler",
+            "share": "Bildschirm gewählt: die Aufnahme liefert ein Bild",
+            "seen": "Die Gegenseite sieht den Bildschirm",
+            "stop": "Nach dem Beenden ist das Bild weg"
+          }
+        },
         "own-trouble": {
           "title": "Anruf: Mikrofon weg oder Teilen geht nicht – das Fenster sagt es",
           "steps": {

@@ -259,3 +259,112 @@ fn windows_figures(m: &mut serde_json::Map<String, serde_json::Value>) {
         }
     }
 }
+
+// ── 6842: the real screen capture, without a person ───────────────────────────
+
+/// The page's listener opens the capture when it hears this. `getDisplayMedia`
+/// needs a tap, and a script the shell evaluates counts as one.
+#[cfg(target_os = "linux")]
+const CAPTURE_EVENT: &str = "window.dispatchEvent(new Event('aregoland-test-capture'))";
+
+/// Tells the page to open the capture, then answers the desktop's picker.
+/// Only the Linux app: elsewhere the system's picker is no window a program may answer.
+#[cfg(target_os = "linux")]
+pub async fn screen_picker(window: tauri::WebviewWindow, answer: String) -> Result<u64, String> {
+    let share = match answer.as_str() {
+        "share" => true,
+        "cancel" => false,
+        "probe" => return Ok(0), // can this shell do it at all?
+        other => return Err(format!("answer is share or cancel, not {other}")),
+    };
+    // An old picker would take the answer meant for the new one.
+    if picker_window()?.is_some() {
+        xdotool(&["key", "Escape"])?;
+        return Err("a picker stood open already".into());
+    }
+    window.eval(CAPTURE_EVENT).map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || answer_picker(share)).await.map_err(|e| e.to_string())?
+}
+
+#[cfg(not(target_os = "linux"))]
+pub async fn screen_picker(_window: tauri::WebviewWindow, _answer: String) -> Result<u64, String> {
+    Err("unsupported: only the Linux app".into())
+}
+
+/// `xdotool`, the computer's own: without the AppImage's library path.
+#[cfg(target_os = "linux")]
+fn xdotool(args: &[&str]) -> Result<(bool, String), String> {
+    let out = std::process::Command::new("xdotool")
+        .args(args)
+        .env_remove("LD_LIBRARY_PATH")
+        .output()
+        .map_err(|e| format!("xdotool: {e}"))?;
+    Ok((out.status.success(), String::from_utf8_lossy(&out.stdout).trim().to_string()))
+}
+
+/// The picker of GNOME's portal (46, English desktop), if it stands.
+#[cfg(target_os = "linux")]
+fn picker_window() -> Result<Option<String>, String> {
+    let (_, found) = xdotool(&["search", "--onlyvisible", "--name", "^Share Screen$"])?;
+    Ok(found.lines().last().map(str::to_string))
+}
+
+/// `WIDTH=782` … of `xdotool getwindowgeometry --shell` → 782.
+#[cfg(target_os = "linux")]
+fn shell_width(geometry: &str) -> Option<i64> {
+    geometry.lines().find_map(|l| l.strip_prefix("WIDTH="))?.trim().parse().ok()
+}
+
+#[cfg(target_os = "linux")]
+fn answer_picker(share: bool) -> Result<u64, String> {
+    use std::time::{Duration, Instant};
+    let pause = |ms| std::thread::sleep(Duration::from_millis(ms));
+    let asked = Instant::now();
+    let picker = loop {
+        if let Some(w) = picker_window()? {
+            break w;
+        }
+        if asked.elapsed() > Duration::from_secs(25) {
+            return Err("no picker within 25 s".into());
+        }
+        pause(200);
+    };
+    let stood = asked.elapsed().as_millis() as u64;
+    pause(1200); // it lists the screens first
+    let width = shell_width(&xdotool(&["getwindowgeometry", "--shell", &picker])?.1).ok_or("the picker has no size")?;
+    let click = |x: i64, y: i64| -> Result<(), String> {
+        xdotool(&["mousemove", "--window", &picker, &x.to_string(), &y.to_string(), "click", "1"])?;
+        Ok(())
+    };
+    let gone = || -> Result<bool, String> {
+        for _ in 0..12 {
+            pause(250);
+            if picker_window()?.is_none() {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    };
+    // A desktop that has just started shows the picker before it hears anything
+    // (measured: one Escape was lost), so the answer is given again until it is gone.
+    for _ in 0..4 {
+        xdotool(&["windowactivate", &picker])?;
+        pause(300);
+        if share {
+            click(width - 103, 78)?;
+        } else {
+            xdotool(&["key", "Escape"])?;
+        }
+        if gone()? {
+            return Ok(stood);
+        }
+        // The only screen is often chosen already, and a click would take it away again:
+        // so „Share" first, the screen only when that did nothing.
+        if share {
+            click(width / 2, 373)?;
+            pause(600);
+        }
+    }
+    xdotool(&["key", "Escape"])?;
+    Err(format!("the picker stayed open after {}", if share { "Share" } else { "Escape" }))
+}
