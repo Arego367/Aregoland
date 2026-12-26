@@ -54,7 +54,7 @@ import {
   type CallType,
 } from '@/app/lib/call-machine';
 import { armHeldAwareTimer, HELD_GRACE_MS, lateText } from '@/app/lib/held-page-timer';
-import { isScreenCaptureCancel, isScreenShareSupported, openScreenCapture } from '@/app/lib/screen-capture';
+import { isScreenCaptureCancel, isScreenShareSupported, openScreenCapture, screenCaptureErrorText } from '@/app/lib/screen-capture';
 import { loadFskLevel } from '@/app/lib/child-lock';
 import { logDiag } from '@/app/lib/diagnostics';
 import { holdIce } from '@/app/lib/core/ice-hold-core';
@@ -537,7 +537,7 @@ export class CallManager {
     } catch (err) {
       if (!isScreenCaptureCancel(err)) {
         console.warn('[CallManager] Bildschirm teilen fehlgeschlagen:', err);
-        logCallDiag('Bildschirm teilen nicht möglich', String(err));
+        logCallDiag('Bildschirm teilen nicht möglich', screenCaptureErrorText(err));
         if (this.pc === pc) this.setScreenProblem('failed');
       }
       return false;
@@ -563,7 +563,7 @@ export class CallManager {
       console.warn('[CallManager] Bildschirm-Spur nicht angelegt:', err);
       this.dropOwnScreen();
       this.emitScreen();
-      logCallDiag('Bildschirm teilen nicht möglich', String(err));
+      logCallDiag('Bildschirm teilen nicht möglich', screenCaptureErrorText(err));
       this.setScreenProblem('failed');
       return false;
     }

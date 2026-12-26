@@ -935,6 +935,9 @@ pub fn run() {
     // 6824: before WebKit's processes start (linux_webrtc.rs).
     #[cfg(target_os = "linux")]
     linux_webrtc::hold_malloc_bounds();
+    // 6842: the PipeWire plugin serves the screen, not camera and microphone (linux_webrtc.rs).
+    #[cfg(target_os = "linux")]
+    linux_webrtc::keep_capture_devices();
     // 907f: Nur EINE Aregoland-App gleichzeitig. Muss VOR dem Fenster laufen —
     // eine zweite Instanz soll gar nichts erst aufblitzen lassen. Erst durch den
     // Hintergrund-Betrieb wird das gebraucht: Die App liegt versteckt bei der

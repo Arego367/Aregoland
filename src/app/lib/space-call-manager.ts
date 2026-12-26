@@ -43,7 +43,7 @@ import type { LiveKitManager } from '@/app/lib/livekit-manager';
 import { signalingWsUrl } from '@/app/lib/server-base';
 import { keepSessionTokenOf } from '@/app/lib/identities/haus-identity';
 import { loadFskLevel } from '@/app/lib/child-lock';
-import { isScreenCaptureCancel, isScreenShareSupported, openScreenCapture } from '@/app/lib/screen-capture';
+import { isScreenCaptureCancel, isScreenShareSupported, openScreenCapture, screenCaptureErrorText } from '@/app/lib/screen-capture';
 import { CallQuestions, EMPTY_CALL_QUESTIONS, type CallQuestionsView } from '@/app/lib/call-questions';
 import {
   houseIceFrame,
@@ -3264,6 +3264,7 @@ export class SpaceCallManager {
       if (!screenTrack) {
         this.screenStream.getTracks().forEach((t) => t.stop());
         this.screenStream = null;
+        logCallDiag('Haus-Anruf: Bildschirm teilen nicht möglich', 'keine Bildspur');
         if (this.state === 'active') this.callbacks.onScreenProblem?.('noTrack');
         return;
       }
@@ -3305,7 +3306,7 @@ export class SpaceCallManager {
         this.screenStream.getTracks().forEach((t) => { t.onended = null; t.stop(); });
         this.screenStream = null;
       }
-      logCallDiag('Haus-Anruf: Bildschirm teilen nicht möglich', String(err));
+      logCallDiag('Haus-Anruf: Bildschirm teilen nicht möglich', screenCaptureErrorText(err));
       if (this.state === 'active') this.callbacks.onScreenProblem?.('failed');
     }
   }

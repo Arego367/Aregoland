@@ -37,7 +37,7 @@
 # webkit2gtk`, cmake, ninja, gperf, ruby, unifdef, clang, the GStreamer bad
 # plugin headers, libnice, libsrtp2.
 #
-# OUR PATCHES. Three fixes on top of Ubuntu's source, in the heredocs below.
+# OUR PATCHES. Four fixes on top of Ubuntu's source, in the heredocs below.
 #
 # `dc-buffered` (3425bb): WebKit's GStreamer data channel kept the page's
 # `bufferedAmount` by adding deltas, and two racing notifications applied one
@@ -75,6 +75,27 @@
 # code (checked 26.11). The probe overwrites a 4 KB value and then needs a
 # TRUNCATE checkpoint from outside to pass.
 #
+# `screencast` (6842): „Bildschirm teilen" in the Linux app failed, by what
+# the app file carries on every computer, not only on the test VM. Five faults of
+# WebKit 2.52.6; the first four measured 26.12 with the app's own library and one
+# real getDisplayMedia, the „Cancel" and the last one read in the source:
+#   - every call to the desktop's portal had 10 ms; a portal just started or a
+#     busy computer needs hundreds (149 ms measured): no picker. Now 15 s.
+#   - the answer was listened for only after the call returned; an answer that
+#     came first was lost and the page waited for good, spinning. Now the
+#     answers are collected from the start.
+#   - only DMABuf pictures were asked for, which pipewiresrc 1.0 (Ubuntu 24.04)
+#     cannot offer: „no more input formats", a live track, never a picture. Now
+#     plain memory (1024x768 arrived).
+#   - each failure, a „Cancel" too, reached the page as „Invalid constraint".
+#     Now a cancel is NotAllowedError, anything else NotReadableError with its reason.
+#   - a capture the desktop ended left the last picture standing. Now the track ends.
+# The sixth was ours: the build server has no `pipewiresrc`, so the AppImage had
+# none. The plugin is fetched below and lies beside the library. It links the
+# computer's own libpipewire (AppImages never bundle that one). The shell takes
+# its device provider's rank away (linux_webrtc.rs), so camera and microphone
+# keep their way.
+#
 # USE_LIBRICE stays off: ICE runs through libnice (the GStreamer `nice`
 # plugin), as in every distribution build; librice is not packaged for
 # Ubuntu 24.04, and with WebRTC on its default would demand it (first run,
@@ -91,7 +112,7 @@ fail() { log "ERROR: $*" >&2; exit 1; }
 
 # What a finished build says in READY (`mark …`). A cache with another mark is
 # built again; cc-action's webkit-build button reads this line from main.
-BUILD_MARK='release dc-buffered pad-1.24 ls-wal'
+BUILD_MARK='release dc-buffered pad-1.24 ls-wal screencast'
 
 VERSION="$(dpkg-query -W -f='${Version}' libwebkit2gtk-4.1-0)"
 [ -n "$VERSION" ] || fail "libwebkit2gtk-4.1-0 is not installed"
@@ -99,7 +120,8 @@ DEST="$CACHE/$VERSION"
 LIB="$DEST/usr/lib/$ARCH_DIR"
 
 # `release`: built with NDEBUG (3425aw); `dc-buffered`: our patch is in (3425bb);
-# `pad-1.24`: the second one is in (5133); `ls-wal`: the third (5342).
+# `pad-1.24`: the second one is in (5133); `ls-wal`: the third (5342);
+# `screencast`: the fourth, and the PipeWire plugin lies beside the library (6842).
 if [ "${1:-}" != "--force" ] && grep -qxF "mark $BUILD_MARK" "$DEST/READY" 2>/dev/null && [ "$(readlink "$CACHE/current" 2>/dev/null)" = "$VERSION" ]; then
 	log "up to date: $VERSION"
 	exit 0
@@ -264,6 +286,387 @@ patch -d "$SRC" -p1 --forward --no-backup-if-mismatch >"$WORK/patch-ls.log" 2>&1
 PATCH
 log "patched (ls-wal)"
 
+patch -d "$SRC" -p1 --forward --no-backup-if-mismatch >"$WORK/patch-sc.log" 2>&1 <<'PATCH' || { cat "$WORK/patch-sc.log"; fail "our screencast patch does not apply"; }
+--- a/Source/WebCore/platform/mediastream/gstreamer/DesktopPortal.cpp
++++ b/Source/WebCore/platform/mediastream/gstreamer/DesktopPortal.cpp
+@@ -40,6 +40,10 @@
+ namespace WebCore {
+ 
+ static const Seconds s_dbusCallTimeout = 10_ms;
++// Aregoland 6842: a portal that has just been started, or a busy computer, answers
++// after hundreds of milliseconds; with 10 ms the picker never came.
++static const Seconds s_screenCastCallTimeout = 15_s;
++static const Seconds s_propertyTimeout = 1_s;
+ 
+ static GRefPtr<GDBusProxy> createDBusProxy(ASCIILiteral interfaceName)
+ {
+@@ -80,6 +84,7 @@
+ DesktopPortalScreenCast::DesktopPortalScreenCast(ASCIILiteral interfaceName, GRefPtr<GDBusProxy>&& proxy)
+     : DesktopPortal(interfaceName, WTF::move(proxy))
+ {
++    listenForResponses();
+ }
+ 
+ DesktopPortal::DesktopPortal(ASCIILiteral interfaceName, GRefPtr<GDBusProxy>&& proxy)
+@@ -92,7 +97,7 @@
+ {
+     auto propertiesResult = adoptGRef(g_dbus_proxy_call_sync(m_proxy.get(), "org.freedesktop.DBus.Properties.Get",
+         g_variant_new("(ss)", m_interfaceName.characters(), name.characters()), G_DBUS_CALL_FLAGS_NONE,
+-        s_dbusCallTimeout.millisecondsAs<int>(), nullptr, nullptr));
++        s_propertyTimeout.millisecondsAs<int>(), nullptr, nullptr));
+     if (propertiesResult) {
+         GRefPtr<GVariant> property;
+         g_variant_get(propertiesResult.get(), "(v)", &property.outPtr());
+@@ -101,21 +106,52 @@
+     return nullptr;
+ }
+ 
+-void DesktopPortal::waitResponseSignal(CStringView objectPath, ResponseCallback&& callback)
++DesktopPortal::~DesktopPortal()
+ {
+-    RELEASE_ASSERT(!m_currentResponseCallback);
+-    m_currentResponseCallback = WTF::move(callback);
+-    auto* connection = g_dbus_proxy_get_connection(m_proxy.get());
+-    auto signalId = g_dbus_connection_signal_subscribe(connection, "org.freedesktop.portal.Desktop", "org.freedesktop.portal.Request",
+-        "Response", objectPath.utf8(), nullptr, G_DBUS_SIGNAL_FLAGS_NO_MATCH_RULE, reinterpret_cast<GDBusSignalCallback>(+[](GDBusConnection*, const char* /* senderName */, const char* /* objectPath */, const char* /* interfaceName */, const char* /* signalName */, GVariant* parameters, gpointer userData) {
++    if (m_responseSignalId)
++        g_dbus_connection_signal_unsubscribe(g_dbus_proxy_get_connection(m_proxy.get()), m_responseSignalId);
++}
++
++// Aregoland 6842: the portal may answer a request before the call that made it
++// returns. Subscribing only then lost that answer and the page waited for good,
++// so the answers are collected from the start and looked up by their path.
++void DesktopPortal::listenForResponses()
++{
++    m_responses = adoptGRef(g_hash_table_new_full(g_str_hash, g_str_equal, g_free, reinterpret_cast<GDestroyNotify>(g_variant_unref)));
++    m_responseSignalId = g_dbus_connection_signal_subscribe(g_dbus_proxy_get_connection(m_proxy.get()), "org.freedesktop.portal.Desktop", "org.freedesktop.portal.Request",
++        "Response", nullptr, nullptr, G_DBUS_SIGNAL_FLAGS_NO_MATCH_RULE, reinterpret_cast<GDBusSignalCallback>(+[](GDBusConnection*, const char* /* senderName */, const char* objectPath, const char* /* interfaceName */, const char* /* signalName */, GVariant* parameters, gpointer userData) {
+             auto& self = *reinterpret_cast<DesktopPortal*>(userData);
+-            self.notifyResponse(parameters);
++            g_hash_table_replace(self.m_responses.get(), g_strdup(objectPath), g_variant_ref(parameters));
+         }), this, nullptr);
++}
+ 
+-    while (m_currentResponseCallback)
+-        g_main_context_iteration(nullptr, false);
+-
+-    g_dbus_connection_signal_unsubscribe(connection, signalId);
++std::optional<uint32_t> DesktopPortal::waitResponseSignal(CStringView objectPath, ResponseCallback&& callback)
++{
++    RELEASE_ASSERT(!m_isWaitingForResponse);
++    m_isWaitingForResponse = true;
++    GRefPtr<GVariant> parameters;
++    bool portalWasThere = false;
++    while (true) {
++        parameters = static_cast<GVariant*>(g_hash_table_lookup(m_responses.get(), objectPath.utf8()));
++        if (parameters)
++            break;
++        GUniquePtr<char> owner(g_dbus_proxy_get_name_owner(m_proxy.get()));
++        if (owner)
++            portalWasThere = true;
++        else if (portalWasThere)
++            break;
++        g_main_context_iteration(nullptr, TRUE);
++    }
++    m_isWaitingForResponse = false;
++    if (!parameters) {
++        callback(nullptr);
++        return std::nullopt;
++    }
++    g_hash_table_remove(m_responses.get(), objectPath.utf8());
++    uint32_t response = 2;
++    g_variant_get(parameters.get(), "(u@a{sv})", &response, nullptr);
++    callback(parameters.get());
++    return response;
+ }
+ 
+ bool DesktopPortalCamera::isCameraPresent()
+@@ -205,7 +241,7 @@
+ 
+     GUniqueOutPtr<GError> error;
+     auto result = adoptGRef(g_dbus_proxy_call_sync(m_proxy.get(), "CreateSession", g_variant_new("(a{sv})", &options),
+-        G_DBUS_CALL_FLAGS_NONE, s_dbusCallTimeout.millisecondsAs<int>(), nullptr, &error.outPtr()));
++        G_DBUS_CALL_FLAGS_NONE, s_screenCastCallTimeout.millisecondsAs<int>(), nullptr, &error.outPtr()));
+     if (error) {
+         gst_printerrln("Unable to create a Deskop portal session: %s", error->message);
+         return { };
+@@ -214,7 +250,11 @@
+     GUniqueOutPtr<char> objectPathChars;
+     g_variant_get(result.get(), "(o)", &objectPathChars.outPtr());
+     auto objectPath = GMallocString::unsafeAdoptFromUTF8(WTF::move(objectPathChars));
+-    waitResponseSignal(toCStringView(objectPath));
++    auto response = waitResponseSignal(toCStringView(objectPath));
++    if (!response || *response) {
++        gst_printerrln("The Desktop portal opened no session");
++        return { };
++    }
+ 
+     auto sessionPath = makeStringByReplacingAll(objectPath.span(), "/request/"_s, "/session/"_s);
+     sessionPath = makeStringByReplacingAll(sessionPath, token, sessionToken);
+@@ -245,7 +285,7 @@
+ 
+     GUniqueOutPtr<GError> error;
+     auto result = adoptGRef(g_dbus_proxy_call_sync(m_proxy.get(), "SelectSources",
+-        g_variant_new("(oa{sv})", m_path.ascii().data(), &options), G_DBUS_CALL_FLAGS_NONE, s_dbusCallTimeout.millisecondsAs<int>(), nullptr, &error.outPtr()));
++        g_variant_new("(oa{sv})", m_path.ascii().data(), &options), G_DBUS_CALL_FLAGS_NONE, s_screenCastCallTimeout.millisecondsAs<int>(), nullptr, &error.outPtr()));
+     if (error) {
+         gst_printerrln("SelectSources error: %s", error->message);
+         return nullptr;
+@@ -263,7 +303,7 @@
+ 
+     GUniqueOutPtr<GError> error;
+     auto result = adoptGRef(g_dbus_proxy_call_sync(m_proxy.get(), "Start",
+-        g_variant_new("(osa{sv})", m_path.ascii().data(), "", &options), G_DBUS_CALL_FLAGS_NONE, s_dbusCallTimeout.millisecondsAs<int>(), nullptr, &error.outPtr()));
++        g_variant_new("(osa{sv})", m_path.ascii().data(), "", &options), G_DBUS_CALL_FLAGS_NONE, s_screenCastCallTimeout.millisecondsAs<int>(), nullptr, &error.outPtr()));
+     if (error) {
+         gst_printerrln("Start error: %s", error->message);
+         return nullptr;
+@@ -278,7 +318,7 @@
+     g_variant_builder_init(&options, G_VARIANT_TYPE_VARDICT);
+     GUniqueOutPtr<GError> error;
+     auto result = adoptGRef(g_dbus_proxy_call_with_unix_fd_list_sync(m_proxy.get(), "OpenPipeWireRemote",
+-        g_variant_new("(oa{sv})", m_path.ascii().data(), &options), G_DBUS_CALL_FLAGS_NONE, s_dbusCallTimeout.millisecondsAs<int>(), nullptr, &fdList.outPtr(), nullptr, &error.outPtr()));
++        g_variant_new("(oa{sv})", m_path.ascii().data(), &options), G_DBUS_CALL_FLAGS_NONE, s_screenCastCallTimeout.millisecondsAs<int>(), nullptr, &fdList.outPtr(), nullptr, &error.outPtr()));
+     if (error) {
+         gst_printerrln("Unable to open pipewire remote. Error: %s", error->message);
+         return { };
+@@ -296,13 +336,9 @@
+     nodeData.fd = fd;
+     nodeData.path = path();
+     nodeData.caps = adoptGRef(gst_caps_new_empty_simple("video/x-raw"));
+-    gst_caps_set_features_simple(nodeData.caps.get(), gst_caps_features_new("memory:DMABuf", nullptr));
+-
+-#if GST_CHECK_VERSION(1, 24, 0)
+-    auto fourcc = gst_video_dma_drm_fourcc_from_format(GST_VIDEO_FORMAT_BGRA);
+-    auto drmFormat = GMallocString::unsafeAdoptFromUTF8(gst_video_dma_drm_fourcc_to_string(fourcc, 0));
+-    gst_caps_set_simple(nodeData.caps.get(), "format", G_TYPE_STRING, "DMA_DRM", "drm-format", G_TYPE_STRING, drmFormat.utf8(), nullptr);
+-#endif
++    // Aregoland 6842: upstream asks for DMABuf only. pipewiresrc 1.0 cannot offer that
++    // format (nor can a desktop without DRI3): „no more input formats", a live track and
++    // never a picture. Plain memory is what every compositor offers.
+     return nodeData;
+ }
+ 
+--- a/Source/WebCore/platform/mediastream/gstreamer/DesktopPortal.h
++++ b/Source/WebCore/platform/mediastream/gstreamer/DesktopPortal.h
+@@ -38,19 +38,27 @@
+     WTF_DEPRECATED_MAKE_FAST_ALLOCATED(DesktopPortal);
+ public:
+     DesktopPortal(ASCIILiteral, GRefPtr<GDBusProxy>&&);
+-    virtual ~DesktopPortal() = default;
++    virtual ~DesktopPortal();
+ 
+     GRefPtr<GVariant> getProperty(ASCIILiteral name);
+ 
+     using ResponseCallback = CompletionHandler<void(GVariant*)>;
+-    void waitResponseSignal(CStringView objectPath, ResponseCallback&& = [](auto*) { });
++    // Aregoland 6842: the portal's response code (0 = done, 1 = the person said no),
++    // std::nullopt when the portal went away.
++    std::optional<uint32_t> waitResponseSignal(CStringView objectPath, ResponseCallback&& = [](auto*) { });
++    bool isWaitingForResponse() const { return m_isWaitingForResponse; }
+ 
+     void notifyResponse(GVariant* parameters) { m_currentResponseCallback(parameters); }
+ 
+ protected:
++    void listenForResponses();
++
+     ASCIILiteral m_interfaceName;
+     GRefPtr<GDBusProxy> m_proxy;
+     ResponseCallback m_currentResponseCallback;
++    GRefPtr<GHashTable> m_responses;
++    unsigned m_responseSignalId { 0 };
++    bool m_isWaitingForResponse { false };
+ };
+ 
+ class DesktopPortalCamera : public DesktopPortal {
+--- a/Source/WebCore/platform/mediastream/gstreamer/GStreamerCaptureDeviceManager.h
++++ b/Source/WebCore/platform/mediastream/gstreamer/GStreamerCaptureDeviceManager.h
+@@ -32,6 +32,7 @@
+ #include "GUniquePtrGStreamer.h"
+ #include "PipeWireCaptureDevice.h"
+ #include "PipeWireCaptureDeviceManager.h"
++#include "RealtimeMediaSource.h"
+ #include "RealtimeMediaSourceCenter.h"
+ #include "RealtimeMediaSourceFactory.h"
+ #include <wtf/Forward.h>
+@@ -149,6 +150,8 @@
+     Vector<CaptureDevice> m_devices;
+ 
+     HashMap<String, std::unique_ptr<PipeWireNodeData>> m_sessions;
++    // Aregoland 6842: why a capture was not opened, kept for the request that follows its validation.
++    HashMap<String, CaptureSourceError> m_failures;
+     RefPtr<DesktopPortalScreenCast> m_portal;
+ };
+ 
+--- a/Source/WebCore/platform/mediastream/gstreamer/GStreamerCapturer.cpp
++++ b/Source/WebCore/platform/mediastream/gstreamer/GStreamerCapturer.cpp
+@@ -238,7 +238,19 @@
+     gst_element_set_start_time(m_pipeline.get(), GST_CLOCK_TIME_NONE);
+ 
+     registerActivePipeline(m_pipeline);
+-    connectSimpleBusMessageCallback(pipeline());
++    // Aregoland 6842: a screen that stops coming (the desktop's own „stop sharing", a closed
++    // window) ends the capture; upstream only logged the error and the last picture stood.
++    connectSimpleBusMessageCallback(pipeline(), [weakThis = ThreadSafeWeakPtr { *this }, isScreen = !!m_pipewireDevice](GstMessage* message) {
++        if (!isScreen || (GST_MESSAGE_TYPE(message) != GST_MESSAGE_ERROR && GST_MESSAGE_TYPE(message) != GST_MESSAGE_EOS))
++            return;
++        callOnMainThread([weakThis] {
++            if (RefPtr protectedThis = weakThis.get()) {
++                protectedThis->forEachObserver([](auto& observer) {
++                    observer.captureEnded();
++                });
++            }
++        });
++    });
+ 
+     auto source = createSource();
+     auto converter = createConverter();
+--- a/Source/WebCore/platform/mediastream/gstreamer/GStreamerDisplayCaptureDeviceManager.cpp
++++ b/Source/WebCore/platform/mediastream/gstreamer/GStreamerDisplayCaptureDeviceManager.cpp
+@@ -24,6 +24,7 @@
+ #if ENABLE(MEDIA_STREAM) && USE(GSTREAMER)
+ #include "GStreamerCaptureDeviceManager.h"
+ 
++#include "GStreamerCommon.h"
+ #include "GStreamerVideoCaptureSource.h"
+ #include "PipeWireCaptureDevice.h"
+ #include <wtf/UUID.h>
+@@ -68,14 +69,33 @@
+         return GStreamerVideoCaptureSource::createPipewireSource(WTF::move(pipewireCaptureDevice), WTF::move(hashSalts), constraints);
+     }
+ 
++    // Aregoland 6842: this runs twice per request, first to validate it, then to open it.
++    // What ended the first run is told to the second, so the page learns the reason (and a
++    // „Cancel" stays a cancel) and the picker does not come twice.
++    if (auto failure = m_failures.takeOptional(device.persistentId()))
++        return CaptureSourceOrError(WTF::move(*failure));
++    auto refuse = [&](ASCIILiteral message, MediaAccessDenialReason reason) {
++        CaptureSourceError error { String { message }, reason };
++        m_failures.set(device.persistentId(), error);
++        return CaptureSourceOrError(WTF::move(error));
++    };
++
++    if (m_portal && m_portal->isWaitingForResponse())
++        return refuse("The picker is open already"_s, MediaAccessDenialReason::PermissionDenied);
++
++    ensureGStreamerInitialized();
++    auto factory = adoptGRef(gst_element_factory_find("pipewiresrc"));
++    if (!factory)
++        return refuse("No pipewiresrc: the PipeWire plugin of GStreamer is missing"_s, MediaAccessDenialReason::HardwareError);
++
+     if (!m_portal)
+         m_portal = DesktopPortalScreenCast::create();
+     if (!m_portal)
+-        return CaptureSourceOrError({ { }, MediaAccessDenialReason::PermissionDenied });
++        return refuse("The desktop has no screen-cast portal"_s, MediaAccessDenialReason::HardwareError);
+ 
+     auto session = m_portal->createScreencastSession();
+     if (!session)
+-        return CaptureSourceOrError({ { }, MediaAccessDenialReason::PermissionDenied });
++        return refuse("The desktop portal opened no screen-cast session"_s, MediaAccessDenialReason::HardwareError);
+ 
+     // FIXME: Maybe check this depending on device.type().
+     auto outputType = GStreamerDisplayCaptureDeviceManager::PipeWireOutputType::Monitor | GStreamerDisplayCaptureDeviceManager::PipeWireOutputType::Window;
+@@ -94,21 +114,26 @@
+ 
+     auto result = session->selectSources(options);
+     if (!result)
+-        return CaptureSourceOrError({ { }, MediaAccessDenialReason::PermissionDenied });
++        return refuse("The desktop portal took no sources"_s, MediaAccessDenialReason::HardwareError);
+ 
+     GUniqueOutPtr<char> objectPathChars;
+     g_variant_get(result.get(), "(o)", &objectPathChars.outPtr());
+     auto objectPath = GMallocString::unsafeAdoptFromUTF8(WTF::move(objectPathChars));
+-    m_portal->waitResponseSignal(toCStringView(objectPath));
++    auto sourcesResponse = m_portal->waitResponseSignal(toCStringView(objectPath));
++    if (!sourcesResponse || *sourcesResponse)
++        return refuse("The desktop portal refused the sources"_s, MediaAccessDenialReason::HardwareError);
+ 
+     result = session->start();
+     if (!result)
+-        return CaptureSourceOrError({ { }, MediaAccessDenialReason::PermissionDenied });
++        return refuse("The desktop portal did not start the picker"_s, MediaAccessDenialReason::HardwareError);
+ 
+     std::optional<uint32_t> nodeId;
+     g_variant_get(result.get(), "(o)", &objectPathChars.outPtr());
+     objectPath = GMallocString::unsafeAdoptFromUTF8(WTF::move(objectPathChars));
+-    m_portal->waitResponseSignal(toCStringView(objectPath), [&nodeId](GVariant* parameters) mutable {
++    auto startResponse = m_portal->waitResponseSignal(toCStringView(objectPath), [&nodeId](GVariant* parameters) mutable {
++        if (!parameters)
++            return;
++
+         uint32_t portalResponse;
+         GRefPtr<GVariant> responseData;
+         g_variant_get(parameters, "(u@a{sv})", &portalResponse, &responseData.outPtr());
+@@ -134,14 +159,17 @@
+         }
+     });
+ 
++    if (startResponse && *startResponse == 1)
++        return refuse("The person closed the picker"_s, MediaAccessDenialReason::PermissionDenied);
++
+     if (!nodeId) {
+         WTFLogAlways("Unable to retrieve display capture session data");
+-        return CaptureSourceOrError({ { } , MediaAccessDenialReason::PermissionDenied });
++        return refuse("The desktop portal named no stream"_s, MediaAccessDenialReason::HardwareError);
+     }
+ 
+     auto nodeData = session->openPipewireRemote();
+     if (!nodeData)
+-        return CaptureSourceOrError({ { }, MediaAccessDenialReason::PermissionDenied });
++        return refuse("The desktop portal opened no PipeWire remote"_s, MediaAccessDenialReason::HardwareError);
+ 
+     nodeData->objectId = *nodeId;
+     PipeWireCaptureDevice pipewireCaptureDevice { *nodeData, device.persistentId(), device.type(), device.label(), device.groupId() };
+--- a/Source/WebCore/platform/mediastream/gstreamer/GStreamerVideoCaptureSource.cpp
++++ b/Source/WebCore/platform/mediastream/gstreamer/GStreamerVideoCaptureSource.cpp
+@@ -203,6 +203,9 @@
+ void GStreamerVideoCaptureSource::captureEnded()
+ {
+     m_capturer->stop();
++    // Aregoland 6842: the page's track ends too.
++    if (m_capturer->isCapturingDisplay())
++        captureFailed();
+ }
+ 
+ void GStreamerVideoCaptureSource::captureDeviceUpdated(const GStreamerCaptureDevice& device)
+--- a/Source/WebCore/platform/mediastream/gstreamer/PipeWireCaptureDeviceManager.cpp
++++ b/Source/WebCore/platform/mediastream/gstreamer/PipeWireCaptureDeviceManager.cpp
+@@ -58,6 +58,13 @@
+     callback();
+     return;
+ #endif
++    // Aregoland 6842: the shell takes the provider's rank away. The app brings the PipeWire
++    // plugin for the screen only; camera and microphone keep their own way.
++    if (m_pipewireDeviceProvider && gst_plugin_feature_get_rank(GST_PLUGIN_FEATURE_CAST(gst_device_provider_get_factory(m_pipewireDeviceProvider.get()))) == GST_RANK_NONE) {
++        callback();
++        return;
++    }
++
+     if (!m_pipewireDeviceProvider || !gstObjectHasProperty(GST_OBJECT_CAST(m_pipewireDeviceProvider.get()), "fd"_s)) {
+         GST_WARNING("PipeWire Device Provider is missing or too old. Please install PipeWire >= 0.3.64.");
+         callback();
+--- a/Source/WebCore/platform/mediastream/RealtimeMediaSourceCenter.cpp
++++ b/Source/WebCore/platform/mediastream/RealtimeMediaSourceCenter.cpp
+@@ -226,8 +226,14 @@
+             continue;
+ 
+         auto sourceOrError = displayCaptureFactory().createDisplayCaptureSource(device, MediaDeviceHashSalts { hashSalts }, &request.videoConstraints, request.pageIdentifier);
+-        if (!sourceOrError)
++        if (!sourceOrError) {
++#if USE(GSTREAMER)
++            // Aregoland 6842: opened again when the request is allowed, the device then
++            // says why it failed. Dropped here, every reason became „Invalid constraint".
++            displayDeviceInfo.append({ 0, device });
++#endif
+             continue;
++        }
+ 
+         if (auto invalidConstraint = RefPtr { sourceOrError.captureSource }->hasAnyInvalidConstraint(request.videoConstraints)) {
+             if (firstInvalidConstraint == MediaConstraintType::Unknown)
+PATCH
+log "patched (screencast)"
+
 # Ubuntu's compiler flags (hardening, no LTO), without debug info — the
 # shipped library is stripped anyway, and the info would take ~10 GB here.
 export DEB_BUILD_MAINT_OPTIONS="hardening=+all optimize=-lto"
@@ -346,6 +749,11 @@ if command -v xvfb-run >/dev/null && python3 -c 'import gi' 2>/dev/null; then
 else
 	log "probe skipped (no xvfb-run or python3-gi)"
 fi
+
+# 6842: GStreamer's PipeWire plugin, Ubuntu's own package, unpacked beside the library.
+mkdir -p "$WORK/pipewire"
+( cd "$WORK/pipewire" && apt-get download gstreamer1.0-pipewire && dpkg-deb -x gstreamer1.0-pipewire_*.deb x ) >"$WORK/pipewire.log" 2>&1 || { cat "$WORK/pipewire.log"; fail "gstreamer1.0-pipewire"; }
+install -D -m 0644 "$WORK/pipewire/x/usr/lib/$ARCH_DIR/gstreamer-1.0/libgstpipewire.so" "$TMP_LIB/gstreamer-1.0/libgstpipewire.so" || fail "no libgstpipewire.so in gstreamer1.0-pipewire"
 
 printf 'version %s\nbuilt %s\nflags WEB_RTC GSTREAMER_WEBRTC MEDIA_STREAM\nmark %s\n' "$VERSION" "$(date -u +%FT%TZ)" "$BUILD_MARK" >"$DEST.tmp/READY"
 rm -rf "$DEST"

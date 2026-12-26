@@ -71,6 +71,16 @@ export function isScreenCaptureCancel(err: unknown): boolean {
   return err instanceof DOMException && err.name === 'NotAllowedError' && !/by system/i.test(err.message);
 }
 
+/**
+ * 6842: a failed capture for the call diagnostics. WebKit's `OverconstrainedError`
+ * is no `Error`: as a string it reads „[object OverconstrainedError]" and names nothing.
+ */
+export function screenCaptureErrorText(err: unknown): string {
+  const e = err as { name?: unknown; message?: unknown; constraint?: unknown } | null;
+  if (!e || typeof e !== 'object' || typeof e.name !== 'string') return String(err);
+  return [e.name, e.message, e.constraint].filter((part) => typeof part === 'string' && part).join(': ');
+}
+
 // ── 5060bb: the iPhone's small window while sharing ─────────────────────────
 
 /**

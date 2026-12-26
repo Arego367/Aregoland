@@ -47,6 +47,12 @@
 //! `hold_malloc_bounds` holds it where glibc starts, before WebKit's processes
 //! start and inherit it.
 //!
+//! SHARING THE SCREEN (6842). WebKit reads the picked screen through GStreamer's
+//! PipeWire plugin, which the AppImage brings. The same plugin also offers
+//! PipeWire's cameras and microphones and would push the ways in use aside
+//! (V4L2, PulseAudio). `keep_capture_devices` takes the rank of its device list
+//! away before WebKit's processes start; the screen's own element is not touched.
+//!
 //! AN AGED WEB PROCESS. The batches do not free everything: on the kind2 test
 //! VM the web process stood at 12658 open files after 7 h 16 min (9685
 //! sockets, 2953 eventfds), and from then on its peer lines offered only their
@@ -218,6 +224,18 @@ pub fn hold_malloc_bounds() {
             std::env::set_var(name, "131072");
         }
     }
+}
+
+/// 6842: the PipeWire plugin serves the screen only (see the top). Called first in
+/// `run`, before any thread runs: WebKit's processes read it at their start.
+pub fn keep_capture_devices() {
+    let name = "GST_PLUGIN_FEATURE_RANK";
+    let ours = "pipewiredeviceprovider:NONE";
+    let value = match std::env::var(name) {
+        Ok(set) if !set.is_empty() => format!("{set},{ours}"),
+        _ => ours.to_string(),
+    };
+    std::env::set_var(name, value);
 }
 
 pub fn raise_open_files() {
