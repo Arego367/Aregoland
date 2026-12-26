@@ -8,7 +8,8 @@
  * told through its signal); `resume` goes on with the scenario that was cut
  * off, then round on. Before each scenario it loads dev's newer build, if
  * there is one (new-code.ts), and picks the next one anew (3550, `orderRound`):
- * a change that just reached dev goes ahead of the turning rest.
+ * a change that just reached dev goes ahead of the turning rest. 6816c: a
+ * standing role has no turning rest, it uses the app like people (everyday.ts).
  */
 
 import { useSyncExternalStore } from 'react';
@@ -17,13 +18,14 @@ import { probeDevice, type ProbeQuestion } from '@/app/lib/testmode/device-probe
 import { CATEGORIES, orderRound, roundQueue, runnableScenarios, type Category, type LastRun, type Scenario } from '@/app/lib/testmode/scenarios';
 import { startTestLoop, type ScenarioResult, type TestLoop } from '@/app/lib/testmode/runner';
 import { madeUpOrdersError, sweepMadeUpOrders, tidyTestNotes } from '@/app/lib/testmode/note-tidy';
+import { actPauseMs, owed, shuffledActs, STANDING_ROLES, UPKEEP, withTrail } from '@/app/lib/testmode/everyday';
 import { SCENARIO_CATALOG } from '@/app/lib/testmode/catalog';
 import { isScriptRole, SCRIPT_ROLE_SCENARIOS } from '@/app/lib/testmode/script-roles';
 import { reportQueue, reportResult } from '@/app/lib/testmode/report';
 import { loadTestCore } from '@/app/lib/testmode/testmode-core';
 import { cardsReady, whenCards } from '@/app/lib/core/app-core';
 import { startPageLoad } from '@/app/lib/testmode/page-load';
-import { partnersNow } from '@/app/lib/testmode/peer';
+import { partnersNow, setPartnerPick } from '@/app/lib/testmode/peer';
 import { heldForAwayPartner } from '@/app/lib/testmode/partner-away';
 import { heldForNewCode, reloadAgedPage, reloadForNewCode } from '@/app/lib/testmode/new-code';
 import { holdsReload, houseCallHeld, noteReload, partnerCallRuns, setPausedByPerson, setRoundBusy } from '@/app/lib/testmode/partner-half';
@@ -260,6 +262,14 @@ function noteForRepeat(r: ScenarioResult): void {
   repeatNext = !r.ok && !wasRepeat ? r.scenario : null;
 }
 
+/**
+ * 6816c: the everyday act done last, and until when the device rests after it.
+ * What a change lifts, an order and a red's repeat do not wait for the rest.
+ */
+let actDone: string | null = null;
+let actNow: string | null = null;
+let restUntil = 0;
+
 function putOffNow(now = Date.now()): string[] {
   for (const [id, until] of putOff) if (until <= now) putOff.delete(id);
   return [...putOff.keys()];
@@ -305,7 +315,11 @@ function round(probed: ReadonlySet<Capability>, startWith: Scenario | null, role
   // 3964: a scenario on the tester's order is never in the round (order.ts).
   const catalog = all.filter((s) => !s.onOrder);
   let measured = probed;
+  // 6816c: a standing role uses the app like people once no change waits (everyday.ts).
+  const everyday = (STANDING_ROLES as readonly string[]).includes(role);
   return async () => {
+    actNow = null;
+    setPartnerPick('first');
     // 3483: dev has a newer build → load it before the next scenario, not after days.
     // 3489: not while a partner's call is due or runs here.
     // 7025: nor while the caller of a call lost here still waits for it.
@@ -342,6 +356,8 @@ function round(probed: ReadonlySet<Capability>, startWith: Scenario | null, role
       const s = catalog.find((x) => x.id === again);
       if (s && s.needs.every((n) => caps.has(n)) && await mayRun(s)) {
         repeating = s.id;
+        // The same partner again, or the second run would answer another question.
+        if (everyday) setPartnerPick('same');
         return [s];
       }
     }
@@ -354,9 +370,35 @@ function round(probed: ReadonlySet<Capability>, startWith: Scenario | null, role
       if (resumed && await mayRun(resumed)) return [resumed];
     }
     first = false;
-    // 3815: the whole queue from now to the KZ — its head is the one starting now.
-    void reportQueue(roundQueue(catalog, caps, touched, lastRun, PAGE_LOADED_AT));
-    return firstRunnable(orderRound(list, touched, lastRun, PAGE_LOADED_AT));
+    const queue = roundQueue(catalog, caps, touched, lastRun, PAGE_LOADED_AT);
+    const turning = orderRound(list, touched, lastRun, PAGE_LOADED_AT);
+    if (!everyday) {
+      // 3815: the whole queue from now to the KZ — its head is the one starting now.
+      void reportQueue(queue);
+      return firstRunnable(turning);
+    }
+    const now = Date.now();
+    const lifted = new Set(queue.filter((e) => e.st === 'vorn').map((e) => e.id));
+    // A daily one that is red waits RED_AGAIN_MS, not its day (`runnable` holds it back, so it is added here).
+    const off = putOffNow(now);
+    const redAgain = catalog.filter((s) => !list.includes(s) && (s.everyMs ?? 0) >= 24 * 60 * 60_000 && lastRun(s.id)?.red === true
+      && owed(s.id, lastRun(s.id), now) && s.needs.every((n) => caps.has(n)) && !off.includes(s.id));
+    const due = [...turning, ...redAgain].filter((s) => lifted.has(s.id) || owed(s.id, lastRun(s.id), now));
+    // Upkeep first: a fresh device needs its contacts and its house before the rest means anything.
+    const waiting = [...due.filter((s) => s.id in UPKEEP), ...due.filter((s) => !(s.id in UPKEEP))];
+    const acts = shuffledActs(list, actDone);
+    const resting = !waiting.length && now < restUntil;
+    if (!resting) {
+      // The queue names what this device will run: what waits, then the acts.
+      const shown = new Set([...waiting, ...acts].map((s) => s.id));
+      void reportQueue(queue.filter((e) => e.st !== 'reihe' || shown.has(e.id)));
+    }
+    const next = await firstRunnable(waiting);
+    if (next.length || resting) return next;
+    setPartnerPick('random');
+    const act = await firstRunnable(acts);
+    actNow = act[0]?.id ?? null;
+    return act;
   };
 }
 
@@ -392,6 +434,7 @@ function go(role: string, caps: ReadonlySet<Capability>, startWith: Scenario | n
       void reportResult(ended);
     }
   }
+  const everyday = (STANDING_ROLES as readonly string[]).includes(role);
   loop = startTestLoop({
     role,
     pauseMs: PAUSE_MS,
@@ -418,10 +461,11 @@ function go(role: string, caps: ReadonlySet<Capability>, startWith: Scenario | n
       }
       record(r);
       noteForRepeat(r);
+      if (actNow === result.scenario) { actDone = actNow; restUntil = Date.now() + actPauseMs(); }
       set({ current: null });
       // 5341b: the scenarios' deletion notes do not pile up for 180 days.
       tidyTestNotes();
-      await reportResult(r);
+      await reportResult(everyday ? withTrail(r) : r);
     },
   });
 }

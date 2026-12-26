@@ -22305,7 +22305,8 @@ const houseLine = scenarioOf({
  * 6526: on the standing Testhaus (card 6.73) — the leave names the Testhaus,
  * its founder and this device's own roster row, and is signed and checked
  * only: never parked, applied or sent, so this device stays a member. `key`
- * takes the founder's key from the Testhaus' own roster. Made-up stay: the
+ * takes the founder's key from the Testhaus' own roster (on the founder's
+ * device another member's, 6816a). Made-up stay: the
  * foreign sender (a stranger the real house has none of), the wrong key of
  * `key`, and on the founder's own device the founder of `sign`/`check` (a
  * founder does not leave its own house — it hands it over, 6.117).
@@ -22345,9 +22346,14 @@ const houseLeave = scenarioOf({
       });
     }
     await ctx.step('key', async () => {
-      const jwk = await rosterDeviceKey(sp, th.founder);
-      if (!jwk) throw new Error('aus der Mitgliederliste des Testhauses kommt kein Schlüssel, der zur Kennung des Gründers passt');
-      if ((await deriveDeviceIdFromJwk(jwk)) !== th.founder) throw new Error('der Schlüssel aus der Mitgliederliste passt nicht zur Kennung des Gründers');
+      // 6816a: the founder's own row carries no key on the founder's device in a house it
+      // never opened — nobody seals to himself. There another member's key is read.
+      const whose = th.me === th.founder
+        ? (sp.members ?? []).find((m) => m.deviceId !== th.me && m.signalBundle?.publicKeyJwk)?.deviceId ?? th.founder
+        : th.founder;
+      const jwk = await rosterDeviceKey(sp, whose);
+      if (!jwk) throw new Error(`aus der Mitgliederliste des Testhauses kommt kein Schlüssel, der zur Kennung ${whose === th.founder ? 'des Gründers' : 'des Mitglieds'} passt`);
+      if ((await deriveDeviceIdFromJwk(jwk)) !== whose) throw new Error('der Schlüssel aus der Mitgliederliste passt nicht zu seiner Kennung');
       const founderRow = { deviceId: th.founder, role: 'founder', signalBundle: { publicKeyJwk: other.jwk, bundle: {} } };
       const wrong = { members: [founderRow] } as unknown as Pick<Space, 'members'>;
       if (await rosterDeviceKey(wrong, th.founder)) throw new Error('ein Schlüssel, der nicht zur Kennung des Gründers passt, wurde genommen');

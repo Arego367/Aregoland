@@ -122,13 +122,25 @@ export function contactIds(): Set<string> {
   return new Set(loadContacts().map((c) => c.deviceId));
 }
 
-/** The first partner that is already a contact — the one a scenario talks to. */
+/**
+ * 6816c: which contact {@link partnerContact} takes — the first (a check, as
+ * ever), any (an everyday act), or the one it took last (a red's repeat).
+ */
+type PartnerPick = 'first' | 'random' | 'same';
+let partnerPick: PartnerPick = 'first';
+let pickedLast: string | null = null;
+export function setPartnerPick(pick: PartnerPick): void { partnerPick = pick; }
+
+/** The partner that is already a contact — the one a scenario talks to. */
 export async function partnerContact(): Promise<Partner> {
   // 3522bs: never a script role — its browser is off between device checks.
-  const p = (await partners()).find((x) => isContact(x.deviceId) && !isScriptRole(x.role));
+  const able = (await partners()).filter((x) => isContact(x.deviceId) && !isScriptRole(x.role));
+  const p = partnerPick === 'random' ? able[Math.floor(Math.random() * able.length)]
+    : (partnerPick === 'same' ? able.find((x) => x.deviceId === pickedLast) : undefined) ?? able[0];
   if (!p) throw new Error('kein Partner-Gerät ist Kontakt (erst „Kontakte“ unter Verbindung)');
   // 6991: picked to be asked — an invite or a queued order carries no test text.
   askedAt.set(p.deviceId, Date.now());
+  pickedLast = p.deviceId;
   return p;
 }
 
