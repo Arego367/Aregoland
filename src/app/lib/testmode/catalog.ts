@@ -21239,8 +21239,8 @@ const houseNodeCall = scenarioOf({
             const said = partnerSaid(member.deviceId, nonce);
             // 7089: the member hears nothing when this device never got there — so say where it stands.
             const here = c.sfuWay();
-            if (said !== null) throw new Error(`${member.role}: ${said} · hier: ${here.mode}, ${here.tries} Versuche${here.error ? `, zuletzt „${here.error}“` : ''}, Mikrofon ${c.isMicEnabled() ? 'an' : 'aus'}, dort ${c.sfuMicMuted() === null ? 'keins' : c.sfuMicMuted() ? 'stumm' : 'nicht stumm'}`);
-            if (here.tries < 2) throw new Error('der verlorene erste Versuch zum Video-Server kam nicht vor');
+            if (said !== null) throw new Error(`${member.role}: ${said} · hier: ${here.mode}, ${here.tries} Versuche, ${here.failed} gescheitert${here.error ? `, zuletzt „${here.error}“` : ''}, Mikrofon ${c.isMicEnabled() ? 'an' : 'aus'}, dort ${c.sfuMicMuted() === null ? 'keins' : c.sfuMicMuted() ? 'stumm' : 'nicht stumm'}`);
+            if (here.failed < 1) throw new Error('der verlorene erste Versuch zum Video-Server kam nicht vor');
             if (c.getMode() !== 'sfu') throw new Error(`der Anruf ging hier nicht auf den Video-Server des Knotens (${c.sfuWay().error ?? 'kein Wechsel'})`);
             testhausDiag('node-call-sfu', sp.id);
           });

@@ -814,10 +814,12 @@ export class SpaceCallManager {
   }
   /** 5661d: why the last move to the SFU failed (diagnostics), or null. */
   private sfuError: string | null = null;
-  sfuWay(): { mode: SpaceCallMode; available: boolean; error: string | null; tries: number } {
-    return { mode: this.mode, available: this.machine.read().sfuAvailable, error: this.sfuError, tries: this.sfuTries };
+  sfuWay(): { mode: SpaceCallMode; available: boolean; error: string | null; tries: number; failed: number } {
+    return { mode: this.mode, available: this.machine.read().sfuAvailable, error: this.sfuError, tries: this.sfuTries, failed: this.sfuFailed };
   }
+  /** 7089: over the whole call, not per move — a call may go to the SFU, back to the mesh and there again. */
   private sfuTries = 0;
+  private sfuFailed = 0;
   /** 7089 (test devices, `house.node-call` step `sfu`): the next try to reach the SFU fails, as when the way there blips. */
   loseNextSfuTry(): void { this.sfuTryLost = true; }
   private sfuTryLost = false;
@@ -1349,6 +1351,8 @@ export class SpaceCallManager {
     this.allowedDeviceIds = opts?.allowedDeviceIds ?? null;
     this.receiveVideo = opts?.receiveVideo === true;
     const run = ++this.joinRun;
+    this.sfuTries = 0;
+    this.sfuFailed = 0;
     this.nodeNo = null;
     this.act({ e: 'join', spaceId, deviceId, mediaType, e2ee: !!this.e2ee });
 
@@ -1805,12 +1809,13 @@ export class SpaceCallManager {
     const lastStart = Date.now() + SFU_RETRY_WITHIN_MS;
     try {
       for (let tries = 0; ; tries++) {
-        this.sfuTries = tries + 1;
+        this.sfuTries++;
         try {
           await this.joinSfu();
           return;
         } catch (err) {
           const pause = SFU_RETRY_PAUSES_MS[tries];
+          this.sfuFailed++;
           this.sfuError = err instanceof Error ? err.message : String(err);
           logCallDiag('Haus-Anruf: SFU nicht erreicht', `Versuch=${tries + 1} ${this.sfuError}`);
           if (pause === undefined || !stillIn() || Date.now() + pause > lastStart) throw err;
