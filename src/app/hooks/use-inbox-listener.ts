@@ -2,6 +2,7 @@ import { clockStamp } from "@/app/lib/clock-format";
 // 5689: content-free lines on the iPhone shell's console for the pairing check.
 import { nativeDeviceLog } from "@/app/lib/native/bridge";
 import { listenEarly } from "@/app/lib/early-events";
+import { answerInboxTaken, inboxFrameAdmitted, inboxWork } from "@/app/lib/inbox-taken";
 import { wireName } from "@/app/lib/shareable-name";
 import { acceptDeviceHoldNotice, onDeviceHoldChanged, CHILD_DEVICE_HOLDS_CHANGED_EVENT } from "@/app/lib/device-hold";
 import { useEffect } from "react";
@@ -572,7 +573,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         ...(ownSealCert ? { sealCert: ownSealCert } : {}),
         // 1859: this connection's key for server-attested frames. Only in the
         // signed `auth`, over TLS, to the server — nobody else ever sees it.
-        ...(frameKeys.get(ws) ? { frame_key: frameKeys.get(ws)!.hex } : {}),
+        // 7101: `takes` — this app answers `inbox_taken` (`inbox-taken.ts`).
+        ...(frameKeys.get(ws) ? { frame_key: frameKeys.get(ws)!.hex, takes: true } : {}),
         // 1227c: in Tauri-Webview → Session als Aregoland-Desktop registrieren,
         // damit Cross-Device-Bridge-Anfragen anderer Geräte hier landen.
         ...(isAregolandDesktop() ? { client_type: 'aregoland-desktop' } : {}),
@@ -1212,6 +1214,7 @@ export function useInboxListener(args: InboxListenerArgs) {
         // `auth.serverFrame` (1859): gesetzt allein von `ws.onmessage`, nach
         // gerechneter Beglaubigung — ein weitergereichter innerer Rahmen hat sie nie.
         if (!admitInboxMessage(msg?.type, auth).pass) return;
+        inboxFrameAdmitted(msg);
         // 3301 (F6): a frame for ANOTHER own identity on this line (tagged by
         // the server with its room or `for_identity`) never reaches the
         // branches below as the line's — it goes to that identity's instance
@@ -4571,7 +4574,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           // (Alt-Client ohne Blob oder fehlender Private-Key).
           const symSealedRaw = (msg as { sealed?: unknown }).sealed;
           const symSealed = typeof symSealedRaw === 'string' ? symSealedRaw : null;
-          void (async () => {
+          inboxWork((async () => {
             // 454r: ID↔Schlüssel-Bindung nachrechnen, bevor der Kontakt
             // gespeichert wird. Ein bösartiger Server könnte sonst ein
             // Sym-Pairing mit echter ID, aber fremdem Schlüssel ausliefern.
@@ -4739,7 +4742,7 @@ export function useInboxListener(args: InboxListenerArgs) {
 
             // 3328: once per person — see contact-added-notice.ts.
             if (noticeDue) showContactAddedNotice(p.deviceId, displayName, setToast);
-          })();
+          })());
           return;
         }
 
@@ -4756,7 +4759,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           // (Alt-Client / Ziel nicht im Verzeichnis → Sender konnte nicht sealen).
           const reqSealedRaw = (msg as { sealed?: unknown }).sealed;
           const reqSealed = typeof reqSealedRaw === 'string' ? reqSealedRaw : null;
-          void (async () => {
+          inboxWork((async () => {
             // 454r: ID↔Schlüssel-Bindung nachrechnen, bevor die Anfrage gezeigt
             // ODER (bei gelocktem Kind) an die Verwalter weitergereicht wird —
             // ein fremder Schlüssel unter echter ID wird so verworfen.
@@ -4781,7 +4784,7 @@ export function useInboxListener(args: InboxListenerArgs) {
 
             const house = (msg as { space_id?: unknown }).space_id;
             await showContactRequest(p, displayName, alId, typeof house === 'string' && house ? house : null);
-          })();
+          })());
           return;
         }
 
@@ -4827,7 +4830,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           // wenn kein Blob da ist (Alt-Client) oder mein Private-Key fehlt.
           const sealedRaw = (msg as { sealed?: unknown }).sealed;
           const sealed = typeof sealedRaw === 'string' ? sealedRaw : null;
-          void (async () => {
+          inboxWork((async () => {
             let fromDisplayName = from.displayName;
             let recId: string | null = null;
             let recName: string | null = null;
@@ -4904,7 +4907,7 @@ export function useInboxListener(args: InboxListenerArgs) {
                 tag: `aregoland-contact-share-${recId}`,
               }, { screen: 'contacts' });
             }
-          })();
+          })());
           return;
         }
 
@@ -5247,7 +5250,8 @@ export function useInboxListener(args: InboxListenerArgs) {
         if (!attestedLooking && !inOrder) { handleMessage(ws, e); return; }
         const step = async () => {
           const serverFrame = attestedLooking && await isServerFrame(e.data, frameKeys.get(ws)?.key ?? null);
-          handleMessage(ws, e, serverFrame ? { serverFrame: true } : undefined);
+          // 7101: a contact frame is answered once it is dealt with (`inbox-taken.ts`).
+          answerInboxTaken(ws, () => handleMessage(ws, e, serverFrame ? { serverFrame: true } : undefined));
         };
         const next: Promise<void> = (inOrder ?? Promise.resolve()).then(step).catch(() => {});
         inOrder = next;
@@ -5392,9 +5396,8 @@ export function useInboxListener(args: InboxListenerArgs) {
     // and not as at the last sign-on.
     listenEarly(window, GUARDIAN_RELAY_QUEUED, onOutboxChanged, 'use-inbox-listener');
 
-    // 1377f: Das Ziel sitzt im Paar-Raum mit mir → es hat mich als Kontakt.
-    // Der Server sagt einem Absender ohne Grund nicht mehr, ob seine Kopplung
-    // ankam; das hier ist der Abschluss durch das Ziel selbst.
+    // 1377f/7101: the target sits in the pair room with me → it is there; what
+    // waits for it goes out again now (`onPairPeerPresent`).
     const onPairPeer = (e: Event) => {
       const roomId = (e as CustomEvent<{ roomId?: unknown }>).detail?.roomId;
       if (!identity || typeof roomId !== 'string') return;

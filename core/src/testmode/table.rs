@@ -120,6 +120,8 @@ pub const SCENARIOS: &[Row] = &[
     // 6660: a contact out of a shared group — who gets „Einfügen", who asks the guardians (4.9, 4.15, 4.29); a co-member's request arrives with the switch off, a stranger's and a blocked member's do not (4.28, 4.30); real posts of made-up accounts, six hours apart.
     row("connection.group-contact", "connection", &[], &["4.9", "4.15", "4.28", "4.29", "4.30"], &["rule", "card", "arrives", "stranger", "blocked", "accept", "contact", "ask", "sent", "again"], Some(6.0 * HOUR)),
     row("connection.two-device-request", "connection", &[], &["4.28", "4.36"], &["once", "accept", "leftover", "opens", "decline"], Some(6.0 * HOUR)),
+    // 7101: a request and a recommendation sent while the receiver's app is closed outlast its house line, its pair room and a frozen inbox line, and arrive at the running app (4.36, 4.26, 4.28).
+    row("connection.closed-receiver", "connection", &[], &["4.26", "4.28", "4.36"], &["closed", "frozen", "opened", "answers"], Some(6.0 * HOUR)),
     // 6660: a contact link asks — nobody stands in the list before the owner's yes, also with the owner offline at the tap; somebody I have stays (4.33, 4.17).
     row("connection.contact-link", "connection", &[], &["4.33", "4.17"], &["sent", "accept", "known", "offline"], Some(6.0 * HOUR)),
     // 6660: who wrote it in a group chat — the order of names, never a device id; picture and name open the member window; a name learned later stands at old messages too (4.87, 4.15).

@@ -6,7 +6,6 @@ import eu.aregoland.app.account.DeviceKeys
 import eu.aregoland.app.account.DeviceSealKey
 import eu.aregoland.app.account.OwnFacts
 import eu.aregoland.app.core.CARD_ACCOUNT
-import eu.aregoland.app.core.CARD_CIRCLE
 import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
@@ -54,8 +53,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  *    `onPairPeerPresent`): at every sign-in of the line (`outbox` `drain`),
  *    then on the core's schedule (`resend` `plan`: every 30 s at first) while
  *    the app runs, and when the target comes online (`outbox` `online`); a
- *    target that turns up in our pair room holds me as a contact and ends the
- *    job (`pairing` `present`). Posts are counted against the server's rate
+ *    target that turns up in our pair room gets it again (`pairing`
+ *    `present`). Posts are counted against the server's rate
  *    (`pairing` `count`, `resend` `budget`).
  *
  * The proof of a redeemed code (1859): each send reads the secret of the
@@ -124,7 +123,12 @@ class PairingSend(
         }
     }
 
-    /** The other side stands in our pair room [room]: it has me as a chat, so the pairing arrived; a recommendation goes again. */
+    /**
+     * The other side stands in our pair room [room]: it is there, so what waits
+     * goes again. Nothing ends by it (7101): a co-member of a house or a group
+     * keeps that room too without holding me as a contact, and a pairing sent
+     * while its app was closed was lost the moment it opened.
+     */
     fun onPeerPresent(room: String) = later {
         val me = keys.current()?.deviceId ?: return@later
         val two = room.split(':')
@@ -133,12 +137,8 @@ class PairingSend(
         if (waiting.isEmpty()) return@later
         val plan = people(
             "pairing",
-            JSONObject().put("q", "present").put("touch", false).put("kinds", JSONArray(waiting.map { it.optString("kind") })).put("group", sitsForOtherReasons(peer)),
+            JSONObject().put("q", "present").put("touch", false).put("kinds", JSONArray(waiting.map { it.optString("kind") })),
         ) as JSONObject
-        val end = plan.getJSONArray("end")
-        for (i in 0 until end.length()) {
-            act("outbox", JSONObject().put("op", "remove").put("kind", end.getString(i)).put("target", peer).put("from", JSONObject.NULL).put("now", System.currentTimeMillis()))
-        }
         val resend = plan.getJSONArray("resend")
         for (i in 0 until resend.length()) again(waiting[resend.getInt(i)])
     }
@@ -162,18 +162,6 @@ class PairingSend(
             tick()
         }
     }
-
-    /**
-     * A co-member of a group, or a person released to this child who has not
-     * said yes, keeps the pair room without holding me as a contact (6660,
-     * 6682): then nothing ends. In doubt nothing ends either.
-     */
-    private fun sitsForOtherReasons(peer: String): Boolean = runCatching {
-        val member = core.ask(CARD_CIRCLE, "groups", JSONObject().put("q", "any").put("device", peer)) == true
-        val state = JSONObject(core.ask(CARD_ACCOUNT, "guardianState", JSONObject().put("q", "state")) as String)
-        val released = state.optJSONObject("contacts")?.optJSONObject(peer)
-        member || released?.opt("granted") == true && (released.opt("answer").orNull() ?: "accepted") != "accepted"
-    }.getOrDefault(true)
 
     /** Who is online by this frame — a key that came along, or a status `true` — gets its jobs (`onContactTargetOnline`). */
     private fun online(frame: JSONObject) {

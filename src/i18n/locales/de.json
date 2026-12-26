@@ -10740,6 +10740,15 @@
             "decline": "Nach „Ablehnen“ kommt die Anfrage auch vom zweiten Gerät nicht wieder"
           }
         },
+        "closed-receiver": {
+          "title": "Anfrage und Empfehlung an jemanden, dessen App zu ist",
+          "steps": {
+            "closed": "Startet die App des Empfängers erst, bleiben Anfrage und Empfehlung in Zustellung",
+            "frozen": "Antwortet seine App nicht, bleiben beide in Zustellung",
+            "opened": "Läuft seine App, kommen beide an",
+            "answers": "Diese App bestätigt eine Anfrage, die bei ihr ankommt"
+          }
+        },
         "contact-link": {
           "title": "Kontakt-Link fragt erst an",
           "steps": {

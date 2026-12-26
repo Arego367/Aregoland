@@ -5300,7 +5300,7 @@ function notifyFounderTransfer(deviceId, payload) {
   let delivered = false;
   if (sockets) {
     for (const ws of sockets) {
-      if (ws.readyState === 1) { try { ws.send(msg); delivered = true; } catch {} }
+      if (ws.readyState === 1) { try { ws.send(msg); if (hearsInbox(ws)) delivered = true; } catch {} }
     }
   }
   if (!delivered) { try { wakeupTargetDevices(String(deviceId)); } catch {} }
@@ -11363,7 +11363,7 @@ function sendToProvenSessions(deviceId, payload, opts = {}) {
     if (ws.readyState !== 1) continue;
     const session = wsSessions.get(ws);
     if (!session || !session.auth_owner || session.device_id !== deviceId) continue;
-    try { ws.send(opts.attest ? attestedFor(ws, payload) : payload); delivered = true; } catch {}
+    try { ws.send(opts.attest ? attestedFor(ws, payload) : payload); if (hearsInbox(ws)) delivered = true; } catch {}
   }
   // 3301 (F6): lines carrying this id as a further identity get the frame
   // tagged with it — never as if it were the line's own.
@@ -11387,9 +11387,21 @@ function sendToIdentityLines(deviceId, payload, opts = {}) {
     if (ws.readyState !== 1) continue;
     const session = wsSessions.get(ws);
     if (!session || !session.auth_owner || !session.identities?.has(deviceId)) continue;
-    try { ws.send(opts.attest ? attestedFor(ws, tagged) : tagged); sent++; } catch {}
+    try { ws.send(opts.attest ? attestedFor(ws, tagged) : tagged); if (hearsInbox(ws)) { sent++; opts.heardOn?.push(ws); } } catch {}
   }
   return sent;
+}
+
+/**
+ * 7101: does this line hear the server's inbox frames? `onlineUsers` holds every
+ * proven line of a device, also those of a house room (MLS, channel, call),
+ * which read their own room and drop everything else. Only the inbox line logs
+ * in with a frame key. Counting the others as „delivered" ended the sender's
+ * job and left out the wake-up while the target's app was still starting.
+ */
+function hearsInbox(ws) {
+  const session = wsSessions.get(ws);
+  return !!session && !!session.auth_owner && !!session.frame_key;
 }
 
 /**
@@ -12217,12 +12229,14 @@ function deliverLiveOnly(targetDeviceId, raw, opts = {}) {
   const text = typeof raw === 'string' ? raw : raw.toString();
   // 1859: `attest` — this frame is the server's own word (see `attestedFor`).
   const out = (s) => (opts.attest ? attestedFor(s, text) : text);
+  // 7101: only a line that hears the inbox counts; `heardOn` names them to the caller.
   let delivered = 0;
+  const count = (ws) => { if (hearsInbox(ws)) { delivered++; opts.heardOn?.push(ws); } };
   const direct = onlineUsers.get(targetDeviceId);
   if (direct && direct.size > 0) {
     for (const s of direct) {
       if (s.readyState === 1) {
-        try { s.send(out(s)); delivered++; } catch { /* ignore */ }
+        try { s.send(out(s)); count(s); } catch { /* ignore */ }
       }
     }
   }
@@ -12235,7 +12249,7 @@ function deliverLiveOnly(targetDeviceId, raw, opts = {}) {
   if (fallback) {
     for (const s of fallback.sockets) {
       if (s.readyState === 1) {
-        try { s.send(out(s)); delivered++; } catch { /* ignore */ }
+        try { s.send(out(s)); count(s); } catch { /* ignore */ }
       }
     }
     if (delivered > 0) {
@@ -12249,6 +12263,34 @@ function deliverLiveOnly(targetDeviceId, raw, opts = {}) {
     if (delivered > 0) return { delivered: true, buffered: false, viaFallback: true };
   }
   return { delivered: false, buffered: false, viaFallback: false };
+}
+
+/**
+ * 7101: hands a contact frame (pairing, request, recommendation) over and says
+ * what the sender may know of it (`zustellAuskunft`). A written socket is not an
+ * arrival: a frozen phone keeps its line open and the frame dies with the app.
+ * So an app that says `takes` at its login gets the frame with a `hand` and
+ * answers `inbox_taken` once it has dealt with it; only then it counts as
+ * delivered, and else the sender's job stays and goes again. The answer says
+ * nothing of WHAT the app did with it (shown, blocked, declined all answer
+ * alike). Without a reason for the pair the answer is `null` at once: waiting
+ * would tell by its length who is online. Nothing is stored beyond the wait.
+ */
+const INBOX_TAKEN_WAIT_MS = 5_000;
+const inboxHands = new Map(); // hand → { lines: ws[], done: (taken: boolean) => void }
+
+async function handToInbox(senderId, targetId, frame, spaceId = null) {
+  const hand = nodeRandomBytes(12).toString('hex');
+  const lines = [];
+  const { delivered } = deliverLiveOnly(targetId, JSON.stringify({ ...frame, hand }), { attest: true, heardOn: lines });
+  const known = zustellAuskunft(senderId, targetId, delivered, spaceId);
+  // An app from before 7101 answers nothing: its written line counts as before.
+  if (known !== true || lines.some((ws) => !wsSessions.get(ws)?.takes)) return known;
+  return new Promise((resolve) => {
+    const done = (taken) => { clearTimeout(timer); inboxHands.delete(hand); resolve(taken); };
+    const timer = setTimeout(() => done(false), INBOX_TAKEN_WAIT_MS);
+    inboxHands.set(hand, { lines, done });
+  });
 }
 
 /**
@@ -15115,7 +15157,7 @@ function answerJoinRequest({ user_id, space_id, gruender_id, action, space_name,
   let delivered = false;
   if (userSockets) {
     for (const ws of userSockets) {
-      if (ws.readyState === 1) { ws.send(notify); delivered = true; }
+      if (ws.readyState === 1) { ws.send(notify); if (hearsInbox(ws)) delivered = true; }
     }
   }
   // 3382ag: a requester who asked as a further identity (a Haus profile,
@@ -15475,7 +15517,7 @@ function setVerifiedAccountFsk(deviceId, newFsk) {
     const parentSockets = onlineUsers.get(parentId);
     let delivered = false;
     if (parentSockets) {
-      for (const ws of parentSockets) { if (ws.readyState === 1) { try { ws.send(notify); delivered = true; } catch {} } }
+      for (const ws of parentSockets) { if (ws.readyState === 1) { try { ws.send(notify); if (hearsInbox(ws)) delivered = true; } catch {} } }
     }
     if (!delivered) wakeupTargetDevices(parentId); // 379a: kein Puffer, nur Weck-Ruf
   }
@@ -15653,7 +15695,7 @@ function linkedFallbackIds(targetDeviceId) {
  * contact request) — the same live sockets, its own or a linked device's.
  */
 function wouldDeliverLive(targetDeviceId) {
-  const open = (sockets) => !!sockets && [...sockets].some((s) => s.readyState === 1);
+  const open = (sockets) => !!sockets && [...sockets].some((s) => s.readyState === 1 && hearsInbox(s));
   if (open(onlineUsers.get(targetDeviceId))) return true;
   const fallback = getOnlineLinkedFallbackSockets(targetDeviceId);
   return !!fallback && open(fallback.sockets);
@@ -16860,7 +16902,7 @@ function pushToGuardianDevices(guardianDeviceId, payload, excludeId, opts = {}) 
     let delivered = false;
     if (sockets) {
       // 1859: `attest` — see `attestedFor`.
-      for (const ws of sockets) { if (ws.readyState === 1) { try { ws.send(opts.attest ? attestedFor(ws, data) : data); delivered = true; } catch {} } }
+      for (const ws of sockets) { if (ws.readyState === 1) { try { ws.send(opts.attest ? attestedFor(ws, data) : data); if (hearsInbox(ws)) delivered = true; } catch {} } }
     }
     // 379a: offline → kein 24-h-Puffer mehr, nur Weck-Ruf. Das auslösende Gerät
     // reicht die Änderung beim nächsten direkten Treffen über den Geräte-Sync nach.
@@ -18412,23 +18454,23 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // 2943 (Aras 2943s/2943af): a target below 12 with a guardian gets such a
       // request only via its guardians (see `isContactFrameGuarded`).
       const symGuarded = requestAllowed && isContactFrameGuarded(targetId, senderId);
-      const envelope = JSON.stringify({
+      const frame = {
         type: 'sym_pairing',
         payload,
         ...(sealed ? { sealed } : {}),
         ...(requestAllowed ? { request_allowed: true } : {}),
         ...(symGuarded ? { guarded: true } : {}),
-      });
+      };
       // 1859: attested — the target takes a pairing only as the server's word.
-      const result = deliverLiveOnly(targetId, envelope, { attest: true });
+      const delivered = await handToInbox(senderId, targetId, frame);
       res.writeHead(202, { 'Content-Type': 'application/json' });
       // 1377f: `delivered` nur mit Grund (`zustellAuskunft`), sonst `null` —
       // dieselbe Antwort für online, offline und unbekannt. `viaFallback` ist
       // weg: es sagte zusätzlich, ob ein ANDERES Gerät des Ziels da ist, und
       // niemand las es.
       res.end(JSON.stringify({
-        delivered: zustellAuskunft(senderId, targetId, result.delivered),
-        buffered: result.buffered,
+        delivered,
+        buffered: false,
       }));
     } catch {
       res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -18570,20 +18612,20 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // only hears of the decision. Decided here (`isContactFrameGuarded`), not
       // by the 16 switch — the app never shows a `guarded` frame to the child.
       const guarded = isContactFrameGuarded(targetId, senderId);
-      const envelope = JSON.stringify({
+      const frame = {
         type: 'contact_request', payload, ...(sealed ? { sealed } : {}), ...(guarded ? { guarded: true } : {}),
         // 6660w: which switch the target's own bolt asks — this house's or the other.
         ...(requestSpace ? { space_id: requestSpace } : {}),
-      });
+      };
       // 1859: attested — the four gates above (signature, rate, block, switch)
       // hold only if the target cannot be reached around them by the relay.
-      const result = deliverLiveOnly(targetId, envelope, { attest: true });
+      const delivered = await handToInbox(senderId, targetId, frame, requestSpace);
       res.writeHead(202, { 'Content-Type': 'application/json' });
       // 1377f: `delivered` nur mit Grund. Kommt die Anfrage aus einem Haus, nennt
       // der Absender es (`space_id`) — das ist der Grund aus Zeile 2 in 1377h.
       res.end(JSON.stringify({
-        delivered: zustellAuskunft(senderId, targetId, result.delivered, requestSpace),
-        buffered: result.buffered,
+        delivered,
+        buffered: false,
       }));
     } catch {
       res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -18877,22 +18919,22 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // the mark lets the app drop it. From 12 on a shared contact reaches the
       // child like anyone's (4.26 „Teilen").
       const shareGuarded = isContactFrameGuarded(targetId, senderId);
-      const envelope = JSON.stringify({
+      const frame = {
         type: 'contact_share',
         payload,
         ...(shareGuarded ? { guarded: true } : {}),
         ...(sealed ? { sealed } : {}),
         ...(recId && recName ? { recommended: { deviceId: recId, displayName: recName, ...(recKey ? { publicKeyJwk: recKey } : {}) } } : {}),
-      });
+      };
       // 2943 (step C MED 6): attested — the gates above hold only if the target
       // cannot be reached around them by the relay (which refuses the type now).
-      const result = deliverLiveOnly(targetId, envelope, { attest: true });
+      const delivered = await handToInbox(senderId, targetId, frame);
       res.writeHead(202, { 'Content-Type': 'application/json' });
       // 1377f: wie `/sym-pairing`. Der Empfänger einer Empfehlung ist Kontakt
       // des Absenders — der Grund ist der Paar-Raum.
       res.end(JSON.stringify({
-        delivered: zustellAuskunft(senderId, targetId, result.delivered),
-        buffered: result.buffered,
+        delivered,
+        buffered: false,
       }));
     } catch {
       res.writeHead(400, { 'Content-Type': 'application/json' });
@@ -20666,7 +20708,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
           // `delivered` bleibt für diesen Socket falsch: sind ALLE Geräte
           // verstopft, greift unten der Weck-Ruf (behandelt wie offline).
           if (ws.readyState === 1 && ws.bufferedAmount <= SPACE_SYNC_SOCKET_BUFFER_LIMIT) {
-            ws.send(msg); delivered = true; syncKopien++;
+            ws.send(msg); if (hearsInbox(ws)) delivered = true; syncKopien++;
           }
         }
       }
@@ -23021,7 +23063,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       let schluesselKopien = 0;
       if (userSockets) {
         for (const ws of userSockets) {
-          if (ws.readyState === 1) { ws.send(msg); delivered = true; schluesselKopien++; }
+          if (ws.readyState === 1) { ws.send(msg); if (hearsInbox(ws)) delivered = true; schluesselKopien++; }
         }
       }
       // 2957dn: like `/space-sync` (3382ag) — a member that is a Haus profile
@@ -27224,7 +27266,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const kindSockets = onlineUsers.get(child_id);
       if (kindSockets) {
         for (const ws of kindSockets) {
-          if (ws.readyState === 1) { ws.send(notify); delivered = true; }
+          if (ws.readyState === 1) { ws.send(notify); if (hearsInbox(ws)) delivered = true; }
         }
       }
       // 483h: KEIN Server-Offline-Puffer mehr für die Kontakt-Freigabe. Ist das
@@ -27421,7 +27463,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       const kindSockets = onlineUsers.get(child_id);
       if (kindSockets) {
         for (const ws of kindSockets) {
-          if (ws.readyState === 1) { ws.send(notify); delivered = true; }
+          if (ws.readyState === 1) { ws.send(notify); if (hearsInbox(ws)) delivered = true; }
         }
       }
       // 483h: Ist das Kind offline, hält das VERWALTER-Gerät die Zusage lokal
@@ -34637,6 +34679,13 @@ wss.on('connection', (ws, req) => {
     // frame as proof. Same kinds and the same pots as `POST /push/wakeup`; no
     // test and no delay (those stay with the signed request). The answer is the
     // HTTP status the request would have got, under the frame's `req`.
+    if (msg.type === 'inbox_taken') {
+      // 7101: the app dealt with a contact frame (`handToInbox`) — only from a line that got it.
+      const open = typeof msg.hand === 'string' ? inboxHands.get(msg.hand) : null;
+      if (open?.lines.includes(ws)) open.done(true);
+      return;
+    }
+
     if (msg.type === 'push_wakeup') {
       const session = wsSessions.get(ws);
       const req = typeof msg.req === 'string' ? msg.req.slice(0, 32) : '';
@@ -34916,6 +34965,7 @@ wss.on('connection', (ws, req) => {
       // receives nothing from the server that would need it.
       const frameKey = authOwner ? readFrameKey(msg.frame_key) : null;
       if (frameKey) session.frame_key = frameKey;
+      if (frameKey && msg.takes === true) session.takes = true; // 7101: answers `inbox_taken`
       wsSessions.set(ws, session);
       // 1822: der `join inbox:<me>` der App kam meist schon vor diesem Nachweis
       // an — sein Platz im Raum wird jetzt genommen (`inboxPlatzNehmen`).
@@ -36158,7 +36208,7 @@ wss.on('connection', (ws, req) => {
       const sockets = onlineUsers.get(childId);
       if (sockets) {
         for (const s of sockets) {
-          if (s.readyState === 1) { try { s.send(attestedFor(s, payload)); delivered = true; } catch {} }
+          if (s.readyState === 1) { try { s.send(attestedFor(s, payload)); if (hearsInbox(s)) delivered = true; } catch {} }
         }
       }
       if (!delivered) wakeupTargetDevices(childId);

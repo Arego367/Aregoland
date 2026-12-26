@@ -30,7 +30,7 @@
  * für dieses Paar einen Grund kennt (Verzeichnis, gemeinsames Haus, Kontakt im
  * Paar-Raum, Familie, eigenes Konto) — sonst `null`, dieselbe Antwort für
  * online, offline und unbekannt. Ein Auftrag ohne Auskunft bleibt liegen, bis
- * das ZIEL ihn abschließt (`onPairingAnswered`, `onPairPeerPresent`), und
+ * das ZIEL ihn abschließt (`onPairingAnswered`), und
  * endet sonst nach 7 Tagen mit Hinweis (`noteEndedContactOutbox`).
  */
 
@@ -379,7 +379,7 @@ function resolveTargetName(targetDeviceId: string, fromIdentityId?: string): str
  *    nicht, ob es ankam. Bis dahin stand hier „unverändert lassen" — ein
  *    Auftrag, der noch nicht in der Warteschlange stand, wäre damit still
  *    verloren gewesen, sobald das Ziel offline war (P16). Abgeschlossen wird er
- *    jetzt vom Ziel selbst (`onPairingAnswered`, `onPairPeerPresent`).
+ *    jetzt vom Ziel selbst (`onPairingAnswered`).
  *  - 4xx (z.B. `requests_disabled`) → Anfrage abgelehnt → keinen Auftrag halten.
  *  - 429 (`rate_limit`) is no refusal: the server's minute was full. A queued
  *    job stays exactly as it is (deadline, marks); a new one is queued, so the
@@ -740,15 +740,17 @@ async function postContactRequest(
     // Queued (delivery follows once the target is there and its key learned) — „Anfrage gesendet".
     return plan.ret ?? { ok: true };
   }
-  // 371c: no key in the outbox — a retry reads the learned key afresh. 3301
-  // (H4d): a profile's job keeps the key it was handed (`keepHanded`).
+  // 7101: the job keeps the key it was handed (`keepHanded`; until then only a
+  // profile's, 3301 H4d) — a resend had else no key when the server knows none
+  // of the target. A key learned meanwhile still goes first (371c).
   const job: ContactOutboxItem = {
     kind: "contact-request",
     targetDeviceId,
     targetDisplayName: resolveTargetName(targetDeviceId, from),
     ...(spaceId ? { spaceId } : {}),
     queuedAt: Date.now(),
-    ...(from ? { fromIdentityId: from, ...(plan.keepHanded && handedKey ? { recipientPublicKeyJwk: handedKey } : {}) } : {}),
+    ...(from ? { fromIdentityId: from } : {}),
+    ...(plan.keepHanded && handedKey ? { recipientPublicKeyJwk: handedKey } : {}),
   };
   // 4351k: the job stands before the request goes out (see `parkBeforeSend`).
   const parkedNow = parkBeforeSend(job);
@@ -1077,8 +1079,7 @@ export function flushContactOutbox(identity: UserIdentity | null, now = Date.now
   // answers `null`; parked for a day, a leg that missed the code owner's line
   // in its ~22 s burst never arrived (one pairing in four or five). The owner
   // overwrites a repeated pairing (`saveContact`), and the job ends as soon as
-  // the owner answers or turns up in the pair room (`onPairingAnswered`,
-  // `onPairPeerPresent`).
+  // the owner answers (`onPairingAnswered`) or the server names it delivered.
   // 3882b: which jobs go is the core's rule (`people/outbox.rs`, query `drain`).
   const items = JSON.parse(peopleAsk<string>("outbox", { q: "drain", now, touch })) as ContactOutboxItem[];
   clearHeldDrain();
@@ -1280,25 +1281,18 @@ export function onPairingAnswered(peerDeviceId: string, fromIdentityId?: string)
 }
 
 /**
- * 1377f — Das Ziel sitzt im Paar-Raum mit mir. Dort sitzt es nur, wenn SEINE
- * App mich als Chat hat (der Server lässt nur die zwei im Namen genannten und
- * nachgewiesenen Geräte hinein): Kopplung und Anfrage an ihn sind damit
- * erledigt. Eine Empfehlung dagegen NICHT — dass es mich als Kontakt hat, sagt
- * nichts darüber, ob meine Empfehlung ankam. Sie geht darum jetzt neu hinaus:
- * mit dem Paar-Raum hat der Server einen Grund und sagt die Zustellung ehrlich.
+ * 1377f/7101 — the target sits in the pair room with me: it is there, and with
+ * the room the server has a reason and says honestly whether a frame was handed
+ * over. So everything waiting for it goes out again now; what arrives ends then
+ * (`delivered: true`, or the target's own answer).
  */
 export function onPairPeerPresent(identity: UserIdentity | null, peerDeviceId: string): void {
   if (!identity || !peerDeviceId) return;
   const items = getContactOutboxForTarget(peerDeviceId);
-  // 4458z (core `present`): the pairing and the request end; the
-  // recommendations go again — not for a touch account (456).
-  // 6660: a co-member sits there for the group's messages, contact or not — then
-  // nothing ends, everything goes again. 6682: likewise a person released to this
-  // child who has not said yes — their app keeps the room for a stranger's row too.
-  const plan = pairingAsk<{ end: ContactOutboxItem["kind"][]; resend: number[] }>({
-    q: "present", touch: requiresTouchToSign(identity), kinds: items.map((i) => i.kind), group: isMemberOfAnyGroup(peerDeviceId) || (releaseAnswerHere(peerDeviceId) ?? "accepted") !== "accepted",
-  });
-  for (const kind of plan.end) removeContactOutbox(kind, peerDeviceId);
+  // 7101 (core `present`): not for a touch account (456). Nothing ends here — a
+  // co-member of a house or a group, or an app with a stranger's row, sits in
+  // this room without holding me.
+  const plan = pairingAsk<{ resend: number[] }>({ q: "present", touch: requiresTouchToSign(identity), kinds: items.map((i) => i.kind) });
   const again = plan.resend.map((i) => items[i]);
   if (again.length === 0) return;
   void (async () => {

@@ -25,6 +25,7 @@ import type { TestRoleName } from '@/app/lib/testmode/roles-api';
 import { deriveDeviceIdFromJwk } from '@/app/auth/crypto';
 import { pushSignedStringV2, PUSH_SIG_V2 } from '@/app/lib/signal/push-wakeup';
 import { createSpaceId } from '@/app/lib/space-id';
+import { createFrameKey } from '@/app/lib/server-frame-proof';
 import { socketCensus } from '@/app/lib/socket-census';
 
 /** The device that keeps the scenario accounts and runs their scenarios. */
@@ -214,9 +215,22 @@ export async function openLine(server: VirtualServer, signal?: AbortSignal, paus
 /**
  * A proven line for `acc` (the line-bound session proof `auth_v 3`, the same
  * two signatures as `getLineProof`). The caller closes it.
+ *
+ * 7101: `ear` — `inbox` (default) is the app's inbox line: it logs in with a
+ * frame key and confirms every contact frame; `frozen` is the same line of an
+ * app that no longer runs behind it; `side` is a house room's line, which hears
+ * nothing of the inbox.
  */
-export async function goOnline(server: VirtualServer, acc: VirtualAccount, sealCert?: unknown): Promise<VirtualLine> {
+export async function goOnline(server: VirtualServer, acc: VirtualAccount, sealCert?: unknown, ear: 'inbox' | 'frozen' | 'side' = 'inbox'): Promise<VirtualLine> {
   const ws = await openLine(server);
+  const frameKey = ear === 'side' ? '' : createFrameKey();
+  if (ear === 'inbox') {
+    ws.addEventListener('message', (ev) => {
+      let hand: unknown;
+      try { hand = (JSON.parse(String(ev.data)) as { hand?: unknown }).hand; } catch { return; }
+      if (typeof hand === 'string') ws.send(JSON.stringify({ type: 'inbox_taken', hand }));
+    });
+  }
   try {
     const challenge = nextFrame(ws, 'auth_challenge', 10_000);
     ws.send(JSON.stringify({ type: 'auth_challenge_request' }));
@@ -227,12 +241,13 @@ export async function goOnline(server: VirtualServer, acc: VirtualAccount, sealC
     const timestamp = Date.now().toString();
     const signature = await signAs(acc, `aregoland/ws-session/v1|${acc.id}|${sessionJwk.x}|${sessionJwk.y}|${timestamp}`);
     const binding = base64(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, session.privateKey,
-      new TextEncoder().encode(`aregoland/ws-bind/v1|${acc.id}|${nonce}|auth|`)));
+      new TextEncoder().encode(`aregoland/ws-bind/v1|${acc.id}|${nonce}|auth|${frameKey}`)));
     const ok = nextFrame(ws, 'auth_ok', 10_000);
     ws.send(JSON.stringify({
       type: 'auth', deviceId: acc.id, publicKeyJwk: acc.jwk, signature, timestamp,
       auth_v: 3, session_jwk: sessionJwk, binding, hideOnlineStatus: true, watchIds: [],
       ...(sealCert ? { sealCert } : {}),
+      ...(frameKey ? { frame_key: frameKey, takes: true } : {}),
     }));
     const msg = await ok;
     if (msg.proven !== true) throw new Error('der Server nahm den Nachweis nicht an');

@@ -9,8 +9,8 @@
 //!   caller handed, else the saved contact's — each only when it fits the
 //!   target id (374, 3301, 3347j); the house it comes from, else the queued
 //!   job's (1377f); without a key it is queued and counts as sent, a touch
-//!   account's own send marks that it asked for the key (3711); a profile's
-//!   job keeps the key it was handed (3301).
+//!   account's own send marks that it asked for the key (3711); the
+//!   job keeps the key it was handed (3301, 7101).
 //! * **After a request went out** — a wake when it was taken but not handed
 //!   live (746, 1377f; at most once a day, the outbox's claim); the answer:
 //!   sent, „takes no requests" (403 `requests_disabled`, 343c) or failed.
@@ -50,7 +50,7 @@ pub const BACKOFF_MS: [f64; 3] = [500.0, 1500.0, 4500.0];
 pub const SYM_GAPS_MS: [f64; 5] = [1500.0, 2500.0, 5000.0, 7000.0, 6000.0];
 /// The kinds the timed resend carries (2955bw), in its order.
 pub const RESENT_KINDS: [&str; 2] = ["contact-request", "sym-pairing"];
-/// What the target's answer — its pairing, or it sitting in the pair room — ends (1377f): never a recommendation.
+/// What the target's answer — its pairing — ends (1377f): never a recommendation.
 pub const ANSWER_ENDS: [&str; 2] = ["sym-pairing", "contact-request"];
 /// Offline, the timed resend looks again after this (the schedule stays).
 pub const OFFLINE_LOOK_MS: f64 = 30_000.0;
@@ -96,9 +96,8 @@ pub enum Query {
     Count { posts: Vec<f64>, now: f64 },
     /// Whether the timed resend runs for this account.
     Resends { touch: bool },
-    /// A peer in the pair room: which of its jobs (their kinds) end, which go again.
-    /// `group`: the target stands in a group with me (6660) — the pair room is then the group's too.
-    Present { touch: bool, kinds: Vec<String>, group: bool },
+    /// A peer in the pair room: which of its jobs (their kinds) go again. None ends (7101).
+    Present { touch: bool, kinds: Vec<String> },
     /// Whether a target that came online gets its jobs now.
     Online { touch: bool, taken: bool },
     /// The 1:1 room of two devices (`deriveRoomId`; the delivery's pair room) —
@@ -161,7 +160,7 @@ pub fn query_of(q: &str, m: &mut Members) -> Result<Query, String> {
         "drainHeld" => Query::DrainHeld { touch: flag(m, "touch")?, held: m.strings("held")?, frees: numbers(m, "frees")?, now: m.number("now")? },
         "count" => Query::Count { posts: numbers(m, "posts")?, now: m.number("now")? },
         "resends" => Query::Resends { touch: flag(m, "touch")? },
-        "present" => Query::Present { touch: flag(m, "touch")?, kinds: m.strings("kinds")?, group: flag(m, "group")? },
+        "present" => Query::Present { touch: flag(m, "touch")?, kinds: m.strings("kinds")? },
         "online" => Query::Online { touch: flag(m, "touch")?, taken: flag(m, "taken")? },
         "room" => Query::Room { a: m.string("a")?, b: m.string("b")? },
         "payload" => Query::Payload {
@@ -187,7 +186,7 @@ pub fn request(from_outbox: bool, profile: bool, unverified: bool, approved: boo
             "restart": restart, "refuse": false, "key": null, "space": space, "queue": true,
             "askMark": !from_outbox && !profile && touch, "ret": { "ok": true },
         }),
-        Some(k) => json!({ "restart": restart, "refuse": false, "key": k, "space": space, "queue": false, "keepHanded": profile && handed }),
+        Some(k) => json!({ "restart": restart, "refuse": false, "key": k, "space": space, "queue": false, "keepHanded": handed }),
     }
 }
 
@@ -353,13 +352,15 @@ pub fn query(q: Query) -> Result<Value, CoreError> {
             json!(kept)
         }
         Query::Resends { touch } => json!(!touch),
-        Query::Present { touch, kinds, group } => {
-            // 6660: a co-member's app keeps the pair room for the group's messages —
-            // sitting in it does not say that it holds me as a contact. Nothing ends;
-            // the target is there, so everything goes again (with the pair room the
-            // server says honestly whether it handed it over).
-            let resend: Vec<usize> = if touch { Vec::new() } else { kinds.iter().enumerate().filter(|(_, k)| group || k.as_str() == "contact-share").map(|(i, _)| i).collect() };
-            json!({ "end": if kinds.is_empty() || group { json!([]) } else { json!(ANSWER_ENDS) }, "resend": resend })
+        Query::Present { touch, kinds } => {
+            // 7101: sitting in the pair room says only that the target is there, not
+            // that it holds me: a house or group co-member and a stranger's chat row
+            // keep that room too. Until 7101 the pairing and the request ended here
+            // unsent, and a request asked while the target was away was lost the
+            // moment it opened its app. Nothing ends; everything goes again, and with
+            // the pair room the server says honestly whether it was handed over.
+            let resend: Vec<usize> = if touch { Vec::new() } else { (0..kinds.len()).collect() };
+            json!({ "resend": resend })
         }
         Query::Online { touch, taken } => json!(!touch || taken),
         Query::Request { from_outbox, profile, unverified, approved, touch, learned, handed, saved, space, queued_space } => {
@@ -391,9 +392,11 @@ pub fn query(q: Query) -> Result<Value, CoreError> {
         },
         Query::Payload { device_id, name, public_key_jwk, al_id, personal, now, n } => json!(payload(&device_id, &name, &public_key_jwk, al_id.as_deref(), personal, now, &n)?),
         Query::Room { a, b } => json!(crate::transport::delivery::rule::pair_room(&a, &b)),
-        Query::Redeliver { kind, profile, has_key, has_recommended } => match kind.as_str() {
+        Query::Redeliver { kind, has_key, has_recommended, .. } => match kind.as_str() {
             "sym-pairing" => json!({ "path": "sym", "passKey": true }),
-            "contact-request" => json!({ "path": "request", "passKey": profile && has_key }),
+            // 7101: the key the person's tap had goes with every resend — a target
+            // the server knows no key of was else never asked again.
+            "contact-request" => json!({ "path": "request", "passKey": has_key }),
             "contact-share" if has_recommended => json!({ "path": "share", "passKey": false }),
             _ => json!({ "path": null, "passKey": false }),
         },

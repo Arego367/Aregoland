@@ -24,8 +24,9 @@
  * (Verzeichnis, gemeinsames Haus, Kontakt, Familie, eigenes Konto). Ohne Grund
  * antwortet er `delivered: null` — dieselbe Antwort für online, offline und
  * unbekannt. Ein solcher Auftrag bleibt hier liegen, bis das ZIEL ihn
- * abschließt: durch seine Antwort (ein `sym_pairing` von ihm) oder dadurch,
- * dass es im Paar-Raum sitzt, also den Kontakt hat.
+ * abschließt: durch seine Antwort (ein `sym_pairing` von ihm). 7101: dass es im
+ * Paar-Raum sitzt, beendet nichts — dort sitzt auch ein Haus-Mitglied, das mich
+ * nicht als Kontakt hat; es löst nur den nächsten Versuch aus.
  *
  * 1874 — DIESELBE ZUSAGE WIE ALLES ANDERE ZWISCHEN MENSCHEN: SIEBEN TAGE, UND
  * DER EINTRAG BLEIBT LIEGEN.
@@ -84,7 +85,7 @@ export interface ContactOutboxItem {
   targetDeviceId: string;
   /** Anzeigename des Ziels, falls lokal bekannt — nur für die Hinweis-Karte. */
   targetDisplayName?: string;
-  /** Sym-Pairing: der in-hand Empfänger-Pubkey (366x: erneutes Sealen des Namens). */
+  /** The receiver's public key as the send had it, for sealing again (pairing 366x, request 7101). */
   recipientPublicKeyJwk?: JsonWebKey | null;
   /** Empfehlung („Teilen", 343b): die empfohlene Karte. 1377f: samt dem
    *  öffentlichen Schlüssel der empfohlenen Person — ohne ihn kann der

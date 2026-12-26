@@ -17217,6 +17217,39 @@ const twoDeviceRequest = scenarioOf({
 });
 
 /**
+ * 7101 (card 4.36): sent while the receiver's app is closed, there after opening
+ * (closed-receiver-check.ts). `closed` — only the receiver's house line stands,
+ * the jobs stay; `frozen` — an inbox line nobody answers on, the jobs stay;
+ * `opened` — both arrive and end; `answers` — this app confirms what it got.
+ */
+const closedReceiver = scenarioOf({
+  id: 'connection.closed-receiver',
+  timeoutMs: 420_000,
+  async run(ctx) {
+    await whenCards();
+    const { identity, manager } = getTestBridge();
+    const why = isChildLocked() ? 'the account is locked: it asks and recommends nobody by itself'
+      : isAccountUnverified() ? 'level 0 without proof meets the wall'
+        : requiresTouchToSign(identity) ? 'the key asks for a touch: nothing goes out again by itself' : null;
+    if (why) { for (const s of ['closed', 'frozen', 'opened', 'answers']) ctx.skip(s, why); return; }
+    const { closedReceiverRun } = await import('@/app/lib/testmode/closed-receiver-check');
+    let run: Awaited<ReturnType<typeof closedReceiverRun>> | null = null;
+    try {
+      await ctx.step('closed', async () => {
+        run = await closedReceiverRun(identity, manager, VIRTUAL_SERVER, ctx.signal);
+        await run.closed();
+      });
+      const r = run!;
+      await ctx.step('frozen', () => r.frozen());
+      await ctx.step('opened', () => r.opened());
+      await ctx.step('answers', () => r.answers());
+    } finally {
+      (run as Awaited<ReturnType<typeof closedReceiverRun>> | null)?.end();
+    }
+  },
+});
+
+/**
  * 6660 (cards 4.33, 4.17): a contact link opened on this device, its owners
  * accounts made for the run (contact-link-check.ts). `sent` — the dialog says
  * the request went, nobody stands in the list; `accept` — the owner's yes makes
@@ -27589,6 +27622,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   sentRequestStays,
   groupContact,
   twoDeviceRequest,
+  closedReceiver,
   contactLink,
   groupSender,
   groupGuard,

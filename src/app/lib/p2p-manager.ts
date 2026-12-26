@@ -2341,12 +2341,12 @@ export interface CalendarResyncOfferMessage {
 }
 
 /**
- * 1377f — Die Gegenseite sitzt in diesem Paar-Raum. Dort sitzt sie nur, wenn
- * IHRE App mich als Chat hat; der Server lässt nur die zwei im Namen genannten,
- * nachgewiesenen Geräte hinein (1378). Für die Kontakt-Warteschlange ist das
- * der Abschluss durch das Ziel selbst: der Server sagt einem Absender ohne
- * Grund nicht mehr, ob seine Kopplung ankam (`onPairPeerPresent` in
- * `contact-pairing.ts`, verdrahtet in `use-inbox-listener.ts`). Ein Ereignis
+ * 1377f — Die Gegenseite sitzt in diesem Paar-Raum; der Server lässt nur die
+ * zwei im Namen genannten, nachgewiesenen Geräte hinein (1378). 7101: das sagt
+ * nur, dass sie da ist, nicht dass sie mich als Kontakt hat (ein Haus-Mitglied
+ * sitzt auch dort). Die Kontakt-Warteschlange sendet darauf neu
+ * (`onPairPeerPresent` in `contact-pairing.ts`, verdrahtet in
+ * `use-inbox-listener.ts`). Ein Ereignis
  * statt eines Imports, damit hier kein Kreis zur Warteschlange entsteht.
  */
 export const PAIR_PEER_PRESENT_EVENT = 'aregoland-pair-peer-present';
