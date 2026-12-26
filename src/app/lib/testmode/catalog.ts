@@ -57,6 +57,7 @@ import { callAudioControl, legacyCallAudioRoutes, videoCallWantsSpeaker } from '
 import { healAskOutcome, isContactRequestPending, memberIdentityKey, sendContactRequest, lockedChildTakesPairingFrom } from '@/app/lib/contact-pairing';
 import { isKeySelfCertifying } from '@/app/lib/learned-identity-keys';
 import { judgePairing, noteAskedContact, PAIRING_OFFERS_KEY } from '@/app/lib/pairing-offers';
+import { clearTombstone, markTombstone } from '@/app/lib/device-sync-tombstones';
 import { isGuardianAnchored } from '@/app/lib/guardian-anchors';
 import { isAccountUnverified } from '@/app/lib/child-lock';
 import { loadContacts } from '@/app/auth/contacts';
@@ -16519,6 +16520,8 @@ const chatDayBar = scenarioOf({
  * stores nobody, or one side alone would have the contact (4.28).
  * And a note from before refusals were told (6660w) does not lock the button,
  * the request may never have arrived; an answer to it still connects.
+ * 7075: an ask from before the contact was removed is over (the deletion note
+ * says when, a sister device's too); one made after the removal reads „sent".
  */
 const sentRequestStays = scenarioOf({
   id: 'connection.sent-request-stays',
@@ -16581,6 +16584,25 @@ const sentRequestStays = scenarioOf({
       if (read) throw new Error('an ask noted before refusals were told reads „sent" — the person cannot ask again');
       if (await evidence !== 'asked') throw new Error(`the answer to such an ask counts as „${await evidence}" — it would connect nobody`);
     });
+    await ctx.step('removed', async () => {
+      const target = hex();
+      const now = Date.now();
+      try {
+        const read = over(() => {
+          noteAskedContact(target, now - 2_000);
+          const open = isContactRequestPending(me, target);
+          markTombstone('contact', target, now - 1_000);
+          const after = isContactRequestPending(me, target);
+          noteAskedContact(target, now);
+          return { open, after, anew: isContactRequestPending(me, target) };
+        });
+        if (!read.open) throw new Error('an unanswered ask does not read „sent"');
+        if (read.after) throw new Error('an ask from before the contact was removed still reads „sent" — the person cannot be asked again');
+        if (!read.anew) throw new Error('an ask made after the removal does not read „sent"');
+      } finally {
+        clearTombstone('contact', target);
+      }
+    });
   },
 });
 
@@ -16591,7 +16613,8 @@ const sentRequestStays = scenarioOf({
  * child's ask out of a group, with and without the group's name. The rest with made-up accounts over the real server, the switch
  * off: a co-member's request `arrives`, a `stranger`'s and a `blocked`
  * member's do not; `accept` connects both sides; a `contact` gets no button;
- * `ask` — one tap sends, `sent` — it stays so when opened anew. The member opens
+ * `ask` — one tap sends, `sent` — it stays so when opened anew, `again` — once
+ * connected and removed the window offers „Einfügen" at once (7075). The member opens
  * with a seal key only, like a phone with a hardware key: the answer in `accept`
  * must open with the key its request named, and `ask` names this device's own
  * where it has one (6805). On a device
@@ -16629,7 +16652,7 @@ const groupContact = scenarioOf({
       await guardianCard(ctx.signal);
     });
     const { identity, manager } = getTestBridge();
-    const online = ['arrives', 'stranger', 'blocked', 'accept', 'contact', 'ask', 'sent'];
+    const online = ['arrives', 'stranger', 'blocked', 'accept', 'contact', 'ask', 'sent', 'again'];
     const why = isChildLocked() ? 'the account is locked: requests go to a real guardian device'
       : isAccountUnverified() ? 'level 0 without proof meets the wall' : null;
     if (why) { for (const s of online) ctx.skip(s, why); return; }
@@ -16647,6 +16670,7 @@ const groupContact = scenarioOf({
       await ctx.step('contact', () => r.contactWindow());
       await ctx.step('ask', () => r.ask());
       await ctx.step('sent', () => r.sent());
+      await ctx.step('again', () => r.again());
     } finally {
       (run as Awaited<ReturnType<typeof groupContactRun>> | null)?.end();
     }

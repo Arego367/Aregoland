@@ -82,7 +82,9 @@ pub enum OffersQuery {
     /// the note that it asked `target` (as `by`, absent = the page), and may it
     /// read as „sent" (`reads_sent`)? The lifetime is the one an answer is
     /// judged by — the house member row reads it so „sent" survives a reload.
-    Asked { target: String, by: Option<String>, now: f64 },
+    /// `removed` (7075) = when the contact was last removed, 0 = never: an ask
+    /// from before that is over, the person may ask again at once.
+    Asked { target: String, by: Option<String>, removed: f64, now: f64 },
 }
 
 fn secret(v: Option<&Jv>) -> bool {
@@ -345,12 +347,13 @@ pub fn query(cx: &Context, q: OffersQuery) -> Result<Value, CoreError> {
             }
         }
         OffersQuery::Proof { k, sender, target } => json!(proof(&k, &sender, &target)),
-        OffersQuery::Asked { target, by, now } => {
+        OffersQuery::Asked { target, by, removed, now } => {
             if target.is_empty() {
                 return Ok(json!(false));
             }
             let by = Jv::s(&by.unwrap_or_default());
-            json!(load(cx, now).asked.iter().any(|o| reads_sent(o) && js::is_text(o.get("target"), &target) && by_of(o).strict_eq(&by)))
+            let since = |o: &Jv| matches!(o.get("at"), Some(Jv::Num(at)) if *at > removed);
+            json!(load(cx, now).asked.iter().any(|o| reads_sent(o) && since(o) && js::is_text(o.get("target"), &target) && by_of(o).strict_eq(&by)))
         }
     })
 }

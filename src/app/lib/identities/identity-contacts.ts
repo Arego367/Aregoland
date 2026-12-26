@@ -17,6 +17,7 @@
  */
 
 import { localKey, readLocalList, writeLocalList } from '@/app/lib/local-store';
+import { tombstonedAt } from '@/app/lib/device-sync-tombstones';
 import { definePot, registerJsonArrayPot, syncRemove, syncUpsert } from '@/app/lib/sync-engine';
 import { identityPlacesAsk } from '@/app/lib/core/identity-places-core';
 
@@ -111,6 +112,11 @@ export function removeIdentityContact(identityId: string, deviceId: string): boo
   const ok = writeLocalList(KEY, JSON.parse(plan.next) as IdentityContact[]);
   if (ok) { changed(); syncRemove(POT_IDENTITY_CONTACT, `${identityId}|${deviceId}`); }
   return ok;
+}
+
+/** 7075: when this contact of the identity was last removed, on any own device (0 = never). */
+export function identityContactRemovedAt(identityId: string, deviceId: string): number {
+  return tombstonedAt(POT_IDENTITY_CONTACT, `${identityId}|${deviceId}`);
 }
 
 /** The identity ended here (`forgetProfileHere`): its contacts go with it. */

@@ -12,7 +12,7 @@ import { createElement } from 'react';
 import { flushSync } from 'react-dom';
 import i18n from '@/i18n/i18n';
 import type { UserIdentity } from '@/app/auth/identity';
-import { blockContact, loadContacts, removeContact, unblockContact } from '@/app/auth/contacts';
+import { blockContact, loadContacts, removeContact, saveContact, unblockContact } from '@/app/auth/contacts';
 import { createSharePayload, deriveRoomId, encodePayload } from '@/app/auth/share';
 import { removePersistedChat } from '@/app/lib/chats';
 import { getContactRequest, removeContactRequest } from '@/app/lib/contact-requests';
@@ -26,7 +26,7 @@ import { clearTombstone } from '@/app/lib/device-sync-tombstones';
 import { LEARNED_IDENTITY_KEYS_KEY, learnIdentityKeyFromPresence } from '@/app/lib/learned-identity-keys';
 import { dropLocal, readLocal, writeLocal } from '@/app/lib/local-store';
 import { deleteGroupMembers, saveGroupMembers, type GroupMember } from '@/app/lib/menschen-group-members';
-import { PAIRING_OFFERS_KEY } from '@/app/lib/pairing-offers';
+import { noteAskedContact, PAIRING_OFFERS_KEY } from '@/app/lib/pairing-offers';
 import type { P2PManager } from '@/app/lib/p2p-manager';
 import { wireName, type ShareableName } from '@/app/lib/shareable-name';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
@@ -59,6 +59,8 @@ export interface GroupContactRun {
   ask(): Promise<void>;
   /** The window opened anew still says „gesendet", its button off. */
   sent(): Promise<void>;
+  /** 7075: asked, connected, removed — the window offers „Einfügen" again at once, and a new ask reads „gesendet". */
+  again(): Promise<void>;
   end(): void;
 }
 
@@ -241,6 +243,19 @@ export async function groupContactRun(me: UserIdentity, manager: P2PManager, ser
       const button = find('contactRequest.sentToast');
       if (!button) throw new Error('neu geöffnet zeigt das Fenster nicht mehr „Kontaktanfrage gesendet"');
       if (!button.disabled) throw new Error('„Kontaktanfrage gesendet" lässt sich noch einmal antippen');
+      closeWindow?.();
+    },
+    async again() {
+      const find = await openWindow();
+      saveContact({ deviceId: member.id, displayName: '', publicKeyJwk: member.jwk, addedAt: new Date().toISOString() });
+      if (!await until(() => !find('contactRequest.sentToast') && !find('spaces.insertContact'), 5_000)) throw new Error('das Fenster bietet einem Kontakt noch eine Anfrage an');
+      removeContact(member.id);
+      if (!await until(() => !!find('spaces.insertContact'), 5_000)) throw new Error('nach „Kontakt entfernen" steht nicht wieder „Einfügen"');
+      if (find('spaces.insertContact')!.disabled) throw new Error('„Einfügen" lässt sich nach dem Entfernen nicht antippen');
+      // The next moment: an ask counts from after the removal.
+      await new Promise((r) => setTimeout(r, 50));
+      noteAskedContact(member.id);
+      if (!isContactRequestPending(me, member.id)) throw new Error('die neue Anfrage nach dem Entfernen zählt nicht als gesendet');
       closeWindow?.();
     },
   };

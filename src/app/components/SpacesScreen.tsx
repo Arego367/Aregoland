@@ -2,7 +2,7 @@ import { appLocale, formatClock } from "@/app/lib/clock-format";
 import CustomEmojiDeleteDialog from "@/app/components/CustomEmojiDeleteDialog";
 import { VOICE_AUDIO_CONSTRAINTS, voiceRecorderMime } from "@/app/lib/voice-recorder";
 import { furtherIdentityOfDevice } from '@/app/lib/identities/keys';
-import { findIdentityContact, removeIdentityContact } from '@/app/lib/identities/identity-contacts';
+import { findIdentityContact, IDENTITY_CONTACTS_CHANGED_EVENT, removeIdentityContact } from '@/app/lib/identities/identity-contacts';
 import { hausIdentity, isMeInHaus, hausSessionToken } from "@/app/lib/identities/haus-identity";
 import { roleLabel } from "@/app/lib/space-access-notify";
 import { houseCloudRights } from "@/app/lib/house-cloud-rights";
@@ -65,6 +65,7 @@ import { bookingVisibleTo, bookSlotAsMember, cancelSlotAsMember, takeCounterProp
 import StatusDot from "./StatusDot";
 import type { AbsenceStatusType, MemberAbsenceStatus, SlotFlexibility, BookingTemplate, BookingRequest, BookingRequestStatus } from "@/app/types";
 import { loadContacts, removeContact } from "@/app/auth/contacts";
+import { CONTACT_OUTBOX_CHANGED } from "@/app/lib/contact-outbox";
 import { isContactRequestPending, sendContactRequest } from "@/app/lib/contact-pairing";
 import { EntityManagerRow, ROW_DELETE_KEY } from "./EntityManagerSheet";
 import Toggle, { ToggleTrack } from "./Toggle";
@@ -1319,8 +1320,17 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   useEffect(() => {
     if (activeTab !== "members") setMembersRoomId(null);
   }, [activeTab, selectedSpace?.id]);
-  // Re-render trigger after a contact was removed from a member row (localStorage write).
+  // Re-render trigger for the member rows: contacts and sent requests stand in
+  // the store, not in state. 7075: also when they change elsewhere — the other
+  // side's yes, a removal on another own device.
   const [memberRowBump, setMemberRowBump] = useState(0);
+  useEffect(() => {
+    if (activeTab !== "members") return;
+    const redraw = () => setMemberRowBump((b) => b + 1);
+    const events = ["aregoland-contacts-changed", IDENTITY_CONTACTS_CHANGED_EVENT, CONTACT_OUTBOX_CHANGED];
+    for (const e of events) window.addEventListener(e, redraw);
+    return () => { for (const e of events) window.removeEventListener(e, redraw); };
+  }, [activeTab]);
 
   // Chats
   const [showCreateChannel, setShowCreateChannel] = useState(false);
@@ -1711,10 +1721,6 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
   const [memberActionError, setMemberActionError] = useState<{ deviceId: string; text: string } | null>(null);
   /** 6660w: the member whose switch refused my request a moment ago, with the sentence. */
   const [memberRequestRefused, setMemberRequestRefused] = useState<{ deviceId: string; text: string } | null>(null);
-  // Eine gesendete Kontakt-Anfrage hinterlässt hier nichts Sichtbares — sie
-  // liegt beim Empfänger. Damit der Knopf nicht so aussieht, als sei nichts
-  // passiert, merkt sich die Ansicht die Anfrage und beschriftet ihn um.
-  const [contactRequested, setContactRequested] = useState<Set<string>>(new Set());
   // Absage im Organigramm-Bearbeitungsmodus. Gezogen und fallen gelassen wird
   // überall auf der Tafel — der eine Ort, den beide Wege gemeinsam haben, ist
   // ihre Palette; dort steht die Zeile (0.1.56).
@@ -13358,8 +13364,9 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                         : loadContacts().some(c => c.deviceId === member.deviceId);
                       // 6513 (4.29): „sent" is my own act and stays so — also
                       // after a reload, read from the asked note / the running
-                      // outbox job, not only from this session's state.
-                      const requested = !isContact && (contactRequested.has(member.deviceId) || isContactRequestPending(identity, member.deviceId));
+                      // outbox job. 7075: only from there — a copy in this view
+                      // outlived the contact and locked the button after its removal.
+                      const requested = !isContact && isContactRequestPending(identity, member.deviceId);
                       return isContact ? (
                         <Button
                           size="sm"
@@ -13414,7 +13421,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                               // die Bestätigung sechs Sekunden lang, und danach
                               // stand da wieder „Einfügen", als wäre nichts
                               // geschehen.
-                              setContactRequested(prev => new Set([...prev, member.deviceId]));
+                              setMemberRowBump(b => b + 1);
                             } else {
                               setMemberActionError({ deviceId: member.deviceId, text: t('spaces.insertContactFailed', { name }) });
                             }

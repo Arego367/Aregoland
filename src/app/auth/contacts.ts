@@ -234,6 +234,11 @@ export function isNonceUsed(nonce: string): boolean {
   return peopleAsk<boolean>("contacts", { q: "nonceUsed", nonce });
 }
 
+/** 7075: when this contact was last removed, on any own device (0 = never, or added again since). */
+export function contactRemovedAt(deviceId: string): number {
+  return tombstonedAt(POT_CONTACT, deviceId);
+}
+
 /** Entfernt einen einzelnen Kontakt */
 export function removeContact(deviceId: string, via: ContactRemovalPath = 'local'): void {
   // 2955hc: `via` only names the path in the guardian diagnose probe.

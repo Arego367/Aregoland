@@ -98,10 +98,11 @@ export function noteAskRefused(target: string, now = Date.now(), by?: string): v
  * further identity `by`, absent = the page)? Kept exactly as long as the
  * target's yes would still connect here (the core's `EVIDENCE_MS`). A refused
  * ask does not count (6660w), nor one noted before refusals were told: it may
- * never have arrived, so the row lets the person ask again (6853).
+ * never have arrived, so the row lets the person ask again (6853). Nor one
+ * from before the contact was last removed (`removedAt`, 0 = never; 7075).
  */
-export function hasAskedContact(target: string, now = Date.now(), by?: string): boolean {
-  return peopleAsk<boolean>("offers", { q: "asked", target: target ?? "", by, now });
+export function hasAskedContact(target: string, now = Date.now(), by?: string, removedAt = 0): boolean {
+  return peopleAsk<boolean>("offers", { q: "asked", target: target ?? "", by, removed: removedAt, now });
 }
 
 /**

@@ -40,7 +40,7 @@ import { noteReleaseAnswer, releaseAnswerHere } from "@/app/lib/release-answer";
 import { UserIdentity, getSigningKey, requiresTouchToSign } from "@/app/auth/identity";
 import { signData } from "@/app/auth/crypto";
 import { createSharePayload, encodePayload, serverVisiblePayload, sentPayloadTtl, ContactSharePayload } from "@/app/auth/share";
-import { loadContacts } from "@/app/auth/contacts";
+import { contactRemovedAt, loadContacts } from "@/app/auth/contacts";
 import { profileFieldsVisibleTo } from "@/app/lib/shared-contact-profiles";
 import { encryptStringForRecipient } from "@/app/lib/cross-owner-crypto";
 import { getLearnedIdentityKey, getLearnedSealCert, getSealingKey, isKeySelfCertifying, learnSealCert } from "@/app/lib/learned-identity-keys";
@@ -76,7 +76,7 @@ import type { LocalSignalBundle } from "@/app/lib/signal/key-manager";
 import { type PairingEvidence, hasAskedContact, noteAskedContact, noteAskRefused, pairingProof, redeemedPairingKeyFor } from "@/app/lib/pairing-offers";
 import { furtherIdentityOfDevice, readIdentityKeys } from "@/app/lib/identities/keys";
 import { ownIdentityForDevice } from "@/app/lib/identities/haus-identity";
-import { findIdentityContact } from "@/app/lib/identities/identity-contacts";
+import { findIdentityContact, identityContactRemovedAt } from "@/app/lib/identities/identity-contacts";
 import { loadSpaces, type SpaceMember } from "@/app/lib/spaces-domain";
 import { isMemberOfAnyGroup } from "@/app/lib/menschen-group-members";
 
@@ -794,12 +794,16 @@ async function postContactRequest(
  * that travelled from a sibling device). The house member row reads it, so
  * „Kontaktanfrage gesendet" survives a reload. A request refused at the
  * switch is none (6660w); whether the person declined it is told nowhere (4.30).
+ * 7075: what was asked before the contact was removed is over — it had been
+ * answered. The removal's deletion note says when, and it travels, so a
+ * removal on another own device counts here too.
  */
 export function isContactRequestPending(identity: UserIdentity | null, targetDeviceId: string, now = Date.now()): boolean {
   if (!identity || !targetDeviceId) return false;
   const from = fromOf(identity);
-  if (hasAskedContact(targetDeviceId, now, from ? identity.deviceId : undefined)) return true;
-  return laufendeContactOutbox(now).some((i) => i.kind === "contact-request" && i.targetDeviceId === targetDeviceId && (i.fromIdentityId ?? undefined) === from);
+  const removedAt = from ? identityContactRemovedAt(from, targetDeviceId) : contactRemovedAt(targetDeviceId);
+  if (hasAskedContact(targetDeviceId, now, from ? identity.deviceId : undefined, removedAt)) return true;
+  return laufendeContactOutbox(now).some((i) => i.kind === "contact-request" && i.targetDeviceId === targetDeviceId && (i.fromIdentityId ?? undefined) === from && i.queuedAt > removedAt);
 }
 
 /**

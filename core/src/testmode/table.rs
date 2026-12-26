@@ -116,9 +116,9 @@ pub const SCENARIOS: &[Row] = &[
     // 6261: the chat's day bars — Heute/Gestern/date, none without a moment, words follow midnight (4.124).
     row("connection.chat-day-bar", "connection", &[], &["4.124"], &["label", "midnight", "cuts"], None),
     // 6513: the house member row's „sent" stays after a reload — read from the stored asked note, put back; profile and 8-day age (4.29, 4.30); 6795: a member without a device proof gives its key; 6853: my own ask is no yes, a heal ask stores nobody (4.17, 4.28).
-    row("connection.sent-request-stays", "connection", &[], &["4.17", "4.28", "4.29", "4.30"], &["none", "asked", "profile", "aged", "key", "counter", "older"], None),
+    row("connection.sent-request-stays", "connection", &[], &["4.17", "4.28", "4.29", "4.30"], &["none", "asked", "profile", "aged", "key", "counter", "older", "removed"], None),
     // 6660: a contact out of a shared group — who gets „Einfügen", who asks the guardians (4.9, 4.15, 4.29); a co-member's request arrives with the switch off, a stranger's and a blocked member's do not (4.28, 4.30); real posts of made-up accounts, six hours apart.
-    row("connection.group-contact", "connection", &[], &["4.9", "4.15", "4.28", "4.29", "4.30"], &["rule", "card", "arrives", "stranger", "blocked", "accept", "contact", "ask", "sent"], Some(6.0 * HOUR)),
+    row("connection.group-contact", "connection", &[], &["4.9", "4.15", "4.28", "4.29", "4.30"], &["rule", "card", "arrives", "stranger", "blocked", "accept", "contact", "ask", "sent", "again"], Some(6.0 * HOUR)),
     // 6660: a contact link asks — nobody stands in the list before the owner's yes, also with the owner offline at the tap; somebody I have stays (4.33, 4.17).
     row("connection.contact-link", "connection", &[], &["4.33", "4.17"], &["sent", "accept", "known", "offline"], Some(6.0 * HOUR)),
     // 6660: who wrote it in a group chat — the order of names, never a device id; picture and name open the member window; a name learned later stands at old messages too (4.87, 4.15).

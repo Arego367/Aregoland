@@ -10663,7 +10663,8 @@
             "aged": "Nach 8 Tagen steht wieder „Einfügen“",
             "key": "Die Anfrage an ein Mitglied ohne Geräteliste findet dessen Schlüssel",
             "counter": "Die Gegenanfrage macht keinen einseitigen Kontakt",
-            "older": "Nach einer Anfrage aus der Zeit vor der ehrlichen Absage kann man erneut anfragen"
+            "older": "Nach einer Anfrage aus der Zeit vor der ehrlichen Absage kann man erneut anfragen",
+            "removed": "Nach „Kontakt entfernen“ steht wieder „Einfügen“, eine neue Anfrage zählt"
           }
         },
         "group-contact": {
@@ -10677,7 +10678,8 @@
             "accept": "Annehmen verbindet beide Seiten",
             "contact": "Bei einem Kontakt fehlt „Einfügen“",
             "ask": "Ein Tippen auf „Einfügen“ schickt die Anfrage an das Mitglied",
-            "sent": "Neu geöffnet steht weiter „Kontaktanfrage gesendet“"
+            "sent": "Neu geöffnet steht weiter „Kontaktanfrage gesendet“",
+            "again": "Nach „Kontakt entfernen“ steht im Fenster sofort wieder „Einfügen“"
           }
         },
         "contact-link": {
