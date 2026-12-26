@@ -22,7 +22,8 @@ const idOf = (v: unknown): string | null => {
 /**
  * The stored list, without what the person took out of the form and with what
  * they added or changed there. An entry with an id keeps its place and stands
- * once; the person's own version of it wins.
+ * once; the person's own version of it wins. An own entry the stored list does
+ * not have stands behind the entry it follows in the form.
  */
 function followList(base: unknown[], form: unknown[], stored: unknown[]): unknown[] {
   const has = (list: unknown[], v: unknown) => list.some((x) => same(x, v));
@@ -39,7 +40,12 @@ function followList(base: unknown[], form: unknown[], stored: unknown[]): unknow
       : base.some((b) => idOf(b) === id) && !form.some((f) => idOf(f) === id);
     if (!takenOut) out.push(v);
   }
-  for (const v of own) if (!placed.has(v) && !has(out, v)) out.push(v);
+  let at = 0;
+  for (const v of form) {
+    const here = out.findIndex((x) => same(x, v));
+    if (here >= 0) at = here + 1;
+    else if (own.includes(v) && !placed.has(v)) out.splice(at++, 0, v);
+  }
   return out;
 }
 
@@ -48,6 +54,7 @@ export function followStoredProfile<T extends object>(base: T, form: T, stored: 
   const out = { ...form };
   for (const key of Object.keys(stored) as (keyof T)[]) {
     const [b, f, s] = [base[key], form[key], stored[key]];
+    if (same(s, b)) continue; // nothing new in the store: the form stays as it is
     if (same(f, b)) out[key] = s;
     else if (Array.isArray(b) && Array.isArray(f) && Array.isArray(s)) out[key] = followList(b, f, s) as T[keyof T];
   }
