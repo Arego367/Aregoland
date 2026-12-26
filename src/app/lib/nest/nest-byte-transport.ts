@@ -2144,7 +2144,7 @@ export class NestByteTransport {
       // rotated account secret at the first contact after the rotation.
       if (read.rest) {
         const rm = await this.restMatFor(url);
-        if (rm && read.sealedAreas) await this.addSealedAreas(url, rm, s);
+        if (read.sealedAreas && !(rm && await this.addSealedAreas(url, rm, s))) this.keepKnownAreas(url, s);
         // Resealed in the background, one device at a time, a round at most every 2 min.
         if (rm && read.reseal) this.kickReseal(url);
       }
@@ -2179,6 +2179,7 @@ export class NestByteTransport {
       if (!res.ok) return null;
       const s = await res.json() as NestSettings;
       if (s && typeof s.deviceId === "string" && s.deviceId) this.bindEndpointDeviceId(url, s.deviceId);
+      this.keepKnownAreas(url, s);
       // Ein neues (höheres) Limit kann einem vollen Nest wieder Platz geben —
       // die wartenden Dateien sofort anbieten, nicht erst beim nächsten Takt (2916d).
       this.kickQueue();
@@ -2209,7 +2210,9 @@ export class NestByteTransport {
         return e?.error === "bad_relay" ? { kind: "bad" } : { kind: "failed" };
       }
       if (!res.ok) return { kind: "failed" };
-      return { kind: "ok", settings: await res.json() as NestSettings };
+      const s = await res.json() as NestSettings;
+      this.keepKnownAreas(url, s);
+      return { kind: "ok", settings: s };
     } catch {
       return { kind: "failed" };
     }
@@ -2948,15 +2951,28 @@ export class NestByteTransport {
     return m;
   }
 
-  /** Adds the sealed objects' areas (from their opened metas) to a Nest's `areas`. */
-  private async addSealedAreas(url: string, mat: TransportMaterial, s: NestSettings): Promise<void> {
+  /** The last full count per Nest address (plain and sealed), see {@link keepKnownAreas}. */
+  private readonly knownAreas = new Map<string, NonNullable<NestSettings["areas"]>>();
+
+  /**
+   * 5201df: the Nest counts only its plain objects; the sealed ones the app adds
+   * itself ({@link addSealedAreas}). An answer that did not get them — the one to
+   * a changed setting, or a read whose list failed — keeps the last full count:
+   * „0 B Dateien" for a moment reads as if the files were gone.
+   */
+  private keepKnownAreas(url: string, s: NestSettings | null): void {
+    const known = this.knownAreas.get(url.replace(/\/+$/, ""));
+    if (known && s && (Number(s.sealed?.count) || 0) > 0) s.areas = known;
+  }
+
+  /** Adds the sealed objects' areas (from their opened metas) to a Nest's `areas`. `false`: not counted. */
+  private async addSealedAreas(url: string, mat: TransportMaterial, s: NestSettings): Promise<boolean> {
     try {
       const res = await nestFetch(url.replace(/\/+$/, "") + "/nest/objects", {
         signal: AbortSignal.timeout(RETRIEVE_FETCH_TIMEOUT_MS),
       }, mat.authToken, { plain: true });
-      if (!res.ok) return;
+      if (!res.ok) return false;
       const plain = new Uint8Array(await res.arrayBuffer());
-      if (!plain) return;
       const body = JSON.parse(new TextDecoder().decode(plain)) as { objects?: unknown };
       const areas: NonNullable<NestSettings["areas"]> = { ...(s.areas ?? {}) };
       if (!cardsReady()) await whenCards();
@@ -2970,8 +2986,10 @@ export class NestByteTransport {
         areas[a] = { count: had.count + 1, bytes: had.bytes + (Number(m.size) || 0) };
       }
       s.areas = areas;
+      this.knownAreas.set(url.replace(/\/+$/, ""), areas);
+      return true;
     } catch {
-      /* the plain counts stay */
+      return false; // the last full count, else the plain counts stay
     }
   }
 

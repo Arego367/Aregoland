@@ -55,6 +55,7 @@ import RadioCardGroup from '@/app/components/RadioCardGroup';
 import Toggle from '@/app/components/Toggle';
 import LiveRegion from '@/app/components/LiveRegion';
 import Breadcrumb from '@/app/components/Breadcrumb';
+import { cn } from '@/app/components/ui/utils';
 import TextField from '@/app/components/TextField';
 import FileVersionsSheet, { type VersionEntry } from '@/app/components/FileVersionsSheet';
 import FileTagsSheet from '@/app/components/FileTagsSheet';
@@ -1508,16 +1509,19 @@ export default function SpaceCloudTab({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
+      {/* 5201cy: in a folder the path needs 14rem beside the buttons; where that
+          is not there (a phone, a narrow column) the buttons go under it — else
+          it was cut to „P… › Hau" and nobody read which folder was open. */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
         {/* Pfadleiste (0.1.40) — dieselbe Kette wie in der Nutzer-Wolke, jetzt
             derselbe Baustein: er kürzt bei Enge, statt waagerecht zu schieben. */}
         <Breadcrumb
           items={crumbs.map((c) => ({ id: c.id ?? 'root', label: c.name }))}
           onNavigate={(i) => navigateToCrumb(i)}
           ariaLabel={t('spaceCloud.breadcrumbAria')}
-          className="flex-1"
+          className={cn('flex-1', crumbs.length > 1 && 'min-w-[min(14rem,100%)]')}
         />
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-2 shrink-0 ms-auto">
           {/* 418y: „Wer darf verwalten" — nur der Gründer kann gültige
               Verwalter-Nachweise ausstellen. */}
           {isFounder && (

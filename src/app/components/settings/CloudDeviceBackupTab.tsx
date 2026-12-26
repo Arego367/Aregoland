@@ -978,6 +978,8 @@ function MainView({ onBack, t, onOpenProfile, onOpenQRCode, onOpenSettings, onOp
                             iconTone="accent"
                             title={t('settings.deviceSuspendRow')}
                             subtitle={t('settings.deviceSuspendSubtitle')}
+                            // 5201cs: read whole on a phone — it says what the button does.
+                            wrapTitle
                             actionLabel={t('settings.deviceSuspend')}
                             actionAriaLabel={t('settings.deviceSuspendAria', { device: label })}
                             onAction={() => setSuspendTarget(device.deviceId)}

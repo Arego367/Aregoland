@@ -90,9 +90,10 @@ export default function Breadcrumb({
     isCurrent ? (
       <Current
         aria-current="page"
-        className={cn(STEP_BASE, "min-w-0 font-semibold text-fg truncate")}
+        className={cn(STEP_BASE, "min-w-0 max-w-full font-semibold text-fg")}
       >
-        {item.label}
+        {/* 5201cy: cut inside its own element — on the flex box itself the „…" never showed. */}
+        <span className="truncate">{item.label}</span>
       </Current>
     ) : (
       <button
