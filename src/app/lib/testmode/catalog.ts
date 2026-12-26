@@ -297,6 +297,7 @@ import { fetchSiteBlocks, publishSiteBlock } from '@/app/lib/space-site-publish'
 import { houseTaskFields, houseTaskOwn } from '@/app/components/house-task-split';
 import type { TaskEditorPatch } from '@/app/components/TaskEditorModal';
 import { loadRoomTaskComments, loadRoomTaskOwn, loadRoomTasks, setRoomTaskOwn } from '@/app/lib/room-tasks';
+import { checkChildTasksCard, childTasksOf } from '@/app/lib/testmode/child-tasks-check';
 import { heardFromHouseNode } from '@/app/lib/node-room-tasks';
 import { awaySwitchInstalled, comeBack, stepAway } from '@/app/lib/testmode/away';
 import { NODE_WAKE_AWAY_MS, NODE_WAKE_SCENARIO, nodeWakeReadyNonce } from '@/app/lib/testmode/node-wake-partner';
@@ -8174,7 +8175,7 @@ const timeBlocks = scenarioOf({
     await ctx.step('change', async () => {
       type Changed = { ok: boolean; changed?: string[]; removed?: string[] };
       const stamp = '2026-11-02T10:00:00.000Z';
-      const put = (id: string, fields: Record<string, unknown>) => actDay<Changed>('blocks', 'put', { id: `${n}-${id}`, fields, stamp });
+      const put = (id: string, fields: Record<string, unknown>, created: Record<string, unknown>[] = []) => actDay<Changed>('blocks', 'put', { id: `${n}-${id}`, fields, stamp, created });
       const whole = { name: '  Arbeit ', daysOfWeek: [4, 0], startTime: '09:00', endTime: '12:00', isInterruptible: false, blockType: 'work', color: 'blue' };
       const before = readLocal(TIME_BLOCKS_KEY);
       let found: string | null = null;
@@ -8187,6 +8188,21 @@ const timeBlocks = scenarioOf({
         if (extras() !== full) return `Puffer, Nicht stören und Erinnerung stehen so: ${extras()}`;
         put('arbeit', { bufferBefore: { minutes: null, name: 'Weg' }, doNotDisturb: { ...quiet, allowedContacts: [] }, reminders: [] });
         return extras() === '[null,null,null,null]' ? null : `nach dem Leeren steht noch ${extras()}`;
+      };
+      // 4477abg: a holiday with a block made for it — one step, that block's hours, no weekdays; a wrong order of days is refused.
+      const away = (): string | null => {
+        const off = (endDate: string, instead: string) => ({ exceptions: [{ id: `${n}-e`, startDate: '2026-11-05', endDate, substituteBlockId: `${n}-${instead}` }] });
+        const made = (id: string) => ({ id: `${n}-${id}`, name: ' Urlaub ', blockType: 'leisure', color: 'green', isInterruptible: true });
+        if (put('arbeit', off('2026-11-04', 'neu'), [made('neu')]).ok || loadTimeBlocks().length !== 2) return 'ein Urlaub, der vor seinem Beginn endet, wurde gespeichert';
+        const did = put('arbeit', off('2026-11-06', 'neu'), [made('neu'), made('uebrig')]);
+        const blocks = loadTimeBlocks();
+        const instead = blocks[2];
+        if (blocks.length !== 3 || instead.id !== `${n}-neu`) return `mit dem Ersatz stehen da: ${blocks.map((b) => b.id).join()}`;
+        if (instead.name !== 'Urlaub' || instead.daysOfWeek.length || instead.startTime !== '09:00' || instead.endTime !== '12:00') return `der Ersatz steht so: ${JSON.stringify(instead)}`;
+        if (did.changed?.join() !== `${n}-arbeit,${n}-neu`) return `mit dem Ersatz geändert gemeldet: ${did.changed?.join() ?? 'nichts'}`;
+        actDay<Changed>('blocks', 'remove', { id: `${n}-neu`, stamp });
+        put('arbeit', off('2026-11-05', 'ersatz'));
+        return null;
       };
       try {
         writeLocal(TIME_BLOCKS_KEY, '[]');
@@ -8201,7 +8217,7 @@ const timeBlocks = scenarioOf({
           const [, work] = loadTimeBlocks();
           if (did.changed?.join() !== `${n}-arbeit`) found = `geändert gemeldet: ${did.changed?.join() ?? 'nichts'}`;
           else if (work?.name !== 'Büro' || work.color !== 'pink' || work.daysOfWeek.join() !== '0,4' || work.endTime !== '12:00' || work.exceptions?.length !== 1 || work.updatedAt !== stamp) found = `nach der Änderung steht ${JSON.stringify(work)}`;
-          else if ((found = dressed()) === null) {
+          else if ((found = dressed() ?? away()) === null) {
             const gone = actDay<Changed>('blocks', 'remove', { id: `${n}-ersatz`, stamp });
             const left = loadTimeBlocks();
             if (gone.removed?.join() !== `${n}-ersatz`) found = 'der entfernte Block wird nicht gemeldet';
@@ -23994,6 +24010,59 @@ const houseChildCareTimes = scenarioOf({
 });
 
 /**
+ * 4477acb (card 6 6.34d): the parent's view of a child's house tasks, on the
+ * standing Testhaus (card 6.73) with two of its real members, this device as
+ * the parent. `listed` — the child's open tasks stand in its bundle, the
+ * earlier due first; a done one, one of somebody else and one of a child
+ * outside the house do not. `calendar` — the one with a due date is an all-day
+ * entry that leads back to child, house and task. `card` — the section „Aufgaben
+ * für …“ names both tasks with their state and offers one tap per task (into
+ * the house) and no status button. `linked` — on elternteil the same with the
+ * real family link to kind. The tasks lie in the house's list only while the
+ * core reads it, in one go: nothing is sent, the list is put back.
+ */
+const houseChildTasks = scenarioOf({
+  id: 'house.child-tasks',
+  timeoutMs: 30_000,
+  async run(outer) {
+    const steps = ['listed', 'calendar', 'card', 'linked'];
+    const th = await testhausInput(outer, 'house.child-tasks', steps);
+    if (!th) return;
+    const { ctx, sp } = th;
+    const kindDevice = (await partners()).find((p) => p.role === 'kind')?.deviceId;
+    const kind = (kindDevice && sp.members.find((m) => memberHasDevice(m, kindDevice))?.deviceId) || null;
+    const childId = kind && kind !== th.me ? kind : th.member ?? th.founder;
+    const child = { childId, displayName: 'Prüf-Kind' };
+    const outside = { childId: `pruef-fremd-${newNonce()}`, displayName: 'Prüf-Fremd' };
+    const bundle = await ctx.step('listed', async () => {
+      const { ids, bundles } = childTasksOf(sp.id, th.me, childId, outside.childId, [child, outside]);
+      if (bundles.some((b) => b.child.childId === outside.childId)) throw new Error('ein Kind, das nicht im Haus ist, bekommt eine Karte');
+      const own = bundles.find((b) => b.child.childId === childId);
+      const got = own?.items.filter((i) => i.task.id.startsWith(ids.run)).map((i) => i.task.title).join(', ') ?? 'nichts';
+      if (got !== 'Prüf-Müll, Prüf-Rasen') throw new Error(`für das Kind stehen da: ${got} statt Prüf-Müll, Prüf-Rasen`);
+      return { child, items: own!.items.filter((i) => i.task.id.startsWith(ids.run)) };
+    });
+    await ctx.step('calendar', async () => {
+      const [due, undated] = bundle.items.map((i) => childRoomTaskToCalendarEvent({ ...i, child }));
+      if (undated !== null) throw new Error('eine Aufgabe ohne Fälligkeit steht im Kalender');
+      if (!due || due.duration !== 'allday' || due.date !== bundle.items[0].task.dueDate) throw new Error(`der Eintrag ist ${JSON.stringify(due)}`);
+      const back = parseRoomTaskChildEventId(due.id);
+      if (back?.childId !== childId || back.spaceId !== sp.id || back.taskId !== bundle.items[0].task.id) throw new Error(`der Eintrag führt zu ${JSON.stringify(back)}`);
+    });
+    await ctx.step('card', () => checkChildTasksCard(ctx.signal, bundle, sp.id));
+    if (ctx.role !== 'elternteil') return ctx.skip('linked', 'only elternteil has a child in the Testhaus');
+    if (!kind || !kindDevice || !isMyChild(kindDevice)) return ctx.skip('linked', 'kind is not linked in the Testhaus yet — house.child-care-times links it');
+    await ctx.step('linked', async () => {
+      const mine = loadLinkedChildren().find((c) => c.childId === kind);
+      if (!mine) throw new Error('kind steht im Testhaus unter einem Gerät, das nicht in der Kinder-Liste dieses Geräts steht');
+      const { ids, bundles } = childTasksOf(sp.id, th.me, kind, outside.childId);
+      const got = bundles.find((b) => b.child.childId === kind)?.items.filter((i) => i.task.id.startsWith(ids.run)).length ?? 0;
+      if (got !== 2) throw new Error(`mit der echten Verknüpfung stehen ${got} statt 2 Aufgaben für kind da`);
+    });
+  },
+});
+
+/**
  * 5921c (cards 6.79, 6.51, 6.71): the role matrix on this device's core — the
  * block-and-ban right of a holder who is Admin AND „Helfer“ follows the role's
  * switch (the admin role only with the founder's own switch, a delegate's
@@ -27041,6 +27110,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   houseSoftBlock,
   houseReports,
   houseChildCareTimes,
+  houseChildTasks,
   houseRoleMatrix,
   houseLine,
   houseBooking,

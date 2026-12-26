@@ -58,12 +58,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.BlockFields
+import eu.aregoland.app.day.BlockPause
 import eu.aregoland.app.day.BlockQuiet
 import eu.aregoland.app.day.BlockRow
 import eu.aregoland.app.day.BlockType
 import eu.aregoland.app.day.BlocksPage
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayView
+import eu.aregoland.app.day.NewSubstitute
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.Reread
 import eu.aregoland.app.ui.dashboard.AvatarMenu
@@ -86,9 +88,9 @@ import org.json.JSONObject
  * fields, its action in the bar. Every change stands at once. The bin asks
  * twice, in the bar in place of that action (0.1.8, 4477abl).
  *
- * Below the hours the folds of [BlockExtras] (4477abf). Not yet here: the
- * holidays (4477abg), own types and the order by dragging (4477abh). What a
- * block carries of them stays as stored.
+ * Below the hours the folds of [BlockExtras] (4477abf), the holidays among
+ * them ([PausePart], 4477abg). Not yet here: own types and the order by
+ * dragging (4477abh).
  */
 
 /** The fields of a block as they stand on the page. */
@@ -107,14 +109,20 @@ internal data class BlockForm(
     val afterName: String = "",
     val quiet: BlockQuiet = BlockQuiet(),
     val reminders: List<ReminderRow> = emptyList(),
+    val pauses: List<BlockPause> = emptyList(),
+    /** Blocks made for [pauses] here, not stored yet. */
+    val made: List<NewSubstitute> = emptyList(),
+    /** The form for one, open at one of [pauses]. */
+    val draft: SubstituteDraft? = null,
     /** Which of the folds below stand open ([BlockExtras]). */
     val folds: Set<String> = emptySet(),
 ) {
     /** A block runs within one day; the core has the last word when it is stored. */
     val timed: Boolean get() = TIME.matches(start) && TIME.matches(end) && end > start
+    val stands: Boolean get() = name.isNotBlank() && timed && pauses.all { it.valid }
     fun fields() = BlockFields(
         name.trim(), type, color, days, start, end, interruptible,
-        beforeMinutes.toIntOrNull() to beforeName, afterMinutes.toIntOrNull() to afterName, quiet, reminders.map { it.preset to it.minutes },
+        beforeMinutes.toIntOrNull() to beforeName, afterMinutes.toIntOrNull() to afterName, quiet, reminders.map { it.preset to it.minutes }, pauses, made,
     )
 }
 
@@ -122,15 +130,18 @@ internal data class BlockForm(
 private fun formOf(b: BlockRow, color: String) = BlockForm(
     b.name, b.type.id, color, b.days, b.start, b.end, b.interruptible,
     b.before?.first?.toString().orEmpty(), b.before?.second.orEmpty(), b.after?.first?.toString().orEmpty(), b.after?.second.orEmpty(),
-    b.quiet, b.reminders.map { (preset, own) -> ReminderRow(preset, own) },
-    buildSet {
+    b.quiet, b.reminders.map { (preset, own) -> ReminderRow(preset, own) }, b.pauses,
+    folds = buildSet {
         if (b.before != null || b.after != null) add(FOLD_BUFFER)
+        if (b.pauses.isNotEmpty()) add(FOLD_PAUSE)
         if (b.quiet.on) add(FOLD_QUIET)
         if (b.reminders.isNotEmpty()) add(FOLD_REMIND)
     },
 )
 
 private fun texts(a: JSONArray): List<String> = (0 until a.length()).map(a::getString)
+
+private fun rows(a: JSONArray): List<List<String>> = (0 until a.length()).map { texts(a.getJSONArray(it)) }
 
 private val BlockFormSaver = Saver<BlockForm, String>(
     save = { v ->
@@ -139,6 +150,9 @@ private val BlockFormSaver = Saver<BlockForm, String>(
             .put("buffers", JSONArray(listOf(v.beforeMinutes, v.beforeName, v.afterMinutes, v.afterName)))
             .put("quiet", v.quiet.on).put("mode", v.quiet.mode).put("allowed", JSONArray(v.quiet.allowed))
             .put("reminders", JSONArray(v.reminders.map { JSONArray(listOf(it.preset, it.minutes ?: -1)) }))
+            .put("pauses", JSONArray(v.pauses.map { JSONArray(listOf(it.id, it.from, it.to, it.substitute.orEmpty(), it.event.orEmpty())) }))
+            .put("made", JSONArray(v.made.map { JSONArray(listOf(it.id, it.name, it.type, it.color, it.interruptible.toString())) }))
+            .put("draft", v.draft?.let { JSONArray(listOf(it.pause, it.name, it.type, it.color, it.interruptible.toString())) } ?: JSONArray())
             .put("folds", JSONArray(v.folds.toList())).toString()
     },
     restore = { t ->
@@ -151,6 +165,9 @@ private val BlockFormSaver = Saver<BlockForm, String>(
             o.getBoolean("interruptible"), before, beforeName, after, afterName,
             BlockQuiet(o.getBoolean("quiet"), o.getString("mode"), texts(o.getJSONArray("allowed"))),
             (0 until reminders.length()).map(reminders::getJSONArray).map { r -> ReminderRow(r.getString(0), r.getInt(1).takeIf { it >= 0 }) },
+            rows(o.getJSONArray("pauses")).map { (id, from, to, instead, event) -> BlockPause(id, from, to, instead.ifEmpty { null }, event.ifEmpty { null }) },
+            rows(o.getJSONArray("made")).map { (id, name, type, color, on) -> NewSubstitute(id, name, type, color, on.toBoolean()) },
+            texts(o.getJSONArray("draft")).takeIf { it.isNotEmpty() }?.let { (at, name, type, color, on) -> SubstituteDraft(at, name, type, color, on.toBoolean()) },
             texts(o.getJSONArray("folds")).toSet(),
         )
     },
@@ -162,6 +179,9 @@ internal fun blockChoices(blocks: List<BlockRow>): List<Pair<String, String>> = 
 /** Which fields „Farbe wählen" is open for. */
 private const val FOR_NEW = "new"
 private const val FOR_OPEN = "open"
+
+/** Behind one of them: the colour of the block made for a holiday. */
+private const val DRAFT = "/draft"
 
 private const val ALL_DAYS = 7
 
@@ -195,13 +215,20 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
     var colouring by rememberSaveable { mutableStateOf<String?>(null) }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
     var writing by remember { mutableStateOf(false) }
-    // Kept while „Farbe wählen" stands in front.
+    // „new" or „open", the holiday and which of its days, while „Tag wählen" stands in front.
+    var dating by rememberSaveable { mutableStateOf<List<String>?>(null) }
+    fun form(at: String) = if (at.startsWith(FOR_NEW)) fresh else opened
+    fun setForm(at: String, v: BlockForm) {
+        if (at.startsWith(FOR_NEW)) fresh = v else opened = v
+    }
+    // Kept while „Farbe wählen" or „Tag wählen" stands in front.
     val scroll = rememberScrollState()
 
     val choosing = colouring
     if (choosing != null) {
         BackHandler { colouring = null }
-        val v = if (choosing == FOR_NEW) fresh else opened
+        val v = form(choosing)
+        val draft = v.draft?.takeIf { choosing.endsWith(DRAFT) }
         fun changeRow(next: List<String>) {
             row = next
             scope.launch { withContext(Dispatchers.Default) { paint.saveRow(next) } }
@@ -209,15 +236,33 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
         ColourPage(
             paint = paint,
             row = row,
-            current = v.color,
-            previewTitle = v.name.trim().ifEmpty { context.getString(R.string.day__taskCard__timeBlock) },
+            current = draft?.color ?: v.color,
+            previewTitle = (draft?.name ?: v.name).trim().ifEmpty { context.getString(R.string.day__taskCard__timeBlock) },
             onRemove = { c -> changeRow(row.filter { it != c }) },
             onTake = { c ->
                 if (c !in row) changeRow(row + c)
-                if (choosing == FOR_NEW) fresh = fresh.copy(color = c) else opened = opened.copy(color = c)
+                setForm(choosing, if (draft != null) v.copy(draft = draft.copy(color = c)) else v.copy(color = c))
                 colouring = null
             },
             onBack = { colouring = null },
+            onMenu = onMenu,
+        )
+        return
+    }
+    val grid = dating
+    if (grid != null) {
+        BackHandler { dating = null }
+        val (at, id, side) = grid
+        val v = form(at)
+        val pause = v.pauses.firstOrNull { it.id == id }
+        AlltagDatePage(
+            value = listOf((if (side == PAUSE_FROM) pause?.from else pause?.to).orEmpty(), pause?.from.orEmpty(), DayView.today()).first { it.isNotEmpty() },
+            pickMonth = false,
+            onPick = { iso ->
+                setForm(at, v.copy(pauses = v.pauses.map { if (it.id == id) it.dated(side, iso) else it }))
+                dating = null
+            },
+            onBack = { dating = null },
             onMenu = onMenu,
         )
         return
@@ -294,7 +339,7 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
                                         onPicked(id)
                                     }
                                 },
-                                enabled = !writing && fresh.name.isNotBlank() && fresh.days.isNotEmpty() && fresh.timed,
+                                enabled = !writing && fresh.stands && fresh.days.isNotEmpty(),
                                 modifier = Modifier.widthIn(max = 512.dp).fillMaxWidth().heightIn(min = 48.dp),
                             ) {
                                 Glyph(R.drawable.ic_plus, null, size = 16.dp)
@@ -335,14 +380,19 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
                             onRemove = { removing = b.id },
                         ) {
                             BlockFieldsPart(opened, p.types, b.type, paint, row, onMore = { colouring = FOR_OPEN }) { opened = it }
-                            BlockExtras(day, opened, p.reach) { opened = it }
+                            BlockExtras(day, opened, p.reach, pauses = {
+                                PausePart(
+                                    opened, p.blocks.filter { it.id != b.id }, p.types, paint, row,
+                                    onMore = { colouring = FOR_OPEN + DRAFT }, onPickDate = { id, side -> dating = listOf(FOR_OPEN, id, side) },
+                                ) { opened = it }
+                            }) { opened = it }
                             Button(
                                 onClick = {
                                     // An untouched colour stays as it was stored.
                                     val v = opened.let { if (b.color != null && it.color == paint.valueOf(b.color)) it.copy(color = b.color) else it }.fields()
                                     write({ day.blocks.change(b.id, v).takeIf { it } }) { openId = null }
                                 },
-                                enabled = !writing && opened.name.isNotBlank() && opened.timed,
+                                enabled = !writing && opened.stands,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                             ) {
                                 Glyph(R.drawable.ic_check, null, size = 16.dp)
@@ -370,7 +420,12 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
                             val brings = if (next.type == fresh.type) null else p.types.firstOrNull { it.id == next.type }?.color
                             fresh = if (brings == null) next else next.copy(color = paint.valueOf(brings))
                         }
-                        BlockExtras(day, fresh, p.reach) { fresh = it }
+                        BlockExtras(day, fresh, p.reach, pauses = {
+                            PausePart(
+                                fresh, p.blocks, p.types, paint, row,
+                                onMore = { colouring = FOR_NEW + DRAFT }, onPickDate = { id, side -> dating = listOf(FOR_NEW, id, side) },
+                            ) { fresh = it }
+                        }) { fresh = it }
                     }
                 }
             }
@@ -392,7 +447,7 @@ private fun BlocksHeading(text: String) {
 
 /** A type's name: the person's own words, else the app's. */
 @Composable
-private fun typeName(type: BlockType): String {
+internal fun typeName(type: BlockType): String {
     val context = LocalContext.current
     type.text?.let { return it }
     val id = type.key?.let { LegalPages.resId(context, it) } ?: 0
@@ -439,7 +494,7 @@ private fun BlockCard(b: BlockRow, index: Int, paint: DayPaint, open: Boolean, o
                     b.after?.let { label(R.string.calendar__bufferAfter) to it },
                 )
                 if (buffers.isNotEmpty()) BlockNote(buffers.joinToString(" ") { (what, x) -> "$what: ${x.first} min" + (x.second?.let { " ($it)" } ?: "") }, colors.textMuted)
-                if (b.pauses > 0) BlockNote("${label(R.string.calendar__vacationLabel)}: ${b.pauses}", colors.textMuted)
+                if (b.pauses.isNotEmpty()) BlockNote("${label(R.string.calendar__vacationLabel)}: ${b.pauses.size}", colors.textMuted)
                 if (b.quiet.on) BlockNote("${label(R.string.calendar__dndLabel)}: ${label(R.string.calendar__dndActive)}", colors.textMuted)
             }
             Glyph(if (open) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, null, tint = colors.textMuted, size = 16.dp)
@@ -505,7 +560,7 @@ private fun BlockFieldsPart(v: BlockForm, types: List<BlockType>, stands: BlockT
 }
 
 @Composable
-private fun BlockField(name: String, content: @Composable (String) -> Unit) {
+internal fun BlockField(name: String, content: @Composable (String) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(name, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = Aregoland.colors.textMuted)
         content(name)

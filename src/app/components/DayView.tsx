@@ -2148,7 +2148,7 @@ function FromSpacesSection({
  * Kind selbst; Tap springt in den Aufgaben-Tab des Raums (dort kann der
  * Verwalter kommentieren).
  */
-function ChildFromSpacesSection({
+export function ChildFromSpacesSection({
   bundle,
   onOpenSpaceTasks,
   defaultOpen,

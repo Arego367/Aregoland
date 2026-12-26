@@ -457,6 +457,7 @@ pub const SCENARIOS: &[Row] = &[
     row("house.reports", "house", &[], &["6.63"], &["role", "recipient", "message"], None),
     // 6178: a child's care times (6.45) go to the child, its guardians and the sender's own devices — never to the founder, an admin or another member without guardianship; which care blocks count. 6527: kind's among the standing Testhaus' real members, nothing stored or sent.
     row("house.child-care-times", "house", &[], &["6.45"], &["guardian", "others", "summary", "words"], None),
+    row("house.child-tasks", "house", &[], &["6.34d"], &["listed", "calendar", "card", "linked"], None),
     // 5921c: the role matrix on this device's core (6.79, 6.51, 6.71) — the block-and-ban right of an Admin + „Helfer“ holder follows the role switch, an unsigned matrix never replaces the held one, an older sender is shown the newer matrix; a made-up house in memory, nothing sent.
     row("house.role-matrix", "house", &[], &["6.79", "6.51", "6.71"], &["holder", "unsigned", "behind"], None),
     // 4008a: the house sync's line on this device's core (6.141), made-up houses in memory.

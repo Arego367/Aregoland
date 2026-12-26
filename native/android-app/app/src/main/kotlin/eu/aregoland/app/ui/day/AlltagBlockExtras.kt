@@ -44,14 +44,15 @@ import eu.aregoland.app.ui.legal.LegalPages
 import eu.aregoland.app.ui.theme.Aregoland
 
 /*
- * What a time block can carry beside its name and hours (card 5 5.10.4–5.10.6,
+ * What a time block can carry beside its name and hours (card 5 5.10.3–5.10.6,
  * 4477abf; the folds of the web's `TimeBlockEditor`): „Puffer", „Unterbrechbar",
- * „Nicht stören" with who still gets through, „Erinnerung". Each fold says in
+ * „Urlaub / Auszeit" ([PausePart]), „Nicht stören" with who still gets through, „Erinnerung". Each fold says in
  * its line what is set; one that holds something is open when the block opens.
  */
 
 internal const val FOLD_BUFFER = "buffer"
 internal const val FOLD_INTERRUPT = "interrupt"
+internal const val FOLD_PAUSE = "pause"
 internal const val FOLD_QUIET = "quiet"
 internal const val FOLD_REMIND = "remind"
 
@@ -67,10 +68,10 @@ private val BLOCK_REMINDERS = listOf(
 )
 
 @Composable
-internal fun BlockExtras(day: DayView, v: BlockForm, reach: List<Reachable>, onChange: (BlockForm) -> Unit) {
+internal fun BlockExtras(day: DayView, v: BlockForm, reach: List<Reachable>, pauses: @Composable () -> Unit, onChange: (BlockForm) -> Unit) {
     @Composable
-    fun fold(id: String, title: String, summary: String, icon: Int, content: @Composable () -> Unit) =
-        InlineFold(title, summary, icon, id in v.folds, { onChange(v.copy(folds = if (id in v.folds) v.folds - id else v.folds + id)) }) {
+    fun fold(id: String, title: String, summary: String, icon: Int, must: Boolean = false, content: @Composable () -> Unit) =
+        InlineFold(title, summary, icon, must || id in v.folds, { onChange(v.copy(folds = if (id in v.folds) v.folds - id else v.folds + id)) }) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
         }
 
@@ -85,6 +86,11 @@ internal fun BlockExtras(day: DayView, v: BlockForm, reach: List<Reachable>, onC
         fold(FOLD_INTERRUPT, label(R.string.calendar__interruptiblePill), interrupts, R.drawable.ic_clock) {
             SwitchLine(label(R.string.calendar__interruptible), null, v.interruptible) { onChange(v.copy(interruptible = it)) }
         }
+        // Open as long as a holiday ends before it begins: it keeps the block from being stored.
+        fold(
+            FOLD_PAUSE, label(R.string.calendar__vacationPill), if (v.pauses.isEmpty()) label(R.string.calendar__noVacation) else v.pauses.size.toString(),
+            R.drawable.ic_tree_palm, must = v.pauses.any { !it.valid }, pauses,
+        )
         val quiet = v.quiet
         fold(FOLD_QUIET, label(R.string.calendar__dndLabel), label(if (quiet.on) R.string.calendar__dndActive else R.string.calendar__dndOff), if (quiet.on) R.drawable.ic_bell_off else R.drawable.ic_bell) {
             SwitchLine(label(R.string.calendar__dndLabel), null, quiet.on) { onChange(v.copy(quiet = quiet.copy(on = it))) }

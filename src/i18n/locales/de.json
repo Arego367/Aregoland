@@ -12121,6 +12121,15 @@
             "words": "Die Texte des Betreuungszeiten-Fensters sind da"
           }
         },
+        "child-tasks": {
+          "title": "Haus: Aufgaben des Kindes beim Elternteil",
+          "steps": {
+            "listed": "Es stehen nur die offenen Aufgaben des Kindes aus dem gemeinsamen Haus",
+            "calendar": "Die fällige Aufgabe steht ganztägig im Kalender und führt zu Kind und Haus",
+            "card": "Die Karte zeigt die Aufgaben nur zum Lesen, ein Tippen führt ins Haus",
+            "linked": "Mit der echten Verknüpfung sieht elternteil die Aufgaben von kind"
+          }
+        },
         "role-matrix": {
           "title": "Haus: Rollen-Matrix",
           "steps": {

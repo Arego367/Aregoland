@@ -23,11 +23,19 @@ data class BlockRow(
     val interruptible: Boolean,
     val before: Pair<Int, String?>?,
     val after: Pair<Int, String?>?,
-    val pauses: Int,
+    val pauses: List<BlockPause>,
     val quiet: BlockQuiet,
     /** Preset and, for „custom", its minutes. */
     val reminders: List<Pair<String, Int?>>,
 )
+
+/** Days a block does not hold (5.10.3), both `YYYY-MM-DD`; [substitute] = the block that stands there instead; [event] = the appointment that made this pause. */
+data class BlockPause(val id: String, val from: String, val to: String, val substitute: String? = null, val event: String? = null) {
+    val valid: Boolean get() = from.isNotEmpty() && to >= from
+}
+
+/** A block made for a holiday, stored together with the block it stands in for. */
+data class NewSubstitute(val id: String, val name: String, val type: String, val color: String, val interruptible: Boolean)
 
 /** The do-not-disturb of a block (5.10.5): [mode] silent/vibration/normal, [allowed] the contacts (device ids) and lists (`list:<tab>`) that get through. */
 data class BlockQuiet(val on: Boolean = false, val mode: String = "silent", val allowed: List<String> = emptyList())
@@ -49,6 +57,9 @@ data class BlockFields(
     val after: Pair<Int?, String>,
     val quiet: BlockQuiet,
     val reminders: List<Pair<String, Int?>>,
+    val pauses: List<BlockPause>,
+    /** Made for [pauses]; what none of them names is not stored. */
+    val made: List<NewSubstitute>,
 )
 
 /** The page's data: the blocks in rank order, the types to choose from, and who can be let through do-not-disturb. */
@@ -102,16 +113,21 @@ class DayBlocks internal constructor(private val core: AppCore, private val day:
 
     /** A new block at the end of the list; its id, null when it could not be stored. */
     fun add(f: BlockFields): String? {
-        val id = "${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(4)}"
-        return id.takeIf { put(it, f.json()) }
+        return newId().takeIf { put(it, f) }
     }
 
     /** The stored block [id] with [f]; false when it could not be stored. */
-    fun change(id: String, f: BlockFields): Boolean = put(id, f.json())
+    fun change(id: String, f: BlockFields): Boolean = put(id, f)
 
     fun remove(id: String): Boolean = written("remove", JSONObject().put("id", id))
 
-    private fun put(id: String, fields: JSONObject) = written("put", JSONObject().put("id", id).put("fields", fields))
+    private fun put(id: String, f: BlockFields) = written(
+        "put",
+        JSONObject().put("id", id).put("fields", f.json()).put(
+            "created",
+            JSONArray(f.made.map { m -> JSONObject().put("id", m.id).put("name", m.name).put("blockType", m.type).put("color", m.color).put("isInterruptible", m.interruptible) }),
+        ),
+    )
 
     private fun written(q: String, args: JSONObject): Boolean {
         val stamp = isoNow()
@@ -128,6 +144,17 @@ class DayBlocks internal constructor(private val core: AppCore, private val day:
         .put("isInterruptible", interruptible).put("bufferBefore", buffer(before)).put("bufferAfter", buffer(after))
         .put("doNotDisturb", JSONObject().put("enabled", quiet.on).put("allowedContacts", JSONArray(quiet.allowed)).put("notificationMode", quiet.mode))
         .put("reminders", JSONArray(reminders.map { (preset, own) -> JSONObject().put("preset", preset).apply { if (own != null) put("customMinutes", own) } }))
+        .put(
+            "exceptions",
+            JSONArray(
+                pauses.map { p ->
+                    JSONObject().put("id", p.id).put("startDate", p.from).put("endDate", p.to).apply {
+                        if (p.substitute != null) put("substituteBlockId", p.substitute)
+                        if (p.event != null) put("eventId", p.event)
+                    }
+                },
+            ),
+        )
 
     /** What says nothing — no minutes, no name — the core drops. */
     private fun buffer(b: Pair<Int?, String>) = JSONObject().put("minutes", b.first ?: JSONObject.NULL).put("name", b.second)
@@ -151,7 +178,10 @@ class DayBlocks internal constructor(private val core: AppCore, private val day:
             interruptible = interruptible,
             before = buffer(b.member("bufferBefore")),
             after = buffer(b.member("bufferAfter")),
-            pauses = b.optJSONArray("exceptions")?.length() ?: 0,
+            pauses = b.optJSONArray("exceptions").let { a -> (0 until (a?.length() ?: 0)).mapNotNull { a?.optJSONObject(it) } }.map { e ->
+                fun text(k: String) = (e.member(k) as? String).orEmpty()
+                BlockPause(text("id"), text("startDate"), text("endDate"), text("substituteBlockId").ifEmpty { null }, text("eventId").ifEmpty { null })
+            },
             quiet = (b.member("doNotDisturb") as? JSONObject)?.let { d ->
                 BlockQuiet(d.member("enabled") == true, d.member("notificationMode") as? String ?: "silent", ids(d.optJSONArray("allowedContacts")))
             } ?: BlockQuiet(),
@@ -168,14 +198,17 @@ class DayBlocks internal constructor(private val core: AppCore, private val day:
         return BlockType(def.optString("id"), def.member("icon") as? String, def.member("color") as? String, said?.member("text") as? String, said?.member("key") as? String)
     }
 
-    private companion object {
+    companion object {
+        /** A new block's id, as the web makes it. */
+        fun newId() = "${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(4)}"
+
         /** The own devices' pot (`calendar-sync.ts` `POT_BLOCK`). */
-        const val POT = "cal_block"
+        private const val POT = "cal_block"
 
         /** A whole list in `allowedContacts`. */
-        const val LIST = "list:"
+        private const val LIST = "list:"
 
         /** An own tab's id (`menschen-tabs.ts`): without its tab here it has no name. */
-        const val OWN_TAB = "user-"
+        private const val OWN_TAB = "user-"
     }
 }

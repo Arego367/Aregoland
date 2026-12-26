@@ -26,7 +26,12 @@
 //!   (one that is only a substitute has none); else `{ok: false}` and nothing
 //!   is written. What says nothing goes (4477abf): a buffer without a number,
 //!   its empty name, an empty list of reminders, a do-not-disturb that is off
-//!   and lets nobody through — off with contacts keeps them. `remove` takes
+//!   and lets nobody through — off with contacts keeps them — and an empty list
+//!   of holidays (4477abg). A holiday needs both days, the last not before the
+//!   first, or nothing is written. `created` are blocks made for a holiday
+//!   (`buildSubstituteBlock`): each one a holiday of this block names is added
+//!   behind the list in the same step, without weekdays and in this block's
+//!   hours; one no holiday names any more is left out. `remove` takes
 //!   the block out, and it stands nowhere as a substitute any more (5.10.3).
 //!   The answer names what to tell the own devices: `changed`, `removed`, and
 //!   `ask` as above.
@@ -274,10 +279,42 @@ fn tidied(k: &str, v: &Jv) -> Jv {
             o.set("name", if name.is_empty() { undef() } else { Jv::Str(name) });
             Jv::Obj(o)
         }
-        "reminders" if matches!(v, Jv::Arr(a) if a.is_empty()) => undef(),
+        "reminders" | "exceptions" if matches!(v, Jv::Arr(a) if a.is_empty()) => undef(),
         "doNotDisturb" if !truthy(v.get("enabled")) && !matches!(v.get("allowedContacts"), Some(Jv::Arr(a)) if !a.is_empty()) => undef(),
         _ => v.clone(),
     }
+}
+
+/// `exceptionsValid`: every holiday has both days, the last not before the first.
+fn pauses_valid(b: &Jv) -> bool {
+    let Some(Jv::Arr(list)) = def(b.get("exceptions")) else { return true };
+    list.iter().all(|e| match (e.get("startDate"), e.get("endDate")) {
+        (Some(Jv::Str(from)), Some(Jv::Str(to))) => !from.is_empty() && to >= from,
+        _ => false,
+    })
+}
+
+/// The blocks made for the holidays of `b` (`buildSubstituteBlock`), those a holiday names.
+fn substitutes(a: &Jv, b: &Jv) -> Vec<Jv> {
+    let (Some(Jv::Arr(made)), Some(Jv::Arr(pauses))) = (def(arg(a, "created")), def(b.get("exceptions"))) else { return Vec::new() };
+    made.iter()
+        .filter(|m| matches!(def(m.get("id")), Some(id @ Jv::Str(_)) if pauses.iter().any(|e| def(e.get("substituteBlockId")) == Some(id))))
+        .filter_map(|m| {
+            let name = match def(m.get("name")) {
+                Some(Jv::Str(s)) => trim(s).to_vec(),
+                _ => Vec::new(),
+            };
+            if name.is_empty() {
+                return None;
+            }
+            let mut o = spread(m);
+            o.set("name", Jv::Str(name));
+            o.set("daysOfWeek", Jv::Arr(Vec::new()));
+            o.set("startTime", or_undef(b.get("startTime")));
+            o.set("endTime", or_undef(b.get("endTime")));
+            Some(Jv::Obj(o))
+        })
+        .collect()
 }
 
 /// The stored list with the block `id` changed or added (`put`).
@@ -305,7 +342,7 @@ fn with_put(prev: &[Jv], a: &Jv) -> R<Option<Vec<Jv>>> {
         Some(Jv::Arr(d)) => d.clone(),
         _ => Vec::new(),
     };
-    if name.is_empty() || (at.is_none() && days.is_empty()) || !blocks::window_valid(b.get("startTime"), b.get("endTime"))? {
+    if name.is_empty() || (at.is_none() && days.is_empty()) || !blocks::window_valid(b.get("startTime"), b.get("endTime"))? || !pauses_valid(&b) {
         return Ok(None);
     }
     days.sort_by(|x, y| to_num(Some(x)).partial_cmp(&to_num(Some(y))).unwrap_or(std::cmp::Ordering::Equal));
@@ -317,6 +354,7 @@ fn with_put(prev: &[Jv], a: &Jv) -> R<Option<Vec<Jv>>> {
         Some(i) => next[i] = Jv::Obj(o),
         None => next.push(Jv::Obj(o)),
     }
+    next.extend(substitutes(a, &b));
     Ok(Some(next))
 }
 

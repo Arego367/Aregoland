@@ -90,9 +90,8 @@ export interface ChildRoomTasksBundle {
  * werden weggefiltert — der DayView soll nicht mit leeren Sektionen für
  * jedes Kind anschwellen.
  */
-export function loadChildrenAssignedRoomTasks(myId: string): ChildRoomTasksBundle[] {
+export function loadChildrenAssignedRoomTasks(myId: string, children: CachedLinkedChild[] = loadLinkedChildren()): ChildRoomTasksBundle[] {
   if (!myId) return [];
-  const children = loadLinkedChildren();
   // A bundle names its child by its place in the list handed in — the caller gets its own child objects.
   const bundles = houseRoles<Array<{ child: number; items: AggregatedRoomTask[] }>>('loadChildrenAssignedRoomTasks', {
     myId: houseText(myId), children: houseText(children),
