@@ -475,7 +475,9 @@ export type NestMailRoute = ReturnType<typeof createNestMailRoute>;
 async function toRelayMailbox(args: { roomId: string; peerId: string; tag: string; payload: string; receipt?: { msgIds: string[]; packetIds: string[] }; body?: LineBody | null }): Promise<void> {
   try {
     if (args.body) return;
-    if (mail<string | null>("offerIds", { receipt: jt(args.receipt), tag: args.tag, payload: args.payload }) === null) return;
+    const idsText = mail<string | null>("offerIds", { receipt: jt(args.receipt), tag: args.tag, payload: args.payload });
+    if (idsText === null) return;
+    const ids = JSON.parse(idsText) as { msgIds: string[]; packetIds: string[] };
     const identity = loadIdentity();
     if (!identity) return;
     const me = identity.deviceId;
@@ -492,6 +494,7 @@ async function toRelayMailbox(args: { roomId: string; peerId: string; tag: strin
       peerId: args.peerId,
       peerJwk,
       mailId: id,
+      receipts: [...ids.msgIds, ...ids.packetIds],
       item: { id, from: me, jwk: { kty, crv, x, y }, inner, sig, to: args.peerId, kind: args.tag, at: new Date().toISOString() },
     });
   } catch {

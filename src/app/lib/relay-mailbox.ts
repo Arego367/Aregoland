@@ -31,10 +31,14 @@
  *    ones piled up on a page open for days until every small deposit was
  *    refused before it left the device. So the answer is always read, and a
  *    refused keepalive send goes at once as an ordinary one ({@link put}).
- *  - No answer, or `later` (the service is busy): kept in memory and laid
- *    again after the core's `retryMs`, at once when the device is online again
- *    or the app comes to the front ({@link keepForRetry}). It ends with the
- *    page; the queue still holds the send then, for the live line.
+ *  - No answer, or `later` (the service is busy): laid again after the core's
+ *    `retryMs`, at once when the device is online again or the app comes to
+ *    the front ({@link keepForRetry}).
+ *  - The app closed before the relay had it: the sealed parcel is written down
+ *    before its first request (`relay-deposit-store.ts`) and deleted when the
+ *    relay holds it; the next start lays what is left ({@link layHeldDeposits}).
+ * Either way only while the message still waits in the queue: a deleted or a
+ * delivered one is dropped here too.
  *
  * RECIPIENT (`takeRelayMail`, on wake-up and on open). Proves the mailbox key
  * by ECDH against the relay's proof key (no signature: a passkey would prompt,
@@ -51,8 +55,8 @@
  * app speaks to the relay alike: the box address, the parcel id, the open
  * proof, what a deposit's answer means, the address and the limits.
  *
- * Nothing new is stored on the device: what was laid this run is remembered
- * in memory only (a later run asks the relay with HEAD before it uploads).
+ * What was laid this run is remembered in memory only (a later run asks the
+ * relay with HEAD before it uploads).
  */
 
 import { loadIdentity } from "@/app/auth/identity";
@@ -64,13 +68,14 @@ import { getNestMailSink } from "@/app/lib/nest/nest-mail-sink";
 import { nestMailItemHolds, nestMailInnerPacket, type NestMailItem } from "@/app/lib/nest/nest-mail-take";
 import { logDiag, shortId } from "@/app/lib/diagnostics";
 import { queryCard, whenCards, CoreCard } from "@/app/lib/core/app-core";
+import { dropDeposit, heldDeposits, keepDeposit, type HeldDeposit } from "@/app/lib/relay-deposit-store";
 
 /** The core's answers (card 10 part `relayMailbox`). */
 const ask = <T>(q: string, args: Record<string, unknown> = {}): T => queryCard<T>(CoreCard.Cloud, { relayMailbox: { q, ...args } });
 
 /** The core's `RELAY_MAILBOX_URL` — fixed, so it stands before the core is up. */
 export const RELAY_MAILBOX_URL = "https://relay.aregoland.eu:8443/mailbox/v1";
-type Limits = { url: string; parcelMax: number; keepaliveMax: number; wakeRetakeMs: number; openGapMs: number; retryMs: number[]; retryMax: number; retryBytes: number };
+type Limits = { url: string; parcelMax: number; keepaliveMax: number; wakeRetakeMs: number; openGapMs: number; retryMs: number[]; retryMax: number; retryBytes: number; keepMs: number };
 let limitsNow: Limits | null = null;
 async function limits(): Promise<Limits> {
   await whenCards();
@@ -99,7 +104,10 @@ const laying = new Map<string, Promise<RelayDeposit>>();
 export type RelayDepositResult = "stored" | "again" | "full" | "too-large" | "later" | "refused" | "error";
 /** `why`: the status or the browser's own error, and whether the device says it is offline. */
 export type RelayDeposit = { result: RelayDepositResult; why: string };
-type DepositArgs = { peerId: string; peerJwk: JsonWebKey; mailId: string; item: Omit<NestMailItem, "seq"> };
+/** `receipts`: what the message's receipt clears in the queue; without them it is not kept across a restart. */
+type DepositArgs = { peerId: string; peerJwk: JsonWebKey; mailId: string; receipts?: string[]; item: Omit<NestMailItem, "seq"> };
+/** One sealed parcel on its way to the relay. */
+type Parcel = Pick<HeldDeposit, "key" | "peerId" | "receipts" | "at" | "sealed">;
 
 /**
  * Lays one sealed send for `peerId` on the relay. `item` is the Nest mail's
@@ -107,35 +115,99 @@ type DepositArgs = { peerId: string; peerJwk: JsonWebKey; mailId: string; item: 
  * probe only — the queue goes on as before whatever it says, and a failed
  * deposit goes again by itself.
  */
-export function depositRelayMail(args: DepositArgs): Promise<RelayDeposit> {
-  const key = `${args.peerId}|${args.mailId}`;
-  const running = laying.get(key);
-  if (running) return running;
-  const p = layOne(args).then((r) => {
-    if (r.result === "error" || r.result === "later") keepForRetry(key, args);
-    else failed.delete(key);
-    return r;
-  }).finally(() => laying.delete(key));
-  laying.set(key, p);
-  return p;
+export async function depositRelayMail(args: DepositArgs): Promise<RelayDeposit> {
+  let parcel: Parcel;
+  try {
+    const box = await relayBoxOf(getSealingKey(args.peerId, args.peerJwk));
+    const key = `${box}|${await relayParcelIdOf(args.mailId)}`;
+    if (laid.has(key)) return { result: "again", why: "" };
+    const running = laying.get(key);
+    if (running) return await running;
+    const waiting = failed.get(key)?.parcel; // sealed once already
+    const plain = enc.encode(JSON.stringify(args.item));
+    const sealed = waiting?.sealed
+      ?? new Uint8Array(await (await encryptForRecipient(args.peerId, args.peerJwk, plain.slice().buffer)).arrayBuffer());
+    parcel = waiting ?? { key, peerId: args.peerId, receipts: args.receipts ?? [], at: Date.now(), sealed };
+    const lim = await limits();
+    if (sealed.length > lim.parcelMax) return note(args.peerId, "too-large", `bytes=${sealed.length}`);
+  } catch (err) {
+    return note(args.peerId, "error", whyOf(err));
+  }
+  return layParcel(parcel);
 }
 
-/** Deposits that failed, waiting for their next try (memory only). */
-const failed = new Map<string, { args: DepositArgs; tries: number; at: number; bytes: number }>();
+function note(peerId: string, result: RelayDepositResult, why = ""): RelayDeposit {
+  logDiag("delivery", "relay mailbox deposit", `to=${shortId(peerId)} result=${result}${why ? ` ${why}` : ""}`);
+  return { result, why };
+}
+
+function whyOf(err: unknown): string {
+  const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+  return `${err instanceof Error ? `${err.name}: ${err.message}` : "?"}${offline ? " offline" : ""}`;
+}
+
+function layParcel(p: Parcel): Promise<RelayDeposit> {
+  const running = laying.get(p.key);
+  if (running) return running;
+  const run = (async () => {
+    // A store that does not answer must not hold the deposit back.
+    await Promise.race([keepOnDevice(p), new Promise((r) => setTimeout(r, KEEP_WAIT_MS))]);
+    const r = await layOne(p);
+    if (r.result === "error" || r.result === "later") keepForRetry(p);
+    else await forgetDeposit(p.key);
+    return r;
+  })().finally(() => laying.delete(p.key));
+  laying.set(p.key, run);
+  return run;
+}
+
+const KEEP_WAIT_MS = 2_000;
+/** Parcels written down this run or found at start. */
+const onDevice = new Set<string>();
+
+/** Written before the first request, so that an app that ends in the middle of it loses nothing. */
+async function keepOnDevice(p: Parcel): Promise<void> {
+  const me = loadIdentity()?.deviceId;
+  if (!me || !p.receipts.length || onDevice.has(p.key)) return;
+  try {
+    const lim = await limits();
+    await keepDeposit({ ...p, me }, lim.retryMax, lim.retryBytes);
+    onDevice.add(p.key);
+  } catch (err) {
+    // A full or closed store: the deposit goes out all the same, from memory.
+    logDiag("delivery", "relay mailbox deposit not kept", whyOf(err));
+  }
+}
+
+async function forgetDeposit(key: string): Promise<void> {
+  failed.delete(key);
+  if (!onDevice.delete(key)) return;
+  await dropDeposit(key).catch(() => { /* the next start asks the relay, or finds the message gone */ });
+}
+
+/** Whether the parcel's message is still an order of the queue. */
+export async function depositStillWaits(p: Pick<Parcel, "peerId" | "receipts">): Promise<boolean> {
+  const { loadOrders } = await import("@/app/lib/delivery-queue");
+  await whenCards();
+  return ask<boolean>("waits", { ids: p.receipts, orders: loadOrders(p.peerId).map((o) => o.receipt) });
+}
+
+/** Deposits that failed, waiting for their next try. */
+const failed = new Map<string, { parcel: Parcel; tries: number; at: number }>();
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
-function keepForRetry(key: string, args: DepositArgs): void {
+function keepForRetry(parcel: Parcel): void {
   const lim = limitsNow;
-  if (!lim?.retryMs?.length) return; // the core never came up: nothing could be sealed either
-  const tries = (failed.get(key)?.tries ?? 0) + 1;
-  failed.delete(key); // back in at the end: the oldest goes first when it gets too much
-  failed.set(key, { args, tries, at: Date.now() + lim.retryMs[Math.min(tries, lim.retryMs.length) - 1], bytes: args.item.inner.length });
+  if (!lim) return; // the core never came up: nothing could be sealed either
+  const tries = (failed.get(parcel.key)?.tries ?? 0) + 1;
+  failed.delete(parcel.key); // back in at the end: the oldest goes first when it gets too much
+  failed.set(parcel.key, { parcel, tries, at: Date.now() + lim.retryMs[Math.min(tries, lim.retryMs.length) - 1] });
   let bytes = 0;
-  for (const f of failed.values()) bytes += f.bytes;
+  for (const f of failed.values()) bytes += f.parcel.sealed.length;
   for (const [k, f] of failed) {
     if (failed.size <= lim.retryMax && bytes <= lim.retryBytes) break;
-    failed.delete(k);
-    bytes -= f.bytes;
+    void forgetDeposit(k);
+    bytes -= f.parcel.sealed.length;
   }
   armRetry();
 }
@@ -156,12 +228,42 @@ async function retryFailed(all: boolean): Promise<void> {
   try {
     const now = Date.now();
     for (const [key, f] of [...failed]) {
-      if ((all || f.at <= now) && failed.has(key)) await depositRelayMail(f.args);
+      if (!(all || f.at <= now) || !failed.has(key)) continue;
+      // Without receipts there is nothing to look up (the scenario's own parcels).
+      if (f.parcel.receipts.length && !(await depositStillWaits(f.parcel).catch(() => true))) { await forgetDeposit(key); continue; }
+      await layParcel(f.parcel);
     }
   } finally {
     retrying = false;
     armRetry();
   }
+}
+
+/**
+ * What an earlier run could not lay: each parcel whose message still waits is
+ * laid now (and tried again as any failed one), the others are deleted.
+ * Answers how many were laid or wait for their next try. `waits` is the queue's answer; the
+ * scenario `connection.relay-mailbox` gives its own, its sends are in no queue.
+ */
+export async function layHeldDeposits(waits: (p: HeldDeposit) => Promise<boolean> = depositStillWaits): Promise<number> {
+  const me = loadIdentity()?.deviceId;
+  if (!me) return 0;
+  let kept = 0;
+  let gone = 0;
+  for (const p of await heldDeposits(me, (await limits()).keepMs)) {
+    if (failed.has(p.key) || laying.has(p.key)) continue; // of this run
+    onDevice.add(p.key);
+    if (await waits(p)) { kept++; await layParcel(p); } else { gone++; await forgetDeposit(p.key); }
+  }
+  if (kept || gone) logDiag("delivery", "relay mailbox deposits from before", `laid=${kept} gone=${gone}`);
+  return kept;
+}
+
+/** For the scenario: this run forgets the parcel, as if the app had ended — what lies on the device stays. */
+export function forgetDepositInMemory(key: string): void { // test seam (2943l)
+  failed.delete(key);
+  onDevice.delete(key);
+  armRetry();
 }
 
 /** One PUT whose answer is read to its end; a refused `keepalive` send goes again without it. */
@@ -181,33 +283,21 @@ async function put(url: string, sealed: Uint8Array, keepalive: boolean): Promise
   try { return await send(true); } catch { return send(false); }
 }
 
-async function layOne(args: DepositArgs): Promise<RelayDeposit> {
-  const note = (result: RelayDepositResult, why = ""): RelayDeposit => {
-    logDiag("delivery", "relay mailbox deposit", `to=${shortId(args.peerId)} result=${result}${why ? ` ${why}` : ""}`);
-    return { result, why };
-  };
+async function layOne(p: Parcel): Promise<RelayDeposit> {
   try {
-    const seal = getSealingKey(args.peerId, args.peerJwk);
-    const box = await relayBoxOf(seal);
-    const id = await relayParcelIdOf(args.mailId);
     const lim = await limits();
-    const url = `${lim.url}/box/${box}/${id}`;
-    if (laid.has(`${box}|${id}`)) return { result: "again", why: "" };
+    const url = `${lim.url}/box/${p.key.replace("|", "/")}`;
     const head = await fetch(url, { method: "HEAD", cache: "no-store" }).catch(() => null);
-    if (head?.status === 200) { laid.add(`${box}|${id}`); return note("again"); }
-    const plain = enc.encode(JSON.stringify(args.item));
-    const sealed = new Uint8Array(await (await encryptForRecipient(args.peerId, args.peerJwk, plain.slice().buffer)).arrayBuffer());
-    if (sealed.length > lim.parcelMax) return note("too-large", `bytes=${sealed.length}`);
-    const status = await put(url, sealed, sealed.length <= lim.keepaliveMax);
+    if (head?.status === 200) { laid.add(p.key); return note(p.peerId, "again"); }
+    const status = await put(url, p.sealed, p.sealed.length <= lim.keepaliveMax);
     const verdict = ask<RelayDepositResult>("verdict", { status });
     if (verdict === "stored" || verdict === "again") {
-      laid.add(`${box}|${id}`);
-      return note(verdict, `bytes=${sealed.length}`);
+      laid.add(p.key);
+      return note(p.peerId, verdict, `bytes=${p.sealed.length}`);
     }
-    return note(verdict, `status=${status}`);
+    return note(p.peerId, verdict, `status=${status}`);
   } catch (err) {
-    const offline = typeof navigator !== "undefined" && navigator.onLine === false;
-    return note("error", `${err instanceof Error ? `${err.name}: ${err.message}` : "?"}${offline ? " offline" : ""}`);
+    return note(p.peerId, "error", whyOf(err));
   }
 }
 
@@ -311,6 +401,15 @@ export function initRelayMailbox(): void {
   if (started || typeof window === "undefined") return;
   started = true;
   void limits().catch(() => { /* the core comes later */ });
+  // What an earlier run could not lay — once the manager's sink stands, as below: the queue is open then.
+  const layOld = (tries: number) => {
+    if (!getNestMailSink() || !loadIdentity()?.deviceId) { setTimeout(() => layOld(tries), 5_000); return; }
+    layHeldDeposits().catch((err: unknown) => {
+      logDiag("delivery", "relay mailbox deposits from before not read", whyOf(err));
+      if (tries < 3) setTimeout(() => layOld(tries + 1), 30_000);
+    });
+  };
+  layOld(1);
   const onOpen = (source: string) => {
     const now = Date.now();
     if (now - lastOpenTake < (limitsNow?.openGapMs ?? 0)) return;

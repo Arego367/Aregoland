@@ -217,7 +217,7 @@ class MainActivity : ComponentActivity() {
             val lineWake = remember(core) { LineWake(line, keys) }
             // 6607: the relay mailbox — a send to a person without a Nest is laid there, and what lies there for me is taken on open.
             val relayMailbox = remember(core) { RelayMailbox(core, { lineSelf.me() }, seal::publicKey, seal::openingKey) }
-            val lineOutbox = remember(core) { LineOutbox(core, lineSelf, peerLinks, lineWake, NestMailRoute(core, pairLine, lineSelf, nestLine, lineTransfers, relayMailbox)) }
+            val lineOutbox = remember(core) { LineOutbox(core, lineSelf, peerLinks, lineWake, NestMailRoute(core, pairLine, lineSelf, nestLine, lineTransfers, relayMailbox)).also { relayMailbox.queued = it::waitingReceipts } }
             // 4477nv/ow: the calendar's packets — one instance, it is a queue family of the outbox.
             val calendarOutbox = remember(core) { CalendarOutbox(core, lineSelf, lineOutbox) }
             // 4477rb: the shared tasks' and lists' packets, a queue family of the same outbox.
@@ -328,6 +328,7 @@ class MainActivity : ComponentActivity() {
                             ownNestLine.startAsync()
                             ownNestMail.poke()
                             relayMailbox.takeOnOpen()
+                            relayMailbox.layHeld() // 6826: deposits an earlier run could not lay
                             Thread({
                                 runCatching { shareConsent.reconcile() }.onFailure { Log.w("ShareConsent", "waiting shares not checked", it) }
                                 // 4477zj: what the meal plan needs stands on the shopping list, that of past days goes.

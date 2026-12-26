@@ -5,7 +5,9 @@
 //! native app must agree on, so both speak to the same service alike:
 //!
 //! * `limits` — the service's address, the parcel cap and the timing, also
-//!   when a deposit that failed goes again (6826);
+//!   when a deposit that failed goes again and how long it is kept (6826);
+//! * `waits` — whether a kept deposit's message still waits in the queue: only
+//!   then it is laid again (a deleted or delivered one is not);
 //! * `box` — the blinded address of a device's mailbox, from its sealing key:
 //!   `sha256hex("aregoland/relay-mailbox/v1|" + x + "|" + y)`;
 //! * `parcelId` — `sha256hex("aregoland/relay-mailbox/v1/parcel|" + mailId)`;
@@ -53,7 +55,10 @@ pub const RELAY_OPEN_TAKE_GAP_MS: f64 = 30_000.0;
 /// the last one repeated: the queue itself never lays a send twice while the
 /// recipient is away (6826).
 pub const RELAY_RETRY_MS: [f64; 5] = [5_000.0, 30_000.0, 120_000.0, 600_000.0, 1_800_000.0];
-/// Failed deposits held in memory for that: at most this many, at most this many bytes of sends.
+/// A deposit not through yet is kept across an app restart for as long as the
+/// service would hold the parcel (its `KEEP_SECONDS`).
+pub const RELAY_KEEP_MS: f64 = 7.0 * 24.0 * 3_600_000.0;
+/// Failed deposits held for that: at most this many, at most this many bytes of sends.
 pub const RELAY_RETRY_MAX: f64 = 50.0;
 pub const RELAY_RETRY_BYTES: f64 = 24.0 * 1024.0 * 1024.0;
 
@@ -97,6 +102,19 @@ pub fn verdict(status: f64) -> &'static str {
         429 | 500 | 502 | 503 | 504 => "later",
         _ => "refused",
     }
+}
+
+/// Whether a kept deposit's message still waits: one of the receipts it clears
+/// is an order of the queue. One part of a send that travels in several
+/// carries the order's id with `#<n>/<total>` behind it.
+pub fn waits(ids: &[String], orders: &[String]) -> bool {
+    ids.iter().any(|id| {
+        let whole = match id.rsplit_once('#') {
+            Some((order, part)) if part.split_once('/').is_some_and(|(n, t)| n.parse::<u32>().is_ok() && t.parse::<u32>().is_ok()) => order,
+            _ => id.as_str(),
+        };
+        !whole.is_empty() && orders.iter().any(|o| o == id || o == whole)
+    })
 }
 
 fn get<'a>(v: &'a Value, k: &str) -> Option<&'a str> {
@@ -164,6 +182,7 @@ pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
             "retryMs": RELAY_RETRY_MS,
             "retryMax": RELAY_RETRY_MAX,
             "retryBytes": RELAY_RETRY_BYTES,
+            "keepMs": RELAY_KEEP_MS,
         }),
         "box" => {
             let (x, y) = (s(m, "x")?, s(m, "y")?);
@@ -194,6 +213,7 @@ pub(super) fn query(q: &str, m: &mut Obj) -> Result<Value, CoreError> {
                 Err(why) => json!({ "drop": why }),
             }
         }
+        "waits" => Value::Bool(waits(&m.strings("ids").map_err(bad)?, &m.strings("orders").map_err(bad)?)),
         other => return Err(bad(format!("cloud relayMailbox question: unknown variant `{other}`"))),
     })
 }

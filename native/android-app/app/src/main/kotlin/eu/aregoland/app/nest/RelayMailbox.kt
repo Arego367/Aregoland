@@ -8,6 +8,7 @@ import eu.aregoland.app.core.CARD_PEOPLE
 import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
 import eu.aregoland.core.AppCore
+import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.net.HttpURLConnection
@@ -36,9 +37,12 @@ import java.util.concurrent.TimeUnit
  * to, kind, at}` sealed to the recipient device's sealing key; HEAD first,
  * then PUT. It changes nothing in the queue: the send still answers „not
  * taken", the recipient's own receipt clears it. A deposit that got no answer
- * or found the service busy (`later`) is kept in memory and goes again after
- * the core's `retryMs` ([keepForRetry], 6826): the queue resends only over a
- * standing line, so nothing else would lay it while the recipient is away.
+ * or found the service busy (`later`) goes again after the core's `retryMs`
+ * ([keepForRetry], 6826): the queue resends only over a standing line, so
+ * nothing else would lay it while the recipient is away. The sealed parcel is
+ * written down before its first request and dropped once the relay has it, so
+ * an app that ended in between lays it at its next start ([layHeld]) — either
+ * way only while its message still waits in the queue ([queued]).
  *
  * TAKE ([takeOnOpen], when the app comes to the front, at most every
  * `openGapMs`): POST /open with the proof, each parcel fetched, checked and
@@ -52,7 +56,10 @@ import java.util.concurrent.TimeUnit
  * sealed end to end and the box blinded, so the relay host learns nothing
  * from a man in the middle that it does not see itself.
  *
- * Nothing is stored: what was laid this run is remembered in memory only.
+ * Stored are only parcels not laid yet, in the core's media store (card 0.133:
+ * windows and meta sealed under the profile's key, gone with the profile) as
+ * media `relay-parcel|<box>|<parcel id>`; the parcel itself is sealed to the
+ * recipient device already. What was laid is remembered for this run only.
  */
 class RelayMailbox(
     private val core: AppCore,
@@ -66,17 +73,20 @@ class RelayMailbox(
     /** The line's intake for one packet of a pair room: true = filed (set once the inbox stands). */
     @Volatile var sink: ((room: String, tag: String, payload: String) -> Boolean)? = null
 
+    /** The receipts of the orders that wait in the queue for a device; null = could not be read now (set once the outbox stands). */
+    @Volatile var queued: ((peer: String) -> List<String>?)? = null
+
     private val runner = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "relay-mailbox").apply { isDaemon = true } }
     private val laid = ConcurrentHashMap.newKeySet<String>()
     @Volatile private var lastOpenTake = 0L
     @Volatile private var relayKey: JSONObject? = null
 
-    private class Limits(val url: String, val parcelMax: Double, val openGapMs: Long, val retryMs: List<Long>, val retryMax: Int, val retryBytes: Long)
+    private class Limits(val url: String, val parcelMax: Double, val openGapMs: Long, val retryMs: List<Long>, val retryMax: Int, val retryBytes: Long, val keepMs: Long)
 
     private fun limits(): Limits? = (ask("limits", JSONObject()) as? JSONObject)?.let {
         Limits(it.getString("url"), it.getDouble("parcelMax"), it.getDouble("openGapMs").toLong(),
             it.optJSONArray("retryMs")?.let { a -> List(a.length()) { i -> a.getDouble(i).toLong() } }.orEmpty(),
-            it.optDouble("retryMax", 0.0).toInt(), it.optDouble("retryBytes", 0.0).toLong())
+            it.optDouble("retryMax", 0.0).toInt(), it.optDouble("retryBytes", 0.0).toLong(), it.optDouble("keepMs", 0.0).toLong())
     }
 
     // ── take ─────────────────────────────────────────────────────────────────
@@ -157,70 +167,164 @@ class RelayMailbox(
 
     /**
      * Lays one sealed send for [peer] on the relay; [item] is the Nest mail's
-     * item, signed already for that device. Never throws; the queue goes on
-     * as before whatever happens. Runs on this class's thread.
+     * item, signed already for that device, [receipts] what the message's
+     * receipt clears in the queue. Never throws; the queue goes on as before
+     * whatever happens. Runs on this class's thread.
      */
-    fun lay(peer: String, mailId: String, item: JSONObject) {
-        runner.execute { layAndKeep(Failed(peer, mailId, item, 0)) }
-    }
-
-    /** A deposit that failed [tries] times; on [runner]'s thread only. */
-    private class Failed(val peer: String, val mailId: String, val item: JSONObject, val tries: Int) {
-        val key = "$peer|$mailId"
-        val bytes = item.optString("inner").length.toLong()
-    }
-
-    private val failed = LinkedHashMap<String, Failed>()
-
-    private fun layAndKeep(f: Failed) {
-        val result = runCatching { layOne(f.peer, f.mailId, f.item) }.getOrElse { "error ${it::class.simpleName}" }
-        Log.i(TAG, "relay mailbox deposit to=${short(f.peer)} result=$result")
-        failed.remove(f.key)
-        if (result.startsWith("error") || result.startsWith("later")) keepForRetry(f)
-    }
-
-    private fun keepForRetry(f: Failed) {
-        val lim = runCatching { limits() }.getOrNull() ?: return
-        if (lim.retryMs.isEmpty()) return
-        val next = Failed(f.peer, f.mailId, f.item, f.tries + 1)
-        failed[next.key] = next
-        // Too many or too large together: the oldest goes (its send stays in the queue).
-        while (failed.isNotEmpty() && (failed.size > lim.retryMax || failed.values.sumOf { it.bytes } > lim.retryBytes)) {
-            failed.remove(failed.keys.first())
+    fun lay(peer: String, mailId: String, item: JSONObject, receipts: List<String>) {
+        runner.execute {
+            runCatching { parcelOf(peer, mailId, item, receipts) }
+                .onFailure { log(peer, "error ${it::class.simpleName}") }
+                .getOrNull()?.let(::layAndKeep)
         }
-        val wait = lim.retryMs[minOf(next.tries, lim.retryMs.size) - 1]
-        runner.schedule(Runnable { if (failed[next.key] === next) layAndKeep(next) }, wait, TimeUnit.MILLISECONDS)
     }
 
-    private fun layOne(peer: String, mailId: String, item: JSONObject): String {
-        val lim = limits() ?: return "error"
+    /** One sealed parcel on its way; [tries] = how often its deposit failed. On [runner]'s thread only. */
+    private class Parcel(val peer: String, val box: String, val id: String, val receipts: List<String>, val at: Long, val sealed: ByteArray, val tries: Int = 0) {
+        val key = "$PARCEL$box|$id"
+        fun failedOnce() = Parcel(peer, box, id, receipts, at, sealed, tries + 1)
+    }
+
+    /** Waiting for their next try, by [Parcel.key]. */
+    private val failed = LinkedHashMap<String, Parcel>()
+    /** What lies in the media store, oldest first: key → bytes. */
+    private val held = LinkedHashMap<String, Long>()
+    private var heldRead = false
+
+    /** The send sealed to [peer]'s sealing key; null (said in the log) when there is nothing to lay. */
+    private fun parcelOf(peer: String, mailId: String, item: JSONObject, receipts: List<String>): Parcel? {
+        val say = { why: String -> log(peer, why); null }
+        val lim = limits() ?: return say("error")
         val identity = (core.ask(CARD_ACCOUNT, "sealKeys", JSONObject().put("q", "learned").put("device", peer)).orNull() as? String)
-            ?.let(::JSONObject) ?: return "no-key"
+            ?.let(::JSONObject) ?: return say("no-key")
         val seal = (core.ask(CARD_ACCOUNT, "sealKeys", JSONObject().put("q", "sealing").put("device", peer).put("identity", identity.toString())).orNull() as? String)
             ?.let(::JSONObject) ?: identity
-        val x = seal.optString("x").ifEmpty { return "no-key" }
-        val y = seal.optString("y").ifEmpty { return "no-key" }
-        val box = ask("box", JSONObject().put("x", x).put("y", y)) as? String ?: return "error"
-        val id = ask("parcelId", JSONObject().put("mailId", mailId)) as? String ?: return "error"
-        val url = "${lim.url}/box/$box/$id"
-        if (!laid.add("$box|$id")) return "again"
+        val x = seal.optString("x").ifEmpty { return say("no-key") }
+        val y = seal.optString("y").ifEmpty { return say("no-key") }
+        val box = ask("box", JSONObject().put("x", x).put("y", y)) as? String ?: return say("error")
+        val id = ask("parcelId", JSONObject().put("mailId", mailId)) as? String ?: return say("error")
+        if ("$box|$id" in laid) return say("again")
+        failed["$PARCEL$box|$id"]?.let { return it } // sealed once already
+        val sealed = (act("parcel", JSONObject().put("deviceId", peer).put("jwk", JSONObject().put("kty", "EC").put("crv", "P-256").put("x", x).put("y", y).toString())
+            .put("item", item.toString())) as? String)?.let { Base64.decode(it, Base64.DEFAULT) }
+        if (sealed == null || sealed.size > lim.parcelMax) return say("too-large")
+        return Parcel(peer, box, id, receipts, System.currentTimeMillis(), sealed)
+    }
+
+    private fun layAndKeep(p: Parcel) {
+        runCatching { keepOnDevice(p) }.onFailure { Log.w(TAG, "relay mailbox deposit not kept: ${it::class.simpleName}") }
+        val result = runCatching { layOne(p) }.getOrElse { "error ${it::class.simpleName}" }
+        log(p.peer, result)
+        if (result.startsWith("error") || result.startsWith("later")) keepForRetry(p.failedOnce()) else forget(p.key)
+    }
+
+    private fun keepForRetry(p: Parcel) {
+        val lim = runCatching { limits() }.getOrNull() ?: return
+        if (lim.retryMs.isEmpty()) return
+        failed.remove(p.key) // back in at the end: the oldest goes first when it gets too much
+        failed[p.key] = p
+        // Too many or too large together: the oldest goes (its send stays in the queue).
+        while (failed.isNotEmpty() && (failed.size > lim.retryMax || failed.values.sumOf { it.sealed.size.toLong() } > lim.retryBytes)) {
+            forget(failed.keys.first())
+        }
+        val wait = lim.retryMs[minOf(p.tries, lim.retryMs.size) - 1]
+        runner.schedule(Runnable {
+            if (failed[p.key] !== p) return@Runnable
+            if (waits(p) == false) forget(p.key) else layAndKeep(p)
+        }, wait, TimeUnit.MILLISECONDS)
+    }
+
+    private fun layOne(p: Parcel): String {
+        val lim = limits() ?: return "error"
+        val url = "${lim.url}/box/${p.box}/${p.id}"
+        if (runCatching { http(url, "HEAD", emptyMap(), null).status }.getOrNull() == 200) {
+            laid.add("${p.box}|${p.id}")
+            return "again"
+        }
+        val r = http(url, "PUT", mapOf("Content-Type" to "application/octet-stream"), p.sealed)
+        val verdict = ask("verdict", JSONObject().put("status", r.status)) as? String ?: "refused"
+        if (verdict == "stored" || verdict == "again") laid.add("${p.box}|${p.id}")
+        return if (verdict == "refused" || verdict == "later") "$verdict status=${r.status}" else "$verdict bytes=${p.sealed.size}"
+    }
+
+    // ── kept across a restart ────────────────────────────────────────────────
+
+    /** Whether the parcel's message is still an order of the queue; null = not known now. */
+    private fun waits(p: Parcel): Boolean? = runCatching {
+        queued?.invoke(p.peer)?.let { orders ->
+            ask("waits", JSONObject().put("ids", JSONArray(p.receipts)).put("orders", JSONArray(orders))) as? Boolean
+        }
+    }.getOrNull()
+
+    /** Written before the first request, so that an app that ends in the middle of it loses nothing. */
+    private fun keepOnDevice(p: Parcel) {
+        if (p.receipts.isEmpty() || p.key in held) return
+        val step = core.mediaWindow().toInt()
+        val windows = (p.sealed.size + step - 1) / step
         try {
-            if (runCatching { http(url, "HEAD", emptyMap(), null).status }.getOrNull() == 200) return "again"
-            val sealed = (act("parcel", JSONObject().put("deviceId", peer).put("jwk", JSONObject().put("kty", "EC").put("crv", "P-256").put("x", x).put("y", y).toString())
-                .put("item", item.toString())) as? String)?.let { Base64.decode(it, Base64.DEFAULT) }
-            if (sealed == null || sealed.size > lim.parcelMax) {
-                laid.remove("$box|$id")
-                return "too-large"
-            }
-            val r = http(url, "PUT", mapOf("Content-Type" to "application/octet-stream"), sealed)
-            val verdict = ask("verdict", JSONObject().put("status", r.status)) as? String ?: "refused"
-            if (verdict != "stored" && verdict != "again") laid.remove("$box|$id")
-            return if (verdict == "refused" || verdict == "later") "$verdict status=${r.status}" else "$verdict bytes=${sealed.size}"
+            for (i in 0 until windows) core.mediaPutWindow(p.key, i.toUInt(), p.sealed.copyOfRange(i * step, minOf((i + 1) * step, p.sealed.size)))
+            val meta = JSONObject().put("size", p.sealed.size).put("windows", windows)
+                .put("peer", p.peer).put("receipts", JSONArray(p.receipts)).put("at", p.at)
+            check(core.mediaSeal(p.key, meta.toString())) { "parcel not whole" }
         } catch (e: Exception) {
-            laid.remove("$box|$id")
+            runCatching { core.mediaDrop(p.key) } // a full disk: no half parcel stays
             throw e
         }
+        held[p.key] = p.sealed.size.toLong()
+        trimHeld()
     }
+
+    private fun trimHeld() {
+        val lim = limits() ?: return
+        while (held.isNotEmpty() && (held.size > lim.retryMax || held.values.sum() > lim.retryBytes)) forget(held.keys.first())
+    }
+
+    private fun forget(key: String) {
+        failed.remove(key)
+        if (held.remove(key) != null) runCatching { core.mediaDrop(key) }.onFailure { Log.w(TAG, "relay parcel not dropped: ${it::class.simpleName}") }
+    }
+
+    /** What an earlier run could not lay, once per start: laid while its message still waits, else dropped. */
+    fun layHeld() {
+        runner.execute {
+            if (heldRead) return@execute
+            heldRead = true
+            runCatching { readHeld() }.onFailure { Log.w(TAG, "relay parcels from before not read: ${it::class.simpleName}") }
+        }
+    }
+
+    private fun readHeld() {
+        val lim = limits() ?: return
+        val now = System.currentTimeMillis()
+        val metas = core.mediaIds().filter { it.startsWith(PARCEL) && it !in held }
+            .mapNotNull { key -> core.mediaMeta(key)?.let { key to JSONObject(it) } }
+            .sortedBy { it.second.optLong("at") }
+        for ((key, m) in metas) held[key] = m.optLong("size")
+        for ((key, m) in metas) if (now - m.optLong("at") >= lim.keepMs) forget(key)
+        trimHeld()
+        for ((key, m) in metas) if (key in held) layFromBefore(key, m, 1)
+    }
+
+    /** The queue could not be asked: again a little later, a few times; the parcel stays for the next start. */
+    private fun layFromBefore(key: String, m: JSONObject, turn: Int) {
+        if (key !in held || key in failed) return
+        val parts = key.removePrefix(PARCEL).split('|')
+        val receipts = m.optJSONArray("receipts")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty()
+        val sealed = runCatching {
+            val whole = java.io.ByteArrayOutputStream()
+            for (i in 0 until m.getInt("windows")) whole.write(checkNotNull(core.mediaReadWindow(key, i.toUInt())))
+            whole.toByteArray()
+        }.getOrNull()
+        if (parts.size != 2 || sealed == null) return forget(key)
+        val p = Parcel(m.optString("peer"), parts[0], parts[1], receipts, m.optLong("at"), sealed)
+        when (waits(p)) {
+            true -> layAndKeep(p)
+            false -> { log(p.peer, "gone, its message no longer waits"); forget(key) }
+            null -> if (turn < 4) runner.schedule(Runnable { layFromBefore(key, m, turn + 1) }, 30, TimeUnit.SECONDS)
+        }
+    }
+
+    private fun log(peer: String, result: String) = Log.i(TAG, "relay mailbox deposit to=${short(peer)} result=$result").let { }
 
     // ── the wire and the core ────────────────────────────────────────────────
 
@@ -256,6 +360,8 @@ class RelayMailbox(
     private companion object {
         const val TAG = "RelayMailbox"
         const val TIMEOUT_MS = 20_000
+        /** The media ids of the parcels in the media store. */
+        const val PARCEL = "relay-parcel|"
 
         fun short(id: String): String = id.replace(Regex("^AC-", RegexOption.IGNORE_CASE), "").replace("-", "").uppercase().take(6)
     }

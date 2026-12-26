@@ -208,7 +208,7 @@ class NestMailRoute(
     private fun toRelayMailbox(room: String, peer: String, tag: String, payload: String, body: LineTransfers.Body?, receipt: JSONObject?) {
         val relay = relayMailbox ?: return
         if (body != null) return
-        if (parsed(mail(JSONObject().put("q", "offerIds").put("receipt", receipt?.toString() ?: "null").put("tag", tag).put("payload", payload))) !is JSONObject) return
+        val ids = parsed(mail(JSONObject().put("q", "offerIds").put("receipt", receipt?.toString() ?: "null").put("tag", tag).put("payload", payload))) as? JSONObject ?: return
         val me = self.me() ?: return
         if (mail(JSONObject().put("q", "offerMay").put("me", JSONObject.quote(me)).put("touch", false).put("nestId", peer).put("roomId", room)) != true) return
         val inner = JSONObject().put("tag", tag).put("payload", payload).toString()
@@ -219,7 +219,7 @@ class NestMailRoute(
         val item = JSONObject().put("id", id).put("from", me)
             .put("jwk", JSONObject().put("kty", "EC").put("crv", "P-256").put("x", jwk.optString("x")).put("y", jwk.optString("y")))
             .put("inner", inner).put("sig", sig).put("to", peer).put("kind", tag).put("at", isoOf(now()))
-        relay.lay(peer, id, item)
+        relay.lay(peer, id, item, strings(ids.optJSONArray("msgIds")) + strings(ids.optJSONArray("packetIds")))
     }
 
     /** `nestForPeer`: the contact whose anchor or attested device [peer] is, and that contact's Nest card. */

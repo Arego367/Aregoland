@@ -175,6 +175,12 @@ class LineOutbox(
             .onFailure { Log.w(TAG, "sendings not read: ${it::class.simpleName}") }
             .getOrNull()
 
+    /** The receipts of every order that waits for [target], whatever its family (6826); null when it could not be read. */
+    internal fun waitingReceipts(target: String): List<String>? = read {
+        (queue(JSONObject().put("op", "qLoad").put("target", target)) as? JSONArray)
+            ?.let { a -> List(a.length()) { a.optJSONObject(it)?.optString("receipt").orEmpty() } }
+    }
+
     /** A question to card 0's part `delivery`. */
     internal fun deliveryAsk(q: JSONObject): Any? = ask(q)
 

@@ -17589,14 +17589,17 @@ const wakeNamesSender = scenarioOf({
  * proof refused, and the box empty again after the delete. 6826: several small
  * parcels one after the other, together above the 64 KiB a browser allows
  * `keepalive` sends in flight (`many`), and one whose requests fail at first is
- * laid again by the app itself (`again`). Nothing is filed
+ * laid again by the app itself (`again`). `restart`: a parcel whose deposit
+ * failed is on the device after this run forgot it, as after a closed app, and
+ * the start's way lays it; one whose message no longer waits in the queue is
+ * deleted there and never laid. Nothing is filed
  * into a chat; the parcel is gone at the end. The two-device half (a sender
  * whose app ends right after sending, the recipient's named notice and its
  * tap) is the checklist's P358.
  */
 const relayMailbox = scenarioOf({
   id: 'connection.relay-mailbox',
-  timeoutMs: 90_000,
+  timeoutMs: 120_000,
   async run(ctx) {
     const rm = await import('@/app/lib/relay-mailbox');
     const { getOpeningKey, getOwnSealingKey } = await import('@/app/lib/device-seal-key');
@@ -17628,6 +17631,23 @@ const relayMailbox = scenarioOf({
       if (r.result !== 'stored') throw new Error(`the relay answered ${r.result}, not stored (${r.why}); ${await httpProbe(VIRTUAL_SERVER, 3_000)}`);
     };
     const extra: string[] = [];
+    /** Lays one while its requests fail, as without a network. */
+    const layBroken = async (m: { mailId: string; id: string; item: typeof item }, receipts?: string[]) => {
+      const url = boxUrl(m.id);
+      const real = window.fetch;
+      let refused = 0;
+      const broken: typeof window.fetch = (input, init) => {
+        if (init?.method === 'PUT' && String(input) === url) { refused++; return Promise.reject(new TypeError('test: no network')); }
+        return real.call(window, input, init);
+      };
+      window.fetch = broken;
+      try {
+        const r = await rm.depositRelayMail({ peerId: me, peerJwk: seal, mailId: m.mailId, item: m.item, receipts });
+        if (!refused || r.result !== 'error') throw new Error(`the deposit was to fail, it answered ${r.result} (${refused} requests refused)`);
+      } finally {
+        if (window.fetch === broken) window.fetch = real;
+      }
+    };
     const parcelUrl = `${rm.RELAY_MAILBOX_URL}/parcel/${id}`;
     const open = async (at: number, proof?: string) => fetch(`${rm.RELAY_MAILBOX_URL}/open`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
@@ -17650,20 +17670,7 @@ const relayMailbox = scenarioOf({
       await ctx.step('again', async () => {
         const m = await mailOf();
         extra.push(m.id);
-        const url = boxUrl(m.id);
-        const real = window.fetch;
-        let refused = 0;
-        const broken: typeof window.fetch = (input, init) => {
-          if (init?.method === 'PUT' && String(input) === url) { refused++; return Promise.reject(new TypeError('test: no network')); }
-          return real.call(window, input, init);
-        };
-        window.fetch = broken;
-        try {
-          const r = await rm.depositRelayMail({ peerId: me, peerJwk: seal, mailId: m.mailId, item: m.item });
-          if (!refused || r.result !== 'error') throw new Error(`the deposit was to fail, it answered ${r.result} (${refused} requests refused)`);
-        } finally {
-          if (window.fetch === broken) window.fetch = real;
-        }
+        await layBroken(m);
         // The core's first retry comes after 5 s.
         const until = Date.now() + 25_000;
         while ((await isThere(m.id).catch(() => 0)) !== 200) {
@@ -17671,6 +17678,28 @@ const relayMailbox = scenarioOf({
           if (Date.now() > until) throw new Error(`the failed deposit was not laid again by itself (25 s waited); ${await httpProbe(VIRTUAL_SERVER, 3_000)}`);
           await new Promise((done) => setTimeout(done, 1_000));
         }
+      });
+      await ctx.step('restart', async () => {
+        const { heldDeposits } = await import('@/app/lib/relay-deposit-store');
+        const [stays, gone] = [await mailOf(), await mailOf()];
+        extra.push(stays.id, gone.id);
+        for (const m of [stays, gone]) {
+          await layBroken(m, [m.mailId]);
+          rm.forgetDepositInMemory(`${box}|${m.id}`);
+        }
+        const held = async () => (await heldDeposits(me, 3_600_000)).map((d) => d.key);
+        const before = await held();
+        if (![stays, gone].every((m) => before.includes(`${box}|${m.id}`))) throw new Error('a failed deposit is not kept on this device');
+        // The scenario's sends are in no queue: only these two are answered here, every other parcel is asked for as at start.
+        await rm.layHeldDeposits(async (d) => {
+          if (d.key === `${box}|${stays.id}`) return true;
+          return rm.depositStillWaits(d);
+        });
+        const status = await isThere(stays.id);
+        if (status !== 200) throw new Error(`the kept deposit was not laid after the restart (HEAD ${status}); ${await httpProbe(VIRTUAL_SERVER, 3_000)}`);
+        if ((await isThere(gone.id)) === 200) throw new Error('a deposit whose message no longer waits was laid');
+        const after = await held();
+        if ([stays, gone].some((m) => after.includes(`${box}|${m.id}`))) throw new Error('a settled deposit still lies on this device');
       });
       await ctx.step('refuse', async () => {
         const at = Date.now();

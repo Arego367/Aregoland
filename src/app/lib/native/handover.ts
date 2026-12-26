@@ -110,6 +110,7 @@ export const HANDOVER_SKIPPED_DBS: Readonly<Record<string, string>> = {
   'aregoland-cloud-preview': 'Previews made on the device from the cloud originals.',
   'aregoland-nest-preview': 'Previews made on the device from Nest originals the holders keep.',
   'aregoland-nest-partials': 'Half-received Nest transfers; the sender offers them again.',
+  'aregoland-relay-deposits': 'Sealed relay parcels not laid yet, under the at-rest key; their messages wait in the delivery queue.',
   'aregoland-link-safety': 'The downloaded link-safety lists; loaded again from the server.',
   'aregoland-i18n': 'Language bundles; every app ships them.',
 };
