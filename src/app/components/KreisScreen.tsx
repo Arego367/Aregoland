@@ -2553,7 +2553,7 @@ export default function KreisScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
           })
         ) : (
           <div className="rounded-2xl bg-surface-2 border border-line px-4 py-8 text-center">
-            <p className="text-sm text-fg-muted">{t("kreis.groupWindowEmpty")}</p>
+            <GroupWindowEmptyText key={chat.id} groupId={chat.id} deviceId={gMyId || identity?.deviceId || ""} ended={ended} />
           </div>
         )}
         <button type="button" onClick={() => setAreaManagerGroup(chat)}
@@ -6095,6 +6095,28 @@ function ExpenseComposeSheet({ group, identity: pageIdentity, members, memberDev
       </div>
     </AdaptiveSheet>
   );
+}
+
+/**
+ * Why no area stands in the group window (6582ck): all hidden by me, none on in
+ * a group I am no longer in, none on as a member (the founder decides), none on
+ * as the founder (who can switch). Until it is known whether I am the founder,
+ * no sentence stands, so none is swapped a moment later.
+ */
+function GroupWindowEmptyText({ groupId, deviceId, ended }: { groupId: string; deviceId: string; ended: boolean }) {
+  const { t } = useTranslation();
+  const [founder, setFounder] = useState<boolean | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void groupOwnership(groupId, deviceId).then((v) => { if (alive) setFounder(v.mine === true); });
+    return () => { alive = false; };
+  }, [groupId, deviceId]);
+  // Nothing is visible here, so an area that is on is one I have hidden.
+  const text = enabledGroupAreas(groupId).length > 0 ? t("kreis.groupWindowAllHidden")
+    : ended ? t("kreis.groupWindowEmptyEnded")
+    : founder === null ? null
+    : founder ? t("kreis.groupWindowEmpty") : t("kreis.groupWindowEmptyMember");
+  return <p className="text-sm text-fg-muted min-h-5">{text}</p>;
 }
 
 /**

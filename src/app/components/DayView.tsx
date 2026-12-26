@@ -117,7 +117,7 @@ import { contactPersonRows } from "@/app/lib/person-picker";
 import { resolveMemberName, resolveKnownMemberName, resolvePeerName, resolvePeerLabel, ownShareableName, ownShareableNameAs, ownDisplayName } from "@/app/lib/app-helpers";
 import type { ShareableName } from "@/app/lib/shareable-name";
 import { yearIfOther } from "@/app/lib/date-field-format";
-import { TaskDoneByLine, TaskPersonLine, TaskPhotoStrip } from "./TaskCardParts";
+import { CARD_BUTTON, TaskDoneByLine, TaskPersonLine, TaskPhotoStrip } from "./TaskCardParts";
 import FixedTaskList from "./FixedTaskList";
 import { storeAndSendTaskPhotos, taskPhotoRefs } from "./task-photos";
 import { isDeviceId } from "@/app/auth/crypto";
@@ -3943,8 +3943,6 @@ function FinishedUndoRow({ item, onUndo, height }: { item: Task; onUndo: () => v
   );
 }
 
-/** The three card buttons in the template's size (12 px, narrow padding) — one row at 360 px. */
-const CARD_BUTTON = "px-2.5 text-xs";
 
 /**
  * A task as a card (3300c, 3240o): no tick box any more. The title opens the

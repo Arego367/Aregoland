@@ -42,7 +42,7 @@ import { loadLinkedChildren } from "@/app/lib/guardian-children";
 import RoomTaskTemplatesSection from "./RoomTaskTemplatesSection";
 import TaskEditorModal, { type TaskEditorPatch, type ContactPickerEntry } from "./TaskEditorModal";
 import { snoozeActions } from "./DayView";
-import { PersonDueLine, TaskPhotoStrip } from "./TaskCardParts";
+import { CARD_BUTTON, PersonDueLine, TaskPhotoStrip } from "./TaskCardParts";
 import { storeAndSendTaskPhotos } from "./task-photos";
 import { houseTaskFields, houseTaskOwn } from "./house-task-split";
 import { deleteAttachmentsForGroup } from "@/app/lib/group-attachments";
@@ -682,7 +682,7 @@ function HouseTaskCard({
         )}
 
         {isAssignee && !rejecting && (
-          <div className="flex gap-2 mt-2">
+          <div className="flex flex-wrap gap-1.5 mt-2">
             {finished ? (
               <Button variant="secondary" size="sm" className="flex-1" onClick={() => onStatusChange("open")}>
                 {t("day.reopen")}
@@ -690,33 +690,33 @@ function HouseTaskCard({
             ) : (
               <>
                 {task.status === "open" ? (
-                  <Button size="sm" className="flex-1" onClick={() => onStatusChange("in_progress")}>
+                  <Button size="sm" className={CARD_BUTTON} onClick={() => onStatusChange("in_progress")}>
                     {t("spaces.roomTasks.actionAccept")}
                   </Button>
                 ) : needsConfirm && reported ? (
-                  <Button variant="secondary" size="sm" className="flex-1" onClick={() => onReport(false)}>
+                  <Button variant="secondary" size="sm" className={CARD_BUTTON} onClick={() => onReport(false)}>
                     {t("day.approvalWithdraw")}
                   </Button>
                 ) : needsConfirm ? (
-                  <Button size="sm" className="flex-1" onClick={() => onReport(true)}>
+                  <Button size="sm" className={CARD_BUTTON} onClick={() => onReport(true)}>
                     {t("day.approvalReportSubmit")}
                   </Button>
                 ) : (
-                  <Button size="sm" className="flex-1" onClick={() => onStatusChange("done")}>
+                  <Button size="sm" className={CARD_BUTTON} onClick={() => onStatusChange("done")}>
                     {t("spaces.roomTasks.actionDone")}
                   </Button>
                 )}
                 <AppMenu
                   align="start"
                   trigger={
-                    <Button variant="secondary" size="sm" className="flex-1">
+                    <Button variant="secondary" size="sm" className={CARD_BUTTON}>
                       <span className="sr-only">{t("day.cardSnoozeAria", { title: task.title })}</span>
                       <span aria-hidden="true">{t("day.cardSnooze")}</span>
                     </Button>
                   }
                   actions={snoozeActions(laterFrom, t, onLater)}
                 />
-                <Button variant="soft" tone="danger" size="sm" className="flex-1" onClick={() => { setRejecting(true); setReason(""); }}>
+                <Button variant="soft" tone="danger" size="sm" className={CARD_BUTTON} onClick={() => { setRejecting(true); setReason(""); }}>
                   {t("spaces.roomTasks.actionDecline")}
                 </Button>
               </>

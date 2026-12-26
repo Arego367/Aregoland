@@ -12,6 +12,13 @@ import { parseTaskOccurrenceId, taskDoneBy } from "@/app/lib/tasks";
  * card, its tasks page and the house draw their cards from these.
  */
 
+/**
+ * The three card buttons in the template's size (12 px, narrow padding) — one
+ * row at 360 px; narrower, the row wraps (`flex-wrap`) and the words stay whole
+ * (6582cl: the house's card shrank them to „Anneh / men" instead).
+ */
+export const CARD_BUTTON = "px-2.5 text-xs";
+
 /** All photos side by side, one strip as wide as the card. */
 export function TaskPhotoStrip({ photos }: { photos: readonly TaskPhoto[] }) {
   return (
