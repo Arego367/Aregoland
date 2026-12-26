@@ -18,6 +18,8 @@
 //! * `grid` — the rolling days of „Tage" (`calendar-grid.ts`, 309b): the next
 //!   or previous N selected weekdays; in single-day mode the weekday filter is
 //!   off. The adapter lays the anchor's clock time on each day.
+//! * `search` — which appointments the search of Alltag finds and on which
+//!   day each hit stands (5.22).
 //! * `withdrawn` — the cancelled appointment's display entry at its day and
 //!   time (2076, 0.1.68; `calendar-withdrawn-bridge.ts`).
 //! * `shown` — the `day` probe's count lines (3634; `day-shown-diag.ts`):
@@ -30,6 +32,7 @@
 use crate::doors::keys;
 use crate::js::JsObject;
 use crate::jsv::jv::{type_error, u16s, Jv};
+use crate::jsv::text::{to_lower, trim};
 use crate::viewmodel::{Context, CoreError};
 
 use super::events;
@@ -557,6 +560,87 @@ pub fn conflicts(sources: Option<&Jv>, from: Option<&Jv>, days: Option<&Jv>, dis
         }
     }
     Ok(out)
+}
+
+// ── the search ──────────────────────────────────────────────────────────────
+
+/// Without an end the range looks this many days ahead (five years).
+const SEARCH_AHEAD_DAYS: f64 = 5.0 * 366.0;
+
+/// A text member in the comparison form; one that is no text is empty.
+fn said(ev: &Jv, k: &str) -> R<Vec<u16>> {
+    Ok(match def(get(Some(ev), k)?) {
+        Some(Jv::Str(s)) => to_lower(s),
+        _ => Vec::new(),
+    })
+}
+
+/// The day a hit stands on: the appointment's own without a range, else the
+/// first day it takes place in the range — a series or span begun before it
+/// counts when it takes place there (2944b #23).
+fn hit_date(ev: &Jv, from: Option<&Jv>, to: Option<&Jv>) -> R<Option<Jv>> {
+    let date = get(Some(ev), "date")?;
+    if !truthy(from) && !truthy(to) {
+        return Ok(def(date).cloned());
+    }
+    let lo = if truthy(from) { from } else { date };
+    let hi = if truthy(to) { def(to).cloned().unwrap_or(Jv::Null) } else { Jv::Str(span::shift_by(lo, SEARCH_AHEAD_DAYS)?) };
+    if js::lt(Some(&hi), lo) {
+        return Ok(None);
+    }
+    if !truthy(get(Some(ev), "rrule")?) && !span::has_span(Some(ev))? {
+        let within = js::ge(date, lo) && js::le(date, Some(&hi));
+        return Ok(def(date).filter(|_| within).cloned());
+    }
+    Ok(span::expand_segments(Some(ev), lo, Some(&hi))?.into_iter().next().and_then(|s| s.date))
+}
+
+/// What the search of Alltag finds (5.22, 4477hg), as `[[index, date]…]` by
+/// day: the appointments that hold the `query` in title, note or address,
+/// carry one of the `labels` (names, any case), have a chosen person invited
+/// (`people` true: only a record marked `asked` — who is the same person is
+/// card 4's to say, so the caller marks them) and take place in the range
+/// `from`–`to`. What is not asked for does not narrow; nothing asked for
+/// finds nothing.
+pub fn search(events: Option<&Jv>, query: Option<&Jv>, from: Option<&Jv>, to: Option<&Jv>, labels: Option<&Jv>, people: Option<&Jv>) -> R<Vec<Jv>> {
+    let wanted = match def(query) {
+        Some(Jv::Str(s)) => to_lower(trim(s)),
+        _ => Vec::new(),
+    };
+    let names: Vec<Vec<u16>> = array_or_empty(labels, "labels")?
+        .iter()
+        .filter_map(|l| match l {
+            Jv::Str(s) => Some(to_lower(s)),
+            _ => None,
+        })
+        .collect();
+    let people = truthy(people);
+    if wanted.is_empty() && names.is_empty() && !people && !truthy(from) && !truthy(to) {
+        return Ok(Vec::new());
+    }
+    let mut hits: Vec<(Vec<u16>, usize, Jv)> = Vec::new();
+    for (i, ev) in array_or_empty(events, "events")?.iter().enumerate() {
+        if !wanted.is_empty() {
+            let mut found = false;
+            for k in ["title", "note", "address"] {
+                found = found || said(ev, k)?.windows(wanted.len()).any(|w| w == wanted.as_slice());
+            }
+            if !found {
+                continue;
+            }
+        }
+        if !names.is_empty() && !names.contains(&said(ev, "label")?) {
+            continue;
+        }
+        if people && !truthy(get(Some(ev), "asked")?) {
+            continue;
+        }
+        if let Some(date) = hit_date(ev, from, to)? {
+            hits.push((to_str(Some(&date)), i, date));
+        }
+    }
+    hits.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(hits.into_iter().map(|(_, i, date)| Jv::Arr(vec![Jv::Num(i as f64), date])).collect())
 }
 
 // ── the house layers of the Alltag views ────────────────────────────────────

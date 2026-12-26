@@ -168,6 +168,9 @@ class DayView(
     /** The person's time blocks and their page (4477abb). */
     val blocks = DayBlocks(core, this, names, unknownName)
 
+    /** The search of the own appointments (4477hg). */
+    val search = DaySearch(core, this)
+
     /** The shopping list under „Listen" (4477zj). */
     val shopping = DayShopping(core, names, unknownName, household)
 
@@ -1234,7 +1237,7 @@ class DayView(
         const val CONFLICT_WINDOW_DAYS = 90
         private const val DISMISSALS = "aregoland_calendar_conflict_dismissals"
         /** `SPAN_FIELDS` (day-core.ts): what the span and recurrence rules read of an appointment. */
-        private val SPAN_FIELDS = listOf("date", "startTime", "duration", "endDate", "customDurationMinutes", "spanMode", "rrule", "exdates", "skipDays")
+        internal val SPAN_FIELDS = listOf("date", "startTime", "duration", "endDate", "customDurationMinutes", "spanMode", "rrule", "exdates", "skipDays")
         /** The other members `findConflicts` hands over, an absent one as the `undefined` mark. */
         private val CONFLICT_FIELDS = listOf("id", "withdrawal", "revoked", "organizerAttending", "priority")
 

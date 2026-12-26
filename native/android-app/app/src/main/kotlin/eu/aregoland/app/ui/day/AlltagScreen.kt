@@ -73,6 +73,9 @@ import eu.aregoland.app.day.DaysConfig
 import eu.aregoland.app.day.EventCard
 import eu.aregoland.app.day.DayHouseTasks
 import eu.aregoland.app.day.DayPaint
+import eu.aregoland.app.day.DaySearchAsk
+import eu.aregoland.app.day.DaySearchChoices
+import eu.aregoland.app.day.DaySearchFound
 import eu.aregoland.app.day.DaySource
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.OpenProposal
@@ -86,6 +89,8 @@ import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
+import eu.aregoland.app.ui.people.SearchToggle
+import eu.aregoland.app.ui.start.EmergencyPanel
 import eu.aregoland.app.ui.theme.Aregoland
 import eu.aregoland.app.ui.theme.solid
 import eu.aregoland.app.ui.theme.tone
@@ -118,8 +123,9 @@ import java.util.Locale
  *
  * A tap on an appointment opens its card (4477hc, [AlltagEventPage]).
  *
- * Not yet on this screen (each its own step of cover 4477): the search and
- * the gear (4477hg), a birthday's tap, the tap on a room task, a done task or
+ * The magnifier in the header opens the search (4477hg, [AlltagSearch]).
+ *
+ * Not yet on this screen (each its own step of cover 4477): the gear, a birthday's tap, the tap on a room task, a done task or
  * a Nachklang.
  */
 
@@ -259,6 +265,42 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     // null = not read yet: a free slot opens nothing until it is known who may create.
     var proposes by remember { mutableStateOf<Boolean?>(null) }
     Reread(day, tick = { tick }) { proposes = withContext(Dispatchers.Default) { runCatching { day.proposesToGuardian() }.getOrNull() } }
+    // 4477hg: the search under the header; the text and the filters are kept while a page stands in front.
+    var search by rememberSaveable(stateSaver = DaySearchSaver) { mutableStateOf(DaySearchAsk()) }
+    var searchFocus by remember { mutableStateOf(false) }
+    // The filter's date a day is picked for: `from` or `to`.
+    var searchDate by rememberSaveable { mutableStateOf<String?>(null) }
+    var emergency by rememberSaveable { mutableStateOf(false) }
+    var choices by remember { mutableStateOf<DaySearchChoices?>(null) }
+    var found by remember { mutableStateOf<DaySearchFound?>(null) }
+    Reread(day, search.open, tick = { tick }) {
+        choices = if (!search.open) null else withContext(Dispatchers.Default) { runCatching { day.search.choices() }.getOrNull() }
+    }
+    // Asked by what it asks for, not by the open filters; a person or label is matched once the choices are read.
+    Reread(day, search.copy(filtersOpen = false), choices, tick = { tick }) {
+        val c = choices
+        found = if (!search.open || c == null) null else withContext(Dispatchers.Default) { runCatching { day.search.find(search, c) }.getOrNull() }
+    }
+    if (emergency) {
+        BackHandler { emergency = false }
+        EmergencyPanel(onBack = { emergency = false })
+        return
+    }
+    val searchPick = searchDate
+    if (searchPick != null) {
+        BackHandler { searchDate = null }
+        AlltagDatePage(
+            value = (if (searchPick == SEARCH_TO) search.to.ifEmpty { search.from } else search.from).ifEmpty { today },
+            pickMonth = false,
+            onPick = { iso ->
+                search = if (searchPick == SEARCH_TO) search.copy(to = iso) else search.copy(from = iso)
+                searchDate = null
+            },
+            onBack = { searchDate = null },
+            onMenu = onMenu,
+        )
+        return
+    }
     val formStart = form
     if (formStart != null) {
         AlltagEventForm(day, paint, formStart, onDone = { form = null }, onMenu = onMenu)
@@ -551,6 +593,30 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         },
         proposals = wishes.size,
         onProposals = { wishesOpen = true },
+        searchOpen = search.open,
+        onSearch = {
+            search = DaySearchAsk(open = !search.open)
+            searchFocus = search.open
+        },
+        search = {
+            AlltagSearch(
+                search, choices, found, paint,
+                takeFocus = searchFocus,
+                onFocused = { searchFocus = false },
+                onAsk = { search = it },
+                onPickFrom = { searchDate = SEARCH_FROM },
+                onPickTo = { searchDate = SEARCH_TO },
+                // The hit's day alone in Woche, for this visit (3382ce).
+                onHit = { hit ->
+                    search = DaySearchAsk()
+                    oneDay = true
+                    anchor = hit.date
+                    view = VIEW_WEEK
+                },
+                onEmergency = { emergency = true },
+                onClose = { search = DaySearchAsk() },
+            )
+        },
     ) {
         if (view == VIEW_DAY) {
             DayTab(
@@ -624,6 +690,10 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
 /** How long the comment a pill led to stays lit (the web's `MiniChat`). */
 private const val LIT_MS = 1_800L
 
+/** Which end of the search's range a day is picked for. */
+private const val SEARCH_FROM = "from"
+private const val SEARCH_TO = "to"
+
 /** Under what a new meal is written (`write`): it has no id yet. */
 private const val ADDING_MEAL = "meal"
 
@@ -679,6 +749,9 @@ private fun AlltagScreen(
     action: MenuAction?,
     proposals: Int,
     onProposals: () -> Unit,
+    searchOpen: Boolean,
+    onSearch: () -> Unit,
+    search: @Composable () -> Unit,
     content: @Composable () -> Unit,
 ) {
     Scaffold(
@@ -690,13 +763,17 @@ private fun AlltagScreen(
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())
                     }
                 },
-                actions = { AvatarMenu(onMenu, action = action) },
+                actions = {
+                    SearchToggle(searchOpen, onSearch)
+                    AvatarMenu(onMenu, action = action)
+                },
             )
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { inner ->
         Column(Modifier.fillMaxSize().padding(inner)) {
             if (proposals > 0) ProposalBand(proposals, onProposals)
+            if (searchOpen) search()
             AlltagBar(view, ladder, ladderKey, showsToday, onView, onToday, onStep, onPickDate)
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
             // 5.68: a horizontal swipe over the content pages one step, as ‹ ›.

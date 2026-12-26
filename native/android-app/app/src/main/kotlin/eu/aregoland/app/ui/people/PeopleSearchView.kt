@@ -111,21 +111,28 @@ internal fun SearchToggle(open: Boolean, onToggle: () -> Unit) {
     }
 }
 
-/** The search field under the header; it takes the focus when it opens (`autoFocus`). */
+/** The search field under the header (0.1.37), also Alltag's (4477hg); it takes the focus when it opens ([autoFocus]). */
 @Composable
-internal fun SearchField(query: String, onQuery: (String) -> Unit) {
+internal fun SearchField(
+    query: String,
+    onQuery: (String) -> Unit,
+    placeholder: String = label(R.string.menschen__search__placeholder),
+    spoken: String = label(R.string.menschen__search__ariaLabel),
+    autoFocus: Boolean = true,
+    onSearch: () -> Unit = {},
+    modifier: Modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+) {
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    val spoken = label(R.string.menschen__search__ariaLabel)
+    LaunchedEffect(Unit) { if (autoFocus) runCatching { focus.requestFocus() } }
     DockedSearchBar(
         inputField = {
             SearchBarDefaults.InputField(
                 query = query,
                 onQueryChange = onQuery,
-                onSearch = {},
+                onSearch = { onSearch() },
                 expanded = false,
                 onExpandedChange = {},
-                placeholder = { Text(label(R.string.menschen__search__placeholder)) },
+                placeholder = { Text(placeholder) },
                 leadingIcon = { Glyph(R.drawable.ic_search, contentDescription = null) },
                 trailingIcon = if (query.isEmpty()) null else {
                     {
@@ -139,7 +146,7 @@ internal fun SearchField(query: String, onQuery: (String) -> Unit) {
         },
         expanded = false,
         onExpandedChange = {},
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = modifier,
     ) {}
 }
 

@@ -371,3 +371,31 @@ export function findConflicts(sources: readonly CalendarEvent[][], from: string,
     "frame", "conflicts", { sources: sent, from, days, dismissed: [...dismissed] });
   return found.map((c) => ({ date: c.date, a: displayAt(src, c.a), b: displayAt(src, c.b), kind: c.kind, key: c.key }));
 }
+
+/** What the search of Alltag asks for (5.22); an empty member does not narrow. */
+export interface EventSearch {
+  query: string;
+  /** The range, YYYY-MM-DD each. */
+  from: string;
+  to: string;
+  /** Label names. */
+  labels: readonly string[];
+  /** Whether an invited device belongs to a chosen person; null when nobody is chosen. */
+  invited: ((deviceId: string) => boolean) | null;
+}
+
+/**
+ * The appointments the search finds, by day (5.22): the core (card 5 `frame`
+ * `search`) compares title, note, address and label and names the day each hit
+ * stands on — in a range the first day it takes place there.
+ */
+export function searchEvents(events: readonly CalendarEvent[], ask: EventSearch): { ev: CalendarEvent; date: string }[] {
+  const { invited } = ask;
+  const sent = events.map((ev) => ({
+    ...spanFields(ev), title: ev.title, note: ev.note, address: ev.address, label: ev.label,
+    asked: invited !== null && (ev.invitees ?? []).some((i) => invited(i.deviceId)),
+  }));
+  const hits = askDay<Array<[number, string]>>("frame", "search", {
+    events: sent, query: ask.query, from: ask.from, to: ask.to, labels: [...ask.labels], people: invited !== null });
+  return hits.map(([i, date]) => ({ ev: events[i], date }));
+}

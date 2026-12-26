@@ -725,6 +725,8 @@ pub const SCENARIOS: &[Row] = &[
     row("calendar.birthdays", "calendar", &[], &["5.11", "5.31", "5.84"], &["dates", "ages", "reminder", "shown", "subs"], None),
     // 4460do: done tasks in the calendar on the day they were done (5.57, the core's part `tasks` `doneEvents`), example tasks only.
     row("calendar.done-tasks", "calendar", &[], &["5.57"], &["day", "series", "left-out"], None),
+    // 4477hg: what the search of Alltag finds and on which day a hit stands (5.22, the core's part `frame` `search`), example appointments only.
+    row("calendar.search", "calendar", &[], &["5.22"], &["text", "range", "filters"], None),
     // 5808: the week-plan help (5.63): week days, the handled marker and when the impulse is due (example weeks only), the dialog's texts.
     row("calendar.week-plan", "calendar", &[], &["5.63"], &["week", "impulse", "texts"], None),
     // The call scenarios (3461bn), audio and video, taken and declined; the

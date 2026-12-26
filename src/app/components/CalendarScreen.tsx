@@ -104,7 +104,7 @@ import {
   expandEventSegments,
   buildDayMap,
   findConflicts,
-  hasSpan,
+  searchEvents,
   fromMinutes,
   MINUTES_PER_DAY,
   skippedDaySet,
@@ -1775,44 +1775,15 @@ export default function CalendarScreen({
   }, [birthdays, expansionRange]);
 
   const searchResults = useMemo(() => {
-    const q = calSearchQuery.toLowerCase().trim();
-    if (!q && !hasActiveSearchFilters) return [];
-    const labelNamesById = new Map(searchLabelsList.map((l) => [l.id, l.name.toLowerCase()]));
-    const selectedLabelNames = new Set(
-      searchLabels.map((id) => labelNamesById.get(id)).filter((n): n is string => !!n)
-    );
-    // Der Zeitraum fragt nach dem VORKOMMEN (2944b #23): eine vorher begonnene
-    // Serie oder Spanne passt, wenn sie im Zeitraum stattfindet. Der Treffer
-    // zeigt den ersten Tag im Zeitraum. Ohne Ende reicht der Blick fünf Jahre.
-    const hitDate = (ev: CalendarEvent): string | null => {
-      if (!searchDateFrom && !searchDateTo) return ev.date;
-      const lo = searchDateFrom || ev.date;
-      const hi = searchDateTo || shiftDate(lo, 5 * 366);
-      if (hi < lo) return null;
-      if (!ev.rrule && !hasSpan(ev)) return ev.date >= lo && ev.date <= hi ? ev.date : null;
-      return expandEventSegments(ev, lo, hi)[0]?.date ?? null;
-    };
-    const out: { ev: CalendarEvent; date: string }[] = [];
-    for (const ev of events) {
-      if (!eventShownInAlltag(ev, eventPlaces, currentGroupId)) continue;
-      if (q) {
-        const matches =
-          ev.title.toLowerCase().includes(q) || (ev.note ?? "").toLowerCase().includes(q)
-          || (ev.address ?? "").toLowerCase().includes(q);
-        if (!matches) continue;
-      }
-      if (selectedLabelNames.size > 0) {
-        const evLabel = (ev.label ?? "").toLowerCase();
-        if (!selectedLabelNames.has(evLabel)) continue;
-      }
-      if (searchInvitees.length > 0) {
-        const invitees = ev.invitees ?? [];
-        if (!searchInvitees.some((id) => invitees.some((i) => searchPeople.samePerson(id, i.deviceId)))) continue;
-      }
-      const date = hitDate(ev);
-      if (date) out.push({ ev, date });
-    }
-    return out.sort((a, b) => a.date.localeCompare(b.date));
+    if (!calSearchQuery.trim() && !hasActiveSearchFilters) return [];
+    // 4477hg: the rule is the core's (`searchEvents`), the native app asks it too.
+    return searchEvents(events.filter((ev) => eventShownInAlltag(ev, eventPlaces, currentGroupId)), {
+      query: calSearchQuery,
+      from: searchDateFrom,
+      to: searchDateTo,
+      labels: searchLabelsList.filter((l) => searchLabels.includes(l.id)).map((l) => l.name),
+      invited: searchInvitees.length > 0 ? (id) => searchInvitees.some((x) => searchPeople.samePerson(x, id)) : null,
+    });
   }, [events, calSearchQuery, searchDateFrom, searchDateTo, searchLabels, searchInvitees, searchPeople, searchLabelsList, hasActiveSearchFilters, eventPlaces]);
 
   const todayStr = toDateStr(new Date());

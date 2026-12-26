@@ -11779,6 +11779,14 @@
             "left-out": "Unter-, Listen- und offene Aufgaben und solche ohne Zeitstempel stehen nicht im Kalender"
           }
         },
+        "search": {
+          "title": "Alltag: Suche nach Terminen",
+          "steps": {
+            "text": "Ein Wort aus Titel, Notiz oder Adresse findet den Termin, die Treffer stehen nach Tag",
+            "range": "Ein Zeitraum findet auch eine früher begonnene Serie oder Spanne, am ersten Tag darin",
+            "filters": "Etikett und eingeladene Person grenzen die Treffer ein"
+          }
+        },
         "week-plan": {
           "title": "Alltag: Wochenplanung",
           "steps": {

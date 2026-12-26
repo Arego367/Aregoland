@@ -468,6 +468,7 @@ fn store_q(cx: &Context, part: Part, q: &str, a: &Jv) -> R<Option<Jv>> {
         (Part::Frame, "housePosts") => Some(frame::house_posts(g("spaces"))),
         (Part::Frame, "houseRecords") => Some(list(frame::house_records(g("posts"), g("layers"))?)),
         (Part::Frame, "conflicts") => Some(list(frame::conflicts(g("sources"), g("from"), g("days"), g("dismissed"))?)),
+        (Part::Frame, "search") => Some(list(frame::search(g("events"), g("query"), g("from"), g("to"), g("labels"), g("people"))?)),
         (Part::Frame, "dayMap") => Some(frame::day_map(g("sources"), g("rangeStart"), g("rangeEnd"))?),
         (Part::Frame, "withdrawn") => Some(list(frame::withdrawn(g("echoes"))?)),
         (Part::Frame, "withdrawnId") => frame::withdrawn_id(g("id"))?,
