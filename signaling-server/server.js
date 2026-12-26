@@ -20516,7 +20516,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       }
 
       const body = await readBody(req, SPACE_SYNC_MAX_BODY_BYTES);
-      const { target_user_id, enc, space_id: bodySpaceId, notice, report } = JSON.parse(body);
+      const { target_user_id, enc, space_id: bodySpaceId, notice, report, still } = JSON.parse(body);
       // 366c: `enc` = opaker E2E-Envelope (libsignal-Ciphertext) + Klartext-
       // `space_id` (Routing/Enforcement) — der Server sieht den Hausstand nie.
       // 3409: der alte Klartext-`payload` (Alt-Clients vor 366c) ist weg — der
@@ -20679,7 +20679,9 @@ const server = createServer(guardHttpHandler(async (req, res) => {
       // 379a: offline → kein Inbox-Puffer mehr, nur Weck-Ruf. Den Voll-Sync holt
       // sich der Empfänger beim nächsten direkten Treffen über den P2P-Schnappschuss
       // (bzw. über einen haus-weiten Knoten, falls einer online ist, siehe unten).
-      if (!delivered) wakeupTargetDevices(target_user_id);
+      // 6575: `still` marks a repeat of something that waits without a period
+      // (a house file for a member) — its first send woke already.
+      if (!delivered && still !== true) wakeupTargetDevices(target_user_id);
 
       // Aufgabe 1217 Sub d (Card 6.73): Haus-weite Knoten bekommen eine Kopie
       // des Voll-Snapshots (abgelegt, nicht zurückgespielt, 3279). Scoped Knoten

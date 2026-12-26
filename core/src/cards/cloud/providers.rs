@@ -1111,6 +1111,7 @@ fn outbox_q(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreError> {
             let (recipient, online) = (m.string("recipient").map_err(bad)?, m.opt_string("online").map_err(bad)?);
             Value::Bool(xos::flush_takes(&recipient, online.as_deref()))
         }
+        "resendGapMs" => num_value(xos::resend_gap_ms(num_of(m.value("tries")))),
         "flushCarries" => Value::Bool(xos::flush_carries(m.opt_string("online").map_err(bad)?.as_deref())),
         // 5987c: the receiver's rules (`cross_owner_receive.rs`).
         "incomingGate" => {

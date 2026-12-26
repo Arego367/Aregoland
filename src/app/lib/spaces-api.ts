@@ -1355,6 +1355,13 @@ export async function sendSpaceSync<T extends { space_id: string }>(
      * else out of a marked packet.
      */
     report?: boolean;
+    /**
+     * 6575: a REPEAT of something still waiting (`cross-owner-delivery.ts`).
+     * The server hands it to the target's live lines and wakes nobody when
+     * there are none — a copy waits without a period, and its repeats must
+     * not knock on an absent member's phone.
+     */
+    still?: boolean;
   },
 ): Promise<SpaceSyncResult> {
   // 4009c: decided on the core (`core/src/cards/house/server/traffic.rs`):

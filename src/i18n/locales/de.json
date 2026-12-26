@@ -11351,6 +11351,7 @@
           "steps": {
             "offer": "Nur ein Mitglied desselben Hauses darf eine Datei schicken",
             "answers": "Die Datei wartet, bis sie abgelegt ist",
+            "again": "Eine wartende Datei wird immer wieder angeboten",
             "chunks": "Die Datei kommt ganz an",
             "full": "Ein voller Ausgang verliert keine wartende Datei",
             "house": "Mit dem Haus geht auch die wartende Datei"

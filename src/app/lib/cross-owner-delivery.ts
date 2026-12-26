@@ -33,7 +33,7 @@
  *  - Kein Server-Puffer: ist der Empfänger offline, hält der SENDER die Sendung
  *    LOKAL in der Outbox (localStorage), bis beide mal zusammen online sind. Die
  *    Zustellung wird beim Online-Gehen des Empfängers erneut versucht
- *    (flushCrossOwnerOutbox, getriggert aus dem presence_update-Pfad).
+ *    (flushCrossOwnerOutbox; the occasions: startCrossOwnerResends below).
  *  - Kein 404-Knopf / kein „kommt später": Hat der Empfänger keine eigene Wolke,
  *    bleibt der Auftrag als 'no_cloud' in der Outbox und der Absender sieht
  *    „noch nicht zustellbar" (Aras 524bq).
@@ -57,7 +57,8 @@ import { definePot, registerSyncPot, syncRemove, syncUpsert } from '@/app/lib/sy
 import { loadSpaceFilePlain, spaceFileIn } from '@/app/lib/space-cloud-api';
 import { lookupRecipientPublicKey } from '@/app/lib/cloud-api';
 import { xoCarriedAnswer, xoCarriedGate, xoChunksWhole, xoFileCheck, xoFiled, xoFinalAnswer, xoIncomingGate, xoReplyRoute, xoReseal, xoShares, xoTransferFrom } from '@/app/lib/cross-owner-receive-rules';
-import { xoBytesWay, xoCarryDone, xoCarryMay, xoCarryReceipt, xoCarryRetryMs, xoChunkLast, xoFlushCarries, xoFlushTakes, xoHoldsBytes, xoMayAttempt, xoRebuiltFits, xoReplySettles, xoReplyVerdict, xoTravels } from '@/app/lib/cross-owner-send-rules';
+import { onIdentityTokenArrived } from '@/app/lib/identities/inbox-identities';
+import { xoBytesWay, xoCarryDone, xoCarryMay, xoCarryReceipt, xoCarryRetryMs, xoChunkLast, xoFlushCarries, xoFlushTakes, xoHoldsBytes, xoMayAttempt, xoRebuiltFits, xoReplySettles, xoReplyVerdict, xoResendGapMs, xoTravels } from '@/app/lib/cross-owner-send-rules';
 
 // ── Parameter ────────────────────────────────────────────────────────────────
 //
@@ -162,17 +163,17 @@ function decodeBase64(data: string): Uint8Array {
 // daher durch eine pro-Ziel serialisierte Kette (wie space-cloud-relay.ts).
 
 const sendChains = new Map<string, Promise<void>>();
-function enqueueSend(target: string, msg: CrossOwnerDeliveryMessage): Promise<void> {
+function enqueueSend(target: string, msg: CrossOwnerDeliveryMessage, still = false): Promise<void> {
   const prev = sendChains.get(target) ?? Promise.resolve();
   // 1221: KEINE Auffächerung auf die Geschwister des Ziels — eine Zustellung
   // geht an genau ein Gerät, und der Empfänger quittiert sie. Aufgefächert
   // quittierten mehrere Geräte dieselbe Sendung.
-  const next = prev.then(() => sendSpaceSync(target, msg, { noFanout: true })).then(() => {}, () => {});
+  const next = prev.then(() => sendSpaceSync(target, msg, { noFanout: true, ...(still ? { still: true } : {}) })).then(() => {}, () => {});
   sendChains.set(target, next);
   void next.then(() => { if (sendChains.get(target) === next) sendChains.delete(target); });
   return next;
 }
-function send(target: string, msg: CrossOwnerDeliveryMessage): void { void enqueueSend(target, msg); }
+function send(target: string, msg: CrossOwnerDeliveryMessage, still = false): void { void enqueueSend(target, msg, still); }
 async function sendSeq(target: string, msg: CrossOwnerDeliveryMessage): Promise<void> { await enqueueSend(target, msg); }
 
 function myDeviceId(): string { return loadIdentity()?.deviceId ?? ''; }
@@ -320,6 +321,7 @@ function enqueueOutbox(item: CrossOwnerOutboxItem, removed: string[]): { ok: boo
   const expired = JSON.parse(done.expired) as CrossOwnerOutboxItem[];
   if (expired.length) outboxChanged();
   if (!done.full) outboxChanged();
+  if (done.ok) { restartGaps(); armResend(); }
   return { ok: done.ok, full: done.full, expired };
 }
 /** `false` = Outbox voll oder der Auftrag ließ sich nicht ablegen. */
@@ -706,9 +708,29 @@ export async function sendCrossOwnerCopy(args: {
   return attemptDelivery(item, blobBytes);
 }
 
+/** A try that is not the copy's first: it wakes nobody, and notes who gave no answer. */
+interface Repeat { silent: Set<string> }
+
+/** The offer and the member's answer to it — `null`: none came. */
+async function offerCopy(item: CrossOwnerOutboxItem, repeat?: Repeat): Promise<AcceptMsg | RejectMsg | AckMsg | null> {
+  const target = item.recipientDeviceId;
+  const reply = await new Promise<AcceptMsg | RejectMsg | AckMsg | null>((resolve) => {
+    let settled = false;
+    const finish = (r: AcceptMsg | RejectMsg | AckMsg | null) => { if (!settled) { settled = true; resolve(r); } };
+    senderTransfers.set(item.deliveryId, {
+      target,
+      onReply: (m) => { if (xoReplySettles('offer', m.op)) finish(m as AcceptMsg | RejectMsg | AckMsg); },
+    });
+    send(target, crossOwnerRules.offerMessage(item), !!repeat);
+    setTimeout(() => finish(null), crossOwnerRules.timing().offerWaitMs);
+  });
+  if (!reply) repeat?.silent.add(target);
+  return reply;
+}
+
 /** Einen Outbox-Auftrag (erneut) zuzustellen versuchen. Mutiert die Outbox je
  *  nach Ausgang (entfernen bei Erfolg, Status setzen bei „keine Wolke"). */
-async function attemptDelivery(item: CrossOwnerOutboxItem, knownBytes?: Uint8Array): Promise<DeliveryResult> {
+async function attemptDelivery(item: CrossOwnerOutboxItem, knownBytes?: Uint8Array, repeat?: Repeat): Promise<DeliveryResult> {
   if (!cardsReady()) await whenCards();
   const target = item.recipientDeviceId;
   if (!xoMayAttempt({ target: target ?? '', me: myDeviceId(), meIn: myDeviceIdIn(item.spaceId), running: inFlight.has(item.deliveryId) })) return 'queued_offline';
@@ -721,6 +743,12 @@ async function attemptDelivery(item: CrossOwnerOutboxItem, knownBytes?: Uint8Arr
     // author (never removed for it: that would end it on every own device).
     let bytes = own;
     if (xoBytesWay({ own: !!own, holds: xoHoldsBytes(item) }) === 'rebuild') {
+      // 6575: the file comes out of the house cloud only once the member is
+      // there — repeats go on for as long as the copy waits.
+      const there = await offerCopy(item, repeat);
+      const seen = xoReplyVerdict('offer', there);
+      if (seen.next === 'done') return settleOutbox(item.deliveryId, seen);
+      send(target, crossOwnerRules.reply(item.spaceId, item.deliveryId, 'cancel'));
       const rebuilt = await rebuildCopyBytes(item);
       if (!rebuilt) return 'queued_offline';
       if (!xoRebuiltFits(rebuilt.length, item.totalBytes)) {
@@ -737,16 +765,7 @@ async function attemptDelivery(item: CrossOwnerOutboxItem, knownBytes?: Uint8Arr
     // 1) Angebot → auf accept/reject warten. `ack` als Antwort aufs Angebot
     //    heißt „schon zugestellt" (verlorenes ack beim letzten Mal, idempotenter
     //    Empfang) → Auftrag fertig, keine erneute Übertragung.
-    const reply = await new Promise<AcceptMsg | RejectMsg | AckMsg | null>((resolve) => {
-      let settled = false;
-      const finish = (r: AcceptMsg | RejectMsg | AckMsg | null) => { if (!settled) { settled = true; resolve(r); } };
-      senderTransfers.set(item.deliveryId, {
-        target,
-        onReply: (m) => { if (xoReplySettles('offer', m.op)) finish(m as AcceptMsg | RejectMsg | AckMsg); },
-      });
-      send(target, crossOwnerRules.offerMessage(item));
-      setTimeout(() => finish(null), crossOwnerRules.timing().offerWaitMs);
-    });
+    const reply = await offerCopy(item, repeat);
     // 5987b: what the answer comes to is the core's — none (offline) or a
     // passing refusal keeps the copy, an `ack` (stored already) ends it, no
     // own cloud marks it; an accept streams the chunks.
@@ -788,17 +807,18 @@ function settleOutbox(deliveryId: string, v: { result: DeliveryResult | null; ou
 }
 
 /**
- * Offene Sendungen erneut zustellen — getriggert, wenn ein Empfänger online geht
- * (presence_update) oder beim App-Start. `onlineDeviceId` begrenzt auf genau
- * diesen Empfänger; ohne Argument werden alle offenen Aufträge versucht.
+ * Offers the waiting copies again — to `onlineDeviceId` alone, or to every
+ * recipient. A recipient that leaves one offer unanswered is not there: its
+ * further copies wait for the next run (6575). `carries: false` leaves the
+ * own Nest's part out (it reads every copy's bytes).
  */
-export async function flushCrossOwnerOutbox(onlineDeviceId?: string): Promise<void> {
+export async function flushCrossOwnerOutbox(onlineDeviceId?: string, opts: { carries?: boolean } = {}): Promise<void> {
   if (!cardsReady()) await whenCards();
   dropExpiredOutbox();
   await settleCarriedCopies().catch(() => 0);
   // 4896: a copy whose bytes lie here and that my Nest does not carry yet (no
   // Nest card at the time, the member's key learned since) gets its carry now.
-  if (xoFlushCarries(onlineDeviceId)) {
+  if (opts.carries !== false && xoFlushCarries(onlineDeviceId)) {
     for (const item of loadOutbox()) {
       if (!xoHoldsBytes(item)) continue;
       const bytes = await loadOutboxBytes(item);
@@ -806,10 +826,78 @@ export async function flushCrossOwnerOutbox(onlineDeviceId?: string): Promise<vo
     }
   }
   const items = loadOutbox().filter((i) => xoFlushTakes(i.recipientDeviceId ?? '', onlineDeviceId));
+  const repeat: Repeat = { silent: new Set() };
   for (const item of items) {
-    if (inFlight.has(item.deliveryId)) continue;
-    try { await attemptDelivery(item); } catch { /* nächster Versuch beim nächsten Online-Fenster */ }
+    if (inFlight.has(item.deliveryId) || repeat.silent.has(item.recipientDeviceId)) continue;
+    try { await attemptDelivery(item, undefined, repeat); } catch { /* nächster Versuch beim nächsten Online-Fenster */ }
   }
+}
+
+// ── 6575: when a waiting copy is offered again ──────────────────────────────
+//
+// The server says that a house member is there only while that member has the
+// house open itself, and only as the answer to a question of ours (1377f). So
+// a member who came back later was never noticed, and its copies waited for
+// good (P421). Now the sender asks by itself: at the line's login, in growing
+// gaps while a copy waits (the core's `resendGapMs`), and at once when any
+// house message of that member arrives ({@link noteHouseMemberHere}).
+
+let resendOn = false;
+let resendTries = 0;
+let resendTimer: ReturnType<typeof setTimeout> | null = null;
+let resendRun: Promise<void> | null = null;
+let tokenWired = false;
+let carriesLaid = false;
+
+function restartGaps(): void {
+  resendTries = 0;
+  if (resendTimer) clearTimeout(resendTimer);
+  resendTimer = null;
+}
+
+/** The next run, when a copy waits and none is set. */
+function armResend(): void {
+  if (!resendOn || resendTimer || resendRun || !cardsReady() || !loadOutbox().length) return;
+  resendTimer = setTimeout(() => { resendTimer = null; runResend(false); }, xoResendGapMs(resendTries++));
+}
+
+function runResend(carries: boolean): void {
+  if (resendRun) return;
+  resendRun = flushCrossOwnerOutbox(undefined, { carries }).catch(() => {}).then(() => { resendRun = null; armResend(); });
+}
+
+/** At the inbox line's login: every waiting copy now, then again and again. */
+export function startCrossOwnerResends(): void {
+  resendOn = true;
+  restartGaps();
+  if (!tokenWired) {
+    tokenWired = true;
+    // A house joined under a profile sends with that profile's token, which comes after the login.
+    onIdentityTokenArrived((id) => {
+      if (resendOn && cardsReady() && loadOutbox().some((i) => myDeviceIdIn(i.spaceId) === id)) {
+        void (resendRun ?? Promise.resolve()).then(() => runResend(false));
+      }
+    });
+  }
+  // The own Nest's part reads every copy's bytes: once per app start, not at every reconnect.
+  runResend(!carriesLaid);
+  carriesLaid = true;
+}
+
+export function stopCrossOwnerResends(): void {
+  resendOn = false;
+  restartGaps();
+}
+
+const HERE_GAP_MS = 30_000;
+const lastHere = new Map<string, number>();
+
+/** A house message of `memberDeviceId` just arrived: it is there — its waiting copies now, at most twice a minute. */
+export function noteHouseMemberHere(memberDeviceId: string): void {
+  const now = Date.now();
+  if (!memberDeviceId || !cardsReady() || now - (lastHere.get(memberDeviceId) ?? 0) < HERE_GAP_MS) return;
+  lastHere.set(memberDeviceId, now);
+  if (loadOutbox().some((i) => i.recipientDeviceId === memberDeviceId)) void flushCrossOwnerOutbox(memberDeviceId).catch(() => {});
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

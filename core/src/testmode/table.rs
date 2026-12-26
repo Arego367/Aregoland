@@ -528,7 +528,7 @@ pub const SCENARIOS: &[Row] = &[
     // 4896 (card 10 10.7, 10.66): the Haus file to a member's own cloud — the copy sealed for the member only, the size limit, no stranger's carried copy taken, and the door my Nest hands a member who holds no card of it; local only.
     row("media.member-copy", "media", &[], &["10.7", "10.66"], &["seal", "limits", "keeps", "gate", "door"], None),
     // 6575x: the outbox of a house file for a member — answers, chunks, full, house gone.
-    row("media.member-outbox", "media", &[], &["10.51"], &["offer", "answers", "chunks", "full", "house"], None),
+    row("media.member-outbox", "media", &[], &["10.51"], &["offer", "answers", "again", "chunks", "full", "house"], None),
     // 4352c (card 0 0.79): a sister device fetches the bytes of a waiting file —
     // the check against the order on made-up bytes; in the app, a question for
     // a made-up medium over the own byte mesh that nobody holds. Nothing filed.

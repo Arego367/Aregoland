@@ -83,6 +83,11 @@ export function xoFlushTakes(recipient: string, online?: string): boolean {
   return ask({ q: 'flushTakes', recipient, online: online ?? null });
 }
 
+/** 6575: how long until waiting copies are offered again, after `tries` runs since the line's login. */
+export function xoResendGapMs(tries: number): number {
+  return ask({ q: 'resendGapMs', tries });
+}
+
 /** Does a flush lay missing carries? Only the whole one. */
 export function xoFlushCarries(online?: string): boolean {
   return ask({ q: 'flushCarries', online: online ?? null });

@@ -51,6 +51,7 @@ interface SyncBody {
   enc?: unknown;
   notice?: unknown;
   report?: unknown;
+  still?: unknown;
 }
 
 /**
@@ -99,6 +100,15 @@ export function copyKeyShareToHouseLine(spaceId: string, target: string, payload
 /** A request as the web's `fetch` rule answers it (`serverRules` in spaces-api.ts). */
 type ServerFetch = (text: string) => Promise<{ status: number; text: string } | null>;
 
+function isStill(requestText: string): boolean {
+  try {
+    const body = (JSON.parse(requestText) as CoreRequest).body;
+    return typeof body === 'string' && (JSON.parse(body) as SyncBody).still === true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The server `fetch` rule with the house line beside it: the request goes to
  * our server first; unless the server refused it (an answer of 400 or more —
@@ -109,7 +119,9 @@ type ServerFetch = (text: string) => Promise<{ status: number; text: string } | 
 export function withHouseLineCopy(serverFetch: ServerFetch): ServerFetch {
   return async (text: string) => {
     const answer = await serverFetch(text);
-    if (!answer || answer.status < 400) copySyncToHouseLine(text);
+    // 6575: the node wakes a missed target itself, so a repeat that wakes
+    // nobody (`still`) takes its line only when our server gave no answer.
+    if (!answer || (answer.status < 400 && !isStill(text))) copySyncToHouseLine(text);
     return answer;
   };
 }

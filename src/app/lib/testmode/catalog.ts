@@ -1819,7 +1819,8 @@ const memberCopy = scenarioOf({
 /**
  * 6575x (card 10 10.51): the outbox of a house file for a member
  * (member-outbox-check.ts). `offer` — who gets which answer; `answers` — what
- * each answer does to the waiting copy; `chunks` — cut whole, never more than
+ * each answer does to the waiting copy; `again` (6575ac) — when it is offered
+ * again: soon at first, never ending; `chunks` — cut whole, never more than
  * announced; `full` — a full outbox refuses the new copy and drops none;
  * `house` — the house gone here takes the copy and its Nest order along.
  * Made-up house and people, nothing is sent.
@@ -1832,6 +1833,7 @@ const memberOutbox = scenarioOf({
     const check = await import('@/app/lib/testmode/member-outbox-check');
     await ctx.step('offer', async () => check.offersAnswered());
     await ctx.step('answers', async () => check.answersSettle());
+    await ctx.step('again', async () => check.offeredAgain());
     await ctx.step('chunks', async () => check.chunksWhole());
     await ctx.step('full', async () => check.fullRefuses());
     await ctx.step('house', async () => check.goesWithTheHouse());

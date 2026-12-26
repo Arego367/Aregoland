@@ -138,7 +138,7 @@ fn send(r: &mut Run, m: &mut Members) -> R<Value> {
             return ret(Some(refused(None, None)));
         }
     }
-    let (notice, report) = (flag(opts, "notice"), flag(opts, "report"));
+    let marks = Marks { notice: flag(opts, "notice"), report: flag(opts, "report"), still: flag(opts, "still") };
     let my = my.filter(Jv::truthy);
     // 1221: the same packet to the addressed member's further devices, beside
     // the call — its answer still describes the addressed device alone.
@@ -147,7 +147,7 @@ fn send(r: &mut Run, m: &mut Members) -> R<Value> {
             for sibling in siblings(r, space.as_ref(), target.as_ref(), me) {
                 let Some(enc) = seal(r, &sibling) else { return Ok(Value::Null) };
                 let Some(enc) = enc else { continue };
-                let req = sync_request(r, &Jv::Str(sibling), space.as_ref(), &enc, notice, report);
+                let req = sync_request(r, &Jv::Str(sibling), space.as_ref(), &enc, marks);
                 if r.web("post", vec![text(&req)]).is_none() {
                     return Ok(Value::Null);
                 }
@@ -167,7 +167,7 @@ fn send(r: &mut Run, m: &mut Members) -> R<Value> {
     };
     // No session to the target: skipped, never sent in the clear (366).
     let Some(enc) = enc else { return ret(Some(reason("no_session"))) };
-    let call = sync_call(target.as_ref(), space.as_ref(), &enc, notice, report);
+    let call = sync_call(target.as_ref(), space.as_ref(), &enc, marks);
     let Ok(p) = api::prepare(&call, r.at as i64) else { return ret(Some(reason("network"))) };
     let req = p.finish(None, r.token.as_deref());
     let rp = got!(r.fetch(&req), return ret(Some(reason("network"))));
@@ -201,24 +201,36 @@ fn seal(r: &mut Run, to: &[u16]) -> Option<Option<Value>> {
     }
 }
 
-/// `{target_user_id, space_id, enc, notice?: true, report?: true}` to `/space-sync`.
-fn sync_call(target: Option<&Jv>, space: Option<&Jv>, enc: &Value, notice: bool, report: bool) -> Call {
+/// The marks of one envelope: a notice (2961an), a report (2961ax), and
+/// `still` (6575) — a repeat the server hands on without waking anyone.
+#[derive(Clone, Copy)]
+struct Marks {
+    notice: bool,
+    report: bool,
+    still: bool,
+}
+
+/// `{target_user_id, space_id, enc, notice?, report?, still?: true}` to `/space-sync`.
+fn sync_call(target: Option<&Jv>, space: Option<&Jv>, enc: &Value, marks: Marks) -> Call {
     let mut call = Call::new(route("space-sync"), "")
         .field("target_user_id", target.map(wire).unwrap_or(Value::Null))
         .field("space_id", space.map(wire).unwrap_or(Value::Null))
         .field("enc", enc.clone());
-    if notice {
+    if marks.notice {
         call = call.field("notice", true);
     }
-    if report {
+    if marks.report {
         call = call.field("report", true);
+    }
+    if marks.still {
+        call = call.field("still", true);
     }
     call
 }
 
 /// A fan-out request as `fetch` takes it (the `post` need's argument).
-fn sync_request(r: &Run, target: &Jv, space: Option<&Jv>, enc: &Value, notice: bool, report: bool) -> String {
-    let call = sync_call(Some(target), space, enc, notice, report);
+fn sync_request(r: &Run, target: &Jv, space: Option<&Jv>, enc: &Value, marks: Marks) -> String {
+    let call = sync_call(Some(target), space, enc, marks);
     let Ok(p) = api::prepare(&call, r.at as i64) else { return String::new() };
     let req = p.finish(None, r.token.as_deref());
     let body = (!req.body.is_empty()).then(|| String::from_utf8_lossy(&req.body).into_owned());

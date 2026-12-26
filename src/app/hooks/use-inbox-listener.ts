@@ -98,7 +98,7 @@ import { isRoomRightsMessage, applyIncomingRoomRights, type RoomRightsMessage } 
 import { isSpaceWishesMessage, applyIncomingSpaceWishes, applyIncomingNodeWishes } from "@/app/lib/space-wishes";
 import { applyIncomingPageReport } from "@/app/lib/page-reports";
 import { isSpaceCloudRelayMessage, applyIncomingSpaceCloudRelay, type SpaceCloudRelayMessage } from "@/app/lib/space-cloud-relay";
-import { isCrossOwnerDeliveryMessage, applyIncomingCrossOwnerDelivery, flushCrossOwnerOutbox, type CrossOwnerDeliveryMessage } from "@/app/lib/cross-owner-delivery";
+import { isCrossOwnerDeliveryMessage, applyIncomingCrossOwnerDelivery, flushCrossOwnerOutbox, noteHouseMemberHere, startCrossOwnerResends, stopCrossOwnerResends, type CrossOwnerDeliveryMessage } from "@/app/lib/cross-owner-delivery";
 import { clearMessageWakeupThrottle } from "@/app/lib/signal/push-wakeup";
 import { isSpaceMemberAlIdMessage, applyIncomingMemberAlId, type SpaceMemberAlIdMessage } from "@/app/lib/space-member-al-id";
 import { isSpaceMemberNameMessage, applyIncomingMemberName } from "@/app/lib/space-member-name";
@@ -1292,6 +1292,8 @@ export function useInboxListener(args: InboxListenerArgs) {
           startSpaceLeaveResends();
           // 5999: sent reports not yet answered by their recipient go out again.
           startSpaceReportResends();
+          // 6575: house files waiting for a member are offered again.
+          startCrossOwnerResends();
           // Kind-Status vom Server synchronisieren (Server = Wahrheitsquelle).
           // Aufgabe 287: nur wenn der Server die sensiblen Felder mitgeschickt hat
           // (is_child vorhanden = Eigentümer-Nachweis akzeptiert). Fehlt das Feld
@@ -2804,6 +2806,9 @@ export function useInboxListener(args: InboxListenerArgs) {
             // klopft sofort. Liefert ein Haus-Knoten (6.73) einen alten Umschlag
             // nach, setzt das zu Unrecht zurück — das kostet Verkehr, nie Wartezeit.
             if (encSender && encSender !== myId) clearMessageWakeupThrottle(encSender, { wakeHeld: true });
+            // 6575: a member who is there gets the house files waiting for it.
+            // Not on the delivery's own messages: a refusal would bring the next offer.
+            if (encSender && encSender !== myId && !isCrossOwnerDeliveryMessage(payload)) noteHouseMemberHere(encSender);
             // 2961an: A packet marked as NOTICE passed a house ban on the server
             // (`/space-sync`). Out of it this device takes the removal and the
             // death notice — the two that must reach the banned person — and
@@ -5479,6 +5484,7 @@ export function useInboxListener(args: InboxListenerArgs) {
       stopContactRequestResends();
       stopSpaceLeaveResends();
       stopSpaceReportResends();
+      stopCrossOwnerResends();
       if (unprovenReloginTimer !== null) {
         clearTimeout(unprovenReloginTimer);
         unprovenReloginTimer = null;

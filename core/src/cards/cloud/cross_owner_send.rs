@@ -123,6 +123,22 @@ pub fn flush_takes(recipient: &str, online: Option<&str>) -> bool {
     }
 }
 
+/// How long until a waiting copy is offered again, after `tries` runs since
+/// the line's login (6575): soon at first, every five minutes for an hour,
+/// then every fifteen — a copy has no period, so this never ends.
+pub fn resend_gap_ms(tries: f64) -> f64 {
+    const EARLY: [f64; 3] = [15_000.0, 45_000.0, 120_000.0];
+    const MINUTE: f64 = 60_000.0;
+    if !(tries >= 0.0) {
+        return EARLY[0];
+    }
+    match EARLY.get(tries as usize) {
+        Some(ms) => *ms,
+        None if tries < 15.0 => 5.0 * MINUTE,
+        None => 15.0 * MINUTE,
+    }
+}
+
 /// Does a flush lay missing carries? Only the whole one.
 pub fn flush_carries(online: Option<&str>) -> bool {
     matches!(online, None | Some(""))

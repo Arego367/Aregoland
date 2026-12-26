@@ -12,7 +12,7 @@
  */
 import { crossOwnerRules, copyCarryReceipt, dropCopiesOfSpace, type CrossOwnerOutboxItem } from '@/app/lib/cross-owner-delivery';
 import { xoChunksWhole } from '@/app/lib/cross-owner-receive-rules';
-import { xoReplyVerdict, type XoReply, type XoStage } from '@/app/lib/cross-owner-send-rules';
+import { xoReplyVerdict, xoResendGapMs, type XoReply, type XoStage } from '@/app/lib/cross-owner-send-rules';
 import { enqueueOrder, loadOrders, removeOrders } from '@/app/lib/delivery-queue';
 
 const HOUSE = 'testlauf-haus';
@@ -62,6 +62,19 @@ export function answersSettle(): void {
     if (got !== want) throw new Error(`„${what}“: die Kopie im Ausgang ${got} statt ${want}`);
   }
   if (xoReplyVerdict('offer', { op: 'accept' }).next !== 'stream') throw new Error('nach der Annahme wird nicht übertragen');
+}
+
+/** A waiting copy is offered again soon, then less often, and it never stops. */
+export function offeredAgain(): void {
+  const MINUTE = 60_000;
+  if (xoResendGapMs(0) > MINUTE) throw new Error(`der zweite Versuch kommt erst nach ${xoResendGapMs(0) / 1000} s`);
+  let before = 0;
+  for (const tries of [0, 1, 2, 3, 14, 15, 100, 100_000]) {
+    const gap = xoResendGapMs(tries);
+    if (!(gap >= before) || gap <= 0) throw new Error(`nach ${tries} Versuchen kommt der nächste nach ${gap} ms, davor waren es ${before} ms`);
+    if (gap > 15 * MINUTE) throw new Error(`nach ${tries} Versuchen wartet die Kopie ${gap / MINUTE} Minuten`);
+    before = gap;
+  }
 }
 
 /** The bytes in chunks: cut whole, no more taken than announced. */
