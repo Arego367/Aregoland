@@ -121,19 +121,22 @@ internal fun MoreCard(summary: String, open: Boolean, onToggle: () -> Unit, cont
     }
 }
 
-/** The Erinnerung rows (5.7, 5.10). */
+/** The word of a unit the core names (`reminderUnitKey`). */
+internal fun reminderUnit(unit: String): Int = UNITS.firstOrNull { it.first == unit }?.second ?: R.string.calendar__unitMinutes
+
+/** The Erinnerung rows (5.7, 5.10) with the steps [presets]; without [heading] inside a fold that carries the name. */
 @Composable
-internal fun ReminderPart(day: DayView, rows: List<ReminderRow>, onChange: (List<ReminderRow>) -> Unit) {
+internal fun ReminderPart(day: DayView, rows: List<ReminderRow>, presets: List<Pair<String, Int>> = PRESETS, heading: Boolean = true, onChange: (List<ReminderRow>) -> Unit) {
     val colors = Aregoland.colors
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label(R.string.calendar__reminder), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = colors.textMuted)
+        if (heading) Text(label(R.string.calendar__reminder), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), color = colors.textMuted)
         val name = label(R.string.calendar__reminder)
         val customName = label(R.string.calendar__reminderCustomValue)
         rows.forEachIndexed { i, r ->
             fun put(next: ReminderRow) = onChange(rows.toMutableList().also { it[i] = next })
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PickSelect(PRESETS.map { it.first to label(it.second) }, r.preset, name, Modifier.weight(1f)) { preset ->
+                    PickSelect(presets.map { it.first to label(it.second) }, r.preset, name, Modifier.weight(1f)) { preset ->
                         // The number field shows 15 for an untouched „Eigene" — stored, or the reminder fires at the start.
                         put(if (preset == "custom" && r.minutes == null) ReminderRow(preset, 15) else r.copy(preset = preset))
                     }

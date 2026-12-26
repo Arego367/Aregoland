@@ -24,9 +24,12 @@
 //!   `undefined` goes, one not named stays — or adds the block at the end. A
 //!   block needs a name and an end after its start, a new one a weekday too
 //!   (one that is only a substitute has none); else `{ok: false}` and nothing
-//!   is written. `remove` takes the block out, and it stands nowhere as a
-//!   substitute any more (5.10.3). The answer names what to tell the own
-//!   devices: `changed`, `removed`, and `ask` as above.
+//!   is written. What says nothing goes (4477abf): a buffer without a number,
+//!   its empty name, an empty list of reminders, a do-not-disturb that is off
+//!   and lets nobody through — off with contacts keeps them. `remove` takes
+//!   the block out, and it stands nowhere as a substitute any more (5.10.3).
+//!   The answer names what to tell the own devices: `changed`, `removed`, and
+//!   `ask` as above.
 //!
 //! What stays on the web: the store key's read and write, the change event,
 //! the stamp itself, the sending to the own devices, the reminders' cancel
@@ -258,6 +261,25 @@ pub fn persist_plan(prev: Option<&Jv>, next: Option<&Jv>) -> R<Jv> {
     Ok(obj(vec![("items", Jv::Arr(items)), ("removed", Jv::Arr(removed)), ("ask", Jv::Bool(ask))]))
 }
 
+/// A field of a block as `put` stores it (the web editor's `saveEdit`).
+fn tidied(k: &str, v: &Jv) -> Jv {
+    match k {
+        "bufferBefore" | "bufferAfter" => {
+            let Some(Jv::Num(_)) = v.get("minutes") else { return undef() };
+            let mut o = spread(v);
+            let name = match v.get("name") {
+                Some(Jv::Str(s)) => trim(s).to_vec(),
+                _ => Vec::new(),
+            };
+            o.set("name", if name.is_empty() { undef() } else { Jv::Str(name) });
+            Jv::Obj(o)
+        }
+        "reminders" if matches!(v, Jv::Arr(a) if a.is_empty()) => undef(),
+        "doNotDisturb" if !truthy(v.get("enabled")) && !matches!(v.get("allowedContacts"), Some(Jv::Arr(a)) if !a.is_empty()) => undef(),
+        _ => v.clone(),
+    }
+}
+
 /// The stored list with the block `id` changed or added (`put`).
 fn with_put(prev: &[Jv], a: &Jv) -> R<Option<Vec<Jv>>> {
     let Some(id @ Jv::Str(_)) = def(arg(a, "id")) else { return Ok(None) };
@@ -270,7 +292,7 @@ fn with_put(prev: &[Jv], a: &Jv) -> R<Option<Vec<Jv>>> {
     if let Some(fields @ Jv::Obj(_)) = def(arg(a, "fields")) {
         for (k, v) in fields.spread().iter() {
             if k != "id" && k != "priority" {
-                o.set(k, v.clone());
+                o.set(k, tidied(k, v));
             }
         }
     }

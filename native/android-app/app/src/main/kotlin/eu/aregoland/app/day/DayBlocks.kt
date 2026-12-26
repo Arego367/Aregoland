@@ -1,5 +1,8 @@
 package eu.aregoland.app.day
 
+import eu.aregoland.app.core.CARD_PEOPLE
+import eu.aregoland.app.core.ask
+import eu.aregoland.app.people.NameFacts
 import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
@@ -21,14 +24,35 @@ data class BlockRow(
     val before: Pair<Int, String?>?,
     val after: Pair<Int, String?>?,
     val pauses: Int,
-    val quiet: Boolean,
+    val quiet: BlockQuiet,
+    /** Preset and, for „custom", its minutes. */
+    val reminders: List<Pair<String, Int?>>,
 )
 
-/** What the form writes; the parts it does not show stay as stored. */
-data class BlockFields(val name: String, val type: String, val color: String, val days: List<Int>, val start: String, val end: String)
+/** The do-not-disturb of a block (5.10.5): [mode] silent/vibration/normal, [allowed] the contacts (device ids) and lists (`list:<tab>`) that get through. */
+data class BlockQuiet(val on: Boolean = false, val mode: String = "silent", val allowed: List<String> = emptyList())
 
-/** The page's data: the blocks in rank order and the types to choose from. */
-data class BlocksPage(val blocks: List<BlockRow>, val types: List<BlockType>)
+/** Who can be let through: a contact, or a list ([isList]) named by the person ([text]) or by a key of the app's texts ([key]). */
+data class Reachable(val id: String, val isList: Boolean, val text: String?, val key: String?)
+
+/** What the form writes; the parts it does not show stay as stored. */
+data class BlockFields(
+    val name: String,
+    val type: String,
+    val color: String,
+    val days: List<Int>,
+    val start: String,
+    val end: String,
+    val interruptible: Boolean,
+    /** Minutes (none = no buffer) and what the time is for. */
+    val before: Pair<Int?, String>,
+    val after: Pair<Int?, String>,
+    val quiet: BlockQuiet,
+    val reminders: List<Pair<String, Int?>>,
+)
+
+/** The page's data: the blocks in rank order, the types to choose from, and who can be let through do-not-disturb. */
+data class BlocksPage(val blocks: List<BlockRow>, val types: List<BlockType>, val reach: List<Reachable>)
 
 /**
  * The person's time blocks (card 5 5.10, 4477abb) — the web's
@@ -40,17 +64,46 @@ data class BlocksPage(val blocks: List<BlockRow>, val types: List<BlockType>)
  *
  * Blocking (core store): off the main thread.
  */
-class DayBlocks internal constructor(private val core: AppCore, private val day: DayView) {
+class DayBlocks internal constructor(private val core: AppCore, private val day: DayView, private val names: NameFacts, private val unknownName: String) {
 
     fun page(): BlocksPage {
         val types = core.askDay("blocks", "types") as? JSONArray ?: JSONArray()
-        return BlocksPage(day.timeBlocks().map(::row), (0 until types.length()).mapNotNull { types.optJSONObject(it) }.map(::type))
+        val blocks = day.timeBlocks().map(::row)
+        return BlocksPage(blocks, (0 until types.length()).mapNotNull { types.optJSONObject(it) }.map(::type), reach(blocks.flatMap { it.quiet.allowed }))
+    }
+
+    /**
+     * The lists first, then the contacts. A list is a category contacts carry
+     * or an own tab of „Menschen" (card 4 `categories` `known`, the web's
+     * `categoryChoices`), so none is offered that can hold nobody. What of
+     * [kept] has no name here any more — a deleted contact, a tab of another
+     * device — stands behind them as „Unbekannt", never as a raw id.
+     */
+    private fun reach(kept: List<String>): List<Reachable> {
+        val tabs = JSONArray(core.ask(CARD_PEOPLE, "menschen", JSONObject().put("q", "tabs")) as String)
+        val own = (0 until tabs.length()).mapNotNull { tabs.optJSONObject(it) }.filter { !it.optBoolean("isDefault") }.associate { it.optString("id") to it.optString("label").trim() }
+        val keep = kept.filter { it.startsWith(LIST) }.map { it.removePrefix(LIST) } + own.keys
+        val known = JSONArray(core.ask(CARD_PEOPLE, "categories", JSONObject().put("q", "known").put("keep", JSONArray(keep).toString())) as String)
+        val lists = (0 until known.length()).map { known.optString(it) }.mapNotNull { id ->
+            when {
+                id in own -> own[id]?.takeIf { it.isNotEmpty() }?.let { Reachable(LIST + id, true, it, null) }
+                id.startsWith(OWN_TAB) -> null
+                else -> Reachable(LIST + id, true, null, "menschen.categories.$id")
+            }
+        }
+        val people = names.contacts().mapNotNull { c ->
+            val id = c.optString("deviceId")
+            if (id.isEmpty()) null else Reachable(id, false, names.peerLabel(id, unknownName, c.member("displayName") as? String), null)
+        }
+        val there = (lists + people).map { it.id }.toSet()
+        val lost = kept.distinct().filter { it !in there }.map { Reachable(it, it.startsWith(LIST), if (it.startsWith(LIST)) unknownName else names.peerLabel(it, unknownName), null) }
+        return lists + people + lost
     }
 
     /** A new block at the end of the list; its id, null when it could not be stored. */
     fun add(f: BlockFields): String? {
         val id = "${System.currentTimeMillis()}-${UUID.randomUUID().toString().take(4)}"
-        return id.takeIf { put(it, f.json().put("isInterruptible", false)) }
+        return id.takeIf { put(it, f.json()) }
     }
 
     /** The stored block [id] with [f]; false when it could not be stored. */
@@ -72,6 +125,12 @@ class DayBlocks internal constructor(private val core: AppCore, private val day:
 
     private fun BlockFields.json() = JSONObject()
         .put("name", name).put("blockType", type).put("color", color).put("daysOfWeek", JSONArray(days)).put("startTime", start).put("endTime", end)
+        .put("isInterruptible", interruptible).put("bufferBefore", buffer(before)).put("bufferAfter", buffer(after))
+        .put("doNotDisturb", JSONObject().put("enabled", quiet.on).put("allowedContacts", JSONArray(quiet.allowed)).put("notificationMode", quiet.mode))
+        .put("reminders", JSONArray(reminders.map { (preset, own) -> JSONObject().put("preset", preset).apply { if (own != null) put("customMinutes", own) } }))
+
+    /** What says nothing — no minutes, no name — the core drops. */
+    private fun buffer(b: Pair<Int?, String>) = JSONObject().put("minutes", b.first ?: JSONObject.NULL).put("name", b.second)
 
     private fun ids(a: JSONArray?): List<String> = (0 until (a?.length() ?: 0)).mapNotNull { a?.opt(it) as? String }
 
@@ -93,7 +152,11 @@ class DayBlocks internal constructor(private val core: AppCore, private val day:
             before = buffer(b.member("bufferBefore")),
             after = buffer(b.member("bufferAfter")),
             pauses = b.optJSONArray("exceptions")?.length() ?: 0,
-            quiet = (b.member("doNotDisturb") as? JSONObject)?.member("enabled") == true,
+            quiet = (b.member("doNotDisturb") as? JSONObject)?.let { d ->
+                BlockQuiet(d.member("enabled") == true, d.member("notificationMode") as? String ?: "silent", ids(d.optJSONArray("allowedContacts")))
+            } ?: BlockQuiet(),
+            reminders = b.optJSONArray("reminders").let { a -> (0 until (a?.length() ?: 0)).mapNotNull { a?.optJSONObject(it) } }
+                .map { r -> (r.member("preset") as? String ?: "10min") to (r.member("customMinutes") as? Number)?.toInt() },
         )
     }
 
@@ -108,5 +171,11 @@ class DayBlocks internal constructor(private val core: AppCore, private val day:
     private companion object {
         /** The own devices' pot (`calendar-sync.ts` `POT_BLOCK`). */
         const val POT = "cal_block"
+
+        /** A whole list in `allowedContacts`. */
+        const val LIST = "list:"
+
+        /** An own tab's id (`menschen-tabs.ts`): without its tab here it has no name. */
+        const val OWN_TAB = "user-"
     }
 }

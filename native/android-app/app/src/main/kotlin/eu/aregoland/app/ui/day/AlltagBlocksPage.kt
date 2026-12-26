@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.BlockFields
+import eu.aregoland.app.day.BlockQuiet
 import eu.aregoland.app.day.BlockRow
 import eu.aregoland.app.day.BlockType
 import eu.aregoland.app.day.BlocksPage
@@ -76,6 +77,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONObject
 
 /*
  * „Zeitblöcke" (card 5 5.10, 4477abb; the web's `TimeBlockEditor`): the
@@ -84,10 +86,9 @@ import org.json.JSONArray
  * fields, its action in the bar. Every change stands at once. The bin asks
  * twice, in the bar in place of that action (0.1.8, 4477abl).
  *
- * Not yet here: the buffers, „Unterbrechbar", „Nicht stören" and the
- * reminders (4477abf), the holidays (4477abg), own types and the order by
- * dragging (4477abh). What a block carries of them is named in its line and
- * stays as stored.
+ * Below the hours the folds of [BlockExtras] (4477abf). Not yet here: the
+ * holidays (4477abg), own types and the order by dragging (4477abh). What a
+ * block carries of them stays as stored.
  */
 
 /** The fields of a block as they stand on the page. */
@@ -98,18 +99,60 @@ internal data class BlockForm(
     val days: List<Int> = emptyList(),
     val start: String = "09:00",
     val end: String = "17:00",
+    val interruptible: Boolean = false,
+    /** As typed; empty = no buffer. */
+    val beforeMinutes: String = "",
+    val beforeName: String = "",
+    val afterMinutes: String = "",
+    val afterName: String = "",
+    val quiet: BlockQuiet = BlockQuiet(),
+    val reminders: List<ReminderRow> = emptyList(),
+    /** Which of the folds below stand open ([BlockExtras]). */
+    val folds: Set<String> = emptySet(),
 ) {
     /** A block runs within one day; the core has the last word when it is stored. */
     val timed: Boolean get() = TIME.matches(start) && TIME.matches(end) && end > start
-    fun fields() = BlockFields(name.trim(), type, color, days, start, end)
+    fun fields() = BlockFields(
+        name.trim(), type, color, days, start, end, interruptible,
+        beforeMinutes.toIntOrNull() to beforeName, afterMinutes.toIntOrNull() to afterName, quiet, reminders.map { it.preset to it.minutes },
+    )
 }
 
+/** The fields as [b] is stored; a fold that holds something stands open. */
+private fun formOf(b: BlockRow, color: String) = BlockForm(
+    b.name, b.type.id, color, b.days, b.start, b.end, b.interruptible,
+    b.before?.first?.toString().orEmpty(), b.before?.second.orEmpty(), b.after?.first?.toString().orEmpty(), b.after?.second.orEmpty(),
+    b.quiet, b.reminders.map { (preset, own) -> ReminderRow(preset, own) },
+    buildSet {
+        if (b.before != null || b.after != null) add(FOLD_BUFFER)
+        if (b.quiet.on) add(FOLD_QUIET)
+        if (b.reminders.isNotEmpty()) add(FOLD_REMIND)
+    },
+)
+
+private fun texts(a: JSONArray): List<String> = (0 until a.length()).map(a::getString)
+
 private val BlockFormSaver = Saver<BlockForm, String>(
-    save = { v -> JSONArray(listOf(v.name, v.type, v.color, v.start, v.end, JSONArray(v.days))).toString() },
+    save = { v ->
+        JSONObject().put("name", v.name).put("type", v.type).put("color", v.color).put("start", v.start).put("end", v.end)
+            .put("days", JSONArray(v.days)).put("interruptible", v.interruptible)
+            .put("buffers", JSONArray(listOf(v.beforeMinutes, v.beforeName, v.afterMinutes, v.afterName)))
+            .put("quiet", v.quiet.on).put("mode", v.quiet.mode).put("allowed", JSONArray(v.quiet.allowed))
+            .put("reminders", JSONArray(v.reminders.map { JSONArray(listOf(it.preset, it.minutes ?: -1)) }))
+            .put("folds", JSONArray(v.folds.toList())).toString()
+    },
     restore = { t ->
-        val a = JSONArray(t)
-        val days = a.getJSONArray(5)
-        BlockForm(a.getString(0), a.getString(1), a.getString(2), (0 until days.length()).map(days::getInt), a.getString(3), a.getString(4))
+        val o = JSONObject(t)
+        val days = o.getJSONArray("days")
+        val (before, beforeName, after, afterName) = texts(o.getJSONArray("buffers"))
+        val reminders = o.getJSONArray("reminders")
+        BlockForm(
+            o.getString("name"), o.getString("type"), o.getString("color"), (0 until days.length()).map(days::getInt), o.getString("start"), o.getString("end"),
+            o.getBoolean("interruptible"), before, beforeName, after, afterName,
+            BlockQuiet(o.getBoolean("quiet"), o.getString("mode"), texts(o.getJSONArray("allowed"))),
+            (0 until reminders.length()).map(reminders::getJSONArray).map { r -> ReminderRow(r.getString(0), r.getInt(1).takeIf { it >= 0 }) },
+            texts(o.getJSONArray("folds")).toSet(),
+        )
     },
 )
 
@@ -285,13 +328,14 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
                                     openId = null
                                 } else {
                                     // Filled afresh: another device may have changed the block since.
-                                    opened = BlockForm(b.name, b.type.id, paint.valueOf(b.color ?: "blue"), b.days, b.start, b.end)
+                                    opened = formOf(b, paint.valueOf(b.color ?: "blue"))
                                     openId = b.id
                                 }
                             },
                             onRemove = { removing = b.id },
                         ) {
                             BlockFieldsPart(opened, p.types, b.type, paint, row, onMore = { colouring = FOR_OPEN }) { opened = it }
+                            BlockExtras(day, opened, p.reach) { opened = it }
                             Button(
                                 onClick = {
                                     // An untouched colour stays as it was stored.
@@ -326,6 +370,7 @@ internal fun AlltagBlocksPage(day: DayView, paint: DayPaint, onStand: (List<Bloc
                             val brings = if (next.type == fresh.type) null else p.types.firstOrNull { it.id == next.type }?.color
                             fresh = if (brings == null) next else next.copy(color = paint.valueOf(brings))
                         }
+                        BlockExtras(day, fresh, p.reach) { fresh = it }
                     }
                 }
             }
@@ -395,7 +440,7 @@ private fun BlockCard(b: BlockRow, index: Int, paint: DayPaint, open: Boolean, o
                 )
                 if (buffers.isNotEmpty()) BlockNote(buffers.joinToString(" ") { (what, x) -> "$what: ${x.first} min" + (x.second?.let { " ($it)" } ?: "") }, colors.textMuted)
                 if (b.pauses > 0) BlockNote("${label(R.string.calendar__vacationLabel)}: ${b.pauses}", colors.textMuted)
-                if (b.quiet) BlockNote("${label(R.string.calendar__dndLabel)}: ${label(R.string.calendar__dndActive)}", colors.textMuted)
+                if (b.quiet.on) BlockNote("${label(R.string.calendar__dndLabel)}: ${label(R.string.calendar__dndActive)}", colors.textMuted)
             }
             Glyph(if (open) R.drawable.ic_chevron_up else R.drawable.ic_chevron_down, null, tint = colors.textMuted, size = 16.dp)
             IconButton(onClick = onRemove) {

@@ -52,8 +52,8 @@ internal const val SELF_ROW = "\u0001self"
 /** From this many people on, the opened list carries „Name suchen" (Q771). */
 private const val PEOPLE_SEARCH_FROM = 9
 
-/** One row of „Für wen": [label] in the list, [short] in the closed row („Du" for me). */
-internal data class PersonRow(val value: String, val label: String, val short: String)
+/** One row of „Für wen": [label] in the list, [short] in the closed row („Du" for me); [icon] marks one that is no person (a list). */
+internal data class PersonRow(val value: String, val label: String, val short: String, val icon: Int? = null)
 
 /** [placeName] = the group the people come from: with everybody ticked the row says „Alle aus …". On a page only to look at it stays closed. */
 @Composable
@@ -133,6 +133,7 @@ internal fun PersonPicks(rows: List<PersonRow>, picked: List<String>, summary: S
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                if (row.icon != null) Glyph(row.icon, null, tint = colors.textMuted, size = 16.dp)
                 Text(row.label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = if (active) colors.accent else colors.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Box(
                     Modifier.size(20.dp)

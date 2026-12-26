@@ -166,7 +166,7 @@ class DayView(
     val weekPlan = DayWeekPlan(core, this)
 
     /** The person's time blocks and their page (4477abb). */
-    val blocks = DayBlocks(core, this)
+    val blocks = DayBlocks(core, this, names, unknownName)
 
     /** The shopping list under „Listen" (4477zj). */
     val shopping = DayShopping(core, names, unknownName, household)

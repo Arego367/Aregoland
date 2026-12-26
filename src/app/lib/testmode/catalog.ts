@@ -8177,6 +8177,16 @@ const timeBlocks = scenarioOf({
       const whole = { name: '  Arbeit ', daysOfWeek: [4, 0], startTime: '09:00', endTime: '12:00', isInterruptible: false, blockType: 'work', color: 'blue' };
       const before = readLocal(TIME_BLOCKS_KEY);
       let found: string | null = null;
+      // 4477abf: buffers, do not disturb and reminders — stored as given, and gone again when they say nothing.
+      const dressed = (): string | null => {
+        const extras = () => { const [, b] = loadTimeBlocks(); return JSON.stringify([b?.bufferBefore, b?.bufferAfter, b?.doNotDisturb, b?.reminders]); };
+        const quiet = { enabled: false, allowedContacts: ['list:friends'], notificationMode: 'vibration' };
+        put('arbeit', { bufferBefore: { minutes: 0, name: ' Weg ' }, bufferAfter: { minutes: null, name: 'ohne Zahl' }, doNotDisturb: quiet, reminders: [{ preset: 'custom', customMinutes: 90 }] });
+        const full = JSON.stringify([{ minutes: 0, name: 'Weg' }, null, quiet, [{ preset: 'custom', customMinutes: 90 }]]);
+        if (extras() !== full) return `Puffer, Nicht stören und Erinnerung stehen so: ${extras()}`;
+        put('arbeit', { bufferBefore: { minutes: null, name: 'Weg' }, doNotDisturb: { ...quiet, allowedContacts: [] }, reminders: [] });
+        return extras() === '[null,null,null,null]' ? null : `nach dem Leeren steht noch ${extras()}`;
+      };
       try {
         writeLocal(TIME_BLOCKS_KEY, '[]');
         if (put('leer', { ...whole, name: ' ' }).ok) found = 'ein Block ohne Namen wurde gespeichert';
@@ -8190,7 +8200,7 @@ const timeBlocks = scenarioOf({
           const [, work] = loadTimeBlocks();
           if (did.changed?.join() !== `${n}-arbeit`) found = `geändert gemeldet: ${did.changed?.join() ?? 'nichts'}`;
           else if (work?.name !== 'Büro' || work.color !== 'pink' || work.daysOfWeek.join() !== '0,4' || work.endTime !== '12:00' || work.exceptions?.length !== 1 || work.updatedAt !== stamp) found = `nach der Änderung steht ${JSON.stringify(work)}`;
-          else {
+          else if ((found = dressed()) === null) {
             const gone = actDay<Changed>('blocks', 'remove', { id: `${n}-ersatz`, stamp });
             const left = loadTimeBlocks();
             if (gone.removed?.join() !== `${n}-ersatz`) found = 'der entfernte Block wird nicht gemeldet';
