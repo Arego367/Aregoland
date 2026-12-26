@@ -334,15 +334,15 @@ function HouseEditor({
         <div className="p-3 space-y-2">
           <h4 className="text-xs font-bold text-fg-muted uppercase tracking-wider">{t('spaces.rewards.title')}</h4>
           <div className="grid grid-cols-3 gap-2 text-center">
-            <div aria-label={`${myBalance.stars} ${t('spaces.rewards.stars')}`}>
+            <div aria-label={`${t('spaces.rewards.stars')}: ${myBalance.stars}`}>
               <div className="text-lg font-bold"><span aria-hidden="true">⭐ </span>{myBalance.stars}</div>
               <div className="text-[10px] text-fg-muted uppercase" aria-hidden="true">{t('spaces.rewards.stars')}</div>
             </div>
-            <div aria-label={`${myBalance.points} ${t('spaces.rewards.points')}`}>
+            <div aria-label={`${t('spaces.rewards.points')}: ${myBalance.points}`}>
               <div className="text-lg font-bold">{myBalance.points}</div>
               <div className="text-[10px] text-fg-muted uppercase" aria-hidden="true">{t('spaces.rewards.points')}</div>
             </div>
-            <div aria-label={`${myBalance.streak} ${t('spaces.rewards.streak')}`}>
+            <div aria-label={`${t('spaces.rewards.streak')}: ${myBalance.streak}`}>
               <div className="text-lg font-bold"><span aria-hidden="true">🔥 </span>{myBalance.streak}</div>
               <div className="text-[10px] text-fg-muted uppercase" aria-hidden="true">{t('spaces.rewards.streak')}</div>
             </div>

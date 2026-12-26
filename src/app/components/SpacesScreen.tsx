@@ -11103,7 +11103,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 return (
                   <NoticeBox tone="warning">
                     <span className="font-semibold">{t('spaces.roomSubBannerGraceTitle')}</span>{' '}
-                    {t('spaces.roomSubBannerGraceDesc', { days })}
+                    {t('spaces.roomSubBannerGraceDesc', { days, count: days })}
                     {isFounder && (
                       <Button
                         variant="warn"
@@ -11125,7 +11125,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                     <div className="space-y-3">
                       <NoticeBox tone="danger">
                         <span className="font-semibold">{t('spaces.roomSubBannerSuspendedTitle')}</span>{' '}
-                        {t('spaces.roomSubBannerSuspendedFounder', { days })}
+                        {t('spaces.roomSubBannerSuspendedFounder', { days, count: days })}
                       </NoticeBox>
                       <Button
                         variant="warn"
@@ -11250,7 +11250,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                   <div className="bg-surface border border-line rounded-2xl p-6 text-center space-y-3">
                     <Lock size={40} className="mx-auto text-danger"  aria-hidden="true" />
                     <p className="text-base font-semibold text-danger">{t('spaces.roomSubOverlayTitle')}</p>
-                    <p className="text-sm text-fg-muted leading-relaxed">{t('spaces.roomSubOverlayDesc', { days })}</p>
+                    <p className="text-sm text-fg-muted leading-relaxed">{t('spaces.roomSubOverlayDesc', { days, count: days })}</p>
                     <p className="text-xs text-fg-muted">{t('spaces.roomSubOverlayHint')}</p>
                   </div>
                 );
@@ -11383,7 +11383,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                 })(),
                 myRooms: {
                   icon: LayoutGrid, color: "text-warning", tile: "bg-icon-amber-solid",
-                  label: t('spaces.tab_myRooms'), desc: `${myModeratorRooms.length} ${t('spaces.myRoomsCount')}`,
+                  label: t('spaces.tab_myRooms'), desc: t('spaces.roomCount', { count: myModeratorRooms.length }),
                 },
                 members: {
                   icon: Users, color: "text-accent", tile: "bg-icon-green-solid",
@@ -16088,7 +16088,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                       <p className="text-sm font-medium text-accent">{t('spaces.roomSubStatusTrial')}</p>
                                       <p className="text-xs text-fg-muted">
                                         {payState.paidUntil
-                                          ? t('spaces.roomSubTrialRemaining', { days: daysUntilIso(payState.paidUntil), date: formatPayDateDE(payState.paidUntil) })
+                                          ? t('spaces.roomSubTrialRemaining', { days: daysUntilIso(payState.paidUntil), count: daysUntilIso(payState.paidUntil), date: formatPayDateDE(payState.paidUntil) })
                                           : t('spaces.roomSubTrialActive')}
                                       </p>
                                     </div>
@@ -16112,7 +16112,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     <div className="w-2.5 h-2.5 rounded-full bg-warning" />
                                     <div>
                                       <p className="text-sm font-medium text-warning">{t('spaces.roomSubStatusGrace')}</p>
-                                      <p className="text-xs text-warning">{t('spaces.roomSubGraceWarn', { days: graceDays })}</p>
+                                      <p className="text-xs text-warning">{t('spaces.roomSubGraceWarn', { days: graceDays, count: graceDays })}</p>
                                     </div>
                                   </div>
                                 )}
@@ -16121,7 +16121,7 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
                                     <div className="w-2.5 h-2.5 rounded-full bg-danger" />
                                     <div>
                                       <p className="text-sm font-medium text-danger">{t('spaces.roomSubStatusSuspended')}</p>
-                                      <p className="text-xs text-danger">{t('spaces.roomSubSuspendedWarn', { days: deleteDays })}</p>
+                                      <p className="text-xs text-danger">{t('spaces.roomSubSuspendedWarn', { days: deleteDays, count: deleteDays })}</p>
                                     </div>
                                   </div>
                                 )}

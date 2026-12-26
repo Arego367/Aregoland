@@ -36,7 +36,7 @@ export default function MyRoomsTab({ selectedSpace, myDeviceId, setActiveTab, se
       <div className="flex items-center gap-2 mb-1 px-1">
         <LayoutGrid size={14} className="text-warning" aria-hidden="true" />
         <h3 className="text-xs font-bold text-fg-muted uppercase tracking-wider">{t('spaces.myRoomsTitle')}</h3>
-        <span className="text-[10px] text-fg-muted ms-auto">{moderatedRooms.length} {t('spaces.myRoomsCount')}</span>
+        <span className="text-[10px] text-fg-muted ms-auto">{t('spaces.roomCount', { count: moderatedRooms.length })}</span>
       </div>
       {moderatedRooms.map(sr => {
         const memberCount = getRoomEffectiveMembers(myRoomsList, sr.id, selectedSpace.members).length;
@@ -54,7 +54,7 @@ export default function MyRoomsTab({ selectedSpace, myDeviceId, setActiveTab, se
                 <span className="text-sm font-bold truncate block">{sr.name}</span>
                 <div className="flex items-center gap-3 text-[11px] text-fg-muted mt-0.5">
                   <span className="flex items-center gap-1"><Users size={10} aria-hidden="true" /> {memberCount}</span>
-                  <span className="flex items-center gap-1"><Hash size={10} aria-hidden="true" /> {channelCount} {t('spaces.channels')}</span>
+                  <span className="flex items-center gap-1"><Hash size={10} aria-hidden="true" /> {t('spaces.channelCount', { count: channelCount })}</span>
                 </div>
               </div>
               <ChevronRight size={16} className="text-fg-muted shrink-0 rtl-mirror" aria-hidden="true" />
