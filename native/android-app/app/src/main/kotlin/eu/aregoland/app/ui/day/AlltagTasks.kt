@@ -310,12 +310,12 @@ private fun DoneByLine(people: List<String>) {
     }
 }
 
-/** `PersonDueLine`: who does it · when it is due. */
+/** `PersonDueLine`: who does it · when it is due; too narrow, only the name gives way (6582bc). */
 @Composable
 private fun PersonLine(people: List<String>, due: String?) {
     val colors = Aregoland.colors
     val first = people.firstOrNull().orEmpty()
-    val who = if (people.size > 1) label(R.string.day__taskPeopleMore, first, (people.size - 1).toString()) else first
+    val more = if (people.size > 1) " " + label(R.string.day__taskPeopleMore, "", (people.size - 1).toString()).trim() else ""
     val day = due?.let { dateText(it, withOtherYear(it, "EEEddMM"), appFormatLocale()) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.size(24.dp).background(colors.accentSoft, CircleShape).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
@@ -323,13 +323,18 @@ private fun PersonLine(people: List<String>, due: String?) {
             val letter = if (name.isEmpty()) "?" else name.substring(0, name.offsetByCodePoints(0, 1)).uppercase()
             Text(letter, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = colors.accent)
         }
-        Text(
-            listOfNotNull(who.ifEmpty { null }, day).joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.textMuted,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        val tail = more + (if (first.isNotEmpty() && day != null) " · " else "") + day.orEmpty()
+        Row(Modifier.semantics(mergeDescendants = true) {}) {
+            Text(
+                first,
+                Modifier.weight(1f, fill = false),
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.textMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (tail.isNotEmpty()) Text(tail, style = MaterialTheme.typography.bodySmall, color = colors.textMuted, maxLines = 1, softWrap = false)
+        }
     }
 }
 

@@ -12,7 +12,7 @@
  * (`connection.pair-rooms` leaves it out).
  */
 
-/** P98/P99 (card 4): sends the picture to the Galaxy (kind) and reads what arrived. */
+/** P98/P99 (card 4): sends the picture to the Galaxy (android-erwachsen, its only partner since 6582bx) and reads what arrived. */
 export const SCRIPT_SENDER_ROLE = 'skript-sender';
 /**
  * 3964h — P152 (card 2): the child below 12 linked to the iPhone (elternteil)

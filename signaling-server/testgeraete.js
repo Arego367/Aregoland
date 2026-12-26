@@ -170,15 +170,16 @@ const SCENARIO_ROLES_SQL = TEST_SCENARIO_ROLES.map((r) => `'${r}'`).join(', ');
 // the partner of ONE role only (`partnerOf`), ranked last in that role's list:
 // the scenarios that talk to the first partner never pick it, and the other
 // devices never see it. It is a partner only while it is taken.
-//   skript-sender  P98/P99 (card 4): sends the picture to the Galaxy (kind) and
-//                  reads what arrived (scripts/devices/server-sender.mjs).
+//   skript-sender  P98/P99 (card 4): sends the picture to the Galaxy and reads
+//                  what arrived (scripts/devices/server-sender.mjs). Partner of
+//                  android-erwachsen since 6582bx: kind moved to Safari (6816a).
 //   skript-kind    P152 (card 2, 3964h): the child below 12 linked to the
 //                  iPhone (elternteil) as its guardian (scripts/devices/server-child.mjs).
 //   skript-empfehler  P104 (card 4.36, 3202cq): R, the adult contact of the
 //                  Galaxy (android-erwachsen) and of a fresh browser B, who
 //                  recommends B to A (scripts/devices/server-recommender.mjs).
 export const TEST_SCRIPT_ROLES = Object.freeze([
-  { role: 'skript-sender', partnerOf: 'kind' },
+  { role: 'skript-sender', partnerOf: 'android-erwachsen' },
   { role: 'skript-kind', partnerOf: 'elternteil' },
   { role: 'skript-empfehler', partnerOf: 'android-erwachsen' },
 ]);

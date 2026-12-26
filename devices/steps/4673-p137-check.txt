@@ -13,15 +13,16 @@
 #   opens the start-screen setting, never the last place). The gesture:
 #   4673-p137-gesture.txt after a second send.
 # At the end the loop runs again.
-#   adb-steps devices/steps/4673-p137-check.txt a=emulator-5554 apkg=eu.aregoland.app.test toB=<B's name at A> msg=<the words sent> sent=<ms from the sender>
+#   adb-steps devices/steps/4673-p137-check.txt a=RZGL618P50X apkg=eu.aregoland.app.test toB=<B's name at A> msg=<the words sent> sent=<ms from the sender>
 # toB: `server-sender.mjs status` prints it (a name with a space or umlaut:
-# a part of it). Never a second back: on the start page it leaves the app.
+# its beginning up to there - the row is found by „Chat mit <toB>", so a part
+# from the middle never matches, 6582bx: „Pr" for „Prüf-B"). Never a second back: on the start page it leaves the app.
 pkg {apkg}
 on {a}
 logcat-watch
 mark-at {sent}
 # a wake held in the sender's pause series comes within 5 min (1924, 3522am)
-# 4114w: a TEXT from the sender (`server-sender.mjs text <msg> --to <kind's AL-ID>`) - one notice
+# 4114w: a TEXT from the sender (`server-sender.mjs text <msg> --to <the Galaxy's AL-ID>`) - one notice
 # „Neue Nachricht" (or, enriched, holding the words). A picture brought „Neue
 # Datei" and a „Neue Nachricht" beside it; the emulator bundled them, the tap
 # hit the bundle and the app opened without any notice's target.

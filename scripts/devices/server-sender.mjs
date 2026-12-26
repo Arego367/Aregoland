@@ -5,22 +5,23 @@
 // adb runner drives only the Galaxy. B — the one who sends the picture (P98)
 // and reads what arrived (P99) — is this: a headless Chromium on the CC server
 // under Playwright, on dev, in the hidden test role `skript-sender`. That role
-// is the last partner of `kind` only (signaling-server/testgeraete.js,
+// is the last partner of `android-erwachsen` (the Galaxy) only — of `kind` until
+// 6582bx, when that role moved to Safari (6816a) — (signaling-server/testgeraete.js,
 // src/app/lib/testmode/script-roles.ts); its page runs no test round but the
 // contacts scenario, and is only online while this script runs.
 //
-//   node scripts/devices/server-sender.mjs setup [--to <kind's AL-ID>]
-//       first time (or after a kind rebuild, then with --to): a new test account in the role, waits (up to 15 min) until
-//       kind is its contact; prints kind's chat name (= toA) and its own (= toB).
+//   node scripts/devices/server-sender.mjs setup [--to <the Galaxy's AL-ID>]
+//       first time (or after a rebuild of the Galaxy's account, then with --to): a new test account in the role, waits (up to 15 min) until
+//       the Galaxy is its contact; prints the Galaxy's chat name (= toA) and its own (= toB).
 //   node scripts/devices/server-sender.mjs status
-//       role, chat names, whether kind is a contact.
+//       role, chat names, whether the Galaxy is a contact.
 //   node scripts/devices/server-sender.mjs send <file name> [--mb 6] [--stay 360]
-//       a noise JPEG of about that size in the chat with kind; prints
+//       a noise JPEG of about that size in the chat with the Galaxy; prints
 //       `sent=<epoch ms>` the moment it is handed to the chat (for the
 //       Galaxy's `mark-at`), then stays online --stay seconds so the Galaxy can
 //       wake, connect and fetch it.
 //   node scripts/devices/server-sender.mjs text <words> [--stay 360]
-//       4114w (card 0 P137): a text message <words> in the chat with kind —
+//       4114w (card 0 P137): a text message <words> in the chat with the Galaxy —
 //       its notice is the one „Neue Nachricht", whose tap opens the chat. A
 //       picture brings „Neue Datei" and a „Neue Nachricht" beside it, which the
 //       emulator bundles; the tap then lands on the bundle, which opens the app
@@ -28,7 +29,7 @@
 //       --stay seconds like `send`.
 //   node scripts/devices/server-sender.mjs moment <group> [--mb 50] [--stay 600]
 //       3892 (P40, P86): the author of a moment video. Makes the group <group>
-//       with kind if this account has none of that name (moments switched on),
+//       with the Galaxy if this account has none of that name (moments switched on),
 //       records a real WebM video of about --mb megabytes in the page (noise,
 //       so it does not shrink — it plays and has a still frame), shares it as a
 //       moment there and prints `sent=<epoch ms>`; then stays online --stay
@@ -38,14 +39,14 @@
 //       opens the page and stays online --stay seconds, so an asked original
 //       can be fetched. Start it together with the Galaxy's step file.
 //   node scripts/devices/server-sender.mjs read <name>,<name>,… [--wait 300] [--absent <name>,…]
-//       waits until every name stands in the chat with kind, then: each exactly
+//       waits until every name stands in the chat with the Galaxy, then: each exactly
 //       once (one message each), top to bottom in the given order; and none of
 //       the --absent names (nor the listed ones) in any other chat. Exit 0 =
 //       green, 1 = red (the line says why), 2 = could not run.
 //
-// --to <AL-ID>: the chat to use (kind's AL-ID). Required as soon as this
-// account has more than one chat — every kind rebuild leaves the former kind
-// account here (3529aa); `status` lists them.
+// --to <AL-ID>: the chat to use (the Galaxy's AL-ID). Required as soon as this
+// account has more than one chat — every rebuild of the Galaxy's account leaves
+// the former one here, and so does kind's from before 6582bx (3529aa); `status` lists them.
 // Options for every command: --profile <dir> (default ~/skript-sender-profile,
 // the account's keys live there — keep it), --base <url> (default dev),
 // --shots <dir> (screenshots on red, default ./server-sender-shots).
@@ -352,7 +353,7 @@ async function toKreis(old) {
 const groupRow = (page, group) => page.getByRole('button', { name: new RegExp(group.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).first();
 
 /**
- * 3892: the group <group> with kind (toA), moments switched on — made through
+ * 3892: the group <group> with the Galaxy (toA), moments switched on — made through
  * the screens as a person does („Gruppe erstellen", „Gruppe verwalten"); an
  * existing group of that name is taken as it is, with moments switched on.
  * Answers the page it ends on (toKreis opens the app anew).
@@ -448,7 +449,7 @@ async function main() {
       // goes straight on to the contact; it never sets up a second account.
       const end = Date.now() + 15 * 60_000;
       if ((await heldRole(page, 15_000)) !== ROLE) {
-        say(`setting up ${ROLE} on ${BASE} (profile ${PROFILE}) — account, role, then kind as contact (up to 15 min)`);
+        say(`setting up ${ROLE} on ${BASE} (profile ${PROFILE}) — account, role, then the Galaxy as contact (up to 15 min)`);
         // 3892q: the server's answer to taking the role — the page keeps it to itself,
         // and a role still held by an older account looked like a 15-minute timeout.
         let roleAnswer = null;
@@ -467,8 +468,8 @@ async function main() {
         }
       }
       say(`role ${ROLE} held; own name toB=${await ownName(page)}`);
-      // 3529aa: after a kind rebuild the former kind accounts stand here already —
-      // with --to <new kind's AL-ID> setup waits for THAT contact, not for any.
+      // 3529aa: after a rebuild of the Galaxy's account the former accounts stand here already —
+      // with --to <the Galaxy's new AL-ID> setup waits for THAT contact, not for any.
       const want = opt('to', null);
       let names = [];
       while (Date.now() < end) {
@@ -478,10 +479,10 @@ async function main() {
         }
         await page.waitForTimeout(5000);
       }
-      if (want && !names.includes(want)) return fail(page, `${want} did not become a contact within 15 min (chats: ${names.join(', ') || 'none'}; is kind's test loop running?)`);
-      if (!names.length) return fail(page, 'kind did not become a contact within 15 min (is kind\'s test loop running on the Galaxy?)');
+      if (want && !names.includes(want)) return fail(page, `${want} did not become a contact within 15 min (chats: ${names.join(', ') || 'none'}; is its test loop running?)`);
+      if (!names.length) return fail(page, 'the Galaxy did not become a contact within 15 min (is its test loop running on the Galaxy?)');
       const toA = want ?? (names.length === 1 ? names[0] : null);
-      say(`contact: ${names.join(', ')} — ${toA ? `toA=${toA}` : 'more than one chat: name the current kind with --to <AL-ID> (setup and every command)'} toB=${await ownName(page)}`);
+      say(`contact: ${names.join(', ')} — ${toA ? `toA=${toA}` : 'more than one chat: name the Galaxy with --to <AL-ID> (setup and every command)'} toB=${await ownName(page)}`);
       return;
     }
     if (!(await heldRole(page))) return fail(page, `this profile holds no role — run "setup" first`, 2);
@@ -489,16 +490,16 @@ async function main() {
     const names = await chatNames(page);
     if (cmd === 'status') {
       say(`role ${await heldRole(page)}; own name toB=${await ownName(page)}; chats: ${names.join(', ') || '(none)'}`
-        + (names.length > 1 ? ' — more than one: name kind\'s AL-ID with --to <AL-ID> on every command' : ` (toA=${names[0] ?? '?'})`));
+        + (names.length > 1 ? ' — more than one: name the Galaxy\'s AL-ID with --to <AL-ID> on every command' : ` (toA=${names[0] ?? '?'})`));
       return;
     }
-    // 3529aa: every rebuild of the kind world leaves the former kind account as
+    // 3529aa: every rebuild of A's account leaves the former one as
     // a contact here, and the list sorts a new contact without messages BELOW
-    // an old one. The first row was then a former kind account: P137's text
+    // an old one. The first row was then a former account: P137's text
     // went there, so A never got a wake for it. With more than one chat the
     // target is named, never guessed.
     const to = opt('to', null) ?? (names.length === 1 ? names[0] : null);
-    if (!to) return fail(page, `this account has ${names.length} chats (${names.join(', ')}) — name kind's AL-ID with --to <AL-ID> (A's Profil, or the AL-ID the kind world rebuild printed)`, 2);
+    if (!to) return fail(page, `this account has ${names.length} chats (${names.join(', ')}) — name the Galaxy's AL-ID with --to <AL-ID> (A's Profil, or: kz-host action app dev-testrolle liste)`, 2);
     if (!names.includes(to)) return fail(page, `no chat with ${to} here (chats: ${names.join(', ') || 'none'}) — pair it with "setup" first`, 2);
     if (cmd === 'send') {
       const file = args[1];

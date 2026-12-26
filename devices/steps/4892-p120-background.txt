@@ -2,8 +2,8 @@
 # paused (kept paused for the check job), bundle checked, log started, shade
 # cleared, app left with HOME only (not swiped away), screen off. Then the
 # server sender sends with a SHORT stay, then 4892-p120-check.txt.
-# A = the device whose test app holds the role kind (the server sender
-# `skript-sender` is the partner of kind only, scripts/devices/server-sender.mjs).
+# A = the Galaxy, role android-erwachsen (the server sender
+# `skript-sender` is the partner of that role only, scripts/devices/server-sender.mjs).
 # The 4892 change lives in dev's page and signaling server (the test app shows
 # dev's page; the Android shell's thaw is older), so no new APK is needed -
 # `bundle dev` makes sure the page is dev's current one.

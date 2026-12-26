@@ -45,17 +45,28 @@ export function PersonBubble({ name }: { name: string }) {
   );
 }
 
-/** The line under the title: who does it · when it is due, and an optional tag. */
+/**
+ * The line under the title: who does it · when it is due, and an optional tag.
+ * Too narrow, only the name gives way („Leonie Br… +3 · So., 26.12.2027",
+ * 6582bc): how many more and the date are always read whole. The tag goes to
+ * the next line when it does not fit beside them.
+ */
 export function PersonDueLine({ names, dueDate, tag }: { names: readonly string[]; dueDate?: string; tag?: string }) {
   const { t, i18n } = useTranslation();
   const first = names[0] ?? "";
-  const who = names.length > 1 ? t("day.taskPeopleMore", { name: first, count: names.length - 1 }) : first;
+  const more = names.length > 1 ? t("day.taskPeopleMore", { name: "", count: names.length - 1 }).trim() : "";
   const due = dueDate ? shortDueDate(dueDate, i18n.language) : "";
-  if (!who && !due && !tag) return null;
+  if (!first && !due && !tag) return null;
+  const tail = `${more && ` ${more}`}${first && due && " · "}${due}`;
   return (
-    <span className="flex items-center gap-2 mt-1 text-xs text-fg-muted min-w-0">
-      {first && <PersonBubble name={first} />}
-      <span className="truncate">{[who, due].filter(Boolean).join(" · ")}</span>
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-xs text-fg-muted min-w-0">
+      <span className="flex items-center gap-2 min-w-0 max-w-full">
+        {first && <PersonBubble name={first} />}
+        <span className="flex min-w-0">
+          <span className="truncate">{first}</span>
+          {tail && <span className="shrink-0 whitespace-pre">{tail}</span>}
+        </span>
+      </span>
       {tag && (
         <span className="text-[10px] uppercase tracking-wider font-bold px-2 py-0.5 rounded bg-surface-2 text-fg-muted shrink-0">{tag}</span>
       )}
