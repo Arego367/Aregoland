@@ -1521,7 +1521,9 @@ export default function SpaceCloudTab({
           ariaLabel={t('spaceCloud.breadcrumbAria')}
           className={cn('flex-1', crumbs.length > 1 && 'min-w-[min(14rem,100%)]')}
         />
-        <div className="flex items-center gap-2 shrink-0 ms-auto">
+        {/* 5201do: a founder in a folder has seven buttons (344 px) — on a narrow
+            phone they wrap inside the page margin instead of running over it. */}
+        <div className="flex flex-wrap items-center justify-end gap-2 max-w-full ms-auto">
           {/* 418y: „Wer darf verwalten" — nur der Gründer kann gültige
               Verwalter-Nachweise ausstellen. */}
           {isFounder && (
