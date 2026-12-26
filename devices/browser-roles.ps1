@@ -120,6 +120,11 @@ function Running($b) {
 		Where-Object { $_.CommandLine -and $_.CommandLine -like "*$dir*" })
 }
 
+# Asked through this, never as `(Running $b).Count` (6830): a function hands a list of one on as the bare
+# process, and PowerShell 5.1 gives a bare process no Count. Firefox carries the profile on its main process
+# only, so it read as "does not run", was never renewed and could be started a second time.
+function Runs($b) { @(Running $b).Count -gt 0 }
+
 # When the member's browser started: its oldest process (the main one).
 function StartedAt($b) {
 	(Running $b | Sort-Object CreationDate | Select-Object -First 1).CreationDate
@@ -127,7 +132,10 @@ function StartedAt($b) {
 
 # The member's biggest process in MB (private memory) - written to the log, not decided on.
 function BiggestMB($b) {
-	$ids = @((Running $b).ProcessId)
+	$ids = @(Running $b | ForEach-Object { $_.ProcessId })
+	# Firefox's page processes do not name the profile - they are its children (6830).
+	$ids += @(Get-CimInstance Win32_Process -Filter "Name='$($b.Proc)'" -ErrorAction SilentlyContinue |
+		Where-Object { $ids -contains $_.ParentProcessId } | ForEach-Object { $_.ProcessId })
 	$m = (Get-Process -Id $ids -ErrorAction SilentlyContinue | Measure-Object PrivateMemorySize64 -Maximum).Maximum
 	[math]::Round($m / 1MB)
 }
@@ -135,7 +143,7 @@ function BiggestMB($b) {
 function Launch($b, [string]$url) {
 	$exe = ExeOf $b
 	if (-not $exe) { "$($b.Role): $($b.Proc) is not installed"; return }
-	if ((Running $b).Count) { "$($b.Role): runs"; return }
+	if (Runs $b) { "$($b.Role): runs"; return }
 	$dir = DirOf $b
 	New-Item -ItemType Directory -Force -Path $dir | Out-Null
 	Allow-Notices $b
@@ -174,7 +182,7 @@ function Stop-Member($b) {
 # 6283: the member's debug port, for the calls that need it.
 function PortOf($b) {
 	if (-not $b.Port) { Quit 2 "$($b.Role): no debug port (Firefox) - read, page-close and page-open need Edge or Chrome" }
-	if (-not (Running $b).Count) { Quit 3 "$($b.Role): does not run - start $($b.Role)" }
+	if (-not (Runs $b)) { Quit 3 "$($b.Role): does not run - start $($b.Role)" }
 	$b.Port
 }
 
@@ -282,7 +290,7 @@ switch ($Cmd) {
 		$r.result.result.value
 	}
 	'renew' {
-		$old = @(Awake | Where-Object { (ExeOf $_) -and (Running $_).Count } |
+		$old = @(Awake | Where-Object { (ExeOf $_) -and (Runs $_) } |
 			ForEach-Object { [pscustomobject]@{ B = $_; At = (StartedAt $_) } } |
 			Where-Object { $_.At -and ((Get-Date) - $_.At).TotalHours -ge $RenewHours } | Sort-Object At)
 		if (-not $old.Count) { "renew: none has run $RenewHours h"; break }
@@ -300,12 +308,12 @@ switch ($Cmd) {
 		foreach ($b in $Browsers) {
 			$exe = ExeOf $b
 			if (-not $exe) { "$($b.Role): $($b.Proc) not installed" }
-			else { "$($b.Role): $(if ((Running $b).Count) { 'runs' } else { 'does not run' })$(if ($Asleep -contains $b.Role) { ', asleep' }) ($exe)" }
+			else { "$($b.Role): $(if (Runs $b) { 'runs' } else { 'does not run' })$(if ($Asleep -contains $b.Role) { ', asleep' }) ($exe)" }
 		}
 		"startup line: $(if (Test-Path $Startup) { 'laid' } else { 'missing' })"
 		schtasks.exe /Query /TN $RenewTask 2>$null | Out-Null
 		"renew task: $(if ($LASTEXITCODE -eq 0) { 'laid' } else { 'missing' })"
-		foreach ($b in $Browsers) { if ((Running $b).Count) { "$($b.Role): since $((StartedAt $b).ToString('s')), biggest process $(BiggestMB $b) MB" } }
+		foreach ($b in $Browsers) { if (Runs $b) { "$($b.Role): since $((StartedAt $b).ToString('s')), biggest process $(BiggestMB $b) MB" } }
 		if (Test-Path $RenewLog) { Get-Content $RenewLog -Tail 5 }
 	}
 	default { 'browser-roles install | start [role] | stop [role] | renew | state | page-close <role> | page-open <role> [hash] | read <role> [minutes] [AL-ID]'; exit 2 }

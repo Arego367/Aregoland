@@ -680,6 +680,8 @@ function Fresh-Notices {
 # `expect-some 120 Neue Datei|New file`: only notices whose title or text
 # holds one of the forms count - a device's own test loop and its partners
 # post 'Neue Nachricht' and 'Neuer Termin' in between (3522ae).
+# Callers wrap the answer in @(): one notice alone comes back bare and has no Count in PowerShell 5.1,
+# so expect-none and expect-gone passed with exactly one notice standing (6830). Name-Hits the same.
 function Label-Notices($list, [string]$label) {
 	if (-not $label) { return @($list) }
 	$forms = Label-Forms $label
@@ -1723,7 +1725,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			$sl = Secs-Label $rest; $secs = $sl[0]; $lbl = $sl[1]
 			$until = (Get-Date).AddSeconds($secs)
 			while ((Get-Date) -lt $until) {
-				$m = Label-Notices (Fresh-Notices) $lbl
+				$m = @(Label-Notices (Fresh-Notices) $lbl)
 				if ($m.Count -gt 0) { Fail "a message notice came: $(Show-Notices $m)" }
 				Start-Sleep -Seconds 3
 			}
@@ -1737,7 +1739,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			$sl = Secs-Label $rest; $secs = $sl[0]; $lbl = $sl[1]
 			$until = (Get-Date).AddSeconds($secs)
 			$m = @()
-			while ((Get-Date) -lt $until -and $m.Count -eq 0) { $m = Label-Notices (Fresh-Notices) $lbl; if ($m.Count -eq 0) { Start-Sleep -Seconds 3 } }
+			while ((Get-Date) -lt $until -and $m.Count -eq 0) { $m = @(Label-Notices (Fresh-Notices) $lbl); if ($m.Count -eq 0) { Start-Sleep -Seconds 3 } }
 			$what = 'message notice'; if ($lbl) { $what = "'$lbl' notice" }
 			if ($m.Count -eq 0) { Fail "no new $what within $secs s (standing: $(Show-Notices (Msg-Notices)))" }
 			Say "  new notice: $(Show-Notices $m)"
@@ -1748,8 +1750,8 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			$sl = Secs-Label $rest; $secs = $sl[0]; $lbl = $sl[1]
 			$start = Get-Date
 			$until = $start.AddSeconds($secs)
-			$m = Label-Notices (Fresh-Notices) $lbl
-			while ((Get-Date) -lt $until -and $m.Count -gt 0) { Start-Sleep -Seconds 3; $m = Label-Notices (Fresh-Notices) $lbl }
+			$m = @(Label-Notices (Fresh-Notices) $lbl)
+			while ((Get-Date) -lt $until -and $m.Count -gt 0) { Start-Sleep -Seconds 3; $m = @(Label-Notices (Fresh-Notices) $lbl) }
 			if ($m.Count -gt 0) { Fail "the message notice stayed $secs s: $(Show-Notices $m)" }
 			Say "  the new message notices are gone after $([int]((Get-Date) - $start).TotalSeconds) s"
 		}
@@ -2310,7 +2312,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			Need-Dev
 			$names = @($rest -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 			if ($names.Count -lt 1) { Fail 'in-order wants: in-order <a>,<b>,...' }
-			$hits = Name-Hits $names 14 $true
+			$hits = @(Name-Hits $names 14 $true)
 			Say "  top to bottom: $(($hits | ForEach-Object { $_.name }) -join ', ')"
 			$bad = @()
 			foreach ($nm in $names) {
@@ -2329,7 +2331,7 @@ foreach ($rawLine in (Get-Content -Path $file -Encoding UTF8)) {
 			if ($rest -match '^(.*?)\s+up=(\d+)$') { $rest = $Matches[1]; $up = [int]$Matches[2] }
 			$names = @($rest -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 			if ($names.Count -lt 1) { Fail 'absent wants: absent <a>,<b>,... [up=<n>]' }
-			$hits = Name-Hits $names $up $false
+			$hits = @(Name-Hits $names $up $false)
 			if ($hits.Count -gt 0) { Shot 'absent'; Fail "shows here: $(($hits | ForEach-Object { $_.name }) -join ', ')" }
 			Say "  none of $($names -join ', ') here ($up drags up)"
 		}
