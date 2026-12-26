@@ -120,6 +120,8 @@ class RequestReceive(
             people("requests", JSONObject().put("op", "remove").put("id", from))
             return note("held", from, if (answerKnown(from, key, now)) "answered" else "not-answered (hour gap or send failed)")
         }
+        // 7091: the other device of somebody blocked here.
+        if (RequestKin.blockedAsking(core, alId)) return note("dropped", from, "why=blocked-person")
         val accountKey = RequestKin.provenKey(core, p)
         // The entry id of a request to the page is the peer itself (no further identities here).
         val declined = JSONObject().put("q", "declined").put("id", from).put("now", now)

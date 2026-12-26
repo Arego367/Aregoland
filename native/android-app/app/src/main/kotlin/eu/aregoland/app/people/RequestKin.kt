@@ -40,6 +40,22 @@ internal object RequestKin {
         return JSONObject(text).optJSONObject("anchor")?.optJSONObject("accountKeyJwk")
     }
 
+    /**
+     * `isBlockedPersonAsking`: does the sender name the AL-ID of somebody
+     * blocked here? The block holds the device that asked; the person's other
+     * device would bring the request back. The AL-ID is the sender's word: it
+     * only ever drops the sender's own request.
+     */
+    fun blockedAsking(core: AppCore, alId: String?): Boolean {
+        if (alId.isNullOrEmpty()) return false
+        val list = JSONTokener(core.ask(CARD_PEOPLE, "blocked", JSONObject().put("q", "list")) as String).nextValue() as? JSONArray ?: return false
+        return (0 until list.length()).any { i ->
+            val id = list.opt(i) as? String ?: return@any false
+            val label = core.ask(CARD_PEOPLE, "blocked", JSONObject().put("q", "label").put("id", id)).orNull() as? String ?: return@any false
+            (JSONTokener(label).nextValue() as? JSONObject)?.opt("alId") == alId
+        }
+    }
+
     private fun requests(core: AppCore): List<JSONObject> {
         val list = JSONTokener(core.ask(CARD_PEOPLE, "requests", JSONObject().put("q", "list")) as String).nextValue() as JSONArray
         return (0 until list.length()).mapNotNull { list.optJSONObject(it) }.filter { it.optString("identityId").isEmpty() }
