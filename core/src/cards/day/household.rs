@@ -12,7 +12,10 @@
 //!   me in the arriving roster (2944f #1).
 //! * A received household packet: only items and members whole in shape are
 //!   taken, a locally removed member is not revived, a row is merged per
-//!   field, a tombstone without a row of mine is skipped.
+//!   field, a tombstone without a row of mine is skipped. It is not sent on;
+//!   only joining announces the list once (7077): my „Annehmen"
+//!   (`shopJoined`), or a packet let in without a tap that takes me into a
+//!   household while I had none (`shopReceivedDirect`).
 //! * The pending outbox per line (only the newest version; taken out only if
 //!   it still holds what was sent — 2945 step-i).
 //! * The device-sync pots' apply: the page's item pot and the identity-tagged
@@ -307,6 +310,48 @@ impl<'a> Session<'a> {
         Ok(())
     }
 
+    /// „Annehmen" of a household's list, after [`Session::shop_received`] took
+    /// `payload` in (7077): the list as it stands now goes to the household
+    /// once, so the entries I had before reach everybody. Asked by the tap and
+    /// by [`Session::shop_received_direct`]. `silent` when I bring no entry it lacks.
+    pub fn shop_joined(&mut self, payload: Option<&Jv>, scope: Option<&Jv>) -> R<()> {
+        let theirs = match def(payload) {
+            Some(p @ Jv::Obj(_)) => get(Some(p), "items")?.cloned(),
+            _ => None,
+        };
+        let theirs = match theirs {
+            Some(Jv::Arr(a)) => a,
+            _ => Vec::new(),
+        };
+        let mut brings = false;
+        for item in self.shop_items(scope) {
+            if truthy(get(Some(&item), "removed")?) {
+                continue;
+            }
+            let id = get(Some(&item), "id")?;
+            let mut there = false;
+            for t in &theirs {
+                there |= matches!(t, Jv::Obj(_)) && same(get(Some(t), "id")?, id);
+            }
+            brings |= !there;
+        }
+        self.announce(scope, !brings);
+        Ok(())
+    }
+
+    /// A household packet the consent gate let in without a tap (a guardian
+    /// added their child, 7077): taken in like any other. Only when it takes
+    /// me into a household while I had none, the joined list goes out once, as
+    /// after a tap. It cannot loop: the sender has a household already.
+    pub fn shop_received_direct(&mut self, payload: Option<&Jv>, scope: Option<&Jv>, me: Option<&Jv>) -> R<bool> {
+        let before = self.shop_shared(scope, me)?;
+        let changed = self.shop_received(payload, scope)?;
+        if !before && self.shop_shared(scope, me)? {
+            self.shop_joined(payload, scope)?;
+        }
+        Ok(changed)
+    }
+
     /// `buildShoppingPayload(scope)`.
     pub fn shop_payload(&self, scope: Option<&Jv>) -> Jv {
         obj(vec![("items", Jv::Arr(self.shop_items(scope))), ("members", Jv::Arr(self.shop_members(scope)))])
@@ -582,6 +627,11 @@ pub fn act(s: &mut Session, q: &str, g: &dyn Fn(&str) -> Option<Jv>) -> R<Option
             let changed = s.shop_received(g("payload").as_ref(), g("scope").as_ref())?;
             // A refused write changed nothing that stands.
             Written { ret: Some(Jv::Bool(changed)), refused: Some(Jv::Bool(false)) }
+        }
+        "shopReceivedDirect" => yes(s.shop_received_direct(g("payload").as_ref(), g("scope").as_ref(), g("me").as_ref())?),
+        "shopJoined" => {
+            s.shop_joined(g("payload").as_ref(), g("scope").as_ref())?;
+            none()
         }
         // The page's item pot answered `true` whether or not its save stood.
         "shopPotUpsert" => {

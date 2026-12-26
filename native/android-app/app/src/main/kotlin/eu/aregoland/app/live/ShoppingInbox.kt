@@ -53,7 +53,7 @@ class ShoppingInbox(
         val parked = JSONObject().put("payload", payload).put("senderDeviceId", sender).put("scope", JSONObject.NULL)
         return when (shares.gate(share, parked, list.memberHere(sender), core.provenOn(peer))) {
             "apply" -> {
-                list.take(payload)
+                list.takeDirect(payload)
                 "yes" to "filed"
             }
             "held" -> "yes" to "waits for my yes"

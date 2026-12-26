@@ -225,7 +225,7 @@ import { applyReceivedBringList, bringListWaitsForCreator, isBringListRefused, i
 import { applyReceivedMealSuggestion, isMealSuggestionSenderKnown, loadMealSuggestionPending, removeMealSuggestionPending } from "@/app/lib/meal-suggestions";
 import { cardsReady, whenCards } from "@/app/lib/core/app-core";
 import { applyReceivedFoodOffer, foodOfferWaitsForAuthor, isFoodOfferRefused, isFoodSenderMember, loadFoodOffers, loadFoodPending, removeFoodPending } from "@/app/lib/food-offers";
-import { activeMembers as activeShoppingMembers, applyReceivedShoppingList, isShoppingSenderMember, loadShoppingMembers, flushShoppingPendingQueue, removeShoppingByAckIds } from "@/app/lib/shopping-list";
+import { activeMembers as activeShoppingMembers, announceJoinedShoppingList, applyDirectShoppingList, applyReceivedShoppingList, isShoppingSenderMember, loadShoppingMembers, flushShoppingPendingQueue, removeShoppingByAckIds } from "@/app/lib/shopping-list";
 import { showAcceptedShoppingList } from "@/app/lib/shopping-list-place";
 import { findContactByDevice } from "@/app/lib/contact-device-rosters";
 import { applyReceivedPoll, isPollRefused, pollWaitsForCreator, isPollSenderMember, loadPolls, loadPollPending, removePollPending } from "@/app/lib/poll";
@@ -381,7 +381,13 @@ registerShareHandler("shopping_list", {
     afterCards(() => { applyReceivedShoppingList(d.payload, d.senderDeviceId, d.scope ?? null); });
   },
   // 4477aau: hidden with „Aus Listen nehmen" before, it stands there again.
-  onAccept: () => { afterCards(showAcceptedShoppingList); },
+  // 7077: the entries this person had before go to the whole household.
+  onAccept: (p) => {
+    const d = p as { payload: unknown; scope?: string | null };
+    afterCards(() => {
+      try { showAcceptedShoppingList(); } finally { announceJoinedShoppingList(d.payload, d.scope ?? null); }
+    });
+  },
 });
 /**
  * 2950ah: the sender for an offer parked by an app before 2950 (no
@@ -3837,7 +3843,7 @@ export function useP2PHandlers(args: UseP2PHandlersArgs) {
         const gate = gateIncomingShare({ kind: 'shopping_list', objectId: scope ? `shopping:${scope}` : 'shopping', fromDeviceId: msg.senderDeviceId, peerId, title: '', payload: { payload, senderDeviceId: msg.senderDeviceId, scope } });
         if (gate === 'held') return FILED; // liegt in der Zustimmungs-Warteschlange
         if (gate !== 'apply') return neverFiled(SHOPPING_DROPPED_WHY);
-        applyReceivedShoppingList(payload, msg.senderDeviceId, scope);
+        applyDirectShoppingList(payload, scope);
         return FILED;
       }
     });

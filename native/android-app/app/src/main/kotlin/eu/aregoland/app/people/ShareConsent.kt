@@ -8,6 +8,7 @@ import eu.aregoland.app.core.ask
 import eu.aregoland.app.core.orNull
 import eu.aregoland.app.day.CalendarSend
 import eu.aregoland.app.day.HouseholdList
+import eu.aregoland.app.day.HouseholdSend
 import eu.aregoland.app.day.ReceivedTasks
 import eu.aregoland.app.day.addInvitation
 import eu.aregoland.app.day.answerInvitation
@@ -31,11 +32,11 @@ import org.json.JSONTokener
  * are parked on native; another kind has no way in here and is refused, so it
  * stays waiting.
  */
-class ShareConsent(private val core: AppCore, private val send: CalendarSend) {
+class ShareConsent(private val core: AppCore, private val send: CalendarSend, household: HouseholdSend) {
     private val names = NameFacts(core)
     private val tasks = ReceivedTasks(core)
-    /** Only takes in: a received shopping list is never sent on. */
-    private val shopping = HouseholdList(core) { _, _, _, _ -> }
+    /** Sends only on the tap ([HouseholdList.joined]): a received list is never sent on. */
+    private val shopping = HouseholdList(core, household)
 
     /** One waiting share as the dialog shows it; [name] is the sharer's shared label. */
     data class Shown(val id: String, val kind: String, val title: String, val name: String)
@@ -59,7 +60,8 @@ class ShareConsent(private val core: AppCore, private val send: CalendarSend) {
      * question cleared; an appointment's organizer is told while it is still
      * unanswered (an answer given elsewhere stays). With a list its entries
      * that waited on their own are known ([reconcile]); a shopping list hidden
-     * before stands under „Listen" again. True when it is gone
+     * before stands under „Listen" again, and the entries I had before go to
+     * the household (7077). True when it is gone
      * already; false when it could not be taken — then it stays.
      */
     fun accept(id: String): Boolean {
@@ -72,6 +74,8 @@ class ShareConsent(private val core: AppCore, private val send: CalendarSend) {
         // It is taken in already: a setting that cannot be written does not keep the question.
         if (share.opt("kind") == HouseholdList.KIND) {
             runCatching { shopping.standAccepted() }.onFailure { android.util.Log.w("ShareConsent", "the shopping list was not put back under the lists", it) }
+            runCatching { share.optJSONObject("payload")?.optJSONObject("payload")?.let(shopping::joined) }
+                .onFailure { android.util.Log.w("ShareConsent", "the joined shopping list was not sent", it) }
         }
         remove(id)
         if (share.opt("kind") == ReceivedTasks.LIST) reconcile()

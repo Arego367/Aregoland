@@ -142,9 +142,9 @@ interface IdentityShoppingEntry<T> {
   entry: T;
   updatedAt: string;
 }
-const POT_SHOPPING_ITEM_ID = definePot<IdentityShoppingEntry<ShoppingItem>>("shopping_item_identity");
+export const POT_SHOPPING_ITEM_ID = definePot<IdentityShoppingEntry<ShoppingItem>>("shopping_item_identity");
 const POT_SHOPPING_PANTRY_ID = definePot<IdentityShoppingEntry<PantryEntry>>("shopping_pantry_identity");
-const POT_SHOPPING_MEMBER_ID = definePot<IdentityShoppingEntry<ShoppingMember>>("shopping_member_identity");
+export const POT_SHOPPING_MEMBER_ID = definePot<IdentityShoppingEntry<ShoppingMember>>("shopping_member_identity");
 
 /** A list's scope: `null` = the page's list, else a further identity's id. */
 export type ShoppingScope = string | null | undefined;
@@ -620,6 +620,26 @@ export function isShoppingSenderMember(senderDeviceId: string, incomingMembers: 
  */
 export function applyReceivedShoppingList(payload: unknown, _fromDeviceId?: string, scope?: ShoppingScope): boolean {
   return shopAct<boolean>("shopReceived", { payload, scope: scope ?? null });
+}
+
+/**
+ * „Annehmen" of a household's list, after {@link applyReceivedShoppingList}
+ * took `payload` in (7077): the joined list goes to the household once, so the
+ * entries this person had before reach everybody at once and not with their
+ * next change. Only the tap calls this, never a receipt (else an endless loop).
+ */
+export function announceJoinedShoppingList(payload: unknown, scope?: ShoppingScope): void {
+  shopAct("shopJoined", { payload, scope: scope ?? null });
+}
+
+/**
+ * A household packet the consent gate let in without a tap: taken in as in
+ * {@link applyReceivedShoppingList}. When it takes this person into a household
+ * while they had none (a guardian added their child, 7077), the joined list
+ * goes out once, as after a tap.
+ */
+export function applyDirectShoppingList(payload: unknown, scope?: ShoppingScope): boolean {
+  return shopAct<boolean>("shopReceivedDirect", { payload, scope: scope ?? null, me: myDeviceId(scope) });
 }
 
 // ── Pending-Outbox (Mitglied offline) ─────────────────────────────────────────

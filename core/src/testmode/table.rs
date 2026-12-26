@@ -682,7 +682,7 @@ pub const SCENARIOS: &[Row] = &[
     // 4979f: Alltag's „Essen" card (5.61) — free and linked meals, the slot, the bin's words, the delete; what it writes is removed again.
     row("calendar.meals", "calendar", &[], &["5.61"], &["free", "link", "slot", "words", "delete"], None),
     // 4020: card 5's shopping household on the core (5.62, 5.75), local only.
-    row("calendar.shopping-household", "calendar", &[], &["5.62", "5.75"], &["roster", "ticks", "stranger", "refused", "accepted"], None),
+    row("calendar.shopping-household", "calendar", &[], &["5.62", "5.75"], &["roster", "ticks", "stranger", "refused", "accepted", "joined", "child"], None),
     // 4113: a fellow group member's Termin invitation skips the consent question (4.81, 11.5), local only.
     // 6510: step formercontact — a group owner I removed as contact stays vouched (4.12).
     row("calendar.group-invite", "calendar", &[], &["5.6", "11.5", "4.81", "4.12"], &["member", "stranger", "ended", "noncontact", "formercontact"], None),

@@ -8115,6 +8115,9 @@ const calendarMeals = scenarioOf({
  * only: nothing is saved, nothing leaves the device.
  * 4477aau: a made-up empty share is accepted while the list is hidden — it
  * stands under „Listen" again; the setting is put back afterwards.
+ * 7077: `joined` — the entries a person had before go to the household with
+ * their „Annehmen"; `child` — so do a child's when the guardian's list came in
+ * without a tap (shopping-joined-check.ts).
  */
 const shoppingHousehold = scenarioOf({
   id: 'calendar.shopping-household',
@@ -8172,6 +8175,9 @@ const shoppingHousehold = scenarioOf({
         updateDayLayout((l) => ({ ...l, shoppingList: chosen }));
       }
     });
+    const { joinerEntriesGoOut, childEntriesGoOut } = await import('@/app/lib/testmode/shopping-joined-check');
+    await ctx.step('joined', async () => joinerEntriesGoOut(newNonce()));
+    await ctx.step('child', async () => childEntriesGoOut(newNonce()));
   },
 });
 

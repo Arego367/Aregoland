@@ -269,7 +269,7 @@ class MainActivity : ComponentActivity() {
             }
             val shareNotices = remember(core) { ShareNotices(this, core, ::notice) }
             // 4477up: what waits in „Mit dir geteilt" and is known by now goes when the app comes to the front.
-            val shareConsent = remember(core) { ShareConsent(core, calendarOutbox) }
+            val shareConsent = remember(core) { ShareConsent(core, calendarOutbox, shoppingOutbox) }
             val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox, guardianRelay, listOf(CalendarInbox(core, HeldCalendarInvites(core, guardianRelay), calendarOutbox, shareNotices) { lineSelf.me() }, TaskInbox(core, shareNotices, taskOutbox) { lineSelf.me() }, ShoppingInbox(core, shareNotices, shoppingOutbox) { lineSelf.me() })) { type ->
                     when (type) {
                         "image" -> context.getString(R.string.chat__messageText__image)
@@ -409,6 +409,7 @@ class MainActivity : ComponentActivity() {
                         sendText = { contact, text, msgId, sentAt -> lineOutbox.sendText(contact, text, msgId, sentAt) },
                         chatSigns = { room, sent -> lineOutbox.chatSigns(room, sent) },
                         calendarSend = calendarOutbox,
+                        householdSend = shoppingOutbox,
                     )
                 },
                 tickets,

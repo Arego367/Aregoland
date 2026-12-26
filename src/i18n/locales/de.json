@@ -11705,7 +11705,9 @@
             "ticks": "Zwei „Gekauft“-Haken bleiben beide stehen",
             "stranger": "Eine Liste von Fremden wird abgelehnt",
             "refused": "Ein kaputtes Paket ändert nichts",
-            "accepted": "Eine ausgeblendete Einkaufsliste steht nach „Annehmen“ wieder unter „Listen“"
+            "accepted": "Eine ausgeblendete Einkaufsliste steht nach „Annehmen“ wieder unter „Listen“",
+            "joined": "Wer eine Einkaufsliste annimmt, dessen frühere Einträge gehen sofort an den ganzen Haushalt",
+            "child": "Auch die früheren Einträge eines Kindes, das der Verwalter dazunimmt, gehen einmal an den Haushalt"
           }
         },
         "task-nudge": {
