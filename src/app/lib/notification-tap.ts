@@ -56,6 +56,11 @@ export function targetForNest(nestKey: string): NotificationTarget {
   return built("nest", nestKey);
 }
 
+/** 6878: a folder of the own cloud — the answer to a delete request opens it. */
+export function targetForCloudFolder(folderId: string): NotificationTarget {
+  return built("cloudFolder", folderId);
+}
+
 /** Genaues Ziel für einen lokal aufgelösten Chat. */
 export function targetForChat(chatId: string): NotificationTarget {
   return built("chat", chatId);

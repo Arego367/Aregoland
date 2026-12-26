@@ -69,6 +69,7 @@ import {
   type SpaceIndexFileRecord,
   type SpaceIndexFileVersionRecord,
   type SpaceIndexFileDeleteRequestRecord,
+  ownHouseDevices,
 } from '@/app/lib/space-cloud-index-sync';
 
 // 3835ct: the house cloud's API rules are the core's (`core/src/cards/cloud/house_api.rs`,
@@ -781,6 +782,23 @@ export function createSpaceCloudFileDeleteRequest(
   const requestId = crypto.randomUUID();
   saveAndBroadcastSpaceRecord('fileDeleteRequest', newDeleteRequest(spaceId, requestId, new Date().toISOString(), spaceFileId, requestedByDeviceId, reason), 'add');
   return { request_id: requestId };
+}
+
+/**
+ * 6878: this person's newest delete request for each file of a house, with its
+ * answer, by the house file's id — what the line under the copy in the own
+ * cloud says. It outlives the house file; empty while the cards module loads.
+ */
+export function ownDeleteRequests(spaceId: string): Map<string, SpaceCloudFileDeleteRequest> {
+  const out = new Map<string, SpaceCloudFileDeleteRequest>();
+  const asked = new Set(deleteRequestsOf(spaceId, true).map((r) => r.space_file_id));
+  if (asked.size === 0) return out;
+  const mine = J(ownHouseDevices(spaceId));
+  for (const file of asked) {
+    const found = ask<string | null>({ q: 'ownRequest', spaceId, spaceFileId: J(file), mine });
+    if (found !== null) out.set(file, J2(found));
+  }
+  return out;
 }
 
 /** 548f: Lösch-Anträge eines Hauses aus dem lokalen Index (Admin-Sicht). */

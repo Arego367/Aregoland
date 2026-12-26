@@ -2919,6 +2919,12 @@
     "deleteRequestDesc": "Le ceri administratorilor Spațiului să șteargă acest fișier din Spațiu. Copia ta rămâne la tine – o poți șterge singur oricând. Ce a fost partajat o dată poate fi fost salvat de oricine l-a primit.",
     "deleteRequestReasonPlaceholder": "Motiv scurt (opțional)",
     "deleteRequestSubmit": "Trimite cererea",
+    "deleteRequestOpen": "Ștergere cerută la {{date}}, încă fără răspuns",
+    "deleteRequestDeclined": "Ștergere refuzată la {{date}}",
+    "deleteRequestAccepted": "Șters din Spațiu la {{date}}",
+    "deleteAnswerDeclined": "{{house}} a refuzat ștergerea fișierului „{{file}}”",
+    "deleteAnswerAccepted": "{{house}} a șters fișierul „{{file}}”",
+    "deleteAnswerPhone": "Cererea ta de ștergere a primit un răspuns.",
     "versions": {
       "menu": "Versiuni",
       "title": "Versiuni pentru «{{name}}»",
@@ -3233,7 +3239,7 @@
     "deleteRequestFromHint": "{{name}} a cerut ștergerea acestui fișier.",
     "deleteRequestReason": "Motiv: {{reason}}",
     "deleteRequestNoReason": "Niciun motiv indicat.",
-    "deleteRequestDecisionPlaceholder": "Motivația deciziei tale (opțional)",
+    "deleteRequestDecisionPlaceholder": "Motivație pentru {{name}} (opțional)",
     "deleteRequestAccept": "Acceptă și șterge",
     "deleteRequestReject": "Refuză",
     "share": {

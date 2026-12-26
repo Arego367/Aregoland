@@ -16003,6 +16003,48 @@ const folderKeyLate = scenarioOf({
 });
 
 /**
+ * 6878 (cards 10.7, 6.74): what the house says to a delete request stands under
+ * the own copy and is told once (delete-answer-check.ts, a made-up house and
+ * folder, nothing is sent). `open`: asked as a person does, on the real Wolke.
+ * `declined`: answer, whole reason, one notice, none on a repeated sync. `tap`:
+ * the notice leads to the file's folder. `again`: a new request is open again.
+ * `accepted`: the line outlives the house's file. `bare`: no reason, no
+ * „Grund". `others`: another member's answer shows and tells nothing. `quiet`:
+ * the switch for houses off. Two accounts and an own profile stay by hand.
+ */
+const deleteAnswer = scenarioOf({
+  id: 'connection.delete-answer',
+  timeoutMs: 60_000,
+  async run(ctx) {
+    await whenCards();
+    const me = loadIdentity();
+    if (!me) throw new Error('keine Identität auf diesem Gerät');
+    const check = await import('@/app/lib/testmode/delete-answer-check');
+    const own = check.deleteAnswerOpen(me.deviceId);
+    try {
+      const wolke = await check.deleteAnswerScreen(ctx.signal, own);
+      try {
+        await ctx.step('open', async () => {
+          await wolke.ask('eins');
+          await check.mustSay(ctx.signal, wolke, 'eins', 'pending', 'nach der Anfrage');
+        });
+        await ctx.step('declined', () => check.declinedWithReason(ctx.signal, own, wolke));
+        await ctx.step('tap', () => check.tapOpensFolder(ctx.signal, own));
+        await ctx.step('again', () => check.askedAgain(ctx.signal, wolke));
+        await ctx.step('accepted', () => check.acceptedStays(ctx.signal, own, wolke));
+        await ctx.step('bare', () => check.declinedBare(ctx.signal, own, wolke));
+        await ctx.step('others', () => check.othersStaySilent(ctx.signal, own, wolke));
+        await ctx.step('quiet', () => check.housesOff(ctx.signal, own, wolke));
+      } finally {
+        wolke.done();
+      }
+    } finally {
+      own.done();
+    }
+  },
+});
+
+/**
  * 5213 (card 10.10): the GDPR model of the own cloud as this device keeps it.
  * `seal`: what goes to any connected provider (WebDAV, NextCloud, own S3,
  * Google Drive — one upload door, `cloud-file-io.ts`) is the encrypted form:
@@ -27605,6 +27647,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   cloudIndex,
   cloudTrash,
   folderKeyLate,
+  deleteAnswer,
   cloudPrivacy,
   deviceBack,
   nativeStore,

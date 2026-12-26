@@ -5309,9 +5309,15 @@
     "filterDeletableReadyOff": "Alle Dateien anzeigen",
     "filterDeletableReadyEmpty": "Keine Datei ist gerade reif zum Löschen.",
     "deleteRequest": "Löschung beim Haus anfragen",
-    "deleteRequestDesc": "Du bittest die Haus-Admins, diese Akte im Haus zu löschen. Deine eigene Kopie bleibt bei dir – die kannst du jederzeit selbst löschen. Was einmal geteilt wurde, kann jeder, der es bekommen hat, für sich gespeichert haben.",
+    "deleteRequestDesc": "Du bittest die Haus-Admins, diese Datei im Haus zu löschen. Deine eigene Kopie bleibt bei dir – die kannst du jederzeit selbst löschen. Was einmal geteilt wurde, kann jeder, der es bekommen hat, für sich gespeichert haben.",
     "deleteRequestReasonPlaceholder": "Kurzer Grund (optional)",
     "deleteRequestSubmit": "Anfrage senden",
+    "deleteRequestOpen": "Löschung angefragt am {{date}}, noch keine Antwort",
+    "deleteRequestDeclined": "Löschung abgelehnt am {{date}}",
+    "deleteRequestAccepted": "Im Haus gelöscht am {{date}}",
+    "deleteAnswerDeclined": "{{house}} hat die Löschung von „{{file}}“ abgelehnt",
+    "deleteAnswerAccepted": "{{house}} hat „{{file}}“ gelöscht",
+    "deleteAnswerPhone": "Deine Lösch-Anfrage wurde beantwortet.",
     "versions": {
       "menu": "Versionen",
       "title": "Versionen von „{{name}}“",
@@ -6058,10 +6064,10 @@
     "crossOwnerOutboxFull": "Die Kopie für {{name}} konnte nicht eingereiht werden – der Speicher dieses Geräts ist voll oder es warten schon zu viele Sendungen. Bitte später erneut senden.",
     "deleteRequestMarker": "Adressat fragt Löschung an",
     "deleteRequestDecideTitle": "Lösch-Anfrage entscheiden",
-    "deleteRequestFromHint": "{{name}} hat um Löschung dieser Akte gebeten.",
+    "deleteRequestFromHint": "{{name}} hat um Löschung dieser Datei gebeten.",
     "deleteRequestReason": "Grund: {{reason}}",
     "deleteRequestNoReason": "Kein Grund angegeben.",
-    "deleteRequestDecisionPlaceholder": "Begründung für deine Entscheidung (optional)",
+    "deleteRequestDecisionPlaceholder": "Begründung für {{name}} (optional)",
     "deleteRequestAccept": "Annehmen und löschen",
     "deleteRequestReject": "Ablehnen",
     "share": {
@@ -10028,6 +10034,19 @@
             "purge": "Endgültig gelöscht ist weg, ein Ordner nimmt alles mit",
             "no-storage": "Ohne den Speicher des Hauses bleibt alles stehen",
             "dialog": "Offenes Fenster sagt, warum nichts gelöscht wurde"
+          }
+        },
+        "delete-answer": {
+          "title": "Wolke: Antwort des Hauses auf eine Lösch-Anfrage",
+          "steps": {
+            "open": "Nach der Anfrage steht „noch keine Antwort“ an der Datei",
+            "declined": "Abgelehnt: Antwort und Grund an der Datei, eine Meldung, auch beim zweiten Abgleich",
+            "tap": "Antippen der Meldung führt in den Ordner der Datei",
+            "again": "Neue Anfrage nach einer Ablehnung zeigt wieder „noch keine Antwort“",
+            "accepted": "Im Haus gelöscht: die Antwort bleibt an der eigenen Datei",
+            "bare": "Ohne Begründung steht kein „Grund“ da",
+            "others": "Die Anfrage eines anderen Mitglieds zeigt und meldet nichts",
+            "quiet": "Schalter für Häuser aus: keine Meldung, die Antwort steht trotzdem da"
           }
         },
         "folder-key-late": {

@@ -73,7 +73,8 @@ import {
 } from '@/app/lib/cloud-provider-api';
 // 548f: Der Cross-Owner-Lösch-Antrag (Patient → Absender-Haus) ist ein Haus-Index-
 // Record und wandert P2P über die Haus-Sync, kein Server mehr.
-import { createSpaceCloudFileDeleteRequest } from '@/app/lib/space-cloud-api';
+import { createSpaceCloudFileDeleteRequest, ownDeleteRequests, type SpaceCloudFileDeleteRequest } from '@/app/lib/space-cloud-api';
+import { readRecord, type CloudIndexFolderRecord } from '@/app/lib/cloud-index-sync';
 import { encryptForUpload, plaintextSizeFromEncrypted } from '@/app/lib/cloud-crypto';
 import { plaintextSizeFromPwcv1 } from '@/app/lib/cross-owner-crypto';
 import {
@@ -139,6 +140,9 @@ interface CloudScreenProps {
    */
   nestDeepLink?: { nestId: string | null; nonce: number } | null;
   onNestDeepLinkConsumed?: () => void;
+  /** 6878: open this folder of the own cloud (the answer to a delete request was tapped). */
+  folderLink?: { folderId: string; nonce: number } | null;
+  onFolderLinkConsumed?: () => void;
   /** 5927m: a Nest code typed in „Gerät verbinden“ — open „Nest hinzufügen“ with it and connect. */
   nestPairRequest?: { code: string; nonce: number } | null;
   onNestPairRequestConsumed?: () => void;
@@ -171,6 +175,8 @@ interface ListEntry {
   /** 1226b: Cross-Owner-Kopie — Herkunft (Haus-ID + Anzeigename + Empfangs-Zeit). */
   sourceSpaceId?: string | null;
   sourceSpaceName?: string | null;
+  /** 6878: this person's newest delete request to that house, with its answer. */
+  deleteRequest?: SpaceCloudFileDeleteRequest | null;
   receivedAt?: string | null;
   /** 1253: Freie Schlagwörter pro Datei (Card 10.18). */
   tags?: string[];
@@ -220,7 +226,28 @@ function isDeletableNow(iso: string | null | undefined): boolean {
   return Number.isFinite(t) && t <= Date.now();
 }
 
-export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenCloudSettings, onOpenHelp, initialNestView, onInitialNestViewConsumed, nestDeepLink, onNestDeepLinkConsumed, nestPairRequest, onNestPairRequestConsumed }: CloudScreenProps) {
+/**
+ * 6878: what the house said to this person's request to delete its copy. The
+ * row's button has a name of its own, so a screen reader hears this through
+ * `aria-describedby`.
+ */
+function DeleteAnswerLine({ id, request }: { id: string; request: SpaceCloudFileDeleteRequest }) {
+  const { t } = useTranslation();
+  const [words, tone] = request.status === 'accepted'
+    ? ['cloud.deleteRequestAccepted', 'text-safe']
+    : request.status === 'rejected' ? ['cloud.deleteRequestDeclined', 'text-warning'] : ['cloud.deleteRequestOpen', 'text-fg-muted'];
+  const open = request.status === 'pending';
+  return (
+    <div id={id} data-delete-answer={request.status}>
+      <div className={tone}>{t(words, { date: formatDateDe(open ? request.created_at : request.decided_at) })}</div>
+      {!open && request.decided_reason && (
+        <div className="whitespace-pre-wrap break-words">{t('spaceCloud.deleteRequestReason', { reason: request.decided_reason })}</div>
+      )}
+    </div>
+  );
+}
+
+export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpenSettings, onOpenCloudSettings, onOpenHelp, initialNestView, onInitialNestViewConsumed, nestDeepLink, onNestDeepLinkConsumed, folderLink, onFolderLinkConsumed, nestPairRequest, onNestPairRequestConsumed }: CloudScreenProps) {
   const { t } = useTranslation();
 
   const identity = useMemo(() => loadIdentity(), []);
@@ -533,7 +560,21 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     setFolderMode(mode);
   }, [currentParentId]);
 
+  // 6878: a delete request made or answered shows at once in the open folder.
+  const [answersTick, setAnswersTick] = useState(0);
+  useEffect(() => {
+    const changed = () => setAnswersTick((n) => n + 1);
+    window.addEventListener('aregoland-space-index-delete-requests-changed', changed);
+    return () => window.removeEventListener('aregoland-space-index-delete-requests-changed', changed);
+  }, []);
+
   const entries: ListEntry[] = useMemo(() => {
+    const asked = new Map<string, ReturnType<typeof ownDeleteRequests>>();
+    const askedOf = (space: string) => {
+      let found = asked.get(space);
+      if (!found) { found = ownDeleteRequests(space); asked.set(space, found); }
+      return found;
+    };
     const allFiles = files.map<ListEntry>((f) => ({
       kind: 'file', id: f.id, name: f.name, size: f.size_bytes, mime: f.mime_type,
       externalUrl: f.external_url ?? null,
@@ -543,6 +584,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
       deletableAfter: f.deletable_after ?? null,
       sourceSpaceId: f.source_space_id ?? null,
       sourceSpaceName: f.source_space_name ?? null,
+      deleteRequest: f.source_space_id && f.source_space_file_id ? askedOf(f.source_space_id).get(f.source_space_file_id) ?? null : null,
       receivedAt: f.received_at ?? null,
       tags: Array.isArray(f.tags) ? f.tags : [],
     }));
@@ -571,7 +613,8 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
         : []),
       ...tagFiltered,
     ];
-  }, [folders, files, filterDeletableReady, tagFilter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [folders, files, filterDeletableReady, tagFilter, answersTick]);
 
   // 1226b: Anzahl Dateien insgesamt im aktuellen Ordner — für den Filter-
   // „leer"-Hinweis-Text.
@@ -649,6 +692,26 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   const navigateToCrumb = useCallback((index: number) => {
     setCrumbs((prev) => prev.slice(0, index + 1));
   }, []);
+
+  // 6878: the answer to a delete request was tapped — the folder that holds the
+  // file, with its way there, and nothing of the Wolke's other pages before it.
+  useEffect(() => {
+    if (!folderLink) return;
+    onFolderLinkConsumed?.();
+    const way: BreadcrumbEntry[] = [];
+    for (let id: string | null = folderLink.folderId; id && way.length < MAX_CLOUD_FOLDER_DEPTH;) {
+      const folder: CloudIndexFolderRecord | undefined = readRecord<CloudIndexFolderRecord>('folder', id);
+      if (!folder || way.some((c) => c.id === folder.id)) break;
+      way.unshift({ id: folder.id, name: folder.name });
+      id = folder.parentFolderId;
+    }
+    subBackRef.current = []; enteredDirectRef.current = false;
+    setPhoneView(false); setNestView(null); setNestPageUrl(null); setNestRescueFrom(null); setNestArea(null);
+    setAddView(false); setDevicesConnect(false); setNestPairCode(null); setShowTrash(false);
+    setTagFilter(''); setFilterDeletableReady(false);
+    setCrumbs((prev) => [prev[0], ...way]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [folderLink?.nonce]);
 
   const handleCreateFolder = useCallback(async () => {
     const name = createName.trim();
@@ -1898,6 +1961,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   }}
                   className="flex items-center gap-3 flex-1 min-w-0 text-start focus-visible:ring-2 focus-visible:ring-accent focus:outline-none rounded -m-1 p-1"
                   aria-label={entry.kind === 'folder' ? t('cloud.openFolder', { name: entry.name }) : t('cloud.downloadFile', { name: entry.name })}
+                  aria-describedby={entry.deleteRequest ? `cloud-delete-answer-${entry.id}` : undefined}
                 >
                   {entry.kind === 'folder' ? (
                     <Folder size={22} className="text-icon-teal shrink-0" aria-hidden="true" />
@@ -1930,6 +1994,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                             })}
                           </div>
                         )}
+                        {entry.deleteRequest && <DeleteAnswerLine id={`cloud-delete-answer-${entry.id}`} request={entry.deleteRequest} />}
                         {/* Lösch-Kennzeichen — reif vs. künftig farbig differenzieren. */}
                         {entry.deletableAfter && (
                           <div className={isDeletableNow(entry.deletableAfter) ? 'text-warning' : 'text-fg-muted'}>

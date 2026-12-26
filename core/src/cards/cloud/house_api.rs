@@ -499,6 +499,30 @@ pub fn decided(rec: &Jv, accept: bool, actor: &str, now: &str, why: Option<&Jv>)
     Jv::Obj(o)
 }
 
+fn by_one_of(r: &Jv, key: &str, mine: &[Jv]) -> bool {
+    r.get(key).is_some_and(|x| x.truthy() && mine.contains(x))
+}
+
+/// 6878: the newest delete request `mine` (this person's devices in the house)
+/// made for this house file — what its line in the own cloud says. It stays
+/// readable after the house file is gone.
+pub fn own_request<'a>(requests: &'a [Jv], file: &Jv, mine: &[Jv]) -> Option<&'a Jv> {
+    requests
+        .iter()
+        .filter(|r| r.get("spaceFileId") == Some(file) && by_one_of(r, "requestedByDeviceId", mine))
+        .max_by(|a, b| a.get("createdAt").and_then(Jv::as_str).cmp(&b.get("createdAt").and_then(Jv::as_str)))
+}
+
+/// 6878: does this record bring the answer to an open request of `mine`? Only
+/// the step from open to decided counts, so a reload or a repeated sync tells
+/// nothing twice; who decided it themselves is not told.
+pub fn answers_mine(before: Option<&Jv>, after: &Jv, mine: &[Jv]) -> bool {
+    before.is_some_and(|b| b.get("status").is_some_and(|s| s.is_str("pending")))
+        && after.get("status").is_some_and(|s| s.is_str("accepted") || s.is_str("rejected"))
+        && by_one_of(after, "requestedByDeviceId", mine)
+        && !by_one_of(after, "decidedByDeviceId", mine)
+}
+
 // ── the provider chain ──────────────────────────────────────────────────────
 
 pub fn accepted(desktop_shell: bool) -> Vec<Jv> {
@@ -678,6 +702,14 @@ fn texts(v: Vec<Vec<u16>>) -> Jv {
     Jv::Arr(v.into_iter().map(Jv::Str).collect())
 }
 
+/// A list of ids; anything else is none.
+fn ids(v: Option<Jv>) -> Vec<Jv> {
+    match v {
+        Some(Jv::Arr(a)) => a,
+        _ => Vec::new(),
+    }
+}
+
 fn must(v: Option<Jv>) -> Jv {
     v.unwrap_or(Jv::Null)
 }
@@ -786,6 +818,14 @@ pub(super) fn query(cx: &Context, q: &str, m: &mut Obj) -> Result<Value, CoreErr
         "deleteRequests" => {
             let (space, all) = (s(m, "spaceId")?, b(m, "all")?);
             list(ix.read("fileDeleteRequest", &space)?.iter().filter(|r| all || r.get("status").is_some_and(|s| s.is_str("pending"))).map(delete_request_view).collect())
+        }
+        "ownRequest" => {
+            let (space, file, mine) = (s(m, "spaceId")?, must(jv(m, "spaceFileId")?), ids(jv(m, "mine")?));
+            own_request(&ix.read("fileDeleteRequest", &space)?, &file, &mine).map(delete_request_view).map_or(Value::Null, txt)
+        }
+        "answersMine" => {
+            let (before, after, mine) = (jv(m, "before")?, must(jv(m, "after")?), ids(jv(m, "mine")?));
+            Value::Bool(answers_mine(before.as_ref(), &after, &mine))
         }
         "chain" => {
             let (space, folder, shell) = (s(m, "spaceId")?, s(m, "folderId")?, b(m, "desktopShell")?);

@@ -2505,6 +2505,12 @@
     "deleteRequestDesc": "Pyydät tilan ylläpitäjiä poistamaan tämän tiedoston tilasta. Oma kopiosi jää sinulle – voit poistaa sen itse milloin tahansa. Kerran jaetun asian on voinut tallentaa itselleen kuka tahansa, joka sen sai.",
     "deleteRequestReasonPlaceholder": "Lyhyt syy (valinnainen)",
     "deleteRequestSubmit": "Lähetä pyyntö",
+    "deleteRequestOpen": "Poistoa pyydetty {{date}}, ei vielä vastausta",
+    "deleteRequestDeclined": "Poisto hylätty {{date}}",
+    "deleteRequestAccepted": "Poistettu tilasta {{date}}",
+    "deleteAnswerDeclined": "{{house}} hylkäsi tiedoston ”{{file}}” poiston",
+    "deleteAnswerAccepted": "{{house}} poisti tiedoston ”{{file}}”",
+    "deleteAnswerPhone": "Poistopyyntöösi on vastattu.",
     "versions": {
       "menu": "Versiot",
       "title": "Tiedoston ”{{name}}” versiot",
@@ -2810,7 +2816,7 @@
     "deleteRequestFromHint": "{{name}} on pyytänyt tämän tiedoston poistamista.",
     "deleteRequestReason": "Syy: {{reason}}",
     "deleteRequestNoReason": "Syytä ei ilmoitettu.",
-    "deleteRequestDecisionPlaceholder": "Perustelu päätöksellesi (valinnainen)",
+    "deleteRequestDecisionPlaceholder": "Perustelu vastaanottajalle {{name}} (valinnainen)",
     "deleteRequestAccept": "Hyväksy ja poista",
     "deleteRequestReject": "Hylkää",
     "share": {

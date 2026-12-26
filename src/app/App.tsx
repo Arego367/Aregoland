@@ -499,6 +499,8 @@ export default function App() {
   // damit ein zweiter Tap denselben Sprung erneut auslöst, auch wenn die Seite
   // schon offen war.
   // 5561: a tapped Nest notice — the Wolke opens that Nest's page at its box (`nonce` re-triggers an open Wolke).
+  // 6878: the folder of the own cloud a tapped notice leads to.
+  const [cloudFolderLink, setCloudFolderLink] = useState<{ folderId: string; nonce: number } | null>(null);
   const [cloudNestDeepLink, setCloudNestDeepLink] = useState<{ nestId: string | null; nonce: number } | null>(null);
   // 5927m: a Nest code typed in „Gerät verbinden“ opens „Nest hinzufügen“ with it.
   const [cloudNestPair, setCloudNestPair] = useState<{ code: string; nonce: number } | null>(null);
@@ -1264,6 +1266,11 @@ export default function App() {
           // 5561: „Dein Nest braucht deine Aufmerksamkeit" — that Nest's page,
           // scrolled to its box; without a known Nest the Wolke itself.
           setCloudNestDeepLink({ nestId: target.nestId ?? null, nonce: Date.now() });
+          setCurrentScreen("cloud");
+          return;
+        case "cloud":
+          // 6878: the answer to a delete request — the folder that holds the file.
+          if (target.folderId) setCloudFolderLink({ folderId: target.folderId, nonce: Date.now() });
           setCurrentScreen("cloud");
           return;
       }
@@ -6165,6 +6172,8 @@ export default function App() {
             onInitialNestViewConsumed={() => setPendingCloudNest(null)}
             nestDeepLink={cloudNestDeepLink}
             onNestDeepLinkConsumed={() => setCloudNestDeepLink(null)}
+            folderLink={cloudFolderLink}
+            onFolderLinkConsumed={() => setCloudFolderLink(null)}
             nestPairRequest={cloudNestPair}
             onNestPairRequestConsumed={() => setCloudNestPair(null)}
           />

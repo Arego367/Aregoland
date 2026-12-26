@@ -64,7 +64,7 @@
 
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 
-import { loadSpaces } from "@/app/lib/spaces-domain";
+import { loadSpaces, memberDeviceIds, memberHasDevice } from "@/app/lib/spaces-domain";
 import { sendSpaceSync } from "@/app/lib/spaces-api";
 import type { TombstoneBundle } from "@/app/lib/device-sync-tombstones";
 import {
@@ -547,6 +547,23 @@ function spaceRecipients(spaceId: string): string[] {
 function isSpaceMember(spaceId: string, deviceId: string): boolean {
   // 5201c: the core's (card 6's `memberHasDevice` on the roster, the id trimmed).
   return ask<boolean>({ q: 'isMember', space: spaceId ? houseRecord(spaceId) : null, spaceId: spaceId ?? '', deviceId: deviceId ?? '' });
+}
+
+/**
+ * 6878: this person's devices as this house knows them — the id of this device
+ * there (a house may be joined with an own profile) and its siblings on the
+ * same roster entry. A request made on the laptop is mine on the phone too.
+ */
+export function ownHouseDevices(spaceId: string): string[] {
+  const me = hausIdentity(spaceId)?.deviceId ?? '';
+  if (!me) return [];
+  const member = (loadSpaces().find((s) => s.id === spaceId)?.members ?? []).find((m) => memberHasDevice(m, me));
+  return [...new Set([me, ...(member ? memberDeviceIds(member) : [])])];
+}
+
+/** 6878: does `after` answer an open request of this person (the core's)? */
+export function answersOwnRequest(before: SpaceIndexFileDeleteRequestRecord, after: SpaceIndexFileDeleteRequestRecord): boolean {
+  return queryCardOr<boolean, boolean>(CoreCard.Cloud, { houseApi: { q: 'answersMine', before: text(before), after: text(after), mine: text(ownHouseDevices(after.spaceId)) } }, false);
 }
 
 /** Eine Index-Nachricht an alle Mitglieder eines Hauses pushen (fire-and-forget). */
@@ -1203,6 +1220,22 @@ async function incomingWrite(
 }
 
 /**
+ * Stores a record from another device that passed the gate. 6878: when it
+ * brings the answer to an open delete request of this person, they are told —
+ * the core decides that from the copy held BEFORE, so once per answer.
+ */
+export function storeAllowedRecord(kind: SpaceIndexKind, record: SpaceIndexRecord): boolean {
+  const before = kind === 'fileDeleteRequest' ? readSpaceRecord<SpaceIndexFileDeleteRequestRecord>(kind, record.id) : undefined;
+  if (!internalSaveSpaceRecord(kind, record)) return false;
+  if (before) {
+    void import('@/app/lib/delete-answer-notice')
+      .then((m) => m.noticeDeleteAnswer(before, record as SpaceIndexFileDeleteRequestRecord))
+      .catch(() => {});
+  }
+  return true;
+}
+
+/**
  * Das Empfangs-Gate für EINEN Datensatz. True, wenn die lokale Ablage sich
  * geändert hat. Ohne gültigen Nachweis passiert nichts; steht der Bereich noch
  * nicht fest, wird der Datensatz zurückgelegt statt verworfen.
@@ -1218,7 +1251,7 @@ async function applyIncomingRecord(
   const verdict = await decideWrite(entry, now);
   if (verdict === 'unresolved') { deferWrite(entry); return false; }
   if (verdict !== 'allow') return false;
-  return internalSaveSpaceRecord(kind, entry.record);
+  return storeAllowedRecord(kind, entry.record);
 }
 
 /**
@@ -1236,7 +1269,7 @@ async function drainDeferredWrites(now: number): Promise<void> {
       const verdict = await decideWrite(entry, now);
       if (verdict === 'unresolved') continue;
       dropDeferred(entry);
-      if (verdict === 'allow' && internalSaveSpaceRecord(entry.kind, entry.record)) progress = true;
+      if (verdict === 'allow' && storeAllowedRecord(entry.kind, entry.record)) progress = true;
     }
     if (!progress) break;
   }

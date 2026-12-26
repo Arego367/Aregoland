@@ -12,7 +12,8 @@
 //!   a date only as `YYYY-MM-DD`, the wake's chat tags only as base64url
 //!   (a nonce and one to four tags, else the plain list), a Nest by its key
 //!   (5561, the Wolke without one);
-//! * [`for_space`], [`for_wish`], [`for_kreis`], [`for_chat`], [`for_nest`] — the exact
+//! * [`for_space`], [`for_wish`], [`for_kreis`], [`for_chat`], [`for_nest`],
+//!   [`for_cloud_folder`] — the exact
 //!   targets a poster builds;
 //! * [`Taps`] — the reservation a REAL tap leaves: redeemed once by the first
 //!   fitting message within [`TAP_TTL_MS`] (a coarse „some message" tap within
@@ -155,6 +156,8 @@ pub fn decode(raw: &Json, text_form: bool) -> Option<Json> {
         "notifications" => screen("notifications"),
         // 5561: a Nest's „Braucht deine Aufmerksamkeit" — that Nest's page, or the Wolke without an id.
         "nest" => for_nest(text(t, "nestId").unwrap_or("")),
+        // 6878: the answer to a delete request — the folder of the own cloud that holds the file.
+        "cloud" => for_cloud_folder(text(t, "folderId").unwrap_or("")),
         _ => return None,
     })
 }
@@ -163,6 +166,11 @@ pub fn decode(raw: &Json, text_form: bool) -> Option<Json> {
 /// without a key the Wolke.
 pub fn for_nest(nest: &str) -> Json {
     with(screen("nest"), "nestId", (!nest.is_empty()).then_some(nest))
+}
+
+/// `targetForCloudFolder` (6878): a folder of the own cloud, or the Wolke without an id.
+pub fn for_cloud_folder(folder: &str) -> Json {
+    with(screen("cloud"), "folderId", (!folder.is_empty()).then_some(folder))
 }
 
 /// `targetForSpace`: a house with its channel; without a house only the overview.
@@ -371,7 +379,7 @@ pub fn screen_for(target: &Json, chats: &[ChatRow], now: f64, since: f64) -> Opt
         "spaces" => "spaces",
         "kreis" => "kreis",
         "notifications" => "settings",
-        "nest" => "cloud",
+        "nest" | "cloud" => "cloud",
         _ => return None,
     })
 }

@@ -236,6 +236,7 @@ pub const SCENARIOS: &[Row] = &[
     // 6803: trash and final delete — own cloud with bookmarks, a made-up house without its storage, the refusal inside the open dialog.
     row("connection.cloud-trash", "connection", &[], &["10.16"], &["trash", "restore", "date", "purge", "no-storage", "dialog"], Some(24.0 * HOUR)),
     row("connection.folder-key-late", "connection", &[], &["10.7"], &["arrives", "refusal"], None),
+    row("connection.delete-answer", "connection", &[], &["10.7", "6.74"], &["open", "declined", "tap", "again", "accepted", "bare", "others", "quiet"], None),
     // 5213: the own cloud's GDPR model (10.10) — the upload form sealed, §7 names the own cloud providers, the public page word for word; nothing uploaded.
     row("connection.cloud-privacy", "connection", &[], &["10.10"], &["seal", "statement", "page"], None),
     row("connection.device-back", "connection", &[], &["0.91"], &["router", "arrow", "leave"], None),

@@ -1007,6 +1007,10 @@ export default function SpaceCloudTab({
   // 1226b: Lösch-Anfrage-Decide (Admin).
   const [decideTarget, setDecideTarget] = useState<SpaceCloudFileDeleteRequest | null>(null);
   const [decideReason, setDecideReason] = useState('');
+  // 6878: who asked — and who reads the reason written here.
+  const decideName = decideTarget
+    ? resolvePeerLabel(decideTarget.requested_by_device_id, spaceMembers.find((m) => memberHasDevice(m, decideTarget.requested_by_device_id))?.displayName)
+    : '';
   const handleDecide = useCallback(async (decision: 'accept' | 'reject') => {
     if (!decideTarget) return;
     setBusy('decide');
@@ -2578,10 +2582,7 @@ export default function SpaceCloudTab({
             <DialogTitle className="text-lg font-bold text-fg mb-2">{t('spaceCloud.deleteRequestDecideTitle')}</DialogTitle>
             {decideTarget && (
               <DialogDescription className="text-sm text-fg-muted mb-3 space-y-2">
-                <div>{t('spaceCloud.deleteRequestFromHint', {
-                  name: spaceMembers.find(m => memberHasDevice(m, decideTarget.requested_by_device_id))?.displayName
-                    || decideTarget.requested_by_device_id,
-                })}</div>
+                <div>{t('spaceCloud.deleteRequestFromHint', { name: decideName })}</div>
                 <div className="text-xs text-fg-muted">
                   {decideTarget.reason
                     ? t('spaceCloud.deleteRequestReason', { reason: decideTarget.reason })
@@ -2591,10 +2592,10 @@ export default function SpaceCloudTab({
             )}
             <TextField
               form="multiline"
-              ariaLabel={t('spaceCloud.deleteRequestDecisionPlaceholder')}
+              ariaLabel={t('spaceCloud.deleteRequestDecisionPlaceholder', { name: decideName })}
               value={decideReason}
               onChange={setDecideReason}
-              placeholder={t('spaceCloud.deleteRequestDecisionPlaceholder')}
+              placeholder={t('spaceCloud.deleteRequestDecisionPlaceholder', { name: decideName })}
               maxLength={500}
               rows={3}
             />

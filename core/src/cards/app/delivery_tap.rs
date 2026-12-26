@@ -170,6 +170,7 @@ pub fn query(what: &str, o: &O) -> Result<Option<String>, CoreError> {
                 "kreis" => tap::for_kreis(a.as_deref(), o.get("kids").and_then(Value::as_bool).unwrap_or(false)),
                 "chat" => tap::for_chat(a.as_deref().ok_or_else(|| bad("a"))?),
                 "nest" => tap::for_nest(a.as_deref().ok_or_else(|| bad("a"))?),
+                "cloudFolder" => tap::for_cloud_folder(a.as_deref().ok_or_else(|| bad("a"))?),
                 _ => return Err(bad("kind")),
             };
             js::stringify(&t)

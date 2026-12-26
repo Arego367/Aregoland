@@ -87,7 +87,9 @@ export type NotificationTarget =
    * Wolke, scrolled to the box. `nestId` is the Nest's key in the hidden set
    * (its device id, or `url:<address>`, nest-attention-sync.ts); without it the Wolke.
    */
-  | { screen: "nest"; nestId?: string };
+  | { screen: "nest"; nestId?: string }
+  /** 6878: the own cloud, at the folder that holds the file an answer is about; without it the Wolke. */
+  | { screen: "cloud"; folderId?: string };
 
 /** Event, über das ein empfangenes Ziel in die App läuft. */
 export const NOTIFICATION_TARGET_EVENT = "aregoland-notification-target";

@@ -2502,6 +2502,12 @@
     "deleteRequestDesc": "Du ber husets administratorer om å slette denne filen i huset. Din egen kopi blir hos deg – den kan du når som helst slette selv. Det som en gang er delt, kan alle som fikk det ha lagret for seg selv.",
     "deleteRequestReasonPlaceholder": "Kort grunn (valgfritt)",
     "deleteRequestSubmit": "Send forespørsel",
+    "deleteRequestOpen": "Sletting forespurt {{date}}, ingen svar ennå",
+    "deleteRequestDeclined": "Sletting avslått {{date}}",
+    "deleteRequestAccepted": "Slettet i huset {{date}}",
+    "deleteAnswerDeclined": "{{house}} har avslått å slette «{{file}}»",
+    "deleteAnswerAccepted": "{{house}} har slettet «{{file}}»",
+    "deleteAnswerPhone": "Forespørselen din om sletting er besvart.",
     "versions": {
       "menu": "Versjoner",
       "title": "Versjoner av «{{name}}»",
@@ -2807,7 +2813,7 @@
     "deleteRequestFromHint": "{{name}} har bedt om at denne filen slettes.",
     "deleteRequestReason": "Grunn: {{reason}}",
     "deleteRequestNoReason": "Ingen grunn oppgitt.",
-    "deleteRequestDecisionPlaceholder": "Begrunnelse for avgjørelsen din (valgfritt)",
+    "deleteRequestDecisionPlaceholder": "Begrunnelse til {{name}} (valgfritt)",
     "deleteRequestAccept": "Godta og slett",
     "deleteRequestReject": "Avslå",
     "share": {
