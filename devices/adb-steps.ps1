@@ -683,6 +683,8 @@ function Fresh-Notices {
 # Callers wrap the answer in @(): one notice alone comes back bare and has no Count in PowerShell 5.1,
 # so expect-none and expect-gone passed with exactly one notice standing (6830). Name-Hits the same.
 function Label-Notices($list, [string]$label) {
+	# No notice at all arrives here as one $null: it must not count as a notice.
+	$list = @($list | Where-Object { $_ })
 	if (-not $label) { return @($list) }
 	$forms = Label-Forms $label
 	return @($list | Where-Object { $nt = $_; @($forms | Where-Object { "$($nt.title)" -like "*$_*" -or "$($nt.text)" -like "*$_*" }).Count -gt 0 })
