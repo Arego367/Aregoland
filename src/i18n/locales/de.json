@@ -11792,7 +11792,8 @@
             "pause": "Pause geht mit ihrem Termin oder an den nächsten über",
             "types": "Block-Typ einer Aufgabe zeigt den richtigen Typ",
             "rank": "Bei Überschneidung gilt der oberste Block",
-            "change": "Ein Block wird angelegt, geändert und entfernt, ein unvollständiger abgelehnt"
+            "change": "Ein Block wird angelegt, geändert und entfernt, ein unvollständiger abgelehnt",
+            "lists": "„Nicht stören“ lässt die gewählten Listen durch"
           }
         },
         "ics-core": {

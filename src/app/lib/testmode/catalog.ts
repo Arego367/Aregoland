@@ -60,7 +60,7 @@ import { judgePairing, noteAskedContact, PAIRING_OFFERS_KEY } from '@/app/lib/pa
 import { clearTombstone, markTombstone } from '@/app/lib/device-sync-tombstones';
 import { isGuardianAnchored } from '@/app/lib/guardian-anchors';
 import { isAccountUnverified } from '@/app/lib/child-lock';
-import { loadContacts } from '@/app/auth/contacts';
+import { CONTACTS_KEY, loadContacts } from '@/app/auth/contacts';
 import { getContactOutboxForTarget } from '@/app/lib/contact-outbox';
 import { loadContactRequests } from '@/app/lib/contact-requests';
 import { loadCalendarEvents, saveCalendarEvents } from '@/app/lib/calendar-events-store';
@@ -181,7 +181,7 @@ import { cancelReminder, previewTaskReminders, scheduleReminder } from '@/app/li
 import { blocksOnDate, resolveBlockOnDate } from '@/app/lib/block-substitute';
 import { reconcileEventPauses } from '@/app/lib/block-pause';
 import { blockTypeLocksPriority, getBlockTypeDef, resolveBlockTypes } from '@/app/lib/block-types';
-import { blockAtMinute } from '@/app/lib/block-dnd';
+import { blockAtMinute, getActiveBlockDndForSender } from '@/app/lib/block-dnd';
 import { inRound, splitRoundRows } from '@/app/lib/kreis-round';
 import { claimedSettlements, claimSettlement, computeDebts, confirmSettlement, costCount, costStoredName, createExpense, isCostSenderMember, splitByWeight, type Expense, type Settlement } from '@/app/lib/cost-split';
 import { readAllReminders } from '@/app/lib/reminder-store';
@@ -8302,6 +8302,12 @@ const icsCore = scenarioOf({
  * 4477abb: one block added, changed and removed over the stored list, as the
  * native page does it — the person's list is swapped for an empty one and put
  * back within one synchronous turn.
+ * 7074 (5.10.5): „Nicht stören" of a running block with whole lists let
+ * through — „Freunde" lets a contact through who was never sorted, an own tab
+ * the one sorted into it; an emptied entry, a stranger and another list do
+ * not. The form offers „Freunde" and the own tabs, no list that can hold
+ * nobody; a chosen tab of another device never shows as a raw id. Made-up
+ * contacts, tabs and block, swapped in and put back the same way.
  */
 const timeBlocks = scenarioOf({
   id: 'calendar.time-blocks',
@@ -8404,6 +8410,49 @@ const timeBlocks = scenarioOf({
       } finally {
         if (before === null) dropLocal(TIME_BLOCKS_KEY);
         else writeLocal(TIME_BLOCKS_KEY, before);
+      }
+      if (found) throw new Error(found);
+    });
+    await ctx.step('lists', async () => {
+      const { DndSettingsForm } = await import('@/app/components/TimeBlockEditor');
+      const hex = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+      const [never, sorted, emptied, stranger] = [hex(), hex(), hex(), hex()];
+      const tab: MenschenTab = { id: `user-${n}`, label: `Reiter ${n}`, isDefault: false, filter: emptyFilter(), sortMode: 'az' };
+      const elsewhere = `user-${n}-fern`;
+      const friends = i18n.t('menschen.categories.friends');
+      const { host, root, done } = probeRoot(ctx.signal);
+      const keys = [TIME_BLOCKS_KEY, CONTACTS_KEY, TABS_KEY, CATEGORIES_KEY] as const;
+      const before = keys.map((k) => readLocal(k));
+      let found: string | null = null;
+      try {
+        writeLocal(CONTACTS_KEY, JSON.stringify([never, sorted, emptied].map((deviceId, i) => ({ deviceId, displayName: `Kontakt ${i}` }))));
+        writeLocal(TABS_KEY, JSON.stringify([{ id: DEFAULT_TAB_ID, label: '', isDefault: true, filter: emptyFilter(), sortMode: 'activity' }, tab]));
+        writeLocal(CATEGORIES_KEY, JSON.stringify({ [sorted]: [tab.id], [emptied]: [] }));
+        const through = (list: string) => {
+          const block = blk('Ruhe', { doNotDisturb: { enabled: true, allowedContacts: [`list:${list}`], notificationMode: 'silent' } });
+          writeLocal(TIME_BLOCKS_KEY, JSON.stringify([block]));
+          // Monday, 2 November 2026, 10:00: inside the block.
+          const who = { nie: never, einsortiert: sorted, geleert: emptied, fremd: stranger };
+          return Object.entries(who).filter(([, id]) => getActiveBlockDndForSender(id, new Date(2026, 10, 2, 10, 0)) === null).map(([k]) => k).join();
+        };
+        for (const [list, want] of [['friends', 'nie'], [tab.id, 'einsortiert'], ['family', '']]) {
+          const got = through(list);
+          if (got !== want) { found = `die Liste „${list}“ lässt durch: „${got}“ statt „${want}“`; break; }
+        }
+        if (!found) {
+          const dnd = { enabled: true, allowedContacts: [`list:${elsewhere}`], notificationMode: 'silent' as const };
+          flushSync(() => root.render(createElement(DndSettingsForm, { dnd, onChange: () => {} })));
+          if ((host.textContent ?? '').includes(elsewhere)) found = 'ein Reiter eines anderen Geräts steht als rohe Kennung da';
+          const box = host.querySelector<HTMLElement>('[role="button"][aria-expanded]');
+          flushSync(() => box?.click());
+          const offered = [...host.querySelectorAll('button[aria-pressed]')].map((b) => (b.textContent ?? '').trim()).filter((x) => !x.startsWith('Kontakt '));
+          const modes = ['calendar.dndSilent', 'calendar.dndVibration', 'calendar.dndNormal'].map((k) => i18n.t(k));
+          const lists = offered.filter((x) => !modes.includes(x));
+          if (!found && lists.join() !== [friends, tab.label].join()) found = `angeboten werden die Listen „${lists.join('“, „')}“`;
+        }
+      } finally {
+        keys.forEach((k, i) => { const b = before[i]; if (b === null) dropLocal(k); else writeLocal(k, b); });
+        done();
       }
       if (found) throw new Error(found);
     });
