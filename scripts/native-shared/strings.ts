@@ -54,6 +54,8 @@ const SOURCE = 'de';
 const CATEGORIES = ['zero', 'one', 'two', 'few', 'many', 'other'] as const;
 const PLURAL = /^(.+)_(zero|one|two|few|many|other)$/;
 const PLACEHOLDER = /\{\{([^{}]+)\}\}/g;
+/** An amount of money beside its sign: „1 €“, „€1“, „1 EUR“, in Arabic the word. */
+const PRICE = /(?:€|EUR)\s*\d+(?:[.,]\d+)*|\d+(?:[.,]\d+)*\s*(?:€|EUR(?!\p{L})|يورو)/gu;
 
 /** Platform language tags where they differ from ours. */
 const PLATFORM_LANG: Record<string, string> = { no: 'nb' };
@@ -510,11 +512,11 @@ function build(root: string): Built {
       for (const t of typeof v === 'string' ? [v] : v) if (t.includes('...')) problems.push(`${lang.code}: ${key} writes „..." — the ellipsis is „…"`);
     }
     // A counting form never writes the number itself: „1 Eintrag" reads „1" for 21 too
-    // once a translation copies it (card 0.26, rule 1).
+    // once a translation copies it (card 0.26, rule 1). A price („1 €“) counts nothing.
     list.forEach((e, idx) => {
       if (e.kind !== 'plural' || selector[idx] === undefined) return;
       for (const [c, t] of lang.rows[idx]) {
-        if (own.get(webKey(e, c)) === t && /(?<![\p{L}\d.,])1(?![\p{L}\d]|[.,]\d)/u.test(t.replace(PLACEHOLDER, ''))) {
+        if (own.get(webKey(e, c)) === t && /(?<![\p{L}\d.,])1(?![\p{L}\d]|[.,]\d)/u.test(t.replace(PLACEHOLDER, '').replace(PRICE, ''))) {
           problems.push(`${lang.code}: ${webKey(e, c)} writes the number 1 itself — it is {{${selector[idx]}}}`);
         }
       }
