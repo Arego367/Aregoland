@@ -257,7 +257,11 @@ if [[ "${build_linux}" == true ]]; then
     # placeholder name is compiled into the library.
     strings -n 6 "${wk}" | grep X-AREGOLAND-NO-MATCH >/dev/null \
       || fail "$(basename "$img"): die WebKit-Fassung im AppImage hat unseren Patch pad-1.24 nicht (ohne ihn verlässt kein Anruf-Ton die Linux-App; Cache von linux-webkit/build-webkit.sh zu alt?)"
-    for plugin in webrtc nice dtls srtp sctp; do
+    # 6842: without our screencast patch and the PipeWire plugin no screen can be
+    # shared from the Linux app — the patch's own refusal text is in the library.
+    strings -n 6 "${wk}" | grep 'No pipewiresrc' >/dev/null \
+      || fail "$(basename "$img"): die WebKit-Fassung im AppImage hat unseren Patch screencast nicht (ohne ihn lässt sich in der Linux-App kein Bildschirm teilen; Cache von linux-webkit/build-webkit.sh zu alt?)"
+    for plugin in webrtc nice dtls srtp sctp pipewire; do
       [[ -f "${root}/usr/lib/gstreamer-1.0/libgst${plugin}.so" ]] \
         || fail "$(basename "$img"): GStreamer-Baustein ${plugin} fehlt im AppImage"
     done
