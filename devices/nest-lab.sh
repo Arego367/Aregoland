@@ -198,6 +198,8 @@ third)
 		$S rm -f "/etc/systemd/system/$unit.service" "$envf" "$codeA" "$pairlog"; $S rm -rf "$data"
 		$S systemctl daemon-reload
 		echo "removed: $unit"
+		# 7098: only the machine is wiped, the account still lists this Nest.
+		echo "NOW: remove the Nest in the test app it was linked to as well (Wolke, its page, remove) — else that app keeps mailing a Nest that is gone, and its connection.nest-mail-* turn red (7098)"
 		;;
 	*) echo "nest-lab third: install [name] [live|dev] | code | wait | code-a <A> | remove"; exit 2 ;;
 	esac
