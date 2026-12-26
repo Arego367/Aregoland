@@ -7237,6 +7237,9 @@ const menschenPages = scenarioOf({
  * moment only); „Abbrechen" closes it, the profile stays as it was and the
  * account deletion never ran. „Konto löschen" on a device that is offline or
  * not confirmed is greyed out instead — then its hint stands and no question.
+ * `follow` (7096, 2.1.10): an open profile page over a made-up profile takes a
+ * change and a deletion from another own device, keeps what the person typed,
+ * and an edited entry keeps its place (`profile-form-check.ts`).
  */
 const dataDeletionProfile = scenarioOf({
   id: 'connection.data-deletion-profile',
@@ -7327,6 +7330,10 @@ const dataDeletionProfile = scenarioOf({
         if (resets) throw new Error(`die Konto-Löschung lief ${resets}×`);
         if (readLocal(PROFILE_KEY) !== profileBefore) throw new Error('das Profil hat sich geändert');
       } finally { done(); }
+    });
+    await ctx.step('follow', async () => {
+      const { openProfileFollows } = await import('./profile-form-check');
+      openProfileFollows(ctx.signal, Date.now().toString(36));
     });
   },
 });

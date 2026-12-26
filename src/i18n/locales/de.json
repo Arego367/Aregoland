@@ -11279,7 +11279,8 @@
           "steps": {
             "place": "Profil: „Daten löschen“ unter „Speichern“, ganz unten, mit Profildaten löschen, Konto löschen, Lokal löschen",
             "wolke": "Wolke: kein „Daten löschen“, „Datenexport (DSGVO)“ ist die letzte Gruppe",
-            "ask": "Jede Zeile fragt erst, „Abbrechen“ löscht nichts"
+            "ask": "Jede Zeile fragt erst, „Abbrechen“ löscht nichts",
+            "follow": "Offenes Profil übernimmt Ändern und Löschen vom anderen Gerät, Getipptes bleibt"
           }
         },
         "report-stays": {
