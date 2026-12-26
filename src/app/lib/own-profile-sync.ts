@@ -41,7 +41,7 @@ import {
   type BirthdayParts,
   type AgeUnit,
 } from "@/app/lib/birthday";
-import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
+import { dropLocal, readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { clearSyncedDisplayName, storedDisplayNameText, takeSyncedDisplayName } from "@/app/auth/identity";
 import { markMyProfileDeleted, isMyProfileDeleted } from "@/app/lib/shared-contact-profiles";
 import { readOwnAbsences, type OwnAbsence } from "@/app/lib/contact-absence";
@@ -201,7 +201,7 @@ export function deleteOwnProfileData(): void {
  */
 export function clearOwnProfileLocally(): void {
   const alreadyWithdrawn = isMyProfileDeleted();
-  try { localStorage.removeItem(PROFILE_KEY); } catch { /* storage locked */ }
+  dropLocal(PROFILE_KEY); // also a stand the full store had refused (7096)
   const nameCleared = clearSyncedDisplayName();
   const { mark, dispatch } = peopleAsk<{ mark: boolean; dispatch: boolean }>("profileShare", { q: "ownClear", withdrawn: alreadyWithdrawn, nameCleared });
   if (mark) markMyProfileDeleted();

@@ -37,7 +37,9 @@ import AppHeader, { SCREEN_EDGE } from "./AppHeader";
 import { BottomSheet, DialogTitle, DialogClose, ConfirmDialog } from "@/app/components/ui/AppDialog";
 import TextField from "./TextField";
 import MultiSelect from "./MultiSelect";
-import { writeLocal } from "@/app/lib/local-store";
+import { isMyProfileDeleted } from "@/app/lib/shared-contact-profiles";
+import { followIndex, followStoredProfile } from "@/app/lib/profile-form";
+import { readLocal, writeLocal } from "@/app/lib/local-store";
 import StorageFailureNotice from "./StorageFailureNotice";
 import OwnProfilesSection from "./profile/OwnProfilesSection";
 import DataDeletionSection from "./settings/DataDeletionSection";
@@ -215,7 +217,7 @@ function defaultProfile(identity: { displayName: string } | null): ProfileData {
 function loadProfile(identity: { displayName: string } | null, t: (key: string) => string): ProfileData {
   const defaults = defaultProfile(identity);
   try {
-    const raw = localStorage.getItem(PROFILE_KEY);
+    const raw = readLocal(PROFILE_KEY);
     if (raw) {
       const saved = JSON.parse(raw) as Record<string, unknown>;
       const merged = { ...defaults, ...Object.fromEntries(
@@ -537,6 +539,56 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
     }));
   };
 
+  // 7096: the open form follows the stored profile (`profile-form.ts`) — a
+  // deletion or a save from another own device, a guardian's change, „Profildaten
+  // löschen" below. `storedRef` is what was stored when the form last matched it.
+  const storedRef = useRef<ProfileData>(profile);
+  const formsRef = useRef({ profile, showAddressForm, editingAddressIdx, addressDraft, showContactForm, editingContactIdx, contactDraft, absenceForm });
+  formsRef.current = { profile, showAddressForm, editingAddressIdx, addressDraft, showContactForm, editingContactIdx, contactDraft, absenceForm };
+  const followStored = (): ProfileData => {
+    const now = formsRef.current;
+    const before = storedRef.current;
+    // Name freshly read: the identity remembered at opening still carries a deleted one.
+    const stored = loadProfile(loadIdentity(), t);
+    const next = followStoredProfile(before, now.profile, stored);
+    storedRef.current = stored;
+    // An entry open for editing: it may have moved, or be gone. Gone and not
+    // touched, its form closes; what the person typed stays, as a new entry.
+    const reopen = <E,>(open: boolean, idx: number | null, draft: E | undefined, was: readonly E[], is: readonly E[]) => {
+      if (!open || idx === null) return { idx, close: false };
+      const at = followIndex(was, is, idx);
+      return { idx: at, close: at === null && JSON.stringify(was[idx]) === JSON.stringify(draft) };
+    };
+    const address = reopen(now.showAddressForm, now.editingAddressIdx, now.addressDraft, now.profile.addresses, next.addresses);
+    const contact = reopen(now.showContactForm, now.editingContactIdx, now.contactDraft, now.profile.contactEntries, next.contactEntries);
+    const absence = reopen(now.absenceForm !== null, now.absenceForm?.idx ?? null, now.absenceForm?.draft, now.profile.absences, next.absences);
+    // Kept here at once too: saving follows twice before the next render.
+    const after = {
+      ...now,
+      profile: next,
+      editingAddressIdx: address.idx,
+      showAddressForm: now.showAddressForm && !address.close,
+      editingContactIdx: contact.idx,
+      showContactForm: now.showContactForm && !contact.close,
+      absenceForm: now.absenceForm && !absence.close ? { ...now.absenceForm, idx: absence.idx } : null,
+    };
+    formsRef.current = after;
+    setProfile(next);
+    setEditingAddressIdx(after.editingAddressIdx);
+    setShowAddressForm(after.showAddressForm);
+    setEditingContactIdx(after.editingContactIdx);
+    setShowContactForm(after.showContactForm);
+    setAbsenceForm(after.absenceForm);
+    return next;
+  };
+  const followStoredRef = useRef(followStored);
+  followStoredRef.current = followStored;
+  useEffect(() => {
+    const onStored = () => { followStoredRef.current(); };
+    window.addEventListener("aregoland-profile-updated", onStored);
+    return () => window.removeEventListener("aregoland-profile-updated", onStored);
+  }, []);
+
   const initials = (
     (profile.firstName?.[0] ?? "").toUpperCase() +
     ((profile.lastName?.[0] ?? "") || (profile.firstName?.[1] ?? "")).toUpperCase()
@@ -764,21 +816,26 @@ export default function ProfileScreen({ onBack, onOpenQRCode, onOpenSettings, on
     && voucherDeniedNow.reason !== 'wish_required';
 
   const handleSave = () => {
+    // 7096: never write back a value that changed in the store meanwhile.
+    const form = followStored();
     const clean: ProfileData = {
-      firstName: profile.firstName ?? "",
-      lastName: profile.lastName ?? "",
-      nickname: profile.nickname ?? "",
-      status: profile.status ?? "",
-      birthday: profile.birthday ?? "",
-      birthdayVisibility: profile.birthdayVisibility ?? "none",
-      birthdayParts: profile.birthdayParts,
-      birthdayAgeUnits: profile.birthdayAgeUnits,
-      socialLinks: (profile.socialLinks ?? []).filter(l => l.username.trim()),
-      addresses: (profile.addresses ?? []).filter(a => a.label.trim()),
-      contactEntries: (profile.contactEntries ?? []).filter(c => c.value.trim()),
-      avatarBase64: profile.avatarBase64 ?? null,
-      absences: profile.absences ?? [],
+      firstName: form.firstName ?? "",
+      lastName: form.lastName ?? "",
+      nickname: form.nickname ?? "",
+      status: form.status ?? "",
+      birthday: form.birthday ?? "",
+      birthdayVisibility: form.birthdayVisibility ?? "none",
+      birthdayParts: form.birthdayParts,
+      birthdayAgeUnits: form.birthdayAgeUnits,
+      socialLinks: (form.socialLinks ?? []).filter(l => l.username.trim()),
+      addresses: (form.addresses ?? []).filter(a => a.label.trim()),
+      contactEntries: (form.contactEntries ?? []).filter(c => c.value.trim()),
+      avatarBase64: form.avatarBase64 ?? null,
+      absences: form.absences ?? [],
     };
+    // A deleted profile and nothing typed since: there is nothing to save. An
+    // empty profile would lift the withdrawal at the contacts (`isMyProfileDeleted`).
+    if (isMyProfileDeleted() && JSON.stringify(clean) === JSON.stringify(storedRef.current)) return;
     writeLocal(PROFILE_KEY, JSON.stringify(clean));
     // Also update displayName in identity
     //
