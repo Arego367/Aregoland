@@ -68,14 +68,18 @@ class GuardianRelay(
      * there; when it never got in, the day's mark is taken back so the next
      * request of the same stranger tries again.
      */
-    fun forwardStranger(req: Stranger, now: Long = System.currentTimeMillis()): Boolean {
-        val mark = inbox(true, JSONObject().put("op", "mark").put("from", req.fromDeviceId).put("kind", req.kind).put("now", now)) as? JSONObject
-        if (mark?.optBoolean("go") != true) return false
+    fun forwardStranger(req: Stranger, now: Long = System.currentTimeMillis(), accountKey: JSONObject? = null): Boolean {
+        // 7091: one card a day for the person ([accountKey], proven by the caller), not per device.
+        val marks = listOfNotNull(req.fromDeviceId, accountKey?.let { "key:${it.optString("x")}.${it.optString("y")}" })
+        for (from in marks) {
+            val mark = inbox(true, JSONObject().put("op", "mark").put("from", from).put("kind", req.kind).put("now", now)) as? JSONObject
+            if (mark?.optBoolean("go") != true) return false
+        }
         val queued = runCatching {
             val forms = inbox(false, JSONObject().put("q", "stranger").put("req", request(req).toString())) as JSONObject
             enqueueSealed(JSONObject(forms.getString("stub")), JSONObject(forms.getString("full")))
         }.getOrDefault(false)
-        if (!queued) inbox(true, JSONObject().put("op", "forget").put("from", req.fromDeviceId).put("kind", req.kind).put("at", now))
+        if (!queued) for (from in marks) inbox(true, JSONObject().put("op", "forget").put("from", from).put("kind", req.kind).put("at", now))
         if (queued) runCatching { onQueued?.invoke() }
         return queued
     }

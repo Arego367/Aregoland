@@ -13,7 +13,7 @@ import { flushSync } from 'react-dom';
 import i18n from '@/i18n/i18n';
 import type { UserIdentity } from '@/app/auth/identity';
 import { blockContact, loadContacts, removeContact, saveContact, unblockContact } from '@/app/auth/contacts';
-import { createSharePayload, deriveRoomId, encodePayload } from '@/app/auth/share';
+import { createSharePayload, deriveRoomId, encodePayload, type ContactSharePayload } from '@/app/auth/share';
 import { removePersistedChat } from '@/app/lib/chats';
 import { getContactRequest, removeContactRequest } from '@/app/lib/contact-requests';
 import { answerContactRequest } from '@/app/lib/contact-request-notice';
@@ -120,23 +120,7 @@ export async function groupContactRun(me: UserIdentity, manager: P2PManager, ser
   };
 
   /** Both posts of a contact request as the app sends them, from `acc` to this device. */
-  const request = async (acc: VirtualAccount) => {
-    for (const kind of ['contact-request', 'sym-pairing'] as const) {
-      const r = await pastBrake(() => postJson(server, `/${kind}/${encodeURIComponent(me.deviceId)}`, async () => {
-        const timestamp = Date.now();
-        return {
-          payload: encodePayload({ v: 1, deviceId: acc.id, displayName: '', publicKeyJwk: acc.jwk, exp: timestamp + 600_000, n: crypto.randomUUID() }),
-          sealed: await encryptStringForRecipient(me.deviceId, me.publicKeyJwk, JSON.stringify({ displayName: NAME, ...(kind === 'sym-pairing' ? { heal_ask: true } : {}), ...(acc === member ? { seal_cert: sealCert } : {}) })),
-          signature: await signAs(acc, `${kind}|${acc.id}|${me.deviceId}|${timestamp}`),
-          timestamp,
-        };
-      }), (a) => a.status === 429);
-      // 6660w: with the person's own switch off the request is refused; a
-      // co-member's heal ask, the second post, arrives all the same.
-      const refused = kind === 'contact-request' && r.status === 403 && r.json?.error === 'requests_disabled';
-      if (r.status !== 202 && !refused) throw new Error(`/${kind} antwortete ${r.status} (${String(r.json?.error ?? '')})`);
-    }
-  };
+  const request = (acc: VirtualAccount) => askAsApp(server, me, acc, pastBrake, { displayName: NAME, ...(acc === member ? { seal_cert: sealCert } : {}) });
 
   /** The member window as the group chat opens it; `buttons` reads the labels it shows. */
   const openWindow = async () => {
@@ -259,6 +243,29 @@ export async function groupContactRun(me: UserIdentity, manager: P2PManager, ser
       closeWindow?.();
     },
   };
+}
+
+/**
+ * Both posts of a contact request as the app sends them, from `acc` to this
+ * device: `said` is the sealed part, `anchor` what the open payload carries
+ * besides (the account key's proofs).
+ */
+export async function askAsApp(server: VirtualServer, me: UserIdentity, acc: VirtualAccount, pastBrake: ReturnType<typeof brakeWaiter>, said: Record<string, unknown>, anchor: Partial<ContactSharePayload> = {}): Promise<void> {
+  for (const kind of ['contact-request', 'sym-pairing'] as const) {
+    const r = await pastBrake(() => postJson(server, `/${kind}/${encodeURIComponent(me.deviceId)}`, async () => {
+      const timestamp = Date.now();
+      return {
+        payload: encodePayload({ v: 1, deviceId: acc.id, displayName: '', publicKeyJwk: acc.jwk, exp: timestamp + 600_000, n: crypto.randomUUID(), ...anchor }),
+        sealed: await encryptStringForRecipient(me.deviceId, me.publicKeyJwk, JSON.stringify({ ...said, ...(kind === 'sym-pairing' ? { heal_ask: true } : {}) })),
+        signature: await signAs(acc, `${kind}|${acc.id}|${me.deviceId}|${timestamp}`),
+        timestamp,
+      };
+    }), (a) => a.status === 429);
+    // 6660w: with the person's own switch off the request is refused; a
+    // co-member's heal ask, the second post, arrives all the same.
+    const refused = kind === 'contact-request' && r.status === 403 && r.json?.error === 'requests_disabled';
+    if (r.status !== 202 && !refused) throw new Error(`/${kind} antwortete ${r.status} (${String(r.json?.error ?? '')})`);
+  }
 }
 
 /** Takes the asked notes for `ids` out of the store, every other note stays. */

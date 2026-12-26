@@ -16,6 +16,18 @@
 //! sender can still send it; marks older than that are swept on the next
 //! mark.
 //!
+//! **One person, one request (7091).** A waiting request travels to the
+//! sender's own devices and each of them sends it as itself (`outbox.rs`,
+//! 4351d), so one tap reached this device once per device of the sender. Two
+//! senders are one person when the proven person index says so (`persons.rs`)
+//! or when both carry the same PROVEN account key (`keys`: the caller checks
+//! the chain with card 2 `cert` `proven`; before the contact no device list is
+//! known here, so the key is what tells). `kin` answers whether that person is
+//! a contact already and which of its requests wait; `settle` clears what is
+//! answered: every request of a held person, and a second one of the same
+//! person. A „no" is remembered for the person's key too, else the sister's
+//! copy brought the declined request back.
+//!
 //! What stays on the web: the change event, the inbox branch that decides
 //! whether an incoming request is stored at all.
 
@@ -24,7 +36,7 @@ use serde_json::{json, Value};
 use super::js::{self, prop};
 use crate::doors::keys;
 use crate::js::JsObject;
-use crate::jsv::jv::Jv;
+use crate::jsv::jv::{lossy, Jv};
 use crate::viewmodel::{Context, CoreError};
 
 /// As long as a sender keeps an unanswered request at most.
@@ -36,8 +48,20 @@ pub enum RequestsAction {
     Add { req: String },
     /// `removeContactRequest(id, identityId)`.
     Remove { id: String, identity: Option<String> },
-    /// `markContactRequestDeclined(id, now)`.
-    Decline { id: String, now: f64 },
+    /// `markContactRequestDeclined(id, now, key)`: `key` = the sender's proven account key (JSON text).
+    Decline { id: String, now: f64, key: Option<String> },
+    /// `settleContactRequests()` for one own identity (absent = the page): the entry ids that went.
+    Settle { identity: Option<String>, kin: KinIn },
+}
+
+/// What tells two senders to be one person, and whom this identity holds.
+#[derive(Debug, Clone)]
+pub struct KinIn {
+    /// `[[deviceId, account key as JSON text], …]` — only proven keys.
+    pub keys: Vec<(String, String)>,
+    /// The contacts held as this identity (JSON text of the list).
+    pub held: String,
+    pub persons: super::persons::FoldIn,
 }
 
 #[derive(Debug, Clone)]
@@ -48,8 +72,11 @@ pub enum RequestsQuery {
     Get { id: String },
     /// `contactRequestEntryId(req)` (JSON text of the id).
     EntryId { req: String },
-    /// `isContactRequestDeclined(id, now)`.
-    Declined { id: String, now: f64 },
+    /// `isContactRequestDeclined(id, now, key)`.
+    Declined { id: String, now: f64, key: Option<String> },
+    /// `contactRequestKin(sender)`: `{"held": contact id or null, "waiting": [entry ids]}`,
+    /// the waiting ones from the person's OTHER devices.
+    Kin { id: String, identity: Option<String>, kin: KinIn },
 }
 
 fn load(cx: &Context) -> Vec<Jv> {
@@ -84,6 +111,77 @@ fn declined(cx: &Context) -> JsObject<Jv> {
     }
 }
 
+/// The point of an account key, or none when it is no such key.
+fn point(jwk: Option<&Jv>) -> Option<String> {
+    let k = jwk?;
+    match (js::as_str(k.get("x")), js::as_str(k.get("y"))) {
+        (Some(x), Some(y)) if !x.is_empty() && !y.is_empty() => Some(format!("{}.{}", lossy(x), lossy(y))),
+        _ => None,
+    }
+}
+
+/// The decline mark of a person's key, for the same own identity as the entry id.
+fn key_mark(id: &str, key: Option<&String>) -> Option<String> {
+    let at = id.find('@').map_or("", |i| &id[i..]);
+    let p = point(Some(&Jv::parse(key?)?))?;
+    Some(format!("key:{p}{at}"))
+}
+
+/// The senders folded into persons.
+struct Kin {
+    ix: super::persons::Index,
+    keys: Vec<(String, String)>,
+    held: Vec<(String, Option<String>)>,
+}
+
+impl Kin {
+    fn new(cx: &Context, k: &KinIn) -> Result<Kin, CoreError> {
+        let super::persons::Folded::Index(ix) = super::persons::fold(cx, true, &k.persons)? else { unreachable!("the proven mode needs no heads") };
+        let keys = k.keys.iter().filter_map(|(id, t)| Some((id.clone(), point(Some(&Jv::parse(t)?))?))).collect();
+        let held = match js::parse(&k.held)? {
+            Jv::Arr(a) => a
+                .iter()
+                .filter_map(|c| {
+                    let id = js::as_str(c.get("deviceId")).map(lossy)?;
+                    // A stored key counts only with its certificate (1559).
+                    let key = if js::truthy(c.get("accountKeyCert")) { point(c.get("accountKeyJwk")) } else { None };
+                    Some((id, key))
+                })
+                .collect(),
+            _ => return Err(CoreError::Format("requests: the held contacts are no list".into())),
+        };
+        Ok(Kin { ix, keys, held })
+    }
+
+    fn key(&self, id: &str) -> Option<&String> {
+        self.keys.iter().find(|(d, _)| d == id).map(|(_, k)| k)
+    }
+
+    fn same(&self, a: &str, b: &str) -> bool {
+        a == b || self.key(a).is_some_and(|k| self.key(b) == Some(k)) || self.ix.devices_of(a).iter().any(|d| d == b)
+    }
+
+    /// The contact that is this sender's person: the sender itself first.
+    fn held(&self, id: &str) -> Option<&String> {
+        let own = self.held.iter().find(|(c, _)| c == id);
+        own.or_else(|| self.held.iter().find(|(c, k)| self.same(id, c) || (k.is_some() && k.as_ref() == self.key(id)))).map(|(c, _)| c)
+    }
+}
+
+/// The waiting requests asked of one own identity: `(sender, entry)`.
+fn asked_of(cx: &Context, identity: Option<&String>) -> Vec<(String, Jv)> {
+    let idt = or_empty(identity.map(|i| Jv::s(i)).as_ref());
+    load(cx)
+        .into_iter()
+        .filter(|r| or_empty(r.get("identityId")).strict_eq(&idt))
+        .filter_map(|r| Some((js::as_str(r.get("deviceId")).map(lossy)?, r)))
+        .collect()
+}
+
+fn entry_id(id: &str, identity: Option<&String>) -> String {
+    identity.filter(|i| !i.is_empty()).map_or_else(|| id.to_string(), |i| format!("{id}@{i}"))
+}
+
 pub fn act(cx: &Context, a: RequestsAction) -> Result<Value, CoreError> {
     match a {
         RequestsAction::Add { req } => {
@@ -114,7 +212,23 @@ pub fn act(cx: &Context, a: RequestsAction) -> Result<Value, CoreError> {
             js::write(cx, &keys::AREGOLAND_CONTACT_REQUESTS, &Jv::Arr(after).text());
             Ok(json!(true))
         }
-        RequestsAction::Decline { id, now } => {
+        RequestsAction::Settle { identity, kin } => {
+            let k = Kin::new(cx, &kin)?;
+            let mut kept: Vec<String> = Vec::new();
+            let mut gone: Vec<String> = Vec::new();
+            for (id, _) in asked_of(cx, identity.as_ref()) {
+                if k.held(&id).is_some() || kept.iter().any(|o| k.same(o, &id)) {
+                    gone.push(id);
+                } else {
+                    kept.push(id);
+                }
+            }
+            for id in &gone {
+                act(cx, RequestsAction::Remove { id: id.clone(), identity: identity.clone() })?;
+            }
+            Ok(json!(gone.iter().map(|id| entry_id(id, identity.as_ref())).collect::<Vec<_>>()))
+        }
+        RequestsAction::Decline { id, now, key } => {
             if id.is_empty() {
                 return Ok(Value::Null);
             }
@@ -122,6 +236,9 @@ pub fn act(cx: &Context, a: RequestsAction) -> Result<Value, CoreError> {
             // Marks past the sender's 30 days go (`now - t` coerces the stored value).
             map.retain(|_, t| !(now - js::number(Some(t)) > DECLINED_MS));
             map.set(&id, Jv::Num(now));
+            if let Some(mark) = key_mark(&id, key.as_ref()) {
+                map.set(&mark, Jv::Num(now));
+            }
             js::write(cx, &keys::AREGOLAND_CONTACT_REQUESTS_DECLINED, &Jv::Obj(map).text());
             Ok(Value::Null)
         }
@@ -160,9 +277,19 @@ pub fn query(cx: &Context, q: RequestsQuery) -> Result<Value, CoreError> {
                 }
             }
         }
-        RequestsQuery::Declined { id, now } => {
+        RequestsQuery::Declined { id, now, key } => {
             let map = declined(cx);
-            json!(matches!(map.get(&id), Some(Jv::Num(t)) if now - t <= DECLINED_MS))
+            let fresh = |m: &str| matches!(map.get(m), Some(Jv::Num(t)) if now - t <= DECLINED_MS);
+            json!(fresh(&id) || key_mark(&id, key.as_ref()).is_some_and(|m| fresh(&m)))
+        }
+        RequestsQuery::Kin { id, identity, kin } => {
+            let k = Kin::new(cx, &kin)?;
+            let waiting: Vec<String> = asked_of(cx, identity.as_ref())
+                .into_iter()
+                .filter(|(d, _)| *d != id && k.same(d, &id))
+                .map(|(d, _)| entry_id(&d, identity.as_ref()))
+                .collect();
+            json!({ "held": k.held(&id), "waiting": waiting })
         }
     })
 }

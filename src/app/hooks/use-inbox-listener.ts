@@ -67,6 +67,7 @@ import { addContactRequest, removeContactRequest, getContactRequest, isContactRe
 import { findIdentityContact, saveIdentityContact } from "@/app/lib/identities/identity-contacts";
 import { noteReleaseAnswer, releaseAnswerHere } from "@/app/lib/release-answer";
 import { askOpenReleases, takeReleaseSealCerts } from "@/app/lib/release-ask";
+import { contactRequestKin, isBlockedPersonAsking } from "@/app/lib/contact-request-person";
 import { shouldDropContactRequestFrom } from "@/app/lib/menschen-unknown";
 import { sharesGroupWith } from "@/app/lib/group-contact";
 import { isTestPartnerDevice } from "@/app/lib/test-app";
@@ -213,7 +214,7 @@ import { HOUSE_MEMBER_WATCH_CHANGED } from "@/app/lib/house-member-watch";
 import { learnIdentityKeyFromPresence, getLearnedIdentityKey, isKeySelfCertifying, learnPresenceKeyAndSealCert, learnSealCert } from "@/app/lib/learned-identity-keys";
 import { getOwnSealCert, getOpeningKey, type SealCert } from "@/app/lib/device-seal-key";
 import { decryptStringFromSender } from "@/app/lib/cross-owner-crypto";
-import { provenAccountAnchor, carriedAccountAnchor } from "@/app/lib/account-key-cert";
+import { provenAccountAnchor, provenAccountKey, carriedAccountAnchor } from "@/app/lib/account-key-cert";
 import { signalingWsUrl } from "@/app/lib/server-base";
 import { readLocal, readLocalList, writeLocal, placeLocal, localKey } from "@/app/lib/local-store";
 import { markFounderGone, clearFounderGone } from "@/app/lib/space-founder-gone-status";
@@ -784,7 +785,9 @@ export function useInboxListener(args: InboxListenerArgs) {
       // hold with the same key gets the answer an acceptance gives (a pairing
       // back, at most once an hour). The id is self-certifying (checked before
       // this call), so the key comparison is a second lock, not a branch.
-      if (holdsContact(p.deviceId, p.publicKeyJwk, furtherId)) {
+      // 7091: so is a request from another device of a person I hold — their
+      // devices share the waiting job, and the one I accepted may not be this one.
+      if (holdsContact(p.deviceId, p.publicKeyJwk, furtherId) || contactRequestKin(p, furtherId ?? undefined).held) {
         await learnSenderSeal(p);
         removeContactRequest(p.deviceId, furtherId ?? undefined);
         if (await answerKnownContactRequest(identity, p.deviceId, p.publicKeyJwk, furtherId ?? undefined)) {
@@ -802,7 +805,9 @@ export function useInboxListener(args: InboxListenerArgs) {
       // erfährt ja nicht, ob sie ankam (und soll auch nicht erfahren, ob sie
       // abgelehnt wurde, P9). Eine hier abgelehnte Anfrage wird darum still
       // übergangen, und eine schon wartende nicht noch einmal gemeldet.
-      if (isContactRequestDeclined(anfrageId)) return;
+      if (isBlockedPersonAsking(alId)) return;
+      const accountKey = provenAccountKey(p);
+      if (isContactRequestDeclined(anfrageId, Date.now(), accountKey)) return;
       const anfrageWartetSchon = !!getContactRequest(anfrageId);
 
       // FSK-Treppe (343d / 437i): Auf Kind-Konten richtet sich die eingehende
@@ -833,7 +838,7 @@ export function useInboxListener(args: InboxListenerArgs) {
           fromDisplayName: wireName(displayName),
           fromPublicKeyJwk: p.publicKeyJwk,
           kind: 'connect',
-        });
+        }, Date.now(), accountKey);
         return;
       }
 
@@ -852,6 +857,9 @@ export function useInboxListener(args: InboxListenerArgs) {
 
       // Before the request can be answered: „Annehmen" seals my name at once.
       await learnSenderSeal(p);
+      // 7091: the person's other device asked already — its row stands for the
+      // person. Read right before the write: both copies arrive within milliseconds.
+      if (contactRequestKin(p, furtherId ?? undefined).waiting.length) return;
       addContactRequest({
         deviceId: p.deviceId,
         displayName: wireName(displayName),
@@ -4618,7 +4626,7 @@ export function useInboxListener(args: InboxListenerArgs) {
               // 6660 (rule 277): from a co-member of a group it is the contact
               // request my switch kept back at the server — shown like any other.
               const outcome = healAskOutcome(
-                holdsContact(p.deviceId, p.publicKeyJwk, furtherId), evidence,
+                holdsContact(p.deviceId, p.publicKeyJwk, furtherId) || !!contactRequestKin(p, furtherId ?? undefined).held, evidence,
                 !!identity && sharesGroupWith(p.deviceId, identity.deviceId),
               );
               if (outcome === 'answer') {

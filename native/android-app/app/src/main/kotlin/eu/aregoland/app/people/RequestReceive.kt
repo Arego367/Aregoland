@@ -114,13 +114,17 @@ class RequestReceive(
     fun show(p: JSONObject, displayName: String, alId: String?, now: Long = System.currentTimeMillis(), house: String? = null) {
         val from = p.getString("deviceId")
         val key = p.getJSONObject("publicKeyJwk")
-        if (holds(from, key)) {
+        val kin = kin(p)
+        if (holds(from, key) || kin.held) {
             learnSenderSeal(core, p)
             people("requests", JSONObject().put("op", "remove").put("id", from))
             return note("held", from, if (answerKnown(from, key, now)) "answered" else "not-answered (hour gap or send failed)")
         }
+        val accountKey = RequestKin.provenKey(core, p)
         // The entry id of a request to the page is the peer itself (no further identities here).
-        if (core.ask(CARD_PEOPLE, "requests", JSONObject().put("q", "declined").put("id", from).put("now", now)) == true) {
+        val declined = JSONObject().put("q", "declined").put("id", from).put("now", now)
+        accountKey?.let { declined.put("key", it.toString()) }
+        if (core.ask(CARD_PEOPLE, "requests", declined) == true) {
             return note("dropped", from, "why=declined")
         }
         val waiting = core.ask(CARD_PEOPLE, "requests", JSONObject().put("q", "get").put("id", from)).orNull() != null
@@ -130,7 +134,7 @@ class RequestReceive(
             if (house != null && dropRequest(from, house)) return note("dropped", from, "why=child-house")
             learnSenderSeal(core, p)
             val queued = relay?.let { r ->
-                runCatching { r.forwardStranger(GuardianRelay.Stranger(from, displayName, key, "connect"), now) }.getOrDefault(false)
+                runCatching { r.forwardStranger(GuardianRelay.Stranger(from, displayName, key, "connect"), now, accountKey) }.getOrDefault(false)
             } ?: false
             return note("guardians", from, if (queued) "queued" else "not-queued")
         }
@@ -139,6 +143,8 @@ class RequestReceive(
 
         // Before the request can be answered: the accept seals my name at once.
         learnSenderSeal(core, p)
+        // 7091: the person's other device asked already — its row stands for the person.
+        if (kin.waiting) return note("dropped", from, "why=person-asked-already")
         val req = JSONObject()
             .put("deviceId", from)
             .put("displayName", displayName)
@@ -154,6 +160,9 @@ class RequestReceive(
         note("stored", from, "new")
         runCatching { notice(names.requestKnown(from, displayName)) }
     }
+
+    /** 7091: whose request this is — a person held already, or one whose other device waits here ([RequestKin]). */
+    internal fun kin(p: JSONObject): RequestKin.Kin = RequestKin.of(core, names, p)
 
     /** `holdsContact`: an entry not marked removed, its key the sender's where it stored one (4936bn). */
     fun holds(from: String, key: JSONObject): Boolean {

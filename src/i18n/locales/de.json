@@ -10696,6 +10696,16 @@
             "again": "Nach „Kontakt entfernen“ steht im Fenster sofort wieder „Einfügen“"
           }
         },
+        "two-device-request": {
+          "title": "Kontaktanfrage von jemandem mit zwei Geräten",
+          "steps": {
+            "once": "Fragen beide Geräte einer Person, steht eine Anfrage da",
+            "accept": "Nach „Annehmen“ bleibt keine Anfrage übrig, auch wenn das zweite Gerät noch einmal fragt",
+            "leftover": "Eine liegengebliebene Anfrage eines Kontakts verschwindet von selbst",
+            "opens": "Steht die Anfrage in der Zeile eines Kontakts, öffnet das Antippen sie",
+            "decline": "Nach „Ablehnen“ kommt die Anfrage auch vom zweiten Gerät nicht wieder"
+          }
+        },
         "contact-link": {
           "title": "Kontakt-Link fragt erst an",
           "steps": {

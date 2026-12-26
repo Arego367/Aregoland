@@ -76,12 +76,17 @@ export function forwardStrangerRequestToGuardians(req: {
   fromPublicKeyJwk?: JsonWebKey;
   kind: "message" | "call" | "connect";
   preview?: string;
-}, now = Date.now()): void {
-  if (!askInbox<{ go: boolean }>(true, { op: "mark", from: req.fromDeviceId ?? null, kind: req.kind ?? null, now }).go) return;
+}, now = Date.now(), accountKey: JsonWebKey | null = null): void {
+  // 7091: a person asks from each of their devices; the guardian gets one card
+  // a day for the person (`accountKey`: proven by the caller), not per device.
+  const marks = [req.fromDeviceId ?? null, ...(accountKey ? [`key:${accountKey.x}.${accountKey.y}`] : [])];
+  for (const from of marks) {
+    if (!askInbox<{ go: boolean }>(true, { op: "mark", from, kind: req.kind ?? null, now }).go) return;
+  }
   const forms = askInbox<{ stub: string; full: string }>(false, { q: "stranger", req: JSON.stringify(req) });
   // The mark goes again when this request never got into the queue — the
   // guardian would otherwise miss it for a whole day.
-  const forget = () => { askInbox(true, { op: "forget", from: req.fromDeviceId ?? null, kind: req.kind ?? null, at: now }); };
+  const forget = () => { for (const from of marks) askInbox(true, { op: "forget", from, kind: req.kind ?? null, at: now }); };
   void enqueueSealedGuardianRelay(JSON.parse(forms.stub) as Record<string, unknown>, JSON.parse(forms.full) as Record<string, unknown>).then((queued) => {
     if (queued) void flushGuardianRelayOutbox();
     else forget();

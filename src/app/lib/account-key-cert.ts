@@ -498,3 +498,13 @@ export async function provenAccountAnchor(share: {
   else if (v === "contested") console.warn("[1843] Konto-Schlüssel im Koppel-Payload steht in einer mehrdeutigen Nachfolge — Anker nicht gebunden");
   return anchor;
 }
+
+/**
+ * 7091: the account key a share PROVES (the whole chain, 1559; not a contested
+ * one), or null. Synchronous: two requests of one person arrive within
+ * milliseconds, and the second must meet the first one's row.
+ */
+export function provenAccountKey(share: Parameters<typeof provenAccountAnchor>[0]): JsonWebKey | null {
+  const { anchor } = JSON.parse(ask<string>({ q: "proven", share: wire(share) })) as { anchor: ProvenAccountAnchor };
+  return anchor.accountKeyJwk ?? null;
+}

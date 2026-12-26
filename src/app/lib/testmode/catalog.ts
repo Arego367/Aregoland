@@ -16993,6 +16993,40 @@ const groupContact = scenarioOf({
 });
 
 /**
+ * 7091 (card 4.28): a person with two devices asks once and stands once
+ * (two-device-request-check.ts). `once` — both devices ask, one row; `accept`
+ * — no request row stays, the other device is answered; `leftover` — a row
+ * from before goes by itself; `opens` — a folded row names its request;
+ * `decline` — the no holds for the other device too.
+ */
+const twoDeviceRequest = scenarioOf({
+  id: 'connection.two-device-request',
+  timeoutMs: 300_000,
+  async run(ctx) {
+    await whenCards();
+    const { identity, manager } = getTestBridge();
+    const why = isChildLocked() ? 'the account is locked: requests go to a real guardian device'
+      : isAccountUnverified() ? 'level 0 without proof meets the wall' : null;
+    if (why) { for (const s of ['once', 'accept', 'leftover', 'opens', 'decline']) ctx.skip(s, why); return; }
+    const { twoDeviceRun } = await import('@/app/lib/testmode/two-device-request-check');
+    let run: Awaited<ReturnType<typeof twoDeviceRun>> | null = null;
+    try {
+      await ctx.step('once', async () => {
+        run = await twoDeviceRun(identity, manager, VIRTUAL_SERVER, ctx.signal);
+        await run.once();
+      });
+      const r = run!;
+      await ctx.step('accept', () => r.accept());
+      await ctx.step('leftover', () => r.leftover());
+      await ctx.step('opens', () => r.opens());
+      await ctx.step('decline', () => r.decline());
+    } finally {
+      (run as Awaited<ReturnType<typeof twoDeviceRun>> | null)?.end();
+    }
+  },
+});
+
+/**
  * 6660 (cards 4.33, 4.17): a contact link opened on this device, its owners
  * accounts made for the run (contact-link-check.ts). `sent` — the dialog says
  * the request went, nobody stands in the list; `accept` — the owner's yes makes
@@ -27284,6 +27318,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   chatDayBar,
   sentRequestStays,
   groupContact,
+  twoDeviceRequest,
   contactLink,
   groupSender,
   groupGuard,

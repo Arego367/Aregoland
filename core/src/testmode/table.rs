@@ -119,6 +119,7 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.sent-request-stays", "connection", &[], &["4.17", "4.28", "4.29", "4.30"], &["none", "asked", "profile", "aged", "key", "counter", "older", "removed"], None),
     // 6660: a contact out of a shared group — who gets „Einfügen", who asks the guardians (4.9, 4.15, 4.29); a co-member's request arrives with the switch off, a stranger's and a blocked member's do not (4.28, 4.30); real posts of made-up accounts, six hours apart.
     row("connection.group-contact", "connection", &[], &["4.9", "4.15", "4.28", "4.29", "4.30"], &["rule", "card", "arrives", "stranger", "blocked", "accept", "contact", "ask", "sent", "again"], Some(6.0 * HOUR)),
+    row("connection.two-device-request", "connection", &[], &["4.28", "4.36"], &["once", "accept", "leftover", "opens", "decline"], Some(6.0 * HOUR)),
     // 6660: a contact link asks — nobody stands in the list before the owner's yes, also with the owner offline at the tap; somebody I have stays (4.33, 4.17).
     row("connection.contact-link", "connection", &[], &["4.33", "4.17"], &["sent", "accept", "known", "offline"], Some(6.0 * HOUR)),
     // 6660: who wrote it in a group chat — the order of names, never a device id; picture and name open the member window; a name learned later stands at old messages too (4.87, 4.15).

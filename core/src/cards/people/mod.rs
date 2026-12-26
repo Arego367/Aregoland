@@ -401,6 +401,12 @@ fn fold_in(m: &mut Members) -> Result<persons::FoldIn, String> {
     Ok(persons::FoldIn { rosters: m.string("rosters")?, verbund: m.string("verbund")?, pairs: m.string("pairs")?, heads: m.opt_string("heads")? })
 }
 
+/// Whose requests are one person's (7091): `keys` a JSON text of `[id, key]` pairs.
+fn kin_in(m: &mut Members) -> Result<requests::KinIn, String> {
+    let keys: Vec<(String, String)> = serde_json::from_str(&m.string("keys")?).map_err(|_| "keys: a list of [id, key] pairs was expected".to_string())?;
+    Ok(requests::KinIn { keys, held: m.string("held")?, persons: fold_in(m)? })
+}
+
 /// A clock label the adapter computed: `labelAt` (the moment) and `label`.
 fn label(m: &mut Members) -> Result<Option<(f64, String)>, String> {
     let at = match m.value("labelAt") {
@@ -469,7 +475,8 @@ fn read_action(v: Value) -> Result<PeopleAction, String> {
         ("sweep", "verdict") => PeopleAction::Sweep(sweep::SweepAction::Verdict { id: m.string("id")?, status: opt_num(&mut m, "status")?, now: num(&mut m, "now")? }),
         ("requests", "add") => PeopleAction::Requests(requests::RequestsAction::Add { req: m.string("req")? }),
         ("requests", "remove") => PeopleAction::Requests(requests::RequestsAction::Remove { id: m.string("id")?, identity: m.opt_string("identityId")? }),
-        ("requests", "decline") => PeopleAction::Requests(requests::RequestsAction::Decline { id: m.string("id")?, now: num(&mut m, "now")? }),
+        ("requests", "decline") => PeopleAction::Requests(requests::RequestsAction::Decline { id: m.string("id")?, now: num(&mut m, "now")?, key: m.opt_string("key")? }),
+        ("requests", "settle") => PeopleAction::Requests(requests::RequestsAction::Settle { identity: m.opt_string("identityId")?, kin: kin_in(&mut m)? }),
         ("policy", "set") => PeopleAction::Policy(policy::PolicyAction::Set { which: which(&mut m)?, p: m.string("p")? }),
         ("policy", "pushed") => PeopleAction::Policy(policy::PolicyAction::Pushed { ok: m.bool("ok")?, mark: m.bool("mark")? }),
         ("policy", "apply") => PeopleAction::Policy(policy::PolicyAction::Apply { which: which(&mut m)?, value: m.string("value")? }),
@@ -586,7 +593,8 @@ fn read_query(v: Value) -> Result<PeopleQuery, String> {
         ("requests", "list") => PeopleQuery::Requests(requests::RequestsQuery::List {}),
         ("requests", "get") => PeopleQuery::Requests(requests::RequestsQuery::Get { id: m.string("id")? }),
         ("requests", "entryId") => PeopleQuery::Requests(requests::RequestsQuery::EntryId { req: m.string("req")? }),
-        ("requests", "declined") => PeopleQuery::Requests(requests::RequestsQuery::Declined { id: m.string("id")?, now: num(&mut m, "now")? }),
+        ("requests", "declined") => PeopleQuery::Requests(requests::RequestsQuery::Declined { id: m.string("id")?, now: num(&mut m, "now")?, key: m.opt_string("key")? }),
+        ("requests", "kin") => PeopleQuery::Requests(requests::RequestsQuery::Kin { id: m.string("id")?, identity: m.opt_string("identityId")?, kin: kin_in(&mut m)? }),
         ("policy", "setting") => PeopleQuery::Policy(policy::PolicyQuery::Setting { which: which(&mut m)? }),
         ("policy", "load") => PeopleQuery::Policy(policy::PolicyQuery::Load { which: which(&mut m)?, self_: m.bool("self")? }),
         ("policy", "default") => PeopleQuery::Policy(policy::PolicyQuery::Default { self_: m.bool("self")? }),

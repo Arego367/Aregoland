@@ -148,7 +148,11 @@ class PeopleList(
         people("crisis", JSONObject().put("q", "hit").put("text", if (query.isEmpty()) "null" else JSONObject.quote(crisisForm(query)))) == true
 
     /** `loadMenschenEntries`: the rows a person sees, in the order shown. */
-    fun entries(): List<JSONObject> = sorted(childLock(built()))
+    fun entries(): List<JSONObject> {
+        // 7091: a request of a person who is a contact by now goes before the list is drawn.
+        runCatching { RequestKin.settle(core, names) }
+        return sorted(childLock(built()))
+    }
 
     /**
      * The open tab (card 4 4.3, cover 4477aj): card 4 `menschen` `tabs` and

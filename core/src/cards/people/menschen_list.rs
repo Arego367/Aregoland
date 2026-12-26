@@ -373,7 +373,10 @@ fn build(cx: &Context, input: &Gathered, ans: &Answers) -> Result<Built, CoreErr
             e.set("lastActivity", Some(message_activity(req.get("receivedAt").cloned(), texts.get("contactRequestPreview").cloned())));
             rows.set(entry_id.clone(), e);
         }
-        rows.get_mut(&entry_id).unwrap().set("contactRequest", Some(Jv::Bool(true)));
+        let e = rows.get_mut(&entry_id).unwrap();
+        e.set("contactRequest", Some(Jv::Bool(true)));
+        // 7091: the row may take another device's id when it is folded; the tap opens this request.
+        e.set("requestId", Some(Jv::s(&entry_id)));
     }
 
     // 343b: recommendations.
@@ -403,7 +406,9 @@ fn build(cx: &Context, input: &Gathered, ans: &Answers) -> Result<Built, CoreErr
             e.set("lastActivity", Some(message_activity(share.get("receivedAt").cloned(), preview)));
             rows.set(key.clone(), e);
         }
-        rows.get_mut(&key).unwrap().set("contactShare", Some(Jv::Bool(true)));
+        let e = rows.get_mut(&key).unwrap();
+        e.set("contactShare", Some(Jv::Bool(true)));
+        e.set("shareId", Some(rid.clone()));
     }
 
     // 864: open shares, one row per sender.
@@ -590,6 +595,13 @@ fn merge(list: Vec<Entry>, is_main: &dyn Fn(&str) -> bool) -> Result<Entry, Core
         }
         if !js::truthy(get(&acc, "avatar")) && js::truthy(get(e, "avatar")) {
             acc.set("avatar", get(e, "avatar").cloned());
+        }
+    }
+    // 7091: which request or recommendation the folded row opens — the first in the row's order.
+    for k in ["requestId", "shareId"] {
+        let of = order.iter().find_map(|&i| get(&list[i], k).cloned());
+        if of.is_some() {
+            acc.set(k, of);
         }
     }
     acc.set("categories", Some(Jv::Arr(cats)));

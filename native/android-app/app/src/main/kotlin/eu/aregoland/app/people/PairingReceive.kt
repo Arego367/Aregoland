@@ -104,7 +104,7 @@ class PairingReceive(
         val evidence = judge(from, mine, proof, now)
         note("in", from, "evidence=$evidence heal=${if (healAsk) 1 else 0} sealed=${if (sealed != null) 1 else 0} allowed=${if (msg.opt("request_allowed") == true) 1 else 0}")
         if (healAsk) {
-            val outcome = core.ask(CARD_PEOPLE, "pairing", JSONObject().put("q", "healAsk").put("held", requests.holds(from, key)).put("evidence", evidence))
+            val outcome = core.ask(CARD_PEOPLE, "pairing", JSONObject().put("q", "healAsk").put("held", requests.holds(from, key) || requests.kin(p).held).put("evidence", evidence))
             if (outcome == "answer") {
                 RequestReceive.learnSenderSeal(core, p)
                 people("requests", JSONObject().put("op", "remove").put("id", from))

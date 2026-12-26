@@ -36,6 +36,8 @@ data class PeopleRow(
     val activity: Activity?,
     /** A guardian's request for their child (2049) — its own dialog, not the contact detail. */
     val bitte: Boolean = false,
+    /** 7091: the request this row opens — a folded row may carry another device's id. */
+    val requestId: String = id,
 ) {
     /**
      * The avatar opens the contact detail (4.23, the web's avatar click): a
@@ -93,6 +95,7 @@ data class PeopleRow(
                 missedCalls = missed,
                 activity = e.optJSONObject("lastActivity")?.let(::activityOf),
                 bitte = bitte,
+                requestId = e.optString("requestId").ifEmpty { id },
             )
         }
 

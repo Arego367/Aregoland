@@ -183,7 +183,7 @@ fun PeopleHost(people: PeopleList, onBack: () -> Unit, onMenu: (MenuEntry) -> Un
         onEmergency = { emergency = true },
         onOpen = { r ->
             when {
-                r.opensRequest -> requestOpen = r.id
+                r.opensRequest -> requestOpen = r.requestId
                 r.opensShare -> shareOpen = r.id
                 else -> contactOpen = r.id
             }

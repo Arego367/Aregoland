@@ -125,6 +125,13 @@ export function removeContactRequest(deviceId: string, identityId?: string): voi
   if (peopleAct<boolean>("requests", { op: "remove", id: deviceId, identityId })) emitChanged();
 }
 
+/** 7091: the core's `settle` — requests of a person already held, and a second one of the same person, go (`contact-request-person.ts`). */
+export function settleContactRequests(kin: Record<string, unknown>): string[] {
+  const gone = peopleAct<string[]>("requests", { op: "settle", ...kin });
+  if (gone.length) emitChanged();
+  return gone;
+}
+
 // ── 1377f: abgelehnte Anfragen merken ──────────────────────────────────────
 //
 // Ohne Grund für das Paar sagt der Server einem Absender nicht, ob seine
@@ -135,7 +142,7 @@ export function removeContactRequest(deviceId: string, identityId?: string): voi
 // Ablehnung und übergeht dieselbe Anfrage still, solange der Absender sie
 // noch schicken kann. Rein lokal, nichts geht hinaus (S2).
 
-const DECLINED_KEY = localKey("aregoland_contact_requests_declined", {
+export const DECLINED_KEY = localKey("aregoland_contact_requests_declined", {
   stays: "unserved",
   why: "Die Ablehnung einer Anfrage merkt sich nur dieses Gerät; auf den anderen schlägt sie wieder auf.",
 });
@@ -147,12 +154,13 @@ export function contactRequestsTables(): { declinedMs: number } {
 // Declared here for the door list (card 0.78); the core names the key itself.
 void DECLINED_KEY;
 
-/** Die Ablehnung einer Anfrage von `deviceId` merken. */
-export function markContactRequestDeclined(deviceId: string, now = Date.now()): void {
-  peopleAct("requests", { op: "decline", id: deviceId, now });
+/** Die Ablehnung einer Anfrage von `deviceId` merken. 7091: `accountKey` — the
+ *  sender's proven account key; then the same request from the person's other device stays away too. */
+export function markContactRequestDeclined(deviceId: string, now = Date.now(), accountKey: JsonWebKey | null = null): void {
+  peopleAct("requests", { op: "decline", id: deviceId, now, ...(accountKey ? { key: JSON.stringify(accountKey) } : {}) });
 }
 
 /** Wurde eine Anfrage von `deviceId` hier in den letzten 30 Tagen abgelehnt? */
-export function isContactRequestDeclined(deviceId: string, now = Date.now()): boolean {
-  return peopleAsk<boolean>("requests", { q: "declined", id: deviceId, now });
+export function isContactRequestDeclined(deviceId: string, now = Date.now(), accountKey: JsonWebKey | null = null): boolean {
+  return peopleAsk<boolean>("requests", { q: "declined", id: deviceId, now, ...(accountKey ? { key: JSON.stringify(accountKey) } : {}) });
 }

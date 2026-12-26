@@ -57,8 +57,12 @@ export interface MenschenEntry {
   identityId?: string;
   /** 343a: Eintrag ist eine eingehende Kontakt-Anfrage (noch nicht beantwortet). */
   contactRequest?: boolean;
+  /** 7091: the entry id of that request — a folded row may carry another device's id. */
+  requestId?: string;
   /** 343b: Eintrag ist eine eingehende Kontakt-Empfehlung („Teilen", noch offen). */
   contactShare?: boolean;
+  /** 7091: the recommended id that recommendation is stored under. */
+  shareId?: string;
   /** 864: Absender hat ≥1 offene Freigabe an dich (Liste/Aufgabe/… — noch nicht angenommen). */
   pendingShare?: boolean;
   /**

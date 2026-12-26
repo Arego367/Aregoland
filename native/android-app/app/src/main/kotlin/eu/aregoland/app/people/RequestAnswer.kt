@@ -206,7 +206,10 @@ class RequestAnswer(
     fun decline(req: JSONObject, now: Long = System.currentTimeMillis()) {
         val entry = entryId(req)
         remove(req)
-        people("requests", JSONObject().put("op", "decline").put("id", entry).put("now", now))
+        val decline = JSONObject().put("op", "decline").put("id", entry).put("now", now)
+        // 7091: the same request from the person's other device stays away too.
+        RequestKin.provenKey(core, req)?.let { decline.put("key", it.toString()) }
+        people("requests", decline)
     }
 
     /** „Blockieren": blocked with its label, the request dropped. Returns whether the block took (an unblock may be younger). */

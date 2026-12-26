@@ -239,7 +239,7 @@ function waker(me: { deviceId: string; publicKeyJwk: JsonWebKey } & Parameters<t
 // hereingereicht und nicht in `contacts.ts` importiert wird, steht dort.
 wirePersonQueues(forgetPersonQueues);
 import { purgePersonLocally } from "@/app/lib/person-purge";
-import { provenAccountAnchor } from "@/app/lib/account-key-cert";
+import { provenAccountAnchor, provenAccountKey } from "@/app/lib/account-key-cert";
 import { notifyCallHandledElsewhere, CALL_HANDLED_ELSEWHERE_EVENT, type CallHandledElsewhereDetail } from "@/app/lib/call-ring-sync";
 // 867: Eine hinterlegte Konto-Rettung veraltet still, wenn das Konto-Geheimnis
 // rotiert (685). Der Start frischt sie dann auf — aber nur, wenn der Nutzer
@@ -282,6 +282,7 @@ import {
 import { onNotificationTarget, dropNotificationTap, targetForChat } from "@/app/lib/notification-tap";
 import { kreisNewsKeys, KREIS_NEWS_KIDS } from "@/app/lib/kreis-news";
 import { CONTACT_REQUEST_ANSWER_EVENT, installContactRequestAnswerBridge, closeContactRequestNotice, replaceContactRequestNoticeAccepted, type ContactRequestAnswerDetail } from "@/app/lib/contact-request-notice";
+import { installRequestSettling } from "@/app/lib/contact-request-person";
 import { notificationStartState, resolveTargetChat, messageFallbackScreen } from "@/app/lib/notification-start";
 import { chatForWakeTags } from "@/app/lib/wake-target-chat";
 import { peekBootAcceptedCall, clearBootAcceptedCall, CALL_SCREEN_VISIBLE_EVENT, CALL_CANCEL_EVENT } from "@/app/lib/boot-call";
@@ -2345,8 +2346,10 @@ export default function App() {
 
   // 343a: Tap auf einen Kontakt-Anfrage-Eintrag öffnet den Antwort-Dialog.
   const handleOpenContactRequest = useCallback((entry: MenschenEntry) => {
-    const req = getContactRequest(entry.id);
+    const req = getContactRequest(entry.requestId ?? entry.id);
     if (req) setContactRequestDetail(req);
+    // Gone meanwhile (settled, answered elsewhere): draw the list anew, never a dead row.
+    else setContactsVersion((v) => v + 1);
   }, []);
 
   // 343a: Empfänger nimmt eine Kontakt-Anfrage an → beidseitige Verbindung wie
@@ -2457,7 +2460,7 @@ export default function App() {
     // unbeantwortete Anfrage einmal am Tag wieder (sie erfährt nicht, dass sie
     // abgelehnt wurde), und dieses Gerät übergeht sie dann still.
     // 3301 (H4d): a profile's decline is the profile's (its entry id).
-    markContactRequestDeclined(contactRequestEntryId(req));
+    markContactRequestDeclined(contactRequestEntryId(req), Date.now(), provenAccountKey(req));
     setContactRequestDetail(null);
     setContactsVersion((v) => v + 1);
     setChatListVersion((v) => v + 1);
@@ -2482,6 +2485,8 @@ export default function App() {
   // phone) does not answer — the request opens behind the lock and the owner
   // decides after unlocking. The notification stays standing. Read from a ref
   // set at `lockOverlayCoversScreen` (the full lock set, further down).
+  // 7091: a request of a person who is a contact by now goes by itself.
+  useEffect(() => installRequestSettling(), []);
   const answerLockedRef = useRef(false);
   useEffect(() => {
     const removeBridge = installContactRequestAnswerBridge();
@@ -2515,7 +2520,7 @@ export default function App() {
 
   // 343b: Tap auf einen Empfehlungs-Eintrag öffnet den Empfehlungs-Dialog.
   const handleOpenContactShare = useCallback((entry: MenschenEntry) => {
-    const share = getContactShare(entry.id);
+    const share = getContactShare(entry.shareId ?? entry.id);
     if (share) setContactShareDetail(share);
   }, []);
 
