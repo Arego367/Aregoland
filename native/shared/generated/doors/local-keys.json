@@ -4458,6 +4458,14 @@
       "declaredIn": "src/app/lib/testmode/page-end.ts"
     },
     {
+      "name": "aregoland_testlauf_spur",
+      "family": false,
+      "reach": {
+        "stays": "marker"
+      },
+      "declaredIn": "src/app/lib/testmode/everyday.ts"
+    },
+    {
       "name": "aregoland_testlauf_zuletzt_",
       "family": true,
       "reach": {
