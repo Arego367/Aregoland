@@ -66,12 +66,15 @@ import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
+import eu.aregoland.app.ui.help.HelpChapterPage
+import eu.aregoland.app.ui.help.HelpLink
+import eu.aregoland.app.ui.help.MANUAL_DAY
 import eu.aregoland.app.ui.theme.Aregoland
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.util.Locale
 
 /*
  * „Neuer Termin" / „Termin bearbeiten" (card 5 5.4, `EventFormModal`; a page
@@ -226,6 +229,10 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
     var dismissedBlocks by rememberSaveable { mutableStateOf(listOf<String>()) }
     var pausedBlocks by rememberSaveable { mutableStateOf(listOf<String>()) }
     var moreOpen by rememberSaveable { mutableStateOf(false) }
+    // „Mehr zu Terminen": the manual stands in front.
+    var helping by rememberSaveable { mutableStateOf(false) }
+    // Kept while a page stands in front.
+    val scroll = rememberScrollState()
     var triedSave by rememberSaveable { mutableStateOf(false) }
     var picking by rememberSaveable { mutableStateOf<String?>(null) }
     // „Für wen" (4477nu): the invited device ids, and whether I am there myself
@@ -269,6 +276,11 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
     // What still stands in the way after the pauses marked — „fest" comes from it.
     val autoFixed = !priorityTouched && blockHits.any { it.sourceId !in pausedBlocks && it.locks }
     val effectivePriority = if (autoFixed) "fixed" else priority
+
+    if (helping) {
+        HelpChapterPage(MANUAL_DAY, "Einen neuen Termin anlegen", onBack = { helping = false }, onMenu = onMenu)
+        return
+    }
 
     if (colourPageOpen) {
         BackHandler { colourPageOpen = false }
@@ -424,7 +436,7 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { inner ->
-        Box(Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().padding(inner).verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
                 Group(label(R.string.calendar__form__groupWhen)) {
                     OutlinedTextField(
@@ -568,6 +580,7 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
                         priorityTouched = true
                     }
                 }
+                HelpLink(label(R.string.calendar__form__helpMore)) { helping = true }
             }
         }
     }

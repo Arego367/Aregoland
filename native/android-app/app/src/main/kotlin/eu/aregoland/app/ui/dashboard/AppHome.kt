@@ -2,6 +2,7 @@ package eu.aregoland.app.ui.dashboard
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,25 +16,27 @@ import androidx.compose.runtime.withFrameMillis
 import eu.aregoland.app.dashboard.DashboardTiles
 import eu.aregoland.app.day.DayPaint
 import eu.aregoland.app.day.DayView
+import eu.aregoland.app.help.Diagnostics
 import eu.aregoland.app.help.KeptReports
 import eu.aregoland.app.help.LoadTimes
-import eu.aregoland.app.help.Diagnostics
 import eu.aregoland.app.help.Manual
 import eu.aregoland.app.help.ReportSettings
 import eu.aregoland.app.help.ReportsLock
 import eu.aregoland.app.help.SecurityStatus
 import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.people.MyCode
-import eu.aregoland.app.people.ScanClassify
 import eu.aregoland.app.people.PeopleList
+import eu.aregoland.app.people.ScanClassify
 import eu.aregoland.app.people.ShortCodeRedeem
 import eu.aregoland.app.settings.AppSettings
 import eu.aregoland.app.settings.SettingsFacts
 import eu.aregoland.app.ui.day.AlltagHost
 import eu.aregoland.app.ui.day.CommentAt
+import eu.aregoland.app.ui.help.HelpDesk
 import eu.aregoland.app.ui.help.HelpHost
-import eu.aregoland.app.ui.people.PeopleHost
+import eu.aregoland.app.ui.help.LocalHelpDesk
 import eu.aregoland.app.ui.people.AddContactScreen
+import eu.aregoland.app.ui.people.PeopleHost
 import eu.aregoland.app.ui.people.PersonChatHost
 import eu.aregoland.app.ui.people.QrHost
 import eu.aregoland.app.ui.settings.SettingsHost
@@ -255,7 +258,9 @@ private fun PlaceView(
         return
     }
     if ((place == Place.Module("calendar") || place is Place.Comment) && day != null && dayPaint != null) {
-        AlltagHost(day, dayPaint, onBack, onMenu, onChat = { onOpen(Place.Chat(it)) }, focus = (place as? Place.Comment)?.let { CommentAt(it.list, it.message) })
+        CompositionLocalProvider(LocalHelpDesk provides remember(manual, tickets) { manual?.let { HelpDesk(it, tickets) } }) {
+            AlltagHost(day, dayPaint, onBack, onMenu, onChat = { onOpen(Place.Chat(it)) }, focus = (place as? Place.Comment)?.let { CommentAt(it.list, it.message) })
+        }
         return
     }
     if (place is Place.Chat && people != null) {

@@ -67,6 +67,9 @@ import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
+import eu.aregoland.app.ui.help.HelpChapterPage
+import eu.aregoland.app.ui.help.HelpLink
+import eu.aregoland.app.ui.help.MANUAL_DAY
 import eu.aregoland.app.ui.theme.Aregoland
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -217,6 +220,8 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
     var makingList by rememberSaveable { mutableStateOf(false) }
     // „Zeitblock hinzufügen" beside the time block: the page „Zeitblöcke" is open.
     var makingBlock by rememberSaveable { mutableStateOf(false) }
+    // „Mehr zu Aufgaben": the manual stands in front.
+    var helping by rememberSaveable { mutableStateOf(false) }
     // What the page can choose from; a list or a time block made from here comes in.
     var of by remember { mutableStateOf(r.of) }
     var picked by rememberSaveable(stateSaver = PickedSaver) { mutableStateOf(emptyList<String>()) }
@@ -278,6 +283,11 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
     val ruleLocked = r.lockedRule != null
     val untilError = if (ruleLocked || !hasDue) null else repeatUntilError(rep, due, R.string.day__recurEndUntilBeforeDue)
     val untitled = label(R.string.day__taskUntitled)
+
+    if (helping) {
+        HelpChapterPage(MANUAL_DAY, TASKS_SECTION, onBack = { helping = false }, onMenu = onMenu)
+        return
+    }
 
     if (colourPageOpen) {
         BackHandler { colourPageOpen = false }
@@ -567,6 +577,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                 } else if (!editing && !(sw.listOn && sw.listId.isNotEmpty())) {
                     Small(label(R.string.day__editorSubtasksNeedSave))
                 }
+                HelpLink(label(R.string.day__taskHelpMore)) { helping = true }
             } }
         }
     }
@@ -647,6 +658,9 @@ private fun TaskReminders(rows: List<TaskReminderRow>, hasDue: Boolean, onPickDa
         }
     }
 }
+
+/** The section on tasks and lists, word for word as in the manual. */
+internal const val TASKS_SECTION = "Aufgaben & Listen anlegen, ändern, löschen"
 
 /** Minutes since midnight as „HH:MM". */
 private fun clockOf(minutes: Int): String = "%02d:%02d".format(java.util.Locale.ROOT, minutes / 60, minutes % 60)

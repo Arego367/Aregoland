@@ -5,6 +5,7 @@ package eu.aregoland.app.ui.help
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -352,7 +353,7 @@ fun HelpMenuScreen(
 
 /** A Hilfe page's frame: the 0.1.1 header and a scrolling column of at most 512 dp. */
 @Composable
-internal fun HelpPageFrame(title: String, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, content: @Composable () -> Unit) {
+internal fun HelpPageFrame(title: String, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, scroll: ScrollState = rememberScrollState(), content: @Composable () -> Unit) {
     val c = Aregoland.colors
     Scaffold(
         containerColor = c.background,
@@ -373,7 +374,7 @@ internal fun HelpPageFrame(title: String, onBack: () -> Unit, onMenu: (MenuEntry
         },
     ) { inner ->
         Box(
-            Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState()),
+            Modifier.fillMaxSize().padding(inner).verticalScroll(scroll),
             contentAlignment = Alignment.TopCenter,
         ) {
             Column(

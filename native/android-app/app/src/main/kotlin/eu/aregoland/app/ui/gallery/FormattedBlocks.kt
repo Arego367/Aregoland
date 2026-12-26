@@ -2,6 +2,7 @@ package eu.aregoland.app.ui.gallery
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,8 +18,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -55,16 +60,24 @@ import org.json.JSONObject
  * only http(s) and mailto through, `safeHref`), line break.
  */
 
+/** A heading looked for: the first one reading [text] takes [focus] and says where it stands. */
+class HeadingMark(val text: String, val focus: FocusRequester, val onAt: (LayoutCoordinates) -> Unit)
+
 /** [blocks] as the reader shows them, one under the other. */
 @Composable
-fun FormattedBlocks(blocks: JSONArray, modifier: Modifier = Modifier) {
+fun FormattedBlocks(blocks: JSONArray, modifier: Modifier = Modifier, mark: HeadingMark? = null) {
+    val c = Aregoland.colors
+    val marked = if (mark == null) -1 else (0 until blocks.length()).indexOfFirst { i ->
+        val b = blocks.getJSONObject(i)
+        b.optString("kind") == "heading" && inline(b.getJSONArray("children"), c).text.trim().equals(mark.text.trim(), ignoreCase = true)
+    }
     Column(modifier.fillMaxWidth()) {
-        for (i in 0 until blocks.length()) Block(blocks.getJSONObject(i), first = i == 0)
+        for (i in 0 until blocks.length()) Block(blocks.getJSONObject(i), first = i == 0, mark = mark.takeIf { i == marked })
     }
 }
 
 @Composable
-private fun Block(b: JSONObject, first: Boolean) {
+private fun Block(b: JSONObject, first: Boolean, mark: HeadingMark? = null) {
     val c = Aregoland.colors
     val body = MaterialTheme.typography.bodyMedium.copy(color = c.text, lineHeight = 22.sp)
     when (b.optString("kind")) {
@@ -79,7 +92,9 @@ private fun Block(b: JSONObject, first: Boolean) {
             val top = if (first) 0.dp else if (level == 3) 20.dp else 24.dp
             Text(
                 inline(b.getJSONArray("children"), c),
-                Modifier.padding(top = top, bottom = if (level == 1) 16.dp else 8.dp).semantics { heading() },
+                Modifier.padding(top = top, bottom = if (level == 1) 16.dp else 8.dp)
+                    .then(if (mark == null) Modifier else Modifier.onGloballyPositioned(mark.onAt).focusRequester(mark.focus).focusable())
+                    .semantics { heading() },
                 style = style.copy(color = c.text),
             )
         }

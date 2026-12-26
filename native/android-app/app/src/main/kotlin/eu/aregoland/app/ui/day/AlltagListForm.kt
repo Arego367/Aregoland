@@ -43,9 +43,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayView
@@ -58,6 +58,9 @@ import eu.aregoland.app.ui.gallery.EvenSegments
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
+import eu.aregoland.app.ui.help.HelpChapterPage
+import eu.aregoland.app.ui.help.HelpLink
+import eu.aregoland.app.ui.help.MANUAL_DAY
 import eu.aregoland.app.ui.people.FoldCard
 import eu.aregoland.app.ui.theme.Aregoland
 import kotlinx.coroutines.Dispatchers
@@ -133,6 +136,9 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
     var asking by rememberSaveable { mutableStateOf(false) }
     // „Art": the shopping list instead of a list of my own.
     var shop by rememberSaveable { mutableStateOf(false) }
+    // „Mehr zu Listen": the manual stands in front.
+    var helping by rememberSaveable { mutableStateOf(false) }
+    val scroll = rememberScrollState()
     var writing by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     var focused by rememberSaveable { mutableStateOf(false) }
@@ -164,6 +170,11 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
             withContext(Dispatchers.Default) { runCatching { day.lists.remove(id) } }
             onDone()
         }
+    }
+
+    if (helping) {
+        HelpChapterPage(MANUAL_DAY, TASKS_SECTION, onBack = { helping = false }, onMenu = onMenu)
+        return
     }
 
     Scaffold(
@@ -223,7 +234,7 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { inner ->
-        Box(Modifier.fillMaxSize().padding(inner).verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().padding(inner).verticalScroll(scroll), contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = 512.dp).fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (locked) LockedLine(label(if (r.of?.viewOnly == true) R.string.day__editorListViewerHint else R.string.day__editorListReadOnlyHint))
                 if (onShopping != null) {
@@ -249,6 +260,7 @@ private fun ListForm(day: DayView, id: String?, r: ListRead, onSaved: (String) -
                 }
                 val left = if (locked) emptyList() else r.left(people)
                 if (left.isNotEmpty()) ViewersPart(left, left.map { it.id }.filter { row -> viewers.any { r.people.same(it, row) } }) { viewers = it }
+                HelpLink(label(R.string.day__listHelpMore)) { helping = true }
             }
         }
     }

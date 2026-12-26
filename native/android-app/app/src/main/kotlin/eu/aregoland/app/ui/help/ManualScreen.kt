@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -26,7 +27,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -41,6 +46,7 @@ import eu.aregoland.app.help.SupportTickets
 import eu.aregoland.app.ui.dashboard.MenuEntry
 import eu.aregoland.app.ui.gallery.FormattedBlocks
 import eu.aregoland.app.ui.gallery.Glyph
+import eu.aregoland.app.ui.gallery.HeadingMark
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.gallery.mirrorInRtl
 import eu.aregoland.app.ui.theme.Aregoland
@@ -60,8 +66,8 @@ import kotlinx.coroutines.withContext
  * At a chapter's end „Hast du gefunden, was du suchst?" (FoundFeedback,
  * 6097ao), the search word going along when the chapter was opened from a
  * search. The Help card's search and the hints of „Neues Anliegen" open a
- * chapter here straight ([startChapter], 6097ap); the jump into a chapter's
- * section (help links, 0.1.34) waits for the native help links.
+ * chapter here straight ([startChapter], 6097ap); a page's help link
+ * (HelpLink.kt, 0.1.34) opens it at one of its sections.
  */
 
 @Composable
@@ -76,6 +82,10 @@ internal fun ManualScreen(
     startChapter: String? = null,
     /** The search word that chapter was found by — it fills the search and goes with „Hast du gefunden". */
     startQuery: String? = null,
+    /** The heading [startChapter] opens at, word for word as in the manual; none like it = the chapter's top. */
+    startSection: String? = null,
+    /** Entered straight on [startChapter] from another page: back from it leaves the manual (6050p). */
+    entered: Boolean = false,
 ) {
     var query by rememberSaveable { mutableStateOf(startQuery ?: "") }
     var open by rememberSaveable { mutableStateOf(startChapter) }
@@ -93,11 +103,36 @@ internal fun ManualScreen(
         return
     }
     if (active != null) {
-        val back = { open = null }
+        val back: () -> Unit = {
+            if (entered && active.file == startChapter) {
+                onBack()
+            } else {
+                open = null
+            }
+        }
+        val scroll = rememberScrollState()
+        // Once: turning the phone keeps the place read to.
+        var jumped by rememberSaveable { mutableStateOf(false) }
+        val focus = remember { FocusRequester() }
+        var top by remember { mutableStateOf<LayoutCoordinates?>(null) }
+        var goal by remember { mutableStateOf<Int?>(null) }
+        LaunchedEffect(goal) {
+            val y = goal ?: return@LaunchedEffect
+            // A screen reader goes along; focusing alone would leave the heading at the lower edge.
+            runCatching { focus.requestFocus() }
+            scroll.scrollTo(y)
+            jumped = true
+        }
+        val mark = startSection?.takeIf { active.file == startChapter }?.let { said ->
+            HeadingMark(said, focus) { at ->
+                val from = top
+                if (!jumped && goal == null && from != null && from.isAttached && at.isAttached) goal = from.localPositionOf(at, Offset.Zero).y.toInt()
+            }
+        }
         BackHandler(onBack = back)
-        HelpPageFrame(active.title, back, onMenu) {
-            Column {
-                for (s in active.segments) FormattedBlocks(s.blocks)
+        HelpPageFrame(active.title, back, onMenu, scroll) {
+            Column(Modifier.onPlaced { top = it }) {
+                for (s in active.segments) FormattedBlocks(s.blocks, mark = mark)
                 // The search word goes along when the chapter was opened from a search (the web's fromQuery).
                 if (tickets != null) FoundFeedback(tickets, active.file, query.trim().ifEmpty { null }, onNewRequest)
             }
