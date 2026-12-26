@@ -100,6 +100,9 @@ export { MESH_PARTICIPANT_CAP } from '@/app/lib/space-call-machine';
  */
 /** Timeout fuer eine SFU-Token-Anfrage an den eigenen Knoten. */
 const SFU_TOKEN_TIMEOUT_MS = 10_000;
+/** 7089: the pauses before another try to reach the SFU, and how long after the first one a new try may still start. */
+const SFU_RETRY_PAUSES_MS = [1_000, 3_000];
+const SFU_RETRY_WITHIN_MS = 20_000;
 
 /**
  * 3005j: how long a sealed SDP/ICE waits for the key that opens it. A rejoin's
@@ -811,9 +814,13 @@ export class SpaceCallManager {
   }
   /** 5661d: why the last move to the SFU failed (diagnostics), or null. */
   private sfuError: string | null = null;
-  sfuWay(): { mode: SpaceCallMode; available: boolean; error: string | null } {
-    return { mode: this.mode, available: this.machine.read().sfuAvailable, error: this.sfuError };
+  sfuWay(): { mode: SpaceCallMode; available: boolean; error: string | null; tries: number } {
+    return { mode: this.mode, available: this.machine.read().sfuAvailable, error: this.sfuError, tries: this.sfuTries };
   }
+  private sfuTries = 0;
+  /** 7089 (test devices, `house.node-call` step `sfu`): the next try to reach the SFU fails, as when the way there blips. */
+  loseNextSfuTry(): void { this.sfuTryLost = true; }
+  private sfuTryLost = false;
   /** 5661d: the statistics of `deviceId`'s sound as it arrives over the SFU, or null. */
   async sfuSoundStats(deviceId: string): Promise<RTCStatsReport | null> {
     const named = this.participantNamed(deviceId);
@@ -1790,8 +1797,48 @@ export class SpaceCallManager {
       this.act({ e: 'leave' });
       return;
     }
+    // 7089: one try that failed kept this device off the SFU for the whole call,
+    // while the others went there: they no longer heard it, nor it them. So it
+    // tries again; the mesh stands meanwhile.
+    const run = this.joinRun;
+    const stillIn = () => run === this.joinRun && this.state === 'active' && !this.shuttingDown;
+    const lastStart = Date.now() + SFU_RETRY_WITHIN_MS;
+    try {
+      for (let tries = 0; ; tries++) {
+        this.sfuTries = tries + 1;
+        try {
+          await this.joinSfu();
+          return;
+        } catch (err) {
+          const pause = SFU_RETRY_PAUSES_MS[tries];
+          this.sfuError = err instanceof Error ? err.message : String(err);
+          logCallDiag('Haus-Anruf: SFU nicht erreicht', `Versuch=${tries + 1} ${this.sfuError}`);
+          if (pause === undefined || !stillIn() || Date.now() + pause > lastStart) throw err;
+          await new Promise((r) => setTimeout(r, pause));
+          if (!stillIn()) throw err;
+        }
+      }
+    } catch (err) {
+      console.warn('[SpaceCallManager] SFU-Wechsel fehlgeschlagen — bleibe Mesh:', err);
+      // Another call by now: its machine is not told of this one's end.
+      if (run !== this.joinRun) return;
+      // Im Mesh bleiben (3278: die Maschine markiert die SFU als verloren und
+      // holt das Mesh nach).
+      this.act({ e: 'sfuFailed' });
+    } finally {
+      // Hat sich das Roster waehrend des Wechsels geaendert, jetzt nachziehen.
+      if (run === this.joinRun) this.act({ e: 'sfuSwitchEnd' });
+    }
+  }
+
+  /** One try of {@link runSwitchToSfu}; throws with its half-built connection taken down. */
+  private async joinSfu(): Promise<void> {
     let livekit: LiveKitManager | null = null;
     try {
+      if (this.sfuTryLost) {
+        this.sfuTryLost = false;
+        throw new Error('test: try lost');
+      }
       const { url, token } = await this.requestSfuToken();
       livekit = await this.newLiveKit();
 
@@ -1829,16 +1876,9 @@ export class SpaceCallManager {
       this.emitParticipants();
       this.callbacks.onSfuJoined?.();
     } catch (err) {
-      console.warn('[SpaceCallManager] SFU-Wechsel fehlgeschlagen — bleibe Mesh:', err);
-      this.sfuError = err instanceof Error ? err.message : String(err);
-      // Teil-Verbindung sauber abbauen, im Mesh bleiben (3278: die Maschine
-      // markiert die SFU als verloren und holt das Mesh nach).
       try { livekit?.disconnect(); } catch { /* ok */ }
       if (this.livekit === livekit) this.livekit = null;
-      this.act({ e: 'sfuFailed' });
-    } finally {
-      // Hat sich das Roster waehrend des Wechsels geaendert, jetzt nachziehen.
-      this.act({ e: 'sfuSwitchEnd' });
+      throw err;
     }
   }
 

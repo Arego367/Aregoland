@@ -20667,6 +20667,7 @@ const houseTransport = scenarioOf({
  *  - `sfu` (5661d): the call once more, moving to the node's SFU above one
  *    participant (`setSfuAbove`) instead of six — founder and the same member
  *    walk the app's own way there (the node's token, LiveKit, the frame keys);
+ *    this device's first try is lost on purpose (7089) and the next one gets there;
  *    the member's receipt says the founder's sound reached it;
  *  - `sfu-sound`: the member's sound arrives here from the node's own machine
  *    and decodes — the call's keys fit, the SFU only passed sealed frames on;
@@ -20906,6 +20907,7 @@ const houseNodeCall = scenarioOf({
         });
         const c = sfuCall;
         c.setSfuAbove(1);
+        c.loseNextSfuTry(); // 7089: one try that fails must not keep this device off the SFU
         const player = new Audio();
         player.muted = true;
         let camera: DrawnPicture | null = null;
@@ -20928,7 +20930,10 @@ const houseNodeCall = scenarioOf({
               CHAT_EVENTS, NODE_CALL_FREE_WAIT_MS + 2 * NODE_CALL_SIGNAL_WAIT_MS + 30_000, ctx.signal,
               `${member.role} kam nicht auf den Video-Server des Knotens (hier: ${c.getMode()}${c.sfuWay().error ? `, ${c.sfuWay().error}` : ''})`);
             const said = partnerSaid(member.deviceId, nonce);
-            if (said !== null) throw new Error(`${member.role}: ${said}`);
+            // 7089: the member hears nothing when this device never got there — so say where it stands.
+            const here = c.sfuWay();
+            if (said !== null) throw new Error(`${member.role}: ${said} · hier: ${here.mode}, ${here.tries} Versuche${here.error ? `, zuletzt „${here.error}“` : ''}, Mikrofon ${c.isMicEnabled() ? 'an' : 'aus'}, dort ${c.sfuMicMuted() === null ? 'keins' : c.sfuMicMuted() ? 'stumm' : 'nicht stumm'}`);
+            if (here.tries < 2) throw new Error('der verlorene erste Versuch zum Video-Server kam nicht vor');
             if (c.getMode() !== 'sfu') throw new Error(`der Anruf ging hier nicht auf den Video-Server des Knotens (${c.sfuWay().error ?? 'kein Wechsel'})`);
             testhausDiag('node-call-sfu', sp.id);
           });
