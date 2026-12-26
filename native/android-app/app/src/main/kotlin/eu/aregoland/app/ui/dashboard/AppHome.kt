@@ -38,6 +38,7 @@ import eu.aregoland.app.ui.help.LocalHelpDesk
 import eu.aregoland.app.ui.people.AddContactScreen
 import eu.aregoland.app.ui.people.PeopleHost
 import eu.aregoland.app.ui.people.PersonChatHost
+import eu.aregoland.app.ui.people.PersonDetailHost
 import eu.aregoland.app.ui.people.QrHost
 import eu.aregoland.app.ui.settings.SettingsHost
 import kotlinx.coroutines.Dispatchers
@@ -60,7 +61,7 @@ import kotlinx.coroutines.withContext
  * above the start page when the gate lets it through.
  */
 
-/** One place above the start page, as a saveable text: `module:<tile id>`, `menu:<entry>`, `weather`, `qr:scan`, `chat:<person id>`, `comment:<list id>|<message id>`. */
+/** One place above the start page, as a saveable text: `module:<tile id>`, `menu:<entry>`, `weather`, `qr:scan`, `chat:<person id>`, `contact:<person id>`, `comment:<list id>|<message id>`. */
 sealed interface Place {
     val key: String
 
@@ -86,6 +87,11 @@ sealed interface Place {
         override val key get() = "chat:$person"
     }
 
+    /** The contact detail of [person] — from a birthday in Alltag (4477jk). */
+    data class Contact(val person: String) : Place {
+        override val key get() = "contact:$person"
+    }
+
     /** Alltag on the comment [message] of the list [list] — from its pill in the 1:1 chat (4477ye); back leads to the chat. */
     data class Comment(val list: String, val message: String) : Place {
         override val key get() = "comment:$list|$message"
@@ -97,6 +103,7 @@ sealed interface Place {
             key == "weather" -> Weather
             key == "qr:scan" -> QrScan
             key.startsWith("chat:") -> key.removePrefix("chat:").ifEmpty { null }?.let(::Chat)
+            key.startsWith("contact:") -> key.removePrefix("contact:").ifEmpty { null }?.let(::Contact)
             key.startsWith("comment:") && '|' in key -> Comment(key.removePrefix("comment:").substringBeforeLast('|'), key.substringAfterLast('|'))
             key.startsWith("module:") -> key.removePrefix("module:").takeIf { it in TILE_NAMES }?.let(::Module)
             key.startsWith("menu:") -> MenuEntry.entries.firstOrNull { it.name == key.removePrefix("menu:") }?.let(::Menu)
@@ -188,7 +195,7 @@ fun AppHome(
     LaunchedEffect(topKey) {
         withFrameMillis { }
         // Whose chat and which comment stay on the device: the recording names only the kind of place.
-        val named = topKey?.let { if (it.startsWith("chat:") || it.startsWith("comment:")) it.substringBefore(':') else it }
+        val named = topKey?.let { if (it.startsWith("chat:") || it.startsWith("contact:") || it.startsWith("comment:")) it.substringBefore(':') else it }
         LoadTimes.standing(named ?: "dashboard")
     }
 
@@ -259,12 +266,16 @@ private fun PlaceView(
     }
     if ((place == Place.Module("calendar") || place is Place.Comment) && day != null && dayPaint != null) {
         CompositionLocalProvider(LocalHelpDesk provides remember(manual, tickets) { manual?.let { HelpDesk(it, tickets) } }) {
-            AlltagHost(day, dayPaint, onBack, onMenu, onChat = { onOpen(Place.Chat(it)) }, focus = (place as? Place.Comment)?.let { CommentAt(it.list, it.message) })
+            AlltagHost(day, dayPaint, onBack, onMenu, onChat = { onOpen(Place.Chat(it)) }, onContact = { onOpen(Place.Contact(it)) }, focus = (place as? Place.Comment)?.let { CommentAt(it.list, it.message) })
         }
         return
     }
     if (place is Place.Chat && people != null) {
         PersonChatHost(people, place.person, onBack, onMenu, onTask)
+        return
+    }
+    if (place is Place.Contact && people != null) {
+        PersonDetailHost(people, place.person, onBack, onMenu)
         return
     }
     if (place == Place.Menu(MenuEntry.SETTINGS) && settings != null) {
@@ -283,7 +294,7 @@ private fun PlaceView(
         is Place.Menu -> placeholderFor(place.entry)
         Place.Weather -> weatherPlaceholder()
         Place.QrScan -> placeholderFor(MenuEntry.QR_CODE)
-        is Place.Chat -> placeholderFor("menschen")
+        is Place.Chat, is Place.Contact -> placeholderFor("menschen")
         is Place.Comment -> placeholderFor("calendar")
     }
     ModulePlaceholderScreen(page, onBack, onMenu)

@@ -37,6 +37,14 @@ interface CalendarSend {
     /** A guardian's answer to a [child]'s proposal (4477ny): a yes names the appointment [eventId], a no may carry a [note]. */
     fun proposalAnswer(proposalId: String, child: String, approved: Boolean, note: String?, eventId: String?)
 
+    /**
+     * A clash over an appointment (5.52, 4477ada), to [target]: [alternative]
+     * carries `eventId`, `proposalId`, `kind` — `counter` with the proposed
+     * `counterDate`, `counterStartTime`, `counterDurationMinutes`, at a series
+     * the `occurrenceDate` it is about, or `decline` — and an optional `note`.
+     */
+    fun alternative(alternative: JSONObject, target: String)
+
     /** The state of the invitation of my appointment [ev] (4477jj); null = nothing was sent from here. */
     fun invitationState(ev: JSONObject): Sending?
 

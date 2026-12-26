@@ -259,7 +259,7 @@ private fun HitRow(hit: DaySearchFound.Hit, paint: DayPaint, onOpen: () -> Unit)
 }
 
 /** A day (`YYYY-MM-DD`) in the language's own form of [skeleton]; one that is none stays as it is. */
-private fun dayText(iso: String, skeleton: String, locale: Locale): String {
+internal fun dayText(iso: String, skeleton: String, locale: Locale): String {
     val p = iso.split("-").mapNotNull { it.toIntOrNull() }
     if (p.size != 3) return iso
     val at = Calendar.getInstance().apply {

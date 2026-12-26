@@ -12,6 +12,7 @@ import eu.aregoland.app.day.addInvitation
 import eu.aregoland.app.day.answerInvitation
 import eu.aregoland.app.day.askDay
 import eu.aregoland.app.day.foreign
+import eu.aregoland.app.day.isoNow
 import eu.aregoland.app.day.member
 import eu.aregoland.app.day.noteInvitationRemoved
 import eu.aregoland.app.day.provenOn
@@ -70,6 +71,11 @@ interface PacketTaker {
  * A child's proposal and the guardian's answer to it (4477ny) are filed by
  * [ChildProposals], each only from the person it names, proven on the line.
  *
+ * A counter-proposal or a decline over a clash (4477ada, 5.52) is filed in
+ * the core's inbox (card 5 `alt`) once its sender is proven on the line;
+ * whether he is an invitee of the appointment is asked when it is taken over
+ * — the appointment can change until then.
+ *
  * Not here yet: the group an invitation was made in (native has no groups).
  */
 class CalendarInbox(
@@ -89,6 +95,7 @@ class CalendarInbox(
         "calendarInviteCancelCb" -> cancel(room, peer, packet)
         "calendarProposalCb" -> proposal(room, peer, packet)
         "calendarProposalResponseCb" -> proposalAnswer(room, peer, packet)
+        "eventAlternativeProposalCb" -> alternative(room, peer, packet)
         else -> null
     }
 
@@ -177,6 +184,19 @@ class CalendarInbox(
             "never" -> never(room, "proposal answer: no such proposal here")
             else -> notYet(room, "proposal answer: not from the guardian asked")
         }
+    }
+
+    /** `onEventAlternativeProposal` (1080b, 2944c #19). */
+    private fun alternative(room: String, peer: String?, p: JSONObject): String {
+        val read = core.askDay("wire", "alternative", JSONObject().put("raw", foreign(p, 3))) as? JSONObject
+            ?: return never(room, "counter-proposal: malformed")
+        if (me() == null) return notYet(room, "counter-proposal: no identity")
+        if (!core.provenOn(peer)(read.optString("fromDeviceId"))) return notYet(room, "counter-proposal: sender not proven on this line")
+        val entry = JSONObject().put("receivedAt", isoNow())
+        for (k in ALTERNATIVE) read.member(k)?.let { entry.put(k, it) }
+        core.actDay("alt", "add", JSONObject().put("entry", entry))
+        Log.i(TAG, "${room.takeLast(8)} counter-proposal filed")
+        return "yes"
     }
 
     /** The invitation as it is stored: the packet's checked fields, nothing of a shielded one but its time. */
@@ -275,6 +295,12 @@ class CalendarInbox(
         val KEPT = listOf(
             "eventId", "date", "startTime", "duration", "organizerName", "blocked", "viewer", "rrule", "exdates", "skipDays",
             "endDate", "spanMode", "customDurationMinutes", "splitFrom",
+        )
+
+        /** A filed counter-proposal's fields. */
+        val ALTERNATIVE = listOf(
+            "proposalId", "eventId", "fromDeviceId", "fromName", "kind", "counterDate", "counterStartTime", "counterDurationMinutes",
+            "occurrenceDate", "note",
         )
         const val TAG = "CalendarInbox"
     }

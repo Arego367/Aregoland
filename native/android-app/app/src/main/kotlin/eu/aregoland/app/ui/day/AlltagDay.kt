@@ -189,7 +189,8 @@ private fun EventsCard(events: DayEvents, open: Boolean, onToggle: () -> Unit, p
                 }
                 sec.rows.forEach { EventRow(it, paint) }
             }
-            if (events.count == 0) {
+            events.withdrawn.forEach { WithdrawnEventRow(it) }
+            if (events.count == 0 && events.withdrawn.isEmpty()) {
                 Text(
                     label(R.string.day__eventsEmpty),
                     modifier = Modifier.padding(8.dp),

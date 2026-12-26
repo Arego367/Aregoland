@@ -41,3 +41,17 @@ fun PersonChatHost(people: PeopleList, id: String, onBack: () -> Unit, onMenu: (
     }
     ChatHost(chat, id, person.name, people::subscribe, onDetail = { detailOpen = true }, onBack = onBack, onMenu = onMenu, onTask = onTask)
 }
+
+/** The contact detail of the person [id] as a page of its own (4477jk), opened from a birthday in Alltag; back leads there. */
+@Composable
+fun PersonDetailHost(people: PeopleList, id: String, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+    val detail = remember(people) { people.detail() }
+    var read by remember(id) { mutableStateOf<PersonRead?>(null) }
+    LaunchedEffect(people, id) {
+        read = withContext(Dispatchers.Default) {
+            PersonRead(runCatching { people.entries().firstOrNull { it.optString("id") == id } }.getOrNull(), people.nameOf(id))
+        }
+    }
+    val person = read ?: return
+    ContactDetailHost(detail, id, person.row, people::subscribe, onBack = onBack, onMenu = onMenu)
+}

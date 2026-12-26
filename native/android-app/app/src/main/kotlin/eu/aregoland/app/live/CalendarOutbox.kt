@@ -209,6 +209,34 @@ class CalendarOutbox(
         })
     }
 
+    /**
+     * `onSendEventAlt` (1080b, 1975): a counter-proposal or a decline over a
+     * clash, parked before the send and cleared by the receipt — this side
+     * keeps nothing of it. My name goes only where it may.
+     */
+    override fun alternative(alternative: JSONObject, target: String) {
+        val me = self.me() ?: return
+        val id = alternative.optString("proposalId")
+        if (target.isEmpty() || target == me || id.isEmpty() || alternative.optString("eventId").isEmpty()) return
+        val name = ownName().takeIf { it.isNotEmpty() && self.nameMayReach(listOf(target)) } ?: ""
+        val msg = JSONObject().put("_t", "event_alternative_proposal").put("fromDeviceId", me).put("fromName", name)
+        for (k in ALTERNATIVE_FIELDS) alternative.member(k)?.let { msg.put(k, it) }
+        val receipts = pot.Receipts(ROW_COUNTER)
+        fun withAck(room: String, ack: String?): JSONObject = JSONObject(msg.toString()).put("_ob", receipts.of(room, ack))
+        outbox.deliver(object : DoorPacket {
+            override val kind = ROW_COUNTER
+            override val anchors = listOf(target)
+            override val notes = false
+            override val revoke = false
+            override fun park(room: String, ack: String?): Boolean {
+                val item = JSONObject().put("kind", "event_alternative_proposal").put("proposalId", id).put("message", withAck(room, ack))
+                item.put("ackId", receipts.of(room, ack))
+                return park(room, item)
+            }
+            override fun send(room: String, ack: String?): Boolean = receipts.send(room, WAY_COUNTER, withAck(room, ack))
+        })
+    }
+
     /** `addCalendarPending`: parked for [room]'s target as card 5 plans it ([QueuePot.park]). */
     private fun park(room: String, item: JSONObject): Boolean = outbox.targetOfRoom(room)?.let { pot.park(it, item) } ?: false
 
@@ -249,7 +277,7 @@ class CalendarOutbox(
                 "rsvp" -> WAY_RSVP
                 "proposal" -> WAY_PROPOSAL
                 "response" -> WAY_PROPOSAL_ANSWER
-                // The counter-proposal has no native sender yet: the room stops here (FIFO).
+                "alternative" -> WAY_COUNTER
                 else -> break
             }
             val row = step.optString("row")
@@ -346,11 +374,14 @@ class CalendarOutbox(
         const val ROW_RSVP = "calendar-rsvp"
         const val ROW_PROPOSAL = "calendar-proposal"
         const val ROW_PROPOSAL_ANSWER = "calendar-proposal-response"
+        const val ROW_COUNTER = "calendar-counter"
         const val WAY_INVITE = "sendCalendarInvite"
         const val WAY_CANCEL = "sendCalendarInviteCancel"
         const val WAY_RSVP = "sendCalendarRsvp"
         const val WAY_PROPOSAL = "sendCalendarProposal"
         const val WAY_PROPOSAL_ANSWER = "sendCalendarProposalResponse"
+        const val WAY_COUNTER = "sendEventAlternativeProposal"
+        val ALTERNATIVE_FIELDS = listOf("eventId", "proposalId", "kind", "counterDate", "counterStartTime", "counterDurationMinutes", "occurrenceDate", "note")
         const val FAMILY = "calendar"
         /** The sending history's kind (`recordContactSend(room, 'calendar_invite', id)`). */
         const val HIST = "calendar_invite"

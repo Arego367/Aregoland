@@ -27,7 +27,13 @@ data class DayEventSection(val group: String?, val rows: List<DayEventRow>)
 data class DayBirthday(val name: String, val age: Int)
 
 /** The card „Termine"; [headed] = a group's appointment stands here, so every section carries its heading. */
-data class DayEvents(val birthdays: List<DayBirthday>, val sections: List<DayEventSection>, val headed: Boolean) {
+data class DayEvents(
+    val birthdays: List<DayBirthday>,
+    val sections: List<DayEventSection>,
+    val headed: Boolean,
+    /** The deleted ones whose cancellation is on its way; they do not count. */
+    val withdrawn: List<DayEntry> = emptyList(),
+) {
     val count: Int get() = birthdays.size + sections.sumOf { it.rows.size }
 }
 
@@ -58,7 +64,8 @@ class DayCards internal constructor(private val core: AppCore, private val day: 
      */
     fun events(date: String): DayEvents {
         val groups = day.eventGroups()
-        val entries = day.days(date, date)[date].orEmpty()
+        val all = day.days(date, date)[date].orEmpty()
+        val entries = all
             .filter { it.source == DaySource.OWN || (it.source in LISTED && day.shownInAlltag(it.event, groups)) }
             // `sortedWith` is stable: equal starts keep the order they came in.
             .sortedWith(compareBy({ if (allDay(it.event)) 0 else 1 }, { if (allDay(it.event)) "" else it.event.optString("startTime") }))
@@ -75,7 +82,7 @@ class DayCards internal constructor(private val core: AppCore, private val day: 
             DayBirthday(b.optString("name"), if (born == 0) 0 else (year - born).coerceAtLeast(0))
         }
         val headed = bySection.size > 1
-        return DayEvents(birthdays, bySection.map { (k, rows) -> DayEventSection(if (k == OWN) null else groupName(k), rows) }, headed)
+        return DayEvents(birthdays, bySection.map { (k, rows) -> DayEventSection(if (k == OWN) null else groupName(k), rows) }, headed, all.filter { it.source == DaySource.WITHDRAWN })
     }
 
     /** The end is the one the opened appointment names (`windowEndTime`): past midnight the next day's time. */

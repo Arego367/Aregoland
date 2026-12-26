@@ -79,6 +79,7 @@ import eu.aregoland.app.day.DaySearchFound
 import eu.aregoland.app.day.DaySource
 import eu.aregoland.app.day.DayView
 import eu.aregoland.app.day.OpenProposal
+import eu.aregoland.app.day.WithdrawnEvent
 import eu.aregoland.app.day.member
 import eu.aregoland.app.ui.BarTitle
 import eu.aregoland.app.ui.Reread
@@ -125,8 +126,11 @@ import java.util.Locale
  *
  * The magnifier in the header opens the search (4477hg, [AlltagSearch]).
  *
- * Not yet on this screen (each its own step of cover 4477): the gear, a birthday's tap, the tap on a room task, a done task or
- * a Nachklang.
+ * A tap on a done task opens its day in „Tag", one on a contact's birthday
+ * the contact, one on a deleted appointment's Nachklang its card (4477jk).
+ *
+ * Not yet on this screen (each its own step of cover 4477): the gear, with it the tap on a birthday entered by hand; the tap on
+ * a house's task.
  */
 
 /** The comment [message] on the shared list [list] — where a pill in the 1:1 chat leads (4477ye). */
@@ -134,7 +138,7 @@ data class CommentAt(val list: String, val message: String)
 
 /** The screen with its data; with [focus] it opens on that comment. The shown month's or days' entries are read off the main thread and again on every change. */
 @Composable
-fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onChat: (person: String) -> Unit, focus: CommentAt? = null) {
+fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, onChat: (person: String) -> Unit, onContact: (person: String) -> Unit, focus: CommentAt? = null) {
     var view by rememberSaveable { mutableStateOf(VIEW_DAY) }
     var shown by rememberSaveable { mutableStateOf(DayView.today()) }
     // Tag: the shown day (`dayViewDate`).
@@ -219,6 +223,21 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     // 4477vi: the same for the signs on „Tag".
     LaunchedEffect(dayRead) {
         val at = dayRead?.nextChangeAt ?: return@LaunchedEffect
+        delay((at - System.currentTimeMillis() + 1).coerceAtLeast(1_000L))
+        tick++
+    }
+    // 4477jk: the card of a deleted appointment's Nachklang, by its entry's id; it closes once the cancellation is over there.
+    var withdrawnAt by rememberSaveable { mutableStateOf<String?>(null) }
+    var withdrawn by remember { mutableStateOf<WithdrawnEvent?>(null) }
+    Reread(day, withdrawnAt, tick = { tick }) {
+        val id = withdrawnAt
+        withdrawn = if (id == null) null else withContext(Dispatchers.Default) { runCatching { day.echoes.of(id) }.getOrNull() }
+        if (id != null && withdrawn == null) withdrawnAt = null
+    }
+    // Its sign changes by the clock alone, too („Tag" waits for it above).
+    LaunchedEffect(day, view, tick) {
+        if (view == VIEW_DAY) return@LaunchedEffect
+        val at = withContext(Dispatchers.Default) { runCatching { day.echoes.nextChangeAt() }.getOrNull() } ?: return@LaunchedEffect
         delay((at - System.currentTimeMillis() + 1).coerceAtLeast(1_000L))
         tick++
     }
@@ -539,7 +558,20 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         }
     }
     androidx.compose.runtime.CompositionLocalProvider(
-        LocalOpenEntry provides { e -> card = null; opened = e },
+        LocalOpenEntry provides { e ->
+            when (e.source) {
+                DaySource.DONE_TASK -> {
+                    shownDay = e.event.optString("date")
+                    view = VIEW_DAY
+                }
+                DaySource.WITHDRAWN -> withdrawnAt = e.event.optString("id")
+                else -> {
+                    card = null
+                    opened = e
+                }
+            }
+        },
+        LocalOpenContact provides onContact,
         LocalNewAt provides newAt,
     ) {
     AlltagScreen(
@@ -684,6 +716,13 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
             WeekView(weekShown, today, cfg.startHour, cfg.endHour, weekRead?.takeIf { it.key == weekShown.joinToString(",") }, paint)
         }
     }
+    }
+    withdrawn?.let { gone ->
+        WithdrawnEventDialog(
+            gone,
+            onResend = { withdrawnAt?.let { id -> cardWork.launch(Dispatchers.Default) { runCatching { day.echoes.resend(id) } } } },
+            onClose = { withdrawnAt = null },
+        )
     }
 }
 
@@ -1046,8 +1085,12 @@ internal fun BirthdayPill(bd: JSONObject, paint: DayPaint, text: String = bd.opt
         }
         is DayPaint.Paint.Free -> Triple(Color(0xFF000000.toInt() or p.rgb).copy(alpha = 0.3f), Color(0xFF000000.toInt() or p.rgb), colors.text)
     }
+    // A contact's birthday opens the contact, where it is changed (3300f); one entered by hand has its page with the gear (4477acs).
+    val contact = (bd.member("contactId") as? String)?.takeIf { it.isNotEmpty() && bd.optString("id").startsWith(CONTACT_BIRTHDAY) }
+    val open = LocalOpenContact.current
+    val tap = if (contact != null && open != null) Modifier.clickable(role = Role.Button) { open(contact) } else Modifier
     Box(
-        Modifier.fillMaxWidth().heightIn(min = ONE_LINE_H).background(ground, RoundedCornerShape(4.dp)).border(1.dp, edge, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+        tap.fillMaxWidth().heightIn(min = ONE_LINE_H).background(ground, RoundedCornerShape(4.dp)).border(1.dp, edge, RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(text, style = pillStyle(), color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -1074,7 +1117,7 @@ internal fun EntryPill(
             title,
         )
         Row(
-            Modifier.fillMaxWidth().heightIn(min = ONE_LINE_H).background(colors.surface2, corner).padding(horizontal = 4.dp).semantics(mergeDescendants = true) { contentDescription = spoken },
+            tap.fillMaxWidth().heightIn(min = ONE_LINE_H).background(colors.surface2, corner).padding(horizontal = 4.dp).semantics(mergeDescendants = true) { contentDescription = spoken },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -1142,21 +1185,28 @@ internal fun EntryPill(
 
 /**
  * Where a tap on an entry leads (`openDetail`): an appointment of the person,
- * a house or an invitation opens its card (4477hc). The other entries' ways —
- * a room's tasks, the done task's day, a Nachklang — come with their steps.
+ * a house or an invitation opens its card (4477hc), a done task its day in
+ * „Tag", a Nachklang its card (4477jk). A house's task has no way yet: the
+ * house's page comes with 4478a.
  */
 internal val LocalOpenEntry = androidx.compose.runtime.staticCompositionLocalOf<((DayEntry) -> Unit)?> { null }
+
+/** Opens a contact — from a birthday that stands on one (4477jk). */
+internal val LocalOpenContact = androidx.compose.runtime.staticCompositionLocalOf<((String) -> Unit)?> { null }
 
 /** 4477jt: opens „Neuer Termin" at a day (`YYYY-MM-DD`) and a start time (`HH:mm`). */
 internal val LocalNewAt = androidx.compose.runtime.staticCompositionLocalOf<((String, String?) -> Unit)?> { null }
 
-private val CARD_SOURCES = setOf(DaySource.OWN, DaySource.HOUSE, DaySource.INVITATION)
+/** How the id of a contact's birthday starts — the web's `CONTACT_BIRTHDAY_PREFIX`, a twin of the core's. */
+private const val CONTACT_BIRTHDAY = "contact-"
 
-/** The tap of an entry that opens a card, read as a button; no tap for the others. */
+private val OPEN_SOURCES = setOf(DaySource.OWN, DaySource.HOUSE, DaySource.INVITATION, DaySource.DONE_TASK, DaySource.WITHDRAWN)
+
+/** The tap of an entry that leads somewhere, read as a button; no tap for the others. */
 @Composable
 internal fun openTap(entry: DayEntry): Modifier {
     val open = LocalOpenEntry.current
-    return if (open != null && entry.source in CARD_SOURCES) Modifier.clickable(role = Role.Button) { open(entry) } else Modifier
+    return if (open != null && entry.source in OPEN_SOURCES) Modifier.clickable(role = Role.Button) { open(entry) } else Modifier
 }
 
 /** The child's mark on its task (`ChildAvatarPill`): the first letter of its name in a small circle. */

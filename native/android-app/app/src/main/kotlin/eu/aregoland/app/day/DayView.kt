@@ -168,6 +168,9 @@ class DayView(
     /** The person's time blocks and their page (4477abb). */
     val blocks = DayBlocks(core, this, names, unknownName)
 
+    /** What stays of a deleted appointment until its cancellation is over there (4477jk). */
+    val echoes = DayEchoes(core, taskSend, calendar)
+
     /** The search of the own appointments (4477hg). */
     val search = DaySearch(core, this)
 
@@ -183,13 +186,10 @@ class DayView(
      * appointments, the house layers and the invitations (expanded), then at
      * their day the room tasks, a child's room tasks, the done tasks — last
      * but one, behind the real appointments (Forgejo #63) — and the cancelled
-     * appointments' Nachklang. The Nachklang is a snapshot this device keeps
-     * only while its own withdrawal is on its way (`aregoland_withdrawal_echo`,
-     * stays on the device); the native app withdraws nothing yet, so that
-     * source stands empty, as on a web device that withdrew nothing.
+     * appointments' Nachklang ([DayEchoes]).
      */
     fun days(rangeStart: String, rangeEnd: String): Map<String, List<DayEntry>> {
-        val sources = listOf(ownShown(), houseRecords(), invitations(), roomTasks(), childRoomTasks(), doneTasks(rangeStart, rangeEnd), emptyList())
+        val sources = listOf(ownShown(), houseRecords(), invitations(), roomTasks(), childRoomTasks(), doneTasks(rangeStart, rangeEnd), echoes.entries())
         val sent = JSONArray()
         sources.forEachIndexed { i, list -> sent.put(JSONObject().put("expand", i < EXPANDED).put("list", JSONArray(list))) }
         val answer = core.askDay("frame", "dayMap", JSONObject().put("sources", sent).put("rangeStart", rangeStart).put("rangeEnd", rangeEnd)) as? JSONArray
@@ -1098,7 +1098,14 @@ class DayView(
         (plan.member("removed") as? JSONObject)?.let { gone ->
             val me = core.myDeviceId() ?: return@let
             val ids = reached(gone).distinct().filter { it != me }
-            if (ids.isNotEmpty()) runCatching { calendar?.cancel(id, ids, "deleted", gone.member("organizerDeviceId") as? String ?: me, isoNow()) }
+            if (ids.isEmpty()) return@let
+            val sender = gone.member("organizerDeviceId") as? String ?: me
+            val at = isoNow()
+            // 2076: the snapshot before the cancellation, so it finds it there.
+            runCatching {
+                echoes.note(gone, instanceDate, JSONObject().put("eventId", id).put("origin", "deleted").put("senderDeviceId", sender).put("deletedAt", at))
+            }
+            runCatching { calendar?.cancel(id, ids, "deleted", sender, at) }
         }
         return true
     }
