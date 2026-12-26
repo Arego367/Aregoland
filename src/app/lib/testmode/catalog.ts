@@ -17870,6 +17870,33 @@ const heldWakeHidden = scenarioOf({
 });
 
 /**
+ * 7100 (card 4.69): a tapped „Neue Nachricht" opens the chat it reports
+ * (notice-tap-check.ts). `tagged` — the wake's tags decide, not the chat with
+ * older unread; `unknown` — tags of no chat here lead to the list; `waiting` — a
+ * tap waiting on the list is redeemed only by the reported chat; `untagged` —
+ * only what came with the notice counts; `kreis` — the same for Kreis news. The
+ * tap on a real notice with the app ended is the checklist's P98.
+ */
+const noticeTapChat = scenarioOf({
+  id: 'connection.notice-tap-chat',
+  timeoutMs: 15_000,
+  async run(ctx) {
+    await whenCards();
+    const { noticeTapRun } = await import('@/app/lib/testmode/notice-tap-check');
+    const run = noticeTapRun();
+    try {
+      await ctx.step('tagged', () => run.tagged());
+      await ctx.step('unknown', () => run.unknown());
+      await ctx.step('waiting', () => run.waiting());
+      await ctx.step('untagged', async () => { run.untagged(); });
+      await ctx.step('kreis', async () => { run.kreis(); });
+    } finally {
+      run.end();
+    }
+  },
+});
+
+/**
  * 6583 (card 2 2.4.10, card 4 4.68; diag #425/#427/#428): a wake-up's coarse
  * notice names its sender before the content is here — the person sees who
  * wrote although the content may wait on a sleeping sender's phone (4.132).
@@ -27647,6 +27674,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   giveUpDeviceScenario,
   heldWakeHidden,
   wakeNamesSender,
+  noticeTapChat,
   relayMailbox,
   p2pFrames,
   syncHistory,

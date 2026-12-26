@@ -66,6 +66,15 @@ fn opt_target(o: &O) -> Result<Option<Json>, CoreError> {
     }
 }
 
+/// A chat's wake keys (`wakeKeys`), when the page read them.
+fn keys(o: &O) -> Result<Option<Vec<String>>, CoreError> {
+    match o.get("keys") {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::Array(a)) => a.iter().map(|k| k.as_str().map(str::to_string).ok_or_else(|| bad("keys"))).collect::<Result<_, _>>().map(Some),
+        _ => Err(bad("keys")),
+    }
+}
+
 fn rows(o: &O) -> Result<Vec<ChatRow>, CoreError> {
     let list = o.get("chats").and_then(Value::as_array).ok_or_else(|| bad("chats"))?;
     list.iter()
@@ -77,11 +86,7 @@ fn rows(o: &O) -> Result<Vec<ChatRow>, CoreError> {
                 group: r.get("group").and_then(Value::as_bool).ok_or_else(|| bad("group"))?,
                 unread: loose(r.get("unread")),
                 sort_key: loose(r.get("sortKey")),
-                keys: match r.get("keys") {
-                    None | Some(Value::Null) => vec![],
-                    Some(Value::Array(a)) => a.iter().map(|k| k.as_str().map(str::to_string).ok_or_else(|| bad("keys"))).collect::<Result<_, _>>()?,
-                    _ => return Err(bad("keys")),
-                },
+                keys: keys(r)?.unwrap_or_default(),
                 hidden: r.get("hidden").and_then(Value::as_bool).unwrap_or(false),
             })
         })
@@ -221,8 +226,12 @@ pub fn act(taps: &mut Taps, what: &str, o: &O) -> Result<Option<String>, CoreErr
             probe_text(taps.not_here(&text(o, "reason")?, num(o, "now")?))
         }
         "ntClaim" => {
-            only(o, &["op", "chat", "now"], "ntClaim")?;
-            let (claimed, p) = taps.claim(&text(o, "chat")?, num(o, "now")?);
+            only(o, &["op", "chat", "keys", "now"], "ntClaim")?;
+            let keys = keys(o)?;
+            if keys.is_none() && taps.tagged() {
+                return Ok(Some("{\"needs\":\"keys\"}".into()));
+            }
+            let (claimed, p) = taps.claim(&text(o, "chat")?, &keys.unwrap_or_default(), num(o, "now")?);
             format!("{{\"claimed\":{claimed},\"probe\":{}}}", probe_text(p))
         }
         "ntDrop" => {

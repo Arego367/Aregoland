@@ -10544,6 +10544,16 @@
             "flushed": "Ein beim Verbergen der App losgeschickter Nachschlag wartet keine Pause ab"
           }
         },
+        "notice-tap-chat": {
+          "title": "Das Antippen einer Nachrichten-Meldung öffnet den gemeldeten Chat",
+          "steps": {
+            "tagged": "Der gemeldete Chat geht auf, nicht der mit älterem Ungelesenem",
+            "unknown": "Ist der gemeldete Chat noch nicht hier, bleibt es bei der Liste",
+            "waiting": "Ein wartendes Antippen öffnet erst bei einer Nachricht aus dem gemeldeten Chat",
+            "untagged": "Ohne Kennzeichen zählt nur, was mit der Meldung kam",
+            "kreis": "Ältere Neuigkeiten im Kreis gelten nicht als die gemeldete"
+          }
+        },
         "wake-names-sender": {
           "title": "Die Weck-Meldung nennt, wer geschrieben hat",
           "steps": {

@@ -237,6 +237,8 @@ fn probe(outcome: String, age: f64, coarse: bool) -> Probe {
 pub struct Taps {
     /// When, and for which chat (`None`: a coarse tap for any message).
     open: Option<(f64, Option<String>)>,
+    /// 7100: the chat tags of the open coarse tap (nonce, tags) — only a chat they name redeems it.
+    tags: Option<(String, Vec<String>)>,
     circle: Option<f64>,
 }
 
@@ -251,6 +253,7 @@ impl Taps {
             Some("messages") => Some((now, None)),
             _ => None,
         };
+        self.tags = if s == Some("messages") { tags_of(t).map(|(n, l)| (n.to_string(), l.iter().map(|x| x.to_string()).collect())) } else { None };
         self.open.as_ref().map(|(_, c)| probe("noted".into(), 0.0, c.is_none()))
     }
 
@@ -259,8 +262,15 @@ impl Taps {
         self.open.as_ref().map(|(at, c)| probe(format!("not-here:{reason}"), now - at, c.is_none()))
     }
 
+    /// Does the open tap carry chat tags — then a claim needs the chat's wake keys.
+    pub fn tagged(&self) -> bool {
+        self.open.is_some() && self.tags.is_some()
+    }
+
     /// `claimNotificationTapFor`: does a message in this chat redeem the tap? Once.
-    pub fn claim(&mut self, chat: &str, now: f64) -> (bool, Option<Probe>) {
+    /// `keys`: the chat's wake keys — a tagged tap waits for a chat its tags name
+    /// (7100: another chat's message arriving first opened that one).
+    pub fn claim(&mut self, chat: &str, keys: &[String], now: f64) -> (bool, Option<Probe>) {
         let Some((at, want)) = self.open.clone() else { return (false, None) };
         let coarse = want.is_none();
         let age = now - at;
@@ -268,7 +278,12 @@ impl Taps {
             self.open = None;
             return (false, Some(probe("expired".into(), age, coarse)));
         }
-        if want.as_deref().is_some_and(|w| w != chat) {
+        let foreign = match (&want, &self.tags) {
+            (Some(w), _) => w != chat,
+            (None, Some((nonce, tags))) => !names(nonce, tags, keys),
+            (None, None) => false,
+        };
+        if foreign {
             return (false, Some(probe("other-chat".into(), age, coarse)));
         }
         self.open = None;
@@ -319,14 +334,29 @@ pub struct ChatRow {
     pub hidden: bool,
 }
 
+/// The wake's chat tags of a message target: the nonce and the tags.
+fn tags_of(target: &Json) -> Option<(&str, Vec<&str>)> {
+    match (text(target, "cn"), target.field("ct")) {
+        (Some(cn), Some(Json::Arr(tags))) => Some((cn, tags.iter().filter_map(Json::str).collect())),
+        _ => None,
+    }
+}
+
+/// Does one of the tags stand for one of the chat's keys?
+fn names<T: AsRef<str>>(nonce: &str, tags: &[T], keys: &[String]) -> bool {
+    keys.iter().any(|k| {
+        let tag = chat_tag(nonce, k);
+        tags.iter().any(|t| t.as_ref() == tag)
+    })
+}
+
 /// The chats a coarse message target can mean, by their places: with the wake's
 /// tags every chat one of them names (nothing is guessed beside them, 7100);
 /// without tags the unread ones that arrived within the freshness window and
 /// not before the notice (`at`; none said: `since`).
 fn meant(target: &Json, chats: &[ChatRow], now: f64, since: f64) -> Vec<usize> {
-    if let (Some(cn), Some(Json::Arr(tags))) = (text(target, "cn"), target.field("ct")) {
-        let tags: Vec<&str> = tags.iter().filter_map(Json::str).collect();
-        return (0..chats.len()).filter(|&i| chats[i].keys.iter().any(|k| tags.contains(&chat_tag(cn, k).as_str()))).collect();
+    if let Some((nonce, tags)) = tags_of(target) {
+        return (0..chats.len()).filter(|&i| names(nonce, &tags, &chats[i].keys)).collect();
     }
     let from = match target.field("at") {
         Some(Json::Num(at)) => at - NOTICE_LEAD_MS,

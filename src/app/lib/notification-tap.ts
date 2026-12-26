@@ -17,6 +17,9 @@
 
 import { readLocal, writeLocal, localKey } from "@/app/lib/local-store";
 import { deliveryAct, deliveryAsk } from "@/app/lib/core/delivery-core";
+import { loadIdentity } from "@/app/auth/identity";
+import { loadPersistedChats } from "@/app/lib/chats";
+import { wakeKeysOfChat } from "@/app/lib/wake-target-chat";
 import {
   NOTIFICATION_TARGET_EVENT,
   NOTIFICATION_TAP_PROBE_EVENT,
@@ -177,6 +180,14 @@ export function noteTapNotRedeemed(reason: string): void {
   writeClaim(deliveryAct<ClaimLine>({ op: "ntNotHere", reason, now: Date.now() }));
 }
 
+/** The wake keys of a chat by its id or (a group's message) its room; none when unreadable. */
+function keysOfChat(chatId: string): string[] {
+  try {
+    const row = loadPersistedChats().find((c) => c.id === chatId || c.roomId === chatId);
+    return wakeKeysOfChat(row, row?.id ?? chatId, loadIdentity()?.deviceId ?? "");
+  } catch { return []; }
+}
+
 /**
  * Löst eine eintreffende Nachricht den vorgemerkten Melde-Tap ein?
  *
@@ -186,7 +197,12 @@ export function noteTapNotRedeemed(reason: string): void {
  * Absicht des Taps. Verbraucht die Vormerkung.
  */
 export function claimNotificationTapFor(chatId: string): boolean {
-  const r = deliveryAct<{ claimed: boolean; probe: ClaimLine }>({ op: "ntClaim", chat: chatId, now: Date.now() });
+  type Claim = { claimed: boolean; probe: ClaimLine; needs?: string };
+  const claim = { op: "ntClaim", chat: chatId, now: Date.now() };
+  let r = deliveryAct<Claim>(claim);
+  // 7100: a tap whose notice carried chat tags is redeemed only by a chat they
+  // name — the core asks for this chat's keys to compare.
+  if (r.needs) r = deliveryAct<Claim>({ ...claim, keys: keysOfChat(chatId) });
   writeClaim(r.probe);
   return r.claimed;
 }

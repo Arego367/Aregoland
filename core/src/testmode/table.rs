@@ -166,6 +166,8 @@ pub const SCENARIOS: &[Row] = &[
     row("connection.held-wake-hidden", "connection", &[], &["2.4.10", "4.92"], &["revoke-last", "covered", "old-notice", "flushed"], None),
     // 6583: a wake-up's coarse notice names its sender before the content is here; day notices open the item (2.4.10, 4.68).
     row("connection.wake-names-sender", "connection", &[], &["2.4.10", "4.68"], &["message", "day", "held", "item"], None),
+    // 7100: a tapped coarse notice opens the chat its wake's tags name, never the one with older unread; untagged and Kreis notices count only what came with them; made-up chats, dropped at the end.
+    row("connection.notice-tap-chat", "connection", &[], &["4.69", "11.51"], &["tagged", "unknown", "waiting", "untagged", "kreis"], None),
     // 6595: the relay mailbox for people without a Nest, against the real relay with this device as recipient (4.132, 4.68).
     row("connection.relay-mailbox", "connection", &[], &["4.132", "4.68"], &["deposit", "many", "again", "restart", "refuse", "take", "empty"], None),
     // 3767i: the P2P line's frames on this device's start module (0.134.6).
