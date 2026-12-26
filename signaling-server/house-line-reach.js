@@ -12,7 +12,10 @@
 // The server stays a go-between (1B.2B.3B): it stores nothing, logs no address,
 // carries no content. It knocks only when the name points at the CALLER's own
 // public address (never at someone else's — the door must not become a probe
-// of other machines or of our own network). Not reachable is said, never
+// of other machines or of our own network). One exception (5529): a node whose
+// house line runs through a path of our own reverse proxy names OUR address;
+// there we knock at our own public door, and only at the fixed paths nginx
+// hands to a node (`viaOwnProxy`). Not reachable is said, never
 // refused (Aras Q756): the answer is for the installer's and the app's warning.
 // The door (server.js POST /house-line-reach) adds the rate limit.
 
@@ -42,6 +45,18 @@ export function readHouseLineTarget(body) {
   const port = u.port ? Number(u.port) : 443;
   if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
   return { url, host, port, path };
+}
+
+// deploy/nginx/aregoland.conf: `/line/<house>` and `/testknoten123` on
+// aregoland.de, `/pool/pN` on dev.aregoland.de — each a node's house line.
+const OWN_PROXY_LINES = new Map([
+  ['aregoland.de', /^\/(?:line\/[a-z0-9-]{1,40}|testknoten123)$/],
+  ['dev.aregoland.de', /^\/pool\/p[0-9]{1,2}$/],
+]);
+
+/** Whether the line lies behind a house line path of our own proxy (then the name never points at the node). */
+export function viaOwnProxy({ host, port, path }) {
+  return port === 443 && (OWN_PROXY_LINES.get(host)?.test(path) ?? false);
 }
 
 /** The addresses a name stands for (an address literal stands for itself). */
@@ -128,7 +143,8 @@ export function askHouseLine({ ip, host, port, path = '', timeoutMs = HOUSE_LINE
  * door, never one from the body). Answers
  * `{ reachable, tls, notAfter, reason }`:
  *   reason `name_unknown`   — the name resolves to nothing,
- *          `name_elsewhere` — it does not point at the caller (nothing knocked),
+ *          `name_elsewhere` — it does not point at the caller (nothing knocked;
+ *                             never said for a line behind our own proxy),
  *          `closed`         — nothing answered at the port,
  *          `no_tls`         — something answered without TLS,
  *          `not_house_line` — TLS stood, but no house line answered,
@@ -138,8 +154,10 @@ export function askHouseLine({ ip, host, port, path = '', timeoutMs = HOUSE_LINE
 export async function checkHouseLineReach({ target, callerAddr, resolve = resolveName, ask = askHouseLine, timeoutMs = HOUSE_LINE_REACH_TIMEOUT_MS }) {
   const addrs = await resolve(target.host);
   if (!addrs.length) return { reachable: false, tls: null, notAfter: null, reason: 'name_unknown' };
-  if (!addrs.some(a => sameAddress(a, callerAddr.ip))) return { reachable: false, tls: null, notAfter: null, reason: 'name_elsewhere' };
-  const r = await ask({ ip: callerAddr.ip, host: target.host, port: target.port, path: target.path ?? '', timeoutMs });
+  const own = viaOwnProxy(target);
+  if (!own && !addrs.some(a => sameAddress(a, callerAddr.ip))) return { reachable: false, tls: null, notAfter: null, reason: 'name_elsewhere' };
+  const ip = own ? (addrs.find(a => net.isIPv4(a)) ?? addrs[0]) : callerAddr.ip;
+  const r = await ask({ ip, host: target.host, port: target.port, path: target.path ?? '', timeoutMs });
   if (r.tls === 'none') return { reachable: false, tls: 'none', notAfter: null, reason: 'no_tls' };
   if (r.tls === null) return { reachable: false, tls: null, notAfter: null, reason: 'closed' };
   if (!r.houseLine) return { reachable: false, tls: r.tls, notAfter: r.notAfter, reason: 'not_house_line' };

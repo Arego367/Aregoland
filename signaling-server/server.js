@@ -18097,7 +18097,7 @@ const server = createServer(guardHttpHandler(async (req, res) => {
   // 5527b: POST /house-line-reach {url} — the outside check of a node's house
   // line (card 6.73): resolves the name, knocks only when it points at the
   // CALLER's own public address (never one of someone else, never a private
-  // one), reads the certificate as a browser would and asks GET /house-line.
+  // one) or the line is a house line path of our own proxy (5529), reads the certificate as a browser would and asks GET /house-line.
   // Answers {reachable, tls, notAfter, reason, family}. No session — the
   // installer asks before its node is paired; nothing stored, no address
   // logged (house-line-reach.js). Not reachable is an answer, never a refusal.
