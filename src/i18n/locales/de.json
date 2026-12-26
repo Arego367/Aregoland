@@ -11856,6 +11856,13 @@
             "delete": "Löschen fragt im Balken, zweistufig",
             "color": "„Farbe wählen“ als Seite"
           }
+        },
+        "block-delete": {
+          "title": "Zeitblock und Typ löschen fragt zweimal",
+          "steps": {
+            "block": "Zeitblock: erst „Ja, löschen“ löscht",
+            "type": "Eigener Typ: erst „Ja, löschen“ löscht"
+          }
         }
       },
       "house": {

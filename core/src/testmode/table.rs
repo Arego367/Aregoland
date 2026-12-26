@@ -669,6 +669,8 @@ pub const SCENARIOS: &[Row] = &[
     // 5812: settings per page — Einstellungen › Alltag a list of five pages, each page only its groups, back to the list, the page gear; nothing is set.
     row("calendar.settings-pages", "calendar", &[], &["0.1.61", "2.4.30", "5.3", "5.4"], &["list", "pages", "back", "gear"], None),
     row("calendar.page-pattern", "calendar", &[], &["0.1.124", "0.1.8", "5.25", "5.27"], &["detail", "delete", "color"], None),
+    // 7073: the bins of „Zeitblöcke" and „Typen verwalten" ask twice in the page's bar; one tap or a double tap deletes nothing.
+    row("calendar.block-delete", "calendar", &[], &["5.10", "5.10.7", "0.1.124", "0.1.8"], &["block", "type"], None),
     // 4935: the mouse wheel pages the swipe areas (0.1.55, 5.70).
     row("calendar.wheel", "calendar", &[], &["0.1.55", "5.70"], &["plain", "burst", "held", "across"], None),
     // 3770: card 5's occurrence model in the cards module — series, the

@@ -67,7 +67,7 @@ import {
 } from "@/app/lib/block-types";
 import { Palmtree } from "lucide-react";
 import { createPortal } from "react-dom";
-import { PageBar } from "./PageBar";
+import { PageBar, PageDeleteQuestion } from "./PageBar";
 import { readLocal } from "@/app/lib/local-store";
 
 
@@ -570,6 +570,7 @@ function SortableBlockItem({
   blockTypeDefs, onManageTypes, allBlocks,
 }: {
   block: TimeBlock; index: number; weekdays: string[]; weekdaysFull: string[]; weekdayIndices: number[];
+  /** The bin was tapped: the page asks in its bar, nothing is deleted yet. */
   onRemove: (id: string) => void;
   /** `created`: in der Urlaubs-Box neu angelegte Ersatz-Blöcke — sie werden im
    *  selben Zug wie die Änderung gespeichert, sonst zeigt die Ausnahme auf
@@ -1026,7 +1027,7 @@ export function effectiveBlockType(b: TimeBlock): string {
 // ── Block-Typ-Verwaltung (eigene Typen anlegen/bearbeiten, Icons wählen) ─────
 // Dialog über dem Zeitblock-Editor. Eingebaute Typen sind bearbeitbar (Name/
 // Icon/Farbe/Vorrang als Override), eigene Typen zusätzlich löschbar.
-function BlockTypeManager({
+export function BlockTypeManager({
   defs, onPersist, onClose, zClass, header,
 }: {
   defs: BlockTypeDef[];
@@ -1040,6 +1041,11 @@ function BlockTypeManager({
   const { t } = useTranslation();
   // null = Liste; "__new__" = neuer Typ; sonst = ID des bearbeiteten Typs.
   const [editingId, setEditingId] = useState<string | null>(null);
+  // 7073: the own type whose bin was tapped — the page's bar asks for it.
+  const [askingId, setAskingId] = useState<string | null>(null);
+  const asking = askingId === null ? undefined : defs.find((d) => d.id === askingId && !d.builtin);
+  // Gone meanwhile (another own device deleted it): the question goes for good.
+  if (askingId !== null && !asking) setAskingId(null);
   const [name, setName] = useState("");
   const [icon, setIcon] = useState("briefcase");
   const [color, setColor] = useState("blue");
@@ -1059,6 +1065,7 @@ function BlockTypeManager({
     setEditingId("__new__"); setName(""); setIcon("briefcase"); setColor("blue"); setLocksPriority(false);
   };
   const startEdit = (d: BlockTypeDef) => {
+    setAskingId(null);
     setEditingId(d.id);
     setName(d.name ?? (d.i18nKey ? t(d.i18nKey) : ""));
     setIcon(d.icon);
@@ -1099,7 +1106,7 @@ function BlockTypeManager({
 
   const remove = (d: BlockTypeDef) => {
     onPersist({ id: d.id, builtin: false, icon: d.icon, deleted: true });
-    setEditingId(null);
+    setAskingId(null);
   };
 
   const CurrentIcon = blockTypeIconComponent(icon);
@@ -1143,7 +1150,7 @@ function BlockTypeManager({
                   <PenLine size={14} aria-hidden="true" />
                 </Button>
                 {!d.builtin && (
-                  <Button variant="ghost" size="icon" onClick={() => remove(d)} aria-label={t('common.delete')} className="hover:text-danger focus-visible:ring-danger">
+                  <Button variant="ghost" size="icon" onClick={() => setAskingId(d.id)} aria-label={t('common.delete')} className="hover:text-danger focus-visible:ring-danger">
                     <Trash2 size={14} aria-hidden="true" />
                   </Button>
                 )}
@@ -1214,6 +1221,16 @@ function BlockTypeManager({
       )}
       </section>
       </div>
+      {asking ? (
+        // 7073 (0.1.124, 0.1.8): deleting asks twice in the bar. `key`: the
+        // bin of another row starts the question again at stage 1.
+        <PageDeleteQuestion
+          key={asking.id}
+          title={t('cooking.deleteConfirm', { name: blockTypeLabel(asking, t) })}
+          onCancel={() => setAskingId(null)}
+          onConfirm={() => remove(asking)}
+        />
+      ) : (
       <PageBar>
         {editingId === null ? (
           <Button block className="font-bold" onClick={startNew}>
@@ -1228,6 +1245,7 @@ function BlockTypeManager({
           </>
         )}
       </PageBar>
+      )}
     </div>,
     document.body,
   );
@@ -1266,6 +1284,11 @@ export function TimeBlockEditor({
   // `blocks` folgt dem Speicher — auch dem, was ein anderes Gerät schickt.
   // Eine beim Öffnen gezogene Kopie schriebe fremde Änderungen wieder weg.
   const editing = blocks;
+  // 7073: the block whose bin was tapped — the page's bar asks for it.
+  const [askingId, setAskingId] = useState<string | null>(null);
+  const asking = askingId === null ? undefined : editing.find((b) => b.id === askingId);
+  // Gone meanwhile (another own device deleted it): the question goes for good.
+  if (askingId !== null && !asking) setAskingId(null);
 
   // Block-Typ-Katalog (eigene Typen + Overrides), lokal + P2P-synchronisiert.
   const [blockTypeCatalog, setBlockTypeCatalog] = useState<BlockTypeDef[]>(loadBlockTypeCatalog);
@@ -1372,6 +1395,7 @@ export function TimeBlockEditor({
     // (sie fällt auf „Block fällt aus" zurück), aber die Daten sollen sauber
     // bleiben. Löscht ein ANDERES Gerät den Block, greift nur der Rückfall.
     const next = stripSubstituteRefs(editing.filter((b) => b.id !== id), id);
+    setAskingId(null);
     onSave(next);
   };
 
@@ -1668,7 +1692,7 @@ export function TimeBlockEditor({
               <div className="space-y-2">
                 <SortableList items={editing.map((b) => b.id)} onReorder={handleReorder} activation={blockDragActivation}>
                   {editing.map((b, i) => (
-                    <SortableBlockItem key={b.id} block={b} index={i} weekdays={WEEKDAYS_SHORT} weekdaysFull={WEEKDAYS_FULL_ADD} weekdayIndices={WEEKDAY_INDICES} onRemove={removeBlock} onUpdate={updateBlock}
+                    <SortableBlockItem key={b.id} block={b} index={i} weekdays={WEEKDAYS_SHORT} weekdaysFull={WEEKDAYS_FULL_ADD} weekdayIndices={WEEKDAY_INDICES} onRemove={setAskingId} onUpdate={updateBlock}
                       blockTypeDefs={blockTypeDefs} onManageTypes={() => setShowTypeManager(true)} allBlocks={editing} />
                   ))}
                 </SortableList>
@@ -1682,11 +1706,22 @@ export function TimeBlockEditor({
           </section>
         </div>
       </div>
-      <PageBar>
-        <Button block className="font-bold" onClick={addBlock} disabled={!addValid}>
-          <Plus size={16} aria-hidden="true" /> {t('calendar.addTimeBlock')}
-        </Button>
-      </PageBar>
+      {asking ? (
+        // 7073 (0.1.124, 0.1.8): deleting asks twice in the bar. `key`: the
+        // bin of another row starts the question again at stage 1.
+        <PageDeleteQuestion
+          key={asking.id}
+          title={t('cooking.deleteConfirm', { name: asking.name })}
+          onCancel={() => setAskingId(null)}
+          onConfirm={() => removeBlock(asking.id)}
+        />
+      ) : (
+        <PageBar>
+          <Button block className="font-bold" onClick={addBlock} disabled={!addValid}>
+            <Plus size={16} aria-hidden="true" /> {t('calendar.addTimeBlock')}
+          </Button>
+        </PageBar>
+      )}
       {showTypeManager && (
         <BlockTypeManager
           defs={blockTypeDefs}
