@@ -13667,7 +13667,7 @@ const nodeFounding = scenarioOf({
  * 5527al (card 6.73 „The house storage from the app", checklist P366): the
  * standing Testhaus' main node answers its storage over the house line
  * (`node-storage.ts` ↔ `daemon/node-storage-settings.js`) — on the founder
- * (chrome-laptop) it is read, a wrong access key is refused and the store
+ * (edge-laptop) it is read, a wrong access key is refused and the store
  * stays as it was; on a member without admin the node says `not_allowed` and
  * the node list (with „Haus-Speicher") is not shown. Never breaks the standing
  * house (6525): the wrong key is refused before anything is written, and
@@ -19713,7 +19713,7 @@ async function closeTestHouseTidy(identity: UserIdentity, space: Space): Promise
 /**
  * 5794 (card 6.73 „The test house on dev"): the STANDING test house every
  * house check of the test devices lives in — kept, never closed by a run.
- * chrome-laptop founds it („Testhaus", age levels 6 and up) and holds it; the
+ * edge-laptop founds it („Testhaus", age levels 6 and up) and holds it; the
  * name carries no nonce, so the partner halves' tidying of test houses
  * (`isTestHouseName`) never touches it. Each run is upkeep: what stands is
  * kept, what is missing is built again and named (probe `connection`,
@@ -19745,7 +19745,7 @@ async function closeTestHouseTidy(identity: UserIdentity, space: Space): Promise
  *    diagnosis (the line's own entries `house-line:<state>` stand beside it).
  * Once a day per device (`every_ms` DAY in core/src/testmode/table.rs).
  */
-export const TESTHAUS_FOUNDER_ROLE: TestRoleName = 'chrome-laptop';
+export const TESTHAUS_FOUNDER_ROLE: TestRoleName = 'edge-laptop';
 export const TESTHAUS_NAME = 'Testhaus';
 const TESTHAUS_LEVELS: SpaceFskLevel[] = [6, 12, 16, 18];
 /** How long the founder waits for a partner's join request, and then for the house to stand there. */
@@ -19968,6 +19968,13 @@ const houseTesthaus = scenarioOf({
     const { identity } = getTestBridge();
     if (ctx.role !== TESTHAUS_FOUNDER_ROLE) {
       for (const step of ['house', 'level', 'node']) ctx.skip(step, `the founder (${TESTHAUS_FOUNDER_ROLE}) keeps them`);
+      // 6816a: the founder moved from chrome-laptop to edge-laptop. A device that founded
+      // the Testhaus before closes its own one, so no role stands in two of them.
+      const former = standingTesthaus(identity.deviceId);
+      if (former) {
+        const r = await closeTestHouseTidy(hausIdentity(former.id) ?? identity, former);
+        testhausDiag(`former-closed:${r}`, former.id);
+      }
       const founder = (await partners()).find((p) => p.role === TESTHAUS_FOUNDER_ROLE);
       const sp = founder ? standingTesthaus(founder.deviceId) : null;
       if (!sp || !testhausHas(sp.id, identity.deviceId)) {
@@ -20096,10 +20103,10 @@ const houseTesthaus = scenarioOf({
 /**
  * 5794j (card 6.73 „The test house on dev"): pairs the test devices' node
  * with the standing Testhaus — the founder's half of „Knoten hinzufügen",
- * walked on chrome-laptop on the tester's order, because Code S stands only
+ * walked on edge-laptop on the tester's order, because Code S stands only
  * on the node's machine and Code A must be typed there (no hand reaches the
  * device). The seat reads Code S off the node (`testknoten code`) and orders
- * `dev-testauftrag chrome-laptop house.testhaus-pair.<code s lowercase>`;
+ * `dev-testauftrag edge-laptop house.testhaus-pair.<code s lowercase>`;
  * this run:
  *  - `order`: reads its order's argument (Code S, 12 characters);
  *  - `redeem`: redeems it as the dialog does (`redeemNodePairCode`, the
@@ -20153,10 +20160,10 @@ const houseTesthausPair = scenarioOf({
 
 /**
  * 6598e (card 6.73 „The test devices' node on NestHaus"): takes a node off the
- * standing Testhaus — the founder's „Knoten entfernen", walked on chrome-laptop
+ * standing Testhaus — the founder's „Knoten entfernen", walked on edge-laptop
  * on the tester's order, when the test node moves to another machine (the
  * laptop VM's node after the NestHaus one is paired). The seat orders
- * `dev-testauftrag chrome-laptop house.testhaus-unpair.<node key>` — the
+ * `dev-testauftrag edge-laptop house.testhaus-unpair.<node key>` — the
  * order door takes only a–z, 0–9, `.` and `-`, so the node is named by its id
  * without `node-`, lowercased, with only its letters and digits
  * (`node-_GWcH…_lg` → `gwch…lg`, `unpairKey`); one match exactly. This run:
@@ -20232,7 +20239,7 @@ const houseTesthausUnpair = scenarioOf({
  *    never passed our server; the posts it brings are counted, not opened;
  *  - `sync` (5643a/5644a, house sync + sync ask): the ask for the house
  *    state (`requestSpaceSyncFromFounder`, copied onto the line) reaches the
- *    founder's lines through the node, chrome-laptop answers with its sealed
+ *    founder's lines through the node, edge-laptop answers with its sealed
  *    `/space-sync` copy, and the node hands it here as `space_sync_enc` for
  *    the Testhaus. The ask goes out again every 15 s, as the app's own return
  *    asks do (`RETURN_ASK_RETRY_MS`): a delivery reloads all devices within
@@ -20355,7 +20362,7 @@ const houseTransport = scenarioOf({
 
 /**
  * 5661 (card 6.25/6.73 „A house call over the house's node", P242): the
- * founder of the standing Testhaus (5794, chrome-laptop) holds a house call
+ * founder of the standing Testhaus (5794, edge-laptop) holds a house call
  * in it and reads, ON THE HOUSE LINE to the real test node (5793), that the
  * node carries the call — not the server's way beside it:
  *  - `line`: the line to the node stands open (as `house.testhaus` `line`);
@@ -20867,7 +20874,7 @@ const houseCallWiden = scenarioOf({
  * task the founder made while a member was away reaches that member from the
  * house's node while the founder is away too — measured in the standing
  * Testhaus against the laptop test node, no stand-in. Runs on
- * {@link MEMBER_AWAY_ROLE} (a member, Prüf-B); the founder chrome-laptop
+ * {@link MEMBER_AWAY_ROLE} (a member, Prüf-B); the founder edge-laptop
  * (Prüf-A) does its half in member-away-partner.ts:
  *  - `line`: this device's house line to the node stands open (as `house.testhaus`);
  *  - `order`: the founder is asked (`[Testlauf] house.member-away <nonce>`) and
@@ -20892,7 +20899,7 @@ const houseCallWiden = scenarioOf({
  * scenarios in that window may wait). Figures: `nodeMs` (from this device's
  * return to the node's task and comment), `asks`.
  */
-const MEMBER_AWAY_ROLE: TestRoleName = 'firefox-laptop';
+const MEMBER_AWAY_ROLE: TestRoleName = 'freund';
 
 const houseMemberAway = scenarioOf({
   id: 'house.member-away',
@@ -20994,7 +21001,7 @@ const houseMemberAway = scenarioOf({
  * every role is a member, so J's main identity leaves, J joins under a fresh
  * separated profile made for this run, and at the end the profile leaves and
  * is forgotten while the founder takes J's main identity back in. The founder
- * chrome-laptop (Prüf-A) and the member {@link MEMBER_JOIN_WRITER_ROLE}
+ * edge-laptop (Prüf-A) and the member {@link MEMBER_JOIN_WRITER_ROLE}
  * (Prüf-B) answer in member-join-partner.ts:
  *  - `line`: J stands in the Testhaus, its copy says MLS, its house line stands open;
  *  - `order`: the founder lays a guest code once its own round is free;
@@ -21027,7 +21034,7 @@ const houseMemberAway = scenarioOf({
  * window may wait. Figures: `joinMs` (knock → house here), `groupMs` (house
  * here → group held).
  */
-const MEMBER_JOIN_ROLE: TestRoleName = 'edge-laptop';
+const MEMBER_JOIN_ROLE: TestRoleName = 'freund';
 
 const houseMemberJoinAway = scenarioOf({
   id: 'house.member-join-away',
@@ -21217,7 +21224,7 @@ const houseMemberJoinAway = scenarioOf({
  * 6525bp (card 6.65/6.73, P36; 4012ce, 5725): a posting block blocks
  * writing, not receiving — measured between two devices of the standing
  * Testhaus with a real block on the server. Runs on {@link POST_BLOCK_ROLE}
- * (Prüf-C, the blocked member); the founder chrome-laptop (Prüf-A) is the
+ * (Prüf-C, the blocked member); the founder edge-laptop (Prüf-A) is the
  * moderator and answers in post-block-partner.ts:
  *  - `line`: C's house line to the node stands open;
  *  - `set`: the founder adds „Prüf-Kanal <nonce>" (readable by C's role) and
@@ -21244,7 +21251,7 @@ const houseMemberJoinAway = scenarioOf({
  * in P36. Once a day — the block lives a few minutes on C. Figures:
  * `closeMs`, `openMs`, `againMs` (founder's word → C's list), `channelMs`.
  */
-const POST_BLOCK_ROLE: TestRoleName = 'firefox-laptop';
+const POST_BLOCK_ROLE: TestRoleName = 'android-erwachsen';
 const POST_BLOCK_LIVE_MS = 20_000;
 
 const housePostBlock = scenarioOf({
@@ -21373,7 +21380,7 @@ const housePostBlock = scenarioOf({
  * P10; 2957, 5922): a chat the founder deletes disappears at a member that is
  * online and at one that was away, and does not come back — measured between
  * two devices of the standing Testhaus. Runs on {@link CHAT_DELETE_ROLE}
- * (the member); the founder chrome-laptop (Prüf-A) answers in
+ * (the member); the founder edge-laptop (Prüf-A) answers in
  * chat-delete-partner.ts:
  *  - `line`: this device's house line to the node stands open;
  *  - `made`: the founder adds „Prüf-Kanal <nonce>" and „Prüf-Kanal <nonce>
@@ -21398,7 +21405,7 @@ const housePostBlock = scenarioOf({
  * list). Once a day. Figures: `onlineMs` (founder's word → gone here), `backMs`
  * (return → gone here).
  */
-const CHAT_DELETE_ROLE: TestRoleName = 'safari-mac';
+const CHAT_DELETE_ROLE: TestRoleName = 'grosseltern';
 const CHAT_DELETE_AWAY_MS = 60_000;
 const CHAT_DELETE_SEE_MS = 60_000;
 
@@ -21528,7 +21535,7 @@ const houseChatDelete = scenarioOf({
  * P180, 3510ee): a member opens a post whose author is off the server — the
  * Testhaus' node hands it back. Measured between two devices of the
  * standing Testhaus against the real test node. Runs on
- * {@link AUTHOR_AWAY_ROLE} (Prüf-B, the reader); the founder chrome-laptop
+ * {@link AUTHOR_AWAY_ROLE} (Prüf-B, the reader); the founder edge-laptop
  * (Prüf-A) is the author and answers in author-away-partner.ts:
  *  - `line`: this device's house line to the node stands open;
  *  - `written`: the founder adds „Prüf-Kanal <nonce>" (readable by the founder
@@ -21666,7 +21673,7 @@ const houseAuthorAway = scenarioOf({
  * change, measured", P27; 3004, 2957cx/dd, 5937): a member's chat made while
  * the founder is away, and the founder's description changed while away,
  * both stand afterwards on every device. Runs on {@link CHAT_AWAY_ROLE}
- * (Prüf-B); the founder chrome-laptop (Prüf-A) and member
+ * (Prüf-B); the founder edge-laptop (Prüf-A) and member
  * {@link CHAT_AWAY_WATCHER_ROLE} (Prüf-C) answer in chat-away-partner.ts:
  *  - `line`: this device's house line to the node stands open;
  *  - `role`: the founder gives this member „Admin" for the run (a Testhaus
@@ -21693,7 +21700,7 @@ const houseAuthorAway = scenarioOf({
  * itself (its stored copy is what a reload reads). Once a day. Figures:
  * `keptMs` (founder's word → chat and description here), `goneMs`.
  */
-const CHAT_AWAY_ROLE: TestRoleName = 'firefox-laptop';
+const CHAT_AWAY_ROLE: TestRoleName = 'freund';
 const CHAT_AWAY_WATCHER_ROLE: TestRoleName = 'grosseltern';
 const CHAT_AWAY_SEE_MS = 60_000;
 
@@ -21820,7 +21827,7 @@ const houseChatFounderAway = scenarioOf({
  * phone", P352–P355): a member off its line is woken by the Testhaus' node and
  * pulls from it — measured in the standing Testhaus against the laptop test
  * node. Runs on every member but the founder (not on an Android emulator, whose
- * FCM link is held, 6462); the founder chrome-laptop does its half in
+ * FCM link is held, 6462); the founder edge-laptop does its half in
  * node-wake-partner.ts:
  *  - `line`: this device's house line to the node stands open;
  *  - `subscribed`: in a browser, the node kept this browser's push
@@ -22074,7 +22081,7 @@ const houseLineOnline = scenarioOf({
 /**
  * 6299 (card 6 P67, 6.55 + 6.102): „Auf der Webseite zeigen" puts a house
  * appointment onto the house's public page and its calendar.ics — and only
- * that one. Runs on the Testhaus' founder (chrome-laptop) against the test
+ * that one. Runs on the Testhaus' founder (edge-laptop) against the test
  * node, which serves the Testhaus page at its own address
  * (https://aregoland.de/testknoten123, `testknoten page on`, card 6.73):
  *  - `page`: the house has a page node with its own address, online
@@ -24800,7 +24807,7 @@ const houseFamily = scenarioOf({
  * over whom — a parent by the code, his child below 12 only over him. Runs on
  * {@link VIRTUAL_HOST_ROLE}, a member of the Testhaus that keeps the scenario
  * accounts (a guardian and its linked child, virtual-accounts.ts); the founder
- * chrome-laptop answers in guardian-join-partner.ts:
+ * edge-laptop answers in guardian-join-partner.ts:
  *  - `line`: this device's house line to the node stands open;
  *  - `world`: the scenario accounts are signed in;
  *  - `order`: the founder issues a guest code of the Testhaus;

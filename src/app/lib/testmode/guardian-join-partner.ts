@@ -1,7 +1,7 @@
 /**
  * 6527 (cards 6.7, 6.14, 6.91, 6.73) — the founder's half of
  * `house.guardian-join`: runs inside the partner half (partner-half.ts) on the
- * Testhaus' founder device (chrome-laptop, Prüf-A). The device that asks is
+ * Testhaus' founder device (edge-laptop, Prüf-A). The device that asks is
  * elternteil, a member of the Testhaus that keeps the scenario accounts (a
  * guardian and its linked child below 12, virtual-accounts.ts).
  *

@@ -3,7 +3,7 @@
  * halves of `house.chat-founder-away`: a chat a member made while the founder
  * was away survives the founder's own change made meanwhile.
  *
- * The founder's half (chrome-laptop, Prüf-A), on
+ * The founder's half (edge-laptop, Prüf-A), on
  * `[Testlauf] house.chat-founder-away <nonce>` from member B of its standing
  * Testhaus, once its own round is free:
  *   1. gives B the role „Admin" as „Rolle zuweisen" does (the role list,
@@ -203,7 +203,7 @@ export async function chatAwayFounder(peer: string, nonce: string): Promise<void
 export async function chatAwayWatcher(peer: string, nonce: string): Promise<void> {
   const say = (n: string, why: string) => sendText(peer, trailText(n, why));
   const { identity } = getTestBridge();
-  const founder = (await partners()).find((p) => p.role === 'chrome-laptop');
+  const founder = (await partners()).find((p) => p.role === 'edge-laptop');
   const sp = founder ? loadSpaces().filter((s) => s.founderId === founder.deviceId && s.name === 'Testhaus' && !isSpaceDead(s.id))
     .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))[0] : undefined;
   if (!sp || !sp.members.some((m) => memberHasDevice(m, identity.deviceId))) return say(chatAwayNonce.watcher(nonce), 'dieses Gerät ist kein Mitglied im Testhaus');

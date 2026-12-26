@@ -12,8 +12,12 @@
 #       (src/app/lib/testmode/setup-drive.ts). Free a role held elsewhere first
 #       (`kz-host action app dev-testrolle freigeben <role>`). Again = the newer
 #       script replaces the old one; a browser that runs is left running.
+#   ASLEEP (6816a, Aras Q1912/Q1924): chrome-laptop and firefox-laptop. Only a
+#       call that names one starts it (`start chrome-laptop`, for a check, then
+#       `stop` again); install, the logon start and the renewal pass them over.
+#       Their profiles and accounts stay. The list: $Asleep below.
 #   ... browser-roles start   starts the ones that do not run (the logon call)
-#   ... browser-roles stop    ends the three; their profiles (accounts) stay
+#   ... browser-roles stop    ends all of them; their profiles (accounts) stay
 #   ... browser-roles state   which runs, which browser is missing
 #   ... browser-roles stop <role> / start <role>   the same for one member (6283)
 #   ... browser-roles page-close <role>   (Edge, Chrome) closes the member's dev
@@ -66,6 +70,7 @@ $Startup = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup
 $RenewHours = 24
 $RenewTask = 'KZ-Browser-Renew'
 $RenewLog = Join-Path $Base 'browser-renew.log'
+$Asleep = @('chrome-laptop', 'firefox-laptop')
 
 $Browsers = @(
 	@{ Role = 'edge-laptop'; Proc = 'msedge.exe'; Kind = 'chromium'; Port = 9222; Policy = 'Microsoft\Edge'; Exe = @(
@@ -147,7 +152,7 @@ function Launch($b, [string]$url) {
 	"$($b.Role): started $($b.Proc) (pid $($r.ProcessId), return $($r.ReturnValue)) on $url"
 }
 
-# 6283: the members a call names - one by its role, or all three.
+# 6283: the members a call names - one by its role, or all of them.
 # A function's output is its answer, so a refusal is written straight to the job's output.
 function Quit([int]$code, [string]$line) { [Console]::Out.WriteLine($line); exit $code }
 
@@ -157,6 +162,9 @@ function Pick([string]$role) {
 	if (-not $b.Count) { Quit 2 "no member '$role': $(($Browsers | ForEach-Object { $_.Role }) -join ', ')" }
 	$b[0]
 }
+
+# 6816a: the members that run all the time.
+function Awake { $Browsers | Where-Object { $Asleep -notcontains $_.Role } }
 
 function Stop-Member($b) {
 	foreach ($p in (Running $b)) { Stop-Process -Id $p.ProcessId -ErrorAction SilentlyContinue }
@@ -218,10 +226,10 @@ switch ($Cmd) {
 		$tr = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File $Base\browser-roles.ps1 renew"
 		schtasks.exe /Create /TN $RenewTask /SC HOURLY /TR $tr /F | Out-Null
 		"browser-roles: hourly task $RenewTask $(if ($LASTEXITCODE -eq 0) { 'laid' } else { "NOT laid (schtasks $LASTEXITCODE)" })"
-		foreach ($b in $Browsers) { Launch $b "$Dev#testwelt=1&einrichten=$($b.Role)" }
+		foreach ($b in (Awake)) { Launch $b "$Dev#testwelt=1&einrichten=$($b.Role)" }
 		'each page sets itself up within a few minutes; /api/testgeraete shows the roles then'
 	}
-	'start' { foreach ($b in (Pick $Arg1)) { Launch $b "$Dev#testwelt=1" } }
+	'start' { foreach ($b in $(if ($Arg1) { Pick $Arg1 } else { Awake })) { Launch $b "$Dev#testwelt=1" } }
 	'stop' { foreach ($b in (Pick $Arg1)) { Stop-Member $b } }
 	'page-close' {
 		if (-not $Arg1) { 'browser-roles page-close <role>'; exit 2 }
@@ -274,7 +282,7 @@ switch ($Cmd) {
 		$r.result.result.value
 	}
 	'renew' {
-		$old = @($Browsers | Where-Object { (ExeOf $_) -and (Running $_).Count } |
+		$old = @(Awake | Where-Object { (ExeOf $_) -and (Running $_).Count } |
 			ForEach-Object { [pscustomobject]@{ B = $_; At = (StartedAt $_) } } |
 			Where-Object { $_.At -and ((Get-Date) - $_.At).TotalHours -ge $RenewHours } | Sort-Object At)
 		if (-not $old.Count) { "renew: none has run $RenewHours h"; break }
@@ -292,7 +300,7 @@ switch ($Cmd) {
 		foreach ($b in $Browsers) {
 			$exe = ExeOf $b
 			if (-not $exe) { "$($b.Role): $($b.Proc) not installed" }
-			else { "$($b.Role): $(if ((Running $b).Count) { 'runs' } else { 'does not run' }) ($exe)" }
+			else { "$($b.Role): $(if ((Running $b).Count) { 'runs' } else { 'does not run' })$(if ($Asleep -contains $b.Role) { ', asleep' }) ($exe)" }
 		}
 		"startup line: $(if (Test-Path $Startup) { 'laid' } else { 'missing' })"
 		schtasks.exe /Query /TN $RenewTask 2>$null | Out-Null

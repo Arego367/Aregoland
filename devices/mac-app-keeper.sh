@@ -92,7 +92,8 @@ BUNDLE=eu.aregoland.app.test
 SAFARI_BUNDLE=com.apple.Safari
 SAFARI_STATE=$BASE/mac-app-keeper.safari-renewed
 # 4910: Safari's role, its page, and how long a fresh Safari may take to send
-SAFARI_ROLE=safari-mac
+# 6816a: Safari carries `kind` (before: safari-mac, asleep now)
+SAFARI_ROLE=kind
 SAFARI_URL='https://dev.aregoland.eu/#testwelt=1'
 SAFARI_BACK_S=180
 # 6960: Safari's „Erlauben" for camera and microphone does not last: set on

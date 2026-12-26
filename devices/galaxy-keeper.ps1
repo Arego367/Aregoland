@@ -141,7 +141,9 @@ $ErrorActionPreference = 'Continue'
 $Base = 'C:\kz'
 # serial = the role its test app holds (6326: Galaxy android-erwachsen,
 # emulator-5554 kind; emulator-5556 holds none - only the real app C, 6302)
-$Devices = [ordered]@{ 'RZGL618P50X' = 'android-erwachsen'; 'emulator-5554' = 'kind' }
+# 6816a (Aras Q1933): Safari on the Mac carries `kind`, emulator-5554 is off
+# (devices/emu1.ps1) and holds no role - so the keeper leaves it alone.
+$Devices = [ordered]@{ 'RZGL618P50X' = 'android-erwachsen' }
 # 6564: the hand's device names (devices/hand/kz-hand.ps1) - its log line is
 # "<date> <time> <hand> <command>"; a look does not count as a touch
 $Hands = @{ 'galaxy' = 'RZGL618P50X'; 'emu1' = 'emulator-5554'; 'emu2' = 'emulator-5556' }

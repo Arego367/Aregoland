@@ -2,12 +2,12 @@
  * 6525m (card 6.73, P186, Aras Q1777/Q1816) — the partner halves of
  * `house.member-join-away`: a new member J joins the MLS Testhaus while no
  * founder device is on, the house's node takes J into the house group, and J
- * reads what a member writes. J is edge-laptop under a fresh separated profile
+ * reads what a member writes. J is freund under a fresh separated profile
  * made for the run (a house allows one identity per device, so its main
  * identity leaves first and comes back at the end); the scenario itself runs
  * on J (catalog.ts `houseMemberJoinAway`).
  *
- * The founder's half ({@link memberJoinFounder}, on chrome-laptop), on
+ * The founder's half ({@link memberJoinFounder}, on edge-laptop), on
  * `[Testlauf] house.member-join-away <nonce>` from J's main identity:
  *   - waits until its own round is free and holds it;
  *   - lays a guest invite code as „Einladen" does and says it as
@@ -46,7 +46,7 @@ import { issueHouseInvite } from '@/app/lib/house-actions';
 export const MEMBER_JOIN_SCENARIO = 'house.member-join-away';
 export const MEMBER_JOIN_WELCOME_SCENARIO = 'house.member-join-welcome';
 /** The member who writes the welcome (Prüf-B). */
-export const MEMBER_JOIN_WRITER_ROLE: TestRoleName = 'firefox-laptop';
+export const MEMBER_JOIN_WRITER_ROLE: TestRoleName = 'grosseltern';
 /** How long the founder waits for its own round to end before it takes the order. */
 export const MEMBER_JOIN_FREE_WAIT_MS = 4 * 60_000;
 /** How long the founder waits for J's main identity to leave. */

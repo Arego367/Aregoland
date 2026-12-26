@@ -1,7 +1,7 @@
 /**
  * 6525bw (card 6.50/6.73, P10) — the founder's half of `house.chat-delete`:
  * runs inside the partner half (partner-half.ts) on the Testhaus' founder
- * device (chrome-laptop, Prüf-A). The member that asks is Prüf-B/Prüf-C.
+ * device (edge-laptop, Prüf-A). The member that asks is Prüf-B/Prüf-C.
  *
  *   `[Testlauf] house.chat-delete <nonce>` from a member of this device's
  *   standing Testhaus → once its own round is free this side

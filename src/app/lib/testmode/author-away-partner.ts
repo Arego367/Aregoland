@@ -2,7 +2,7 @@
  * 6525cd (card 6.73 „A chat message opens although its author is away",
  * P180, 3510ee) — the founder's half of `house.author-away`: runs inside the
  * partner half (partner-half.ts) on the Testhaus' founder device
- * (chrome-laptop, Prüf-A), who is the author here. The member that asks
+ * (edge-laptop, Prüf-A), who is the author here. The member that asks
  * (Prüf-B) is the reader.
  *
  *   `[Testlauf] house.author-away <nonce>` from a member of this device's

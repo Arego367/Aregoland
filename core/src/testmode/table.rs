@@ -401,7 +401,7 @@ pub const SCENARIOS: &[Row] = &[
     row("house.guardian-join", "house", &["partner"], &["6.7", "6.14", "6.91", "6.73"], &["line", "world", "order", "parent", "stranger", "parentIn", "childAlone", "consent", "childIn", "founder-back"], Some(DAY)),
     // 4893: camera-on/-off — the own camera on and off in the running house voice call.
     row("house.call", "house", &["calls"], &["6.25"], &["found", "free", "join", "seated", "camera-on", "camera-off", "leave", "close"], Some(HOUR)),
-    // 5794: the standing test house on dev — upkeep, once a day; chrome-laptop founds and holds it.
+    // 5794: the standing test house on dev — upkeep, once a day; edge-laptop founds and holds it.
     row("house.testhaus", "house", &[], &["6.73", "6.22", "6.27"], &["house", "level", "node", "members", "line", "mls"], Some(DAY)),
     // 5794j: pairs the test node with the Testhaus — only on the tester's order (Code S in, Code A out).
     row("house.testhaus-pair", "house", &[], &["6.73"], &["order", "redeem", "claim", "anchor"], None),
@@ -415,9 +415,9 @@ pub const SCENARIOS: &[Row] = &[
     row("house.call-widen", "house", &["calls"], &["6.25"], &["free", "call", "narrow", "wide", "back", "leave"], Some(HOUR)),
     // 6525f: P185 — a task the founder made while a member was away reaches it from the Testhaus' node while the founder is away too (both step off the server, away.ts).
     row("house.member-away", "house", &["partner"], &["6.73", "6.34"], &["line", "order", "away", "node", "founder-back"], Some(DAY)),
-    // 6525m: P186 — J (edge-laptop) joins the MLS Testhaus under a fresh probe profile while the founder is off the server; the node admits it and takes it into the house group.
+    // 6525m: P186 — J (freund) joins the MLS Testhaus under a fresh probe profile while the founder is off the server; the node admits it and takes it into the house group.
     row("house.member-join-away", "house", &["partner"], &["6.73", "6.27"], &["line", "order", "leave", "join", "mls", "welcome", "founder-back", "back"], Some(DAY)),
-    // 6525bp: P36 — a real posting block on a Testhaus member (firefox-laptop) set, lifted and set again by the founder; the blocked member keeps receiving the house state, its input closes and opens live.
+    // 6525bp: P36 — a real posting block on a Testhaus member (android-erwachsen) set, lifted and set again by the founder; the blocked member keeps receiving the house state, its input closes and opens live.
     row("house.post-block", "house", &["partner"], &["6.65", "6.73"], &["line", "set", "closed", "channel", "row", "lift", "again", "founder-back"], Some(DAY)),
     // 6525bw: P10 — a chat the founder deletes goes at a member online and at one that was away, and stays gone.
     row("house.chat-delete", "house", &["partner"], &["6.50", "6.73"], &["line", "made", "online", "away", "back", "stays", "others", "founder-back"], Some(DAY)),

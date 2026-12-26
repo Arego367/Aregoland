@@ -23,7 +23,7 @@ export const BACK_SETTLE_MS = 3 * 60_000;
  * waits for every partner's line, 24.12. it went red over the founder's 8 min).
  */
 const NEEDS_WITHOUT_TEXT: Readonly<Record<string, TestRoleName | 'any'>> = {
-  'house.transport': 'chrome-laptop',
+  'house.transport': 'edge-laptop',
   'connection.pair-rooms': 'any',
   'connection.line-rebuild': 'any',
 };

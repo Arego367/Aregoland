@@ -5,11 +5,12 @@
 # service gone) and made a good part of the laptop's load. Off by default, its data stays.
 # `start` runs the laptop's own task EmulatorTestB-einmal (no trigger, so
 # nothing starts it by itself) and waits for the package service; `stop` ends it.
-param([string]$Cmd = 'state')
+# emu1.ps1 calls this file for the first emulator (6816a).
+param([string]$Cmd = 'state', [string]$Avd = 'Test_B', [int]$Port = 5556, [string]$Task = 'EmulatorTestB-einmal', [string]$Me = 'emu2')
 $ErrorActionPreference = 'Continue'
 $adb = 'C:\Android\sdk\platform-tools\adb.exe'
-$serial = 'emulator-5556'
-function Proc { Get-CimInstance Win32_Process -Filter "Name like 'qemu-system%'" | Where-Object { $_.CommandLine -match '-avd Test_B' } }
+$serial = "emulator-$Port"
+function Proc { Get-CimInstance Win32_Process -Filter "Name like 'qemu-system%'" | Where-Object { $_.CommandLine -match "-avd $Avd" } }
 function Ready { "$(& $adb -s $serial shell service check package 2>$null)" -match ': found' }
 switch ($Cmd) {
 	'state' {
@@ -17,11 +18,11 @@ switch ($Cmd) {
 	}
 	'start' {
 		if (Proc) { "already running, package service answers: $(Ready)"; exit 0 }
-		Start-ScheduledTask -TaskName 'EmulatorTestB-einmal'
+		Start-ScheduledTask -TaskName $Task
 		$end = (Get-Date).AddMinutes(5)
 		while ((Get-Date) -lt $end) {
 			Start-Sleep 5
-			if ("$(& $adb -s $serial shell getprop sys.boot_completed 2>$null)".Trim() -eq '1' -and (Ready)) { "started; ready. Stop it after the check: emu2 stop"; exit 0 }
+			if ("$(& $adb -s $serial shell getprop sys.boot_completed 2>$null)".Trim() -eq '1' -and (Ready)) { "started; ready. Stop it after the check: $Me stop"; exit 0 }
 		}
 		'error: not ready after 5 min'; exit 1
 	}

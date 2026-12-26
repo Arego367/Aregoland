@@ -74,8 +74,11 @@ export const TEST_ROLES = Object.freeze([
  * waits for it. CC keeps the same list, name for name (`SCHLAFENDE_ROLLEN`,
  * server/testgeraete.ts): no silence, figure or red of such a role counts there.
  *   kind2  the Linux app: asleep until Linux starts, then one complete check.
+ *   chrome-laptop, firefox-laptop, safari-mac  (6816a) six roles run all the
+ *          time; Edge stands for Chromium, and Safari on the Mac is `kind` now.
+ *          Firefox gets a thorough check before the broad public.
  */
-export const ASLEEP_ROLES = Object.freeze(['kind2']);
+export const ASLEEP_ROLES = Object.freeze(['kind2', 'chrome-laptop', 'firefox-laptop', 'safari-mac']);
 
 // The partner list keeps this order (3544e): the browser roles sort before the
 // app roles by name, and `partnerContact` talks to the FIRST partner — the app
@@ -96,6 +99,8 @@ export const CAMERA_MACHINE = Object.freeze({
   'firefox-laptop': 'laptop',
   kind2: 'laptop',
   grosseltern: 'mac',
+  // 6816a: Safari on the Mac carries `kind` instead of safari-mac.
+  kind: 'mac',
   'safari-mac': 'mac',
 });
 /** The longest a lease is held without being given back — a page that died does not keep the camera. */

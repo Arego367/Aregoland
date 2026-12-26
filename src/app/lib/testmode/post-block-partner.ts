@@ -1,7 +1,7 @@
 /**
  * 6525bp (card 6.65/6.73, P36) — the founder's half of `house.post-block`:
  * runs inside the partner half (partner-half.ts) on the Testhaus' founder
- * device (chrome-laptop, Prüf-A). The member that asks is the blocked one
+ * device (edge-laptop, Prüf-A). The member that asks is the blocked one
  * (Prüf-C); the founder is the moderator — the Testhaus keeps no role of its
  * own, and the founder may set blocks (`memberCanModerateBlocks`).
  *
