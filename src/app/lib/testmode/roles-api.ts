@@ -85,6 +85,13 @@ export type TestRoleName =
   | 'kind' | 'elternteil' | 'freund' | 'grosseltern' | 'kind2' | 'android-erwachsen'
   | 'safari-mac' | 'firefox-laptop' | 'edge-laptop' | 'chrome-laptop';
 
+/**
+ * 5794, 6816a: the role that founds and holds the standing Testhaus — named
+ * here once; a house called „Testhaus" of any other founder is a former one.
+ */
+export const TESTHAUS_FOUNDER_ROLE: TestRoleName = 'edge-laptop';
+export const TESTHAUS_NAME = 'Testhaus';
+
 export interface Partner {
   role: string;
   deviceId: string;

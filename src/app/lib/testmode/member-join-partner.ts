@@ -33,9 +33,9 @@
  */
 
 import { getTestBridge } from '@/app/lib/testmode/app-bridge';
-import type { TestRoleName } from '@/app/lib/testmode/roles-api';
+import { TESTHAUS_FOUNDER_ROLE, type TestRoleName } from '@/app/lib/testmode/roles-api';
 import { holdForHouseCall, isRoundBusy } from '@/app/lib/testmode/partner-half';
-import { historyWith, receiptText, sendText } from '@/app/lib/testmode/peer';
+import { historyWith, partners, receiptText, sendText } from '@/app/lib/testmode/peer';
 import { readTrailText, trailText } from '@/app/lib/testmode/test-text';
 import { awaySwitchInstalled, comeBack, stepAway } from '@/app/lib/testmode/away';
 import { hausIdentity, hausSignalScope } from '@/app/lib/identities/haus-identity';
@@ -102,9 +102,9 @@ async function waitUntil(test: () => boolean | Promise<boolean>, ms: number): Pr
   }
 }
 
-/** The standing Testhaus as this device holds it (founder `founderId`, or any when null). */
-function testhausHere(founderId: string | null): Space | null {
-  const all = loadSpaces().filter((s) => s.name === 'Testhaus' && !isSpaceDead(s.id) && (founderId === null || s.founderId === founderId));
+/** The standing Testhaus as this device holds it (founder `founderId`). */
+function testhausHere(founderId: string): Space | null {
+  const all = loadSpaces().filter((s) => s.name === 'Testhaus' && !isSpaceDead(s.id) && s.founderId === founderId);
   return all.sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))[0] ?? null;
 }
 
@@ -234,7 +234,9 @@ export async function memberJoinFounder(peer: string, nonce: string): Promise<vo
 /** `house.member-join-welcome` from `peer` (J): the member's side, as described above. */
 export async function memberJoinWelcome(peer: string, nonce: string): Promise<void> {
   const say = (why: string) => sendText(peer, trailText(nonce, why));
-  const sp = testhausHere(null);
+  const founder = (await partners()).find((p) => p.role === TESTHAUS_FOUNDER_ROLE);
+  if (!founder) return say(`${TESTHAUS_FOUNDER_ROLE} steht nicht in der Partner-Liste`);
+  const sp = testhausHere(founder.deviceId);
   if (!sp) return say('dieses Gerät steht in keinem Testhaus');
   const profileId = (await waitHeard(peer, joinNonce.profile(nonce), 60_000))?.trim() ?? null;
   if (!profileId) return say('J nannte sein neues Profil nicht');

@@ -36,6 +36,7 @@
 import { getTestBridge } from '@/app/lib/testmode/app-bridge';
 import { holdForHouseCall, isRoundBusy } from '@/app/lib/testmode/partner-half';
 import { partners, receiptText, sendText } from '@/app/lib/testmode/peer';
+import { TESTHAUS_FOUNDER_ROLE } from '@/app/lib/testmode/roles-api';
 import { trailText } from '@/app/lib/testmode/test-text';
 import { awaySwitchInstalled, comeBack, stepAway } from '@/app/lib/testmode/away';
 import { ownTesthaus, pause, waitHeard, writeHouse } from '@/app/lib/testmode/post-block-partner';
@@ -203,7 +204,7 @@ export async function chatAwayFounder(peer: string, nonce: string): Promise<void
 export async function chatAwayWatcher(peer: string, nonce: string): Promise<void> {
   const say = (n: string, why: string) => sendText(peer, trailText(n, why));
   const { identity } = getTestBridge();
-  const founder = (await partners()).find((p) => p.role === 'edge-laptop');
+  const founder = (await partners()).find((p) => p.role === TESTHAUS_FOUNDER_ROLE);
   const sp = founder ? loadSpaces().filter((s) => s.founderId === founder.deviceId && s.name === 'Testhaus' && !isSpaceDead(s.id))
     .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))[0] : undefined;
   if (!sp || !sp.members.some((m) => memberHasDevice(m, identity.deviceId))) return say(chatAwayNonce.watcher(nonce), 'dieses Gerät ist kein Mitglied im Testhaus');

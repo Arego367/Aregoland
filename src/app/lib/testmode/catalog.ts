@@ -91,7 +91,7 @@ import { loadCallLog } from '@/app/lib/calls';
 import { CHAT_CALL_PIECE_WAIT_MS, chunkPhase } from '@/app/lib/chunk-phase';
 import { callDiagnosticsTrail, callKeyLinesSince, getCallDiagnosticsText, iceTallySince, isCallDiagnosticsEnabled, logCallDiag, setCallDiagnosticsEnabled, trailTail } from '@/app/lib/call-diagnostics';
 import { announceGaveUpText, callErrorText, houseInviteText, type AnnounceWaits, isTestHouseName, readTrailText, testHouseName, trailText, TEST_PDF_B64 } from '@/app/lib/testmode/test-text';
-import { answerOrder, fetchOrder, type Partner, type TestRoleName } from '@/app/lib/testmode/roles-api';
+import { answerOrder, fetchOrder, TESTHAUS_FOUNDER_ROLE, TESTHAUS_NAME, type Partner, type TestRoleName } from '@/app/lib/testmode/roles-api';
 import { sweepTesthausStrangers, sweepText } from '@/app/lib/testmode/testhaus-sweep';
 import { orderStands } from '@/app/lib/testmode/order';
 import { getChildPublicKey, isLinkedChildSelfDetermined, isMyChild, loadLinkedChildren, saveLinkedChildrenFromServer } from '@/app/lib/guardian-children';
@@ -19745,8 +19745,6 @@ async function closeTestHouseTidy(identity: UserIdentity, space: Space): Promise
  *    diagnosis (the line's own entries `house-line:<state>` stand beside it).
  * Once a day per device (`every_ms` DAY in core/src/testmode/table.rs).
  */
-export const TESTHAUS_FOUNDER_ROLE: TestRoleName = 'edge-laptop';
-export const TESTHAUS_NAME = 'Testhaus';
 const TESTHAUS_LEVELS: SpaceFskLevel[] = [6, 12, 16, 18];
 /** How long the founder waits for a partner's join request, and then for the house to stand there. */
 const TESTHAUS_ASK_WAIT_MS = 150_000;

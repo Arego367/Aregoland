@@ -22,11 +22,13 @@
  *     reload (`holdForHouseCall`) — until `house.leave`, the house closing or
  *     `CALL_HOLD_MS`. The checks P152 needs are named, never set here: a child
  *     account below 12 whose confirmed guardian is the founder, calls allowed.
- * Only houses named as test houses (`isTestHouseName`) are ever touched.
+ * Only houses named as test houses (`isTestHouseName`) are ever touched, and a
+ * closed former „Testhaus" (6816m).
  */
 
 import { getTestBridge } from '@/app/lib/testmode/app-bridge';
 import { sendText } from '@/app/lib/testmode/peer';
+import { TESTHAUS_NAME } from '@/app/lib/testmode/roles-api';
 import { isTestHouseName, receiptText, trailText } from '@/app/lib/testmode/test-text';
 import { lookupHouseInvite, sendHouseJoin, tryOwnerAuth } from '@/app/lib/house-actions';
 import { loadSpaces, memberHasDevice } from '@/app/lib/spaces-domain';
@@ -201,10 +203,15 @@ export async function leaveTestHouses(peer: string, nonce: string): Promise<void
   await sendText(peer, receiptText(nonce));
 }
 
-/** Clears the test houses of partners that their founder closed. */
+/**
+ * Clears the test houses of partners that their founder closed. 6816m: also a
+ * former standing Testhaus — its founder may be asleep, so whose it was is not
+ * asked; only a dead one goes, the standing one never.
+ */
 export async function clearClosedTestHouses(partnerIds: ReadonlySet<string>): Promise<void> {
   for (const sp of loadSpaces()) {
-    if (!isSpaceDead(sp.id) || !isTestHouseName(sp.name) || !partnerIds.has(sp.founderId)) continue;
+    if (!isSpaceDead(sp.id)) continue;
+    if (sp.name !== TESTHAUS_NAME && !(isTestHouseName(sp.name) && partnerIds.has(sp.founderId))) continue;
     if (held?.spaceId === sp.id) await releaseHouseCall();
     await purgeSpaceData(sp.id).catch(() => {});
   }
