@@ -45,7 +45,6 @@ import type {
   TimeBlockException,
   DoNotDisturbSettings,
   DndNotificationMode,
-  Tab,
 } from "@/app/types";
 import { SortableList, moveItem, useSortableItem } from "@/app/components/ui/DragDrop";
 import { toDateStr } from "@/app/lib/calendar-grid";
@@ -68,7 +67,7 @@ import {
 import { Palmtree } from "lucide-react";
 import { createPortal } from "react-dom";
 import { PageBar, PageDeleteQuestion } from "./PageBar";
-import { readLocal } from "@/app/lib/local-store";
+import { categoryChoices } from "@/app/lib/menschen-tabs";
 
 
 /** Zeitblock-Farbe: gespeicherter Wert (Ton-Name, freie Farbe seit 4319, alter
@@ -141,47 +140,38 @@ const WEEKDAY_INDICES = [0, 1, 2, 3, 4, 5, 6]; // Mon-Sun
 
 // ── Contact/List helpers for DND picker ───────────────────────────────────
 
-const DEFAULT_TABS: Tab[] = [
-  { id: "all", label: "Alle" },
-  { id: "family", label: "Familie" },
-  { id: "friends", label: "Freunde" },
-  { id: "work", label: "Arbeit" },
-  { id: "child", label: "Kinder" },
-  { id: "other", label: "Sonstige" },
-];
-
-function loadTabs(): Tab[] {
-  try {
-    const saved = JSON.parse(readLocal('aregoland_tabs') ?? '');
-    if (Array.isArray(saved) && saved.length > 0) return saved;
-  } catch { /* ignore */ }
-  return DEFAULT_TABS;
-}
-
 interface PickerEntry {
   id: string;
   label: string;
   kind: 'contact' | 'list';
 }
 
-function loadPickerEntries(): PickerEntry[] {
+/** `allowedContacts` names a whole list by this prefix. */
+const LIST_PREFIX = 'list:';
+
+/**
+ * The lists first, then the contacts. A list is „Freunde", a category contacts
+ * carry or an own tab of „Menschen" (7074, `categoryChoices`), so none is
+ * offered that can hold nobody; one already chosen (`chosen`) stays, so it can
+ * be taken out. A list without a name here (a tab of another device) is left
+ * out — a chosen one shows as „Unbekannt", never as a raw id.
+ */
+function loadPickerEntries(chosen: readonly string[], t: (key: string, opts?: Record<string, unknown>) => string): PickerEntry[] {
   const contacts: PickerEntry[] = loadContacts().map((c) => ({
     id: c.deviceId,
     label: resolvePeerLabel(c.deviceId, c.displayName),
     kind: 'contact' as const,
   }));
-  const tabs = loadTabs().filter(t => t.id !== 'all' && !t.hidden);
-  const lists: PickerEntry[] = tabs.map((t) => ({
-    id: `list:${t.id}`,
-    label: t.label,
-    kind: 'list' as const,
-  }));
+  const keep = chosen.filter((id) => id.startsWith(LIST_PREFIX)).map((id) => id.slice(LIST_PREFIX.length));
+  const lists: PickerEntry[] = categoryChoices(keep, t)
+    .filter((c) => c.label !== c.id)
+    .map((c) => ({ id: LIST_PREFIX + c.id, label: c.label, kind: 'list' as const }));
   return [...lists, ...contacts];
 }
 
 // ── Do-Not-Disturb Settings Sub-Form ──────────────────────────────────────
 
-function DndSettingsForm({
+export function DndSettingsForm({
   dnd, onChange,
 }: {
   dnd: DoNotDisturbSettings;
@@ -190,7 +180,6 @@ function DndSettingsForm({
   const { t } = useTranslation();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pickerSearch, setPickerSearch] = useState('');
-  const entries = useMemo(() => loadPickerEntries(), []);
 
   const modes: { value: DndNotificationMode; label: string }[] = [
     { value: 'silent', label: t('calendar.dndSilent') },
@@ -199,6 +188,9 @@ function DndSettingsForm({
   ];
 
   const selected = dnd.allowedContacts ?? [];
+  // What was chosen when the form opened stays offered after it is taken out.
+  const [chosenAtOpen] = useState(selected);
+  const entries = useMemo(() => loadPickerEntries(chosenAtOpen, t), [chosenAtOpen, t]);
   const toggleEntry = (id: string) => {
     const next = selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id];
     onChange({ ...dnd, allowedContacts: next });
@@ -213,7 +205,7 @@ function DndSettingsForm({
   // Listen-Kennung (`list:…`) findet dort ohnehin nichts und bekommt denselben
   // Platzhalter.
   const labelFor = (id: string) => entries.find(e => e.id === id)?.label ?? resolvePeerLabel(id);
-  const kindFor = (id: string) => entries.find(e => e.id === id)?.kind ?? 'contact';
+  const kindFor = (id: string) => (id.startsWith(LIST_PREFIX) ? 'list' : 'contact');
 
   const filtered = entries.filter(e =>
     !pickerSearch || e.label.toLowerCase().includes(pickerSearch.toLowerCase())

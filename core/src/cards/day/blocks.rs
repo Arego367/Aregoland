@@ -22,7 +22,8 @@
 //! * The stored blocks in rank order, a window that is valid (no run over
 //!   midnight), the block at a minute (the first in rank wins), the
 //!   do-not-disturb of the running block and its whitelist (a contact, or a
-//!   list `list:<tab>` resolved over the contact categories).
+//!   list `list:<tab>` resolved over the contact categories; a contact without
+//!   an entry is in „friends").
 //!
 //! Where the web handed back the very block it got, the answer says so — the
 //! index (`onDate`, `atMinute`), `true` (`resolve`), `null` per unchanged
@@ -572,16 +573,31 @@ pub fn active(cx: &Context, date: Option<&Jv>, weekday: Option<&Jv>, minutes: Op
     Ok(Jv::Obj(o))
 }
 
-/// The contacts of a list (tab) over `aregoland_contact_categories`.
+/// A contact's list without an entry of its own (card 4 `categories.rs`
+/// `DEFAULT_CATEGORY`; the start module's, so named here again).
+const DEFAULT_LIST: &str = "friends";
+
+/// Whether `device` is one of my contacts.
+fn is_contact(cx: &Context, device: &Jv) -> bool {
+    let list = store::read(cx, &keys::AREGOLAND_CONTACTS).as_deref().and_then(Jv::parse);
+    matches!(list, Some(Jv::Arr(a)) if a.iter().any(|c| c.get("deviceId").is_some_and(|id| same_value_zero(id, device))))
+}
+
+/// Whether the list (tab) holds this contact, over
+/// `aregoland_contact_categories`. A contact without an entry counts as
+/// „friends", as everywhere (7074); an empty entry is in no list, and a
+/// stranger or a group is never a friend by default.
 fn in_list(cx: &Context, tab: &Jv, device: &Jv) -> bool {
     let raw = store::read(cx, &keys::AREGOLAND_CONTACT_CATEGORIES);
-    let Some(v) = raw.as_deref().map_or(Some(Jv::Obj(JsObject::new())), Jv::parse) else { return false };
-    let entries: Vec<(Jv, &Jv)> = match &v {
-        Jv::Obj(o) => o.iter().map(|(k, c)| (Jv::s(k), c)).collect(),
-        Jv::Arr(a) => a.iter().enumerate().map(|(i, c)| (Jv::s(&i.to_string()), c)).collect(),
-        _ => Vec::new(),
+    let own = match raw.as_deref().and_then(Jv::parse) {
+        Some(Jv::Obj(o)) => o.iter().find(|(k, _)| same_value_zero(&Jv::s(k), device)).map(|(_, c)| c.clone()),
+        _ => None,
     };
-    entries.into_iter().any(|(id, cats)| matches!(cats, Jv::Arr(c) if c.iter().any(|x| same_value_zero(x, tab))) && same_value_zero(&id, device))
+    match own {
+        Some(Jv::Arr(c)) => c.iter().any(|x| same_value_zero(x, tab)),
+        Some(_) => false,
+        None => same_value_zero(tab, &Jv::s(DEFAULT_LIST)) && is_contact(cx, device),
+    }
 }
 
 /// `isInBlockWhitelist`: the contact directly, or through a list.

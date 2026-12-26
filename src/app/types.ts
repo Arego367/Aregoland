@@ -125,12 +125,6 @@ export interface Contact {
   description?: string;
 }
 
-export interface Tab {
-  id: string;
-  label: string;
-  hidden?: boolean;
-}
-
 export type RecurrenceFreq = 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
 
 export type InviteStatus = 'pending' | 'accepted' | 'declined' | 'maybe';

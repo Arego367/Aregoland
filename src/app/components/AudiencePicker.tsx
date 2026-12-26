@@ -7,6 +7,7 @@ import RadioCardGroup from "./RadioCardGroup";
 import NoticeBox from "./NoticeBox";
 import { loadContacts, isBlocked } from "@/app/auth/contacts";
 import { loadContactCategories } from "@/app/lib/contact-categories";
+import { NEW_CONTACT_CATEGORIES } from "@/app/lib/privacy-visibility";
 import { categoryChoices } from "@/app/lib/menschen-tabs";
 import { resolveSenderDisplayName } from "@/app/lib/app-helpers";
 import type { AbsenceAudience, AbsenceAudienceMode } from "@/app/lib/contact-absence";
@@ -100,10 +101,14 @@ export function AudienceSheet({ open, audience, onChange, onClose, outsideNote }
       .map((c) => ({ id: c.deviceId, name: resolveSenderDisplayName(c.deviceId) }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }, [open]);
-  const categories = useMemo(() => (open ? loadContactCategories() : {}), [open]);
+  // 7074: a contact without an entry of its own is a „friend", as for who receives it.
+  const categories = useMemo(() => {
+    const stored: Record<string, string[]> = open ? loadContactCategories() : {};
+    return (id: string): readonly string[] => stored[id] ?? NEW_CONTACT_CATEGORIES;
+  }, [open]);
   // 6084: the categories and own tabs, each by its label; a tab of another device is left out.
   const lists = useMemo(() => (open ? categoryChoices(audience.lists, t) : []), [open, audience.lists, t]);
-  const membersOf = (list: string) => people.filter((p) => (categories[p.id] ?? []).includes(list));
+  const membersOf = (list: string) => people.filter((p) => categories(p.id).includes(list));
 
   const modes: { value: AbsenceAudienceMode; label: string }[] = [
     { value: "all", label: t("absence.audienceAll") },
@@ -154,7 +159,7 @@ export function AudienceSheet({ open, audience, onChange, onClose, outsideNote }
             </div>
             <ul className="divide-y divide-line">
               {people.map((p) => {
-                const via = (categories[p.id] ?? []).filter((c) => audience.lists.includes(c) && listLabel(c, t) !== null);
+                const via = categories(p.id).filter((c) => audience.lists.includes(c) && listLabel(c, t) !== null);
                 return (
                   <CheckRow
                     key={p.id}

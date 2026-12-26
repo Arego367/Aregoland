@@ -24,7 +24,8 @@ use crate::js::JsObject;
 use crate::jsv::jv::Jv;
 use crate::viewmodel::{Context, CoreError};
 
-/// A contact's category without an entry of its own.
+/// A contact's category without an entry of its own. Card 5 asks the same rule
+/// in its own module (`day/blocks.rs` `in_list`): change both together.
 pub const DEFAULT_CATEGORY: &str = "friends";
 
 #[derive(Debug, Clone)]
