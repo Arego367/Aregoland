@@ -15944,7 +15944,9 @@ const cloudIndex = scenarioOf({
  * gone again at the end. `no-storage`: in a made-up house whose storage this
  * device does not hold, neither a final delete nor a folder delete nor an
  * accepted request takes a record away. `dialog`: the real house tab says why
- * inside the open dialog. Deleting real bytes at a provider stays by hand (P3).
+ * inside the open dialog. `date` (6877): on both real screens „Lösch-Datum
+ * entfernen" takes the stored date away. Deleting real bytes at a provider
+ * stays by hand (P3).
  */
 const cloudTrash = scenarioOf({
   id: 'connection.cloud-trash',
@@ -15959,6 +15961,7 @@ const cloudTrash = scenarioOf({
     try {
       await ctx.step('trash', () => check.ownTrashDelete(who, own));
       await ctx.step('restore', () => check.ownTrashRestore(who, own));
+      await ctx.step('date', () => check.deleteDateDialog(ctx.signal, who, own));
       await ctx.step('purge', () => check.ownTrashPurge(who, own));
     } finally {
       await check.ownTrashTidy(who, own);

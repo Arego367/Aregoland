@@ -10,13 +10,14 @@
  * House cloud: a made-up house whose storage no device holds. Its records are
  * laid straight into this device's index, without a proof and without a
  * message; no house of that id exists, so nobody is told anything either.
+ * Only the dates of `deleteDateDialog` go the app's own way.
  */
 
-import { createElement } from 'react';
+import { createElement, type ReactElement } from 'react';
 import { flushSync } from 'react-dom';
 import i18n from '@/i18n/i18n';
 import type { getSigningKey } from '@/app/auth/identity';
-import { createFileBookmark, createFolder, deleteFile, deleteFolder, listFiles, listFolders, listTrashFiles, purgeFile, restoreFile } from '@/app/lib/cloud-api';
+import { createFileBookmark, createFolder, deleteFile, deleteFolder, listFiles, listFolders, listTrashFiles, purgeFile, restoreFile, setUserFileDeletableAfter } from '@/app/lib/cloud-api';
 import { decideSpaceCloudFileDeleteRequest, deleteSpaceFolder, listSpaceCloudFileDeleteRequests, purgeSpaceFile } from '@/app/lib/space-cloud-api';
 import {
   internalRemoveSpaceRecord, internalSaveSpaceRecord, readSpaceRecord, readSpaceRecords, SPACE_INDEX_CHANGE_EVENTS,
@@ -139,6 +140,20 @@ export async function houseTrashNoStorage({ deviceId, key }: TrashWho, o: HouseT
   }
 }
 
+const SCREEN = 'position:fixed;left:-10000px;top:0;width:390px;height:844px;overflow:auto';
+
+/** Looks until something is there, at most 5 s; `what` is the red. */
+const lookFor = (signal: AbortSignal) => async <T>(what: string, look: () => T | null | undefined | false): Promise<T> => {
+  for (const end = Date.now() + 5_000; ;) {
+    const hit = look();
+    if (hit) return hit;
+    if (signal.aborted || Date.now() > end) throw new Error(what);
+    await new Promise((r) => setTimeout(r, 50));
+  }
+};
+
+const button = (at: ParentNode, words: string) => [...at.querySelectorAll('button')].find((b) => b.textContent?.trim() === words || b.getAttribute('aria-label') === words);
+
 /**
  * The real „Wolke" tab of a house: „Annehmen und löschen" without the storage
  * says why IN the open dialog, and a sync reload behind it leaves it there
@@ -146,16 +161,8 @@ export async function houseTrashNoStorage({ deviceId, key }: TrashWho, o: HouseT
  */
 export async function houseTrashDialog(signal: AbortSignal, { deviceId, key }: TrashWho, o: HouseTrash): Promise<void> {
   const { default: SpaceCloudTab } = await import('@/app/components/SpaceCloudTab');
-  const { host, root, done } = probeRoot(signal, 'position:fixed;left:-10000px;top:0;width:390px;height:844px;overflow:auto');
-  const until = async <T>(what: string, look: () => T | null | undefined | false): Promise<T> => {
-    for (const end = Date.now() + 5_000; ;) {
-      const hit = look();
-      if (hit) return hit;
-      if (signal.aborted || Date.now() > end) throw new Error(what);
-      await new Promise((r) => setTimeout(r, 50));
-    }
-  };
-  const button = (at: ParentNode, words: string) => [...at.querySelectorAll('button')].find((b) => b.textContent?.trim() === words || b.getAttribute('aria-label') === words);
+  const { host, root, done } = probeRoot(signal, SCREEN);
+  const until = lookFor(signal);
   const dialog = () => [...document.querySelectorAll<HTMLElement>('[role="dialog"],[role="alertdialog"]')]
     .find((d) => d.getAttribute('data-state') !== 'closed' && d.textContent?.includes(t('spaceCloud.deleteRequestDecideTitle')));
   const reason = t('spaceCloud.purgeNeedsBridge');
@@ -172,6 +179,68 @@ export async function houseTrashDialog(signal: AbortSignal, { deviceId, key }: T
     await new Promise((r) => setTimeout(r, 500));
     if (!dialog()?.textContent?.includes(reason)) throw new Error('nach einem Abgleich im Hintergrund ist die Meldung im Fenster weg');
     allThere(o, 'im Fenster angenommen');
+  } finally {
+    done();
+  }
+}
+
+// ── The delete date ──────────────────────────────────────────────────────────
+
+const DATE = '2031-05-04';
+
+/**
+ * 6877: „Lösch-Datum setzen" on the real screens, own cloud and house cloud.
+ * „Speichern" keeps the date the window shows, „Lösch-Datum entfernen" takes it
+ * away — until 6877 that button saved the old date once more.
+ */
+export async function deleteDateDialog(signal: AbortSignal, { deviceId, key }: TrashWho, own: OwnTrash): Promise<void> {
+  await setUserFileDeletableAfter(key, deviceId, own.file, DATE);
+  const ownDate = async () => (await listFiles(deviceId, own.folder)).find((f) => f.id === own.file)?.deletable_after ?? null;
+  const { default: CloudScreen } = await import('@/app/components/CloudScreen');
+  const nothing = () => {};
+  await dateOn(signal, 'eigene Wolke', 'cloud', OWN_FOLDER, 'Testlauf 1', ownDate, createElement(CloudScreen, {
+    onBack: nothing, onOpenProfile: nothing, onOpenQRCode: nothing, onOpenSettings: nothing, onOpenCloudSettings: nothing,
+  }));
+
+  const house = houseTrashOpen(deviceId);
+  try {
+    const file = readSpaceRecord<SpaceIndexFileRecord>('file', house.file);
+    if (!file || !internalSaveSpaceRecord('file', { ...file, updatedAt: new Date().toISOString(), deletableAfter: DATE })) throw new Error('die Haus-Wolke nahm das Lösch-Datum nicht an');
+    const houseDate = async () => readSpaceRecord<SpaceIndexFileRecord>('file', house.file)?.deletableAfter ?? null;
+    const { default: SpaceCloudTab } = await import('@/app/components/SpaceCloudTab');
+    await dateOn(signal, 'Haus-Wolke', 'spaceCloud', 'Testlauf Ordner', 'testlauf.txt', houseDate, createElement(SpaceCloudTab, {
+      spaceId: HOUSE, spaceName: 'Testlauf', actorDeviceId: deviceId, signingKey: key, canWrite: true, canDelete: true,
+    }));
+  } finally {
+    houseTrashTidy();
+  }
+}
+
+async function dateOn(
+  signal: AbortSignal, where: string, words: 'cloud' | 'spaceCloud', folder: string, name: string,
+  stored: () => Promise<string | null>, screen: ReactElement,
+): Promise<void> {
+  const until = lookFor(signal);
+  const title = t(`${words}.setDeletableAfter`);
+  const { host, root, done } = probeRoot(signal, SCREEN);
+  const dialog = () => [...document.querySelectorAll<HTMLElement>('[role="dialog"]')]
+    .find((d) => d.getAttribute('data-state') !== 'closed' && button(d, t(`${words}.setDeletableAfterClear`)));
+  const press = async (label: string) => {
+    const dots = await until(`${where}: das Menü der Datei fehlt`, () => button(host, t(`${words}.entryMenu`, { name })));
+    dots.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch', button: 0 }));
+    dots.click();
+    (await until(`${where}: „${title}" fehlt im Menü`, () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((m) => m.textContent?.trim() === title))).click();
+    const d = await until(`${where}: das Fenster zum Lösch-Datum geht nicht auf`, dialog);
+    (await until(`${where}: „${label}" fehlt im Fenster`, () => button(d, label))).click();
+    await until(`${where}: nach „${label}" bleibt das Fenster offen`, () => !dialog());
+  };
+  try {
+    flushSync(() => root.render(screen));
+    (await until(`${where}: der Ordner steht nicht da`, () => button(host, t(`${words}.openFolder`, { name: folder })))).click();
+    await press(t('common.save'));
+    if (await stored() !== DATE) throw new Error(`${where}: nach dem Speichern steht „${await stored()}" statt „${DATE}"`);
+    await press(t(`${words}.setDeletableAfterClear`));
+    if (await stored() !== null) throw new Error(`${where}: „${t(`${words}.setDeletableAfterClear`)}" ließ das Datum „${await stored()}" stehen`);
   } finally {
     done();
   }

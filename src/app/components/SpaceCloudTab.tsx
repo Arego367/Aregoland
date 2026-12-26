@@ -831,14 +831,14 @@ export default function SpaceCloudTab({
   // 1226b: Lösch-Kennzeichen-Setzen pro Haus-Wolke-Datei.
   const [deletableAfterTarget, setDeletableAfterTarget] = useState<SpaceCloudFile | null>(null);
   const [deletableAfterValue, setDeletableAfterValue] = useState('');
-  const handleSubmitDeletableAfter = useCallback(async () => {
+  // 6877: the date comes in as an argument — the state still holds the old one in the tap that clears it.
+  const handleSubmitDeletableAfter = useCallback(async (date: string | null) => {
     if (!deletableAfterTarget || !signingKey) return;
     setBusy('deletable-after');
     setDialogError(null);
     try {
-      const value = deletableAfterValue.trim();
       await setSpaceFileDeletableAfter(
-        signingKey, actorDeviceId, spaceId, deletableAfterTarget.id, value || null,
+        signingKey, actorDeviceId, spaceId, deletableAfterTarget.id, date?.trim() || null,
         await loadManageGrant(),
       );
       setDeletableAfterTarget(null);
@@ -849,7 +849,7 @@ export default function SpaceCloudTab({
     } finally {
       setBusy(null);
     }
-  }, [deletableAfterTarget, deletableAfterValue, signingKey, actorDeviceId, spaceId, reload, loadManageGrant]);
+  }, [deletableAfterTarget, signingKey, actorDeviceId, spaceId, reload, loadManageGrant]);
 
   // 1253b (Card 10.18): Tag-Liste anpassen — Diff gegen Bestand, dann
   // Add/Remove sequenziell gegen die Single-Tag-Endpoints (Sub 1253a).
@@ -2549,7 +2549,7 @@ export default function SpaceCloudTab({
               <Button
                 variant="soft"
                 tone="warning"
-                onClick={() => { setDeletableAfterValue(''); void handleSubmitDeletableAfter(); }}
+                onClick={() => void handleSubmitDeletableAfter(null)}
                 disabled={busy === 'deletable-after'}
               >
                 {t('spaceCloud.setDeletableAfterClear')}
@@ -2561,7 +2561,7 @@ export default function SpaceCloudTab({
                   </Button>
                 </DialogClose>
                 <Button
-                  onClick={() => void handleSubmitDeletableAfter()}
+                  onClick={() => void handleSubmitDeletableAfter(deletableAfterValue)}
                   disabled={busy === 'deletable-after'}
                 >
                   {t('common.save')}

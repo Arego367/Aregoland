@@ -10024,6 +10024,7 @@
           "steps": {
             "trash": "Gelöschte Datei steht im Papierkorb",
             "restore": "Wiederhergestellte Datei steht wieder im Ordner",
+            "date": "Lösch-Datum lässt sich in beiden Wolken wieder entfernen",
             "purge": "Endgültig gelöscht ist weg, ein Ordner nimmt alles mit",
             "no-storage": "Ohne den Speicher des Hauses bleibt alles stehen",
             "dialog": "Offenes Fenster sagt, warum nichts gelöscht wurde"

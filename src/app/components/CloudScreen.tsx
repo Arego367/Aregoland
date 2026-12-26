@@ -784,13 +784,13 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
   // unten getriggert.
   const [deletableAfterTarget, setDeletableAfterTarget] = useState<CloudFile | null>(null);
   const [deletableAfterValue, setDeletableAfterValue] = useState('');
-  const handleSubmitDeletableAfter = useCallback(async () => {
+  // 6877: the date comes in as an argument — the state still holds the old one in the tap that clears it.
+  const handleSubmitDeletableAfter = useCallback(async (date: string | null) => {
     if (!deletableAfterTarget || !signingKey || !owner) return;
     setBusy('deletable-after');
     setDialogError(null);
     try {
-      const value = deletableAfterValue.trim();
-      await setUserFileDeletableAfter(signingKey, owner, deletableAfterTarget.id, value || null);
+      await setUserFileDeletableAfter(signingKey, owner, deletableAfterTarget.id, date?.trim() || null);
       setDeletableAfterTarget(null);
       setDeletableAfterValue('');
       await reload();
@@ -799,7 +799,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
     } finally {
       setBusy(null);
     }
-  }, [deletableAfterTarget, deletableAfterValue, signingKey, owner, reload]);
+  }, [deletableAfterTarget, signingKey, owner, reload]);
 
   // 1253b (Card 10.18): Tag-Liste anpassen — Diff gegen Bestand, dann
   // Add/Remove sequenziell gegen die Single-Tag-Endpoints (Sub 1253a).
@@ -2261,7 +2261,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
               <Button
                 variant="soft"
                 tone="warning"
-                onClick={() => { setDeletableAfterValue(''); void handleSubmitDeletableAfter(); }}
+                onClick={() => void handleSubmitDeletableAfter(null)}
                 disabled={busy === 'deletable-after'}
               >
                 {t('cloud.setDeletableAfterClear')}
@@ -2273,7 +2273,7 @@ export default function CloudScreen({ onBack, onOpenProfile, onOpenQRCode, onOpe
                   </Button>
                 </DialogClose>
                 <Button
-                  onClick={() => void handleSubmitDeletableAfter()}
+                  onClick={() => void handleSubmitDeletableAfter(deletableAfterValue)}
                   disabled={busy === 'deletable-after'}
                 >
                   {t('common.save')}
