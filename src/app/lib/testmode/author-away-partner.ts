@@ -33,7 +33,7 @@ import { getTestBridge } from '@/app/lib/testmode/app-bridge';
 import { holdForHouseCall, isRoundBusy } from '@/app/lib/testmode/partner-half';
 import { receiptText, sendText } from '@/app/lib/testmode/peer';
 import { trailText } from '@/app/lib/testmode/test-text';
-import { awaySwitchInstalled, comeBack, stepAway } from '@/app/lib/testmode/away';
+import { awaySwitchInstalled, comeBack, giveAwayTurn, stepAway, takeAwayTurn } from '@/app/lib/testmode/away';
 import { ownTesthaus, pause, waitHeard, writeHouse } from '@/app/lib/testmode/post-block-partner';
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { getSigningKey } from '@/app/auth/identity';
@@ -113,8 +113,8 @@ export async function authorAwayFounder(peer: string, nonce: string): Promise<vo
   const me = hausIdentity(sp.id) ?? identity;
 
   const giveUp = Date.now() + AUTHOR_AWAY_FREE_WAIT_MS;
-  while (isRoundBusy() || calls.inCall()) {
-    if (Date.now() > giveUp) return say(nonce, `das Gerät des Gründers wurde nicht frei (${calls.inCall() ? 'ein Anruf läuft' : 'ein eigenes Szenario läuft'})`);
+  while (isRoundBusy() || calls.inCall() || !takeAwayTurn()) {
+    if (Date.now() > giveUp) return say(nonce, `das Gerät des Gründers wurde nicht frei (${calls.inCall() ? 'ein Anruf läuft' : isRoundBusy() ? 'ein eigenes Szenario läuft' : 'ein früherer Auftrag hält es noch vom Server fern'})`);
     await pause(2_000);
   }
   holdForHouseCall(Date.now() + AUTHOR_AWAY_MS + 2 * AUTHOR_AWAY_END_WAIT_MS + 2 * AUTHOR_AWAY_JOIN_MS);
@@ -181,6 +181,7 @@ export async function authorAwayFounder(peer: string, nonce: string): Promise<vo
       await purgeChannelData(channelId).catch(() => {});
     }
     holdForHouseCall(null);
+    giveAwayTurn();
   }
   await (errors.length ? say(nonce, errors.join('; ')) : sendText(peer, receiptText(nonce)));
 }

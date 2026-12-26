@@ -17,6 +17,7 @@ import {
   generateKeyPackageBatch,
   storePrivatePackages,
   fetchKeyPackageForUser,
+  learnedKeyPackageHere,
   replenishHandshakeKeyPackages,
   keyPackageBatchSize,
   type GeneratedKeyPackage,
@@ -53,6 +54,7 @@ import type { SigningKey } from '@/app/auth/crypto';
 import type { UserIdentity } from '@/app/auth/identity';
 import { getSigningKey } from '@/app/auth/identity';
 import { actsForFounder } from '@/app/lib/founder-acting';
+import { logDiag, shortId } from '@/app/lib/diagnostics';
 import {
   isNodeLeafId,
   planMlsMembership,
@@ -300,6 +302,46 @@ async function commitRemovesAndBroadcast(args: {
   return { newEpoch: result.newEpoch, removedCount: result.removedCount };
 }
 
+// ── 7095: a leaf without a state ───────────────────────────────────────────
+//
+// A device whose Welcome did not open has a leaf in the group and is therefore
+// never „missing“: nobody sent it another Welcome, and it read no message of
+// the house for good. It asks in the house's `space-mls:` room
+// (`node-mls.ts` `askForGroupAgain`); here the ask waits for the next reconcile.
+// The room does not prove who asks, so the ask carries nothing that is used:
+// the new package is one this device learned from that very device over their
+// pair room.
+
+/** One device is taken in anew at most this often. */
+const REJOIN_EVERY_MS = 5 * 60_000;
+const rejoinAsks = new Map<string, Set<string>>();
+const rejoinTakenAt = new Map<string, number>();
+
+function takeRejoins(spaceId: string): string[] {
+  const asked = [...(rejoinAsks.get(spaceId) ?? [])];
+  rejoinAsks.delete(spaceId);
+  return asked;
+}
+
+/** A `rejoin-request` from `deviceId` arrived in the house's room. */
+export async function noteRejoinRequest(spaceId: string, deviceId: unknown, now = Date.now()): Promise<void> {
+  if (typeof deviceId !== 'string' || !deviceId) return;
+  const [{ loadSpaces }, { hausIdentity }, { loadIdentity }] = await Promise.all([
+    import('@/app/lib/spaces-domain'), import('@/app/lib/identities/haus-identity'), import('@/app/auth/identity'),
+  ]);
+  const space = loadSpaces().find((s) => s.id === spaceId);
+  const me = hausIdentity(spaceId) ?? loadIdentity();
+  if (!space || !me || !actsForFounder(space, me)) return;
+  if (!resolveSpaceMemberDevices(space.members).devices.includes(deviceId)) return;
+  const key = `${spaceId}|${deviceId}`;
+  if (now - (rejoinTakenAt.get(key) ?? -Infinity) < REJOIN_EVERY_MS) return;
+  rejoinTakenAt.set(key, now);
+  const asked = rejoinAsks.get(spaceId) ?? new Set<string>();
+  asked.add(deviceId);
+  rejoinAsks.set(spaceId, asked);
+  await reconcileMlsMembershipForSpace({ space, identity: me });
+}
+
 /** Ergebnis eines Mitgliedschafts-Abgleichs (Aufgabe 340c). */
 export interface MlsReconcileResult {
   triggered: boolean;
@@ -354,11 +396,19 @@ export async function reconcileMlsMembership(args: {
   // Die Entscheidung selbst ist eine reine Funktion (`planMlsMembership`) — dort
   // steht auch, warum bei unvollständiger Auflösung NICHTS entfernt wird, und
   // dort ist sie ohne MLS und ohne Speicher prüfbar.
-  const { missing, stale } = planMlsMembership({
+  const plan = planMlsMembership({
     myDeviceId: args.myDeviceId,
     resolution,
     currentLeaves,
   });
+  // 7095: a device that asked to come in anew has a leaf it cannot use: that
+  // leaf goes and it gets a new one — only while a package of its is here, so
+  // an ask in another's name never leaves that one outside.
+  const again = takeRejoins(args.spaceId).filter((id) => id !== args.myDeviceId
+    && resolution.devices.includes(id) && currentLeaves.includes(id) && !plan.stale.includes(id) && learnedKeyPackageHere(id));
+  const missing = [...plan.missing, ...again];
+  const stale = [...plan.stale, ...again];
+  if (again.length) logDiag('connection', `mls:rejoin ${again.length}`, `house=${shortId(args.spaceId)}`);
 
   // 5986b: what to do and in which order — removes first (forward secrecy
   // has the lead), then the adds — is the core's (`switch-steps.ts`).

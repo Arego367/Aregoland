@@ -215,8 +215,8 @@ export async function replenishHandshakeKeyPackages(identity: string): Promise<s
 const learnedText = (): string | null => readLocal(LEARNED_KP_KEY);
 
 /** Legt im id-Handshake empfangene KeyPackages einer Geräte-ID als Pool ab
- *  (Vereinigung mit schon Gelerntem, dedupliziert, auf LEARNED_POOL_CAP
- *  gedeckelt — älteste fliegen bei Überlauf raus). Ändert sich der Pool
+ *  (7095: what the device offers now replaces what was learned — a package it
+ *  offers no more is spent; at most LEARNED_POOL_CAP). Ändert sich der Pool
  *  dadurch nicht, wird nichts geschrieben (4407). */
 export function storeLearnedKeyPackages(peerDeviceId: string, encodedPublics: string[]): void {
   const next = kpAsk<string | null>('learn', { text: learnedText(), peer: peerDeviceId, add: encodedPublics });
@@ -226,6 +226,11 @@ export function storeLearnedKeyPackages(peerDeviceId: string, encodedPublics: st
 /** Rückwärtskompatibler Einzel-Eintrag (delegiert an den Pool-Pfad). */
 export function storeLearnedKeyPackage(peerDeviceId: string, encodedPublic: string): void {
   if (encodedPublic) storeLearnedKeyPackages(peerDeviceId, [encodedPublic]);
+}
+
+/** 7095: is a package of this device here? Nothing is taken. */
+export function learnedKeyPackageHere(deviceId: string): boolean {
+  return kpAsk<{ kp: string | null }>('takeLearned', { text: learnedText(), device: deviceId }).kp !== null;
 }
 
 /** Konsumiert (entnimmt) EIN gelerntes KeyPackage der Geräte-ID für einen

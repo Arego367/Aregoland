@@ -37,7 +37,7 @@ import { TESTHAUS_FOUNDER_ROLE, type TestRoleName } from '@/app/lib/testmode/rol
 import { holdForHouseCall, isRoundBusy } from '@/app/lib/testmode/partner-half';
 import { historyWith, partners, receiptText, sendText } from '@/app/lib/testmode/peer';
 import { readTrailText, trailText } from '@/app/lib/testmode/test-text';
-import { awaySwitchInstalled, comeBack, stepAway } from '@/app/lib/testmode/away';
+import { awaySwitchInstalled, comeBack, giveAwayTurn, stepAway, takeAwayTurn } from '@/app/lib/testmode/away';
 import { hausIdentity, hausSignalScope } from '@/app/lib/identities/haus-identity';
 import { isSpaceDead } from '@/app/lib/space-death';
 import { loadSpaces, memberHasDevice, type Space } from '@/app/lib/spaces-domain';
@@ -141,8 +141,8 @@ export async function memberJoinFounder(peer: string, nonce: string): Promise<vo
   if (!awaySwitchInstalled()) return say('dieses Gerät kann nicht vom Server gehen (kein Test-App-Bündel)');
 
   const giveUp = Date.now() + MEMBER_JOIN_FREE_WAIT_MS;
-  while (isRoundBusy() || calls.inCall()) {
-    if (Date.now() > giveUp) return say(`das Gerät des Gründers wurde nicht frei (${calls.inCall() ? 'ein Anruf läuft' : 'ein eigenes Szenario läuft'})`);
+  while (isRoundBusy() || calls.inCall() || !takeAwayTurn()) {
+    if (Date.now() > giveUp) return say(`das Gerät des Gründers wurde nicht frei (${calls.inCall() ? 'ein Anruf läuft' : isRoundBusy() ? 'ein eigenes Szenario läuft' : 'ein früherer Auftrag hält es noch vom Server fern'})`);
     await pause(2_000);
   }
   holdForHouseCall(Date.now() + MEMBER_JOIN_LEAVE_WAIT_MS + MEMBER_JOIN_FOUNDER_MS + 3 * MEMBER_JOIN_BACK_WAIT_MS);
@@ -227,6 +227,7 @@ export async function memberJoinFounder(peer: string, nonce: string): Promise<vo
     if (swept.problems.length) errors.push(`Aufräumen nach dem Lauf: ${sweepText(swept)}`);
   } finally {
     holdForHouseCall(null);
+    giveAwayTurn();
   }
   await (errors.length ? say(errors.join('; ')) : sendText(peer, receiptText(nonce)));
 }

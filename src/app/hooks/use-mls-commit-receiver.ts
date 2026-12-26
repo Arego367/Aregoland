@@ -414,6 +414,10 @@ export function useMlsCommitReceiver(identity: UserIdentity | null) {
           if (entry.closed) return;
           await respondToResyncRequest(entry, msg);
         });
+      } else if (route === "rejoin-request") {
+        // 7095: a member's device without the group's state; only the device acting for the founder does something.
+        void import("@/app/lib/mls/auto-switch").then((m) => m.noteRejoinRequest(entry.spaceId, msg.senderDeviceId))
+          .catch((err) => console.warn("[mls] rejoin request not taken", entry.spaceId, err));
       } else if (route === "resync-tree") {
         // Nur der adressierte Anfrager verarbeitet die Tree-Antwort (mlsBroadcastRoute).
         entry.queue = entry.queue.then(async () => {

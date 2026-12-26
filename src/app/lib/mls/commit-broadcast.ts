@@ -71,7 +71,11 @@ import { mlsPublishAnswer, mlsPublishAnswerMs } from './small-rules';
 // dem das hinterherhängende Gerät per External-Commit (RFC 9420 §12.4.3.2,
 // `joinGroupExternal` resync) wieder aufschließt. Reiner P2P-Live-Austausch über
 // denselben WS-Raum — kein Server-Speicher, kein Briefkasten.
-export type MlsBroadcastKind = 'commit' | 'application' | 'resync-request' | 'resync-tree';
+//
+// 7095: `rejoin-request` — a member's device holds no state of the group
+// although it may have a leaf in it (its Welcome did not open). It only asks;
+// the device acting for the founder takes it in anew (`auto-switch.ts` `noteRejoinRequest`).
+export type MlsBroadcastKind = 'commit' | 'application' | 'resync-request' | 'resync-tree' | 'rejoin-request';
 
 export interface MlsBroadcastMessage {
   /** Wire-Marker; Foundation 1215 hat 'mls-rfc9420-v1'. */
@@ -98,13 +102,13 @@ export interface MlsBroadcastMessage {
   targetDeviceId?: string;
 }
 
-/** A socket frame that is a broadcast: the wire marker and one of the four kinds. */
+/** A socket frame that is a broadcast: the wire marker and one of the five kinds. */
 export function isMlsBroadcastMessage(data: unknown): boolean {
   return houseRoles<boolean>('isMlsBroadcastMessage', { data: T(data) });
 }
 
 /** What the receiver does with a broadcast: its own echo and a tree answer for another device are ignored. */
-export type MlsBroadcastRoute = 'ignore' | 'commit' | 'resync-request' | 'resync-tree';
+export type MlsBroadcastRoute = 'ignore' | 'commit' | 'resync-request' | 'resync-tree' | 'rejoin-request';
 
 export function mlsBroadcastRoute(msg: MlsBroadcastMessage, myDeviceId: string): MlsBroadcastRoute {
   return houseRoles<MlsBroadcastRoute>('mlsBroadcastRoute', { msg: T(msg), myDeviceId: T(myDeviceId) });

@@ -13,6 +13,7 @@ import { initIdentityContactsSync } from "@/app/lib/identities/identity-contacts
 import { staggerConnects, type ConnectStagger } from "@/app/lib/connect-stagger";
 import { useP2PHandlers } from "@/app/hooks/use-p2p-handlers";
 import { useMlsCommitReceiver } from "@/app/hooks/use-mls-commit-receiver";
+import { useMlsGroupDuty } from "@/app/hooks/use-mls-group-duty";
 import { useMlsKeyOffer } from "@/app/hooks/use-mls-key-offer";
 import { useInboxListener } from "@/app/hooks/use-inbox-listener";
 import { useCalendarSyncOutbox } from "@/app/hooks/use-calendar-sync-outbox";
@@ -184,6 +185,8 @@ export default function BackgroundPiece({ identity, manager, p2pHandlers, inboxL
   // 6832: a device not yet in a house's group offers the node its KeyPackage,
   // whatever screen is open. Opens no line.
   useMlsKeyOffer(identity);
+  // 7095: the device acting for the founder takes late members into the group.
+  useMlsGroupDuty(identity);
 
   // 2942ad: A level change takes along the houses stored under the old one —
   // also while the house screen is closed. `saveFsk` runs this on every change

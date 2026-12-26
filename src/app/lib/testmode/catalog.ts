@@ -20287,6 +20287,11 @@ function keepTesthausAlId(house: Space, alId: string | null | undefined): Space 
   return { ...house, alId };
 }
 
+/** A member this long in the house without its Welcome is a fault, not a wait. */
+const TESTHAUS_WELCOME_MS = 2 * 60 * 60_000;
+/** How long the founder waits for its app to take a missing member into the group (its look comes every 3 minutes). */
+const TESTHAUS_LEAF_WAIT_MS = 200_000;
+
 /**
  * 6525l (Aras Q1777, P186): the standing Testhaus runs on MLS — the
  * encryption of large houses — although it stands far below the threshold
@@ -20296,10 +20301,11 @@ function keepTesthausAlId(house: Space, alId: string | null | undefined): Space 
  * `belowThreshold`), the device's threshold stays, no other house switches.
  * The switch cannot be taken back (Aras knew it, Q1777). On the founder:
  * switched once and locked (`encryptionProtocol` 'mls', `testhaus:mls-switched`);
- * green when its copy says MLS and it holds the group. On a member: green
+ * green when its copy says MLS, it holds the group and every member has a leaf (7095). On a member: green
  * when its copy says MLS (the founder's sync or the node carry the mark,
  * 6553) and it holds the group; while the mark or its Welcome has not come
- * yet the step is skipped with that reason (`testhaus:mls-waiting`).
+ * yet the step is skipped with that reason (`testhaus:mls-waiting`), red once it
+ * has been a member for two hours (7095).
  */
 async function testhausMls(ctx: ScenarioContext, sp: Space): Promise<void> {
   const { identity } = getTestBridge();
@@ -20314,6 +20320,15 @@ async function testhausMls(ctx: ScenarioContext, sp: Space): Promise<void> {
     const now = loadSpaces().find((s) => s.id === sp.id) ?? sp;
     if (now.encryptionProtocol !== 'mls' || !(await groupHere())) {
       testhausDiag('mls-waiting', sp.id);
+      // 7095: a Welcome comes within minutes of joining; one still missing after hours will not come by itself.
+      const mine = now.members.find((m) => memberHasDevice(m, identity.deviceId));
+      const since = Date.parse(mine?.joinedAt ?? '');
+      if (now.encryptionProtocol === 'mls' && Date.now() - since > TESTHAUS_WELCOME_MS) {
+        await ctx.step('mls', async () => {
+          throw new Error(`dieses Gerät ist seit ${new Date(since).toISOString()} im Testhaus, hält aber die Hausgruppe nicht: das Willkommen des Gründers kam nie an — es kann keinen Beitrag des Hauses öffnen`);
+        });
+        return;
+      }
       ctx.skip('mls', now.encryptionProtocol !== 'mls'
         ? "this device's copy of the Testhaus does not say MLS yet — the founder's sync or the node brings the mark"
         : 'the Testhaus runs on MLS, this device waits for its Welcome into the group');
@@ -20333,14 +20348,36 @@ async function testhausMls(ctx: ScenarioContext, sp: Space): Promise<void> {
       return;
     }
     if (!(await groupHere())) throw new Error('das Testhaus steht auf MLS, aber der Gründer hält die Gruppe nicht');
+    // 7095: every member has its leaf. The app's own duty puts it there (`use-mls-group-duty.ts`,
+    // every 3 minutes on any screen); this step only looks, it takes nobody in.
+    const { listGroupMemberIdentities } = await import('@/app/lib/mls/group-manager');
+    const { getMlsRegistrationId } = await import('@/app/lib/mls');
+    const registrationId = await getMlsRegistrationId(sp.id);
+    const outside = async () => {
+      const leaves = await listGroupMemberIdentities(sp.id, registrationId);
+      return (loadSpaces().find((s) => s.id === sp.id) ?? sp).members.map((m) => m.deviceId).filter((id) => !leaves.includes(id));
+    };
+    const until = Date.now() + TESTHAUS_LEAF_WAIT_MS;
+    let missing = await outside();
+    while (missing.length && Date.now() < until && !ctx.signal.aborted) {
+      await new Promise((r) => setTimeout(r, 5_000));
+      missing = await outside();
+    }
+    if (missing.length) {
+      const known = await partners();
+      const names = missing.map((id) => known.find((p) => p.deviceId === id)?.role ?? id.slice(0, 8)).join(', ');
+      testhausDiag(`mls-outside:${names}`, sp.id);
+      throw new Error(`in der Hausgruppe fehlen ${names}: sie können keinen Beitrag des Testhauses öffnen (${TESTHAUS_LEAF_WAIT_MS / 1000} s gewartet; die App des Gründers nimmt sie auf, sobald sie ein Schlüsselpaket von ihnen hat)`);
+    }
     testhausDiag('mls', sp.id);
   });
 }
 
 const houseTesthaus = scenarioOf({
   id: 'house.testhaus',
-  // 5794e: the founder may take several roles in at once (each up to 150 s + 120 s).
-  timeoutMs: 360_000,
+  // 5794e: the founder may take several roles in at once (each up to 150 s + 120 s);
+  // 7095: then up to 200 s for the last leaf in the house's group.
+  timeoutMs: 580_000,
   async run(ctx) {
     const { identity } = getTestBridge();
     if (ctx.role !== TESTHAUS_FOUNDER_ROLE) {

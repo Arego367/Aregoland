@@ -13,6 +13,7 @@
 // Weck-Ruf bringt den Empfänger online) — konsistent mit 379a/d.
 
 import { houseRoles, houseText as T } from '@/app/lib/core/house-core';
+import { logDiag, shortId } from '@/app/lib/diagnostics';
 import { welcomeHoldAdd, welcomeHoldExpired, welcomeJoinGate, welcomeTakeGate, welcomeVerdictAct } from './welcome-hold';
 /*
  * 4018a: the Welcome's form and its sender's verdict are the core's (`core/src/cards/house/mls_group.rs`, card 6 6.141 part 11,
@@ -161,6 +162,8 @@ async function joinWelcome(inner: MlsWelcomeInner, myDeviceId: string): Promise<
     return true;
   } catch (err) {
     console.warn('[mls/welcome] Beitritt aus P2P-Welcome fehlgeschlagen', err);
+    // 7095: said where it can be read — a build carries no console lines.
+    logDiag('connection', 'mls:welcome-failed', `house=${shortId(inner.spaceId)} ${err instanceof Error ? err.message.slice(0, 80) : ''}`);
     return false;
   }
 }

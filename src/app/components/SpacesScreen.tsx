@@ -7489,38 +7489,8 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
     }
   }, [pageIdentity, meIn, spaces, founderActingTick]);
 
-  // 340c: Spät hinzukommende Geräte eines Mitglieds nachträglich in die
-  // bestehende MLS-Gruppe aufnehmen. Verbindet ein Mitglied ein Zweitgerät
-  // (addThisDeviceToEudi), bleibt `space.members` unverändert (gleiches Konto,
-  // ein Mitglieds-Eintrag) — der Gründer erfährt davon nur über die
-  // Konto→Geräte-Auflösung. Darum periodisch (und bei jeder Spaces-Änderung)
-  // für die eigenen, schon auf MLS laufenden Räume abgleichen. Läuft nur auf
-  // dem Gründer-Hauptgerät (Single-Writer wie der Switch); der Abgleich selbst
-  // ist ein No-Op, wenn keine Geräte fehlen.
-  useEffect(() => {
-    if (!pageIdentity) return;
-    let cancelled = false;
-    const reconcile = () => {
-      for (const space of spaces) {
-        // 3301 (H1) / 3510ac: the device acting for the founder, as THIS Haus knows me.
-        const identity = meIn(space.id);
-        if (!identity) continue;
-        if (space.encryptionProtocol !== 'mls') continue;
-        // Every other device offers the house's node its KeyPackage on every
-        // screen (3510dd; 6832: `use-mls-key-offer.ts`).
-        if (!actsForFounder(space, identity)) continue;
-        reconcileMlsMembershipForSpace({ space, identity }).then(result => {
-          if (cancelled || !result.triggered) return;
-          console.info('[mls/340c] Geräte nachgezogen', space.id, result.addedDevices);
-        }).catch(err => {
-          console.warn('[mls/340c] reconcileMlsMembershipForSpace fehlgeschlagen', err);
-        });
-      }
-    };
-    reconcile();
-    const handle = window.setInterval(reconcile, 3 * 60 * 1000);
-    return () => { cancelled = true; clearInterval(handle); };
-  }, [pageIdentity, meIn, spaces, founderActingTick]);
+  // 340c: late devices of a member come into the group, gone ones out — on
+  // every screen since 7095 (`use-mls-group-duty.ts`).
 
   // 3510am: the device acting for the founder keeps the house grants of its
   // nodes current (`node-grant-duty.ts`) — a node an admin paired gets its

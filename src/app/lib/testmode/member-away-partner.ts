@@ -27,7 +27,7 @@ import { getTestBridge } from '@/app/lib/testmode/app-bridge';
 import { holdForHouseCall, isRoundBusy } from '@/app/lib/testmode/partner-half';
 import { receiptText, sendText } from '@/app/lib/testmode/peer';
 import { trailText } from '@/app/lib/testmode/test-text';
-import { awaySwitchInstalled, comeBack, stepAway } from '@/app/lib/testmode/away';
+import { awaySwitchInstalled, comeBack, giveAwayTurn, stepAway, takeAwayTurn } from '@/app/lib/testmode/away';
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { isSpaceDead } from '@/app/lib/space-death';
 import { loadSpaces, memberHasDevice, type Space } from '@/app/lib/spaces-domain';
@@ -90,8 +90,8 @@ export async function memberAwayFounder(peer: string, nonce: string): Promise<vo
     .find((id) => id && id !== me && id !== sp.founderId && id !== peerRow?.deviceId) ?? peerRow?.deviceId ?? peer;
 
   const giveUp = Date.now() + MEMBER_AWAY_FREE_WAIT_MS;
-  while (isRoundBusy() || calls.inCall()) {
-    if (Date.now() > giveUp) return say(`das Gerät des Gründers wurde nicht frei (${calls.inCall() ? 'ein Anruf läuft' : 'ein eigenes Szenario läuft'})`);
+  while (isRoundBusy() || calls.inCall() || !takeAwayTurn()) {
+    if (Date.now() > giveUp) return say(`das Gerät des Gründers wurde nicht frei (${calls.inCall() ? 'ein Anruf läuft' : isRoundBusy() ? 'ein eigenes Szenario läuft' : 'ein früherer Auftrag hält es noch vom Server fern'})`);
     await pause(2_000);
   }
   // Nothing of this device's own round runs while it is away.
@@ -128,6 +128,7 @@ export async function memberAwayFounder(peer: string, nonce: string): Promise<vo
       try { removeProbeTask(sp.id, taskId); } catch { errors.push('die Prüf-Aufgabe ließ sich nicht wieder löschen'); }
     }
     holdForHouseCall(null);
+    giveAwayTurn();
   }
   await (errors.length ? say(errors.join('; ')) : sendText(peer, receiptText(nonce)));
 }

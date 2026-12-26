@@ -80,6 +80,27 @@ export function comeBack(): void {
   saying = null;
 }
 
+let halfRuns = false;
+
+/**
+ * 7095: only one partner half that steps off runs at a time. A member whose
+ * step went red asks again after half a minute, while the first half still
+ * holds this device off the server: the second one then waited for a node line
+ * nobody could open („der Knoten antwortete 45 s nicht auf den Eintritt …“,
+ * a red of its own that hid the first), and the first one's end would have
+ * brought the second one's absence to an early end. True: the turn is yours
+ * until {@link giveAwayTurn}.
+ */
+export function takeAwayTurn(): boolean {
+  if (halfRuns) return false;
+  halfRuns = true;
+  return true;
+}
+
+export function giveAwayTurn(): void {
+  halfRuns = false;
+}
+
 /** Is this device away right now? */
 export function isAway(now = Date.now()): boolean {
   return now < awayUntil;

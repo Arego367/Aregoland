@@ -141,6 +141,36 @@ export async function offerKeyPackageToHouseNodes(spaceId: string, myDeviceId: s
   }
 }
 
+/** 7095: a device without the group asks the founder's side this often. */
+const ASK_AGAIN_MS = 10 * 60_000;
+/** A Welcome that is on its way is given this long first. */
+const FIRST_ASK_AFTER_MS = 2 * 60_000;
+const askedAgain = new Map<string, number>();
+
+/**
+ * 7095: this device is in a house on MLS but holds no state of its group. When
+ * its Welcome did not open (made for a package already spent), it has a leaf
+ * all the same and counts as taken in — so it says it itself, in the house's
+ * `space-mls:` room; the device acting for the founder sends a new Welcome
+ * (`auto-switch.ts` `noteRejoinRequest`).
+ */
+export async function askForGroupAgain(spaceId: string, myDeviceId: string, now = Date.now()): Promise<boolean> {
+  const key = `${spaceId}|${myDeviceId}`;
+  const last = askedAgain.get(key);
+  if (last === undefined) { askedAgain.set(key, now - ASK_AGAIN_MS + FIRST_ASK_AFTER_MS); return false; }
+  if (now - last < ASK_AGAIN_MS) return false;
+  askedAgain.set(key, now);
+  const { getMlsRegistrationId, hasGroupForSpace, publishMlsBroadcast, encodeBroadcastMessage } = await import("@/app/lib/mls");
+  const registrationId = await getMlsRegistrationId(spaceId);
+  if (await hasGroupForSpace(spaceId, registrationId)) return false;
+  await publishMlsBroadcast({
+    spaceId,
+    message: encodeBroadcastMessage({ kind: "rejoin-request", mlsMessageBytes: new Uint8Array(0), epoch: 0, senderRegistrationId: registrationId, senderDeviceId: myDeviceId }),
+  });
+  logDiag("connection", "mls:rejoin-asked", `house=${shortId(spaceId)}`);
+  return true;
+}
+
 /** 3510dd: kind `mls_welcome_from_node` — join the house's group from the node's Welcome. */
 export async function takeNodeWelcome(msg: Record<string, unknown>, ctx: { spaceId: string; myDeviceId: string }): Promise<boolean> {
   const { joinWelcomeFromHouseNode } = await import("@/app/lib/mls/welcome");

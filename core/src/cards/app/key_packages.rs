@@ -268,6 +268,12 @@ impl KeyPackages {
     }
 
     /// `storeLearnedKeyPackages(peer, add)`: the store's new text, `null` when unchanged.
+    ///
+    /// 7095: what a device offers now IS its pool — it offers every package
+    /// whose private half it still holds. A learned one it offers no more is
+    /// spent; before, the lists were joined and the oldest was taken first, so a
+    /// second founder (chrome's Testhaus, then edge's) added a device with the
+    /// package the first one had used up, and its Welcome opened nothing.
     fn learn(&self, text: Option<String>, peer: Option<&Jv>, add: Option<&Jv>) -> Value {
         let Some(peer) = peer.filter(|p| p.truthy()) else { return Value::Null };
         let add = match add {
@@ -283,7 +289,7 @@ impl KeyPackages {
             _ => Vec::new(),
         };
         let mut merged: Vec<Jv> = Vec::new();
-        for kp in before.iter().chain(add.iter()) {
+        for kp in add.iter() {
             if !kp.truthy() || merged.iter().any(|m| same_value_zero(m, kp)) {
                 continue;
             }

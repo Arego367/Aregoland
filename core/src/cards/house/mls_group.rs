@@ -61,7 +61,7 @@ pub const OPS: [&str; 17] = [
 
 /// The broadcast's wire marker.
 pub const ALGO: &str = "mls-rfc9420-v1";
-pub const BROADCAST_KINDS: [&str; 4] = ["commit", "application", "resync-request", "resync-tree"];
+pub const BROADCAST_KINDS: [&str; 5] = ["commit", "application", "resync-request", "resync-tree", "rejoin-request"];
 /// The prefix of a Welcome outbox entry's key.
 pub const PENDING_KEY_PREFIX: &str = "welcome:";
 
@@ -407,7 +407,7 @@ pub(super) fn is_broadcast(data: Option<&Jv>) -> S<bool> {
 }
 
 /// What the receiver does with a broadcast (`handleMessage`): `ignore`,
-/// `commit`, `resync-request` or `resync-tree`.
+/// `commit`, `resync-request`, `resync-tree` or `rejoin-request` (7095).
 pub(super) fn route(msg: Option<&Jv>, my: Option<&Jv>) -> S<&'static str> {
     if pjs::same(pjs::index(msg, "senderDeviceId")?.as_ref(), my) {
         return Ok("ignore");
@@ -417,6 +417,8 @@ pub(super) fn route(msg: Option<&Jv>, my: Option<&Jv>) -> S<&'static str> {
         "commit"
     } else if pjs::is_text(kind.as_ref(), "resync-request") {
         "resync-request"
+    } else if pjs::is_text(kind.as_ref(), "rejoin-request") {
+        "rejoin-request"
     } else if pjs::is_text(kind.as_ref(), "resync-tree") {
         if pjs::same(pjs::index(msg, "targetDeviceId")?.as_ref(), my) { "resync-tree" } else { "ignore" }
     } else {

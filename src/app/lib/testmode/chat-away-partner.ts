@@ -38,7 +38,7 @@ import { holdForHouseCall, isRoundBusy } from '@/app/lib/testmode/partner-half';
 import { partners, receiptText, sendText } from '@/app/lib/testmode/peer';
 import { TESTHAUS_FOUNDER_ROLE } from '@/app/lib/testmode/roles-api';
 import { trailText } from '@/app/lib/testmode/test-text';
-import { awaySwitchInstalled, comeBack, stepAway } from '@/app/lib/testmode/away';
+import { awaySwitchInstalled, comeBack, giveAwayTurn, stepAway, takeAwayTurn } from '@/app/lib/testmode/away';
 import { ownTesthaus, pause, waitHeard, writeHouse } from '@/app/lib/testmode/post-block-partner';
 import { hausIdentity } from '@/app/lib/identities/haus-identity';
 import { loadSpaces, memberHasDevice, memberRoleList, setMemberRole, type Space, type SpaceMember } from '@/app/lib/spaces-domain';
@@ -117,8 +117,8 @@ export async function chatAwayFounder(peer: string, nonce: string): Promise<void
   const me = (hausIdentity(sp.id) ?? identity).deviceId;
 
   const giveUp = Date.now() + CHAT_AWAY_FREE_WAIT_MS;
-  while (isRoundBusy() || calls.inCall()) {
-    if (Date.now() > giveUp) return say(nonce, `das Gerät des Gründers wurde nicht frei (${calls.inCall() ? 'ein Anruf läuft' : 'ein eigenes Szenario läuft'})`);
+  while (isRoundBusy() || calls.inCall() || !takeAwayTurn()) {
+    if (Date.now() > giveUp) return say(nonce, `das Gerät des Gründers wurde nicht frei (${calls.inCall() ? 'ein Anruf läuft' : isRoundBusy() ? 'ein eigenes Szenario läuft' : 'ein früherer Auftrag hält es noch vom Server fern'})`);
     await pause(2_000);
   }
   holdForHouseCall(Date.now() + CHAT_AWAY_FOUNDER_MS + 6 * CHAT_AWAY_STEP_WAIT_MS);
@@ -196,6 +196,7 @@ export async function chatAwayFounder(peer: string, nonce: string): Promise<void
     const last = house();
     if (last) showHouse(last, me, [peer]);
     holdForHouseCall(null);
+    giveAwayTurn();
   }
   await (errors.length ? say(nonce, errors.join('; ')) : sendText(peer, receiptText(nonce)));
 }

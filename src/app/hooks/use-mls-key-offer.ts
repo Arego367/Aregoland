@@ -33,7 +33,11 @@ export function useMlsKeyOffer(identity: UserIdentity | null): void {
         const me = hausIdentity(space.id) ?? identity;
         if (actsForFounder(space, me)) continue;
         void import("@/app/lib/node-mls")
-          .then((m) => m.offerKeyPackageToHouseNodes(space.id, me.deviceId))
+          .then((m) => Promise.allSettled([
+            m.offerKeyPackageToHouseNodes(space.id, me.deviceId),
+            // 7095: … and asks the founder's side, when no Welcome opened here.
+            m.askForGroupAgain(space.id, me.deviceId),
+          ]))
           .catch(() => { /* the next look tries again */ });
       }
     };
