@@ -17687,7 +17687,8 @@ const relayMailbox = scenarioOf({
           await layBroken(m, [m.mailId]);
           rm.forgetDepositInMemory(`${box}|${m.id}`);
         }
-        const held = async () => (await heldDeposits(me, 3_600_000)).map((d) => d.key);
+        // No age limit: a shorter keep time than the app's would delete this device's own waiting parcels.
+        const held = async () => (await heldDeposits(me, Infinity)).map((d) => d.key);
         const before = await held();
         if (![stays, gone].every((m) => before.includes(`${box}|${m.id}`))) throw new Error('a failed deposit is not kept on this device');
         // The scenario's sends are in no queue: only these two are answered here, every other parcel is asked for as at start.
