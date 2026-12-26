@@ -10,6 +10,15 @@
  * das ist, sagt `Intl`, nicht eine eigene Tabelle.
  */
 
+/**
+ * The year for a short date, only when it is not this year (6582av): „So.,
+ * 26.12." a year ahead reads like today, „So., 26.12.2027" does not. Spread
+ * into the format options of a date that may lie in another year.
+ */
+export function yearIfOther(day: Date): { year?: "numeric" } {
+  return day.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" };
+}
+
 export type DateFieldPart = "day" | "month" | "year";
 
 export interface DateMask {

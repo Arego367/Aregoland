@@ -3,6 +3,7 @@ import { useTranslation } from "@/i18n/react";
 import type { Task, TaskPhoto } from "@/app/types";
 import { useAttachmentDataUrl } from "@/app/hooks/use-chat-media";
 import { ownShareableName, resolvePeerLabel } from "@/app/lib/app-helpers";
+import { yearIfOther } from "@/app/lib/date-field-format";
 import { parseTaskOccurrenceId, taskDoneBy } from "@/app/lib/tasks";
 
 /**
@@ -27,10 +28,11 @@ function StripPhoto({ attachmentId }: { attachmentId: string }) {
     : <span className="flex-1 min-w-0 h-full bg-surface-2" />;
 }
 
-/** „Sa., 14.11." in the app's language (a plain YYYY-MM-DD, read as a local day). */
+/** „Sa., 14.11." in the app's language (a plain YYYY-MM-DD, read as a local day), with the year when it is not this one. */
 export function shortDueDate(iso: string, lang: string): string {
   const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString(lang, { weekday: "short", day: "2-digit", month: "2-digit" });
+  const day = new Date(y, m - 1, d);
+  return day.toLocaleDateString(lang, { weekday: "short", day: "2-digit", month: "2-digit", ...yearIfOther(day) });
 }
 
 /** A round initial, as the people stand on a card. */

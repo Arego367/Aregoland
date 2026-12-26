@@ -316,7 +316,7 @@ private fun PersonLine(people: List<String>, due: String?) {
     val colors = Aregoland.colors
     val first = people.firstOrNull().orEmpty()
     val who = if (people.size > 1) label(R.string.day__taskPeopleMore, first, (people.size - 1).toString()) else first
-    val day = due?.let { dateText(it, "EEEddMM", appFormatLocale()) }
+    val day = due?.let { dateText(it, withOtherYear(it, "EEEddMM"), appFormatLocale()) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.size(24.dp).background(colors.accentSoft, CircleShape).clearAndSetSemantics {}, contentAlignment = Alignment.Center) {
             val name = first.trim()
@@ -464,6 +464,10 @@ internal fun dateText(iso: String, skeleton: String, locale: Locale): String {
     val at = runCatching { SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).parse(iso.take(10)) }.getOrNull() ?: return iso
     return SimpleDateFormat(SystemDate.getBestDateTimePattern(locale, skeleton), locale).format(at)
 }
+
+/** `yearIfOther`: [skeleton] with the year when [iso] does not lie in this year. */
+internal fun withOtherYear(iso: String, skeleton: String): String =
+    if (iso.take(4) == SimpleDateFormat("yyyy", Locale.ROOT).format(Date())) skeleton else skeleton + "y"
 
 internal const val CARD_TASKS = "tasks"
 private const val FOLD_BLOCKED = "tasks.blocked"

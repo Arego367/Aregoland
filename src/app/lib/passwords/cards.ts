@@ -24,6 +24,7 @@
  * day badge. The vault's screen waits for the module in its chunk loader.
  */
 
+import { yearIfOther } from "@/app/lib/date-field-format";
 import { definePot, registerJsonArrayPot, syncRemove, syncUpsert } from "@/app/lib/sync-engine";
 import { localKey } from "@/app/lib/local-store";
 import { actCard, CoreCard, queryCard, whenCards } from "@/app/lib/core/app-core";
@@ -247,12 +248,12 @@ export function countVaultCards(items: VaultCardItem[], today = localToday()): {
   return ask<{ cards: number; tickets: number }>({ q: "count", items: t(items), today: t(today) });
 }
 
-/** A ticket's day for its list badge, „Sa 14.11." — written in the app language (0.1.84). */
+/** A ticket's day for its list badge, „Sa 14.11." — written in the app language (0.1.84), with the year when it is not this one. */
 export function shortDay(date: string, locale: string): string {
   const [y, m, d] = date.split("-").map(Number);
   const day = new Date(y, m - 1, d);
   const wd = new Intl.DateTimeFormat(locale, { weekday: "short" }).format(day).replace(/\.$/, "");
-  const dm = new Intl.DateTimeFormat(locale, { day: "numeric", month: "numeric" }).format(day);
+  const dm = new Intl.DateTimeFormat(locale, { day: "numeric", month: "numeric", ...yearIfOther(day) }).format(day);
   return `${wd} ${dm}`;
 }
 

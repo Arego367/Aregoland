@@ -85,7 +85,7 @@ internal fun HouseTaskCard(task: HouseTaskRow, child: String?, paint: DayPaint, 
                 task.due?.let {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Glyph(R.drawable.ic_clock, null, tint = colors.textMuted, size = 11.dp)
-                        Small(dateText(it, "ddMMM", appFormatLocale()))
+                        Small(dateText(it, withOtherYear(it, "ddMMM"), appFormatLocale()))
                     }
                 }
                 StatePill(task.state)

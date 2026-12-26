@@ -116,6 +116,7 @@ import { loadIdentity } from "@/app/auth/identity";
 import { contactPersonRows } from "@/app/lib/person-picker";
 import { resolveMemberName, resolveKnownMemberName, resolvePeerName, resolvePeerLabel, ownShareableName, ownShareableNameAs, ownDisplayName } from "@/app/lib/app-helpers";
 import type { ShareableName } from "@/app/lib/shareable-name";
+import { yearIfOther } from "@/app/lib/date-field-format";
 import { TaskDoneByLine, TaskPersonLine, TaskPhotoStrip } from "./TaskCardParts";
 import FixedTaskList from "./FixedTaskList";
 import { storeAndSendTaskPhotos, taskPhotoRefs } from "./task-photos";
@@ -2292,9 +2293,11 @@ function StatusBadge({ status }: { status: RoomTaskStatus }) {
 
 function formatDueDate(iso: string, locale: string): string {
   try {
-    return new Date(iso + "T00:00:00").toLocaleDateString(locale, {
+    const day = new Date(iso + "T00:00:00");
+    return day.toLocaleDateString(locale, {
       day: "2-digit",
       month: "short",
+      ...yearIfOther(day),
     });
   } catch {
     return iso;
