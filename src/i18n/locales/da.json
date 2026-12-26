@@ -21,6 +21,7 @@
     "error": "Bekræftelse afbrudt. Prøv igen."
   },
   "common": {
+    "didNotWork": "Det virkede ikke. Prøv igen om lidt.",
     "loadOriginal": "Indlæs original",
     "notOnDevice": {
       "photos_one": "Et foto ligger ikke på denne enhed.",
@@ -2727,6 +2728,8 @@
   "spaceCloud": {
     "noBridgeOnline": "Lige nu er der ingen administratorenhed online. En fil kan først overføres, når en enhed tilhørende grundlæggeren eller en administrator er online.",
     "noProvider": "Denne mappe har endnu ingen lagerudbyder, så filen kan ikke gemmes. Grundlæggeren eller en administrator tilføjer en under „Administrer udbydere“ på den øverste mappe.",
+    "folderKeyPending": "Nøglen til denne mappe er ikke nået frem til din enhed endnu. Den kommer af sig selv, så snart en enhed, der har den, er online. Prøv så igen.",
+    "folderNotShared": "Denne mappe er kun delt med bestemte medlemmer, og du er ikke en af dem.",
     "accessDeniedUpload": "Du må ikke uploade filer i dette rum.",
     "accessDeniedSee": "Du må ikke se filerne i dette rum.",
     "accessDeniedDelete": "Du må ikke slette filer i dette rum.",

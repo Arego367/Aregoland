@@ -21,6 +21,7 @@
     "error": "Confirmación cancelada. Inténtalo de nuevo."
   },
   "common": {
+    "didNotWork": "No ha funcionado. Inténtalo de nuevo en un momento.",
     "loadOriginal": "Cargar original",
     "notOnDevice": {
       "photos_one": "Una foto no está en este dispositivo.",
@@ -2730,6 +2731,8 @@
   "spaceCloud": {
     "noBridgeOnline": "Ahora mismo no hay ningún dispositivo de un tutor en línea. Un archivo solo se puede transferir cuando esté en línea un dispositivo del fundador o de un tutor.",
     "noProvider": "Esta carpeta aún no tiene proveedor de almacenamiento, por eso el archivo no se puede guardar. El fundador o un tutor añade uno en «Gestionar proveedores» de la carpeta superior.",
+    "folderKeyPending": "La clave de esta carpeta aún no ha llegado a tu dispositivo. Llegará sola en cuanto esté en línea un dispositivo que la tenga. Entonces inténtalo de nuevo.",
+    "folderNotShared": "Esta carpeta solo está compartida con determinados miembros, y tú no estás entre ellos.",
     "accessDeniedUpload": "No puedes subir archivos en esta sala.",
     "accessDeniedSee": "No puedes ver los archivos de esta sala.",
     "accessDeniedDelete": "No puedes borrar archivos en esta sala.",

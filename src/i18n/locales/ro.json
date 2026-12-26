@@ -21,6 +21,7 @@
     "error": "Confirmare anulată. Încearcă din nou."
   },
   "common": {
+    "didNotWork": "Nu a mers. Încearcă din nou imediat.",
     "loadOriginal": "Încarcă originalul",
     "notOnDevice": {
       "photos_one": "O fotografie nu se află pe acest dispozitiv.",
@@ -3153,6 +3154,8 @@
   "spaceCloud": {
     "noBridgeOnline": "Chiar acum niciun dispozitiv de administrator nu este online. Un fișier poate fi transferat abia când un dispozitiv al Fondatorului sau al unui administrator este online.",
     "noProvider": "Acest dosar nu are încă un furnizor de stocare, așa că fișierul nu poate fi salvat. Fondatorul sau un administrator adaugă unul din „Administrează furnizorii” la dosarul de sus.",
+    "folderKeyPending": "Cheia acestui dosar nu a ajuns încă pe dispozitivul tău. Va sosi singură imediat ce un dispozitiv care o are este online. Încearcă din nou atunci.",
+    "folderNotShared": "Acest dosar este partajat doar cu anumiți membri, iar tu nu te numeri printre ei.",
     "accessDeniedUpload": "Nu ai voie să încarci fișiere în această Cameră.",
     "accessDeniedSee": "Nu ai voie să vezi fișierele din această Cameră.",
     "accessDeniedDelete": "Nu ai voie să ștergi fișiere din această Cameră.",

@@ -21,6 +21,7 @@
     "error": "Kinnitamine katkestati. Palun proovi uuesti."
   },
   "common": {
+    "didNotWork": "See ei õnnestunud. Proovi kohe uuesti.",
     "loadOriginal": "Laadi originaal alla",
     "notOnDevice": {
       "photos_one": "Üks foto ei ole selles seadmes.",
@@ -2730,6 +2731,8 @@
   "spaceCloud": {
     "noBridgeOnline": "Hetkel ei ole ühtegi eestkostja seadet võrgus. Faili saab üle kanda alles siis, kui võrgus on asutaja või mõne eestkostja seade.",
     "noProvider": "Sellel kaustal pole veel salvestusteenuse pakkujat, seega faili ei saa salvestada. Asutaja või eestkostja lisab selle ülemise kausta menüüs „Halda teenusepakkujaid“.",
+    "folderKeyPending": "Selle kausta võti pole veel sinu seadmesse jõudnud. See tuleb ise kohale, kui mõni seade, millel see on, on võrgus. Proovi siis uuesti.",
+    "folderNotShared": "Seda kausta jagatakse ainult kindlate liikmetega ja sina ei ole nende seas.",
     "accessDeniedUpload": "Sul ei ole lubatud selles toas faile üles laadida.",
     "accessDeniedSee": "Sul ei ole lubatud selle toa faile vaadata.",
     "accessDeniedDelete": "Sul ei ole lubatud selles toas faile kustutada.",

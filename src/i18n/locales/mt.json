@@ -21,6 +21,7 @@
     "error": "Il-konferma ġiet ikkanċellata. Jekk jogħġbok erġa’ pprova."
   },
   "common": {
+    "didNotWork": "Ma rnexxiex. Erġa’ pprova ftit ieħor.",
     "loadOriginal": "Illowdja l-oriġinal",
     "notOnDevice": {
       "photos_one": "Ritratt wieħed mhuwiex fuq dan l-apparat.",
@@ -2730,6 +2731,8 @@
   "spaceCloud": {
     "noBridgeOnline": "Bħalissa m’hemm l-ebda apparat ta’ amministratur onlajn. Fajl jista’ jiġi trasferit biss meta jkun onlajn apparat tal-fundatur jew ta’ amministratur.",
     "noProvider": "Dan il-folder għad m’għandux fornitur tal-ħażna, għalhekk il-fajl ma jistax jinħażen. Il-fundatur jew amministratur iżid wieħed taħt “Amministra l-fornituri” fil-folder ta’ fuq.",
+    "folderKeyPending": "Iċ-ċavetta ta’ dan il-folder għadha ma waslitx fuq l-apparat tiegħek. Tasal waħedha hekk kif apparat li għandu ċ-ċavetta jkun onlajn. Imbagħad erġa’ pprova.",
+    "folderNotShared": "Dan il-folder hu kondiviż biss ma’ ċerti membri, u int m’intix wieħed minnhom.",
     "accessDeniedUpload": "Ma tistax ittella’ fajls f’din il-kamra.",
     "accessDeniedSee": "Ma tistax tara l-fajls f’din il-kamra.",
     "accessDeniedDelete": "Ma tistax tħassar fajls f’din il-kamra.",

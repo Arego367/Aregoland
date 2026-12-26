@@ -61,7 +61,7 @@ import {
   decryptFileWithFolderKey,
   type FolderKey,
 } from '@/app/lib/space-cloud-folder-key';
-import { distributeFolderKey } from '@/app/lib/space-cloud-folder-key-sync';
+import { awaitFolderKey, distributeFolderKey } from '@/app/lib/space-cloud-folder-key-sync';
 import { loadLatestFolderKey, loadFolderKey } from '@/app/lib/space-cloud-folder-key-cache';
 import { folderRestrictedForForwarding } from '@/app/lib/space-cloud-folder-share-policy';
 import { cardsReady, whenCards, queryCard, queryCardOr, CoreCard } from '@/app/lib/core/app-core';
@@ -489,10 +489,20 @@ export async function resolveUploadEncryption(args: {
   // 5201f: which cached key seals it (a restricted folder up the chain wins and
   // must have its key, else the nearest that has one) is the core's.
   const cached = new Map<string, Awaited<ReturnType<typeof loadLatestFolderKey>>>();
-  for (const f of chain) cached.set(f, await loadLatestFolderKey(spaceId, f));
-  const pick = ask<{ folder: string | null; error: string | null }>({
-    q: 'uploadPick', chain: J(chain.map((f) => ({ id: f, restricted: folderRestrictedForForwarding(spaceId, f), hasKey: !!cached.get(f) }))),
-  });
+  const pickKey = async () => {
+    for (const f of chain) cached.set(f, await loadLatestFolderKey(spaceId, f));
+    return ask<{ folder: string | null; error: string | null }>({
+      q: 'uploadPick', chain: J(chain.map((f) => ({ id: f, restricted: folderRestrictedForForwarding(spaceId, f), hasKey: !!cached.get(f) }))),
+    });
+  };
+  let pick = await pickKey();
+  // 7092: a restricted folder whose key is not here yet → ask for it, as a download does.
+  if (pick.error === 'space_cloud_folder_key_missing') {
+    pick = await awaitFolderKey({
+      spaceId, folderIds: chain,
+      look: async () => { const p = await pickKey(); return p.error === 'space_cloud_folder_key_missing' ? null : p; },
+    });
+  }
   if (pick.error) throw new Error(pick.error);
   const existing = pick.folder === null ? null : cached.get(JSON.parse(pick.folder) as string) ?? null;
   if (existing) {
@@ -542,6 +552,8 @@ export async function decryptSpaceFileBlob(args: {
   folderId: string;
   /** 2957 D2: id of the file record — SCv2/SFv2 bodies only open with it. */
   fileId: string;
+  /** 7092: the device that uploaded it, asked for a folder key missing here. */
+  uploader?: string | null;
   folderKeyId: string | null;
   mlsEpoch: number | null;
   /**
@@ -571,10 +583,42 @@ export async function spaceContentHash(plain: ArrayBuffer): Promise<string> {
   return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** The key generation `keyId` as this device holds it, of the folder or one of its ancestors. */
+async function cachedKeyOf(spaceId: string, folderId: string, keyId: string): Promise<FolderKey | null> {
+  for (const f of spaceFolderChain(spaceId, folderId)) {
+    const fk = await loadFolderKey(spaceId, f, keyId);
+    if (fk) return fk;
+  }
+  return null;
+}
+
+/** 7092: the uploaders of those files whose folder key is not on this device. */
+export async function uploadersOfMissingKeys(
+  spaceId: string,
+  files: readonly { folder_id: string; folder_key_id?: string | null; created_by_device_id: string }[],
+): Promise<string[]> {
+  await ready();
+  const out = new Set<string>();
+  const seen = new Map<string, boolean>();
+  for (const f of files) {
+    if (!f.folder_key_id) continue;
+    const tag = `${f.folder_id}|${f.folder_key_id}`;
+    if (!seen.has(tag)) seen.set(tag, !!(await cachedKeyOf(spaceId, f.folder_id, f.folder_key_id)));
+    if (!seen.get(tag)) out.add(f.created_by_device_id);
+  }
+  return [...out];
+}
+
+/** The folders whose restriction or key counts for this one: itself and its ancestors. */
+export function keyFoldersOf(spaceId: string, folderId: string): string[] {
+  return cardsReady() ? spaceFolderChain(spaceId, folderId) : [folderId];
+}
+
 async function openSpaceFileBody(args: {
   spaceId: string;
   folderId: string;
   fileId: string;
+  uploader?: string | null;
   folderKeyId: string | null;
   mlsEpoch: number | null;
   raw: Blob;
@@ -584,12 +628,11 @@ async function openSpaceFileBody(args: {
   if (path === 'folderKey') {
     // The key may belong to an ancestor (2949r: subfolders of a restricted
     // folder are sealed with its key).
-    let fk = null;
-    for (const f of spaceFolderChain(args.spaceId, args.folderId)) {
-      fk = await loadFolderKey(args.spaceId, f, args.folderKeyId as string);
-      if (fk) break;
-    }
-    if (!fk) throw new Error('space_cloud_folder_key_missing');
+    const look = () => cachedKeyOf(args.spaceId, args.folderId, args.folderKeyId as string);
+    // 7092: not here yet → ask for it and wait a moment, then a plain refusal.
+    const fk = await look() ?? await awaitFolderKey({
+      spaceId: args.spaceId, folderIds: spaceFolderChain(args.spaceId, args.folderId), uploader: args.uploader, look,
+    });
     return decryptFolderKeyBody(fk, args.spaceId, args.raw, bind);
   }
   if (path === 'mls') {

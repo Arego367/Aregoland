@@ -443,8 +443,12 @@ export async function applyIncomingCloudFolderKey(
  * Ordner-Schlüssel) um die eigenen Schlüssel. Beim Öffnen der Haus-Wolke
  * aufrufen (analog `requestSpaceCloudIndex`). Fire-and-forget: sind die
  * Verteiler gerade offline, folgt der Catch-up beim nächsten Öffnen.
+ *
+ * `alsoAsk` (7092): devices asked besides them. Whoever uploads the first file
+ * of a folder sets its key, a plain member too, and each device answers only
+ * for the keys it set itself.
  */
-export async function requestSpaceCloudFolderKeys(spaceId: string): Promise<void> {
+export async function requestSpaceCloudFolderKeys(spaceId: string, alsoAsk: readonly string[] = []): Promise<void> {
   if (!cardsReady()) await whenCards();
   const me = hausIdentity(spaceId)?.deviceId ?? '';
   if (!me) return;
@@ -452,7 +456,10 @@ export async function requestSpaceCloudFolderKeys(spaceId: string): Promise<void
   if (!space) return;
   const targets = requestTargets(
     space.founderId,
-    askKeys<string[]>({ q: 'adminDevices', space: JSON.stringify(space) }),
+    [
+      ...askKeys<string[]>({ q: 'adminDevices', space: JSON.stringify(space) }),
+      ...alsoAsk.filter((id) => isSpaceMemberDevice(spaceId, id)),
+    ],
     me,
   );
   const message: CloudFolderKeyRequestMessage = {
@@ -471,6 +478,111 @@ export async function requestSpaceCloudFolderKeys(spaceId: string): Promise<void
     const { askNodesForFolderKeys } = await import('@/app/lib/node-folder-keys');
     await askNodesForFolderKeys(spaceId, me);
   } catch { /* nächstes Öffnen */ }
+}
+
+// ── 7092: a file is here, its folder key is not ─────────────────────────────
+//
+// A folder key is pushed once, when it is set. A device offline at that moment
+// got the file's record afterwards (the house index holds failed sends and is
+// asked for again when back online) but not the key: that was asked for only on
+// opening the house cloud. Now the open view asks for the keys together with the
+// index, keeps asking while a listed file's key is missing, and a read that
+// meets a missing key asks and waits a moment before it says so.
+
+/** A file of this folder cannot be opened or stored: its key is not on this device. */
+export class FolderKeyMissingError extends Error {
+  /** `true`: the folder is restricted and does not name this member, so the key will not come. */
+  readonly notForMe: boolean;
+  constructor(notForMe: boolean) {
+    super('space_cloud_folder_key_missing');
+    this.name = 'FolderKeyMissingError';
+    this.notForMe = notForMe;
+  }
+}
+
+/** Two asks to the same devices closer than this are one (a gallery opens many files at once). */
+const KEY_ASK_GAP_MS = 10_000;
+/** How long a read waits for the answer; both sides online, it comes within a second or two. */
+const KEY_WAIT_MS = 8_000;
+/** First pause between two asks of an open view: past the 30 s in which a device answers a member once. Doubles. */
+const KEY_CHASE_FIRST_MS = 35_000;
+const KEY_CHASE_ASKS = 6;
+const lastKeyAsk = new Map<string, number>();
+
+function askForFolderKeys(spaceId: string, setters: readonly string[]): void {
+  const tag = `${spaceId}|${[...setters].sort().join(',')}`;
+  const now = Date.now();
+  if (now - (lastKeyAsk.get(tag) ?? -Infinity) < KEY_ASK_GAP_MS) return;
+  lastKeyAsk.set(tag, now);
+  void requestSpaceCloudFolderKeys(spaceId, setters).catch(() => {});
+}
+
+/** Does a restriction on one of these folders leave this member out? The founder and the admins are never left out. */
+function foldersNotForMe(spaceId: string, folderIds: readonly string[]): boolean {
+  const me = hausIdentity(spaceId)?.deviceId ?? '';
+  if (!me || isFolderKeyAuthority(spaceId, me)) return false;
+  const own = (loadSpaces().find((s) => s.id === spaceId)?.members ?? []).find((m) => memberHasDevice(m, me));
+  const roles = own ? memberRoleList(own) : [];
+  return folderIds.some((f) => folderRestrictedForForwarding(spaceId, f) && !folderKeyForwardAllowed(spaceId, f, me, roles));
+}
+
+/**
+ * Asks for a missing folder key and waits for it. `look` reads what is needed
+ * from the cache (`null` = still missing) and is read again whenever a key
+ * arrives. Throws {@link FolderKeyMissingError} when it did not come in time.
+ */
+export async function awaitFolderKey<T>(args: {
+  spaceId: string;
+  /** The folder and its ancestors: the key may belong to any of them. */
+  folderIds: readonly string[];
+  /** The device that uploaded the file; it may have set the key. */
+  uploader?: string | null;
+  look: () => Promise<T | null>;
+}): Promise<T> {
+  if (!cardsReady()) await whenCards();
+  if (foldersNotForMe(args.spaceId, args.folderIds)) throw new FolderKeyMissingError(true);
+  const end = Date.now() + KEY_WAIT_MS;
+  let arrived = false;
+  let wake: (() => void) | null = null;
+  const onKeys = () => { arrived = true; wake?.(); };
+  window.addEventListener(FOLDER_KEYS_CHANGED_EVENT, onKeys);
+  try {
+    askForFolderKeys(args.spaceId, args.uploader ? [args.uploader] : []);
+    for (;;) {
+      arrived = false;
+      const hit = await args.look();
+      if (hit) return hit;
+      const left = end - Date.now();
+      if (left <= 0) throw new FolderKeyMissingError(false);
+      if (arrived) continue;
+      await new Promise<void>((done) => {
+        const timer = setTimeout(done, left);
+        wake = () => { clearTimeout(timer); done(); };
+      });
+      wake = null;
+    }
+  } finally {
+    window.removeEventListener(FOLDER_KEYS_CHANGED_EVENT, onKeys);
+  }
+}
+
+/**
+ * An open view lists files whose key may be missing: asks for it at once and
+ * again in growing pauses until every key is here. `missing` names the
+ * uploaders of the files still without a key. Returns the stop.
+ */
+export function chaseFolderKeys(spaceId: string, folderIds: readonly string[], missing: () => Promise<string[]>): () => void {
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const go = async (asked: number) => {
+    if (!cardsReady()) await whenCards();
+    const setters = await missing().catch(() => [] as string[]);
+    if (stopped || !setters.length || foldersNotForMe(spaceId, folderIds)) return;
+    askForFolderKeys(spaceId, setters);
+    if (asked + 1 < KEY_CHASE_ASKS) timer = setTimeout(() => { void go(asked + 1); }, KEY_CHASE_FIRST_MS * 2 ** asked);
+  };
+  void go(0);
+  return () => { stopped = true; if (timer) clearTimeout(timer); };
 }
 
 /**

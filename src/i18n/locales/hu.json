@@ -21,6 +21,7 @@
     "error": "A megerősítés megszakadt. Kérjük, próbáld újra."
   },
   "common": {
+    "didNotWork": "Ez nem sikerült. Próbáld újra egy pillanat múlva.",
     "loadOriginal": "Eredeti betöltése",
     "notOnDevice": {
       "photos_one": "Egy fotó nincs ezen az eszközön.",
@@ -2730,6 +2731,8 @@
   "spaceCloud": {
     "noBridgeOnline": "Jelenleg egyetlen kezelésre jogosult eszköz sincs online. Fájlt csak akkor lehet átvinni, ha az alapító vagy egy kezelési joggal rendelkező tag eszköze online van.",
     "noProvider": "Ennek a mappának még nincs tárhelyszolgáltatója, ezért a fájl nem menthető. Az alapító vagy egy kezelési joggal rendelkező tag a legfelső mappa „Szolgáltatók kezelése” pontjában ad hozzá egyet.",
+    "folderKeyPending": "A mappa kulcsa még nem érkezett meg az eszközödre. Magától megjön, amint egy olyan eszköz online van, amelyen megvan. Akkor próbáld újra.",
+    "folderNotShared": "Ez a mappa csak bizonyos tagokkal van megosztva, és te nem vagy köztük.",
     "accessDeniedUpload": "Ebben a szobában nem tölthetsz fel fájlokat.",
     "accessDeniedSee": "Ebben a szobában nem nézheted meg a fájlokat.",
     "accessDeniedDelete": "Ebben a szobában nem törölhetsz fájlokat.",

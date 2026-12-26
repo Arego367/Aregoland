@@ -43,6 +43,7 @@
     "groupsBody": "As long as this device isn't confirmed, the others can't be sure your devices belong together: in a shared group, only the device the others know you by there counts — what you do from your other devices won't reach them. Confirm each of your devices once — the others too, not just this one. A confirmed device won't ask again later."
   },
   "common": {
+    "didNotWork": "That didn't work. Try again in a moment.",
     "loadOriginal": "Load original",
     "notOnDevice": {
       "photos_one": "One photo is not on this device.",
@@ -5900,6 +5901,8 @@
   "spaceCloud": {
     "noBridgeOnline": "No Guardian device is online right now. A file can only be transferred once a device of the Founder or a Guardian is online.",
     "noProvider": "This folder has no storage provider yet, so the file cannot be stored. The Founder or a Guardian adds one under “Manage providers” on the top folder.",
+    "folderKeyPending": "This folder's key hasn't reached your device yet. It arrives by itself as soon as a device that has it is online. Then try again.",
+    "folderNotShared": "This folder is only shared with certain members, and you aren't one of them.",
     "accessDeniedUpload": "You are not allowed to upload files in this Room.",
     "accessDeniedSee": "You are not allowed to see the files in this Room.",
     "accessDeniedDelete": "You are not allowed to delete files in this Room.",

@@ -100,6 +100,7 @@
     "error": "Bestätigung abgebrochen. Bitte erneut versuchen."
   },
   "common": {
+    "didNotWork": "Das hat nicht geklappt. Versuch es gleich noch einmal.",
     "partLoading": "Ein Teil der App lädt noch nicht. Wir versuchen es weiter, sobald das Netz da ist.",
     "loadOriginal": "Original laden",
     "notOnDevice": {
@@ -5968,6 +5969,8 @@
   "spaceCloud": {
     "noBridgeOnline": "Gerade ist kein Verwalter-Gerät online. Eine Datei kann erst übertragen werden, wenn ein Gerät des Gründers oder eines Verwalters online ist.",
     "noProvider": "Dieser Ordner hat noch keinen Speicher-Anbieter, darum lässt sich die Datei nicht ablegen. Der Gründer oder ein Verwalter richtet einen unter „Anbieter verwalten“ am obersten Ordner ein.",
+    "folderKeyPending": "Der Schlüssel zu diesem Ordner ist noch nicht auf deinem Gerät. Er kommt von selbst, sobald ein Gerät online ist, das ihn hat. Versuch es dann noch einmal.",
+    "folderNotShared": "Dieser Ordner ist nur für bestimmte Mitglieder freigegeben, und du gehörst nicht dazu.",
     "purgeNeedsBridge": "Die Datei liegt beim Speicher des Hauses, und löschen kann sie nur ein Gerät, auf dem dieser Speicher eingerichtet ist (beim Gründer oder einem Verwalter). Lösche auf so einem Gerät — bis dahin bleibt alles, wie es ist.",
     "providerUnsupported": "Dieser Speicher-Anbieter wird in der Haus-Wolke nicht unterstützt. Es wurde nichts geändert.",
     "moveIntoItself": "Ein Ordner lässt sich nicht in sich selbst oder in einen seiner Unter-Ordner verschieben.",
@@ -10010,6 +10013,13 @@
             "purge": "Endgültig gelöscht ist weg, ein Ordner nimmt alles mit",
             "no-storage": "Ohne den Speicher des Hauses bleibt alles stehen",
             "dialog": "Offenes Fenster sagt, warum nichts gelöscht wurde"
+          }
+        },
+        "folder-key-late": {
+          "title": "Haus-Wolke: Ordner-Schlüssel kommt später",
+          "steps": {
+            "arrives": "Der Schlüssel trifft beim Laden ein, die Datei geht auf",
+            "refusal": "Ohne Schlüssel kommt ein klarer Satz, kein interner Code"
           }
         },
         "cloud-privacy": {

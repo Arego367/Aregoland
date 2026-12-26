@@ -21,6 +21,7 @@
     "error": "Bekräftelsen avbröts. Försök igen."
   },
   "common": {
+    "didNotWork": "Det gick inte. Försök igen om en stund.",
     "loadOriginal": "Ladda original",
     "notOnDevice": {
       "photos_one": "Ett foto finns inte på den här enheten.",
@@ -2727,6 +2728,8 @@
   "spaceCloud": {
     "noBridgeOnline": "Just nu är ingen administratörsenhet online. En fil kan först överföras när en enhet som tillhör grundaren eller en administratör är online.",
     "noProvider": "Den här mappen har ingen lagringsleverantör än, så filen kan inte sparas. Grundaren eller en administratör lägger till en under ”Hantera leverantörer” på den översta mappen.",
+    "folderKeyPending": "Nyckeln till den här mappen har inte nått din enhet än. Den kommer av sig själv så snart en enhet som har den är online. Försök igen då.",
+    "folderNotShared": "Den här mappen delas bara med vissa medlemmar, och du är inte en av dem.",
     "accessDeniedUpload": "Du får inte ladda upp filer i det här rummet.",
     "accessDeniedSee": "Du får inte se filerna i det här rummet.",
     "accessDeniedDelete": "Du får inte ta bort filer i det här rummet.",

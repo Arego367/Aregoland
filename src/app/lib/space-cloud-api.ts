@@ -1176,6 +1176,7 @@ export async function loadSpaceFilePlain(spaceId: string, file: SpaceCloudFile):
     spaceId,
     folderId: file.folder_id,
     fileId: file.id,
+    uploader: file.created_by_device_id,
     folderKeyId: file.folder_key_id ?? null,
     mlsEpoch: file.mls_epoch ?? null,
     contentHash: file.content_hash ?? null,

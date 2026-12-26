@@ -21,6 +21,7 @@
     "error": "Potvrdenie zrušené. Skús to prosím znova."
   },
   "common": {
+    "didNotWork": "Nepodarilo sa to. Skús to o chvíľu znova.",
     "loadOriginal": "Načítať originál",
     "notOnDevice": {
       "photos_one": "Jedna fotka nie je v tomto zariadení.",
@@ -2727,6 +2728,8 @@
   "spaceCloud": {
     "noBridgeOnline": "Momentálne nie je online žiadne zariadenie správcu. Súbor sa dá preniesť až vtedy, keď je online zariadenie zakladateľa alebo správcu.",
     "noProvider": "Tento priečinok zatiaľ nemá poskytovateľa úložiska, preto súbor nemožno uložiť. Zakladateľ alebo správca ho pridá v ponuke „Spravovať poskytovateľov“ pri najvyššom priečinku.",
+    "folderKeyPending": "Kľúč k tomuto priečinku ešte nie je v tvojom zariadení. Príde sám, hneď ako bude online zariadenie, ktoré ho má. Potom to skús znova.",
+    "folderNotShared": "Tento priečinok je zdieľaný len s určitými členmi a ty medzi nich nepatríš.",
     "accessDeniedUpload": "V tejto miestnosti nesmieš nahrávať súbory.",
     "accessDeniedSee": "Nesmieš si pozrieť súbory v tejto miestnosti.",
     "accessDeniedDelete": "V tejto miestnosti nesmieš odstraňovať súbory.",

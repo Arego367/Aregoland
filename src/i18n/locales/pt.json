@@ -21,6 +21,7 @@
     "error": "Confirmação cancelada. Tenta novamente."
   },
   "common": {
+    "didNotWork": "Não funcionou. Tenta novamente daqui a pouco.",
     "loadOriginal": "Carregar original",
     "notOnDevice": {
       "photos_one": "{{count}} foto não está neste dispositivo.",
@@ -2730,6 +2731,8 @@
   "spaceCloud": {
     "noBridgeOnline": "De momento não há nenhum dispositivo de gestor online. Um ficheiro só pode ser transferido quando um dispositivo do Fundador ou de um gestor estiver online.",
     "noProvider": "Esta pasta ainda não tem fornecedor de armazenamento, por isso o ficheiro não pode ser guardado. O Fundador ou um gestor adiciona um em «Gerir fornecedores» na pasta de topo.",
+    "folderKeyPending": "A chave desta pasta ainda não chegou ao teu dispositivo. Chega sozinha assim que estiver online um dispositivo que a tenha. Tenta então novamente.",
+    "folderNotShared": "Esta pasta só está partilhada com determinados membros, e tu não estás entre eles.",
     "accessDeniedUpload": "Não podes carregar ficheiros nesta sala.",
     "accessDeniedSee": "Não podes ver os ficheiros nesta sala.",
     "accessDeniedDelete": "Não podes eliminar ficheiros nesta sala.",

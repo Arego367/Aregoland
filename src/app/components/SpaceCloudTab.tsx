@@ -86,13 +86,15 @@ import {
   plaintextSizeFromEncrypted,
   resolveUploadEncryption as resolveUploadEncryptionForSpace,
   spaceContentHash,
+  keyFoldersOf,
+  uploadersOfMissingKeys,
   type UploadEncryption,
 } from '@/app/lib/space-cloud-crypto';
 import {
   generateFolderKey,
   plaintextSizeFromFolderEncrypted,
 } from '@/app/lib/space-cloud-folder-key';
-import { distributeFolderKey, requestSpaceCloudFolderKeys, FOLDER_KEYS_CHANGED_EVENT } from '@/app/lib/space-cloud-folder-key-sync';
+import { distributeFolderKey, requestSpaceCloudFolderKeys, chaseFolderKeys, FolderKeyMissingError, FOLDER_KEYS_CHANGED_EVENT } from '@/app/lib/space-cloud-folder-key-sync';
 import { requestSpaceCloudIndex, SPACE_INDEX_UNSIGNED_EVENT } from '@/app/lib/space-cloud-index-sync';
 import { requestRoomRights } from '@/app/lib/space-room-rights-sync';
 import { requestSpaceFolderProviderSecrets, revokeStaleBridges } from '@/app/lib/space-cloud-folder-secret-sync';
@@ -243,6 +245,8 @@ export default function SpaceCloudTab({
   // null = kein Relay-/Rechte-Fehler → Aufrufer nimmt seine Standard-Meldung.
   const relayErrorMessage = useCallback((err: unknown): string | null => {
     if (err instanceof NoStorageProviderError) return t('spaceCloud.noProvider');
+    // 7092: the file is here, its folder's key is not.
+    if (err instanceof FolderKeyMissingError) return t(err.notForMe ? 'spaceCloud.folderNotShared' : 'spaceCloud.folderKeyPending');
     if (err instanceof NoBridgeOnlineError) return t('spaceCloud.noBridgeOnline');
     if (err instanceof RoomCloudAccessDeniedError) {
       if (err.op === 'upload') return t('spaceCloud.accessDeniedUpload');
@@ -529,6 +533,18 @@ export default function SpaceCloudTab({
     window.addEventListener(FOLDER_KEYS_CHANGED_EVENT, onKeysChanged);
     return () => { window.removeEventListener(FOLDER_KEYS_CHANGED_EVENT, onKeysChanged); };
   }, [spaceId, actorDeviceId, signingKey]);
+
+  // 7092: while a listed file's folder key is missing here, keep asking for it.
+  const filesRef = useRef(files);
+  useEffect(() => { filesRef.current = files; }, [files]);
+  const keysNeeded = useMemo(
+    () => Array.from(new Set(files.filter((f) => f.folder_key_id).map((f) => `${f.folder_key_id}|${f.created_by_device_id}`))).sort().join(','),
+    [files],
+  );
+  useEffect(() => {
+    if (!spaceId || !currentParentId || !keysNeeded || !getOpeningKey(hausIdentity(spaceId))) return;
+    return chaseFolderKeys(spaceId, keyFoldersOf(spaceId, currentParentId), () => uploadersOfMissingKeys(spaceId, filesRef.current));
+  }, [spaceId, currentParentId, keysNeeded]);
 
   // A change this device could not sign stays local (the members drop it) —
   // say so instead of looking shared.
@@ -1892,7 +1908,10 @@ export default function SpaceCloudTab({
             loadBlob={(item) => {
               const file = files.find((f) => f.id === item.id);
               if (!file) return Promise.reject(new Error('file_missing'));
-              return loadSpaceFileBlob(file);
+              // The tile shows the message as it stands: the plain sentence, never the code.
+              return loadSpaceFileBlob(file).catch((err: unknown) => {
+                throw new Error(relayErrorMessage(err) ?? t('common.didNotWork'));
+              });
             }}
             renderTileMenu={(item) => {
               const file = files.find((f) => f.id === item.id);

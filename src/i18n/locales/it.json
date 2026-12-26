@@ -21,6 +21,7 @@
     "error": "Conferma annullata. Riprova."
   },
   "common": {
+    "didNotWork": "Non ha funzionato. Riprova tra un attimo.",
     "loadOriginal": "Carica originale",
     "notOnDevice": {
       "photos_one": "Una foto non è su questo dispositivo.",
@@ -2730,6 +2731,8 @@
   "spaceCloud": {
     "noBridgeOnline": "Al momento nessun dispositivo di amministrazione è online. Un file può essere trasferito solo quando è online un dispositivo del fondatore o di un amministratore.",
     "noProvider": "Questa cartella non ha ancora un provider di archiviazione, quindi il file non può essere salvato. Il fondatore o un amministratore ne aggiunge uno da «Gestisci provider» nella cartella principale.",
+    "folderKeyPending": "La chiave di questa cartella non è ancora arrivata sul tuo dispositivo. Arriverà da sola appena sarà online un dispositivo che la possiede. Allora riprova.",
+    "folderNotShared": "Questa cartella è condivisa solo con alcuni membri e tu non sei tra loro.",
     "accessDeniedUpload": "Non puoi caricare file in questa stanza.",
     "accessDeniedSee": "Non puoi vedere i file in questa stanza.",
     "accessDeniedDelete": "Non puoi eliminare file in questa stanza.",

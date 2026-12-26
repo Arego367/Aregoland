@@ -21,6 +21,7 @@
     "error": "Confirmation annulée. Réessaie."
   },
   "common": {
+    "didNotWork": "Ça n'a pas marché. Réessaie dans un instant.",
     "loadOriginal": "Charger l'original",
     "notOnDevice": {
       "photos_one": "{{count}} photo n’est pas sur cet appareil.",
@@ -2730,6 +2731,8 @@
   "spaceCloud": {
     "noBridgeOnline": "Aucun appareil de tuteur n'est en ligne pour le moment. Un fichier ne peut être transféré que lorsqu'un appareil du fondateur ou d'un tuteur est en ligne.",
     "noProvider": "Ce dossier n’a pas encore de fournisseur de stockage, le fichier ne peut donc pas être enregistré. Le fondateur ou un tuteur en ajoute un via « Gérer les fournisseurs » sur le dossier principal.",
+    "folderKeyPending": "La clé de ce dossier n'est pas encore arrivée sur ton appareil. Elle arrivera d'elle-même dès qu'un appareil qui la possède sera en ligne. Réessaie à ce moment-là.",
+    "folderNotShared": "Ce dossier n'est partagé qu'avec certains membres, et tu n'en fais pas partie.",
     "accessDeniedUpload": "Tu n'as pas le droit de charger des fichiers dans cette salle.",
     "accessDeniedSee": "Tu n'as pas le droit de voir les fichiers de cette salle.",
     "accessDeniedDelete": "Tu n'as pas le droit de supprimer des fichiers dans cette salle.",

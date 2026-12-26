@@ -15,11 +15,16 @@
  *    the line has had time to stand), when the house line comes open and when
  *    the page comes to the front — at most once per {@link ASK_GAP_MS}.
  *
+ * 7092: the folder keys are asked for on the same occasions. A key is pushed only
+ * once, when it is set; asked for on opening alone, a file set down while this
+ * device was offline showed up without its key and could not be downloaded.
+ *
  * What arrives is merged by the house sync, which fires the index events; the
  * reload then reads the local index. No server read.
  */
 import { useEffect, useRef } from 'react';
 import { SPACE_INDEX_CHANGE_EVENTS, requestSpaceCloudIndex } from '@/app/lib/space-cloud-index-sync';
+import { requestSpaceCloudFolderKeys } from '@/app/lib/space-cloud-folder-key-sync';
 import { onHouseLineOpen } from '@/app/lib/house-line';
 
 /** Two asks closer than this are one (a reconnect fires several occasions). */
@@ -47,6 +52,7 @@ export function useSpaceCloudLive(spaceId: string | null | undefined, reload: ()
       if (!force && now - lastAsk < ASK_GAP_MS) return;
       lastAsk = now;
       try { requestSpaceCloudIndex(spaceId); } catch { /* offline again */ }
+      void requestSpaceCloudFolderKeys(spaceId).catch(() => {});
       void reloadRef.current();
     };
     const onOnline = () => {

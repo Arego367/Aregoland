@@ -21,6 +21,7 @@
     "error": "Potwierdzenie przerwane. Spróbuj ponownie."
   },
   "common": {
+    "didNotWork": "Nie udało się. Spróbuj ponownie za chwilę.",
     "loadOriginal": "Wczytaj oryginał",
     "notOnDevice": {
       "photos_one": "Jednego zdjęcia nie ma na tym urządzeniu.",
@@ -2727,6 +2728,8 @@
   "spaceCloud": {
     "noBridgeOnline": "Obecnie żadne urządzenie administratora nie jest online. Plik można przesłać dopiero, gdy urządzenie założyciela lub administratora będzie online.",
     "noProvider": "Ten folder nie ma jeszcze dostawcy pamięci, dlatego nie można zapisać pliku. Założyciel lub administrator dodaje go w „Zarządzaj dostawcami” przy folderze najwyższego poziomu.",
+    "folderKeyPending": "Klucz do tego folderu nie dotarł jeszcze na twoje urządzenie. Dotrze sam, gdy tylko urządzenie, które go ma, będzie online. Wtedy spróbuj ponownie.",
+    "folderNotShared": "Ten folder jest udostępniony tylko wybranym członkom, a ciebie nie ma wśród nich.",
     "accessDeniedUpload": "Nie możesz przesyłać plików w tym pokoju.",
     "accessDeniedSee": "Nie możesz przeglądać plików w tym pokoju.",
     "accessDeniedDelete": "Nie możesz usuwać plików w tym pokoju.",

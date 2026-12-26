@@ -21,6 +21,7 @@
     "error": "Apstiprināšana pārtraukta. Lūdzu, mēģini vēlreiz."
   },
   "common": {
+    "didNotWork": "Tas neizdevās. Pēc brīža mēģini vēlreiz.",
     "loadOriginal": "Lejupielādēt oriģinālu",
     "notOnDevice": {
       "photos_one": "{{count}} fotoattēls nav šajā ierīcē.",
@@ -2729,6 +2730,8 @@
   "spaceCloud": {
     "noBridgeOnline": "Šobrīd tiešsaistē nav nevienas administratora ierīces. Failu var pārsūtīt tikai tad, kad tiešsaistē ir dibinātāja vai administratora ierīce.",
     "noProvider": "Šai mapei vēl nav krātuves pakalpojumu sniedzēja, tāpēc failu nevar saglabāt. Dibinātājs vai administrators to pievieno augšējās mapes izvēlnē “Pārvaldīt pakalpojumu sniedzējus”.",
+    "folderKeyPending": "Šīs mapes atslēga vēl nav nonākusi tavā ierīcē. Tā pienāks pati, tiklīdz tiešsaistē būs ierīce, kurai tā ir. Tad mēģini vēlreiz.",
+    "folderNotShared": "Šī mape ir kopīgota tikai ar noteiktiem dalībniekiem, un tu neesi viņu vidū.",
     "accessDeniedUpload": "Tev šajā istabā nav atļauts augšupielādēt failus.",
     "accessDeniedSee": "Tev šajā istabā nav atļauts skatīt failus.",
     "accessDeniedDelete": "Tev šajā istabā nav atļauts dzēst failus.",

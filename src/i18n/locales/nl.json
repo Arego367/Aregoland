@@ -21,6 +21,7 @@
     "error": "Bevestiging geannuleerd. Probeer het opnieuw."
   },
   "common": {
+    "didNotWork": "Dat is niet gelukt. Probeer het zo nog eens.",
     "loadOriginal": "Origineel laden",
     "notOnDevice": {
       "photos_one": "Eén foto staat niet op dit apparaat.",
@@ -2727,6 +2728,8 @@
   "spaceCloud": {
     "noBridgeOnline": "Op dit moment is er geen apparaat van een beheerder online. Een bestand kan pas worden overgedragen zodra een apparaat van de oprichter of een beheerder online is.",
     "noProvider": "Deze map heeft nog geen opslagaanbieder, daarom kan het bestand niet worden opgeslagen. De oprichter of een beheerder voegt er een toe via ‘Aanbieders beheren’ bij de bovenste map.",
+    "folderKeyPending": "De sleutel van deze map is nog niet op je apparaat aangekomen. Hij komt vanzelf zodra een apparaat dat hem heeft online is. Probeer het dan opnieuw.",
+    "folderNotShared": "Deze map is alleen met bepaalde leden gedeeld, en jij hoort daar niet bij.",
     "accessDeniedUpload": "Je mag in deze kamer geen bestanden uploaden.",
     "accessDeniedSee": "Je mag de bestanden in deze kamer niet bekijken.",
     "accessDeniedDelete": "Je mag in deze kamer geen bestanden verwijderen.",

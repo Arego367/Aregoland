@@ -21,6 +21,7 @@
     "error": "Patvirtinimas nutrauktas. Bandykite dar kartą."
   },
   "common": {
+    "didNotWork": "Nepavyko. Po akimirkos bandykite dar kartą.",
     "loadOriginal": "Atsisiųsti originalą",
     "notOnDevice": {
       "photos_one": "{{count}} nuotraukos nėra šiame įrenginyje.",
@@ -2729,6 +2730,8 @@
   "spaceCloud": {
     "noBridgeOnline": "Šiuo metu neprisijungęs nė vienas tvarkytojo įrenginys. Failą bus galima perkelti tik tada, kai prisijungs įkūrėjo arba tvarkytojo įrenginys.",
     "noProvider": "Šis aplankas dar neturi saugyklos teikėjo, todėl failo išsaugoti negalima. Įkūrėjas arba tvarkytojas jį prideda per „Tvarkyti teikėjus“ aukščiausiame aplanke.",
+    "folderKeyPending": "Šio aplanko raktas dar nepasiekė jūsų įrenginio. Jis ateis pats, kai tik prisijungs jį turintis įrenginys. Tada bandykite dar kartą.",
+    "folderNotShared": "Šis aplankas bendrinamas tik su tam tikrais nariais, ir jūsų tarp jų nėra.",
     "accessDeniedUpload": "Šiame kambaryje jums neleidžiama įkelti failų.",
     "accessDeniedSee": "Šiame kambaryje jums neleidžiama peržiūrėti failų.",
     "accessDeniedDelete": "Šiame kambaryje jums neleidžiama pašalinti failų.",
