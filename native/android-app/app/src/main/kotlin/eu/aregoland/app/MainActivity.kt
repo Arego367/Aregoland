@@ -65,6 +65,7 @@ import eu.aregoland.app.live.IceServers
 import eu.aregoland.app.live.LineInbox
 import eu.aregoland.app.live.CalendarOutbox
 import eu.aregoland.app.live.CalendarInbox
+import eu.aregoland.app.live.FamilyRoundInbox
 import eu.aregoland.app.live.ShoppingInbox
 import eu.aregoland.app.live.ShoppingOutbox
 import eu.aregoland.app.live.TaskInbox
@@ -270,7 +271,7 @@ class MainActivity : ComponentActivity() {
             val shareNotices = remember(core) { ShareNotices(this, core, ::notice) }
             // 4477up: what waits in „Mit dir geteilt" and is known by now goes when the app comes to the front.
             val shareConsent = remember(core) { ShareConsent(core, calendarOutbox, shoppingOutbox) }
-            val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox, guardianRelay, listOf(CalendarInbox(core, HeldCalendarInvites(core, guardianRelay), calendarOutbox, shareNotices) { lineSelf.me() }, TaskInbox(core, shareNotices, taskOutbox) { lineSelf.me() }, ShoppingInbox(core, shareNotices, shoppingOutbox) { lineSelf.me() })) { type ->
+            val lineInbox = remember(core) { LineInbox(core, lineSelf, peerLinks, lineOutbox, guardianRelay, listOf(CalendarInbox(core, HeldCalendarInvites(core, guardianRelay), calendarOutbox, shareNotices) { lineSelf.me() }, TaskInbox(core, shareNotices, taskOutbox) { lineSelf.me() }, ShoppingInbox(core, shareNotices, shoppingOutbox) { lineSelf.me() }, FamilyRoundInbox(core, pairRooms::refreshSoon))) { type ->
                     when (type) {
                         "image" -> context.getString(R.string.chat__messageText__image)
                         "audio" -> context.getString(R.string.chat__messageText__voice)

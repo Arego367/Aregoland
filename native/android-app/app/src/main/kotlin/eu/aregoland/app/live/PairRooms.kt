@@ -106,6 +106,11 @@ class PairRooms(
         rooms.clear()
     }
 
+    /** 4478ak: a child's round was taken (card 2, which [start] does not watch): its other guardian's room, on our own thread. */
+    fun refreshSoon() {
+        timer.execute { refresh() }
+    }
+
     /** The chats changed: a new pair room is joined at once, a gone one left. */
     @Synchronized
     fun refresh() {

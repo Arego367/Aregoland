@@ -47,6 +47,13 @@ import org.json.JSONTokener
  * `identity` `saveAlId`); the own QR card, the own code's `al_id` and the
  * kept reports read it from there. No answer or no AL-ID in it: the stored one
  * stays (S10).
+ *
+ * THE LINKED CHILDREN (cover 4478ak). The same proven answer names a
+ * guardian's children; [LinkedChildren] keeps them. A link made or ended
+ * while the app runs comes as `child_linked` or `child_unlinked`: again only a
+ * wake call, the answer decides. It is asked soon ([LEARN_RETRY_MS] since the
+ * last ask), so a stranger laying such frames into the open room cannot make
+ * this device ask without end.
  */
 class AccountEnd(
     private val core: AppCore,
@@ -78,11 +85,21 @@ class AccountEnd(
     @Volatile
     private var learnt = false
 
+    /** A child was linked or unlinked: the long gap of a known AL-ID does not hold for the next ask. */
+    @Volatile
+    private var childrenMoved = false
+
+    private val children = LinkedChildren(core)
+
     /** The line's roomless frames ([ServerFrames]): the `account_deleted` ping and the sign-in answer. */
     fun onFrame(type: String, @Suppress("UNUSED_PARAMETER") frame: JSONObject) {
         when (type) {
             "account_deleted" -> pinged = true
             "auth_ok" -> learnWanted = true
+            "child_linked", "child_unlinked" -> {
+                childrenMoved = true
+                learnWanted = true
+            }
         }
     }
 
@@ -150,6 +167,7 @@ class AccountEnd(
                 ended = false
             }
             keepAlId(body)
+            keepChildren(body)
         }
         return truth
     }
@@ -157,11 +175,19 @@ class AccountEnd(
     /** Learns the own AL-ID when a sign-in or the start asks for it (see the class head). */
     private fun learnOwnAlId() {
         val now = System.currentTimeMillis()
-        val gap = if (learnt) LEARN_GAP_MS else LEARN_RETRY_MS
+        val gap = if (learnt && !childrenMoved) LEARN_GAP_MS else LEARN_RETRY_MS
         if (!learnWanted) return
         if (now - lastLearn < gap) return
         lastLearn = now
+        // Taken down before the ask: a link made while it runs asks once more.
+        val moved = childrenMoved
+        childrenMoved = false
+        learnWanted = false
         val (truth, body) = ask()
+        if (truth != Truth.LIVES) {
+            learnWanted = true
+            if (moved) childrenMoved = true
+        }
         if (truth == Truth.DELETED) {
             // A 410 with the server's body outside a refusal: the watch's own path decides.
             pinged = true
@@ -172,8 +198,16 @@ class AccountEnd(
             return
         }
         // A proven answer: asked again only at the next sign-in (even without an AL-ID in it).
-        learnWanted = false
         learnt = keepAlId(body) || learnt
+        keepChildren(body)
+    }
+
+    private fun keepChildren(body: String?) {
+        try {
+            children.take(body ?: return)
+        } catch (e: Exception) {
+            Log.w(TAG, "linked children not kept: ${e.javaClass.simpleName}")
+        }
     }
 
     /** The core reads the proven body (card 2 `truth` `alId`) and keeps it (`identity` `saveAlId`); whether an AL-ID stood in it. */
