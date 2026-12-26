@@ -18,14 +18,27 @@
 //!   is stamped and sent, `add` when its id was not stored, else `update`;
 //!   ids no longer in the list are `removed`; `ask` when a stamped block
 //!   carries a reminder (the moment to ask for the notification permission).
+//! * **One block changed** (`put`, `remove`, 4477abb), for an app that holds no
+//!   list of its own: over the stored list and stored in the same step. `put`
+//!   lays the named `fields` onto the block `id` — a member handed in
+//!   `undefined` goes, one not named stays — or adds the block at the end. A
+//!   block needs a name and an end after its start, a new one a weekday too
+//!   (one that is only a substitute has none); else `{ok: false}` and nothing
+//!   is written. `remove` takes the block out, and it stands nowhere as a
+//!   substitute any more (5.10.3). The answer names what to tell the own
+//!   devices: `changed`, `removed`, and `ask` as above.
 //!
 //! What stays on the web: the store key's read and write, the change event,
 //! the stamp itself, the sending to the own devices, the reminders' cancel
 //! and plan, the permission ask.
 
+use crate::doors::keys;
 use crate::js::JsObject;
 use crate::jsv::jv::Jv;
+use crate::jsv::text::trim;
+use crate::viewmodel::Context;
 
+use super::{arg, blocks, store};
 use super::js::{def, get, gt, is_undef, iterate_or_empty, same_value_zero, to_num, truthy, undef, unique, R};
 
 fn obj(members: Vec<(&str, Jv)>) -> Jv {
@@ -243,4 +256,93 @@ pub fn persist_plan(prev: Option<&Jv>, next: Option<&Jv>) -> R<Jv> {
         items.push(obj(vec![("block", x), ("op", Jv::s(if before.is_some() { "update" } else { "add" }))]));
     }
     Ok(obj(vec![("items", Jv::Arr(items)), ("removed", Jv::Arr(removed)), ("ask", Jv::Bool(ask))]))
+}
+
+/// The stored list with the block `id` changed or added (`put`).
+fn with_put(prev: &[Jv], a: &Jv) -> R<Option<Vec<Jv>>> {
+    let Some(id @ Jv::Str(_)) = def(arg(a, "id")) else { return Ok(None) };
+    let at = prev.iter().position(|b| def(b.get("id")) == Some(id));
+    let mut o = match at {
+        Some(i) => spread(&prev[i]),
+        None => JsObject::new(),
+    };
+    o.set("id", id.clone());
+    if let Some(fields @ Jv::Obj(_)) = def(arg(a, "fields")) {
+        for (k, v) in fields.spread().iter() {
+            if k != "id" && k != "priority" {
+                o.set(k, v.clone());
+            }
+        }
+    }
+    let b = Jv::Obj(o);
+    let name = match def(b.get("name")) {
+        Some(Jv::Str(s)) => trim(s).to_vec(),
+        _ => Vec::new(),
+    };
+    let mut days = match def(b.get("daysOfWeek")) {
+        Some(Jv::Arr(d)) => d.clone(),
+        _ => Vec::new(),
+    };
+    if name.is_empty() || (at.is_none() && days.is_empty()) || !blocks::window_valid(b.get("startTime"), b.get("endTime"))? {
+        return Ok(None);
+    }
+    days.sort_by(|x, y| to_num(Some(x)).partial_cmp(&to_num(Some(y))).unwrap_or(std::cmp::Ordering::Equal));
+    let mut o = spread(&b);
+    o.set("name", Jv::Str(name));
+    o.set("daysOfWeek", Jv::Arr(days));
+    let mut next = prev.to_vec();
+    match at {
+        Some(i) => next[i] = Jv::Obj(o),
+        None => next.push(Jv::Obj(o)),
+    }
+    Ok(Some(next))
+}
+
+/// The stored list without the block `id` (`removeBlock`).
+fn without(prev: &[Jv], id: Option<&Jv>) -> R<Vec<Jv>> {
+    let left: Vec<Jv> = prev.iter().filter(|b| def(b.get("id")) != def(id)).cloned().collect();
+    let stripped = blocks::strip(Some(&Jv::Arr(left.clone())), id)?;
+    Ok(left.into_iter().zip(stripped).map(|(b, s)| if matches!(s, Jv::Null) { b } else { s }).collect())
+}
+
+/// `put` and `remove` over the stored list: planned as [`persist_plan`] plans
+/// a whole list, the changed blocks stamped with `stamp`, and written.
+pub fn change(cx: &Context, q: &str, a: &Jv) -> R<Jv> {
+    let refused = || obj(vec![("ok", Jv::Bool(false))]);
+    let raw = store::read(cx, &keys::AREGOLAND_CALENDAR_TIME_BLOCKS).map(|t| Jv::s(&t));
+    let prev = read(raw.as_ref()).unwrap_or_default();
+    let next = if q == "remove" {
+        without(&prev, arg(a, "id"))?
+    } else {
+        match with_put(&prev, a)? {
+            Some(n) => n,
+            None => return Ok(refused()),
+        }
+    };
+    let plan = persist_plan(Some(&Jv::Arr(prev.clone())), Some(&Jv::Arr(next)))?;
+    let mut list = Vec::new();
+    let mut changed = Vec::new();
+    if let Some(Jv::Arr(items)) = plan.get("items") {
+        for it in items {
+            if let Some(Jv::Num(p)) = it.get("keep") {
+                list.push(prev[*p as usize].clone());
+            } else if let Some(b) = it.get("block") {
+                let mut o = spread(b);
+                o.set("updatedAt", or_undef(arg(a, "stamp")));
+                let b = Jv::Obj(o);
+                changed.push(or_undef(b.get("id")));
+                list.push(b);
+            }
+        }
+    }
+    let Some(text) = store::stringify(&Jv::Arr(list)) else { return Ok(refused()) };
+    if !store::write(cx, &keys::AREGOLAND_CALENDAR_TIME_BLOCKS, &text) {
+        return Ok(refused());
+    }
+    Ok(obj(vec![
+        ("ok", Jv::Bool(true)),
+        ("changed", Jv::Arr(changed)),
+        ("removed", or_undef(plan.get("removed"))),
+        ("ask", or_undef(plan.get("ask"))),
+    ]))
 }

@@ -332,7 +332,7 @@ private fun DayColumn(date: String, timed: List<Timed>, blocks: List<JSONObject>
 
 /** A block's band: the soft tint of its colour, the name in the colour (`tbColor`). */
 @Composable
-private fun blockPaint(paint: DayPaint, color: String?): Pair<Color, Color> {
+internal fun blockPaint(paint: DayPaint, color: String?): Pair<Color, Color> {
     val colors = Aregoland.colors
     val p = remember(color) { paint.of(color) }
     return when (p) {

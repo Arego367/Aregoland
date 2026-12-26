@@ -69,6 +69,7 @@ internal fun TaskSwitchParts(
     depends: TaskDepends,
     onPickWait: () -> Unit,
     onNewList: () -> Unit,
+    onNewBlock: () -> Unit,
     onDepends: (TaskDepends) -> Unit,
     onChange: (TaskSwitches) -> Unit,
 ) {
@@ -110,10 +111,14 @@ internal fun TaskSwitchParts(
     Part {
         SwitchLine(label(R.string.day__editorDependsSwitch), label(R.string.day__editorDependsHint), depends.on) { onDepends(depends.copy(on = it)) }
         if (depends.on) {
-            // Somebody else's block is not on this device: nothing to name.
-            if (if (look) of.blocks.any { it.first == v.timeBlockId } else of.blocks.isNotEmpty() || of.switches.timeBlockOn) {
+            // Somebody else's block is not on this device: nothing to name. On my own task the switch always stands, a block can be made here.
+            if (!look || of.blocks.any { it.first == v.timeBlockId }) {
                 SwitchLine(label(R.string.day__editorInTimeBlock), null, v.timeBlockOn) { onChange(v.copy(timeBlockOn = it)) }
                 if (v.timeBlockOn) {
+                    if (!look) TextButton(onClick = onNewBlock) {
+                        Glyph(R.drawable.ic_plus, contentDescription = null, size = 16.dp)
+                        Text(" " + label(R.string.calendar__addTimeBlock))
+                    }
                     val none = "" to label(R.string.day__editorTimeBlockNone)
                     // A block that was deleted stays named until another is chosen.
                     val missing = label(R.string.day__editorTimeBlockMissing)

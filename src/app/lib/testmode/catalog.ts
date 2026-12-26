@@ -332,6 +332,8 @@ import {
 import { addAttachmentPending, isAttachmentSenderAdmitted, listAttachmentPendingRooms, loadAttachmentPending, removeAttachmentPending } from '@/app/lib/group-attachments';
 import { parseAttachmentStart, parseCalendarInvite, parseResyncOwnEvent } from '@/app/lib/day-wire-guard';
 import { actDay, askDay } from '@/app/lib/day-core';
+import { TIME_BLOCKS_KEY } from '@/app/lib/calendar-keys';
+import { loadTimeBlocks } from '@/app/lib/time-blocks-store';
 import { deliveryKindOfPendingTask, handleTaskInvite, handleTaskInviteDecline, handleTaskInviteRevoke, handleTaskListInvite, handleTaskListInviteRevoke, handleTaskListItemStatus, handleTaskStatusUpdate, isTaskInviteConsistent, pendingItemKey, type PendingTaskItem } from '@/app/lib/task-invitations';
 import { NO_NAME } from '@/app/lib/shareable-name';
 import { setTimetableEditors as setEditors5017 } from '@/app/lib/group-timetable';
@@ -8119,6 +8121,9 @@ const icsCore = scenarioOf({
  * neutral default, the priority lock); overlapping blocks — the first in rank
  * wins. Pure: made-up blocks and appointments, nothing of the person's read
  * or written.
+ * 4477abb: one block added, changed and removed over the stored list, as the
+ * native page does it — the person's list is swapped for an empty one and put
+ * back within one synchronous turn.
  */
 const timeBlocks = scenarioOf({
   id: 'calendar.time-blocks',
@@ -8164,6 +8169,40 @@ const timeBlocks = scenarioOf({
       if (blockAtMinute(ranked, 9 * 60 + 45)?.name !== 'Oben') throw new Error('bei Überschneidung gewinnt nicht der erste in der Rangfolge');
       if (blockAtMinute(ranked, 10 * 60 + 30)?.name !== 'Unten') throw new Error('der zweite Block gilt nicht, wo er allein steht');
       if (blockAtMinute(ranked, 11 * 60) !== undefined) throw new Error('das Ende eines Blocks zählt noch zum Block');
+    });
+    await ctx.step('change', async () => {
+      type Changed = { ok: boolean; changed?: string[]; removed?: string[] };
+      const stamp = '2026-11-02T10:00:00.000Z';
+      const put = (id: string, fields: Record<string, unknown>) => actDay<Changed>('blocks', 'put', { id: `${n}-${id}`, fields, stamp });
+      const whole = { name: '  Arbeit ', daysOfWeek: [4, 0], startTime: '09:00', endTime: '12:00', isInterruptible: false, blockType: 'work', color: 'blue' };
+      const before = readLocal(TIME_BLOCKS_KEY);
+      let found: string | null = null;
+      try {
+        writeLocal(TIME_BLOCKS_KEY, '[]');
+        if (put('leer', { ...whole, name: ' ' }).ok) found = 'ein Block ohne Namen wurde gespeichert';
+        else if (put('nie', { ...whole, daysOfWeek: [] }).ok) found = 'ein neuer Block ohne Wochentag wurde gespeichert';
+        else if (put('nacht', { ...whole, startTime: '22:00', endTime: '06:00' }).ok) found = 'ein Block über Mitternacht wurde gespeichert';
+        else if (loadTimeBlocks().length) found = 'ein abgelehnter Block steht in der Liste';
+        else {
+          put('ersatz', { ...whole, name: 'Ersatz' });
+          put('arbeit', { ...whole, exceptions: [{ id: `${n}-e`, startDate: '2026-11-02', endDate: '2026-11-02', substituteBlockId: `${n}-ersatz` }] });
+          const did = put('arbeit', { name: 'Büro', color: 'pink' });
+          const [, work] = loadTimeBlocks();
+          if (did.changed?.join() !== `${n}-arbeit`) found = `geändert gemeldet: ${did.changed?.join() ?? 'nichts'}`;
+          else if (work?.name !== 'Büro' || work.color !== 'pink' || work.daysOfWeek.join() !== '0,4' || work.endTime !== '12:00' || work.exceptions?.length !== 1 || work.updatedAt !== stamp) found = `nach der Änderung steht ${JSON.stringify(work)}`;
+          else {
+            const gone = actDay<Changed>('blocks', 'remove', { id: `${n}-ersatz`, stamp });
+            const left = loadTimeBlocks();
+            if (gone.removed?.join() !== `${n}-ersatz`) found = 'der entfernte Block wird nicht gemeldet';
+            else if (left.length !== 1 || left[0].id !== `${n}-arbeit` || left[0].priority !== 0) found = 'die Liste stimmt nach dem Entfernen nicht';
+            else if (left[0].exceptions?.[0]?.substituteBlockId) found = 'der entfernte Block steht noch als Ersatz';
+          }
+        }
+      } finally {
+        if (before === null) dropLocal(TIME_BLOCKS_KEY);
+        else writeLocal(TIME_BLOCKS_KEY, before);
+      }
+      if (found) throw new Error(found);
     });
   },
 });

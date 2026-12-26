@@ -775,6 +775,8 @@ pub fn query(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
 pub fn act(cx: &Context, q: &str, a: &Jv) -> R<Option<Jv>> {
     match q {
         "pauseFor" => Ok(Some(pause_for(cx, a)?)),
+        // 4477abb: one block changed over the stored list ([`super::block_list`]).
+        "put" | "remove" => Ok(Some(super::block_list::change(cx, q, a)?)),
         "saveCatalog" => {
             if let Some(text) = store::stringify(&undef_or(arg(a, "entries"))) {
                 store::write(cx, &keys::AREGOLAND_CALENDAR_BLOCK_TYPES, &text);

@@ -284,12 +284,13 @@ private fun DeleteQuestion(title: String, series: Boolean, onCancel: () -> Unit,
  * bar. Stage 1 the line [question], a [choice] to make first, „Abbrechen" and
  * the red „Löschen"; stage 2 „Bist du sicher?", what is gone after ([final]),
  * the red „Ja, löschen" and the safe „Abbrechen", which takes the focus.
- * Stage 2 is read out.
+ * Stage 2 is read out. On a page with several bins [about] names the one asked
+ * for: another one starts at stage 1.
  */
 @Composable
-internal fun PageDeleteQuestion(question: String, final: String, onCancel: () -> Unit, onConfirm: () -> Unit, choice: @Composable () -> Unit = {}) {
+internal fun PageDeleteQuestion(question: String, final: String, onCancel: () -> Unit, onConfirm: () -> Unit, about: String = "", choice: @Composable () -> Unit = {}) {
     val colors = Aregoland.colors
-    var stage by rememberSaveable { mutableStateOf(1) }
+    var stage by rememberSaveable(about) { mutableStateOf(1) }
     val safeFocus = remember { FocusRequester() }
     val full = Modifier.fillMaxWidth().heightIn(min = 44.dp)
     val danger = ButtonDefaults.buttonColors(containerColor = colors.danger, contentColor = colors.dangerFg)

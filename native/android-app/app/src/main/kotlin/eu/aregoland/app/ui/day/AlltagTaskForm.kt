@@ -215,7 +215,9 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
     var photos by rememberSaveable(stateSaver = TaskPhotosSaver) { mutableStateOf(r.of.photos) }
     // „Neue Liste" beside the list field: its page is open.
     var makingList by rememberSaveable { mutableStateOf(false) }
-    // What the page can choose from; a list made from here comes in.
+    // „Zeitblock hinzufügen" beside the time block: the page „Zeitblöcke" is open.
+    var makingBlock by rememberSaveable { mutableStateOf(false) }
+    // What the page can choose from; a list or a time block made from here comes in.
     var of by remember { mutableStateOf(r.of) }
     var picked by rememberSaveable(stateSaver = PickedSaver) { mutableStateOf(emptyList<String>()) }
     // „Duplizieren" was tapped: the page makes a new task from here on.
@@ -334,6 +336,17 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                 }
             },
             onDone = { makingList = false },
+            onMenu = onMenu,
+        )
+        return
+    }
+
+    if (makingBlock) {
+        AlltagBlocksPage(
+            day, paint,
+            onStand = { of = of.copy(blocks = blockChoices(it)) },
+            onPicked = { sw = sw.copy(timeBlockId = it) },
+            onBack = { makingBlock = false },
             onMenu = onMenu,
         )
         return
@@ -547,7 +560,7 @@ private fun TaskForm(day: DayView, paint: DayPaint, start: TaskStart, r: TaskRea
                     } else {
                         RepeatPart(rep, due, untilError, onPickUntil = { picking = "until" }, blockedBy = needsDue) { rep = it }
                     }
-                    TaskSwitchParts(sw, of, hasDue, repeats, depends, onPickWait = { pickingWait = true }, onNewList = { makingList = true }, onDepends = { depends = it }) { sw = it }
+                    TaskSwitchParts(sw, of, hasDue, repeats, depends, onPickWait = { pickingWait = true }, onNewList = { makingList = true }, onNewBlock = { makingBlock = true }, onDepends = { depends = it }) { sw = it }
                 }
                 if (task != null && editing && r.of.holdsSubs) {
                     TaskSubsGroup(day, task.optString("id"), subTitle, { subTitle = it }, onOpen = { id -> leave { onOpen(id) } })

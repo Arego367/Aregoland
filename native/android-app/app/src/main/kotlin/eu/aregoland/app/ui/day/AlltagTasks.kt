@@ -338,7 +338,7 @@ internal fun BlockPill(block: TaskBlock, paint: DayPaint) {
     val colors = Aregoland.colors
     val spoken = label(R.string.day__taskInTimeBlock, block.name)
     Pill(
-        block.name, BLOCK_ICONS[block.icon] ?: R.drawable.ic_circle_help, colors.textMuted, colors.surface2,
+        block.name, blockIcon(block.icon), colors.textMuted, colors.surface2,
         Modifier.clearAndSetSemantics { contentDescription = spoken }, iconTint = if (block.color != null) paintOf(paint, block.color) else colors.textMuted,
     )
 }
@@ -473,6 +473,9 @@ private val GAP = 8.dp
 private val PLAIN_CARD = 104.dp
 
 /** `BLOCK_TYPE_ICONS`: the icon of a block's type by its key. */
+/** The icon of a time block's type by its key. */
+internal fun blockIcon(key: String?): Int = BLOCK_ICONS[key] ?: R.drawable.ic_circle_help
+
 private val BLOCK_ICONS = mapOf(
     "briefcase" to R.drawable.ic_briefcase, "lock" to R.drawable.ic_lock, "clock" to R.drawable.ic_clock,
     "dumbbell" to R.drawable.ic_dumbbell, "timer" to R.drawable.ic_timer, "check" to R.drawable.ic_circle_check,
