@@ -12315,6 +12315,8 @@
             "admin": "Admin ohne Vollmacht wird nicht nach der Lösch-Anfrage gefragt",
             "authorised": "Mit Vollmacht erscheint die Anfrage, nach ihrem Ende geht sie",
             "founder": "Gründer darf immer entscheiden, ein einfaches Mitglied nie",
+            "founder-second": "Auch das zweite Gerät des Gründers entscheidet, und die anderen nehmen es an",
+            "second": "Zweites Gerät einer Person mit Vollmacht lehnt ab, und die anderen nehmen es an",
             "room": "Im Ordner eines Raums steht „Löschen“ nur mit Häkchen dort",
             "trash": "Im Papierkorb gilt dasselbe"
           }

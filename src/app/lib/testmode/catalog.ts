@@ -16181,7 +16181,11 @@ const deleteAnswer = scenarioOf({
  * (house-delete-offers-check.ts, a made-up house, nothing leaves the device).
  * `admin`: an admin without the founder's authorisation is not asked to
  * decide. `authorised`: with it he is, live, until it ends. `founder`: always;
- * a plain member never. `room`: in a room's folder the tick there counts for
+ * a plain member never. `founder-second`: the founder's second device decides
+ * too and its record is taken; a stranger's and that of an admin's second
+ * device are not. `second`: this device as the second one of a member with the
+ * authorisation declines by the button, and the signed record is taken.
+ * `room`: in a room's folder the tick there counts for
  * an admin too. `trash`: the same for bringing back and deleting for good.
  * That another account takes such a decision stays with two devices.
  */
@@ -16198,6 +16202,8 @@ const houseDeleteOffers = scenarioOf({
       await ctx.step('admin', () => check.adminMayNotDecide(p));
       await ctx.step('authorised', () => check.authorisedDecides(p));
       await ctx.step('founder', async () => check.founderDecides(p));
+      await ctx.step('founder-second', async () => check.founderSecondDevice(p));
+      await ctx.step('second', () => check.authorisedSecondDevice(p));
       await ctx.step('room', () => check.roomNeedsTick(p));
       await ctx.step('trash', () => check.trashNeedsTick(p));
     } finally {

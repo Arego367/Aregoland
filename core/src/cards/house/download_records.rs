@@ -106,13 +106,6 @@ fn records(r: &mut Run, space: Option<&Jv>) -> Vec<Jv> {
     }
 }
 
-fn is_bridge(r: &mut Run, space: Option<&Jv>, device: &Jv) -> bool {
-    match r.ask.rule("bridges", vec![arg_text(space)]) {
-        Some(Value::Array(ids)) => ids.iter().any(|d| matches!((d, device), (Value::String(a), Jv::Str(b)) if u16s(a) == *b)),
-        _ => false,
-    }
-}
-
 // ── 1) the record ───────────────────────────────────────────────────────────
 
 /// `downloadStorageKey(spaceId, entryId)`.
@@ -358,7 +351,7 @@ fn may_in_room(r: &mut Run, space_id: Option<&Jv>, room: Option<&Jv>, device: Op
     if crate::cards::account::founder::is_sender(Some(&space), device)? {
         return Ok(true);
     }
-    if is_bridge(r, space_id, device.unwrap()) {
+    if super::room_cloud::is_bridge(r, space_id, device.unwrap())? {
         return Ok(true);
     }
     let members = or(dot(Some(&space), "members")?, Jv::Arr(Vec::new()));
@@ -372,7 +365,7 @@ fn may_in_room(r: &mut Run, space_id: Option<&Jv>, room: Option<&Jv>, device: Op
     if !member {
         return Ok(false);
     }
-    let rights = super::room_rights::member_rights_of(r, space_id, room, device);
+    let rights = super::room_cloud::ticks(r, space_id, room, device.unwrap())?;
     Ok(matches!(opt(Some(&rights), tick)?, Some(Jv::Bool(true))))
 }
 

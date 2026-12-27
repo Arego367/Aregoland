@@ -32,6 +32,11 @@
 //!   to whom the house goes.
 //! * **The house cloud's rights from a role** (3260, 3248g).
 //!
+//! A right belongs to the person, not to one device (7102e): every device the
+//! roster names for a member, with that member's account signature, counts as
+//! the founder, the delegate, the bridge or the holder of a room's tick that
+//! the member is. The same reading decides the offer and the acceptance.
+//!
 //! The house, its members, the room rights and the delegations are this card's
 //! own and read here. The cloud index and the bridges are card 10's (the cards
 //! module), so they are asked of the web the way the house sync asks
@@ -111,12 +116,14 @@ fn folders(r: &mut Run, space: Option<&Jv>) -> Vec<Jv> {
     }
 }
 
-/// `listBridgeDeviceIds(spaceId).includes(device)`.
-fn is_bridge(r: &mut Run, space: Option<&Jv>, device: &Jv) -> bool {
-    match r.ask.rule("bridges", vec![arg_text(space)]) {
-        Some(Value::Array(ids)) => ids.iter().any(|d| matches!((d, device), (Value::String(a), Jv::Str(b)) if u16s(a) == *b)),
-        _ => false,
-    }
+/// `listBridgeDeviceIds(spaceId)` names this device or another one of the same person (7102e).
+pub(super) fn is_bridge(r: &mut Run, space: Option<&Jv>, device: &Jv) -> S<bool> {
+    let Some(Value::Array(ids)) = r.ask.rule("bridges", vec![arg_text(space)]) else { return Ok(false) };
+    let devices = match house(r, space) {
+        Some(h) => person(&h, device)?,
+        None => vec![device.clone()],
+    };
+    Ok(ids.iter().any(|d| matches!(d, Value::String(a) if devices.contains(&s(a)))))
 }
 
 // ── the house ───────────────────────────────────────────────────────────────
@@ -150,6 +157,48 @@ fn member_of(space: &Jv, device: Option<&Jv>) -> S<Option<Jv>> {
         }
     }
     Ok(None)
+}
+
+/// Every device of the person this one belongs to, itself first (7102e): a
+/// right in a house belongs to the person. The others come from the roster's
+/// `memberDevices`, which a device keeps only with the member's account
+/// signature over it; a device in no roster entry stands alone.
+fn person(space: &Jv, device: &Jv) -> S<Vec<Jv>> {
+    let mut out = vec![device.clone()];
+    let Some(m) = member_of(space, Some(device))? else { return Ok(out) };
+    let mut add = |d: Option<Jv>| {
+        if let Some(d) = d.filter(|d| d.truthy() && !out.contains(d)) {
+            out.push(d);
+        }
+    };
+    add(dot(Some(&m), "deviceId")?);
+    if let Some(list @ Jv::Arr(_)) = opt(dot(Some(&m), "memberDevices")?.as_ref(), "devices")? {
+        for d in elements(Some(&list))? {
+            add(opt(Some(d), "deviceId")?);
+        }
+    }
+    Ok(out)
+}
+
+/// Is this one of the founder's devices? Card 2's rule.
+fn founders(space: &Jv, device: &Jv) -> S<bool> {
+    Ok(crate::cards::account::founder::is_sender(Some(space), Some(device))?)
+}
+
+/// The room ticks of a device: its own record, else its person's — they are
+/// given to the member, whose record names one device (7102e).
+pub(super) fn ticks(r: &mut Run, space_id: Option<&Jv>, room: Option<&Jv>, device: &Jv) -> S<Jv> {
+    let devices = match house(r, space_id) {
+        Some(h) => person(&h, device)?,
+        None => vec![device.clone()],
+    };
+    for d in &devices {
+        let rights = super::room_rights::member_rights_of(r, space_id, room, Some(d));
+        if rights.truthy() {
+            return Ok(rights);
+        }
+    }
+    Ok(Jv::Null)
 }
 
 /// `space.attachmentCloudFolder?.folderId`.
@@ -336,7 +385,7 @@ fn evaluate(r: &mut Run, space_id: Option<&Jv>, folder: Option<&Jv>, op: Option<
     if !super::gate::is_member(r.cx, space_id, Some(&who)) {
         return Ok(verdict(Some(Jv::Bool(false)), "not-member", Jv::Null));
     }
-    if is_bridge(r, space_id, &who) {
+    if is_bridge(r, space_id, &who)? {
         let room = resolve(r, space_id, folder)?;
         return Ok(verdict(Some(Jv::Bool(true)), "bridge", room));
     }
@@ -359,7 +408,7 @@ fn evaluate(r: &mut Run, space_id: Option<&Jv>, folder: Option<&Jv>, op: Option<
         }
         return Ok(verdict(Some(Jv::Bool(true)), "no-room", Jv::Null));
     }
-    let rights = super::room_rights::member_rights_of(r, space_id, Some(&area.room), Some(&who));
+    let rights = ticks(r, space_id, Some(&area.room), &who)?;
     let allowed = allowed_by(&rights, op)?;
     let reason = if truthy(allowed.as_ref()) { "granted" } else { "denied" };
     Ok(verdict(allowed, reason, area.room))
@@ -375,10 +424,10 @@ fn evaluate_room(r: &mut Run, space_id: Option<&Jv>, room: Option<&Jv>, op: Opti
     if !super::gate::is_member(r.cx, space_id, Some(&who)) {
         return Ok(Some(Jv::Bool(false)));
     }
-    if is_bridge(r, space_id, &who) {
+    if is_bridge(r, space_id, &who)? {
         return Ok(Some(Jv::Bool(true)));
     }
-    let rights = super::room_rights::member_rights_of(r, space_id, room, Some(&who));
+    let rights = ticks(r, space_id, room, &who)?;
     allowed_by(&rights, op)
 }
 
@@ -496,20 +545,25 @@ fn now_of(r: &Run, args: Option<&Jv>) -> S<f64> {
     })
 }
 
-/// The founder or a carrying delegation: EVERY member's device accepts their
-/// record, because the house record names both (7102).
+/// The founder or a carrying delegation, on any device of that person: EVERY
+/// member's device accepts their record, because the house record names both
+/// and each person's devices (7102).
 fn accepted_by_all(space: &Jv, signer: &Jv, at: Option<&Jv>, now: f64) -> S<bool> {
-    let founder = dot(Some(space), "founderId")?;
-    if truthy(founder.as_ref()) && signer.strict_eq(founder.as_ref().unwrap()) {
+    if founders(space, signer)? {
         return Ok(true);
     }
-    delegation_carries(space, signer, at, now)
+    for d in person(space, signer)? {
+        if delegation_carries(space, &d, at, now)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 /// Those, and a bridge: they pass any record. Who is a bridge stands in the
 /// founder's own note, so only the founder's device lets a mere bridge pass.
 fn manager(r: &mut Run, space_id: Option<&Jv>, space: &Jv, signer: &Jv, at: Option<&Jv>, now: f64) -> S<bool> {
-    Ok(accepted_by_all(space, signer, at, now)? || is_bridge(r, space_id, signer))
+    Ok(accepted_by_all(space, signer, at, now)? || is_bridge(r, space_id, signer)?)
 }
 
 /// `mayDecideDeleteRequests(spaceId, deviceId)` (7102): is this device's
@@ -568,7 +622,7 @@ fn may_delete(r: &mut Run, args: Option<&Jv>) -> S<bool> {
         let local = record(r, &k, id.as_ref());
         return own_entry(&space, &signer, created_by(local.as_ref()).as_ref());
     }
-    let rights = super::room_rights::member_rights_of(r, space_id.as_ref(), Some(&room), Some(&signer));
+    let rights = ticks(r, space_id.as_ref(), Some(&room), &signer)?;
     Ok(matches!(opt(Some(&rights), "canDelete")?, Some(Jv::Bool(true))))
 }
 
@@ -676,11 +730,8 @@ fn may_write(r: &mut Run, args: Option<&Jv>) -> S<&'static str> {
         if !download_well_formed(rec.as_ref()) {
             return Ok("deny");
         }
-        if matches!(dot(rec.as_ref(), "publicListed")?, Some(ref p) if p.truthy()) {
-            let founder = dot(Some(&space), "founderId")?;
-            if !truthy(founder.as_ref()) || !signer.strict_eq(founder.as_ref().unwrap()) {
-                return Ok("deny");
-            }
+        if matches!(dot(rec.as_ref(), "publicListed")?, Some(ref p) if p.truthy()) && !founders(&space, &signer)? {
+            return Ok("deny");
         }
     }
     let at = dot(args, "at")?;
@@ -763,7 +814,7 @@ fn may_in(r: &mut Run, space: Option<&Jv>, area: &Area, role: Option<Role>, sign
     if !area.room.truthy() {
         return Ok(if role == Some(Role::Guest) { "deny" } else { "allow" });
     }
-    let rights = super::room_rights::member_rights_of(r, space, Some(&area.room), Some(signer));
+    let rights = ticks(r, space, Some(&area.room), signer)?;
     Ok(if matches!(opt(Some(&rights), "canUpload")?, Some(Jv::Bool(true))) { "allow" } else { "deny" })
 }
 

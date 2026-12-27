@@ -5,17 +5,19 @@
  * The real „Wolke" tab of a made-up house (made-up-house.ts) with a file
  * outside every room, a file in a room's folder, one of that folder in the
  * trash, and an open request to delete the first. Until 7102 every admin was
- * offered the decision, and the others dropped it.
+ * offered the decision, and the others dropped it. Every device of a person
+ * whose decision counts may decide (7102e): this device stands as the second
+ * one of a made-up member.
  */
 import { createElement } from 'react';
 import { flushSync } from 'react-dom';
 import i18n from '@/i18n/i18n';
 import type { getSigningKey } from '@/app/auth/identity';
 import {
-  internalRemoveSpaceRecord, internalSaveSpaceRecord, readSpaceRecords,
+  internalRemoveSpaceRecord, internalSaveSpaceRecord, readSpaceRecord, readSpaceRecords, SPACE_INDEX_CHANGE_EVENTS, SPACE_INDEX_UNSIGNED_EVENT,
   type SpaceIndexFileDeleteRequestRecord, type SpaceIndexFileRecord, type SpaceIndexFolderRecord,
 } from '@/app/lib/space-cloud-index-sync';
-import { mayDecideDeleteRequests } from '@/app/lib/space-room-cloud';
+import { mayDecideDeleteRequests, mayDeviceWriteIndexRecord } from '@/app/lib/space-room-cloud';
 import { dropMadeUpHouse, layMadeUpHouse, NOBODY, type MadeUpHouse } from '@/app/lib/testmode/made-up-house';
 import { probeRoot } from '@/app/lib/testmode/probe-root';
 
@@ -26,7 +28,7 @@ const t = (k: string, o?: Record<string, unknown>) => i18n.t(k, o) as string;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export interface OffersWho { deviceId: string; key: ReturnType<typeof getSigningKey> }
-export interface OffersProbe { as(how: Partial<MadeUpHouse>): void; free: string; room: string; host: HTMLElement; signal: AbortSignal; who: OffersWho; house: MadeUpHouse; done(): void }
+export interface OffersProbe { as(how: Partial<MadeUpHouse>): void; free: string; room: string; request: SpaceIndexFileDeleteRequestRecord; host: HTMLElement; signal: AbortSignal; who: OffersWho; house: MadeUpHouse; done(): void }
 
 function tidy(): void {
   for (const kind of ['fileDeleteRequest', 'file', 'folder'] as const) {
@@ -80,7 +82,7 @@ export async function offersOpen(signal: AbortSignal, who: OffersWho): Promise<O
       spaceId: HOUSE, spaceName: 'Testlauf', actorDeviceId: who.deviceId, signingKey: who.key, canWrite: true, canDelete: true,
     })));
     return {
-      free, room, host, signal, who, house,
+      free, room, request, host, signal, who, house,
       as: (how) => layMadeUpHouse({ ...house, ...how }),
       done: () => { done(); tidy(); },
     };
@@ -168,4 +170,60 @@ export async function trashNeedsTick(p: OffersProbe): Promise<void> {
   if (at('purgeAria', 'Testlauf weg Raum.txt') || at('restoreAria', 'Testlauf weg Raum.txt')) throw new Error('im Papierkorb stehen Knöpfe an der Datei eines Raums, die die anderen ablehnen');
   p.as({ authorised: true });
   await until(p, 'mit Vollmacht fehlen die Knöpfe im Papierkorb', () => at('purgeAria', 'Testlauf weg Raum.txt') && at('restoreAria', 'Testlauf weg Raum.txt'));
+}
+
+const OWNER = 'testlauf-hauptgeraet';
+/** Do the other members' devices take this decision from that device? */
+const taken = (record: SpaceIndexFileDeleteRequestRecord, signerDeviceId: string) => mayDeviceWriteIndexRecord({
+  spaceId: HOUSE, kind: 'fileDeleteRequest', record, signerDeviceId, at: Date.parse(record.updatedAt),
+}) === 'allow';
+
+/** The founder's second device decides and is believed; a stranger's is not. In one stretch, as `founderDecides`. */
+export function founderSecondDevice(p: OffersProbe): void {
+  const decided = { ...p.request, status: 'rejected' as const, decidedByDeviceId: p.who.deviceId, decidedAt: p.request.updatedAt };
+  try {
+    p.as({ founder: OWNER, owner: OWNER, role: 'founder' });
+    if (!mayDecideDeleteRequests(HOUSE)) throw new Error('das zweite Gerät des Gründers darf nicht über die Lösch-Anfrage entscheiden');
+    if (!taken(decided, p.who.deviceId)) throw new Error('die anderen nehmen die Entscheidung vom zweiten Gerät des Gründers nicht an');
+    if (taken(decided, 'testlauf-fremd')) throw new Error('die anderen nehmen die Entscheidung eines fremden Geräts an');
+    p.as({ owner: OWNER });
+    if (mayDecideDeleteRequests(HOUSE) || taken(decided, p.who.deviceId)) throw new Error('das zweite Gerät eines Admins ohne Vollmacht darf entscheiden');
+  } finally { p.as({}); }
+}
+
+/**
+ * The second device of a member with the founder's authorisation sees the
+ * request and declines it by the button; the record it signed is taken by the
+ * others. The made-up house is gone before the send, so it has no receiver.
+ */
+export async function authorisedSecondDevice(p: OffersProbe): Promise<void> {
+  const second: Partial<MadeUpHouse> = { owner: OWNER, authorised: true };
+  p.as(second);
+  await into(p, FREE);
+  (await until(p, 'auf dem zweiten Gerät fehlt die Lösch-Anfrage', () => marker(p))).click();
+  const decline = await until(p, 'auf dem zweiten Gerät geht das Fenster zum Entscheiden nicht auf', () => {
+    const d = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].find((x) => x.textContent?.includes(REASON));
+    return d && button(d, t('spaceCloud.deleteRequestReject'));
+  });
+  const now = () => readSpaceRecord<SpaceIndexFileDeleteRequestRecord>('fileDeleteRequest', p.request.id);
+  let unsigned = false;
+  const gone = () => { if (now()?.status === 'rejected') dropMadeUpHouse(HOUSE); };
+  const noSeal = () => { unsigned = true; };
+  for (const e of SPACE_INDEX_CHANGE_EVENTS) window.addEventListener(e, gone);
+  window.addEventListener(SPACE_INDEX_UNSIGNED_EVENT, noSeal);
+  try {
+    decline.click();
+    await until(p, 'die Entscheidung des zweiten Geräts wurde nicht gespeichert und unterschrieben', () => now()?.status === 'rejected' && (now()?.writeProof || unsigned));
+  } finally {
+    for (const e of SPACE_INDEX_CHANGE_EVENTS) window.removeEventListener(e, gone);
+    window.removeEventListener(SPACE_INDEX_UNSIGNED_EVENT, noSeal);
+  }
+  if (unsigned) throw new Error('dieses Gerät konnte die Entscheidung nicht unterschreiben');
+  const decided = now()!;
+  p.as(second);
+  if (!taken(decided, decided.writeProof!.signer_id)) throw new Error('die anderen nehmen die Entscheidung vom zweiten Gerät nicht an');
+  p.as({ owner: OWNER, authorised: 'ended' });
+  if (taken({ ...decided, updatedAt: new Date().toISOString() }, decided.writeProof!.signer_id)) throw new Error('nach dem Ende der Vollmacht zählt das zweite Gerät noch');
+  p.as({});
+  await back(p);
 }

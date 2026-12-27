@@ -17,6 +17,8 @@ export interface MadeUpHouse {
   /** With the founder's authorisation that every member's device accepts; `ended` = run out. */
   authorised?: boolean | 'ended';
   founder?: string;
+  /** This device is a further device of this member, not the one that joined (7102e). */
+  owner?: string;
   others?: string[];
   /** One room and the folder it owns. */
   room?: { id: string; folder: string };
@@ -26,17 +28,21 @@ export function layMadeUpHouse(h: MadeUpHouse): void {
   const at = Date.now();
   const joinedAt = new Date(at).toISOString();
   const founder = h.founder ?? NOBODY;
-  const member = (deviceId: string, role: string) => ({ deviceId, displayName: 'Testlauf', role, joinedAt });
+  const mine = h.owner ?? h.me;
+  const member = (deviceId: string, role: string) => ({
+    deviceId, displayName: 'Testlauf', role, joinedAt,
+    ...(deviceId === h.owner ? { memberDevices: { devices: [{ deviceId: h.me }], issuedAt: joinedAt } } : {}),
+  });
   const house = {
     id: h.id, name: 'Testlauf Haus', founderId: founder, createdAt: joinedAt,
     members: [
-      ...(founder === h.me ? [] : [member(founder, 'founder')]),
-      member(h.me, h.role),
+      ...(founder === mine ? [] : [member(founder, 'founder')]),
+      member(mine, h.role),
       ...(h.others ?? []).map((d) => member(d, 'member')),
     ],
     rooms: h.room ? [{ id: h.room.id, spaceId: h.id, name: 'Testlauf Raum', memberIds: [h.me], channels: [], createdAt: joinedAt, cloudFolderId: h.room.folder }] : [],
     roleDelegations: h.authorised ? [{
-      v: 1, space_id: h.id, founder_id: founder, delegate_device_id: h.me, capabilities: ['assign-room-rights'],
+      v: 1, space_id: h.id, founder_id: founder, delegate_device_id: mine, capabilities: ['assign-room-rights'],
       issued_at: at - 120_000, expires_at: h.authorised === 'ended' ? at - 60_000 : at + 3_600_000,
     }] : [],
   } as unknown as Space;
