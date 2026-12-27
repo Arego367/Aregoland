@@ -13,7 +13,7 @@
 
 import { isLinuxWebKit } from '@/app/lib/frame-e2ee';
 import { keepSwipesInWindow } from '@/app/lib/window-swipe';
-import { DECLINED_SHARES_KEY, WITHDRAWN_SHARES_KEY, acceptPendingShareResult, gateIncomingShare, groupMemberShareAnswer, removePendingShare, shareIdOf } from '@/app/lib/share-consent';
+import { ANNOUNCE_AFTER_MS, DECLINED_SHARES_KEY, PENDING_SHARE_ADDED_EVENT, WITHDRAWN_SHARES_KEY, acceptPendingShareResult, gateIncomingShare, groupMemberShareAnswer, removePendingShare, shareIdOf, type PendingShare } from '@/app/lib/share-consent';
 import { NOTIF_TEXT_DEFAULTS, NOTIF_TEXT_TABLE, type NotifTextKey } from '@/app/lib/notif-text-table';
 import { computeNotifTexts, mergeNotifTexts, notifTextMax } from '@/app/lib/notif-texts';
 import { decryptFromSender, decryptStringFromSender, encryptForRecipient, encryptStringForRecipient } from '@/app/lib/cross-owner-crypto';
@@ -190,7 +190,7 @@ import { includesTask, splitAtCap } from '@/app/lib/day-task-cap';
 import { repeatFollowAnchor, repeatFromRRule, repeatToRRule, repeatUntilError } from '@/app/components/RepeatPart';
 import { newReminderRow, ruleToRow, rowToRule, savedTaskReminders } from '@/app/components/task-reminder-rows';
 import { expandRecurrence } from '@/app/lib/rrule';
-import { splitSeriesAt } from '@/app/lib/rrule-split';
+import { draggedEvent, draggedTo, splitSeriesAt } from '@/app/lib/rrule-split';
 import { eventSegments, findConflicts, MAX_SPAN_DAYS, searchEvents, type EventSearch } from '@/app/lib/event-span';
 import { extractSlug } from '@/public-root';
 import { verifyNodeProof, type PageData } from '@/app/lib/page-report';
@@ -8800,6 +8800,54 @@ const calendarConflicts = scenarioOf({
 });
 
 /**
+ * 4477acm (card 5 5.35): an appointment dragged in „Woche" — where its
+ * occurrence goes, that nothing happens where nothing changes, and what is
+ * saved for each scope of a series. The web and the native app ask the same
+ * rule of the core. Example appointments only, nothing is stored.
+ */
+const calendarDrag = scenarioOf({
+  id: 'calendar.drag',
+  timeoutMs: 10_000,
+  async run(ctx) {
+    await whenCards();
+    const ev = (more: Partial<CalendarEvent> = {}): CalendarEvent => ({
+      id: 'zug', title: 'zug', date: '2020-03-10', startTime: '10:15', duration: '1h', color: 'blue', reminder: 'none', ...more,
+    });
+    const same = (what: string, got: unknown, want: unknown) => {
+      if (JSON.stringify(got) !== JSON.stringify(want)) throw new Error(`${what}: ${JSON.stringify(got)} statt ${JSON.stringify(want)}`);
+    };
+    const drop = (e: CalendarEvent, pieceDate: string, toDate: string, startMin: number, pieceStartTime = e.startTime) => {
+      const to = draggedTo(e, { pieceDate, pieceStartTime }, { toDate, startMin });
+      return to && [to.instanceDate, to.date, to.startTime, to.asks];
+    };
+    const saved = (e: CalendarEvent, pieceDate: string, toDate: string, startMin: number, scope?: 'one' | 'future' | 'all') => {
+      const to = draggedTo(e, { pieceDate, pieceStartTime: e.startTime }, { toDate, startMin });
+      if (!to) throw new Error('der Zug verschob nichts');
+      const r = draggedEvent(e, to, scope);
+      return [r.event.date, r.event.endDate ?? null, r.event.startTime, r.event.rrule ?? null, r.event.exdates ?? null, r.scope ?? null, r.instanceDate ?? null, r.originalMasterId ?? null];
+    };
+    await ctx.step('target', async () => {
+      same('anderer Tag, andere Zeit', drop(ev(), '2020-03-10', '2020-03-12', 9 * 60), ['2020-03-10', '2020-03-12', '09:00', false]);
+      same('gleiche Stelle', drop(ev(), '2020-03-10', '2020-03-10', 10 * 60 + 15), null);
+      same('am zweiten Tag gezogen', drop(ev({ endDate: '2020-03-12' }), '2020-03-11', '2020-03-14', 10 * 60 + 45), ['2020-03-10', '2020-03-13', '10:45', false]);
+      const night = ev({ startTime: '22:00', duration: 'custom', customDurationMinutes: 240 });
+      same('das Stück nach Mitternacht', drop(night, '2020-03-11', '2020-03-11', 60, '00:00'), ['2020-03-10', '2020-03-10', '23:00', false]);
+      same('über die Tagesgrenze', drop(night, '2020-03-11', '2020-03-11', 180, '00:00'), ['2020-03-10', '2020-03-11', '01:00', false]);
+      same('die Spanne wandert mit', saved(ev({ endDate: '2020-03-12' }), '2020-03-10', '2020-03-30', 480), ['2020-03-30', '2020-04-01', '08:00', null, null, null, null, null]);
+    });
+    await ctx.step('series', async () => {
+      const series = ev({ rrule: 'FREQ=WEEKLY;BYDAY=TU', exdates: ['2020-03-24'] });
+      same('das erste Vorkommen fragt auch', drop(series, '2020-03-10', '2020-03-11', 600), ['2020-03-10', '2020-03-11', '10:00', true]);
+      same('gleiche Stelle fragt nicht', drop(series, '2020-03-17', '2020-03-17', 615), null);
+      same('nur dieser', saved(series, '2020-03-17', '2020-03-18', 600, 'one'), ['2020-03-18', null, '10:00', null, null, 'one', '2020-03-17', 'zug']);
+      same('dieser und alle folgenden', saved(series, '2020-03-17', '2020-03-18', 600, 'future'), ['2020-03-18', null, '10:00', 'FREQ=WEEKLY;BYDAY=TU', null, 'future', '2020-03-17', 'zug']);
+      same('alle', saved(series, '2020-03-17', '2020-03-18', 600, 'all'), ['2020-03-11', null, '10:00', 'FREQ=WEEKLY;BYDAY=WE', ['2020-03-25'], null, null, null]);
+      same('alle, nur die Zeit', saved(series, '2020-03-17', '2020-03-17', 600, 'all'), ['2020-03-10', null, '10:00', 'FREQ=WEEKLY;BYDAY=TU', ['2020-03-24'], null, null, null]);
+    });
+  },
+});
+
+/**
  * 4477hg (card 5 5.22): what the search of Alltag finds, over example
  * appointments only — the web and the native app ask the same rule of the
  * core. Nothing is stored.
@@ -14961,11 +15009,13 @@ const nativeShareConsent = scenarioOf({
  * appointment, a task and a list; `late` — the invitation itself, should it
  * still come from that person, is dropped, the same one from somebody else
  * asks as always; `removed` — being taken out leaves no note, so inviting again
- * asks. Made-up people, nothing is sent, the notes are gone at the end.
+ * asks; `announced` — one taken back within the moment the notice waits is
+ * never announced, one that stays is. Made-up people, nothing is sent, the
+ * notes are gone at the end.
  */
 const withdrawnShare = scenarioOf({
   id: 'connection.withdrawn-share',
-  timeoutMs: 10_000,
+  timeoutMs: 15_000,
   async run(ctx) {
     await whenCards();
     const nonce = newNonce();
@@ -14973,6 +15023,10 @@ const withdrawnShare = scenarioOf({
     const other = `tm-withdraw-other-${nonce}`;
     const gone = `tm-withdraw-ev-${nonce}`;
     const left = `tm-withdraw-out-${nonce}`;
+    const sharer = `tm-withdraw-brief-${nonce}`;
+    const keeper = `tm-withdraw-stays-${nonce}`;
+    const brief = `tm-withdraw-ev-brief-${nonce}`;
+    const stays = `tm-withdraw-ev-stays-${nonce}`;
     const mine = (id: unknown): boolean => typeof id === 'string' && id.includes(nonce);
     const gate = (objectId: string, by: string) =>
       gateIncomingShare({ kind: 'calendar', objectId, fromDeviceId: by, peerId: by, title: 'Testlauf', payload: { invite: { eventId: objectId, title: 'Testlauf' } } });
@@ -14997,8 +15051,25 @@ const withdrawnShare = scenarioOf({
         const again = gate(left, from);
         if (again !== 'held') throw new Error(`the new invitation after it is „${again}", not held`);
       });
+      // 4477aeb: the withdrawal comes right behind it, so only what stays is announced.
+      await ctx.step('announced', async () => {
+        if (isChildLocked()) return;
+        const said: string[] = [];
+        const hear = (e: Event) => { said.push((e as CustomEvent<PendingShare>).detail.id); };
+        window.addEventListener(PENDING_SHARE_ADDED_EVENT, hear);
+        try {
+          if (gate(brief, sharer) !== 'held') throw new Error('the invitation does not wait');
+          if (gate(stays, keeper) !== 'held') throw new Error('the second invitation does not wait');
+          if (!handleCalendarInviteCancel({ eventId: brief, senderDeviceId: sharer, origin: 'deleted' }, sharer)) throw new Error('the cancelled appointment is not filed');
+          await new Promise((r) => setTimeout(r, ANNOUNCE_AFTER_MS + 500));
+        } finally {
+          window.removeEventListener(PENDING_SHARE_ADDED_EVENT, hear);
+        }
+        if (said.includes(shareIdOf('calendar', brief))) throw new Error('the cancelled invitation is announced');
+        if (!said.includes(shareIdOf('calendar', stays))) throw new Error('the invitation that stays is not announced');
+      });
     } finally {
-      for (const id of [gone, left]) removePendingShare(shareIdOf('calendar', id));
+      for (const id of [gone, left, brief, stays]) removePendingShare(shareIdOf('calendar', id));
       const tidy = (key: typeof DECLINED_SHARES_KEY, idOf: (n: unknown) => unknown) => {
         const notes = JSON.parse(readLocal(key) ?? '[]') as unknown[];
         const kept = notes.filter((n) => !mine(idOf(n)));
@@ -28367,6 +28438,7 @@ export const SCENARIO_CATALOG: readonly Scenario[] = [
   dayBirthdays,
   doneTasks,
   calendarConflicts,
+  calendarDrag,
   calendarSearch,
   weekPlan,
   callScenario('accept', 'audio'),

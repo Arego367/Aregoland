@@ -10136,7 +10136,8 @@
           "steps": {
             "filed": "Die Absage ist erledigt, auch wenn hier nichts liegt",
             "late": "Kommt das Gelöschte doch noch, bleibt es weg",
-            "removed": "Wer nur herausgenommen wurde, kann neu eingeladen werden"
+            "removed": "Wer nur herausgenommen wurde, kann neu eingeladen werden",
+            "announced": "Gemeldet wird nur, was nach einem Moment noch wartet"
           }
         },
         "waiting-share": {
@@ -11853,6 +11854,13 @@
             "target": "Ablehnen und Alternative gehen an den Termin, bei dem sie jemanden erreichen",
             "take-over": "Ein übernommener Gegenvorschlag verschiebt die ganze Spanne, bei einer Serie nur den genannten Tag",
             "put-away": "Ein weggelegter Konflikt kommt nicht wieder"
+          }
+        },
+        "drag": {
+          "title": "Alltag: Termine in der Woche verschieben",
+          "steps": {
+            "target": "Ein gezogener Termin rückt um genau den Weg, eine Spanne behält ihre Länge, an gleicher Stelle passiert nichts",
+            "series": "Eine Serie fragt nach dem Umfang, und jeder Umfang verschiebt genau das Gewählte"
           }
         },
         "search": {

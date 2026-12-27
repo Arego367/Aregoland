@@ -5,6 +5,7 @@ import android.icu.text.DateIntervalFormat
 import android.icu.util.DateInterval
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,34 +24,58 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringArrayResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import eu.aregoland.app.R
 import eu.aregoland.app.day.DayDates
 import eu.aregoland.app.day.DayEntry
 import eu.aregoland.app.day.DayPaint
+import eu.aregoland.app.day.DaySource
 import eu.aregoland.app.day.member
+import eu.aregoland.app.ui.appFormatLocale
 import eu.aregoland.app.ui.gallery.Glyph
 import eu.aregoland.app.ui.gallery.label
 import eu.aregoland.app.ui.theme.Aregoland
@@ -74,8 +99,9 @@ import java.util.Locale
  * The hour window grows so every appointment and block outside it shows
  * whole (`computeDaysWindow`). Pill shape: `weekPillShape` (4927).
  *
- * A tap on a pill opens its card (4477hc). Not yet here (their own steps of
- * cover 4477): the tap on a free time and moving a pill by drag (4477hd).
+ * A tap on a pill opens its card (4477hc), on a free time the form (4477jt);
+ * an own appointment is moved by drag, by key or by a screen reader's action
+ * ([movable], 4477acm).
  */
 
 /** What the shown days carry: their entries, birthdays, the children's names, the time blocks per day. */
@@ -104,6 +130,7 @@ internal fun WeekView(shown: List<String>, today: String, startHour: Int, endHou
         }
         daysWindow(startHour, endHour, bounds)
     }
+    val moves = remember { WeekMoves() }
     Column(Modifier.fillMaxSize()) {
         // The day heads.
         Row(Modifier.fillMaxWidth()) {
@@ -173,12 +200,20 @@ internal fun WeekView(shown: List<String>, today: String, startHour: Int, endHou
                 TimeGutter(window.first, window.second, height)
                 perDay.forEachIndexed { i, (ds, timed, blocks) ->
                     Box(Modifier.weight(1f).fillMaxHeight()) {
-                        DayColumn(ds, timed, blocks, window, height, compact = !oneDay, paint = paint)
+                        DayColumn(ds, timed, blocks, window, height, compact = !oneDay, paint = paint, moves = moves, shown = shown)
                     }
                     if (i < perDay.size - 1) Box(Modifier.width(1.dp).fillMaxHeight().background(colors.line))
                 }
             }
             if (shown.contains(today)) NowLine(window, height)
+            if (moves.said.isNotEmpty()) {
+                Box(
+                    Modifier.size(1.dp).semantics {
+                        liveRegion = LiveRegionMode.Polite
+                        contentDescription = moves.said
+                    },
+                )
+            }
         }
     }
 }
@@ -273,7 +308,7 @@ private fun TimeGutter(startMin: Int, endMin: Int, height: Dp) {
 
 /** One day's column: the blocks' bands, the half-hour lines, the appointments in their lanes. */
 @Composable
-private fun DayColumn(date: String, timed: List<Timed>, blocks: List<JSONObject>, window: Pair<Int, Int>, height: Dp, compact: Boolean, paint: DayPaint) {
+private fun DayColumn(date: String, timed: List<Timed>, blocks: List<JSONObject>, window: Pair<Int, Int>, height: Dp, compact: Boolean, paint: DayPaint, moves: WeekMoves, shown: List<String>) {
     val colors = Aregoland.colors
     val (startMin, endMin) = window
     val range = endMin - startMin
@@ -290,7 +325,14 @@ private fun DayColumn(date: String, timed: List<Timed>, blocks: List<JSONObject>
             newAt(date, "%02d:00".format(Locale.ROOT, (minute / 60).coerceIn(0, 23)))
         }
     }
-    Box(Modifier.fillMaxSize().onSizeChanged { widthPx = it.width }.then(tap)) {
+    val over = moves.over?.takeIf { it.first == date }?.second
+    Box(
+        Modifier.fillMaxSize()
+            .onSizeChanged { widthPx = it.width }
+            .onGloballyPositioned { moves.columns[date] = it }
+            .then(if (over != null) Modifier.background(colors.accent.copy(alpha = 0.1f)) else Modifier)
+            .then(tap),
+    ) {
         // The bands: drawn in reverse, so the block that ranks first lies on top — what shows is what holds.
         blocks.asReversed().forEach { tb ->
             val s = maxOf(minutesOf(tb.optString("startTime")), startMin)
@@ -325,7 +367,17 @@ private fun DayColumn(date: String, timed: List<Timed>, blocks: List<JSONObject>
             val h = maxOf(MIN_PILL_H, ((e - s) * perMin))
             val w = if (widthPx > 0) with(density) { widthPx.toDp().value } / lanes - 2f else 0f
             val left = if (widthPx > 0) with(density) { widthPx.toDp().value } * lane / lanes else 0f
-            GridPill(t.entry, Modifier.offset(x = left.dp, y = y(s)).width(maxOf(0f, w).dp).height(h.dp), h, w, compact, paint)
+            // By the appointment, not by its place: a held one stays the same while the day around it changes.
+            key(pillKey(date, t)) {
+                GridPill(
+                    t.entry, Modifier.offset(x = left.dp, y = y(s)).width(maxOf(0f, w).dp).height(h.dp), h, w, compact, paint,
+                    movable(t, date, shown, window, moves),
+                )
+            }
+        }
+        // Where a held appointment would go.
+        if (over != null) {
+            Box(Modifier.fillMaxWidth().offset(y = y(over)).height(maxOf(MIN_BAND_H, SLOT_MIN * perMin).dp).background(colors.accent.copy(alpha = 0.3f), RoundedCornerShape(4.dp)))
         }
     }
 }
@@ -354,9 +406,150 @@ private fun gridShape(heightDp: Float, widthDp: Float, hasPlace: Boolean, compac
     return GridShape(time, place, font, lines)
 }
 
-/** An appointment on the grid. */
+/** What is being moved in Woche (5.35): the held pill, where it would go, the shown columns, and what a screen reader hears. */
+private class WeekMoves {
+    var held by mutableStateOf<String?>(null)
+    var byKey by mutableStateOf(false)
+    var over by mutableStateOf<Pair<String, Int>?>(null)
+    var said by mutableStateOf("")
+    val columns = HashMap<String, LayoutCoordinates>()
+
+    fun letGo() {
+        held = null
+        byKey = false
+        over = null
+    }
+
+    /** The day and half hour under a point of the window (`snapPointerToWindow`: the nearest line); null beside the days. */
+    fun at(point: Offset, shown: List<String>, window: Pair<Int, Int>): Pair<String, Int>? {
+        for (ds in shown) {
+            val box = columns[ds]?.takeIf { it.isAttached }?.boundsInWindow() ?: continue
+            if (!box.contains(point) || box.height <= 0f) continue
+            val raw = window.first + (point.y - box.top) / box.height * (window.second - window.first)
+            return ds to (Math.round(raw / SLOT_MIN) * SLOT_MIN).coerceIn(0, DAY_MIN - SLOT_MIN)
+        }
+        return null
+    }
+}
+
+private fun pillKey(date: String, t: Timed) = "$date|${t.entry.event.optString("id")}|${t.start}"
+
+/**
+ * Moving an own appointment (5.35, 4477acm). Held, it follows the finger: the
+ * pill dims, the day under the finger is tinted, a band marks the half hour it
+ * would start at; let go beside the days, nothing happens, and one held and let
+ * go on the spot was a tap. With the keyboard Ctrl and an arrow takes it, the
+ * arrows move the band, Enter or Space puts it there, Escape leaves it. A
+ * screen reader gets the half hour before and after and the day before and
+ * after as actions, each named by where it leads.
+ */
 @Composable
-private fun GridPill(entry: DayEntry, modifier: Modifier, heightDp: Float, widthDp: Float, compact: Boolean, paint: DayPaint) {
+private fun movable(t: Timed, date: String, shown: List<String>, window: Pair<Int, Int>, moves: WeekMoves): Modifier {
+    val move = LocalMoveEntry.current
+    if (move == null || t.entry.source != DaySource.OWN) return Modifier
+    val open by rememberUpdatedState(LocalOpenEntry.current)
+    val days by rememberUpdatedState(shown)
+    val hours by rememberUpdatedState(window)
+    val piece by rememberUpdatedState(t)
+    val drop by rememberUpdatedState(move)
+    val pill = pillKey(date, t)
+    val locale = appFormatLocale()
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val haptic = LocalHapticFeedback.current
+    var at by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    DisposableEffect(pill) { onDispose { if (moves.held == pill) moves.letGo() } }
+    fun placeText(day: String, minute: Int) = "${dayText(day, "EEEdMMM", locale)}, ${"%02d:%02d".format(Locale.ROOT, minute / 60, minute % 60)}"
+    fun put(day: String, minute: Int) {
+        moves.letGo()
+        moves.said = placeText(day, minute)
+        drop(piece.entry, date, day, minute)
+    }
+    fun step(by: Int, sideways: Int) {
+        val (day, minute) = moves.over ?: (date to piece.start)
+        val to = if (sideways != 0) {
+            days.getOrElse(days.indexOf(day) + sideways) { day } to minute
+        } else {
+            day to halfHour(minute, by)
+        }
+        moves.held = pill
+        moves.byKey = true
+        moves.over = to
+        moves.said = placeText(to.first, to.second)
+    }
+    val prompt = label(R.string.calendar__dragMovePrompt)
+    val places = listOf(
+        date to halfHour(t.start, -1), date to halfHour(t.start, 1),
+        DayDates.plus(date, -1) to t.start, DayDates.plus(date, 1) to t.start,
+    ).filter { it != date to t.start }.map { it to "$prompt: ${placeText(it.first, it.second)}" }
+    return Modifier
+        .onPreviewKeyEvent { e ->
+            val mine = moves.byKey && moves.held == pill
+            val down = e.type == KeyEventType.KeyDown
+            val by = if (e.key == Key.DirectionUp) -1 else if (e.key == Key.DirectionDown) 1 else 0
+            val sideways = (if (e.key == Key.DirectionLeft) -1 else if (e.key == Key.DirectionRight) 1 else 0) * (if (rtl) -1 else 1)
+            when {
+                (mine || e.isCtrlPressed) && (by != 0 || sideways != 0) -> {
+                    if (down) step(by, sideways)
+                    true
+                }
+                // On the way up: a press let go on the pill itself would open it.
+                mine && (e.key == Key.Enter || e.key == Key.NumPadEnter || e.key == Key.Spacebar) -> {
+                    if (!down) moves.over?.let { (day, minute) -> put(day, minute) }
+                    true
+                }
+                mine && e.key == Key.Escape -> {
+                    if (!down) moves.letGo()
+                    true
+                }
+                else -> false
+            }
+        }
+        .onFocusChanged { if (!it.hasFocus && moves.byKey && moves.held == pill) moves.letGo() }
+        .then(openTap(t.entry))
+        .semantics {
+            customActions = places.map { (to, text) ->
+                CustomAccessibilityAction(text) {
+                    put(to.first, to.second)
+                    true
+                }
+            }
+        }
+        .onGloballyPositioned { at = it }
+        .pointerInput(pill) {
+            var from = Offset.Zero
+            var travelled = false
+            detectDragGesturesAfterLongPress(
+                onDragStart = {
+                    from = it
+                    travelled = false
+                    moves.letGo()
+                    moves.held = pill
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                },
+                onDragEnd = {
+                    val to = moves.over
+                    moves.letGo()
+                    if (!travelled) open?.invoke(piece.entry) else if (to != null) put(to.first, to.second)
+                },
+                onDragCancel = { moves.letGo() },
+            ) { change, _ ->
+                change.consume()
+                if ((change.position - from).getDistance() > viewConfiguration.touchSlop) travelled = true
+                if (travelled) moves.over = at?.takeIf { it.isAttached }?.let { moves.at(it.localToWindow(change.position), days, hours) }
+            }
+        }
+        .graphicsLayer { alpha = if (moves.held == pill) HELD_ALPHA else 1f }
+}
+
+/** The half hour before or after [minute], on the grid's lines and within the day. */
+private fun halfHour(minute: Int, by: Int): Int {
+    val line = if (by < 0) Math.floorDiv(minute - 1, SLOT_MIN) else minute / SLOT_MIN + 1
+    return (line * SLOT_MIN).coerceIn(0, DAY_MIN - SLOT_MIN)
+}
+
+/** An appointment on the grid; [move] = how it is taken along ([movable]). */
+@Composable
+private fun GridPill(entry: DayEntry, modifier: Modifier, heightDp: Float, widthDp: Float, compact: Boolean, paint: DayPaint, move: Modifier) {
     val colors = Aregoland.colors
     val ev = entry.event
     val title = ev.optString("title")
@@ -379,7 +572,7 @@ private fun GridPill(entry: DayEntry, modifier: Modifier, heightDp: Float, width
     val style = TextStyle(fontSize = shape.fontSp.sp, lineHeight = (shape.fontSp * 1.25f).sp, fontWeight = FontWeight.SemiBold)
     Column(
         modifier
-            .then(openTap(entry))
+            .then(if (move === Modifier) openTap(entry) else move)
             .background(ground, RoundedCornerShape(6.dp))
             .padding(horizontal = if (compact) 4.dp else 6.dp, vertical = 2.dp)
             .semantics(mergeDescendants = true) { contentDescription = spoken },
@@ -468,6 +661,8 @@ private val GUTTER_W = 28.dp
 private const val SLOT_MIN = 30
 private const val DAY_MIN = 24 * 60
 private const val MIN_PILL_H = 16f
+private const val MIN_BAND_H = 8f
+private const val HELD_ALPHA = 0.4f
 private const val LABEL_GAP = 26f
 private const val PILL_TIME_MIN_W = 72f
 private const val PILL_PLACE_MIN_H = 42f

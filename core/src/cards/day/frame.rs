@@ -14,6 +14,8 @@
 //!   Taken over, `applied` is the moved appointment and what it is saved for.
 //!   For a clash (5.52): `target`, which of the two an answer goes to and
 //!   which answers it has, and `dismiss`, the clash put away on this device.
+//! * `series` `dragged`, `moved` — an appointment dragged in „Woche" (5.35):
+//!   where its occurrence goes and what is saved for the chosen scope.
 //! * `days` — the „Tage" view `aregoland_calendar_days_config` (5.2, 3300e,
 //!   2944b #24: a whole number of days 1–7 (5006), real weekdays 0–6 once each, the
 //!   hour window clamped with its end after its start) and the home screen
@@ -227,12 +229,7 @@ pub fn alt_applied(ev: Option<&Jv>, prop: Option<&Jv>) -> R<Jv> {
         return Ok(Jv::Null);
     }
     let mut moved = def(ev).map(Jv::spread).unwrap_or_default();
-    let (from, end) = (get(ev, "date")?, get(ev, "endDate")?);
-    let end = if truthy(end) && to_str(end) > to_str(from) {
-        Jv::Str(span::shift_by(date.as_ref(), span::days_between(from, end)?)?)
-    } else {
-        js::undef()
-    };
+    let end = moved_end(ev, date.as_ref())?;
     moved.set("date", or_undef(date));
     moved.set("endDate", end);
     moved.set("startTime", or_undef(start));
@@ -253,6 +250,87 @@ pub fn alt_applied(ev: Option<&Jv>, prop: Option<&Jv>) -> R<Jv> {
         ]));
     }
     Ok(obj(vec![("event", Jv::Obj(moved))]))
+}
+
+/// The end date of an appointment whose start moves to `start`: the span keeps its length.
+fn moved_end(ev: Option<&Jv>, start: Option<&Jv>) -> R<Jv> {
+    let (from, end) = (get(ev, "date")?, get(ev, "endDate")?);
+    Ok(if truthy(end) && to_str(end) > to_str(from) {
+        Jv::Str(span::shift_by(start, span::days_between(from, end)?)?)
+    } else {
+        js::undef()
+    })
+}
+
+/// Where a dragged day piece takes its appointment (5.35, 2944b #22). What is
+/// dragged is a piece of one day; what moves is the OCCURRENCE it belongs to,
+/// by exactly the way from the piece to the target — a span dragged at its
+/// second day keeps its length. `null` when it stands where it stood: the same
+/// again would be sent to everybody invited. `asks`: every series asks for the
+/// scope, at its first occurrence too (2944b #4).
+pub fn dragged(ev: Option<&Jv>, piece_date: Option<&Jv>, piece_start: Option<&Jv>, to_date: Option<&Jv>, start_min: Option<&Jv>) -> R<Jv> {
+    let occurrence = super::series::occurrence_start(ev, piece_date)?;
+    let stored = get(ev, "startTime")?;
+    let days = span::days_between(piece_date, to_date)?;
+    let (date, time) = if get(ev, "duration")?.is_some_and(|d| d.is_str("allday")) {
+        (span::shift_by(occurrence.as_ref(), days)?, or_undef(stored.cloned()))
+    } else {
+        let piece = span::to_minutes(if truthy(piece_start) { piece_start } else { stored })?;
+        let at = span::to_minutes(stored)? + days * span::MINUTES_PER_DAY + to_num(start_min) - piece;
+        let over = (at / span::MINUTES_PER_DAY).floor();
+        let minute = at - over * span::MINUTES_PER_DAY;
+        (span::shift_by(occurrence.as_ref(), over)?, Jv::Str(span::from_minutes(Some(&Jv::Num(minute)))))
+    };
+    let date = Jv::Str(date);
+    if same(Some(&date), occurrence.as_ref()) && same(Some(&time), stored) {
+        return Ok(Jv::Null);
+    }
+    Ok(obj(vec![
+        ("instanceDate", or_undef(occurrence)),
+        ("date", date),
+        ("startTime", time),
+        ("asks", Jv::Bool(truthy(get(ev, "rrule")?))),
+    ]))
+}
+
+/// What is saved for a dragged appointment (5.35), in the shape of
+/// [`alt_applied`]. A single one, and a series as a whole: start, end date,
+/// left-out days and the rule's anchors move by the same way (2944b #1; the
+/// skipped days follow in `events` `upsertPlan`). „one" and „future" carry the
+/// moved occurrence's values and name the series they come from.
+pub fn moved(ev: Option<&Jv>, instance: Option<&Jv>, date: Option<&Jv>, start: Option<&Jv>, scope: Option<&Jv>) -> R<Jv> {
+    let mut out = def(ev).map(Jv::spread).unwrap_or_default();
+    let rule = get(ev, "rrule")?;
+    let part = def(scope).filter(|s| truthy(rule) && (s.is_str("one") || s.is_str("future")));
+    if let Some(part) = part {
+        out.set("date", or_undef(date.cloned()));
+        out.set("endDate", moved_end(ev, date)?);
+        out.set("startTime", or_undef(start.cloned()));
+        out.set("rrule", if part.is_str("one") { js::undef() } else { or_undef(rule.cloned()) });
+        out.set("exdates", js::undef());
+        return Ok(obj(vec![
+            ("event", Jv::Obj(out)),
+            ("scope", part.clone()),
+            ("instanceDate", or_undef(instance.cloned())),
+            ("originalMasterId", or_undef(get(ev, "id")?.cloned())),
+        ]));
+    }
+    let days = if truthy(rule) { span::days_between(instance, date)? } else { 0.0 };
+    let first = if truthy(rule) { Jv::Str(span::shift_by(get(ev, "date")?, days)?) } else { or_undef(date.cloned()) };
+    out.set("endDate", moved_end(ev, Some(&first))?);
+    out.set("date", first);
+    out.set("startTime", or_undef(start.cloned()));
+    if truthy(rule) && days != 0.0 {
+        out.set("rrule", or_undef(super::series::shift_anchors(rule, instance, date)?));
+        if let Some(left) = def(get(ev, "exdates")?) {
+            let mut to = Vec::new();
+            for d in array_or_empty(Some(left), "exdates.map")?.iter() {
+                to.push(Jv::Str(span::shift_by(Some(d), days)?));
+            }
+            out.set("exdates", Jv::Arr(to));
+        }
+    }
+    Ok(obj(vec![("event", Jv::Obj(out))]))
 }
 
 /// Which of two clashing appointments „Ablehnen" and „Alternative" go to, and

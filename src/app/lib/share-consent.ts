@@ -113,7 +113,7 @@ export const WITHDRAWN_SHARES_KEY = localKey("aregoland_withdrawn_shares", {
 // The decline notes' cap (500, FIFO) and refresh (not among the newest 50, 2950d) stand in the core.
 
 export const PENDING_SHARES_EVENT = "aregoland-pending-shares-changed";
-/** Ein neu geparktes Share (für die Sofort-Einblendung als Toast mit Zulassen/Ablehnen). */
+/** A share that newly waits, for the toast with accept/decline (`announceSoon`). */
 export const PENDING_SHARE_ADDED_EVENT = "aregoland-pending-share-added";
 
 // ── Feature-Register (apply + isKnown) ───────────────────────────────────────
@@ -176,6 +176,30 @@ export function loadPendingShares(): PendingShare[] {
  */
 function saved(r: { saved: boolean }): void {
   if (r.saved) emitChanged();
+}
+
+/** Native: `ShareNotices.SETTLE_SECONDS` (ShareConsent.kt), change both together. */
+export const ANNOUNCE_AFTER_MS = 3_000;
+/** Senders whose announcement is on its way. */
+const settling = new Set<string>();
+
+/**
+ * 4477aeb: what was shared and deleted while this device was away comes in with
+ * its withdrawal right behind it. So the announcement waits a moment and names
+ * what of this sender still waits then; nothing waits any more = no toast.
+ */
+function announceSoon(from: string): void {
+  if (typeof window === "undefined" || settling.has(from)) return;
+  settling.add(from);
+  window.setTimeout(() => {
+    settling.delete(from);
+    try {
+      const share = pendingSharesFromPerson(from)[0];
+      if (share) window.dispatchEvent(new CustomEvent(PENDING_SHARE_ADDED_EVENT, { detail: share }));
+    } catch (err) {
+      console.warn("[share-consent] a waiting share was not announced", err);
+    }
+  }, ANNOUNCE_AFTER_MS);
 }
 
 export function getPendingShare(id: string): PendingShare | undefined {
@@ -406,9 +430,7 @@ export function gateIncomingShare(input: {
     if (r.result) {
       if (r.saved) emitChanged();
       // 2943: eine Einblendung je Absender, solange von ihm schon etwas wartet.
-      if (r.added && typeof window !== "undefined") {
-        try { window.dispatchEvent(new CustomEvent(PENDING_SHARE_ADDED_EVENT, { detail: JSON.parse(r.added) })); } catch { /* noop */ }
-      }
+      if (r.added) announceSoon((JSON.parse(r.added) as PendingShare).fromDeviceId);
       return r.result;
     }
     switch (r.need) {

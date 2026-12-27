@@ -20,6 +20,9 @@ import eu.aregoland.core.AppCore
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * The answer to what waits in the consent queue („Mit dir geteilt", card 4
@@ -42,18 +45,7 @@ class ShareConsent(private val core: AppCore, private val send: CalendarSend, ho
     data class Shown(val id: String, val kind: String, val title: String, val name: String)
 
     /** `pendingSharesFromPerson(person)[0]`: the oldest share of this person's account, null when none waits. */
-    fun next(person: String, unknown: String): Shown? {
-        val list = JSONArray(people(JSONObject().put("q", "list")) as String)
-        if (list.length() == 0) return null
-        val same = core.sameAccountAnswer()
-        val bound = JSONArray()
-        for (i in 0 until list.length()) {
-            val from = list.optJSONObject(i)?.opt("fromDeviceId") as? String ?: ""
-            bound.put(from == person || same(JSONObject().put("k", "same").put("t", JSONArray().put(from).put(person))))
-        }
-        val mine = JSONArray(people(JSONObject().put("q", "fromPerson").put("person", person).put("bound", bound)) as String)
-        return mine.optJSONObject(0)?.let { shown(it, names, unknown) }
-    }
+    fun next(person: String, unknown: String): Shown? = oldest(core, person)?.let { shown(it, names, unknown) }
 
     /**
      * „Annehmen" (`acceptPendingShare`): what was shared is taken in and the
@@ -189,6 +181,20 @@ class ShareConsent(private val core: AppCore, private val send: CalendarSend, ho
     }
 }
 
+/** `pendingSharesFromPerson(person)[0]` as it is stored. */
+private fun oldest(core: AppCore, person: String): JSONObject? {
+    val list = JSONArray(core.ask(CARD_PEOPLE, "consent", JSONObject().put("q", "list")) as String)
+    if (list.length() == 0) return null
+    val same = core.sameAccountAnswer()
+    val bound = JSONArray()
+    for (i in 0 until list.length()) {
+        val from = list.optJSONObject(i)?.opt("fromDeviceId") as? String ?: ""
+        bound.put(from == person || same(JSONObject().put("k", "same").put("t", JSONArray().put(from).put(person))))
+    }
+    val mine = JSONArray(core.ask(CARD_PEOPLE, "consent", JSONObject().put("q", "fromPerson").put("person", person).put("bound", bound)) as String)
+    return mine.optJSONObject(0)
+}
+
 /**
  * The two notices of something received from a person (4477pi, 4477up), each
  * only when [NoticeGate] lets this sort from this sender through: something of
@@ -199,8 +205,24 @@ class ShareConsent(private val core: AppCore, private val send: CalendarSend, ho
 class ShareNotices(private val context: Context, private val core: AppCore, private val show: (String) -> Unit) {
     private val gate = NoticeGate(core)
     private val names = NameFacts(core)
+    /** Senders whose notice is on its way. */
+    private val settling = ConcurrentHashMap.newKeySet<String>()
 
-    fun waiting(share: JSONObject) = quietly {
+    /**
+     * 4477aeb: what was shared and deleted while this phone was away comes in
+     * with its withdrawal right behind it. So the notice waits
+     * [SETTLE_SECONDS] and names what of this sender still waits then.
+     */
+    fun waiting(share: JSONObject) {
+        val from = share.optString("fromDeviceId")
+        if (!settling.add(from)) return
+        clock.schedule({
+            settling.remove(from)
+            quietly { oldest(core, from)?.let(::announce) }
+        }, SETTLE_SECONDS, TimeUnit.SECONDS)
+    }
+
+    private fun announce(share: JSONObject) {
         val category = when (share.optString("kind")) {
             ReceivedTasks.TASK -> TASK
             ReceivedTasks.LIST, HouseholdList.KIND -> LIST
@@ -228,5 +250,8 @@ class ShareNotices(private val context: Context, private val core: AppCore, priv
         val LIST = "list" to R.string.settings__notifToastNewList
         /** An entry of a list belongs to the lists' switch. */
         val LIST_ENTRY = "list" to R.string.settings__notifToastNewListItem
+        /** The web's `ANNOUNCE_AFTER_MS` (share-consent.ts): change both together. */
+        private const val SETTLE_SECONDS = 3L
+        private val clock = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "aregoland-share-notice").apply { isDaemon = true } }
     }
 }

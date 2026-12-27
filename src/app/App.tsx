@@ -2624,7 +2624,7 @@ export default function App() {
     advancePendingShare(share.fromDeviceId);
   }, [advancePendingShare]);
 
-  // 864: Sofort-Einblendung beim Eintreffen einer neuen Freigabe — Toast mit
+  // 864: die Einblendung einer neuen Freigabe (sie wartet einen Moment, 4477aeb) — Toast mit
   // Annehmen/Ablehnen (überlebt Verdrängung, weil Aktions-Toast).
   // Annehmen/Ablehnen greifen per share.id auf den aktuellen Stand zu.
   useEffect(() => {

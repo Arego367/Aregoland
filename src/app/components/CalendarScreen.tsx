@@ -198,7 +198,7 @@ import { CALENDAR_EVENTS_KEY as STORAGE_KEY, loadCalendarEvents } from "@/app/li
 import { eventShownInAlltag, loadTaskPlaces, TASK_PLACES_EVENT } from "@/app/lib/task-places";
 import { currentGroupId } from "@/app/lib/group-move";
 import { calendarShownText, logShownOnce } from "@/app/lib/day-shown-diag";
-import { duplicateAt, occurrenceStartOf, seriesHasOccurrences, shiftRRuleAnchors, truncateSeriesBefore } from "@/app/lib/rrule-split";
+import { draggedEvent, draggedTo, duplicateAt, occurrenceStartOf, seriesHasOccurrences, truncateSeriesBefore, type DraggedTo } from "@/app/lib/rrule-split";
 import { generateId as generateRandomId } from "@/app/lib/random-id";
 import { showAppToast } from "@/app/lib/app-toast";
 import { FormGroup, FormPart } from "./FormGroup";
@@ -249,12 +249,6 @@ const loadEvents = loadCalendarEvents;
  */
 function notifyCalendarChanged() {
   window.dispatchEvent(new CustomEvent("aregoland-calendar-changed"));
-}
-
-/** Bis-Datum eines Termins, dessen Anfang auf `newStart` rückt — die Spanne behält ihre Länge. */
-function shiftEndDate(ev: Pick<CalendarEvent, "date" | "endDate">, newStart: string): string | undefined {
-  if (!ev.endDate || ev.endDate <= ev.date) return undefined;
-  return shiftDate(newStart, daysBetween(ev.date, ev.endDate));
 }
 
 /**
@@ -716,7 +710,7 @@ function DraggableEventPill({ event, dateStr, compact, onSelectEvent, topPx, hei
     id: dragId,
     // `pieceStartTime`: wo DIESES Tages-Stück beginnt — der Zug verschiebt den
     // Termin um die Strecke vom Stück zum Ziel (2944b #22).
-    data: { eventId: event.id, instanceDate: dateStr, pieceStartTime: event.startTime },
+    data: { eventId: event.id, instanceDate: dateStr, pieceStartTime: event.startTime, shown: event },
     disabled: !enableDrag,
   });
 
@@ -2617,12 +2611,9 @@ export default function CalendarScreen({
   const eventDragActiveRef = useRef(false);
   const [dragOverDate, setDragOverDate] = useState<string | null>(null);
   const [dragHoverSlot, setDragHoverSlot] = useState<{ startMin: number; endMin: number } | null>(null);
-  const [pendingDragMove, setPendingDragMove] = useState<{
-    masterEvent: CalendarEvent;
-    instanceDate: string;
-    newDate: string;
-    newStartTime: string;
-  } | null>(null);
+  const [pendingDragMove, setPendingDragMove] = useState<{ masterEvent: CalendarEvent; to: DraggedTo } | null>(null);
+  /** Only a pointer that travelled drags: held a moment too long and let go on the spot is a tap (4477acm). */
+  const dragTravelled = (e: DragMoveInfo) => Math.hypot(e.delta.x, e.delta.y) > eventDragActivation.tolerance;
 
   /**
    * Pointer-Y → 30-Min-Slot, linear auf dem sichtbaren Stunden-Fenster dieser
@@ -2647,7 +2638,7 @@ export default function CalendarScreen({
   const handleEventDragMove = useCallback((e: DragMoveInfo) => {
     const overData = e.over?.data as { dateStr?: string; windowStartMin?: number; windowEndMin?: number } | undefined;
     const dateStr = overData?.dateStr;
-    if (!dateStr || !e.over) {
+    if (!dateStr || !e.over || !dragTravelled(e)) {
       setDragOverDate(null);
       setDragHoverSlot(null);
       return;
@@ -2659,81 +2650,35 @@ export default function CalendarScreen({
 
   const handleEventDragEnd = useCallback((e: DragMoveInfo) => {
     eventDragActiveRef.current = false;
-    const dragData = e.active.data as { eventId?: string; instanceDate?: string; pieceStartTime?: string } | undefined;
+    const dragData = e.active.data as { eventId?: string; instanceDate?: string; pieceStartTime?: string; shown?: CalendarEvent } | undefined;
     const overData = e.over?.data as { dateStr?: string; windowStartMin?: number; windowEndMin?: number } | undefined;
     setDragOverDate(null);
     setDragHoverSlot(null);
-    if (!dragData?.eventId || !dragData.instanceDate || !overData?.dateStr || !e.over) return;
+    if (!dragData?.eventId || !dragData.instanceDate) return;
+    if (!dragTravelled(e)) {
+      if (dragData.shown) openDetail(dragData.shown);
+      return;
+    }
+    if (!overData?.dateStr || !e.over) return;
     const slot = computeSnappedSlot(e.pointer.y, { top: e.over.rect.top, height: e.over.rect.height }, overData);
     const master = eventsRef.current.find((ev) => ev.id === dragData.eventId);
     if (!master) return;
-    // Gezogen wird ein Tages-Stück (5.4.4) — verschoben wird das VORKOMMEN, zu
-    // dem es gehört, um genau die Strecke vom Stück zum Ziel (2944b #22).
-    // Vorher setzte der Zug das Stück-Datum als Termin-Anfang: ein am zweiten
-    // Tag gezogener Mehrtages-Termin schrumpfte, und „nur dieser" fiel auf den
-    // falschen Tag.
-    const occStart = occurrenceStartOf(master, dragData.instanceDate);
-    const dayShift = daysBetween(dragData.instanceDate, overData.dateStr);
-    let newDate: string;
-    let newStartTime: string;
-    if (master.duration === 'allday') {
-      newDate = shiftDate(occStart, dayShift);
-      newStartTime = master.startTime;
-    } else {
-      const pieceStart = toMinutes(dragData.pieceStartTime ?? master.startTime);
-      const absStart = toMinutes(master.startTime) + dayShift * MINUTES_PER_DAY + slot.startMin - pieceStart;
-      const days = Math.floor(absStart / MINUTES_PER_DAY);
-      newDate = shiftDate(occStart, days);
-      newStartTime = formatMinuteOfDay(absStart - days * MINUTES_PER_DAY);
-    }
-    // No-op-Schutz: gleiche Position → nichts tun (Befund 159c) — sonst würde
-    // identisch neu geschrieben, an Eingeladene gesendet und neu geplant.
-    if (newDate === occStart && newStartTime === master.startTime) return;
-    // Jede Serie fragt nach dem Umfang — auch ihr erstes Vorkommen (2944b #4);
-    // vorher verschob ein Zug am ersten Vorkommen still die ganze Serie.
-    if (master.rrule) {
-      setPendingDragMove({
-        masterEvent: master,
-        instanceDate: occStart,
-        newDate,
-        newStartTime,
-      });
-      return;
-    }
-    // Einzeltermin: Anfang und Bis-Datum wandern zusammen.
-    addOrUpdateEvent({ ...master, date: newDate, endDate: shiftEndDate(master, newDate), startTime: newStartTime });
-  }, [addOrUpdateEvent]);
+    // Which occurrence moves and where to, and that nothing changed, is the core's (`series dragged`).
+    const to = draggedTo(
+      master,
+      { pieceDate: dragData.instanceDate, pieceStartTime: dragData.pieceStartTime },
+      { toDate: overData.dateStr, startMin: slot.startMin },
+    );
+    if (!to) return;
+    if (to.asks) setPendingDragMove({ masterEvent: master, to });
+    else addOrUpdateEvent(draggedEvent(master, to).event);
+  }, [addOrUpdateEvent, openDetail]);
 
-  /** 1085 — Scope-Wahl nach Drag-Drop einer Recurrence-Instanz. Spiegelt den Edit-Pfad. */
+  /** 1085 — the scope picked for a dragged occurrence of a series; what is saved for it is the core's (`series moved`). */
   const applyDragMoveWithScope = (scope: RecurrenceScope) => {
     if (!pendingDragMove) return;
-    const { masterEvent, instanceDate, newDate, newStartTime } = pendingDragMove;
-    if (scope === 'all') {
-      // Die ganze Serie rückt um dieselbe Strecke wie das gezogene Vorkommen —
-      // Anfang, Bis-Datum, Ausfall-Tage und die Wochentage/Monatstage der Regel
-      // (2944b #1; vorher blieb ein anderer Tag still unbeachtet).
-      const delta = daysBetween(instanceDate, newDate);
-      addOrUpdateEvent({
-        ...masterEvent,
-        startTime: newStartTime,
-        date: shiftDate(masterEvent.date, delta),
-        endDate: shiftEndDate(masterEvent, shiftDate(masterEvent.date, delta)),
-        rrule: masterEvent.rrule && delta !== 0 ? shiftRRuleAnchors(masterEvent.rrule, instanceDate, newDate) : masterEvent.rrule,
-        exdates: masterEvent.exdates?.map((d) => shiftDate(d, delta)),
-      });
-    } else {
-      // 'one' oder 'future': addOrUpdateEvent splittet via opts; Anfang, Bis-Datum
-      // und Uhrzeit sind die des verschobenen Vorkommens.
-      const eventForSave: CalendarEvent = {
-        ...masterEvent,
-        date: newDate,
-        endDate: shiftEndDate(masterEvent, newDate),
-        startTime: newStartTime,
-        rrule: scope === 'one' ? undefined : masterEvent.rrule,
-        exdates: undefined,
-      };
-      addOrUpdateEvent(eventForSave, { scope, instanceDate, originalMasterId: masterEvent.id });
-    }
+    const { event, ...opts } = draggedEvent(pendingDragMove.masterEvent, pendingDragMove.to, scope);
+    addOrUpdateEvent(event, opts.scope ? opts : undefined);
     setPendingDragMove(null);
   };
 

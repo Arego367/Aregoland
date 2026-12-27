@@ -349,10 +349,11 @@ fn series_q(q: &str, a: &Jv) -> R<Option<Jv>> {
         "same" => Some(Jv::Bool(series::same_rule(g("a"), g("b"))?)),
         "before" => Some(Jv::Num(series::before(g("start"), g("rrule"), g("date"))?)),
         "hasOccurrences" => Some(Jv::Bool(series::has_occurrences(g("ev"))?)),
-        "shiftAnchors" => series::shift_anchors(g("rrule"), g("fromDate"), g("toDate"))?,
         "split" => Some(series::split_at(g("master"), g("instanceDate"), g("edited"), g("newId"))?),
         "truncate" => Some(series::truncate(g("master"), g("instanceDate"))?),
         "occurrenceStart" => series::occurrence_start(g("ev"), g("pieceDate"))?,
+        "dragged" => Some(frame::dragged(g("ev"), g("pieceDate"), g("pieceStartTime"), g("toDate"), g("startMin"))?),
+        "moved" => Some(frame::moved(g("ev"), g("instanceDate"), g("date"), g("startTime"), g("scope"))?),
         other => return Err(unknown("series", other)),
     })
 }

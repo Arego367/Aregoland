@@ -62,18 +62,6 @@ export function seriesHasOccurrences(ev: Pick<CalendarEvent, "date" | "rrule" | 
   return askDay<boolean>("series", "hasOccurrences", { ev: spanFields(ev) });
 }
 
-/**
- * Move the weekday / day-of-month anchors of a rule along with its start date.
- * A series moved from Monday to Tuesday ("this and all following", or a drag)
- * has to say TU, otherwise its new start is not one of its own occurrences.
- * BYDAY moves (an ordinal one is taken again from the new start), one
- * BYMONTHDAY / BYMONTH follows the new start, UNTIL moves by the same number of
- * days, so the series keeps its length.
- */
-export function shiftRRuleAnchors(rrule: string, fromDate: string, toDate: string): string {
-  return askDay<string>("series", "shiftAnchors", { rrule, fromDate, toDate });
-}
-
 export interface SeriesSplit {
   /**
    * The series up to the day before the cut, with the exdates that lie
@@ -124,6 +112,32 @@ export function truncateSeriesBefore(master: CalendarEvent, instanceDate: string
  */
 export function occurrenceStartOf(ev: ExpandInput, pieceDate: string): string {
   return askDay<string>("series", "occurrenceStart", { ev: spanFields(ev), pieceDate });
+}
+
+/** Where a dragged appointment goes: the occurrence it was (`instanceDate`) and its new start; `asks` = a series, the scope is asked first. */
+export interface DraggedTo {
+  instanceDate: string;
+  date: string;
+  startTime: string;
+  asks: boolean;
+}
+
+/**
+ * An appointment dragged in „Woche" (5.35, 4477acm): the piece of `pieceDate`
+ * starting at `pieceStartTime` was let go on `toDate` at the minute
+ * `startMin`. `null` = it stands where it stood. The native app asks the same.
+ */
+export function draggedTo(
+  ev: CalendarEvent, piece: { pieceDate: string; pieceStartTime?: string }, target: { toDate: string; startMin: number },
+): DraggedTo | null {
+  return askDay<DraggedTo | null>("series", "dragged", { ev, ...piece, ...target });
+}
+
+/** What is saved for a dragged appointment, and for what; `scope` only at a series. */
+export function draggedEvent(
+  ev: CalendarEvent, to: DraggedTo, scope?: "one" | "future" | "all",
+): { event: CalendarEvent; scope?: "one" | "future"; instanceDate?: string; originalMasterId?: string } {
+  return askDay("series", "moved", { ev, instanceDate: to.instanceDate, date: to.date, startTime: to.startTime, scope });
 }
 
 /**

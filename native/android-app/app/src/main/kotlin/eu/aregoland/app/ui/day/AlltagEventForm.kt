@@ -586,14 +586,14 @@ private fun EventForm(day: DayView, paint: DayPaint, start: FormStart, r: FormRe
     }
 }
 
-/** „Termin bearbeiten" of a series: what to change, before the form (0.1.124). */
+/** „Termin bearbeiten" of a series: what to change, before the form (0.1.124); the same question, under its own [title], for a moved one (5.35). */
 @Composable
-private fun ScopePage(onPick: (String) -> Unit, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit) {
+internal fun ScopePage(onPick: (String) -> Unit, onBack: () -> Unit, onMenu: (MenuEntry) -> Unit, title: String = label(R.string.calendar__editEvent)) {
     val colors = Aregoland.colors
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { BarTitle(label(R.string.calendar__editEvent)) },
+                title = { BarTitle(title) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Glyph(R.drawable.ic_arrow_left, label(R.string.common__back), modifier = Modifier.mirrorInRtl())

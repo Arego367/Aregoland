@@ -71,6 +71,7 @@ import eu.aregoland.app.day.Clash
 import eu.aregoland.app.day.CounterProposal
 import eu.aregoland.app.day.DayDates
 import eu.aregoland.app.day.DayEntry
+import eu.aregoland.app.day.Dragged
 import eu.aregoland.app.day.DaysConfig
 import eu.aregoland.app.day.EventCard
 import eu.aregoland.app.day.DayHouseTasks
@@ -274,6 +275,8 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
     var replying by remember { mutableStateOf(false) }
     // 4477jt: the form — a new appointment (free slot) or the own one from its card.
     var form by rememberSaveable(stateSaver = FormStartSaver) { mutableStateOf<FormStart?>(null) }
+    // 4477acm: an occurrence of a series moved in Woche, waiting for its scope.
+    var moving by rememberSaveable(stateSaver = DraggedSaver) { mutableStateOf<Dragged?>(null) }
     // 4477qz: the task page — a tapped task or a new one.
     var taskAt by rememberSaveable(stateSaver = TaskStartSaver) { mutableStateOf<TaskStart?>(null) }
     // 4477ra: the list page — a list's pencil or a new one.
@@ -446,6 +449,20 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         )
         return
     }
+    val moved = moving
+    if (moved != null) {
+        BackHandler { moving = null }
+        ScopePage(
+            onPick = { scope ->
+                moving = null
+                cardWork.launch(Dispatchers.Default) { runCatching { day.move(moved, scope) } }
+            },
+            onBack = { moving = null },
+            onMenu = onMenu,
+            title = label(R.string.calendar__dragMovePrompt),
+        )
+        return
+    }
     val late = puttingOff
     if (late != null) {
         AlltagPutOffPage(
@@ -609,6 +626,15 @@ fun AlltagHost(day: DayView, paint: DayPaint, onBack: () -> Unit, onMenu: (MenuE
         },
         LocalOpenContact provides onContact,
         LocalNewAt provides newAt,
+        LocalMoveEntry provides { e, from, to, minute ->
+            cardWork.launch {
+                val goes = withContext(Dispatchers.Default) {
+                    runCatching { day.dragged(e.event.optString("id"), from, e.event.optString("startTime"), to, minute) }.getOrNull()
+                        ?.also { if (!it.asks) runCatching { day.move(it, null) } }
+                }
+                if (goes?.asks == true) moving = goes
+            }
+        },
     ) {
     AlltagScreen(
         view = view,
@@ -1239,6 +1265,15 @@ internal val LocalOpenContact = androidx.compose.runtime.staticCompositionLocalO
 
 /** 4477jt: opens „Neuer Termin" at a day (`YYYY-MM-DD`) and a start time (`HH:mm`). */
 internal val LocalNewAt = androidx.compose.runtime.staticCompositionLocalOf<((String, String?) -> Unit)?> { null }
+
+/** Moves an own appointment (5.35): the entry, the day its piece stands on, the day and the minute it goes to. */
+internal val LocalMoveEntry = androidx.compose.runtime.staticCompositionLocalOf<((DayEntry, String, String, Int) -> Unit)?> { null }
+
+/** The moved occurrence across a turn of the phone; nothing saved = none. */
+private val DraggedSaver = androidx.compose.runtime.saveable.listSaver<Dragged?, String>(
+    save = { if (it == null) emptyList() else listOf(it.id, it.instanceDate, it.date, it.startTime) },
+    restore = { l -> if (l.isEmpty()) null else Dragged(l[0], l[1], l[2], l[3], asks = true) },
+)
 
 /** How the id of a contact's birthday starts — the web's `CONTACT_BIRTHDAY_PREFIX`, a twin of the core's. */
 private const val CONTACT_BIRTHDAY = "contact-"

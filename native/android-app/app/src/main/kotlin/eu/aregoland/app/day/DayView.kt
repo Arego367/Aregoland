@@ -36,6 +36,9 @@ import org.json.JSONTokener
 /** Where an entry of the day map came from — the sources of [DayView.days] in their order. */
 enum class DaySource { OWN, HOUSE, INVITATION, ROOM_TASK, CHILD_TASK, DONE_TASK, WITHDRAWN }
 
+/** Where a moved appointment goes (5.35): the occurrence it was, its new start, and whether the scope is asked first (a series). */
+data class Dragged(val id: String, val instanceDate: String, val date: String, val startTime: String, val asks: Boolean)
+
 /** One entry of a day: the appointment (or its piece of the day) and its source. */
 data class DayEntry(val event: JSONObject, val source: DaySource)
 
@@ -1057,6 +1060,27 @@ class DayView(
         val me = core.myDeviceId() ?: return
         val ids = core.invAsk("targets", JSONObject().put("ev", ev).put("me", me)) as? JSONArray ?: return
         if (ids.length() > 0) send.invite(ev, (0 until ids.length()).map { ids.optString(it) })
+    }
+
+    /**
+     * Where an own appointment goes whose piece of [pieceDate], starting at
+     * [pieceStart], is moved to [toDate] at the minute [startMin] (core
+     * `series` `dragged`, 5.35); null when nothing changes or it is gone.
+     */
+    fun dragged(id: String, pieceDate: String, pieceStart: String, toDate: String, startMin: Int): Dragged? {
+        val ev = ownEvent(id) ?: return null
+        val args = JSONObject().put("ev", ev).put("pieceDate", pieceDate).put("pieceStartTime", pieceStart).put("toDate", toDate).put("startMin", startMin)
+        val to = core.askDay("series", "dragged", args) as? JSONObject ?: return null
+        return Dragged(id, to.optString("instanceDate"), to.optString("date"), to.optString("startTime"), to.optBoolean("asks"))
+    }
+
+    /** Saves the move ([scope] `one`, `future` or `all`, only at a series; core `series` `moved`); everybody invited gets the new state. */
+    fun move(to: Dragged, scope: String?) {
+        val ev = ownEvent(to.id) ?: return
+        val args = JSONObject().put("ev", ev).put("instanceDate", to.instanceDate).put("date", to.date).put("startTime", to.startTime).put("scope", scope ?: undefMark())
+        val saved = core.askDay("series", "moved", args) as? JSONObject ?: return
+        val moved = saved.optJSONObject("event") ?: return
+        saveEvent(moved, saved.member("scope") as? String, saved.member("instanceDate") as? String, saved.member("originalMasterId") as? String)
     }
 
     /** `cancelForRemoved` (142b/817h): who no longer gets the entry as a person gets the cancellation, origin `removed`. */
