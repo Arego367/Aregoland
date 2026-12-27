@@ -811,7 +811,7 @@ pub const SCENARIOS: &[Row] = &[
     // 6939: a start tile's name is whole at the largest text; drawn off-screen.
     row("connection.start-tile-name", "connection", &[], &["3.3", "0.1.22"], &["two", "three", "own"], None),
     // 7034: the weather button's lines are whole at the largest text; drawn off-screen.
-    row("connection.weather-lines", "connection", &[], &["3.4"], &["prompt", "place", "normal"], None),
+    row("connection.weather-lines", "connection", &[], &["3.4"], &["prompt", "place", "stand", "long", "six", "normal"], None),
     // 6748: white text on a picture is readable over a white one; drawn off-screen with made-up data.
     row("connection.media-caption", "connection", &[], &["0.1.27", "0.1.102", "11.8"], &["surface", "page", "moment"], None),
     // 6994: selection fields side by side stay inside their row; drawn off-screen.

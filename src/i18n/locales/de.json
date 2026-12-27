@@ -11274,6 +11274,9 @@
           "steps": {
             "prompt": "Ohne gewählten Ort: beide Zeilen sind ganz",
             "place": "Mit Ort und Stundenvorschau: beide Zeilen sind ganz",
+            "stand": "Alter Wetterstand: Ort und jede gezeigte Stunde sind ganz",
+            "long": "Langer Ortsname: Ort und jede gezeigte Stunde sind ganz",
+            "six": "Sechs Stunden gewählt: nur ganze Stunden stehen da",
             "normal": "Was passt, behält seine Größe"
           }
         },

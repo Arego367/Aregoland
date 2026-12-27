@@ -312,29 +312,15 @@ export default function DashboardScreen({ onNavigate, onOpenProfile, onOpenQRCod
                   second={weatherStale
                     ? t('dashboard.weatherStaleCity', { city: weatherName, when: weatherWhen })
                     : weatherName}
+                  // 438: the next hours, at most as many as chosen under
+                  // „Startseite → Wetter-Anzeige" (0 = off).
+                  hours={headerForecast.map((h) => ({
+                    iso: h.iso,
+                    hour: formatHeaderHour(h.iso),
+                    emoji: weatherCodeEmoji(h.weatherCode, h.isDay),
+                    degrees: `${Math.round(h.temperature)}°`,
+                  }))}
                 />
-                {/* 438: Kompakte Vorschau der nächsten Stunden. Anzahl per
-                    Einstellung „Startseite → Wetter-Anzeige" (0 = aus). Teil des
-                    Wetter-Knopfes — Tippen öffnet ebenfalls den Wetter-Screen. */}
-                {headerForecast.length > 0 && (
-                  <div
-                    className="flex items-center gap-2 ms-1 min-w-0 overflow-hidden"
-                    aria-hidden="true"
-                  >
-                    <span className="w-px self-stretch my-1 bg-line shrink-0" />
-                    {headerForecast.map((h) => (
-                      <div key={h.iso} className="flex flex-col items-center leading-none shrink-0">
-                        <span className="text-[9px] text-fg-muted tabular-nums">
-                          {formatHeaderHour(h.iso)}
-                        </span>
-                        <span className="text-base">{weatherCodeEmoji(h.weatherCode, h.isDay)}</span>
-                        <span className="text-[10px] font-semibold text-fg tabular-nums">
-                          {Math.round(h.temperature)}°
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                )}
               </>
             ) : (
               <>
