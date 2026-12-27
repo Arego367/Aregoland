@@ -955,7 +955,8 @@ export default function SpaceCallOverlay({
         controlsShown={controlsVisible || !isVideoCall}
         // Beside it a long sentence needs twice the height: in a narrow window it takes the whole
         // width while reconnecting stands under it, else that would not be whole above the bar.
-        className={cn('z-30', ownPip && 'ps-32', reconnecting && '[@media(max-width:360px)]:ps-4', slim ? 'relative shrink-0 pt-[calc(2.75rem_+_env(safe-area-inset-top))]' : problemStays
+        // 370, not 360: a phone with a fractional pixel ratio (Galaxy, 2.8125) is a little wider than its 360.
+        className={cn('z-30', ownPip && 'ps-32', reconnecting && '[@media(max-width:370px)]:ps-4', slim ? 'relative shrink-0 pt-[calc(2.75rem_+_env(safe-area-inset-top))]' : problemStays
           ? 'relative shrink-0 pt-[calc(6rem_+_env(safe-area-inset-top))] [@media(max-height:500px)]:absolute [@media(max-height:500px)]:top-3 [@media(max-height:500px)]:pt-0 [@media(max-height:500px)]:justify-end [@media(max-height:500px)]:pe-24'
           : 'absolute top-24')}
         boxClassName={cn('max-w-md w-full', problemStays && !slim && '[@media(max-height:500px)]:max-w-[max(16rem,calc(100vw_-_24rem))] [@media(max-height:500px)]:w-auto')}
@@ -1001,12 +1002,13 @@ export default function SpaceCallOverlay({
         {/* 3278: Knoten weg, zu viele fuers Mesh — Zustand mit dem Knopf, der ihn
             loest (0.1.13). Kommt waehrend des Anrufs dazu, darum im Ansage-Bereich
             (0.1.64); auf dem Anruf-Bild in eigener Flaeche wie die Absage darueber.
-            6945: it gives way first; its text scrolls, its button stays in sight. */}
-        <LiveRegion tone="polite" className="[&:not(:empty)]:min-h-21 flex justify-center items-stretch px-4">
+            6945: it gives way first; its text scrolls, its button stays in sight. In
+            the lowest windows it is as low as that button allows. */}
+        <LiveRegion tone="polite" className={`${slim ? '[&:not(:empty)]:min-h-16' : '[&:not(:empty)]:min-h-21'} flex justify-center items-stretch px-4`}>
           {sfuStranded && (
             <div data-sfu-lost="" className="max-w-md w-full min-h-0 flex flex-col rounded-2xl bg-surface shadow-lg pointer-events-auto">
               <StatusCard
-                className="min-h-0"
+                className={slim ? 'min-h-0 py-2' : 'min-h-0'}
                 textScrolls
                 tone="warning"
                 icon={<WifiOff size={18} aria-hidden="true" />}
@@ -1028,7 +1030,7 @@ export default function SpaceCallOverlay({
           controlsShown={controlsVisible || !isVideoCall}
           // Under the card it is past the own small picture's start place already; in a narrow
           // window under a sentence that stays it would not fit above the bar beside it.
-          className={cn('shrink-0', ownPip && !sfuStranded && 'ps-32', problemStays && '[@media(max-width:360px)]:ps-4')}
+          className={cn('shrink-0', ownPip && !sfuStranded && 'ps-32', problemStays && '[@media(max-width:370px)]:ps-4')}
           boxClassName="max-w-md w-full"
           passing={problemStays ? 'beside' : 'alone'}
         />

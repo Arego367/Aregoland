@@ -333,11 +333,21 @@ function checkSentence(at: string, page: Document): void {
   }
 }
 
-/** The least height of the card „Bild und Ton sind abgebrochen“ (`min-h-21`), at the app's usual text size. */
-const CARD_LEAST = 84;
+/** The least height of the card „Bild und Ton sind abgebrochen“ (`min-h-21`, slim `min-h-16`), at the app's usual text size. */
+const cardLeast = (size: Size) => (isSlim(size) ? 64 : 84);
 
 /** 6945: the windows `checkNotices` draws, one of each kind: upright with one row of buttons and with two, sideways, slim. */
 const NOTICE_SIZES: readonly Size[] = [[390, 844], [320, 568], [844, 390], [360, 320], [360, 240]];
+
+/** The system bars' room above and below, as the page in the frame is told it. */
+function insetsOf(page: Document): number {
+  const probe = page.createElement('div');
+  probe.style.cssText = 'position:fixed;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)';
+  page.body.append(probe);
+  const { height } = boxOf(probe);
+  probe.remove();
+  return Math.ceil(height);
+}
 
 /**
  * 6945: every notice of the call can be read. Alone and in every combination
@@ -349,6 +359,10 @@ const NOTICE_SIZES: readonly Size[] = [[390, 844], [320, 568], [844, 390], [360,
  * lowest windows have no room for that. There the card also takes the place of
  * the microphone's sentence, which stays for the screen reader until the card
  * goes; in the smallest one the passing reason may be cut whole.
+ *
+ * In the phone shells a frame is told the insets of the whole screen (Galaxy and
+ * iPad), which a window this small never has above and below at once. So the
+ * frame is higher by them, and the sizes are the room between the system bars.
  */
 async function checkNotices(signal: AbortSignal, size: Size): Promise<void> {
   const bar = wholeBar(signal);
@@ -363,8 +377,10 @@ async function checkNotices(signal: AbortSignal, size: Size): Promise<void> {
     deviceId: `testlauf-call-tiles-${i}`, stream: null, screenStream: i === 0 ? bar.props.localStream ?? null : null,
   }));
   try {
-    await inFrame(signal, size, 'always', async (page, draw) => {
-      const wholeWindow = new DOMRect(0, 0, size[0], size[1]);
+    await inFrame(signal, size, 'always', async (page, draw, resize) => {
+      const height = size[1] + insetsOf(page);
+      if (height !== size[1]) await resize([size[0], height]);
+      const wholeWindow = new DOMRect(0, 0, size[0], height);
       const looks = [{ count: 2, share: false }, { count: 5, share: false }, ...(isSlim(size) ? [] : [{ count: 5, share: true }])];
       for (const { count, share } of looks) for (let mask = 1; mask < 1 << NOTICES.length; mask++) {
         const wanted = NOTICES.filter((_, i) => mask & (1 << i));
@@ -389,10 +405,10 @@ async function checkNotices(signal: AbortSignal, size: Size): Promise<void> {
           let b = boxOf(box);
           const card = page.querySelector('[data-sfu-lost]');
           if (box.matches('[data-camera-problem]') && size[1] <= 240) continue;
-          if (box.matches('[data-camera-problem]') && card && boxOf(card).height <= CARD_LEAST + SLACK) {
+          if (box.matches('[data-camera-problem]') && card && boxOf(card).height <= cardLeast(size) + SLACK) {
             b = new DOMRect(b.left, b.top, b.width, Math.min(b.bottom, boxOf(column).bottom) - b.top);
           }
-          if (!inside(b, wholeWindow) || (column.contains(box) && !inside(b, boxOf(column)))) throw new Error(`${at}: ${name} ist nicht ganz zu sehen`);
+          if (!inside(b, wholeWindow) || (column.contains(box) && !inside(b, boxOf(column)))) throw new Error(`${at}: ${name} ist nicht ganz zu sehen (${Math.round(b.top)} bis ${Math.round(b.bottom)}, Platz ${Math.round(boxOf(column).top)} bis ${Math.round(boxOf(column).bottom)}, Systemleisten ${height - size[1]})`);
           if (above && b.top < above.b.bottom - SLACK) throw new Error(`${at}: ${name} liegt auf oder über: ${above.name}`);
           if (buttons.some((button) => over(b, boxOf(button)))) throw new Error(`${at}: ${name} liegt auf der Knopfleiste`);
           if (label && over(b, boxOf(label))) throw new Error(`${at}: ${name} liegt auf der Zeile, wer den Bildschirm teilt`);
