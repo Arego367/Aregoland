@@ -9180,7 +9180,10 @@ export default function SpacesScreen({ onBack, onOpenProfile, onOpenQRCode, onOp
           </div>
         )}
 
-        <p className="text-[11px] text-fg-muted leading-relaxed">{t('spaces.joinConsentNote')}</p>
+        {/* 7042: a house that asks nothing gets no detail — nothing to consent to. */}
+        {req !== 'none' && (
+          <p className="text-[11px] text-fg-muted leading-relaxed">{t('spaces.joinConsentNote')}</p>
+        )}
         </>)}
 
         {/* 5386 (0.1.12/0.1.64): the quiet confirmation stands where the
